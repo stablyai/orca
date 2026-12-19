@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
 import {
   botWslMayAutoWake,
@@ -55,7 +56,7 @@ export function useBotWslWakes(): {
   // Read by async answers, which must judge the wakes as they are now, not as they were.
   const current = useRef(wakes)
   const nextToken = useRef(0)
-  const statuses = useAppStore((s) => s.wslHostStatuses)
+  const statuses = useAppStoreKey('wslHostStatuses')
 
   const apply = useCallback((environmentId: string, step: BotWslWakeStep): void => {
     if (step.toast) {

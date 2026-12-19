@@ -15,6 +15,7 @@ type AddonRow = {
 type Addon = {
   getProcessList: (callback: (rows: AddonRow[] | undefined) => void, flags: number) => void
   getProcessCreationTime: (pid: number) => number | undefined
+  getSnapshotProcessCreationTime: (pid: number) => number | undefined
 }
 
 const addonRequire = createRequire(import.meta.url)
@@ -104,7 +105,14 @@ describe.runIf(process.platform === 'win32')('windows-process-tree command line 
       const created = byPid.get(pid)?.creationTimeMs
       expect(created).toBeGreaterThan(0)
       expect(created).toBe(addon.getProcessCreationTime(pid))
+      expect(addon.getSnapshotProcessCreationTime(pid)).toBe(created)
     }
+    // #61561: the snapshot getter also reads another account's process (lsass runs as SYSTEM).
+    const lsass = rows.find((row) => row.name.toLowerCase() === 'lsass.exe')
+    if (!lsass) {
+      throw new Error('lsass.exe missing from the process snapshot')
+    }
+    expect(addon.getSnapshotProcessCreationTime(lsass.pid)).toBe(lsass.creationTimeMs)
     // Other accounts' processes (lsass, services) included; System's time is not guaranteed.
     expect(rows.filter((row) => row.pid !== 4 && !((row.creationTimeMs ?? 0) > 0))).toEqual([])
   })

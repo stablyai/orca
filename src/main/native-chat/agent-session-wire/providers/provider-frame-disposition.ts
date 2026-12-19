@@ -45,7 +45,7 @@ export const PROVIDER_FRAME_CLASSIFICATIONS = {
     'turn/started': 'status-chrome',
     'hook/started': 'suppressed-benign',
     'turn/completed': 'status-chrome',
-    // Failed hooks surface below; prompt refusal already has its own row.
+    // Prompt refusal surfaces before classification; failed hooks stay silent.
     'hook/completed': 'suppressed-benign',
     'turn/diff/updated': 'suppressed-benign',
     'turn/plan/updated': 'timeline-substantive',
@@ -82,7 +82,7 @@ export const PROVIDER_FRAME_CLASSIFICATIONS = {
     'item/reasoning/summaryPartAdded': 'stream-into-item',
     'item/reasoning/textDelta': 'stream-into-item',
     'thread/compacted': 'timeline-substantive',
-    'model/rerouted': 'status-chrome',
+    'model/rerouted': 'timeline-substantive',
     'model/verification': 'status-chrome',
     'modelProvider/authRecoveryStarted': 'status-chrome',
     'modelProvider/authRecoveryCompleted': 'status-chrome',
@@ -196,7 +196,7 @@ export function isDeltaProviderFrameKind(kind: string): boolean {
   return notificationKind(kind).toLowerCase().endsWith('delta')
 }
 
-/** Codex notifications whose class the payload can change (a failure surfaces as an error). */
+/** Codex notifications whose payload can surface a row (denials or prompt refusals). */
 export const CODEX_PAYLOAD_CLASSIFIED_METHODS: ReadonlySet<string> = new Set([
   'item/autoApprovalReview/completed',
   'guardianWarning',
@@ -238,10 +238,6 @@ const PROVIDER_FRAME_CATALOGS: ReadonlyMap<
       ) {
         return 'suppressed-benign'
       }
-      if (method === 'hook/completed') {
-        const run = isProviderRecord(payload) && isProviderRecord(payload.run) ? payload.run : null
-        return run?.status === 'failed' ? 'error-surface' : 'suppressed-benign'
-      }
       return CODEX_NOTIFICATION_CLASSIFICATIONS[method]
     }
   ],
@@ -251,11 +247,6 @@ const PROVIDER_FRAME_CATALOGS: ReadonlyMap<
       if (kind === 'message:result') {
         const subtype = isProviderRecord(payload) ? payload.subtype : undefined
         return subtype === 'success' ? 'status-chrome' : 'error-surface'
-      }
-      if (kind === 'message:system:hook_response') {
-        return isProviderRecord(payload) && payload.outcome === 'error'
-          ? 'error-surface'
-          : 'suppressed-benign'
       }
       if (isUnmodeledClaudeSystemFrame(kind)) {
         return 'suppressed-benign'

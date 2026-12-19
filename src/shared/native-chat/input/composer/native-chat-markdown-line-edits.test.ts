@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest'
 import {
   applyMarkdownTextEdit,
   markdownKeyEdit,
-  markdownReturnEdit
+  markdownReturnEdit,
+  type MarkdownKey
 } from './native-chat-markdown-line-edits'
 
 // `«` and `»` mark a selection, `|` a caret; the result is written the same way, or null.
-const key = (name: 'Enter' | 'Tab', shift: boolean) => (marked: string) => {
+const key = (name: MarkdownKey, shift: boolean) => (marked: string) => {
   const caret = marked.indexOf('|')
   const start = caret === -1 ? marked.indexOf('«') : caret
   const end = caret === -1 ? marked.indexOf('»') - 1 : caret
@@ -24,6 +25,9 @@ const enter = key('Enter', false)
 const lineBreak = key('Enter', true)
 const tab = key('Tab', false)
 const shiftTab = key('Tab', true)
+const arrowDown = key('ArrowDown', false)
+const arrowRight = key('ArrowRight', false)
+const shiftArrowDown = key('ArrowDown', true)
 
 describe('markdown line edits', () => {
   it('reads a phone Return as Shift+Enter, from either caret order', () => {
@@ -59,6 +63,10 @@ describe('markdown line edits', () => {
     expect(enter('1. a\n   more\n2. ```js\n   x\nsend me|')).toBeNull()
     // Four columns in, a fence line is code, so the block is still open.
     expect(enter('```\nx\n    ```|')).toBe('```\nx\n    ```\n    |')
+    expect(enter('  ```text\n  example\n    ```\n  still inside|')).toBe(
+      '  ```text\n  example\n    ```\n  still inside\n  |'
+    )
+    expect(enter('    ```\n    foo\n    ```\n\nSend me|')).toBeNull()
   })
 
   it('leaves an unclosed block on two blank lines, closing its fence', () => {
@@ -100,6 +108,9 @@ describe('markdown line edits', () => {
     expect(tab('- a\n- b|\n\t- c')).toBe('- a\n  - b|\n      - c')
     expect(shiftTab('1. p\n   1. a|\n   2. b')).toBe('1. p\n2. a|\n   1. b')
     expect(shiftTab('1. a\n   1. b|\n2. c')).toBe('1. a\n2. b|\n3. c')
+    expect(shiftTab('9. parent\n   1. promote|\n   2. sibling\n      - child\n10. end')).toBe(
+      '9. parent\n10. promote|\n    1. sibling\n       - child\n11. end'
+    )
     expect(tab('- first|')).toBeNull()
     expect(tab('1. a\n   ```\n   8. example\n   ```\n2. b|')).toBe(
       '1. a\n   ```\n   8. example\n   ```\n   1. b|'
@@ -108,6 +119,38 @@ describe('markdown line edits', () => {
       '9. p\n10. c|\n    ```\n    x\n    ```'
     )
     expect(shiftTab('- a|')).toBeNull()
+    expect(shiftTab('- a\n\t- - -|\n\t  child')).toBe('- a\n- - -|\n  child')
+  })
+
+  it('keeps the siblings left behind nested when the promoted item keeps its own marker', () => {
+    expect(shiftTab('- p\n  1. a|\n  2. b')).toBe('- p\n1. a|\n   1. b')
+    expect(shiftTab('1. p\n   1)  a|\n   2)  b')).toBe('1. p\n1)  a|\n    1)  b')
+    expect(shiftTab('  1. a|\n  2. b')).toBe('1. a|\n   1. b')
+  })
+
+  it('keeps children nested when a tab after the marker advances to the next stop', () => {
+    expect(
+      shiftTab('99. parent\n    9. promote|\n    10.\tsibling\n        - child\n100. end')
+    ).toBe('99. parent\n100. promote|\n     01.\tsibling\n            - child\n101. end')
+    expect(shiftTab('99. parent\n    9.\tpromote|\n        - child\n    10. sib\n100. end')).toBe(
+      '99. parent\n100.\tpromote|\n        - child\n        01. sib\n101. end'
+    )
+    expect(tab('9. a\n10.\tb|\n    c')).toBe('9. a\n   1.\tb|\n        c')
+  })
+
+  it('steps below a trailing closing fence on ArrowDown or ArrowRight at its end', () => {
+    expect(arrowDown('```ts\nhello\n```|')).toBe('```ts\nhello\n```\n|')
+    expect(arrowDown('```ts\nhello\n|```')).toBe('```ts\nhello\n```\n|')
+    expect(arrowRight('```ts\nhello\n```|')).toBe('```ts\nhello\n```\n|')
+    expect(arrowRight('```ts\nhello\n|```')).toBeNull()
+    expect(arrowDown('~~~\nhi\n~~~  |')).toBe('~~~\nhi\n~~~  \n|')
+    expect(arrowDown('- ```\n  x\n  ```|')).toBe('- ```\n  x\n  ```\n|')
+    expect(arrowDown('```\n```|')).toBe('```\n```\n|')
+    expect(shiftArrowDown('```ts\nhello\n```|')).toBeNull()
+    expect(arrowDown('```ts\nhello\n```\nafter|')).toBeNull()
+    expect(arrowDown('```ts\nhello\n```|\nafter')).toBeNull()
+    expect(arrowDown('```ts\nhello|')).toBeNull()
+    expect(arrowDown('```|')).toBeNull()
   })
 
   it('indents the code lines a selection covers', () => {

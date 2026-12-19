@@ -1,8 +1,13 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { basename } from '@/lib/path'
+import { useAppStore } from '@/store'
+import {
+  initialContentForNewFile,
+  NEW_IPYNB_CONTENT
+} from '../../../../../../shared/editor/notebooks/new-ipynb-content'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
-import { createFileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import {
   clearFileExplorerUndoHistory,
   commitFileExplorerOp,
@@ -19,6 +24,7 @@ vi.mock('./fileExplorerUndoRedo', async (importOriginal) => {
 
 afterEach(() => {
   clearFileExplorerUndoHistory()
+  useAppStore.setState(useAppStore.getInitialState(), true)
   vi.mocked(commitFileExplorerOp).mockClear()
   vi.unstubAllGlobals()
 })
@@ -34,7 +40,7 @@ function renderInlineInput(): {
   vi.stubGlobal('api', {
     fs: {
       createFile: async ({ filePath }: { filePath: string }) => {
-        files.set(filePath, '')
+        files.set(filePath, initialContentForNewFile(basename(filePath)))
       },
       createDir: async ({ dirPath }: { dirPath: string }) => {
         dirs.add(dirPath)
@@ -48,6 +54,12 @@ function renderInlineInput(): {
           isDirectory: false,
           mtime: 0
         }
+      },
+      readFile: async ({ filePath }: { filePath: string }) => {
+        if (!files.has(filePath)) {
+          throw new Error(`ENOENT: no such file or directory, open '${filePath}'`)
+        }
+        return { content: files.get(filePath), isBinary: false }
       },
       readDir: async ({ dirPath }: { dirPath: string }) =>
         [...files.keys()].filter((path) => isInside(path, dirPath)).map((path) => ({ path })),
@@ -66,7 +78,6 @@ function renderInlineInput(): {
       activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
       worktreePath: '/repo',
       expanded: new Set(),
-      rowProjection: createFileExplorerRowProjection([]),
       scrollRef: { current: null },
       refreshDir: async () => {}
     })
@@ -103,6 +114,36 @@ it('undoes a New File or New Folder only while it is still empty', async () => {
   expect(files.has('/repo/empty.png')).toBe(false)
 })
 
+it('keeps a New File whose open tab holds an unsaved draft', async () => {
+  const { files, create } = renderInlineInput()
+
+  await create('file', 'clean.md')
+  await undoFileExplorer()
+  expect(files.has('/repo/clean.md')).toBe(false)
+
+  await create('file', 'draft.md')
+  // Main owns tab layout, so seed the open, unsaved tab its editor would hold.
+  useAppStore.setState((state) => ({
+    openFiles: [
+      ...state.openFiles.filter((f) => f.filePath !== '/repo/draft.md'),
+      {
+        id: `${FLOATING_TERMINAL_WORKTREE_ID}::/repo/draft.md`,
+        filePath: '/repo/draft.md',
+        relativePath: 'draft.md',
+        worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+        language: 'markdown',
+        isDirty: true,
+        mode: 'edit'
+      }
+    ]
+  }))
+
+  await expect(undoFileExplorer()).rejects.toThrow(
+    "'draft.md' has content added after it was created, so Undo kept it."
+  )
+  expect(files.get('/repo/draft.md')).toBe('')
+})
+
 it('undoes a New File already deleted outside the explorer and keeps Redo', async () => {
   const { files, create } = renderInlineInput()
 
@@ -112,3 +153,34 @@ it('undoes a New File already deleted outside the explorer and keeps Redo', asyn
   await expect(undoFileExplorer()).resolves.toBe(true)
   expect(fileExplorerHasRedo()).toBe(true)
 })
+
+it.each([
+  { held: 'its template', content: NEW_IPYNB_CONTENT },
+  { held: 'nothing, as before notebooks got a template', content: '' }
+])('undoes a New File of a notebook that holds $held', async ({ content }) => {
+  const { files, create } = renderInlineInput()
+
+  await create('file', 'x.ipynb')
+  files.set('/repo/x.ipynb', content)
+  await undoFileExplorer()
+  expect(files.has('/repo/x.ipynb')).toBe(false)
+})
+
+it.each([
+  { file: 'x.ipynb', edit: (template: string) => template.replace('cell-1', 'cell-2') },
+  { file: 'notes.txt', edit: () => NEW_IPYNB_CONTENT }
+])(
+  'keeps a New File of $file whose content differs from what the create wrote',
+  async ({ file, edit }) => {
+    const { files, create } = renderInlineInput()
+    const path = `/repo/${file}`
+
+    await create('file', file)
+    files.set(path, edit(files.get(path) ?? ''))
+
+    await expect(undoFileExplorer()).rejects.toThrow(
+      `'${file}' has content added after it was created, so Undo kept it.`
+    )
+    expect(files.has(path)).toBe(true)
+  }
+)

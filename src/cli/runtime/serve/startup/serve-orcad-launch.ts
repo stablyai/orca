@@ -1,8 +1,19 @@
 /** The app selects the local serve runtime; the CLI runs that selection. */
+import type { ChildProcess } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import {
+  ORCAD_VERSION,
+  ORCAD_VERSION_FILENAME
+} from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { isBunAotExecutable } from '../../../../shared/runtime/bun-compiled-executable'
 import { runProcess, spawnProcess } from '@orca/process-host'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { deleteEnvKeys } from '../../../../shared/runtime/install-sibling-require'
+import {
+  hasStrippedCaPolicy,
+  ORCA_OS_CA_POLICY_SET_ENV
+} from '../../../../shared/network/os-ca-policy'
 import {
   ORCAD_LOCAL_SERVE_SELECTION_ENTRY,
   ORCAD_LOCAL_SERVE_SELECTION_FLAGS as FLAGS,
@@ -10,7 +21,14 @@ import {
   parseServeRuntimeSelection,
   type ServeRuntimeSelection
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
+import { findBundledWebClientRoot } from '../../../../shared/web-client/bundled-web-client-root'
+import { findAppSpeechRecognizerDir } from '../../app-launch/serve-speech-recognizer'
+import { appLaunchEnv } from '../../orca-app-executable'
+import { getMacAppBundlePath } from '../updates/mac-app-update-bundle'
+import { resolveAppImageBuildWatch } from '../updates/serve-appimage-update'
+import { appImageEphemeralRootOf } from '../../../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
 import { waitForRecipeJson } from './serve-recipe-json'
+import { refuseIfProfileServed } from './serve-electron-preflight'
 import { superviseForegroundServe } from '../updates/serve-update-supervisor'
 import { isSupervisedSpawnHeld } from '../supervision/serve-supervised-stop'
 import { redactingSpawn, shouldRedactSupervisedStdout } from './serve-pairing-redaction'
@@ -49,8 +67,24 @@ export async function resolveLocalServeRuntime(
         'packaged macOS serve stays on Electron so paired clients can still update it (orcad has no app updater)'
     }
   }
+  // A compiled Bun AOT `orcad` binary cannot run BUN_BE_BUN=1 selection scripts and IS the server runtime itself.
+  if (isBunAotExecutable() && options.executable === process.execPath) {
+    let version = ORCAD_VERSION
+    try {
+      const diskVersion = readFileSync(
+        join(dirname(process.execPath), ORCAD_VERSION_FILENAME),
+        'utf8'
+      ).trim()
+      if (diskVersion) {
+        version = diskVersion
+      }
+    } catch {
+      // Fall back to compiled ORCAD_VERSION when `.version` is absent.
+    }
+    return { kind: 'orcad', runtime: process.execPath, entry: '', version }
+  }
   const entry = join(options.appRoot, 'out', 'main', `${ORCAD_LOCAL_SERVE_SELECTION_ENTRY}.js`)
-  const selectionEnv: NodeJS.ProcessEnv = { ...process.env }
+  const selectionEnv: NodeJS.ProcessEnv = { ...(options.env ?? process.env) }
   deleteEnvKeys(selectionEnv, ['BUN_OPTIONS'])
   try {
     const result = await run({
@@ -114,6 +148,10 @@ export function orcadServeProcessSpec(
   }
   const inherited: ProcessSpec['stdio'] =
     args.recipeJson === true ? ['ignore', 'pipe', 'inherit'] : 'inherit'
+  // Preserve stripped BUN_OPTIONS / parent execArgv CA policy as a boolean skip signal without replaying flags.
+  if (hasStrippedCaPolicy(env, ['BUN_OPTIONS'], process.execArgv)) {
+    env[ORCA_OS_CA_POLICY_SET_ENV] = '1'
+  }
   // Inherited BUN_BE_BUN would run compiled orcad as a plain interpreter; BUN_OPTIONS still runs in compiled binaries.
   deleteEnvKeys(env, ['BUN_BE_BUN', 'BUN_OPTIONS'])
   return {
@@ -137,7 +175,9 @@ export function serveWithOrcad(
   webClientRoot?: string,
   /** orcad’s slot has no speech recognizer; use the app’s copy. */
   speechRecognizerDir?: string,
-  appImagePath?: string
+  appImagePath?: string,
+  /** Given by a supervisor that settles this server's cutovers: it owns the child over IPC and is shown the process. */
+  ownedBy?: { onChild: (child: ChildProcess) => void }
 ): Promise<number> {
   const spec = orcadServeProcessSpec(
     selection,
@@ -146,7 +186,8 @@ export function serveWithOrcad(
     baseEnv,
     webClientRoot,
     speechRecognizerDir,
-    appImagePath
+    appImagePath,
+    ownedBy ? {} : undefined
   )
   const spawnChild = shouldRedactSupervisedStdout(args.supervise === true)
     ? redactingSpawn(spawnProcess)
@@ -155,6 +196,7 @@ export function serveWithOrcad(
     return Promise.resolve(0)
   }
   const child = spawnChild(spec)
+  ownedBy?.onChild(child)
   if (args.recipeJson) {
     return waitForRecipeJson(child)
   }
@@ -164,5 +206,98 @@ export function serveWithOrcad(
     child,
     handoffPath: null,
     expectedHandoff: null
+  })
+}
+
+/** The AppImage file orcad borrows a browser from; extract-and-run leaves nothing it can execute. */
+function serveAppImagePath(executable: string): string | undefined {
+  return appImageEphemeralRootOf(executable)?.kind === 'extract'
+    ? undefined
+    : resolveAppImageBuildWatch(executable)?.appImagePath
+}
+
+/** Runs an already-selected orcad slot or resolves the local runtime, falling back to Electron. */
+export async function serveSelectedOrcadRuntime(options: {
+  executable: string
+  appRoot: string
+  args: ServeOrcaAppArgs
+  userDataPath: string
+  ownedBy?: { onChild: (child: ChildProcess) => void }
+  selectedSlot?: Extract<ServeRuntimeSelection, { kind: 'orcad' }>
+  serveElectron: () => Promise<number>
+}): Promise<number> {
+  const selection =
+    options.selectedSlot ??
+    (await resolveLocalServeRuntime({
+      executable: options.executable,
+      appRoot: options.appRoot,
+      userDataPath: options.userDataPath,
+      usesMacUpdateHandoff:
+        options.args.recipeJson !== true && getMacAppBundlePath(options.executable) !== null
+    }))
+  if (selection.kind === 'orcad') {
+    // Exit 3 waits for the profile owner; orcad’s exit 78 would count against the crash brake.
+    const refusal = options.args.supervise
+      ? await refuseIfProfileServed(options.args, options.userDataPath)
+      : null
+    if (refusal !== null) {
+      return refusal
+    }
+    process.stderr.write(`[serve] running on orcad ${selection.version}\n`)
+    return serveWithOrcad(
+      selection,
+      options.args,
+      options.userDataPath,
+      appLaunchEnv(),
+      findBundledWebClientRoot(options.appRoot),
+      findAppSpeechRecognizerDir(options.appRoot),
+      serveAppImagePath(options.executable),
+      options.ownedBy
+    )
+  }
+  if (selection.reason) {
+    process.stderr.write(`[serve] using Electron serve: ${selection.reason}\n`)
+  }
+  return options.serveElectron()
+}
+
+/** Loads the supervised orcad update controller; returns null if its module cannot be imported. */
+export async function loadSupervisedOrcadUpdate(options: {
+  executable: string
+  appRoot: string
+  userDataPath: string
+  args: ServeOrcaAppArgs
+  serve: (
+    slot: Extract<ServeRuntimeSelection, { kind: 'orcad' }> | null,
+    onChild: (child: ChildProcess) => void,
+    appImageRelaunchTarget: string | null
+  ) => Promise<number>
+}) {
+  if (
+    process.platform !== 'linux' ||
+    process.arch !== 'x64' ||
+    process.env[SERVE_RUNTIME_ENV] === 'electron'
+  ) {
+    return null
+  }
+  const mod = await import('../updates/serve-orcad-update-controller.js').catch(
+    (error: unknown) => {
+      process.stderr.write(`[serve] remote update controller unavailable: ${String(error)}\n`)
+      return null
+    }
+  )
+  if (!mod) {
+    return null
+  }
+  return mod.createSupervisedOrcadUpdateForLaunch({
+    arch: 'x64',
+    appRoot: options.appRoot,
+    userDataPath: options.userDataPath,
+    args: options.args,
+    baseEnv: appLaunchEnv(),
+    webClientRoot: findBundledWebClientRoot(options.appRoot),
+    speechRecognizerDir: findAppSpeechRecognizerDir(options.appRoot),
+    appImagePath: serveAppImagePath(options.executable),
+    serve: options.serve
   })
 }

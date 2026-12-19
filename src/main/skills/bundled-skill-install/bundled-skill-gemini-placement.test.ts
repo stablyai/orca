@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import { autoUpdateInstalledBundledSkills } from './bundled-skill-installation'
 import {
+  EDITED_TEXT,
   linkDirectory,
   makeSkillHome,
   NAME,
@@ -18,7 +19,6 @@ import {
   writeCopy
 } from './testing/bundled-skill-home'
 
-const EDITED_TEXT = `---\nname: ${NAME}\n---\nmine\n`
 const digestOf = (text: string) => createHash('sha256').update(text).digest('hex')
 const geminiSkill = (home: string) => join(home, '.gemini', 'skills', NAME)
 

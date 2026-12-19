@@ -1,5 +1,5 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
-import type { Translate } from '../../i18n/mobile-i18n'
+import { translate, type Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useEffect } from 'react'
 import { View } from 'react-native'
@@ -25,9 +25,11 @@ import {
   selectMobileTasksGitHubProjectView
 } from '../project-board/mobile-tasks-github-project-pickers'
 import { selectMobileTasksLinearWorkspace } from './mobile-tasks-filter-selection'
+import { GitLabInboxSourceChoices } from './mobile-tasks-filter-sections'
 
 export type MobileTasksFilterPageKey =
   | 'repos'
+  | 'gitlabInbox'
   | 'sort'
   | 'issueSource'
   | 'project'
@@ -45,6 +47,8 @@ function pageTitle(page: MobileTasksFilterPageKey, t: Translate): string {
   switch (page) {
     case 'repos':
       return t('tasks.filterSheet.repositories', 'Repositories')
+    case 'gitlabInbox':
+      return t('tasks.filterSheet.gitlabInbox', 'Inbox source')
     case 'sort':
       return t('tasks.filterSheet.sort', 'Sort')
     case 'issueSource':
@@ -125,7 +129,7 @@ function ReposPage({ model }: { model: ConnectionPresentationModel }) {
         {
           key: ALL_KEY,
           title: t('tasks.providerPickers.allRepositories', 'All repositories'),
-          subtitle: repositoryCount(hostedRepos.length),
+          subtitle: repositoryCount(hostedRepos.length, t),
           checked: all
         },
         ...hostedRepos.map((repo) => ({
@@ -230,7 +234,11 @@ function ProjectPage({ model }: { model: ConnectionPresentationModel }) {
   // The catalog loads only while a picker is open; this page is that picker inside the sheet.
   useEffect(() => {
     void loadGitHubProjects().catch((err: unknown) => {
-      setGithubProjectError(err instanceof Error ? err.message : 'Failed to load projects')
+      setGithubProjectError(
+        err instanceof Error
+          ? err.message
+          : translate('tasks.githubProjectPickers.loadFailed', 'Failed to load projects')
+      )
     })
   }, [loadGitHubProjects, setGithubProjectError])
   return (
@@ -271,6 +279,8 @@ function FilterPageBody({
   switch (page) {
     case 'repos':
       return <ReposPage model={model} />
+    case 'gitlabInbox':
+      return <GitLabInboxSourceChoices model={model} />
     case 'sort':
       return (
         <ChoiceRows

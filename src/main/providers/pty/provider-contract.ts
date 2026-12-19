@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { DaemonLaunchNoteChange } from '../../daemon/protocol/daemon-launch-note-protocol'
 import type {
   PtyFencedTerminationRequest,
@@ -51,9 +52,18 @@ export type PtyProviderBufferSnapshot = {
   terminalOwner?: TerminalOwner
 }
 
+export type PtyHistorySeed = {
+  data: string
+  scrollbackAnsi?: string
+  alternateScreen?: boolean
+  cols: number
+  rows: number
+}
+
 export type PtySpawnOptions = {
   cols: number
   rows: number
+  cell?: PtyCellSize
   cwd?: string
   /** Exact per-spawn cwd already proven by main; providers validate any other resolved path. */
   prevalidatedCwd?: string
@@ -61,6 +71,8 @@ export type PtySpawnOptions = {
   envToDelete?: string[]
   /** Main-validated home provenance for an automatic Codex session resume. */
   codexHomePathOverride?: { value: string | null }
+  /** In-process local spawn handoff: spawn assembly already ran Antigravity terminal preparation. */
+  antigravityAccountPrepared?: true
   command?: string
   /** Pane text shown before a fresh startup command, written by the host that spawns its shell. */
   startupNotice?: string
@@ -78,10 +90,10 @@ export type PtySpawnOptions = {
   sessionId?: string
   /** Freshly minted session only; attaching a live PTY must not authorize daemon replacement. */
   isNewSession?: boolean
+  /** In-memory terminal buffer carried across an in-place restart to seed the new session. */
+  historySeed?: PtyHistorySeed
   /** Host setting forwarded additively to the process owner; old owners ignore it. */
   historyIsolationEnabled?: boolean
-  /** Host experimental toggle opting new PTY spawns into the Rust terminal host; old owners ignore it. */
-  useRustPtyHost?: boolean
   /** SSH only: workspace the relay pre-trusts for `launchAgent` before spawning; old relays ignore it. */
   agentWorkspaceTrust?: AgentWorkspaceTrustSpawnRequest
   /** Attach the named session atomically or fail without creating a process. */
@@ -156,7 +168,7 @@ export type IPtyProvider = {
   write(id: string, data: string): boolean | void
   /** Durable claims require real write settlement; fire-and-forget providers must report inability to settle. */
   writeWithSettlement: (id: string, data: string) => WriteSettlement | Promise<WriteSettlement>
-  resize(id: string, cols: number, rows: number): void
+  resize(id: string, cols: number, rows: number, cell?: PtyCellSize): void
   /** Best-effort kernel backpressure; unsupported/legacy providers omit or no-op, leaving output caps to bound memory. */
   pauseProducer?: (id: string) => void
   resumeProducer?: (id: string) => void
@@ -219,6 +231,8 @@ export type IPtyProvider = {
   setLaunchNote?: (id: string, change: DaemonLaunchNoteChange) => void
   serialize(ids: string[]): Promise<string>
   revive(state: string): Promise<void>
+  /** Positive WSL launch evidence for the current PTY owner, without querying the host. */
+  hasProvenWslPty?(id: string, expectedIncarnationId?: string): boolean
   listProcesses(opts?: {
     deadlineMs?: number
     includeForegroundProcessEvidence?: boolean

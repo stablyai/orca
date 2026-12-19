@@ -1,4 +1,3 @@
-import type { PairedRuntimeConnection } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type { PortForwardEntry } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { requireLoopbackPortForwardDialHost } from '../../../shared/workspace/ports/port-forward-loopback-host'
 import {
@@ -24,13 +23,14 @@ import {
   savedPairedPortForwards,
   savePairedPortForwards,
   setPairedPortForwardStore,
-  type PairedPortForwardStore
+  type PairedPortForwardStore,
+  type SavedForwardChange
 } from './paired-port-forward-saved'
 import { runtimeHostKeyFingerprint } from '../../ipc/runtime-environments/catalog/runtime-environment-host-key'
 import { serializePortForwardChange } from '../../ipc/ssh/ssh-managed-port-forward-restore'
 import { PairedPortForwardProvider } from './paired-port-forward-provider'
 import { addPairedForwardOnFirstFreePort } from './paired-port-forward-free-port'
-import type { PairedPortForwardTunnel } from './paired-port-forward-tunnel'
+import type { PairedPortForwardDial, PairedPortForwardTunnel } from './paired-port-forward-tunnel'
 import {
   disposeAllPairedForwardTunnels,
   disposePairedForwardTunnel,
@@ -43,10 +43,11 @@ import {
 import { assertSocksClientOwnerLookup } from '../../browser/network/tunnels/remote-browser-socks-client-owner'
 
 type PairedPortForwardsDeps = {
+  /** `background`: a dial no person's act made, which must not wake a host stopped idle. */
   resolveConnection: (
     environmentId: string,
-    options?: { prepare?: boolean }
-  ) => Promise<PairedRuntimeConnection>
+    options?: { prepare?: boolean; background?: boolean }
+  ) => Promise<PairedPortForwardDial>
   onChanged: (environmentId: string) => void
   /** Saved forwards by environment; absent where nothing persists them. */
   saved?: PairedPortForwardStore
@@ -96,7 +97,7 @@ export function addPairedPortForward(spec: ForwardSpec): Promise<PortForwardEntr
         spec.label
       )
       .catch(retireIdleTunnelAfter(spec.environmentId))
-    save(spec.environmentId, hostKey)
+    save(spec.environmentId, hostKey, [], { entry, source: 'manual' })
     deps?.onChanged(spec.environmentId)
     return entry
   })
@@ -128,7 +129,7 @@ export function updatePairedPortForward(
         spec.label
       )
       dropPairedPortForwardSession(spec.id)
-      save(spec.environmentId, hostKey, [current])
+      save(spec.environmentId, hostKey, [current], { entry, source: 'manual' })
       return entry
     } catch (error) {
       // A disconnect closed every forward; saving that would erase what reconnecting restores.
@@ -179,7 +180,8 @@ export function ensurePairedPortForward(args: {
     const hostKey = await requireForwardableServer(args.environmentId)
     const tunnel = tunnelFor(args.environmentId, hostKey)
     if (args.verify) {
-      await tunnel.ensureConnected().catch(retireIdleTunnelAfter(args.environmentId))
+      // The person's Forward: the one dial that may wake a host Orca stopped idle.
+      await tunnel.ensureConnected({ wake: true }).catch(retireIdleTunnelAfter(args.environmentId))
     }
     // Every paired forward dials the server's own loopback, so its port and owner name the service.
     const existing = manager
@@ -200,7 +202,7 @@ export function ensurePairedPortForward(args: {
       retireIdleTunnel(args.environmentId)
       throw new Error('This emulator session has ended.')
     }
-    save(args.environmentId, hostKey)
+    save(args.environmentId, hostKey, [], { entry, source: 'link' })
     deps?.onChanged(args.environmentId)
     return { entry, created: true }
   })
@@ -304,7 +306,7 @@ export async function closeAllPairedPortForwards(): Promise<void> {
 async function requireForwardableServer(environmentId: string): Promise<string> {
   const teardown = pairedForwardTeardownStamp(environmentId)
   await assertSocksClientOwnerLookup('port forward')
-  const connection = await requireConnectionResolver()(environmentId)
+  const { connection } = await requireConnectionResolver()(environmentId)
   if (pairedForwardTeardownStamp(environmentId) !== teardown) {
     throw new PortForwardTornDownError()
   }
@@ -319,8 +321,8 @@ async function requireForwardableServer(environmentId: string): Promise<string> 
 }
 
 const tunnelFor = (environmentId: string, hostKey: string): PairedPortForwardTunnel =>
-  openPairedForwardTunnel(environmentId, hostKey, (id) =>
-    requireConnectionResolver()(id, { prepare: true })
+  openPairedForwardTunnel(environmentId, hostKey, (id, { wake }) =>
+    requireConnectionResolver()(id, { prepare: true, background: !wake })
   )
 
 function requireConnectionResolver(): PairedPortForwardsDeps['resolveConnection'] {
@@ -330,8 +332,8 @@ function requireConnectionResolver(): PairedPortForwardsDeps['resolveConnection'
   return deps.resolveConnection
 }
 
-const save = (id: string, hostKey: string | undefined, dropped?: readonly ForwardMapping[]): void =>
-  savePairedPortForwards(id, hostKey, manager.listForwards(id), dropped)
+const save = (id: string, hostKey: string | undefined, ...change: SavedForwardChange): void =>
+  savePairedPortForwards(id, hostKey, manager.listForwards(id), ...change)
 
 function retireIdleTunnel(environmentId: string): void {
   if (manager.listForwards(environmentId).length === 0) {

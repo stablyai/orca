@@ -8,7 +8,7 @@ import type {
   ProviderRelaySpawnSpec
 } from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelay } from './provider-relay'
-import { closeRelayForRemoval, countProviderRelayStates } from './provider-relay-close-state'
+import { closeAndLogProviderRelay, countProviderRelayStates } from './provider-relay-close-state'
 import { ProviderRelayDetachedCap } from './provider-relay-detached-cap'
 import { ProviderRelayEndedRetention } from './provider-relay-ended-retention'
 import type { ProviderRelayStream } from './provider-relay-attachment'
@@ -108,7 +108,10 @@ export class ProviderRelayHost {
     toolGrants?: unknown
   ): Promise<ProviderRelaySpawnResult> {
     const acceptsWork = () => !this.disposed && this.options.acceptsWork()
-    if (!this.supported || !acceptsWork()) {
+    // Asked first: a daemon that stopped taking work still holds the chat's agent, and `unavailable`
+    // would let the app start one of its own beside it.
+    const held = () => spec?.exclusive === true && this.byChat.some(chatKey, (r) => r.live)
+    if (!held() && (!this.supported || !acceptsWork())) {
       return { refused: 'unavailable' }
     }
     if (
@@ -119,8 +122,10 @@ export class ProviderRelayHost {
       throw new Error('Invalid relay launch')
     }
     const { directory, spawn, reaper } = await this.prepare()
-    if (!acceptsWork() || !this.spawnFence.admits(spec.spawnFence, this.daemonInstance)) {
-      return { refused: 'unavailable' }
+    // Asked again with nothing awaited before this relay registers below, so of two spawns racing
+    // for one chat the second always sees the first, even one whose agent has not started yet.
+    if (held() || !acceptsWork() || !this.spawnFence.admits(spec.spawnFence, this.daemonInstance)) {
+      return { refused: held() ? 'chat-running' : 'unavailable' }
     }
     const job = this.windowsJobs.create()
     if (job === 'unavailable') {
@@ -139,9 +144,6 @@ export class ProviderRelayHost {
         ...(job ? { spawnImpl: job.spawn } : {})
       }
     )
-    if (job) {
-      this.windowsJobs.adopt(relayId, job, managed, this.options.log)
-    }
     const finishSpawn = observeProviderRelaySpawn(managed)
     const relay = new ProviderRelay({
       relayId,
@@ -153,7 +155,9 @@ export class ProviderRelayHost {
         site: 'daemon-provider-relay-close',
         exited: () => managed.rootVerdict === 'exited',
         supervised: managed.supervised,
-        windowsRootExit: managed.exitPromise
+        windowsRootExit: managed.exitPromise,
+        ...this.windowsJobs.adopt(relayId, job, managed, this.options.log),
+        log: (event, details) => this.options.log(event, { relayId, ...details })
       }),
       spoolPath: join(directory, `${relayId}.ndjson`),
       log: this.options.log,
@@ -254,7 +258,7 @@ export class ProviderRelayHost {
   /** Remove only when root+tree exit is proven (or already exited cleanly) and exit delivery drained. */
   async close(relayId: unknown, grace: unknown, finishedOnly = false): Promise<boolean> {
     const relay = this.requireRelay(relayId)
-    if (!(await closeRelayForRemoval(relay, grace, finishedOnly))) {
+    if (!(await closeAndLogProviderRelay(relay, grace, finishedOnly, this.options.log))) {
       return false
     }
     this.remove(relay)

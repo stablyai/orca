@@ -167,7 +167,7 @@ describe('withBotLaunchDefaults', () => {
     expect(result.warning).toContain('does not support launch-time model selection')
   })
 
-  it('sends a compatible catalog model through terminal federation', () => {
+  it('sends a compatible catalog model through terminal federation', async () => {
     const plan = resolveFederatedWorkerLaunchPreferences({
       params: {
         agent: 'codex',
@@ -198,7 +198,7 @@ describe('withBotLaunchDefaults', () => {
       inheritedLaunchPreferences: true // Older peers can still send the marker with valid choices.
     })
     expect(params).not.toHaveProperty('inheritedLaunchPreferences')
-    const prepared = prepareFederationAttachmentWorkerStart({
+    const prepared = await prepareFederationAttachmentWorkerStart({
       params,
       createsWorktree: false,
       runtime

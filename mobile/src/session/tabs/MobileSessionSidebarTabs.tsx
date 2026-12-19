@@ -11,7 +11,7 @@ import { CONTENT_RESIZE_MS } from '../../components/motion/sheet-motion-values'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { agentStateLabel } from '../../worktree/agent-lineage/agent-row-display'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import { radii, spacing, type } from '../../theme/mobile-theme'
+import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import {
@@ -28,14 +28,18 @@ import {
   placeMobileSessionTabEntries
 } from './mobile-session-tabs-sheet-sections'
 import { MobileSessionTabMark } from './MobileSessionTabMark'
-import { mobileSessionTabStopKind, type MobileSessionTabStop } from './MobileSessionTabStopConfirm'
+import {
+  mobileSessionTabStopPrompt,
+  type MobileSessionTabStop
+} from './MobileSessionTabStopConfirm'
 import {
   SIDEBAR_MARK_SIZE,
   SidebarRow,
   SidebarRowAsk,
   SidebarRowMark,
   SidebarLabel,
-  SidebarRowText
+  SidebarRowText,
+  sidebarRowStylesSheet
 } from './MobileSessionSidebarRow'
 import type { MobileSessionController } from '../use-mobile-session-controller'
 
@@ -43,7 +47,7 @@ const GROUP_ORDER: readonly MobileSessionTabGroup[] = ['needs-you', 'working', '
 
 type Entry = MobileSessionTabEntry<MobileSessionTabRow>
 
-/** Every tab in the workspace, what needs you first; tap one to go there, × to close it. */
+/** Every tab in the workspace, what needs you first; tap one to go there, × to close it (a bot's Home has none). */
 // Memoized: a session update that leaves the tabs alone redraws the sidebar's shell, not every row.
 export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   activeSessionTabId,
@@ -53,6 +57,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   frozen,
   onPick,
   onStopTabs,
+  keepsRunningOnClose,
   onCurrentLayout
 }: {
   activeSessionTabId: MobileSessionController['activeSessionTabId']
@@ -64,10 +69,13 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   onPick: (tab: MobileSessionTabSummary['tab']) => void
   /** Asks before a close that needs it. */
   onStopTabs: (stop: MobileSessionTabStop) => void
+  /** Chats whose close only hides the tab (the host's `runsForBot`) skip the stop confirm. */
+  keepsRunningOnClose?: (tab: MobileSessionTabSummary['tab']) => boolean
   onCurrentLayout: (row: HostInstance) => void
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const rowStyles = useThemedStyles(sidebarRowStylesSheet)
   const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
   const rowPress = (pressed: boolean) =>
@@ -120,10 +128,9 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
       return
     }
     // Any pane still running asks first, whatever the split's most urgent state says.
-    const running = closing.find((row) => mobileSessionTabStopKind(row.dotState) !== null)
-    const stop = running ? mobileSessionTabStopKind(running.dotState) : null
-    if (running && stop) {
-      onStopTabs({ tabs: closing.map((row) => row.tab), title: running.title, kind: stop })
+    const stop = mobileSessionTabStopPrompt(closing, keepsRunningOnClose)
+    if (stop) {
+      onStopTabs(stop)
       return
     }
     closingKeysRef.current.add(key)
@@ -170,9 +177,9 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
           .filter(Boolean)
           .join(', ')}
         current={row.tab.id === activeSessionTabId}
-        closeLabel={closeLabel(row.title)}
+        closeLabel={row.botAvatar ? undefined : closeLabel(row.title)}
         onPress={() => onPick(row.tab)}
-        onClose={() => closeRows(row.tab.id, [row])}
+        onClose={row.botAvatar ? undefined : () => closeRows(row.tab.id, [row])}
         onCurrentLayout={onCurrentLayout}
       >
         <SidebarRowMark
@@ -256,12 +263,12 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
         onPress={() => setOlderOpen(!olderOpen)}
       >
         {({ pressed }) => (
-          <MotionView style={[styles.foldRow, rowPress(pressed)]}>
-            <Text style={styles.quiet}>
+          <MotionView style={[rowStyles.quietAction, rowPress(pressed)]}>
+            <Text style={rowStyles.quietActionText}>
               {t('session.tabsSheet.olderCount', '{{count}} older', { count: older.length })}
             </Text>
             <DisclosureChevron expanded={olderOpen} collapsedDeg={0} expandedDeg={90}>
-              <ChevronRight size={15} color={colors.textMuted} />
+              <ChevronRight size={13} color={colors.textMuted} strokeWidth={2.2} />
             </DisclosureChevron>
           </MotionView>
         )}
@@ -296,8 +303,8 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
           }
         >
           {({ pressed }) => (
-            <MotionView style={[styles.quietRow, rowPress(pressed)]}>
-              <Text style={styles.quietRowText}>
+            <MotionView style={[rowStyles.quietAction, styles.finishedRow, rowPress(pressed)]}>
+              <Text style={rowStyles.quietActionText}>
                 {finished.length === 1
                   ? t('session.tabsSheet.closeFinished_one', 'Close {{count}} finished tab', {
                       count: finished.length
@@ -342,24 +349,7 @@ function FoldOutRow({ children }: { children: ReactNode }) {
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+const stylesSheet = themedStyleSheet(() => ({
   loneGroup: { height: spacing.lg },
-  // Indented to the tab-title rail: "3 older" followed by its disclosure chevron.
-  foldRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    minHeight: 44,
-    paddingLeft: spacing.md + SIDEBAR_MARK_SIZE + spacing.md,
-    borderRadius: radii.control
-  },
-  quiet: { ...type.rowTitle, color: colors.textSecondary },
-  quietRow: {
-    minHeight: 44,
-    justifyContent: 'center',
-    paddingLeft: spacing.md,
-    marginTop: spacing.xs,
-    borderRadius: radii.control
-  },
-  quietRowText: { ...type.rowTitle, color: colors.textSecondary }
+  finishedRow: { marginTop: spacing.xs }
 }))

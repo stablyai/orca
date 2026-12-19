@@ -1,11 +1,16 @@
-import type { InitializeRequest, ClientCapabilities } from '../generated/acp-protocol.generated'
+import {
+  ACP_PROTOCOL_VERSION,
+  type ClientCapabilities,
+  type InitializeRequest
+} from '../generated/acp-protocol.generated'
 import type { AcpPeerHandlers, AcpRequestContext } from '../transport/acp-json-rpc-peer'
 import type { AcpPeerOptions } from '../transport/acp-peer-limits'
 import type { AcpPermissionHandler } from './acp-permission-requests'
+import type { AcpAgentError } from '../transport/acp-errors'
 
 export type AcpSessionRuntimeOptions = {
-  /** OMP's typed busy refusal confirms this prompt never ran. */
-  retryBusyPrompts?: boolean
+  /** A typed busy refusal confirms this prompt never ran. */
+  promptBusy?: (error: AcpAgentError) => boolean
   /** Allow overlapping `session/prompt` RPCs for agents that steer in place without `session/cancel`. */
   concurrentPrompts?: boolean
   clientInfo?: InitializeRequest['clientInfo']
@@ -22,4 +27,18 @@ export type AcpSessionRuntimeOptions = {
   onOtherLine?: (line: string, cut?: boolean) => void
   /** Authentication answers, published synchronously as responses are accepted. */
   onAuthAnswered?: (signedIn: boolean) => void
+}
+
+export function acpInitializeRequest(
+  options: Pick<AcpSessionRuntimeOptions, 'clientInfo' | 'clientCapabilities'>
+): InitializeRequest {
+  return {
+    protocolVersion: ACP_PROTOCOL_VERSION,
+    clientCapabilities: {
+      fs: { readTextFile: false, writeTextFile: false },
+      terminal: false,
+      ...options.clientCapabilities
+    },
+    ...(options.clientInfo === undefined ? {} : { clientInfo: options.clientInfo })
+  }
 }

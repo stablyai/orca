@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest'
-import { resolveWindowsPathExecutable } from './windows-path-executable'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  clearWindowsPathExecutableCache,
+  resolveWindowsPathExecutable
+} from './windows-path-executable'
+
+afterEach(() => {
+  clearWindowsPathExecutableCache()
+})
 
 describe('resolveWindowsPathExecutable', () => {
   it('resolves bare commands from absolute PATH entries, skips relative entries and .bat/.cmd shims', () => {
@@ -48,5 +55,63 @@ describe('resolveWindowsPathExecutable', () => {
     expect(resolveWindowsPathExecutable('build.bat', env, 'win32', (p) => existing.has(p))).toBe(
       'C:\\Windows\\System32\\build.bat'
     )
+  })
+
+  it('caches negative lookups for a bounded TTL to avoid repeated PATH scans, then re-probes', () => {
+    const existing = new Set<string>()
+    const isFile = vi.fn((p: string) => existing.has(p))
+    const env = { PATH: 'C:\\Tools;C:\\Program Files\\Git\\cmd', SystemRoot: 'C:\\Windows' }
+    let now = 1_000
+
+    expect(
+      resolveWindowsPathExecutable('gh', env, 'win32', isFile, { cache: true, now: () => now })
+    ).toBe('C:\\Windows\\System32\\gh')
+    const firstProbeCalls = isFile.mock.calls.length
+    expect(firstProbeCalls).toBeGreaterThan(0)
+
+    // Within TTL, negative cache avoids re-probing PATH.
+    now += 2_000
+    expect(
+      resolveWindowsPathExecutable('gh', env, 'win32', isFile, { cache: true, now: () => now })
+    ).toBe('C:\\Windows\\System32\\gh')
+    expect(isFile.mock.calls.length).toBe(firstProbeCalls)
+
+    // After TTL expires, newly installed CLI is discovered.
+    existing.add('C:\\Tools\\gh.exe')
+    now += 4_000
+    expect(
+      resolveWindowsPathExecutable('gh', env, 'win32', isFile, { cache: true, now: () => now })
+    ).toBe('C:\\Tools\\gh.exe')
+  })
+
+  it('revalidates positive cache precedence after TTL and invalidates removed binaries immediately', () => {
+    const existing = new Set(['C:\\Second\\git.exe'])
+    const isFile = vi.fn((p: string) => existing.has(p))
+    const env = { PATH: 'C:\\First;C:\\Second', SystemRoot: 'C:\\Windows' }
+    let now = 10_000
+
+    expect(
+      resolveWindowsPathExecutable('git', env, 'win32', isFile, { cache: true, now: () => now })
+    ).toBe('C:\\Second\\git.exe')
+
+    // A higher-priority binary is added to an earlier PATH directory.
+    existing.add('C:\\First\\git.exe')
+    now += 2_000
+    expect(
+      resolveWindowsPathExecutable('git', env, 'win32', isFile, { cache: true, now: () => now })
+    ).toBe('C:\\Second\\git.exe')
+
+    // Once TTL expires, earlier PATH directory takes precedence.
+    now += 4_000
+    expect(
+      resolveWindowsPathExecutable('git', env, 'win32', isFile, { cache: true, now: () => now })
+    ).toBe('C:\\First\\git.exe')
+
+    // If the cached binary disappears before TTL, it is invalidated immediately.
+    existing.delete('C:\\First\\git.exe')
+    now += 1_000
+    expect(
+      resolveWindowsPathExecutable('git', env, 'win32', isFile, { cache: true, now: () => now })
+    ).toBe('C:\\Second\\git.exe')
   })
 })

@@ -3,7 +3,10 @@ import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
 import { gitFastForward, gitPull, gitPush } from '../../../git/remotes/remote'
 import { gitPullRebaseFromBase } from '../../../git/remotes/remote-rebase'
-import type { RebaseFromBaseResult } from '../../../../shared/git/status/git-status-types'
+import type {
+  GitPullResult,
+  RebaseFromBaseResult
+} from '../../../../shared/git/status/git-status-types'
 import { validateGitPushTarget } from '../../../git/remotes/push-target-validation'
 import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
 import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
@@ -76,8 +79,9 @@ export function registerGitRemoteBranchMutationHandlers(
         worktreeId?: string
         connectionId?: string
         pushTarget?: GitPushTarget
+        afterFetch?: boolean
       }
-    ): Promise<void> => {
+    ): Promise<GitPullResult> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
@@ -101,10 +105,15 @@ export function registerGitRemoteBranchMutationHandlers(
           admissionTier: 'interactive'
         })
       }
-      await gitPull(worktreePath, materializedPushTarget, {
-        ...gitOptions,
-        admissionTier: 'interactive'
-      })
+      return gitPull(
+        worktreePath,
+        materializedPushTarget,
+        {
+          ...gitOptions,
+          admissionTier: 'interactive'
+        },
+        args.afterFetch
+      )
     }
   )
 
@@ -118,7 +127,7 @@ export function registerGitRemoteBranchMutationHandlers(
         connectionId?: string
         pushTarget?: GitPushTarget
       }
-    ): Promise<void> => {
+    ): Promise<GitPullResult> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
@@ -142,7 +151,7 @@ export function registerGitRemoteBranchMutationHandlers(
           admissionTier: 'interactive'
         })
       }
-      await gitFastForward(worktreePath, materializedPushTarget, {
+      return gitFastForward(worktreePath, materializedPushTarget, {
         ...gitOptions,
         admissionTier: 'interactive'
       })

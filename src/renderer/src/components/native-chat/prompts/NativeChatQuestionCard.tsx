@@ -212,7 +212,7 @@ export function NativeChatQuestionCard({
     // Focus first, so Enter after any digit acts on the row that digit named.
     if (showsPreviews && via === 'digit') {
       cardRef.current
-        ?.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')
+        ?.querySelectorAll<HTMLButtonElement>('[data-native-chat-question-option]')
         [optionIndex]?.focus()
     }
     // Enter on a chosen single-select row does what the footer says (Next/Submit), never deselects.
@@ -313,15 +313,13 @@ export function NativeChatQuestionCard({
             ref={surfaceRef}
             data-native-chat-dock-clip
             className={cn(
-              'native-chat-question-card-surface scrollbar-sleek relative z-[1] flex min-h-0 flex-col overflow-y-auto rounded-xl border border-primary/28 bg-chat-canvas bg-[linear-gradient(var(--color-chat-composer-surface),var(--color-chat-composer-surface))]',
+              'native-chat-question-card-surface scrollbar-sleek relative z-[1] flex min-h-0 flex-col overflow-y-auto rounded-xl border border-primary/28 bg-chat-canvas bg-[linear-gradient(var(--chat-composer-surface),var(--chat-composer-surface))]',
               joinedAbove !== null ? 'rounded-t-none' : 'shadow-sm',
               look?.surfaceClassName
             )}
           >
             <NativeChatQuestionCardHeader
-              steps={prompt.questions.map((_, i) => ({
-                answered: answeredAt(i)
-              }))}
+              steps={prompt.questions.map((_, i) => ({ answered: answeredAt(i) }))}
               index={index}
               question={
                 look?.renderQuestion ? (
@@ -402,19 +400,21 @@ export function NativeChatQuestionCard({
             </div>
             <div
               data-native-chat-dock-pinned
-              className="native-chat-question-card-footer relative flex shrink-0 items-center gap-2 px-3.5 pt-3 pb-3.5"
+              className={cn(
+                'native-chat-question-card-footer relative flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-3.5 pt-3 pb-3.5',
+                index > 0 && '@container/question-footer'
+              )}
             >
               {index > 0 ? (
                 <button
                   type="button"
                   disabled={isSubmitting}
                   onClick={() => goTo(index - 1)}
-                  className="inline-flex h-8 shrink-0 items-center rounded-lg px-3 text-[length:calc(var(--chat-ui-size,var(--text-sm))*13/14)] font-semibold text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground/45 disabled:opacity-50"
+                  className="inline-flex h-8 shrink-0 items-center rounded-lg px-3 @max-[17rem]/question-footer:px-1.5 text-[length:calc(var(--chat-ui-size,var(--text-sm))*13/14)] font-semibold text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground/45 disabled:opacity-50"
                 >
                   {t('components.native-chat.question.back', 'Back')}
                 </button>
               ) : null}
-              <span className="flex-1" />
               <NativeChatQuestionConfirmButton
                 label={
                   isSubmitting

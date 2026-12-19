@@ -8,6 +8,7 @@ import {
 } from './comment-markdown-code-renderers'
 import {
   GitHubUserAttachmentVideo,
+  InsideMarkdownAnchorContext,
   isGitHubUserAttachmentVideoLink
 } from './comment-markdown-github-attachment-media'
 import { DocumentMarkdownImage } from './comment-markdown-document-image'
@@ -251,7 +252,8 @@ export function createCompactCommentMarkdownComponents(
 export function createDocumentCommentMarkdownComponents(
   onLinkClick?: CommentMarkdownLinkClickHandler,
   renderCodeBlock?: DocumentCodeBlockRenderer,
-  embedMedia = true
+  embedMedia = true,
+  expandImages = false
 ): Components {
   return {
     p: ({ node, children }) => (
@@ -262,7 +264,9 @@ export function createDocumentCommentMarkdownComponents(
     a: ({ node, href, children }) =>
       embedMedia && isGitHubUserAttachmentVideoLink(href, children) ? (
         // GitHub APIs return uploaded videos as links; embed them as GitHub’s renderer does.
-        <GitHubUserAttachmentVideo href={href}>{children}</GitHubUserAttachmentVideo>
+        <GitHubUserAttachmentVideo href={href} onLinkClick={onLinkClick}>
+          {children}
+        </GitHubUserAttachmentVideo>
       ) : (
         <a
           dir={markdownNodeDirection(node)}
@@ -273,7 +277,7 @@ export function createDocumentCommentMarkdownComponents(
           onClick={(e) => handleMarkdownAnchorClick(e, href, onLinkClick)}
           onAuxClick={(e) => handleMarkdownAnchorAuxClick(e, href, onLinkClick)}
         >
-          {children}
+          <InsideMarkdownAnchorContext value={true}>{children}</InsideMarkdownAnchorContext>
         </a>
       ),
     code: CommentMarkdownDocumentCode,
@@ -281,7 +285,12 @@ export function createDocumentCommentMarkdownComponents(
       <CommentMarkdownDocumentPre
         renderCodeBlock={renderCodeBlock}
         renderDefaultCarouselImage={(image) => (
-          <DocumentMarkdownImage alt={image.alt} src={image.src} onLinkClick={onLinkClick} />
+          <DocumentMarkdownImage
+            alt={image.alt}
+            src={image.src}
+            onLinkClick={onLinkClick}
+            expandImages={expandImages}
+          />
         )}
         node={node}
       >
@@ -321,7 +330,14 @@ export function createDocumentCommentMarkdownComponents(
         </blockquote>
       )
     },
-    img: ({ alt, src }) => <DocumentMarkdownImage alt={alt} src={src} onLinkClick={onLinkClick} />,
+    img: ({ alt, src }) => (
+      <DocumentMarkdownImage
+        alt={alt}
+        src={src}
+        onLinkClick={onLinkClick}
+        expandImages={expandImages}
+      />
+    ),
     // Contain document GFM tables even in wider dashboard dialogs.
     table: ({ node, children }) => (
       <div className="my-3 max-w-full overflow-x-auto rounded-md border border-border/60">
@@ -354,7 +370,7 @@ export function selectCommentMarkdownComponents({
 }): Components {
   if (variant === 'document') {
     return onLinkClick || renderCodeBlock
-      ? createDocumentCommentMarkdownComponents(onLinkClick, renderCodeBlock)
+      ? createDocumentCommentMarkdownComponents(onLinkClick, renderCodeBlock, true, expandImages)
       : documentCommentMarkdownComponents
   }
   return onLinkClick || expandImages

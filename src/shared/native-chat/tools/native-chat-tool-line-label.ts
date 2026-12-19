@@ -1,6 +1,7 @@
 import { isRecord } from '../../agent-status/child-work/agent-status-child-work-value-guards'
 import { getRuntimePathBasename } from '../../file-access/cross-platform-path'
-import { clipAtWord } from '../../text/surrogate-safe-text-slice'
+import { firstMarkdownPlainLine } from '../../markdown/markdown-plain-line'
+import { clipAtWord, sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { extractString } from '../../text/trimmed-string'
 import { nativeChatCommandLanguage } from './native-chat-command-language'
 import { isNativeChatFileCountPath } from './native-chat-edit-patch-files'
@@ -17,6 +18,12 @@ import {
   summarizeToolInput
 } from './native-chat-tool-summary'
 import { MAX_TOOL_PREVIEW_LENGTH } from './native-chat-tool-preview-prefix'
+import {
+  ANTIGRAVITY_SUBAGENT_ROW_NAMES,
+  ANTIGRAVITY_SUBAGENT_ROWS,
+  withoutSerializedInput
+} from './native-chat-subagent-tool-rows'
+import { isCodexCollabToolRowName } from '../../agent-hook-listener/providers/codex/codex-collab-agent-tools'
 import type { NativeChatToolCallBlock, NativeChatToolResultBlock } from '../native-chat-types'
 
 /** Shared desktop/mobile tool verbs; desktop translates the English record. */
@@ -49,7 +56,13 @@ export const NATIVE_CHAT_TOOL_ROW_VERB_COPY = {
   updatedPlan: 'Updated the plan',
   task: 'Task',
   scheduling: 'Scheduling',
-  scheduled: 'Scheduled'
+  scheduled: 'Scheduled',
+  checkingSubagents: 'Checking on subagents',
+  checkedSubagents: 'Checked on subagents',
+  stoppingSubagent: 'Stopping a subagent',
+  stoppedSubagent: 'Stopped a subagent',
+  stoppingSubagents: 'Stopping all subagents',
+  stoppedSubagents: 'Stopped all subagents'
 } as const
 
 export type NativeChatToolRowVerb = keyof typeof NATIVE_CHAT_TOOL_ROW_VERB_COPY
@@ -131,15 +144,50 @@ function taskIdOrAction(input: Record<string, unknown>): string | null {
   return taskId ? getRuntimePathBasename(taskId) || taskId : extractString(input.Action)
 }
 
-type NativeChatTaskRow = {
+// The row shows only the opening words, so it reads only the field's start, which also bounds the
+// Markdown pass on a huge plan or reason.
+const PLAN_OPENING_SCAN_LIMIT = 1_000
+// Lines that hold only Markdown structure: a code fence, a rule, an HTML tag or comment, a table row.
+const PLAN_STRUCTURE_LINE = /^\s*(?:`{3,}|~{3,}|<|\||(?:[-*_]\s*){3,}$)/
+
+/** First line of words in a plan review's Markdown field, or '' when absent (e.g. Grok). */
+function markdownOpeningLine(field: 'plan' | 'reason') {
+  return (input: Record<string, unknown>): string => {
+    const text = input[field]
+    return typeof text === 'string'
+      ? firstMarkdownPlainLine(sliceAtCodeUnitLimit(text, PLAN_OPENING_SCAN_LIMIT), {
+          skipLine: PLAN_STRUCTURE_LINE
+        })
+      : ''
+  }
+}
+
+const planOpeningLine = markdownOpeningLine('plan')
+const reasonOpeningLine = markdownOpeningLine('reason')
+
+export type NativeChatTaskRow = {
   running: NativeChatToolRowVerb
   completed: NativeChatToolRowVerb
   target: (input: Record<string, unknown>) => string | null
+  /** Verbs that depend on the input, such as the action a call took; null keeps the pair above. */
+  verbs?: (
+    input: Record<string, unknown>
+  ) => { running: NativeChatToolRowVerb; completed: NativeChatToolRowVerb } | null
 }
 
 // Antigravity's plan, task and schedule tools name a step, a task or a prompt rather than prose.
 const ANTIGRAVITY_TASK_ROWS = new Map<string, NativeChatTaskRow>([
   ['update_steps', { running: 'updatingPlan', completed: 'updatedPlan', target: currentPlanStep }],
+  // agy sends the review reason as Markdown in `reason`; an absent reason falls back to the bare verb.
+  [
+    'enter_plan_mode',
+    { running: 'updatingPlan', completed: 'updatedPlan', target: reasonOpeningLine }
+  ],
+  // agy and Qwen Code send the plan as Markdown in `plan`; Grok's input carries none.
+  [
+    'exit_plan_mode',
+    { running: 'updatingPlan', completed: 'updatedPlan', target: planOpeningLine }
+  ],
   ['manage_task', { running: 'task', completed: 'task', target: taskIdOrAction }],
   [
     'schedule',
@@ -148,8 +196,12 @@ const ANTIGRAVITY_TASK_ROWS = new Map<string, NativeChatTaskRow>([
       completed: 'scheduled',
       target: (input) => extractString(input.Prompt)
     }
-  ]
+  ],
+  ...ANTIGRAVITY_SUBAGENT_ROWS
 ])
+
+// Claude's WebFetch and Antigravity's read_url_content fetch one URL rather than search.
+const WEB_FETCH_ROW_WORDS = new Set(['webfetch', 'read_url_content'])
 
 /** What a tool row says: the verb for its category and state, and the target it names. */
 export function nativeChatToolLineLabel(
@@ -170,8 +222,9 @@ export function nativeChatToolLineLabel(
   const failed = call.state === 'failed' || result?.isError === true
 
   if (taskRow) {
-    const verb = running ? taskRow.running : completed ? taskRow.completed : null
     const input = normalizeToolInput(call.input)
+    const verbs = (isRecord(input) && taskRow.verbs?.(input)) || taskRow
+    const verb = running ? verbs.running : completed ? verbs.completed : null
     const taskTarget = isRecord(input) ? taskRow.target(input) : null
     if (taskTarget !== null) {
       const target = taskTarget ? clipAtWord(taskTarget, MAX_TOOL_PREVIEW_LENGTH) : ''
@@ -187,10 +240,15 @@ export function nativeChatToolLineLabel(
       }
     }
     const fallback = createNormalizedToolInputDisplay(input)
+    const label = withoutSerializedInput(
+      fallback.label,
+      input,
+      ANTIGRAVITY_SUBAGENT_ROW_NAMES.has(call.name.trim().toLowerCase())
+    )
     return {
       verb,
-      target: fallback.label,
-      title: fallback.filePath ?? fallback.label,
+      target: label,
+      title: fallback.filePath ?? label,
       command: false,
       filePath: null,
       fullCommand: null,
@@ -205,7 +263,8 @@ export function nativeChatToolLineLabel(
   let commandDetail: string | null = null
   let commandLanguage: string | null = null
   let verb: NativeChatToolRowVerb | null = null
-  let target = display.label
+  const quiet = category === 'subAgentActivity' || isCodexCollabToolRowName(call.name)
+  let target = withoutSerializedInput(display.label, normalizeToolInput(call.input), quiet)
   let title = display.filePath ?? target
   // Only reads/edits target files; Codex Diff’s N files summary names no openable path.
   const filePath =
@@ -250,7 +309,7 @@ export function nativeChatToolLineLabel(
   } else if (category === 'listFiles') {
     verb = phaseVerb(phase, { running: 'listing', completed: 'listed', failed: 'triedList' })
   } else if (category === 'webSearch') {
-    if (call.name.trim().toLowerCase() === 'webfetch') {
+    if (WEB_FETCH_ROW_WORDS.has(call.name.trim().toLowerCase())) {
       const url = nativeChatToolInputText(call.input, 'url') ?? target
       target = url.replace(/^[a-z][a-z\d+.-]*:\/\//i, '')
       title = url
@@ -261,6 +320,13 @@ export function nativeChatToolLineLabel(
         completed: 'searchedWeb',
         failed: 'triedSearchWeb'
       })
+    }
+  } else if (category === null) {
+    // A generic call (e.g. an ACP title) that carries a command opens to it, not just its clipped preview.
+    const plainCommand = nativeChatPlainCommandInput(call.input)?.trim()
+    if (plainCommand && plainCommand !== target) {
+      commandDetail = plainCommand
+      title = plainCommand
     }
   }
   return { verb, target, title, command, filePath, fullCommand, commandDetail, commandLanguage }

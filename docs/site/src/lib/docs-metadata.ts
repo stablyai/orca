@@ -5,6 +5,65 @@ import { docsVersioning } from '../../versioning.config'
 
 const docsRoot = join(/*turbopackIgnore: true*/ process.cwd(), 'content', 'docs')
 const lastModifiedCache = new Map<string, Date>()
+let gitLastModifiedIndex: Map<string, Date> | null = null
+
+function loadGitLastModifiedIndex(): Map<string, Date> {
+  if (gitLastModifiedIndex) {
+    return gitLastModifiedIndex
+  }
+  const index = new Map<string, Date>()
+  try {
+    // Single-pass git log populates every doc timestamp once instead of spawning git per page.
+    const output = execFileSync(
+      'git',
+      [
+        '-c',
+        'core.quotepath=off',
+        'log',
+        '--cc',
+        '--format=commit:%cI',
+        '--name-only',
+        '--',
+        'content/docs'
+      ],
+      {
+        cwd: process.cwd(),
+        encoding: 'utf8',
+        maxBuffer: 16 * 1024 * 1024,
+        stdio: ['ignore', 'pipe', 'ignore']
+      }
+    )
+    let currentDate: Date | undefined
+    for (const rawLine of output.split(/\r?\n/)) {
+      const line = rawLine.trim()
+      if (!line) {
+        continue
+      }
+      if (line.startsWith('commit:')) {
+        const parsed = new Date(line.slice('commit:'.length))
+        currentDate = Number.isNaN(parsed.getTime()) ? undefined : parsed
+        continue
+      }
+      if (!currentDate) {
+        continue
+      }
+      const normalized = line.replace(/\\/g, '/')
+      const marker = 'content/docs/'
+      const markerIndex = normalized.indexOf(marker)
+      if (markerIndex === -1) {
+        continue
+      }
+      const relative = normalized.slice(markerIndex + marker.length)
+      if (!index.has(relative)) {
+        index.set(relative, currentDate)
+      }
+    }
+  } catch {
+    // Fall back to filesystem mtime in gitless build environments.
+  }
+  gitLastModifiedIndex = index
+  return index
+}
 
 function resolveDocFilePath(relativePath: string): string {
   return join(/*turbopackIgnore: true*/ docsRoot, relativePath)
@@ -19,39 +78,22 @@ export function getDocRawMarkdownPath(slug?: string[]): string {
 }
 
 export function getDocLastModified(relativePath: string): Date {
-  const cached = lastModifiedCache.get(relativePath)
+  const normalizedPath = relativePath.replace(/\\/g, '/')
+  const cached = lastModifiedCache.get(normalizedPath)
   if (cached) {
     return cached
   }
 
-  const filePath = resolveDocFilePath(relativePath)
-  let resolved: Date | undefined
-
-  try {
-    const iso = execFileSync('git', ['log', '-1', '--format=%cI', '--', filePath], {
-      cwd: process.cwd(),
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore']
-    }).trim()
-    if (iso) {
-      const parsed = new Date(iso)
-      if (!Number.isNaN(parsed.getTime())) {
-        resolved = parsed
-      }
-    }
-  } catch {
-    // Fall back to filesystem mtime in gitless build environments.
-  }
-
+  let resolved = loadGitLastModifiedIndex().get(normalizedPath)
   if (!resolved) {
     try {
-      resolved = statSync(filePath).mtime
+      resolved = statSync(resolveDocFilePath(relativePath)).mtime
     } catch {
       resolved = new Date()
     }
   }
 
-  lastModifiedCache.set(relativePath, resolved)
+  lastModifiedCache.set(normalizedPath, resolved)
   return resolved
 }
 
@@ -78,6 +120,23 @@ export type FaqItem = {
   answer: string
 }
 
+function truncateCleanly(text: string, maxLength: number): string {
+  if (text.length <= maxLength) {
+    return text
+  }
+  const slice = text.slice(0, maxLength)
+  const sentenceEnd = Math.max(
+    slice.lastIndexOf('. '),
+    slice.lastIndexOf('? '),
+    slice.lastIndexOf('! ')
+  )
+  if (sentenceEnd >= Math.floor(maxLength * 0.6)) {
+    return slice.slice(0, sentenceEnd + 1).trim()
+  }
+  const wordEnd = slice.lastIndexOf(' ')
+  return (wordEnd > 0 ? slice.slice(0, wordEnd) : slice).trim()
+}
+
 export function extractFaqItems(relativePath: string): FaqItem[] {
   const raw = readFileSync(resolveDocFilePath(relativePath), 'utf8')
   const body = raw.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n*/, '').replace(/^import\s+.*$/gm, '')
@@ -86,7 +145,7 @@ export function extractFaqItems(relativePath: string): FaqItem[] {
 
   for (const section of sections) {
     const lines = section.split(/\r?\n/)
-    const heading = lines[0]?.trim()
+    const heading = lines[0]?.replace(/[*_`]/g, '').trim()
     if (!heading || /^(related|next steps|still stuck)/i.test(heading)) {
       continue
     }
@@ -96,6 +155,7 @@ export function extractFaqItems(relativePath: string): FaqItem[] {
       .replace(/```[\s\S]*?```/g, (block) => block.replace(/```[^\n]*\n?|\n?```/g, '').trim())
       .replace(/<[^>]+>/g, ' ')
       .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1')
+      .replace(/^\s*[-*]\s+/gm, '')
       .replace(/[*_`#]/g, '')
       .replace(/\s+/g, ' ')
       .trim()
@@ -103,7 +163,7 @@ export function extractFaqItems(relativePath: string): FaqItem[] {
     if (content.length >= 24) {
       items.push({
         question: heading,
-        answer: content.slice(0, 600)
+        answer: truncateCleanly(content, 600)
       })
     }
   }

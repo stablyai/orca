@@ -11,10 +11,13 @@ import {
 import {
   createDomTextSearchHighlights,
   findDomTextSearchRanges,
-  type DomTextSearchInstance,
-  type DomTextSearchScope
+  type DomTextSearchInstance
 } from '@/lib/text-search/dom-text-search-highlights'
-import { nativeChatFindGeometry } from './native-chat-find-visibility'
+import {
+  nativeChatFindGeometry,
+  visibleTextScope,
+  WORD_GROUP_SELECTOR
+} from './native-chat-find-visibility'
 import {
   NATIVE_CHAT_BOT_FIND_UNFOLDED_ATTRIBUTE,
   NATIVE_CHAT_FIND_FOLD_ATTRIBUTE,
@@ -29,10 +32,6 @@ const chatFindHighlights = createDomTextSearchHighlights({
 
 const TRANSCRIPT_COLUMN_SELECTOR = '[data-native-chat-transcript-column]'
 const TRANSCRIPT_SCROLL_SELECTOR = '[data-native-chat-scroll]'
-/** Row chrome, not transcript (timestamps, copy): marked, so find counts only message text. */
-const SKIPPED_TEXT_SELECTOR = '.sr-only, [hidden], [data-native-chat-find-skip]'
-/** A streamed reply's text node while its words fade in: each new word is its own element. */
-const WORD_GROUP_SELECTOR = '[data-word-group]'
 /** Streamed text with no match in it grows every frame; re-searching it this often is plenty. */
 const TEXT_GROWTH_SEARCH_DELAY_MS = 120
 
@@ -50,26 +49,6 @@ function holdsMatch(node: Node, matchNodes: ReadonlySet<Node>): boolean {
     matchNodes.has(node) ||
     Array.from(node.childNodes).some((child) => holdsMatch(child, matchNodes))
   )
-}
-
-function visibleTextScope(reuse: Range[]): DomTextSearchScope {
-  const rejected = new Map<HTMLElement, boolean>()
-  return {
-    rejectElement: (element) => {
-      let reject = rejected.get(element)
-      if (reject === undefined) {
-        reject =
-          element.closest(SKIPPED_TEXT_SELECTOR) !== null ||
-          (typeof element.checkVisibility === 'function' &&
-            !element.checkVisibility({ visibilityProperty: true }))
-        rejected.set(element, reject)
-      }
-      return reject
-    },
-    // Highlighted code and fading reply words split text into spans; match across them.
-    joinedTextSelector: `code, ${WORD_GROUP_SELECTOR}`,
-    reuse
-  }
 }
 
 function firstVisibleMatch(
@@ -117,6 +96,7 @@ export function useNativeChatFindMatches({
   isVisible,
   revealMatch,
   restoredQuery = null,
+  foldSearchVariants = true,
   onSearched
 }: {
   rootRef: React.RefObject<HTMLDivElement | null>
@@ -126,6 +106,8 @@ export function useNativeChatFindMatches({
   revealMatch: (match: Range) => void
   /** The query a restored bar came back with: already searched, so it reveals nothing on its own. */
   restoredQuery?: string | null
+  /** Fold as the host counts: an older host doesn't fold quote variants and ς. */
+  foldSearchVariants?: boolean
   /** After each search, with its matches: a caller picks its own match among them. */
   onSearched?: (matches: readonly Range[], allMatches: readonly Range[]) => void
 }): NativeChatFindMatches {
@@ -163,9 +145,8 @@ export function useNativeChatFindMatches({
     const root = rootRef.current
     const column = root?.querySelector<HTMLElement>(TRANSCRIPT_COLUMN_SELECTOR)
     const scroller = root?.querySelector(TRANSCRIPT_SCROLL_SELECTOR) ?? null
-    const found = column
-      ? findDomTextSearchRanges(column, query, visibleTextScope([...matchesRef.current]))
-      : []
+    const scope = visibleTextScope([...matchesRef.current], foldSearchVariants)
+    const found = column ? findDomTextSearchRanges(column, query, scope) : []
     const geometry = scroller ? nativeChatFindGeometry(scroller) : null
     const matches = geometry ? found.filter((match) => !geometry.clippedAway(match)) : found
     const newQuery = searchedQueryRef.current !== query
@@ -197,7 +178,7 @@ export function useNativeChatFindMatches({
       revealMatch(matches[first.index])
     }
     return found
-  }, [activate, barRef, instance, keptRef, query, revealMatch, rootRef])
+  }, [activate, barRef, foldSearchVariants, instance, keptRef, query, revealMatch, rootRef])
   // Latest caller's handler, so a new one each render never re-runs the search effect.
   const onSearchedRef = useRef(onSearched)
   useLayoutEffect(() => {

@@ -2,12 +2,16 @@
 import { renderHook } from '@testing-library/react'
 import { beforeEach, expect, it } from 'vitest'
 import { translate } from '@/i18n/i18n'
-import { nativeChatNotesImageName } from './native-chat-media-notes'
+import { nativeChatNotesImageName, nativeChatUniqueNotesImageName } from './native-chat-media-notes'
+import { sanitizeAgentSessionAttachmentName } from '../../../../../../shared/agent-session/agent-session-attachments'
 import {
   nativeChatAnnotateReason,
   nativeChatNotesCloseBlockedText
 } from './native-chat-notes-reasons'
-import { handleNativeChatMediaViewportKey } from './native-chat-media-viewport-keys'
+import {
+  handleNativeChatMediaDialogKey,
+  handleNativeChatMediaViewportKey
+} from './native-chat-media-viewport-keys'
 import {
   useNativeChatMediaViewerFocus,
   type NativeChatMediaViewerFocusSession
@@ -22,7 +26,27 @@ it('names a copy of a marked copy by generation, never -notes-notes', () => {
   expect(nativeChatNotesImageName('dashboard.png', undefined)).toBe('dashboard-notes.png')
   expect(nativeChatNotesImageName('dashboard-notes.png', undefined)).toBe('dashboard-notes-2.png')
   expect(nativeChatNotesImageName('dashboard-notes-2.png', undefined)).toBe('dashboard-notes-3.png')
-  expect(nativeChatNotesImageName('clip.mov', 1.5)).toBe('clip-1_50s-notes.png')
+  // A frame's time reads as the notes text writes it: 1:20 would read as a minute and twenty.
+  expect(nativeChatNotesImageName('clip.mov', 1.5)).toBe('clip-0_01s-notes.png')
+  expect(nativeChatNotesImageName('clip.mov', 1.5, 1)).toBe('clip-0_01.5s-notes.png')
+  expect(nativeChatNotesImageName('clip.mov', 80.25, 2)).toBe('clip-1_20.25s-notes.png')
+})
+
+it('a long video name keeps each frame’s time and repeat number through the store’s name limit', () => {
+  const name = `${'a'.repeat(200)}.mp4`
+  const first = nativeChatNotesImageName(name, 1)
+  const second = nativeChatNotesImageName(name, 2)
+  const again = nativeChatUniqueNotesImageName(first, new Set([first]))
+  const stored = [first, second, again].map(sanitizeAgentSessionAttachmentName)
+  // The store keeps each name as given, so every frame's section names its own file.
+  expect(stored).toEqual([first, second, again])
+  expect(new Set(stored).size).toBe(3)
+  expect(first.endsWith('-0_01s-notes.png')).toBe(true)
+  expect(again.endsWith('-0_01s-notes-2.png')).toBe(true)
+  // Cut on whole characters: a name of wide characters stays valid text.
+  const wide = nativeChatNotesImageName(`${'é'.repeat(150)}.mov`, 3)
+  expect(sanitizeAgentSessionAttachmentName(wide)).toBe(wide)
+  expect(wide.endsWith('-0_03s-notes.png')).toBe(true)
 })
 
 it('says why notes wait, by what the message box is doing', () => {
@@ -68,6 +92,37 @@ it('Shift+arrow pans a larger step than arrow', () => {
     )
   }
   expect(steps[1]).toBeGreaterThan(steps[0])
+})
+
+it('C and Shift+C keep their meaning with CapsLock on', () => {
+  const calls: string[] = []
+  const press = (key: string, shiftKey: boolean, annotating: boolean): void =>
+    handleNativeChatMediaDialogKey(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these fields of the key event.
+      {
+        key,
+        code: 'KeyC',
+        shiftKey,
+        altKey: false,
+        metaKey: false,
+        ctrlKey: false,
+        target: document.body,
+        preventDefault: () => {}
+      } as unknown as React.KeyboardEvent<HTMLDivElement>,
+      {
+        editor: { undo: () => false, redo: () => false },
+        annotating,
+        canAnnotate: true,
+        step: null,
+        startAnnotating: () => calls.push('start'),
+        finishAnnotating: () => calls.push('finish'),
+        togglePanel: () => calls.push('panel')
+      }
+    )
+  // CapsLock inverts the letter's case: C reports 'C' unshifted, Shift+C reports 'c'.
+  press('C', false, false)
+  press('c', true, true)
+  expect(calls).toEqual(['start', 'panel'])
 })
 
 it('stepping to another image keeps the opener, and closing returns focus to it', () => {

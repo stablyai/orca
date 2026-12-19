@@ -87,6 +87,12 @@ describe('checkoutRegistrationAfterTrash', () => {
     expect(await check()).toBe('registered')
   })
 
+  it('is absent when Git lists more than 512 unrelated worktrees', async () => {
+    const many = Array.from({ length: 600 }, (_, index) => join(scratch, `w${index}`))
+    answer(listing(repo, ...many))
+    expect(await check()).toBe('absent')
+  })
+
   it('keeps the path when a listed sibling differs from the vacated path only by case', async () => {
     // Windows path comparison folds case, so the listing names the vacated path outright. Elsewhere,
     // case-insensitive volumes resolve both spellings to one directory and case-sensitive ones see a

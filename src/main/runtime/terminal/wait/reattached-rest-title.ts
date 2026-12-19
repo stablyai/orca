@@ -41,7 +41,7 @@ export function reattachedRestTitleAgent(pty: Omit<RestTitlePty, 'ptyId'>): TuiA
 export class ReattachedRestTitleReads<Pty extends RestTitlePty> {
   private readonly lastReadByPtyId = new Map<
     string,
-    { outputClockAt: number | null; rootPid: number | null; at: number }
+    { outputClockAt: number | null; sequence: number; rootPid: number | null; at: number }
   >()
   private readonly inFlight = new Set<string>()
 
@@ -52,7 +52,7 @@ export class ReattachedRestTitleReads<Pty extends RestTitlePty> {
 
   /** Null when there is nothing to ask now; else whether the rest title's own agent was confirmed
    *  in front, with the pane unchanged, and its idle admitted. */
-  confirm(pty: Pty): Promise<boolean> | null {
+  confirm(pty: Pty, sequence: number): Promise<boolean> | null {
     const agent = reattachedRestTitleAgent(pty)
     if (!agent || !this.confirmRestTitle || this.inFlight.has(pty.ptyId)) {
       return null
@@ -63,12 +63,13 @@ export class ReattachedRestTitleReads<Pty extends RestTitlePty> {
     const last = this.lastReadByPtyId.get(pty.ptyId)
     if (
       last?.outputClockAt === outputClockAt &&
+      last.sequence === sequence &&
       last.rootPid === rootPid &&
       Date.now() - last.at < READ_RETRY_MS
     ) {
       return null
     }
-    this.lastReadByPtyId.set(pty.ptyId, { outputClockAt, rootPid, at: Date.now() })
+    this.lastReadByPtyId.set(pty.ptyId, { outputClockAt, sequence, rootPid, at: Date.now() })
     this.inFlight.add(pty.ptyId)
     return this.confirmRestTitle(pty.ptyId, agent)
       .catch(() => false)

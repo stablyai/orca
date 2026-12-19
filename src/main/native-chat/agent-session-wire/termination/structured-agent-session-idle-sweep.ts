@@ -9,6 +9,7 @@ import type { StructuredAgentSessionLogger } from '../host/structured-agent-sess
 import type { StructuredAgentSessionCurrentWorkHost } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import type { JournalWorkAnswer } from '../../agent-session-journal/journal-work-read'
+import { unchangedStructuredAgentSessionChild } from './structured-agent-session-unchanged-child'
 
 type RunningChild = NonNullable<StructuredAgentSessionHostSession['child']>
 
@@ -31,9 +32,13 @@ export type StructuredAgentSessionIdleSweepDeps = {
   providerHoldsDispatch: (sessionId: string) => boolean
   /** Provider-declared background work, asked fresh before a running child's idle stop. */
   confirmIdle: (sessionId: string) => Promise<AgentSessionIdleConfirmation> | undefined
+  /** Settle stale provider child work past its bounded idle hold before checking childWorkOpen. */
+  reconcileStaleChildWork?: (sessionId: string) => boolean
+  /** Bounded wait for provider writes already admitted; never rejects. */
+  drainProviderEvidence: (sessionId: string) => Promise<unknown>
   store: StructuredAgentSessionCurrentWorkHost['store']
-  /** Already inside nonreentrant session serialization. */
-  stopAgent: (sessionId: string) => Promise<void>
+  /** Already inside nonreentrant session serialization; decide again at the point of close. */
+  stopAgent: (sessionId: string, onlyIf?: () => boolean) => Promise<void>
   stopStartingAgent: (sessionId: string) => Promise<void>
   /** Whether the start's own deadline, which runs on awake time, still times this child. */
   startTimed: (sessionId: string, child: RunningChild) => boolean
@@ -44,6 +49,8 @@ export type StructuredAgentSessionIdleSweepDeps = {
   idleMs?: () => number | null
   /** A client is subscribed to the chat; an early release leaves it to the window. */
   viewed?: (sessionId: string) => boolean
+  /** Optional periodic hook piggybacked on the sweep tick (e.g. daily quiet bot-chat close). */
+  onTick?: (now: number) => Promise<void> | void
 }
 
 export type StructuredAgentSessionChildWorkReads = {
@@ -51,6 +58,8 @@ export type StructuredAgentSessionChildWorkReads = {
   currentWork: () => Promise<JournalWorkAnswer<'child-work'> | null>
   /** Provider evidence; bounded stores may have refused a record. */
   childWorkOpen: () => boolean
+  /** Open non-agent child work (background commands, monitors, workflows) that runs without model calls. */
+  nonAgentChildWorkOpen?: () => boolean
   /** Orchestration dispatch custody; omitted when only live child-process work blocks eviction. */
   hasOpenDispatch?: () => boolean
   providerHoldsDispatch: () => boolean
@@ -110,6 +119,16 @@ export class StructuredAgentSessionIdleSweep {
           )
         )
       )
+      if (!this.deps.isDisposed() && this.deps.onTick) {
+        try {
+          await this.deps.onTick(this.deps.now())
+        } catch (error: unknown) {
+          this.deps.logger.warn('an idle sweep hook failed', {
+            scope: 'idle-sweep',
+            error
+          })
+        }
+      }
     } finally {
       this.running = false
     }
@@ -148,11 +167,11 @@ export class StructuredAgentSessionIdleSweep {
         onlyAccountKey
       )
     )
-    if (!unconfirmed) {
+    if (!unconfirmed || this.deps.isDisposed()) {
       return
     }
     const answer = (await this.deps.confirmIdle(sessionId)) ?? 'idle'
-    if (answer === 'unknown') {
+    if (answer === 'unknown' || this.deps.isDisposed()) {
       return
     }
     await this.deps.serialize(sessionId, async () => {
@@ -190,11 +209,25 @@ export class StructuredAgentSessionIdleSweep {
     if (session.child?.phase === 'starting' && this.deps.startTimed(sessionId, session.child)) {
       return null
     }
+    // Land provider writes still committing so the work read and snapshot below include them.
+    const unchanged =
+      confirmed && session.child === confirmed && !confirmed.close
+        ? await this.snapshotAfterDrain(sessionId, session, confirmed)
+        : null
+    // Reconcile expired provider holds even under Never or when child-work tracking has no handle.
+    if (
+      session.child &&
+      session.child.phase !== 'starting' &&
+      this.deps.reconcileStaleChildWork?.(sessionId)
+    ) {
+      await this.deps.drainProviderEvidence(sessionId)
+    }
     // Renew owed work every tick to allow a full window for the lead’s post-child wake-up.
     if (
       session.child &&
       session.child.phase !== 'starting' &&
-      (await this.owesWork(sessionId, session))
+      ((!releasing && this.deps.childWorkOpen(sessionId)) ||
+        (await this.owesWork(sessionId, session)))
     ) {
       this.deps.sessions.touch(sessionId)
       return null
@@ -220,10 +253,35 @@ export class StructuredAgentSessionIdleSweep {
       if (session.child !== confirmed) {
         return session.child
       }
-      await this.deps.stopAgent(sessionId)
+      await this.deps.stopAgent(
+        sessionId,
+        unchanged
+          ? () =>
+              unchanged() &&
+              !this.deps.deliveryActive(sessionId) &&
+              !structuredAgentSessionChildHasOpenWork(this.workReads(sessionId), null)
+          : undefined
+      )
     }
     await this.deps.closeConversation(sessionId)
     return null
+  }
+
+  private async snapshotAfterDrain(
+    sessionId: string,
+    session: StructuredAgentSessionHostSession,
+    child: RunningChild
+  ): Promise<() => boolean> {
+    await this.deps.drainProviderEvidence(sessionId)
+    return unchangedStructuredAgentSessionChild(session, child)
+  }
+
+  private workReads(sessionId: string): Omit<StructuredAgentSessionChildWorkReads, 'currentWork'> {
+    return {
+      childWorkOpen: () => this.deps.childWorkOpen(sessionId),
+      hasOpenDispatch: () => this.deps.hasOpenDispatch(sessionId),
+      providerHoldsDispatch: () => this.deps.providerHoldsDispatch(sessionId)
+    }
   }
 
   private async queuedOrDelivering(sessionId: string, session: StructuredAgentSessionHostSession) {
@@ -243,11 +301,7 @@ export class StructuredAgentSessionIdleSweep {
     return (
       (await this.queuedOrDelivering(sessionId, session)) ||
       structuredAgentSessionChildHasOpenWork(
-        {
-          childWorkOpen: () => this.deps.childWorkOpen(sessionId),
-          hasOpenDispatch: () => this.deps.hasOpenDispatch(sessionId),
-          providerHoldsDispatch: () => this.deps.providerHoldsDispatch(sessionId)
-        },
+        this.workReads(sessionId),
         await readHostStructuredAgentSessionWork(this.deps, sessionId, { kind: 'child-work' })
       )
     )

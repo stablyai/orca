@@ -3,7 +3,8 @@
 
 import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import type { WindowWorkspaceView } from '../../../../shared/workspace-layout/workspace-layout-reported-view'
 import { placeInMainGroups, withStrayIn } from './main-session-tab-group-placement'
 import type { BrowserTabLiveRowFields } from '../../../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
@@ -37,7 +38,10 @@ export function isTabWide(row: TerminalRow): boolean {
 
 function withTerminalFacts(row: TerminalRow, facts: MainRowFacts): TerminalRow {
   const tabWide = isTabWide(row)
-  const launchDraft = facts.windowView?.launchDrafts?.[makePaneKey(row.parentTabId, row.leafId)]
+  const launchDraft =
+    isValidTerminalTabId(row.parentTabId) && isTerminalLeafId(row.leafId)
+      ? facts.windowView?.launchDrafts?.[makePaneKey(row.parentTabId, row.leafId)]
+      : undefined
   return {
     ...row,
     // The window's title sync owns a shown tab's session name; null tells paired desktops it has none.

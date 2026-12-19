@@ -175,6 +175,29 @@ export function structuredWorkerOwesWork(
   )
 }
 
+/** Whether this chat currently has an open (pending or dispatched) orchestration task assigned to it, owned or reused. */
+export function structuredChatHasActiveDispatch(
+  db: OrchestrationDb | null,
+  sessionId: string
+): boolean {
+  if (!db || db.isClosed) {
+    return false
+  }
+  const rootSessionId = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
+  try {
+    return (
+      db.db
+        .prepare(
+          `SELECT 1 FROM dispatch_contexts
+            WHERE assignee_orca_session_id = ? AND status IN ('pending', 'dispatched') LIMIT 1`
+        )
+        .get(rootSessionId) !== undefined
+    )
+  } catch {
+    return false
+  }
+}
+
 /** The first task this worker still owes, which names its chat. */
 export function structuredWorkerOpenTaskTitle(
   db: OrchestrationDb | null,
@@ -207,24 +230,58 @@ export function structuredWorkerOpenTaskTitle(
     : null
 }
 
+/** Whether this chat belongs to a recorded orchestration worker (active, completed, or released). */
+export function isStructuredWorkerChat(
+  db: OrchestrationDb | null,
+  record: Pick<AgentSessionConversationView, 'sessionId' | 'location'>
+): boolean {
+  const worker = workerIncarnationForRecord(record)
+  if (!db || !worker) {
+    return false
+  }
+  return (
+    db.db
+      .prepare(
+        `SELECT 1 FROM worker_terminal_resources
+          WHERE process_incarnation = ? AND host_scope IS ? LIMIT 1`
+      )
+      .get(worker.incarnation, worker.hostScope) !== undefined ||
+    db.hasRecordedStructuredWorkerSession(worker.sessionId, worker.incarnation)
+  )
+}
+
 function ownedWorkerIncarnation(
   db: OrchestrationDb,
   record: Pick<AgentSessionConversationView, 'sessionId' | 'location'>
 ): string | null {
-  const hostScope = structuredWorkerHostScope(record.location)
-  if (!hostScope) {
+  const worker = workerIncarnationForRecord(record)
+  if (!worker) {
     return null
   }
-  const incarnation = structuredWorkerProcessIncarnation(
-    isOrcaSessionId(record.sessionId) ? canonicalOrcaSessionId(record.sessionId) : record.sessionId
-  )
   const owned = db.db
     .prepare(
       `SELECT 1 FROM worker_terminal_resources
         WHERE process_incarnation = ? AND host_scope IS ? AND ownership_state = 'owned' LIMIT 1`
     )
-    .get(incarnation, JSON.stringify(hostScope))
-  return owned === undefined ? null : incarnation
+    .get(worker.incarnation, worker.hostScope)
+  return owned === undefined ? null : worker.incarnation
+}
+
+function workerIncarnationForRecord(
+  record: Pick<AgentSessionConversationView, 'sessionId' | 'location'>
+): { sessionId: string; hostScope: string; incarnation: string } | null {
+  const hostScope = structuredWorkerHostScope(record.location)
+  if (!hostScope) {
+    return null
+  }
+  const sessionId = isOrcaSessionId(record.sessionId)
+    ? canonicalOrcaSessionId(record.sessionId)
+    : record.sessionId
+  return {
+    sessionId,
+    hostScope: JSON.stringify(hostScope),
+    incarnation: structuredWorkerProcessIncarnation(sessionId)
+  }
 }
 
 /** Finite captured membership; unreadable visibility never proves an open released session. */

@@ -14,6 +14,24 @@ describe('skill frontmatter', () => {
     )
   })
 
+  it('reads the \\x, \\u and \\t escapes PyYAML writes for non-ASCII text', () => {
+    expect(skillDescription('"R\\xE9sum\\xE9 helper \\u2014 tabs\\there \\U0001F600"')).toBe(
+      'Résumé helper — tabs\there 😀'
+    )
+  })
+
+  it('keeps unknown, out-of-range and cut-off escapes verbatim', () => {
+    expect(skillDescription('"Match \\d+ in C:\\q \\xZZ \\U00110000 tail \\x4"')).toBe(
+      'Match \\d+ in C:\\q \\xZZ \\U00110000 tail \\x4'
+    )
+  })
+
+  it('joins a description PyYAML wrapped with escaped line breaks', () => {
+    expect(skillDescription('"R\\xE9\\\n  sum\\xE9 builder, then\\\n  \\ exports"')).toBe(
+      'Résumé builder, then exports'
+    )
+  })
+
   it('reads the doubled apostrophe inside a single-quoted description', () => {
     expect(skillDescription("'Routes to that format''s skill.'")).toBe(
       "Routes to that format's skill."
@@ -175,11 +193,86 @@ describe('skill frontmatter', () => {
       expected: null
     },
     {
+      scenario: 'a next-line scalar that starts with a dash as a scalar',
+      frontmatter: ['name: cli-flags', 'description:', '  --strict mode validates', '  schemas.'],
+      expected: { name: 'cli-flags', description: '--strict mode validates schemas.' }
+    },
+    {
+      scenario: 'a bare dash list entry as a non-scalar description',
+      frontmatter: ['name: bare-dash', 'description:', '  -', '    item'],
+      expected: null
+    },
+    {
       scenario: 'a comment-only header with no scalar',
       frontmatter: ['name: comment-only', 'description: # TODO'],
       expected: null
     }
   ])('reads $scenario', ({ frontmatter, expected }) => {
     expect(declaredSkillMetadata(['---', ...frontmatter, '---'].join('\n'))).toEqual(expected)
+  })
+})
+
+describe('skill body fallback outside code fences', () => {
+  it('skips backtick code blocks when extracting fallback name and description', () => {
+    const markdown = [
+      '```bash',
+      '# Run staging deploy',
+      'pnpm deploy:staging',
+      '```',
+      '',
+      '# Deploy Helper',
+      '',
+      'Deploys the current branch to staging after running smoke tests.'
+    ].join('\n')
+
+    expect(summarizeSkillMarkdown(markdown)).toEqual({
+      name: 'Deploy Helper',
+      description: 'Deploys the current branch to staging after running smoke tests.'
+    })
+  })
+
+  it('skips tilde code blocks when extracting fallback description', () => {
+    const markdown = [
+      '# Lint Check',
+      '',
+      '~~~sh',
+      'pnpm lint',
+      '~~~',
+      '',
+      'Runs the repository linter and reports formatting issues.'
+    ].join('\n')
+
+    expect(summarizeSkillMarkdown(markdown)).toEqual({
+      name: 'Lint Check',
+      description: 'Runs the repository linter and reports formatting issues.'
+    })
+  })
+
+  it('returns null when the body only contains an unclosed code fence', () => {
+    const markdown = ['```bash', '# Not a heading', 'pnpm test'].join('\n')
+
+    expect(summarizeSkillMarkdown(markdown)).toEqual({
+      name: null,
+      description: null
+    })
+  })
+
+  it('keeps the heading but no description when an unclosed fence follows it', () => {
+    const markdown = ['# Release Notes', '', '```bash', 'Not a description.'].join('\n')
+
+    expect(summarizeSkillMarkdown(markdown)).toEqual({
+      name: 'Release Notes',
+      description: null
+    })
+  })
+
+  it('ends the fallback description at a list-nested fence indented four or more spaces', () => {
+    const markdown = ['1. Run:', '    ```bash', '    pnpm x', '    ```', '', 'More.'].join('\n')
+
+    expect(summarizeSkillMarkdown(markdown).description).toBe('1. Run:')
+  })
+
+  it('splits lone CR line endings when extracting the fallback heading', () => {
+    expect(summarizeSkillMarkdown('# Title\rBody')).toEqual({ name: 'Title', description: 'Body' })
   })
 })

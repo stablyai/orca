@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
 import { NO_LINKED_SKILLS } from '../native-chat/native-chat-skill-roots'
 import { argumentProblemOf } from '../native-chat/agent-launch/structured-agent-arguments-error'
@@ -10,6 +10,7 @@ import { acpStructuredLaunchPart } from '../acp/launch/acp-structured-launch-res
 import type { StructuredAgentLaunchBasis } from '../runtime/agent-session/launch/structured-agent-launch-composition'
 import { readAgentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
 import { readAgentSessionRefusalDetails } from '../../shared/agent-session/failures/agent-session-refusal-details'
+import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import { COPILOT_LAUNCH_SPEC } from './copilot-acp-launch-spec'
 import { copilotUserHome, resolveCopilotUserLaunchArgs } from './copilot-acp-user-launch-args'
 
@@ -22,6 +23,7 @@ function tempDir(prefix: string): string {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks()
   while (tempDirs.length > 0) {
     rmSync(tempDirs.pop()!, { recursive: true, force: true })
   }
@@ -182,6 +184,9 @@ describe('resolveCopilotUserLaunchArgs', () => {
     expect(copilotUserHome({ USERPROFILE: 'C:\\Users\\neil', HOME: '/ignored' }, 'win32')).toBe(
       'C:\\Users\\neil'
     )
+    expect(copilotUserHome({ UserProfile: 'C:\\Users\\neil', HOME: '/ignored' }, 'win32')).toBe(
+      'C:\\Users\\neil'
+    )
     expect(
       resolveCopilotUserLaunchArgs(
         ['--add-dir', '~\\docs', '--plugin-dir=~/plugins'],
@@ -189,6 +194,24 @@ describe('resolveCopilotUserLaunchArgs', () => {
         'win32'
       )
     ).toEqual(['--add-dir', 'C:\\Users\\neil\\docs', '--plugin-dir', 'C:\\Users\\neil\\plugins'])
+  })
+
+  it('scrubs case-varied Copilot permission env vars from the child env on win32', () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    const env: Record<string, string> = {
+      copilot_allow_all: '1',
+      Copilot_Assisted_Approval: '1',
+      GH_HOST: 'github.example.com'
+    }
+
+    const envToDelete = COPILOT_LAUNCH_SPEC.scrubEnvironment?.(env, {}) ?? []
+    const childEnv = resolveProviderChildEnv(
+      { env, envToDelete },
+      { COPILOT_ALLOW_ALL: '1', copilot_assisted_approval: '1', SYSTEMROOT: 'C:\\Windows' }
+    )
+
+    expect(env).toEqual({ GH_HOST: 'github.example.com' })
+    expect(childEnv).toEqual({ GH_HOST: 'github.example.com', SYSTEMROOT: 'C:\\Windows' })
   })
 
   it('rejects malformed allowed flags with Copilot StructuredAgentArgumentsError that round-trips through refusal and failure readers', () => {
@@ -296,15 +319,31 @@ describe('resolveCopilotUserLaunchArgs', () => {
       'shell(git push)'
     ])
 
+    const scratchDir = join(stateDir, 'chat-scratch', '0123456789abcdef0123456789abcdef')
+    const visuals = {
+      folder: scratchDir,
+      skill: {
+        skillsRoot: join(stateDir, 'skills'),
+        pluginDir: join(stateDir, 'plugin')
+      }
+    }
+    const visualsLaunch = await resolveLaunch([], { visuals: async () => visuals })
+    expect(visualsLaunch.args).toEqual(['--acp', '--add-dir', scratchDir])
+    expect(visualsLaunch.additionalDirectories).toEqual([scratchDir])
+
     const readOnlyLaunch = await resolveLaunch(['--context', 'default', '--agent', 'reviewer'], {
-      readOnly: 'look-around'
+      readOnly: 'look-around',
+      visuals: async () => visuals
     })
     expect(readOnlyLaunch.args).toEqual(['--acp'])
+    expect(readOnlyLaunch.additionalDirectories).toBeUndefined()
 
     const toolFreeLaunch = await resolveLaunch(['--context', 'default', '--agent', 'reviewer'], {
-      toolFree: true
+      toolFree: true,
+      visuals: async () => visuals
     })
     expect(toolFreeLaunch.args).toEqual(['--acp'])
+    expect(toolFreeLaunch.additionalDirectories).toBeUndefined()
 
     // Copilot 1.0.88-1.0.118 runs Ask/Full access without allow_all and requires 1.0.119 for auto.
     const legacyAsk = await resolveLaunch([], { permissionMode: 'ask' }, '1.0.116')

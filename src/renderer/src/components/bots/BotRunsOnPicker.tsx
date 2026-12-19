@@ -40,6 +40,7 @@ function computerErrorLabel(blocked: BotCreateHostBlock, updatable: boolean, t: 
 
 export function BotRunsOnPicker({
   hostChoice,
+  stackWhenNarrow = false,
   setup,
   model,
   choices,
@@ -49,10 +50,12 @@ export function BotRunsOnPicker({
   onManageHosts,
   showSubmitFeedback = false,
   chatDefault,
-  agentAsked
+  agentAsked,
+  disabled = false
 }: {
   /** The computer it runs on (`useBotCreateHost`). */
   hostChoice: BotCreateHostChoice
+  stackWhenNarrow?: boolean
   /** The agent, already the first one that computer has, with its model and permissions. */
   setup: BotAgentSetup
   /** The chosen computer's agent menu (`useBotAgentMenu`). */
@@ -70,6 +73,7 @@ export function BotRunsOnPicker({
   /** The agent a bot's card asked for, until the owner picks one: kept, or swapped for this
    *  computer's own as it can't run it (`useBotAgentSetup`'s `initial`). */
   agentAsked?: { by: string; agent: BotAgent; on: 'kept' | 'swapped' }
+  disabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const computerErrorId = useId()
@@ -123,6 +127,7 @@ export function BotRunsOnPicker({
             onAddHost={onAddHost}
             onManageHosts={onManageHosts}
             errorId={computerError ? computerErrorId : undefined}
+            disabled={disabled}
           />
         </div>
         {computerHint ? (
@@ -169,6 +174,7 @@ export function BotRunsOnPicker({
           ) : (
             <BotAgentLaunchPicker
               key={host.hostId}
+              hostId={host.hostId}
               model={model}
               choices={choices.length ? choices : [chosen]}
               value={setup}
@@ -212,8 +218,15 @@ export function BotRunsOnPicker({
     </>
   )
   return (
-    <div className="space-y-2">
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">{controls}</div>
+    <div className={cn('space-y-2', stackWhenNarrow && '@container/import-host')}>
+      <div
+        className={cn(
+          'grid grid-cols-2 gap-2',
+          stackWhenNarrow && '@max-[22rem]/import-host:grid-cols-1'
+        )}
+      >
+        {controls}
+      </div>
       <BotWslSetupCard
         state={setupState}
         onCancel={wslSetup.cancel}

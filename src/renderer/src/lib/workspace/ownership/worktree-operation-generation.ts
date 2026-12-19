@@ -8,7 +8,10 @@ import {
   getEnvironmentSshTargetConnectionGeneration
 } from '@/store/slices/ssh/runtime-environment-ssh'
 import { getLocalSshTargetConnectionGeneration } from '@/store/slices/ssh/create-ssh-slice'
-import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
+import {
+  fencedRuntimeConnectionGeneration,
+  getRuntimeEnvironmentConnectionGeneration
+} from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import {
   resolveWorktreeOperationRoute,
@@ -18,7 +21,8 @@ import {
 type OperationRouteState = Parameters<typeof resolveWorktreeOperationRoute>[0]
 
 export type WorktreeOperationGenerationGuard = {
-  assertCurrent: () => WorktreeOperationRoute
+  /** `provenRuntimeId`: the runtime this operation's own call proved; a move to it is held to. */
+  assertCurrent: (provenRuntimeId?: string) => WorktreeOperationRoute
 }
 
 export type WorktreeOperationGenerationSnapshot = {
@@ -106,16 +110,34 @@ export function captureWorktreeOperationGenerationGuard(
   createError: () => Error,
   resolveCurrentRoute?: () => WorktreeOperationRoute | null
 ): WorktreeOperationGenerationGuard {
-  const snapshot = captureWorktreeOperationGenerationSnapshot(expectedRoute)
+  let snapshot = captureWorktreeOperationGenerationSnapshot(expectedRoute)
 
   return {
-    assertCurrent: () =>
-      assertWorktreeOperationGenerationSnapshotCurrent(
+    assertCurrent: (provenRuntimeId) => {
+      const environmentId = snapshot.route.runtimeEnvironmentId
+      // Only an operation that names the runtime it proved may hold to a connection that moved to
+      // it (a host its own call woke); every other caller keeps the strict check below.
+      if (
+        environmentId &&
+        provenRuntimeId !== undefined &&
+        snapshot.runtimeConnectionGeneration !== null
+      ) {
+        const held = fencedRuntimeConnectionGeneration(
+          environmentId,
+          snapshot.runtimeConnectionGeneration,
+          provenRuntimeId
+        )
+        if (held !== null) {
+          snapshot = { ...snapshot, runtimeConnectionGeneration: held }
+        }
+      }
+      return assertWorktreeOperationGenerationSnapshotCurrent(
         getState,
         worktreeId,
         snapshot,
         createError,
         resolveCurrentRoute
       )
+    }
   }
 }

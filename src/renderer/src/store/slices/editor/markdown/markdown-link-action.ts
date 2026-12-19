@@ -10,11 +10,11 @@ import {
 import { getLinkSourceLocalOpenOwner } from '@/lib/links/ownership/link-source-local-open-owner'
 import { openMarkdownExternalUrl } from '@/components/editor/markdown/link-routing/markdown-external-url-open'
 import { resolveMarkdownLinkTarget } from '@/components/editor/markdown/link-routing/markdown-internal-links'
+import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
-import { getOpenedEditFileIdAfterOpen } from '../file-ids/editor-file-ids'
 import { scheduleEditorLineReveal } from '../focus/editor-focus-reveal'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
@@ -102,7 +102,7 @@ export function createMarkdownLinkAction(
         column: number | undefined
       ): void => {
         const language = detectLanguage(file.filePath)
-        get().openFile(
+        const opened = get().openFile(
           {
             filePath: file.filePath,
             relativePath: file.relativePath,
@@ -120,16 +120,61 @@ export function createMarkdownLinkAction(
           {
             preview: true,
             targetGroupId: get().activeGroupIdByWorktree?.[file.worktreeId],
-            recordReplacedPreview: true
+            recordReplacedPreview: true,
+            requireSelectionForResult:
+              line !== undefined || (Boolean(target.anchor) && language === 'markdown')
           }
         )
-        if (line !== undefined) {
-          const fileId = getOpenedEditFileIdAfterOpen(get(), file.filePath, file.worktreeId)
-          // Why: MonacoEditor drops the reveal if the file stays in rich mode; switch to source using the resolved owner-qualified id.
-          if (language === 'markdown') {
-            get().setMarkdownViewMode(fileId, 'source')
+        const finishNavigation = (fileId: string | undefined): void => {
+          if (!fileId || !isCurrent()) {
+            return
           }
-          scheduleEditorLineReveal(get, file.filePath, line, column, fileId)
+          // openFile already cleared any earlier anchor; the markdown surface drops it in source mode.
+          if (target.anchor && line === undefined && language === 'markdown') {
+            get().setPendingMarkdownAnchor({ fileId, anchor: target.anchor })
+          }
+          if (line !== undefined) {
+            // Why: MonacoEditor drops the reveal if the file stays in rich mode; switch to source using the resolved owner-qualified id.
+            if (lineRevealNeedsSourceView(file.filePath, language)) {
+              get().setMarkdownViewMode(fileId, 'source')
+            }
+            scheduleEditorLineReveal(get, file.filePath, line, column, fileId)
+          }
+        }
+        if (typeof opened === 'string') {
+          finishNavigation(opened)
+        } else {
+          void opened.then(finishNavigation)
+        }
+      }
+
+      /** Toasts and resolves false when the target is missing or a directory. */
+      const canOpenLinkTarget = async (displayPath: string): Promise<boolean> => {
+        try {
+          const stats = await statRuntimePath(fileContext, target.absolutePath)
+          if (!isCurrent()) {
+            return false
+          }
+          if (stats.isDirectory) {
+            toast.error(
+              translate(
+                'auto.store.slices.editor.51f15c37d3',
+                'Cannot open directory: {{value0}}',
+                { value0: displayPath }
+              )
+            )
+            return false
+          }
+          return true
+        } catch {
+          if (isCurrent()) {
+            toast.error(
+              translate('auto.store.slices.editor.f2e00db373', 'File not found: {{value0}}', {
+                value0: displayPath
+              })
+            )
+          }
+          return false
         }
       }
 
@@ -206,11 +251,26 @@ export function createMarkdownLinkAction(
           showLocalPathOpenBlockedToast()
           return
         }
+        const [{ findLocalLinkOwnerWorktree }, { activateAndRevealWorkspace }] = await Promise.all([
+          import('./markdown-link-owner-worktree'),
+          import('@/lib/workspace/activation/worktree-activation')
+        ])
+        if (!isCurrent()) {
+          return
+        }
+        const owner = findLocalLinkOwnerWorktree(get(), target.absolutePath, ctx.worktreeId)
+        // Why: a broken link must not switch worktrees before reporting that it cannot open.
+        if (owner && !(await canOpenLinkTarget(owner.relativePath))) {
+          return
+        }
+        const ownerActivated =
+          owner !== null &&
+          activateAndRevealWorkspace(owner.worktreeId, { providesInitialSurface: true })
         openEditTarget(
           {
             filePath: target.absolutePath,
-            relativePath: target.absolutePath,
-            worktreeId: ctx.worktreeId,
+            relativePath: ownerActivated ? owner.relativePath : target.absolutePath,
+            worktreeId: ownerActivated ? owner.worktreeId : ctx.worktreeId,
             runtimeEnvironmentId: sourceRuntimeEnvironmentId
           },
           target.line,
@@ -220,28 +280,7 @@ export function createMarkdownLinkAction(
       }
 
       const displayPath = target.relativePath ?? target.absolutePath
-      try {
-        const stats = await statRuntimePath(fileContext, target.absolutePath)
-        if (!isCurrent()) {
-          return
-        }
-        if (stats.isDirectory) {
-          toast.error(
-            translate('auto.store.slices.editor.51f15c37d3', 'Cannot open directory: {{value0}}', {
-              value0: displayPath
-            })
-          )
-          return
-        }
-      } catch {
-        if (!isCurrent()) {
-          return
-        }
-        toast.error(
-          translate('auto.store.slices.editor.f2e00db373', 'File not found: {{value0}}', {
-            value0: displayPath
-          })
-        )
+      if (!(await canOpenLinkTarget(displayPath))) {
         return
       }
 

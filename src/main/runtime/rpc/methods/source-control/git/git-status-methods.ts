@@ -3,9 +3,11 @@ import type { GitConflictOperation } from '../../../../../../shared/git/status/g
 import {
   GitStatusParams,
   GitSubmoduleStatus,
+  GitUpstreamStatusParams,
   WorktreeSelector
 } from '../../../../../../shared/rpc-contract/source-control/git-params'
 import { defineMethod } from '../../../core'
+import { GIT_TASK_FOLDER_METHODS } from './git-task-folder-methods'
 
 function projectConflictOperation(
   operation: GitConflictOperation,
@@ -43,6 +45,7 @@ export const GIT_STATUS_METHODS = [
       const options =
         params.includeIgnored === undefined &&
         params.includeLineStats === undefined &&
+        params.includeUpstreamStatus === undefined &&
         params.bypassEffectiveUpstreamNegativeCache === undefined &&
         params.reuseLineStats === undefined &&
         params.branchLineTotalMergeBase === undefined &&
@@ -56,6 +59,9 @@ export const GIT_STATUS_METHODS = [
               ...(params.includeLineStats === undefined
                 ? {}
                 : { includeLineStats: params.includeLineStats }),
+              ...(params.includeUpstreamStatus === undefined
+                ? {}
+                : { includeUpstreamStatus: params.includeUpstreamStatus }),
               ...(params.bypassEffectiveUpstreamNegativeCache === true
                 ? { bypassEffectiveUpstreamNegativeCache: true }
                 : {}),
@@ -93,5 +99,18 @@ export const GIT_STATUS_METHODS = [
         await runtime.getRuntimeGitConflictOperation(params.worktree),
         clientCapabilities
       )
-  })
+  }),
+  defineMethod({
+    name: 'git.upstreamStatus',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: GitUpstreamStatusParams,
+    handler: async (params, { runtime }) =>
+      runtime.getRuntimeGitUpstreamStatus(
+        params.worktree,
+        params.pushTarget,
+        params.divergedProbeMode ? { divergedProbeMode: params.divergedProbeMode } : undefined
+      )
+  }),
+  ...GIT_TASK_FOLDER_METHODS
 ]

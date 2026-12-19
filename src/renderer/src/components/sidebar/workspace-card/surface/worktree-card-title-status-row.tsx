@@ -126,7 +126,7 @@ export function WorktreeCardTitleStatus(): React.JSX.Element | null {
           className="inline-flex min-w-[2.5em] shrink-0 items-center justify-end text-3xs leading-none"
         >
           {status.liveWork === 'working' ? (
-            <AgentWorkingSpinner className="size-3 border-[1.75px] border-agent-working-text/25 border-t-agent-working-text motion-reduce:border-agent-working-text" />
+            <AgentWorkingSpinner size={12} />
           ) : (
             <Activity
               className="size-3 text-agent-working-text"

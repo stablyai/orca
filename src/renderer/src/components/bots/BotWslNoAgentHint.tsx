@@ -6,6 +6,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { useAppStore } from '@/store'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { getRuntimeAgentInventoryKey } from '@/store/slices/agent-inventory/runtime-agent-inventory-key'
 import { agentSessionInstallCommand } from '../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 
@@ -50,7 +51,11 @@ export function BotWslNoAgentHint({
   const t = useTranslate()
   useWslAgentReprobeOnReturn(environmentId)
   const inventoryKey = getRuntimeAgentInventoryKey(environmentId)
-  const isRefreshing = useAppStore((s) => s.isRefreshingRuntimeAgents[inventoryKey] ?? false)
+  const isRefreshing = useAppStoreEntry(
+    'isRefreshingRuntimeAgents',
+    inventoryKey,
+    (entry) => entry ?? false
+  )
   const command = agentSessionInstallCommand('claude', 'linux') ?? ''
   const { copyText, status } = useClipboardTextCopyFeedback(command)
   return (

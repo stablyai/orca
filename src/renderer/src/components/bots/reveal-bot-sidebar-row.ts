@@ -1,12 +1,20 @@
+import { unfoldBotFolder } from './bot-folder-storage'
 import { useAppStore } from '@/store'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { readBotsEnabled } from '@/lib/bot-catalog'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
 import { botSidebarHostShown } from '../../../../shared/bots/bot-sidebar-host-filter'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
+import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
-type RevealableEntry = { kind: 'bot' | 'group'; paused: boolean; hostId: ExecutionHostId }
+type RevealableEntry = {
+  kind: 'bot' | 'group'
+  paused: boolean
+  hostId: ExecutionHostId
+  homeWorkspaceKey?: string
+}
 
 const READY_DEADLINE_MS = 500
 
@@ -66,12 +74,16 @@ export function revealBotSidebarRow({
   if (!isCurrent()) {
     return cancel
   }
+  const unfolding =
+    !getList()?.hasAttribute('data-bot-window-chat-list') &&
+    unfoldBotFolder(sidebarKey, () => !cancelled && isCurrent())
   const store = useAppStore.getState()
   if (store.collapsedGroups.has(BOTS_GROUP_KEY)) {
     store.toggleCollapsedGroup(BOTS_GROUP_KEY)
   }
   let retries = defer ? 1 : 0
-  let seekDeadline: number | null = null
+  let sought = false
+  let seekDeadline: number | null = unfolding ? performance.now() + READY_DEADLINE_MS : null
   const step = (): void => {
     frame = null
     if (cancelled || !isCurrent()) {
@@ -80,7 +92,8 @@ export function revealBotSidebarRow({
     const found = findListedRow(sidebarKey, getList)
     if (!found) {
       const list = getList()
-      if (seekDeadline === null && list && botSidebarVirtualScrollers.get(list)?.(sidebarKey)) {
+      if (!sought && list && botSidebarVirtualScrollers.get(list)?.(sidebarKey)) {
+        sought = true
         seekDeadline = performance.now() + READY_DEADLINE_MS
       }
       if (seekDeadline === null ? retries-- > 0 : performance.now() < seekDeadline) {
@@ -127,6 +140,12 @@ export function canRevealBotSidebarEntry(entry: RevealableEntry): boolean {
       entry.kind === 'bot' &&
       state.botSidebarView.hideSharedBots &&
       isSharedBotHost(entry.hostId)
+    ) &&
+    !(
+      state.botSidebarView.hidePoppedOutBots &&
+      canHidePoppedOut() &&
+      entry.homeWorkspaceKey !== undefined &&
+      getWorkspaceMarkerWindowKey(entry.homeWorkspaceKey, entry.hostId) !== null
     ) &&
     botSidebarHostShown(entry.hostId, state.botsVisibleHostIds, isSharedBotHost) &&
     !sidebarSearchHasQuery

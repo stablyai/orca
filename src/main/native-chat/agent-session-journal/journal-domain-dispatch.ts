@@ -7,6 +7,7 @@ import {
 } from './journal-domain-rejected-card'
 import { journalDomainSubmission } from './journal-domain-status-inputs'
 import { refreshJournalDomainAcceptedHandover } from './journal-domain-input-ends'
+import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalAcceptanceReceipt } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
@@ -19,6 +20,7 @@ import {
 } from './journal-domain-submission-records'
 import {
   placeJournalDomainDispatchItem,
+  placeJournalSteerInLaterTurn,
   readJournalDomainDispatchItem
 } from './journal-domain-dispatch-placement'
 import { readJournalDomainTurnScope } from './journal-domain-turn-scope'
@@ -50,7 +52,7 @@ export function applyJournalDomainDispatch(
   target: JournalDomainSubmissionTarget,
   operation: JournalDomainDispatchOperation,
   savedAt: number
-): JournalDomainSubmissionCommit {
+): JournalDomainSubmissionCommit<(AgentJournalCursor & { fence?: number }) | null | undefined> {
   if (!db.isTransaction) {
     throw new Error('journal dispatch requires its writer transaction')
   }
@@ -73,7 +75,9 @@ export function applyJournalDomainDispatch(
   const lateAccepted =
     operation.kind === 'accept-late' ||
     (operation.kind === 'late-dispatch' && operation.input.state === 'accepted')
-  const result: JournalDomainSubmissionCommit = {
+  const result: JournalDomainSubmissionCommit<
+    (AgentJournalCursor & { fence?: number }) | null | undefined
+  > = {
     cursor,
     value: operation.kind === 'dispatch' ? null : undefined,
     coordinates: [],
@@ -100,7 +104,7 @@ export function applyJournalDomainDispatch(
     let rejection = attempt.rejection
     let presentationMember = attempt.presentationMember
     let normalizedHandOff = attempt.normalizedHandOff
-    let place: Parameters<typeof placeJournalDomainDispatchItem>[3] = null
+    let place = placeJournalSteerInLaterTurn(db, target, previous, next, sequence, savedAt)
     if (input.state === 'pending') {
       let scope = input.turnScope
       const body =
@@ -247,7 +251,7 @@ export function applyJournalDomainDispatch(
       )
       result.receipts.push(receipt)
       if (operation.kind === 'late-dispatch' && handover) {
-        result.value = { epoch: target.epoch, sequence: handover.sequence }
+        result.value = { epoch: target.epoch, sequence: handover.sequence, fence: handover.fence }
       }
     }
     result.inputChanged = true

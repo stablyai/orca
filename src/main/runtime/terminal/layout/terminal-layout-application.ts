@@ -1,6 +1,6 @@
+import { DESKTOP_FIT_RESIZE_SUPPRESSION_MS } from '../../../../shared/terminal/pty/pty-cell-size'
 import { OrcaRuntimeWithPickMostRecentActor } from './terminal-layout-queue'
 import type { ApplyLayoutResult, PtyLayoutState, PtyLayoutTarget } from './terminal-layout-state'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from './runtime-layout-apply'
 import { PaneGridRecorder } from './pane-grid-recording'
@@ -27,9 +27,6 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
   }
 
   private paneGridRecorder(): PaneGridRecorder | null {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return null
-    }
     this.paneGrids ??= new PaneGridRecorder({
       sessions: () =>
         (this.store?.getAllWorkspaceSessionPartitionIds?.() ?? []).flatMap((hostId) => {
@@ -134,7 +131,7 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
       if (target.kind === 'desktop') {
         this.lastRendererSizes.delete(ptyId)
         if (windowShows) {
-          this.suppressResizesForMs(500)
+          this.suppressResizesForMs(DESKTOP_FIT_RESIZE_SUPPRESSION_MS)
         }
       }
       if (windowShows) {
@@ -182,8 +179,25 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
     }
   }
 
+  protected holdMobileDisplayModeForDesktopRestore(ptyId: string): void {
+    if (this.getDefaultMobileDisplayMode(ptyId) === 'desktop') {
+      this.mobileDisplayModes.delete(ptyId)
+    } else if (this.mobileDisplayModes.get(ptyId) !== 'desktop') {
+      this.mobileDisplayModes.set(ptyId, 'desktop-restore-hold')
+    }
+  }
+
+  protected clearDesktopRestoreHoldForExplicitMobileOpen(ptyId: string): void {
+    if (this.mobileDisplayModes.get(ptyId) === 'desktop-restore-hold') {
+      this.mobileDisplayModes.delete(ptyId)
+    }
+  }
+
   getMobileDisplayMode(ptyId: string): 'auto' | 'desktop' {
-    return this.mobileDisplayModes.get(ptyId) ?? this.getDefaultMobileDisplayMode(ptyId)
+    const stored = this.mobileDisplayModes.get(ptyId)
+    return stored === 'desktop-restore-hold'
+      ? 'desktop'
+      : (stored ?? this.getDefaultMobileDisplayMode(ptyId))
   }
 
   // Why: a headless runtime (orca serve, orcad) serves several clients at once, so a phone that

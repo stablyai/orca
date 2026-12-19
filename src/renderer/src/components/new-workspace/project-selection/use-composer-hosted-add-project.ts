@@ -1,14 +1,21 @@
-import { useCallback, useMemo, useState, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import {
+  getOverlayFocusOwners,
+  restoreFocusOnClose
+} from '@/lib/overlay-interaction/overlay-focus-ownership'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { AddRepoDialogEntryRequest } from '@/components/sidebar/project-admission/dialog/add-repo-dialog-types'
 import type { AddRepoDialogHostedController } from '@/components/sidebar/project-admission/host-selection/use-add-repo-hosted-controller'
 
 /** Layer Add Project over the composer without unmounting its typed draft or clone/scan work. */
 export function useComposerHostedAddProject({
   nameInputRef,
+  defaultHostId,
   selectAddedProjectRepo,
   selectAddedProjectGroup
 }: {
   nameInputRef?: RefObject<HTMLInputElement | null>
+  defaultHostId?: ExecutionHostId | null
   selectAddedProjectRepo: (repoId: string) => void
   selectAddedProjectGroup: (projectGroupId: string) => boolean | Promise<boolean>
 }): {
@@ -24,43 +31,77 @@ export function useComposerHostedAddProject({
   const [addProjectMounted, setAddProjectMounted] = useState(false)
   const [addProjectEntryRequest, setAddProjectEntryRequest] =
     useState<AddRepoDialogEntryRequest | null>(null)
+  const directPick = useRef<{
+    request: AddRepoDialogEntryRequest
+    frame?: number
+  } | null>(null)
   const [nestedDialogCount, setNestedDialogCount] = useState(0)
 
   const handleNestedDialogOpenChange = useCallback((nextOpen: boolean): void => {
     setNestedDialogCount((count) => Math.max(0, count + (nextOpen ? 1 : -1)))
   }, [])
 
+  const clearDirectPick = useCallback(() => {
+    if (directPick.current?.frame !== undefined) {
+      cancelAnimationFrame(directPick.current.frame)
+    }
+    directPick.current = null
+  }, [])
+  useLayoutEffect(() => clearDirectPick, [clearDirectPick])
+
   const handleOpenAddProject = useCallback((): void => {
+    clearDirectPick()
     setAddProjectEntryRequest(null)
     setAddProjectMounted(true)
     setAddProjectOpen(true)
-  }, [])
+  }, [clearDirectPick])
 
   const handleOpenAddProjectEntryRequest = useCallback(
     (request: AddRepoDialogEntryRequest): void => {
+      clearDirectPick()
+      if (request.kind === 'picked-local-paths') {
+        directPick.current = { request }
+      }
       setAddProjectEntryRequest(request)
       setAddProjectMounted(true)
       setAddProjectOpen(true)
     },
-    []
+    [clearDirectPick]
   )
 
   const handleProjectAdded = useCallback(
     (repoId: string): void => {
       selectAddedProjectRepo(repoId)
-      // Direct local folder picks never open a dialog surface, so focus the name field explicitly too.
-      requestAnimationFrame(() => nameInputRef?.current?.focus())
+      // Only a direct pick without a dialog lacks a close autofocus event.
+      const pick = directPick.current
+      if (
+        !pick ||
+        pick.request !== addProjectEntryRequest ||
+        !nameInputRef ||
+        pick.frame !== undefined
+      ) {
+        return
+      }
+      pick.frame = requestAnimationFrame(() => {
+        directPick.current = null
+        const input = nameInputRef.current
+        if (!input?.isConnected) {
+          return
+        }
+        const { activeElement, body, documentElement } = input.ownerDocument
+        if (
+          activeElement?.isConnected &&
+          activeElement !== body &&
+          activeElement !== documentElement
+        ) {
+          return
+        }
+        if (getOverlayFocusOwners(input).length === 0) {
+          input.focus()
+        }
+      })
     },
-    [nameInputRef, selectAddedProjectRepo]
-  )
-
-  const handleAddProjectCloseAutoFocus = useCallback(
-    (event: Event): void => {
-      // After Add Project, focus the name field; Radix's original combobox row may be unmounted.
-      event.preventDefault()
-      nameInputRef?.current?.focus()
-    },
-    [nameInputRef]
+    [addProjectEntryRequest, nameInputRef, selectAddedProjectRepo]
   )
 
   const addProjectController = useMemo<AddRepoDialogHostedController>(
@@ -68,15 +109,21 @@ export function useComposerHostedAddProject({
       open: addProjectOpen,
       onOpenChange: setAddProjectOpen,
       entryRequest: addProjectEntryRequest,
+      defaultHostId,
       onProjectAdded: handleProjectAdded,
+      onDialogShown: clearDirectPick,
       onProjectGroupImported: selectAddedProjectGroup,
-      onCloseAutoFocus: handleAddProjectCloseAutoFocus
+      // The original combobox row may have unmounted.
+      onCloseAutoFocus: (event: Event) =>
+        restoreFocusOnClose(event, () => nameInputRef?.current?.focus())
     }),
     [
       addProjectEntryRequest,
       addProjectOpen,
-      handleAddProjectCloseAutoFocus,
+      defaultHostId,
+      nameInputRef,
       handleProjectAdded,
+      clearDirectPick,
       selectAddedProjectGroup
     ]
   )

@@ -15,7 +15,7 @@ import {
   MobileDiffReviewSchema
 } from '../../file-review/diff-comment-schema'
 import { TaskSourceContextSchema } from '../../work-items/task-source-context-schema'
-import { CrossStoreParentRefSchema } from './cross-store-parent-params'
+import { CrossStoreParentRefSchema, WorkspaceBotOwnerSchema } from './cross-store-parent-params'
 import {
   assertLinkedWorkItemSourceContextMatch,
   MatchFolderWorkspaces,
@@ -66,7 +66,8 @@ export const WorktreeSet = lazyZodSchema(() =>
       .object({
         remoteName: z.string(),
         branchName: z.string(),
-        remoteUrl: OptionalString
+        remoteUrl: OptionalString,
+        localBranchName: OptionalString
       })
       .nullable()
       .optional(),
@@ -77,18 +78,34 @@ export const WorktreeSet = lazyZodSchema(() =>
     deliveredDiffCommentSnapshots: z.array(DiffCommentDeliverySnapshotSchema).optional(),
     // Older clients may send unsupported review shapes alongside unrelated metadata edits.
     mobileDiffReview: MobileDiffReviewSchema.optional().catch(undefined),
+    mobileDiffReviewFileKey: z.string().min(1).optional(),
     parentWorktree: OptionalString,
     matchFolderWorkspaces: MatchFolderWorkspaces,
     /** Sent only to hosts advertising worktree.lineage.crossMachine; older hosts strip it. */
     crossStoreParent: CrossStoreParentRefSchema.optional(),
     /** The cross-store parent is a bot's home, so cleanup on the child's host never groups it; older hosts strip it. */
     crossStoreParentIsBotHome: z.literal(true).optional(),
+    /** Paired Hand to bot owner stamp; accepted only from a paired device with how='handed-over'. */
+    botOwner: WorkspaceBotOwnerSchema.optional(),
     noParent: OptionalBoolean,
     /** With a parent change: apply it only while the current parent is this workspace key (`folder:<id>`,
      *  `worktree:<id>`); refuses with lineage_parent_changed otherwise, so a newer move stands. */
     ifParentWorkspace: OptionalString
   }).superRefine((params, ctx) => {
     assertLinkedWorkItemSourceContextMatch(params, ctx)
+    const reviewKey = params.mobileDiffReviewFileKey
+    if (
+      reviewKey !== undefined &&
+      (!params.mobileDiffReview ||
+        !Object.hasOwn(params.mobileDiffReview.files, reviewKey) ||
+        params.mobileDiffReview.files[reviewKey].key !== reviewKey)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['mobileDiffReviewFileKey'],
+        message: 'The review update must include the file it changes.'
+      })
+    }
     if ((params.parentWorktree || params.crossStoreParent) && params.noParent === true) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -122,7 +139,11 @@ export const WorktreeRemove = lazyZodSchema(() =>
       .optional(),
     // The caller showed that this also destroys the recipe environment Orca created for the workspace.
     // Absent: today's removal, which leaves that environment running. Older hosts strip it.
-    destroyHost: z.literal(true).optional()
+    destroyHost: z.literal(true).optional(),
+    // Only unregister a freshly verified absent prunable checkout; keep if a directory reappeared. Older hosts strip it.
+    requireMissingCheckout: OptionalBoolean,
+    // The caller runs inside the target: reply once every refusal passed, then stop it and delete.
+    replyBeforeCallerStop: OptionalBoolean
   })
 )
 

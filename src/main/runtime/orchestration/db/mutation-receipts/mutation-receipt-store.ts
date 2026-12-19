@@ -88,6 +88,7 @@ export function beginMutationReceipt(
       .run(params.callerFingerprint, params.requestId, params.method, params.payloadHash)
     const row = this.getMutationReceipt(params.callerFingerprint, params.requestId)
     this.db.exec('COMMIT')
+    this.receiptWriteListener?.()
     return { disposition: 'started', row: row as MutationReceiptRow }
   } catch (error) {
     this.db.exec('ROLLBACK')
@@ -129,6 +130,7 @@ export function completeMutationReceipt(
       `Mutation request ${params.requestId} no longer matches its pending operation.`
     )
   }
+  this.receiptWriteListener?.()
   return row
 }
 
@@ -163,6 +165,7 @@ export function checkpointPendingMutationReceipt(
       `Mutation request ${params.requestId} no longer matches its pending operation.`
     )
   }
+  this.receiptWriteListener?.()
   return row
 }
 
@@ -177,6 +180,7 @@ export function discardPendingMutationReceipt(
        WHERE caller_fingerprint = ? AND request_id = ? AND state = 'pending'`
     )
     .run(callerFingerprint, requestId)
+  this.receiptWriteListener?.()
 }
 
 export function countPendingMutationReceipts(

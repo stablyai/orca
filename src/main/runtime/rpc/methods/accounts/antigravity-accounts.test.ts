@@ -9,6 +9,7 @@ import { agentModelCatalogFingerprint } from '../../../../native-chat/agent-mode
 import { agentModelCatalogStore as store } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import { parseAgyModelListing } from '../../../../antigravity/antigravity-model-listing'
 import { antigravityChatSignIn } from '../../../../antigravity/antigravity-chat-account'
+import { antigravitySignInHoldsNativeLogin } from '../../../../antigravity/antigravity-chat-sign-in'
 import {
   antigravityAgySignIn,
   lastAntigravityAgySignedOut,
@@ -26,6 +27,13 @@ import {
   type AutomaticAccountSwitchSettings
 } from '../../../../../shared/settings/host-owned-settings'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { fetchAntigravityRateLimits } from '../../../../rate-limits/providers/antigravity/antigravity-usage-fetcher'
+import { createAntigravityAccountUsageRecorderForService } from '../../../../rate-limits/providers/antigravity/antigravity-account-usage'
+import { RateLimitService } from '../../../../rate-limits/service/rate-limit-service'
+
+vi.mock('../../../../rate-limits/providers/antigravity/antigravity-usage-fetcher', () => ({
+  fetchAntigravityRateLimits: vi.fn()
+}))
 
 // These account switches use the fixture's login, regardless of which CLI is installed on the host.
 vi.mock(
@@ -55,9 +63,42 @@ vi.mock('../../../../antigravity/native-file-credentials', async (original) => (
   antigravityUsesFileStoreAsync: async (env: NodeJS.ProcessEnv) =>
     env === process.env ? !login.shared : (login.launchStore ?? Boolean(env.SSH_TTY))
 }))
+const apiKeyOps = vi.hoisted(() => ({
+  saved: false,
+  save: vi.fn(async () => {
+    apiKeyOps.saved = true
+  }),
+  clear: vi.fn(async () => {
+    apiKeyOps.saved = false
+  })
+}))
+vi.mock('../../../../antigravity/antigravity-chat-api-key', () => ({
+  storeAntigravityChatApiKey: apiKeyOps.save,
+  clearAntigravityChatApiKey: apiKeyOps.clear,
+  readAntigravityChatApiKeyStatus: async () => ({ saved: apiKeyOps.saved, inEnvironment: false })
+}))
 vi.mock('../../../../antigravity/native-account-host', async (original) => ({
   ...(await original<object>()),
   getAntigravityAccountService: async (target: { runtime: string }) => agy.get(target.runtime)
+}))
+const signInLaunch = vi.hoisted(() => {
+  const env: Record<string, string> = {}
+  const spawn = vi.fn(() => {
+    throw new Error('agy must not start')
+  })
+  return { env, spawn }
+})
+vi.mock('../../../../acp/launch/acp-launch-command', async (original) => ({
+  ...(await original<object>()),
+  acpHostBackendInput: async () => ({
+    command: process.execPath,
+    env: signInLaunch.env,
+    envToDelete: []
+  })
+}))
+vi.mock('@orca/process-host', async (original) => ({
+  ...(await original<object>()),
+  spawnProcess: signInLaunch.spawn
 }))
 const { ANTIGRAVITY_ACCOUNT_METHODS } = await import('./antigravity-accounts')
 
@@ -141,6 +182,50 @@ it('a person switching the host login dismisses the quota stops up to that switc
   await pick(host.b)
   expect(floor()).toBeGreaterThan(0)
   expect(automaticAccountSwitchAfter(settings, 'claude')).toBe(0)
+})
+
+it('reconciles paused Antigravity IDs against live host accounts on remove and list', async () => {
+  const host = await accounts()
+  agy.set('host', host.service)
+  const orphans = Array.from({ length: 100 }, (_, i) => `orphan-${i}`)
+  let settings: { pausedAccounts?: { antigravity?: string[]; claude?: string[] } } = {
+    pausedAccounts: { antigravity: [host.a, host.b, ...orphans], claude: ['c1'] }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: remove/list only read and update pausedAccounts on the runtime store.
+  const runtime = {
+    requireStore: () => ({
+      getSettings: () => settings,
+      updateSettings: (patch: typeof settings) => {
+        settings = {
+          ...settings,
+          pausedAccounts: { ...settings.pausedAccounts, ...patch.pausedAccounts }
+        }
+      }
+    }),
+    onAntigravityAccountSwitched: async () => ({})
+  } as unknown as RpcContext['runtime']
+  const list = eraseRpcMethods(ANTIGRAVITY_ACCOUNT_METHODS).find(
+    (method) => method.name === 'accounts.antigravityList'
+  )!
+  if ('stream' in list || 'stream' in remove) {
+    throw new Error('list/remove streams')
+  }
+  await list.handler({ runtime: 'host' }, { ...context, runtime })
+  expect(settings.pausedAccounts).toEqual({ antigravity: [host.a, host.b], claude: ['c1'] })
+  await remove.handler({ target: { runtime: 'host' }, accountId: host.b }, { ...context, runtime })
+  expect(settings.pausedAccounts).toEqual({ antigravity: [host.a], claude: ['c1'] })
+
+  // Empty read-only replies (e.g. inaccessible vault) do not erase paused Antigravity IDs.
+  const readCurrent = eraseRpcMethods(ANTIGRAVITY_ACCOUNT_METHODS).find(
+    (method) => method.name === 'accounts.antigravityReadCurrent'
+  )!
+  if ('stream' in readCurrent) {
+    throw new Error('readCurrent streams')
+  }
+  agy.set('host', harness(credential('empty')).service)
+  await list.handler({ runtime: 'host' }, { ...context, runtime })
+  await readCurrent.handler({ runtime: 'host' }, { ...context, runtime })
+  expect(settings.pausedAccounts).toEqual({ antigravity: [host.a], claude: ['c1'] })
 })
 
 it('a switch lists again a catalog under a launch HOME sharing the login, not one with its own file', async () => {
@@ -420,6 +505,70 @@ it('drift-recovery select evicts stale chats/servers, passes from: null and outg
   }
 })
 
+it('re-selecting the already-selected account retires off-account chats and processes without touching matching ones', async () => {
+  const host = await accounts()
+  agy.set('host', host.service)
+  if ('stream' in select) {
+    throw new Error('select streams')
+  }
+  await select.handler({ target: { runtime: 'host' }, accountId: host.b }, context)
+  AGY_HOST_SELECTION.note({
+    selectedAccountId: host.b,
+    accounts: [
+      { id: host.a, email: 'a@example.invalid' },
+      { id: host.b, email: 'b@example.invalid' }
+    ]
+  })
+  const releaseUnknown = AGY_HOST_SELECTION.track('?')
+
+  const order: string[] = []
+  const retired: AgySharedServerRetireScope[] = []
+  const stopChanged = AGY_HOST_SELECTION.onChanged(() => order.push('changed'))
+  const stopRetire = onAgySharedServersRetire((scope) => {
+    order.push('retire')
+    retired.push(scope)
+  })
+  const switchedCalls: unknown[] = []
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests select's runtime hooks for same-account reconciliation.
+  const runtime = {
+    requireStore: () => ({ getSettings: () => ({}) }),
+    getUsageRateLimits: () => ({
+      refreshForAntigravityAccountChange: vi.fn(async () => ({})),
+      syncAntigravityAccountsSnapshot: vi.fn(async () => {})
+    }),
+    onAntigravityAccountSwitched: async (change: unknown) => {
+      switchedCalls.push(change)
+      return {}
+    }
+  } as unknown as RpcContext['runtime']
+
+  try {
+    await select.handler(
+      { target: { runtime: 'host' }, accountId: host.b },
+      { ...context, runtime }
+    )
+    expect(order).toEqual(['retire', 'changed'])
+    expect(retired).toEqual([{ exceptAccountKey: host.b }])
+    expect(switchedCalls).toEqual([])
+
+    // Once the off-account process is gone, re-selecting the same account is a clean no-op.
+    releaseUnknown()
+    order.length = 0
+    retired.length = 0
+    await select.handler(
+      { target: { runtime: 'host' }, accountId: host.b },
+      { ...context, runtime }
+    )
+    expect(order).toEqual([])
+    expect(retired).toEqual([])
+  } finally {
+    releaseUnknown()
+    stopChanged()
+    stopRetire()
+    AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+  }
+})
+
 it('removing an inactive host account retires only its shared servers and idle chats without disturbing the selected account', async () => {
   const host = await accounts()
   agy.set('host', host.service)
@@ -462,5 +611,163 @@ it('removing an inactive host account retires only its shared servers and idle c
     stopRetire()
     setStructuredAgentSessionHost(null)
     AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+  }
+})
+
+it('clearing the Gemini API key publishes an invalidation without clearing notSignedIn, while saving clears it', async () => {
+  const saveKey = eraseRpcMethods(ANTIGRAVITY_ACCOUNT_METHODS).find(
+    (method) => method.name === 'accounts.antigravityChatApiKeySave'
+  )!
+  const clearKey = eraseRpcMethods(ANTIGRAVITY_ACCOUNT_METHODS).find(
+    (method) => method.name === 'accounts.antigravityChatApiKeyClear'
+  )!
+  if ('stream' in saveKey || 'stream' in clearKey) {
+    throw new Error('api key methods stream')
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: API key handlers read settings from the runtime store.
+  const runtime = {
+    requireStore: () => ({
+      getSettings: () => ({ antigravityChatAuth: { method: 'oauth-personal' } })
+    })
+  } as unknown as RpcContext['runtime']
+  const [hostAgy] = antigravityHostCatalogFingerprints()
+  try {
+    antigravityChatSignIn.set({ auth: 'unknown', flow: null })
+    store.probeFailed(
+      hostAgy!,
+      'antigravity',
+      new AgentModelCatalogUnavailableError({ reason: 'notSignedIn' })
+    )
+    const beforeClear = antigravityChatSignIn.get()
+    await clearKey.handler(undefined, { ...context, runtime })
+    const afterClear = antigravityChatSignIn.get()
+    expect(afterClear.revision).toBeGreaterThan(beforeClear.revision)
+    expect(afterClear.value.invalidation).toBe((beforeClear.value.invalidation ?? 0) + 1)
+    expect(store.failure(hostAgy!)?.unavailable?.reason).toBe('notSignedIn')
+
+    await saveKey.handler({ apiKey: 'test-key' }, { ...context, runtime })
+    const afterSave = antigravityChatSignIn.get()
+    expect(afterSave.revision).toBeGreaterThan(afterClear.revision)
+    expect(afterSave.value.invalidation).toBe(afterClear.value.invalidation)
+    expect(store.failure(hostAgy!)).toBeNull()
+  } finally {
+    store.clearAgentUnavailable('antigravity', 'notSignedIn')
+    antigravityChatSignIn.set({ auth: 'unknown', flow: null })
+  }
+})
+
+it('list after an outside login change marks the new account active with one forced usage fetch, and a second unchanged list runs zero', async () => {
+  const host = await accounts()
+  agy.set('host', host.service)
+  const list = eraseRpcMethods(ANTIGRAVITY_ACCOUNT_METHODS).find(
+    (method) => method.name === 'accounts.antigravityList'
+  )!
+  if ('stream' in list) {
+    throw new Error('list streams')
+  }
+  const fetchMock = vi.mocked(fetchAntigravityRateLimits)
+  fetchMock.mockReset()
+  fetchMock.mockImplementation(async () => ({
+    provider: 'antigravity',
+    session: null,
+    weekly: { usedPercent: 42, windowMinutes: 10_080, resetsAt: null, resetDescription: null },
+    buckets: [
+      {
+        name: 'Gemini models',
+        group: 'Gemini models',
+        usedPercent: 42,
+        windowMinutes: 10_080,
+        resetsAt: null,
+        resetDescription: null
+      }
+    ],
+    updatedAt: Date.parse('2026-12-01T12:00:00Z'),
+    error: null,
+    status: 'ok',
+    usageMetadata: { source: 'cli', attemptedSources: ['cli'], authProvenance: 'host' }
+  }))
+
+  const rateLimits = new RateLimitService()
+  rateLimits.setAntigravityAccountUsageRecorder(
+    createAntigravityAccountUsageRecorderForService(host.service)
+  )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: list only reaches getUsageRateLimits on the runtime.
+  const runtime = {
+    getUsageRateLimits: () => rateLimits
+  } as unknown as RpcContext['runtime']
+
+  try {
+    await rateLimits.syncAntigravityAccountsSnapshot({ runtime: 'host' })
+    const initial = await rateLimits.getState()
+    expect(initial.antigravityAccounts?.find((row) => row.active)?.accountId).toBe(host.a)
+    expect(fetchMock).toHaveBeenCalledTimes(0)
+
+    // Outside login change (e.g. terminal `agy login`) switches native login from a to b.
+    host.setNative(credential('b'))
+    await list.handler({ runtime: 'host' }, { ...context, runtime })
+
+    await vi.waitFor(async () => {
+      const state = await rateLimits.getState()
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(state.antigravity?.usageMetadata?.account?.id).toBe(host.b)
+      expect(state.antigravityAccounts?.find((row) => row.active)?.accountId).toBe(host.b)
+    })
+
+    // Second list with no active account change runs zero forced usage fetches.
+    await list.handler({ runtime: 'host' }, { ...context, runtime })
+    await rateLimits.syncAntigravityAccountsSnapshot(
+      { runtime: 'host' },
+      { refreshIfActiveChanged: true }
+    )
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  } finally {
+    rateLimits.stop()
+  }
+})
+
+it('refuses to add an account whose agy login would land in another slot than the host reads', async () => {
+  const host = await accounts()
+  agy.set('host', host.service)
+  const start = eraseRpcMethods(ANTIGRAVITY_ACCOUNT_METHODS).find(
+    (method) => method.name === 'accounts.antigravityChatSignInStart'
+  )!
+  if ('stream' in start) {
+    throw new Error('sign-in start streams')
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sign-in host reads only settings from the runtime store before agy would start.
+  const runtime = {
+    requireStore: () => ({ getSettings: () => ({}) })
+  } as unknown as RpcContext['runtime']
+  vi.stubEnv('AGY_UNIFIED_LOGIN', '')
+  vi.stubEnv('SSH_TTY', '')
+  const changeAccount = async (env: Record<string, string>) => {
+    await vi.waitFor(() => expect(antigravitySignInHoldsNativeLogin()).toBe(false))
+    signInLaunch.env = env
+    await start.handler({ intent: 'changeAccount' }, { ...context, runtime })
+    await vi.waitFor(() =>
+      expect(antigravityChatSignIn.get().value.flow).toMatchObject({ phase: 'failed' })
+    )
+    return antigravityChatSignIn.get().value.flow?.error
+  }
+  // The host's own store and bus; no home or SSH_TTY, so only the unified switch can tell them apart.
+  const hostEnv = Object.fromEntries(
+    Object.entries(process.env).filter(
+      (entry): entry is [string, string] =>
+        entry[1] !== undefined &&
+        !['HOME', 'USERPROFILE', 'SSH_TTY'].includes(entry[0].toUpperCase())
+    )
+  )
+  try {
+    expect(await changeAccount({ ...hostEnv, AGY_UNIFIED_LOGIN: '0' })).toContain(
+      'different credential authority'
+    )
+    expect(signInLaunch.spawn).not.toHaveBeenCalled()
+
+    // The same launch with unified sign-in as the host has it gets as far as starting agy.
+    expect(await changeAccount(hostEnv)).toBe('agy must not start')
+    expect(signInLaunch.spawn).toHaveBeenCalledOnce()
+  } finally {
+    vi.unstubAllEnvs()
+    antigravityChatSignIn.set({ auth: 'unknown', flow: null })
   }
 })

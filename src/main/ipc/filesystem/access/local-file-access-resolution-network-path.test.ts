@@ -34,7 +34,8 @@ vi.mock('node:fs/promises', () => ({
 vi.mock('../../../filesystem/asar-transparent-fs', async (importOriginal) => ({
   ...(await importOriginal<typeof AsarTransparentFs>()),
   realpathWithoutArchiveLock: vi.fn(recordFsCall('realpath')),
-  lstatWithoutArchiveLock: vi.fn(recordFsCall('lstat'))
+  lstatWithoutArchiveLock: vi.fn(recordFsCall('lstat')),
+  openWithoutArchiveLock: vi.fn(recordFsCall('open'))
 }))
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFs>()
@@ -278,6 +279,12 @@ describe('user-named files on network shares vs WSL and registered shares', () =
     expect(
       parseFileUriPath('file:////attacker.example/share/dir', { pathFlavor: 'win32' })
     ).toBeNull()
+    for (const mixedUnc of [
+      'file:///%5Cattacker.example%5Cshare',
+      'file://localhost/%5Cattacker.example/share'
+    ]) {
+      expect(parseFileUriPath(mixedUnc, { pathFlavor: 'win32' })).toBeNull()
+    }
     expect(
       parseFileUriPath('file://fileserver/share/dir', {
         pathFlavor: 'win32',

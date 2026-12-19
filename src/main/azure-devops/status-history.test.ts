@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { setMainHttpClient } from '../network/http-client'
 
 vi.mock('./repository-ref', () => ({
   getAzureDevOpsRepoRef: async () => ({
@@ -13,7 +14,7 @@ vi.mock('./repository-ref', () => ({
 import { getAzureDevOpsPullRequest } from './client'
 
 afterEach(() => {
-  vi.unstubAllGlobals()
+  setMainHttpClient(null)
   vi.unstubAllEnvs()
 })
 
@@ -28,30 +29,51 @@ const status = (id: number, state: string, genre: string, name: string): PostedS
 function serveStatuses({
   pullRequest = [],
   commit = [],
-  latestCommit = []
+  latestCommit = [],
+  continuationToken
 }: {
   pullRequest?: PostedStatus[]
   commit?: PostedStatus[]
   latestCommit?: PostedStatus[]
+  continuationToken?: string
 }): void {
   vi.stubEnv('ORCA_AZURE_DEVOPS_API_BASE_URL', '')
-  vi.stubGlobal('fetch', async (input: string | URL) => {
-    const url = new URL(input)
-    if (url.pathname.endsWith('/pullRequests/1/statuses')) {
-      return Response.json({ value: pullRequest })
-    }
-    if (url.pathname.endsWith('/commits/head/statuses')) {
-      return Response.json({
-        value: url.searchParams.get('latestOnly') === 'true' ? latestCommit : commit
-      })
-    }
-    return Response.json(
-      url.pathname.endsWith('/pullRequests/1')
-        ? { pullRequestId: 1, title: 'A change', lastMergeSourceCommit: { commitId: 'head' } }
-        : { id: 'repo' }
-    )
+  setMainHttpClient({
+    fetch: async (input: string | URL) => {
+      const url = new URL(input)
+      if (url.pathname.endsWith('/pullRequests/1/statuses')) {
+        return Response.json(
+          { value: pullRequest },
+          continuationToken
+            ? { headers: { 'x-ms-continuationtoken': continuationToken } }
+            : undefined
+        )
+      }
+      if (url.pathname.endsWith('/commits/head/statuses')) {
+        return Response.json({
+          value: url.searchParams.get('latestOnly') === 'true' ? latestCommit : commit
+        })
+      }
+      return Response.json(
+        url.pathname.endsWith('/pullRequests/1')
+          ? { pullRequestId: 1, title: 'A change', lastMergeSourceCommit: { commitId: 'head' } }
+          : { id: 'repo' }
+      )
+    },
+    proxySession: () => null
   })
 }
+
+it('keeps a passing prefix unresolved when Azure has more pull request statuses', async () => {
+  serveStatuses({
+    pullRequest: [status(1, 'succeeded', 'ci', 'build')],
+    continuationToken: 'next-page'
+  })
+
+  const pr = await getAzureDevOpsPullRequest('/repo', 1)
+  expect(pr?.status).toBe('neutral')
+  expect(pr?.checksSummary).toBeUndefined()
+})
 
 it('uses the latest commit status per context after a failed check succeeds on retry', async () => {
   const latest = { state: 'succeeded', context: { name: 'tests', genre: 'ci' } }

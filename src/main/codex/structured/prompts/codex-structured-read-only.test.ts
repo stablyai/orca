@@ -7,7 +7,14 @@ import {
   CODEX_USER_INPUT_METHOD,
   CodexPromptRegistry
 } from './codex-prompt-registry'
-import { codexReadOnlyMcpOff, codexReadOnlyThreadConfig } from './codex-structured-read-only'
+import {
+  codexReadOnlyMcpOff,
+  codexReadOnlyThreadConfig,
+  withCodexReadOnlyMcpOff
+} from './codex-structured-read-only'
+import { CodexAppServerTimeoutError } from '../../app-server/codex-app-server-request-error'
+import { codexStartFailure } from '../../app-server/codex-startup-outcome'
+import { withProviderRequestTimeout } from '../../../provider-process/provider-request-timeout'
 
 const ids = { threadId: 'thread-1', turnId: 'turn-1', itemId: 'item-1' }
 
@@ -199,5 +206,37 @@ describe("a read-only Codex run's MCP servers", () => {
     await expect(codexReadOnlyMcpOff(connection, '/bots/scout')).rejects.toThrow(
       "won't start a read-only run"
     )
+  })
+
+  it('reports a missed deadline as a request timeout, not only as MCP servers left on', async () => {
+    const timeout = { method: 'config/read', timeoutMs: 30_000 }
+    const connection = {
+      request: vi.fn(async () => {
+        throw withProviderRequestTimeout(
+          new CodexAppServerTimeoutError('codex app-server config/read exceeded 30000ms'),
+          timeout
+        )
+      })
+    }
+    const failing = codexReadOnlyMcpOff(connection, '/bots/scout')
+    await expect(failing).rejects.toThrow("won't start a read-only run")
+    const error = await failing.catch((caught: unknown) => caught)
+    // The start verdict words and logs it as config/read's deadline, and never replays it.
+    const verdict = codexStartFailure(error)
+    expect(verdict.fact.requestTimeout).toEqual(timeout)
+    expect(verdict.retry).toBe('never')
+  })
+
+  it('opens a read-only launch with every server off, over any the launch turned on', async () => {
+    const connection = configRead({ type: 'user' })
+    const launch = {
+      cwd: '/bots/scout',
+      readOnly: 'look-around' as const,
+      threadConfig: { a: 1, 'mcp_servers.probe.enabled': true }
+    }
+    await expect(withCodexReadOnlyMcpOff(connection, launch)).resolves.toEqual({
+      ...launch,
+      threadConfig: { a: 1, 'mcp_servers.probe.enabled': false }
+    })
   })
 })

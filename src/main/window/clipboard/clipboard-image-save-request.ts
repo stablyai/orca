@@ -12,10 +12,7 @@ export async function saveRequestedClipboardImage(
   if (args?.png !== undefined) {
     return saveGeneratedNoteImage(args.png, save)
   }
-  // The renderer sends the paste event's own picture only after a native read found none.
-  const png =
-    args?.eventImageBytes === undefined
-      ? await readClipboardImagePng()
-      : await pasteEventImagePng(args.eventImageBytes)
+  // The paste event's own picture wins: the clipboard may hold a newer image by now.
+  const png = (await pasteEventImagePng(args?.eventImageBytes)) ?? (await readClipboardImagePng())
   return png ? save(png) : null
 }

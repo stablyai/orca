@@ -3,7 +3,10 @@ import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import ts from 'typescript-api'
-import { readTrackedSources, runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import {
+  readTrackedSourcesMatching,
+  runCountRatchet
+} from '../../ratchet-baseline/ratchet-baseline.mjs'
 
 // Clients read a chat card only through the shared readers (nativeChatBotCardOf,
 // nativeChatBotMessageCardOf), so a new card can't reach one platform and not the other.
@@ -163,7 +166,12 @@ export function countCardFieldReads(fileName, text, fields) {
 export function collectBotCardFieldReads(root = process.cwd()) {
   const fields = readCardFields(root)
   const counts = new Map()
-  for (const [rel, source] of readTrackedSources(root, SCAN_ROOTS, isScannedPath)) {
+  for (const [rel, source] of readTrackedSourcesMatching(
+    root,
+    SCAN_ROOTS,
+    [...fields],
+    isScannedPath
+  )) {
     const count = countCardFieldReads(rel, source, fields)
     if (count > 0) {
       counts.set(rel, count)

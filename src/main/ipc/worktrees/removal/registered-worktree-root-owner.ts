@@ -80,3 +80,36 @@ export function resolveWorktreeRootOwner(
   const key = getWorktreeRootOwnerKey(repo)
   return !repo.connectionId && owners.has(key) ? key : undefined
 }
+
+export function pruneCoveredRecoveredRoots(
+  recovered: Set<string>,
+  listed: ReadonlySet<string> | null
+): void {
+  if (!listed) {
+    return
+  }
+  for (const root of recovered) {
+    if (listed.has(root)) {
+      recovered.delete(root)
+    }
+  }
+}
+
+export function recordRecoveredWorktreeRoot(
+  recovered: Set<string>,
+  listed: ReadonlySet<string> | null,
+  root: string,
+  maxEntries: number
+): void {
+  if (!recovered.has(root) && recovered.size >= maxEntries) {
+    pruneCoveredRecoveredRoots(recovered, listed)
+    for (const oldest of recovered) {
+      if (recovered.size < maxEntries) {
+        break
+      }
+      recovered.delete(oldest)
+    }
+  }
+  recovered.delete(root)
+  recovered.add(root)
+}

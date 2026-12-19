@@ -145,7 +145,7 @@ async function copyFileWithSignal(
 }
 
 // fs.cp's isSrcSubdir plus checkParentPaths: catches a destination reached through a junction.
-async function assertNotCopyIntoSelf(
+export async function assertNotCopyIntoSelf(
   source: string,
   sourceStat: BigIntStats,
   destination: string

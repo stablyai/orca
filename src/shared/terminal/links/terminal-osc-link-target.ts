@@ -3,7 +3,6 @@ import { parseWslUncPath } from '../../file-access/wsl-paths'
 import { extractUncShareHost, isSameUncHost } from '../../file-access/unc-host'
 import {
   resolveTerminalFileUrlTarget,
-  splitPathLineHash,
   type TerminalFileUrlTarget
 } from './terminal-file-url-target'
 import { toParsedTerminalFileLink } from './terminal-file-link-detection-ranges'
@@ -20,6 +19,8 @@ export type TerminalOscLinkTargetOptions = {
   allowUncHost: boolean
   /** Permit only this specific non-WSL UNC server (the workspace's own SMB host). */
   allowedUncHost?: string | null
+  /** This machine's hostname, passed only for terminals whose files live on this machine. */
+  localHostname?: string | null
 }
 
 /** What an OSC 8 hyperlink's URI points at; callers resolve paths against their own cwd. */
@@ -32,11 +33,9 @@ export function classifyTerminalOscLinkTarget(
     if (rawText.includes('://')) {
       return null
     }
-    const lineHash = splitPathLineHash(rawText)
-    const text = lineHash?.pathText ?? rawText
     // Raw UNC paths in OSC 8 must respect the same external-host gate as file:// URLs; WSL stays allowed.
-    if (/^[\\/]{2}/.test(text) && parseWslUncPath(text) === null) {
-      const targetHost = extractUncShareHost(text)
+    if (/^[\\/]{2}/.test(rawText) && parseWslUncPath(rawText) === null) {
+      const targetHost = extractUncShareHost(rawText)
       const permitted =
         options.allowUncHost ||
         (targetHost !== null && isSameUncHost(targetHost, options.allowedUncHost))
@@ -44,14 +43,12 @@ export function classifyTerminalOscLinkTarget(
         return null
       }
     }
-    const link = toParsedTerminalFileLink({ text, startIndex: 0, endIndex: text.length })
-    if (!link) {
-      return null
-    }
-    return {
-      kind: 'path',
-      link: lineHash ? { ...link, line: lineHash.line, column: lineHash.column } : link
-    }
+    const link = toParsedTerminalFileLink({
+      text: rawText,
+      startIndex: 0,
+      endIndex: rawText.length
+    })
+    return link ? { kind: 'path', link } : null
   }
   const windowsPath =
     options.windowsPathsFirst && isWindowsAbsolutePathLike(rawText) ? pathTarget() : null
@@ -72,7 +69,8 @@ export function classifyTerminalOscLinkTarget(
   }
   const target = resolveTerminalFileUrlTarget(parsed, {
     allowUncHost: options.allowUncHost,
-    allowedUncHost: options.allowedUncHost
+    allowedUncHost: options.allowedUncHost,
+    localHostname: options.localHostname
   })
   return target ? { kind: 'file-url', target } : null
 }

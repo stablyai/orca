@@ -63,7 +63,7 @@ type ProjectSettingsSubpageViewProps = {
   ) => void | Promise<unknown>
   writeSourceControlAiSettings?: (patch: SourceControlAiSettingsPatch) => Promise<void>
   refreshRepoWorktrees: (repoId: string) => void | Promise<unknown>
-  onBack: () => void
+  onBack?: () => void
 }
 
 export function ProjectSettingsSubpageView(
@@ -201,7 +201,7 @@ export function ProjectSettingsSubpageView(
       )
       break
     case 'hosts':
-      content = !isFolder ? (
+      content = (
         <RepositoryWindowsRuntimeSection
           repo={repo}
           repoDisplayName={repo.displayName}
@@ -217,7 +217,7 @@ export function ProjectSettingsSubpageView(
           searchQuery=""
           searchEntries={props.projectRuntimeEntries}
         />
-      ) : null
+      )
       break
     case 'agents':
       content = (
@@ -257,13 +257,15 @@ export function ProjectSettingsSubpageView(
 
   return (
     <div className="space-y-6">
-      <div>
-        <Button type="button" variant="ghost" size="sm" onClick={props.onBack}>
-          <ChevronLeft className="size-4" />
-          {projectName}
-        </Button>
-      </div>
-      <div className="space-y-8">{content}</div>
+      {props.onBack ? (
+        <div>
+          <Button type="button" variant="ghost" size="sm" onClick={props.onBack}>
+            <ChevronLeft className="size-4" />
+            {projectName}
+          </Button>
+        </div>
+      ) : null}
+      <div className="space-y-10">{content}</div>
     </div>
   )
 }

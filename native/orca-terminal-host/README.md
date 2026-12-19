@@ -7,7 +7,7 @@ Thin native Rust PTY host for Orca. It owns live OS PTY handles, child process I
 `orca-terminal-host` runs in one of two modes over the same `pty-bridge-v1` framed protocol:
 
 1. **Detached server mode (`--listen <endpoint> --token-file <path> [--pid-file <path>] [--idle-timeout-ms <ms>]`)** — default for out-of-process `DaemonServer` instances (`src/main/daemon/daemon-entry.ts`):
-   - Listens on a private `0o600` Unix domain socket (`pty-host-v1.sock`, peer UID verified via `getpeereid` / `SO_PEERCRED`) on macOS/Linux, or an owner-only SID-DACL overlapped Named Pipe (`\\.\pipe\orca-pty-host-v1-<hash>`) on Windows, with constant-time bearer-token authentication loaded from a `0o600` token file.
+   - Listens on a private `0o600` Unix domain socket (`pty-host-v2.sock`, peer UID verified via `getpeereid` / `SO_PEERCRED`) on macOS/Linux, or an owner-only SID-DACL overlapped Named Pipe (`\\.\pipe\orca-pty-host-v2-<hash>`) on Windows, with constant-time bearer-token authentication loaded from a `0o600` token file.
    - Keeps PTY master FDs / ConPTY handles and child `waitpid` / Win32 Job Object ownership alive across JS daemon upgrades.
    - Supports live daemon handover (Protocol v69+): `prepareHandover` freezes streaming at an exact causal barrier and buffers output/exits (up to 4 MiB/PTY, never dropping `exit`/`inputClosed`), the replacement daemon connects with `hello { claimController: true, startBuffered: true }` to atomically evict the old controller, adopts existing PTYs, and calls `resumeStream` to drain buffered events with zero loss.
    - Retires cleanly via `shutdownIfIdle` or its idle reaper (default 15 s after the last PTY exits and all exit events are delivered).
@@ -52,7 +52,7 @@ Commands and events are declared in `src/wire.rs`, `src/main.rs` (`CommandOp`), 
 
 ## Rollout & Controls
 
-- Desktop Orca and Node-based servers use `node-pty` by default. Opt in via **Settings → Experimental → Rust terminal host** (`experimentalRustTerminalHost`) or `ORCA_USE_RUST_PTY_HOST=1`.
+- Desktop Orca and Node-based servers use `orca-terminal-host` by default. Set `ORCA_USE_RUST_PTY_HOST=0` to fall back to `node-pty`.
 - Standalone Bun `orcad` always uses `orca-terminal-host` because it ships without `node-pty`; a missing or failed binary is a hard error there.
 - Binary discovery (`src/main/pty/rust-pty-host/rust-pty-binary-path.ts`) checks `ORCA_TERMINAL_HOST_BIN` (absolute paths only), packaged resource paths (including macOS staged `Orca Agents.app` and Windows relocated daemon host directories), then local `.build/` outputs.
 - On Linux, dev builds are probed in `.build/<platform>-<arch>-glibc`, `-musl`, then `<platform>-<arch>` order. `build-orca-terminal-host.mjs` writes the plain variant, so remove stale suffixed variants or set `ORCA_TERMINAL_HOST_BIN` when testing a local build.

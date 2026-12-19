@@ -11,8 +11,6 @@ import { parseWorktreeList } from '../../../shared/git/worktrees/git-worktree-po
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import { checkoutIdentityVerdict } from './worktree-removal-path-identity'
 
-/** Above this many listed worktrees, identity I/O is skipped and the check stays unknown. */
-const REGISTRATION_IDENTITY_ENTRY_CAP = 512
 const WORKTREE_HEADER = 'worktree '
 const AMBIENT_GIT_REPOSITORY_ENV = ['GIT_DIR', 'GIT_COMMON_DIR', 'GIT_WORK_TREE'] as const
 // Windows paths must be drive-rooted or UNC-rooted (`\\?\` namespaces included); drive-relative `C:x` is not.
@@ -51,9 +49,6 @@ export async function checkoutRegistrationAfterTrash(
     }
     if (worktrees.some((worktree) => areWorktreePathsEqual(worktree.path, record.worktreePath))) {
       return 'registered'
-    }
-    if (worktrees.length > REGISTRATION_IDENTITY_ENTRY_CAP) {
-      return 'unknown'
     }
     const identity = checkoutIdentityVerdict(record, worktrees, signal)
     // A hung native fs call is abandoned at the deadline; its late rejection must stay handled.

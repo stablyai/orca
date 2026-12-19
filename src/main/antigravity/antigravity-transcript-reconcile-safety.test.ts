@@ -61,7 +61,7 @@ function summarizeConversation(items: readonly AgentJournalRenderItem[]) {
     if (item.body.kind === 'status') {
       return `status:${item.body.presentation ?? item.body.text}`
     }
-    return `${item.body.kind}:${item.body.kind === 'turn' ? item.body.outcome : ''}`
+    return `${item.body.kind}:${item.body.kind === 'turn' ? (item.body.outcome ?? '') : ''}`
   })
 }
 
@@ -178,6 +178,7 @@ it('folds Orca background-wakeup turns into the preceding turn for in-sync no-op
     'assistant:Background job finished.',
     'status:continued-outside',
     'user:Ship summary',
+    'turn:',
     'assistant:Summary shipped.'
   ])
 
@@ -189,6 +190,7 @@ it('folds Orca background-wakeup turns into the preceding turn for in-sync no-op
   await harness.refreshAtRest(inSync)
   expect(summarizeConversation(await harness.readItems(inSync.journal))).toEqual([
     'user:Different starting prompt',
+    'turn:',
     'assistant:Fresh reply.'
   ])
 })
@@ -312,6 +314,7 @@ it('never tombstones a settled native turn on assistant-only mismatch while stil
     'assistant:Draft ready.',
     'status:continued-outside',
     'user:Run release check',
+    'turn:',
     'assistant:Release check passed.'
   ])
 
@@ -339,6 +342,7 @@ it('never tombstones a settled native turn on assistant-only mismatch while stil
     'assistant:Draft ready.',
     'status:continued-outside',
     'user:Run release check',
+    'turn:',
     'assistant:Release check passed on retry.'
   ])
 
@@ -360,6 +364,7 @@ it('never tombstones a settled native turn on assistant-only mismatch while stil
     'assistant:Audit complete.',
     'status:continued-outside',
     'user:Revised follow-up',
+    'turn:',
     'assistant:Revised answer.'
   ])
 })
@@ -608,6 +613,7 @@ it('tombstones a rewound user prompt admitted while a wakeup turn was open and p
     'assistant:Monitor alert.',
     'status:continued-outside',
     'user:Revised follow-up',
+    'turn:',
     'assistant:Revised answer.'
   ])
 
@@ -685,4 +691,125 @@ it('stays aligned when an adopted journal already contains an imported /compact 
   expect(summarizeConversation(await harness.readItems(reopened.journal))).toContain(
     'tool:edit_file'
   )
+})
+
+it('reconciles transcripts containing tool-only PLANNER_RESPONSE steps without content while still rejecting non-string content', async () => {
+  const sessionId = 'session-58836-tool-only-planner-response'
+  const harness = await setupHarness(sessionId)
+
+  const live = await harness.openForWrite()
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'msg-1',
+    prompt: 'Inspect README',
+    reply: 'Checked README.',
+    toolCall: { id: 'tool-read', name: 'read_file' },
+    turnIndex: 1
+  })
+  await live.close()
+
+  const toolOnlyPlannerLine = (stepIndex: number, seconds: number) =>
+    JSON.stringify({
+      step_index: stepIndex,
+      source: 'MODEL',
+      type: 'PLANNER_RESPONSE',
+      status: 'DONE',
+      created_at: at(seconds),
+      model: 'gemini-4-neon-high',
+      thinking: 'Need to read README first.',
+      tool_calls: [{ name: 'read_file', arguments: { path: 'README.md' } }]
+    })
+
+  // Intermediate tool-only PLANNER_RESPONSE steps omit `content`; external continuation must still append.
+  await harness.writeTranscript(
+    [
+      agyUserLine(0, 'Inspect README', 1),
+      toolOnlyPlannerLine(1, 2),
+      agyReplyLine(2, 'Checked README.', 3),
+      agyUserLine(3, 'Summarize changes', 10),
+      toolOnlyPlannerLine(4, 11),
+      agyReplyLine(5, 'All changes summarized.', 12)
+    ],
+    15
+  )
+
+  const reopened = await harness.openAtRest()
+  expect(summarizeConversation(await harness.readItems(reopened.journal))).toEqual([
+    'user:Inspect README',
+    'turn:success',
+    'tool:read_file',
+    'assistant:Checked README.',
+    'status:continued-outside',
+    'user:Summarize changes',
+    'turn:',
+    'assistant:All changes summarized.'
+  ])
+
+  // Present but non-string `content` on PLANNER_RESPONSE must still fail closed as malformed.
+  const cursorBeforeMalformed = reopened.journal.cursor()
+  await harness.writeTranscript(
+    [
+      agyUserLine(0, 'Inspect README', 1),
+      JSON.stringify({
+        step_index: 1,
+        source: 'MODEL',
+        type: 'PLANNER_RESPONSE',
+        status: 'DONE',
+        created_at: at(2),
+        content: 123
+      }),
+      agyReplyLine(2, 'Checked README.', 3),
+      agyUserLine(3, 'Should not append', 20),
+      agyReplyLine(4, 'Should not append.', 21)
+    ],
+    25
+  )
+  await harness.refreshAtRest(reopened)
+  expect(reopened.journal.cursor()).toEqual(cursorBeforeMalformed)
+})
+
+it('keeps a native turn whose leading slash commands agy rewrote to single spaces', async () => {
+  const sessionId = 'session-slash-command-whitespace'
+  const harness = await setupHarness(sessionId)
+  const live = await harness.openForWrite()
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'msg-1',
+    prompt: 'Check the build',
+    reply: 'Build is green.',
+    turnIndex: 1
+  })
+  // The composer leaves a space after a picked command; agy records `/a /b rest`.
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'msg-2',
+    prompt: '/retro   /research  \n\ncheck  the sources',
+    reply: 'Read the originals.',
+    toolCall: { id: 'tool-read', name: 'read_file' },
+    turnIndex: 2
+  })
+  const cursorBefore = live.cursor()
+  await live.close()
+
+  await harness.writeTranscript(
+    [
+      agyUserLine(0, 'Check the build', 1),
+      agyReplyLine(1, 'Build is green.', 2),
+      agyUserLine(2, '/retro /research check  the sources', 3),
+      agyReplyLine(3, 'Read the originals.', 4)
+    ],
+    10
+  )
+
+  const reopened = await harness.openAtRest()
+  expect(reopened.journal.cursor()).toEqual(cursorBefore)
+  expect(summarizeConversation(await harness.readItems(reopened.journal))).toEqual([
+    'user:Check the build',
+    'turn:success',
+    'assistant:Build is green.',
+    'user:/retro   /research  \n\ncheck  the sources',
+    'turn:success',
+    'tool:read_file',
+    'assistant:Read the originals.'
+  ])
 })

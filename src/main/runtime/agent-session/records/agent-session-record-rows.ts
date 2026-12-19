@@ -170,7 +170,11 @@ export function loadAgentSessionStoreRows(
     }
   }
   state.sessionTabs = loadAgentSessionStoreTabs(db)
-  return { ...state, clearPredecessors: clearPredecessors.finish() }
+  return {
+    ...state,
+    clearPredecessors: clearPredecessors.finish(),
+    localFolderWorkspaceIds: clearPredecessors.localFolderWorkspaceIds
+  }
 }
 
 /** Installation invalidates prior authority without normalizing untouched saved records. A lease

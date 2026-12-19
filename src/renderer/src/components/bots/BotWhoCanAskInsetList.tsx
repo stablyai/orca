@@ -20,7 +20,7 @@ import { refreshAccessRequests } from '@/lib/bot-access-requests'
 import { SettingsInsetGroup } from './settings-view/BotSettingsRows'
 import { useBotConnectorPaged } from './bot-connector-page'
 
-const ROW = 'flex min-h-11 w-full min-w-0 items-center gap-2.5 py-2 pr-2.5 pl-3 text-[13px]'
+const ROW = 'flex min-h-11 w-full min-w-0 items-center gap-2.5 px-3 py-2 text-[13px]'
 
 const memberName = (member: BotMember): string => member.name || member.id
 
@@ -33,13 +33,12 @@ export function BotWhoCanAskInsetList({
 }): React.JSX.Element {
   const t = useTranslate()
   const list = useBotWhoCanAsk(bot, service)
-  const { listed, requests, saving, save, capped, cap } = list
+  const { listed, scopeNote, requests, saving, save, capped, cap } = list
   const addDisabled = service.outsiders === null || capped || saving
-  // On the connector's own page the list is one of its cards.
-  const paged = useBotConnectorPaged()
+  const roleInfo = (member: BotMember) =>
+    member.kind === 'role' ? service.roleMeta?.(member.id) : undefined
   return (
-    <div className={paged ? 'mt-3.5' : undefined}>
-      <BotConnectorCaption title={t('bots.whoCanAsk.caption', 'Who can ask')} />
+    <AskSection>
       {list.requestsWaitOnSignIn ? (
         <OrcaCloudSignInLine
           className="mb-2"
@@ -47,7 +46,7 @@ export function BotWhoCanAskInsetList({
           onSignedIn={refreshAccessRequests}
         />
       ) : null}
-      <SettingsInsetGroup className={paged ? '*:border *:border-border *:bg-card' : undefined}>
+      <AskRows>
         {requests.map((request) => {
           const { id, avatarUrl } = request.requester
           const person = accessRequestPerson(request)
@@ -76,40 +75,85 @@ export function BotWhoCanAskInsetList({
             </div>
           )
         })}
-        <div data-inset-row="" className={ROW}>
-          <span className="size-5.5 shrink-0">
-            <BotOwnerAvatar />
-          </span>
-          <span className="min-w-0 flex-1 truncate font-medium">{list.owner}</span>
-          <span className="shrink-0 text-xs text-muted-foreground">
-            {t('bots.whoCanAsk.owner', 'Owner')}
-          </span>
-        </div>
-        {listed.map((member) => (
-          <div
-            key={`${botMemberSource(member)}:${member.id}`}
-            data-inset-row=""
-            className={cn(ROW, 'group/person')}
-          >
-            <span className="size-5.5 shrink-0">
-              <BotMemberAvatar member={member} />
-            </span>
-            <span className="min-w-0 flex-1 truncate font-medium">{memberName(member)}</span>
-            {/* Shown on hover or focus, so the row never changes width. */}
-            <span className="shrink-0 opacity-0 group-hover/person:opacity-100 focus-within:opacity-100">
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={t('bots.whoCanAsk.removePerson', 'Remove {{name}}', {
-                  name: memberName(member)
-                })}
-                onClick={() => list.remove(member)}
+        <OwnerRow owner={list.owner} />
+        {listed.map((member) => {
+          const isDeletedRole = member.kind === 'role' && roleInfo(member)?.deleted === true
+          const tag =
+            member.kind === 'role'
+              ? isDeletedRole
+                ? t('bots.discord.whoCanAsk.deletedRole', 'Deleted role')
+                : t('bots.discord.whoCanAsk.roleTag', 'Discord role')
+              : member.kind === 'group'
+                ? t('bots.lark.whoCanAsk.groupTag', 'Group')
+                : null
+          const removeLabel = t('bots.whoCanAsk.removePerson', 'Remove {{name}}', {
+            name: memberName(member)
+          })
+          return (
+            <div
+              key={`${botMemberSource(member)}:${member.id}`}
+              data-inset-row=""
+              className={cn(ROW, 'group/person')}
+            >
+              <span className="size-5.5 shrink-0">
+                <BotMemberAvatar
+                  member={member}
+                  roleColor={roleInfo(member)?.color}
+                  muted={isDeletedRole}
+                />
+              </span>
+              <span
+                className={cn(
+                  'min-w-0 flex-1 truncate font-medium',
+                  isDeletedRole && 'text-muted-foreground line-through'
+                )}
               >
-                <X />
-              </Button>
-            </span>
-          </div>
-        ))}
+                {memberName(member)}
+              </span>
+              {isDeletedRole ? (
+                <span className="flex shrink-0 items-center gap-1.5">
+                  <span className="text-xs text-muted-foreground">{tag}</span>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    className="-mr-1.5"
+                    aria-label={removeLabel}
+                    onClick={() => list.remove(member)}
+                  >
+                    <X />
+                  </Button>
+                </span>
+              ) : tag ? (
+                <span className="relative flex shrink-0 items-center justify-end">
+                  <span className="text-xs text-muted-foreground transition-opacity group-hover/person:opacity-0 group-focus-within/person:opacity-0">
+                    {tag}
+                  </span>
+                  <span className="absolute top-1/2 -right-1.5 -translate-y-1/2 opacity-0 transition-opacity group-hover/person:opacity-100 focus-within:opacity-100">
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={removeLabel}
+                      onClick={() => list.remove(member)}
+                    >
+                      <X />
+                    </Button>
+                  </span>
+                </span>
+              ) : (
+                <span className="-mr-1.5 shrink-0 opacity-0 transition-opacity group-hover/person:opacity-100 focus-within:opacity-100">
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={removeLabel}
+                    onClick={() => list.remove(member)}
+                  >
+                    <X />
+                  </Button>
+                </span>
+              )}
+            </div>
+          )
+        })}
         <Popover open={list.pickerOpen} onOpenChange={list.setPickerOpen}>
           <PopoverTrigger asChild>
             <button
@@ -130,7 +174,7 @@ export function BotWhoCanAskInsetList({
                 {saving ? <Loader2 className="size-3 animate-spin" /> : <Plus className="size-3" />}
               </span>
               <span className="min-w-0 flex-1 truncate font-medium">
-                {t('bots.whoCanAsk.addPeople', 'Add people')}
+                {service.addLabel ?? t('bots.whoCanAsk.addPeople', 'Add people')}
               </span>
             </button>
           </PopoverTrigger>
@@ -145,12 +189,16 @@ export function BotWhoCanAskInsetList({
             ) : null}
           </PopoverContent>
         </Popover>
-      </SettingsInsetGroup>
-      <BotAccessControlLine
-        bot={bot}
-        others={listed.map(memberName)}
-        className="mt-1.5 px-3 text-xs leading-[17px] text-muted-foreground"
-      />
+      </AskRows>
+      {scopeNote ? (
+        <p className="mt-2 text-xs leading-5 text-muted-foreground">{scopeNote}</p>
+      ) : (
+        <BotAccessControlLine
+          bot={bot}
+          others={listed.map(memberName)}
+          className="mt-2 text-xs leading-5 text-muted-foreground"
+        />
+      )}
       {save.kind === 'failed' ? (
         <div
           role="alert"
@@ -163,6 +211,52 @@ export function BotWhoCanAskInsetList({
           </Button>
         </div>
       ) : null}
+    </AskSection>
+  )
+}
+
+function AskSection({ children }: { children: React.ReactNode }) {
+  const t = useTranslate()
+  // On the connector's own page the list is one of its cards.
+  const paged = useBotConnectorPaged()
+  return (
+    <div className={paged ? 'mt-3.5' : undefined}>
+      <BotConnectorCaption title={t('bots.whoCanAsk.caption', 'Who can ask')} />
+      {children}
     </div>
+  )
+}
+
+function AskRows({ children }: { children: React.ReactNode }) {
+  const paged = useBotConnectorPaged()
+  return (
+    <SettingsInsetGroup className={paged ? '*:border *:border-border *:bg-card' : undefined}>
+      {children}
+    </SettingsInsetGroup>
+  )
+}
+
+function OwnerRow({ owner }: { owner: string }) {
+  const t = useTranslate()
+  return (
+    <div data-inset-row="" className={ROW}>
+      <span className="size-5.5 shrink-0">
+        <BotOwnerAvatar />
+      </span>
+      <span className="min-w-0 flex-1 truncate font-medium">{owner}</span>
+      <span className="shrink-0 text-xs text-muted-foreground">
+        {t('bots.whoCanAsk.owner', 'Owner')}
+      </span>
+    </div>
+  )
+}
+
+export function WhoCanAskInset({ owner }: { owner: string }) {
+  return (
+    <AskSection>
+      <AskRows>
+        <OwnerRow owner={owner} />
+      </AskRows>
+    </AskSection>
   )
 }

@@ -19,18 +19,27 @@ const isRow = (value: unknown): value is Row => typeof value === 'object' && val
 const text = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined)
 
 /** `result[field]`'s rows that `keep` accepts, and a `totalCount` that counts them. */
-function keepRows(result: unknown, field: string, keep: (row: Row) => boolean): unknown {
+function keepRows(
+  result: unknown,
+  field: string,
+  keep: (row: Row) => boolean,
+  map?: (row: Row) => Row
+): unknown {
   const rows = isRow(result) ? result[field] : undefined
   if (!isRow(result) || !Array.isArray(rows)) {
     return result
   }
-  const kept = rows.filter((row) => isRow(row) && keep(row))
+  const filtered = rows.filter((row) => isRow(row) && keep(row))
+  const kept = map ? filtered.map(map) : filtered
   return {
     ...result,
     [field]: kept,
     ...('totalCount' in result ? { totalCount: kept.length } : {})
   }
 }
+
+/** Rule 6: the owner's host unread marks never read out to teammates as theirs. */
+const clearHostUnread = (row: Row): Row => (row.isUnread ? { ...row, isUnread: false } : row)
 
 /** Records keyed by a worktree id or workspace key, in each of `fields`. */
 function keepKeyed(result: unknown, fields: readonly string[], has: (id: string) => boolean) {
@@ -72,11 +81,13 @@ function groupsAbove(result: unknown, groupIds: ReadonlySet<string>): unknown {
 
 const TEAMMATE_LISTS: Readonly<Record<string, ListScope>> = {
   'worktree.list': {
-    after: (result, { has }) => keepRows(result, 'worktrees', (row) => has(text(row.id))),
+    after: (result, { has }) =>
+      keepRows(result, 'worktrees', (row) => has(text(row.id)), clearHostUnread),
     limited: 'worktrees'
   },
   'worktree.detectedList': {
-    after: (result, { has }) => keepRows(result, 'worktrees', (row) => has(text(row.id)))
+    after: (result, { has }) =>
+      keepRows(result, 'worktrees', (row) => has(text(row.id)), clearHostUnread)
   },
   'worktree.lineageList': {
     after: (result, { has }) =>
@@ -84,7 +95,7 @@ const TEAMMATE_LISTS: Readonly<Record<string, ListScope>> = {
   },
   'folderWorkspace.list': {
     after: (result, { has }) =>
-      keepRows(result, 'folderWorkspaces', (row) => has(`folder:${text(row.id)}`))
+      keepRows(result, 'folderWorkspaces', (row) => has(`folder:${text(row.id)}`), clearHostUnread)
   },
   'projectGroup.list': { after: (result, { set }) => groupsAbove(result, set.groupIds) },
   'terminal.list': {
@@ -106,6 +117,7 @@ export const TEAMMATE_HANDLER_FILTERED: ReadonlySet<string> = new Set([
   'session.tabs.subscribeAll',
   'layout.subscribe',
   'agentSession.subscribeStatus',
+  'agentSession.subscribeTurnCompletions',
   'status.get',
   // Shared views (`botShareScopedView`): the shared agent's own, as for any teammate.
   'bots.list',
@@ -114,6 +126,7 @@ export const TEAMMATE_HANDLER_FILTERED: ReadonlySet<string> = new Set([
   'bots.agentChoices',
   'bots.github.state',
   'bots.linear.state',
+  'bots.discord.state',
   'google.status'
 ])
 

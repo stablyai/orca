@@ -102,7 +102,7 @@ it('lists nothing when a listed document is saved and its write arrives as a cre
     await result.current.mdSave('# a')
   })
   await watchEvent(
-    { kind: 'delete', absolutePath: '/repo/docs/.a.md.orca-save-1' },
+    { kind: 'delete', absolutePath: '/repo/docs/.orca-save-1' },
     { kind: 'create', absolutePath: '/repo/docs/a.md' }
   )
 

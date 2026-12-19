@@ -1,9 +1,15 @@
+import { isPositiveSafeInteger } from '../validation/positive-safe-integer'
 import { isWorkItemLinkQueryTooLarge } from './work-item-link-query-bounds'
 
 // Use /-/ as the GitLab signal across self-hosted instances and nested groups. Both /issues and modern /work_items name issues;
 // /merge_requests names MRs, regardless of host.
 const GL_ITEM_PATH_RE = /\/(?:issues|work_items|merge_requests)\/(\d+)(?:\/.*)?$/i
 const GL_ITEM_PATH_FULL_RE = /^\/(.+)\/-\/(issues|work_items|merge_requests)\/(\d+)(?:\/.*)?$/i
+
+/** GitLab also serves an issue at /-/issues/incident/<iid>; rewrite it to the /-/issues/<iid> route. */
+export function toGitLabIssueRoutePath(pathname: string): string {
+  return pathname.replace(/\/-\/issues\/incident\/(?=\d)/, '/-/issues/')
+}
 
 export type ProjectSlug = {
   /** GitLab hostname, preserving self-hosted instances from pasted URLs. */
@@ -38,7 +44,7 @@ export function parseGitLabIssueOrMRNumber(input: string): number | null {
     return null
   }
 
-  const match = GL_ITEM_PATH_RE.exec(url.pathname)
+  const match = GL_ITEM_PATH_RE.exec(toGitLabIssueRoutePath(url.pathname))
   if (!match) {
     return null
   }
@@ -67,21 +73,26 @@ export function parseGitLabIssueOrMRLink(input: string): {
     return null
   }
 
-  const match = GL_ITEM_PATH_FULL_RE.exec(url.pathname)
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    return null
+  }
+
+  const match = GL_ITEM_PATH_FULL_RE.exec(toGitLabIssueRoutePath(url.pathname))
   if (!match) {
     return null
   }
 
   const path = match[1]
+  const number = Number(match[3])
   // Projects require group/project, unlike single-segment user/group roots.
-  if (!path.includes('/')) {
+  if (!path.includes('/') || !isPositiveSafeInteger(number)) {
     return null
   }
 
   return {
     slug: { host: url.host, path },
     type: match[2].toLowerCase() === 'merge_requests' ? 'mr' : 'issue',
-    number: Number.parseInt(match[3], 10)
+    number
   }
 }
 

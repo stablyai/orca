@@ -1,6 +1,6 @@
 import {
   createCodexDispatchReceiptCorrelation,
-  MAX_CODEX_PENDING_DISPATCH_ECHOES,
+  ensureDispatchEchoCapacity,
   MAX_CODEX_RECORDED_TURN_ENDS,
   type CodexExpectedDispatchReceipt
 } from './codex-dispatch-receipt-correlation'
@@ -8,7 +8,10 @@ import type { ProviderDiagnostic } from '../../../../shared/agent-session/failur
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnJoin } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 
-export { MAX_CODEX_PENDING_DISPATCH_ECHOES, MAX_CODEX_RECORDED_TURN_ENDS }
+export {
+  MAX_CODEX_PENDING_DISPATCH_ECHOES,
+  MAX_CODEX_RECORDED_TURN_ENDS
+} from './codex-dispatch-receipt-correlation'
 
 export type CodexTurnEnd =
   | { status: 'completed' }
@@ -189,7 +192,7 @@ export function createCodexDispatchEchoes(
         }
         return true
       }
-      if (armed.size >= MAX_CODEX_PENDING_DISPATCH_ECHOES) {
+      if (!ensureDispatchEchoCapacity(armed, forgetReceipt)) {
         return false
       }
       return reporting(() => {

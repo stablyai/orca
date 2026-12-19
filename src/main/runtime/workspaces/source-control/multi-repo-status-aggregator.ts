@@ -1,6 +1,9 @@
+import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
+import { gitOptionalLocksDisabledEnv } from '../../../git/command-runner/git-environment/git-process-env'
 import type {
   DiscoveredGitRepoRoot,
   MultiRepoFileChange,
@@ -78,12 +81,12 @@ function parsePorcelainV2Status(stdout: string): {
           ? parts.slice(9).join(' ')
           : parts.slice(10).join(' ')
       // Rename/copy entries ('2 ') emit the original path as the next NUL-delimited token.
-      if (token.startsWith('2 ')) {
-        i += 1
-      }
+      const oldPath = token.startsWith('2 ') ? tokens[++i] : undefined
       if (filePath) {
         changes.push({
           path: filePath,
+          ...(oldPath ? { oldPath } : {}),
+          ...(token.startsWith('u ') ? { unmerged: true } : {}),
           indexStatus,
           worktreeStatus,
           staged: indexStatus !== '.',
@@ -97,16 +100,89 @@ function parsePorcelainV2Status(stdout: string): {
   return { branch, upstream, ahead, behind, changes }
 }
 
+async function statusToken(
+  root: string,
+  porcelain: string,
+  changes: MultiRepoFileChange[]
+): Promise<string> {
+  const hash = createHash('sha256').update(root).update('\0').update(porcelain)
+  // Porcelain captures HEAD and index blobs but omits content-only edits to already dirty files.
+  const unstaged = changes.filter((change) => change.unstaged)
+  for (let i = 0; i < unstaged.length; i += 16) {
+    const signatures = await Promise.all(
+      unstaged.slice(i, i + 16).map(async (change) => {
+        try {
+          const stat = await fs.lstat(path.join(root, change.path), { bigint: true })
+          if (
+            stat.isDirectory() &&
+            (await fs
+              .lstat(path.join(root, change.path, '.git'))
+              .catch((error: NodeJS.ErrnoException) => {
+                if (error.code === 'ENOENT') {
+                  return null
+                }
+                throw error
+              }))
+          ) {
+            // An already modified gitlink keeps the same porcelain and directory times across commits.
+            const head = await runProcess({
+              program: 'git',
+              args: [...windowsLongPathGitArgs(root), 'rev-parse', '--verify', 'HEAD'],
+              cwd: path.join(root, change.path),
+              env: { ...process.env, GIT_CEILING_DIRECTORIES: root }
+            })
+            if (head.code !== 0 || head.stdoutTruncated) {
+              throw new Error(`Could not verify the nested checkout at ${change.path}`)
+            }
+            return head.stdout.trim()
+          }
+          return [stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':')
+        } catch (error) {
+          if (
+            error instanceof Error &&
+            'code' in error &&
+            (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+          ) {
+            return 'missing'
+          }
+          throw error
+        }
+      })
+    )
+    hash.update(signatures.join('\0')).update('\0')
+  }
+  return hash.digest('hex')
+}
+
 async function queryRepoStatus(
   root: DiscoveredGitRepoRoot,
   ceilingDir?: string
 ): Promise<MultiRepoRepositoryStatus> {
   try {
+    if (root.memberId) {
+      const [dir, marker] = await Promise.all([
+        fs.lstat(root.rootPath),
+        fs.lstat(path.join(root.rootPath, '.git'))
+      ])
+      if (!dir.isDirectory() || (!marker.isFile() && !marker.isDirectory())) {
+        throw new Error('The member checkout is unavailable.')
+      }
+    }
     const result = await runProcess({
       program: 'git',
-      args: ['status', '--porcelain=v2', '--branch', '-uall', '-z'],
+      args: [
+        ...windowsLongPathGitArgs(root.rootPath),
+        'status',
+        '--porcelain=v2',
+        '--branch',
+        '-uall',
+        '-z'
+      ],
       cwd: root.rootPath,
-      ...(ceilingDir ? { env: { ...process.env, GIT_CEILING_DIRECTORIES: ceilingDir } } : {})
+      // Read-only polls must not take index.lock while a commit's `git add` runs.
+      env: gitOptionalLocksDisabledEnv(
+        ceilingDir ? { ...process.env, GIT_CEILING_DIRECTORIES: ceilingDir } : process.env
+      )
     })
     if (result.code !== 0) {
       return {
@@ -122,12 +198,18 @@ async function queryRepoStatus(
         error: result.stderr.trim() || `git status exited with code ${result.code}`
       }
     }
+    if (result.stdoutTruncated) {
+      throw new Error(
+        'Git status was truncated. Reduce the change set and refresh before reviewing.'
+      )
+    }
     const parsed = parsePorcelainV2Status(result.stdout)
     return {
       rootPath: root.rootPath,
       relativePath: root.relativePath,
       displayName: root.displayName,
       ...(root.memberId ? { memberId: root.memberId } : {}),
+      statusToken: await statusToken(root.rootPath, result.stdout, parsed.changes),
       ...parsed
     }
   } catch (error) {

@@ -77,6 +77,19 @@ export function readJournalDomainTurnRanSince(
   )
 }
 
+/** When the agent was handed (else submitted) its newest accepted send admitted as a person's
+ *  (`admitted_personal`: user-sourced, or a client send with no source); null when none. */
+export function readJournalDomainLatestPersonAcceptedAt(scope: JournalSqlScope): number | null {
+  const row = scope.db
+    .prepare(`SELECT COALESCE(CASE WHEN json_valid(payload_json)
+      THEN json_extract(payload_json,'$.handedOverAt') END, submitted_at) AS sent_at
+    FROM journal_submission_attempts
+    WHERE session_id=? AND epoch=? AND dispatch_state='accepted' AND admitted_personal=1
+    ORDER BY accepted_sequence DESC LIMIT 1`)
+    .get(...scope.prefix)
+  return row ? Number(row.sent_at) : null
+}
+
 /** How many of the chat's turns have ended (not clears, not the running one); a turn several marker
  *  rows carry (its turn row and a legacy status of it) counts once. One row from the counts the
  *  journal's writes keep; a file opened read-only without them is counted. */

@@ -120,11 +120,10 @@ warning. It is a hint, not a promise: Orca keeps only a few hidden pages and sti
 room for another, after it stays hidden for a long time, or when the plugin changes, is disabled or
 its page crashes.
 
-A closed page gets no notice. In an isolated frame (the desktop default) a hidden page is expected to
-see `document.visibilityState` `hidden` and slower timers, so save what matters and pause polling and
-animation on `visibilitychange` to `hidden`. This has not yet been confirmed inside a plugin frame,
-so do not rely on it alone. With isolated frames turned off, or in a browser client, the page gets no
-such signal, so save as you go. A kept page holds its memory the whole time it is hidden.
+A closed page gets no notice, so save as you go. Do not rely on `document.visibilityState`,
+`visibilitychange` or slowed timers to learn that your panel is hidden: a kept page may see none of
+them and keep running at full speed. Keep its polling, animation and other background work light. It
+also holds its memory the whole time it is hidden.
 
 #### Files and assets
 
@@ -227,7 +226,8 @@ environment, so `git` credential helpers (such as libsecret) and ssh-agent can r
 Orca started in. `ORCA_USER_DATA_PATH` names the profile Orca runs from, and on Windows the
 worker also keeps `APPDATA` and `LOCALAPPDATA`, so the `orca` CLI reaches the running app. `GIT_TERMINAL_PROMPT=0` is set, so `git` fails instead of asking
 for a password. TLS trust settings (`NODE_EXTRA_CA_CERTS`, `NODE_USE_SYSTEM_CA`, `SSL_CERT_FILE`,
-`SSL_CERT_DIR`) pass through when Orca's launch environment sets them.
+`SSL_CERT_DIR`, `GIT_SSL_CAINFO`, `GIT_SSL_CAPATH`, `CURL_CA_BUNDLE`, `REQUESTS_CA_BUNDLE`) pass
+through when Orca's launch environment sets them.
 This filter only keeps secrets held in Orca's environment out of plugins; it is not a sandbox. A
 worker runs as you and can read your files, saved logins and SSH keys like any other program.
 
@@ -287,8 +287,11 @@ plugin.on('todos.changed', ({ count }) => {})
   (default 30 s, at most 120 s; the handler's `signal` aborts then, and when the panel closes),
   `unavailable` when the worker cannot start, or the `code` the handler threw (`invalid_params`,
   `conflict` and the other host error codes; anything else is `action_failed`).
-- Inputs and answers are JSON: an input up to 64 KiB, an answer up to 1 MiB. Posts are fire and
-  forget, up to 256 KiB each and 200 per 10 seconds per plugin.
+- JSON inputs can be up to 64 KiB and answers up to 1 MiB. A plugin can post up to 200 messages
+  per 10 seconds, each up to 256 KiB. Answers and posts may contain up to 10,000 objects (including
+  arrays) and 100 levels of nesting.
+- `orca.panels.post` is fire and forget. If Orca drops a post for exceeding a limit, check
+  `orca plugin logs <plugin-key>` for the reason.
 - Only the same plugin's panels and worker can reach each other.
 
 Storage, settings and secrets are the plugin's own, shared by every surface:

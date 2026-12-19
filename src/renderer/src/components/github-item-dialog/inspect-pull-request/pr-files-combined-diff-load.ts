@@ -20,6 +20,7 @@ import type {
 } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { loadPRFileContents } from '../load-item-details/pr-file-content-cache'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
@@ -122,9 +123,8 @@ export function loadPRFilesCombinedDiffSection({
       } as GitDiffResult,
       resultContents: undefined,
       error:
-        error instanceof Error
-          ? error.message
-          : translate('auto.components.GitHubItemDialog.d9fa90b625', 'Failed to load diff.')
+        readIpcErrorDetail(error) ??
+        translate('auto.components.GitHubItemDialog.d9fa90b625', 'Failed to load diff.')
     }))
     .then(({ result, resultContents, error }) => {
       loadingIndicesRef.current.delete(index)

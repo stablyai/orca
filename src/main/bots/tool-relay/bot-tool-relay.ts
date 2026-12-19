@@ -28,7 +28,7 @@ type Forwarded = {
   scope: keyof grants.RelayFolders
   folder: string
   credentialId: string
-  normalizeArrayItems: boolean
+  normalizeForAntigravity: boolean
 }
 const credentialKey = (folder: string, credentialId: string) => `${folder}\0${credentialId}`
 const SESSION_ENDED = 'This tool’s session ended. Start a new one.'
@@ -176,6 +176,11 @@ export class BotToolRelay {
         throw new RelayRefusal(405, 'Method not allowed.')
       }
       const grant = await this.kept.bearer(req)
+      // The agent may hang up while a front is served; its close already fired, so a call admitted
+      // now would hold its front slot forever and still run.
+      if (res.closed) {
+        return
+      }
       if (!grant) {
         throw new RelayRefusal(401, 'This tool needs the bot’s Orca token.')
       }
@@ -208,8 +213,8 @@ export class BotToolRelay {
         }
       })
       if (match.process === undefined) {
-        const { scope, credentialId, normalizeArrayItems } = match
-        const target = { owner: grant.owner, scope, folder, credentialId, normalizeArrayItems }
+        const { scope, credentialId, normalizeForAntigravity } = match
+        const target = { owner: grant.owner, scope, folder, credentialId, normalizeForAntigravity }
         await this.forward(req, res, target, abort.signal)
         return
       }
@@ -219,8 +224,9 @@ export class BotToolRelay {
         throw new RelayRefusal(404, 'This token has no such tool.')
       }
       const body = method === 'POST' ? await readBody(req) : undefined
-      const { process: serverId, normalizeArrayItems } = match
-      const opts = { folder, serverId, req, res, body, signal: abort.signal, normalizeArrayItems }
+      const { process: serverId, normalizeForAntigravity } = match
+      const { signal } = abort
+      const opts = { folder, serverId, req, res, body, signal, normalizeForAntigravity }
       await processes.handle(opts)
     } catch (error) {
       this.fail(res, call?.abort.signal, error, label)
@@ -259,18 +265,20 @@ export class BotToolRelay {
   private async forward(
     req: IncomingMessage,
     res: ServerResponse,
-    { owner, scope, folder, credentialId, normalizeArrayItems }: Forwarded,
+    { owner, scope, folder, credentialId, normalizeForAntigravity }: Forwarded,
     signal: AbortSignal
   ): Promise<void> {
     const body = req.method === 'POST' ? await readBody(req) : undefined
     const key = credentialKey(folder, credentialId)
-    const ask = async (rejected?: string): Promise<credentials.BotToolCredentialAnswer> => {
+    const ask = async (
+      refusal: { rejected?: string; refusedFresh?: string } = {}
+    ): Promise<credentials.BotToolCredentialAnswer> => {
       const next = await this.source({
         host: 'local' as const,
         folder,
         credentialId,
         signal,
-        ...(rejected === undefined ? {} : { rejected })
+        ...refusal
       }).catch(() => ({ kind: 'unavailable' as const }))
       signal.throwIfAborted()
       return next
@@ -300,10 +308,11 @@ export class BotToolRelay {
       }
       await upstream.body?.cancel()
       if (tries === 2) {
-        // A token fresh from the app was refused too: only a new sign-in helps.
+        // A token fresh from the app was refused too: only a new sign-in helps, so the row says so.
+        await ask({ refusedFresh: answer.bearer })
         return answers.answerSignInNeeded(req, res, body)
       }
-      answer = await ask(answer.bearer)
+      answer = await ask({ rejected: answer.bearer })
     }
     if (upstream.status >= 300 && upstream.status < 400) {
       await upstream.body?.cancel()
@@ -325,7 +334,7 @@ export class BotToolRelay {
     if (req.method === 'DELETE' && sessionId && upstream.ok) {
       this.sessions.delete(`${key}\0${sessionId}`)
     }
-    await streamRelayUpstreamResponse(req, res, upstream, body, normalizeArrayItems, signal)
+    await streamRelayUpstreamResponse(req, res, upstream, body, normalizeForAntigravity, signal)
   }
 }
 

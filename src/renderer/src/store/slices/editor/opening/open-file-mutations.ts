@@ -1,14 +1,12 @@
+import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
+import { openFileIndex } from '../tabs/workspace-editor-files'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { withPreviewEnded } from '../../tabs/tab-preview-flag'
-import { previewEditorTabsOf } from '../tabs/editor-tab-layout-owner'
-import {
-  endsPreviewHere,
-  promotePreviewTabsThroughLayoutOwner
-} from '../../tabs/preview-tab-promotion'
+import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
+import { endsPreviewHere } from '../../tabs/preview-tab-promotion'
 import {
   editorBufferOf,
   updateEditorBuffer,
@@ -37,7 +35,7 @@ function endPreviewTabsOfFile(s: AppState, fileId: string): AppState['unifiedTab
       if (
         tab.entityId !== fileId ||
         !isEditorTabContentType(tab.contentType) ||
-        // Switch point: main's frame ends a preview main owns.
+        // Main's frame ends a preview main owns.
         !endsPreviewHere(s, worktreeId)
       ) {
         return tab
@@ -103,12 +101,13 @@ export function createOpenFileMutations(
       return captured
     },
     setActiveFile: (fileId, targetWorktreeId) => {
-      if (!get().openFiles.some((file) => file.id === fileId)) {
+      // The id index is shared with tab rendering, so activation never walks every open file.
+      const file = openFileIndex(get().openFiles).get(fileId)
+      if (!file) {
         return
       }
       set((s) => {
-        const file = s.openFiles.find((f) => f.id === fileId)
-        const worktreeId = file?.worktreeId
+        const worktreeId = file.worktreeId
         // Floating/background activation stays workspace-local or violates agent-auto-ack’s global-selection invariant.
         const scopeWorktreeId = targetWorktreeId ?? worktreeId ?? s.activeWorktreeId
         return {
@@ -119,13 +118,11 @@ export function createOpenFileMutations(
         }
       })
       const state = get()
-      const worktreeId =
-        targetWorktreeId ??
-        state.openFiles.find((file) => file.id === fileId)?.worktreeId ??
-        state.activeWorktreeId
+      const worktreeId = targetWorktreeId ?? file.worktreeId ?? state.activeWorktreeId
       if (!worktreeId) {
         return
       }
+      clearPendingFrameDrawnFollow(worktreeId)
       const groupId =
         state.activeGroupIdByWorktree?.[worktreeId] ?? state.groupsByWorktree?.[worktreeId]?.[0]?.id
       if (!groupId) {
@@ -136,12 +133,12 @@ export function createOpenFileMutations(
         state.findTabForEntityInGroup?.(worktreeId, groupId, fileId, 'diff') ??
         state.findTabForEntityInGroup?.(worktreeId, groupId, fileId, 'conflict-review')
       if (item) {
-        state.activateTab?.(item.id)
+        state.activateTab?.(item.id, { worktreeId })
       }
     },
 
     markFileDirty: (fileId, dirty, opts) => {
-      const promoted: Tab[] = []
+      let previewKept = false
       set((s) => {
         // Per-keystroke openFiles rebuilds caused typing lag; preserve no-op identity.
         const file = s.openFiles.find((f) => f.id === fileId)
@@ -172,9 +169,7 @@ export function createOpenFileMutations(
         ) {
           return s
         }
-        if (ORCA_LAYOUT_OWNER_IS_MAIN && needsPreviewClear) {
-          promoted.push(...previewEditorTabsOf(s.unifiedTabsByWorktree, fileId))
-        }
+        previewKept = needsPreviewClear === true
         return {
           ...writeEditorBuffer(
             s,
@@ -193,9 +188,10 @@ export function createOpenFileMutations(
             : {})
         }
       })
-      // Switch point: main makes the edited preview tabs permanent.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && promoted.length > 0) {
-        promotePreviewTabsThroughLayoutOwner(get(), set, promoted)
+      // An edit keeps the preview, as a double click: main promotes its tabs, including one its
+      // frame has yet to draw (an edit before the frame), once it does.
+      if (previewKept) {
+        get().makePreviewFilePermanent(fileId)
       }
     },
 
@@ -227,9 +223,29 @@ export function createOpenFileMutations(
           )
         }
       }),
-    clearUntitled: (fileId) =>
+    clearUntitled: (fileId) => {
+      const target = get().openFiles.find((f) => f.id === fileId)
       set((s) => ({
-        openFiles: s.openFiles.map((f) => (f.id === fileId ? { ...f, isUntitled: undefined } : f))
+        openFiles: s.openFiles.map((f) =>
+          f.id === fileId
+            ? {
+                ...f,
+                isUntitled: undefined,
+                deleteUntouchedOnClose: undefined
+              }
+            : f
+        )
       }))
+      // Teach main's layout model that Keep name cleared untitled status.
+      if (target?.isUntitled === true) {
+        const keep = (): void => {}
+        sendLayoutApply(
+          get(),
+          target.worktreeId,
+          { type: 'clearEditorFileUntitled', fileId },
+          { apply: keep, asToday: keep }
+        )
+      }
+    }
   }
 }

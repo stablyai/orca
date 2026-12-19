@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { listedModels } from './claude-structured-model-catalog'
+import { CLAUDE_WINDOW_SUFFIX_LISTINGS } from '../../../../shared/agent-session/options/model-catalog/claude-model-list.test-fixture'
 
 describe('listedModels labels', () => {
   it('names aliases and full model ids alike, without the Claude vendor', () => {
@@ -35,6 +36,14 @@ describe('listedModels labels', () => {
     ])
   })
 
+  it('lists a window-suffixed pick once, as the default it runs, without taking the plain row name', () => {
+    for (const { models, rows } of CLAUDE_WINDOW_SUFFIX_LISTINGS) {
+      expect(
+        listedModels({ models }).map((row) => [row.id, row.label, row.isDefault === true])
+      ).toEqual(rows)
+    }
+  })
+
   it("names an alias from its own id when the CLI gives it a listed row's name", () => {
     const models = listedModels({
       models: [
@@ -46,6 +55,22 @@ describe('listedModels labels', () => {
       ['claude-opus-5-5', 'Opus 5.5'],
       ['claude-opus-5', 'Opus 5'],
       ['opus', 'Opus']
+    ])
+  })
+
+  it('disambiguates further when the alias fallback label is also taken by another listed row', () => {
+    const models = listedModels({
+      models: [
+        { value: 'custom-opus', displayName: 'Opus' },
+        { value: 'claude-opus-5-5', displayName: 'Claude Opus 5.5' },
+        { value: 'opus', displayName: 'Opus 5.5', resolvedModel: 'claude-opus-5' }
+      ]
+    })
+    expect(models.map((model) => [model.id, model.label])).toEqual([
+      ['custom-opus', 'Opus'],
+      ['claude-opus-5-5', 'Opus 5.5'],
+      ['claude-opus-5', 'Opus 5'],
+      ['opus', 'Opus (opus)']
     ])
   })
 })

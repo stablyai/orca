@@ -6,6 +6,10 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
+  MOVED_REPO_WORKTREE_ID,
+  seedRecordedWslMove
+} from '../../../persistence/__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
+import {
   prepareStructuredWorkspaceAuthority,
   StructuredWorkspaceUnavailable
 } from './structured-workspace-authority'
@@ -196,5 +200,50 @@ describe('prepareStructuredWorkspaceAuthority', () => {
     )
     expect(authority.current()).toBe(true)
     authority.release()
+  })
+
+  it("admits a moved project's chat workspace from the record once its retained row is gone", async () => {
+    const seeded = await seedRecordedWslMove()
+    try {
+      // Only the host's row of the moved project is left, as after the retained row's purge.
+      const hostRow: Repo = {
+        id: 'repo-1',
+        path: '/home/dev/repo-1',
+        displayName: 'repo-1',
+        badgeColor: '',
+        addedAt: 0,
+        executionHostId: 'runtime:wsl-ubuntu'
+      }
+      const authority = await prepareStructuredWorkspaceAuthority(
+        storeWithRepos([hostRow]),
+        {
+          executionHostId: 'local',
+          wslDistro: 'Ubuntu',
+          workspaceId: MOVED_REPO_WORKTREE_ID,
+          workspaceKind: 'git-worktree'
+        },
+        () => Promise.reject(new Error('a moved project is never scanned here'))
+      )
+      expect(authority.current()).toBe(true)
+      authority.release()
+    } finally {
+      seeded.cleanup()
+    }
+  })
+
+  it("refuses a moved project's id at a path this computer never reached it by", async () => {
+    const seeded = await seedRecordedWslMove()
+    try {
+      for (const workspaceId of ['repo-1::/home/dev/repo-1', 'repo-1::/anything']) {
+        const refused = await prepareStructuredWorkspaceAuthority(
+          storeWithRepos([]),
+          { executionHostId: 'local', wslDistro: null, workspaceId, workspaceKind: 'git-worktree' },
+          () => Promise.reject(new Error('unreachable'))
+        ).catch((error: unknown) => error)
+        expect(refused).toBeInstanceOf(StructuredWorkspaceUnavailable)
+      }
+    } finally {
+      seeded.cleanup()
+    }
   })
 })

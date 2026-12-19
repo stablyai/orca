@@ -19,7 +19,7 @@ import { linearIssueAttributeFilterSignature } from '../../../../../shared/linea
 
 export const CACHE_TTL = 60_000 // 60s — same as GitHub work-items revalidation TTL
 export const TEAM_CACHE_TTL = 10 * 60_000 // Teams change rarely and block visible Linear rows.
-export const MAX_CACHE_ENTRIES = 500
+export const MAX_CACHE_ENTRIES = 150
 
 export function isFresh<T>(
   entry: CacheEntry<T> | undefined,

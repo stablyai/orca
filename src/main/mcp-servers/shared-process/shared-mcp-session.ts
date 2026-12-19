@@ -15,7 +15,7 @@ import type {
 } from '@modelcontextprotocol/sdk/types.js'
 import { cut } from './shared-mcp-http-answers'
 import { abortAll, agentSessionPeer, jsonRpcRequestIds, type McpPeer } from './shared-mcp-peer'
-import { normalizeMcpToolsListResultAsync } from '../../../shared/mcp-servers/mcp-array-items-schema'
+import { normalizeMcpToolsListResultAsync } from '../../../shared/mcp-servers/mcp-antigravity-schema'
 import { toolsListRequestIds } from '../../../shared/mcp-servers/mcp-tools-list-jsonrpc'
 
 /** An agent that keeps no event stream open counts as gone after this long without a request. */
@@ -97,7 +97,7 @@ export async function serveAgentSession(
   res: ServerResponse,
   body: unknown,
   stopped: () => boolean,
-  normalizeArrayItems = false
+  normalizeForAntigravity = false
 ): Promise<void> {
   if (cut(res)) {
     // Its agent hung up, or its token was revoked, before Orca got to it.
@@ -106,7 +106,7 @@ export async function serveAgentSession(
   }
   const requestIds = req.method === 'POST' ? jsonRpcRequestIds(body) : []
   const normalizeIds =
-    normalizeArrayItems && req.method === 'POST' ? toolsListRequestIds(body) : null
+    normalizeForAntigravity && req.method === 'POST' ? toolsListRequestIds(body) : null
   const controllers = requestIds.map((id) => {
     const controller = new AbortController()
     session.requestAborts.set(id, controller)

@@ -174,34 +174,31 @@ export class AgentIdentityStore {
     if (existing || this.readOnly) {
       return existing
     }
-    const minted = OrcaAddress.createOrcaSessionId(randomUUID)
     this.db.exec('BEGIN IMMEDIATE')
     try {
+      const raced = this.lookup(key)
+      if (raced) {
+        this.db.exec('COMMIT')
+        return raced
+      }
+      const minted = OrcaAddress.createOrcaSessionId(randomUUID)
       this.db
         .prepare('INSERT INTO identities(orca_session_id, agent, created_at) VALUES (?, ?, ?)')
         .run(minted, key.agent, Date.now())
-      const linked = this.db
+      this.db
         .prepare(
           `INSERT INTO provider_links(execution_host, wsl_distro, agent, provider_session_id, locator, orca_session_id)
-           VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`
+           VALUES (?, ?, ?, ?, ?, ?)`
         )
         .run(...keyBindings(key), minted)
-      // Another writer linked the key first: its id stands and this mint is dropped.
-      if (Number(linked.changes) === 0) {
-        this.db.prepare('DELETE FROM identities WHERE orca_session_id = ?').run(minted)
-      }
       this.db.exec('COMMIT')
+      return minted
     } catch (error) {
       if (this.db.isTransaction) {
         this.db.exec('ROLLBACK')
       }
       throw error
     }
-    const committed = this.lookup(key)
-    if (!committed) {
-      throw new Error('agent identity link missing after commit')
-    }
-    return committed
   }
 
   /** Whether this host minted `id`; terminal identities are never chat records. */
@@ -257,11 +254,10 @@ function openIdentityDatabase(
   path: string,
   busyTimeoutMs: number
 ): { db: SyncDatabase; readOnly: boolean } {
-  const busyTimeout = `busy_timeout = ${Math.max(0, Math.trunc(busyTimeoutMs))}`
-  const db = new SyncDatabase(path)
+  const timeout = Math.max(0, Math.trunc(busyTimeoutMs))
+  const db = new SyncDatabase(path, { timeout })
   let stored: number
   try {
-    db.pragma(busyTimeout)
     stored = Number(db.pragma('user_version', { simple: true }))
   } catch (error) {
     db.close()
@@ -269,8 +265,7 @@ function openIdentityDatabase(
   }
   if (stored > SCHEMA_VERSION) {
     db.close()
-    const readOnly = new SyncDatabase(path, { readonly: true, fileMustExist: true })
-    readOnly.pragma(busyTimeout)
+    const readOnly = new SyncDatabase(path, { readonly: true, fileMustExist: true, timeout })
     return { db: readOnly, readOnly: true }
   }
   try {

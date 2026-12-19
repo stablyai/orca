@@ -8,8 +8,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { useTranslate } from '@/i18n/use-translate'
 import { BROWSER_TERMINAL_LINK_ACTIONS_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
-import { useAppStore } from '@/store/index'
 import type { LinkAction, LinkActionRequest } from './link-action-request'
+import { appStoreActions } from '@/store/actions'
 
 type LinkActionPopoverProps<TRequest extends LinkActionRequest> = {
   request: TRequest | null
@@ -60,14 +60,18 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
   onOpenSettings
 }: LinkActionPopoverProps<TRequest>): React.JSX.Element {
   const t = useTranslate()
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   const isFilePath = request?.kind === 'file'
   const canCopyDestination = isFilePath || request?.kind === 'url'
   const copyableDestination = canCopyDestination
     ? (request?.copyValue ?? request?.destination ?? '')
     : ''
-  const { copyText, status: copyStatus } = useClipboardTextCopyFeedback(copyableDestination)
+  const {
+    copyText,
+    status: copyStatus,
+    feedbackId
+  } = useClipboardTextCopyFeedback(copyableDestination)
   const copyInFlightRef = useRef(false)
   const contentRef = useRef<HTMLDivElement>(null)
   const dismissOnOutsidePointerDown = useEffectEvent((event: PointerEvent): void => {
@@ -135,13 +139,14 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
     if (copyInFlightRef.current) {
       return
     }
+    const origin = contentRef.current
     copyInFlightRef.current = true
     try {
-      if (await copyText()) {
+      if (!(await copyText())) {
+        toast.error(copyFailedMessage)
+      } else if (!origin?.isConnected || origin !== contentRef.current) {
         toast.success(copiedMessage)
-        return
       }
-      toast.error(copyFailedMessage)
     } finally {
       copyInFlightRef.current = false
     }
@@ -185,6 +190,9 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
               title={request.destination}
             >
               {request.destination}
+            </span>
+            <span role="status" className="sr-only">
+              {copyStatus === 'copied' && <span key={feedbackId}>{copiedMessage}</span>}
             </span>
             {canCopyDestination ? (
               <Tooltip>

@@ -1,4 +1,4 @@
-import { joinPath } from '@/lib/path'
+import { joinGitFilePath, joinPath } from '@/lib/path'
 import { areLocalWindowsWslPathAliases } from '../../../../../shared/file-access/wsl-path-aliases'
 import { externalChangePathKeyFor } from '@/store/slices/editor/buffers/editor-buffer-identity'
 import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-chrome'
@@ -35,6 +35,8 @@ export type EditorPathMutationTarget = {
   relativePath: string
   runtimeEnvironmentId?: string | null
   allowLocalWindowsWslAliases?: true
+  /** Set for a single-file watch: only tabs on this path match, never diffs keyed by `relativePath`. */
+  documentPath?: string
   indexedOpenFiles?: {
     matches: (openFiles: OpenFile[]) => OpenFile[]
   }
@@ -146,7 +148,11 @@ export function getOpenFilesForExternalFileChange(
   }
   const absolutePath = joinPath(target.worktreePath, target.relativePath)
   const pathKey = externalChangePathKeyFor(target.worktreePath)
-  const absolutePathKey = pathKey(absolutePath)
+  // Why: a WSL UNC tab opened from Source Control keeps the share's name for a reserved character, git's path does not.
+  const absolutePathKeys = new Set([
+    pathKey(absolutePath),
+    pathKey(joinGitFilePath(target.worktreePath, target.relativePath))
+  ])
   const hasRuntimeOwnerFilter = Object.hasOwn(target, 'runtimeEnvironmentId')
   const targetRuntimeOwner = target.runtimeEnvironmentId?.trim() || null
   return openFiles.filter((file) => {
@@ -161,13 +167,13 @@ export function getOpenFilesForExternalFileChange(
     }
     if (file.mode === 'edit' || file.mode === 'markdown-preview') {
       return (
-        pathKey(file.filePath) === absolutePathKey ||
+        absolutePathKeys.has(pathKey(file.filePath)) ||
         (target.allowLocalWindowsWslAliases === true &&
           isLocalWindowsDesktopClient() &&
           areLocalWindowsWslPathAliases(file.filePath, absolutePath))
       )
     }
-    if (file.mode === 'diff') {
+    if (file.mode === 'diff' && !target.documentPath) {
       return (
         (file.diffSource === 'unstaged' || file.diffSource === 'staged') &&
         file.relativePath === target.relativePath

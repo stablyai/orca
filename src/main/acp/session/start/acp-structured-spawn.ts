@@ -1,8 +1,9 @@
+import { sharedLaunchAccountKey, restartSpawnGuard } from './acp-restart-account'
+export { restartKeptAccount } from './acp-restart-account'
 import { directProviderSpawnAdmission } from '../../../provider-relay/provider-relay-route'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type { AcpLoadHistory } from '../../history/acp-history-replay'
 import { asReattachHistory } from '../../history/acp-reattach-history'
-import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
+import type { AcpSessionLaneSlot } from '../acp-session-lane-slot'
 import { acpClientInfo } from '../../launch/acp-client-info'
 import { acpSpawnWindowKey, withAcpSpawnWindow } from '../../launch/acp-launch-gate'
 import {
@@ -28,22 +29,8 @@ import { acpRunRequests } from '../acp-tool-free-run'
 import type { AcpStructuredChild } from '../children/acp-structured-child'
 import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
 
-type SpawnSlot = {
-  lane: AcpStructuredLane | null
-  reattaching: boolean
-  history: AcpLoadHistory | null
-  disposeChildObserver?: () => void
-}
-
-function sharedLaunchAccountKey(launch: AcpStructuredLaunch): string | undefined {
-  const { launchAccount: account } = launch.spec
-  const prepared = launch.preparedAccount
-  const foreign = prepared !== undefined && 'foreign' in prepared
-  const login = prepared && !('foreign' in prepared) ? prepared : undefined
-  return account?.usedBy?.(launch) === false || foreign
-    ? undefined
-    : (login?.key ?? account?.current() ?? undefined)
-}
+type SpawnSlot = Pick<AcpSessionLaneSlot, 'lane' | 'reattaching' | 'history'> &
+  Partial<Pick<AcpSessionLaneSlot, 'disposeChildObserver'>>
 
 /** Acquires the account's startup window, spawns (or reattaches) the ACP connection, and hands
  *  window ownership to `track` once the connection is created. */
@@ -66,17 +53,24 @@ export async function spawnAcpStructuredConnection(input: {
   track: (
     connection: AcpStructuredConnection,
     launch: AcpStructuredLaunch,
-    release?: () => void
+    release?: () => void,
+    keptAccountKey?: string
   ) => void
   sharedServers?: AcpSharedServerPool
 }): Promise<{
   connection: AcpStructuredConnection
+  launch: AcpStructuredLaunch
   relayed: AcpRelayedProcess | null
   sharedTools: ReturnType<ReturnType<typeof acpSharedToolLaunch>['take']>
   launchPermission: Awaited<ReturnType<typeof keptAcpLaunchPermission>>
   releaseSpawnWindow: () => void
 }> {
-  const { deps, acquire, run, launch, sessionId, now, closedBeforeSpawn, slot, whenLane } = input
+  const { deps, acquire, run, launch, sessionId, now, slot, whenLane } = input
+  const assertRestart = restartSpawnGuard(acquire, launch)
+  const closedBeforeSpawn = () => {
+    input.closedBeforeSpawn()
+    assertRestart?.()
+  }
   const { spec } = launch
   const accountHome =
     launch.accountHome ?? launch.launchedAccountHome ?? acquire.launch?.accountHome
@@ -98,7 +92,7 @@ export async function spawnAcpStructuredConnection(input: {
       // Relay candidates need their cwd for routing. Direct-only launches can wait for admission.
       const processCwd = admit && !acpSpecRelays(deps.spec) ? undefined : await resolveProcessCwd()
       const preflighted =
-        admit || input.sharedServers
+        admit || input.sharedServers || assertRestart
           ? undefined
           : await acpLaunchConnect(deps, launch, closedBeforeSpawn)
       const { command, args } = launch
@@ -116,7 +110,11 @@ export async function spawnAcpStructuredConnection(input: {
       }
       const shared = acpSharedToolLaunch(toolLaunch, { sessionId })
       const relayed = await shared.relay((kept) =>
-        launchRelayedAcpAgent(input, kept, processLaunch)
+        launchRelayedAcpAgent(
+          { ...input, assertRestart, launchAccountKey: sharedLaunchAccountKey(launch) },
+          kept,
+          processLaunch
+        )
       )
       if (relayed?.reattached) {
         releaseWindow()
@@ -134,7 +132,7 @@ export async function spawnAcpStructuredConnection(input: {
           clientInfo: acpClientInfo(spec),
           // Only a chat can show a URL request's card, so other connections never advertise it.
           clientCapabilities: withAcpUrlElicitation(spec.dialect.clientCapabilities),
-          retryBusyPrompts: spec.agent === 'omp',
+          promptBusy: spec.dialect.promptBusy,
           concurrentPrompts: spec.dialect.promptSteers === true,
           ...(spec.signIn ? { signIn: spec.signIn } : {}),
           ...acpRunRequests(launch, input.getSession, input.prompts),
@@ -146,6 +144,9 @@ export async function spawnAcpStructuredConnection(input: {
               }
               const sent = slot.reattaching ? asReattachHistory(params) : params
               slot.lane?.apply(slot.lane.translator.notification(method, sent, now()))
+              if (!slot.reattaching) {
+                input.getSession()?.turns?.syncQueueBoundary()
+              }
             }),
           onDiagnostic: (message: string) =>
             deps.logger?.warn('ACP agent protocol diagnostic', {
@@ -170,11 +171,15 @@ export async function spawnAcpStructuredConnection(input: {
             input.onExit(session)
           }
         }
+        let spawnedLaunch = launch
         const connection = await shared.beforeSpawn(
           connectAcpWithSpawnAdmission(relayed ? undefined : admit, launch.release, async () => {
             const cwd = processCwd ?? (await resolveProcessCwd())
             // The last wait before the spawn.
-            let spawning = await currentAcpLaunchAccount(launch, closedBeforeSpawn)
+            let spawning = await currentAcpLaunchAccount(launch, closedBeforeSpawn, {
+              assertRestart
+            })
+            spawnedLaunch = spawning
             let opened: AcpStructuredConnection
             if (input.sharedServers && !relayed) {
               let accountKey = sharedLaunchAccountKey(spawning)
@@ -194,7 +199,7 @@ export async function spawnAcpStructuredConnection(input: {
               }
               try {
                 opened = await input.sharedServers.open({
-                  launch: { ...processLaunch, cwd },
+                  launch: { ...processLaunch, args: spawning.args, cwd },
                   sessionId,
                   credentialStoreKey: acpSpawnWindowKey(accountHome),
                   prefixArgs: spawning.prefixArgs,
@@ -206,9 +211,11 @@ export async function spawnAcpStructuredConnection(input: {
                   accountKey,
                   refreshAccountKey: async () => {
                     const run = currentAcpLaunchAccount(spawning, closedBeforeSpawn, {
+                      assertRestart,
                       force: true
                     }).then((next) => {
                       spawning = next
+                      spawnedLaunch = next
                       accountKey = sharedLaunchAccountKey(next)
                       return accountKey
                     })
@@ -258,15 +265,18 @@ export async function spawnAcpStructuredConnection(input: {
               }
             } else {
               const connect =
-                preflighted ?? (await acpLaunchConnect(deps, launch, closedBeforeSpawn))
-              opened = shared.connecting(connect)({ ...processLaunch, cwd }, connectionOptions)
+                preflighted ?? (await acpLaunchConnect(deps, spawning, closedBeforeSpawn))
+              opened = shared.connecting(connect)(
+                { ...processLaunch, args: spawning.args, cwd },
+                connectionOptions
+              )
             }
             if (!spec.permissionModeConfig) {
               input.options.applied.set('permissionMode', fullAccess ? 'full-access' : 'ask')
             }
             // From here, cancellation closes this connection even before exit is proven.
             try {
-              input.track(opened, spawning, handoff())
+              input.track(opened, spawning, handoff(), relayed?.keptAccountKey)
             } catch (error) {
               const closed = await opened.close().catch(() => false)
               if (closed || opened.sharedHasLiveSiblings) {
@@ -281,6 +291,7 @@ export async function spawnAcpStructuredConnection(input: {
         )
         return {
           connection,
+          launch: spawnedLaunch,
           relayed,
           sharedTools,
           launchPermission,

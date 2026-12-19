@@ -1,3 +1,4 @@
+import { ptyPixelSize, rememberPtyCellSize } from '../resize-native-pty'
 import { recordConptySpawnStartedAt } from '../../windows/conpty-spawn-time'
 import { getPtyActiveProcessLimit } from '../../windows/windows-pty-process-limit'
 import { RustPtyHandle, type RustPtyBridgeTransport } from './rust-pty-handle'
@@ -38,7 +39,6 @@ export async function spawnRustPtyOverRpc(params: {
     throw new Error('orca-terminal-host bridge is closed')
   }
   const startedAt = Date.now()
-  earlyEvents.set(ptyId, [])
   const spawnPayload = buildRustPtySpawnPayload({
     ptyId,
     file,
@@ -49,6 +49,10 @@ export async function spawnRustPtyOverRpc(params: {
     conptyDllPath,
     activeProcessLimit: process.platform === 'win32' ? getPtyActiveProcessLimit() : null
   })
+  if (process.platform !== 'win32' && options.cell) {
+    spawnPayload.pixels = ptyPixelSize(cols, rows, options.cell)
+  }
+  earlyEvents.set(ptyId, [])
   const retireCancelled = (): Promise<void> =>
     params.isClosed()
       ? Promise.resolve()
@@ -104,6 +108,9 @@ export async function spawnRustPtyOverRpc(params: {
   })
   if (process.platform === 'win32') {
     recordConptySpawnStartedAt(handle, startedAt)
+  }
+  if (payload.appliedPixels === true && options.cell) {
+    rememberPtyCellSize(handle, options.cell)
   }
   handles.set(ptyId, handle)
   setImmediate(() => {

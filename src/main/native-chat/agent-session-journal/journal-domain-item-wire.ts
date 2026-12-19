@@ -2,7 +2,7 @@ import { constants, zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { HISTORY_PAGE_CONTENT_BUDGET_BYTES } from '../agent-session-wire/publication/history/agent-session-history-page-bounds'
 import {
-  agentJournalItemForWire,
+  agentJournalItemForWireWithJson,
   shortenedAgentJournalItem
 } from '../agent-session-wire/publication/history/agent-session-item-wire-form'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publication/history/agent-session-item-presentation-contract'
@@ -78,7 +78,8 @@ export function journalDomainItemDetail(
 export function journalDomainItemWire(
   item: AgentJournalRenderItem,
   payloadJson?: string,
-  displayed = item
+  displayed = item,
+  payloadSource?: 'serializedItem'
 ): {
   wireVersion: number
   wireBytes: number | null
@@ -108,7 +109,10 @@ export function journalDomainItemWire(
       detailJson
     }
   }
-  const sent = agentJournalItemForWire(displayed)
+  const { form: sent, json } = agentJournalItemForWireWithJson(
+    displayed,
+    payloadSource === 'serializedItem' && !projected ? bytes : undefined
+  )
   if (!projected && sent.item === item) {
     return {
       wireVersion: AGENT_SESSION_ITEM_WIRE_VERSION,
@@ -118,7 +122,7 @@ export function journalDomainItemWire(
       detailJson
     }
   }
-  const wireJson = JSON.stringify(sent.item)
+  const wireJson = json ?? JSON.stringify(sent.item)
   if (
     !projected &&
     detailJson === null &&
