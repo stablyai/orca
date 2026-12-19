@@ -51,6 +51,7 @@ describe.skipIf(process.platform === 'win32')('panel runner', () => {
     }
   })
 
+  // Why: spawns several real scripts, which is slow on loaded CI runners.
   it('passes arguments without a shell, guards cost and ends a hung script', async () => {
     const runner = createPanelRunner({ root }, { timeoutsMs: { data: 300 } })
     expect((await runner.rows('tasks', '/a b')).rows).toEqual([

@@ -127,7 +127,7 @@ export function parsePanelMeta(name: string, stdout: string): PanelMeta {
   if (!parsed.success) {
     throw new PanelContractError('meta', z.prettifyError(parsed.error))
   }
-  return applyFields(defaultPanelMeta(name), parsed.data as PanelMetaOverride)
+  return applyFields(defaultPanelMeta(name), parsed.data)
 }
 
 /** A hub override wins over the script; a costly panel never refreshes in the background. */
