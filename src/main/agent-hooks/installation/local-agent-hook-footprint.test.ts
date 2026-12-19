@@ -461,6 +461,14 @@ describe('readLocalAgentHookFootprint', () => {
     ).toBe('present')
   })
 
+  it('returns absent for a clean home with empty startup files and no traces', async () => {
+    const { home, env } = makeTempHome()
+    writeFile(join(home, '.zshenv'), '')
+    writeFile(join(home, '.bash_profile'), '')
+    writeFile(join(home, '.config', 'fish', 'conf.d', 'empty.fish'), '')
+    expect(await readLocalAgentHookFootprint({ homeDir: home, env })).toBe('absent')
+  })
+
   it('returns unknown on damaged, over-cap, encoded-limit, relative-override, dangling-symlink, and timed-out inputs', async () => {
     const benignPs = Buffer.from('Write-Output "ok"', 'utf16le').toString('base64')
     const orcaPs = Buffer.from(

@@ -51,7 +51,8 @@ async function firstHit<T>(
 async function checkFile(
   probe: FileProbe,
   signal: AbortSignal,
-  scan: TextScanner = scanText
+  scan: TextScanner = scanText,
+  allowEmpty = false
 ): Promise<LocalAgentHookFootprint> {
   let isSymlink = false
   try {
@@ -75,7 +76,10 @@ async function checkFile(
       signal
     })
     const valid =
-      !signal.aborted && buffer.length === stats.size && buffer.length > 0 && !buffer.includes(0)
+      !signal.aborted &&
+      buffer.length === stats.size &&
+      (allowEmpty || buffer.length > 0) &&
+      !buffer.includes(0)
     primary = valid ? scan(UTF8_DECODER.decode(buffer)) : 'unknown'
   } catch {}
   if (signal.aborted) {
@@ -85,7 +89,12 @@ async function checkFile(
   if (!isSymlink || primary === 'present' || scan !== scanText || isBackup) {
     return primary
   }
-  const backup = await checkFile({ path: `${targetPath}.bak`, presenceOnly: false }, signal, scan)
+  const backup = await checkFile(
+    { path: `${targetPath}.bak`, presenceOnly: false },
+    signal,
+    scan,
+    allowEmpty
+  )
   if (backup === 'present') {
     return 'present'
   }
@@ -95,7 +104,8 @@ async function checkFile(
 async function checkDir(
   probe: DirectoryProbe,
   signal: AbortSignal,
-  scan: TextScanner = scanText
+  scan: TextScanner = scanText,
+  allowEmpty = false
 ): Promise<LocalAgentHookFootprint> {
   const probes: FileProbe[] = []
   let entryCount = 0
@@ -130,7 +140,7 @@ async function checkDir(
   } catch (error) {
     return !opened && errorCode(error) === 'ENOENT' ? 'absent' : 'unknown'
   }
-  const result = await firstHit(probes, signal, (file) => checkFile(file, signal, scan))
+  const result = await firstHit(probes, signal, (file) => checkFile(file, signal, scan, allowEmpty))
   if (result === 'present') {
     return 'present'
   }
@@ -157,12 +167,14 @@ async function scanAccount(
   }
   const scanRc = (text: string): LocalAgentHookFootprint =>
     plan.unsetHomeVarPattern?.test(text) ? 'unknown' : 'absent'
-  const rc = await firstHit(plan.startupFiles, signal, (probe) => checkFile(probe, signal, scanRc))
+  const rc = await firstHit(plan.startupFiles, signal, (probe) =>
+    checkFile(probe, signal, scanRc, true)
+  )
   if (signal.aborted || rc === 'unknown') {
     return 'unknown'
   }
   return firstHit(plan.fishSnippetDirs, signal, (path) =>
-    checkDir({ path, kind: 'fish' }, signal, scanRc)
+    checkDir({ path, kind: 'fish' }, signal, scanRc, true)
   )
 }
 
