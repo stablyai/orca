@@ -1,12 +1,11 @@
 /**
  * The bridge's end state (slice 10): local `\\wsl.localhost` projects that were never moved show
- * offline, and nothing reaches them through the bridge (terminals, agents, Git, file access). So
- * do `\\wsl.localhost\<d>\mnt\<x>` projects (a Windows drive seen through WSL), which offer the drive
- * path instead of a move. Its
- * rollout (the code's percent, a cached policy, or a prerelease QA override; see
- * wsl-bridge-offline-rollout) reaches only installs Stage 2 moves for. It can only turn off mid-run,
- * never on: turning on could pull a live terminal from under the user. Deciding it never touches a
- * distro (E9).
+ * offline, and nothing reaches them through the bridge (terminals, agents, Git, file access). So do
+ * `\\wsl.localhost\<d>\mnt\<x>` projects (a Windows drive seen through WSL), which offer their drive
+ * path instead of a move. Its rollout (the code's percent, a cached policy, or a prerelease QA
+ * override; see wsl-bridge-offline-rollout) reaches only installs Stage 2 moves for. It can only turn
+ * off mid-run, never on: turning on could pull a live terminal from under the user. Deciding it never
+ * touches a distro (E9).
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import {
