@@ -73,6 +73,8 @@ export const PAIRED_DESKTOP_METHODS = [
   'artifacts.mobileList',
   'accounts.renameClaude',
   'accounts.renameCodex',
+  'accounts.usageLimitedAgents',
+  'accounts.continueLimitedAgents',
   'accounts.selectClaude',
   'accounts.selectCodex',
   'accounts.selectCodexForTarget',

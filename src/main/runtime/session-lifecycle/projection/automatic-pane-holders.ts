@@ -6,6 +6,7 @@ import type {
 
 export type AutomaticPaneHolderSnapshot = {
   target: string | null
+  changedPtys?: Set<string | null>
   ptyIds: Set<string>
   paneKeyByPty: Map<string, string>
   sessionByPty: Map<string, string | null>
@@ -106,11 +107,12 @@ export function classifySnapshotShared(
   ) {
     return 'rescan'
   }
-  for (const id of terminal.ptyIds()) {
-    if (!snapshot.ptyIds.has(id)) {
+  for (const id of snapshot.changedPtys ?? terminal.ptyIds()) {
+    if (id === null || !snapshot.ptyIds.has(id)) {
       return 'rescan'
     }
   }
+  snapshot.changedPtys?.clear()
   for (const key of terminal.sessionRowPaneKeys(sessionId)) {
     if (key !== pane.paneKey) {
       return 'rescan'
@@ -130,6 +132,7 @@ export function noteHolderSnapshotRestarted(
     return
   }
   const hadPrevious = snapshot.sessionByPty.has(previousPtyId)
+  snapshot.changedPtys?.delete(previousPtyId)
   snapshot.ptyIds.delete(previousPtyId)
   snapshot.ptyIds.add(nextPtyId)
   snapshot.sessionByPty.delete(previousPtyId)
@@ -146,6 +149,7 @@ export function noteHolderSnapshotPtyExited(
   snapshot: AutomaticPaneHolderSnapshot,
   ptyId: string
 ): boolean {
+  snapshot.changedPtys?.delete(ptyId)
   snapshot.ptyIds.delete(ptyId)
   const sessionId = snapshot.sessionByPty.get(ptyId)
   const paneKey = snapshot.paneKeyByPty.get(ptyId)

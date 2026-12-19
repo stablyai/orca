@@ -1,3 +1,4 @@
+import { manualHostSelections } from '../../../../providers/accounts/host-account-mutation-queue'
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { AntigravityAccountSelectParams } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
@@ -49,6 +50,7 @@ export async function selectAntigravityAccount(
     const settings = store?.getSettings()
     if (store && settings) {
       store.updateSettings?.(dismissAutomaticAccountSwitchCuts(settings, ['antigravity']))
+      manualHostSelections.get(store)?.('antigravity', accountId)
     }
   })
   return { ...result, ...(await withAntigravityChatBackend(runtime, target, result)) }
