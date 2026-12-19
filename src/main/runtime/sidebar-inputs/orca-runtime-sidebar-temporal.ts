@@ -19,7 +19,6 @@ import {
 } from './temporal/sidebar-retention-owner'
 import type { AgentStatusStoreView } from './workspace-facts/workspace-activity-facts-producer'
 import { SortStampsProducer } from './temporal/sort-stamps-producer'
-import { isOwnerWorkPane } from '../../bots/team-share/work-person'
 import { writeUnreadFlag } from '../workspaces/metadata/workspace-activity-records'
 import { WorkspaceViewers } from './temporal/workspace-viewers'
 import { clientRaisesUnreadFlagItself } from '../../../shared/worktree/metadata/workspace-unread-raise-capability'
@@ -114,9 +113,6 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithDete
     this.store?.onUIChanged?.(() => this.sidebarTemporal.noteViewChange())
     this.terminalRunFacts.onInput((ptyId, now) => this.terminalUse.noteTerminalUse(ptyId, now))
     // Before any store attaches, so its rows reach the stamps as seeds; titles flow without one.
-    this.agentTransitions.isOwnerWorkPane = (paneKey, worktreeId) =>
-      isOwnerWorkPane(this, paneKey, worktreeId)
-    this.terminalAgentPhonePush.isHostListPane = this.agentTransitions.isHostListPane
     this.sortStamps.attachAgentTransitions(this.agentTransitions)
     // Only this layer's enabled stamps pay for byte scanning; hookless titles then reach all detector readers.
     this.onClientEvent(

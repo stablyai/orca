@@ -26,6 +26,9 @@ import {
 } from '../../runtime/push/needs-you-badge-count'
 import { createStructuredAttentionMobileDelivery } from '../../runtime/agent-session/lifecycle/structured-agent-session-mobile-attention'
 import { TerminalAgentPhonePush } from '../../runtime/push/notifications/terminal-agent-phone-push'
+import { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
+import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { MobileNotificationDispatchEvent } from '../../runtime/push/notifications/runtime-mobile-notification-controller'
 import { STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS } from '../../runtime/rpc/methods/structured-sessions/subscriptions/structured-agent-session-turn-completion-stream'
@@ -570,6 +573,50 @@ it('gates alerts on a live teammate terminal worker without hiding its window st
   expect(isOwnerWorkPane(runtime, teammatePane, SHARED_WORKTREE)).toBe(true)
 })
 
+function makeHookStore() {
+  const rowsByPane = new Map<string, AgentStatusIpcPayload[]>()
+  const listeners = new Set<
+    (m: { before: AgentStatusIpcPayload | null; after: AgentStatusIpcPayload | null }) => void
+  >()
+  return {
+    store: {
+      getStatusSnapshot: () => [...rowsByPane.values()].flat(),
+      getStatusSnapshotForPane: (paneKey: string) => rowsByPane.get(paneKey) ?? [],
+      subscribeStatusFreshness: () => () => {},
+      subscribeStatusRowMutations: (
+        listener: (m: {
+          before: AgentStatusIpcPayload | null
+          after: AgentStatusIpcPayload | null
+        }) => void
+      ) => {
+        listeners.add(listener)
+        return () => {
+          listeners.delete(listener)
+        }
+      }
+    },
+    emitRow: (row: AgentStatusIpcPayload) => {
+      const before = rowsByPane.get(row.paneKey)?.at(-1) ?? null
+      rowsByPane.set(row.paneKey, [row])
+      for (const listener of listeners) {
+        listener({ before, after: row })
+      }
+    }
+  }
+}
+
+const bellEvent = (ptyId: string, paneKey: string, seq: number): RuntimeClientEvent => ({
+  type: 'terminalSideEffects',
+  batch: {
+    ptyId,
+    paneKey,
+    worktreeId: SHARED_WORKTREE,
+    connectionId: null,
+    seq,
+    facts: [{ kind: 'bell' }]
+  }
+})
+
 it('suppresses windowless terminal phone pushes for teammate lead-finish-while-working and bells while keeping owner pushes', () => {
   const teammatePane = makePaneKey('tab-push-mate', '55555555-5555-4555-8555-555555555555')
   const ownerPane = makePaneKey('tab-push-owner', '66666666-6666-4666-8666-666666666666')
@@ -579,10 +626,7 @@ it('suppresses windowless terminal phone pushes for teammate lead-finish-while-w
     getTerminalHandleForPaneKey: (paneKey: string) =>
       paneKey === teammatePane ? 'term-push-mate' : null
   }
-  const rowsByPane = new Map<string, AgentStatusIpcPayload[]>()
-  let onMutation:
-    | ((m: { before: AgentStatusIpcPayload | null; after: AgentStatusIpcPayload | null }) => void)
-    | null = null
+  const hooks = makeHookStore()
   const clientEvents: { emit: ((event: RuntimeClientEvent) => void) | null } = { emit: null }
   const pushed: MobileNotificationDispatchEvent[] = []
   const detector = new AgentTransitionDetector({
@@ -614,21 +658,7 @@ it('suppresses windowless terminal phone pushes for teammate lead-finish-while-w
     now: () => NOW
   })
   detector.subscribeHostLists((change) => phonePush.observe(change))
-  detector.attach({
-    getStatusSnapshot: () => [...rowsByPane.values()].flat(),
-    getStatusSnapshotForPane: (paneKey) => rowsByPane.get(paneKey) ?? [],
-    subscribeStatusRowMutations: (listener) => {
-      onMutation = listener
-      return () => {
-        onMutation = null
-      }
-    }
-  })
-  const emitRow = (row: AgentStatusIpcPayload) => {
-    const before = rowsByPane.get(row.paneKey)?.at(-1) ?? null
-    rowsByPane.set(row.paneKey, [row])
-    onMutation?.({ before, after: row })
-  }
+  detector.attach(hooks.store)
   const termWorking = (paneKey: string, turnCompletedAt?: number): AgentStatusIpcPayload => ({
     agentType: 'codex',
     state: 'working',
@@ -642,39 +672,68 @@ it('suppresses windowless terminal phone pushes for teammate lead-finish-while-w
   })
 
   // Teammate pane: bell + lead finish while background work continues -> zero phone pushes.
-  clientEvents.emit?.({
-    type: 'terminalSideEffects',
-    batch: {
-      ptyId: 'pty-mate',
-      paneKey: teammatePane,
-      worktreeId: SHARED_WORKTREE,
-      connectionId: null,
-      seq: 1,
-      facts: [{ kind: 'bell' }]
-    }
-  })
-  emitRow(termWorking(teammatePane))
-  emitRow(termWorking(teammatePane, NOW + 10))
+  clientEvents.emit?.(bellEvent('pty-mate', teammatePane, 1))
+  hooks.emitRow(termWorking(teammatePane))
+  hooks.emitRow(termWorking(teammatePane, NOW + 10))
   expect(pushed).toEqual([])
 
   // Owner pane: bell + lead finish while background work continues -> both pushes delivered.
-  clientEvents.emit?.({
-    type: 'terminalSideEffects',
-    batch: {
-      ptyId: 'pty-owner',
-      paneKey: ownerPane,
-      worktreeId: SHARED_WORKTREE,
-      connectionId: null,
-      seq: 2,
-      facts: [{ kind: 'bell' }]
-    }
-  })
-  emitRow(termWorking(ownerPane))
-  emitRow(termWorking(ownerPane, NOW + 10))
+  clientEvents.emit?.(bellEvent('pty-owner', ownerPane, 2))
+  hooks.emitRow(termWorking(ownerPane))
+  hooks.emitRow(termWorking(ownerPane, NOW + 10))
   expect(pushed.map((e) => `${e.paneKey}:${e.source}`)).toEqual([
     `${ownerPane}:terminal-bell`,
     `${ownerPane}:agent-task-complete`
   ])
+})
+
+it('wires host-list and phone-push ownership gates on OrcaRuntimeService when sidebar inputs are off', () => {
+  expect(ORCA_SIDEBAR_INPUTS_IS_MAIN).toBe(false)
+  const runtime = new OrcaRuntimeService(null)
+  runtime.attachWindow(HEADLESS_RUNTIME_WINDOW_ID)
+  vi.spyOn(runtime.bots, 'list').mockReturnValue([BOT])
+  vi.spyOn(runtime, 'getExistingOrchestrationDb').mockReturnValue(db)
+  const pushed: MobileNotificationDispatchEvent[] = []
+  vi.spyOn(runtime['mobileNotifications'], 'dispatch').mockImplementation((event) => {
+    if (event.type === 'notification') {
+      pushed.push(event)
+    }
+  })
+  const teammatePane = makePaneKey('tab-rt-mate', '77777777-7777-4777-8777-777777777777')
+  const ownerPane = makePaneKey('tab-rt-owner', '88888888-8888-4888-8888-888888888888')
+  recordWorkerDispatch('term-rt-mate', teammatePane, 'account:acct-teammate-1')
+  vi.spyOn(runtime, 'getTerminalHandleForPaneKey').mockImplementation((paneKey) =>
+    paneKey === teammatePane ? 'term-rt-mate' : null
+  )
+  const hooks = makeHookStore()
+  const hostDonePanes: string[] = []
+  const stopHost = runtime.agentTransitions.subscribeHostLists((change) => {
+    if (change.kind === 'moved' && change.to === 'done') {
+      hostDonePanes.push(change.paneKey)
+    }
+  })
+  const detachStore = runtime.attachAgentStatusStore(hooks.store)
+  vi.useFakeTimers()
+  vi.setSystemTime(NOW)
+  try {
+    hooks.emitRow(statusRow(chatPaneKey(TEAMMATE_CHAT), 'working', HOME, NOW))
+    hooks.emitRow(statusRow(chatPaneKey(TEAMMATE_CHAT), 'done', HOME, NOW + 10))
+    runtime['emitClientEvent'](bellEvent('pty-rt-mate', teammatePane, 1))
+    vi.advanceTimersByTime(5_000)
+    expect(hostDonePanes).toEqual([])
+    expect(pushed).toEqual([])
+
+    hooks.emitRow(statusRow(chatPaneKey(OWNER_CHAT), 'working', HOME, NOW + 20))
+    hooks.emitRow(statusRow(chatPaneKey(OWNER_CHAT), 'done', HOME, NOW + 30))
+    runtime['emitClientEvent'](bellEvent('pty-rt-owner', ownerPane, 2))
+    vi.advanceTimersByTime(5_000)
+    expect(hostDonePanes).toEqual([chatPaneKey(OWNER_CHAT)])
+    expect(pushed.map((e) => `${e.paneKey}:${e.source}`)).toEqual([`${ownerPane}:terminal-bell`])
+  } finally {
+    stopHost()
+    detachStore()
+    vi.useRealTimers()
+  }
 })
 
 it('suppresses OwnerNotice for teammate-stamped items and teammate-homed automations while firing for owner, legacy, and Slack guest items', () => {
