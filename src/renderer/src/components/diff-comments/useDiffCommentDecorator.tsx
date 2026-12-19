@@ -130,7 +130,9 @@ export function useDiffCommentDecorator({
     draftPlaceholder,
     draftSubmitLabel,
     canOpenDraft,
-    onAddCommentClick
+    onAddCommentClick,
+    filePath,
+    worktreeId
   })
 
   const cancelScrollToZoneFrame = useCallback((): void => {

@@ -20581,7 +20581,12 @@
             "commentTooLarge": "Comment is too large to submit safely.",
             "f6c449191e": "Add note for the AI",
             "5fa4bfebaa": "Add note",
-            "5e9b3d0c2e": "Adding..."
+            "5e9b3d0c2e": "Adding...",
+            "sendToFactoryAgent": "Send to Factory Agent",
+            "sendingToFactoryAgent": "Sending...",
+            "factoryTarget": "Send to",
+            "factoryTargetNote": "Note",
+            "factoryTargetArchitect": "Architect"
           },
           "useDiffCommentDecorator": {
             "995fa28b50": "This note"
@@ -20591,7 +20596,9 @@
           },
           "displacedFailedSubmit": "Failed to save comment on line {{line}}",
           "restoreDraft": "Restore",
-          "discardDraft": "Discard"
+          "discardDraft": "Discard",
+          "factorySendFailed": "Could not send to the agent",
+          "factorySent": "Sent to {{value0}}"
         }
       },
       "dictation": {

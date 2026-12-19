@@ -8,11 +8,11 @@ import {
 } from './quibo-core.mjs'
 import { sendBlocked } from './sample-mode.mjs'
 
-const MESSAGE_MAX_LENGTH = 8000
+export const MESSAGE_MAX_LENGTH = 8000
 
-class SendRefused extends Error {}
+export class SendRefused extends Error {}
 
-function required(value, name) {
+export function required(value, name) {
   if (typeof value !== 'string' || !value.trim()) {
     throw new SendRefused(`${name} is required`)
   }
@@ -27,7 +27,7 @@ function messageText(value) {
 }
 
 /** @param {import('orca/worker').OrcaWorker} orca */
-async function withMessages(orca, session, deliver) {
+export async function withMessages(orca, session, deliver) {
   // Before any hub config is read, so sample mode cannot reach an MCP server.
   if (await sendBlocked(orca)) {
     throw new SendRefused('Sample data: nothing is sent. Turn it off and refresh the Inbox.')
@@ -61,7 +61,7 @@ async function withMessages(orca, session, deliver) {
   }
 }
 
-function failure(error) {
+export function failure(error) {
   const shown =
     error instanceof SendRefused || error instanceof McpToolError || error instanceof HubConfigError
   // Other errors may quote the server command or URL, which can hold secrets.

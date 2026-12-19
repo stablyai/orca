@@ -1,7 +1,11 @@
-import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
+import type {
+  DiffCommentDraft,
+  DiffCommentDraftZoneHandle,
+  UseDiffCommentDraftZoneArgs
+} from './diff-comment-draft-zone-types'
 import { useCallback, useEffect, useRef } from 'react'
-import type { editor as monacoEditor } from 'monaco-editor'
 import { renderDiffCommentDraftCard } from './diff-comment-zone-card'
+import { factoryCreateComment, factoryTargetLoader } from './diff-comment-factory-target'
 import { remapDiffCommentDraft } from './diff-comment-draft-remap'
 import { useEditorScopedDraftProtection } from './active-diff-comment-drafts'
 import {
@@ -22,27 +26,7 @@ import {
   type DraftZoneEntry
 } from './diff-comment-view-zone-entry'
 
-export type DiffCommentDraft = DraftZoneEntry['draft']
-
-export type UseDiffCommentDraftZoneArgs = {
-  editor: monacoEditor.ICodeEditor | null
-  monacoModelIdentity?: string
-  canOpenDraft?: boolean
-  captureCreateComment?: boolean
-  onCreateComment?: DraftZoneEntry['createComment']
-  imageUploadAddress?: GitHubImageIntake['address']
-  draftPlaceholder?: string
-  draftSubmitLabel?: string
-  onAddCommentClick?: (args: { lineNumber: number; startLine?: number; top: number }) => void
-}
-
-export type DiffCommentDraftZoneHandle = {
-  disposeDraftZone: (focusEditor?: boolean) => void
-  isDraftOpen: () => boolean
-  onAddCommentClickRef: React.RefObject<
-    (args: { lineNumber: number; startLine?: number; top: number }) => void
-  >
-}
+export type { DiffCommentDraft, UseDiffCommentDraftZoneArgs, DiffCommentDraftZoneHandle }
 
 export function useDiffCommentDraftZone({
   editor,
@@ -53,7 +37,9 @@ export function useDiffCommentDraftZone({
   imageUploadAddress,
   draftPlaceholder,
   draftSubmitLabel,
-  onAddCommentClick
+  onAddCommentClick,
+  filePath,
+  worktreeId
 }: UseDiffCommentDraftZoneArgs): DiffCommentDraftZoneHandle {
   const draftZoneRef = useRef<DraftZoneEntry | null>(null)
   // Retain the only draft copy between card teardown and replacement.
@@ -170,6 +156,7 @@ export function useDiffCommentDraftZone({
           placeholder: draftPlaceholder,
           submitLabel: draftSubmitLabel,
           initialBody,
+          loadTargets: factoryTargetLoader(worktreeId, filePath),
           onBodyChange: (body) => {
             if (draftZoneRef.current === entry) {
               entry.body = body
@@ -186,10 +173,10 @@ export function useDiffCommentDraftZone({
             disposeDraftZone(true)
             promoteNextFailedSubmit()
           },
-          onSubmit: async (body) => {
-            const createComment = captureCreateComment
-              ? entry.createComment
-              : onCreateCommentRef.current
+          onSubmit: async (body, target) => {
+            const createComment =
+              factoryCreateComment(editor, filePath, target) ??
+              (captureCreateComment ? entry.createComment : onCreateCommentRef.current)
             if (!createComment) {
               return false
             }
@@ -221,6 +208,8 @@ export function useDiffCommentDraftZone({
       draftPlaceholder,
       draftSubmitLabel,
       editor,
+      filePath,
+      worktreeId,
       promoteNextFailedSubmit,
       restoreFailedSubmit,
       syncDraftProtection

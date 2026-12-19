@@ -5,6 +5,7 @@ import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { CornerDownLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -14,6 +15,10 @@ import {
 import { toast } from 'sonner'
 import { FAILED_DRAFT_TOAST_ACTION_CLASS } from './diff-comment-draft-submit'
 import { installOpenDraftAddReviewNoteGuard } from '../editor/commands/editor-shortcuts'
+import type { FactoryTargets } from './diff-comment-factory-target'
+
+// '@' cannot appear in an agent name, so this never collides with a real target.
+const NOTE_TARGET = '@note'
 
 export type DiffCommentDraftCardProps = {
   lineNumber: number
@@ -25,7 +30,8 @@ export type DiffCommentDraftCardProps = {
   initialBody?: string
   onBodyChange?: (body: string) => void
   onCancel: () => void
-  onSubmit: (body: string) => Promise<boolean>
+  onSubmit: (body: string, target?: { name: string; ticketId: string }) => Promise<boolean>
+  loadTargets?: () => Promise<FactoryTargets | null>
   onContentResize?: () => void
 }
 
@@ -45,6 +51,7 @@ export function DiffCommentDraftCard({
   submittingLabel,
   onCancel,
   onSubmit,
+  loadTargets,
   onContentResize,
   initialBody = '',
   onBodyChange
@@ -79,6 +86,31 @@ export function DiffCommentDraftCard({
   useEffect(() => {
     onContentResizeRef.current = onContentResize
   }, [onContentResize])
+
+  const [factory, setFactory] = useState<FactoryTargets | null>(null)
+  const [targetName, setTargetName] = useState(NOTE_TARGET)
+  const loadTargetsRef = useRef(loadTargets)
+  useEffect(() => {
+    void loadTargetsRef.current?.().then((loaded) => {
+      if (mountedRef.current) {
+        setFactory(loaded)
+      }
+    })
+  }, [mountedRef])
+  const sendTarget =
+    factory && targetName !== NOTE_TARGET
+      ? { name: targetName, ticketId: factory.ticketId }
+      : undefined
+  const idleLabel = sendTarget
+    ? t(
+        'auto.components.diff.comments.DiffCommentPopover.sendToFactoryAgent',
+        'Send to Factory Agent'
+      )
+    : (submitLabel ?? t('auto.components.diff.comments.DiffCommentPopover.5fa4bfebaa', 'Add note'))
+  const busyLabel = sendTarget
+    ? t('auto.components.diff.comments.DiffCommentPopover.sendingToFactoryAgent', 'Sending...')
+    : (submittingLabel ??
+      t('auto.components.diff.comments.DiffCommentPopover.5e9b3d0c2e', 'Adding...'))
 
   const labelId = useId()
   const headerLabel =
@@ -175,7 +207,7 @@ export function DiffCommentDraftCard({
     textareaRef.current?.focus()
     setSubmitting(true)
     try {
-      const result = await onSubmit(bodyState.body)
+      const result = await onSubmit(bodyState.body, sendTarget)
       if (result === false && mountedRef.current) {
         setSubmitting(false)
       }
@@ -251,6 +283,37 @@ export function DiffCommentDraftCard({
           onKeyDown={handleKeyDown}
         />
 
+        {factory && (
+          // Inline rather than a dropdown: a portal click reads as outside the card and cancels it.
+          <ToggleGroup
+            type="single"
+            variant="segmented-pill"
+            size="sm"
+            className="max-w-full flex-wrap"
+            aria-label={t(
+              'auto.components.diff.comments.DiffCommentPopover.factoryTarget',
+              'Send to'
+            )}
+            value={targetName}
+            onValueChange={(value) => value && setTargetName(value)}
+            disabled={submitting}
+          >
+            <ToggleGroupItem value={NOTE_TARGET}>
+              {t('auto.components.diff.comments.DiffCommentPopover.factoryTargetNote', 'Note')}
+            </ToggleGroupItem>
+            {factory.agents.map((target) => (
+              <ToggleGroupItem key={target.name} value={target.name}>
+                {target.role === 'architect'
+                  ? t(
+                      'auto.components.diff.comments.DiffCommentPopover.factoryTargetArchitect',
+                      'Architect'
+                    )
+                  : target.name}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        )}
+
         {/* Footer */}
         <div className="orca-diff-comment-popover-footer">
           <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={submitting}>
@@ -259,18 +322,11 @@ export function DiffCommentDraftCard({
           <Button
             type="button"
             size="sm"
-            aria-label={
-              submitLabel ??
-              t('auto.components.diff.comments.DiffCommentPopover.5fa4bfebaa', 'Add note')
-            }
+            aria-label={idleLabel}
             onClick={() => void handleSubmit()}
             disabled={!canSubmit}
           >
-            {submitting
-              ? (submittingLabel ??
-                t('auto.components.diff.comments.DiffCommentPopover.5e9b3d0c2e', 'Adding...'))
-              : (submitLabel ??
-                t('auto.components.diff.comments.DiffCommentPopover.5fa4bfebaa', 'Add note'))}
+            {submitting ? busyLabel : idleLabel}
             {!submitting && <CornerDownLeft className="ml-1 size-3 opacity-70" />}
           </Button>
         </div>
