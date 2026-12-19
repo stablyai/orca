@@ -1,7 +1,11 @@
 import { useOriginalFolderProject } from '../folder-workspaces/use-original-folder-project'
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  useAppStoreFields,
+  useAppStoreFieldsWhen,
+  useAppStoreKey
+} from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
@@ -31,6 +35,7 @@ import {
   selectWorktreeCreationSurfaceShown
 } from '@/lib/workspace/creation/worktree-creation-surface'
 import {
+  ACTIVE_CHECKS_STATUS_INPUT_KEYS,
   getActivePullRequestTabState,
   isSamePullRequestTabState
 } from '../checks-panel/status/active-checks-status'
@@ -151,8 +156,11 @@ export function useRightSidebarActivityItems({
   )
   // The Pull request tab's icon and color follow the workspace card's PR glyph.
   const showsPullRequestTab = rightSidebarOpen && !creatingWorktree
-  const repoPullRequestTab = useAppStore((s) =>
-    showsPullRequestTab && !isFolderWorkspace ? getActivePullRequestTabState(s) : null
+  const repoPullRequestTab = useAppStoreFieldsWhen(
+    showsPullRequestTab && !isFolderWorkspace,
+    ACTIVE_CHECKS_STATUS_INPUT_KEYS,
+    getActivePullRequestTabState,
+    null
   )
   const folderPullRequestTab = useAppStoreWithHostStatusesWhen(
     showsPullRequestTab && isFolderWorkspace,

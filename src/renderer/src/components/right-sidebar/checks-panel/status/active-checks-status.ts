@@ -27,7 +27,7 @@ const OPTIONAL_INPUT_KEYS = [
   'settings',
   'hostedReviewCache'
 ] as const satisfies readonly (keyof AppState)[]
-/** @internal Every store field getActivePullRequestTabState may read; the cache invalidates on any of them. */
+/** Every store field getActivePullRequestTabState may read; the cache invalidates on any of them. */
 export const ACTIVE_CHECKS_STATUS_INPUT_KEYS = [
   ...REQUIRED_INPUT_KEYS,
   ...OPTIONAL_INPUT_KEYS
