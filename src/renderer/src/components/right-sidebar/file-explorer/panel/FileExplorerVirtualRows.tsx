@@ -1,7 +1,6 @@
 import React from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import { dirname } from '@/lib/path'
-import { cn } from '@/lib/class-names'
 import type { GitFileStatus } from '../../../../../../shared/git/status/git-status-types'
 import { FileExplorerRow } from './FileExplorerRow'
 import { InlineInputRow, type InlineInput } from '../mutations/file-explorer-inline-input-row'
@@ -216,7 +215,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
           <div
             key={vItem.key}
             data-index={vItem.index}
-            className={cn('absolute left-0 right-0', isInDropTarget && 'bg-border')}
+            className="absolute left-0 right-0"
             style={{ height: vItem.size, transform: `translateY(${vItem.start}px)` }}
           >
             <FileExplorerRow
@@ -238,6 +237,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               runtimeDownloadContext={runtimeDownloadContext}
               canOpenInOrcaBrowser={canOpenInOrcaBrowser(n.path)}
               canCollapseFolderSubtree={canCollapseFolderSubtree}
+              isDropTarget={isInDropTarget}
               targetDir={n.isDirectory ? n.path : dirname(n.path)}
               targetDepth={n.isDirectory ? n.depth + 1 : n.depth}
               selectionSize={selectedPaths.has(n.path) ? visibleSelectionCount : 1}
