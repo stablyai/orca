@@ -222,7 +222,6 @@ describe('Antigravity status-bar visibility', () => {
         {
           claude: UNAVAILABLE('claude'),
           codex: UNAVAILABLE('codex'),
-          gemini: UNAVAILABLE('gemini'),
           opencodeGo: UNAVAILABLE('opencode-go'),
           kimi: UNAVAILABLE('kimi'),
           minimax: UNAVAILABLE('minimax'),

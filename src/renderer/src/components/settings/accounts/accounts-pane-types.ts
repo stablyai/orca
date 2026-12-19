@@ -167,7 +167,6 @@ export type AccountsPaneSectionModel = {
     | 'blank-source'
     | 'unreadable-source'
     | null
-  geminiUsage?: ProviderRateLimits | null
   openCodeUsage?: ProviderRateLimits | null
   openCodeConfigured?: boolean
   codexRateLimits: ProviderRateLimits | null

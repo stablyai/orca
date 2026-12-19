@@ -207,7 +207,6 @@
       "statusBar": {
         "claudeToggleDescription": "アクティブなワークスペースのトークン数とコスト。",
         "codexToggleDescription": "アクティブなワークスペースのトークン数とコスト。",
-        "geminiToggleDescription": "アクティブなワークスペースのトークン数とコスト。",
         "opencodeGoToggleDescription": "アクティブなワークスペースのトークン数とコスト。",
         "kimiToggleDescription": "アクティブなワークスペースのサブスクリプション使用量。",
         "minimaxToggleDescription": "アクティブなワークスペースのサブスクリプション使用量。",
@@ -6367,7 +6366,6 @@
             "24ac89df1a": "リモートホスト",
             "5e59007df4": "Kimi 使用量",
             "8c86cd77b0": "OpenCode Go の使用量",
-            "c1df0d67ec": "Gemini 使用量",
             "c0909c686e": "Codex 使用量",
             "3885eb74d8": "Claude 使用量",
             "c8857b40f7": "使用状況データを更新する",
@@ -11792,7 +11790,6 @@
             "1b404ee6ad": "Orca Mobile ボタンを表示",
             "183e6b8ef9": "ZCode の使用量",
             "d408ece868": "閉じるときにトレイへ最小化",
-            "585be839e9": "Gemini 使用量",
             "20e7d30150": "OpenCode Go の使用量",
             "ca64c95969": "Grok の使用状況",
             "7f5d534f81": "オートメーションボタンを表示",
@@ -11811,8 +11808,6 @@
             "antigravityUsageDescription": "ステータスバーに Antigravity サブスクリプションの使用量を表示します。",
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google",
-            "2804a920ad": "gemini",
-            "9660c5b2f1": "Gemini トークンとコストの使用状況をステータスバーに表示します。",
             "copilot": {
               "description": "GitHub Copilot CLI の AI クレジットをステータスバーに表示します。",
               "title": "GitHub Copilot の使用量",
