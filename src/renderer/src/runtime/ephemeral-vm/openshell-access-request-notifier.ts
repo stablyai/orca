@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { useAppStore } from '../../store'
 import { subscribeAppStoreKeys } from '../../store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
+import { openShellAvailable } from './openshell-availability'
 import type {
   OpenShellAccessRequest,
   OpenShellRuleChunk
@@ -78,7 +79,7 @@ function showAccessRequestToast(request: OpenShellAccessRequest, rule: OpenShell
 /** Toasts each new OpenShell access request once, while the OpenShell setting is on. */
 export function registerOpenShellAccessRequestNotifier(unsubs: (() => void)[]): void {
   const api = window.api?.ephemeralVm
-  if (!api?.listOpenShellAccessRequests) {
+  if (!openShellAvailable() || !api?.listOpenShellAccessRequests) {
     return
   }
   const notified = new Set<string>()

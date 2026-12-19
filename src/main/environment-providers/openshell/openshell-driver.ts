@@ -15,7 +15,11 @@ import type {
   EphemeralVmRecipeStartArgs,
   EphemeralVmRecipeStartResult
 } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-runner'
-import { ephemeralVmFailure } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import {
+  ephemeralVmFailure,
+  ephemeralVmTimeoutFailure
+} from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import { getEphemeralVmRecipeTimeoutSeconds } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-timeouts'
 import {
   DEFAULT_OPENSHELL_IMAGE,
   parseOpenShellProviders,
@@ -109,9 +113,14 @@ export class OpenShellDriver {
     }
     const log = createStepLog(args.onStderr)
     const name = openShellSandboxName(instanceId)
+    // One deadline across sandbox creation and checkout, as a recipe's create script gets.
+    const timeoutSeconds = getEphemeralVmRecipeTimeoutSeconds(this.recipe, 'create')
+    const deadline = timeoutSeconds ? AbortSignal.timeout(timeoutSeconds * 1000) : null
+    const signal =
+      deadline && args.signal ? AbortSignal.any([args.signal, deadline]) : (deadline ?? args.signal)
     const gateway = this.settings.gateway.trim() || this.preparedGateway
     let env = openShellEnv(gateway)
-    let run = createCommandRunner(env, log, args.signal)
+    let run = createCommandRunner(env, log, signal)
     let openshell: string | null = null
     let gatewayUsed = gateway
     let created = false
@@ -126,7 +135,7 @@ export class OpenShellDriver {
         // Record and pin the active gateway, so a later switch cannot split create from cleanup.
         gatewayUsed = await readConnectedGateway(run, cli)
         env = openShellEnv(gatewayUsed)
-        run = createCommandRunner(env, log, args.signal)
+        run = createCommandRunner(env, log, signal)
       }
       const image = this.settings.image.trim() || DEFAULT_OPENSHELL_IMAGE
       // Idempotent per instance: a retried create reuses the sandbox it already made.
@@ -151,7 +160,8 @@ export class OpenShellDriver {
         gateway: gatewayUsed,
         openshell: cli,
         repoPath: this.repoPath,
-        run
+        run,
+        signal
       })
       log.line(`Sandbox ${name} is ready`)
       return {
@@ -171,7 +181,10 @@ export class OpenShellDriver {
           timeoutMs: QUICK_COMMAND_TIMEOUT_MS
         }).catch(() => undefined)
       }
-      const failure = toStepFailure(error, args.signal)
+      const failure =
+        timeoutSeconds && deadline?.aborted && !args.signal?.aborted
+          ? ephemeralVmTimeoutFailure('create', timeoutSeconds)
+          : toStepFailure(error, args.signal)
       log.line(failure.error)
       return {
         ok: false,

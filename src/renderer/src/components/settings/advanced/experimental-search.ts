@@ -8,6 +8,7 @@ import { getEphemeralVmsSearchEntry } from '../virtual-machines/recipes/ephemera
 import { getOpenShellSearchEntry } from '../virtual-machines/openshell/openshell-search'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { openShellAvailable } from '@/runtime/ephemeral-vm/openshell-availability'
 
 /** Only a desktop's own chats read the switch: a web client's chats run on a host the switch
  *  never reaches. */
@@ -189,7 +190,8 @@ const getAvailableExperimentalSearchEntries = createLocalizedCatalog(
       ([key]) =>
         (key !== 'sharedCodexServers' || sharedCodexServersSettingAvailable()) &&
         (key !== 'bunAotRuntime' || bunAotRuntimeSettingAvailable()) &&
-        (key !== 'macTerminalHostIdentity' || macTerminalHostIdentitySettingAvailable())
+        (key !== 'macTerminalHostIdentity' || macTerminalHostIdentitySettingAvailable()) &&
+        (key !== 'openShell' || openShellAvailable())
     )
 )
 

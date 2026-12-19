@@ -21,6 +21,8 @@ export type SandboxCheckoutArgs = {
   openshell: string
   repoPath: string
   run: CommandRunner
+  /** Create's cancel-or-deadline signal; the runner already carries it for openshell and ssh. */
+  signal?: AbortSignal
 }
 
 export async function checkOutRepoInSandbox(
@@ -40,7 +42,8 @@ export async function checkOutRepoInSandbox(
     const bundle = path.join(work, 'repo.bundle')
     await gitExecFileAsync(['bundle', 'create', bundle, '--all'], {
       cwd: repoPath,
-      timeout: TRANSFER_TIMEOUT_MS
+      timeout: TRANSFER_TIMEOUT_MS,
+      signal: args.signal
     })
     const upload = await run(
       openshell,
