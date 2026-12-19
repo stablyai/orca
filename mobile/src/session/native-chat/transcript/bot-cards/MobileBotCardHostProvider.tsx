@@ -17,10 +17,17 @@ import { MobileNewBotSheet } from '../../../../bots/MobileNewBotSheet'
 import {
   MobileBotCardHostContext,
   type MobileBotCardHost,
-  type MobileBotCardOfferEdit
+  type MobileBotCardOfferEdit,
+  type MobileBotCardRemoteDestination
 } from './mobile-bot-card-host'
 import { botCardChatOpener } from './mobile-bot-card-chat-open'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { useOptionalHostProtocolGates } from '../../../../components/host-connection/host-protocol-gates-context'
+import { useDirectPairingInstallations } from '../../../../host-descriptors/direct-pairing-installations'
+import { useWorkspaceClient } from '../../../../worktree/execution-hosts/use-workspace-client'
+import { useRelayHosts } from '../../../../worktree/execution-hosts/relay-hosts-feed'
+import { rpcClientForExecutionHost } from '../../../../worktree/execution-hosts/execution-host-scoped-rpc-client'
+import { acceptMobileRemoteBotOffer } from './mobile-bot-remote-offer-operations'
 
 /** Gives a chat's bot cards their host, and holds New bot for an offer card's Edit: the computer is
  *  the one its proposer runs on, and the bot it makes answers that card. */
@@ -45,6 +52,56 @@ export function MobileBotCardHostProvider({
   const openMobileSession = useOpenMobileSession()
   const openMobileAutomations = useOpenMobileAutomations()
   const openBotHome = useOpenBotHome()
+  const { pairedHostClient } = useWorkspaceClient(pairedHostId)
+  const hostCapabilities = useOptionalHostProtocolGates()?.hostCapabilities ?? []
+  const relayHosts = useRelayHosts(pairedHostClient, hostCapabilities, 'all')
+  const directPairings = useDirectPairingInstallations()
+  const resolveRemoteDestination = useCallback(
+    (installationId: string): MobileBotCardRemoteDestination | null => {
+      if (!pairedHostClient) {
+        return null
+      }
+      const pairedInstallationId = directPairings.get(pairedHostId)?.installationId
+      if (pairedInstallationId && pairedInstallationId === installationId) {
+        const label = hostTitle?.trim() || t('bots.link.computer', 'your computer')
+        return {
+          executionHost: LOCAL_EXECUTION_HOST_ID,
+          hostKey: hostBotsKey(pairedHostId, undefined),
+          label,
+          client: pairedHostClient,
+          openBotHome: (bot: Parameters<typeof openBotHome>[1]) =>
+            openBotHome({ pairedHostId, executionHost: LOCAL_EXECUTION_HOST_ID }, bot)
+        }
+      }
+      const matches = (relayHosts ?? []).filter((entry) => entry.installationId === installationId)
+      if (matches.length !== 1) {
+        return null
+      }
+      const target = matches[0]
+      const targetClient =
+        target.relay === 'ready'
+          ? rpcClientForExecutionHost(pairedHostClient, hostCapabilities, target.hostId)
+          : null
+      return {
+        executionHost: target.hostId,
+        hostKey: hostBotsKey(pairedHostId, target.hostId),
+        label: target.label,
+        client: targetClient,
+        openBotHome: (bot: Parameters<typeof openBotHome>[1]) =>
+          openBotHome({ pairedHostId, executionHost: target.hostId }, bot)
+      }
+    },
+    [
+      pairedHostClient,
+      directPairings,
+      pairedHostId,
+      hostTitle,
+      t,
+      relayHosts,
+      hostCapabilities,
+      openBotHome
+    ]
+  )
   const chatOpener = useMemo(
     () =>
       botCardChatOpener({
@@ -90,12 +147,31 @@ export function MobileBotCardHostProvider({
       hostLabel:
         (server ? server.name : hostTitle)?.trim() || t('bots.link.computer', 'your computer'),
       editOffer: setEditing,
+      resolveRemoteDestination,
       ...(executionHost ? {} : { openAutomations: () => openMobileAutomations(pairedHostId) })
     }),
-    [client, pairedHostId, executionHost, server, hostTitle, chatOpener, openMobileAutomations, t]
+    [
+      client,
+      pairedHostId,
+      executionHost,
+      server,
+      hostTitle,
+      chatOpener,
+      resolveRemoteDestination,
+      openMobileAutomations,
+      t
+    ]
   )
-  const bots = useHostBotsEntry(editing ? host.hostKey : null)?.bots
-  const hostId = host.executionHost ?? LOCAL_EXECUTION_HOST_ID
+  const editRemote = editing?.remoteDestination
+  const bots = useHostBotsEntry(
+    editing ? (editRemote ? editRemote.destination.hostKey : host.hostKey) : null
+  )?.bots
+  const hostId = editRemote
+    ? editRemote.destination.executionHost
+    : (host.executionHost ?? LOCAL_EXECUTION_HOST_ID)
+  const editHostLabel = editRemote ? editRemote.destination.label : host.hostLabel
+  const editClient = editRemote ? editRemote.destination.client : host.client
+  const editHostKey = editRemote ? editRemote.destination.hostKey : host.hostKey
   return (
     <MobileBotCardHostContext.Provider value={host}>
       {children}
@@ -107,18 +183,33 @@ export function MobileBotCardHostProvider({
             {
               id: hostId,
               hostId,
-              label: host.hostLabel,
+              label: editHostLabel,
               ...(editing.templatePackages ? { templatePackages: true } : {})
             }
           ]}
           botsOn={() => bots ?? []}
-          clientFor={() => host.client}
-          pairedClientFor={() => host.client}
+          clientFor={() => editClient}
+          pairedClientFor={() => pairedHostClient ?? host.client}
           seed={editing}
+          submitCreate={
+            editRemote && host.client && editRemote.destination.client
+              ? async (params) => {
+                  const settled = await acceptMobileRemoteBotOffer(
+                    host.client!,
+                    editRemote.destination.client!,
+                    editRemote.installationId,
+                    editing.fromOffer,
+                    params
+                  )
+                  editRemote.onAccepted(settled)
+                  return null
+                }
+              : undefined
+          }
           onClose={() => setEditing(null)}
           onCreated={(bot) => {
             setEditing(null)
-            publishHostBot(host.hostKey, bot)
+            publishHostBot(editHostKey, bot)
           }}
         />
       ) : null}
