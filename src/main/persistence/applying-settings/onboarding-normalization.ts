@@ -6,6 +6,7 @@ import type {
 import type { NotificationSettings } from '../../../shared/notifications/notification-settings-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import { getDefaultNotificationSettings } from '../../../shared/notifications/notification-settings-defaults'
+import { normalizeLongRunningCommandSeconds } from '../../../shared/notifications/long-running-command'
 import { normalizeVisibleExecutionHostIds } from '../../../shared/execution-host/execution-host'
 import {
   getDefaultOnboardingState,
@@ -56,6 +57,10 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
       booleanOr(candidate.agentTaskComplete, defaults.agentNeedsInput)
     ),
     terminalBell: booleanOr(candidate.terminalBell, defaults.terminalBell),
+    longRunningCommand: booleanOr(candidate.longRunningCommand, defaults.longRunningCommand),
+    longRunningCommandSeconds: normalizeLongRunningCommandSeconds(
+      candidate.longRunningCommandSeconds
+    ),
     suppressWhenFocused: booleanOr(candidate.suppressWhenFocused, defaults.suppressWhenFocused),
     customSoundId,
     customSoundPath:

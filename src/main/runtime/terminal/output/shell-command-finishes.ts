@@ -1,6 +1,7 @@
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { resolveTerminalTitlePolicyAgentType } from '#shared/agent-status/title/terminal-title-agent-type'
 import { isUserQuitExitStatus } from '#shared/terminal/shell/user-quit-exit-status'
+import type { TerminalCommandRun } from '#shared/notifications/long-running-command'
 import { titleAfterConfirmedShell } from '#shared/workspace-layout/terminal-surfaces/terminal-pane-title-reset'
 import type { PtyOutputIngestionDeps } from './pty-output-ingestion-contract'
 import { ShellCommandMarks } from './shell-command-marks'
@@ -16,7 +17,7 @@ export class ShellCommandFinishes {
       hostProvesAgent: (ptyId) => agents.launchedAgentHostProvesAgent(ptyId),
       readForeground: (ptyId, agent) => agents.readCommandMarkForeground(ptyId, agent),
       onFinishMark: (ptyId) => deps.output.terminalSideEffects.noteFinishMark(ptyId),
-      onFinished: (ptyId, exitCode, startedAt) => this.finish(ptyId, exitCode, startedAt)
+      onFinished: (ptyId, exitCode, startedAt, run) => this.finish(ptyId, exitCode, startedAt, run)
     })
   }
 
@@ -56,7 +57,12 @@ export class ShellCommandFinishes {
     tabs.touchMobileSessionSnapshotsForPty(ptyId)
   }
 
-  private finish(ptyId: string, exitCode: number | null, startedAt: number | undefined): void {
+  private finish(
+    ptyId: string,
+    exitCode: number | null,
+    startedAt: number | undefined,
+    run: TerminalCommandRun | undefined
+  ): void {
     const { orchestration, records, output, agents, input, workers } = this.deps
     if (isUserQuitExitStatus(exitCode)) {
       for (const paneKey of records.collectAgentStatusPaneKeysForPty(ptyId)) {
@@ -71,7 +77,11 @@ export class ShellCommandFinishes {
     void workers.recheckHookAgentPresenceForPty(ptyId)
     orchestration.retirePtyAgentLaunchAuthority(ptyId, true)
     input.releaseScreenIdle(ptyId, null)
-    output.terminalSideEffects.record(ptyId, { kind: 'command-finished', exitCode })
+    output.terminalSideEffects.record(ptyId, {
+      kind: 'command-finished',
+      exitCode,
+      ...(run ? { run } : {})
+    })
     agents.openCodeRunLifetime.onCommandFinished(ptyId, exitCode)
   }
 }

@@ -22,6 +22,35 @@ const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEn
       ['auto.components.settings.notifications.search.mute', 'mute']
     ])
   },
+  {
+    title: translate(
+      'settings.notifications.longRunningCommand.label',
+      'Long-running command finished'
+    ),
+    description: translate(
+      'settings.notifications.longRunningCommand.description',
+      'A shell command finishes after running longer than the threshold. Agents and full-screen programs are skipped.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'auto.components.settings.notifications.search.ca8faa40d7',
+        'notifications'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.notifications.search.c638ae989d',
+        'terminal'
+      ),
+      ...translateSearchKeyword(
+        'settings.notifications.longRunningCommand.search.command',
+        'command'
+      ),
+      ...translateSearchKeyword(
+        'settings.notifications.longRunningCommand.search.duration',
+        'duration'
+      ),
+      ...translateSearchKeyword('settings.notifications.longRunningCommand.search.build', 'build')
+    ]
+  },
   createHiddenWorkspacesSearchEntry(),
   {
     title: translate(

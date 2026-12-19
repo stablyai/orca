@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { Button } from '../../ui/button'
-import { BellRing, Bot, CircleDot, EyeOff, MessageCircleQuestion, Siren } from 'lucide-react'
+import { BellRing, Bot, CircleDot, EyeOff, MessageCircleQuestion, Siren, Timer } from 'lucide-react'
 import { supportsUnreadIconBadge } from '@/app-shell/platform/unread-icon-badge-support'
 import { useAppStore } from '@/store/index'
 import {
@@ -11,6 +11,12 @@ import {
 } from '@/components/notifications/mac-notification-permission-card'
 import { getUnreadBadgeLabel } from './local-notifications-search'
 import { NotificationSettingToggle } from './NotificationSettingToggle'
+import { NumberField } from '../form-controls/SettingsFormControls'
+import {
+  DEFAULT_LONG_RUNNING_COMMAND_SECONDS,
+  MAX_LONG_RUNNING_COMMAND_SECONDS,
+  MIN_LONG_RUNNING_COMMAND_SECONDS
+} from '../../../../../shared/notifications/long-running-command'
 import { NotificationHostToggles } from './NotificationHostToggles'
 import { NotificationSoundSection } from './NotificationSoundSection'
 import { PerfNoticeToggles } from './PerfNoticeToggles'
@@ -184,6 +190,42 @@ export function NotificationsPane({
             })
           }
         />
+
+        <NotificationSettingToggle
+          icon={<Timer className="size-4" />}
+          label={t(
+            'settings.notifications.longRunningCommand.label',
+            'Long-running command finished'
+          )}
+          description={t(
+            'settings.notifications.longRunningCommand.description',
+            'A shell command finishes after running longer than the threshold. Agents and full-screen programs are skipped.'
+          )}
+          checked={notificationSettings.longRunningCommand}
+          disabled={!notificationSettings.enabled}
+          onToggle={() =>
+            void updateNotificationSettings({
+              longRunningCommand: !notificationSettings.longRunningCommand
+            })
+          }
+        />
+
+        {notificationSettings.longRunningCommand ? (
+          <NumberField
+            className="pl-6"
+            label={t('settings.notifications.longRunningCommand.threshold', 'Threshold')}
+            value={notificationSettings.longRunningCommandSeconds}
+            defaultValue={DEFAULT_LONG_RUNNING_COMMAND_SECONDS}
+            min={MIN_LONG_RUNNING_COMMAND_SECONDS}
+            max={MAX_LONG_RUNNING_COMMAND_SECONDS}
+            integer
+            suffix={t('settings.notifications.longRunningCommand.seconds', 'seconds')}
+            disabled={!notificationSettings.enabled}
+            onChange={(value) =>
+              void updateNotificationSettings({ longRunningCommandSeconds: value })
+            }
+          />
+        ) : null}
 
         <NotificationHostToggles
           mutedNotificationSourceIds={notificationSettings.mutedNotificationSourceIds}

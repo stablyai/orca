@@ -183,6 +183,7 @@ export class PtyOutputIngestionPart implements PtyOutputIngestion {
         programActivity
       })
       entry.commandCodeDetector?.observe(cleanData)
+      this.shellCommandMarks.noteOutput(ptyId, cleanData)
     } finally {
       entry.applyingChunk = false
       try {
