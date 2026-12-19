@@ -24246,6 +24246,11 @@
         "closeFailed": "画像を追加できませんでした。",
         "closeTooLarge": "大きすぎてメモを描けません。",
         "goneNotAdded": "{{name}} のメモは追加されませんでした。",
+        "backToChat": "チャットに戻る",
+        "saveAndReturn": "保存してチャットに戻る",
+        "unsavedChanges": "未保存の変更",
+        "draftOnly": "メモは下書きに追加されます。送信はされません。",
+        "savedToDraft": "動画のメモを下書きに保存しました",
         "closeAdds": "閉じるとメッセージに追加されます",
         "closeAndAdd": "閉じてメモをメッセージに追加",
         "openInEditor": "エディターで開く",
@@ -28614,6 +28619,10 @@
     }
   },
   "mediaPreview": {
+    "frameLimit": "最大8フレームです。別のフレームにメモを付けるには、いずれかのフレームのメモを削除してください。",
+    "notesCount": "メモ ({{count}})",
+    "saveAndReturn": "保存してタブに戻る",
+    "tabNotes": "このタブを閉じるまでメモは保持されます。",
     "unavailable": "このメディアファイルを再生できません。ファイルが利用できないか、コーデックが対応していない可能性があります。"
   },
   "projectBoard": {

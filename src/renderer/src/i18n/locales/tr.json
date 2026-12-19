@@ -25353,6 +25353,11 @@
         "closeFailed": "İşaretli görsel eklenemedi.",
         "closeTooLarge": "Not çizmek için çok büyük.",
         "goneNotAdded": "{{name}} için notlar eklenmedi.",
+        "backToChat": "Sohbete dön",
+        "saveAndReturn": "Kaydet ve sohbete dön",
+        "unsavedChanges": "Kaydedilmemiş değişiklikler",
+        "draftOnly": "Notlar taslağa eklenir. Hiçbir şey gönderilmez.",
+        "savedToDraft": "Video notları taslağa kaydedildi",
         "closeAdds": "Kapattığınızda mesajınıza eklenir",
         "closeAndAdd": "Kapat ve notları mesaja ekle",
         "openInEditor": "Düzenleyicide aç",
@@ -28784,6 +28789,10 @@
     "updateFailed": "Proje alanı güncellenemedi"
   },
   "mediaPreview": {
+    "frameLimit": "En fazla 8 kare. Başka bir kareyi işaretlemek için bir karedeki notları kaldırın.",
+    "notesCount": "Notlar ({{count}})",
+    "saveAndReturn": "Kaydet ve sekmeye dön",
+    "tabNotes": "Notlar bu sekmeyi kapatana kadar burada kalır.",
     "unavailable": "Bu medya dosyası oynatılamıyor. Dosya kullanılamıyor olabilir veya desteklenmeyen bir codec kullanıyor olabilir."
   },
   "workspace": {

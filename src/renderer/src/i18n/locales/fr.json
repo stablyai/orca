@@ -25203,6 +25203,11 @@
         "closeFailed": "Impossible d’ajouter l’image.",
         "closeTooLarge": "Trop grande pour des notes.",
         "goneNotAdded": "Les notes sur {{name}} n’ont pas été ajoutées.",
+        "backToChat": "Retour au chat",
+        "saveAndReturn": "Enregistrer et revenir au chat",
+        "unsavedChanges": "Modifications non enregistrées",
+        "draftOnly": "Les notes sont ajoutées au brouillon. Rien n’est envoyé.",
+        "savedToDraft": "Notes vidéo enregistrées dans le brouillon",
         "closeAdds": "Ajoutées à votre message à la fermeture",
         "closeAndAdd": "Fermer et ajouter les notes au message",
         "openInEditor": "Ouvrir dans l’éditeur",
@@ -29291,6 +29296,10 @@
     }
   },
   "mediaPreview": {
+    "frameLimit": "8 images maximum. Supprimez les notes d’une image pour en annoter une autre.",
+    "notesCount": "Notes ({{count}})",
+    "saveAndReturn": "Enregistrer et revenir à l’onglet",
+    "tabNotes": "Les notes restent dans cet onglet jusqu’à sa fermeture.",
     "unavailable": "Impossible de lire ce fichier multimédia. Le fichier peut être indisponible ou utiliser un codec non pris en charge."
   },
   "projectBoard": {

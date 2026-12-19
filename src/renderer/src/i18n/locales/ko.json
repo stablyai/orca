@@ -24263,6 +24263,11 @@
         "closeFailed": "표시한 이미지를 추가하지 못했습니다.",
         "closeTooLarge": "너무 커서 메모를 그릴 수 없습니다.",
         "goneNotAdded": "{{name}}의 메모가 추가되지 않았습니다.",
+        "backToChat": "채팅으로 돌아가기",
+        "saveAndReturn": "저장 후 채팅으로 돌아가기",
+        "unsavedChanges": "저장하지 않은 변경 사항",
+        "draftOnly": "메모는 초안에 추가되며 전송되지 않습니다.",
+        "savedToDraft": "동영상 메모를 초안에 저장했습니다",
         "closeAdds": "닫으면 메시지에 추가됩니다",
         "closeAndAdd": "닫고 메모를 메시지에 추가",
         "openInEditor": "편집기에서 열기",
@@ -28633,6 +28638,10 @@
     }
   },
   "mediaPreview": {
+    "frameLimit": "최대 8개 프레임까지 가능합니다. 다른 프레임에 표시하려면 한 프레임의 메모를 삭제하세요.",
+    "notesCount": "메모 ({{count}})",
+    "saveAndReturn": "저장하고 탭으로 돌아가기",
+    "tabNotes": "이 탭을 닫을 때까지 메모가 유지됩니다.",
     "unavailable": "미디어 파일을 재생할 수 없습니다. 파일을 사용할 수 없거나 지원하지 않는 코덱일 수 있습니다."
   },
   "projectBoard": {
