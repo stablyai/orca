@@ -30262,9 +30262,6 @@
       "wayBack": "若要暂时从 Windows 打开 WSL 项目，请在设置中关闭 WSL 主机，然后重启 Orca。",
       "restart": "重启 Orca",
       "openSettings": "打开 WSL 主机设置"
-    },
-    "undo": {
-      "spawnFenced": "此项目正在移回本机，其终端将在此处启动。"
     }
   },
   "automations": {

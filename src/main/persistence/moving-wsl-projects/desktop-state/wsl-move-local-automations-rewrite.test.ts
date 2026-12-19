@@ -6,7 +6,7 @@ import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutove
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
 import {
-  stopWslMoveHostAutomations,
+  applyWslMoveAutomationStatesHere,
   type WslMoveHostAutomationPorts
 } from '../cutover-recovery/wsl-move-undo-host-automations'
 import {
@@ -14,7 +14,6 @@ import {
   resetWslMoveDesktopRewriteStoresForTests,
   type WslMoveDesktopRewriteContext
 } from './wsl-move-desktop-rewrite-stores'
-import { listWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
 import { advanceAutomationNextRuns } from '../../scheduling-automations/automation-schedule-operations'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import {
@@ -44,38 +43,6 @@ function seed(phase: WslMoveCutover['phase'], rewrittenStores: string[] = []): v
       rewrittenStores
     })
   )
-}
-
-/** Undo with both copies here off, as the move left them; returns their states after. */
-async function undoHere(
-  hostStates: Record<string, boolean | 'deleted'>,
-  flushHere: () => Promise<void> = async () => {}
-) {
-  const here = new Map([
-    ['auto-1', false],
-    ['auto-2', false]
-  ])
-  const advanced: string[] = []
-  const ports: WslMoveHostAutomationPorts = {
-    read: async () => hostStates,
-    disable: async () => [],
-    restore: async () => {},
-    listHere: () => [...here].map(([id, enabled]) => ({ id, enabled })),
-    setHere: (updates) => {
-      for (const { id, enabled } of updates) {
-        here.set(id, enabled)
-      }
-      return { applied: [...updates] }
-    },
-    advanceHere: (ids) => advanced.push(...ids),
-    flushHere
-  }
-  const stop = await stopWslMoveHostAutomations(userDataPath, 'move-1', [...here.keys()], ports)
-  if (stop.outcome !== 'stopped') {
-    throw new Error(`expected stopped, got ${stop.outcome}`)
-  }
-  await stop.applyHere()
-  return { here: Object.fromEntries(here), advanced }
 }
 
 describe('the local copies of moved automations', () => {
@@ -142,43 +109,13 @@ describe('the local copies of moved automations', () => {
     expect(local.flushPendingOrThrowAsync).not.toHaveBeenCalled()
   })
 
-  it('come back on at undo with a fresh next run while paused or deleted ones stay off', async () => {
-    seed('client-rewritten')
-    // auto-1 stayed on on the host; auto-2 was deleted there.
-    const { here, advanced } = await undoHere({ 'auto-1': true, 'auto-2': 'deleted' })
-    expect(here).toEqual({ 'auto-1': true, 'auto-2': false })
-    expect(advanced).toEqual(['auto-1'])
-  })
-
-  it('stay off at undo when deleted on the host after an earlier refused undo left them off', async () => {
-    seedWslMoveCutover(
-      userDataPath,
-      wslMoveCutoverFixture('move-1', 'client-rewritten', {
-        automationsToReenable: ['auto-1', 'auto-2'],
-        hostAutomationsLeftOff: ['auto-1', 'auto-2'],
-        undoHostAutomationIntent: { 'auto-1': true, 'auto-2': true }
-      })
-    )
-    const { here, advanced } = await undoHere({ 'auto-1': false, 'auto-2': 'deleted' })
-    // auto-1 is off on the host only because the refused undo left it off, so it comes back on.
-    expect(here).toEqual({ 'auto-1': true, 'auto-2': false })
-    expect(advanced).toEqual(['auto-1'])
-    const cutover = listWslMoveCutovers(userDataPath)[0]
-    expect(cutover?.hostAutomationsLeftOff).toEqual(['auto-1'])
-    expect(cutover?.undoHostAutomationIntent).toEqual({ 'auto-1': true, 'auto-2': false })
-  })
-
-  it('reverts local writes and rejects when flushing local automations fails before release', async () => {
-    seed('client-rewritten')
+  it('reverts local writes and rejects when flushing local automations fails', async () => {
     const here = new Map([
       ['auto-1', false],
       ['auto-2', false]
     ])
     let flushes = 0
     const ports: WslMoveHostAutomationPorts = {
-      read: async () => ({ 'auto-1': true, 'auto-2': false }),
-      disable: async () => ['auto-1'],
-      restore: async () => {},
       listHere: () => [...here].map(([id, enabled]) => ({ id, enabled })),
       setHere: (updates) => {
         for (const { id, enabled } of updates) {
@@ -194,19 +131,10 @@ describe('the local copies of moved automations', () => {
         }
       }
     }
-    const stop = await stopWslMoveHostAutomations(userDataPath, 'move-1', [...here.keys()], ports)
-    if (stop.outcome !== 'stopped') {
-      throw new Error(`expected stopped, got ${stop.outcome}`)
-    }
-    await expect(stop.applyHere()).rejects.toThrow('disk full')
+    await expect(applyWslMoveAutomationStatesHere(ports, { 'auto-1': true })).rejects.toThrow(
+      'disk full'
+    )
     expect(Object.fromEntries(here)).toEqual({ 'auto-1': false, 'auto-2': false })
-  })
-
-  it('come back on at undo while the host never confirmed turning them on', async () => {
-    // Its ledger has the local step but not the host's enable.
-    seed('destination-committed', ['local-automations'])
-    const { here } = await undoHere({ 'auto-1': false, 'auto-2': false })
-    expect(here).toEqual({ 'auto-1': true, 'auto-2': true })
   })
 
   it('advances multiple recurring schedules in one flush while skipping one-shot waits', () => {
