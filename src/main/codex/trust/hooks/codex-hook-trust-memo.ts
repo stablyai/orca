@@ -153,49 +153,6 @@ function findMemoizedVersionAnswer(
     : { kind: 'refused', codexVersion, failure: record.failure }
 }
 
-const MANAGED_EVENT_LABEL_STRINGS: ReadonlySet<string> = new Set<string>(CODEX_MANAGED_EVENT_LABELS)
-
-function isValidStrictHashes(value: unknown): boolean {
-  if (!isPlainObject(value)) {
-    return false
-  }
-  const entries = Object.entries(value)
-  return (
-    entries.length > 0 &&
-    entries.every(
-      ([key, hash]) =>
-        MANAGED_EVENT_LABEL_STRINGS.has(key) &&
-        (hash === null || (typeof hash === 'string' && hash !== ''))
-    )
-  )
-}
-
-/** Strict read for footprint detection: invalid shapes yield null, never an empty memo. */
-export function hasCodexHookTrustMemoRecordsStrict(
-  parsed: Record<string, unknown>
-): boolean | null {
-  if (!isPlainObject(parsed.binaries) || !isPlainObject(parsed.versions)) {
-    return null
-  }
-  const binaries = Object.values(parsed.binaries)
-  const binariesValid = binaries.every(
-    (record) =>
-      isPlainObject(record) &&
-      typeof record.fingerprint === 'string' &&
-      typeof record.codexVersion === 'string'
-  )
-  const versions = Object.values(parsed.versions)
-  const versionsValid = versions.every(
-    (record) =>
-      isPlainObject(record) &&
-      typeof record.command === 'string' &&
-      ('hashes' in record
-        ? !('failure' in record) && isValidStrictHashes(record.hashes)
-        : typeof record.failure === 'string')
-  )
-  return binariesValid && versionsValid ? binaries.length > 0 || versions.length > 0 : null
-}
-
 /** Retain old versions' hashes to recognize earlier Orca approvals. */
 export function readEveryMemoizedCodexHookHashes(): CodexHookHashes[] {
   return Object.values(readMemoSync().versions).flatMap((record) =>

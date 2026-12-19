@@ -28,7 +28,7 @@ import {
 import { quoteStartupArg } from '../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { getCursorHookResponse, type CursorEvent } from './hook-events'
 
-const CURSOR_HOOK_RESPONSE_ENV = 'ORCA_CURSOR_HOOK_RESPONSE'
+export const CURSOR_HOOK_RESPONSE_ENV = 'ORCA_CURSOR_HOOK_RESPONSE'
 // Only beforeSubmitPrompt replies differently from {}; one wrapper avoids per-event PowerShell startup.
 export const CURSOR_WINDOWS_PROMPT_WRAPPER_FILE_NAME = 'cursor-before-submit-prompt-hook.cmd'
 

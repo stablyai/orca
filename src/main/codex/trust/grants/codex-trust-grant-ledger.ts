@@ -1,7 +1,6 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { dirname, join } from 'node:path'
-import { isPlainObject } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { resolveOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import '../toml/config-toml-trust'
@@ -70,54 +69,6 @@ function persistLedgerFile(ledgerPath: string, file: CodexTrustGrantLedgerFile):
   mkdirSync(dirname(ledgerPath), { recursive: true, mode: 0o700 })
   // A truncated ledger reads back empty, so a failed write must not erase other homes' grants.
   writeFileAtomically(ledgerPath, `${JSON.stringify(file, null, 2)}\n`, { mode: 0o600 })
-}
-
-function isValidBinaryStamp(value: unknown): boolean {
-  if (!isPlainObject(value)) {
-    return false
-  }
-  if (value.kind === 'native') {
-    return (
-      typeof value.path === 'string' &&
-      typeof value.size === 'number' &&
-      Number.isFinite(value.size) &&
-      typeof value.mtimeMs === 'number' &&
-      Number.isFinite(value.mtimeMs)
-    )
-  }
-  return (
-    value.kind === 'wsl' &&
-    typeof value.distro === 'string' &&
-    typeof value.path === 'string' &&
-    typeof value.version === 'string'
-  )
-}
-
-function isValidLedgerHome(value: unknown): boolean {
-  if (
-    !isPlainObject(value) ||
-    !isPlainObject(value.entries) ||
-    (value.binary !== null && !isValidBinaryStamp(value.binary))
-  ) {
-    return false
-  }
-  return Object.values(value.entries).every(
-    (entry) =>
-      isPlainObject(entry) &&
-      typeof entry.signature === 'string' &&
-      typeof entry.trustedHash === 'string'
-  )
-}
-
-/** Strict read for footprint detection: invalid shapes yield null, never an empty ledger. */
-export function hasCodexTrustGrantLedgerRecordsStrict(
-  parsed: Record<string, unknown>
-): boolean | null {
-  if (parsed.version !== 1 || !isPlainObject(parsed.homes)) {
-    return null
-  }
-  const homes = Object.values(parsed.homes)
-  return homes.every(isValidLedgerHome) ? homes.length > 0 : null
 }
 
 export function readCodexTrustGrantLedgerHome(
