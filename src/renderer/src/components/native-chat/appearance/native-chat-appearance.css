@@ -137,6 +137,11 @@
   --native-chat-scroll-outer: 100cqi;
 }
 
+/* Only the inset needs the outer width. Inheriting each change restyles every message. */
+[data-native-chat-transcript-column] {
+  --native-chat-scroll-outer: initial;
+}
+
 /* Text starts at the composer's edge: the lane gutter minus the scroller's own gutter (outer - 100%). */
 .native-chat-transcript-inset {
   --chat-lane-half: calc((100% - var(--chat-content-max-width)) / 2);

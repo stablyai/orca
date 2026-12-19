@@ -5,7 +5,7 @@ import {
 } from '../../../../../../src/shared/native-chat/tools/native-chat-turn-diffs'
 import { MobileNativeChatTurnDiffRollup } from '../tool-results/MobileNativeChatTurnDiffRollup'
 import { memo, useContext, useMemo, type ComponentProps } from 'react'
-import { View } from 'react-native'
+import { View, type ViewStyle } from 'react-native'
 import {
   MobileNativeChatItemSourceContext,
   MobileNativeChatRootItemSourceContext
@@ -53,6 +53,13 @@ const TurnDiffOutcome = memo(
     previous.fontScale === next.fontScale &&
     previous.inRow === next.inRow
 )
+
+// Rows have no position:fixed descendants; isolating layout and style skips whole-transcript reflows.
+const WEB_ROW_CONTAIN_STYLE: ViewStyle | undefined =
+  typeof document !== 'undefined'
+    ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: web-only CSS containment forwarded by react-native-web View
+      ({ contain: 'layout style' } as ViewStyle)
+    : undefined
 
 // React's mounted content props are the sole reuse baseline.
 export const MobileNativeChatRowContent = memo(function MobileNativeChatRowContent({
@@ -102,7 +109,13 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
       {/* Always this View, so a row a new one joins keeps its mounted content. It carries the
           row's tag because the reading place reads it on the row box's direct children. */}
       <View
-        style={rowGap && !folded ? { paddingTop: rowGap } : undefined}
+        style={
+          rowGap && !folded
+            ? WEB_ROW_CONTAIN_STYLE
+              ? [WEB_ROW_CONTAIN_STYLE, { paddingTop: rowGap }]
+              : { paddingTop: rowGap }
+            : WEB_ROW_CONTAIN_STYLE
+        }
         testID={mobileNativeChatRowId(props.rowKey ?? props.message.id)}
       >
         <MobileNativeChatQuietTurnContext.Provider value={quietTurn}>

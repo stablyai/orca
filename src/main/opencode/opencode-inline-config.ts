@@ -53,7 +53,7 @@ export function withOpenCodeBackgroundCompactionDisabled(
   })
 }
 
-const OPENCODE_BACKGROUND_COMPACTION_MIN_VERSION = '2.3.1'
+export const OPENCODE_BACKGROUND_COMPACTION_MIN_VERSION = '2.3.1'
 
 export function openCodeDisabledBackgroundCompactionConfig(input: {
   agent: string

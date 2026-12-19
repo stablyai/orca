@@ -114,6 +114,7 @@ export function createStructuredClaudeRuntimeAdapter(
       ...(deps.atRestDiscovery ? { discovery: deps.atRestDiscovery } : {})
     }),
     resolveLaunch: deps.resolveLaunch,
+    ...(deps.resolveClaudeLaunchEnv ? { resolveLaunchEnv: deps.resolveClaudeLaunchEnv } : {}),
     ...(deps.bindAccountRateLimits ? { bindAccountRateLimits: deps.bindAccountRateLimits } : {}),
     ...(deps.namingInputs
       ? {

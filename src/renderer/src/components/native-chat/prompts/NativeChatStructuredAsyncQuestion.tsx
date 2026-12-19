@@ -4,7 +4,7 @@ import { structuredAgentSessionHostKey } from '../../../runtime/native-chat/host
 import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
 import type { useStructuredAgentSession } from '../session/structured/use-structured-agent-session'
 import { nativeChatAskDismissKey } from '../../../../../shared/native-chat/input/questions/native-chat-ask-dismiss-key'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import {
   KEPT_PROMPT_VIEWS,
   useNativeChatViewState
@@ -19,6 +19,8 @@ import { createNativeChatAnswerGivenBackHook } from '../../../../../shared/nativ
 import { nativeChatAnswerSendIntent } from '../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
 import { NativeChatQuestionCard } from './NativeChatQuestionCard'
+import { NativeChatPromptStrip } from './NativeChatPromptCollapse'
+import { focusPromptCard } from './use-native-chat-prompt-card-focus'
 import type { NativeChatLiveSession } from '../session/terminal/read/native-chat-live-session-contract'
 import { useNativeChatAsyncQuestions } from './use-native-chat-async-questions'
 import {
@@ -90,47 +92,87 @@ export function NativeChatStructuredAsyncQuestion({
     queuedCards: answerCards,
     working
   })
+  const promptKey = prompt ? JSON.stringify([ownerKey, nativeChatAskDismissKey(prompt)]) : ''
+  const [collapsed, setCollapsed] = useNativeChatViewState(
+    promptKey === '' ? undefined : `async-question-collapsed:${promptKey}`,
+    false,
+    KEPT_PROMPT_VIEWS
+  )
+  const cardContainerRef = useRef<HTMLDivElement>(null)
+  // One-shot: the Expand toggle unmounts under focus, so only that click hands focus to the card.
+  const focusOnExpandRef = useRef(false)
+  useLayoutEffect(() => {
+    if (collapsed || !focusOnExpandRef.current) {
+      return
+    }
+    focusOnExpandRef.current = false
+    const card = cardContainerRef.current?.querySelector<HTMLElement>(
+      '[data-native-chat-question-card]'
+    )
+    if (card) {
+      focusPromptCard(card)
+    }
+  }, [collapsed])
   if (!prompt) {
     return null
   }
-  const promptKey = JSON.stringify([ownerKey, nativeChatAskDismissKey(prompt)])
   return (
-    <NativeChatQuestionCard
-      key={promptKey}
-      prompt={prompt}
-      memoryKey={`async-question:${promptKey}`}
-      isSubmitting={answerPending || (operation?.promptKey === promptKey && !givenBack)}
-      onAnswer={(selections) => {
-        const current: PromptAnswerOperation = { promptKey, inFlight: true }
-        const sent = send(formatAskAnswer(prompt, selections), [], {
-          ...nativeChatAnswerSendIntent(sendFollowUp),
-          callerKeepsText: true,
-          onCreated: (id) => {
-            current.clientMessageId = id
-          },
-          onSettled: (outcome) =>
-            setOperation((active) => {
-              // By its message: a queued card's sighting replaces the kept object.
-              if (active === null || active.clientMessageId !== current.clientMessageId) {
-                return active
-              }
-              // With no message to wait on, its question comes back.
-              if (active.clientMessageId === undefined) {
-                return null
-              }
-              if (outcome === 'unconfirmed') {
-                return { ...active, inFlight: false, unconfirmed: true }
-              }
-              // A returned or dropped answer never reached the host, so its question comes back.
-              return outcome === 'recorded' ? { ...active, inFlight: false } : null
+    <>
+      <div
+        ref={cardContainerRef}
+        data-native-chat-dock-contents
+        hidden={collapsed}
+        inert={collapsed}
+        className="contents"
+      >
+        <NativeChatQuestionCard
+          key={promptKey}
+          prompt={prompt}
+          memoryKey={`async-question:${promptKey}`}
+          isSubmitting={answerPending || (operation?.promptKey === promptKey && !givenBack)}
+          onCollapse={() => setCollapsed(true)}
+          onAnswer={(selections) => {
+            const current: PromptAnswerOperation = { promptKey, inFlight: true }
+            const sent = send(formatAskAnswer(prompt, selections), [], {
+              ...nativeChatAnswerSendIntent(sendFollowUp),
+              callerKeepsText: true,
+              onCreated: (id) => {
+                current.clientMessageId = id
+              },
+              onSettled: (outcome) =>
+                setOperation((active) => {
+                  // By its message: a queued card's sighting replaces the kept object.
+                  if (active === null || active.clientMessageId !== current.clientMessageId) {
+                    return active
+                  }
+                  // With no message to wait on, its question comes back.
+                  if (active.clientMessageId === undefined) {
+                    return null
+                  }
+                  if (outcome === 'unconfirmed') {
+                    return { ...active, inFlight: false, unconfirmed: true }
+                  }
+                  // A returned or dropped answer never reached the host, so its question comes back.
+                  return outcome === 'recorded' ? { ...active, inFlight: false } : null
+                })
             })
-        })
-        if (sent) {
-          setOperation(current)
-        }
-      }}
-      onCancel={dismiss}
-    />
+            if (sent) {
+              setOperation(current)
+            }
+          }}
+          onCancel={dismiss}
+        />
+      </div>
+      {collapsed ? (
+        <NativeChatPromptStrip
+          card={{ kind: 'question', prompt }}
+          onExpand={() => {
+            focusOnExpandRef.current = true
+            setCollapsed(false)
+          }}
+        />
+      ) : null}
+    </>
   )
 }
 
