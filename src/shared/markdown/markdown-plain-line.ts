@@ -37,6 +37,55 @@ function indexOrEnd(line: string, ch: string, from: number): number {
   return index === -1 ? line.length : index
 }
 
+// CommonMark §6.3: `<...>` destinations allow spaces and unbalanced parens, stopping on `<`, `>` or line breaks.
+function findAngleLinkClose(line: string, from: number): { close: number; quoteEnd: number } {
+  let angleEnd = -1
+  for (let i = from + 2; i < line.length; i++) {
+    const ch = line[i]
+    if (ch === '\\') {
+      i++
+    } else if (ch === '<' || ch === '\n' || ch === '\r') {
+      return { close: -1, quoteEnd: 0 }
+    } else if (ch === '>') {
+      angleEnd = i
+      break
+    }
+  }
+  if (angleEnd <= from + 2) {
+    return { close: -1, quoteEnd: 0 }
+  }
+  let i = angleEnd + 1
+  while (i < line.length && WHITESPACE.test(line[i])) {
+    i++
+  }
+  if (line[i] === ')') {
+    return { close: i, quoteEnd: 0 }
+  }
+  if ((line[i] === '"' || line[i] === "'") && i > angleEnd + 1) {
+    const quote = line[i]
+    let closedQuote = false
+    for (i++; i < line.length; i++) {
+      if (line[i] === '\\') {
+        i++
+      } else if (line[i] === quote) {
+        i++
+        closedQuote = true
+        break
+      }
+    }
+    if (!closedQuote) {
+      return { close: -1, quoteEnd: i }
+    }
+    while (i < line.length && WHITESPACE.test(line[i])) {
+      i++
+    }
+    if (line[i] === ')') {
+      return { close: i, quoteEnd: 0 }
+    }
+  }
+  return { close: -1, quoteEnd: 0 }
+}
+
 // A label pairs its brackets, so `[Release [draft]](url)` keeps `[draft]`, and a link inside it keeps
 // only its own label. A link's destination may hold escapes, a quoted title and one level of balanced
 // parentheses, as wiki links do. An unbalanced one, or one starting inside an earlier scan, ends at its
@@ -90,7 +139,14 @@ function plainLinks(line: string): string {
       continue
     }
     let close = -1
-    if (from >= scanned) {
+    if (line[from + 1] === '<' && from >= scanned) {
+      const angle = findAngleLinkClose(line, from)
+      close = angle.close
+      if (angle.quoteEnd > scanned) {
+        scanned = angle.quoteEnd
+      }
+    }
+    if (close === -1 && from >= scanned) {
       let depth = 0
       let quote = ''
       let i = from + 1

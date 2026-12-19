@@ -31,3 +31,12 @@ it('keeps only the label of a link or image nested in a label', () => {
   expect(markdownPlainLine('[![CI](badge.svg)](https://ci) passing')).toBe('CI passing')
   expect(markdownPlainLine('[a [b](u) c](v)')).toBe('a b c')
 })
+
+it('keeps only the label of an angle-bracket link with spaces, parens, or escaped >', () => {
+  expect(markdownPlainLine('[doc](</tmp/a)b.md>) ok')).toBe('doc ok')
+  expect(markdownPlainLine('[doc](</tmp/a(b.md>) and [ok](https://example.com)')).toBe('doc and ok')
+  expect(markdownPlainLine('[report](<file:///tmp/my dir/v(1).pdf>)')).toBe('report')
+  expect(markdownPlainLine(String.raw`[doc](</tmp/a\>b.md>) ok`)).toBe('doc ok')
+  expect(markdownPlainLine('[doc](</tmp/a(b.md> "My Title") ok')).toBe('doc ok')
+  expect(markdownPlainLine('[doc](<>)')).toBe('doc')
+})
