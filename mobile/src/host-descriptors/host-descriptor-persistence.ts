@@ -13,7 +13,7 @@ export async function updateHostDescriptor(
     descriptor.machineName === null &&
     descriptor.platform === null &&
     (descriptor.machine ?? null) === null &&
-    (descriptor.installationId ?? null) === null
+    descriptor.installationId === undefined
   ) {
     return
   }

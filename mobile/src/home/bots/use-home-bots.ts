@@ -202,14 +202,23 @@ export function useHomeBots(args: {
     [rawReads, fresh, relayedTargets, relayedGroupResults]
   )
   const pairings = useDirectPairingInstallations()
-  const hostsWithInstallations = useMemo(
-    () =>
-      hosts.map((host) => {
-        const installationId = pairings.get(host.id)?.installationId
-        return installationId ? { ...host, installationId } : host
-      }),
-    [hosts, pairings]
-  )
+  const hostsWithInstallations = useMemo(() => {
+    const runtimesByInstall = new Map<string, Set<string>>()
+    for (const host of hosts) {
+      const pairing = pairings.get(host.id)
+      if (pairing?.runtimeId) {
+        const set = runtimesByInstall.get(pairing.installationId) ?? new Set<string>()
+        set.add(pairing.runtimeId)
+        runtimesByInstall.set(pairing.installationId, set)
+      }
+    }
+    return hosts.map((host) => {
+      const installationId = pairings.get(host.id)?.installationId
+      return installationId && (runtimesByInstall.get(installationId)?.size ?? 0) <= 1
+        ? { ...host, installationId }
+        : host
+    })
+  }, [hosts, pairings])
   const bots = useMemo(
     () =>
       homeBotRows({

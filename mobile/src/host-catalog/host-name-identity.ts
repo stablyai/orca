@@ -50,23 +50,15 @@ export function mergeHostNameIdentity(
     lastKnownInstallationId: _installationId,
     ...rest
   } = incoming
-  const {
-    personalName,
-    lastKnownMachineName,
-    lastKnownHostPlatform,
-    lastKnownHostMachine,
-    lastKnownInstallationId
-  } = existing
-  const sameTarget =
-    incoming.endpoint === existing.endpoint && incoming.publicKeyB64 === existing.publicKeyB64
+  const { personalName, lastKnownMachineName, lastKnownHostPlatform, lastKnownHostMachine } =
+    existing
   return {
     ...rest,
     name: existing.name,
     ...(personalName !== undefined ? { personalName } : {}),
     ...(lastKnownMachineName !== undefined ? { lastKnownMachineName } : {}),
     ...(lastKnownHostPlatform !== undefined ? { lastKnownHostPlatform } : {}),
-    ...(lastKnownHostMachine !== undefined ? { lastKnownHostMachine } : {}),
-    ...(sameTarget && lastKnownInstallationId !== undefined ? { lastKnownInstallationId } : {})
+    ...(lastKnownHostMachine !== undefined ? { lastKnownHostMachine } : {})
   }
 }
 
