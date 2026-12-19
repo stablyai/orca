@@ -1,0 +1,61 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { createTemporaryDatabase } from '../db/__fixtures__/temporary-database'
+import { createEngine } from '../engine'
+import { readEnvFile, writeEnvFile } from './env-file'
+import { prepareHostMachine } from './host-machine'
+import { writeServiceState, readServiceState } from './service-state'
+
+const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'quibo-service-'))
+const files = {
+  envFile: path.join(directory, 'engine.env'),
+  stateFile: path.join(directory, 'state.json')
+}
+
+afterEach(() => fs.rmSync(directory, { recursive: true, force: true }))
+
+describe('engine service', () => {
+  it.skipIf(process.platform === 'win32')('keeps the env file owner-only', () => {
+    writeEnvFile(files.envFile, { QUIBO_ENGINE_DSN: 'postgres://u:p=1@localhost/q' })
+    expect(fs.statSync(files.envFile).mode & 0o777).toBe(0o600)
+    expect(readEnvFile(files.envFile)).toEqual({
+      QUIBO_ENGINE_DSN: 'postgres://u:p=1@localhost/q'
+    })
+    fs.chmodSync(files.envFile, 0o640)
+    expect(() => readEnvFile(files.envFile)).toThrow('mode 600')
+  })
+
+  it('turns run agents off after an install or upgrade, and only then', async () => {
+    const database = await createTemporaryDatabase()
+    const engine = createEngine({
+      dsn: database.dsn,
+      host: '127.0.0.1',
+      port: 0,
+      runner: 'fake',
+      options: {}
+    })
+    try {
+      await engine.db.migrate()
+      writeEnvFile(files.envFile, {})
+      const first = await prepareHostMachine(engine, files, '1')
+      expect(first.runAgents).toBe(false)
+      const { QUIBO_ENGINE_TOKEN: token } = readEnvFile(files.envFile)
+      const actor = await engine.authenticator.authenticate(token)
+      await engine.machines.setRunAgents(actor!, first.id, true)
+
+      const restarted = await prepareHostMachine(engine, files, '1')
+      expect(restarted).toMatchObject({ id: first.id, runAgents: true })
+      expect(readEnvFile(files.envFile).QUIBO_ENGINE_TOKEN).toBe(token)
+
+      expect((await prepareHostMachine(engine, files, '2')).runAgents).toBe(false)
+      await engine.machines.setRunAgents(actor!, first.id, true)
+      writeServiceState(files.stateFile, { machineId: readServiceState(files.stateFile).machineId })
+      expect((await prepareHostMachine(engine, files, '2')).runAgents).toBe(false)
+    } finally {
+      await engine.db.close()
+      await database.drop()
+    }
+  })
+})

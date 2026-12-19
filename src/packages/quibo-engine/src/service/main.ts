@@ -1,5 +1,48 @@
 #!/usr/bin/env node
-import { NotImplementedError } from '../contracts'
+import { parseArgs } from 'node:util'
+import { createServiceManager } from '.'
+import { ENV_KEYS } from './env-file'
+import { servicePaths } from './paths'
+import { runService } from './run-service'
 
-console.error(new NotImplementedError('service entry point').message)
-process.exitCode = 1
+const USAGE = 'usage: quibo-engine-service [run|install|uninstall|status] [--env-file <path>]'
+
+async function main(): Promise<void> {
+  const { values, positionals } = parseArgs({
+    options: { 'env-file': { type: 'string' }, 'log-file': { type: 'string' } },
+    allowPositionals: true
+  })
+  const command = positionals[0] ?? 'run'
+  // The DSN comes from the environment, so it never shows in the process list.
+  const manager = createServiceManager({ dsn: process.env[ENV_KEYS.dsn] })
+  if (command === 'install') {
+    await manager.install()
+    console.log('Installed. Run agents is off.')
+  } else if (command === 'uninstall') {
+    await manager.uninstall()
+    console.log('Uninstalled. The database and settings are kept.')
+  } else if (command === 'status') {
+    console.log((await manager.status()).detail)
+  } else if (command === 'run') {
+    const service = await runService({
+      envFile: values['env-file'] ?? servicePaths().envFile,
+      logFile: values['log-file']
+    })
+    console.log(`Engine listening on ${service.url}, machine ${service.machineId}`)
+    const shutdown = () => {
+      service.stop().then(
+        () => process.exit(0),
+        () => process.exit(1)
+      )
+    }
+    process.once('SIGTERM', shutdown)
+    process.once('SIGINT', shutdown)
+  } else {
+    throw new Error(USAGE)
+  }
+}
+
+main().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : error)
+  process.exitCode = 1
+})
