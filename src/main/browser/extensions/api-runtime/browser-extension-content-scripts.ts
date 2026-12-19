@@ -3,7 +3,6 @@ import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { getBrowserExtensionContextSignal } from './browser-extension-context-lifetime'
 import { getHostSessionState } from './browser-extension-contexts'
 import { runBrowserExtensionNativePage } from './browser-extension-native-page'
-import { getBrowserExtensionProfileStateStore } from '../profile-storage/browser-extension-profile-state-store'
 
 export type ContentScriptMethod =
   | 'registerContentScripts'
@@ -27,7 +26,7 @@ const scriptSchema = lazyZodSchema(() => z.object({ id: z.string() }).loose())
 const replySchema = lazyZodSchema(() =>
   z.discriminatedUnion('ok', [
     z.object({ ok: z.literal(true), scripts: z.array(scriptSchema), value: z.unknown() }),
-    z.object({ ok: z.literal(false), error: z.string() })
+    z.object({ ok: z.literal(false), scripts: z.array(scriptSchema), error: z.string() })
   ])
 )
 
@@ -68,54 +67,20 @@ async function runNativeScripts(
       })
     })
   // A failed restore retires this owner; partially restored registrations are never called ready.
-  if (restore.length > 0) {
-    const readRegisteredIds = async (): Promise<Set<string>> => {
-      const registered = await call('getRegisteredContentScripts', [])
-      const ids = new Set<string>()
-      if (!Array.isArray(registered)) {
-        return ids
-      }
-      for (const item of registered) {
-        const entry: unknown = item
-        if (entry && typeof entry === 'object' && 'id' in entry && typeof entry.id === 'string') {
-          ids.add(entry.id)
-        }
-      }
-      return ids
-    }
-    let registeredIds = await readRegisteredIds()
-    for (const script of restore) {
-      const id = typeof script.id === 'string' ? script.id : null
-      if (id !== null && registeredIds.has(id)) {
-        continue
-      }
-      try {
-        await call('registerContentScripts', [[script]])
-        if (id !== null) {
-          registeredIds.add(id)
-        }
-      } catch (error) {
-        if (id !== null) {
-          try {
-            registeredIds = await readRegisteredIds()
-          } catch {
-            throw error
-          }
-          if (registeredIds.has(id)) {
-            continue
-          }
-        }
-        throw error
-      }
-    }
+  for (const script of restore) {
+    await call('registerContentScripts', [[script]])
   }
   let value: unknown
+  let methodError: string | null = null
   try {
     value = method ? await call(method, args) : undefined
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    methodError = error instanceof Error ? error.message : String(error)
   }
-  return { ok: true, scripts: await call('getRegisteredContentScripts', []), value }
+  const scripts = await call('getRegisteredContentScripts', [])
+  return methodError === null
+    ? { ok: true, scripts, value }
+    : { ok: false, scripts, error: methodError }
 }
 
 function stateFor(session: Electron.Session, extensionId: string): ScriptState {
@@ -189,20 +154,15 @@ function enqueue(
     if (state.failed) {
       throw state.failed
     }
-    const store = getBrowserExtensionProfileStateStore()
-    const restore = state.restored
-      ? []
-      : [
-          ...store.read(profileId, extension.id).contentScripts,
-          ...(sessionScripts.get(profileId)?.get(extension.id) ?? [])
-        ]
+    // Chromium keeps persistent scripts on disk; Orca restores only idle-dropped session scripts.
+    const restore = state.restored ? [] : (sessionScripts.get(profileId)?.get(extension.id) ?? [])
     if (!method && restore.length === 0) {
       state.restored = true
       return
     }
-    let raw: unknown
+    let reply: z.infer<typeof replySchema>
     try {
-      raw = await runBrowserExtensionNativePage({
+      const raw = await runBrowserExtensionNativePage({
         session,
         extensionId: extension.id,
         code: `(${runNativeScripts.toString()})(${JSON.stringify(method)},${JSON.stringify(args)},${JSON.stringify(restore)})`,
@@ -210,28 +170,20 @@ function enqueue(
         signal: state.signal
       })
       state.signal.throwIfAborted()
+      reply = replySchema.parse(raw)
     } catch (error) {
       // A lost context may still have dispatched native work; only a reload can safely retry it.
       state.failed = error instanceof Error ? error : new Error(String(error))
       throw state.failed
     }
-    const reply = replySchema.parse(raw)
     state.restored = true
-    if (!reply.ok) {
-      throw new Error(reply.error)
-    }
-    const contentScripts = reply.scripts.filter((script) => script.persistAcrossSessions !== false)
     keepSessionContentScripts(
       profileId,
       extension.id,
       reply.scripts.filter((script) => script.persistAcrossSessions === false)
     )
-    // Why compare: a restore after reattach returns what was saved, and each write rewrites every profile.
-    if (
-      JSON.stringify(contentScripts) !==
-      JSON.stringify(store.read(profileId, extension.id).contentScripts)
-    ) {
-      store.update(profileId, extension.id, (stored) => ({ ...stored, contentScripts }))
+    if (!reply.ok) {
+      throw new Error(reply.error)
     }
     return reply.value
   })
@@ -240,22 +192,64 @@ function enqueue(
 }
 
 // Serialized into a native-only extension page; keep all its dependencies inside this function.
-function unregisterAllNativeScripts(): Promise<unknown> {
-  const root: { chrome?: { scripting?: unknown } } = globalThis
-  const scripting = root.chrome?.scripting
-  if (!scripting || typeof scripting !== 'object' || !('unregisterContentScripts' in scripting)) {
+async function unregisterSessionNativeScripts(): Promise<void> {
+  const root: { chrome?: unknown } = globalThis
+  const chromeApi = root.chrome
+  if (!chromeApi || typeof chromeApi !== 'object' || !('scripting' in chromeApi)) {
     throw new Error('Native scripting API is unavailable')
   }
-  const { unregisterContentScripts } = scripting
-  if (typeof unregisterContentScripts !== 'function') {
+  const scripting = chromeApi.scripting
+  if (!scripting || typeof scripting !== 'object') {
     throw new Error('Native scripting API is unavailable')
   }
-  return Promise.resolve(unregisterContentScripts.call(scripting))
+  const methods: NativeContentScriptMethods = scripting
+  const call = (name: ContentScriptMethod, input: unknown[]): Promise<unknown> =>
+    new Promise((resolve, reject) => {
+      const fn = methods[name]
+      if (typeof fn !== 'function') {
+        reject(new Error('Native scripting method is unavailable'))
+        return
+      }
+      fn.call(scripting, ...input, (value: unknown) => {
+        const runtime = 'runtime' in chromeApi ? chromeApi.runtime : null
+        const error =
+          runtime && typeof runtime === 'object' && 'lastError' in runtime
+            ? runtime.lastError
+            : null
+        if (error && typeof error === 'object' && 'message' in error) {
+          reject(new Error(String(error.message)))
+        } else {
+          resolve(value)
+        }
+      })
+    })
+  const registered = await call('getRegisteredContentScripts', [])
+  if (!Array.isArray(registered)) {
+    throw new Error('Native scripting API returned invalid registered scripts')
+  }
+  const ids: string[] = []
+  for (const item of registered) {
+    const script: unknown = item
+    if (
+      script &&
+      typeof script === 'object' &&
+      'id' in script &&
+      typeof script.id === 'string' &&
+      'persistAcrossSessions' in script &&
+      script.persistAcrossSessions === false
+    ) {
+      ids.push(script.id)
+    }
+  }
+  if (ids.length > 0) {
+    await call('unregisterContentScripts', [{ ids }])
+  }
 }
 
 /**
- * A resumed extension whose restore failed partway starts clean: no registration it half-restored
- * stays, its scripting calls work again, and only its persistent scripts come back.
+ * A resumed extension whose restore failed partway starts clean: any session script it
+ * half-restored is unregistered, Chromium's persistent scripts stay intact, and scripting calls
+ * work again.
  */
 export async function restartBrowserExtensionContentScripts(
   session: Electron.Session,
@@ -266,19 +260,21 @@ export async function restartBrowserExtensionContentScripts(
   forgetBrowserExtensionContentScriptRestore(session, extension.id)
   forgetBrowserExtensionSessionContentScripts(profileId, extension.id)
   const state = stateFor(session, extension.id)
-  const unregistered = runBrowserExtensionNativePage({
+  const cleanup = runBrowserExtensionNativePage({
     session,
     extensionId: extension.id,
-    code: `(${unregisterAllNativeScripts.toString()})()`,
+    code: `(${unregisterSessionNativeScripts.toString()})()`,
     timeoutMs,
     signal: state.signal
+  }).then(() => {
+    state.signal.throwIfAborted()
+    state.restored = true
   })
-  // Why first in the fresh owner's queue: a call arriving meanwhile must not restore before it.
-  state.queue = unregistered.catch((error: unknown) => {
+  // Why first in the fresh owner's queue: a call arriving meanwhile must wait for cleanup.
+  state.queue = cleanup.catch((error: unknown) => {
     state.failed = error instanceof Error ? error : new Error(String(error))
   })
-  await unregistered
-  await restoreBrowserExtensionContentScripts(session, profileId, extension, timeoutMs)
+  await cleanup
 }
 
 export async function restoreBrowserExtensionContentScripts(
