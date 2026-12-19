@@ -80,11 +80,13 @@ export const ThreadCard = memo(function ThreadCard({
     .filter(Boolean)
     .join(' · ')
   const pending = !thread.latestEvent && !thread.currentAgentState && !thread.paneEntry
-  const status = thread.saved
-    ? t('threads.closed', 'Closed')
-    : pending
-      ? t('threads.open', 'Open')
-      : threadAgentStateLabel(thread, t)
+  const status = thread.saved?.pendingClose
+    ? t('threads.stopUnconfirmed', 'Could not confirm the agent stopped. Retry Delete thread.')
+    : thread.saved
+      ? t('threads.closed', 'Closed')
+      : pending
+        ? t('threads.open', 'Open')
+        : threadAgentStateLabel(thread, t)
   const state = activityThreadStatusId(thread)
   const agent = formatAgentTypeLabel(thread.agentType)
   const showState = !pending && state !== 'idle'
@@ -112,7 +114,8 @@ export const ThreadCard = memo(function ThreadCard({
           side="right"
           align="start"
           sideOffset={14}
-          variant="tab-preview"
+          variant="notice-card"
+          className="pointer-events-none bg-[color-mix(in_srgb,var(--notice-surface)_60%,var(--popover))]"
           showArrow={false}
         >
           <div className="space-y-2.5 wrap-anywhere">

@@ -1,3 +1,4 @@
+import { ThreadMenu } from './ThreadMenu'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { THREADS } from '../../activity/sidebar/activity-inbox-v1-data-fixture'
 import { SidebarSectionHeader } from '../SidebarSectionHeader'
@@ -124,6 +125,29 @@ export const destinations = defineFixture({
   render: () => (
     <div className="flex h-80 justify-end bg-worktree-sidebar p-2">
       <SamplePicker />
+    </div>
+  )
+})
+
+export const threadMenu = defineFixture({
+  width: 300,
+  interact: (frame) => {
+    const target = frame.querySelector('[data-thread-target]')
+    target?.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 65,
+        clientY: 34,
+        button: 2
+      })
+    )
+  },
+  render: () => (
+    <div className="h-48 bg-worktree-sidebar p-2">
+      <ThreadMenu done={false} action="Mark as done" onToggle={() => {}} onDelete={() => {}}>
+        {sampleRow(first)}
+      </ThreadMenu>
     </div>
   )
 })

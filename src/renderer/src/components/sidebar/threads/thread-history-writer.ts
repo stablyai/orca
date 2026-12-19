@@ -1,7 +1,13 @@
 import { readHistory, saveChanges, type SavedThread } from './thread-record'
 
 export function restoreCompletion(latest: SavedThread, record: SavedThread): SavedThread {
-  return { ...latest, done: record.done, archived: record.archived, reopenedAt: record.reopenedAt }
+  return {
+    ...latest,
+    completionAt: record.completionAt,
+    done: record.done,
+    archived: record.archived,
+    reopenedAt: record.reopenedAt
+  }
 }
 
 const writers = new Map<string, ReturnType<typeof createHistoryWriter>>()
@@ -64,6 +70,17 @@ function createHistoryWriter(profile: string) {
         pending.set(row.key, row)
       }
       return flush()
+    },
+    async replace(record: SavedThread, marker: SavedThread | null) {
+      pending.set(record.key, marker)
+      try {
+        await flush()
+      } catch (error) {
+        if (pending.get(record.key) === marker) {
+          pending.set(record.key, record)
+        }
+        throw error
+      }
     },
     async choose(row: SavedThread, record: SavedThread) {
       choices.set(row.key, row)

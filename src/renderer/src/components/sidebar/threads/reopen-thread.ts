@@ -1,3 +1,4 @@
+import type { ConfirmationDialogContextValue } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -9,7 +10,6 @@ import { translate } from '@/i18n/i18n'
 import { openAiVaultSessionLazily } from '@/lib/agent-session/open/open-ai-vault-session-lazily'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import {
-  aiVaultHistoryAgents,
   isAiVaultAgent,
   isAiVaultSessionResumableContent
 } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
@@ -20,7 +20,7 @@ import {
   dropDeletedRemoteResumeCwd
 } from '@/lib/agent-session/resume/history/ai-vault-session-resume-preparation'
 import { resolveAiVaultSessionLaunchTargetOrNotify } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-launch-feedback'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { findThreadSession } from './find-thread-session'
 import type { SavedThread } from './thread-history'
 
 function resumeHost(workspaceId: string, hostId?: SavedThread['host']) {
@@ -32,7 +32,12 @@ function resumeHost(workspaceId: string, hostId?: SavedThread['host']) {
   return endpoint.kind === 'environment' ? toRuntimeExecutionHostId(endpoint.environmentId) : at
 }
 
-export async function reopenThread(row: SavedThread, cancelled: () => boolean) {
+export async function reopenThread(
+  row: SavedThread,
+  cancelled: () => boolean,
+  signal: AbortSignal,
+  confirm: ConfirmationDialogContextValue
+) {
   const { workspace: worktreeId, host, chat, agent, provider } = row
   const openChat = (session: Parameters<typeof openAiVaultSessionLazily>[0]): Promise<boolean> =>
     openAiVaultSessionLazily(session, {
@@ -64,25 +69,31 @@ export async function reopenThread(row: SavedThread, cancelled: () => boolean) {
     )
   }
   try {
-    const agents = aiVaultHistoryAgents(agent)
-    const result = await window.api.aiVault.listSessions({
-      executionHostScope: host,
-      unlimited: true,
-      wake: true,
-      requestToken: createNonSecureContextUuid()
-    })
-    if (superseded() || result.cancelled) {
+    const workspace = initial.getKnownWorktreeById(worktreeId, host)
+    const session = workspace
+      ? await findThreadSession(
+          row,
+          agent,
+          provider,
+          workspace.path,
+          host === 'local' && initial.settings?.aiVaultSearch?.enabled === true,
+          signal,
+          superseded,
+          () =>
+            confirm({
+              title: translate('threads.findOlder', 'Search all session history?'),
+              description: translate(
+                'threads.findOlderDescription',
+                'This thread was not in recent results. Searching all sessions on its host may take a while.'
+              ),
+              confirmLabel: translate('threads.findAll', 'Search all sessions'),
+              signal
+            })
+        )
+      : undefined
+    if (superseded() || session === null) {
       return
     }
-    const matches = result.sessions.filter(
-      (s) =>
-        s.executionHostId === host &&
-        !s.subagent &&
-        (!s.structuredSession || s.structuredSession.workspaceId === worktreeId) &&
-        agents.includes(s.agent) &&
-        s.sessionId === provider
-    )
-    const session = matches.length === 1 ? matches[0] : undefined
     if (!session || !isAiVaultSessionResumableContent(session)) {
       throw new Error(
         translate('threads.missing', 'This conversation is unavailable in Session History.')
@@ -165,7 +176,10 @@ export async function reopenThread(row: SavedThread, cancelled: () => boolean) {
     await launchAiVaultSessionAndReveal(
       { agent: session.agent, worktreeId, ...startup, deferWorkspaceSelection: true },
       undefined,
-      () => !cancelled() && !intent.moved()
+      () =>
+        !cancelled() &&
+        !intent.moved() &&
+        selectFrontTab(useAppStore.getState())?.id === selectFrontTab(initial)?.id
     )
   } catch (error) {
     if (delegated || !superseded()) {

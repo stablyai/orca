@@ -1,20 +1,25 @@
+import { useThreadOrder } from './use-thread-order'
 import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useComposedRefs } from 'radix-ui/internal'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
 import { DoneHeader } from './ThreadCard'
 import type { SidebarThread } from './thread-history'
 
-const threadKey = (thread: SidebarThread) => thread.paneKey
+const DONE_HEADER_HEIGHT_PX = 33 // h-8 plus the divider
+const threadKey = (thread: SidebarThread | string) =>
+  typeof thread === 'string' ? thread : thread.paneKey
 
 export function ThreadList({
   threads,
   doneThreads,
+  closed,
   selectedKey,
   renderRow,
   listRef
 }: {
   threads: readonly SidebarThread[]
   doneThreads: readonly SidebarThread[]
+  closed?: { threads: readonly SidebarThread[]; doneThreads: readonly SidebarThread[] }
   selectedKey?: string
   renderRow: (thread: SidebarThread) => ReactNode
   listRef?: Ref<HTMLDivElement>
@@ -24,7 +29,13 @@ export function ThreadList({
   const active = useRef<HTMLDivElement>(null)
   const [expanded, setExpanded] = useState(false)
   const savedTop = useRef<number | null>(null)
-  const hasDone = doneThreads.length > 0
+  const count = doneThreads.length + (closed?.doneThreads.length ?? 0)
+  const hasDone = count > 0
+  const openOrder = useThreadOrder(threads, closed?.threads)
+  const doneOrder = useThreadOrder(
+    expanded ? doneThreads : [],
+    expanded ? closed?.doneThreads : undefined
+  )
   if (!hasDone && expanded) {
     setExpanded(false)
   }
@@ -40,23 +51,28 @@ export function ThreadList({
     }
   }, [expanded, hasDone, scroller])
 
-  const list = (rows: readonly SidebarThread[]) => (
+  const list = ({ rows, current }: ReturnType<typeof useThreadOrder>, done = false) => (
     <VirtualizedList
       rows={rows}
       getRowKey={threadKey}
       activeRowKey={selectedKey}
       revealActiveRowOnKeyChangeOnly
       scrollElement={scroller}
+      scrollPaddingStart={done ? DONE_HEADER_HEIGHT_PX : 0}
+      scrollPaddingEnd={done ? 0 : DONE_HEADER_HEIGHT_PX}
       estimateRowHeightPx={50}
-      renderRow={renderRow}
+      renderRow={(row) => {
+        const thread = typeof row === 'string' ? current.get(row) : row
+        return thread ? renderRow(thread) : null
+      }}
     />
   )
   return (
     <div ref={ref} className="worktree-sidebar-scrollbar min-h-0 scroll-py-8 overflow-y-auto pl-1">
-      <div ref={active}>{list(threads)}</div>
+      <div ref={active}>{list(openOrder)}</div>
       <div className="sticky top-0 bottom-0 z-10 border-t border-worktree-sidebar-section-divider bg-worktree-sidebar">
         <DoneHeader
-          count={doneThreads.length}
+          count={count}
           expanded={expanded && hasDone}
           onToggle={() => {
             if (!expanded) {
@@ -66,7 +82,7 @@ export function ThreadList({
           }}
         />
       </div>
-      {expanded && hasDone && list(doneThreads)}
+      {expanded && hasDone && list(doneOrder, true)}
     </div>
   )
 }

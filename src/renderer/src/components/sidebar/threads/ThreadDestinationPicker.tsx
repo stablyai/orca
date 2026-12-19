@@ -1,3 +1,5 @@
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { resolveQualifiedWorktreeExecutionOwner } from '@/lib/workspace/ownership/qualified-worktree-execution-owner'
 import { useRef, useState } from 'react'
 import { ChevronDown, Folder, House, LoaderCircle, SquarePen } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -19,10 +21,9 @@ import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktre
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { getActivityThreadWorkspaceTitle } from '@/lib/workspace/activity/activity-thread-display'
 import { getFolderWorkspaceWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
+import { findIndexedProjectGroupOwner } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import {
   type ExecutionHostId,
-  getWorktreeExecutionHostId,
   getRepoExecutionHostId,
   parseRoutableExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
@@ -48,6 +49,9 @@ type Props = {
 export function NewThreadButton({ busy, launch }: Pick<Props, 'busy' | 'launch'>) {
   const t = useTranslate()
   const label = t('threads.new', 'New thread')
+  if (isWebClientLocation()) {
+    return null
+  }
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -112,21 +116,23 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
     current: boolean
   }[] = []
   if (open) {
+    const worktrees = selectWorktreesByRepo(store)
     const folders = selectFolderWorkspaces(store).flatMap((folder) => {
-      const hostId = getFolderWorkspaceHostId(folder, store.projectGroups)
-      const group = store.projectGroups.find(
-        (group) => group.id === folder.projectGroupId && getRepoExecutionHostId(group) === hostId
+      const group = findIndexedProjectGroupOwner(
+        store.projectGroups,
+        folder.projectGroupId,
+        folder.executionHostId || folder.connectionId ? getRepoExecutionHostId(folder) : undefined
       )
       return group
         ? [
             getFolderWorkspaceWorktree(folder, {
-              hostId,
+              hostId: getRepoExecutionHostId(group),
               connectionId: folder.connectionId ?? group.connectionId ?? null
             })
           ]
         : []
     })
-    for (const workspace of [...getIndexedAllWorktrees(selectWorktreesByRepo(store)), ...folders]) {
+    for (const workspace of [...getIndexedAllWorktrees(worktrees), ...folders]) {
       if (
         workspace.isArchived ||
         workspace.isBare ||
@@ -136,7 +142,12 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
       ) {
         continue
       }
-      const hostId = getWorktreeExecutionHostId(workspace, store.repoMap.get(workspace.repoId))
+      const hostId =
+        workspace.hostId ??
+        resolveQualifiedWorktreeExecutionOwner(worktrees, store.repos, workspace.id)?.hostId
+      if (!hostId) {
+        continue
+      }
       const host = parseRoutableExecutionHostId(hostId)
       if (!host) {
         continue
@@ -219,14 +230,16 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
           <CommandList ref={list} className="[overflow-anchor:none]">
             <CommandEmpty>{t('threads.noMatch', 'No matching workspaces')}</CommandEmpty>
             <CommandGroup heading={label} variant="menu">
-              <CommandItem
-                value="home"
-                keywords={[t('threads.home', 'Home')]}
-                onSelect={() => select(null)}
-              >
-                <House className="size-4" />
-                {t('threads.home', 'Home')}
-              </CommandItem>
+              {!isWebClientLocation() && (
+                <CommandItem
+                  value="home"
+                  keywords={[t('threads.home', 'Home')]}
+                  onSelect={() => select(null)}
+                >
+                  <House className="size-4" />
+                  {t('threads.home', 'Home')}
+                </CommandItem>
+              )}
               {destinations.map(({ workspace, hostId, hostName, repo, title, current }) => {
                 const key = composeWorktreeHostIdentity(hostId, workspace.id)
                 return (

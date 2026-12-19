@@ -54,7 +54,18 @@ export async function startThread(destination: ThreadDestination, cancelled: () 
     )
   }
   const stale = createThreadOwnerChangeCheck(host.id)
-  const superseded = () => cancelled() || stale()
+  const superseded = () => {
+    const state = useAppStore.getState()
+    return (
+      cancelled() ||
+      stale() ||
+      state.activeWorktreeId !== activeWorktreeId ||
+      state.activeWorkspaceExecutionHostId !== initial.activeWorkspaceExecutionHostId ||
+      selectFrontTab(state)?.id !== selectFrontTab(initial)?.id ||
+      state.activeTabId !== initial.activeTabId ||
+      state.activeView !== initial.activeView
+    )
+  }
   let worktreeId = destination?.id
   if (!destination) {
     const home = await appStoreActions.createFolderWorkspace(
@@ -94,15 +105,7 @@ export async function startThread(destination: ThreadDestination, cancelled: () 
   }
   const target = getDetectionTargetIdentityForWorktree(launchState(), worktreeId)
   const agent = await resolveDefaultAgentForWorktreeNewTab(launchState, worktreeId)
-  const state = useAppStore.getState()
-  if (
-    superseded() ||
-    state.activeWorktreeId !== activeWorktreeId ||
-    state.activeWorkspaceExecutionHostId !== initial.activeWorkspaceExecutionHostId ||
-    selectFrontTab(state)?.id !== selectFrontTab(initial)?.id ||
-    state.activeTabId !== initial.activeTabId ||
-    state.activeView !== initial.activeView
-  ) {
+  if (superseded()) {
     return
   }
   if (!agent) {
@@ -114,33 +117,44 @@ export async function startThread(destination: ThreadDestination, cancelled: () 
     )
     return
   }
-  const current = state.getKnownWorktreeById(worktreeId, host.id)
-  if (
-    !current ||
-    current.isArchived ||
-    current.isBare ||
-    current.botOwner ||
-    current.orchestrationProvenance ||
-    current.path !== selected.path ||
-    target !== getDetectionTargetIdentityForWorktree(launchState(), worktreeId) ||
-    getResolvedExecutionHostIdForWorktree(launchState(), worktreeId) !== host.id
-  ) {
-    throw new Error(translate('threads.moved', 'Workspace host changed. Try again.'))
-  }
-  const outcome = activateAndRevealWorkspaceWithOutcome(worktreeId, {
-    executionHostId: host.id,
-    providesInitialSurface: true,
-    revealInSidebar: false,
-    clearSidebarFilters: false
-  })
-  if (!reportAgentWorkspaceActivation(outcome, agent)) {
-    return
-  }
-  launchAgentInNewTabWithOutcome({
+  let opening = false
+  const result = launchAgentInNewTabWithOutcome({
     requestId: createNonSecureContextUuid(),
     agent,
-    worktreeId,
+    worktreeId: destinationId,
     workspaceExecutionHostId: host.id,
-    autoFocus: true
+    autoFocus: true,
+    // The launcher may still be waiting for the host to choose chat or terminal.
+    beforeSurfaceOpen: () => {
+      if (superseded()) {
+        return false
+      }
+      const state = launchState()
+      const current = state.getKnownWorktreeById(destinationId, host.id)
+      if (
+        !current ||
+        current.isArchived ||
+        current.isBare ||
+        current.botOwner ||
+        current.orchestrationProvenance ||
+        current.path !== selected.path ||
+        target !== getDetectionTargetIdentityForWorktree(state, destinationId) ||
+        getResolvedExecutionHostIdForWorktree(state, destinationId) !== host.id
+      ) {
+        toast.error(translate('threads.moved', 'Workspace host changed. Try again.'))
+        return false
+      }
+      const outcome = activateAndRevealWorkspaceWithOutcome(destinationId, {
+        executionHostId: host.id,
+        providesInitialSurface: true,
+        revealInSidebar: false,
+        clearSidebarFilters: false
+      })
+      opening = reportAgentWorkspaceActivation(outcome, agent)
+      return opening
+    }
   })
+  if (!opening && result && 'structuredSettlement' in result) {
+    await result.structuredSettlement
+  }
 }

@@ -1,9 +1,11 @@
+import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 import { getTerminalTabOwners } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import { parseAgentStatusPaneIdentity } from '../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { structuredTabPaneKey } from '@/components/native-chat/session/status/structured-agent-session-tabs'
 import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
+import { paneTitleForEntry } from '../../activity/threads/activity-thread-presentation'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 import { terminalTabFromAgentSessionTab } from '../../activity/events/activity-event-builder-context'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
@@ -26,7 +28,13 @@ export function sidebarThreads(
   )
   const represented = new Set(threads.map((thread) => thread.tab.id))
   const keys = new Set(threads.map((thread) => thread.paneKey))
-  function add(tab: TerminalTab, paneKey: string, agentType: string, host?: ExecutionHostId) {
+  function add(
+    tab: TerminalTab,
+    paneKey: string,
+    agentType: string,
+    host?: ExecutionHostId,
+    paneEntry?: AgentPaneThread['paneEntry']
+  ) {
     if (keys.has(paneKey)) {
       return
     }
@@ -45,28 +53,47 @@ export function sidebarThreads(
       worktree,
       repo,
       agentType,
-      paneTitle:
-        tab.customTitle || (storeData.generatedTitlesEnabled && tab.generatedTitle) || newTitle,
+      paneEntry,
+      paneTitle: paneEntry
+        ? paneTitleForEntry(paneEntry, tab, storeData.generatedTitlesEnabled)
+        : tab.customTitle || (storeData.generatedTitlesEnabled && tab.generatedTitle) || newTitle,
       currentAgentState: null,
       currentAgentEntry: null,
-      latestTimestamp: tab.createdAt,
+      latestTimestamp: paneEntry?.stateStartedAt ?? tab.createdAt,
       latestEvent: null,
       events: [],
       responsePreview: '',
       unread: false
     })
   }
+  // Clearing Activity removes its events, but the pane still owns the same conversation.
+  function clearedEntry(paneKey: string, workspace: string) {
+    const cutoff = storeData.activityClearedAtByPaneKey[paneKey]
+    const entry = cutoff ? storeData.agentStatusByPaneKey.get(paneKey) : undefined
+    return entry?.state === 'done' &&
+      !entry.sessionBoundary &&
+      (!entry.worktreeId || entry.worktreeId === workspace) &&
+      entry.stateStartedAt <= cutoff
+      ? entry
+      : undefined
+  }
   const orchestration = storeData.runtimeAgentOrchestrationByPaneKey
   const workerTabs = new Set(
     Object.keys(orchestration).map((key) => parseAgentStatusPaneIdentity(key)?.tabId)
   )
   for (const chat of storeData.structuredTabs) {
+    const paneKey = structuredTabPaneKey(chat)
+    if (keys.has(paneKey)) {
+      continue
+    }
     const tab = terminalTabFromAgentSessionTab(chat, names)
+    const entry = clearedEntry(paneKey, tab.worktreeId)
     add(
       { ...tab, generatedTitle: chat.generatedLabel },
-      structuredTabPaneKey(chat),
-      chat.agentSessionAgent ?? 'unknown',
-      chat.executionHostId ?? names.get(chat)?.owner ?? undefined
+      paneKey,
+      entry?.agentType ?? chat.agentSessionAgent ?? 'unknown',
+      chat.executionHostId ?? names.get(chat)?.owner ?? undefined,
+      entry
     )
   }
   for (const worktreeId of new Set(owners.values())) {
@@ -78,6 +105,22 @@ export function sidebarThreads(
       }
     }
     for (const tab of tabs) {
+      for (const paneKey of storeData.agentStatusByPaneKey.keysForTab(tab.id)) {
+        if (keys.has(paneKey) || chatPaneKeySessionId(paneKey)) {
+          continue
+        }
+        const entry = clearedEntry(paneKey, worktreeId)
+        if (entry) {
+          represented.add(tab.id)
+          add(
+            tab,
+            paneKey,
+            entry.agentType ?? tab.launchAgent ?? 'unknown',
+            hosts.get(tab.id),
+            entry
+          )
+        }
+      }
       if (!tab.launchAgent || represented.has(tab.id) || workerTabs.has(tab.id)) {
         continue
       }
