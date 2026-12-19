@@ -890,7 +890,8 @@
     "import": {
       "unavailableInWeb": "Browser data import is unavailable in the web client.",
       "menuItem": "Import browser data…",
-      "fileImported": "Imported {{count}} cookies from file.",
+      "fileImported_one": "Imported {{count}} cookie from file.",
+      "fileImported_other": "Imported {{count}} cookies from file.",
       "category": {
         "passwords": "Saved passwords",
         "cookies": "Cookies",
@@ -21037,9 +21038,10 @@
             "3ccd29d771": "Switched to {{value0}} profile",
             "569bce8eb1": "Create",
             "bf648471c5": "Creating…",
-            "53bbe3dab4": "Imported {{value0}} cookies from file.",
-            "c5f0e4d3b2a1": "Imported {{value0}} cookies from {{value1}} ({{value2}}).",
-            "d6a1f5e4c3b2": "Imported {{value0}} cookies from {{value1}}.",
+            "c5f0e4d3b2a1_one": "Imported {{value0}} cookie from {{value1}} ({{value2}}).",
+            "c5f0e4d3b2a1_other": "Imported {{value0}} cookies from {{value1}} ({{value2}}).",
+            "d6a1f5e4c3b2_one": "Imported {{value0}} cookie from {{value1}}.",
+            "d6a1f5e4c3b2_other": "Imported {{value0}} cookies from {{value1}}.",
             "zoom": "Zoom",
             "zoomOut": "Zoom out",
             "zoomIn": "Zoom in",

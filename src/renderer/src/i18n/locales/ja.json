@@ -19919,9 +19919,8 @@
             "3ccd29d771": "{{value0}} プロファイルに切り替えました",
             "569bce8eb1": "作成",
             "bf648471c5": "作成中…",
-            "53bbe3dab4": "ファイルから {{value0}} 個の Cookie をインポートしました。",
-            "c5f0e4d3b2a1": "{{value1}} ({{value2}}) から {{value0}} 件の Cookie をインポートしました。",
-            "d6a1f5e4c3b2": "{{value1}} から {{value0}} 件の Cookie をインポートしました。",
+            "c5f0e4d3b2a1_other": "{{value1}} ({{value2}}) から {{value0}} 件の Cookie をインポートしました。",
+            "d6a1f5e4c3b2_other": "{{value1}} から {{value0}} 件の Cookie をインポートしました。",
             "zoom": "ズーム",
             "zoomOut": "縮小",
             "zoomIn": "拡大",
@@ -26401,7 +26400,7 @@
     "import": {
       "unavailableInWeb": "Web クライアントではブラウザーのデータをインポートできません。",
       "menuItem": "ブラウザーのデータをインポート…",
-      "fileImported": "ファイルから {{count}} 件の Cookie をインポートしました。",
+      "fileImported_other": "ファイルから {{count}} 件の Cookie をインポートしました。",
       "category": {
         "passwords": "保存済みのパスワード",
         "cookies": "Cookie",

@@ -20233,9 +20233,12 @@
             "3ccd29d771": "Cambiado al perfil {{value0}}",
             "569bce8eb1": "Crear",
             "bf648471c5": "Creando…",
-            "53bbe3dab4": "Se importaron {{value0}} cookies del archivo.",
-            "c5f0e4d3b2a1": "Se importaron {{value0}} cookies de {{value1}} ({{value2}}).",
-            "d6a1f5e4c3b2": "Se importaron {{value0}} cookies de {{value1}}."
+            "c5f0e4d3b2a1_one": "Se importó {{value0}} cookie de {{value1}} ({{value2}}).",
+            "c5f0e4d3b2a1_many": "Se importaron {{value0}} cookies de {{value1}} ({{value2}}).",
+            "c5f0e4d3b2a1_other": "Se importaron {{value0}} cookies de {{value1}} ({{value2}}).",
+            "d6a1f5e4c3b2_one": "Se importó {{value0}} cookie de {{value1}}.",
+            "d6a1f5e4c3b2_many": "Se importaron {{value0}} cookies de {{value1}}.",
+            "d6a1f5e4c3b2_other": "Se importaron {{value0}} cookies de {{value1}}."
           },
           "GrabConfirmationSheet": {
             "314a0aaa5b": "Adjuntar a IA",
@@ -26863,7 +26866,9 @@
     "import": {
       "unavailableInWeb": "La importación de datos del navegador no está disponible en el cliente web.",
       "menuItem": "Importar datos del navegador…",
-      "fileImported": "Cookies importadas del archivo: {{count}}.",
+      "fileImported_one": "Se importó {{count}} cookie del archivo.",
+      "fileImported_many": "Se importaron {{count}} cookies del archivo.",
+      "fileImported_other": "Se importaron {{count}} cookies del archivo.",
       "category": {
         "passwords": "Contraseñas guardadas",
         "cookies": "Cookies",

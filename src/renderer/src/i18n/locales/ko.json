@@ -19921,9 +19921,8 @@
             "3ccd29d771": "{{value0}} 프로필로 전환됨",
             "569bce8eb1": "생성",
             "bf648471c5": "만드는 중…",
-            "53bbe3dab4": "파일에서 {{value0}}개의 쿠키를 가져왔습니다.",
-            "c5f0e4d3b2a1": "{{value1}} ({{value2}})에서 {{value0}}개의 쿠키를 가져왔습니다.",
-            "d6a1f5e4c3b2": "{{value1}}에서 {{value0}}개의 쿠키를 가져왔습니다.",
+            "c5f0e4d3b2a1_other": "{{value1}} ({{value2}})에서 {{value0}}개의 쿠키를 가져왔습니다.",
+            "d6a1f5e4c3b2_other": "{{value1}}에서 {{value0}}개의 쿠키를 가져왔습니다.",
             "zoom": "확대/축소",
             "zoomOut": "축소",
             "zoomIn": "확대",
@@ -26418,7 +26417,7 @@
     "import": {
       "unavailableInWeb": "웹 클라이언트에서는 브라우저 데이터를 가져올 수 없습니다.",
       "menuItem": "브라우저 데이터 가져오기…",
-      "fileImported": "파일에서 쿠키 {{count}}개를 가져왔습니다.",
+      "fileImported_other": "파일에서 쿠키 {{count}}개를 가져왔습니다.",
       "category": {
         "passwords": "저장된 비밀번호",
         "cookies": "쿠키",
