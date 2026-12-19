@@ -5216,7 +5216,7 @@
   },
   "sourceControl": {
     "actionSheetRunners": {
-      "noBaseBranch": "沒有可供變基的基底分支"
+      "noBaseBranch": "沒有可供重定基底的基底分支"
     },
     "actions": {
       "checkingReviewStatus": "正在檢查審查狀態。",
@@ -5306,10 +5306,10 @@
     "conflictAbort": {
       "abortMerge": "中止合併",
       "abortOperation": "中止 {{operation}}",
-      "confirmRebaseTitle": "要中止變基嗎？",
+      "confirmRebaseTitle": "要中止重定基底嗎？",
       "confirmMergeTitle": "要中止合併嗎？",
       "confirmMessage": "分支會回到先前的狀態，已完成的衝突解決結果將會遺失。",
-      "abortRebase": "中止變基",
+      "abortRebase": "中止重定基底",
       "aborting": "正在中止…"
     },
     "content": {
@@ -5568,11 +5568,11 @@
       "pushAndSetUpstream": "推送此分支，並視需要設定上游分支",
       "pushMayNeedSync": "推送本機提交；git 可能要求先同步",
       "pushToLinkedReview": "將更新推送到已連結的審查分支",
-      "rebaseChooseRemoteBase": "選擇要作為變基基準的遠端分支",
-      "rebaseDirtyHint": "嘗試變基；git 可能要求先提交或儲藏本機變更",
-      "rebaseFromBase": "以基準分支進行變基",
-      "rebaseFromNamedBase": "以 {{baseRef}} 為基準進行變基",
-      "rebaseWithLatestFrom": "使用 {{baseRef}} 的最新提交，對目前分支進行變基",
+      "rebaseChooseRemoteBase": "選擇要用來重定基底的遠端分支",
+      "rebaseDirtyHint": "嘗試重定基底；git 可能要求先提交或儲藏本機變更",
+      "rebaseFromBase": "以基準分支重定基底",
+      "rebaseFromNamedBase": "以 {{baseRef}} 為基準重定基底",
+      "rebaseWithLatestFrom": "使用 {{baseRef}} 的最新提交，對目前分支重定基底",
       "statusUpToDate": "已是最新",
       "statusSetsUpstream": "設定上游",
       "statusNotPublished": "未發布",
@@ -5759,7 +5759,7 @@
     },
     "changesHeader": {
       "merging": "合併中",
-      "rebasing": "變基中",
+      "rebasing": "重定基底中",
       "cherryPicking": "揀選中",
       "notPublished": "未發布",
       "notPushed": "{{count}} 筆未推送",

@@ -10329,7 +10329,7 @@
           "checksFailing": "失敗",
           "checksPending": "待處理",
           "conflictMerging": "合併中",
-          "conflictRebasing": "變基中",
+          "conflictRebasing": "重定基底中",
           "conflictCherryPicking": "揀選中"
         },
         "folderWorkspaceComposer": {
@@ -11226,7 +11226,7 @@
           "sourceControlGroupOrderDescription": "選擇「原始碼控制」中要先顯示「已暫存的變更」還是「變更」。",
           "changesFirst": "變更優先",
           "stagedFirst": "已暫存優先",
-          "compareAgainstUpstreamDescription": "與存放庫預設分支或分支上游比較提交。若沒有上游，則使用存放庫預設分支。可在 Git 中為個別工作樹覆寫。PR 與變基目標不變。",
+          "compareAgainstUpstreamDescription": "與存放庫預設分支或分支上游比較提交。若沒有上游，則使用存放庫預設分支。可在 Git 中為個別工作樹覆寫。PR 與重定基底的目標不變。",
           "compareBaseRepositoryDefault": "存放庫預設",
           "compareBaseBranchUpstream": "分支上游",
           "refreshLocalBaseDescription": "建立工作區時，重新整理遠端基底分支並快轉更新其本機分支（例如 <mainBranch>main</mainBranch> 或 <masterBranch>master</masterBranch>），讓 <diffCommand>git diff main...HEAD</diffCommand> 等比較保持準確。略過含未提交變更或僅在本機之提交的分支。",
@@ -13482,7 +13482,7 @@
             "untrackedFirst": "未追蹤優先",
             "sourceControl": "原始碼控制",
             "gitChanges": "git 變更",
-            "compareAgainstUpstreamDescription": "與存放庫預設分支或分支上游比較提交。若沒有上游，則使用存放庫預設分支。可在 Git 中為個別工作樹覆寫。PR 與變基目標不變。",
+            "compareAgainstUpstreamDescription": "與存放庫預設分支或分支上游比較提交。若沒有上游，則使用存放庫預設分支。可在 Git 中為個別工作樹覆寫。PR 與重定基底的目標不變。",
             "compareBase": "對比基準",
             "defaultCompareBase": "預設對比基準",
             "defaultBranch": "預設分支",
@@ -17210,7 +17210,7 @@
             "6d7f2a47e5": "放棄資料夾中的變更",
             "9b367363b6": "刪除資料夾中未追蹤的內容",
             "540ca8f78c": "中止合併",
-            "425f138269": "中止變基",
+            "425f138269": "中止重定基底",
             "d7a5942e41": "{{value0}}：{{value1}} 未解決",
             "c56ba7fa06": "差異",
             "94c42b252e": "MD",
@@ -17332,13 +17332,13 @@
             "locallyResolvedConflictOfKind": "已在本機解決的衝突（{{kind}}）",
             "locallyResolvedConflict": "已在本機解決的衝突",
             "pushesToForkTarget": "推送到 fork {{target}}",
-            "abortRebaseConfirmTitle": "中止變基？",
+            "abortRebaseConfirmTitle": "中止重定基底？",
             "abortMergeConfirmTitle": "中止合併？",
-            "abortRebaseConfirmDescription": "這將取消正在進行的變基，並可能捨棄此次變基期間的衝突解決結果。",
+            "abortRebaseConfirmDescription": "這將取消正在進行的重定基底，並可能捨棄此次重定基底期間的衝突解決結果。",
             "abortMergeConfirmDescription": "這將取消正在進行的合併，並可能捨棄此次合併期間的衝突解決結果。",
-            "abortRebaseFailedFallback": "無法中止變基",
+            "abortRebaseFailedFallback": "無法中止重定基底",
             "abortMergeFailedFallback": "無法中止合併",
-            "abortRebaseFailed": "中止變基失敗",
+            "abortRebaseFailed": "中止重定基底失敗",
             "abortMergeFailed": "中止合併失敗",
             "clearNotesFromWorkspace_other": "清除此工作區中的 {{count}} 則筆記？",
             "clearNotesFromFile_other": "清除 {{path}} 中的 {{count}} 則筆記？",
@@ -17561,7 +17561,7 @@
                 "commentingRequiresGitHubPrTarget": "留言需要指定 GitHub PR 的目標存放庫。",
                 "selectWorkspaceBeforeAiAction": "啟動 AI 操作前請選擇工作區。",
                 "operation": {
-                  "rebase": "變基",
+                  "rebase": "重定基底",
                   "merge": "合併",
                   "cherryPick": "挑選"
                 },
@@ -17850,9 +17850,9 @@
                   "titlePublishBranchFirst": "請先發布分支再同步提交",
                   "titleUseForcePush": "使用「提交並強制推送」；遠端只有本機提交的舊版本",
                   "titleCommitThenPullPush": "先提交，再拉取並推送",
-                  "rebaseFromBase": "以基準分支進行變基",
-                  "rebaseChooseRemoteBase": "選擇要作為變基基準的遠端分支",
-                  "rebaseWithLatestFrom": "使用 {{baseRef}} 的最新提交，對目前分支進行變基",
+                  "rebaseFromBase": "以基準分支重定基底",
+                  "rebaseChooseRemoteBase": "選擇要用來重定基底的遠端分支",
+                  "rebaseWithLatestFrom": "使用 {{baseRef}} 的最新提交，對目前分支重定基底",
                   "blockedCommitFirst": "請先提交變更",
                   "blockedCheckOutBranchFirst": "請先檢出分支",
                   "blockedSwitchToFeatureBranch": "切換至功能分支",
@@ -17874,7 +17874,7 @@
                   "titleCommitAndPush": "提交已暫存的變更並推送",
                   "commitForcePush": "提交並強制推送",
                   "commitPush": "提交並推送",
-                  "titleAbortRebaseInProgress": "中止進行中的變基",
+                  "titleAbortRebaseInProgress": "中止進行中的重定基底",
                   "titleAbortMergeInProgress": "中止進行中的合併",
                   "titleNothingToPushTo": "沒有可推送至 {{upstreamName}} 的內容",
                   "titleNothingToPush": "沒有可推送的內容",
@@ -17949,8 +17949,8 @@
                   "rebaseCommitOrStashFirst": "請先提交或暫存變更",
                   "continueRebase": "繼續重定基底",
                   "titleContinueRebase": "繼續已暫停的重定基底",
-                  "rebaseFromNamedBase": "以 {{baseRef}} 為基準進行變基",
-                  "rebaseDirtyHint": "嘗試變基；git 可能要求先提交或儲藏本機變更",
+                  "rebaseFromNamedBase": "以 {{baseRef}} 為基準重定基底",
+                  "rebaseDirtyHint": "嘗試重定基底；git 可能要求先提交或儲藏本機變更",
                   "statusStashFirst": "請先儲藏",
                   "statusPullFirst": "請先拉取"
                 }
@@ -18286,10 +18286,10 @@
               "notice": {
                 "merge": "合併 (Merge)",
                 "mergeDescription": "當本機和遠端都發生變更時，建立一個合併提交。",
-                "rebase": "變基 (Rebase)",
+                "rebase": "重定基底 (Rebase)",
                 "rebaseDescription": "在遠端分支之上重新套用本機提交。",
                 "fastForwardOnly": "僅快轉 (Fast-forward)",
-                "fastForwardOnlyDescription": "僅在不需要合併或變基時進行拉取。",
+                "fastForwardOnlyDescription": "僅在不需要合併或重定基底時進行拉取。",
                 "title": "拉取需要策略",
                 "diverged": "分支已分叉",
                 "body": "此分支具有本機和遠端提交。在此工作樹或 SSH 主機上執行一個命令，然後重新嘗試拉取或同步。",
@@ -27268,7 +27268,7 @@
     "diverged": {
       "title": "分支已分歧",
       "body": "{{upstream}} 上有你的提交的另一個版本。拉取以合併兩者，或強制推送以保留你的版本。",
-      "afterRebase": "變基後請強制推送以更新 {{upstream}}。"
+      "afterRebase": "重定基底後請強制推送以更新 {{upstream}}。"
     },
     "pull": {
       "pending": "正在拉取…"
@@ -27359,7 +27359,7 @@
       "noUpstream": "請先發布此分支，再建立 {{reviewLabel}}。",
       "needsPush": "請先推送此分支，再建立 {{reviewLabel}}。",
       "needsSync": "請先同步此分支，再建立 {{reviewLabel}}。",
-      "needsForcePush": "請先強制推送已變基的分支，再建立 {{reviewLabel}}。",
+      "needsForcePush": "請先強制推送已重定基底的分支，再建立 {{reviewLabel}}。",
       "needsPull": "請先拉取最新的提交，再建立 {{reviewLabel}}。",
       "refreshStatus": "請重新整理原始碼控制狀態後再試一次。",
       "namedBaseNotOnRemote": "基底分支「{{base}}」尚未推送至遠端。請選擇已推送的基底分支，或先推送此基底分支。",
@@ -27539,7 +27539,7 @@
         "push": "推送失敗。{{detail}}",
         "fetch": "擷取失敗。{{detail}}",
         "fastForward": "快轉失敗。{{detail}}",
-        "rebase": "變基失敗。{{detail}}",
+        "rebase": "重定基底失敗。{{detail}}",
         "pull": "拉取失敗。{{detail}}"
       },
       "hookBlocked": {
@@ -27573,18 +27573,18 @@
       "forcePushFailed": "強制推送失敗。請檢查連線後再試一次。",
       "pushFailed": "推送失敗。請檢查連線後再試一次。",
       "localChangesBlocked": {
-        "rebase": "變基遭阻擋 — 請先提交或儲藏本機變更。",
+        "rebase": "重定基底遭阻擋 — 請先提交或儲藏本機變更。",
         "fastForward": "快轉遭阻擋 — 請先提交或儲藏本機變更。",
         "pull": "拉取遭阻擋 — 請先提交或儲藏本機變更。"
       },
       "operationFailed": "遠端操作失敗",
       "unconcludedMerge": {
-        "rebase": "變基遭阻擋 — 請先解決現有衝突。",
+        "rebase": "重定基底遭阻擋 — 請先解決現有衝突。",
         "sync": "同步遭阻擋 — 請先解決現有合併衝突。",
         "pull": "拉取遭阻擋 — 請先解決現有合併衝突。"
       },
       "mergeConflicts": {
-        "rebase": "變基因衝突而停止。請在原始碼控制中解決衝突，再繼續變基。",
+        "rebase": "重定基底因衝突而停止。請在原始碼控制中解決衝突，再繼續重定基底。",
         "sync": "同步因合併衝突而停止。請在原始碼控制中解決衝突，再提交合併。",
         "pull": "拉取因合併衝突而停止。請在原始碼控制中解決衝突，再提交合併。"
       },
@@ -27593,13 +27593,13 @@
       "forcePushRejected": "強制推送遭拒 — 自上次擷取以來，遠端已有變更。請先擷取後再試一次。",
       "pushRejected": "推送遭拒 — 遠端有變更。請先拉取後再試一次。",
       "untrackedFilesBlocked": {
-        "rebase": "變基遭阻擋 — 請先移動、移除或新增未追蹤的檔案。",
+        "rebase": "重定基底遭阻擋 — 請先移動、移除或新增未追蹤的檔案。",
         "fastForward": "快轉遭阻擋 — 請先移動、移除或新增未追蹤的檔案。",
         "pull": "拉取遭阻擋 — 請先移動、移除或新增未追蹤的檔案。"
       },
       "authenticationFailed": "身分驗證失敗。請檢查遠端憑證。",
       "divergedTwinsPull": "{{upstream}} 上有你這次提交的另一個版本。拉取以合併兩者，或強制推送以保留你的版本。",
-      "divergedTwinsForcePush": "變基後請強制推送以更新 {{upstream}}。"
+      "divergedTwinsForcePush": "重定基底後請強制推送以更新 {{upstream}}。"
     },
     "submodule": {
       "worktreeOnlyLabel": "在子模組內暫存",
