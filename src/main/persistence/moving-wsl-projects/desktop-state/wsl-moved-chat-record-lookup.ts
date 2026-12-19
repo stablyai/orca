@@ -99,12 +99,15 @@ export function rowlessWslMovedProjectForWorkspace(
   return distro?.toLowerCase() === project.distro.toLowerCase() ? project : null
 }
 
-/** The live repo ids a headless rebuild keeps: the store's rows plus recorded moved repos without one. */
+/**
+ * The live repo ids a headless rebuild keeps: the store's rows plus recorded moved repos without
+ * one. Null (keep every repo) when there is no store or the record can't prove which repos moved.
+ */
 export function liveRepoIdsWithRowlessWslMoved(
   store: RowStore | null | undefined
 ): Set<string> | null {
   const repos = store?.getRepos?.()
-  if (!repos) {
+  if (!repos || !canProveRepoIdsNotWslMoved()) {
     return null
   }
   const ids = new Set(repos.map((repo) => repo.id))
