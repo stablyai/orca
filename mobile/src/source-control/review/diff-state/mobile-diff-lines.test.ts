@@ -61,7 +61,7 @@ describe('buildMobileDiffLines', () => {
     const withNewline = `${withoutNewline}\n`
     const removed = { kind: 'delete', text: 'port=8080', oldLineNumber: 2 }
     const added = { kind: 'add', text: 'port=8080', newLineNumber: 2 }
-    const marker = { kind: 'no-final-newline', text: 'No newline at end of file' }
+    const marker = { kind: 'no-final-newline', text: '' }
 
     expect(buildMobileDiffLines(withNewline, withoutNewline).lines.slice(1)).toEqual([
       removed,
@@ -75,7 +75,9 @@ describe('buildMobileDiffLines', () => {
     ).toEqual([removed, marker, added])
     expect(buildMobileDiffLines('a\nb', 'a\nb\nc', { ignoreTrimWhitespace: true }).lines).toEqual([
       { kind: 'context', text: 'a', oldLineNumber: 1, newLineNumber: 1 },
-      { kind: 'context', text: 'b', oldLineNumber: 2, newLineNumber: 2 },
+      { kind: 'delete', text: 'b', oldLineNumber: 2 },
+      marker,
+      { kind: 'add', text: 'b', newLineNumber: 2 },
       { kind: 'add', text: 'c', newLineNumber: 3 },
       marker
     ])

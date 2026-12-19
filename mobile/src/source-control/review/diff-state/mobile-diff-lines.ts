@@ -20,8 +20,6 @@ export function buildMobileDiffLines(
 ): { lines: MobileDiffLine[]; truncated: boolean } {
   const originalLines = splitContentLines(originalContent)
   const modifiedLines = splitContentLines(modifiedContent)
-  const originalUnterminated = originalLines.length > 0 && !originalContent.endsWith('\n')
-  const modifiedUnterminated = modifiedLines.length > 0 && !modifiedContent.endsWith('\n')
   // Desktop's diff hides leading/trailing-whitespace-only edits unless whitespace is shown.
   const originalKeys = options?.ignoreTrimWhitespace
     ? originalLines.map((line) => line.trim())
@@ -54,17 +52,11 @@ export function buildMobileDiffLines(
         ? buildLcsDiffChanges(midOrig, midMod)
         : buildMobileDiffChanges(midOrig, midMod)
   )
-  const lines = buildChangeDiffLines(
-    changes,
-    originalLines,
-    modifiedLines,
-    originalUnterminated,
-    modifiedUnterminated
-  )
+  const lines = buildChangeDiffLines(changes, originalLines, modifiedLines)
 
   const truncated = lines.length > MAX_MOBILE_DIFF_LINES
   if (truncated) {
-    // A replaced last line can push its newline markers past the extra row.
+    // A newline marker can follow the extra row.
     lines.length = MAX_MOBILE_DIFF_LINES + 1
     // The file tab has no truncation footer, so the marker row is its only notice.
     lines[MAX_MOBILE_DIFF_LINES] = {
@@ -96,7 +88,8 @@ function splitContentLines(content: string): string[] {
   if (content.length === 0) {
     return []
   }
-  const lines = content.split(/\r?\n/)
+  // NUL ends a last line that lacks a newline so it never matches one that has it; text diffs hold no NUL.
+  const lines = `${content}\0`.split(/\r?\n/)
   if (content.endsWith('\n')) {
     lines.pop()
   }
@@ -150,74 +143,52 @@ function* buildLcsDiffChanges(
 function buildChangeDiffLines(
   changes: Iterable<MobileDiffChange>,
   originalLines: string[],
-  modifiedLines: string[],
-  originalUnterminated: boolean,
-  modifiedUnterminated: boolean
+  modifiedLines: string[]
 ): MobileDiffLine[] {
   const lines: MobileDiffLine[] = []
   let originalIndex = 0
   let modifiedIndex = 0
-  const pushNewlineMarker = (): void => {
-    lines.push({
-      kind: 'no-final-newline',
-      text: translate('sourceControl.diff.noFinalNewline', 'No newline at end of file')
-    })
-  }
-  const pushDelete = (): void => {
-    lines.push({
-      kind: 'delete',
-      text: originalLines[originalIndex] ?? '',
-      oldLineNumber: originalIndex + 1
-    })
-    originalIndex += 1
-    if (originalUnterminated && originalIndex === originalLines.length) {
-      pushNewlineMarker()
-    }
-  }
-  const pushAdd = (): void => {
-    lines.push({
-      kind: 'add',
-      text: modifiedLines[modifiedIndex] ?? '',
-      newLineNumber: modifiedIndex + 1
-    })
-    modifiedIndex += 1
-    if (modifiedUnterminated && modifiedIndex === modifiedLines.length) {
-      pushNewlineMarker()
-    }
-  }
-  let pendingLastAdd = false
   for (const change of changes) {
     for (let i = 0; i < change.count; i += 1) {
+      let line: MobileDiffLine
       if (change.removed) {
-        pushDelete()
+        line = {
+          kind: 'delete',
+          text: originalLines[originalIndex] ?? '',
+          oldLineNumber: originalIndex + 1
+        }
+        originalIndex += 1
       } else if (change.added) {
-        pushAdd()
-      } else if (
-        modifiedIndex === modifiedLines.length - 1 &&
-        modifiedUnterminated !==
-          (originalUnterminated && originalIndex === originalLines.length - 1)
-      ) {
-        // The last line's terminator differs: show it as replaced, adding after any trailing deletes.
-        pushDelete()
-        pendingLastAdd = true
+        line = {
+          kind: 'add',
+          text: modifiedLines[modifiedIndex] ?? '',
+          newLineNumber: modifiedIndex + 1
+        }
+        modifiedIndex += 1
       } else {
-        lines.push({
+        line = {
           kind: 'context',
           text: modifiedLines[modifiedIndex] ?? '',
           oldLineNumber: originalIndex + 1,
           newLineNumber: modifiedIndex + 1
-        })
+        }
         originalIndex += 1
         modifiedIndex += 1
+      }
+      const unterminated = line.text.endsWith('\0')
+      if (unterminated) {
+        line.text = line.text.slice(0, -1)
+      }
+      lines.push(line)
+      // Renderers own the marker's copy so the shared diff chunk stays small.
+      if (unterminated && line.kind !== 'context') {
+        lines.push({ kind: 'no-final-newline', text: '' })
       }
       // One extra row distinguishes an exact fit from a truncated preview.
       if (lines.length > MAX_MOBILE_DIFF_LINES) {
         return lines
       }
     }
-  }
-  if (pendingLastAdd) {
-    pushAdd()
   }
   return lines
 }

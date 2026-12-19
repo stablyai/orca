@@ -47,6 +47,10 @@ export function DiffLineRow({
   const canComment = commentLine !== undefined
   // Why: review notes anchor to the modified side, so show that line number in the single mobile gutter.
   const gutterLineNumber = line.newLineNumber ?? line.oldLineNumber ?? ''
+  const note =
+    line.kind === 'no-final-newline'
+      ? t('sourceControl.diff.noFinalNewline', 'No newline at end of file')
+      : null
   return (
     <View style={styles.diffLineBlock}>
       <View
@@ -59,19 +63,16 @@ export function DiffLineRow({
         <Text style={styles.diffGutter}>{gutterLineNumber}</Text>
         <Text
           selectable
-          style={[styles.diffText, line.kind === 'no-final-newline' && styles.diffNoteText]}
+          style={[styles.diffText, note !== null && styles.diffNoteText]}
           accessibilityLabel={
-            line.kind === 'no-final-newline'
-              ? line.text
-              : t('session.diffLineRow.diffLineLabel', '{{title}} diff line {{line}}', {
-                  title,
-                  line: index + 1
-                })
+            note ??
+            t('session.diffLineRow.diffLineLabel', '{{title}} diff line {{line}}', {
+              title,
+              line: index + 1
+            })
           }
         >
-          {line.kind === 'no-final-newline' ? (
-            line.text
-          ) : (
+          {note ?? (
             <>
               <Text
                 style={[
