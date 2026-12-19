@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { readFolderLayout, type BotFolder, type FolderLayout } from './bot-sidebar-folders'
@@ -8,38 +8,46 @@ import {
   subscribeBotFolders
 } from './bot-folder-preference'
 
-const empty = readFolderLayout(null)
-const noLayout = () => null
+type Snapshot = { raw: string | null; layout: FolderLayout }
+const empty: Snapshot = { raw: null, layout: readFolderLayout(null) }
+const readEmpty = () => empty
 const skip = () => () => {}
 
-function readRaw(): string | null {
-  try {
-    return localStorage.getItem(key)
-  } catch {
-    return null
+// Mounted sidebars own the snapshot, including any embedded folder icons.
+let cached: WeakRef<Snapshot> | undefined
+function current(): Snapshot {
+  const raw = localStorage.getItem(key)
+  if (raw === null) {
+    return empty
   }
+  const previous = cached?.deref()
+  if (previous?.raw === raw) {
+    return previous
+  }
+  const snapshot = { raw, layout: readFolderLayout(raw) }
+  cached = new WeakRef(snapshot)
+  return snapshot
 }
 
-function parseLayout(raw: string | null): FolderLayout {
+function read(): Snapshot {
   try {
-    return raw ? readFolderLayout(raw) : empty
+    return current()
   } catch {
     return empty
   }
 }
 
 export function useBotFolders(enabled: boolean): FolderLayout {
-  const raw = useSyncExternalStore(
+  return useSyncExternalStore(
     enabled ? subscribeBotFolders : skip,
-    enabled ? readRaw : noLayout,
-    noLayout
-  )
-  return useMemo(() => parseLayout(raw), [raw])
+    enabled ? read : readEmpty,
+    readEmpty
+  ).layout
 }
 
 export async function saveFolders(edit: (layout: FolderLayout) => FolderLayout): Promise<boolean> {
   const commit = (): boolean => {
-    const before = readFolderLayout(localStorage.getItem(key))
+    const before = current().layout
     const next = edit(before)
     if (next === before) {
       return false
@@ -61,7 +69,7 @@ export async function saveFolders(edit: (layout: FolderLayout) => FolderLayout):
 }
 export function unfoldBotFolder(entryId: string): boolean {
   const containsEntry = (f: BotFolder) => f.folded && f.keys.includes(entryId)
-  if (!parseLayout(readRaw()).folders.some(containsEntry)) {
+  if (!read().layout.folders.some(containsEntry)) {
     return false
   }
   void saveFolders((layout) => {

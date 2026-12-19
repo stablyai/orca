@@ -1,4 +1,13 @@
-import { Suspense, useCallback, useMemo, useState, type ReactNode, type RefObject } from 'react'
+import {
+  Suspense,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject
+} from 'react'
 import { revealElementInScrollContainer } from '@/components/sidebar/worktree-list/navigation/worktree-sidebar-reveal'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { FolderMenuContext, type FolderAction } from './BotFolderMenu'
@@ -29,6 +38,39 @@ export function BotFolderProvider({
   endForReveal: () => void
 }) {
   const [folderAction, setFolderAction] = useState<FolderAction | null>(null)
+  const reveal = useRef<((id: string | null) => void) | null>(null)
+  useLayoutEffect(() => {
+    if (!enabled) {
+      return
+    }
+    let frame: number | undefined
+    reveal.current = (id) => {
+      if (frame !== undefined) {
+        cancelAnimationFrame(frame)
+      }
+      if (!id) {
+        return
+      }
+      frame = requestAnimationFrame(() => {
+        frame = undefined
+        const list = listRef.current
+        if (!list) {
+          return
+        }
+        const header = list.querySelector<HTMLElement>(`[data-bot-folder="${CSS.escape(id)}"]`)
+        if (header) {
+          revealElementInScrollContainer(list, header, 'instant')
+        } else {
+          botSidebarVirtualScrollers.get(list)?.(`folder:${id}`)
+        }
+      })
+    }
+    return () => {
+      reveal.current?.(null)
+      reveal.current = null
+    }
+  }, [enabled, listRef])
+
   const finishFolderEdit = useCallback(
     (id: string | null) => {
       setFolderAction(null)
@@ -36,24 +78,9 @@ export function BotFolderProvider({
       if (savedEntries[0]) {
         selectionForEntry(savedEntries[0]).onClearSelection()
       }
-      if (id) {
-        requestAnimationFrame(() => {
-          const list = listRef.current
-          if (!list) {
-            return
-          }
-          const header = Array.from(list.querySelectorAll<HTMLElement>('[data-bot-folder]')).find(
-            (el) => el.dataset.botFolder === id
-          )
-          if (header) {
-            revealElementInScrollContainer(list, header, 'instant')
-          } else {
-            botSidebarVirtualScrollers.get(list)?.(`folder:${id}`)
-          }
-        })
-      }
+      reveal.current?.(id)
     },
-    [endForReveal, listRef, selectionForEntry, savedEntries]
+    [endForReveal, selectionForEntry, savedEntries]
   )
   const menu = useMemo(
     () =>
