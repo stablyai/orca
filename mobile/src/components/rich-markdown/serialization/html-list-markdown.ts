@@ -1,7 +1,7 @@
 import { codeBlockMarkdown } from './html-code-block-markdown'
 import { endsSourceBreak } from './html-emphasis-delimiter'
 import { inlineNodesMarkdown, LINE_BREAK_TAG, trailingLineBreaks } from './html-inline-markdown'
-import { escapeFenceLikeLines } from './markdown-code-fence'
+import { escapeFenceLikeLines } from './markdown-paragraph-escape'
 import {
   BLANK_BEFORE_ATTRIBUTE,
   ITEM_BLOCKS_ATTRIBUTE,
@@ -10,11 +10,12 @@ import {
 import { escapeBulletRuleText } from './markdown-list-parse'
 
 // Only a wrap break writes a newline here; an empty line between two would end the item, so it is dropped.
-function itemInlineMarkdown(nodes: Iterable<Node>): string {
+function itemInlineMarkdown(nodes: Iterable<Node>, skipFirstBacktick = false): string {
   const markdown = escapeFenceLikeLines(
     inlineNodesMarkdown(nodes, 'item')
       .replace(/\n\s*\n/g, '\n')
-      .trim()
+      .trim(),
+    skipFirstBacktick
   )
   // A lone trailing <br> not from the source is the browser's invisible caret placeholder; a run of two draws an empty line.
   const trailing = trailingLineBreaks(markdown)
@@ -24,7 +25,7 @@ function itemInlineMarkdown(nodes: Iterable<Node>): string {
 }
 
 // Remove checkbox label/nested lists on clone only: live checkbox must remain, nested lists serialize at own indentation.
-export function listItemText(item: Element): string {
+export function listItemText(item: Element, isTask = false): string {
   const clone = item.cloneNode(true)
   // `cloneNode` is typed as returning a `Node`; an element's deep copy is an element.
   if (!(clone instanceof Element)) {
@@ -32,7 +33,7 @@ export function listItemText(item: Element): string {
   }
   clone.querySelectorAll('label').forEach((label) => label.remove())
   clone.querySelectorAll('ul, ol').forEach((list) => list.remove())
-  return itemInlineMarkdown(clone.childNodes)
+  return itemInlineMarkdown(clone.childNodes, isTask)
 }
 
 function hasOwnedCodeBlock(item: Element): boolean {
@@ -186,7 +187,7 @@ export function listMarkdown(element: Element, indent = '', legacyChildIndent = 
         : itemMarker
       const blockMarkdown = listItemBlockMarkdown(item, isTask)
       const continuation = indent + ' '.repeat(itemMarker.length)
-      const text = escapeRuleText(marker, blockMarkdown ?? listItemText(item), indent)
+      const text = escapeRuleText(marker, blockMarkdown ?? listItemText(item, isTask), indent)
       // Outside a code block only a wrap break writes a newline, so a one-line item skips the lookup.
       const followingIndent =
         !blockMarkdown && text.includes('\n') ? wrappedLineIndent(item, continuation) : continuation

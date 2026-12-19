@@ -1,21 +1,12 @@
 import { escapeLiteralHtml } from './markdown-escaping'
 import { renderInline } from './markdown-inline-render'
 import { renderItemInline, renderListItems } from './markdown-list-render'
-import { isThematicBreak, parseListTree } from './markdown-list-parse'
+import { isBlockStart, isThematicBreak, parseListTree } from './markdown-list-parse'
 import { closesFence, openingFence } from './markdown-code-fence'
 import { readIndentedCode } from './markdown-indented-code'
 import { isTableSeparator, separatorAlignment, splitTableRow } from './markdown-table-rows'
 import { blockMarkdown } from './html-block-markdown'
 import type { RichMarkdownEditorScope } from '../document/document-scope'
-
-/** Whether this line starts its own block instead of continuing a paragraph or table. */
-export function isBlockStart(line: string): boolean {
-  return (
-    /^( {0,3}#{1,6}\s+| {0,3}>|\s*(?:[-*+]|\d+[.)])\s+)/.test(line) ||
-    openingFence(line) !== null ||
-    isThematicBreak(line)
-  )
-}
 
 // Trailing spaces are ignored: notes saved before wrote a quote's blank line as `> ` rather than `>`.
 const withoutTrailingSpaces = (markdown: string) =>
@@ -225,8 +216,8 @@ export function markdownToHtml(
       )
       continue
     }
-    const heading = line.match(/^ {0,3}(#{1,6})\s+(.+)$/)
-    if (heading) {
+    const heading = line.match(/^ {0,3}(#{1,6})[^\S\r\n\u2028\u2029]+([\s\S]+)$/)
+    if (heading && heading[2]!.trim()) {
       const level = heading[1]!.length
       index += 1
       pushBlock(blockStart, index, `<h${level}>${renderInline(heading[2]!.trim())}</h${level}>`)
@@ -246,7 +237,7 @@ export function markdownToHtml(
       index = 0
       continue
     }
-    if (/^\s*(?:[-*+]|\d+[.)])\s+/.test(line)) {
+    if (/^\s*(?:[-*+]|\d+[.)])[^\S\r\n\u2028\u2029]+/.test(line)) {
       const list = parseListTree(lines, index)
       // Empty marker produces no list item and no index progress; fall through as text instead of continuing forever.
       if (list.nextIndex > index) {
