@@ -88,10 +88,10 @@ function GitHubStarButton({
   }
 
   return (
-    <div ref={wrapperRef} className="relative inline-block">
+    <div ref={wrapperRef} className="relative inline-block min-w-0 max-w-full">
       <button
         className={cn(
-          'inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-[13px] font-medium transition-all duration-300',
+          'inline-flex max-w-full items-center gap-2 rounded-full @max-xs:gap-1 @max-xs:px-2 border px-4 py-1.5 text-[13px] font-medium transition-all duration-300',
           state === 'loading' && 'pointer-events-none opacity-0',
           state !== 'starred' &&
             'cursor-pointer border-amber-500/60 text-amber-700 hover:border-amber-500/80 hover:bg-amber-400/10 dark:border-amber-400/30 dark:text-amber-300/90 dark:hover:border-amber-400/50 dark:hover:bg-amber-400/[0.08]',
@@ -263,9 +263,9 @@ export default function Landing(): React.JSX.Element {
   }
 
   return (
-    <div className="absolute inset-0 flex items-center justify-center bg-background">
-      <div className="w-full max-w-lg px-6">
-        <div className="flex flex-col items-center gap-4 py-8">
+    <div className="absolute inset-0 @container grid grid-cols-1 grid-rows-[1fr_auto_1fr] justify-items-center scrollbar-sleek overflow-auto bg-background wrap-anywhere">
+      <div className="row-start-2 w-full min-w-0 max-w-lg px-6 @max-xs:px-2">
+        <div className="flex flex-col items-center gap-4 py-8 @max-xs:gap-3 @max-xs:py-4">
           <LandingBrand />
 
           {preflightIssues.length > 0 && <PreflightBanner issues={preflightIssues} repos={repos} />}
@@ -279,7 +279,7 @@ export default function Landing(): React.JSX.Element {
               : t('auto.components.Landing.cd21242762', 'Add a project to get started.')}
           </p>
 
-          <div className="flex items-center justify-center gap-2.5 flex-wrap">
+          <div className="flex max-w-full flex-wrap items-center justify-center gap-2.5 @max-xs:w-full @max-xs:flex-col">
             {!projectScoped && (
               <button className={LANDING_ACTION_BUTTON_CLASS} onClick={() => openModal('add-repo')}>
                 <FolderPlus className="size-3.5" />
@@ -303,7 +303,7 @@ export default function Landing(): React.JSX.Element {
       </div>
 
       {showGitHubSupportFooter && (
-        <div className="absolute bottom-6 left-0 right-0 flex justify-center">
+        <div className="row-start-3 flex min-w-0 max-w-full items-end justify-center pb-6 @max-xs:px-2">
           <GitHubStarButton hasRepos={repos.length > 0} state={starState} setState={setStarState} />
         </div>
       )}
