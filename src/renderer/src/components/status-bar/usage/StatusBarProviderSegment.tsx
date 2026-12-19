@@ -250,18 +250,20 @@ export function ProviderSegment({
 }: ProviderSegmentProps): React.JSX.Element {
   const t = useTranslate()
   const provider = p?.provider ?? 'claude'
+  const quota = useAppStoreKey('usageQuotaWindow')
   const usageFormat = useAppStoreKey('statusBarUsageFormat')
   const template = resolveStatusBarUsageTemplate(usageFormat, provider)
   const statusLabel = p ? getProviderUsageStatusLabel(p, t) : ''
   // Why: not a problem; the CLI updates its own login the next time it runs.
   const calm = p ? isUsageWaitingForCli(p) : false
   const calmClock = useNow(60_000, calm && p?.status === 'error')
-  const tightest = p
-    ? mode === 'compact' || p.provider === 'antigravity' || p.provider === 'claude'
-      ? getUsageHeadlineSection(p, t, 'all')
-      : getTightestUsageSection(p, t, 'all')
-    : null
-  const showLabels = mode === 'verbose' || !compact
+  const tightest =
+    p && mode === 'verbose'
+      ? p.provider === 'antigravity' || p.provider === 'claude'
+        ? getUsageHeadlineSection(p, t, 'all')
+        : getTightestUsageSection(p, t, 'all')
+      : null
+  const showLabels = mode === 'verbose' || !compact || quota !== 'auto'
   // Why: gate only the clock, never the label, so visibility can't change width and re-trigger itself.
   const now = useResetCountdownClock(
     !p
@@ -273,7 +275,7 @@ export function ProviderSegment({
   )
   const activeNow = countdownActive ? now : undefined
   // Why: measuring copies have no clock, so they measure the widest form a lifting block returns to.
-  const sections = getStatusBarUsageSections(p, mode, t, activeNow, !measuring)
+  const sections = getStatusBarUsageSections(p, mode, t, activeNow, !measuring, quota)
   const groupedBuckets = sections.map((section) => section.window).filter(isGroupedUsagePool)
 
   const compactBar = barMode === 'compact'
@@ -377,7 +379,7 @@ export function ProviderSegment({
 
   // Why the form, not barMode: a narrow Detailed chip is a bare percent too, so it needs the name.
   const compactTitle =
-    mode === 'compact' && (tightest || balanceLabel) && !measuring
+    mode === 'compact' && (sections.length > 0 || balanceLabel) && !measuring
       ? [formatUsageChipTitle(p, sections[0], display, t), hostLabel].filter(Boolean).join('\n')
       : undefined
 

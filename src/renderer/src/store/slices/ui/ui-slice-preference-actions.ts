@@ -274,18 +274,13 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     },
     usagePercentageDisplay: DEFAULT_USAGE_PERCENTAGE_DISPLAY,
     setUsagePercentageDisplay: (display) => {
-      const normalized = normalizeUsagePercentageDisplay(display)
       // Why: changing the control is the discovery path, so permanently dismiss the one-time change notice.
-      window.api.ui
-        .set({
-          usagePercentageDisplay: normalized,
-          usagePercentageDisplayChangeNoticeDismissed: true
-        })
-        .catch(console.error)
-      set({
-        usagePercentageDisplay: normalized,
+      const updates = {
+        usagePercentageDisplay: normalizeUsagePercentageDisplay(display),
         usagePercentageDisplayChangeNoticeDismissed: true
-      })
+      }
+      window.api.ui.set(updates).catch(console.error)
+      set(updates)
     },
     statusBarUsageFormat: { ...DEFAULT_STATUS_BAR_USAGE_FORMAT },
     setStatusBarUsageFormat: (format) => {
@@ -299,12 +294,13 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
       window.api.ui.set({ usageMachine }).catch(console.error)
       set({ usageMachine })
     },
+    usageQuotaWindow: 'auto',
+    setUsageQuotaWindow: (usageQuotaWindow) => set({ usageQuotaWindow }),
     statusBarUsageMode: DEFAULT_STATUS_BAR_USAGE_MODE,
     setStatusBarUsageMode: (mode) => {
-      const normalized = normalizeStatusBarUsageMode(mode)
       // Why: choosing either mode discovers the selector; old hosts never arm the new notice.
       const updates = {
-        statusBarUsageMode: normalized,
+        statusBarUsageMode: normalizeStatusBarUsageMode(mode),
         ...(!get().statusBarCompactChangeNoticeDismissed
           ? { statusBarCompactChangeNoticeDismissed: true }
           : {})

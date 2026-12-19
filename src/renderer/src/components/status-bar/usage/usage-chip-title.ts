@@ -13,6 +13,8 @@ import type { Translate } from '@/i18n/use-translate'
 import type { StatusBarUsageSection } from '../composition/status-bar-usage-sections'
 import { formatUsagePercentageLabel } from './usage-percentage-label'
 import { formatBalanceOnlyLabel } from './format-compact-extra-usage'
+import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import { formatBlockedUsageReason } from './usage-blocked-reason'
 
 /**
  * What a compact chip stands for, named in full: "Claude Fable 96% used", "Cursor Models 64% used".
@@ -32,7 +34,10 @@ export function formatUsageChipTitle(
   const name = headline.label
   const subject =
     !name || name.startsWith(providerName) ? name || providerName : `${providerName} ${name}`
-  return `${subject} ${formatUsagePercentageLabel(headline.window.usedPercent, display, t)}`
+  const title = `${subject} ${formatUsagePercentageLabel(headline.window.usedPercent, display, t)}`
+  const blocker = getBlockedUsageWindows(p).get(headline.window)
+  const reason = formatBlockedUsageReason(p, blocker, Date.now(), t)
+  return reason ? `${title}. ${reason}` : title
 }
 
 /** OpenCode's spend covers every provider it bills, not only Go, so it drops "Go". */

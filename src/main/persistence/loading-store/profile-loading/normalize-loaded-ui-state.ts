@@ -1,3 +1,4 @@
+import { normalizeUsageQuotaWindow } from '../../../../shared/status-bar/status-bar-usage-mode'
 import { applyDefaultOnStatusBarItems } from '../../../../shared/status-bar/status-bar-defaults'
 import { withoutTeammateViewActivityMarkSeeds } from '../../../../shared/agent-status/activity-marks/activity-mark-seeds'
 import { normalizeGitGraphFilters } from '../../../../shared/git/history/git-graph-filters'
@@ -229,6 +230,7 @@ export function normalizeLoadedUiState(
     rightSidebarTab: normalizeRightSidebarTab(parsed.ui?.rightSidebarTab),
     rightSidebarExplorerView,
     setupGuideSidebarDismissed,
+    usageQuotaWindow: normalizeUsageQuotaWindow(parsed.ui?.usageQuotaWindow),
     usagePercentageDisplayChangeNoticeDismissed,
     statusBarCompactChangeNoticeDismissed,
     setupGuideBrowserMilestoneMigrated:

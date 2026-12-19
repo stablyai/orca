@@ -29,6 +29,28 @@ it("keeps a paired browser's UI zoom in the browser", async () => {
   expect(ui.getZoomLevel()).toBe(2)
 })
 
+it('saves the quota window locally without breaking a mixed write to an older host', async () => {
+  let hostWidth = 240
+  callRuntimeResult.mockImplementation(async (method, params) => {
+    if (method === 'ui.set') {
+      if ('usageQuotaWindow' in params) {
+        throw new Error('Unrecognized UI preference')
+      }
+      hostWidth = params.sidebarWidth
+    }
+    return { ui: { sidebarWidth: hostWidth } }
+  })
+  const ui = createWebUiApi()
+
+  await ui.setWithAck?.({ usageQuotaWindow: 'weekly', sidebarWidth: 320 })
+
+  expect(await createWebUiApi().get()).toMatchObject({
+    usageQuotaWindow: 'weekly',
+    sidebarWidth: 320
+  })
+  expect(hostWidth).toBe(320)
+})
+
 it("reports a paired browser tab's focus changes as window activity", async () => {
   const ui = createWebUiApi()
   const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)

@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { USAGE_QUOTA_WINDOWS } from '../../status-bar/status-bar-usage-mode'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export const StatusBarItem = lazyZodSchema(() =>
@@ -49,6 +50,7 @@ const StatusBarUsageFormat = lazyZodSchema(() =>
 const OptionalBoolean = lazyZodSchema(() => z.boolean().optional())
 
 export const ClientUiStatusBarFields = {
+  usageQuotaWindow: lazyZodSchema(() => z.enum(USAGE_QUOTA_WINDOWS).optional()),
   statusBarItems: lazyZodSchema(() => z.array(StatusBarItem).optional()),
   _portsStatusBarDefaultAdded: OptionalBoolean,
   _kimiStatusBarDefaultAdded: OptionalBoolean,

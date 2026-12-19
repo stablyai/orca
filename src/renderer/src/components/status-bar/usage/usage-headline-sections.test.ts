@@ -4,7 +4,11 @@ import type {
   RateLimitBucket,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { getTightestUsageResetAt, getTightestUsageSection } from './usage-headline-sections'
+import {
+  getTightestUsageResetAt,
+  getTightestUsageSection,
+  getUsageHeadlineSection
+} from './usage-headline-sections'
 
 const NOW = Date.UTC(2026, 11, 8, 12, 0, 0)
 const HOUR = 60 * 60_000
@@ -31,6 +35,23 @@ function bucket(
     ...fields
   }
 }
+
+it('selects a primary five-hour quota without substituting a tighter secondary pool', () => {
+  const limits: ProviderRateLimits = {
+    provider: 'antigravity',
+    session: null,
+    weekly: null,
+    buckets: [
+      bucket({ group: 'Gemini', usedPercent: 2, windowMinutes: 300, resetsAt: NOW + HOUR }),
+      bucket({ group: 'Gemini', usedPercent: 56, resetsAt: NOW + DAY }),
+      bucket({ group: 'Claude', usedPercent: 95, windowMinutes: 300, resetsAt: NOW + HOUR })
+    ],
+    updatedAt: NOW,
+    error: null,
+    status: 'ok'
+  }
+  expect(getUsageHeadlineSection(limits, undefined, 'all', '5h')?.window.usedPercent).toBe(2)
+})
 
 describe('getTightestUsageResetAt', () => {
   it('returns the tightest primary window reset when under 100%', () => {
