@@ -11,7 +11,13 @@ type ReadbackImage = {
   toDataURL: () => string
   getSize: () => { width: number; height: number }
 }
-type ReadbackGuest = { isDestroyed: () => boolean; capturePage: () => Promise<ReadbackImage> }
+type CapturableGuest<Image> = {
+  isDestroyed: () => boolean
+  capturePage: () => Promise<Image>
+  once?: (event: 'destroyed', listener: () => void) => unknown
+  off?: (event: 'destroyed', listener: () => void) => unknown
+}
+type ReadbackGuest = CapturableGuest<ReadbackImage>
 
 /** Matches the renderer's former capture deadline, so a lost native completion cannot hold Draw. */
 export const CLEAN_CAPTURE_DEADLINE_MS = 10_000
@@ -78,14 +84,14 @@ export function captureCleanDocumentPage(
  * One native readback through the guest's capture lane, for every grab capture (Draw's page and a
  * selection's crop). The deadline covers both the wait for a capture already in flight and the
  * readback itself; a readback it abandons keeps the lane until Electron settles it. Takes ownership
- * of `releasePaint`: the lease is held until the readback settles so the pending native capture
- * stays drawable and can clear its wake lock. `canSubmit` is checked right before submitting, so a
- * wait the page navigated away during never reads back the next document. `confirmAfterWait` runs
- * when the readback had to wait for the lane: what the caller prepared before waiting may be stale,
- * so it is confirmed again before submitting.
+ * of `releasePaint`: the lease is held until the readback settles or its guest is destroyed, so the
+ * pending native capture stays drawable and can clear its wake lock. `canSubmit` is checked right
+ * before submitting, so a wait the page navigated away during never reads back the next document.
+ * `confirmAfterWait` runs when the readback had to wait for the lane: what the caller prepared
+ * before waiting may be stale, so it is confirmed again before submitting.
  */
 export async function readbackThroughCaptureLane<Image>(
-  guest: { isDestroyed: () => boolean; capturePage: () => Promise<Image> },
+  guest: CapturableGuest<Image>,
   signal: AbortSignal,
   releasePaint: () => void,
   deadlineMs: number,
@@ -173,7 +179,22 @@ export async function readbackThroughCaptureLane<Image>(
   const { physical } = submitted
   // A pending native readback keeps the guest drawable until Electron settles it, so the capture
   // can finish instead of holding Chromium's display-sleep wake lock indefinitely (#73414).
-  void physical.then(release, release)
+  // Destruction is also definitive: Electron may leave the native promise pending, so release the
+  // lease then rather than pinning the host renderer's throttling to a gone guest.
+  if (guest.isDestroyed()) {
+    release()
+  } else {
+    try {
+      guest.once?.('destroyed', release)
+    } catch {}
+  }
+  const settle = (): void => {
+    try {
+      guest.off?.('destroyed', release)
+    } catch {}
+    release()
+  }
+  void physical.then(settle, settle)
   const image = await Promise.race([physical, deadline])
   clearTimeout(deadlineTimer)
   return image
