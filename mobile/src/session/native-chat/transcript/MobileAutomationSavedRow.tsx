@@ -15,7 +15,8 @@ import {
   waitRowTime
 } from '../../../../../src/shared/automations/automation-chat-row'
 import { automationWhenText } from '../../../bots/mobile-bot-sheet-copy'
-import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { intlLocaleFor } from '../../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../../i18n/use-mobile-translation'
 import { typography } from '../../../theme/mobile-theme'
 import {
   scaledType,
@@ -61,6 +62,7 @@ export function MobileAutomationSavedMessage({
   const styles = useThemedStyles(stylesSheet)
   const chat = useThemedStyles(chatStylesSheet)
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const automation = message.automationSaved?.automation ?? message.waitEnded?.automation
   const bot = useContext(MobileNativeChatBotIdentityContext)
   const waits = useContext(MobileNativeChatBotWaitsContext)
@@ -77,7 +79,7 @@ export function MobileAutomationSavedMessage({
   }
   const { say } = wording
   const waitState = waitRowState(message, bot?.cancelledWaits, now, waits)
-  const when = automationWhenText(automation, true, t)
+  const when = automationWhenText(automation, true, t, intlLocale)
   const label = waitState
     ? waitRowLabel(waitState, say)
     : say(message.automationSaved?.change === 'updated' ? 'updatedAutomation' : 'createdAutomation')
