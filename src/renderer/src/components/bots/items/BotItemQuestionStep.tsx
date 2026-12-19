@@ -86,6 +86,8 @@ function focusInView(node: HTMLElement | null | undefined): void {
 
 const EMPTY_CHECKS: ReadonlySet<string> = new Set()
 
+type SendPress = { row: WeakRef<HTMLElement> | null; waited: boolean }
+
 export function BotItemQuestionStep({
   shape,
   answered,
@@ -233,12 +235,20 @@ export function BotItemQuestionStep({
       onDropLine(shown)
     }
   }
-  // Dropped if the question it was pressed on has gone by the time the words land.
-  const sendAfterWords = useSendAfterDictation<WeakRef<HTMLElement>>(otherRow, (pressedOn) => {
-    if (!pressedOn || pressedOn.deref()?.isConnected) {
+  // A Send that waited for words is dropped if its question has gone, or its answer was cleared.
+  const sendAfterWords = useSendAfterDictation<SendPress>(otherRow, (press) => {
+    if (!press?.waited || (shownWords && press.row?.deref()?.isConnected)) {
       send()
     }
   })
+  const pressSend = (): void => {
+    const press: SendPress = {
+      row: otherRow.current && new WeakRef(otherRow.current),
+      waited: false
+    }
+    sendAfterWords(press)
+    press.waited = true
+  }
   const ownWords = (index: number, words: BotItemHeldAnswer | string): void => {
     // Your words for this line, in the box: they take over its pick, and Enter answers it. A held
     // answer stays held until the box's draft is saved, so a reload can't lose it.
@@ -384,9 +394,7 @@ export function BotItemQuestionStep({
           className="shrink-0"
           disabled={sending || !canSend}
           aria-busy={sending || undefined}
-          onClick={() =>
-            sendAfterWords(otherRow.current ? new WeakRef(otherRow.current) : undefined)
-          }
+          onClick={pressSend}
         >
           {sending ? (
             <>
