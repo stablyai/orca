@@ -14,6 +14,7 @@ import {
   inTransaction,
   keyOf,
   now,
+  sameClient,
   type BotToolGrant,
   type BotToolOAuthKey
 } from './bot-tool-oauth'
@@ -126,13 +127,13 @@ async function refreshOnce(key: BotToolOAuthKey): Promise<void> {
   let gone = false
   const committed = await inTransaction(key, () =>
     commitBotToolOAuth(key.folder, key.credentialId, (current) => {
-      // Revoked only when no sign-in on the same client stands: some servers end every grant a
-      // client has for a user on one revocation, which would end that sign-in too.
+      // Revoked only when no sign-in on the same client (and issuer) stands: some servers end every
+      // grant a client has for a user on one revocation, which would end that sign-in too.
       gone =
         !current ||
         current.url !== entry.url ||
         (current.grant !== entry.grant &&
-          (!current.record.tokens || current.record.client?.client_id !== record.client?.client_id))
+          (!current.record.tokens || !sameClient(current.record, record)))
       return current?.revision === entry.revision
         ? {
             url: current.url,
