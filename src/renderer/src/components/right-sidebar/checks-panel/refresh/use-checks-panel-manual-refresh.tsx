@@ -18,7 +18,9 @@ import { getHostedReviewManualRefreshError } from '../../hosted-review/provider-
 import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import {
   checksPanelManualRefreshProvider,
+  isWslHostStoppedOrIdle,
   refreshChecksPanelHostedReview,
+  refreshWslFallbackCard,
   useChecksPanelManualRefreshFailure
 } from './hosted-review-manual-refresh'
 import type { ChecksPanelManualRefreshInput } from './manual-refresh-dependencies'
@@ -95,6 +97,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
       panelContextKeyRef.current === panelContextKey
     const refreshStartedAt = Date.now()
     const refreshProvider = checksPanelManualRefreshProvider(model)
+    const wslHostStoppedOrIdleAtClick = isWslHostStoppedOrIdle(repoOptions.repoOwnerExecutionHostId)
     let refreshOutcome = 'started'
     setIsRefreshing(true)
     recordChecksPanelPRRefreshBreadcrumb({
@@ -220,10 +223,17 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
               }
             }
           )
-          // The PR read also writes GitHub's review card, so the click asks GitHub once.
+          // The PR read also writes GitHub's review card; only stopped/idle WSL hosts keep the card read.
           const prLookupFailed =
             !refreshedPR && useAppStore.getState().prRefreshStates[prCacheKey]?.status === 'error'
-          if (!isCurrentRequest()) {
+          if (
+            !(await refreshWslFallbackCard(
+              model,
+              refreshedPR?.number ?? null,
+              wslHostStoppedOrIdleAtClick,
+              isCurrentRequest
+            ))
+          ) {
             return
           }
           if (prLookupFailed) {

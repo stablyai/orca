@@ -1,7 +1,11 @@
 import { useCallback, useState } from 'react'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { useAppStore } from '@/store/index'
+import { isWslHostOffForForge } from '@/store/github/repositories/wsl-host-off-forge'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { latestLookupGeneration } from '@/store/slices/hosted-review/refresh/lookup-generation-sequence'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
@@ -62,6 +66,42 @@ export function useChecksPanelManualRefreshFailure(
         : null,
     setManualFailure
   }
+}
+
+/** Stopped or idle WSL hosts may skip or miss the PR read; keep the click's card read for them. */
+export function isWslHostStoppedOrIdle(executionHostId: string): boolean {
+  const host = parseExecutionHostId(executionHostId)
+  if (host?.kind !== 'runtime') {
+    return false
+  }
+  const state = useAppStore.getState()
+  return (
+    isWslHostOffForForge(state, host.environmentId) ||
+    state.wslHostStatuses?.[host.environmentId]?.state === 'idle'
+  )
+}
+
+export async function refreshWslFallbackCard(
+  model: ChecksPanelManualRefreshInput,
+  prNumber: number | null,
+  stoppedOrIdleAtClick: boolean,
+  isCurrent: () => boolean
+): Promise<boolean> {
+  const { repo, branch } = model
+  if (
+    isCurrent() &&
+    repo &&
+    branch &&
+    (stoppedOrIdleAtClick || isWslHostStoppedOrIdle(getRepoExecutionHostId(repo)))
+  ) {
+    await refreshHostedReviewForClick(
+      model,
+      repo,
+      branch,
+      prNumber ?? model.fallbackGitHubPRNumber
+    ).catch(() => null)
+  }
+  return isCurrent()
 }
 
 /** The click's own review read: it never joins a read that began before the click. */
