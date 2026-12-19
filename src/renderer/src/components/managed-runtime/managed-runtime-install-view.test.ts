@@ -188,6 +188,12 @@ describe("managedRuntimeInstallView with Orca's copy", () => {
     expect(offered.prominent).toBe(true)
   })
 
+  it('offers a manual update of an installed copy before the latest version is known', () => {
+    const view = managedView({ installedCurrent: true, version: null })
+    expect(view.action?.kind).toBe('install')
+    expect(view.prominent).toBe(true)
+  })
+
   it('keeps Reinstall in the menu for a current copy kept up to date', () => {
     const current = managedView({
       updatesAutomatically: true,

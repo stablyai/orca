@@ -1,3 +1,4 @@
+import type { ReceiptHistory } from './agent-cli-receipt-history'
 import {
   AgentCliAutoRunParams,
   type AutoRunRequest
@@ -34,15 +35,15 @@ const ledgerSchema = lazyZodSchema(() =>
     .refine((entries) => Object.keys(entries).length <= MAX_INSTALLS)
 )
 type Attempt = z.infer<typeof attemptSchema>
-type Install = { program: string; channel: 'latest' | 'stable' }
+type Install = { root?: string; program: string; channel: 'latest' | 'stable' }
 
 export function installKey({ program, channel }: Install): string {
   // The launcher is stable when the native installer repoints it to a new version.
   return keySchema.parse(`${createHash('sha256').update(program).digest('hex')}:${channel}`)
 }
 
-function ledgerPath(): string {
-  return join(getProfileUserDataPath(), 'agent-cli-auto-update-attempts.json')
+function ledgerPath(root = getProfileUserDataPath()): string {
+  return join(root, 'agent-cli-auto-update-attempts.json')
 }
 
 async function readLedger(file: string): Promise<Record<string, Attempt>> {
@@ -59,7 +60,7 @@ async function readLedger(file: string): Promise<Record<string, Attempt>> {
 export async function readAgentCliAutoUpdateAttempt(
   install: Install
 ): Promise<Attempt | undefined> {
-  const file = ledgerPath()
+  const file = ledgerPath(install.root)
   await writes.get(file)
   return (await readLedger(file))[installKey(install)]
 }
@@ -96,8 +97,7 @@ export function canRecordAgentCliAttempt(
     return false
   }
   return (
-    previous.outcome === 'pending' ||
-    (previous.outcome === next.outcome && !previous.noticeShown && next.noticeShown)
+    previous.outcome === 'pending' || (previous.outcome === next.outcome && !previous.noticeShown)
   )
 }
 
@@ -107,7 +107,7 @@ export function recordAgentCliAutoUpdateAttempt(
   attempt: Attempt,
   retryAt?: number
 ): Promise<boolean> {
-  const file = ledgerPath()
+  const file = ledgerPath(install.root)
   const key = installKey(install)
   const next = attemptSchema.parse(attempt)
   return runKeyedSerializedOperation(writes, file, async () => {
@@ -129,7 +129,7 @@ export function releaseAgentCliReservation(
   attempt: Attempt,
   previous: Attempt | undefined
 ): Promise<void> {
-  const file = ledgerPath()
+  const file = ledgerPath(install.root)
   const key = installKey(install)
   return runKeyedSerializedOperation(writes, file, async () => {
     const ledger = await readLedger(file)
@@ -152,12 +152,12 @@ export function releaseAgentCliReservation(
   })
 }
 
-export function reconcileAgentCliAutoUpdateAttempts(): Promise<void> {
-  const file = ledgerPath()
+export function reconcileAgentCliAutoUpdateAttempts(history?: ReceiptHistory): Promise<void> {
+  const file = ledgerPath(history?.root)
   return runKeyedSerializedOperation(writes, file, async () => {
     const ledger = await readLedger(file)
     // A synthetic failure would look retryable if a pending receipt reappeared later.
-    if (!(await reconcileReceipts(ledger))) {
+    if (!(await reconcileReceipts(ledger, history))) {
       return
     }
     const pending = Object.values(ledger).filter((entry) => entry.outcome === 'pending')
@@ -194,8 +194,8 @@ export function checkRequest(stored: AutoRunRequest, request: AutoRunRequest) {
   }
 }
 
-function receiptFile() {
-  return join(getProfileUserDataPath(), 'agent-cli-auto-update-receipts.json')
+function receiptFile(root = getProfileUserDataPath()) {
+  return join(root, 'agent-cli-auto-update-receipts.json')
 }
 
 async function readReceipts(file: string) {
@@ -230,18 +230,18 @@ function settle(row: Receipt, ledger: Record<string, Attempt>): Receipt {
   }
 }
 
-export async function readReceipt(id: string, recover = false) {
-  const file = receiptFile()
+export async function readReceipt(id: string, recover = false, root?: string) {
+  const file = receiptFile(root)
   await writes.get(file)
   const row = (await readReceipts(file))?.find((r) => r.requestId === id)
   return recover && row?.outcome === 'pending'
-    ? settle(row, await readLedger(ledgerPath()).catch(() => ({})))
+    ? settle(row, await readLedger(ledgerPath(root)).catch(() => ({})))
     : row
 }
 
-async function reconcileReceipts(ledger: Record<string, Attempt>) {
-  const file = receiptFile()
-  const rows = await readReceipts(file).catch(() => null)
+async function reconcileReceipts(ledger: Record<string, Attempt>, history?: ReceiptHistory) {
+  const file = receiptFile(history?.root)
+  const rows = await readReceipts(file)
   if (!rows) {
     return false
   }
@@ -252,14 +252,24 @@ async function reconcileReceipts(ledger: Record<string, Attempt>) {
   if (pending.length && !(await writeDurableSecureJsonFile(file, rows))) {
     throw new Error('Could not reconcile CLI receipts')
   }
+  await history?.recover(rows)
   return true
 }
 
-export function saveReceipt(row: Receipt, release = false, retryAt?: number) {
-  const file = receiptFile()
+export function saveReceipt(
+  row: Receipt,
+  release = false,
+  retryAt?: number,
+  history?: ReceiptHistory,
+  detail?: { previousVersion: string; failure?: 'verification' | 'install' } | 'remove'
+) {
+  const file = receiptFile(history?.root)
   return runKeyedSerializedOperation(writes, file, async () => {
     const rows = (await readReceipts(file)) ?? []
     const existing = rows.find((r) => r.requestId === row.requestId)
+    if (!existing && detail === 'remove') {
+      return row
+    }
     if (existing) {
       checkRequest(existing, row)
     }
@@ -295,9 +305,16 @@ export function saveReceipt(row: Receipt, release = false, retryAt?: number) {
       }
       retained.splice(index, 1)
     }
-    if (!(await writeDurableSecureJsonFile(file, [...retained, row]))) {
+    if (detail !== 'remove') {
+      retained.push(row)
+    }
+    if (!(await writeDurableSecureJsonFile(file, retained))) {
       throw new Error('Could not persist CLI receipt')
     }
+    await history?.publish(
+      receiptsSchema.parse(retained),
+      detail && detail !== 'remove' ? { requestId: row.requestId, info: detail } : undefined
+    )
     return row
   })
 }

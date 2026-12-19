@@ -160,7 +160,11 @@ export function MobileBotItemCommentCard({
         {replyTo ? (
           <MobileBotItemReplyQuote text={replyTo.text} onShowQuestion={onShowQuestion ?? null} />
         ) : null}
-        <MobileBotItemCommentAttachments data={event.data} {...attachments}>
+        <MobileBotItemCommentAttachments
+          data={event.data}
+          {...attachments}
+          fontScale={prose.fontScale}
+        >
           {text.trim() ? (
             <MobileNativeChatMarkdown
               content={text}

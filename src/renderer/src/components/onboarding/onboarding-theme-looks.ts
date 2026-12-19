@@ -13,6 +13,7 @@ import { resolveTerminalPalette } from '../../../../shared/terminal-themes/termi
 import { TERMINAL_THEME_CATALOG } from '../../../../shared/terminal-themes/terminal-theme-catalog'
 import type { Translate } from '../../i18n/use-translate'
 import { paintableThemeColorOr } from '../../../../shared/theme/theme-color-value-policy'
+import { pluginTerminalFor } from '../plugins/state/plugin-theme-apply'
 
 export type ThemeLookBase = 'light' | 'dark'
 
@@ -140,20 +141,6 @@ function currentTerminal(
   return (
     terminalPalette(resolveTerminalPalette({ ...settings, theme: base }, base === 'dark').theme) ??
     terminalPalette(fallback)!
-  )
-}
-
-function pluginTerminalFor(
-  theme: PluginThemeRegistration,
-  terminals: readonly PluginTerminalThemeRegistration[]
-): PluginTerminalThemeRegistration | null {
-  const own = terminals.filter(
-    (terminal) =>
-      terminal.pluginKey === theme.pluginKey &&
-      (terminal.mode === theme.base || terminal.mode === 'unknown')
-  )
-  return (
-    own.find((terminal) => terminal.label === theme.label) ?? (own.length === 1 ? own[0] : null)
   )
 }
 

@@ -94,6 +94,86 @@ const COPY: Record<
     translate('automations.runFailures.agentNoCompletion', EN.agentNoCompletion),
   agentInterrupted: () =>
     translate('automations.runFailures.agentInterrupted', EN.agentInterrupted),
+  agentDidNotReceiveQueuedPrompt: (params) =>
+    withParam(params, 'agent', (agent) =>
+      translate(
+        'automations.runFailures.agentDidNotReceiveQueuedPrompt',
+        EN.agentDidNotReceiveQueuedPrompt,
+        { agent }
+      )
+    ),
+  agentCouldNotConfirmPromptOpenChatRunningItAgain: (params) =>
+    withParam(params, 'agent', (agent) =>
+      translate(
+        'automations.runFailures.agentCouldNotConfirmPromptOpenChatRunningItAgain',
+        EN.agentCouldNotConfirmPromptOpenChatRunningItAgain,
+        { agent }
+      )
+    ),
+  agentCouldNotConfirmPromptOpenChat: (params) =>
+    withParam(params, 'agent', (agent) =>
+      translate(
+        'automations.runFailures.agentCouldNotConfirmPromptOpenChat',
+        EN.agentCouldNotConfirmPromptOpenChat,
+        { agent }
+      )
+    ),
+  agentCouldNotConfirmPromptOpenRun: (params) =>
+    withParam(params, 'agent', (agent) =>
+      translate(
+        'automations.runFailures.agentCouldNotConfirmPromptOpenRun',
+        EN.agentCouldNotConfirmPromptOpenRun,
+        { agent }
+      )
+    ),
+  agentInterruptedOpenChat: (params) =>
+    withParam(params, 'agent', (agent) =>
+      translate('automations.runFailures.agentInterruptedOpenChat', EN.agentInterruptedOpenChat, {
+        agent
+      })
+    ),
+  agentDidNotComplete: (params) =>
+    withParam(params, 'agent', (agent) =>
+      translate('automations.runFailures.agentDidNotComplete', EN.agentDidNotComplete, { agent })
+    ),
+  agentDidNotStartSlept: (params) =>
+    withParam(params, 'agent', (agent) =>
+      translate('automations.runFailures.agentDidNotStartSlept', EN.agentDidNotStartSlept, {
+        agent
+      })
+    ),
+  agentResultNotRecorded: (params) =>
+    withParam(params, 'agent', (agent) =>
+      translate('automations.runFailures.agentResultNotRecorded', EN.agentResultNotRecorded, {
+        agent
+      })
+    ),
+  agentNoResultWithin6h: (params) =>
+    withParam(params, 'agent', (agent) =>
+      translate('automations.runFailures.agentNoResultWithin6h', EN.agentNoResultWithin6h, {
+        agent
+      })
+    ),
+  agentUnconfirmedAfterRestart: (params) =>
+    withParam(params, 'agent', (agent) =>
+      translate(
+        'automations.runFailures.agentUnconfirmedAfterRestart',
+        EN.agentUnconfirmedAfterRestart,
+        { agent }
+      )
+    ),
+  agentStoppedReporting: (params) =>
+    withParam(params, 'agent', (agent) =>
+      translate('automations.runFailures.agentStoppedReporting', EN.agentStoppedReporting, {
+        agent
+      })
+    ),
+  agentCommandMissing: (params) =>
+    withParam(params, 'missingCommandLine', (missingCommandLine) =>
+      translate('automations.runFailures.agentCommandMissing', EN.agentCommandMissing, {
+        missingCommandLine
+      })
+    ),
   watchTimedOut: () => translate('automations.runFailures.watchTimedOut', EN.watchTimedOut),
   wslDistroStopped: (params) => {
     const distro = params?.distro
@@ -148,6 +228,16 @@ function withSeconds(
 ): string | null {
   const seconds = params?.seconds
   return typeof seconds === 'string' ? copy(seconds) : null
+}
+
+/** A named param from the run; without it the caller shows the stored English `error`. */
+function withParam(
+  params: AutomationRun['errorParams'],
+  name: 'agent' | 'missingCommandLine',
+  copy: (value: string) => string
+): string | null {
+  const value = params?.[name]
+  return typeof value === 'string' ? copy(value) : null
 }
 
 function isAutomationRunFailureCode(code: unknown): code is AutomationRunFailureCode {

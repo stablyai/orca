@@ -64,13 +64,6 @@ import { BROWSER_CLIENT_HOSTING_RUNTIME_CAPABILITIES } from '../../../../shared/
 import { BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { offerTeamSharing } from '../hosts/shared-bot-hosts/team-sharing-offered.test-fixture'
 
-const layoutOwner = vi.hoisted(() => ({ isMain: false }))
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  get ORCA_LAYOUT_OWNER_IS_MAIN() {
-    return layoutOwner.isMain
-  }
-}))
-
 const HOME = 'folder:home-1'
 const K = personWorkspaceKey({ folderWorkspaceId: 'home-1', botId: 'agent-1', accountId: 'acct-p' })
 const VIEW = `teammate-view:${K}`
@@ -306,7 +299,6 @@ beforeEach(() => {
   resetWebSessionTabsSyncTestState()
   clearRuntimeCompatibilityCache()
   setLocalRuntimeCapabilitiesForTests([SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY])
-  layoutOwner.isMain = false
 })
 
 let stopSharing = (): void => {}
@@ -351,6 +343,7 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
   it('draws from the one paired stream on the view and sends each act there, never to the Home', async () => {
     const host = harness()
     ownerOnHome()
+    host.local.length = 0
     const home = homeSlices()
     const window = await enterView(host, frame([terminalRow('mate-t1', 'term_mate-1'), pageRow]))
     expect(host.tabStream().args).toMatchObject({
@@ -450,77 +443,71 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
     window.unmount()
   })
 
-  it.each([false, true])(
-    'opens a file and a diff as in a paired server’s workspace, with main owning the layout: %s',
-    async (layoutOwnerIsMain) => {
-      layoutOwner.isMain = layoutOwnerIsMain
-      const host = harness()
-      ownerOnHome()
-      useAppStore.setState((state) => ({
-        folderWorkspaces: [
-          ...state.folderWorkspaces,
-          makeFolderWorkspace({
-            id: 'srv-1',
-            name: 'Server',
-            folderPath: '/home/agent-1',
-            executionHostId: 'runtime:env-1'
-          })
-        ]
-      }))
-      const window = await enterView(host)
-      // Each act on the view and on a paired server's workspace, as the window sends it.
-      const actOn = async (worktreeId: string) => {
-        host.sent.length = 0
-        host.local.length = 0
-        useAppStore.getState().openFile({
-          filePath: '/home/agent-1/notes.md',
-          relativePath: 'notes.md',
-          worktreeId,
-          language: 'markdown',
-          mode: 'edit'
+  it('opens a file and a diff as in a paired server’s workspace', async () => {
+    const host = harness()
+    ownerOnHome()
+    useAppStore.setState((state) => ({
+      folderWorkspaces: [
+        ...state.folderWorkspaces,
+        makeFolderWorkspace({
+          id: 'srv-1',
+          name: 'Server',
+          folderPath: '/home/agent-1',
+          executionHostId: 'runtime:env-1'
         })
-        useAppStore
-          .getState()
-          .openDiff(worktreeId, '/home/agent-1/notes.md', 'notes.md', 'markdown', false)
-        const diff = useAppStore
-          .getState()
-          .openFiles.find((file) => file.worktreeId === worktreeId && file.mode === 'diff')!
-        // What the diff tab's loader reads it with.
-        const context = getEditorFileReadContext(useAppStore.getState(), diff, '/home/agent-1')
-        await getRuntimeGitDiff(
-          { ...context, worktreeId, worktreePath: '/home/agent-1' },
-          { filePath: 'notes.md', staged: false }
-        )
-        const tabs = (useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? [])
-          .filter((tab) => tab.contentType !== 'terminal')
-          .map((tab) => tab.contentType)
-        const sent = host.sent
-          .filter(({ method }) => method !== 'status.get')
-          .map(({ method, params }) =>
-            JSON.stringify({ method, params }).replaceAll(worktreeId, 'W')
-          )
-        return {
-          tabs,
-          sent,
-          selectors: new Set(host.sent.map(({ selector }) => selector)),
-          local: [...host.local]
-        }
+      ]
+    }))
+    const window = await enterView(host)
+    // Each act on the view and on a paired server's workspace, as the window sends it.
+    const actOn = async (worktreeId: string) => {
+      host.sent.length = 0
+      host.local.length = 0
+      useAppStore.getState().openFile({
+        filePath: '/home/agent-1/notes.md',
+        relativePath: 'notes.md',
+        worktreeId,
+        language: 'markdown',
+        mode: 'edit'
+      })
+      useAppStore
+        .getState()
+        .openDiff(worktreeId, '/home/agent-1/notes.md', 'notes.md', 'markdown', false)
+      const diff = useAppStore
+        .getState()
+        .openFiles.find((file) => file.worktreeId === worktreeId && file.mode === 'diff')!
+      // What the diff tab's loader reads it with.
+      const context = getEditorFileReadContext(useAppStore.getState(), diff, '/home/agent-1')
+      await getRuntimeGitDiff(
+        { ...context, worktreeId, worktreePath: '/home/agent-1' },
+        { filePath: 'notes.md', staged: false }
+      )
+      const tabs = (useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? [])
+        .filter((tab) => tab.contentType !== 'terminal')
+        .map((tab) => tab.contentType)
+      const sent = host.sent
+        .filter(({ method }) => method !== 'status.get')
+        .map(({ method, params }) => JSON.stringify({ method, params }).replaceAll(worktreeId, 'W'))
+      return {
+        tabs,
+        sent,
+        selectors: new Set(host.sent.map(({ selector }) => selector)),
+        local: [...host.local]
       }
-      const server = await actOn('folder:srv-1')
-      const view = await actOn(K)
-
-      expect(view.tabs).toEqual(server.tabs)
-      expect(view.sent).toEqual(server.sent)
-      expect([...server.selectors]).toEqual(['env-1'])
-      expect(view.sent).toContainEqual(expect.stringContaining('"method":"git.diff"'))
-      expect([...view.selectors]).toEqual([VIEW])
-      // Neither asked a host to open the file: files stay this window's tab, as for any paired server.
-      expect(view.sent.join()).not.toContain('session.tabs.openFile')
-      expect(view.local).toEqual([])
-      expect(server.local).toEqual([])
-      window.unmount()
     }
-  )
+    const server = await actOn('folder:srv-1')
+    const view = await actOn(K)
+
+    expect(view.tabs).toEqual(server.tabs)
+    expect(view.sent).toEqual(server.sent)
+    expect([...server.selectors]).toEqual(['env-1'])
+    expect(view.sent).toContainEqual(expect.stringContaining('"method":"git.diff"'))
+    expect([...view.selectors]).toEqual([VIEW])
+    // Neither asked a host to open the file: files stay this window's tab, as for any paired server.
+    expect(view.sent.join()).not.toContain('session.tabs.openFile')
+    expect(view.local).toEqual([])
+    expect(server.local).toEqual([])
+    window.unmount()
+  })
 
   it('reads their workspace’s host as reached, as a device of theirs reaches it, with no status entry', async () => {
     const host = harness()
@@ -706,8 +693,9 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
     expect(host.streams).toEqual([])
     const after = await windowWrites()
     expect(JSON.stringify(after)).not.toMatch(NAMES_VIEW)
-    // Only the owner's own act changed the save.
-    expect(JSON.stringify(after)).toContain('Mine')
+    // Only the owner's own act changed the local host / view save.
+    expect(after).not.toEqual(before)
+    expect(JSON.stringify(host.local)).toContain('Mine')
     expect(JSON.stringify(before)).not.toMatch(NAMES_VIEW)
     window.unmount()
   })

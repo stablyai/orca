@@ -1,7 +1,5 @@
 import type { FreshWorkspaceAgentLaunch } from '@/lib/workspace/creation/worktree-startup-payload'
 import type { TerminalState } from './terminal-state'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TabSplitTarget } from '../slices/tabs/tabs-slice-contract'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
@@ -33,8 +31,9 @@ import type {
 } from './retirement/terminal-tab-retirement'
 import type {
   AccountRestartAgent,
-  TerminalCreationExecutionFacts,
+  TerminalTabCreateOptions,
   AutomaticAgentResumeClaim,
+  CodexRestartConsent,
   CodexRestartNotice,
   HydrateWorkspaceSessionOptions
 } from './terminal-contracts'
@@ -75,37 +74,12 @@ export type TerminalActions = {
     worktreeId: string,
     targetGroupId?: string,
     shellOverride?: string,
-    options?: {
-      pendingActivationSpawn?: boolean
-      initialPtyId?: string
-      executionFacts?: TerminalCreationExecutionFacts
-      /** Stable leaf identity: an already-live pane's, or a host launch's pane before its process. */
-      initialLeafId?: string
-      /** Published atomically with the tab so its first mount cannot spawn a bare shell. */
-      pendingStartup?: TerminalState['pendingStartupByTabId'][string]
-      /** The first terminal's cwd only, published with the tab so whoever starts it reads it. */
-      initialCwd?: string
-      /** Published atomically with pendingStartup for automatic resume ownership. */
-      automaticResumeClaim?: AutomaticAgentResumeClaim
-      activate?: boolean
-      /** Places the new tab immediately after this in-group tab on initial draw and in main. */
-      afterTabId?: string
-      /** Creates the tab in a new split group instead of targetGroupId. */
-      split?: TabSplitTarget
-      recordInteraction?: boolean
-      id?: string
-      /** `id` is a mirrored host tab's `web-terminal-` id, minted here and never taken from IPC. */
-      mirroredHostTab?: boolean
-      launchAgent?: TuiAgent
-      /** The pane a host `agent.launch` laid out before its agent existed, while its fate is open. */
-      agentLaunchPane?: TerminalTab['agentLaunchPane']
-      quickCommandLabel?: string | null
-      viewMode?: Tab['viewMode']
-      startupCwd?: string
-      forceHostRuntime?: boolean
-    }
+    options?: TerminalTabCreateOptions
   ) => TerminalTab
-  openNewTerminalTabInActiveWorkspace: (groupId: string) => Promise<void>
+  openNewTerminalTabInActiveWorkspace: (
+    groupId: string,
+    options?: { autoFocus?: boolean }
+  ) => Promise<void>
   /** Synchronous retirement: provider teardown starts before state removal but is never awaited. */
   closeTab: (
     tabId: string,
@@ -204,7 +178,13 @@ export type TerminalActions = {
   consumeSuppressedPtyExit: (ptyId: string) => boolean
   isPtyShutdownPending: (ptyId: string) => boolean
   /** Codex also marks its restart notices answered. */
-  queuePaneAccountRestarts: (ptyIds: string[], agent: AccountRestartAgent) => void
+  queuePaneAccountRestarts: (
+    ptyIds: string[],
+    agent: AccountRestartAgent,
+    options?: {
+      codexConsentByPtyId?: Readonly<Record<string, CodexRestartConsent>>
+    }
+  ) => void
   discardPendingPaneAccountRestarts: (
     agent: AccountRestartAgent,
     keepPtyIds?: ReadonlySet<string>
@@ -212,12 +192,20 @@ export type TerminalActions = {
   consumePendingPaneAccountRestart: (ptyId: string) => AccountRestartAgent | null
   markCodexRestartNotices: (
     notices: (Pick<CodexRestartNotice, 'previousAccountLabel' | 'nextAccountLabel'> &
-      Partial<Pick<CodexRestartNotice, 'previousAccountId' | 'nextAccountId'>> & {
+      Partial<Pick<CodexRestartNotice, 'previousAccountId' | 'nextAccountId' | 'laneKey'>> & {
         ptyId: string
       })[]
   ) => string[]
   clearCodexRestartNotice: (ptyId: string) => void
   dismissCodexRestartNotices: (ptyIds: string[]) => void
+  /** Atomically cancels and dismisses a queued Codex restart only while it is still pending (unclaimed). */
+  cancelPendingCodexRestart: (ptyId: string) => boolean
+  /** Synchronously invalidates or retargets matched-lane Codex notices before an async switch scan runs. */
+  invalidateCodexNoticesForAccountChange: (args: {
+    isLaneInScope: (laneKey: string) => boolean
+    nextAccountId?: string | null
+    nextAccountLabel: string
+  }) => void
   reopenCodexRestartPrompt: (ptyId: string) => void
   replaceTerminalLayoutPanePtyId: (tabId: string, leafId: string, ptyId: string) => void
   setTabPaneExpanded: (tabId: string, expanded: boolean) => void

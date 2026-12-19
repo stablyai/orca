@@ -24,6 +24,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
     findProjectRowRepo,
     isProjectRowOpen,
     openWorkspaceCreate,
+    patchOpenProjectRowDetail,
     projectCommentDraft,
     projectEditingCommentDraft,
     projectMutating,
@@ -35,7 +36,6 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
     setProjectEditingCommentId,
     setProjectMutating,
     setProjectRepoNotInOrca,
-    setProjectRowDetail,
     setProjectRowDetailError,
     setProjectRowItem,
     tasksSupported
@@ -195,10 +195,8 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
               }
             : table
         )
-        if (updates.body !== undefined && isProjectRowOpen(row)) {
-          setProjectRowDetail((current) =>
-            current?.provider === 'github' ? { ...current, body: updates.body ?? '' } : current
-          )
+        if (updates.body !== undefined) {
+          patchOpenProjectRowDetail(row, (detail) => ({ ...detail, body: updates.body ?? '' }))
         }
       } catch (err) {
         triggerError()
@@ -247,13 +245,12 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
           )
         }
         setProjectCommentDraft('')
-        if (result.comment && isProjectRowOpen(row)) {
-          setProjectRowDetail((current) =>
-            current?.provider === 'github'
-              ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires the comment's `id` and types its body/author/createdAt; the thread renderer owns the rest of the record, and the recorded reply carries `id` as a NUMBER, which DetailComment permits and a narrower requirement would refuse.
-                { ...current, comments: [...current.comments, result.comment as DetailComment] }
-              : current
-          )
+        if (result.comment) {
+          patchOpenProjectRowDetail(row, (detail) => ({
+            ...detail,
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires the comment's `id` and types its body/author/createdAt; the thread renderer owns the rest of the record, and the recorded reply carries `id` as a NUMBER, which DetailComment permits and a narrower requirement would refuse.
+            comments: [...detail.comments, result.comment as DetailComment]
+          }))
         }
       } catch (err) {
         triggerError()
@@ -310,21 +307,20 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
                   translate('tasks.projectBoard.editCommentFailed', 'Failed to edit comment'))
           )
         }
-        setProjectRowDetail((current) =>
-          current?.provider === 'github'
-            ? {
-                ...current,
-                comments: current.comments.map((candidate) =>
-                  Number(candidate.id) === commentId ? { ...candidate, body } : candidate
-                )
-              }
-            : current
-        )
-        setProjectEditingCommentId(null)
-        setProjectEditingCommentDraft('')
+        patchOpenProjectRowDetail(row, (detail) => ({
+          ...detail,
+          comments: detail.comments.map((candidate) =>
+            Number(candidate.id) === commentId ? { ...candidate, body } : candidate
+          )
+        }))
+        if (isProjectRowOpen(row)) {
+          setProjectEditingCommentId(null)
+          setProjectEditingCommentDraft('')
+        }
       } catch (err) {
         triggerError()
-        setProjectRowDetailError(
+        reportProjectRowError(
+          row,
           err instanceof Error
             ? err.message
             : translate('tasks.projectBoard.editCommentFailed', 'Failed to edit comment')

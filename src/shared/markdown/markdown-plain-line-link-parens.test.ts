@@ -12,3 +12,22 @@ it('keeps only the label of a link whose address holds parentheses', () => {
     'notes and c'
   )
 })
+
+it('keeps bracketed words inside inline link labels without leaking the destination', () => {
+  expect(
+    markdownPlainLine(
+      String.raw`## [Release [draft]](https://example.test/releases) and [Roadmap \[Q1\]](https://example.test/plan)`
+    )
+  ).toBe('Release [draft] and Roadmap [Q1]')
+})
+
+it('keeps backslashes in a label that holds no escaped bracket', () => {
+  expect(markdownPlainLine(String.raw`Open [\\server\share](file://server/share) now`)).toBe(
+    String.raw`Open \\server\share now`
+  )
+})
+
+it('keeps only the label of a link or image nested in a label', () => {
+  expect(markdownPlainLine('[![CI](badge.svg)](https://ci) passing')).toBe('CI passing')
+  expect(markdownPlainLine('[a [b](u) c](v)')).toBe('a b c')
+})

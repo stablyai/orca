@@ -1,3 +1,4 @@
+import * as dispatchInput from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import { withClaudeMcpAppContext } from '../mcp-apps/claude-mcp-apps'
 import { peekMcpAppModelContext } from '../../../native-chat/mcp-apps/mcp-app-model-context'
 import { randomUUID } from 'node:crypto'
@@ -46,13 +47,9 @@ import {
 import { ClaudeControlRequestError } from '../../sdk-transport/claude-agent-sdk-control-requests'
 import {
   keptClaudeAgentRelay,
-  noteKeptClaudeAgentReplaced
+  noteClaudeAgentReplaced
 } from '../../relay/claude-kept-agent-connection'
-import {
-  admitStructuredAgentSessionInput,
-  StructuredAgentSessionInputNotAdmitted,
-  type StructuredAgentSessionAdmitFreshInput
-} from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
+import * as admission from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 
 const MAX_ACTIVE_DISPATCH_WAITERS = 64
 
@@ -133,14 +130,9 @@ function claudeWriteFailureRejection(error: unknown): AgentJournalDispatchReject
 
 export async function dispatchClaudeTurn(
   session: ClaudeSession,
-  input: {
-    sessionId?: string
-    clientMessageId?: string
+  input: Partial<dispatchInput.StructuredAgentSessionDispatchInput> & {
     body: AgentJournalMessageItem
-    requestedAt?: number
     sentUuid?: string
-    signal?: AbortSignal
-    admitFreshInput?: StructuredAgentSessionAdmitFreshInput
   },
   beforeDispatch?: () => Promise<{ steers: boolean }>
 ): Promise<AgentSessionDispatchOutcome> {
@@ -204,14 +196,21 @@ export async function dispatchClaudeTurn(
     session_id: session.providerSessionId,
     ...(clientComposed ? { client_composed: true } : {})
   }
+  const checkTarget = () => {
+    const turn = session.translator
+    const active = turn?.openTurnHasInputWork ? turn.currentTurnId : null
+    dispatchInput.assertLiveInputTurn(input.liveTurnId, active)
+  }
   const pending = { replay: beforeDispatch ? undefined : arm() }
   const authorize = beforeDispatch
     ? async () => {
+        checkTarget()
         const { steers } = await beforeDispatch()
-        await admitStructuredAgentSessionInput(input.admitFreshInput, () => {
+        await admission.admitStructuredAgentSessionInput(input.admitFreshInput, () => {
           if (session.dispatchWaiters.length >= MAX_ACTIVE_DISPATCH_WAITERS) {
             throw claudeUnwrittenUserMessageError(new Error(DISPATCH_REJECTED_QUEUE_FULL))
           }
+          checkTarget()
           pending.replay = arm()
           if (steers) {
             // `now` ends the running step at once; its open turn carries on with this message. It
@@ -236,14 +235,14 @@ export async function dispatchClaudeTurn(
       // Preserve pre-dispatch aborts for the host's Stop settlement.
       if (
         error instanceof AgentSessionPreDispatchError ||
-        error instanceof StructuredAgentSessionInputNotAdmitted ||
+        error instanceof admission.StructuredAgentSessionInputNotAdmitted ||
         isAbortSignalReason(input.signal, error)
       ) {
         throw error
       }
-      // A choice or message that never reached the kept agent; a CLI control error is reported as is.
-      if (keptClaudeAgentCannotTake(session, error)) {
-        return await replaceKeptClaudeAgent(session, error)
+      // A choice or message that never reached the agent; a CLI control error is reported as is.
+      if (claudeAgentCannotTake(session, error)) {
+        return await replaceClaudeAgent(session, error)
       }
       if (error instanceof ClaudeEffortValidationError) {
         return {
@@ -281,8 +280,8 @@ export async function dispatchClaudeTurn(
       forgetWaiter(session, waiter)
       forgetRetiredWaiter(session, waiter)
       waiter.resolve(null)
-      if (keptClaudeAgentRelay(session.connection)) {
-        return await replaceKeptClaudeAgent(session, error)
+      if (claudeAgentCannotTake(session, error)) {
+        return await replaceClaudeAgent(session, error)
       }
       // Proven unwritten frames are rejected; ambiguous writes remain unknown.
       return { state: 'rejected', ...claudeWriteFailureRejection(error) }
@@ -299,18 +298,19 @@ export async function dispatchClaudeTurn(
   return { state: 'admitted' }
 }
 
-/** Never written to the kept agent: it ended, or a write before the message never reached it. */
-function keptClaudeAgentCannotTake(session: ClaudeSession, error: unknown): boolean {
-  return (
-    keptClaudeAgentRelay(session.connection) !== null &&
-    (session.connection.closed ||
-      claudeUserMessageWasProvablyUnwritten(error) ||
-      (error instanceof Error && claudeUserMessageWasProvablyUnwritten(error.cause)))
-  )
+/** Never written: a kept agent ended or missed an earlier write, or a live agent's input broke. */
+function claudeAgentCannotTake(session: ClaudeSession, error: unknown): boolean {
+  const unwritten =
+    claudeUserMessageWasProvablyUnwritten(error) ||
+    (error instanceof Error && claudeUserMessageWasProvablyUnwritten(error.cause))
+  if (keptClaudeAgentRelay(session.connection)) {
+    return session.connection.closed || unwritten
+  }
+  return unwritten && session.connection.faulted === true
 }
 
-/** The agent kept from before the restart can't take it: once it is proven ended, a new one does. */
-async function replaceKeptClaudeAgent(
+/** The agent can't take it: once it is proven ended, a new one resumes the conversation. */
+async function replaceClaudeAgent(
   session: ClaudeSession,
   error: unknown
 ): Promise<{ state: 'rejected' } & ReturnType<typeof claudeWriteFailureRejection>> {
@@ -318,6 +318,6 @@ async function replaceKeptClaudeAgent(
     // Still possibly running: a second agent beside it would split the conversation.
     return { state: 'rejected', ...claudeWriteFailureRejection(error) }
   }
-  noteKeptClaudeAgentReplaced(session)
-  throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
+  noteClaudeAgentReplaced(session)
+  throw new admission.StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
 }

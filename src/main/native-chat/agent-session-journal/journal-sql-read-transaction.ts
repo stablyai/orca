@@ -10,11 +10,7 @@ export function readJournalSqlProjection<T>(
 ): T {
   db.exec('BEGIN')
   try {
-    const epoch =
-      db
-        .prepare('SELECT epoch FROM journal_chat_state WHERE session_id=? AND epoch IS NOT NULL')
-        .get(sessionId)
-        ?.epoch?.toString() ?? null
+    const epoch = journalChatEpoch(db, sessionId)
     if (epoch === null) {
       throw new Error('chat needs conversion before reading')
     }
@@ -27,4 +23,13 @@ export function readJournalSqlProjection<T>(
     db.exec('ROLLBACK')
     throw error
   }
+}
+
+export function journalChatEpoch(db: Database.Database, sessionId: string): string | null {
+  return (
+    db
+      .prepare('SELECT epoch FROM journal_chat_state WHERE session_id=? AND epoch IS NOT NULL')
+      .get(sessionId)
+      ?.epoch?.toString() ?? null
+  )
 }

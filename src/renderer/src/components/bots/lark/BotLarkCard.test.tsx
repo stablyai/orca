@@ -16,6 +16,7 @@ import {
 import { BotLarkCard } from './BotLarkCard'
 
 vi.mock('@/lib/bot-catalog', () => ({
+  readBots: () => [],
   refreshBotHost: vi.fn().mockResolvedValue(undefined),
   useBots: () => []
 }))
@@ -26,7 +27,8 @@ vi.mock('@/lib/connector-setup-open', () => ({
 
 vi.mock('../use-bot-host-label', () => ({
   useBotHostLabel: () => null,
-  useBotComputerLabel: () => "Maya's MacBook"
+  useBotComputerLabel: () => "Maya's MacBook",
+  selectBotComputerLabel: () => null
 }))
 
 const APP: BotLarkApp = {
@@ -228,5 +230,42 @@ describe('BotLarkCard status states and credential update', () => {
     await waitFor(() =>
       expect(screen.queryByText(/Couldn’t read the saved Feishu credentials/i)).toBeNull()
     )
+  })
+
+  it('shows App not enabled warning in list and card for appEnabled: false, and stays quiet for pending_admin', async () => {
+    const rowKey = botConnectorRowKey(BOT, `lark:${APP.appId}`)
+    liveApp = {
+      ...liveApp,
+      wsState: 'connected',
+      groupMsgStatus: 'pending_admin',
+      appEnabled: false
+    }
+    await refreshBotLark(BOT.hostId)
+
+    const view = renderCard(null)
+    expect((await screen.findAllByText('App not enabled')).length).toBeGreaterThanOrEqual(1)
+
+    view.rerender(
+      <TooltipProvider>
+        <ConfirmationDialogProvider>
+          <BotConnectorPageShown.Provider value={rowKey}>
+            <BotConnectorRowKey.Provider value={rowKey}>
+              <BotLarkCard bot={BOT} app={APP} />
+            </BotConnectorRowKey.Provider>
+          </BotConnectorPageShown.Provider>
+        </ConfirmationDialogProvider>
+      </TooltipProvider>
+    )
+    const headerStatus = screen.getAllByText('App not enabled')[0]
+    expect(headerStatus?.querySelector('.bg-status-warning')).toBeTruthy()
+    expect(screen.getByText(/must enable/i)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Copy admin approval link' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy()
+
+    liveApp = { ...liveApp, groupMsgStatus: 'pending_admin', appEnabled: true }
+    await refreshBotLark(BOT.hostId)
+    await waitFor(() => expect(screen.queryByText('App not enabled')).toBeNull())
+    expect(screen.queryByText(/must enable/i)).toBeNull()
+    expect(screen.getByText(/mention again for each follow-up/i)).toBeTruthy()
   })
 })

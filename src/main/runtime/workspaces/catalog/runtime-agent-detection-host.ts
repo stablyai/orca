@@ -2,11 +2,9 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/iden
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import {
-  HOST_DEFAULT_AGENT_DETECTION,
-  resolveWorkspaceAgentDetectionHost,
-  type AgentDetectionHost,
-  type WorkspaceAgentDetectionStore
+import type {
+  AgentDetectionHost,
+  WorkspaceAgentDetectionStore
 } from '../../../preflight/workspace-agent-detection'
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
 
@@ -22,6 +20,8 @@ export async function resolveRuntimeAgentDetectionHost(
   worktreeId: string | null | undefined,
   repoId?: string
 ): Promise<AgentDetectionHost> {
+  const { HOST_DEFAULT_AGENT_DETECTION, resolveWorkspaceAgentDetectionHost } =
+    await import('../../../preflight/workspace-agent-detection')
   const { store } = context
   if (!store) {
     if (!worktreeId && repoId) {

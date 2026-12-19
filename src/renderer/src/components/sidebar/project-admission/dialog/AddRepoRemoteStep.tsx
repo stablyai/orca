@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { FolderOpen, Plus } from 'lucide-react'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -46,6 +46,7 @@ export function RemoteStep({
   server
 }: RemoteStepProps): React.JSX.Element {
   const t = useTranslate()
+  const hostPathFieldId = useId()
   const [browsing, setBrowsing] = useState(false)
   const [addingServerHost, setAddingServerHost] = useState(false)
   const targetRows = useBoundedHostRows(
@@ -150,11 +151,15 @@ export function RemoteStep({
         </div>
 
         <div className="space-y-1">
-          <label className="text-[11px] font-medium text-muted-foreground">
+          <label
+            htmlFor={hostPathFieldId}
+            className="text-[11px] font-medium text-muted-foreground"
+          >
             {t('auto.components.sidebar.AddRepoRemoteStep.ef410aa881', 'Host path')}
           </label>
           <div className="flex gap-2">
             <Input
+              id={hostPathFieldId}
               value={remotePath}
               onChange={(event) => onRemotePathChange(event.target.value)}
               onKeyDown={(event) => {

@@ -31,20 +31,44 @@ export function decodeBase64Bytes(value: string): Uint8Array {
 
 const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 
+type FromBase64Fn = (
+  value: string,
+  options?: { alphabet?: 'base64' | 'base64url'; lastChunkHandling?: 'loose' | 'strict' }
+) => Uint8Array<ArrayBuffer>
+
+function isFromBase64Fn(value: unknown): value is FromBase64Fn {
+  return typeof value === 'function'
+}
+
 // Reject forgiving atob forms (missing padding, whitespace, stray bits) in O(1); re-encoding large frames is costly on Hermes.
 export function decodeCanonicalBase64Bytes(value: string): Uint8Array | null {
+  if (value.length % 4 !== 0) {
+    return null
+  }
+  const padding = value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0
+  const expectedLength = (value.length / 4) * 3 - padding
+  const nativeFromBase64: unknown = Reflect.get(Uint8Array, 'fromBase64')
+  if (isFromBase64Fn(nativeFromBase64)) {
+    let bytes: Uint8Array<ArrayBuffer>
+    try {
+      bytes = nativeFromBase64.call(Uint8Array, value, {
+        alphabet: 'base64',
+        lastChunkHandling: 'strict'
+      })
+    } catch {
+      return null
+    }
+    // Why: fromBase64 skips ASCII whitespace per spec; the length equation rejects any whitespace in O(1).
+    return bytes.length === expectedLength ? bytes : null
+  }
   let bytes: Uint8Array
   try {
     bytes = decodeBase64Bytes(value)
   } catch {
     return null
   }
-  if (value.length % 4 !== 0) {
-    return null
-  }
-  const padding = value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0
   // Why: the length equation rules out whitespace, which atob strips.
-  if (bytes.length !== (value.length / 4) * 3 - padding) {
+  if (bytes.length !== expectedLength) {
     return null
   }
   if (padding === 0) {

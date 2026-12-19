@@ -1,7 +1,6 @@
 import type * as RuntimeRpcCallModule from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { makeWorktree } from '../../../slices/worktrees/worktree.test-fixture'
 import {
   drawTabsFromMain,
@@ -142,180 +141,168 @@ async function localWorkspaceWithTabs() {
   return { termTabId, editorTabId: editorTab!.id }
 }
 
-it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
-  'rename waits for main’s frame with no hold, draws on ok, and stays unchanged on refusal',
-  async () => {
-    const { termTabId } = await localWorkspaceWithTabs()
-    layoutApplyTestTransport.answerWith('pending')
+it('rename waits for main’s frame with no hold, draws on ok, and stays unchanged on refusal', async () => {
+  const { termTabId } = await localWorkspaceWithTabs()
+  layoutApplyTestTransport.answerWith('pending')
 
-    store.getState().setTabCustomTitle(termTabId, 'Build', { recordInteraction: false })
+  store.getState().setTabCustomTitle(termTabId, 'Build', { recordInteraction: false })
 
-    // Main-first: no local mutation or held-tab lock before main's frame arrives.
-    expect(
-      (store.getState().tabsByWorktree[WT] ?? []).find((t) => t.id === termTabId)?.customTitle ??
-        null
-    ).toBeNull()
-    expect(
-      (store.getState().unifiedTabsByWorktree[WT] ?? []).find((t) => t.id === termTabId)
-        ?.customLabel ?? null
-    ).toBeNull()
-    expect(isDrawnTabHeld(WT, termTabId)).toBe(false)
-    expect(layoutApplyTestTransport.pendingCount).toBe(1)
-    expect(layoutApplyTestTransport.sentOfType('renameTab')).toMatchObject([
-      { type: 'renameTab', tabId: termTabId, kind: 'custom', title: 'Build' }
-    ])
+  // Main-first: no local mutation or held-tab lock before main's frame arrives.
+  expect(
+    (store.getState().tabsByWorktree[WT] ?? []).find((t) => t.id === termTabId)?.customTitle ?? null
+  ).toBeNull()
+  expect(
+    (store.getState().unifiedTabsByWorktree[WT] ?? []).find((t) => t.id === termTabId)
+      ?.customLabel ?? null
+  ).toBeNull()
+  expect(isDrawnTabHeld(WT, termTabId)).toBe(false)
+  expect(layoutApplyTestTransport.pendingCount).toBe(1)
+  expect(layoutApplyTestTransport.sentOfType('renameTab')).toMatchObject([
+    { type: 'renameTab', tabId: termTabId, kind: 'custom', title: 'Build' }
+  ])
 
-    layoutApplyTestTransport.answerPending({ ok: false, code: 'tab_not_found' })
-    await main!.settle()
+  layoutApplyTestTransport.answerPending({ ok: false, code: 'tab_not_found' })
+  await main!.settle()
 
-    expect(
-      (store.getState().tabsByWorktree[WT] ?? []).find((t) => t.id === termTabId)?.customTitle ??
-        null
-    ).toBeNull()
-    expect(
-      (store.getState().unifiedTabsByWorktree[WT] ?? []).find((t) => t.id === termTabId)
-        ?.customLabel ?? null
-    ).toBeNull()
+  expect(
+    (store.getState().tabsByWorktree[WT] ?? []).find((t) => t.id === termTabId)?.customTitle ?? null
+  ).toBeNull()
+  expect(
+    (store.getState().unifiedTabsByWorktree[WT] ?? []).find((t) => t.id === termTabId)
+      ?.customLabel ?? null
+  ).toBeNull()
 
-    store.getState().setTabCustomTitle(termTabId, 'Build', { recordInteraction: false })
-    expect(isDrawnTabHeld(WT, termTabId)).toBe(false)
-    layoutApplyTestTransport.answerWith('apply')
-    layoutApplyTestTransport.answerPending()
-    await main!.settle()
+  store.getState().setTabCustomTitle(termTabId, 'Build', { recordInteraction: false })
+  expect(isDrawnTabHeld(WT, termTabId)).toBe(false)
+  layoutApplyTestTransport.answerWith('apply')
+  layoutApplyTestTransport.answerPending()
+  await main!.settle()
 
-    expect(
-      (store.getState().tabsByWorktree[WT] ?? []).find((t) => t.id === termTabId)?.customTitle
-    ).toBe('Build')
-    expect(
-      (store.getState().unifiedTabsByWorktree[WT] ?? []).find((t) => t.id === termTabId)
-        ?.customLabel
-    ).toBe('Build')
-  }
-)
+  expect(
+    (store.getState().tabsByWorktree[WT] ?? []).find((t) => t.id === termTabId)?.customTitle
+  ).toBe('Build')
+  expect(
+    (store.getState().unifiedTabsByWorktree[WT] ?? []).find((t) => t.id === termTabId)?.customLabel
+  ).toBe('Build')
+})
 
-it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
-  'pin waits for main’s frame with no hold, draws on ok, and stays unchanged on refusal',
-  async () => {
-    const { termTabId, editorTabId } = await localWorkspaceWithTabs()
-    expect(store.getState().groupsByWorktree[WT]?.[0]?.tabOrder).toEqual([termTabId, editorTabId])
+it('pin waits for main’s frame with no hold, draws on ok, and stays unchanged on refusal', async () => {
+  const { termTabId, editorTabId } = await localWorkspaceWithTabs()
+  expect(store.getState().groupsByWorktree[WT]?.[0]?.tabOrder).toEqual([termTabId, editorTabId])
 
-    layoutApplyTestTransport.answerWith('pending')
-    store.getState().pinTab(editorTabId, { recordInteraction: false })
+  layoutApplyTestTransport.answerWith('pending')
+  store.getState().pinTab(editorTabId, { recordInteraction: false })
 
-    // Main-first: no local pin, reorder, or held-tab lock before main's frame arrives.
-    expect(
-      (store.getState().unifiedTabsByWorktree[WT] ?? []).find((t) => t.id === editorTabId)?.isPinned
-    ).not.toBe(true)
-    expect(store.getState().groupsByWorktree[WT]?.[0]?.tabOrder).toEqual([termTabId, editorTabId])
-    expect(isDrawnTabHeld(WT, editorTabId)).toBe(false)
-    expect(layoutApplyTestTransport.pendingCount).toBe(1)
-    expect(layoutApplyTestTransport.sentOfType('setTabProps')).toMatchObject([
-      { type: 'setTabProps', tabId: editorTabId, isPinned: true }
-    ])
+  // Main-first: no local pin, reorder, or held-tab lock before main's frame arrives.
+  expect(
+    (store.getState().unifiedTabsByWorktree[WT] ?? []).find((t) => t.id === editorTabId)?.isPinned
+  ).not.toBe(true)
+  expect(store.getState().groupsByWorktree[WT]?.[0]?.tabOrder).toEqual([termTabId, editorTabId])
+  expect(isDrawnTabHeld(WT, editorTabId)).toBe(false)
+  expect(layoutApplyTestTransport.pendingCount).toBe(1)
+  expect(layoutApplyTestTransport.sentOfType('setTabProps')).toMatchObject([
+    { type: 'setTabProps', tabId: editorTabId, isPinned: true }
+  ])
 
-    layoutApplyTestTransport.answerPending({ ok: false, code: 'tab_not_found' })
-    await main!.settle()
+  layoutApplyTestTransport.answerPending({ ok: false, code: 'tab_not_found' })
+  await main!.settle()
 
-    expect(
-      (store.getState().unifiedTabsByWorktree[WT] ?? []).find((t) => t.id === editorTabId)?.isPinned
-    ).not.toBe(true)
-    expect(store.getState().groupsByWorktree[WT]?.[0]?.tabOrder).toEqual([termTabId, editorTabId])
+  expect(
+    (store.getState().unifiedTabsByWorktree[WT] ?? []).find((t) => t.id === editorTabId)?.isPinned
+  ).not.toBe(true)
+  expect(store.getState().groupsByWorktree[WT]?.[0]?.tabOrder).toEqual([termTabId, editorTabId])
 
-    store.getState().pinTab(editorTabId, { recordInteraction: false })
-    expect(isDrawnTabHeld(WT, editorTabId)).toBe(false)
-    layoutApplyTestTransport.answerWith('apply')
-    layoutApplyTestTransport.answerPending()
-    await main!.settle()
+  store.getState().pinTab(editorTabId, { recordInteraction: false })
+  expect(isDrawnTabHeld(WT, editorTabId)).toBe(false)
+  layoutApplyTestTransport.answerWith('apply')
+  layoutApplyTestTransport.answerPending()
+  await main!.settle()
 
-    expect(
-      (store.getState().unifiedTabsByWorktree[WT] ?? []).find((t) => t.id === editorTabId)?.isPinned
-    ).toBe(true)
-    expect(store.getState().groupsByWorktree[WT]?.[0]?.tabOrder).toEqual([editorTabId, termTabId])
-  }
-)
+  expect(
+    (store.getState().unifiedTabsByWorktree[WT] ?? []).find((t) => t.id === editorTabId)?.isPinned
+  ).toBe(true)
+  expect(store.getState().groupsByWorktree[WT]?.[0]?.tabOrder).toEqual([editorTabId, termTabId])
+})
 
-it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
-  'server-routed preview pin waits for the server frame without local draw or hold',
-  async () => {
-    store.setState(store.getInitialState(), true)
-    const tabId = 'remote-preview-tab'
-    const groupId = 'remote-group-1'
-    store.setState({
-      activeWorktreeId: REMOTE_WT,
-      repos: [{ ...repoBase, executionHostId: `runtime:${ENV_ID}` }],
-      worktreesByRepo: {
-        [REPO]: [
-          makeWorktree({
-            id: REMOTE_WT,
-            repoId: REPO,
-            path: '/remote/feature',
-            hostId: `runtime:${ENV_ID}`,
-            runtimeOwnerEnvironmentId: ENV_ID
-          })
-        ]
-      },
-      unifiedTabsByWorktree: {
-        [REMOTE_WT]: [
-          {
-            id: tabId,
-            entityId: 'file-1',
-            groupId,
-            worktreeId: REMOTE_WT,
-            contentType: 'editor',
-            label: 'a.ts',
-            customLabel: null,
-            color: null,
-            sortOrder: 0,
-            createdAt: 1,
-            isPreview: true
-          }
-        ]
-      },
-      groupsByWorktree: {
-        [REMOTE_WT]: [{ id: groupId, worktreeId: REMOTE_WT, activeTabId: tabId, tabOrder: [tabId] }]
-      }
-    })
+it('server-routed preview pin waits for the server frame without local draw or hold', async () => {
+  store.setState(store.getInitialState(), true)
+  const tabId = 'remote-preview-tab'
+  const groupId = 'remote-group-1'
+  store.setState({
+    activeWorktreeId: REMOTE_WT,
+    repos: [{ ...repoBase, executionHostId: `runtime:${ENV_ID}` }],
+    worktreesByRepo: {
+      [REPO]: [
+        makeWorktree({
+          id: REMOTE_WT,
+          repoId: REPO,
+          path: '/remote/feature',
+          hostId: `runtime:${ENV_ID}`,
+          runtimeOwnerEnvironmentId: ENV_ID
+        })
+      ]
+    },
+    unifiedTabsByWorktree: {
+      [REMOTE_WT]: [
+        {
+          id: tabId,
+          entityId: 'file-1',
+          groupId,
+          worktreeId: REMOTE_WT,
+          contentType: 'editor',
+          label: 'a.ts',
+          customLabel: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 1,
+          isPreview: true
+        }
+      ]
+    },
+    groupsByWorktree: {
+      [REMOTE_WT]: [{ id: groupId, worktreeId: REMOTE_WT, activeTabId: tabId, tabOrder: [tabId] }]
+    }
+  })
 
-    const redraw = vi.fn()
-    serverRpc.holdNext = true
-    unregisterServerRoute = provideServerLayoutApplyRoutes(ENV_ID, (worktreeId) =>
-      worktreeId === REMOTE_WT
-        ? {
-            environmentId: ENV_ID,
-            serverTabId: (desktopTabId) => desktopTabId,
-            desktopTabId: (serverTabId) => serverTabId,
-            redraw
-          }
-        : null
-    )
+  const redraw = vi.fn()
+  serverRpc.holdNext = true
+  unregisterServerRoute = provideServerLayoutApplyRoutes(ENV_ID, (worktreeId) =>
+    worktreeId === REMOTE_WT
+      ? {
+          environmentId: ENV_ID,
+          serverTabId: (desktopTabId) => desktopTabId,
+          desktopTabId: (serverTabId) => serverTabId,
+          redraw
+        }
+      : null
+  )
 
-    store.getState().pinTab(tabId, { recordInteraction: false })
+  store.getState().pinTab(tabId, { recordInteraction: false })
 
-    const drawn = (store.getState().unifiedTabsByWorktree[REMOTE_WT] ?? []).find(
-      (t) => t.id === tabId
-    )
-    expect(drawn?.isPinned).not.toBe(true)
-    expect(drawn?.isPreview).toBe(true)
-    expect(isDrawnTabHeld(REMOTE_WT, tabId)).toBe(false)
-    expect(serverRpc.calls).toMatchObject([
-      {
-        target: { kind: 'environment', environmentId: ENV_ID },
-        method: 'layout.apply',
-        params: { command: { type: 'setTabProps', tabId, isPinned: true } }
-      }
-    ])
+  const drawn = (store.getState().unifiedTabsByWorktree[REMOTE_WT] ?? []).find(
+    (t) => t.id === tabId
+  )
+  expect(drawn?.isPinned).not.toBe(true)
+  expect(drawn?.isPreview).toBe(true)
+  expect(isDrawnTabHeld(REMOTE_WT, tabId)).toBe(false)
+  expect(serverRpc.calls).toMatchObject([
+    {
+      target: { kind: 'environment', environmentId: ENV_ID },
+      method: 'layout.apply',
+      params: { command: { type: 'setTabProps', tabId, isPinned: true } }
+    }
+  ])
 
-    serverRpc.pending.shift()!({ ok: false, code: 'tab_not_found' })
-    await Promise.resolve()
-    await Promise.resolve()
-    await Promise.resolve()
-    await Promise.resolve()
+  serverRpc.pending.shift()!({ ok: false, code: 'tab_not_found' })
+  await Promise.resolve()
+  await Promise.resolve()
+  await Promise.resolve()
+  await Promise.resolve()
 
-    const afterRefusal = (store.getState().unifiedTabsByWorktree[REMOTE_WT] ?? []).find(
-      (t) => t.id === tabId
-    )
-    expect(afterRefusal?.isPinned).not.toBe(true)
-    expect(afterRefusal?.isPreview).toBe(true)
-    expect(redraw).toHaveBeenCalledTimes(1)
-  }
-)
+  const afterRefusal = (store.getState().unifiedTabsByWorktree[REMOTE_WT] ?? []).find(
+    (t) => t.id === tabId
+  )
+  expect(afterRefusal?.isPinned).not.toBe(true)
+  expect(afterRefusal?.isPreview).toBe(true)
+  expect(redraw).toHaveBeenCalledTimes(1)
+})

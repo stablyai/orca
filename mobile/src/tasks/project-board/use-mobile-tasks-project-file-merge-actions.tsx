@@ -26,6 +26,8 @@ export type ProjectFileMergeActionsInput = Pick<
   | 'expandedPrFilePath'
   | 'findProjectRowRepo'
   | 'captureTaskListRefresh'
+  | 'isProjectRowOpen'
+  | 'patchOpenProjectRowDetail'
   | 'prFileCommentDrafts'
   | 'prFileContents'
   | 'projectMutating'
@@ -40,7 +42,6 @@ export type ProjectFileMergeActionsInput = Pick<
   | 'setPrFileContents'
   | 'beginFileLoad'
   | 'setProjectMutating'
-  | 'setProjectRowDetail'
   | 'setProjectRowDetailError'
   | 'setProjectRowItem'
 >
@@ -55,6 +56,8 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
     expandedPrFilePath,
     findProjectRowRepo,
     captureTaskListRefresh,
+    isProjectRowOpen,
+    patchOpenProjectRowDetail,
     prFileCommentDrafts,
     prFileContents,
     projectMutating,
@@ -69,7 +72,6 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
     setPrFileContents,
     beginFileLoad,
     setProjectMutating,
-    setProjectRowDetail,
     setProjectRowDetailError,
     setProjectRowItem
   } = model
@@ -213,19 +215,21 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
           path: file.path,
           line
         }
-        setPrFileCommentDrafts((current) => {
-          const next = { ...current }
-          delete next[draftKey]
-          return next
-        })
-        setProjectRowDetail((current) =>
-          current?.provider === 'github'
-            ? { ...current, comments: [...current.comments, comment] }
-            : current
-        )
+        if (isProjectRowOpen(row)) {
+          setPrFileCommentDrafts((current) => {
+            const next = { ...current }
+            delete next[draftKey]
+            return next
+          })
+        }
+        patchOpenProjectRowDetail(row, (detail) => ({
+          ...detail,
+          comments: [...detail.comments, comment]
+        }))
       } catch (err) {
         triggerError()
-        setProjectRowDetailError(
+        reportProjectRowError(
+          row,
           err instanceof Error
             ? err.message
             : translate('tasks.itemActions.addReviewCommentFailed', 'Failed to add review comment')

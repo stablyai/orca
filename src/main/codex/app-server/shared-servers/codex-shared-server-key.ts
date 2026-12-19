@@ -12,6 +12,7 @@ import {
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { compareAppVersions } from '../../../../shared/app-lifecycle/identity/app-version'
 import { parseCodexCliVersion } from '../../../../shared/agent-launch/startup/codex-cli-installation'
+import type { CodexLaunchAccountBinding } from '../codex-app-server-connection-types'
 import type { CodexAppServerLaunch } from '../codex-app-server-connection'
 import { parseTomlKeyPath } from '../../configuration/toml/config-toml-key-path'
 
@@ -26,12 +27,31 @@ const PER_CHAT_ENV_KEYS = [
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
 ] as const
 
+export type CodexSharedServerFreshStartCheck = (
+  chatLaunch: CodexAppServerLaunch,
+  serverLaunch: CodexAppServerLaunch
+) => Promise<(() => Error | null) | null>
+
+export type CodexSharedServerOpenOptions = {
+  sessionId: string
+  /** Its run may outlive this app; false for a chat whose tools end with it (a bot's). */
+  keepable?: boolean
+  /** skills/extraRoots/set replaces the whole process's list, so the roots are part of the key. */
+  skillRoots: readonly string[]
+  /** What the launch's `codex --version` reported; part of the drain generation. */
+  codexVersion?: string | null
+  start?: { startedFor: string | undefined; passive: boolean; current: () => boolean } | undefined
+  freshStart?: CodexSharedServerFreshStartCheck
+  launchAccount?: CodexLaunchAccountBinding
+}
+
 export type CodexSharedServerSpec = {
   key: string
   codexVersion?: string | null
   launch: CodexAppServerLaunch
   /** This chat's own identity values, set on each of its threads' commands instead. */
   chatEnv: Readonly<Record<string, string>>
+  launchAccount?: CodexLaunchAccountBinding
 }
 
 /** Drain generation: the version this launch's `codex --version` reported, plus the mtimes of the
@@ -59,7 +79,8 @@ async function launchGeneration(
 export async function codexSharedServerSpec(
   launch: CodexAppServerLaunch,
   skillRoots: readonly string[],
-  codexVersion: string | null = null
+  codexVersion: string | null = null,
+  launchAccount?: CodexLaunchAccountBinding
 ): Promise<CodexSharedServerSpec> {
   const generation = await launchGeneration(launch, codexVersion)
   const configs = configValues(launch.args)
@@ -105,7 +126,8 @@ export async function codexSharedServerSpec(
     // Otherwise the stock CLI runs the same from any folder, and a worktree cwd would pin that
     // folder (Windows can't delete it) for every chat on the server.
     launch: { command: launch.command, args, cwd, env, envToDelete },
-    chatEnv
+    chatEnv,
+    ...(launchAccount ? { launchAccount } : {})
   }
 }
 

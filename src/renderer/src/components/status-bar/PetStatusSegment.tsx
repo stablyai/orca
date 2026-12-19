@@ -13,7 +13,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useAppStore } from '../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { BUNDLED_PET, BUNDLED_PETS, findBundledPet, isBundledPetId } from '../pet/pet-models'
 import { PET_SIZE_MAX, PET_SIZE_MIN } from '../../../../shared/pets/pet-types'
 import { useTranslate } from '@/i18n/use-translate'
@@ -26,14 +26,14 @@ import { appStoreActions } from '@/store/actions'
 function PetStatusSegmentInner(): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
-  const petVisible = useAppStore((s) => s.petVisible)
+  const petVisible = useAppStoreKey('petVisible')
   const setPetVisible = appStoreActions.setPetVisible
-  const petId = useAppStore((s) => s.petId)
+  const petId = useAppStoreKey('petId')
   const setPetId = appStoreActions.setPetId
-  const customPets = useAppStore((s) => s.customPets)
+  const customPets = useAppStoreKey('customPets')
   const addCustomPet = appStoreActions.addCustomPet
   const removeCustomPet = appStoreActions.removeCustomPet
-  const petSize = useAppStore((s) => s.petSize)
+  const petSize = useAppStoreKey('petSize')
   const setPetSize = appStoreActions.setPetSize
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget

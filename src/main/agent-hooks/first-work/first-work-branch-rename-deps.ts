@@ -1,3 +1,4 @@
+import type { TaskFolderMemberCheckout } from '../../../shared/project/task-folder/task-folder-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { getConfiguredBranchPrefix } from '../../ipc/worktrees/creation/worktree-branch-name'
@@ -5,6 +6,8 @@ import type { resolveCommitMessageSettings as resolveTextGenerationParams } from
 import type { AgentGenerationFailureOutput } from '../../text-generation/failures/agent-failure-output'
 import type { GenerationTargetDeps } from './first-work-generation-target'
 import type { FirstWorkAttemptDeps } from './first-work-rename-attempts'
+
+export type FirstWorkTaskFolder = { root: string; members: readonly TaskFolderMemberCheckout[] }
 
 export type FirstWorkBranchRenameDeps = FirstWorkAttemptDeps &
   GenerationTargetDeps & {
@@ -19,6 +22,9 @@ export type FirstWorkBranchRenameDeps = FirstWorkAttemptDeps &
     /** Require Orca creation provenance before renaming a branch. */
     canRenameOrcaCreatedBranch: (worktreeId: string) => boolean
     setDisplayName: (worktreeId: string, displayName: string) => void
+    /** Multi-repo Task Folder checkouts; companions on the generated branch follow its rename. */
+    getTaskFolder: (worktreeId: string) => FirstWorkTaskFolder | undefined
+    setTaskFolderMembers: (worktreeId: string, members: TaskFolderMemberCheckout[]) => void
     /** Best-effort local folder alignment after the branch rename. */
     renameWorktreeFolder?: (worktreeId: string, newLeaf: string) => Promise<boolean>
     /** Null clears the badge; failureOutput supplies bounded local diagnostics. */

@@ -60,8 +60,8 @@ function subagentDetails(
   return text || result || facts ? { text, result, facts } : null
 }
 
-/** One subagent as a status row: the agent mark with a spinner while it works and a red ✕ when it
- *  failed, its name, then its open icon. Opens to what it is doing or its result. */
+/** One subagent as a status row: the agent mark with a static working dot while it works and a red ✕
+ *  when it failed, its name, then its open icon. Opens to what it is doing or its result. */
 function NativeChatSubagentRow({
   agent,
   disclosureKey,
@@ -78,6 +78,7 @@ function NativeChatSubagentRow({
     <NativeChatEventRow
       icon={<Bot aria-hidden className="size-3.5" />}
       badge={state === 'working' ? 'running' : state === 'failed' ? 'failed' : null}
+      staticWorkingBadge
       label={agent.label}
       action={
         onOpen ? (
@@ -155,6 +156,7 @@ export function NativeChatSubagentRun({
       badge={
         working ? 'running' : (alertState ?? header.verdictState) === 'failed' ? 'failed' : null
       }
+      staticWorkingBadge
       label={[headline, summary, header.tokens].filter(Boolean).join(', ')}
       disclosureKey={
         disclosureId === undefined ? undefined : `subagent-roster:${disclosureId}:${block.groupId}`

@@ -34,7 +34,8 @@ export function formatPrCommentRelativeTime(
   const months = Math.floor(days / 30)
   if (months < 12) {
     return t('auto.components.rightSidebar.checksPanel.commentTime.monthsAgo', '{{count}}mo ago', {
-      count: months
+      count: months,
+      defaultValue_one: '{{count}}mo ago'
     })
   }
   return t('auto.components.rightSidebar.checksPanel.commentTime.yearsAgo', '{{count}}y ago', {

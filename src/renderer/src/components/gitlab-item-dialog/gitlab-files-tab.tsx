@@ -30,6 +30,8 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
     setInlineCommentLine
   } = state
   const canSubmitInlineComment = hasBoundedCommentBodyText(inlineCommentBody)
+  const lineLabel = t('auto.components.GitLabItemDialog.7a7204417f', 'Line')
+  const inlineCommentLabel = t('auto.components.GitLabItemDialog.21f8dde18a', 'Inline comment')
   return (
     <TabsContent value="files" className="mt-0 space-y-3">
       {loading && !details ? (
@@ -43,6 +45,7 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
               <select
                 value={inlineCommentFilePath}
                 onChange={(event) => setInlineCommentFilePath(event.target.value)}
+                aria-label={t('auto.components.GitLabItemDialog.ceb08a733d', 'File')}
                 className="h-8 min-w-0 rounded-md border border-input bg-background px-2 text-xs text-foreground"
               >
                 <option value="">{t('auto.components.GitLabItemDialog.ceb08a733d', 'File')}</option>
@@ -56,7 +59,8 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
                 value={inlineCommentLine}
                 onChange={(event) => setInlineCommentLine(event.target.value)}
                 inputMode="numeric"
-                placeholder={t('auto.components.GitLabItemDialog.7a7204417f', 'Line')}
+                aria-label={lineLabel}
+                placeholder={lineLabel}
                 className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
               />
             </div>
@@ -64,7 +68,8 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
               value={inlineCommentBody}
               onChange={(event) => setInlineCommentBody(event.target.value)}
               rows={2}
-              placeholder={t('auto.components.GitLabItemDialog.21f8dde18a', 'Inline comment')}
+              aria-label={inlineCommentLabel}
+              placeholder={inlineCommentLabel}
               className="mt-2 w-full resize-none rounded-md border border-input bg-background px-2.5 py-1.5 text-sm shadow-xs focus:border-ring focus:outline-none focus:ring-[3px] focus:ring-ring/50"
             />
             <div className="mt-2 flex justify-end">
@@ -118,6 +123,10 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
             ))}
           </div>
         </>
+      ) : details && details.files === undefined ? (
+        <p className="text-sm text-muted-foreground">
+          {t('auto.components.GitHubItemDialog.filesUnavailable', "Couldn't load changed files.")}
+        </p>
       ) : (
         <p className="text-sm text-muted-foreground">
           {t('auto.components.GitLabItemDialog.808b1ca1ba', 'No changed files.')}

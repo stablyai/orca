@@ -93,6 +93,7 @@ beforeEach(() => {
   })
   setRelayedWslHostStatusStore({
     statusIds: () => statuses.keys(),
+    answered: (id) => statuses.has(id),
     publish: (id, status) => statuses.set(id, verified(id, status.capabilities ?? [])),
     clear: (id) => statuses.delete(id),
     machineConnected: () => true

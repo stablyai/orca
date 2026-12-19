@@ -11,8 +11,20 @@ import {
   MobileNativeChatBotWaitsContext
 } from '../../mobile-native-chat-bot-identity'
 import { Pressable, Text, View, StyleSheet } from 'react-native'
-import { Bot, Brain, ChevronRight, ListTodo, Send, Wrench, Zap } from 'lucide-react-native'
-import { nativeChatBotUpdateLine } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
+import {
+  Bot,
+  Brain,
+  ChevronRight,
+  ListTodo,
+  Notebook,
+  Send,
+  Wrench,
+  Zap
+} from 'lucide-react-native'
+import {
+  nativeChatBotUpdateLine,
+  type NativeChatBotUpdateMark
+} from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing, pressedStyle } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -30,12 +42,13 @@ import {
 import { MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP } from './mobile-native-chat-activity-join'
 import { useMobileNativeChatMessageTimeLabel } from './MobileNativeChatMessageTime'
 
-const icons = {
+const icons: Record<NativeChatBotUpdateMark, typeof Bot> = {
   agent: Bot,
   automation: Zap,
   item: ListTodo,
   request: Send,
   memory: Brain,
+  context: Notebook,
   tool: Wrench
 }
 

@@ -2,7 +2,7 @@ import type { Source } from './messages-snapshot'
 import { createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { chmodSync, closeSync, mkdirSync, openSync } from 'node:fs'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import SyncDatabase from '../sqlite/sync-database'
 import type { IMessageConnection } from '../../shared/connector-imessage-contract'
 import { requireIMessageHost } from './imessage-switch'
 
@@ -17,10 +17,11 @@ export type SelfChat = Readonly<{
   chatGuid: string
   accountId: string
   dedicatedAccount?: string
+  destinations?: string[]
   botId?: string
 }>
 
-export function openIMessageState(userData: string): DatabaseSync {
+export function openIMessageState(userData: string): SyncDatabase {
   requireIMessageHost()
   const directory = join(userData, 'imessage')
   mkdirSync(directory, { recursive: true, mode: 0o700 })
@@ -28,9 +29,15 @@ export function openIMessageState(userData: string): DatabaseSync {
   const path = join(directory, 'state.sqlite')
   closeSync(openSync(path, 'a', 0o600))
   chmodSync(path, 0o600)
-  const db = new DatabaseSync(path, { enableForeignKeyConstraints: true })
+  const db = new SyncDatabase(path, { timeout: 5000 })
   try {
-    db.exec(`CREATE TABLE IF NOT EXISTS connection (
+    db.exec(`PRAGMA auto_vacuum = INCREMENTAL;
+    PRAGMA journal_mode = WAL;
+    PRAGMA synchronous = FULL;
+    PRAGMA journal_size_limit = 8388608;
+    PRAGMA temp_store = MEMORY;
+    PRAGMA foreign_keys = ON;
+    CREATE TABLE IF NOT EXISTS connection (
       singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
       generation TEXT UNIQUE NOT NULL, secret BLOB NOT NULL, target TEXT NOT NULL
     ) STRICT;
@@ -47,6 +54,7 @@ export function openIMessageState(userData: string): DatabaseSync {
       source_id INTEGER PRIMARY KEY, expires INTEGER NOT NULL
     ) STRICT;
     CREATE INDEX IF NOT EXISTS observed_date ON observed(created);
+    CREATE INDEX IF NOT EXISTS observed_generation ON observed(generation);
     CREATE TABLE IF NOT EXISTS send_budget (
       generation TEXT PRIMARY KEY REFERENCES connection(generation) ON DELETE CASCADE,
       used INTEGER NOT NULL
@@ -64,11 +72,13 @@ export function openIMessageState(userData: string): DatabaseSync {
       key TEXT PRIMARY KEY REFERENCES request(key) ON DELETE CASCADE
     ) STRICT;
     CREATE TABLE IF NOT EXISTS attempt (
-      reply TEXT PRIMARY KEY, request TEXT NOT NULL REFERENCES request(key) ON DELETE CASCADE,
-      digest TEXT NOT NULL, sent INTEGER NOT NULL, outgoing TEXT, incoming TEXT
+      reply TEXT PRIMARY KEY, request TEXT REFERENCES request(key) ON DELETE SET NULL,
+      digest TEXT NOT NULL, sent INTEGER NOT NULL, outgoing TEXT, incoming TEXT, outcome TEXT
     ) STRICT;
+    CREATE INDEX IF NOT EXISTS attempt_request ON attempt(request);
     CREATE INDEX IF NOT EXISTS echo_lookup ON attempt(digest,sent);
     CREATE INDEX IF NOT EXISTS budget ON attempt(sent)`)
+    migrateAttemptRequestNullable(db)
     return db
   } catch (error) {
     db.close()
@@ -76,7 +86,7 @@ export function openIMessageState(userData: string): DatabaseSync {
   }
 }
 
-export function transaction<T>(db: DatabaseSync, work: () => T): T {
+export function transaction<T>(db: SyncDatabase, work: () => T): T {
   requireIMessageHost()
   db.exec('BEGIN IMMEDIATE')
   try {
@@ -109,7 +119,7 @@ function targetDigest(secret: Uint8Array, target: SelfChat): string {
     .digest('hex')
 }
 
-export function createConnection(db: DatabaseSync, target: SelfChat): IMessageConnection {
+export function createConnection(db: SyncDatabase, target: SelfChat): IMessageConnection {
   requireIMessageHost()
   const generation = randomUUID()
   const secret = randomBytes(32)
@@ -132,7 +142,7 @@ export function createConnection(db: DatabaseSync, target: SelfChat): IMessageCo
 }
 
 export function connectionKey(
-  db: DatabaseSync,
+  db: SyncDatabase,
   connection: IMessageConnection,
   target: SelfChat
 ): Uint8Array {
@@ -147,30 +157,66 @@ export function connectionKey(
 }
 
 export function disconnect(
-  state: DatabaseSync,
+  state: SyncDatabase,
   connection: IMessageConnection,
   target: SelfChat
 ): void {
   transaction(state, () => {
     connectionKey(state, connection, target)
-    state.exec('DELETE FROM missing_join')
+    state.exec('DELETE FROM missing_join; DELETE FROM attempt')
     state.prepare('DELETE FROM connection WHERE generation=?').run(connection.generation)
   })
 }
 
+function migrateAttemptRequestNullable(db: SyncDatabase): void {
+  const columns = db.prepare('PRAGMA table_info(attempt)').all()
+  const requestCol = columns.find((col) => col.name === 'request')
+  if (requestCol?.notnull === 1) {
+    transaction(db, () => {
+      db.exec(`CREATE TABLE attempt_v2 (
+      reply TEXT PRIMARY KEY, request TEXT REFERENCES request(key) ON DELETE SET NULL,
+      digest TEXT NOT NULL, sent INTEGER NOT NULL, outgoing TEXT, incoming TEXT, outcome TEXT
+    ) STRICT;
+    INSERT INTO attempt_v2 (reply, request, digest, sent, outgoing, incoming)
+      SELECT reply, request, digest, sent, outgoing, incoming FROM attempt;
+    DROP TABLE attempt;
+    ALTER TABLE attempt_v2 RENAME TO attempt;
+    CREATE INDEX IF NOT EXISTS attempt_request ON attempt(request);
+    CREATE INDEX IF NOT EXISTS echo_lookup ON attempt(digest,sent);
+    CREATE INDEX IF NOT EXISTS budget ON attempt(sent)`)
+    })
+    return
+  }
+  if (!columns.some((col) => col.name === 'outcome')) {
+    db.exec('ALTER TABLE attempt ADD COLUMN outcome TEXT')
+  }
+}
+
 export function reconcileCursor(
-  state: DatabaseSync,
+  state: SyncDatabase,
   source: Source,
-  saved: { cursor: number; baseline: number; file: unknown }
+  saved: { cursor: number; baseline: number; file: unknown },
+  earliest: bigint,
+  connected: bigint
 ) {
   if (source.file === saved.file && source.high >= saved.cursor) {
     return saved
   }
   const { db, file } = source
-  const cursor = Number(
-    db.prepare('SELECT max(ROWID) AS id FROM message WHERE ROWID<=?').get(saved.cursor)?.id ?? 0
-  )
-  const baseline = Math.min(saved.baseline, cursor)
+  let cursor: number
+  if (file !== saved.file) {
+    state.exec('DELETE FROM missing_join')
+    // Row numbers belong to one file. Seek to the first recoverable timestamp in its replacement.
+    const first = db
+      .prepare('SELECT min(ROWID) AS id FROM message WHERE date>=? AND (date>? OR ROWID>?)')
+      .get(earliest, connected, saved.baseline)?.id
+    cursor = typeof first === 'number' ? first - 1 : source.high
+  } else {
+    cursor = Number(
+      db.prepare('SELECT max(ROWID) AS id FROM message WHERE ROWID<=?').get(saved.cursor)?.id ?? 0
+    )
+  }
+  const baseline = file === saved.file ? Math.min(saved.baseline, cursor) : cursor
   state.prepare('UPDATE checkpoint SET file=?, baseline=?, cursor=?').run(file, baseline, cursor)
   return { cursor, baseline }
 }

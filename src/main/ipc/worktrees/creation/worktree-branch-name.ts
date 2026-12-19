@@ -26,15 +26,10 @@ export function computeBranchName(
 
 /** Validate prefix settings early so creation errors identify configuration rather than opaque Git failures. */
 export function computeValidatedBranchName(
-  sanitizedWorktreeName: string,
+  sanitizedName: string,
   settings: BranchPrefixSettings,
   gitUsername: string | null
 ): string {
-  // Git rejects a ref component ending in .lock; only the branch is rewritten so the folder keeps its name.
-  const sanitizedName = sanitizedWorktreeName
-    .split('/')
-    .map((segment) => segment.replace(/-?\.lock$/, '-lock'))
-    .join('/')
   const prefix = getConfiguredBranchPrefix(settings, gitUsername)
   if (prefix === null) {
     return sanitizedName

@@ -1,7 +1,6 @@
 import { useMemo } from 'react'
 import { useShallow, shallow } from '@/store/shallow'
-import { useAppStore } from '@/store/index'
-import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { deriveRunningAgentSendTargets } from '@/lib/agent-session/messaging/running-agent-targets'
 import { agentSendDisabledReasonLabel } from '@/lib/agent-session/messaging/agent-send-disabled-reason-label'
@@ -26,7 +25,10 @@ export function useIsWorktreePickingSendTarget(worktreeId: string, enabled = tru
 export function useWorktreeAgentSendTargets(worktreeId: string): BranchContext['targets'] {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
-  const control = useAppStore(useShallow((s) => selectSendTargetControlInputs(s, worktreeId)))
+  const control = useAppStoreFields(
+    ['agentSendPopoverTargetMode', 'agentStatusEpoch'],
+    useShallow((s) => selectSendTargetControlInputs(s, worktreeId))
+  )
   const inputs = useAppStoreWithHostStatuses(
     (s, statuses) => selectSendTargetInputs(s, statuses, worktreeId),
     shallow

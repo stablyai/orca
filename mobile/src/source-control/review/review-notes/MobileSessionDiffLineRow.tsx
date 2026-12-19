@@ -88,6 +88,7 @@ export function DiffLineRow({
               commentsBusy && styles.diffCommentButtonDisabled
             ]}
             disabled={commentsBusy}
+            accessibilityRole="button"
             onPress={() => {
               if (commentLine !== undefined) {
                 onStartComment(commentLine)
@@ -115,6 +116,7 @@ export function DiffLineRow({
                 <Pressable
                   style={({ pressed }) => [styles.diffCommentDeleteButton, pressed && pressedStyle]}
                   disabled={commentsBusy}
+                  accessibilityRole="button"
                   onPress={() => onDeleteComment(comment.id)}
                   accessibilityLabel={t(
                     'session.diffLineRow.deleteNoteLabel',

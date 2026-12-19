@@ -44,12 +44,15 @@ export const GENERAL_SUB_PAGE_ENTRY_ANCHORS: readonly (readonly [GeneralSubPage,
   ['editor', GENERAL_SETTING_ANCHORS.autoSaveDelay]
 ]
 
-export const GENERAL_SETTING_OWNERS: Readonly<Record<string, GeneralSubPage | null>> = {
+type GeneralSettingAnchor = (typeof GENERAL_SETTING_ANCHORS)[keyof typeof GENERAL_SETTING_ANCHORS]
+
+const GENERAL_SETTING_OWNER_MAP = {
   [GENERAL_SETTING_ANCHORS.folder]: 'folder',
   [GENERAL_SETTING_ANCHORS.nesting]: 'folder',
   [GENERAL_SETTING_ANCHORS.worktrees]: 'worktrees',
   [GENERAL_SETTING_ANCHORS.defaultWorktreeHost]: null,
   [GENERAL_SETTING_ANCHORS.openIn]: 'open-in',
+  [GENERAL_SETTING_ANCHORS.cliSkill]: null,
   [GENERAL_SETTING_ANCHORS.autoSave]: null,
   [GENERAL_SETTING_ANCHORS.autoSaveDelay]: 'editor',
   [GENERAL_SETTING_ANCHORS.formatOnSave]: 'editor',
@@ -65,6 +68,7 @@ export const GENERAL_SETTING_OWNERS: Readonly<Record<string, GeneralSubPage | nu
   [GENERAL_SETTING_ANCHORS.editorKeybindings]: 'editor',
   [GENERAL_SETTING_ANCHORS.minimap]: 'editor',
   [GENERAL_SETTING_ANCHORS.jsonSchemas]: 'editor',
+  [GENERAL_SETTING_ANCHORS.inlineBlame]: 'editor',
   [GENERAL_SETTING_ANCHORS.diffView]: 'editor',
   [GENERAL_SETTING_ANCHORS.diffGuessFileEncoding]: 'editor',
   [GENERAL_SETTING_ANCHORS.diffFileEncoding]: 'editor',
@@ -76,7 +80,10 @@ export const GENERAL_SETTING_OWNERS: Readonly<Record<string, GeneralSubPage | nu
   [GENERAL_SETTING_ANCHORS.spellcheck]: 'editor',
   [GENERAL_SETTING_ANCHORS.reviewNotes]: 'editor',
   'general-editor-settings': 'editor'
-}
+} satisfies Record<GeneralSettingAnchor | 'general-editor-settings', GeneralSubPage | null>
+
+export const GENERAL_SETTING_OWNERS: Readonly<Record<string, GeneralSubPage | null>> =
+  GENERAL_SETTING_OWNER_MAP
 
 export type GeneralSearchDescriptor = {
   sectionId: string
@@ -88,5 +95,9 @@ export function generalSetting(
   sectionId: string,
   entry: SettingsSearchEntry
 ): GeneralSearchDescriptor {
-  return { sectionId, page: GENERAL_SETTING_OWNERS[sectionId] ?? null, entry }
+  return {
+    sectionId,
+    page: GENERAL_SETTING_OWNERS[sectionId] ?? null,
+    entry: entry.targetSectionId ? entry : { ...entry, targetSectionId: sectionId }
+  }
 }

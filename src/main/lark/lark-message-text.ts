@@ -1,4 +1,6 @@
 // Conversation ID helpers and message text/mention extraction for Feishu/Lark events.
+import type { OwnerPlaceTarget } from '../local-connectors/admission'
+import { escapeRegex } from '../../shared/text/regex-escaping'
 import { asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-transport'
 import type { LarkMessageMention } from './lark-ws-events'
 
@@ -35,7 +37,67 @@ function postRowText(row: readonly unknown[], botMentionKeys: ReadonlySet<string
   return text
 }
 
+function postRowHasAttachment(row: unknown): boolean {
+  return (
+    Array.isArray(row) &&
+    row.some((node) => {
+      const tag = asLarkRecord(node)?.tag
+      return tag === 'img' || tag === 'media'
+    })
+  )
+}
+
 export const larkReplyAccount = (appId: string): string => `lark:${appId}`
+
+const LARK_OPEN_ID_PREFIX = 'open_id:'
+
+export function parseLarkOwnerOpenIdContainer(containerId: string): string | null {
+  if (!containerId.startsWith(LARK_OPEN_ID_PREFIX)) {
+    return null
+  }
+  const openId = containerId.slice(LARK_OPEN_ID_PREFIX.length)
+  return openId || null
+}
+
+/** Resolves the most recently used paired owner DM destination for proactive Feishu/Lark posts. */
+export async function resolveLarkOwnerPlace<
+  TApp extends { appId: string; botId: string; ownerOpenId?: string }
+>(
+  appsCache: ReadonlyMap<string, TApp>,
+  credentialStore: { getAppsForBot(botId: string): Promise<readonly TApp[]> },
+  stateStore: { listSeenPeople(appId: string): readonly { openId: string; lastSeenAt: number }[] },
+  botId: string
+): Promise<OwnerPlaceTarget | null> {
+  const byId = new Map<string, TApp>()
+  for (const app of appsCache.values()) {
+    if (app.botId === botId && app.ownerOpenId) {
+      byId.set(app.appId, app)
+    }
+  }
+  for (const app of await credentialStore.getAppsForBot(botId).catch(() => [])) {
+    if (app.ownerOpenId && !byId.has(app.appId)) {
+      byId.set(app.appId, app)
+    }
+  }
+  let best: OwnerPlaceTarget | null = null
+  for (const app of byId.values()) {
+    const lastUsedAt =
+      stateStore.listSeenPeople(app.appId).find((p) => p.openId === app.ownerOpenId)?.lastSeenAt ??
+      0
+    if (!best || lastUsedAt > best.lastUsedAt) {
+      best = {
+        source: 'lark',
+        externalId: larkConversationExternalId(
+          app.appId,
+          `${LARK_OPEN_ID_PREFIX}${app.ownerOpenId!}`
+        ),
+        label: 'your Feishu / Lark DM',
+        lastUsedAt
+      }
+    }
+  }
+  return best
+}
 
 export function larkConversationExternalId(appId: string, containerId: string): string {
   return `${appId}:${containerId}`
@@ -52,13 +114,73 @@ export function parseLarkConversationExternalId(
 }
 
 // These message types carry only resource keys and metadata, never readable text.
-const ATTACHMENT_ONLY_MSG_TYPES: ReadonlySet<string> = new Set([
+export const ATTACHMENT_ONLY_MSG_TYPES: ReadonlySet<string> = new Set([
   'image',
   'file',
   'audio',
   'media',
   'sticker'
 ])
+
+const EMPTY_KEYS: ReadonlySet<string> = new Set()
+
+export function isLarkBroadcastMention(
+  mention: Pick<LarkMessageMention, 'key' | 'openId'>
+): boolean {
+  const key = mention.key.trim().toLowerCase()
+  const openId = mention.openId?.trim().toLowerCase()
+  return key === '@_all' || key === '@all' || openId === 'all'
+}
+
+export function isLarkAddressedToOther(
+  mentions: readonly LarkMessageMention[],
+  botOpenId?: string
+): boolean {
+  if (
+    !botOpenId ||
+    mentions.length === 0 ||
+    mentions.some((m) => m.openId === botOpenId) ||
+    mentions.some(isLarkBroadcastMention)
+  ) {
+    return false
+  }
+  return true
+}
+
+// Single-pass longest-key-first replacement avoids prefix collisions, cascading rewrites, and `$` expansion.
+export function replaceLarkMentionPlaceholders(
+  text: string,
+  mentions: readonly LarkMessageMention[],
+  stripKeys: ReadonlySet<string> = EMPTY_KEYS
+): string {
+  const replacements = new Map<string, string>()
+  for (const key of stripKeys) {
+    if (key) {
+      replacements.set(key, '')
+    }
+  }
+  for (const mention of mentions) {
+    if (!mention.key || replacements.has(mention.key)) {
+      continue
+    }
+    if (isLarkBroadcastMention(mention)) {
+      if (mention.key.toLowerCase() !== '@all') {
+        replacements.set(mention.key, '@all')
+      }
+      continue
+    }
+    const name = mention.name?.trim()
+    if (name) {
+      replacements.set(mention.key, `@${name}`)
+    }
+  }
+  if (replacements.size === 0) {
+    return text
+  }
+  const keys = [...replacements.keys()].sort((a, b) => b.length - a.length)
+  const pattern = new RegExp(`(?:${keys.map(escapeRegex).join('|')})(?![A-Za-z0-9_])`, 'g')
+  return text.replace(pattern, (match) => replacements.get(match) ?? match)
+}
 
 export function extractLarkMessageText(
   msgType: string,
@@ -73,24 +195,28 @@ export function extractLarkMessageText(
     botOpenId ? mentions.filter((m) => m.openId === botOpenId).map((m) => m.key) : []
   )
   let rawText = content
+  let postRows: unknown[] | undefined
   try {
     const parsed = asLarkRecord(JSON.parse(content))
     if (msgType === 'text') {
       rawText = asLarkString(parsed?.text) ?? ''
-    } else if (msgType === 'post' && parsed) {
-      const title = asLarkString(parsed.title)
-      const rows = (Array.isArray(parsed.content) ? parsed.content : []).flatMap((row) =>
+    } else if (msgType === 'post') {
+      const title = asLarkString(parsed?.title)
+      if (!title && !Array.isArray(parsed?.content)) {
+        return null
+      }
+      postRows = Array.isArray(parsed?.content) ? parsed.content : []
+      const rows = postRows.flatMap((row) =>
         Array.isArray(row) ? [postRowText(row, botMentionKeys)] : []
       )
       rawText = [title, ...rows].filter(Boolean).join('\n')
     }
   } catch {
+    if (msgType === 'post') {
+      return null
+    }
     rawText = content
   }
-  let cleaned = rawText
-  for (const key of botMentionKeys) {
-    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    cleaned = cleaned.replace(new RegExp(`${escaped}(?![A-Za-z0-9_])`, 'g'), '')
-  }
-  return cleaned.trim()
+  const text = replaceLarkMentionPlaceholders(rawText, mentions, botMentionKeys).trim()
+  return !text && postRows?.some(postRowHasAttachment) ? null : text
 }

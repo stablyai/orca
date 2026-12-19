@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT,
   type ScrollToCurrentWorkspaceRevealRequestDetail
@@ -16,9 +17,17 @@ import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts
 import { hasRenderedSidebarRowKey } from '../listing/rendered-row-keys'
 import { getKnownSidebarWorktreeById } from './folder-reveal'
 import { readSidebarRevealTarget } from '../../sidebar-reveal-target-state'
+import { readBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { runWithFinally } from '@/lib/run-with-finally'
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
+
+function isHiddenByBotFilter(worktree: Worktree): boolean {
+  return readBotHiddenWorktreeIdentities(getAppStoreState(), readRuntimeStatuses()).has(
+    getWorktreeHostIdentity(worktree)
+  )
+}
 
 function workspacePassesFilters(
   worktree: Worktree,
@@ -60,7 +69,7 @@ export function useSidebarRevealRequests(args: {
     revealWorkspaceFilters
   } = args
   const { setGroupBy, revealSidebarRow, revealWorktreeInSidebar } = getAppStoreState()
-  const pendingRevealSidebarRow = useAppStore((s) => s.pendingRevealSidebarRow)
+  const pendingRevealSidebarRow = useAppStoreKey('pendingRevealSidebarRow')
   const confirm = useConfirmationDialog()
   const confirmationPending = useRef(false)
   const latestArgs = useRef(args)
@@ -84,7 +93,7 @@ export function useSidebarRevealRequests(args: {
       setGroupBy('repo')
       return
     }
-    if (hasFilters && !hasRenderedSidebarRowKey(sectionRows, rowKey)) {
+    if (!hasRenderedSidebarRowKey(sectionRows, rowKey)) {
       const target = getKnownSidebarWorktreeById(
         rowKey,
         worktreeMap,
@@ -92,7 +101,7 @@ export function useSidebarRevealRequests(args: {
         worktrees,
         currentSidebarExecutionHostId
       )
-      if (target) {
+      if (target && (hasFilters || isHiddenByBotFilter(target))) {
         revealWorkspaceFilters(target)
       }
     }
@@ -146,7 +155,7 @@ export function useSidebarRevealRequests(args: {
       }
       // Collapsed groups hide rows without excluding their workspaces from the filter results.
       if (
-        hasFilters &&
+        (hasFilters || isHiddenByBotFilter(activeWorktree)) &&
         !workspacePassesFilters(activeWorktree, visibleWorktrees, visibleFolderWorkspaces)
       ) {
         if (confirmationPending.current) {
@@ -179,7 +188,7 @@ export function useSidebarRevealRequests(args: {
           return
         }
         if (
-          latest.hasFilters &&
+          (latest.hasFilters || isHiddenByBotFilter(activeWorktree)) &&
           !workspacePassesFilters(
             activeWorktree,
             latest.visibleWorktrees,

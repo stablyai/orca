@@ -275,7 +275,11 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
       }
     }
     const cleanIdleEvict =
-      expected && !exitedDuringStartup && (close?.cause ?? 'evict') === 'evict' && settledCleanly
+      expected &&
+      !exitedDuringStartup &&
+      close?.cause === 'evict' &&
+      close.resting === true &&
+      settledCleanly
     released = await releaseExitedStructuredAgentSessionOwner(
       context,
       sessionId,

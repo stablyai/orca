@@ -41,16 +41,20 @@ export type CodexAppServerInvocation = {
   /** Kill unsupervised plugin trees before stdin EOF; root exit leaves children behind and blocks tree killing. */
   treeKillOnFinish?: boolean
   allowHost?: boolean
+  /** Server notifications (no id), e.g. skills/changed; server requests are not delivered. */
+  onNotification?: (method: string) => void
 }
 
 type JsonRpcResponse = {
   id?: number
+  method?: unknown
   result?: unknown
   error?: { code?: number; message?: string }
 }
 
 export type CodexAppServerRpc = {
   signal?: AbortSignal
+  readonly initializeResult?: unknown
   /** Per-call deadline within the session deadline; absent/null uses only the session deadline. */
   request: (
     method: string,
@@ -152,6 +156,9 @@ async function runCodexAppServerSessionOnce<T>(
       }
       const message = parsed as JsonRpcResponse
       if (typeof message.id !== 'number') {
+        if (typeof message.method === 'string') {
+          invocation.onNotification?.(message.method)
+        }
         return
       }
       const waiter = pending.get(message.id)
@@ -213,12 +220,9 @@ async function runCodexAppServerSessionOnce<T>(
   }
 
   function notify(method: string, params?: Record<string, unknown>): void {
-    const payload: Record<string, unknown> = { method }
-    if (params !== undefined) {
-      payload.params = params
-    }
     try {
-      sendLine(payload)
+      // JSON.stringify leaves out undefined params.
+      sendLine({ method, params })
     } catch {
       // Notifications are fire-and-forget; a dead child fails the next request.
     }
@@ -251,12 +255,8 @@ async function runCodexAppServerSessionOnce<T>(
           )
         }, timeoutMs)
       }
-      const payload: Record<string, unknown> = { method, id }
-      if (params !== undefined) {
-        payload.params = params
-      }
       try {
-        sendLine(payload)
+        sendLine({ method, id, params })
       } catch (error) {
         pending.delete(id)
         reject(error instanceof Error ? error : new Error(String(error)))
@@ -291,12 +291,12 @@ async function runCodexAppServerSessionOnce<T>(
 
   try {
     const session = async (): Promise<T> => {
-      await requestRpc('initialize', {
+      const initializeResult = await requestRpc('initialize', {
         clientInfo: { name: 'orca_desktop', title: 'Orca', version: '0.0.0' },
         ...(invocation.experimentalApi ? { capabilities: { experimentalApi: true } } : {})
       })
       notify('initialized')
-      return body({ request: requestRpc, notify, signal: lifetime.signal })
+      return body({ request: requestRpc, notify, signal: lifetime.signal, initializeResult })
     }
     // Killing the child cannot settle a callback awaiting unrelated work; race the whole callback.
     return await Promise.race([session(), deadlinePromise])

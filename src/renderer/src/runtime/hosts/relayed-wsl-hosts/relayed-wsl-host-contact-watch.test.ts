@@ -22,7 +22,7 @@ const awake: RelayedWslHostView = {
 }
 
 afterEach(() => {
-  noteRelayedWslMachinesListed(['win'], relayedWslContactEpoch())
+  noteRelayedWslMachinesListed(['win', 'mac'], relayedWslContactEpoch())
   setRelayedWslHosts([])
 })
 
@@ -141,4 +141,42 @@ it('marks a machine lost when its hosts were listed after the last look', () => 
   contact.set(false)
   expect(isFollowableRelayedWslHost(awake)).toBe(false)
   contact.stop()
+})
+
+it('lists only the machine that came back, not one that stayed in contact', () => {
+  const other: RelayedWslHostView = {
+    ...awake,
+    environmentId: 'relayed-wsl:mac:Debian',
+    pairedEnvironmentId: 'mac'
+  }
+  setRelayedWslHosts([awake, other])
+  const live = new Map([
+    ['win', true],
+    ['mac', true]
+  ])
+  let notify = () => {}
+  const relist = vi.fn()
+  const stop = watchRelayedWslMachineContact({
+    machineConnected: (machine) => live.get(machine) === true,
+    subscribe: (listener) => {
+      notify = listener
+      return () => {}
+    },
+    relist
+  })
+  live.set('win', false)
+  notify()
+  live.set('win', true)
+  notify()
+  expect(relist.mock.calls).toEqual([['win']])
+  expect(isFollowableRelayedWslHost(other)).toBe(true)
+
+  // Both come back in one store update: each gets its own read.
+  relist.mockClear()
+  live.set('win', false).set('mac', false)
+  notify()
+  live.set('win', true).set('mac', true)
+  notify()
+  expect(relist.mock.calls).toEqual([['win'], ['mac']])
+  stop()
 })

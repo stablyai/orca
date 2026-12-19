@@ -5,28 +5,25 @@ import { searchKeywords } from '../../search/settings-search-keywords'
 export function getCodexTerminalServerIsolationTitle(t: Translate = translate): string {
   return t(
     'settings.agents.codexTerminalServerIsolation.title',
-    'Run each Codex terminal on its own server'
+    'Separate server per Codex terminal'
   )
 }
 
 export function getCodexTerminalServerIsolationDescription(t: Translate = translate): string {
   return t(
     'settings.agents.codexTerminalServerIsolation.description',
-    "Keeps Orca's status and closing tabs working correctly. Turn off to use Codex's shared server and its agents overview. Applies to new terminals."
+    'New terminals track status and close independently. Turn off for Codex’s agents overview.'
   )
 }
 
 export function getCodexSharedServerWarningTitle(t: Translate = translate): string {
-  return t(
-    'settings.agents.codexSharedServerWarning.title',
-    'Warn when a Codex tab shares a server'
-  )
+  return t('settings.agents.codexSharedServerWarning.title', 'Warn about shared Codex servers')
 }
 
 export function getCodexSharedServerWarningDescription(t: Translate = translate): string {
   return t(
     'settings.agents.codexSharedServerWarning.description',
-    'Shows a notice on a Codex you started yourself when it shares a server with other tabs, because its agent status may be wrong.'
+    'Manually started Codex sessions may show the wrong status on a shared server.'
   )
 }
 

@@ -4,7 +4,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
 import {
   TEAMMATE_ACCOUNT_WIDE,
@@ -28,11 +27,7 @@ describe('the workspace tier’s method table', () => {
     const unclassified = registered.filter((name) => !classOf.has(name))
     expect(unclassified, 'classify these in teammate-method-classes.json').toEqual([])
     expect(classified.length).toBe(classOf.size)
-    // session.tabs.reopenClosed is registered only when ORCA_LAYOUT_OWNER_IS_MAIN is on, but stays classified for switch-on.
-    const gatedOff = ORCA_LAYOUT_OWNER_IS_MAIN ? [] : ['session.tabs.reopenClosed']
-    expect(
-      [...classOf.keys()].filter((name) => !registered.includes(name) && !gatedOff.includes(name))
-    ).toEqual([])
+    expect([...classOf.keys()].filter((name) => !registered.includes(name))).toEqual([])
   })
 
   it("gives teammates every chat method the owner has, except the host's own restart and tool plumbing", () => {
@@ -42,7 +37,6 @@ describe('the workspace tier’s method table', () => {
       'agentSession.restartResumable',
       'agentSession.restartResumableDismiss',
       'agentSession.restartResume',
-      'agentSession.subscribeTurnCompletions',
       'agentSession.toolCaller'
     ])
     const refusedChat = ALL_RPC_METHODS.filter(
@@ -160,15 +154,23 @@ describe('the workspace tier’s method table', () => {
     expect(combined.filter((name, index) => combined.indexOf(name) !== index)).toEqual([])
     for (const name of combined) {
       expect(byName.has(name), `unregistered viewOwnerWindow method: ${name}`).toBe(true)
-      expect(classOf.get(name), `viewOwnerWindow must only classify refused methods: ${name}`).toBe(
-        'refused'
-      )
     }
     for (const name of ownFacts) {
+      expect(
+        classOf.get(name),
+        `viewOwnerWindow.ownFacts must only classify refused methods: ${name}`
+      ).toBe('refused')
       expect(
         byName.get(name)?.permission,
         `viewOwnerWindow.ownFacts must stay workspace-read permission: ${name}`
       ).toBe('workspace')
+    }
+    for (const name of quietStreams) {
+      const method = byName.get(name)
+      expect(
+        method !== undefined && 'stream' in method && method.stream === true,
+        `viewOwnerWindow.quietStreams must name streaming methods: ${name}`
+      ).toBe(true)
     }
   })
 })
@@ -245,7 +247,7 @@ describe('a teammate’s own Home tab list (rule 4)', () => {
       }))
     // The Home tab write API: each takes the person (`person` or `people`) as a required field.
     const writes =
-      /\b(publishStructuredAgentSessionTab|activateMobileSessionTab|closeMobileSessionTab|refuseUnattributedMobileSessionTabClose|closeChatTabs|commitStructuredAgentSessionCreate|createStructuredAgentSessionForWorktree|createStructuredWorkerSession(ForWorktree)?|createMobileSessionTerminal|openPersonFile)\(/g
+      /\b(publishStructuredAgentSessionTab|activateMobileSessionTab|closeMobileSessionTab|refuseUnattributedMobileSessionTabClose|closeChatTabs|commitStructuredAgentSessionCreate|createStructuredAgentSessionForWorktree(?:Lazily)?|createStructuredWorkerSession(ForWorktree)?|createMobileSessionTerminal|openPersonFile)\(/g
     // Sources: the caller's scope at a handler, a chat's stamp, the host's own state, the list a
     // session-tab call names (`resolveSessionTabTarget`, which reads one of those), the teammate the
     // list resolved from the caller's scope at admission names (`listHolder`, `browserTabListOf`);
