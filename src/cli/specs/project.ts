@@ -10,6 +10,21 @@ export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
     examples: ['orca project list', 'orca project list --json']
   },
   {
+    path: ['project', 'run-protected'],
+    summary: 'Ask a person to run one command with a Proton Pass field or temporary input',
+    usage:
+      'orca project run-protected --project <id> --source <pass://vault/item/field|temporary> --variable <NAME> --cwd <absolute-path> --argv <json-array> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'project', 'source', 'variable', 'cwd', 'argv'],
+    notes: [
+      'Open Project Settings → Secrets → Review command on the same host within two minutes. Only the desktop owner can approve. The command has 30 seconds to finish.',
+      'Use --environment local or a paired runtime. Supply an absolute executable and arguments as a JSON array. Never put credentials in the command line.',
+      'The trusted program and its children can read the field and contact other destinations. Only literal matches are redacted. Output exceeding 64 KiB per stream is withheld.'
+    ],
+    examples: [
+      `orca project run-protected --project demo --source temporary --variable API_TOKEN --cwd /srv/demo --argv '["/srv/demo/check","--dry-run"]'`
+    ]
+  },
+  {
     path: ['project', 'setups'],
     summary: 'List project host setups',
     usage: 'orca project setups [--project <id>] [--host <host>] [--json]',

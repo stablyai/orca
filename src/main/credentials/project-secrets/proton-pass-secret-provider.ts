@@ -21,7 +21,7 @@ export async function resolveProtonPassBatch(
   return { resolved, errors }
 }
 
-async function readProtonPassField(reference: string): Promise<FieldResult> {
+export async function readProtonPassField(reference: string): Promise<FieldResult> {
   if (!isProtonPassReference(reference)) {
     return { error: 'Expected a pass://vault/item/field reference' }
   }

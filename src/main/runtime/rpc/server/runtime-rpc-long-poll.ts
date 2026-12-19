@@ -82,7 +82,10 @@ export function classifyRuntimeLongPoll(request: RpcRequest): RuntimeLongPollCla
     return 'wait'
   }
   // Ask blocks by default up to 600s; keepalive avoids idle timeout and disconnect abort releases the waiter.
-  if (request.method === 'orchestration.ask') {
+  if (
+    request.method === 'orchestration.ask' ||
+    request.method === 'project.requestProtectedCommand'
+  ) {
     return 'ask'
   }
   if (request.method === 'orchestration.check') {

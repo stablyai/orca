@@ -914,6 +914,11 @@ import {
   ProjectUpdate
 } from './projects/project-runtime-params'
 import {
+  ProtectedCommandAnswer,
+  ProtectedCommandRequest,
+  ProtectedCommandReview
+} from './projects/protected-command-params'
+import {
   ProjectGroupCreate,
   ProjectGroupHooksCheck,
   ProjectGroupImportNested,
@@ -2386,11 +2391,14 @@ export const RPC_PARAMS_BY_METHOD = {
     PreflightDetectRemoteWindowsTerminalCapabilities,
   'preflight.installedAgents': PreflightAgentDetection,
   'preflight.refreshAgents': PreflightAgentRefresh,
+  'project.answerProtectedCommand': ProtectedCommandAnswer,
   'project.checkSecretsReadiness': ProjectSecretsReadinessCheck,
   'project.deleteSecretBinding': ProjectSecretBindingDelete,
   'project.list': ProjectList,
   'project.listSecretBindings': ProjectSecretBindingsList,
   'project.readInlineIcons': ProjectReadInlineIcons,
+  'project.requestProtectedCommand': ProtectedCommandRequest,
+  'project.reviewProtectedCommand': ProtectedCommandReview,
   'project.setSecretBinding': ProjectSecretBindingSet,
   'project.update': ProjectUpdate,
   'projectGroup.checkHooks': ProjectGroupHooksCheck,

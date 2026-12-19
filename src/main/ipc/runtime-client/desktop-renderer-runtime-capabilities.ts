@@ -51,6 +51,8 @@ const scopedDesktop = { ...desktop, callerScope: OWNER_RPC_CALLER_SCOPE }
 
 export function desktopRuntimeCaller(method?: string) {
   return method === 'status.get' ||
+    method === 'project.reviewProtectedCommand' ||
+    method === 'project.answerProtectedCommand' ||
     method === 'agentCliUpdate.autoReceipts' ||
     method === 'agentCliUpdate.consentGet' ||
     method === 'agentCliUpdate.consentSet'

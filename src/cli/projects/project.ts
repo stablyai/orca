@@ -1,3 +1,4 @@
+import { requestProtectedCommand } from './protected-command'
 import { isRepoKeyedProjectId } from '../../shared/project/host-setup/project-host-setup-projection'
 import type {
   Project,
@@ -107,6 +108,7 @@ function resolveSetupPathArgument(
 }
 
 export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
+  'project run-protected': requestProtectedCommand,
   'project list': async ({ client, json }) => {
     const result = await client.call<{ projects: Project[] }>('project.list')
     printResult(result, json, formatProjectList)

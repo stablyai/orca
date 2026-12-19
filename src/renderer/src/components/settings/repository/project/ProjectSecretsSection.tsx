@@ -25,6 +25,7 @@ import {
   ProjectSecretBindingDialog,
   type SecretBindingSaveInput
 } from './ProjectSecretBindingDialog'
+import { ProjectProtectedCommandReview } from './ProjectProtectedCommandReview'
 import { ProjectSecretRow } from './ProjectSecretRow'
 import { useProjectSecretsState } from './use-project-secrets-state'
 
@@ -178,7 +179,7 @@ export function ProjectSecretsSection({
           {
             key: 'settings.project.secrets.secretsTitle',
             fallback: 'Secrets',
-            aliases: ['aws', '1password']
+            aliases: ['aws', '1password', 'proton pass', 'secure input', 'protected command']
           },
           { key: 'auto.components.settings.repository.search.0a3a582794', fallback: 'env' },
           { key: 'settings.browser.passwords.searchKeywords.vault', fallback: 'vault' },
@@ -218,39 +219,43 @@ export function ProjectSecretsSection({
         }
         wrapAction
         action={
-          showHostPicker || state.declarations.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {showHostPicker ? (
-                <div className="w-44">
-                  <HostCombobox
-                    value={state.activeHostId}
-                    options={state.bindingTargets}
-                    onChange={(nextId) => {
-                      state.switchHost(nextId)
-                      setDialogState(null)
-                    }}
-                    ariaLabel={t('settings.project.secrets.targetHost', 'Bindings on host')}
-                  />
-                </div>
-              ) : null}
-              {state.declarations.length > 0 ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={state.checkingReadiness || state.hostUnsupported}
-                  onClick={state.checkReadiness}
-                >
-                  {state.checkingReadiness ? (
-                    <LoadingSpinner className="size-3.5" />
-                  ) : (
-                    <RefreshCw className="size-3.5" />
-                  )}
-                  {t('settings.project.secrets.checkShort', 'Check')}
-                </Button>
-              ) : null}
-            </div>
-          ) : null
+          <div className="flex flex-wrap items-center gap-2">
+            {showHostPicker ? (
+              <div className="w-44">
+                <HostCombobox
+                  value={state.activeHostId}
+                  options={state.bindingTargets}
+                  onChange={(nextId) => {
+                    state.switchHost(nextId)
+                    setDialogState(null)
+                  }}
+                  ariaLabel={t('settings.project.secrets.targetHost', 'Bindings on host')}
+                />
+              </div>
+            ) : null}
+            <ProjectProtectedCommandReview
+              key={JSON.stringify([project.id, state.activeHostId])}
+              projectId={project.id}
+              hostId={state.activeHostId}
+              hostLabel={state.activeHostLabel}
+            />
+            {state.declarations.length > 0 ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={state.checkingReadiness || state.hostUnsupported}
+                onClick={state.checkReadiness}
+              >
+                {state.checkingReadiness ? (
+                  <LoadingSpinner className="size-3.5" />
+                ) : (
+                  <RefreshCw className="size-3.5" />
+                )}
+                {t('settings.project.secrets.checkShort', 'Check')}
+              </Button>
+            ) : null}
+          </div>
         }
       >
         {state.declarations.length === 0 ? (

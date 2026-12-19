@@ -57,7 +57,7 @@ export function ProjectProtonPassProviderDialog({
           <DialogDescription>
             {t(
               'settings.project.connectors.protonHelp',
-              'Install pass-cli and sign in on each execution host. Project terminals and agents can use the fields you bind there.'
+              'Sign in to pass-cli on each execution host. Project terminals and agents can read bound fields without further approval. For one command, leave the field unbound and use orca project run-protected.'
             )}{' '}
             <button
               type="button"

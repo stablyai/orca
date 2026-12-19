@@ -1,3 +1,4 @@
+import { PROTECTED_COMMAND_METHODS } from './protected-command-methods'
 import { defineMethod } from '../../core'
 import { ownerOnly } from '../bots-caller-gates'
 import { refuseWindowsDriveGitMembers } from '../../../repositories/windows-drive-folder-exemption'
@@ -23,6 +24,7 @@ import {
 } from '../../workspace-client-views/deferred-catalog-icons'
 
 export const PROJECT_RUNTIME_METHODS = [
+  ...PROTECTED_COMMAND_METHODS,
   defineMethod({
     name: 'project.list',
     permission: 'workspace',
