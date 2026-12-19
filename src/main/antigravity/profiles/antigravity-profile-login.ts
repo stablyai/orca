@@ -19,11 +19,7 @@ import { seedAntigravityProfile } from './antigravity-profile-setup'
 
 type Identity = Pick<AntigravityAccountSummary, 'id' | 'displayName' | 'email' | 'subject'>
 export type { Account as ManagedAntigravityAccount }
-type Account = Identity & {
-  profileDir: string
-  needsReauth: boolean
-  updatedAt?: number
-}
+type Account = Identity & { profileDir: string; needsReauth: boolean; updatedAt?: number }
 
 export function disconnectedAntigravityAccount(
   userDataDir: string,
@@ -65,12 +61,9 @@ export function runProfileLogin(
       }
     }
     const userHome = antigravityUserHome(env)
-    const capability = await probeAgyIsolationCapability({
-      command: launch.command,
-      pathEnv: env.PATH,
-      userHome,
-      signal
-    })
+    const { command } = launch
+    const pathEnv = env.PATH
+    const capability = await probeAgyIsolationCapability({ command, pathEnv, userHome, signal })
     if (capability.status !== 'supported' || launch.prefixArgs?.length) {
       throw new Error('This agy command cannot isolate sign-in.')
     }
@@ -116,10 +109,8 @@ export function runProfileLogin(
       await assertReserved()
       const staged = await profileCredential(dir)
       const { login: grant } = staged
-      if (
-        (grant.unified && !capability.supportsUnified) ||
-        (prior && grant.unified !== wasUnified)
-      ) {
+      const { unified } = grant
+      if ((unified && !capability.supportsUnified) || (prior && unified !== wasUnified)) {
         throw new Error('Unexpected Antigravity login slot.')
       }
       const subject = grant.identity?.subject ?? null
@@ -149,34 +140,39 @@ export function runProfileLogin(
           await assertReserved()
           await checkTarget()
           if (account) {
-            await writeFile(join(dir, pending), JSON.stringify({ accountId: id }), {
-              mode: 0o600,
-              flag: 'wx'
-            })
+            const marker = JSON.stringify({ accountId: id })
+            await writeFile(join(dir, pending), marker, { mode: 0o600, flag: 'wx' })
           }
           await rename(dir, target)
-          cleanup = target
-          await assertReserved(target)
-          if ((await profileCredential(target)).login.contents !== grant.contents) {
-            throw new Error('Antigravity login changed.')
-          }
+          cleanup = undefined
         }
         if (!live || account?.needsReauth || !account?.subject) {
-          await checkTarget(true)
           try {
+            if (!live) {
+              await assertReserved(target)
+              if ((await profileCredential(target)).login.contents !== grant.contents) {
+                throw new Error('Antigravity login changed.')
+              }
+            }
+            await checkTarget(true)
             await save(next, account)
           } catch (error) {
             const persisted = await read(id).catch(() => null)
-            if (!live && (persisted === null || persisted?.needsReauth === false)) {
-              cleanup = undefined
-            }
             const actual = { ...persisted, updatedAt: undefined }
             if (!persisted || !isDeepStrictEqual(actual, { ...next, updatedAt: undefined })) {
+              if (!live && persisted !== null && persisted?.needsReauth !== false) {
+                await assertReserved(target)
+                await rename(target, retired)
+                cleanup = retired
+              } else if (live && !account?.needsReauth && isDeepStrictEqual(persisted, account)) {
+                const current = await profileCredential(target)
+                if (current.login.contents === grant.contents) {
+                  await live.assertLocation()
+                  await publishProfileCredential({ ...current, login: live.login }, current)
+                }
+              }
               throw error
             }
-          }
-          if (!live) {
-            cleanup = undefined
           }
           if (account?.needsReauth) {
             await rm(join(target, pending)).catch(() =>
@@ -189,8 +185,10 @@ export function runProfileLogin(
     } finally {
       if (cleanup) {
         try {
-          await assertReserved(cleanup)
-          await rename(cleanup, retired)
+          if (cleanup === dir) {
+            await assertReserved()
+            await rename(dir, retired)
+          }
           await assertReserved(retired)
           await rm(retired, { recursive: true, force: true, maxRetries: 3 })
         } catch {

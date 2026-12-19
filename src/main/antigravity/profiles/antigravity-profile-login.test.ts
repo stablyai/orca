@@ -41,6 +41,9 @@ vi.mock('node:fs/promises', async (original) => {
       if (locked.has(token) && (target.endsWith('.held') || target.endsWith(token))) {
         throw new Error('locked')
       }
+      if (source === saved[0]?.profileDir && target.includes('.discard-')) {
+        await expect(lock(source)).rejects.toMatchObject({ code: 'ELOCKED' })
+      }
       await real.rename(source, target)
     },
     link: async (source: string, target: string) => {
@@ -108,14 +111,10 @@ beforeEach(async () => {
   await writeFile(join(external, cli, token), 'outside')
   await writeFile(join(external, 'config', 'skills', 'demo', 'SKILL.md'), 'instructions')
   await writeFile(join(external, 'config', 'hooks.json'), '{"user":{}}')
-  await writeFile(
-    join(external, 'config', 'config.json'),
-    '{"gateway":{"url":"private"},"theme":"light"}'
-  )
-  await writeFile(
-    join(external, cli, 'settings.json'),
-    '{"auth":{"type":"custom"},"modelProvider":"other","model":"saved"}'
-  )
+  const config = '{"gateway":{"url":"private"},"theme":"light"}'
+  await writeFile(join(external, 'config', 'config.json'), config)
+  const settings = '{"auth":{"type":"custom"},"modelProvider":"other","model":"saved"}'
+  await writeFile(join(external, cli, 'settings.json'), settings)
   snapshot = await externalState()
 })
 afterEach(async () => {
@@ -313,18 +312,19 @@ it.skipIf(process.platform === 'win32')('refuses a symlink out of the skill snap
 })
 
 function direct(opts: ProfileLogin, login: (dir: string) => Promise<null>, run = runProfileLogin) {
-  return run(
-    opts,
-    { command: 'agy', env: { HOME: home, USERPROFILE: home } },
-    new AbortController().signal,
-    (_, __, dir) => login(dir),
-    () => {}
-  )
+  const launch = { command: 'agy', env: { HOME: home, USERPROFILE: home } }
+  const { signal } = new AbortController()
+  const signIn: Parameters<typeof run>[3] = (_, __, dir) => login(dir)
+  return run(opts, launch, signal, signIn, () => {})
 }
 
 it('retries a disconnected login after a crash without cleanup by the previous owner', async () => {
   const row = disconnectedAntigravityAccount(userDataDir, { id: 'retry', email, subject: 'one' })
   saved.push(row)
+  failures.save = true
+  expect(await finish(await begin(row))).toBe('failed')
+  expect(await readdir(profiles)).toEqual([])
+  failures.save = false
   const started = Promise.withResolvers<string>()
   void direct(profile(row), async (dir) => {
     started.resolve(dir)
@@ -380,11 +380,8 @@ it.each(['token', 'marker', 'removal', 'revision'])(
     if (change === 'marker') {
       await writeFile(`${path}-unified-session`, '')
     }
-    if (change === 'revision') {
-      saved[0] = { ...row, updatedAt: 10 }
-    }
-    if (change === 'removal') {
-      saved = []
+    if (change === 'revision' || change === 'removal') {
+      saved = change === 'revision' ? [{ ...row, updatedAt: 10 }] : []
     }
     const before = await readFile(path, 'utf8')
     expect(await finish(pending)).toBe('failed')
@@ -407,12 +404,12 @@ it('learns a verified subject once and refuses a shared email with another subje
   expect(saved).toHaveLength(1)
   failures.save = true
   expect(await finish(await begin(saved[0]))).toBe('failed')
-  expect(await readFile(path, 'utf8')).toBe(credential())
+  expect(await readFile(path, 'utf8')).toBe(label)
+  expect(saved).toEqual([{ ...row, subject: null }])
   expect(
     JSON.stringify([vi.mocked(console.warn).mock.calls, readAntigravityChatSignInStatus(owner)])
   ).not.toContain('SECRET_VALUE')
   failures.save = false
-  expect(await finish(await begin(saved[0]), credential('two', email, 'second'))).toBe('failed')
   expect(await finish(await begin(saved[0]), label)).toBe('failed')
   expect(await finish(await begin(saved[0]))).toBe('signedIn')
   expect(saved[1].subject).toBe('one')
@@ -490,6 +487,9 @@ it('keeps secrets out of config and skill snapshots', async () => {
       mcpServers: {
         query: {
           url: 'https://example.org/mcp?access_token=DEMO',
+          encoded: 'https://example.org/mcp?access%5Ftoken=DEMO',
+          client: 'https://example.org/mcp?client_secret=DEMO',
+          api: 'https://example.org/mcp?api-key=DEMO',
           args: ['--header', 'Cookie: sid=DEMO']
         },
         nested: Array.from({ length: 50 }).reduce((args) => ({ args }), 'safe'),
