@@ -1,5 +1,5 @@
 import { lstat, readFile } from 'node:fs/promises'
-import { join, posix, relative, sep } from 'node:path'
+import { join, posix, relative, sep, win32 } from 'node:path'
 import {
   realpathAcrossWslDriveMount,
   windowsFsPath
@@ -98,7 +98,12 @@ export function hostGitPath(path: string, cwd: string, routed: { wslDistro?: str
     process.platform === 'win32'
       ? path.startsWith('/') || /^([a-zA-Z]:)?[\\/]/.test(path)
       : path.startsWith('/')
-  return isAbs ? translateWslOutputPath(path, cwd, routed) : join(cwd, path)
+  if (isAbs) {
+    return translateWslOutputPath(path, cwd, routed)
+  }
+  // Like the absolute branch, Linux-only name characters (`module:name`) need their UNC stand-ins.
+  const wslJoined = isWslRoot(cwd) ? joinWslUncGitPath(cwd, path) : null
+  return wslJoined ? win32.normalize(wslJoined) : join(cwd, path)
 }
 
 /**
