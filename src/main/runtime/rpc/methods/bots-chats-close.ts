@@ -6,13 +6,13 @@ import {
   type BotChatCloseOutcome
 } from '../../../bots/bot-chat-archive-close'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
+import { ensurePersistedStructuredAgentSessionHostUnlessRefused } from '../../agent-session/installation/structured-agent-session-host-refusal'
 import { defineMethod, InvalidArgumentError, notShared, type RpcContext } from '../core'
 import { botNamed, namedOrCallerBot } from './bots-caller-bot'
 
-/** The owner-token CLI and a person's desktop/phone may archive; shared and paired-agent callers may not. */
+/** Only the owner-token CLI or the in-process desktop may archive; paired identity is not a person proof. */
 function assertBotChatsCloseCaller(context: RpcContext): void {
-  const pairedAgent = context.caller?.kind === 'paired-device' && context.caller.agent === true
-  if (botShareScopeOf(context) || pairedAgent) {
+  if (botShareScopeOf(context) || context.caller?.kind === 'paired-device') {
     throw new InvalidArgumentError('Only the owner workspace closes bot chats.')
   }
 }
@@ -28,6 +28,9 @@ export const BOT_CHATS_CLOSE_METHOD = defineMethod({
       ? { bot: botNamed(runtime, params.bot) }
       : namedOrCallerBot(params, context)
     const currentChatId = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
+    await ensurePersistedStructuredAgentSessionHostUnlessRefused(
+      runtime.ensureStructuredAgentSessionHost.bind(runtime)
+    )
     const results: BotChatCloseOutcome[] = []
     for (const raw of params.chatIds) {
       const trimmed = raw.trim()

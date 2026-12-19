@@ -112,19 +112,16 @@ export async function closeBotChatForArchive(
     return refused(chatId, 'subscriber')
   }
   const automations = runtime.listAutomations?.() ?? []
-  if (sideChatBoundAutomations(automations, bot.id, matchIds).some((entry) => entry.enabled)) {
+  if (sideChatBoundAutomations(automations, bot.id, matchIds).length > 0) {
     return refused(chatId, 'automation-linked')
   }
   if (!sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds)) {
     return refused(chatId, 'unfinished-work')
   }
   const itemsRev = runtime.botItems?.itemWrites?.value
-  const itemsStore = await runtime.botItems?.existingStore?.().catch(() => null)
-  if (!itemsStore) {
-    return refused(chatId, 'uncertain')
-  }
   try {
-    if ((await itemsStore.openInChats(bot.id, chatIds, 1)).total !== 0) {
+    const itemsStore = await runtime.botItems?.existingStore?.()
+    if (itemsStore && (await itemsStore.openInChats(bot.id, chatIds, 1)).total !== 0) {
       return refused(chatId, 'open-items')
     }
   } catch {
@@ -135,14 +132,23 @@ export async function closeBotChatForArchive(
   }
   const recheck = (): boolean => {
     const live = resolveLineageRunningSession(store, sessionId)
+    const liveBot = runtime.bots.list().find((entry) => entry.id === botId)
     return (
       live.kind === 'here' &&
       live.sessionId === sessionId &&
+      liveBot !== undefined &&
+      botHomeOfSession(liveBot, rootId, createChatOrcaSessionIdResolver(store)) === null &&
+      !isBotGroupMemberSession(sessionId) &&
+      !isBotGroupMemberSession(rootId) &&
+      botOfHomeWorkspace([liveBot], live.record.location.workspaceId) !== null &&
+      !isBotBackgroundRun(runtime.lookAround, live.record) &&
       sessionTabPlaceCheck(store)(sessionId) !== 'closed' &&
       host.reads.subscriberCount(sessionId) === 0 &&
       runtime.botItems?.itemWrites?.value === itemsRev &&
       !isThreadLinkedChat(runtime, chatIds) &&
-      sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds)
+      sideChatBoundAutomations(runtime.listAutomations?.() ?? [], liveBot.id, matchIds).length ===
+        0 &&
+      sideChatOwesNothingSync(runtime, liveBot.id, fromIds, matchIds)
     )
   }
   try {
@@ -151,7 +157,12 @@ export async function closeBotChatForArchive(
       closesHeldTab: true,
       admitClose: (work) => work.state === 'idle' && recheck()
     })
-    return outcome.stopped ? { chatId, status: 'closed' } : refused(chatId, 'active')
+    if (!outcome.stopped) {
+      return refused(chatId, 'active')
+    }
+    return sessionTabPlaceCheck(store)(sessionId) === 'closed'
+      ? { chatId, status: 'closed' }
+      : refused(chatId, 'uncertain')
   } catch {
     return refused(chatId, 'uncertain')
   }

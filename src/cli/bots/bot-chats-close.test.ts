@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   normalizeCommandPositionals,
   parseArgs,
@@ -10,6 +10,10 @@ import { COMMAND_SPECS } from '../specs'
 import { BOT_HANDLERS } from './bot'
 
 describe('bot chats close CLI', () => {
+  beforeEach(() => {
+    process.exitCode = 0
+  })
+
   afterEach(() => {
     vi.restoreAllMocks()
     process.exitCode = 0

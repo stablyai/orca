@@ -14,6 +14,8 @@ import {
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { sessionTabPlaceCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import { BOT_CHATS_METHODS, readBotChats } from '../runtime/rpc/methods/bots-chats'
 import type { RpcContext } from '../runtime/rpc/core'
 import { closeBotChatForArchive } from './bot-chat-archive-close'
@@ -42,6 +44,7 @@ describe('closeBotChatForArchive', () => {
   let tmpDir: string | undefined
 
   afterEach(async () => {
+    vi.restoreAllMocks()
     setStructuredAgentSessionHost(null)
     await rig?.dispose()
     db?.close()
@@ -63,6 +66,7 @@ describe('closeBotChatForArchive', () => {
     expect(await attachChat(r.host, HOME, 'thread-home')).toMatchObject({ ok: true })
     await r.host.setSessionTabVisibility(HOME, true)
     const bot = makeBot(HOME)
+    const bots = [bot]
     const automations: Automation[] = []
     const itemWrites = new BotItemWriteRevisions()
     let linkedSessions = new Set<string>()
@@ -70,7 +74,7 @@ describe('closeBotChatForArchive', () => {
     let lookSessions = new Set<string>()
     const runtime = asRuntime({
       ensureStructuredAgentSessionHost: async () => {},
-      bots: { list: () => [bot], assertEnabled: () => {} },
+      bots: { list: () => bots, assertEnabled: () => {} },
       requireStore: () => ({
         getFolderWorkspaces: () => [{ id: HOME_FOLDER_ID, folderPath: '/tmp/bots/finish-bot' }],
         getBots: () => [bot],
@@ -108,8 +112,12 @@ describe('closeBotChatForArchive', () => {
       bot,
       runtime,
       automations,
+      bots,
       setLinked: (ids: string[]) => {
         linkedSessions = new Set(ids)
+      },
+      setLook: (ids: string[]) => {
+        lookSessions = new Set(ids)
       }
     }
   }
@@ -161,7 +169,7 @@ describe('closeBotChatForArchive', () => {
     })
     setLinked([])
 
-    automations.push(makeAuto('auto-archive', bot.id, TASK_CHAT, true))
+    automations.push(makeAuto('auto-archive', bot.id, TASK_CHAT, false))
     expect(await closeBotChatForArchive(runtime, bot.id, TASK_CHAT)).toEqual({
       chatId: TASK_CHAT,
       status: 'refused',
@@ -215,23 +223,78 @@ describe('closeBotChatForArchive', () => {
     })
   })
 
+  it('treats an absent items store as no open items', async () => {
+    const { bot, runtime } = await setup()
+    vi.spyOn(runtime.botItems, 'existingStore').mockResolvedValue(null)
+
+    expect(await closeBotChatForArchive(runtime, bot.id, TASK_CHAT)).toEqual({
+      chatId: TASK_CHAT,
+      status: 'closed'
+    })
+  })
+
+  it('does not report closed when durable tab retirement fails after the agent stops', async () => {
+    const { rig: r, bot, runtime } = await setup()
+    vi.spyOn(r.host, 'setSessionTabVisibility').mockRejectedValueOnce(new Error('write failed'))
+
+    expect(await closeBotChatForArchive(runtime, bot.id, TASK_CHAT)).toEqual({
+      chatId: TASK_CHAT,
+      status: 'refused',
+      reason: 'uncertain'
+    })
+    expect(r.host.hasSession(TASK_CHAT)).toBe(false)
+    expect(sessionTabPlaceCheck(readAgentSessionRecordStore()!)(TASK_CHAT)).toBe('tab')
+  })
+
+  it('initializes the lazy chat host once before a batch', async () => {
+    const { bot, runtime } = await setup()
+    const ensure = vi.spyOn(runtime, 'ensureStructuredAgentSessionHost')
+    const closeMethod = BOT_CHATS_METHODS.find((method) => method.name === 'bots.chats.close')!
+
+    await closeMethod.handler(
+      { bot: bot.name, chatIds: [HOME, TASK_CHAT] },
+      asStub<RpcContext>({ runtime, caller: { kind: 'local-cli' }, callerScope: { kind: 'host' } })
+    )
+
+    expect(ensure).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['home', 'ownership', 'background-run'] as const)(
+    'rechecks %s before admitting close',
+    async (changed) => {
+      const { store, bot, runtime, bots, setLook } = await setup()
+      vi.spyOn(runtime.botItems, 'existingStore').mockImplementation(async () => {
+        if (changed === 'home') {
+          bots[0] = makeBot(TASK_CHAT)
+        } else if (changed === 'ownership') {
+          bots.length = 0
+        } else {
+          setLook([TASK_CHAT])
+        }
+        return asyncItemsRemote(store)
+      })
+
+      expect(await closeBotChatForArchive(runtime, bot.id, TASK_CHAT)).toEqual({
+        chatId: TASK_CHAT,
+        status: 'refused',
+        reason: 'active'
+      })
+      expect(sessionTabPlaceCheck(readAgentSessionRecordStore()!)(TASK_CHAT)).toBe('tab')
+    }
+  )
+
   it('admits only owner-workspace caller classes', async () => {
     const { bot, runtime } = await setup()
     const closeMethod = BOT_CHATS_METHODS.find((method) => method.name === 'bots.chats.close')!
     const params = { bot: bot.name, chatIds: [TASK_CHAT] }
 
-    for (const caller of [
-      { kind: 'local-cli' as const },
-      { kind: 'desktop' as const },
-      { kind: 'paired-device' as const, deviceId: 'owner-phone' }
-    ]) {
+    for (const caller of [{ kind: 'local-cli' as const }, { kind: 'desktop' as const }]) {
       const answer = await closeMethod.handler(
         params,
         asStub<RpcContext>({
           runtime,
           caller,
-          callerScope: { kind: 'host' },
-          ...(caller.kind === 'paired-device' ? { pairedDeviceId: caller.deviceId } : {})
+          callerScope: { kind: 'host' }
         })
       )
       expect(answer.results[0]).toMatchObject({ chatId: TASK_CHAT })
@@ -242,6 +305,11 @@ describe('closeBotChatForArchive', () => {
         caller: { kind: 'paired-device' as const, deviceId: 'agent-phone', agent: true as const },
         callerScope: { kind: 'host' as const },
         pairedDeviceId: 'agent-phone'
+      },
+      {
+        caller: { kind: 'paired-device' as const, deviceId: 'owner-credential-without-role' },
+        callerScope: { kind: 'host' as const },
+        pairedDeviceId: 'owner-credential-without-role'
       },
       {
         caller: { kind: 'desktop' as const },
