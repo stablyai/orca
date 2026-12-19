@@ -19,6 +19,8 @@ import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shar
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { WorktreeDragGroup } from '../../worktree-list/drag/worktree-manual-order'
 import type { useRepoMap } from '@/store/repos/use-repository-catalog'
+import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 
 export function useWorkspaceKanbanBoardProjection(args: {
   activeWorktreeId: string | null
@@ -32,6 +34,9 @@ export function useWorkspaceKanbanBoardProjection(args: {
   const visibleWorktreeIds = useVisibleWorkspaceKanbanWorktreeIds({
     repoMap: args.repoMap
   })
+  const childrenByParentIdentity = useAppStoreWithHostStatuses(
+    selectSidebarChildrenByParentIdentity
+  )
   // Why worktree stamps only, outside Manual: the board shows no folders and Manual reads no activity.
   const worktreeActivityStamps = useAppStoreKey(
     'worktreeActivityStamps',
@@ -47,13 +52,15 @@ export function useWorkspaceKanbanBoardProjection(args: {
         }),
         visibleWorktreeIds,
         workspaceStatuses: args.workspaceStatuses,
-        sortBy: args.sortBy
+        sortBy: args.sortBy,
+        childrenByParentIdentity
       }),
     [
       worktreeActivityStamps,
       args.allWorktrees,
       args.sortBy,
       args.workspaceStatuses,
+      childrenByParentIdentity,
       visibleWorktreeIds
     ]
   )
