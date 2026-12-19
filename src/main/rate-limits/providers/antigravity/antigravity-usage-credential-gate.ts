@@ -27,6 +27,9 @@ export const ANTIGRAVITY_CANCELLED_REASON = 'Antigravity usage refresh was cance
 const LOCKED_KEYRING_REASON =
   'Antigravity usage is not available while the system keyring is locked. Unlock it, then refresh usage.'
 
+const KEYRING_PROBE_TIMED_OUT_REASON =
+  'Antigravity usage could not check the system keyring in time. Try refreshing usage again.'
+
 const MISSING_KEYRING_TOOL_REASON =
   'Antigravity usage is not available on Linux without `secret-tool`. Install `libsecret-tools` (or your distribution’s equivalent), then refresh usage.'
 
@@ -167,6 +170,10 @@ export function antigravityKeyringLocked(now: number): ProviderRateLimits {
   return antigravityUsageUnavailable(LOCKED_KEYRING_REASON, 'keychain-unavailable', now)
 }
 
+export function antigravityKeyringProbeTimedOut(now: number): ProviderRateLimits {
+  return antigravityUsageFailed(KEYRING_PROBE_TIMED_OUT_REASON, 'keychain-unavailable', now)
+}
+
 export function antigravityUsageTimedOut(now: number): ProviderRateLimits {
   return antigravityUsageFailed(
     'Antigravity usage is not available. The Antigravity CLI did not answer in time.',
@@ -253,6 +260,9 @@ export async function checkHostAntigravityUsageCredentials(options: {
       'keychain-unavailable',
       options.now()
     )
+  }
+  if (presence === 'timeout') {
+    return antigravityKeyringProbeTimedOut(options.now())
   }
   if (presence === 'locked') {
     return antigravityKeyringLocked(options.now())

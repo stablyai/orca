@@ -24,6 +24,8 @@ function requireMacOS(): void {
 
 // Attribute reads raise no dialog, so they answer quickly or not at all.
 const ATTRIBUTE_READ_WAIT_MS = 3000
+// osascript JXA teardown can stall ~5.5s on macOS hosts with mounted SMB/NFS volumes (#74116).
+const KEYCHAIN_LOCK_CHECK_TIMEOUT_MS = 8_000
 
 const strictProbeRunner = new AsyncLocalStorage<true>()
 
@@ -167,14 +169,18 @@ async function readMacOSKeychainLock(
         KEYCHAIN_LOCK_CHECK_JXA,
         ...(keychainPath ? ['--', keychainPath] : [])
       ],
-      timeoutMs: ATTRIBUTE_READ_WAIT_MS,
+      timeoutMs: KEYCHAIN_LOCK_CHECK_TIMEOUT_MS,
       maxOutputBytes: 4 * 1024,
       signal
     })
-    if (signal?.aborted || result.timedOut || result.signal) {
+    if (signal?.aborted) {
       return 'timeout'
     }
-    return result.code === 0 && result.stdout.trim() === 'unlocked' ? 'unlocked' : 'locked'
+    const output = result.stdout.trim()
+    if (result.timedOut || result.signal) {
+      return output === 'unlocked' || output === 'locked' ? output : 'timeout'
+    }
+    return result.code === 0 && output === 'unlocked' ? 'unlocked' : 'locked'
   } catch {
     return 'timeout'
   }

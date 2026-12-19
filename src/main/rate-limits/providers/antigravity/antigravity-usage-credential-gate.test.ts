@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as nativeLinuxCredentials from '../../../antigravity/native-linux-credentials'
+import * as macOSCredentials from '../../../antigravity/native-macos-credentials'
 import { antigravityUsesFileStoreAsync } from '../../../antigravity/native-file-credentials'
 import {
   agyCredentialPresence,
@@ -267,3 +268,32 @@ it.skipIf(process.platform === 'win32')(
     }
   }
 )
+
+it('reports a macOS keychain probe timeout without claiming the keyring is locked', async () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+  vi.spyOn(macOSCredentials, 'readAntigravityMacOSCredentialPresence').mockResolvedValue('timeout')
+  const home = await mkdtemp(path.join(tmpdir(), 'agy-macos-probe-timeout-'))
+  try {
+    expect(await agyCredentialPresence(home)).toBe('timeout')
+
+    const spawned: string[][] = []
+    const limits = await fetchAntigravityRateLimits({
+      platform: 'darwin',
+      now: () => 1_700_000_000_000,
+      resolveEnvironment: async () => ({ PATH: '/usr/bin', HOME: home }),
+      resolveCommand: async () => '/usr/local/bin/agy',
+      runCommand: async (spec) => {
+        spawned.push([...(spec.args ?? [])])
+        return { code: 0, signal: null, stdout: '', stderr: '', timedOut: false }
+      }
+    })
+
+    expect(spawned).toEqual([])
+    expect(limits.status).toBe('error')
+    expect(limits.usageMetadata?.failureKind).toBe('keychain-unavailable')
+    expect(limits.error).not.toMatch(/locked|unlock/i)
+    expect(getProviderUsageErrorMessage(limits, (_key, fallback) => fallback)).toBe(limits.error)
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
