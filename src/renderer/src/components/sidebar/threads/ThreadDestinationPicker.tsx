@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ChevronDown, Folder, House, LoaderCircle, SquarePen } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,7 @@ import {
   CommandEmpty,
   CommandGroup
 } from '@/components/ui/command'
+import { composedCommandFilter } from '@/components/ui/command-composed-filter'
 import { RepoMark } from '@/components/repo/RepoMark'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -71,10 +72,33 @@ export function NewThreadButton({ busy, launch }: Pick<Props, 'busy' | 'launch'>
   )
 }
 
+function matchDestination(_id: string, search: string, keywords: string[] = []) {
+  const [name = '', ...context] = keywords
+  const query = search.trim().normalize().toLowerCase()
+  const normalized = name.normalize().toLowerCase()
+  if (normalized === query) {
+    return 1
+  }
+  if (normalized.startsWith(query)) {
+    return 0.9
+  }
+  if (normalized.endsWith(query)) {
+    return 0.85
+  }
+  if (normalized.includes(query)) {
+    return 0.8
+  }
+  if (context.some((field) => field.normalize().toLowerCase().includes(query))) {
+    return 0.6
+  }
+  return composedCommandFilter(name, query) * 0.5
+}
+
 export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const label = t('threads.location', 'New thread in…')
+  const list = useRef<HTMLDivElement>(null)
   const current = useAppStoreKey('activeWorktreeId')
   const currentHost = useAppStoreKey('activeWorkspaceExecutionHostId')
   const environments = useAppStoreKey('runtimeEnvironments')
@@ -183,9 +207,16 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
           }
         }}
       >
-        <Command label={label} density="menu">
-          <CommandInput variant="menu" placeholder={t('threads.search', 'Search workspaces…')} />
-          <CommandList>
+        <Command label={label} density="menu" filter={matchDestination}>
+          <CommandInput
+            variant="menu"
+            onValueChange={() => {
+              // cmdk can scroll the previous selection while it reorders results, especially on clear.
+              requestAnimationFrame(() => list.current?.scrollTo({ top: 0 }))
+            }}
+            placeholder={t('threads.search', 'Search workspaces…')}
+          />
+          <CommandList ref={list} className="[overflow-anchor:none]">
             <CommandEmpty>{t('threads.noMatch', 'No matching workspaces')}</CommandEmpty>
             <CommandGroup heading={label} variant="menu">
               <CommandItem
@@ -202,16 +233,28 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
                   <CommandItem
                     key={key}
                     value={key}
-                    keywords={[title, workspace.path, workspace.branch, hostName ?? '']}
-                    title={workspace.path}
+                    keywords={[
+                      getActivityThreadWorkspaceTitle(workspace),
+                      title,
+                      workspace.path,
+                      workspace.branch,
+                      hostName ?? ''
+                    ]}
                     onSelect={() => select({ id: workspace.id, hostId })}
                   >
                     {repo ? <RepoMark repo={repo} /> : <Folder className="size-4" />}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate">{title}</span>
-                      <span className="block truncate text-3xs text-muted-foreground">
-                        {[hostName, workspace.path].filter(Boolean).join(' · ')}
-                      </span>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span className="block truncate text-3xs text-muted-foreground">
+                            {[hostName, workspace.path].filter(Boolean).join(' · ')}
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent side="right" className="max-w-80 wrap-anywhere">
+                          {workspace.path}
+                        </TooltipContent>
+                      </Tooltip>
                     </span>
                     {current && (
                       <span className="text-3xs text-muted-foreground">

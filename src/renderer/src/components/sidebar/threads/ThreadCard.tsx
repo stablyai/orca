@@ -140,7 +140,7 @@ export const ThreadCard = memo(function ThreadCard({
                   ? 'font-medium text-foreground'
                   : selected
                     ? 'text-foreground'
-                    : 'text-foreground/80'
+                    : 'text-foreground/70'
               )}
             >
               {taskTitle}
