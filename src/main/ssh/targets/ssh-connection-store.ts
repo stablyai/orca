@@ -1,11 +1,22 @@
+import type { SshImportRequester } from '../application/ssh-application-requests'
+import { checkSshRequester, runSshImportStep } from './ssh-import-step'
+import {
+  sshConfigTargetUpdate,
+  trackQueuedSshEdits,
+  rememberSshEdit
+} from './ssh-config-target-update'
+import { readSshConfigForImport } from '../config/ssh-config-worker-client'
 import type { Store } from '../../persistence/loading-store/store'
-import type { SshRepoReadoption, SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type {
+  SshConfigImportResult,
+  SshRepoReadoption,
+  SshTarget
+} from '../../../shared/remote-runtime/ssh/ssh-types'
 
 import { normalizeSshConfigAlias } from '../../../shared/remote-runtime/ssh/ssh-config-alias'
-import { isLegacyConfigImportTarget } from '../../../shared/remote-runtime/ssh/ssh-target-source'
-import { loadUserSshConfigWithText, sshConfigHostsToTargets } from '../config/ssh-config-parser'
+import { planSshConfigImport } from './ssh-config-import-plan'
+import { loadUserSshConfigWithText } from '../config/ssh-config-parser'
 
-import type { SshConfigHost } from '../config/ssh-config-parser'
 import { findSshRouteDuplicates, sshRouteSnapshotFingerprint } from './ssh-target-route-resolution'
 
 import type { SshRouteResolvers, SshRouteSnapshot } from './ssh-target-route-resolution'
@@ -13,21 +24,23 @@ import type { SshRouteResolvers, SshRouteSnapshot } from './ssh-target-route-res
 import { SshTargetOrcadClaims } from './ssh-target-orcad-claims'
 import {
   buildRemovedSshTargetTombstone,
-  readoptOrphanedWorkspacesForTarget
+  reclaimSshConfigAlias,
+  reclaimSshConfigAliases,
+  readoptOrphanedWorkspacesForTarget,
+  suppressSshConfigAlias,
+  trackSshAliasRestore
 } from './ssh-target-readoption'
 
-import {
-  getRuntimeOwnedSshTargetId,
-  isRuntimeOwnedSshTarget,
-  isManagedOrcadSshTarget
-} from './ssh-target-runtime-ownership'
+import { getRuntimeOwnedSshTargetId, isRuntimeOwnedSshTarget } from './ssh-target-runtime-ownership'
 
 // Reuse a snapshot while nothing it was built from changed, but re-resolve now and then: /etc/ssh_config and Match exec can change too.
 const ROUTE_SNAPSHOT_TTL_MS = 5 * 60_000
 
+// A window rebind can replace the registry while its config read still owns the next profile write.
+const routeQueues = new WeakMap<Store, Promise<unknown>>()
+
 export class SshConnectionStore {
-  // Imports and picker refreshes run one at a time, each against one snapshot, so none can race another.
-  private routeQueue: Promise<unknown> = Promise.resolve()
+  private queuedRefresh?: Promise<SshRouteSnapshot>
   private latestRouteSnapshot: SshRouteSnapshot | null = null
 
   constructor(
@@ -67,8 +80,9 @@ export class SshConnectionStore {
       generation: this.store.allocateSshTargetGeneration()
     }
     // Explicit re-add reclaims the alias from passive-sync tombstones.
-    this.reclaimAlias(full.configHost ?? full.label)
+    reclaimSshConfigAlias(this.store, full.configHost ?? full.label)
     this.store.addSshTarget(full)
+    rememberSshEdit(this.store, full.id)
     // Readopt orphaned workspaces with exact migrations so clients prune only proven stale rows.
     this.lastRepoReadoptions = readoptOrphanedWorkspacesForTarget(this.store, full)
     return full
@@ -129,10 +143,11 @@ export class SshConnectionStore {
             ...(clearsIdentityFileNone ? { identityFileNone: undefined } : {})
           }
         : updates
+    rememberSshEdit(this.store, id, existing, nextUpdates)
     const updated = this.store.updateSshTarget(id, nextUpdates)
     if (updated) {
       // Explicit edits also reclaim tombstoned aliases.
-      this.reclaimAlias(updated.configHost ?? updated.label)
+      reclaimSshConfigAlias(this.store, updated.configHost ?? updated.label)
     }
     return updated
   }
@@ -143,49 +158,53 @@ export class SshConnectionStore {
       const alias = target.configHost ?? target.label
       if (alias) {
         // Suppress passive resurrection while keeping the alias available for explicit picker re-add.
-        this.store.addDeletedSshConfigAlias(alias)
+        suppressSshConfigAlias(this.store, alias)
       }
       this.store.addRemovedSshTargetTombstone(buildRemovedSshTargetTombstone(target, Date.now()))
     }
     this.store.removeSshTarget(id)
   }
 
-  private reclaimAlias(alias: string | undefined): void {
-    const normalized = normalizeSshConfigAlias(alias)
-    if (!normalized) {
-      return
-    }
-    // Lift all case variants, including tombstones saved before normalization.
-    for (const stored of this.store.getDeletedSshConfigAliases()) {
-      if (normalizeSshConfigAlias(stored) === normalized) {
-        this.store.removeDeletedSshConfigAlias(stored)
-      }
-    }
-  }
-
   /**
    * Sync config-managed targets in place, including rotated ports; reserve manual aliases untouched.
    * Skips a new alias whose resolved route an existing target already has. Returns its own readoptions.
    */
-  importFromSshConfig(options?: {
-    reAdopt?: boolean
-  }): Promise<{ targets: SshTarget[]; repoReadoptions: SshRepoReadoption[] }> {
+  importFromSshConfig(
+    options?: { reAdopt?: boolean },
+    requester?: SshImportRequester
+  ): Promise<SshConfigImportResult> {
+    // A removal while queued or reading must win, even after a re-add of the same alias.
+    const restoredAliases = new Set(
+      options?.reAdopt ? this.store.getDeletedSshConfigAliases().map(normalizeSshConfigAlias) : []
+    )
+    const untrack = restoredAliases.size
+      ? trackSshAliasRestore(this.store, restoredAliases)
+      : undefined
+    const captureBaseline = trackQueuedSshEdits(this.store)
     return this.enqueueRouteRun(async () => {
-      // Explicit Import clears tombstones; passive on-open sync preserves them.
-      const restoredAliases = new Set<string>()
-      if (options?.reAdopt) {
-        for (const alias of this.store.getDeletedSshConfigAliases()) {
-          restoredAliases.add(normalizeSshConfigAlias(alias))
-        }
-        this.store.clearDeletedSshConfigAliases()
+      const originalTargets = captureBaseline(this.listTargets())
+      let config: ReturnType<typeof loadUserSshConfigWithText>
+      let snapshot: SshRouteSnapshot
+      try {
+        config = await runSshImportStep(requester, () => readSshConfigForImport(requester?.signal))
+        checkSshRequester(requester)
+        // Keep the queue until the active probes finish their bounded process-tree cleanup.
+        snapshot = await this.buildSshRouteSnapshot(config, requester?.signal)
+        checkSshRequester(requester)
+      } finally {
+        untrack?.()
       }
-      const snapshot = await this.buildSshRouteSnapshot()
       const routeDuplicates = new Set(snapshot.duplicateOf.keys())
       // Restore asked for these hosts by name, so it brings them back even when another target shares the route.
       for (const alias of restoredAliases) {
         routeDuplicates.delete(alias)
       }
-      const result = this.reconcileSshConfig(snapshot.configHosts, routeDuplicates)
+      const result = this.reconcileSshConfig(
+        config,
+        routeDuplicates,
+        originalTargets,
+        restoredAliases
+      )
       if (result.targets.length > 0) {
         // Its own changes outdate the snapshot; rebuild next so the picker keeps the flags it just acted on.
         void this.refreshSshRouteSnapshot().catch(() => {})
@@ -199,20 +218,36 @@ export class SshConnectionStore {
     const snapshot = this.latestRouteSnapshot
     return snapshot &&
       Date.now() - snapshot.builtAt < ROUTE_SNAPSHOT_TTL_MS &&
-      snapshot.fingerprint === this.routeSnapshotFingerprint(loadUserSshConfigWithText().text)
+      snapshot.fingerprint === this.routeSnapshotFingerprint(this.currentConfigText())
       ? snapshot
       : null
   }
 
   /** Builds a fresh snapshot through the same queue imports use. */
   refreshSshRouteSnapshot(): Promise<SshRouteSnapshot> {
-    return this.enqueueRouteRun(() => this.buildSshRouteSnapshot())
+    // Only an unstarted queue tail can see edits made before this request.
+    if (this.queuedRefresh && routeQueues.get(this.store) === this.queuedRefresh) {
+      return this.queuedRefresh
+    }
+    const refresh: Promise<SshRouteSnapshot> = this.enqueueRouteRun(async () => {
+      if (this.queuedRefresh === refresh) {
+        this.queuedRefresh = undefined
+      }
+      return this.buildSshRouteSnapshot(await readSshConfigForImport())
+    })
+    this.queuedRefresh = refresh
+    return refresh
   }
 
   private enqueueRouteRun<T>(run: () => Promise<T>): Promise<T> {
-    const result = this.routeQueue.then(run, run)
-    this.routeQueue = result.catch(() => {})
+    const previous = routeQueues.get(this.store) ?? Promise.resolve()
+    const result = previous.then(run, run)
+    routeQueues.set(this.store, result)
     return result
+  }
+
+  private currentConfigText(): string {
+    return loadUserSshConfigWithText().text
   }
 
   private routeSnapshotFingerprint(configText: string): string {
@@ -223,8 +258,10 @@ export class SshConnectionStore {
     })
   }
 
-  private async buildSshRouteSnapshot(): Promise<SshRouteSnapshot> {
-    const config = loadUserSshConfigWithText()
+  private async buildSshRouteSnapshot(
+    config: ReturnType<typeof loadUserSshConfigWithText>,
+    signal?: AbortSignal
+  ): Promise<SshRouteSnapshot> {
     const fingerprint = this.routeSnapshotFingerprint(config.text)
     const latest = this.latestRouteSnapshot
     if (
@@ -233,13 +270,15 @@ export class SshConnectionStore {
     ) {
       return latest
     }
-    const plan = this.planSshConfigImport(config.hosts)
+    const plan = planSshConfigImport(this.store, config.hosts)
     const inserts = plan.candidates.filter(({ alias }) => !plan.syncableByAlias.has(alias))
     const duplicateOf = await findSshRouteDuplicates(
       inserts,
       this.listTargets(),
-      this.routeResolvers
+      this.routeResolvers,
+      signal
     )
+    signal?.throwIfAborted()
     this.latestRouteSnapshot = {
       fingerprint,
       configHosts: config.hosts,
@@ -249,86 +288,43 @@ export class SshConnectionStore {
     return this.latestRouteSnapshot
   }
 
-  // Which config candidates an import considers, and which existing config targets they update.
-  private planSshConfigImport(configHosts: SshConfigHost[]): {
-    candidates: { alias: string; candidate: SshTarget }[]
-    syncableByAlias: Map<string, SshTarget>
-  } {
-    // Normalize aliases consistently with picker, duplicate checks and tombstones.
-    const deletedAliases = new Set(
-      this.store.getDeletedSshConfigAliases().map((alias) => normalizeSshConfigAlias(alias))
-    )
-    // Reconcile config/recognizable legacy imports by alias; manual aliases stay reserved.
-    const syncableByAlias = new Map<string, SshTarget>()
-    const manualAliases = new Set<string>()
-    for (const existing of this.store.getSshTargets()) {
-      const alias = normalizeSshConfigAlias(existing.configHost ?? existing.label)
-      if (
-        existing.source === 'manual' ||
-        isRuntimeOwnedSshTarget(existing) ||
-        isManagedOrcadSshTarget(existing) ||
-        (existing.source === undefined && !isLegacyConfigImportTarget(existing))
-      ) {
-        manualAliases.add(alias)
-        continue
-      }
-      if (alias && !syncableByAlias.has(alias)) {
-        syncableByAlias.set(alias, existing)
-      }
-    }
-    const candidates: { alias: string; candidate: SshTarget }[] = []
-    // Guard duplicates independently of parser deduplication.
-    const processedAliases = new Set<string>()
-    // Let parsing deduplicate config internally; reconcile all candidates against existing targets here.
-    for (const candidate of sshConfigHostsToTargets(configHosts, new Set())) {
-      const alias = normalizeSshConfigAlias(candidate.configHost ?? candidate.label)
-      // A manual target owns its alias, and a deleted config host stays deleted until re-added or re-adopted.
-      if (manualAliases.has(alias) || deletedAliases.has(alias) || processedAliases.has(alias)) {
-        continue
-      }
-      processedAliases.add(alias)
-      candidates.push({ alias, candidate })
-    }
-    return { candidates, syncableByAlias }
-  }
-
   private reconcileSshConfig(
-    configHosts: SshConfigHost[],
-    routeDuplicates: ReadonlySet<string>
-  ): { targets: SshTarget[]; repoReadoptions: SshRepoReadoption[] } {
+    config: ReturnType<typeof loadUserSshConfigWithText>,
+    routeDuplicates: ReadonlySet<string>,
+    originalTargets: ReadonlyMap<string, SshTarget>,
+    restoredAliases: ReadonlySet<string>
+  ): SshConfigImportResult {
+    // Check once at the first write, after all worker and route awaits.
+    let verified = false
+    const beforeWrite = () => {
+      if (!verified && this.currentConfigText() !== config.text) {
+        throw new Error('SSH config changed during sync. Please retry.')
+      }
+      verified = true
+    }
+    if (restoredAliases.size) {
+      beforeWrite()
+      reclaimSshConfigAliases(this.store, restoredAliases)
+    }
     const readoptions: SshRepoReadoption[] = []
-    const { candidates, syncableByAlias } = this.planSshConfigImport(configHosts)
+    const plan = planSshConfigImport(this.store, config.hosts, originalTargets)
+    const { candidates, syncableByAlias } = plan
     const changed: SshTarget[] = []
+    let skippedConflicts = plan.skippedConflicts
 
     for (const { alias, candidate } of candidates) {
       const existing = syncableByAlias.get(alias)
       if (existing) {
-        const nextFields = {
-          configHost: candidate.configHost,
-          host: candidate.host,
-          port: candidate.port,
-          username: candidate.username,
-          identityFile: candidate.identityFile,
-          identityFileNone: candidate.identityFileNone,
-          identityAgent: candidate.identityAgent,
-          identitiesOnly: candidate.identitiesOnly,
-          gssapiAuthentication: candidate.gssapiAuthentication,
-          proxyCommand: candidate.proxyCommand,
-          jumpHost: candidate.jumpHost
-        }
-        // Skip unchanged writes/reports; stamp legacy imports as config-managed once.
-        const isDirty =
-          existing.source !== 'ssh-config' ||
-          (Object.keys(nextFields) as (keyof typeof nextFields)[]).some(
-            (key) => existing[key] !== nextFields[key]
-          )
-        if (!isDirty) {
+        const update = sshConfigTargetUpdate(originalTargets.get(existing.id), existing, candidate)
+        if (update === 'conflict') {
+          skippedConflicts++
           continue
         }
-        const updated = this.store.updateSshTarget(existing.id, {
-          ...nextFields,
-          source: 'ssh-config'
-        })
+        if (!update) {
+          continue
+        }
+        beforeWrite()
+        const updated = this.store.updateSshTarget(existing.id, update)
         if (updated) {
           changed.push(updated)
         }
@@ -336,6 +332,7 @@ export class SshConnectionStore {
         // Another name for a machine already in Orca; inserting it would show its sessions twice.
         continue
       } else {
+        beforeWrite()
         const inserted: SshTarget = {
           ...candidate,
           source: 'ssh-config',
@@ -348,6 +345,6 @@ export class SshConnectionStore {
       }
     }
 
-    return { targets: changed, repoReadoptions: readoptions }
+    return { targets: changed, repoReadoptions: readoptions, skippedConflicts }
   }
 }

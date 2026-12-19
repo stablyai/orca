@@ -1,3 +1,4 @@
+import { electronDocumentEndpoint } from '../../backend-desktop/electron-document-endpoint'
 import { awaitSshStartupReady } from './ssh-startup-ready'
 import { ipcMain, type BrowserWindow } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
@@ -53,7 +54,18 @@ export async function registerSshHandlers(
     runtime,
     hostInitialization,
     register: (channel, operation) =>
-      ipcMain.handle(channel, (_event, args: unknown) => operation(args)),
+      ipcMain.handle(channel, async (event, args: unknown) => {
+        if (channel !== 'ssh:importConfig') {
+          return operation(args)
+        }
+        const document = electronDocumentEndpoint(event)
+        const lifetime = document.watchRetirement()
+        try {
+          return await operation(args, { isCurrent: document.isCurrent, signal: lifetime.signal })
+        } finally {
+          lifetime.dispose()
+        }
+      }),
     beforeReady: () => {
       // COMPAT(legacy-relay-bridge): terminals an older Orca's relay still runs.
       installLegacyRelayBridgeApplication({

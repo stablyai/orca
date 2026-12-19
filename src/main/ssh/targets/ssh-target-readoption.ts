@@ -1,3 +1,4 @@
+import { normalizeSshConfigAlias } from '../../../shared/remote-runtime/ssh/ssh-config-alias'
 import type { Store } from '../../persistence/loading-store/store'
 import type {
   RemovedSshTargetTombstone,
@@ -72,5 +73,48 @@ export function buildRemovedSshTargetTombstone(
     username: target.username,
     label: target.label,
     removedAt
+  }
+}
+
+// A window rebind replaces the registry while an older read can still mutate the same profile.
+const pendingRestores = new WeakMap<Store, Set<Set<string>>>()
+
+export function trackSshAliasRestore(store: Store, aliases: Set<string>): () => void {
+  const pending = pendingRestores.get(store) ?? new Set<Set<string>>()
+  pendingRestores.set(store, pending)
+  pending.add(aliases)
+  return () => {
+    pending.delete(aliases)
+  }
+}
+
+export function suppressSshConfigAlias(store: Store, alias: string): void {
+  const normalized = normalizeSshConfigAlias(alias)
+  for (const pending of pendingRestores.get(store) ?? []) {
+    pending.delete(normalized)
+  }
+  store.addDeletedSshConfigAlias(alias)
+}
+
+export function reclaimSshConfigAlias(store: Store, alias: string | undefined): void {
+  const normalized = normalizeSshConfigAlias(alias)
+  if (normalized) {
+    reclaimSshConfigAliases(store, new Set([normalized]))
+  }
+}
+
+// Include case variants saved before normalization, preserving any later removals.
+export function reclaimSshConfigAliases(store: Store, aliases: ReadonlySet<string>): void {
+  if (!aliases.size) {
+    return
+  }
+  const current = store.getDeletedSshConfigAliases()
+  const restore = current.filter((alias) => aliases.has(normalizeSshConfigAlias(alias)))
+  if (restore.length > 0 && restore.length === current.length) {
+    store.clearDeletedSshConfigAliases()
+  } else {
+    for (const alias of restore) {
+      store.removeDeletedSshConfigAlias(alias)
+    }
   }
 }

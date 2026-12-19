@@ -85,7 +85,10 @@ export function AddRemoteHostSshConfigPicker({
           if (queryTimer.current) {
             clearTimeout(queryTimer.current)
           }
-          queryTimer.current = setTimeout(() => onQueryChange(value), 200)
+          queryTimer.current = setTimeout(() => {
+            queryTimer.current = null
+            onQueryChange(value)
+          }, 200)
         }}
         placeholder={t(
           'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerFilter',
@@ -225,7 +228,14 @@ export function AddRemoteHostSshConfigPicker({
           type="button"
           variant="secondary"
           disabled={!canAddAll}
-          onClick={onAddAllToOrca}
+          onClick={() => {
+            if (queryTimer.current) {
+              clearTimeout(queryTimer.current)
+              queryTimer.current = null
+              onQueryChange(query)
+            }
+            onAddAllToOrca()
+          }}
           className="w-full sm:w-auto"
         >
           {isBulkImporting
