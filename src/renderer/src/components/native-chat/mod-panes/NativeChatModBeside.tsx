@@ -36,7 +36,12 @@ export function NativeChatModBeside({ isWorking }: { isWorking: boolean }): Reac
       className="absolute bottom-full left-full w-max font-mono"
       style={{ marginLeft: GAP, maxWidth: columns * MOD_SITE_CELL_WIDTH }}
     >
-      <NativeChatModSite component="BesidePrompt" instanceId="beside-prompt" props={props}>
+      <NativeChatModSite
+        component="BesidePrompt"
+        instanceId="beside-prompt"
+        props={props}
+        className="transition-opacity duration-150 starting:opacity-0 motion-reduce:transition-none"
+      >
         {() => null}
       </NativeChatModSite>
     </div>

@@ -93,6 +93,10 @@ function ModSiteEngine(): React.JSX.Element {
 // Whether the pointer is over the nearest keyed box, which reveals what is drawn on hover.
 const ModPaneHoverContext = createContext(false)
 
+// A picture's clocks start at its first paint, so what hover reveals is painted from the start:
+// see-through, as wide as it likes (no width, no paint), and too small to take room or scroll.
+const UNREVEALED = 'absolute top-0 left-0 w-max origin-top-left scale-[0.01] opacity-0'
+
 function ModPaneBox({
   node,
   paneId,
@@ -105,15 +109,15 @@ function ModPaneBox({
   const scopeHovered = useContext(ModPaneHoverContext)
   const [hovered, setHovered] = useState(false)
   const { layout } = node
-  if (node.onHover && !scopeHovered) {
-    return null
-  }
+  const unrevealed = node.onHover && !scopeHovered
   const keyed = node.key !== null
   return (
     <ModPaneHoverContext value={keyed ? hovered : scopeHovered}>
       <div
         className={cn(
           'relative flex min-w-0',
+          node.onHover && 'transition-opacity duration-120 motion-reduce:transition-none',
+          unrevealed && UNREVEALED,
           boxClasses(layout),
           layout.clips && 'overflow-hidden',
           layout.scrollsX && 'scrollbar-sleek overflow-x-auto',
@@ -122,6 +126,8 @@ function ModPaneBox({
           layout.wrap === null && layout.direction.startsWith('row') && '@max-sm/mod-band:flex-wrap'
         )}
         style={boxStyle(layout)}
+        data-native-chat-mod-keyed={keyed ? '' : undefined}
+        inert={unrevealed}
         onPointerEnter={keyed ? () => setHovered(true) : undefined}
         onPointerLeave={keyed ? () => setHovered(false) : undefined}
       >

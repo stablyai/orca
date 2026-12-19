@@ -1,4 +1,5 @@
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { cn } from '@/lib/class-names'
 import { invalidateNativeChatDockFit } from '../pane/dock/native-chat-dock-fit'
 import { NativeChatModSitesContext } from './native-chat-mod-panes-context'
 import { MOD_SITE_CELL_WIDTH, NativeChatModSite } from './NativeChatModSite'
@@ -6,6 +7,9 @@ import { MOD_SITE_CELL_WIDTH, NativeChatModSite } from './NativeChatModSite'
 // Rows of 16px: the share of the pane `max-h-[40cqh]` leaves a usual window.
 const BAND_ROWS = 16
 const RESIZE_SETTLE_MS = 150
+// A row that joins the band fades in; one that is redrawn keeps its key and stays as it is.
+const JOINS =
+  '[&_[data-native-chat-mod-keyed]]:transition-opacity [&_[data-native-chat-mod-keyed]]:duration-150 [&_[data-native-chat-mod-keyed]]:starting:opacity-0 motion-reduce:[&_[data-native-chat-mod-keyed]]:transition-none'
 
 /** The band mods draw above the composer (`AbovePrompt`); takes no room while none draws. */
 export function NativeChatModBand({ isWorking }: { isWorking: boolean }): React.JSX.Element | null {
@@ -70,7 +74,11 @@ function ModBand({ isWorking }: { isWorking: boolean }): React.JSX.Element {
             instanceId="above-prompt"
             props={props}
             columns={columns ?? undefined}
-            className="scrollbar-sleek max-h-[40cqh] overflow-auto pt-2"
+            className={cn(
+              'scrollbar-sleek max-h-[40cqh] overflow-auto pt-2',
+              'transition-opacity duration-150 starting:opacity-0 motion-reduce:transition-none',
+              JOINS
+            )}
           >
             {() => null}
           </NativeChatModSite>

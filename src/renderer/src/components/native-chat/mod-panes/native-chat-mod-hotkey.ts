@@ -25,7 +25,12 @@ export function pressModHotkey(event: React.KeyboardEvent<HTMLElement>): void {
   }
   const named = [
     ...event.currentTarget.querySelectorAll<HTMLButtonElement>('button[data-mod-hotkey]')
-  ].filter((button) => button.dataset.modHotkey === key.toLowerCase() && !button.disabled)
+  ].filter(
+    (button) =>
+      button.dataset.modHotkey === key.toLowerCase() &&
+      !button.disabled &&
+      !button.closest('[inert]')
+  )
   if (named.length > 0 && new Set(named.map((button) => button.dataset.modPlugin)).size === 1) {
     event.preventDefault()
     named.at(-1)?.click()

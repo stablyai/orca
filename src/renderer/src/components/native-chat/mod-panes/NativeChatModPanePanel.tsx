@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { NativeChatModPaneResizeHandle } from './NativeChatModPaneResizeHandle'
 import { NativeChatModPaneTree } from './NativeChatModPaneTree'
 import { pressModHotkey } from './native-chat-mod-hotkey'
 import { ModClientHostContext } from './clients/mod-client-host-context'
@@ -204,7 +205,7 @@ function NativeChatModPanePanel({
       data-native-chat-mod-panes
       // While a pane holds the keyboard, typing stays with it rather than moving to the composer.
       data-native-chat-typing-redirect-ignore="true"
-      className="flex h-full w-[min(24rem,45cqw)] min-w-56 shrink-0 flex-col border-l border-border bg-chat-pane pt-(--orca-pane-title-height) focus:outline-none"
+      className="relative flex h-full w-[min(24rem,45cqw)] max-w-[calc(100cqw-320px)] min-w-[224px] shrink-0 flex-col border-l border-border bg-chat-pane pt-(--orca-pane-title-height) focus:outline-none"
       onKeyDown={pressModHotkey}
       onFocus={(event) => {
         if (event.target === event.currentTarget || roster.focusedId === shownId) {
@@ -224,6 +225,7 @@ function NativeChatModPanePanel({
         }
       }}
     >
+      <NativeChatModPaneResizeHandle />
       <div className="flex min-w-0 items-center gap-1 border-b border-border px-2">
         {/* Room below the row for the line tabs' underline, which the sideways scroll would clip. */}
         <div className="scrollbar-sleek min-w-0 flex-1 overflow-x-auto overflow-y-hidden pt-1 pb-1.5">

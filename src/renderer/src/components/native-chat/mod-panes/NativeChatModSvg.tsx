@@ -7,11 +7,12 @@ import type { ModPaneNode } from '../../../../../shared/agent-session/mod-panes/
 const FRAME_STYLE =
   '<style>html,body{margin:0;background:transparent;overflow:hidden}svg{display:block;max-width:100%}</style>'
 
-// No `<a>`: a click would load its page inside the frame.
+// No `<a>`: a click would load its page inside the frame. SMIL never runs without scripts, so its
+// motion is left out and the shapes stand at their own place rather than at its first step.
 const SVG_ONLY = {
   USE_PROFILES: { svg: true, svgFilters: true },
-  ADD_TAGS: ['style'],
-  FORBID_TAGS: ['a'],
+  ADD_TAGS: ['style', 'use'],
+  FORBID_TAGS: ['a', 'animatecolor', 'animatemotion', 'animatetransform'],
   FORCE_BODY: true
 }
 
@@ -37,7 +38,8 @@ export function NativeChatModSvg({
       src={node.src}
       alt={node.alt}
       draggable={false}
-      className={cn('max-w-full', pointed && 'invisible')}
+      // Still painted while the frame shows: a picture redrawn unpainted would restart its clocks.
+      className={cn('max-w-full', pointed && 'opacity-0')}
       style={{ width: node.width ?? undefined, height: node.height ?? undefined }}
     />
   )
