@@ -17,9 +17,11 @@ vi.mock('@/lib/agent-session/launch/inventory/agent-detection-target-inventory',
 }))
 vi.mock('../inventory/host-chat-program-acquisition', () => ({
   AgentLaunchChoiceCancelled: class extends Error {},
-  acquireAgentLaunchChoices: vi.fn(async () => ({
+  // The real acquisition offers a chat-only agent only when it is the preferred chat agent
+  // (a terminal default offers no chat for DSH); mirror that eligibility at this seam.
+  acquireAgentLaunchChoices: vi.fn(async (...args: unknown[]) => ({
     detected: ['claude', 'codex'],
-    offered: ['claude', 'codex']
+    offered: ['claude', 'codex', ...(args[5] === 'dsh' ? ['dsh'] : [])]
   }))
 }))
 vi.mock('@/lib/workspace/ownership/resolved-worktree-execution-host', () => ({
@@ -30,6 +32,7 @@ vi.mock('@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab', () => ({
 }))
 
 import { launchAgentSessionContinuation } from './launch-agent-session-continuation'
+import { acquireAgentLaunchChoices } from '../inventory/host-chat-program-acquisition'
 
 async function launchClaudeHandoff(route: AgentLaunchRoute): Promise<LaunchAgentInNewTabArgs> {
   launchAgentInNewTabWithOutcome.mockReturnValue({
@@ -52,6 +55,7 @@ async function launchClaudeHandoff(route: AgentLaunchRoute): Promise<LaunchAgent
 describe('launchAgentSessionContinuation prompt delivery', () => {
   beforeEach(() => {
     launchAgentInNewTabWithOutcome.mockReset()
+    vi.mocked(acquireAgentLaunchChoices).mockClear()
   })
 
   it('submits a Claude native chat but keeps a draft for its declined-chat terminal fallback', async () => {
@@ -68,5 +72,39 @@ describe('launchAgentSessionContinuation prompt delivery', () => {
     expect(args.agentSessionLaunchPlan?.route).toBe('terminal-tui')
     expect(args.agentSessionLaunchPlan?.promptDelivery).toBe('draft')
     expect(args.promptDelivery).toBe('draft')
+  })
+
+  it('admits a selected DSH chat under the terminal default by carrying the chat preference into admission', async () => {
+    launchAgentInNewTabWithOutcome.mockReturnValue({
+      surface: { kind: 'local-chat', tabId: 'tab-1' },
+      pasteDraftAfterLaunch: false
+    })
+    await expect(
+      launchAgentSessionContinuation({
+        agent: 'dsh',
+        prompt: 'Continue the previous session.',
+        worktreeId: 'wt-1',
+        launchChoice: { agent: 'dsh', route: 'structured-native-chat' },
+        launchSource: 'sidebar'
+      })
+    ).resolves.toBe(true)
+    expect(vi.mocked(acquireAgentLaunchChoices).mock.calls[0][5]).toBe('dsh')
+    expect(launchAgentInNewTabWithOutcome.mock.calls[0][0].agentSessionLaunchPlan?.route).toBe(
+      'structured-native-chat'
+    )
+  })
+
+  it('keeps detected-CLI validation for a terminal DSH handoff', async () => {
+    await expect(
+      launchAgentSessionContinuation({
+        agent: 'dsh',
+        prompt: 'Continue the previous session.',
+        worktreeId: 'wt-1',
+        launchChoice: { agent: 'dsh', route: 'terminal-tui' },
+        launchSource: 'sidebar'
+      })
+    ).resolves.toBe(false)
+    expect(vi.mocked(acquireAgentLaunchChoices).mock.calls[0][5]).toBeUndefined()
+    expect(launchAgentInNewTabWithOutcome).not.toHaveBeenCalled()
   })
 })

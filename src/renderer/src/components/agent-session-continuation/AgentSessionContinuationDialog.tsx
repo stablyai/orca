@@ -45,7 +45,8 @@ import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-a
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import {
   chooseInitialContinuationAgent,
-  isContinuationAgentAllowed
+  isContinuationAgentAllowed,
+  isContinuationAgentPickable
 } from './agent-session-continuation-selection'
 import { appStoreActions } from '@/store/actions'
 
@@ -113,7 +114,8 @@ export function AgentSessionContinuationDialog({
   const observation = useAgentMenuObservation(
     workspace ? { workspace, launchCwd: request?.initialCwd } : null,
     open && Boolean(request),
-    detectionTarget
+    detectionTarget,
+    { includeChatOnlyInstalled: true }
   )
   const { detectedIds, detectionFailed } = observation.detection
   const detecting =
@@ -139,11 +141,7 @@ export function AgentSessionContinuationDialog({
   const rows = destinationModel.state === 'settled' ? destinationModel.rows : []
   const pickable = agents
     .map((agent) => agent.id)
-    .filter(
-      (agent) =>
-        offered.includes(agent) &&
-        rows.some((row) => row.agent === agent && row.kind !== 'chat-unavailable')
-    )
+    .filter((agent) => isContinuationAgentPickable(agent, offered, rows))
   // Why: the explanation must read the same host rows the picker shows, before the family filter.
   const openableRows =
     observation.model.state === 'settled'
@@ -186,7 +184,15 @@ export function AgentSessionContinuationDialog({
       sourceAgent: request?.avoidSourceAgent ? null : (request?.source.sourceAgent ?? null),
       defaultAgent: settings?.defaultTuiAgent
     })
-  const selection = observation.selectionFor(selectedAgent, currentPick?.surface)
+  const selectedChatOnly =
+    selectedAgent !== null &&
+    !detectedIds?.includes(selectedAgent) &&
+    rows.some((row) => row.agent === selectedAgent && row.kind === 'chat' && !row.setup)
+  const selection = observation.selectionFor(
+    selectedAgent,
+    currentPick?.surface,
+    selectedChatOnly ? 'chat' : undefined
+  )
 
   useEffect(() => {
     if (!starting) {
@@ -327,8 +333,8 @@ export function AgentSessionContinuationDialog({
             value={currentPick?.draft}
             defaultAgent={settings?.defaultTuiAgent ?? null}
             onSetDefault={handleSetDefaultAgent}
-            onPick={(agent, draft, entry) =>
-              setPick({ request, agent, surface: draft?.surface, draft, entry })
+            onPick={(agent, draft, entry, surface) =>
+              setPick({ request, agent, surface: surface ?? draft?.surface, draft, entry })
             }
           />
           {agentStatus ? <p className="text-xs text-muted-foreground">{agentStatus}</p> : null}

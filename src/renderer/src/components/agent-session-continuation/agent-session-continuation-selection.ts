@@ -3,6 +3,7 @@ import {
   TUI_AGENT_CONFIG
 } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { NewTabAgentMenuRow } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 
 export function isContinuationAgentAllowed(
   agent: TuiAgent,
@@ -14,6 +15,26 @@ export function isContinuationAgentAllowed(
     !avoidSourceAgent ||
     !sourceAgent ||
     TUI_AGENT_CONFIG[agent].expectedProcess !== TUI_AGENT_CONFIG[sourceAgent].expectedProcess
+  )
+}
+
+/** Launch-ready mirrors agentMenuRowReady: cli/terminal rows, or a chat that needs no setup. */
+function rowLaunchReady(row: NewTabAgentMenuRow): boolean {
+  return (
+    row.kind === 'cli' || row.kind === 'terminal' || (row.kind === 'chat' && row.setup !== true)
+  )
+}
+
+/** A launch-ready row (never a setup-only chat), offered by inventory or a ready chat row. */
+export function isContinuationAgentPickable(
+  agent: TuiAgent,
+  offered: readonly TuiAgent[],
+  rows: readonly NewTabAgentMenuRow[]
+): boolean {
+  return (
+    rows.some((row) => row.agent === agent && rowLaunchReady(row)) &&
+    (offered.includes(agent) ||
+      rows.some((row) => row.agent === agent && row.kind === 'chat' && row.setup !== true))
   )
 }
 

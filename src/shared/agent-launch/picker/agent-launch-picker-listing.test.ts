@@ -9,7 +9,11 @@ import {
   listedAgentIds
 } from './agent-launch-picker-listing'
 import { agentPickerEntriesFromRows, type AgentPickerEntry } from './agent-launch-picker'
-import { buildNewTabAgentMenuRows, type NewTabAgentMenuRow } from './agent-launch-picker-rows'
+import {
+  agentMenuRowReady,
+  buildNewTabAgentMenuRows,
+  type NewTabAgentMenuRow
+} from './agent-launch-picker-rows'
 
 it('lists only agents the host can launch until a search names another', () => {
   const entry = (label: string, row: AgentPickerEntry['rows'][number]): AgentPickerEntry => ({
@@ -184,4 +188,71 @@ it('listedAgentIds returns enabled detected agents, is null-safe, keeps kept, an
   const listed = listedAgentIds({ detected, disabled })
   expect(listed).toEqual([...new Set(listAgentMenuRows(rows).map((row) => row.agent))])
   expect(listed).toEqual(listAgentPickerEntries(entries, '').map((entry) => entry.agent))
+})
+
+it('lists a chat-only installed DSH for a handoff picker that opts in, and keeps it hidden otherwise', () => {
+  // Fake host: `dsh --profile acp` is here, but its `dsh-tui` CLI is not detected,
+  // and the user's default surface is terminal, so no chat preference names DSH.
+  const rowsFor = (args: {
+    includeChatOnlyInstalled?: boolean
+    disabledTuiAgents?: TuiAgent[]
+    dshProgram?: 'available' | 'installable' | 'missing' | 'unknown'
+    dshAnswer?: 'yes' | 'too-old' | 'not-on-host'
+  }) =>
+    buildNewTabAgentMenuRows({
+      settings: {
+        agentDefaultSurface: 'terminal',
+        disabledTuiAgents: args.disabledTuiAgents ?? []
+      },
+      detectedOnHost: ['claude', 'pi'],
+      chatAgents: ['claude', 'pi', 'dsh'],
+      chatProgram: (agent) => (agent === 'dsh' ? (args.dshProgram ?? 'available') : 'available'),
+      hostChatAnswer: (agent) => (agent === 'dsh' ? (args.dshAnswer ?? 'yes') : 'yes'),
+      hostPlatform: 'darwin',
+      ...(args.includeChatOnlyInstalled === undefined
+        ? {}
+        : { includeChatOnlyInstalled: args.includeChatOnlyInstalled })
+    })
+  const entriesFor = (rows: NewTabAgentMenuRow[]) =>
+    agentPickerEntriesFromRows(
+      rows,
+      ['claude', 'pi'],
+      () => ({ terminal: {}, structured: {} }),
+      (agent) => (agent === 'dsh' ? 'DeepSeek Harness' : agent),
+      undefined
+    )
+
+  const optedIn = rowsFor({ includeChatOnlyInstalled: true })
+  const dshRows = optedIn.filter((row) => row.agent === 'dsh')
+  expect(dshRows).toEqual([{ kind: 'chat', agent: 'dsh' }])
+  expect(dshRows.every(agentMenuRowReady)).toBe(true)
+  const entries = entriesFor(optedIn)
+  expect(entries.find((entry) => entry.agent === 'dsh')?.surfaces).toEqual(['chat'])
+  expect(listAgentPickerEntries(entries, '').map((entry) => entry.label)).toContain(
+    'DeepSeek Harness'
+  )
+  expect(listAgentPickerEntries(entries, 'DeepSeek Harness').map((entry) => entry.agent)).toContain(
+    'dsh'
+  )
+
+  // Without the opt-in the other pickers keep their current rows.
+  expect(rowsFor({}).some((row) => row.agent === 'dsh')).toBe(false)
+  expect(rowsFor({ includeChatOnlyInstalled: false }).some((row) => row.agent === 'dsh')).toBe(
+    false
+  )
+
+  // Disabled, refused and unavailable installs stay hidden even when opted in.
+  for (const rows of [
+    rowsFor({ includeChatOnlyInstalled: true, disabledTuiAgents: ['dsh'] }),
+    rowsFor({ includeChatOnlyInstalled: true, dshAnswer: 'too-old' }),
+    rowsFor({ includeChatOnlyInstalled: true, dshAnswer: 'not-on-host' }),
+    rowsFor({ includeChatOnlyInstalled: true, dshProgram: 'missing' }),
+    rowsFor({ includeChatOnlyInstalled: true, dshProgram: 'installable' }),
+    rowsFor({ includeChatOnlyInstalled: true, dshProgram: 'unknown' })
+  ]) {
+    expect(rows.filter((row) => row.agent === 'dsh' && agentMenuRowReady(row))).toEqual([])
+    expect(listAgentPickerEntries(entriesFor(rows), '').map((entry) => entry.agent)).not.toContain(
+      'dsh'
+    )
+  }
 })
