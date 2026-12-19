@@ -1,0 +1,96 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import type { AgentSessionExecutionLocation } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { OrchestrationDb } from '../../db/orchestration-db'
+import { structuredWorkerOwesWork } from './structured-worker-custody'
+import { structuredWorkerProcessIncarnation } from './structured-worker-incarnation'
+
+// Not a UUID, so custody reads it as given rather than through a chat host's lineage.
+const SESSION = 'structured-worker-chat'
+const LOCATION: AgentSessionExecutionLocation = {
+  executionHostId: LOCAL_EXECUTION_HOST_ID,
+  wslDistro: null,
+  workspaceId: 'workspace_1',
+  workspaceKind: 'folder'
+}
+const RECORD = { sessionId: SESSION, location: LOCATION }
+
+type Rest = {
+  presence: 'working' | 'resting' | 'prompt' | 'gone'
+  /** Decided: reported, or no news. Undecided: held back, still owed. */
+  decided: boolean
+}
+
+describe('structuredWorkerOwesWork', () => {
+  let db: OrchestrationDb | undefined
+
+  afterEach(() => {
+    db?.close()
+    db = undefined
+  })
+
+  /** A worker chat that owns its terminal and holds these open Dispatches. */
+  function worker(dispatches: readonly (Rest | null)[]): OrchestrationDb {
+    db?.close()
+    db = new OrchestrationDb(':memory:')
+    const run = db.createRun({
+      objective: 'objective',
+      coordinatorHandle: 'term_coordinator',
+      coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
+    })
+    const task = db.createTask({ spec: 'work', runId: run.id })
+    const incarnation = structuredWorkerProcessIncarnation(SESSION)
+    dispatches.forEach((rest, index) => {
+      const dispatchId = `dispatch_${index}`
+      db!.db
+        .prepare(
+          `INSERT INTO dispatch_contexts (id, run_id, task_id, process_incarnation, status)
+           VALUES (?, ?, ?, ?, 'dispatched')`
+        )
+        .run(dispatchId, run.id, task.id, incarnation)
+      if (rest) {
+        db!.db
+          .prepare(
+            `INSERT INTO worker_presence
+               (dispatch_id, presence, generation, report, reported_generation)
+             VALUES (?, ?, 2, ?, ?)`
+          )
+          .run(
+            dispatchId,
+            rest.presence,
+            rest.decided ? null : '{"from":"worker","reason":"finished"}',
+            rest.decided ? 2 : 1
+          )
+      }
+    })
+    db.db
+      .prepare(
+        `INSERT INTO worker_terminal_resources
+           (id, origin_dispatch_id, owner_dispatch_id, terminal_handle, process_incarnation, host_scope)
+         VALUES ('resource_1', 'dispatch_0', 'dispatch_0', 'term_worker', ?, ?)`
+      )
+      .run(incarnation, JSON.stringify({ kind: 'local', hostId: 'local' }))
+    return db
+  }
+
+  it('lets a worker whose rests are all decided go, and holds every other open task', () => {
+    const owes = (...dispatches: (Rest | null)[]) =>
+      structuredWorkerOwesWork(worker(dispatches), RECORD)
+
+    expect(owes({ presence: 'resting', decided: true })).toBe(false)
+    expect(owes({ presence: 'gone', decided: true })).toBe(false)
+    // A follow-up the coordinator left open after the worker's reported rest owes nothing either.
+    expect(
+      owes({ presence: 'resting', decided: true }, { presence: 'resting', decided: true })
+    ).toBe(false)
+
+    // Never observed, at work, awaiting a person, or a rest still held back.
+    expect(owes(null)).toBe(true)
+    expect(owes({ presence: 'working', decided: true })).toBe(true)
+    expect(owes({ presence: 'prompt', decided: true })).toBe(true)
+    expect(owes({ presence: 'resting', decided: false })).toBe(true)
+    expect(owes({ presence: 'gone', decided: false })).toBe(true)
+    // One task decided does not release a later one still open.
+    expect(owes({ presence: 'resting', decided: true }, null)).toBe(true)
+  })
+})
