@@ -22,9 +22,57 @@ export function decodeCopilotTranscriptLine(
   fallbackId: string
 ): NativeChatMessage | null {
   const record = parseJsonObject(line)
-  const type = extractString(record?.type)
-  const data = asRecord(record?.data)
-  if (!record || !type || !data) {
+  return record ? decodeCopilotRecord(record, fallbackId) : null
+}
+
+/** Per-read decoder: drop a task_complete summary that repeats the turn's last assistant text, whichever record a forward or reverse scan reaches first. */
+export function createCopilotTranscriptDecoder(): (
+  line: string,
+  fallbackId: string
+) => NativeChatMessage | null {
+  let assistantText: string | null = null
+  let taskCompleteText: string | null = null
+  return (line, fallbackId) => {
+    const record = parseJsonObject(line)
+    if (!record) {
+      return null
+    }
+    const type = extractString(record.type)
+    const data = asRecord(record.data)
+    if (type && data && !isCopilotSubagentRecord(record, data)) {
+      if (type === 'user.message') {
+        assistantText = null
+        taskCompleteText = null
+      } else if (type === 'assistant.message') {
+        const text = nonBlankText(data.content)?.trim()
+        if (text && text === taskCompleteText) {
+          return null
+        }
+        if (text) {
+          assistantText = text
+        }
+      } else if (type === 'session.task_complete') {
+        const text = summaryText(data.summary)?.trim()
+        if (text && text === assistantText) {
+          taskCompleteText = text
+          return null
+        }
+        if (text) {
+          taskCompleteText = text
+        }
+      }
+    }
+    return decodeCopilotRecord(record, fallbackId)
+  }
+}
+
+function decodeCopilotRecord(
+  record: Record<string, unknown>,
+  fallbackId: string
+): NativeChatMessage | null {
+  const type = extractString(record.type)
+  const data = asRecord(record.data)
+  if (!type || !data) {
     return null
   }
   if (isCopilotSubagentRecord(record, data)) {
@@ -100,7 +148,35 @@ export function decodeCopilotTranscriptLine(
     }
   }
 
+  // Autopilot stores the turn's answer only in the completion summary.
+  if (type === 'session.task_complete') {
+    const text = summaryText(data.summary)
+    if (!text) {
+      return null
+    }
+    return {
+      id,
+      role: 'assistant',
+      blocks: [{ type: 'text', text }],
+      timestamp,
+      source: 'transcript'
+    }
+  }
+
   return null
+}
+
+function summaryText(value: unknown): string | null {
+  if (Array.isArray(value)) {
+    for (const part of value) {
+      const text = nonBlankText(asRecord(part)?.text)
+      if (text) {
+        return text
+      }
+    }
+    return null
+  }
+  return nonBlankText(value)
 }
 
 function copilotToolRequestBlocks(value: unknown): NativeChatBlock[] {

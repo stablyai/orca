@@ -3,7 +3,7 @@ import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-
 import { resolveNativeChatTranscriptAgent } from '../../../shared/native-chat/native-chat-agent-support'
 import { decodeClaudeChatTranscriptLine } from './transcript-line-decoders-claude'
 import { decodeCodexTranscriptLine } from './transcript-line-decoders-codex'
-import { decodeCopilotTranscriptLine } from './transcript-line-decoders-copilot'
+import { createCopilotTranscriptDecoder } from './transcript-line-decoders-copilot'
 import { decodeGrokTranscriptLine } from './transcript-line-decoders-grok'
 import { decodeOmpChatTranscriptLine } from './transcript-line-decoders-omp'
 
@@ -19,7 +19,7 @@ export function nativeChatLineDecoderForAgent(agent: AgentType): NativeChatLineD
     return decodeCodexTranscriptLine
   }
   if (transcriptAgent === 'copilot') {
-    return decodeCopilotTranscriptLine
+    return createCopilotTranscriptDecoder()
   }
   if (transcriptAgent === 'grok') {
     return decodeGrokTranscriptLine

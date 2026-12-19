@@ -3,7 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { COPILOT_TRANSCRIPT_IMPORT } from './copilot-transcript-import'
-import { decodeCopilotTranscriptLine } from '../native-chat/transcript-decoding/transcript-line-decoders-copilot'
+import {
+  createCopilotTranscriptDecoder,
+  decodeCopilotTranscriptLine
+} from '../native-chat/transcript-decoding/transcript-line-decoders-copilot'
 import { prepareLegacyTranscriptImport } from '../native-chat/agent-session-journal/history-import/journal-legacy-import'
 import { resolveSessionFilePath } from '../native-chat/session-file-resolver'
 
@@ -129,6 +132,90 @@ describe('decodeCopilotTranscriptLine', () => {
         source: 'transcript'
       }
     ])
+  })
+
+  const line = (record: Record<string, unknown>): string => JSON.stringify(record)
+
+  it('renders an autopilot task_complete summary as an assistant message when no assistant record repeats it', () => {
+    const lines = [
+      line({
+        type: 'user.message',
+        id: 'u-1',
+        timestamp: '2026-11-27T21:36:45.000Z',
+        data: { content: 'Fix the build' }
+      }),
+      line({
+        type: 'session.task_complete',
+        id: 'tc-1',
+        timestamp: '2026-11-27T21:36:48.000Z',
+        data: { summary: 'Build fixed by pinning the dependency.' }
+      })
+    ]
+    const decode = createCopilotTranscriptDecoder()
+    const decoded = lines
+      .map((entry, i) => decode(entry, `line-${i}`))
+      .filter((entry) => entry !== null)
+
+    expect(decoded).toEqual([
+      {
+        id: 'line-0:u-1',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'Fix the build' }],
+        timestamp: Date.parse('2026-11-27T21:36:45.000Z'),
+        source: 'transcript'
+      },
+      {
+        id: 'line-1:tc-1',
+        role: 'assistant',
+        blocks: [{ type: 'text', text: 'Build fixed by pinning the dependency.' }],
+        timestamp: Date.parse('2026-11-27T21:36:48.000Z'),
+        source: 'transcript'
+      }
+    ])
+    expect(decodeCopilotTranscriptLine(lines[1], 'line-1')?.role).toBe('assistant')
+  })
+
+  it('does not duplicate a task_complete summary that repeats the last assistant text, in either scan direction', () => {
+    const user = line({
+      type: 'user.message',
+      id: 'u-1',
+      timestamp: '2026-11-27T21:36:45.000Z',
+      data: { content: 'Fix the build' }
+    })
+    const assistant = line({
+      type: 'assistant.message',
+      id: 'a-1',
+      timestamp: '2026-11-27T21:36:46.000Z',
+      data: { content: 'Build fixed by pinning the dependency.' }
+    })
+    const complete = line({
+      type: 'session.task_complete',
+      id: 'tc-1',
+      timestamp: '2026-11-27T21:36:48.000Z',
+      data: { summary: 'Build fixed by pinning the dependency.' }
+    })
+    const decodeAll = (ordered: string[]) => {
+      const decode = createCopilotTranscriptDecoder()
+      return ordered.map((entry, i) => decode(entry, `line-${i}`)).filter((entry) => entry !== null)
+    }
+
+    const forward = decodeAll([user, assistant, complete])
+    expect(forward.map((entry) => entry.role)).toEqual(['user', 'assistant'])
+    expect(forward[1].id).toBe('line-1:a-1')
+
+    // Tail scans decode newest first, so the completion record arrives before the assistant row.
+    const reverse = decodeAll([complete, assistant, user])
+    expect(reverse.map((entry) => entry.role)).toEqual(['assistant', 'user'])
+    expect(reverse[0].id).toBe('line-0:tc-1')
+
+    const differentSummary = line({
+      type: 'session.task_complete',
+      id: 'tc-2',
+      timestamp: '2026-11-27T21:36:49.000Z',
+      data: { summary: 'Build fixed; see the pinned version in the lockfile.' }
+    })
+    const distinct = decodeAll([user, assistant, differentSummary])
+    expect(distinct.map((entry) => entry.role)).toEqual(['user', 'assistant', 'assistant'])
   })
 })
 
