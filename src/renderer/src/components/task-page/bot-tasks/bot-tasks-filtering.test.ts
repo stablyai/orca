@@ -67,51 +67,54 @@ function makeEntry(bot: Bot, hostLabel: string | null, item: BotItem): BotTaskEn
 
 describe('bot-tasks-filtering', () => {
   const now = 500_000
-  const entries = dedupeAndSortBotTasks([
-    makeEntry(
-      BOT_LOCAL,
-      'Mac Studio',
-      makeItem({ uid: 'u1', number: 1, status: 'needs_you', title: 'Approve deploy' })
-    ),
-    // Duplicate key should be dropped
-    makeEntry(
-      BOT_LOCAL,
-      'Mac Studio',
-      makeItem({ uid: 'u1', number: 1, status: 'needs_you', title: 'Approve deploy' })
-    ),
-    makeEntry(
-      BOT_REMOTE,
-      'orca-ha',
-      makeItem({
-        uid: 'u1',
-        number: 7,
-        status: 'working',
-        title: 'Restart Zigbee bridge',
-        description: 'Check USB dongle'
-      })
-    ),
-    makeEntry(
-      BOT_REMOTE,
-      'orca-ha',
-      makeItem({ uid: 'u3', number: 8, status: 'planned', title: 'Upgrade Home Assistant' })
-    ),
-    makeEntry(
-      BOT_LOCAL,
-      'Mac Studio',
-      makeItem({ uid: 'u4', number: 4, status: 'done', title: 'Old shipped PR' })
-    ),
-    makeEntry(
-      BOT_LOCAL,
-      'Mac Studio',
-      makeItem({
-        uid: 'u5',
-        number: 5,
-        status: 'needs_you',
-        title: 'Snoozed ask',
-        snoozedUntil: now + 60_000
-      })
-    )
-  ])
+  const entries = dedupeAndSortBotTasks(
+    [
+      makeEntry(
+        BOT_LOCAL,
+        'Mac Studio',
+        makeItem({ uid: 'u1', number: 1, status: 'needs_you', title: 'Approve deploy' })
+      ),
+      // Duplicate key should be dropped
+      makeEntry(
+        BOT_LOCAL,
+        'Mac Studio',
+        makeItem({ uid: 'u1', number: 1, status: 'needs_you', title: 'Approve deploy' })
+      ),
+      makeEntry(
+        BOT_REMOTE,
+        'orca-ha',
+        makeItem({
+          uid: 'u1',
+          number: 7,
+          status: 'working',
+          title: 'Restart Zigbee bridge',
+          description: 'Check USB dongle'
+        })
+      ),
+      makeEntry(
+        BOT_REMOTE,
+        'orca-ha',
+        makeItem({ uid: 'u3', number: 8, status: 'planned', title: 'Upgrade Home Assistant' })
+      ),
+      makeEntry(
+        BOT_LOCAL,
+        'Mac Studio',
+        makeItem({ uid: 'u4', number: 4, status: 'done', title: 'Old shipped PR' })
+      ),
+      makeEntry(
+        BOT_LOCAL,
+        'Mac Studio',
+        makeItem({
+          uid: 'u5',
+          number: 5,
+          status: 'needs_you',
+          title: 'Snoozed ask',
+          snoozedUntil: now + 60_000
+        })
+      )
+    ],
+    now
+  )
 
   it('deduplicates by hostId+uid while keeping identical uids on different machines', () => {
     expect(entries).toHaveLength(5)
