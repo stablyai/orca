@@ -49,7 +49,7 @@ export async function readRuntimeDirectoryPage(
   context: RuntimeFileOperationArgs,
   dirPath: string,
   page: { after?: DirEntryCursor; limit: number },
-  options: { followSymlinks?: boolean; wakeWslDistro?: boolean } = {}
+  options: { followSymlinks?: boolean; includeMetadata?: boolean; wakeWslDistro?: boolean } = {}
 ): Promise<DirEntryPage> {
   const remoteArgs = getRemoteFileArgs(context, dirPath)
   if (!remoteArgs || !hostServesDirPages(remoteArgs.target.environmentId)) {
@@ -62,6 +62,7 @@ export async function readRuntimeDirectoryPage(
       worktree: remoteArgs.worktreeSelector,
       relativePath: remoteArgs.relativePath,
       ...(options.followSymlinks === undefined ? {} : { followSymlinks: options.followSymlinks }),
+      ...(options.includeMetadata ? { includeMetadata: true } : {}),
       ...(page.after ? { after: page.after } : {}),
       limit: page.limit
     },

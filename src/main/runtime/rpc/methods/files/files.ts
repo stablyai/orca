@@ -9,6 +9,7 @@ import { dirListingPageCache } from './files-read-dir-page'
 import { FILE_STAGED_SAVE_METHODS } from './files-staged-save-methods'
 import {
   assertDirListingWithinRemoteBudget,
+  fitDirPageWithinRemoteBudget,
   remoteFileContentBudget
 } from './files-remote-content-budget'
 import { limitQuickOpenSearchReplyBySerializedBytes } from '../../../../../shared/quick-open/quick-open-transport-budget'
@@ -213,15 +214,16 @@ export const FILE_METHODS = [
       const list = () =>
         runtime.readFileExplorerDir(params.worktree, params.relativePath, {
           ...(params.followSymlinks === undefined ? {} : { followSymlinks: params.followSymlinks }),
+          ...(params.includeMetadata ? { includeMetadata: true } : {}),
           allowProjectFolderLinks
         })
       const budget = remoteFileContentBudget(clientKind, requestId)
       if (params.after === undefined && params.limit === undefined) {
         return assertDirListingWithinRemoteBudget(await list(), budget)
       }
-      const page = await dirListingPageCache.readPage(connectionId, params, list)
-      assertDirListingWithinRemoteBudget(page.entries, budget)
-      return page
+      return dirListingPageCache.readPage(connectionId, params, list, (page) =>
+        fitDirPageWithinRemoteBudget(page, budget)
+      )
     })
   }),
   defineMethod({

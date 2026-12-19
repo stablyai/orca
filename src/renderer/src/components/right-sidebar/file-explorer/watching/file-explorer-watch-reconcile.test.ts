@@ -150,4 +150,37 @@ describe('structural purge roots', () => {
     expect(result.cache()).toBe(snapshot)
     expect(result.expanded()).toBe(expanded)
   })
+
+  it('invalidates retained mtimeMs on file update when refreshOnFileUpdate is disabled', () => {
+    const cache: Record<string, DirCache> = {
+      '/r': {
+        children: [
+          {
+            name: 'a.ts',
+            path: '/r/a.ts',
+            relativePath: 'a.ts',
+            isDirectory: false,
+            isSymlink: false,
+            mtimeMs: 10,
+            depth: 0
+          },
+          {
+            name: 'b.ts',
+            path: '/r/b.ts',
+            relativePath: 'b.ts',
+            isDirectory: false,
+            isSymlink: false,
+            mtimeMs: 20,
+            depth: 0
+          }
+        ]
+      }
+    }
+    const result = reconcile(cache, cache, [
+      { kind: 'update', absolutePath: '/r/a.ts', isDirectory: false }
+    ])
+    expect(result.refreshed()).toEqual([])
+    expect(result.cache()['/r'].children[0].mtimeMs).toBeUndefined()
+    expect(result.cache()['/r'].children[1].mtimeMs).toBe(20)
+  })
 })

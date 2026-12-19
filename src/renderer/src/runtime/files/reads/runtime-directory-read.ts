@@ -11,7 +11,12 @@ export async function readRuntimeDirectory(
     wakeWslDistro,
     access,
     ...options
-  }: { followSymlinks?: boolean; wakeWslDistro?: boolean; access?: LocalFileAccess } = {}
+  }: {
+    followSymlinks?: boolean
+    includeMetadata?: boolean
+    wakeWslDistro?: boolean
+    access?: LocalFileAccess
+  } = {}
 ): Promise<DirEntry[]> {
   const remoteArgs = getRemoteFileArgs(context, dirPath)
   if (!remoteArgs) {

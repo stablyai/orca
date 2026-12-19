@@ -28,6 +28,8 @@ export type ProcessFileExplorerFsPayloadArgs = {
   setSelectedPath: Dispatch<SetStateAction<string | null>>
   refreshDir: (dirPath: string) => void
   refreshTree: () => void
+  /** Refresh parent folders on file content updates (needed when sorting by modified time). */
+  refreshOnFileUpdate?: boolean
   /** Supersedes reads under purged dirs, including first reads not yet in the `cache` snapshot; returns their dirs. */
   invalidateDirLoads?: (roots: ReadonlySet<string>) => readonly string[]
   /** Drops reads queued for these subtrees before they take a load token. */
@@ -93,6 +95,7 @@ export function processFileExplorerFsPayload(
   }
 
   const dirsToRefresh = new Set<string>()
+  const staleTimestampChildrenByDir = new Map<string, Set<string>>()
   // A folder recreated without a delete event keeps its cached row (and any read error) until reread.
   const createdCachedDirs = new Set<string>()
   let hasLinkedCache: boolean | undefined
@@ -204,13 +207,18 @@ export function processFileExplorerFsPayload(
         continue
       }
 
-      // Windows can classify a new file as update; existing file updates do not invalidate the tree.
-      if (
-        cachedParent &&
-        !dirsToRefresh.has(cachedParent) &&
-        !cachedDirectoryChild(cache, cachedParent, normalizedPath)
-      ) {
-        dirsToRefresh.add(cachedParent)
+      // Windows can classify a new file as update; existing file updates invalidate the parent only when sorting by modified time.
+      if (cachedParent && !dirsToRefresh.has(cachedParent)) {
+        if (args.refreshOnFileUpdate === true || !updatedChild) {
+          dirsToRefresh.add(cachedParent)
+        } else if (updatedChild.mtimeMs !== undefined) {
+          let stalePaths = staleTimestampChildrenByDir.get(cachedParent)
+          if (!stalePaths) {
+            stalePaths = new Set<string>()
+            staleTimestampChildrenByDir.set(cachedParent, stalePaths)
+          }
+          stalePaths.add(updatedChild.path)
+        }
       }
     }
   }
@@ -226,6 +234,41 @@ export function processFileExplorerFsPayload(
   for (const dirPath of createdCachedDirs) {
     if (batch.fateOf(dirPath) === 'untouched') {
       dirsToRefresh.add(dirPath)
+    }
+  }
+
+  if (staleTimestampChildrenByDir.size > 0) {
+    const dirsWithStaleChildren = new Map<string, Set<string>>()
+    for (const [dirPath, stalePaths] of staleTimestampChildrenByDir) {
+      if (!dirsToRefresh.has(dirPath)) {
+        dirsWithStaleChildren.set(dirPath, stalePaths)
+      }
+    }
+    if (dirsWithStaleChildren.size > 0) {
+      args.setDirCache((prev) => {
+        let changed = false
+        const next: Record<string, DirCache> = { ...prev }
+        for (const [dirPath, stalePaths] of dirsWithStaleChildren) {
+          const entry = prev[dirPath]
+          if (!entry) {
+            continue
+          }
+          let entryChanged = false
+          const children = entry.children.map((child) => {
+            if (!stalePaths.has(child.path) || child.mtimeMs === undefined) {
+              return child
+            }
+            entryChanged = true
+            const { mtimeMs: _stale, ...rest } = child
+            return rest
+          })
+          if (entryChanged) {
+            changed = true
+            next[dirPath] = { ...entry, children }
+          }
+        }
+        return changed ? next : prev
+      })
     }
   }
 
