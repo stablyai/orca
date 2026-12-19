@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
+import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
 import { loadWslMoveFence } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import {
   loadWslMovedChatRecord,
@@ -26,14 +27,15 @@ export const MOVED_REPO: WslMovedProject = {
 
 /** Seeds and loads the move of `project`; the returned cleanup restores an empty fence and record. */
 export async function seedRecordedWslMove(
-  project: WslMovedProject = MOVED_REPO
+  project: WslMovedProject = MOVED_REPO,
+  cutover: Partial<WslMoveCutover> = {}
 ): Promise<{ userDataPath: string; cleanup: () => void }> {
   const userDataPath = mkdtempSync(join(tmpdir(), 'wsl-moved-chat-seed-'))
   const scope =
     project.kind === 'repo'
       ? { repoIds: [project.id], folderWorkspaceIds: [] }
       : { repoIds: [], folderWorkspaceIds: [project.id] }
-  seedWslMoveCutover(userDataPath, wslMoveCutoverFixture('move-1', 'retained', {}, scope))
+  seedWslMoveCutover(userDataPath, wslMoveCutoverFixture('move-1', 'retained', cutover, scope))
   loadWslMoveFence(userDataPath)
   writeFileSync(
     join(userDataPath, WSL_MOVED_CHAT_RECORD_FILE),

@@ -102,6 +102,10 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   reasoningCaretOpen: {
     transform: [{ rotate: '90deg' }]
   },
+  // Every disclosure chevron sits at its row's end, past the words.
+  rowEnd: {
+    marginLeft: 'auto'
+  },
   reasoningBody: {
     maxHeight: 240
   },
@@ -159,5 +163,9 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.bgRaised,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle
+  },
+  imageRetry: {
+    color: colors.textMuted,
+    fontSize: typography.metaSize
   }
 }))

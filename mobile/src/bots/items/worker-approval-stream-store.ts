@@ -1,12 +1,15 @@
 // Shared live worker-approval streams by coordinator chat, keyed per mounted publisher so unmounting
 // one list never drops a surviving sibling's stream snapshot.
-import type { WorkerApprovalDecision } from '../../../../src/shared/orchestration/approvals/worker-approval-payload'
+import type { WorkerApprovalAnswerDecision } from '../../../../src/shared/orchestration/approvals/worker-approval-payload'
 import type { MobileWorkerApproval } from '../../session/native-chat/input/prompts/use-mobile-worker-approvals'
 
 export type CoordinatorApprovals = {
   open: readonly MobileWorkerApproval[]
   /** What went wrong; null once the host took it. */
-  answer: (entry: MobileWorkerApproval, decision: WorkerApprovalDecision) => Promise<string | null>
+  answer: (
+    entry: MobileWorkerApproval,
+    decision: WorkerApprovalAnswerDecision
+  ) => Promise<string | null>
 }
 
 const NO_APPROVALS: readonly MobileWorkerApproval[] = []

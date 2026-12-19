@@ -12,7 +12,10 @@ import {
   removeStaleDurableWriteTempFiles,
   writeFileDurable
 } from '../../../filesystem/durable-file-write'
-import { rememberWslMovedChatRecord } from './wsl-moved-chat-record-lookup'
+import {
+  markWslMovedChatRecordUnreadable,
+  rememberWslMovedChatRecord
+} from './wsl-moved-chat-record-lookup'
 import { stringifyJsonWithinByteLimit } from '../../../../shared/json-stream/node-bounded-json-stringify'
 
 export const WSL_MOVED_CHAT_RECORD_FILE = 'wsl-moved-chat-projects.json'
@@ -58,6 +61,7 @@ export async function readWslMovedChatRecord(
       return []
     }
     console.warn('[wsl-move] Could not read the moved chats record:', error)
+    markWslMovedChatRecordUnreadable()
     return null
   }
   try {
@@ -81,6 +85,7 @@ export async function readWslMovedChatRecord(
     return projects
   } catch (error) {
     console.warn('[wsl-move] The moved chats record is unreadable:', error)
+    markWslMovedChatRecordUnreadable()
     return null
   }
 }

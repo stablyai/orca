@@ -1,4 +1,5 @@
 import type { AgentSessionUsageLimitContinue } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue-wire'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type {
   AutomaticSwitchAdapter,
@@ -7,6 +8,10 @@ import type {
 
 export type UsageLimitAccountSwitching = {
   automaticSwitchAdapters?: ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter>
+  /** A turn succeeded on the account `record` launched under (`startedAt` lower-bounds its start); must not throw. */
+  noteTurnSucceeded?: (record: AgentSessionRecord, startedAt: number) => void
+  /** Subscribes to rate-limit state updates that clear recovered fallback cooldowns. */
+  subscribeFallbackCooldownUsageRecovery?: () => () => void
 }
 
 export type UsageLimitAccountUsage = {

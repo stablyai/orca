@@ -35,6 +35,7 @@ import { isOrcaAccountSelfDeleteAvailable } from '../../../../../shared/orca-pro
 import { getOrcaCloudTeamCapabilities } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { isUpdateDelaySettingVisible } from '../updates/updates-search'
 import { isZcodeCliSetupVisible } from '../agents/launch/zcode-cli-setup-search'
+import { isLocalNotificationsPaneVisible } from '../notifications/notifications-search'
 import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
 import { isWorkspaceBoardAvailable } from '../../../../../shared/settings/workspace-board-availability'
 import { selectFloatingWorkspaceShortcutsActive } from '../../../store/slices/keybindings/floating-workspace-shortcuts-selector'
@@ -110,6 +111,11 @@ export function useSettingsNavigationMetadata(
       runtimeEnvironments: fieldValue
     })
   )
+  const showLocalNotifications = isLocalNotificationsPaneVisible({
+    isWebClient,
+    pickedHost,
+    defaultHost: runtimeTarget
+  })
   const showUpdateDelay = useAppStoreFields(['settings', 'orcaProfileAuthStatus'], (state) =>
     isUpdateDelaySettingVisible(
       state.settings,
@@ -156,13 +162,13 @@ export function useSettingsNavigationMetadata(
               workspaceBoardAvailable,
               isDev: import.meta.env.DEV,
               showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
-              showBunAotRuntimeExperiment: optInOnlyExperiments.bunAotRuntime,
               isLinearConnected,
               accountSelfDeleteAvailable,
               mcpServersAvailable,
               defaultWorktreeHostAvailable,
               promptCacheTimerEnabled,
               showZcodeCliSetup,
+              showLocalNotifications,
               showUpdateDelay,
               showRemoteServerUpdates,
               repos,
@@ -196,13 +202,13 @@ export function useSettingsNavigationMetadata(
       floatingWorkspaceShortcutsActive,
       workspaceBoardAvailable,
       optInOnlyExperiments.agentDashboard,
-      optInOnlyExperiments.bunAotRuntime,
       isLinearConnected,
       accountSelfDeleteAvailable,
       mcpServersAvailable,
       defaultWorktreeHostAvailable,
       promptCacheTimerEnabled,
       showZcodeCliSetup,
+      showLocalNotifications,
       showUpdateDelay,
       showRemoteServerUpdates,
       repos,

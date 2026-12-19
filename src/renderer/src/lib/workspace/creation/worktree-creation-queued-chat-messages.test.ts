@@ -106,6 +106,8 @@ describe('messages queued while a worktree is created', () => {
     }
     useAppStore.setState({ pendingWorktreeCreations: { [creationId]: failedChatOpen } })
 
+    // Retry loads this chunk on demand. Wait for the refusal independently of cold module loading.
+    await import('./worktree-creation-structured-session')
     retryBackgroundWorktreeCreation(creationId)
     await vi.waitFor(() =>
       expect(useAppStore.getState().pendingWorktreeCreations[creationId]?.status).toBe('error')

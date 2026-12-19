@@ -1,10 +1,12 @@
 import type { RefObject } from 'react'
 import type { TextInputProps, TextInputInstance } from 'react-native'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
+import type { MentionBots } from '../menus/use-mobile-native-chat-mention-bots'
+import type { MobileSelectionEvent } from '../../../../dictation/mobile-dictation-text-insertion'
 
 export type MobileNativeChatComposerFieldProps = Omit<
   TextInputProps,
-  'value' | 'children' | 'onScroll' | 'style'
+  'value' | 'children' | 'onScroll' | 'style' | 'onSelectionChange' | 'onFocus' | 'onBlur'
 > & {
   value: string
   skillToken: string | null
@@ -20,6 +22,12 @@ export type MobileNativeChatComposerFieldProps = Omit<
   minHeight?: number
   /** Lowers the field's height cap (never raises it, on either platform); it scrolls past it. */
   maxHeight?: number
+  onSelectionChange?: (event: MobileSelectionEvent) => void
+  onFocus?: () => void
+  onBlur?: () => void
+  /** The host's bots, whose current name and picture a picked bot's pill shows on the page. */
+  mentionBots?: MentionBots
+  draftScopeKey?: string | null
 }
 
 // Use the field’s exact font so the web overlay and transparent textarea occupy identical space.

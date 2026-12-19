@@ -30,7 +30,7 @@ import { applySettingsUpdateSideEffects } from './settings-update-side-effects'
 
 export async function handleSettingsSet(
   store: Store,
-  agentAwakeService: AgentAwakeService | undefined,
+  _agentAwakeService: AgentAwakeService | undefined,
   event: { sender: Pick<IpcMainInvokeEvent['sender'], 'id'> },
   args: Partial<GlobalSettings>,
   pendingRailSaves?: Set<Promise<GlobalSettings>>
@@ -48,6 +48,7 @@ export async function handleSettingsSet(
   delete sanitizedArgs.allowedUncHosts
   // Cooldowns, handled cut identities and floors are written only by the host's account operations.
   delete sanitizedArgs.accountCooldowns
+  delete sanitizedArgs.accountFallbackCooldowns
   delete sanitizedArgs.automaticAccountSwitchHandledCuts
   delete sanitizedArgs.automaticAccountSwitchFloors
   delete sanitizedArgs.automaticAccountSwitchHistory
@@ -201,7 +202,6 @@ export async function handleSettingsSet(
   // Enter side effects synchronously after persisting so proxy request barriers activate before yielding.
   await applySettingsUpdateSideEffects({
     store,
-    agentAwakeService,
     sanitizedArgs,
     before,
     result

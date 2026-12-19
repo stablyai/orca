@@ -74,6 +74,15 @@ export function MobileNativeChatRowOverlaysHost({
     link?: string
   }>(conversation)
   const images = useMemo(() => createMobileNativeChatImageSet(), [])
+  // Why a ref: every markdown block reads openLink, so a reconnect must not change its identity.
+  const linkRouteRef = useRef({ linkOpenMode, onOpenUrlInOrca })
+  useLayoutEffect(() => {
+    linkRouteRef.current = { linkOpenMode, onOpenUrlInOrca }
+  }, [linkOpenMode, onOpenUrlInOrca])
+  const routeLink = useCallback((url: string, ask: (url: string) => void) => {
+    const route = linkRouteRef.current
+    openMobileWebLink(url, route.linkOpenMode, route.onOpenUrlInOrca, ask)
+  }, [])
   const overlays = useMemo(
     () => ({
       openImage: (image: MobileNativeChatViewedImage) => setShown({ image }),
@@ -90,23 +99,15 @@ export function MobileNativeChatRowOverlaysHost({
         setShown({ actionsFor: { message, ...(options?.rewindable ? { rewindable: true } : {}) } })
       },
       openRewind,
-      imageSource
+      imageSource,
+      routeLink,
+      openLinkInOrca: onOpenUrlInOrca
     }),
-    [setShown, openRewind, imageSource, images]
+    [setShown, openRewind, imageSource, images, routeLink, onOpenUrlInOrca]
   )
-  // Why a ref: every markdown block reads openLink, so a reconnect must not change its identity.
-  const linkRouteRef = useRef({ linkOpenMode, onOpenUrlInOrca })
-  useLayoutEffect(() => {
-    linkRouteRef.current = { linkOpenMode, onOpenUrlInOrca }
-  }, [linkOpenMode, onOpenUrlInOrca])
   const openLink = useCallback(
-    (url: string) => {
-      const route = linkRouteRef.current
-      openMobileWebLink(url, route.linkOpenMode, route.onOpenUrlInOrca, (link) =>
-        setShown({ link })
-      )
-    },
-    [setShown]
+    (url: string) => routeLink(url, (link) => setShown({ link })),
+    [routeLink, setShown]
   )
   // Memoize overlay callbacks so streamed words cannot rebuild them.
   const opened = useMemo(() => {

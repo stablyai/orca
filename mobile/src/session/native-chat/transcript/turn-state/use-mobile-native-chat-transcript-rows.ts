@@ -4,6 +4,8 @@ import {
   mobileNativeChatTurnSummaries,
   type MobileNativeChatTurnSummary
 } from './mobile-native-chat-turn-summary'
+import { mobileNativeChatRowsToldBySteps } from './mobile-native-chat-told-by-steps'
+import { mobileNativeChatStartRowTurnKeys } from './mobile-native-chat-start-row-turn-keys'
 import {
   mobileNativeChatRowGaps,
   type MobileNativeChatRowGaps
@@ -50,7 +52,7 @@ function mobileNativeChatTurnFold({
   expandedTurnKeys: ReadonlySet<string>
   botAnswers: boolean
 }): NativeChatTurnFold {
-  return nativeChatTurnFold({
+  const fold = nativeChatTurnFold({
     rows: rows.map((message, index) => {
       const row = nativeChatTurnFoldRow(
         message,
@@ -63,6 +65,14 @@ function mobileNativeChatTurnFold({
     settledTurnKeys,
     expandedTurnKeys
   })
+  // One command, one row: a task row goes while the step that started it shows as its own line.
+  const told = mobileNativeChatRowsToldBySteps(
+    rows,
+    turnKeys,
+    fold.foldedRows,
+    (turnKey) => expandedTurnKeys.has(turnKey) && settledTurnKeys.has(turnKey)
+  )
+  return told.length === 0 ? fold : { ...fold, foldedRows: new Set([...fold.foldedRows, ...told]) }
 }
 
 // Invisible thoughts neither join nor split work runs; visible thoughts stay inside the run.
@@ -155,6 +165,7 @@ const NO_TURN_BARS: MobileNativeChatTurnBars = {
 }
 const NO_RECEIPTS: ReadonlyMap<string, NativeChatResolvedPrompt> = new Map()
 const NO_WORK_RUNS: MobileNativeChatWorkRuns = { heads: new Map(), joined: new Set() }
+const NO_SETTLED_TURNS: ReadonlySet<string> = new Set()
 
 // Fold/frontier/work-run projection applies only to structured turn rows.
 export function useMobileNativeChatTranscriptRows({
@@ -168,7 +179,7 @@ export function useMobileNativeChatTranscriptRows({
   liveReasoningId,
   turnDiffs,
   turnBars: { bars, quiet, active, activeTurnKey } = NO_TURN_BARS,
-  latestReplyIndex
+  replyActionIndices
 }: TranscriptRows & {
   enabled: boolean
   /** Bot answers that are only the quiet marker, which the list leaves out. */
@@ -181,8 +192,8 @@ export function useMobileNativeChatTranscriptRows({
   liveReasoningId: string | undefined
   /** Where turn bars draw, and the rows and bars quiet turns hide. */
   turnBars?: MobileNativeChatTurnBars
-  /** The reply that draws copy and ⋯, or -1. */
-  latestReplyIndex: number
+  /** Settled replies that draw copy and ⋯. */
+  replyActionIndices: ReadonlySet<number>
 }): {
   fold: NativeChatTurnFold
   trailingRunIndex: number
@@ -195,23 +206,35 @@ export function useMobileNativeChatTranscriptRows({
   turnSummaries: ReadonlyMap<string, MobileNativeChatTurnSummary>
 } {
   const botAnswers = quiet !== null
+  const settledTurnKeys = useMemo(
+    () =>
+      enabled
+        ? new Set(
+            Object.entries(completedByTurn).flatMap(([turnKey, status]) =>
+              status.workedSeconds != null ? [turnKey] : []
+            )
+          )
+        : NO_SETTLED_TURNS,
+    [completedByTurn, enabled]
+  )
+  // A worker's start row folds and counts with the turn that started it.
+  const workTurnKeys = useMemo(
+    () => mobileNativeChatStartRowTurnKeys(rows, turnKeys),
+    [rows, turnKeys]
+  )
   const fold = useMemo(
     () =>
       enabled
         ? mobileNativeChatTurnFold({
             rows,
-            turnKeys,
+            turnKeys: workTurnKeys,
             receipts,
-            settledTurnKeys: new Set(
-              Object.entries(completedByTurn).flatMap(([turnKey, status]) =>
-                status.workedSeconds != null ? [turnKey] : []
-              )
-            ),
+            settledTurnKeys,
             expandedTurnKeys,
             botAnswers
           })
         : NATIVE_CHAT_EMPTY_TURN_FOLD,
-    [botAnswers, completedByTurn, enabled, expandedTurnKeys, receipts, rows, turnKeys]
+    [botAnswers, enabled, expandedTurnKeys, receipts, rows, settledTurnKeys, workTurnKeys]
   )
   // The turn owns liveness: its frontier stays live between calls, while earlier runs are settled.
   const trailingRunIndex = useMemo(
@@ -264,18 +287,20 @@ export function useMobileNativeChatTranscriptRows({
           diff: turnDiffs.get(message.id) !== undefined,
           receipt,
           workRun: workRuns.heads.get(index),
-          actions: index === latestReplyIndex,
+          actions: replyActionIndices.has(index),
           liveReasoning: message.id === liveReasoningId
         }
       },
-      (index) => turnKeys[index] === rows[index]!.id
+      // Only your message opens a turn with a break: a worker's report that wakes the agent is a step
+      // in the work, spaced like the rows around it.
+      (index) => turnKeys[index] === rows[index]!.id && rows[index]!.from === undefined
     )
   }, [
     fold,
-    latestReplyIndex,
     liveReasoningId,
     quiet,
     receipts,
+    replyActionIndices,
     rows,
     turnDiffs,
     turnKeys,
@@ -284,8 +309,8 @@ export function useMobileNativeChatTranscriptRows({
     workRuns
   ])
   const turnSummaries = useMemo(
-    () => mobileNativeChatTurnSummaries(rows, turnKeys),
-    [rows, turnKeys]
+    () => mobileNativeChatTurnSummaries(rows, workTurnKeys, settledTurnKeys),
+    [rows, settledTurnKeys, workTurnKeys]
   )
   return { fold, trailingRunIndex, workRuns, rowGaps, turnLines, turnSummaries }
 }
