@@ -17,3 +17,7 @@ A hub is a folder with `workspace.json` (shared) and an optional, uncommitted `w
 ## Worker list
 
 `watchWorkerList` polls a `HostAdapter` and reports the sessions named `<role>[-<ticket>]` (roles: worker, tester, coordinator, retro), grouped by status and capped at 10. `buildWorkerList` is the one-shot form.
+
+## Example panels
+
+`examples/panels/` holds two panel templates that only print sample data. Copy one into `<hub>/panels/`, rename it and replace its sample output; `src/panels/contract.ts` defines what each verb may print.
