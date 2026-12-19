@@ -29516,9 +29516,6 @@
       "wayBack": "Um WSL-Projekte vorerst von Windows aus zu öffnen, deaktiviere WSL-Hosts in den Einstellungen und starte Orca dann neu.",
       "restart": "Orca neu starten",
       "openSettings": "WSL-Host-Einstellungen öffnen"
-    },
-    "undo": {
-      "spawnFenced": "Dieses Projekt wird auf diesen Computer zurückverschoben; seine Terminals starten hier."
     }
   },
   "onboarding": {

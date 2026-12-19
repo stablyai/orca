@@ -30341,9 +30341,6 @@
       "wayBack": "当面 WSL プロジェクトを Windows から開くには、設定で WSL ホストをオフにしてから Orca を再起動してください。",
       "restart": "Orca を再起動",
       "openSettings": "WSL ホストの設定を開く"
-    },
-    "undo": {
-      "spawnFenced": "このプロジェクトはこのコンピュータへ戻している途中です。ターミナルはここで起動されます。"
     }
   },
   "automations": {
