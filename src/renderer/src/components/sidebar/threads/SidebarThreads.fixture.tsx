@@ -3,7 +3,8 @@ import { THREADS } from '../../activity/sidebar/activity-inbox-v1-data-fixture'
 import { SidebarSectionHeader } from '../SidebarSectionHeader'
 import { ThreadDisplayMenu } from './ThreadDisplayMenu'
 import { NewThreadButton, ThreadDestinationPicker } from './ThreadDestinationPicker'
-import { DoneHeader, ThreadDoneButton, ThreadCard } from './ThreadCard'
+import { ThreadList } from './ThreadList'
+import { ThreadDoneButton, ThreadCard } from './ThreadCard'
 
 const [first, ...rest] = THREADS.filter((thread) => thread.repo)
 const home = {
@@ -21,13 +22,45 @@ const home = {
   latestTimestamp: Date.now()
 }
 
+const completed = Array.from({ length: 128 }, (_, index) => ({
+  ...rest[index % rest.length],
+  paneTitle: [
+    'Review the release notes',
+    'Update onboarding copy',
+    'Check the mobile layout',
+    'Verify the lockfile'
+  ][index % 4],
+  paneKey: `done-${index}`,
+  unread: false
+}))
+
+function sampleRow(thread: typeof first) {
+  const done = thread.paneKey.startsWith('done-')
+  return (
+    <ThreadCard
+      key={thread.paneKey}
+      thread={thread}
+      home={thread === home}
+      selected={thread === home}
+      open={() => {}}
+      action={
+        <ThreadDoneButton
+          done={done}
+          label={done ? 'Reopen thread' : 'Mark as done'}
+          onClick={() => {}}
+        />
+      }
+    />
+  )
+}
+
 export const rows = defineFixture({
   width: 280,
   // Keyboard focus reveals the same action as hover.
   interact: (frame) =>
     frame.querySelectorAll<HTMLElement>('button[data-thread-target]')[1]?.focus(),
   render: () => (
-    <div className="bg-worktree-sidebar pb-2">
+    <div className="flex h-90 flex-col bg-worktree-sidebar pb-2">
       <SidebarSectionHeader
         title="Threads"
         sectionId="threads"
@@ -39,22 +72,29 @@ export const rows = defineFixture({
           </>
         }
       />
-      <div className="worktree-sidebar-scrollbar overflow-y-auto pl-1">
-        {[home, first, ...rest].slice(0, 8).map((thread, index) => (
-          <ThreadCard
-            key={thread.paneKey}
-            thread={thread}
-            home={thread === home}
-            selected={index === 0}
-            open={() => {}}
-            action={<ThreadDoneButton done={false} label="Mark as done" onClick={() => {}} />}
-          />
-        ))}
-        <DoneHeader expanded={false} count={128} onToggle={() => {}} />
-      </div>
+      <ThreadList threads={[home, first, ...rest]} doneThreads={completed} renderRow={sampleRow} />
     </div>
   )
 })
+
+const longList = completed.map((_, i) => ({ ...rest[i % rest.length], paneKey: `active-${i}` }))
+function limitedHeight(count: number) {
+  return defineFixture({
+    width: 280,
+    render: () => (
+      <div className="flex h-60 flex-col bg-worktree-sidebar pb-2">
+        <SidebarSectionHeader title="Threads" sectionId="threads" actions={null} />
+        <ThreadList
+          threads={longList}
+          doneThreads={completed.slice(0, count)}
+          renderRow={sampleRow}
+        />
+      </div>
+    )
+  })
+}
+export const long = limitedHeight(128)
+export const emptyDone = limitedHeight(0)
 
 const repos = [...new Set(THREADS.flatMap((thread) => thread.repo ?? []))]
 const worktrees = [...new Set([first, ...rest].map((thread) => thread.worktree))]
