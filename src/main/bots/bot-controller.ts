@@ -161,6 +161,7 @@ export class BotController {
     return Promise.all(
       this.list().map(async (bot) => ({
         ...botRosterFields(bot),
+        ...(bot.projectId ? { projectId: bot.projectId } : {}),
         specialty: soulSpecialty(await soul(bot))
       }))
     )
