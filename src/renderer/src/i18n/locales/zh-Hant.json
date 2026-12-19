@@ -5456,11 +5456,11 @@
         "closeTitle": "關閉 PR #{{number}}？",
         "mergeLabel": "建立合併提交",
         "mergeTitle": "建立合併提交以合併 PR #{{number}}？",
-        "rebaseLabel": "變基並合併",
-        "rebaseTitle": "變基並合併 PR #{{number}}？",
+        "rebaseLabel": "Rebase 合併",
+        "rebaseTitle": "Rebase 合併 PR #{{number}}？",
         "reopenTitle": "重新開啟 PR #{{number}}？",
-        "squashLabel": "壓縮並合併",
-        "squashTitle": "壓縮並合併 PR #{{number}}？"
+        "squashLabel": "Squash 合併",
+        "squashTitle": "Squash 合併 PR #{{number}}？"
       },
       "PullRequestPage": {
         "2560588245": "請求審查人失敗",
@@ -19243,7 +19243,7 @@
             "8ed213397c": "執行中",
             "d340c052fb": "驗證",
             "9a097cae12": "1 項待處理",
-            "2f37142229": "壓縮合併",
+            "2f37142229": "Squash 合併",
             "0aab7ab84a": "新增本機診斷錯誤追蹤",
             "dfe313e0c9": "開啟",
             "6e3f5223c5": "檔案總管",
@@ -26132,7 +26132,7 @@
           "archive": "封存",
           "delete": "刪除",
           "merged": "刪除已合併的工作區",
-          "mergedDescription": "所有變更都已包含在已合併的 PR 中，或已透過壓縮合併或變基納入基底分支。",
+          "mergedDescription": "所有變更都已包含在已合併的 PR 中，或已透過 Squash 或 Rebase 納入基底分支。",
           "unchanged": "刪除未變更的工作區",
           "unchangedDescription": "沒有未提交的變更，也沒有領先基底分支的提交。包含未經 PR 的快轉合併。",
           "inactiveCleanUp": "清理閒置的工作區",
