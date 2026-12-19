@@ -83,6 +83,8 @@ export function EditorFileTabContextMenu({
   const renameShortcut = useOptionalShortcutLabel('tab.rename')
   const closeShortcut = useOptionalShortcutLabel('tab.close')
   const closeAllShortcut = useOptionalShortcutLabel('tab.closeAll')
+  const copyPathShortcut = useOptionalShortcutLabel('editor.copyPath')
+  const copyRelativePathShortcut = useOptionalShortcutLabel('editor.copyRelativePath')
   const revealOwner = useAppStore((s) =>
     getWorkspaceFileRevealOwner(s, file.worktreeId, {
       connectionId: file.externalSshTargetId ?? repoConnectionId,
@@ -194,6 +196,9 @@ export function EditorFileTabContextMenu({
           >
             <Copy className="size-3.5" />
             {t('auto.components.tab.bar.EditorFileTabContextMenu.5b85754786', 'Copy Path')}
+            {copyPathShortcut ? (
+              <ContextMenuShortcut>{copyPathShortcut}</ContextMenuShortcut>
+            ) : null}
           </ContextMenuItem>
           <ContextMenuItem
             onSelect={() => {
@@ -202,6 +207,9 @@ export function EditorFileTabContextMenu({
           >
             <Copy className="size-3.5" />
             {t('auto.components.tab.bar.EditorFileTabContextMenu.52ce4f4605', 'Copy Relative Path')}
+            {copyRelativePathShortcut ? (
+              <ContextMenuShortcut>{copyRelativePathShortcut}</ContextMenuShortcut>
+            ) : null}
           </ContextMenuItem>
           <ContextMenuSeparator />
           <ContextMenuItem

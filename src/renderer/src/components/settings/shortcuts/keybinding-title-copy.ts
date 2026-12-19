@@ -113,6 +113,9 @@ const STATIC_TITLE_COPY = {
   'editor.toggleChangesView': () =>
     translate('keybindings.title.editorToggleChangesView', 'Toggle changes view'),
   'editor.copyContext': () => translate('keybindings.title.258e7f75ec', 'Copy context'),
+  'editor.copyPath': () => translate('keybindings.title.editorCopyPath', 'Copy path'),
+  'editor.copyRelativePath': () =>
+    translate('keybindings.title.editorCopyRelativePath', 'Copy relative path'),
   'editor.previousChange': () => translate('keybindings.title.324e886c0f', 'Go to previous change'),
   'editor.nextChange': () => translate('keybindings.title.7055c70bdb', 'Go to next change'),
   'editor.navigateBack': () => translate('keybindings.title.editorNavigateBack', 'Navigate back'),

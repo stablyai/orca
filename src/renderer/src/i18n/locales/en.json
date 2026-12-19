@@ -20477,7 +20477,8 @@
           "worktreePathCopied": "Worktree path copied",
           "checkDetails": "Check details",
           "checkDetailsCopied": "Check details copied",
-          "filePathCopied": "File path copied"
+          "filePathCopied": "File path copied",
+          "relativePathCopied": "Relative path copied"
         },
         "editorLabels": {
           "conflictReview": "Conflict Review",
@@ -29894,7 +29895,9 @@
       "pageSearch": "Search this page",
       "editorNavigateBack": "Navigate back",
       "editorNavigateForward": "Navigate forward",
-      "editorGoToSymbolInWorkspace": "Go to symbol in workspace"
+      "editorGoToSymbolInWorkspace": "Go to symbol in workspace",
+      "editorCopyPath": "Copy path",
+      "editorCopyRelativePath": "Copy relative path"
     },
     "group": {
       "global": "Global",

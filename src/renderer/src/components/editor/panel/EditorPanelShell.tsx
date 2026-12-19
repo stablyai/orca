@@ -15,6 +15,7 @@ import { getUntitledFileRoot } from './untitled-rename/untitled-file-rename-path
 import { useTranslate } from '@/i18n/use-translate'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { EditorReloadUi } from '../external-changes/reload-from-disk/editor-reload-from-disk-feedback'
+import type { EditorCopyPathKind } from './use-editor-copy-path-shortcuts'
 
 type EditorPanelRenderModel = ReturnType<typeof getEditorPanelRenderModel>
 
@@ -25,6 +26,7 @@ type EditorPanelShellProps = {
   isVisible: boolean
   model: EditorPanelRenderModel
   copiedPathVisible: boolean
+  copiedPathKind?: EditorCopyPathKind
   showMarkdownTableOfContents: boolean
   canShowMarkdownFrontmatterToggle: boolean
   markdownFrontmatterVisible: boolean
@@ -38,6 +40,7 @@ type EditorPanelShellProps = {
   renameError: string | null
   disableRenameBrowse: boolean
   onCopyPath: () => void
+  onCopyRelativePath?: () => void
   onOpenDiffTargetFile: (preferredMarkdownViewMode?: 'rich') => void
   onOpenPreview: () => void
   onOpenMarkdownPreview: () => void
@@ -67,6 +70,7 @@ export function EditorPanelShell({
   isVisible,
   model,
   copiedPathVisible,
+  copiedPathKind,
   showMarkdownTableOfContents,
   canShowMarkdownFrontmatterToggle,
   markdownFrontmatterVisible,
@@ -80,6 +84,7 @@ export function EditorPanelShell({
   renameError,
   disableRenameBrowse,
   onCopyPath,
+  onCopyRelativePath,
   onOpenDiffTargetFile,
   onOpenPreview,
   onOpenMarkdownPreview,
@@ -107,6 +112,7 @@ export function EditorPanelShell({
         <EditorPanelHeader
           activeFile={activeFile}
           copiedPathVisible={copiedPathVisible}
+          copiedPathKind={copiedPathKind}
           isSingleDiff={model.isSingleDiff}
           isDiffSurface={model.isDiffSurface}
           isMarkdown={model.isMarkdown}
@@ -129,6 +135,7 @@ export function EditorPanelShell({
           sideBySide={sideBySide}
           openFileState={model.openFileState}
           onCopyPath={onCopyPath}
+          onCopyRelativePath={onCopyRelativePath}
           onOpenDiffTargetFile={onOpenDiffTargetFile}
           onOpenPreview={onOpenPreview}
           onOpenMarkdownPreview={onOpenMarkdownPreview}

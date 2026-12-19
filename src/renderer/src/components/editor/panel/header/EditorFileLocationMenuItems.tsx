@@ -1,5 +1,6 @@
 import { Copy, ExternalLink } from 'lucide-react'
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { DropdownMenuItem, DropdownMenuShortcut } from '@/components/ui/dropdown-menu'
+import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { LocalOnlyMenuHint } from '@/components/ui/local-only-menu-hint'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -13,14 +14,20 @@ import { useTranslate } from '@/i18n/use-translate'
 
 export function EditorFileLocationMenuItems({
   file,
-  onCopyPath
+  onCopyPath,
+  onCopyRelativePath
 }: {
   file: OpenFile
   onCopyPath: () => void
+  onCopyRelativePath?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const copyPathShortcut = useOptionalShortcutLabel('editor.copyPath')
+  const copyRelativePathShortcut = useOptionalShortcutLabel('editor.copyRelativePath')
   const revealOwner = useAppStore((state) => getOpenFileRevealOwner(state, file))
   const revealBlocked = isRevealOrEditorOpenBlocked(revealOwner)
+  const handleCopyRelativePath =
+    onCopyRelativePath ?? (() => void window.api.ui.writeClipboardText(file.relativePath))
 
   return (
     <>
@@ -35,10 +42,14 @@ export function EditorFileLocationMenuItems({
       <DropdownMenuItem onSelect={onCopyPath}>
         <Copy />
         {t('auto.components.editor.EditorPanelHeader.7c08a1f990', 'Copy Path')}
+        {copyPathShortcut ? <DropdownMenuShortcut>{copyPathShortcut}</DropdownMenuShortcut> : null}
       </DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => void window.api.ui.writeClipboardText(file.relativePath)}>
+      <DropdownMenuItem onSelect={handleCopyRelativePath}>
         <Copy />
         {t('auto.components.editor.EditorPanelHeader.269ce4842b', 'Copy Relative Path')}
+        {copyRelativePathShortcut ? (
+          <DropdownMenuShortcut>{copyRelativePathShortcut}</DropdownMenuShortcut>
+        ) : null}
       </DropdownMenuItem>
     </>
   )
