@@ -2,6 +2,8 @@ import type { KeybindingOverrides, TerminalShortcutPolicy } from './types'
 
 export type KeybindingGlobalSettings = {
   editorKeybindings?: 'default' | 'vim'
+  /** Insert-mode keys that act as Esc in Vim mode, e.g. `jj`; empty or unset disables it. */
+  vimInsertEscape?: string
   /** Orca-first keeps app shortcuts from TUIs; terminal-first is opt-in to let shell/TUI bindings win. */
   terminalShortcutPolicy?: TerminalShortcutPolicy
   /** Legacy shortcut overrides; new writes go to ~/.orca/keybindings.json. */
