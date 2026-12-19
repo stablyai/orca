@@ -22,7 +22,8 @@ export async function exchangeSavedEnvironmentPairing(args: {
     send: args.send,
     saveExchanged: (deviceToken) =>
       updateEnvironmentFromPairingCode(args.userDataPath, args.saved.id, {
-        pairingCode: encodePairingOffer({ ...getPreferredPairingOffer(args.saved), deviceToken })
+        pairingCode: encodePairingOffer({ ...getPreferredPairingOffer(args.saved), deviceToken }),
+        expectedPairingRevision: args.saved.pairingRevision ?? args.saved.createdAt
       })
   })
   return exchanged ?? args.saved

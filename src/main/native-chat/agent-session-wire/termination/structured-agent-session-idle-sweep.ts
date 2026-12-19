@@ -214,13 +214,10 @@ export class StructuredAgentSessionIdleSweep {
       confirmed && session.child === confirmed && !confirmed.close
         ? await this.snapshotAfterDrain(sessionId, session, confirmed)
         : null
-    // Never only keeps agents running; a handle with no agent still retires on the default window.
-    const idleMs = agentIdleMs ?? (session.child ? null : STRUCTURED_AGENT_SESSION_IDLE_MS)
+    // Reconcile expired provider holds even under Never or when child-work tracking has no handle.
     if (
-      idleMs !== null &&
       session.child &&
       session.child.phase !== 'starting' &&
-      this.deps.childWorkOpen(sessionId) &&
       this.deps.reconcileStaleChildWork?.(sessionId)
     ) {
       await this.deps.drainProviderEvidence(sessionId)
@@ -235,6 +232,8 @@ export class StructuredAgentSessionIdleSweep {
       this.deps.sessions.touch(sessionId)
       return null
     }
+    // Never only keeps agents running; a handle with no agent still retires on the default window.
+    const idleMs = agentIdleMs ?? (session.child ? null : STRUCTURED_AGENT_SESSION_IDLE_MS)
     if (idleMs === null) {
       return null
     }

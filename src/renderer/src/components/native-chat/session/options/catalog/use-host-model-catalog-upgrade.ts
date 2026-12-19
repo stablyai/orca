@@ -18,7 +18,7 @@ import {
   type StructuredAgentSessionOptionState
 } from '../../../../../../../shared/agent-session/options/structured-agent-session-options'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { recordHostModelCatalogSnapshot } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 import {
@@ -100,8 +100,8 @@ export function useHostModelCatalogUpgrade(args: {
     () => 0
   )
   // Re-read Claude/Codex catalogs on active account switch, removal, or re-sign-in so chats at rest clear immediately.
-  const managedAccountKey = useAppStore((s) => {
-    const settings = enabled && target.kind === 'local' ? s.settings : null
+  const managedAccountKey = useAppStoreKey('settings', (fieldValue) => {
+    const settings = enabled && target.kind === 'local' ? fieldValue : null
     if (!settings || (agent !== 'claude' && agent !== 'codex')) {
       return ''
     }

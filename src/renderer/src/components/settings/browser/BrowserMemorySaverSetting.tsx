@@ -43,7 +43,7 @@ export function BrowserMemorySaverSetting({
             label={t('settings.browser.memorySaver.unviewedForLabel', 'Unviewed for')}
             description={t(
               'settings.browser.memorySaver.unviewedForDescription',
-              "How long a tab goes unviewed before it's freed."
+              'Unload tabs after this much time out of view.'
             )}
             value={getEffectiveBrowserMemorySaverHours(settings.browserMemorySaverHours)}
             min={MIN_BROWSER_MEMORY_SAVER_HOURS}

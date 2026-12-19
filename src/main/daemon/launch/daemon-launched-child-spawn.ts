@@ -12,6 +12,7 @@ import {
 } from '../../../shared/runtime/bun-compiled-executable'
 import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
 import {
+  desktopAppResourcesPathEnv,
   ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV,
   resolveDesktopBunAotRuntimePath
 } from '../../../shared/runtime/desktop-bun-aot-runtime'
@@ -35,8 +36,22 @@ import { daemonLogArgs } from './daemon-launch-paths'
 import { TERMINAL_SPAWN_ADMISSION_ARG } from '../admission/terminal-spawn-admission-mode'
 import { FD_CLOSING_EXEC_ARGS } from './daemon-fd-closing-exec'
 
-// Idle terminal polling churns short-lived strings; uncapped, V8 grows the young generation to 64 MB semispaces (~120 MB resident).
+// Cap young generation so idle polling does not grow into a 32-64 MB semi-space pair.
 export const DAEMON_V8_FLAGS = ['--max-semi-space-size=4'] as const
+/** Default readiness IPC budget; callers may allow longer. */
+export const DAEMON_CHILD_STARTUP_TIMEOUT_MS = 10_000
+/** Extended Windows readiness budget; cold starts under antivirus can exceed 10 s. */
+export const WINDOWS_DAEMON_STARTUP_TIMEOUT_MS = 30_000
+
+export function resolveDaemonStartupTimeoutMs(
+  startupTimeoutMs?: number,
+  platform: NodeJS.Platform = process.platform
+): number {
+  return (
+    startupTimeoutMs ??
+    (platform === 'win32' ? WINDOWS_DAEMON_STARTUP_TIMEOUT_MS : DAEMON_CHILD_STARTUP_TIMEOUT_MS)
+  )
+}
 
 export type DaemonChildSpawnOptions = {
   entryPath: string
@@ -53,12 +68,16 @@ export type DaemonChildSpawnOptions = {
   launchNonce: string
   macosLoginSessionWatch: boolean
   spawnAdmission?: 'observe' | 'enforce'
-  /** Defaults to 10 s; a cold first exec on Windows can need longer. */
+  /** Defaults to 10 s (30 s on Windows for antivirus cold starts); callers may override. */
   startupTimeoutMs?: number
   /** Linux: the helper that execs the outermost command with only stdio and the IPC fd. */
   fdClosingExec?: string
   /** Resolved `orca-terminal-host` path passed to external Bun AOT daemons (which lack Electron's resourcesPath). */
   rustPtyHostBin?: string
+  /** Opt out of the desktop Bun AOT binary (used by fail-open fallback when AOT startup fails). */
+  disableDesktopBunAot?: boolean
+  /** Synchronous pre-spawn guard invoked right before creating the child process after async prep/probes. */
+  beforeSpawn?: () => void
 }
 
 export function buildDaemonScriptArgs(
@@ -124,10 +143,16 @@ export async function resolveAotDaemonRustPtyHostBin(
 }
 
 export function usesBunAotForDaemonChild(
-  options: Pick<DaemonChildSpawnOptions, 'forkEntryPath' | 'appImage' | 'extractedGeneration'>
+  options: Pick<
+    DaemonChildSpawnOptions,
+    'forkEntryPath' | 'appImage' | 'extractedGeneration' | 'disableDesktopBunAot'
+  >
 ): boolean {
   const desktopAotRuntime =
-    !isBunCompiledExecutable() && !options.appImage && !options.extractedGeneration
+    !options.disableDesktopBunAot &&
+    !isBunCompiledExecutable() &&
+    !options.appImage &&
+    !options.extractedGeneration
       ? resolveDesktopBunAotRuntimePath()
       : null
   return (
@@ -154,7 +179,7 @@ export function spawnDaemonChildProcess(
   } = options
   const scriptArgs = buildDaemonScriptArgs(options)
   const desktopAotRuntime =
-    !isBunCompiledExecutable() && !appImage && !extractedGeneration
+    !options.disableDesktopBunAot && !isBunCompiledExecutable() && !appImage && !extractedGeneration
       ? resolveDesktopBunAotRuntimePath()
       : null
   const internalChild =
@@ -172,7 +197,8 @@ export function spawnDaemonChildProcess(
     ORCA_USER_DATA_PATH: userDataPath,
     ...(desktopAotRuntime !== null && options.rustPtyHostBin && !process.env.ORCA_TERMINAL_HOST_BIN
       ? { ORCA_TERMINAL_HOST_BIN: options.rustPtyHostBin }
-      : {})
+      : {}),
+    ...(desktopAotRuntime !== null ? desktopAppResourcesPathEnv(relocatedExecPath) : {})
   }
   deleteEnvKeys(daemonEnv, [ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV])
   if (isBunStandaloneRuntime() || desktopAotRuntime !== null) {

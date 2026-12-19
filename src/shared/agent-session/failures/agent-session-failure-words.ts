@@ -59,7 +59,7 @@ export type AgentSessionFailureSurface = 'row' | 'rejection' | 'answer'
 export type AgentSessionFailureWordsContext = {
   /** The chat's agent, when the writer knows it. */
   agentName?: string
-  stopNotice?: 'pauseUnconfirmed' | 'stopUnconfirmed'
+  stopNotice?: 'pauseUnconfirmed' | 'stopUnconfirmed' | 'workloadUnconfirmed'
   /** Names the legacy queue-full marker; without it a full queue is worded as a sentence. */
   provider?: 'claude' | 'codex'
   /** Retry the failed start's conversation command instead of sending a message. */
@@ -170,6 +170,8 @@ const FAILURE_SENTENCES = {
     joinSentences([say('claudeBackgroundSessionOwned'), ...startRetry(say, context)]),
   startFailed: couldNot('couldNotStart'),
   notSignedIn: (context, fact, surface, say) => notSignedInSentence(context, fact, say, surface),
+  antigravityAuthUnreachable: (context, _fact, _surface, say) =>
+    joinSentences([say('antigravityAuthUnreachable'), ...startRetry(say, context)]),
   cliMissing: (context, _fact, _surface, say) => cliMissingSentence(context, say),
   historyTooLarge: (_context, _fact, _surface, say) =>
     joinSentences([say('historyTooLarge'), say('startNewChat')]),

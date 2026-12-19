@@ -21,7 +21,7 @@ export async function botItemViewsFromRows(
   const refs = Object.values(rows.links)
     .flat()
     .flatMap((link) => (link.kind === 'dispatch' ? [link.ref] : []))
-  const workers = await deps.join.readLinkedWorkers(refs)
+  const workers = refs.length > 0 ? await deps.join.readLinkedWorkers(refs) : new Map()
   const byUid = new Map(rows.items.map((item) => [item.uid, item]))
   const bots = deps.bots()
   const names = new Map<string, string | null>()

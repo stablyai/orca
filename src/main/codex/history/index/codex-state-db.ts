@@ -85,7 +85,7 @@ export function readCodexStateDbBackfillStatus(
   }
   let db: SyncDatabase | null = null
   try {
-    db = new SyncDatabase(stateDbPath, { readonly: true, fileMustExist: true })
+    db = new SyncDatabase(stateDbPath, { foreignReadOnly: true, fileMustExist: true, timeout: 250 })
     const table = db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'backfill_state'")
       .get()
@@ -189,7 +189,7 @@ export function readCodexStateDbIndexedThreads(
   const stateDbPath = stateDbPaths[0].path
   let db: SyncDatabase | null = null
   try {
-    db = new SyncDatabase(stateDbPath, { readonly: true, fileMustExist: true, timeout: 250 })
+    db = new SyncDatabase(stateDbPath, { foreignReadOnly: true, fileMustExist: true, timeout: 250 })
     const backfillTable = db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'backfill_state'")
       .get()

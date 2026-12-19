@@ -28,7 +28,10 @@ function currentStore(): FakeBoundStore {
 vi.mock('@/store', () => ({
   useAppStore: Object.assign(
     (selector: (state: FakeStore) => unknown) => currentStore()(selector),
-    { getState: () => currentStore().getState() }
+    {
+      getState: () => currentStore().getState(),
+      subscribe: (listener: () => void) => currentStore().subscribe(listener)
+    }
   )
 }))
 

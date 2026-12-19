@@ -220,55 +220,64 @@ export function MobileDiffReviewLines({
     node.addEventListener('touchmove', holdTouch, { passive: false })
     return () => node.removeEventListener('touchmove', holdTouch)
   }, [])
-  const updateDragRange = (next: { anchor: number; line: number } | null) => {
-    dragRangeRef.current = next
-    setDragRange(next)
-  }
-  const lineAt = (x: number, y: number): number | null => {
-    if (typeof document === 'undefined') {
-      return null
+  const onSelectLinesRef = useRef(onSelectLines)
+  useEffect(() => {
+    onSelectLinesRef.current = onSelectLines
+  }, [onSelectLines])
+  const pickEnabled = onSelectLines !== undefined
+  const pick = useMemo(() => {
+    const updateDragRange = (next: { anchor: number; line: number } | null) => {
+      dragRangeRef.current = next
+      setDragRange(next)
     }
-    const row = document.elementFromPoint(x, y)?.closest(`[id^="${DIFF_LINE_ID_PREFIX}"]`)
-    const line = row ? Number(row.id.slice(DIFF_LINE_ID_PREFIX.length)) : Number.NaN
-    return Number.isInteger(line) ? line : null
-  }
-  const pick = Gesture.Pan()
-    .enabled(onSelectLines !== undefined)
-    .activateAfterLongPress(RANGE_PICK_LONG_PRESS_MS)
-    .shouldCancelWhenOutside(false)
-    .runOnJS(true)
-    // A new touch starts fresh, so a pick whose release sent no tap can't swallow the next real one.
-    .onBegin(() => {
-      pickConsumedTapRef.current = false
-    })
-    .onStart((event) => {
-      const line = lineAt(event.absoluteX, event.absoluteY)
-      if (line !== null) {
-        triggerSelection()
-        updateDragRange({ anchor: line, line })
+    const lineAt = (x: number, y: number): number | null => {
+      if (typeof document === 'undefined') {
+        return null
       }
-    })
-    .onUpdate((event) => {
-      const line = lineAt(event.absoluteX, event.absoluteY)
-      const prev = dragRangeRef.current
-      if (line !== null && prev && prev.line !== line) {
-        updateDragRange({ ...prev, line })
-      }
-    })
-    .onFinalize((_event, success) => {
-      const picked = dragRangeRef.current
-      updateDragRange(null)
-      if (picked) {
-        pickConsumedTapRef.current = true
-      }
-      // A cancelled drag (the browser took the touch, say) picks nothing.
-      if (picked && success) {
-        onSelectLines?.({
-          startLine: Math.min(picked.anchor, picked.line),
-          line: Math.max(picked.anchor, picked.line)
+      const row = document.elementFromPoint(x, y)?.closest(`[id^="${DIFF_LINE_ID_PREFIX}"]`)
+      const line = row ? Number(row.id.slice(DIFF_LINE_ID_PREFIX.length)) : Number.NaN
+      return Number.isInteger(line) ? line : null
+    }
+    return (
+      Gesture.Pan()
+        .enabled(pickEnabled)
+        .activateAfterLongPress(RANGE_PICK_LONG_PRESS_MS)
+        .shouldCancelWhenOutside(false)
+        .runOnJS(true)
+        // A new touch starts fresh, so a pick whose release sent no tap can't swallow the next real one.
+        .onBegin(() => {
+          pickConsumedTapRef.current = false
         })
-      }
-    })
+        .onStart((event) => {
+          const line = lineAt(event.absoluteX, event.absoluteY)
+          if (line !== null) {
+            triggerSelection()
+            updateDragRange({ anchor: line, line })
+          }
+        })
+        .onUpdate((event) => {
+          const line = lineAt(event.absoluteX, event.absoluteY)
+          const prev = dragRangeRef.current
+          if (line !== null && prev && prev.line !== line) {
+            updateDragRange({ ...prev, line })
+          }
+        })
+        .onFinalize((_event, success) => {
+          const picked = dragRangeRef.current
+          updateDragRange(null)
+          if (picked) {
+            pickConsumedTapRef.current = true
+          }
+          // A cancelled drag (the browser took the touch, say) picks nothing.
+          if (picked && success) {
+            onSelectLinesRef.current?.({
+              startLine: Math.min(picked.anchor, picked.line),
+              line: Math.max(picked.anchor, picked.line)
+            })
+          }
+        })
+    )
+  }, [pickEnabled])
   // A tap picks one line, and a tap inside the pick clears it. Through a ref, so a drag step
   // re-renders only the rows whose highlight changed.
   const selectedRef = useRef(selectedRange)

@@ -7,8 +7,7 @@ import {
   botItemEventId,
   isOpenBotItemStatus,
   type BotItemCommentImage,
-  type BotItemCommentSkill,
-  type BotItemStatus
+  type BotItemCommentSkill
 } from '../../shared/bots/bot-items'
 import { BOT_ITEM_SNOOZE_MAX_MS } from '../../shared/bots/bot-item-snooze'
 import { BotItemError } from './bot-item-error'
@@ -24,21 +23,16 @@ import {
   type BotItemOwnerActor,
   type BotItemWriteOutcome
 } from './bot-items-input'
+import { ownerStatusShouldWake, type BotItemOwnerStatusInput } from './bot-item-passive-wake'
+export type { BotItemOwnerStatusInput }
 import { eventRecordOf } from './bot-items-rows'
+import type { BotItemSlackAnswerGuard } from './bot-item-answer-format'
+import { assertBotItemOwnerQuestionTarget } from './bot-item-slack-answer-sql'
 import { skippedQuestionsOf } from './bot-item-waiting-ask-keep'
 import { chatQuestionsAnswered } from './bot-item-chat-questions'
 import type { BotItemEventRecord, BotItemMail, BotItemRecord } from './bot-items-schema'
 
 const OWED_MAIL_PAGE = 50
-
-export type BotItemOwnerStatusInput = {
-  uids: readonly string[]
-  to: BotItemStatus
-  reason?: string
-  comment?: string
-  /** With Waiting, which needs it: what it waits on. */
-  note?: string
-}
 
 export type BotItemOwnerOutcome = { uid: string; eventId: number | null; woke: boolean }
 
@@ -48,6 +42,8 @@ export type BotItemOwnerSnoozeInput = {
   /** Null brings the items back. */
   until: number | null
 }
+
+export type { BotItemSlackAnswerGuard }
 
 export class BotItemsOwner extends BotItemsWrites {
   /** `images` were admitted and claimed on the host first; attachments alone make a comment.
@@ -66,7 +62,9 @@ export class BotItemsOwner extends BotItemsWrites {
     plain = false,
     skills: readonly BotItemCommentSkill[] = [],
     /** The answered ask's lines, by index, this answer skips: they close unanswered. */
-    skipped: readonly number[] = []
+    skipped: readonly number[] = [],
+    /** Strict Slack card answer guard enforced atomically inside this transaction. */
+    slackAnswer?: BotItemSlackAnswerGuard
   ): BotItemWriteOutcome {
     assertBotItemText('text', commentText)
     if (!commentText.trim() && images.length === 0) {
@@ -85,29 +83,24 @@ export class BotItemsOwner extends BotItemsWrites {
       // The latest ask waits even when a later Needs you comment asks nothing, or an answer moved the
       // item on with a line still open: replies go to it.
       const waitingAsk = isOpenBotItemStatus(item.status) ? this.waitingAsk(item) : null
+      assertBotItemOwnerQuestionTarget(
+        this.db,
+        item,
+        question,
+        waitingAsk,
+        (id) => this.botQuestion(id),
+        questionEventId,
+        slackAnswer
+      )
       const asking = question !== null || waitingAsk !== null
-      if (questionEventId !== undefined) {
-        if (!isOpenBotItemStatus(item.status)) {
-          throw new BotItemError('item_closed', `Item ${item.number} is closed.`)
-        }
-        if (!asking) {
-          throw new BotItemError(
-            'item_changed',
-            `Item ${item.number} is no longer waiting on that question.`
-          )
-        }
-        if (question?.id !== questionEventId && waitingAsk !== questionEventId) {
-          throw new BotItemError(
-            'item_changed',
-            `Item ${item.number} has a new question. Read it, then reply.`
-          )
-        }
-      }
       // While the bot asks, a comment not sent as plain is the answer: it names the question (a quick
       // reply's own, else the ask waiting), and the move it makes says so. A plain one answers nothing,
       // and leaves the item waiting while an ask is open.
-      const answeringId =
-        asking && !plain ? (questionEventId ?? waitingAsk ?? question?.id ?? null) : null
+      const answeringId = slackAnswer
+        ? slackAnswer.askEventId
+        : asking && !plain
+          ? (questionEventId ?? waitingAsk ?? question?.id ?? null)
+          : null
       const answering =
         answeringId === null
           ? null
@@ -150,7 +143,9 @@ export class BotItemsOwner extends BotItemsWrites {
 
   /** The bot's question event; the owner's own Needs you note is no question to answer. */
   private botQuestion(eventId: number): BotItemEventRecord | null {
-    const row = this.db.prepare('SELECT * FROM item_events WHERE id = ?').get(eventId)
+    const row = this.db
+      .prepare(`SELECT ${this.columns.event} FROM item_events WHERE id = ?`)
+      .get(eventId)
     const event = row === undefined ? null : eventRecordOf(row)
     return event?.actor.kind === 'bot' ? event : null
   }
@@ -232,14 +227,17 @@ export class BotItemsOwner extends BotItemsWrites {
       return { uid, eventId: comment, woke: comment !== null }
     }
     this.endSnooze(uid, actor, now)
+    const mail = ownerStatusShouldWake(item, input, uid, comment !== null, wait !== null, () =>
+      this.links(uid)
+    )
     if (wait !== null) {
-      return { uid, eventId: this.moveToWait(item, wait, actor, true, now), woke: true }
+      return { uid, eventId: this.moveToWait(item, wait, actor, mail, now), woke: mail }
     }
     const closing = input.to === 'done' || input.to === 'canceled'
     const note = closing ? (input.reason?.trim() ? input.reason : null) : null
     this.writeStatus(uid, input.to, input.to === 'needs_you' ? comment : null, actor, now, note)
     const data = { from: item.status, to: input.to, ...(note ? { note } : {}) }
-    return { uid, eventId: this.appendEvent(uid, 'status', actor, data, true, now), woke: true }
+    return { uid, eventId: this.appendEvent(uid, 'status', actor, data, mail, now), woke: mail }
   }
 
   /** Snoozes the items until a time, or brings them back; the bot reads it, no mail. A snooze is refused
@@ -301,9 +299,10 @@ export class BotItemsOwner extends BotItemsWrites {
   /** Mail the host still owes, a page of writes after `afterAction`, oldest first: one per write
    *  and chat. `through` is the page's last write, or null when none are left. */
   owedMail(afterAction: number): { mails: BotItemMail[]; through: number | null } {
+    const columns = this.canMutateSchema ? `${this.columns.event}, action` : '*'
     const rows = this.db
       .prepare(
-        `SELECT * FROM item_events WHERE mail = 'owed' AND action IN (
+        `SELECT ${columns} FROM item_events WHERE mail = 'owed' AND action IN (
            SELECT DISTINCT action FROM item_events WHERE mail = 'owed' AND action > ?
             ORDER BY action LIMIT ?)
           ORDER BY id`
@@ -335,12 +334,8 @@ export class BotItemsOwner extends BotItemsWrites {
   }
 
   markMailSent(eventIds: readonly number[]): void {
-    this.transaction(() => {
-      this.db
-        .prepare(
-          "UPDATE item_events SET mail = 'sent' WHERE mail = 'owed' AND id IN (SELECT value FROM json_each(?))"
-        )
-        .run(JSON.stringify(eventIds))
-    })
+    const sql =
+      "UPDATE item_events SET mail = 'sent' WHERE mail = 'owed' AND id IN (SELECT value FROM json_each(?))"
+    this.transaction(() => this.db.prepare(sql).run(JSON.stringify(eventIds)))
   }
 }

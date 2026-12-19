@@ -1,10 +1,30 @@
 import { useCallback, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
-import { DragOverlay, useDndContext, type Modifier } from '@dnd-kit/core'
+import {
+  DragOverlay,
+  MouseSensor,
+  TouchSensor,
+  useDndContext,
+  useSensor,
+  useSensors,
+  type Modifier
+} from '@dnd-kit/core'
 import { ArrowDownUp } from 'lucide-react'
 import { cloneSidebarDragSource } from './worktree-list/drag/worktree-sidebar-pointer-drag-dom'
 
 const HEADER_PREVIEW_Z_INDEX = 999
+
+const SIDEBAR_SECTION_MOUSE_SENSOR_OPTIONS = { activationConstraint: { distance: 4 } }
+const SIDEBAR_SECTION_TOUCH_SENSOR_OPTIONS = {
+  activationConstraint: { delay: 200, tolerance: 6 }
+}
+
+export function useSidebarSectionDragSensors() {
+  return useSensors(
+    useSensor(MouseSensor, SIDEBAR_SECTION_MOUSE_SENSOR_OPTIONS),
+    useSensor(TouchSensor, SIDEBAR_SECTION_TOUCH_SENSOR_OPTIONS)
+  )
+}
 
 export const sidebarSectionDragModifiers: Modifier[] = [
   ({ draggingNodeRect, scrollableAncestorRects: [viewport], transform }) => ({

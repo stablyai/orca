@@ -52,10 +52,12 @@ export function tryHandleFileExplorerFindShortcut(args: {
   onOpenSearch?: (options?: OpenExplorerSearchOptions) => void
 }): boolean {
   const { event, platform, keybindings, containerRef, onOpenSearch } = args
-  if (!onOpenSearch || isBlockedSearchShortcutEvent(event)) {
-    return false
-  }
-  if (!keybindingMatchesAction('page.search', event, platform, keybindings)) {
+  // This runs on every keydown in the window. Only scan for overlays on a matching shortcut.
+  if (
+    !onOpenSearch ||
+    !keybindingMatchesAction('page.search', event, platform, keybindings) ||
+    isBlockedSearchShortcutEvent(event)
+  ) {
     return false
   }
   const focused = getFocusedRightPanelElement(event.target, containerRef.current)
@@ -80,22 +82,20 @@ export function tryHandleFileExplorerSearchShortcut(
 ): boolean {
   if (
     !onOpenSearch ||
-    isBlockedSearchShortcutEvent(event) ||
     event.metaKey ||
     event.ctrlKey ||
-    event.altKey
+    event.altKey ||
+    event.key.length !== 1 ||
+    event.key === ' ' ||
+    isBlockedSearchShortcutEvent(event)
   ) {
     return false
   }
+  event.preventDefault()
   if (event.key === '/') {
-    event.preventDefault()
     onOpenSearch()
-    return true
-  }
-  if (event.key.length === 1 && event.key !== ' ') {
-    event.preventDefault()
+  } else {
     onOpenSearch(event.key)
-    return true
   }
-  return false
+  return true
 }

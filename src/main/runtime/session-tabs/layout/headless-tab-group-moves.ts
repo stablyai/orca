@@ -185,6 +185,9 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
     const groupIdByTabId = new Map(
       savedGroups.flatMap((group) => group.tabOrder.map((tabId) => [tabId, group.id] as const))
     )
+    const sortOrderByTabId = new Map(
+      savedGroups.flatMap((group) => group.tabOrder.map((tabId, index) => [tabId, index] as const))
+    )
     // The Store orders the rows by these groups on write.
     this.setWorkspaceSessionForWorktree(worktreeId, {
       ...session,
@@ -194,7 +197,8 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
               ...session.unifiedTabs,
               [worktreeId]: entries.map((entry) => ({
                 ...entry,
-                groupId: groupIdByTabId.get(entry.id) ?? entry.groupId
+                groupId: groupIdByTabId.get(entry.id) ?? entry.groupId,
+                sortOrder: sortOrderByTabId.get(entry.id) ?? entry.sortOrder
               }))
             }
           }

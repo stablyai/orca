@@ -1,6 +1,5 @@
-import { access } from 'node:fs/promises'
-import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
+export { resolveBundledConptyDllPath } from './rust-pty-conpty-path'
 
 export const MAX_FRAME_PAYLOAD_BYTES = 16 * 1024 * 1024
 export const MAX_WRITE_CHUNK_BYTES = 64 * 1024
@@ -98,6 +97,7 @@ export type BufferedPtyEvent =
 export type RustPtySpawnOptions = {
   cols?: number
   rows?: number
+  cell?: PtyCellSize
   cwd?: string
   env?: Record<string, string | undefined>
   name?: string
@@ -108,9 +108,7 @@ export type RustPtySpawnOptions = {
   spawnTimeoutMs?: number
 }
 
-export function encodeEnvPairs(
-  env: Record<string, string | undefined> | undefined
-): [string, string][] | undefined {
+export function encodeEnvPairs(env: RustPtySpawnOptions['env']) {
   if (!env) {
     return undefined
   }
@@ -175,52 +173,6 @@ export function buildRustPtySpawnPayload(params: {
     cols,
     rows
   }
-}
-
-const conptyDllCache = new Map<string, Promise<string | undefined>>()
-const requireFromWire = createRequire(__filename)
-
-export function resolveBundledConptyDllPath(binaryPath: string): Promise<string | undefined> {
-  if (process.platform !== 'win32') {
-    return Promise.resolve(undefined)
-  }
-  const cached = conptyDllCache.get(binaryPath)
-  if (cached !== undefined) {
-    return cached
-  }
-  const pending = (async (): Promise<string | undefined> => {
-    const binDir = dirname(binaryPath)
-    const resourcesPath =
-      'resourcesPath' in process && typeof process.resourcesPath === 'string'
-        ? process.resourcesPath
-        : undefined
-    const candidates = [
-      join(binDir, 'conpty', 'conpty.dll'),
-      join(binDir, 'conpty.dll'),
-      ...(resourcesPath
-        ? [
-            join(resourcesPath, 'node_modules/node-pty/build/Release/conpty/conpty.dll'),
-            join(
-              resourcesPath,
-              'app.asar.unpacked/node_modules/node-pty/build/Release/conpty/conpty.dll'
-            )
-          ]
-        : [])
-    ]
-    try {
-      const pkgPath = requireFromWire.resolve('node-pty/package.json')
-      candidates.push(join(dirname(pkgPath), 'build/Release/conpty/conpty.dll'))
-    } catch {}
-    for (const candidate of candidates) {
-      try {
-        await Promise.all([access(candidate), access(join(dirname(candidate), 'OpenConsole.exe'))])
-        return candidate
-      } catch {}
-    }
-    return undefined
-  })()
-  conptyDllCache.set(binaryPath, pending)
-  return pending
 }
 
 export function parseHostEventMessage(

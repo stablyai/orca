@@ -2,7 +2,7 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test-support'
 import {
   addEnvironmentFromPairingCode,
@@ -71,8 +71,11 @@ function serveFrom(registry: DeviceRegistry): void {
   })
 }
 
-beforeEach(() => {
+beforeAll(() => {
   useInlineEnvironmentStoreForCli()
+})
+
+beforeEach(() => {
   send.mockReset()
 })
 
@@ -117,4 +120,46 @@ it('keeps a single-use link unused when the save is refused, and retires it once
   // Before the saved token signs in here: that sign-in would itself retire the link.
   expect(registry.validateToken(link.token)).toBeNull()
   expect(registry.validateToken(savedToken ?? '')?.deviceId).toBe(link.deviceId)
+})
+
+it('does not overwrite a newer pairing saved while ticket exchange is in flight', async () => {
+  const clientDir = mkdtempSync(join(tmpdir(), 'orca-pairing-client-'))
+  const hostDir = mkdtempSync(join(tmpdir(), 'orca-pairing-host-'))
+  tempDirs.push(clientDir, hostDir)
+  const registry = new DeviceRegistry(hostDir)
+  const linkA = registry.getOrCreatePendingDevice('Runtime', 'runtime')
+  // Mark A seen first so the second pending device is a distinct pairing, not the reused offer.
+  registry.updateLastSeen(linkA.deviceId)
+  const linkB = registry.getOrCreatePendingDevice('Runtime', 'runtime')
+  registry.updateLastSeen(linkB.deviceId)
+  expect(linkB.deviceId).not.toBe(linkA.deviceId)
+  expect(linkB.token).not.toBe(linkA.token)
+  const codeA = pairingCode(2, linkA.token)
+  const codeB = pairingCode(2, linkB.token)
+
+  let raced = false
+  serveFrom(registry)
+  const baseSend = send.getMockImplementation()!
+  send.mockImplementation(async (connection, method, params, ...rest) => {
+    const reply = await baseSend(connection, method, params, ...rest)
+    if (method === EXCHANGE_PAIRING_TICKET_METHOD && !raced) {
+      raced = true
+      const newer = await verifyAndAddRuntimeEnvironmentFromPairingCode(clientDir, {
+        name: 'build',
+        pairingCode: codeB
+      })
+      expect(newer.ok).toBe(true)
+    }
+    return reply
+  })
+
+  const first = await verifyAndAddRuntimeEnvironmentFromPairingCode(clientDir, {
+    name: 'build',
+    pairingCode: codeA
+  })
+  expect(first.ok).toBe(true)
+  const savedToken = (await listEnvironments(clientDir)).find((entry) => entry.name === 'build')
+    ?.endpoints[0]?.deviceToken
+  // The newer pairing (B) won and was exchanged; A's delayed exchange write did not clobber it.
+  expect(registry.validateToken(savedToken ?? '')?.deviceId).toBe(linkB.deviceId)
 })

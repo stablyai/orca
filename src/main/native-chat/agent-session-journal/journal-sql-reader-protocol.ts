@@ -1,3 +1,4 @@
+import type { HistoryChunk } from './journal-provider-history-pages'
 import type { JournalConversionStorage } from './journal-conversion-storage'
 import type { LegacyProofCursor, LegacyProofPage } from './journal-legacy-source-proof'
 import type {
@@ -24,6 +25,8 @@ export type JournalLegacyChatComparison = { revision: string; held: boolean } | 
 export type JournalSqlReaderOperation =
   | { kind: 'legacy-proof'; cursor: LegacyProofCursor }
   | { kind: 'fork-prepare'; input: JournalForkPreparationInput }
+  | { kind: 'history-page'; cursor: number; index: number }
+  | { kind: 'history-release'; cursor: number }
   | { kind: 'fork-next'; preparationId: number }
   | { kind: 'fork-release'; preparationId: number }
   | {
@@ -51,6 +54,7 @@ type JournalSqlReaderReplyCharge = {
 export type JournalSqlReaderReply = (
   | { type: 'legacy-proof'; id: number; page: LegacyProofPage }
   | { type: 'fork-prepared'; id: number }
+  | ({ type: 'history-page'; id: number; cursor: number; index: number } & HistoryChunk)
   | { type: 'fork-next'; id: number; result: JournalForkPreparationResult }
   | { type: 'ready' }
   | ({ type: 'page'; id: number } & JournalDomainHistoryFrame)

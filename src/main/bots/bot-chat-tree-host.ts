@@ -1,7 +1,7 @@
 // `bots.chatTree`: a bot's chats with the workers each started, built on the bot's host from its own records.
 import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentListVerdict } from '../../shared/agent-status/presentation/agent-list-status'
-import { handedAgentRows } from '../../shared/bots/bot-activity-handed-agents'
+import type { handedAgentRows } from '../../shared/bots/bot-activity-handed-agents'
 import type { BotChatTreeWorker } from '../../shared/bots/bot-chat-tree'
 import {
   buildBotChatTree,
@@ -32,6 +32,12 @@ import {
   runtimeBotActivityHost,
   type BotActivityHost
 } from './bot-activity-host'
+import {
+  createVisibleOriginChatResolver,
+  handedAgentsToExtras,
+  partitionWorkerChats,
+  resolveVisibleWorkspaceOriginChats
+} from './bot-workspace-origin-chats'
 import type { BotChatTreeParams } from '../../shared/rpc-contract/bots-params'
 import type { Bot } from '../../shared/bot-types'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
@@ -232,21 +238,31 @@ export async function readBotChatTreeParts(
       ...own.sessions.map(chatPaneKey)
     ])
     const handedAgents = await readBotHandedAgents(host, bot, rowByPaneKey, handedWorkspaces)
-    extras.push(
-      ...handedAgentRows(handedAgents.filter((agent) => !placedPanes.has(agent.paneKey))).map(
-        (row) => ({ worker: handedWorker(row), settled: false, at: row.at })
-      )
+    const resolveOrigin = createVisibleOriginChatResolver(
+      shownChats,
+      workerChats,
+      everyPlaced,
+      rootOf
     )
+    extras.push(...handedAgentsToExtras(handedAgents, placedPanes, resolveOrigin, handedWorker))
   }
   const built = buildBotChatTree({
     chats: shownChats,
     placed,
-    workers: new Map(
-      workers.map((worker): [string, OrchestrationSessionWorker] => [worker.dispatchId, worker])
-    ),
+    workers: new Map(workers.map((w): [string, OrchestrationSessionWorker] => [w.dispatchId, w])),
     workspacePlaced: everyPlaced,
     extras,
     homeWorkspaceIds: [...handedWorkspaces],
+    workspaceOriginChats:
+      params.chatId === undefined
+        ? resolveVisibleWorkspaceOriginChats(
+            host.workspaceOriginChats?.(bot, handedWorkspaces),
+            shownChats,
+            workerChats,
+            everyPlaced,
+            rootOf
+          )
+        : undefined,
     page
   })
   const tree = host.pairedServerCards?.(bot.id)
@@ -258,32 +274,6 @@ export async function readBotChatTreeParts(
       }
     : built
   return { tree, placed, workerChats, rootOf }
-}
-
-/** A worker started in the bot's home runs in a chat there too; it lists once, as the worker row under
- *  the chat that started it, unless workers of its own sit under it. The omitted chats are kept for search. */
-function partitionWorkerChats<T extends { chatId: string }>(
-  chats: readonly T[],
-  placed: ReturnType<typeof placeBotChatDispatches>,
-  rootOf: (sessionId: string) => string
-): { shown: T[]; hidden: T[] } {
-  const workerChats = new Set(
-    placed.flatMap(({ dispatch, chatId }) => {
-      const own = dispatch.workerSessionId ? rootOf(dispatch.workerSessionId) : null
-      return own && own !== chatId ? [own] : []
-    })
-  )
-  const starters = new Set(placed.map(({ chatId }) => chatId))
-  const shown: T[] = []
-  const hidden: T[] = []
-  for (const chat of chats) {
-    if (!workerChats.has(chat.chatId) || starters.has(chat.chatId)) {
-      shown.push(chat)
-    } else {
-      hidden.push(chat)
-    }
-  }
-  return { shown, hidden }
 }
 
 const sharedTreeBuilds = createSharedBotBuilds<BotChatTreeParts>()

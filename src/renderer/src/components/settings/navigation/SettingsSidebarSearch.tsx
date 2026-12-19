@@ -106,7 +106,7 @@ type SettingsSearchResultsListProps = {
   getOptionId: (index: number) => string
   repoSectionById: ReadonlyMap<string, { repoIcon?: RepoIcon | null; badgeColor?: string }>
   projectSuffixes: ReadonlyMap<string, string>
-  groupTitleById: ReadonlyMap<string, string>
+  pageTitleBySectionId: ReadonlyMap<string, string>
   hiddenResultCount: number
   pending: boolean
   onClear: () => void
@@ -121,7 +121,7 @@ export function SettingsSearchResultsList({
   getOptionId,
   repoSectionById,
   projectSuffixes,
-  groupTitleById,
+  pageTitleBySectionId,
   hiddenResultCount,
   pending,
   onClear,
@@ -157,11 +157,18 @@ export function SettingsSearchResultsList({
             const isSelected = index === selectedResultIndex
             const repoSection = repoSectionById.get(result.section.id)
             const suffix = projectSuffixes.get(result.section.id)
+            const pageTitle = pageTitleBySectionId.get(result.section.id)
+            // Results name their page, and the section within it when the page merges several.
+            const sectionLabel =
+              pageTitle && pageTitle !== result.section.title
+                ? `${pageTitle} › ${result.section.title}`
+                : result.section.title
             const contextLabel = result.isPane
               ? repoSection || result.section.group === 'repositories'
                 ? t('auto.components.settings.SettingsSidebar.5c9669ff9c', 'Projects')
-                : (groupTitleById.get(result.section.group) ?? result.section.title)
-              : result.section.title
+                : (pageTitle ?? result.section.title)
+              : sectionLabel
+            const showContext = contextLabel !== result.entry.title && !(result.isPane && suffix)
             const Icon = result.section.icon
             return (
               <button
@@ -202,10 +209,12 @@ export function SettingsSearchResultsList({
                       highlightClassName="font-semibold text-worktree-sidebar-foreground"
                     />
                   </span>
-                  <span className="block text-xs leading-4 text-worktree-sidebar-foreground/65">
-                    {suffix && result.isPane ? null : contextLabel}
-                    {suffix ? <span className="block font-mono text-2xs">{suffix}</span> : null}
-                  </span>
+                  {suffix || showContext ? (
+                    <span className="block text-xs leading-4 text-worktree-sidebar-foreground/65">
+                      {showContext ? contextLabel : null}
+                      {suffix ? <span className="block font-mono text-2xs">{suffix}</span> : null}
+                    </span>
+                  ) : null}
                 </span>
                 {isSelected && !pending ? (
                   <span aria-hidden className="inline-flex self-center">

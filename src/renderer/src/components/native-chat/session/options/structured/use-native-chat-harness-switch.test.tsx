@@ -504,3 +504,29 @@ it('does not let an earlier in-flight request publishing Codex override a newer 
   })
   expect(hook.result.current?.selectedAgent).toBe('claude')
 })
+
+it('preserves hidePendingSwitchNotice on the unavailable remote-host branch', () => {
+  remoteCapability.mockReturnValue('unknown')
+  const remoteTarget = { kind: 'environment' as const, environmentId: 'env-offline' }
+  const hook = renderHook(
+    ({ hide }: { hide: boolean }) =>
+      useNativeChatHarnessSwitch({
+        ...args,
+        target: remoteTarget,
+        hidePendingSwitchNotice: hide
+      }),
+    { initialProps: { hide: true } }
+  )
+  expect(hook.result.current?.unavailable).toEqual({
+    environmentId: 'env-offline',
+    reason: 'host-unreachable'
+  })
+  expect(hook.result.current?.hidePendingSwitchNotice).toBe(true)
+
+  hook.rerender({ hide: false })
+  expect(hook.result.current?.unavailable).toEqual({
+    environmentId: 'env-offline',
+    reason: 'host-unreachable'
+  })
+  expect(hook.result.current?.hidePendingSwitchNotice).toBeUndefined()
+})

@@ -1,6 +1,7 @@
 export type PanePtyResizeHoldFlushDetail = {
   cols: number
   rows: number
+  claim: boolean
 }
 
 export const PANE_PTY_RESIZE_HOLD_FLUSH_EVENT = 'orca-pane-pty-resize-hold-flush'
@@ -30,13 +31,14 @@ function beginPanePtyResizeHold(paneElement: HTMLElement): void {
 export function queuePanePtyResizeIfHeld(
   paneElement: HTMLElement,
   cols: number,
-  rows: number
+  rows: number,
+  claim = true
 ): boolean {
   const state = resizeHolds.get(paneElement)
   if (!state) {
     return false
   }
-  state.pending = { cols, rows }
+  state.pending = { cols, rows, claim: claim || state.pending?.claim === true }
   return true
 }
 

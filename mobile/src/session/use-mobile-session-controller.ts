@@ -152,14 +152,14 @@ export function useMobileSessionController() {
     terminalWebview,
     useMobileSessionTerminalSendActions(terminalWebview)
   )
-  const fileActions = Object.assign(
+  const terminalInput = Object.assign(
     terminalSendActions,
-    useMobileSessionFileActions(terminalSendActions)
+    useMobileSessionTerminalInput(terminalSendActions)
   )
-  const terminalInput = Object.assign(fileActions, useMobileSessionTerminalInput(fileActions))
+  const fileActions = Object.assign(terminalInput, useMobileSessionFileActions(terminalInput))
   const accessorySelection = Object.assign(
-    terminalInput,
-    useMobileSessionAccessorySelection(terminalInput)
+    fileActions,
+    useMobileSessionAccessorySelection(fileActions)
   )
   // The key row and the input fields share held ctrl/alt/shift, and the Duo rail renders the row apart from the fields.
   const dockKeys = Object.assign(accessorySelection, {

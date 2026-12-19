@@ -181,7 +181,11 @@ export function TerminalPaneLazyOverlays({
             <TerminalSearch
               isOpen={searchOpen}
               onClose={() => setSearchOpen(false)}
-              searchAddon={activePane.searchAddon ?? null}
+              searchAddon={
+                searchOpen
+                  ? (activePane.searchAddon ?? null)
+                  : (activePane.getLoadedSearchAddon?.() ?? null)
+              }
               searchStateRef={searchStateRef}
               inputRef={searchInputRef}
             />

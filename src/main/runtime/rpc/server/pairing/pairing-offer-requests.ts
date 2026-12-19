@@ -22,6 +22,7 @@ import type { RuntimeRpcPairing } from '../runtime-rpc-pairing'
 import {
   pairingUnavailable,
   type MobilePairingOffer,
+  type MobilePairingOfferArgs,
   type MobilePairingOfferAvailable,
   type PairingOfferUnavailable
 } from '../runtime-rpc-pairing-types'
@@ -31,16 +32,7 @@ export type PairingOfferServer = Pick<
   RuntimeRpcPairing,
   'getNetworkExposureBindHost' | 'ensureNetworkExposure' | 'createPairingOffer'
 > & {
-  createMobilePairingOffer(args: {
-    address?: string | null
-    connectionMode?: MobilePairingConnectionMode
-    name?: string
-    rotate?: boolean
-    offerTtlMs?: number
-    createdByDeviceId?: string
-    reach?: RuntimePairingReach
-    exposure?: 'widen' | 'as-bound'
-  }): Promise<MobilePairingOffer>
+  createMobilePairingOffer(args: MobilePairingOfferArgs): Promise<MobilePairingOffer>
   getBoundWebSocketHost(): string | null
 }
 
@@ -92,6 +84,7 @@ export async function requestMobilePairingOffer(
   args: {
     address?: string
     connectionMode?: MobilePairingConnectionMode
+    localPath?: boolean
     rotate?: boolean
     // Unset leaves the offer without an expiry, as headless serve/orcad mint today.
     offerTtlMs?: number
@@ -102,7 +95,8 @@ export async function requestMobilePairingOffer(
   | PairingOfferUnavailable
   | (Omit<MobilePairingOfferAvailable, 'endpoint'> & { endpoint: string | null })
 > {
-  const ip = await pairingAddress(server, args.address, lookup)
+  const relayOnly = args.connectionMode !== 'local-only' && args.localPath === false
+  const ip = relayOnly ? null : await pairingAddress(server, args.address, lookup)
   // Relay works without a direct candidate; LAN-only must refuse when none is usable.
   if (!ip && args.connectionMode === 'local-only') {
     return noPairingAddress(server, 'mobile')

@@ -46,6 +46,59 @@ it('reads a marker with junk glued to its end as only the marker', () => {
   ).toEqual({ quiet: true, words: '', nothingToReport: true })
 })
 
+it('reads a marker stacked over its glued variant as only the marker', () => {
+  // High-throughput bots fuse a stray token onto one line and repeat the bare marker on the next.
+  for (const text of [
+    'NO_REPLYrefresh_thought\nNO_REPLY',
+    'NO_REPLYqc\n\nNO_REPLY\n',
+    '**NO_REPLY**\nNO_REPLY志\n',
+    'NO_REPLY\nNO_REPLY'
+  ]) {
+    expect(isQuietBotResult(text)).toBe(true)
+  }
+  expect(
+    quietBotAnswer('NO_REPLYrefresh_thought\nNO_REPLY', {
+      botAnswer: true,
+      streaming: false,
+      inAutomationTurn: false,
+      inActingTurn: false
+    })
+  ).toEqual({ quiet: true, words: '', nothingToReport: true })
+  expect(
+    quietBotAnswer('NO_REPLYrefresh_thought\nNO_REPLY', {
+      botAnswer: true,
+      streaming: true,
+      inAutomationTurn: false,
+      inActingTurn: false
+    })
+  ).toEqual({ quiet: false, words: '', nothingToReport: false })
+})
+
+it('reads a message as quiet exactly when every non-blank line is only a marker', () => {
+  const onlyMarker = /^[`*_]*NO_REPLY(?:[`*_.!]*|[^\s_]\S{0,15})$/u
+  const lineByLine = (message: string) => {
+    const lines = message
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+    return lines.length > 0 && lines.every((line) => onlyMarker.test(line))
+  }
+  const pieces = ['NO_REPLY', '**', '_', 'gm', '志', ' ', '\t', '\r', '\n', '\n\n', 'x y', '.']
+  let seed = 68678
+  const nextPiece = () => {
+    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0
+    return pieces[(seed >>> 16) % pieces.length]!
+  }
+  for (let sample = 0; sample < 5000; sample++) {
+    let message = ''
+    for (let piece = sample % 9; piece > 0; piece--) {
+      message += nextPiece()
+    }
+    expect(isQuietBotResult(message), JSON.stringify(message)).toBe(lineByLine(message))
+  }
+  expect(isQuietBotResult(`${'NO_REPLY**\n'.repeat(40)}Done.`)).toBe(false)
+})
+
 it.each([
   ['Checked it.\n\nNO_REPLY', 'Checked it.'],
   ['Checked it.\n\nNO_REPLYgm', 'Checked it.'],
@@ -64,7 +117,52 @@ it.each([
   ['Use NO_REPLY', 'Use NO_REPLY'],
   ['````\nNO_REPLY\n````', '````\nNO_REPLY\n````'],
   ['The NO_REPLYgm reply leaked.', 'The NO_REPLYgm reply leaked.'],
-  ['NO_REPLY NO_REPLY', 'NO_REPLY NO_REPLY']
+  ['NO_REPLY NO_REPLY', 'NO_REPLY NO_REPLY'],
+  [
+    "Wait — that's just my thought. Outputting strictly NO_REPLY now.NO_REPLY",
+    "Wait — that's just my thought. Outputting strictly NO_REPLY now."
+  ],
+  ["Let's just output NO_REPLY.NO_REPLY", "Let's just output NO_REPLY."],
+  ['Outputting **NO_REPLY**.NO_REPLY', 'Outputting **NO_REPLY**.'],
+  ['Outputting "NO_REPLY".NO_REPLY', 'Outputting "NO_REPLY".'],
+  ['Got it. Noted.NO_REPLY', 'Got it. Noted.'],
+  ['Is a reply needed? No.NO_REPLY', 'Is a reply needed? No.'],
+  ['Done!NO_REPLY', 'Done!'],
+  ['Ready?NO_REPLY', 'Ready?'],
+  ['Wait...NO_REPLY', 'Wait...'],
+  ['Done.**NO_REPLY**', 'Done.'],
+  ['Done.`NO_REPLY`', 'Done.'],
+  ['Done.NO_REPLYgm', 'Done.'],
+  ['Done.NO_REPLY\nNO_REPLY', 'Done.'],
+  ['Updated `src/foo.ts`.NO_REPLY', 'Updated `src/foo.ts`.'],
+  ['Updated `src/foo.ts``.NO_REPLY', 'Updated `src/foo.ts``.NO_REPLY'],
+  ['See *foo**.NO_REPLY', 'See *foo**.NO_REPLY'],
+  ['Use ` as the delimiter. Done.NO_REPLY', 'Use ` as the delimiter. Done.'],
+  ['Check `a` and done.NO_REPLY', 'Check `a` and done.'],
+  ['Done.NO_REPLY_TOKEN', 'Done.NO_REPLY_TOKEN'],
+  ['Check `foo.NO_REPLY`', 'Check `foo.NO_REPLY`'],
+  ['Check `foo.NO_REPLY`.', 'Check `foo.NO_REPLY`.'],
+  ['Use `` as delimiter, then `a b.`NO_REPLY`', 'Use `` as delimiter, then `a b.`NO_REPLY`'],
+  ['See "foo.NO_REPLY"', 'See "foo.NO_REPLY"'],
+  ['See (foo.NO_REPLY)', 'See (foo.NO_REPLY)'],
+  ['See **foo.NO_REPLY**', 'See **foo.NO_REPLY**'],
+  ['See _foo.NO_REPLY_', 'See _foo.NO_REPLY_'],
+  ['See a.b.NO_REPLY', 'See a.b.NO_REPLY'],
+  ['See foo_bar.NO_REPLY', 'See foo_bar.NO_REPLY'],
+  ['See src/foo.NO_REPLY', 'See src/foo.NO_REPLY'],
+  ['See https://example.com/a.NO_REPLY', 'See https://example.com/a.NO_REPLY'],
+  ['See getBot().NO_REPLY', 'See getBot().NO_REPLY'],
+  ['Use obj?.NO_REPLY', 'Use obj?.NO_REPLY'],
+  ['Use obj!.NO_REPLY', 'Use obj!.NO_REPLY'],
+  ['Check .NO_REPLY', 'Check .NO_REPLY'],
+  ['See foo.NO_REPLY.ts', 'See foo.NO_REPLY.ts'],
+  ['    Done.NO_REPLY', '    Done.NO_REPLY'],
+  ['Answer\n\n    Done.NO_REPLY', 'Answer\n\n    Done.NO_REPLY'],
+  ['Answer\n    Done.NO_REPLY', 'Answer\n    Done.'],
+  ['\tDone.NO_REPLY', '\tDone.NO_REPLY'],
+  ['```ts\nDone.NO_REPLY', '```ts\nDone.NO_REPLY'],
+  ['```ts\nconst x = 1\n```\nDone.NO_REPLY', '```ts\nconst x = 1\n```\nDone.'],
+  ['Done.**NO_REPLY', 'Done.**NO_REPLY']
 ])('keeps the words of a non-quiet bot answer (%j)', (input, expected) => {
   expect(
     quietBotAnswer(input, {
@@ -85,11 +183,16 @@ it('holds a possible inline marker while a reply is streaming', () => {
   }
   for (const tail of ['NO_', 'NO_REPLY', '**NO_RE', '**NO_REPLY**']) {
     expect(quietBotAnswer(`Done. ${tail}`, row).words).toBe('Done.')
+    expect(quietBotAnswer(`Done.${tail}`, row).words).toBe('Done.')
   }
   expect(quietBotAnswer('Done. NO_REPLYgm', row).words).toBe('Done.')
+  expect(quietBotAnswer('Done.NO_REPLYgm', row).words).toBe('Done.')
   expect(quietBotAnswer('NO_REPLYg', row).words).toBe('')
   expect(quietBotAnswer('Done. NO_REPLY is', row).words).toBe('Done. NO_REPLY is')
   expect(quietBotAnswer('Use NO_REPLY', row).words).toBe('Use NO_REPLY')
+  for (const kept of ['Check `foo.NO_', 'See "foo.NO_', 'See (foo.NO_', 'Done.NO_REPLY_']) {
+    expect(quietBotAnswer(kept, row).words).toBe(kept)
+  }
 })
 
 it('shows partial-looking tokens after their streamed line ends', () => {
@@ -99,11 +202,12 @@ it('shows partial-looking tokens after their streamed line ends', () => {
     inAutomationTurn: false,
     inActingTurn: false
   }
-  for (const text of ['Done.\nNO_RE\n', 'Done. NO_RE\r\n', 'Done.\nNO_RE\n  ']) {
+  for (const text of ['Done.\nNO_RE\n', 'Done. NO_RE\r\n', 'Done.NO_RE\n', 'Done.\nNO_RE\n  ']) {
     expect(quietBotAnswer(text, row).words).toBe(text)
   }
   expect(quietBotAnswer('Done.\nNO_RE', row).words).toBe('Done.')
   expect(quietBotAnswer('Done.\nNO_REPLY\n', row).words).toBe('Done.')
+  expect(quietBotAnswer('Done.NO_REPLY\n', row).words).toBe('Done.')
 })
 
 it('keeps text and attachment blocks between standalone markers', () => {
@@ -141,5 +245,4 @@ it('renders repeated marker-only blocks like one marker block', () => {
     blocks: [],
     nothingToReport: false
   })
-  expect(isQuietBotResult('NO_REPLY\nNO_REPLY')).toBe(false)
 })

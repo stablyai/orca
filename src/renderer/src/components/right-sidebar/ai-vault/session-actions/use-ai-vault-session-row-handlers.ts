@@ -2,12 +2,12 @@ import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts
 import { translate } from '@/i18n/i18n'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import { copyAiVaultClipboardText } from './ai-vault-session-clipboard'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { openAiVaultSessionLogInOrca } from './ai-vault-session-log-open'
 import { revealAiVaultSessionPath } from './ai-vault-session-path-actions'
 
-function copyText(text: string, label: string): Promise<void> {
-  return copyAiVaultClipboardText({
+function copyText(text: string, label: string): Promise<boolean> {
+  return copyClipboardText({
     text,
     successMessage: translate(
       'auto.components.right.sidebar.AiVaultPanel.valueCopied',

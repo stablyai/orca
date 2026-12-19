@@ -1,5 +1,6 @@
 import type { TaskPageGitHubListStateModel } from './listing/use-task-page-github-list-state'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
 import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'
 import { useState, useMemo, useLayoutEffect, useCallback, useEffect } from 'react'
@@ -63,7 +64,7 @@ export function useTaskPageGitHubDetail<Model extends TaskPageGitHubDetailInput>
     githubListRestoreWriteRef,
     taskListPositionRef
   } = model
-  const githubTaskDrawerWorkItem = useAppStore((s) => s.githubTaskDrawerWorkItem)
+  const githubTaskDrawerWorkItem = useAppStoreKey('githubTaskDrawerWorkItem')
   const setGithubTaskDrawerWorkItem = appStoreActions.setGithubTaskDrawerWorkItem
   const [dialogInitialTab, setDialogInitialTab] = useState<ItemDialogTab>('conversation')
   const dialogWorkItemKey = useMemo(
@@ -96,7 +97,9 @@ export function useTaskPageGitHubDetail<Model extends TaskPageGitHubDetailInput>
     () => createTaskPageDialogWorkItemReader(dialogWorkItemKey, dialogBinding),
     [dialogWorkItemKey, dialogBinding]
   )
-  const cachedDialogWorkItem = useAppStore((s) => readDialogWorkItem(s.workItemsCache))
+  const cachedDialogWorkItem = useAppStoreKey('workItemsCache', (workItemsCache) =>
+    readDialogWorkItem(workItemsCache)
+  )
   const dialogWorkItem = dialogWorkItemKey
     ? (cachedDialogWorkItem ?? githubTaskDrawerWorkItem)
     : null

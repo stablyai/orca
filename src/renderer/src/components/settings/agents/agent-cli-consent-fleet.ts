@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
 import {
   appRuntimeStatusSubscriptions,
@@ -124,9 +125,11 @@ export function exclusion({ skip, consent }: Machine): Outcome | undefined {
 }
 
 export function useConsentFleet(scope: SettingsHostScope) {
-  const policy = useAppStore((s) => agentCliPolicy(s.orcaProfileAuthStatus))
+  const policy = useAppStoreKey('orcaProfileAuthStatus', (orcaProfileAuthStatus) =>
+    agentCliPolicy(orcaProfileAuthStatus)
+  )
   const visible = useAppStateViewActive()
-  const environments = useAppStore((s) => s.runtimeEnvironments)
+  const environments = useAppStoreKey('runtimeEnvironments')
   // Wakes on every host status write but re-renders only when a field the fleet reads changes.
   const lastRemotes = useRef<Remote[]>([])
   const readRemotes = useCallback(() => {
