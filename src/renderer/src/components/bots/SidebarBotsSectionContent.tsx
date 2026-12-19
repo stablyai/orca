@@ -398,8 +398,8 @@ export function SidebarBotsSectionContent({
                     bot={bot}
                   />
                 ))}
-                {drag.state.draggingGroupId !== null && drag.state.dropIndicatorY !== null ? (
-                  <WorktreeSidebarDropIndicator y={drag.state.dropIndicatorY} />
+                {drag.state.draggingGroupId !== null && drag.dropIndicatorY !== null ? (
+                  <WorktreeSidebarDropIndicator y={drag.dropIndicatorY} />
                 ) : null}
               </>
             )}

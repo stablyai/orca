@@ -104,5 +104,10 @@ export function useBotSidebarReorder(
       : undefined,
     getScrollContainer: () => listRef.current
   })
-  return { ...drag, offsets: canReorder ? drag.state.previewOffsetsById : undefined }
+  // Outside Manual a bot drags only out to a window: no gap, no reorder line.
+  return {
+    ...drag,
+    offsets: canReorder ? drag.state.previewOffsetsById : undefined,
+    dropIndicatorY: canReorder ? drag.state.dropIndicatorY : null
+  }
 }
