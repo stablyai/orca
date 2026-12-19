@@ -1,6 +1,7 @@
 import type { RuntimeFileOpenPosition } from '../../../../../shared/file-access/runtime-editor-file-open'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
+import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
 import { selectFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'
 import {
   isEventTargetInsideFloatingWorkspacePanel,
@@ -61,7 +62,7 @@ export function createRuntimeFilePositionQueue(
         viewStateId: tab.id,
         canApply,
         beforePublish: () => {
-          if (file.language === 'markdown') {
+          if (lineRevealNeedsSourceView(file.filePath, file.language)) {
             useAppStore.getState().setMarkdownViewMode(fileId, 'source')
           }
         },

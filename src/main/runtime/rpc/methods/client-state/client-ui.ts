@@ -28,6 +28,7 @@ import {
   FeatureInteractionIdParam,
   UiUpdate
 } from '../../../../../shared/rpc-contract/client-ui/client-ui-params'
+import { UiMutateOrcaHookTrust } from '../../../../../shared/rpc-contract/client-ui/client-ui-hook-trust-params'
 import { UiSetWorkspaceNotificationMuted } from '../../../../../shared/rpc-contract/client-ui/client-ui-notification-mute-params'
 // Keep schema/PersistedUIState parity assertions in the typecheck graph so drift fails before reaching paired clients.
 
@@ -40,9 +41,14 @@ import {
 
 function uiForCaller(
   state: PersistedUIState,
-  context: Pick<RpcContext, 'clientKind' | 'pairedDeviceParentId'>
+  context: Pick<RpcContext, 'clientKind' | 'pairedDeviceParentId' | 'runtime'>
 ): PairedUiState & Pick<PersistedUIState, 'hideWorkspacesFromOtherDevices'> {
-  const ui = omitPairingLocalUiFields(state)
+  const committedState: PersistedUIState = {
+    ...state,
+    trustedOrcaHooks:
+      context.runtime.getCommittedTrustedOrcaHooks?.() ?? state.trustedOrcaHooks ?? {}
+  }
+  const ui = omitPairingLocalUiFields(committedState)
   // Presence tells the phone this host shares the filter; older hosts omit it, preserving the phone's local value.
   return isHostOwnPhone(context)
     ? { ...ui, hideWorkspacesFromOtherDevices: state.hideWorkspacesFromOtherDevices === true }
@@ -206,10 +212,12 @@ export const CLIENT_UI_METHODS = [
     params: NativeChatSessionOptionsMutation,
     handler: async (params, { runtime }) => {
       const mutation = withoutSendCheckedEffortPicks(params)
-      if (mutation.type === 'apply-picks' && mutation.picks.length === 0) {
-        return { ok: true as const }
+      if (mutation.type === 'apply-picks' && mutation.sessionId && mutation.picks.length) {
+        const bot = await keepSessionPicksOnBot(runtime.bots, mutation)
+        if (!bot && mutation.agent === 'codex') {
+          runtime.updateClientNativeChatSessionOptions(mutation)
+        }
       }
-      await keepSessionPicksOnBot(runtime.bots, mutation)
       return { ok: true as const }
     }
   }),
@@ -226,7 +234,10 @@ export const CLIENT_UI_METHODS = [
     share: 'not-shared',
     params: UiUpdate,
     // Keep pairing-local keys in the strict schema for older clients, then strip them here instead of rejecting their whole payload.
-    handler: (params, context) => {
+    handler: async (params, context) => {
+      if (params.trustedOrcaHooks !== undefined && (context.plugin || !isPersonCaller(context))) {
+        throw new InvalidArgumentError('Only a person can change orca.yaml hook trust.')
+      }
       const ownPhoneFilter =
         isHostOwnPhone(context) && params.hideWorkspacesFromOtherDevices !== undefined
           ? { hideWorkspacesFromOtherDevices: params.hideWorkspacesFromOtherDevices }
@@ -239,7 +250,24 @@ export const CLIENT_UI_METHODS = [
         ...(isWorkspaceHostScope(workspaceHostScope) ? { workspaceHostScope } : {}),
         ...ownPhoneFilter
       } as Partial<PersistedUIState>
-      return { ui: uiForCaller(context.runtime.updateUIState(updates), context) }
+      const persisted =
+        updates.trustedOrcaHooks !== undefined
+          ? await context.runtime.updateUIStateWithHookTrust(updates)
+          : context.runtime.updateUIState(updates)
+      return { ui: uiForCaller(persisted, context) }
+    }
+  }),
+  defineMethod({
+    name: 'ui.mutateOrcaHookTrust',
+    permission: 'settings-write',
+    share: 'not-shared',
+    params: UiMutateOrcaHookTrust,
+    handler: async (params, context) => {
+      if (context.plugin || !isPersonCaller(context)) {
+        throw new InvalidArgumentError('Only a person can change orca.yaml hook trust.')
+      }
+      const persisted = await context.runtime.mutateOrcaHookTrust(params)
+      return { ui: uiForCaller(persisted, context) }
     }
   }),
   defineMethod({

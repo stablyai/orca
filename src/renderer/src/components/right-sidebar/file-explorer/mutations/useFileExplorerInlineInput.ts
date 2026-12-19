@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type React from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { initialContentForNewFile } from '../../../../../../shared/editor/notebooks/new-ipynb-content'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { getUtf8ByteLength } from '../../../../../../shared/text/utf8-byte-limits'
+import { renamedFileName } from '../../../../../../shared/file-names/renamed-file-name'
 import { basename, dirname, joinPath } from '@/lib/path'
 import { extractIpcErrorMessage, renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
 import type { InlineInput } from './file-explorer-inline-input-row'
 import type { TreeNode } from '../tree/file-explorer-types'
-import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import { commitFileExplorerOp, getFileExplorerHistoryMark } from './fileExplorerUndoRedo'
 import {
   createRuntimePath,
@@ -36,14 +36,12 @@ type UseFileExplorerInlineInputParams = {
   worktreePath: string | null
   displayRootPath?: string | null
   expanded: Set<string>
-  rowProjection: FileExplorerRowProjection
   scrollRef: React.RefObject<HTMLDivElement | null>
   refreshDir: (dirPath: string) => Promise<void>
 }
 
 type UseFileExplorerInlineInputResult = {
   inlineInput: InlineInput | null
-  inlineInputIndex: number
   startNew: (type: 'file' | 'folder', parentPath: string, depth: number) => void
   startRename: (node: TreeNode) => void
   dismissInlineInput: () => void
@@ -111,7 +109,6 @@ export function useFileExplorerInlineInput({
   worktreePath,
   displayRootPath = worktreePath,
   expanded,
-  rowProjection,
   scrollRef,
   refreshDir
 }: UseFileExplorerInlineInputParams): UseFileExplorerInlineInputResult {
@@ -144,13 +141,6 @@ export function useFileExplorerInlineInput({
       scrollRef.current?.focus()
     })
   }, [cancelScrollFocusFrame, scrollRef])
-
-  const inlineInputIndex = useMemo(() => {
-    if (!inlineInput || inlineInput.type === 'rename') {
-      return -1
-    }
-    return rowProjection.getInsertIndexAfterSubtree(inlineInput.parentPath, displayRootPath)
-  }, [inlineInput, rowProjection, displayRootPath])
 
   const startNew = useCallback(
     (type: 'file' | 'folder', parentPath: string, depth: number) => {
@@ -189,12 +179,11 @@ export function useFileExplorerInlineInput({
 
   const handleInlineSubmit = useCallback(
     (value: string) => {
-      if (!inlineInput || !value.trim() || !activeWorktreeId || !worktreePath) {
-        setInlineInput(null)
-        return
-      }
-      const name = value.trim()
-      if (inlineInput.type === 'rename' && name === inlineInput.existingName) {
+      const name =
+        inlineInput?.type === 'rename'
+          ? renamedFileName(value, inlineInput.existingName ?? '')
+          : value.trim()
+      if (!inlineInput || !name || !activeWorktreeId || !worktreePath) {
         setInlineInput(null)
         return
       }
@@ -289,7 +278,6 @@ export function useFileExplorerInlineInput({
 
   return {
     inlineInput,
-    inlineInputIndex,
     startNew,
     startRename,
     dismissInlineInput,

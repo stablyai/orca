@@ -150,7 +150,7 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
             <p className="text-[11px] text-muted-foreground">
               {t(
                 'auto.components.settings.source.control.action.recipe.options.commitMessageSharedModel',
-                'Pull request details, Branch name and Chat name can also use this model when they don’t pick their own; their “Same as default” option shows which model they use.'
+                'Pull request details, Branch name and Chat name inherit this model when set to “Same as default”.'
               )}
             </p>
           ) : null}

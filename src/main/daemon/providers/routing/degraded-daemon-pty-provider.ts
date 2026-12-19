@@ -130,8 +130,8 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     return await this.providerFor(id).writeWithSettlement(id, data)
   }
 
-  resize(id: string, cols: number, rows: number): void {
-    this.providerFor(id).resize(id, cols, rows)
+  resize: IPtyProvider['resize'] = (id, cols, rows, cell) => {
+    this.providerFor(id).resize(id, cols, rows, cell)
   }
 
   pauseProducer(id: string): void {
@@ -318,8 +318,8 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     combineUnsubscribes(this.unsubscribers.splice(0))()
   }
 
-  async shutdownFallbackSessions(): Promise<number> {
-    return shutdownDegradedFallbackSessions(this.sessionProviders, this.fallback)
+  async shutdownFallbackSessions(isCanceled: () => boolean = () => false): Promise<number> {
+    return shutdownDegradedFallbackSessions(this.sessionProviders, this.fallback, isCanceled)
   }
 
   getSessionIdsRoutedTo(route: 'current-daemon' | 'fallback'): string[] {

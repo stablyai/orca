@@ -76,7 +76,10 @@ export function resumeAgentChildWork(
       previousInvocations,
       settledAt: agentChildWorkSettledAt(request)
     },
-    child
+    // A new Claude spawn may choose another model. A wake under the same call keeps it.
+    child.provider === 'claude' && nextFence.invocationId !== child.invocation.invocationId
+      ? { ...child, model: undefined }
+      : child
   )
   const retainedFences = [nextFence, ...previousInvocations.map((entry) => entry.fence)]
   const removeAliases = agentChildWorkAliasesForChild(store, child.childWorkId)

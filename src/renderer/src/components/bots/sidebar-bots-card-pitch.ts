@@ -15,7 +15,7 @@ let pitchedThisLaunch = false
 export function useSidebarBotsCardPitch(): boolean {
   const persistedUIReady = useAppStoreKey('persistedUIReady')
   const hiddenByRailPage = useAppStoreFields(
-    ['settings', 'activeView'],
+    ['settings', 'activeView', 'appRailIntroStage'],
     selectRailPageHidesWorkspaceList
   )
   const proactiveSurfaceBusy = useAppStoreFields(

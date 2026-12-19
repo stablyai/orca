@@ -245,6 +245,7 @@ export async function executeClaimMutationReconcile(params: {
   readonly refuseMutation?: (mutation: WindowClaimMutationResult) => boolean
   readonly reason: TransferReason
   readonly quiesceTimeoutMs: number
+  readonly beforeCommit?: () => boolean
   readonly skipQuiesceForWindows?: ReadonlySet<string>
   readonly skipCloseWindows?: boolean
 }): Promise<boolean> {
@@ -260,6 +261,7 @@ export async function executeClaimMutationReconcile(params: {
       initialChanges: previewPlan.diff.changes,
       locked,
       quiesceTimeoutMs,
+      beforeCommit: params.beforeCommit,
       skipQuiesceForWindows: params.skipQuiesceForWindows,
       commit: ({ heldInputByPty, deliveredHeldPtys, quiescedWorkspacesBySource, allowReQuiesce }) =>
         commitOwnershipTransferSync({

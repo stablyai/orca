@@ -16,6 +16,10 @@ import {
   folderWorkspaceKey,
   parseWorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
+import {
+  getWorktreePathBasenameFromId,
+  splitWorktreeIdForFilesystem
+} from '../../../shared/worktree/id'
 import type { Worktree } from '../../../shared/worktree/types'
 import type { CachedPairedBotRoster } from '../../bots/paired-bot-rosters'
 import type { CatalogBotGroupRef } from './runtime-window-ownership-bot-catalog'
@@ -91,6 +95,11 @@ export function describeWindowClaimTitles(params: {
     return pairedLabelByHostId.get(hostId) ?? (rosterName || parsed.environmentId)
   }
 
+  const withHostLabel = (title: string, hostId: ExecutionHostId): string => {
+    const hostLabel = resolveHostLabel(hostId)
+    return hostLabel ? `${title} (${hostLabel})` : title
+  }
+
   const resolveRepoName = (hostId: ExecutionHostId, repoId: string): string | null =>
     repoNameByHostAndId.get(`${hostId}|${repoId}`) ?? repoNameById.get(repoId) ?? null
 
@@ -120,8 +129,7 @@ export function describeWindowClaimTitles(params: {
   return claims.map((claim) => {
     if (claim.kind === 'project') {
       const repoName = resolveRepoName(claim.hostId, claim.repoId) ?? claim.repoId
-      const hostLabel = resolveHostLabel(claim.hostId)
-      return hostLabel ? `${repoName} (${hostLabel})` : repoName
+      return withHostLabel(repoName, claim.hostId)
     }
 
     if (claim.kind === 'bot') {
@@ -164,9 +172,7 @@ export function describeWindowClaimTitles(params: {
         const row = getRowByIdentity(workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey))
         botName = row?.displayName?.trim() || null
       }
-      const resolvedName = botName || claim.botId
-      const hostLabel = resolveHostLabel(claim.hostId)
-      return hostLabel ? `${resolvedName} (${hostLabel})` : resolvedName
+      return withHostLabel(botName || claim.botId, claim.hostId)
     }
 
     // A tab window is named after its workspace until it reports an active tab.
@@ -178,20 +184,32 @@ export function describeWindowClaimTitles(params: {
       if (parsedScope?.type === 'folder') {
         const folder = store?.getFolderWorkspace?.(parsedScope.folderWorkspaceId)
         if (folder) {
-          return folder.name?.trim() || path.basename(folder.folderPath) || claim.workspaceKey
+          return withHostLabel(
+            folder.name?.trim() || path.basename(folder.folderPath) || claim.workspaceKey,
+            claim.hostId
+          )
         }
       }
       const row = getRowByIdentity(workspaceIdentityOf(claim.hostId, claim.workspaceKey))
+      let workspaceLabel: string
+      let repoId: string | undefined
       if (row) {
         const branchLabel = row.branch ? row.branch.replace(/^refs\/heads\//, '') : ''
-        const workspaceLabel =
+        workspaceLabel =
           row.displayName?.trim() || branchLabel || path.basename(row.path) || claim.workspaceKey
-        const repoName = row.repoId ? resolveRepoName(claim.hostId, row.repoId) : null
-        return repoName && repoName !== workspaceLabel
-          ? `${repoName} · ${workspaceLabel}`
-          : workspaceLabel
+        repoId = row.repoId
+      } else {
+        const meta = store?.getWorktreeMetaForHost?.(claim.workspaceKey, claim.hostId)
+        workspaceLabel =
+          meta?.displayName?.trim() ||
+          getWorktreePathBasenameFromId(claim.workspaceKey) ||
+          claim.workspaceKey
+        repoId = splitWorktreeIdForFilesystem(claim.workspaceKey)?.repoId
       }
-      return claim.workspaceKey
+      const repoName = repoId ? resolveRepoName(claim.hostId, repoId) : null
+      const baseTitle =
+        repoName && repoName !== workspaceLabel ? `${repoName} · ${workspaceLabel}` : workspaceLabel
+      return withHostLabel(baseTitle, claim.hostId)
     }
 
     return null

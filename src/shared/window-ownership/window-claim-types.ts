@@ -109,6 +109,8 @@ export type WorkspaceSplitWindow = Readonly<{
   tabIds: readonly string[]
   /** Agent session entity ids drawn in this tab window's groups (independent of tab id format). */
   agentSessionIds?: readonly string[]
+  /** Browser tab/page ids drawn in this tab window's groups (for snapshot-backed page owner lookup). */
+  browserPageIds?: readonly string[]
 }>
 
 export type WorkspaceIdentity = HostScopedWorktreeKey
