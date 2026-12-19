@@ -1,5 +1,21 @@
-import { atom, Button, Callout, Card, EmptyState, Heading, Input, KeyValue } from 'orca'
-import { plugin, read, Row, Select, set, Stack, Table, Text } from 'orca'
+import {
+  atom,
+  Button,
+  Callout,
+  Card,
+  EmptyState,
+  Heading,
+  Input,
+  KeyValue,
+  plugin,
+  read,
+  Row,
+  Select,
+  set,
+  Stack,
+  Table,
+  Text
+} from 'orca'
 import { panelTable, type TableSort } from './panel-table'
 import type { PanelContent, PanelList, PanelRows, PanelSection } from './panels-protocol'
 
@@ -124,8 +140,8 @@ function Content({ label }: { label: string }) {
   return (
     <Stack gap="sm">
       {error ? <Callout tone="danger" title={error} /> : null}
-      {data?.sections.map((section, index) => (
-        <Section key={index} section={section} label={label} />
+      {data?.sections.map((section) => (
+        <Section key={section.title ?? ''} section={section} label={label} />
       ))}
       {rows ? (
         <Stack gap="sm">
