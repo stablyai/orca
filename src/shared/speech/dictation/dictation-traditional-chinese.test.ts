@@ -57,7 +57,10 @@ describe('Traditional Chinese dictation', () => {
     ],
     ['Run pnpm test before you push.', 'Run pnpm test before you push.'],
     // Japanese kanji are not Chinese to convert.
-    ['会議の資料を発見しました', '会議の資料を発見しました']
+    ['会議の資料を発見しました', '会議の資料を発見しました'],
+    ['会議ﾒﾓ', '会議ﾒﾓ'],
+    // A middle dot between names is punctuation, not kana.
+    ['约翰・史密斯的软件', '約翰・史密斯的軟體']
   ])('writes %s as %s', (heard, written) => {
     expect(dictate(heard, { dictationLanguage: 'zh-Hant' })).toBe(written)
   })

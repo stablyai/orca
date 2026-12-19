@@ -8,7 +8,10 @@ import {
   dictationOutputsTraditionalChinese,
   type DictationTextSettings
 } from '../../shared/speech/dictation/dictation-text-pipeline'
-import { loadTraditionalChineseConverter } from '../../shared/speech/dictation/dictation-traditional-chinese'
+import {
+  loadTraditionalChineseConverter,
+  type TraditionalChineseConverter
+} from '../../shared/speech/dictation/dictation-traditional-chinese'
 import { getCatalogModel } from './model-catalog'
 import type { ModelManager } from './model-manager'
 import { sileroVadLanded } from './speech-vad-model'
@@ -44,20 +47,16 @@ function cleanTranscriptEvents(sink: SttEventSink, clean: (text: string) => stri
     )
 }
 
-// Holds events, in order, until the cleaner is ready; the first dictation loads the Chinese tables.
-function cleanTranscriptEventsOnceReady(
-  sink: SttEventSink,
-  ready: Promise<((text: string) => string) | null>
-): SttEventSink {
-  let deliver: SttEventSink | null = null
-  const held: SttEvent[] = []
-  void ready.then((clean) => {
-    deliver = clean ? cleanTranscriptEvents(sink, clean) : sink
-    for (const event of held.splice(0)) {
-      deliver(event)
-    }
-  })
-  return (event) => (deliver ? deliver(event) : void held.push(event))
+// The first Traditional dictation loads the tables (about 35 ms); a failed load leaves the model's script.
+async function traditionalChineseConverterOrNone(): Promise<
+  TraditionalChineseConverter | undefined
+> {
+  try {
+    return await loadTraditionalChineseConverter()
+  } catch (error) {
+    console.warn('[speech] Traditional Chinese conversion unavailable:', error)
+    return undefined
+  }
 }
 
 export class SttService {
@@ -89,7 +88,7 @@ export class SttService {
   }
 
   /** `terms`: the dictionary for where this dictation goes, repo terms first (dictationTermsFor). */
-  startDictation(
+  async startDictation(
     modelId: string,
     sink: SttEventSink,
     terms: readonly DictationTerm[] = [],
@@ -97,25 +96,15 @@ export class SttService {
     voice?: Partial<DictationTextSettings>
   ): Promise<void> {
     const model = getCatalogModel(modelId)
-    const clean = createDictationTextPipeline(model, voice, terms)
-    const cleanedSink = dictationOutputsTraditionalChinese(model, voice)
-      ? cleanTranscriptEventsOnceReady(
-          sink,
-          loadTraditionalChineseConverter().then(
-            (toTraditional) => createDictationTextPipeline(model, voice, terms, toTraditional),
-            (error: unknown) => {
-              console.warn('[speech] Traditional Chinese conversion unavailable:', error)
-              return clean
-            }
-          )
-        )
-      : clean
-        ? cleanTranscriptEvents(sink, clean)
-        : sink
+    // Loaded before the session starts, so ready, final and stopped reach callers as they happen.
+    const toTraditional = dictationOutputsTraditionalChinese(model, voice)
+      ? await traditionalChineseConverterOrNone()
+      : undefined
+    const clean = createDictationTextPipeline(model, voice, terms, toTraditional)
     return startSttDictation(
       this.state,
       modelId,
-      cleanedSink,
+      clean ? cleanTranscriptEvents(sink, clean) : sink,
       dictationVocabulary(terms),
       owner,
       voice?.dictationLanguage

@@ -1,5 +1,6 @@
 import { net, session } from 'electron'
 import { answerProxyLoginOnce } from '../network/electron-proxy-credentials'
+import { getMainSystemLocale } from '../i18n/main-i18n'
 import { ModelManager } from '../speech/model-manager'
 import { SttService } from '../speech/stt-service'
 import { createSttGpuPolicy } from '../speech/stt-gpu-failure-marker'
@@ -48,5 +49,6 @@ export const electronSpeechServiceFactories: SpeechServiceFactories = {
   createSttService: (models, gpuEnabled) => {
     const gpu = createSttGpuPolicy(models.getModelsDir(), gpuEnabled)
     return new SttService(models, () => spawnSttWorkerWithCpuFallback(spawnSttUtilityProcess, gpu))
-  }
+  },
+  getSystemLocale: getMainSystemLocale
 }
