@@ -1,48 +1,71 @@
 import { createHash } from 'node:crypto'
 import * as fs from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { lstatIfPresent } from '../../filesystem/merged-directory-link'
+import { isDescendantOrEqualExact } from '../../filesystem/local-file-io/filesystem-path-containment'
+import { lstatIfPresent, removeDirectoryLink } from '../../filesystem/merged-directory-link'
 import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from '../antigravity-cli-settings'
 import * as bridge from './antigravity-profile-bridge'
 import * as paths from './antigravity-profile-paths'
+import type { ScannedMirrorDir } from './antigravity-profile-scan'
 
-export const DEFAULT_MIRROR_LIMITS = {
-  maxDepth: 8,
-  maxFiles: 500,
-  maxBytes: 16 * 1024 * 1024,
-  maxDirs: 256,
-  maxEntries: 2_000
-} as const
-export type MirrorLimits = Partial<Record<keyof typeof DEFAULT_MIRROR_LIMITS, number>>
+export {
+  DEFAULT_MIRROR_LIMITS,
+  scanMirrorDirBounded,
+  type MirrorBudget,
+  type MirrorLimits,
+  type MirrorScanContext,
+  type ScannedMirrorDir,
+  type ScannedMirrorEntry
+} from './antigravity-profile-scan'
+
 export type BridgeManifest = Record<string, string>
-export type MirrorBudget = {
-  files: number
-  bytes: number
-  visitedDirs: number
-  visitedEntries: number
-  exhausted: boolean
-}
-export type MirrorScanContext = {
-  realGemini: string | null
-  budget: MirrorBudget
-  platform: NodeJS.Platform
-  limits?: MirrorLimits
-}
-export type ScannedMirrorDir = {
-  status: 'absent' | 'error' | 'ok'
-  files: { relPath: string; bytes: Buffer }[]
-  skipped: Set<string>
-  complete: boolean
-  warnings: string[]
-}
 
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/
+const MANIFEST_LINK_VALUE = 'symlink'
 const sha256Hex = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
 const manifestPath = (dir: string) => join(dir, bridge.BRIDGE_MANIFEST_FILE)
 const readRegular = (p: string) =>
   paths.readRegularNoFollowBounded(p, ANTIGRAVITY_SETTINGS_MAX_BYTES).catch(() => null)
+const isValidManifestValue = (v: unknown): v is string =>
+  typeof v === 'string' && (v === MANIFEST_LINK_VALUE || SHA256_HEX_RE.test(v))
 
-async function inspectTarget(dir: string, relPath: string) {
+/** Validates a canonical forward-slash relative path free of traversal and excluded segments. */
+export function isCanonicalBridgeRelPath(relPath: string): boolean {
+  if (!relPath || relPath.includes('\0') || relPath.includes('\\')) {
+    return false
+  }
+  return relPath
+    .split('/')
+    .every(
+      (part) =>
+        part.length > 0 &&
+        part !== '.' &&
+        part !== '..' &&
+        !/^[a-zA-Z]:/.test(part) &&
+        !bridge.isExcludedAntigravityProfileName(part)
+    )
+}
+
+/** Validates `relPath` as a strict canonical relative descendant beneath `relRoot`. */
+export const isCanonicalSubtreeRelPath = (relPath: string, relRoot: string): boolean =>
+  isCanonicalBridgeRelPath(relRoot) &&
+  isCanonicalBridgeRelPath(relPath) &&
+  relPath.startsWith(`${relRoot}/`)
+
+async function inspectTarget(dir: string, relPath: string, relRoot?: string) {
+  const valid = relRoot
+    ? isCanonicalSubtreeRelPath(relPath, relRoot)
+    : isCanonicalBridgeRelPath(relPath)
+  if (!valid) {
+    throw new paths.AntigravityProfilePathError(`Invalid bridge relative path: ${relPath}`)
+  }
   const target = bridge.joinRel(dir, relPath)
+  if (relRoot) {
+    const rootDir = bridge.joinRel(dir, relRoot)
+    if (target === rootDir || !isDescendantOrEqualExact(target, rootDir)) {
+      throw new paths.AntigravityProfilePathError(`Bridge target escapes ${relRoot}: ${relPath}`)
+    }
+  }
   await paths.assertContainedNonSymlinkPath(dir, dirname(target))
   const existing = await lstatIfPresent(target)
   return { target, existing, isRegular: Boolean(existing?.isFile() && !existing.isSymbolicLink()) }
@@ -50,11 +73,20 @@ async function inspectTarget(dir: string, relPath: string) {
 
 export async function loadBridgeManifest(profileDir: string): Promise<BridgeManifest> {
   try {
-    const raw = await paths.readRegularNoFollowBounded(manifestPath(profileDir), 512 * 1024)
+    const p = manifestPath(profileDir)
+    await paths.assertContainedNonSymlinkPath(profileDir, p)
+    const entry = await lstatIfPresent(p)
+    if (!entry || entry.isSymbolicLink() || !entry.isFile()) {
+      return {}
+    }
+    const raw = await paths.readRegularNoFollowBounded(p, 512 * 1024)
     const obj: unknown = JSON.parse(raw.toString('utf8'))
     return obj && typeof obj === 'object' && !Array.isArray(obj)
       ? Object.fromEntries(
-          Object.entries(obj).filter((e): e is [string, string] => typeof e[1] === 'string')
+          Object.entries(obj).filter(
+            (e): e is [string, string] =>
+              isCanonicalBridgeRelPath(e[0]) && isValidManifestValue(e[1])
+          )
         )
       : {}
   } catch {
@@ -64,13 +96,14 @@ export async function loadBridgeManifest(profileDir: string): Promise<BridgeMani
 
 export async function saveBridgeManifest(profileDir: string, manifest: BridgeManifest) {
   const p = manifestPath(profileDir)
-  await paths.assertContainedNonSymlinkPath(profileDir, dirname(p))
-  if (!(await lstatIfPresent(p))?.isDirectory()) {
+  await paths.assertContainedNonSymlinkPath(profileDir, p)
+  const entry = await lstatIfPresent(p)
+  if (!entry || (!entry.isSymbolicLink() && entry.isFile())) {
     await paths.writeDurableFile(p, JSON.stringify(manifest), 0o600)
   }
 }
 
-/** Writes a managed copy inside `profileDir` and records its hash in `manifest`. */
+/** Writes a managed copy inside `profileDir`, preserving unowned and user-edited regular files. */
 export async function writeManagedCopy(
   dir: string,
   relPath: string,
@@ -78,144 +111,161 @@ export async function writeManagedCopy(
   mode: number,
   manifest: BridgeManifest
 ) {
-  const { target, existing, isRegular } = await inspectTarget(dir, relPath)
-  if (existing && !existing.isSymbolicLink() && !existing.isFile()) {
+  if (!isCanonicalBridgeRelPath(relPath)) {
     return
   }
-  const sameSize = isRegular && Number(existing?.size) === bytes.length
-  const sameBytes = sameSize && (await readRegular(target))?.equals(bytes)
-  const sameMode =
-    process.platform === 'win32' || Boolean(existing && Number(existing.mode & 0o777n) === mode)
-  if (!sameBytes || !sameMode) {
-    await paths.mkdirPrivate(dirname(target))
-    await paths.writeDurableFile(target, bytes, mode)
+  const { target, existing, isRegular } = await inspectTarget(dir, relPath)
+  if (existing) {
+    if (!isRegular) {
+      return
+    }
+    const ownedHash = manifest[relPath]
+    if (!ownedHash || !SHA256_HEX_RE.test(ownedHash)) {
+      return
+    }
+    const cur = await readRegular(target)
+    if (!cur || sha256Hex(cur) !== ownedHash) {
+      return
+    }
+    const sameMode = process.platform === 'win32' || Number(existing.mode & 0o777n) === mode
+    if (!cur.equals(bytes) || !sameMode) {
+      await paths.mkdirPrivate(dirname(target))
+      await paths.writeDurableFile(target, bytes, mode)
+    }
+    manifest[relPath] = sha256Hex(bytes)
+    return
   }
+  await paths.mkdirPrivate(dirname(target))
+  await paths.writeDurableFile(target, bytes, mode)
   manifest[relPath] = sha256Hex(bytes)
 }
 
-/** Removes a managed copy ONLY if Orca wrote it and the user has not modified it. */
+/** Removes a managed copy ONLY if Orca owns its canonical key and its bytes are unmodified. */
 export async function removeOwnedCopyIfUnmodified(
   dir: string,
   relPath: string,
-  manifest: BridgeManifest
+  manifest: BridgeManifest,
+  relRoot?: string
 ) {
-  const expectedHash = manifest[relPath]
-  if (!expectedHash) {
+  const valid = relRoot
+    ? isCanonicalSubtreeRelPath(relPath, relRoot)
+    : isCanonicalBridgeRelPath(relPath)
+  if (!valid) {
     return
   }
-  const { target, isRegular } = await inspectTarget(dir, relPath)
-  const cur = isRegular ? await readRegular(target) : null
+  const expectedHash = manifest[relPath]
+  if (!expectedHash || !SHA256_HEX_RE.test(expectedHash)) {
+    return
+  }
+  const { target, existing, isRegular } = await inspectTarget(dir, relPath, relRoot)
+  if (!existing) {
+    delete manifest[relPath]
+    return
+  }
+  if (!isRegular) {
+    return
+  }
+  const cur = await readRegular(target)
   if (cur && sha256Hex(cur) === expectedHash) {
     await fs.rm(target, { force: true })
+    delete manifest[relPath]
   }
-  delete manifest[relPath]
 }
 
-/** Scans an external directory once with cycle detection and strict visit/file/byte caps. */
-export async function scanMirrorDirBounded(
-  ctx: MirrorScanContext,
-  relRoot: string,
-  srcRoot: string
-): Promise<ScannedMirrorDir> {
-  const { realGemini, budget, platform } = ctx
-  const cap = { ...DEFAULT_MIRROR_LIMITS, ...ctx.limits }
-  const out: ScannedMirrorDir = {
-    status: 'absent',
-    files: [],
-    skipped: new Set(),
-    complete: true,
-    warnings: []
+async function detachRootDirLinkIfPresent(dir: string, relRoot: string): Promise<boolean> {
+  const rootDst = bridge.joinRel(dir, relRoot)
+  await paths.assertContainedNonSymlinkPath(dir, dirname(rootDst))
+  const entry = await lstatIfPresent(rootDst)
+  if (entry?.isSymbolicLink()) {
+    await removeDirectoryLink(rootDst)
+    return true
   }
-  const root = await bridge.validateExternalSource(realGemini, srcRoot, 'dir')
-  if (root.status !== 'ok') {
-    if (root.status !== 'absent') {
-      out.status = 'error'
-      out.complete = false
-      out.warnings.push(root.status === 'rejected' ? root.reason : bridge.errorMessage(root.error))
-    }
-    return out
-  }
-  out.status = 'ok'
-  const visited = new Set<string>()
-  const noteSkip = (rel: string, status: string) => {
-    if (status !== 'absent') {
-      out.skipped.add(rel)
-      out.complete &&= status !== 'error'
-    }
-  }
-  const walk = async (relDir: string, srcDir: string, realDir: string, depth: number) => {
-    if (budget.exhausted || depth > cap.maxDepth || budget.visitedDirs >= cap.maxDirs) {
-      budget.exhausted = true
-      return
-    }
-    const key = platform === 'win32' ? realDir.toLowerCase() : realDir
-    if (visited.has(key)) {
-      return
-    }
-    visited.add(key)
-    budget.visitedDirs += 1
-    const names = await fs.readdir(srcDir).catch((e: unknown) => {
-      out.complete = false
-      out.warnings.push(bridge.errorMessage(e))
-      return null
-    })
-    for (const name of names ?? []) {
-      if (budget.exhausted || ++budget.visitedEntries > cap.maxEntries) {
-        budget.exhausted = true
-        break
-      }
-      if (bridge.isExcludedAntigravityProfileName(name)) {
-        continue
-      }
-      const [childRel, childSrc] = [`${relDir}/${name}`, join(srcDir, name)]
-      const check = await bridge.validateExternalSource(realGemini, childSrc, 'any')
-      if (check.status !== 'ok') {
-        noteSkip(childRel, check.status)
-        continue
-      }
-      if (check.kind === 'dir') {
-        await walk(childRel, childSrc, check.realPath, depth + 1)
-      } else if (check.info.size > ANTIGRAVITY_SETTINGS_MAX_BYTES) {
-        out.skipped.add(childRel)
-      } else if (budget.files >= cap.maxFiles || budget.bytes + check.info.size > cap.maxBytes) {
-        budget.exhausted = true
-        break
-      } else {
-        const read = await bridge.readBoundedRegularOutcome(check.realPath)
-        if (read.status === 'ok') {
-          budget.files += 1
-          budget.bytes += read.bytes.length
-          out.files.push({ relPath: childRel, bytes: read.bytes })
-        } else {
-          noteSkip(childRel, read.status)
-        }
-      }
-    }
-  }
-  await walk(relRoot, srcRoot, root.realPath, 0)
-  out.complete &&= !budget.exhausted
-  return out
+  return !entry || entry.isDirectory()
 }
 
-/** Applies a scanned mirror into `profileDir`, preserving private files and untouched entries on errors/exhaustion. */
+/** Applies a scanned Windows mirror, preserving private/edited files and rejecting traversal keys. */
 export async function applyScannedMirrorDir(
   dir: string,
   relRoot: string,
   scanned: ScannedMirrorDir,
   manifest: BridgeManifest
 ) {
-  if (scanned.status === 'error') {
+  if (scanned.status === 'error' || !(await detachRootDirLinkIfPresent(dir, relRoot))) {
     return
   }
-  const seen = new Set(scanned.files.map((f) => f.relPath))
+  const seen = new Set<string>()
   for (const { relPath, bytes } of scanned.files) {
-    await writeManagedCopy(dir, relPath, bytes, 0o600, manifest)
+    if (bytes && isCanonicalSubtreeRelPath(relPath, relRoot)) {
+      seen.add(relPath)
+      await writeManagedCopy(dir, relPath, bytes, 0o600, manifest)
+    }
   }
-  if (scanned.status === 'absent' || scanned.complete) {
+  if (scanned.status === 'absent' || scanned.status === 'rejected' || scanned.complete) {
     for (const rel of Object.keys(manifest)) {
-      if (rel.startsWith(`${relRoot}/`) && !seen.has(rel) && !scanned.skipped.has(rel)) {
-        await removeOwnedCopyIfUnmodified(dir, rel, manifest)
+      if (isCanonicalSubtreeRelPath(rel, relRoot) && !seen.has(rel) && !scanned.skipped.has(rel)) {
+        await removeOwnedCopyIfUnmodified(dir, rel, manifest, relRoot)
       }
+    }
+  }
+}
+
+/** Applies a filtered POSIX per-file symlink tree; blocks unsafe descendants and preserves private files. */
+export async function applyScannedPosixLinkDir(
+  dir: string,
+  relRoot: string,
+  scanned: ScannedMirrorDir,
+  manifest: BridgeManifest,
+  userGemini: string,
+  platform: NodeJS.Platform
+) {
+  if (scanned.status === 'error' || !(await detachRootDirLinkIfPresent(dir, relRoot))) {
+    return
+  }
+  const detachLink = async (rel: string) => {
+    if (!isCanonicalSubtreeRelPath(rel, relRoot)) {
+      return
+    }
+    const { target, existing } = await inspectTarget(dir, rel, relRoot)
+    if (
+      existing?.isSymbolicLink() &&
+      (manifest[rel] === MANIFEST_LINK_VALUE ||
+        (await bridge.linkPointsTo(target, bridge.joinRel(userGemini, rel), platform)))
+    ) {
+      await fs.unlink(target)
+    }
+    if (manifest[rel] === MANIFEST_LINK_VALUE) {
+      delete manifest[rel]
+    }
+  }
+  const seen = new Set<string>()
+  for (const { relPath, srcPath, realPath } of scanned.files) {
+    if (!isCanonicalSubtreeRelPath(relPath, relRoot)) {
+      continue
+    }
+    seen.add(relPath)
+    const linked = await bridge.syncValidatedPosixFileLink(
+      dir,
+      bridge.joinRel(dir, relPath),
+      srcPath,
+      { status: 'ok', kind: 'file', realPath, info: undefined as never },
+      platform
+    )
+    if (linked) {
+      manifest[relPath] = MANIFEST_LINK_VALUE
+    }
+  }
+  for (const rel of scanned.rejected) {
+    await detachLink(rel)
+  }
+  const rejectedPrefixes = [...scanned.rejected].map((r) => `${r}/`)
+  const pruneAll = scanned.status === 'absent' || scanned.status === 'rejected' || scanned.complete
+  for (const rel of Object.keys(manifest)) {
+    if (manifest[rel] !== MANIFEST_LINK_VALUE || !isCanonicalSubtreeRelPath(rel, relRoot)) {
+      continue
+    }
+    const underRejected = rejectedPrefixes.some((p) => rel.startsWith(p))
+    if (underRejected || (pruneAll && !seen.has(rel) && !scanned.skipped.has(rel))) {
+      await detachLink(rel)
     }
   }
 }

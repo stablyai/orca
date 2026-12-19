@@ -44,8 +44,12 @@ export const writeDurableFile = (target: string, data: string | Buffer, mode: nu
 const isManagedProfilePath = (root: string, candidate: string): boolean =>
   isValidAntigravityAccountId(basename(candidate)) && join(root, basename(candidate)) === candidate
 
-/** Reads a bounded regular file without following symlinks at open time. */
+/** Reads a bounded regular file without following symlinks at lstat or open time. */
 export async function readRegularNoFollowBounded(filePath: string, limit: number): Promise<Buffer> {
+  const pre = await fs.lstat(filePath)
+  if (pre.isSymbolicLink() || !pre.isFile()) {
+    fail(`Not a regular file: ${filePath}`)
+  }
   const handle = await fs.open(filePath, LOCAL_READ_OPEN_FLAGS | (constants.O_NOFOLLOW ?? 0))
   try {
     const info = await handle.stat()
@@ -77,13 +81,35 @@ export async function assertContainedNonSymlinkPath(rootDir: string, target: str
   }
 }
 
-/** Ensures a managed profile never overlaps `<userHome>/.gemini` in either direction. */
-export async function assertDistinctFromExternalGeminiDir(profileDir: string, userHome: string) {
+async function overlapsExternalGeminiDir(candidate: string, userHome: string): Promise<boolean> {
   const [a, b] = await Promise.all([
-    canonicalPath(profileDir),
+    canonicalPath(candidate),
     canonicalPath(join(userHome, '.gemini'))
   ])
-  if (isDescendantOrEqualExact(b, a) || isDescendantOrEqualExact(a, b)) {
+  return isDescendantOrEqualExact(b, a) || isDescendantOrEqualExact(a, b)
+}
+
+async function overlapsAnyExternalGeminiDir(
+  candidate: string,
+  userHome?: string
+): Promise<boolean> {
+  for (const home of new Set([homedir(), ...(userHome ? [userHome] : [])])) {
+    if (await overlapsExternalGeminiDir(candidate, home)) {
+      return true
+    }
+  }
+  return false
+}
+
+/** Ensures a managed profile never overlaps `<userHome>/.gemini` in either direction. */
+export async function assertDistinctFromExternalGeminiDir(profileDir: string, userHome: string) {
+  if (await overlapsExternalGeminiDir(profileDir, userHome)) {
+    fail('Managed profile must not overlap ~/.gemini')
+  }
+}
+
+async function assertDistinctFromExternalGeminiDirs(target: string, userHome?: string) {
+  if (await overlapsAnyExternalGeminiDir(target, userHome)) {
     fail('Managed profile must not overlap ~/.gemini')
   }
 }
@@ -109,9 +135,8 @@ export async function ensureAntigravityProfileDir(
   const profileDir = antigravityProfileDir(userDataDir, accountId)
   const appDataDir = antigravityProfileAppDataDir(profileDir)
   await assertContainedNonSymlinkPath(resolve(userDataDir), appDataDir)
-  for (const home of new Set([homedir(), ...(options?.userHome ? [options.userHome] : [])])) {
-    await assertDistinctFromExternalGeminiDir(profileDir, home)
-  }
+  await assertDistinctFromExternalGeminiDirs(root, options?.userHome)
+  await assertDistinctFromExternalGeminiDirs(profileDir, options?.userHome)
   for (const dir of [root, profileDir, appDataDir]) {
     await ensurePrivateDir(dir)
   }
@@ -126,24 +151,35 @@ async function resolvePointerContext(userDataDir: string) {
 }
 
 /** Atomically writes the host pointer (`<profileDir>` for managed, `""` for System Default). */
-export async function writeAntigravityHostPointer(userDataDir: string, profileDir: string | null) {
+export async function writeAntigravityHostPointer(
+  userDataDir: string,
+  profileDir: string | null,
+  options?: { userHome?: string }
+) {
   const { baseDir, root, pointer } = await resolvePointerContext(userDataDir)
+  await assertDistinctFromExternalGeminiDirs(root, options?.userHome)
   const value = profileDir === null ? '' : resolve(profileDir)
   if (value) {
     if (!isManagedProfilePath(root, value)) {
       fail('Host pointer must target a managed profile')
     }
     await assertContainedNonSymlinkPath(baseDir, antigravityProfileAppDataDir(value))
-    await assertDistinctFromExternalGeminiDir(value, homedir())
+    await assertDistinctFromExternalGeminiDirs(value, options?.userHome)
   }
   await ensurePrivateDir(root)
   await writeDurableFile(pointer, value, 0o600)
   return pointer
 }
 
-/** Reads the host pointer with full validation; returns `null` for System Default or forged targets. */
-export async function readAntigravityHostPointer(userDataDir: string): Promise<string | null> {
+/** Reads the host pointer with full validation; returns `null` for System Default or invalid targets. */
+export async function readAntigravityHostPointer(
+  userDataDir: string,
+  options?: { userHome?: string }
+): Promise<string | null> {
   const { root, pointer } = await resolvePointerContext(userDataDir)
+  if (await overlapsAnyExternalGeminiDir(root, options?.userHome)) {
+    return null
+  }
   const entry = await lstatIfPresent(pointer)
   if (!entry) {
     return null
@@ -161,9 +197,31 @@ export async function readAntigravityHostPointer(userDataDir: string): Promise<s
   }
   const app = antigravityProfileAppDataDir(raw)
   const [pEntry, aEntry] = await Promise.all([lstatIfPresent(raw), lstatIfPresent(app)])
-  if ([pEntry, aEntry].some((e) => e && (e.isSymbolicLink() || !e.isDirectory()))) {
+  if (
+    !pEntry ||
+    !aEntry ||
+    pEntry.isSymbolicLink() ||
+    aEntry.isSymbolicLink() ||
+    !pEntry.isDirectory() ||
+    !aEntry.isDirectory()
+  ) {
     return null
   }
-  const [realRoot, realProfile] = await Promise.all([canonicalPath(root), canonicalPath(raw)])
-  return realProfile !== realRoot && isDescendantOrEqualExact(realProfile, realRoot) ? raw : null
+  if (
+    (await overlapsAnyExternalGeminiDir(raw, options?.userHome)) ||
+    (await overlapsAnyExternalGeminiDir(app, options?.userHome))
+  ) {
+    return null
+  }
+  const [realRoot, realProfile, realApp] = await Promise.all([
+    canonicalPath(root),
+    canonicalPath(raw),
+    canonicalPath(app)
+  ])
+  return realProfile !== realRoot &&
+    isDescendantOrEqualExact(realProfile, realRoot) &&
+    realApp !== realProfile &&
+    isDescendantOrEqualExact(realApp, realProfile)
+    ? raw
+    : null
 }

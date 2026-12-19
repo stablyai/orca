@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -143,6 +143,57 @@ describe('antigravity-profile-paths', () => {
       await expect(readAntigravityHostPointer(linkedParent)).rejects.toThrow(
         AntigravityProfilePathError
       )
+    }
+  })
+
+  it('rejects ~/.gemini root overlap on System Default writes and reads, and ignores deleted profiles', async () => {
+    const root = await makeTemp()
+    const userHome = join(root, 'home')
+    const extGemini = join(userHome, '.gemini')
+    await mkdir(extGemini, { recursive: true })
+
+    // Writing System Default (null) when userDataDir is inside ~/.gemini must fail BEFORE creating antigravity-profiles or selected-host.
+    await expect(writeAntigravityHostPointer(extGemini, null, { userHome })).rejects.toThrow(
+      AntigravityProfilePathError
+    )
+    await expect(lstat(join(extGemini, 'antigravity-profiles'))).rejects.toMatchObject({
+      code: 'ENOENT'
+    })
+    await expect(writeAntigravityHostPointer(join(homedir(), '.gemini'), null)).rejects.toThrow(
+      AntigravityProfilePathError
+    )
+
+    // A regular pointer placed inside ~/.gemini naming a direct child must be rejected on read.
+    const fakeExtProfile = join(extGemini, 'antigravity-profiles', 'acct-ext')
+    await mkdir(join(fakeExtProfile, 'antigravity-cli'), { recursive: true })
+    await writeFile(antigravityHostPointerPath(extGemini), fakeExtProfile, 'utf8')
+    expect(await readAntigravityHostPointer(extGemini, { userHome })).toBeNull()
+
+    // Deleting either antigravity-cli or the profile dir makes read return null (no stale pointers).
+    const userData = join(root, 'user-data')
+    const { profileDir, appDataDir } = await ensureAntigravityProfileDir(userData, 'acct-del', {
+      userHome
+    })
+    await writeAntigravityHostPointer(userData, profileDir, { userHome })
+    expect(await readAntigravityHostPointer(userData, { userHome })).toBe(profileDir)
+    await rm(appDataDir, { recursive: true, force: true })
+    expect(await readAntigravityHostPointer(userData, { userHome })).toBeNull()
+    await rm(profileDir, { recursive: true, force: true })
+    expect(await readAntigravityHostPointer(userData, { userHome })).toBeNull()
+
+    // Retargeting ~/.gemini at a previously selected profile rejects both writes and reads.
+    if (process.platform !== 'win32') {
+      const { profileDir: retargeted } = await ensureAntigravityProfileDir(userData, 'acct-live', {
+        userHome
+      })
+      await writeAntigravityHostPointer(userData, retargeted, { userHome })
+      expect(await readAntigravityHostPointer(userData, { userHome })).toBe(retargeted)
+      await rm(extGemini, { recursive: true, force: true })
+      await symlink(retargeted, extGemini)
+      await expect(writeAntigravityHostPointer(userData, retargeted, { userHome })).rejects.toThrow(
+        AntigravityProfilePathError
+      )
+      expect(await readAntigravityHostPointer(userData, { userHome })).toBeNull()
     }
   })
 })
