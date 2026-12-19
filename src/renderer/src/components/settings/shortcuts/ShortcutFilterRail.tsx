@@ -2,6 +2,7 @@ import React from 'react'
 import { Search, X } from 'lucide-react'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
 import { formatKeybindingList } from '../../../../../shared/keybindings/formatting'
+import { keybindingsMatchSearchQuery } from '../../../../../shared/keybindings/search-query'
 import type { KeybindingDefinition } from '../../../../../shared/keybindings/types'
 import { cn } from '../../../lib/class-names'
 import { Button } from '../../ui/button'
@@ -106,7 +107,11 @@ export function matchesShortcutLocalSearch(
     ...row.item.searchKeywords,
     formatKeybindingList(row.effective, platform)
   ]
-  return searchableText.some((value) => value.toLowerCase().includes(query))
+  return (
+    searchableText.some((value) => value.toLowerCase().includes(query)) ||
+    // Labels show glyphs (⌘⇧R), so typed names like `cmd+shift+r` need the keybinding parser.
+    keybindingsMatchSearchQuery(row.item.id, row.effective, query, platform)
+  )
 }
 
 export function ShortcutFilterRail({
