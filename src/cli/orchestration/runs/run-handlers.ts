@@ -2,7 +2,12 @@ import { abbreviateOrchestrationText } from '../../../shared/orchestration/orche
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { printOrchestrationResult } from '../agent-view'
-import { getPresentStringFlag, getRequiredStringFlag } from '../../arguments/flags'
+import {
+  getPresentNonBlankStringFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag
+} from '../../arguments/flags'
+import { RuntimeClientError } from '../../runtime/connection/types'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { ORCHESTRATION_RUN_PAGE_LIMIT } from '../../../shared/orchestration/orchestration-run-pagination'
 import type { RunRemovedWork } from '../../../shared/orchestration/orchestration-removed-work'
@@ -79,16 +84,28 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
   },
 
   'orchestration run-list': async ({ flags, client, json }) => {
+    const coordinatorHandle = getPresentNonBlankStringFlag(flags, 'coordinator')
     const result = await client.call<{
-      runs: { id: string; objective: string; legacy: number }[]
+      runs: { id: string; objective: string; legacy: number; coordinator_handle: string | null }[]
       nextCursor: string | null
     }>('orchestration.runList', {
+      coordinatorHandle,
       // A 100-Run first page costs an agent thousands of tokens; --full keeps today's page.
       limit:
         getOptionalPositiveIntegerValueFlag(flags, 'limit') ??
         (flags.has('full') ? ORCHESTRATION_RUN_PAGE_LIMIT : RUN_LIST_DEFAULT_LIMIT),
       cursor: getPresentStringFlag(flags, 'cursor')
     })
+    // Older runtimes silently strip unknown RPC parameters.
+    if (
+      coordinatorHandle &&
+      result.result.runs.some((r) => r.coordinator_handle !== coordinatorHandle)
+    ) {
+      throw new RuntimeClientError(
+        'unsupported_operation',
+        'Update Orca on the selected server to filter Runs by --coordinator.'
+      )
+    }
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, {
         fields: (r) => ({
