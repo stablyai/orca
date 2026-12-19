@@ -16,8 +16,9 @@ import {
   Table,
   Text
 } from 'orca'
+import { PanelActions, resetActions } from './panel-actions'
 import { panelTable, type TableSort } from './panel-table'
-import type { PanelContent, PanelList, PanelRows, PanelSection } from './panels-protocol'
+import type { PanelContent, PanelList, PanelRows, PanelSection, PanelSummary } from './panels-protocol'
 
 const TICK_MS = 1000
 
@@ -26,6 +27,7 @@ const selected = atom('')
 const content = atom<PanelContent | null>(null)
 const query = atom('')
 const sort = atom<TableSort | null>(null)
+const row = atom('')
 let loading = ''
 let loadedAt = 0
 
@@ -56,6 +58,8 @@ function open(name: string): void {
   set(content, null)
   set(query, '')
   set(sort, null)
+  set(row, '')
+  resetActions()
   loadedAt = 0
   void load()
 }
@@ -85,8 +89,17 @@ export function setup(): void {
   }, TICK_MS)
 }
 
-function RowsTable({ label, table }: { label: string; table: PanelRows }) {
-  const { columns, rows } = panelTable(table, read(query), read(sort))
+function RowsTable({
+  label,
+  table,
+  selectable = false
+}: {
+  label: string
+  table: PanelRows
+  selectable?: boolean
+}) {
+  const { columns, rows, keys } = panelTable(table, read(query), read(sort))
+  const position = keys.indexOf(read(row))
   return (
     <Table
       label={label}
@@ -95,6 +108,9 @@ function RowsTable({ label, table }: { label: string; table: PanelRows }) {
       sort={read(sort) ?? undefined}
       emptyText="No rows"
       maxHeight="lg"
+      selectionMode={selectable ? 'single' : 'none'}
+      selected={selectable && position !== -1 ? [String(position)] : []}
+      onSelectionChange={(event) => set(row, keys[Number(event.keys[0])] ?? '')}
       onSortChange={(next) => set(sort, next)}
     />
   )
@@ -131,12 +147,16 @@ function Section({ section, label }: { section: PanelSection; label: string }) {
   )
 }
 
-function Content({ label }: { label: string }) {
+function Content({ panel }: { panel: PanelSummary }) {
+  const { label } = panel
+  const actions = panel.actions ?? []
   const current = read(content)
   if (!current) {
     return <Text muted>Loading</Text>
   }
   const { rows, data, error } = current
+  // A row that left the output can no longer be acted on.
+  const target = rows?.rows.some((entry) => entry.key === read(row)) ? read(row) : ''
   return (
     <Stack gap="sm">
       {error ? <Callout tone="danger" title={error} /> : null}
@@ -147,9 +167,14 @@ function Content({ label }: { label: string }) {
         <Stack gap="sm">
           <Input label="Search" labelHidden type="search" placeholder="Search" value={read(query)}
             onChange={(value) => set(query, value)} />
-          <RowsTable label={label} table={rows} />
+          <RowsTable
+            label={label}
+            table={rows}
+            selectable={actions.some((action) => action.scope === 'row')}
+          />
         </Stack>
       ) : null}
+      {actions.length > 0 ? <PanelActions panel={panel} row={target} reload={load} /> : null}
       {rows?.truncated || data?.truncated ? <Text muted>Output was cut to fit</Text> : null}
     </Stack>
   )
@@ -180,7 +205,7 @@ export default function Panel() {
             onChange={open}
           />
           {panel.error ? <Callout tone="warning" title={panel.error} /> : null}
-          <Content label={panel.label} />
+          <Content panel={panel} />
         </Stack>
       ) : (
         <EmptyState
