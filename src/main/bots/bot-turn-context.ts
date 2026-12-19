@@ -169,6 +169,9 @@ export function createBotTurnContext(
           () => null
         )
       ])
+      const rules = carriesBotFirstRunRules(message)
+        ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
+        : null
       const effectiveNativeOn = nativeOn && liveNativeMemoryOn(stored.botId)
       startBotTurnMemory(
         effectiveNativeOn,
@@ -182,9 +185,6 @@ export function createBotTurnContext(
         botTurnMemoryStartFields(effectiveNativeOn, files, topics, receiptVersion, entry)
       )
       const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, false, effectiveNativeOn)
-      const rules = carriesBotFirstRunRules(message)
-        ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
-        : null
       const skillsNow = skillsUpdate(entry)
       const text = [rules, ...home.updates, skillsNow?.text, unanswered?.text].filter(Boolean)
       const noteKeys = noteContextKeys(unanswered)
@@ -234,6 +234,9 @@ export function createBotTurnContext(
           () => null
         )
       ])
+      const rules = carriesBotFirstRunRules(message)
+        ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
+        : null
       const effectiveNativeOn = nativeOn && liveNativeMemoryOn(stored.botId)
       startBotTurnMemory(
         effectiveNativeOn,
@@ -248,9 +251,6 @@ export function createBotTurnContext(
       )
       const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, true, effectiveNativeOn)
       const skillsNow = skillsUpdate(entry)
-      const rules = carriesBotFirstRunRules(message)
-        ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
-        : null
       const recentKey = recent ? fingerprint(recent.key) : null
       const others = recent && recentKey !== entry.recentChats ? recent.text : null
       const nextRecent =

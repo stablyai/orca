@@ -34,7 +34,6 @@ import { salvageCandidateTest } from './bot-memory-salvage'
 import { BotTidyUpSlots, TidyUpReads } from './bot-tidy-up-slots'
 import { readTidyUpHome } from './bot-memory-tidy-up-home-reads'
 import { abandonedTidyUps } from './bot-memory-tidy-up-abandoned'
-import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { UnsettledBotSessions } from './bot-unsettled-sessions'
 import {
   type Applying,
@@ -44,6 +43,7 @@ import {
   applyTidyUpReply,
   recordTidyUpEnd,
   settleLateTidyUpApply,
+  tidyUpCurrentBot,
   turnOffFailedTidyUp
 } from './bot-memory-tidy-up-completion'
 
@@ -165,9 +165,7 @@ export class BotTidyUpRunner {
     const waiting = { now: by === 'now' }
     const owesRun = (entry: Bot) => this.scheduledMayStart(entry, this.deps.now(), sessionId)
     const gate = runGate(this.deps.power, {
-      get scheduled() {
-        return !waiting.now
-      },
+      scheduled: !waiting.now,
       // At its opening message and delivery, the bot as it is now still owes the run.
       mayStart: () => this.deps.bots().some((entry) => entry.id === bot.id && owesRun(entry))
     })
@@ -224,7 +222,11 @@ export class BotTidyUpRunner {
       // the run, and only its end frees the slot, so no cut-off run can start late beside others.
       reads = new TidyUpReads(this.deps.power, TIDY_UP_RUN_LIMIT_MS)
       // Memory is read with the slot held, so a long wait never works from an old copy.
-      const { memory, files, pilot, names } = await readTidyUpHome(reads, this.deps, folder)
+      const home = await readTidyUpHome(reads, this.deps, folder, mayApply)
+      if (!home) {
+        return
+      }
+      const { memory, files, pilot, names } = home
       // A Tidy now that waited reads again, so chats spoken while it waited are in it.
       if (waiting.now && this.deps.now() > readAt) {
         readAt = this.deps.now()
@@ -234,12 +236,8 @@ export class BotTidyUpRunner {
         }
         chatCount = chats.length
       }
-      const isCurrent = (): Bot | null => {
-        const entry = this.deps.bots().find((candidate) => candidate.id === bot.id)
-        return entry && !isHostShuttingDown() && (waiting.now ? this.idle(entry) : owesRun(entry))
-          ? entry
-          : null
-      }
+      const isCurrent = (): Bot | null =>
+        tidyUpCurrentBot(this.deps, bot.id, waiting.now, owesRun, (entry) => this.idle(entry))
       // The bot as it is after the wait and every read, as near the start as it can be: an owner
       // turn may have begun, it may be paused or gone, or no longer owe a scheduled run.
       let current = isCurrent()
@@ -308,7 +306,7 @@ export class BotTidyUpRunner {
       releaseSlot?.()
       gate.finish()
       start?.dispose()
-      const deferred = gate.deferred() || (!applied && !mayApply())
+      const deferred = gate.deferred() || (!applied && !applying && !mayApply())
       // Slept during a run that then failed, however it failed: missed, its chats kept to retry.
       ended = !deferred && 'error' in ended && watch?.slept() ? TIDY_UP_ASLEEP : ended
       watch?.end()

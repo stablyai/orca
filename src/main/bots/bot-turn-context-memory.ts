@@ -96,10 +96,13 @@ export function launchBotTurn(
   // A resumed conversation keeps the memory/ it saw, so its first turn tells what changed since.
   // Otherwise what memory/ held at launch is what the agent can have read; a turn before this lands
   // takes it.
-  if (!nativeOn || deps.given.get(sessionId)?.topics) {
+  if (!nativeOn || !deps.liveNativeMemoryOn(botId) || deps.given.get(sessionId)?.topics) {
     return
   }
   void deps.readTopics(folder).then((topics) => {
+    if (!deps.liveNativeMemoryOn(botId)) {
+      return
+    }
     if (deps.given.get(sessionId)?.topics === null) {
       deps.update(sessionId, { topics })
     }

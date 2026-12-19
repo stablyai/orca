@@ -80,6 +80,45 @@ describe('where memories came from', () => {
     expect(await chat.started()).toContain('Agent version.')
   })
 
+  it('does not record a slow disabled turn end after a later turn took over', async () => {
+    let on = true
+    const { conversation } = bot('', undefined, () => on)
+    const chat = conversation('s1')
+    await chat.started()
+    on = false
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    chat.beginEnded(gate, said('edit soul'), {
+      kind: 'tool-call',
+      name: 'Write',
+      input: { file_path: SOUL, content: 'Stale agent version.' },
+      state: 'completed'
+    })
+    chat.woke()
+    release()
+    on = true
+    expect(await chat.started()).toBeNull()
+  })
+
+  it('does not record a slow enabled turn SOUL.md write after a later turn took over', async () => {
+    const { conversation } = bot('', undefined, () => true)
+    const chat = conversation('s1')
+    await chat.started()
+    await chat.ended(said('hello'))
+    await chat.started()
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    chat.beginEnded(gate, said('edit soul'), {
+      kind: 'tool-call',
+      name: 'Write',
+      input: { file_path: SOUL, content: 'Stale agent version.' },
+      state: 'completed'
+    })
+    chat.woke()
+    release()
+    expect(await chat.started()).toBeNull()
+  })
+
   it('launches with the native memory mode its files were read with', async () => {
     let on = true
     const { conversation } = bot('Remember A', 0, () => on)

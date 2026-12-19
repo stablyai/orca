@@ -106,7 +106,11 @@ export function endBotTurnMemory(
         return
       }
       const now = given.get(sessionId) ?? entry
-      if (compactionGeneration(sessionId) !== compactionGen || now.soul === null) {
+      if (
+        compactionGeneration(sessionId) !== compactionGen ||
+        now.turnEpoch !== endEpoch ||
+        now.soul === null
+      ) {
         return
       }
       const soul = fingerprint(soulEdit.text)
@@ -248,7 +252,9 @@ export function endBotTurnMemory(
           now.memory === memory &&
           !record.changedBesides(entry.botId, sessionId, now.memoryRecord)
         const ownSoul =
-          uncompacted && soulEdit !== null && now.soul !== null ? fingerprint(soulText) : null
+          uncompacted && now.turnEpoch === endEpoch && soulEdit !== null && now.soul !== null
+            ? fingerprint(soulText)
+            : null
         const settledAt =
           now.turnEpoch === endEpoch
             ? turnSettledAt(items, turn, turnId, now.lastTurnCompletedAt)
