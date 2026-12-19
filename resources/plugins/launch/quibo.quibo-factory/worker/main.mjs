@@ -1,6 +1,7 @@
 import { createPhaseMapper, COLUMN_IDS } from './phase-columns.mjs'
 import { createStatusRules, toTicketCard } from './ticket-card.mjs'
 import { createPgReader, PgReaderError } from './quibo-core.mjs'
+import { registerWorkerHandlers } from './workers.mjs'
 
 const TICKET_LIMIT = 500
 
@@ -43,6 +44,8 @@ export default async function activate(orca) {
   async function setting(key, fallback = '') {
     return String((await orca.settings.get(key)) ?? '').trim() || fallback
   }
+
+  registerWorkerHandlers(orca)
 
   orca.panels.handle('tickets', async () => {
     const column = createPhaseMapper(await setting('phaseColumns'))
