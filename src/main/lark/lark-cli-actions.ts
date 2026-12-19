@@ -10,7 +10,7 @@ import type {
 } from '../../shared/rpc-contract/connectors/lark-cli-params'
 import { prepareAnswerDelivery } from './lark-cards'
 import { extractReadableLarkMessage, formatLarkCliApiError } from './lark-cli-text'
-import { asLarkRecord, asLarkString, LarkApiError } from './lark-http-transport'
+import { LarkApiError } from './lark-http-transport'
 import type { LarkMessageResult, LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 
@@ -128,17 +128,15 @@ export async function fetchLarkMessageLocation(
   messageId: string
 ): Promise<LarkMessageLocation | null> {
   try {
-    const raw = await client.authedGet(`/open-apis/im/v1/messages/${encodeURIComponent(messageId)}`)
-    const data = asLarkRecord(raw.data)
-    const items = Array.isArray(data?.items) ? data.items : []
-    const item = asLarkRecord(items[0])
+    const items = await client.getMessage(messageId)
+    const item = items[0]
     if (!item) {
       return null
     }
     return {
-      chatId: asLarkString(item.chat_id),
-      threadId: asLarkString(item.thread_id),
-      rootId: asLarkString(item.root_id)
+      chatId: item.chatId,
+      threadId: item.threadId,
+      rootId: item.rootId
     }
   } catch (error) {
     throw formatLarkCliApiError(error)

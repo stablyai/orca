@@ -96,7 +96,8 @@ describe('LARK_CLI_METHODS', () => {
   async function dispatchLark<T>(
     method: (typeof LARK_CLI_METHOD_NAMES)[number],
     params: Record<string, unknown>,
-    evidenceSessionId?: string
+    evidenceSessionId?: string,
+    evidenceHost?: { kind: 'wsl'; hostId: string; distro: string }
   ): Promise<{ ok: true; result: T } | { ok: false; code: string; message: string }> {
     const request: RpcRequest = {
       id: `req-${++reqSeq}`,
@@ -104,7 +105,12 @@ describe('LARK_CLI_METHODS', () => {
       method,
       params,
       ...(evidenceSessionId
-        ? { orchestrationCompatibilityEvidence: { agentSessionId: evidenceSessionId } }
+        ? {
+            orchestrationCompatibilityEvidence: {
+              agentSessionId: evidenceSessionId,
+              ...(evidenceHost ? { host: evidenceHost } : {})
+            }
+          }
         : {})
     }
     const response = await dispatcher.dispatch(request)
@@ -136,6 +142,110 @@ describe('LARK_CLI_METHODS', () => {
 
     server = new FakeLarkServer()
     await server.start()
+    const appAThreadMessages: Record<string, Record<string, unknown>[]> = {
+      oc_group_alpha: [
+        {
+          message_id: 'om_msg_099',
+          chat_id: 'oc_group_alpha',
+          msg_type: 'text',
+          create_time: '1700000000000',
+          sender: { id: 'ou_alice', sender_type: 'user' },
+          body: { content: JSON.stringify({ text: 'Oldest message' }) }
+        },
+        {
+          message_id: 'om_msg_100',
+          chat_id: 'oc_group_alpha',
+          msg_type: 'text',
+          create_time: '1700000001000',
+          sender: { id: 'ou_alice', sender_type: 'user' },
+          body: { content: JSON.stringify({ text: 'Deploy build 42?' }) }
+        },
+        {
+          message_id: 'om_msg_101',
+          thread_id: 'omt_thread_100',
+          root_id: 'om_msg_100',
+          chat_id: 'oc_group_alpha',
+          msg_type: 'interactive',
+          create_time: '1700000002000',
+          sender: { id: 'ou_bot_scout', sender_type: 'app' },
+          body: {
+            content: JSON.stringify({
+              title: 'Report',
+              elements: [
+                [
+                  {
+                    tag: 'a',
+                    text: 'Deployment failed',
+                    href: 'https://example.com/run/42'
+                  }
+                ]
+              ]
+            })
+          }
+        }
+      ],
+      oc_dm_alice: [
+        {
+          message_id: 'om_dm_msg_1',
+          chat_id: 'oc_dm_alice',
+          msg_type: 'text',
+          sender: { id: 'ou_alice', sender_type: 'user' },
+          body: { content: JSON.stringify({ text: 'DM ping' }) }
+        }
+      ],
+      omt_woke_1: [
+        {
+          message_id: 'om_woke_root',
+          thread_id: 'omt_woke_1',
+          chat_id: 'oc_group_alpha',
+          msg_type: 'text',
+          sender: { id: 'ou_alice', sender_type: 'user' },
+          body: { content: JSON.stringify({ text: 'Thread opener' }) }
+        },
+        {
+          message_id: 'om_woke_child',
+          thread_id: 'omt_woke_1',
+          root_id: 'om_woke_root',
+          chat_id: 'oc_group_alpha',
+          msg_type: 'text',
+          sender: { id: 'ou_alice', sender_type: 'user' },
+          body: { content: JSON.stringify({ text: 'Follow-up in thread' }) }
+        }
+      ],
+      oc_group_beta: [
+        {
+          message_id: 'om_beta_1',
+          chat_id: 'oc_group_beta',
+          msg_type: 'text',
+          sender: { id: 'ou_alice', sender_type: 'user' },
+          body: { content: JSON.stringify({ text: 'Other group message' }) }
+        }
+      ],
+      omt_thread_remote: [
+        {
+          message_id: 'om_remote_root',
+          thread_id: 'omt_thread_remote',
+          chat_id: 'oc_group_alpha',
+          msg_type: 'text',
+          sender: { id: 'ou_alice', sender_type: 'user' },
+          body: { content: JSON.stringify({ text: 'Thread opener' }) }
+        },
+        {
+          message_id: 'om_remote_child',
+          thread_id: 'omt_thread_remote',
+          root_id: 'om_remote_root',
+          chat_id: 'oc_group_alpha',
+          msg_type: 'text',
+          sender: { id: 'ou_alice', sender_type: 'user' },
+          body: { content: JSON.stringify({ text: 'Thread reply' }) }
+        }
+      ]
+    }
+    const appAMessagesById: Record<string, Record<string, unknown>[]> = Object.fromEntries(
+      Object.values(appAThreadMessages)
+        .flat()
+        .map((msg) => [String(msg.message_id), [msg]])
+    )
     server.registerApp({
       appId: APP_A,
       appSecret: SECRET_A,
@@ -145,105 +255,8 @@ describe('LARK_CLI_METHODS', () => {
         { chatId: 'oc_group_alpha', name: 'Release Ops', members: [] },
         { chatId: 'oc_group_beta', name: 'Design Reviews', members: [] }
       ],
-      threadMessages: {
-        oc_group_alpha: [
-          {
-            message_id: 'om_msg_099',
-            chat_id: 'oc_group_alpha',
-            msg_type: 'text',
-            create_time: '1700000000000',
-            sender: { id: 'ou_alice', sender_type: 'user' },
-            body: { content: JSON.stringify({ text: 'Oldest message' }) }
-          },
-          {
-            message_id: 'om_msg_100',
-            chat_id: 'oc_group_alpha',
-            msg_type: 'text',
-            create_time: '1700000001000',
-            sender: { id: 'ou_alice', sender_type: 'user' },
-            body: { content: JSON.stringify({ text: 'Deploy build 42?' }) }
-          },
-          {
-            message_id: 'om_msg_101',
-            thread_id: 'omt_thread_100',
-            root_id: 'om_msg_100',
-            chat_id: 'oc_group_alpha',
-            msg_type: 'interactive',
-            create_time: '1700000002000',
-            sender: { id: 'ou_bot_scout', sender_type: 'app' },
-            body: {
-              content: JSON.stringify({
-                title: 'Report',
-                elements: [
-                  [
-                    {
-                      tag: 'a',
-                      text: 'Deployment failed',
-                      href: 'https://example.com/run/42'
-                    }
-                  ]
-                ]
-              })
-            }
-          }
-        ],
-        oc_dm_alice: [
-          {
-            message_id: 'om_dm_msg_1',
-            chat_id: 'oc_dm_alice',
-            msg_type: 'text',
-            sender: { id: 'ou_alice', sender_type: 'user' },
-            body: { content: JSON.stringify({ text: 'DM ping' }) }
-          }
-        ],
-        omt_woke_1: [
-          {
-            message_id: 'om_woke_root',
-            thread_id: 'omt_woke_1',
-            chat_id: 'oc_group_alpha',
-            msg_type: 'text',
-            sender: { id: 'ou_alice', sender_type: 'user' },
-            body: { content: JSON.stringify({ text: 'Thread opener' }) }
-          },
-          {
-            message_id: 'om_woke_child',
-            thread_id: 'omt_woke_1',
-            root_id: 'om_woke_root',
-            chat_id: 'oc_group_alpha',
-            msg_type: 'text',
-            sender: { id: 'ou_alice', sender_type: 'user' },
-            body: { content: JSON.stringify({ text: 'Follow-up in thread' }) }
-          }
-        ],
-        oc_group_beta: [
-          {
-            message_id: 'om_beta_1',
-            chat_id: 'oc_group_beta',
-            msg_type: 'text',
-            sender: { id: 'ou_alice', sender_type: 'user' },
-            body: { content: JSON.stringify({ text: 'Other group message' }) }
-          }
-        ],
-        omt_thread_remote: [
-          {
-            message_id: 'om_remote_root',
-            thread_id: 'omt_thread_remote',
-            chat_id: 'oc_group_alpha',
-            msg_type: 'text',
-            sender: { id: 'ou_alice', sender_type: 'user' },
-            body: { content: JSON.stringify({ text: 'Thread opener' }) }
-          },
-          {
-            message_id: 'om_remote_child',
-            thread_id: 'omt_thread_remote',
-            root_id: 'om_remote_root',
-            chat_id: 'oc_group_alpha',
-            msg_type: 'text',
-            sender: { id: 'ou_alice', sender_type: 'user' },
-            body: { content: JSON.stringify({ text: 'Thread reply' }) }
-          }
-        ]
-      }
+      threadMessages: appAThreadMessages,
+      messagesById: appAMessagesById
     })
     server.registerApp({
       appId: APP_B,
@@ -436,14 +449,34 @@ describe('LARK_CLI_METHODS', () => {
       })
     }
 
-    // Token-only requests (without verified session) and mismatched botToken are refused.
+    // Token-only requests (without verified session), WSL-stamped evidence, and mismatched botToken are refused so owner/look-around/waking-thread guards cannot be bypassed.
     vi.spyOn(botToolRelay, 'botOf').mockImplementation((token) =>
       token === 'tok-scout' ? 'bot-scout' : token === 'tok-ops' ? 'bot-ops' : null
     )
-    expect(await dispatchLark('lark.chats', { botToken: 'tok-scout' })).toMatchObject({
-      ok: false,
-      code: 'invalid_argument'
-    })
+    const tokenBoundCalls: [(typeof LARK_CLI_METHOD_NAMES)[number], Record<string, unknown>][] = [
+      ['lark.chats', { botToken: 'tok-scout' }],
+      ['lark.read', { botToken: 'tok-scout', target: 'oc_group_alpha' }],
+      ['lark.post', { botToken: 'tok-scout', target: 'oc_group_alpha', text: 'wsl' }],
+      ['lark.react', { botToken: 'tok-scout', messageId: 'om_msg_100', emoji: 'THUMBSUP' }]
+    ]
+    for (const [method, params] of tokenBoundCalls) {
+      expect(await dispatchLark(method, params)).toMatchObject({
+        ok: false,
+        code: 'invalid_argument',
+        message: expect.stringContaining("isn't a bot's chat")
+      })
+      expect(
+        await dispatchLark(method, params, SESSION_SCOUT, {
+          kind: 'wsl',
+          hostId: 'host-1',
+          distro: 'Ubuntu'
+        })
+      ).toMatchObject({
+        ok: false,
+        code: 'session_caller_host_boundary',
+        message: expect.stringContaining('WSL')
+      })
+    }
     expect(await dispatchLark('lark.chats', { botToken: 'tok-ops' }, SESSION_SCOUT)).toMatchObject({
       ok: false,
       code: 'invalid_argument'

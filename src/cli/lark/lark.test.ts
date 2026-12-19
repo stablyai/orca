@@ -86,9 +86,22 @@ describe('LARK_HANDLERS', () => {
     ).rejects.toThrow("isn't a bot's chat")
 
     process.env.ORCA_AGENT_SESSION_ID = 'sess-wsl-run'
+    process.env[BOT_TOOLS_TOKEN_ENV] = 'bot-tok-wsl'
     process.env[ORCHESTRATION_COMPATIBILITY_HOST_KIND_ENV] = 'wsl'
     process.env[ORCHESTRATION_COMPATIBILITY_HOST_ID_ENV] = 'host-1'
     process.env[ORCHESTRATION_COMPATIBILITY_HOST_INCARNATION_ENV] = 'Ubuntu'
+    const wslEvidence = new OrchestrationRequestEvidence({
+      ORCA_AGENT_SESSION_ID: 'sess-wsl-run',
+      [BOT_TOOLS_TOKEN_ENV]: 'bot-tok-wsl',
+      [ORCHESTRATION_COMPATIBILITY_HOST_KIND_ENV]: 'wsl',
+      [ORCHESTRATION_COMPATIBILITY_HOST_ID_ENV]: 'host-1',
+      [ORCHESTRATION_COMPATIBILITY_HOST_INCARNATION_ENV]: 'Ubuntu'
+    })
+    for (const method of LARK_CLI_METHOD_NAMES) {
+      expect(
+        wslEvidence.envelopeFor(method, { remote: false, mutation: true, requestId: undefined })
+      ).toEqual({})
+    }
     await expect(
       LARK_HANDLERS['lark chats']!({ ...base, flags: new Map<string, string | boolean>() })
     ).rejects.toThrow("isn't a bot's chat")

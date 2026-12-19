@@ -227,14 +227,5 @@ export function handleFakeHistoryHttp(params: {
     })
     return true
   }
-  const msgMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)$/.exec(params.path)
-  if (msgMatch && params.method === 'GET') {
-    const id = decodeURIComponent(msgMatch[1]!)
-    const found = Object.values(params.app.threadMessages ?? {})
-      .flat()
-      .find((entry) => entry.message_id === id)
-    params.sendJson(params.res, 200, { code: 0, data: { items: found ? [found] : [] } })
-    return true
-  }
   return false
 }
