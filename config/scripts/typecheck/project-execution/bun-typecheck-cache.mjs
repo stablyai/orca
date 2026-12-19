@@ -1,12 +1,15 @@
 import { runProcessSync } from '@orca/process-host'
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, hash, randomUUID } from 'node:crypto'
 import {
   closeSync,
+  constants,
+  copyFileSync,
   linkSync,
   lstatSync,
   mkdirSync,
   openSync,
   readFileSync,
+  readSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -44,100 +47,132 @@ function sharedRoot(root) {
   return sharedRoots.get(root)
 }
 
+function inputKey({ root, config, cwd, version, file }) {
+  const project = relative(root, resolve(root, config))
+  const settings = [
+    process.platform,
+    process.arch,
+    version,
+    basename(file),
+    project,
+    relative(root, cwd)
+  ]
+  const inputs = createHash('sha256')
+    .update(JSON.stringify(settings))
+    .update(readFileSync(resolve(root, config)))
+    .update(readFileSync(join(root, 'pnpm-lock.yaml')))
+  if (project.startsWith(`mobile${sep}`)) {
+    inputs.update(readFileSync(join(root, 'mobile', 'pnpm-lock.yaml')))
+  }
+  return inputs.digest()
+}
+
 function fileInfo(path, limit = maxBytes) {
   const info = lstatSync(path, { throwIfNoEntry: false })
   return info?.isFile() && info.size > 0 && info.size <= limit ? info : null
 }
 
-function atomicWrite(path, data, digest) {
-  const staging = `${path}.${randomUUID()}`
+// Each slot contains the input key, a SHA-256 checksum, then Bun's build info.
+function matchingSeed(slot, key, destination) {
+  const info = fileInfo(slot, maxBytes + 2 * digestBytes)
+  if (!info || info.size <= 2 * digestBytes || Date.now() - info.mtimeMs >= maxAgeMs) {
+    return false
+  }
+  const fd = openSync(slot, 'r')
+  try {
+    const header = Buffer.alloc(digestBytes)
+    if (readSync(fd, header) !== header.length || !header.equals(key)) {
+      return false
+    }
+    if (destination) {
+      const bytes = readFileSync(fd)
+      const data = bytes.subarray(digestBytes)
+      if (!data.length || !hash('sha256', data, 'buffer').equals(bytes.subarray(0, digestBytes))) {
+        return false
+      }
+      writeFileSync(destination, data, { flag: 'wx', mode: 0o600 })
+    }
+    return true
+  } finally {
+    closeSync(fd)
+  }
+}
+
+function publishSeed(slot, key, data) {
+  const staging = `${slot}.${randomUUID()}`
   const fd = openSync(staging, 'wx', 0o600)
   try {
     try {
-      if (digest) {
-        writeFileSync(fd, digest)
-      }
+      writeFileSync(fd, key)
+      writeFileSync(fd, hash('sha256', data, 'buffer'))
       writeFileSync(fd, data)
     } finally {
       closeSync(fd)
     }
-    if (digest) {
-      renameSync(staging, path)
-    } else {
-      // A simultaneous local check may already have created its own build info.
-      linkSync(staging, path)
-    }
+    renameSync(staging, slot)
   } finally {
     rmSync(staging, { force: true })
   }
 }
 
-function prepareSharedSeed({ root, config, cwd, version, file }) {
-  if (process.env.CI || process.env.ORCA_TYPECHECK_SHARED_CACHE === '0') {
+function removeScratch(path) {
+  try {
+    rmSync(path, { force: true })
+  } catch {
+    // Leave locked files for normal worktree cache cleanup.
+  }
+}
+
+function prepareSharedSeed(context, scratch) {
+  const { root, file } = context
+  const common = sharedRoot(root)
+  if (
+    !common ||
+    realpathSync(dirname(file)) !== join(realpathSync(root), relative(root, dirname(file)))
+  ) {
     return
   }
-  try {
-    const common = sharedRoot(root)
-    if (
-      !common ||
-      realpathSync(dirname(file)) !== join(realpathSync(root), relative(root, dirname(file)))
-    ) {
-      return
-    }
-    const directory = join(common, 'orca-cache', 'bun-typecheck-v1')
-    mkdirSync(directory, { recursive: true, mode: 0o700 })
-    if (realpathSync(directory) !== directory) {
-      return
-    }
-    const slot = join(directory, `${basename(file)}.seed`)
-    const project = relative(root, resolve(root, config))
-    const inputs = createHash('sha256')
-      .update(
-        JSON.stringify([
-          process.platform,
-          process.arch,
-          version,
-          basename(file),
-          project,
-          relative(root, cwd)
-        ])
-      )
-      .update(readFileSync(resolve(root, config)))
-      .update(readFileSync(join(root, 'pnpm-lock.yaml')))
-    if (project.startsWith(`mobile${sep}`)) {
-      inputs.update(readFileSync(join(root, 'mobile', 'pnpm-lock.yaml')))
-    }
-
-    // One bounded slot per project/thread count. The prefix covers both compatibility and contents.
-    const checksum = (data) => inputs.copy().update(data).digest()
-    const seed = fileInfo(slot, maxBytes + digestBytes)
-    const recent = seed && Date.now() - seed.mtimeMs < maxAgeMs
-    let before = fileInfo(file)
-    if (!before && recent) {
-      const bytes = readFileSync(slot)
-      const data = bytes.subarray(digestBytes)
-      if (data.length && checksum(data).equals(bytes.subarray(0, digestBytes))) {
-        atomicWrite(file, data)
-        before = fileInfo(file)
+  const directory = join(common, 'orca-cache', 'bun-typecheck-v1')
+  mkdirSync(directory, { recursive: true, mode: 0o700 })
+  if (realpathSync(directory) !== directory) {
+    return
+  }
+  const slot = join(directory, `${basename(file)}.seed`)
+  const key = inputKey(context)
+  const local = fileInfo(file)
+  // A concurrent check in this worktree must never publish another check's output.
+  if (local) {
+    copyFileSync(file, scratch, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE)
+  } else {
+    matchingSeed(slot, key, scratch)
+  }
+  const before = fileInfo(scratch)
+  return (success) => {
+    try {
+      const after = fileInfo(scratch)
+      if (!after) {
+        return
       }
-    }
-
-    return () => {
-      try {
-        const after = fileInfo(file)
-        if (!after || (recent && before?.mtimeMs === after.mtimeMs)) {
-          return
+      const changed = before?.mtimeMs !== after.mtimeMs || before?.size !== after.size
+      if (success) {
+        try {
+          if ((changed || !matchingSeed(slot, key)) && key.equals(inputKey(context))) {
+            publishSeed(slot, key, readFileSync(scratch))
+          }
+        } catch {
+          // Keep the private result even if the shared directory becomes unavailable.
         }
-        const data = readFileSync(file)
-        if (after.size === data.length && fileInfo(file)?.mtimeMs === after.mtimeMs) {
-          atomicWrite(slot, data, checksum(data))
-        }
-      } catch {
-        // Publishing is optional even when the shared directory becomes unavailable.
       }
+      if (!local) {
+        linkSync(scratch, file)
+      } else if (changed && fileInfo(file)?.mtimeMs === local.mtimeMs) {
+        renameSync(scratch, file)
+      }
+    } catch {
+      // A cache race or an unavailable directory must never change the check's result.
+    } finally {
+      removeScratch(scratch)
     }
-  } catch {
-    // A missing or unavailable seed just costs a cold check.
   }
 }
 
@@ -153,10 +188,24 @@ export function prepareBunTypecheck(config, root, threads, cwd = root) {
   } catch {
     mkdirSync(directory, { recursive: true })
   }
-  // Bun inserts .bun-check before the build info extension.
-  const file = `${stem}.bun-check.tsbuildinfo`
-  return {
-    args: ['--incremental', '--tsBuildInfoFile', relative(cwd, `${stem}.tsbuildinfo`)],
-    publish: prepareSharedSeed({ root, config, cwd, version, file })
+  const args = (path) => [
+    '--incremental',
+    '--tsBuildInfoFile',
+    relative(cwd, `${path}.tsbuildinfo`)
+  ]
+  if (!process.env.CI && process.env.ORCA_TYPECHECK_SHARED_CACHE !== '0') {
+    const run = join(directory, randomUUID())
+    // Bun inserts .bun-check before the build info extension.
+    const file = `${stem}.bun-check.tsbuildinfo`
+    const scratch = `${run}.bun-check.tsbuildinfo`
+    try {
+      const finish = prepareSharedSeed({ root, config, cwd, version, file }, scratch)
+      if (finish) {
+        return { args: args(run), finish }
+      }
+    } catch {
+      removeScratch(scratch)
+    }
   }
+  return { args: args(stem) }
 }

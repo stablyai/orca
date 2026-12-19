@@ -1,8 +1,8 @@
-import { runProcessSync } from '@orca/process-host'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import { executeTypecheckSync } from '../../config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs'
 import { resolveMobileTypecheckCommand } from './mobile-typecheck-compiler.mjs'
 import { printNodeTestsFailure, runNodeTestsTypecheck } from './check-node-tests-typecheck.mjs'
 
@@ -154,16 +154,14 @@ export function diffBaseline(current, baseline) {
 // Type errors are expected; only compiler crash is fatal. One pass collects both program files and diagnostics.
 export function collectTypecheckPass(root = process.cwd()) {
   const command = resolveMobileTypecheckCommand(PROJECT, root)
-  const result = runProcessSync({
+  const result = executeTypecheckSync({
+    finishCache: command.finishCache,
     program: command.program,
     args: [...command.args, '--listFiles'],
     cwd: command.cwd,
     timeoutMs: null,
     maxOutputBytes: 64 * 1024 * 1024
   })
-  if (result.code === 0 && !result.signal && !result.timedOut && !result.outputTruncated) {
-    command.publish?.()
-  }
   const output = `${result.stdout ?? ''}${result.stderr ?? ''}`
   return {
     failing: parseFailingFiles(output),

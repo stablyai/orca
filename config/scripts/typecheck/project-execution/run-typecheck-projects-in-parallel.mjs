@@ -226,7 +226,7 @@ export function resolveTypecheckCommand(
     const cache = prepareBunTypecheck(config, root, bunThreads, cwd)
     return {
       program: bunExecutable,
-      publish: cache.publish,
+      finishCache: cache.finish,
       args: [
         'check',
         '-p',
@@ -247,32 +247,49 @@ export function resolveTypecheckCommand(
   }
 }
 
-function checkProject(
+async function checkProject(
   config,
   { compiler, bunExecutable, bunThreads, checkers, root, spawnCompiler, onSpawn }
 ) {
-  return new Promise((resolve, reject) => {
-    const { publish, ...command } = resolveTypecheckCommand(config, {
-      compiler,
-      bunExecutable,
-      bunThreads,
-      checkers,
-      root
-    })
-    const child = spawnCompiler({ ...command, stdio: 'inherit' })
-    onSpawn?.(child)
-    child.on('error', reject)
-    child.on('close', (code, signal) => {
-      if (signal) {
-        reject(new Error(`${compiler} ${config} exited with signal ${signal}`))
-      } else if (code !== 0) {
-        reject(new Error(`${compiler} ${config} exited with code ${code}`))
-      } else {
-        publish?.()
-        resolve()
-      }
-    })
+  const { finishCache, ...command } = resolveTypecheckCommand(config, {
+    compiler,
+    bunExecutable,
+    bunThreads,
+    checkers,
+    root
   })
+  let success = false
+  try {
+    await new Promise((resolve, reject) => {
+      const child = spawnCompiler({ ...command, stdio: 'inherit' })
+      onSpawn?.(child)
+      child.on('error', reject)
+      child.on('close', (code, signal) => {
+        if (signal) {
+          reject(new Error(`${compiler} ${config} exited with signal ${signal}`))
+        } else if (code !== 0) {
+          reject(new Error(`${compiler} ${config} exited with code ${code}`))
+        } else {
+          resolve()
+        }
+      })
+    })
+    success = true
+  } finally {
+    finishCache?.(success)
+  }
+}
+
+export function executeTypecheckSync({ finishCache, ...command }, execute = runProcessSync) {
+  let result
+  try {
+    result = execute(command)
+    return result
+  } finally {
+    finishCache?.(
+      result?.code === 0 && !result.signal && !result.timedOut && !result.outputTruncated
+    )
+  }
 }
 
 // A container can expose host RAM while enforcing a smaller limit on the compilers.
