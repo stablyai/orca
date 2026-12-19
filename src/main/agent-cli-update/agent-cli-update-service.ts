@@ -218,7 +218,11 @@ async function updateAgentCli(
   if (!cli) {
     return { ok: false, output: `No ${agent} command of your own was found on this computer.` }
   }
-  const version = await installedVersion(agent, cli, run.auto ? 'fresh' : false)
+  const version = await installedVersion(
+    agent,
+    cli,
+    run.auto || agent === 'antigravity' ? 'fresh' : false
+  )
   if (run.auto && (!version || !isValidAppVersion(version))) {
     return { ok: false, output: "Couldn't verify update" }
   }
@@ -271,7 +275,7 @@ async function updateAgentCli(
       return { ok: true }
     }
     const latest = after ? await latestReleaseFor(agent, updated, after, true) : null
-    return await manualUpdateResult(agent, updated, after, latest, result, command, npm)
+    return await manualUpdateResult(agent, updated, version, after, latest, result, command, npm)
   } finally {
     await cleanupNpmRunLogs(npm)
   }
