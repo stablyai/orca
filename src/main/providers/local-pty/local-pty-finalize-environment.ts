@@ -1,6 +1,7 @@
 import { win32 as pathWin32 } from 'node:path'
 import { shouldUseShellReadyStartupDelivery } from '../../../shared/agent-launch/startup/codex-startup-delivery'
 import { expandWindowsPathEnvironmentVariables } from '../../../shared/shell/launch/windows-environment-expansion'
+import { boundWindowsPathEnv } from '../../../shared/shell/launch/windows-path-budget'
 import { dropInheritedOrcaFishHistory } from '../../pty/history/fish-history-session'
 import { dropIncoherentCondaActivationEnv } from '../../pty/shell-startup/conda-activation-env'
 import { stripLegacyTerminalShimEnv } from '../../pty/shell-startup/legacy-terminal-shim-dir'
@@ -47,8 +48,9 @@ export function finalizeLocalPtySpawnEnvironment(args: {
     env,
     requestedEnv ? requestedEnv[resolvePathEnvKey(requestedEnv, process.platform)] : undefined
   )
-  // Requested PATH is promoted after the host scrub, so strip legacy shims again.
+  // Requested PATH is promoted after the host scrub, so strip legacy shims before bounding PATH.
   stripLegacyTerminalShimEnv(env, process.platform)
+  boundWindowsPathEnv(env)
   // envToDelete can remove CONDA_PREFIX after scrubbing; drop its now-incoherent sentinel.
   dropIncoherentCondaActivationEnv(env, process.platform)
 

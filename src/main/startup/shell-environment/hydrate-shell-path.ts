@@ -9,6 +9,7 @@ import { resolveWindowsShellStartupFamily } from '../../../shared/shell/launch/w
 import { parseCapturedPath, shellPathProbe } from './shell-path-probe'
 import { WindowsShellPathOwnership, createWindowsPathKey } from './windows-shell-path-ownership'
 import { bindShellProbeLifetime, spawnShellProbe } from './shell-probe-lifetime'
+import { fitWindowsPathSegments } from '../../../shared/shell/launch/windows-path-budget'
 
 // GUI launches miss shell-profile PATH entries; probe the login shell instead of hardcoding every tool directory.
 
@@ -177,11 +178,11 @@ function spawnShellAndReadPath(shell: string): Promise<HydrationResult> {
     const onClose = (): void => {
       stdout += decoder.end()
       const segments = parseCapturedPath(stdout, probe.pathDelimiter)
-      if (segments.length === 0) {
-        finish({ segments: [], ok: false, failureReason: 'empty_path' })
-        return
-      }
-      finish({ segments, ok: true, failureReason: 'none' })
+      finish(
+        segments.length === 0
+          ? { segments: [], ok: false, failureReason: 'empty_path' }
+          : { segments, ok: true, failureReason: 'none' }
+      )
     }
 
     child.stdout?.on('data', onStdoutData)
@@ -297,18 +298,6 @@ export function configureWindowsShellPathHydration(
   cached = null
 }
 
-function uniquePathSegments(segments: string[], pathKey: (segment: string) => string): string[] {
-  const seen = new Set<string>()
-  return segments.filter((segment) => {
-    const key = pathKey(segment)
-    if (seen.has(key)) {
-      return false
-    }
-    seen.add(key)
-    return true
-  })
-}
-
 /** Shell order wins over seeded PATH; report newly added segments for diagnostics. */
 export function mergePathSegments(segments: string[]): string[] {
   if (segments.length === 0) {
@@ -322,18 +311,27 @@ export function mergePathSegments(segments: string[]): string[] {
   const currentSegments = current.split(pathDelimiter).filter(Boolean)
   const pathKey =
     process.platform === 'win32' ? createWindowsPathKey() : (segment: string): string => segment
-  const shellSegments = uniquePathSegments(segments, pathKey)
+  const seenShell = new Set<string>()
+  const shellSegments = segments.filter((segment) => {
+    const key = pathKey(segment)
+    return !seenShell.has(key) && Boolean(seenShell.add(key))
+  })
   const shellSegmentSet = new Set(shellSegments.map(pathKey))
   const existing = new Set(currentSegments.map(pathKey))
-  const added = shellSegments.filter((segment) => !existing.has(pathKey(segment)))
   const merged = [
     ...shellSegments,
     ...currentSegments.filter((segment) => !shellSegmentSet.has(pathKey(segment)))
   ]
-  const next = merged.join(pathDelimiter)
+  const retained =
+    process.platform === 'win32' ? fitWindowsPathSegments(merged, { env: process.env }) : merged
+  const next = retained.join(pathDelimiter)
   if (next === current) {
     return []
   }
+  const retainedKeys = new Set(retained.map(pathKey))
+  const added = shellSegments.filter(
+    (segment) => !existing.has(pathKey(segment)) && retainedKeys.has(pathKey(segment))
+  )
   // Shell ordering must override seeded fallbacks that may resolve stale CLIs.
   if (process.platform === 'win32') {
     windowsPathOwnership.apply(process.env, next)

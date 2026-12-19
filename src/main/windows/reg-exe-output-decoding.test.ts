@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { WINDOWS_SAFE_PATH_MAX_CHARS } from '../../shared/shell/launch/windows-path-budget'
 import { decodeRegExeOutput, resetRegExeOutputDecodingForTests } from './reg-exe-output-decoding'
 
 const { loadWindowsNativeRegistry, runProcess } = vi.hoisted(() => ({
@@ -30,6 +31,7 @@ beforeEach(() => {
 
 afterEach(() => {
   Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
+  vi.unstubAllEnvs()
 })
 
 it('decodes cp936 output with the OEM page that reg.exe names', async () => {
@@ -64,4 +66,22 @@ it('takes the page from the registry addon when it is installed', async () => {
 
   expect(await decodeRegExeOutput(gbkName)).toBe('中文')
   expect(runProcess).not.toHaveBeenCalled()
+})
+
+it('bounds oversized process.env PATH before spawning reg.exe for OEMCP', async () => {
+  const segments = ['C:\\Windows\\System32']
+  for (let i = 0; i < 600; i += 1) {
+    segments.push(`C:\\tools\\entry-${i}-${'x'.repeat(50)}`)
+  }
+  const oversizedPath = segments.join(';')
+  expect(oversizedPath.length).toBeGreaterThan(32_767)
+  vi.stubEnv('PATH', oversizedPath)
+  runProcess.mockResolvedValue(oemcp936)
+
+  expect(await decodeRegExeOutput(gbkName)).toBe('中文')
+
+  const [options] = runProcess.mock.calls[0] ?? []
+  const passedPath = options?.env?.PATH ?? options?.env?.Path
+  expect(typeof passedPath).toBe('string')
+  expect(passedPath.length).toBeLessThanOrEqual(WINDOWS_SAFE_PATH_MAX_CHARS)
 })

@@ -1,6 +1,7 @@
 import { isUtf8 } from 'node:buffer'
 import { runProcess } from '@orca/process-host'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
+import { boundWindowsPathEnv } from '../../shared/shell/launch/windows-path-budget'
 import { loadWindowsNativeRegistry } from './windows-native-registry'
 import { textDecoderForOemCodePage } from './windows-shell-output-decoding'
 
@@ -17,9 +18,12 @@ async function queryOemCodePage(): Promise<string | null> {
   } catch {
     // No registry addon (server slots, the relay): reg.exe names the page in ASCII.
   }
+  const env: NodeJS.ProcessEnv = { ...process.env }
+  boundWindowsPathEnv(env, { platform: 'win32' })
   const result = await runProcess({
     program: windowsSystem32Binary('reg.exe'),
     args: ['query', `HKLM\\${OEM_CODE_PAGE_KEY}`, '/v', 'OEMCP'],
+    env,
     timeoutMs: OEM_CODE_PAGE_QUERY_TIMEOUT_MS
   })
   const page =

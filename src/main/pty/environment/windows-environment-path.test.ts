@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { WINDOWS_SAFE_PATH_MAX_CHARS } from '../../../shared/shell/launch/windows-path-budget'
 import { readPersistedWindowsPathSegmentsAsync } from './windows-environment-path'
 
 const { runProcess } = vi.hoisted(() => ({ runProcess: vi.fn() }))
@@ -16,6 +17,8 @@ const originalPlatform = process.platform
 
 afterEach(() => {
   Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
+  vi.unstubAllEnvs()
+  runProcess.mockReset()
 })
 
 it('decodes a cp936 PATH entry from the reg.exe fallback', async () => {
@@ -41,4 +44,31 @@ it('decodes a cp936 PATH entry from the reg.exe fallback', async () => {
   expect(await readPersistedWindowsPathSegmentsAsync({ platform: 'win32', env: {} })).toEqual([
     'C:\\中文\\bin'
   ])
+})
+
+it('bounds oversized process.env PATH before spawning the reg.exe fallback', async () => {
+  Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+  const segments = ['C:\\Windows\\System32']
+  for (let i = 0; i < 600; i += 1) {
+    segments.push(`C:\\tools\\entry-${i}-${'x'.repeat(50)}`)
+  }
+  const oversizedPath = segments.join(';')
+  expect(oversizedPath.length).toBeGreaterThan(32_767)
+  vi.stubEnv('PATH', oversizedPath)
+  runProcess.mockResolvedValue({
+    code: 0,
+    stdout: '',
+    stdoutBytes: Buffer.alloc(0),
+    stderr: '',
+    timedOut: false
+  })
+
+  await readPersistedWindowsPathSegmentsAsync({ platform: 'win32', env: {} })
+
+  expect(runProcess).toHaveBeenCalled()
+  for (const [options] of runProcess.mock.calls) {
+    const passedPath = options.env?.PATH ?? options.env?.Path
+    expect(typeof passedPath).toBe('string')
+    expect(passedPath.length).toBeLessThanOrEqual(WINDOWS_SAFE_PATH_MAX_CHARS)
+  }
 })
