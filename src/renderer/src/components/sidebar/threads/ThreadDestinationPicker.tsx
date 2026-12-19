@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { ChevronDown, Folder, House } from 'lucide-react'
+import { ChevronDown, Folder, House, LoaderCircle, SquarePen } from 'lucide-react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import {
@@ -41,6 +42,33 @@ type Props = {
   busy: boolean
   isBot: (workspace: Worktree) => boolean
   launch: (target: ThreadDestination) => void
+}
+
+export function NewThreadButton({ busy, launch }: Pick<Props, 'busy' | 'launch'>) {
+  const t = useTranslate()
+  const label = t('threads.new', 'New thread')
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost-muted"
+          size="icon-xs"
+          disabled={busy}
+          aria-label={label}
+          onClick={() => void launch(null)}
+        >
+          {busy ? (
+            <LoaderCircle className="size-3.5 animate-spin" />
+          ) : (
+            <SquarePen className="size-3.5" />
+          )}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" sideOffset={6}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  )
 }
 
 export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
@@ -128,17 +156,18 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
         }
       }}
     >
-      <PopoverTrigger asChild>
-        <Button
-          variant="ghost-muted"
-          size="icon-xs"
-          aria-disabled={busy}
-          aria-label={label}
-          title={label}
-        >
-          <ChevronDown className="size-3.5" />
-        </Button>
-      </PopoverTrigger>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button variant="ghost-muted" size="icon-xs" aria-disabled={busy} aria-label={label}>
+              <ChevronDown className="size-3.5" />
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={6}>
+          {label}
+        </TooltipContent>
+      </Tooltip>
       <PopoverContent
         align="end"
         className="w-80"

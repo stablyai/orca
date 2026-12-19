@@ -28,16 +28,22 @@ export function ThreadDoneButton({
 }) {
   const Icon = done ? RotateCcw : Check
   return (
-    <Button
-      variant="ghost-muted"
-      size="icon-xs"
-      title={label}
-      aria-label={label}
-      className="pointer-events-auto -my-0.5 hidden group-hover/thread:inline-flex group-has-focus-visible/thread:inline-flex pointer-coarse:inline-flex"
-      onClick={onClick}
-    >
-      <Icon className="size-3.5" />
-    </Button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost-muted"
+          size="icon-xs"
+          aria-label={label}
+          className="pointer-events-auto -my-0.5 hidden group-hover/thread:inline-flex group-has-focus-visible/thread:inline-flex pointer-coarse:inline-flex"
+          onClick={onClick}
+        >
+          <Icon className="size-3.5" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="right" className="max-w-64 wrap-anywhere" sideOffset={6}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 

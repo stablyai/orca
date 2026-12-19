@@ -12,12 +12,10 @@ import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qua
 import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 import { useCallback, useMemo, useRef, useState, useEffect } from 'react'
-import { LoaderCircle, SquarePen } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
 import { ThreadDoneButton, DoneHeader, ThreadCard } from './ThreadCard'
 import { ThreadDisplayMenu } from './ThreadDisplayMenu'
-import { ThreadDestinationPicker } from './ThreadDestinationPicker'
+import { NewThreadButton, ThreadDestinationPicker } from './ThreadDestinationPicker'
 import type { ThreadDestination } from './start-thread'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
@@ -225,7 +223,6 @@ export default function SidebarThreads({
   if (!visible) {
     return null
   }
-  const label = t('threads.new', 'New thread')
   return (
     <SidebarSectionSplit
       section="threads"
@@ -248,20 +245,7 @@ export default function SidebarThreads({
         actions={
           <>
             <ThreadDisplayMenu />
-            <Button
-              variant="ghost-muted"
-              size="icon-xs"
-              disabled={busy}
-              title={label}
-              aria-label={label}
-              onClick={() => void launch(null)}
-            >
-              {busy ? (
-                <LoaderCircle className="size-3.5 animate-spin" />
-              ) : (
-                <SquarePen className="size-3.5" />
-              )}
-            </Button>
+            <NewThreadButton busy={busy} launch={launch} />
             <ThreadDestinationPicker
               store={storeData}
               busy={busy}
