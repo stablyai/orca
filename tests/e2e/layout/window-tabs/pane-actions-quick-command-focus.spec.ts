@@ -7,29 +7,37 @@ import {
   waitForSessionReady
 } from '../../desktop/renderer-probes/store'
 
-/** Six terminals in the left (owner) pane with the sidebar collapsed, beside a right split pane. */
-async function seedOwnerPane(page: Page): Promise<string> {
+async function seedSingleQuickCommand(page: Page): Promise<string> {
   await page.setViewportSize({ width: 1280, height: 800 })
   await waitForSessionReady(page)
   const worktreeId = await waitForActiveWorktree(page)
   await ensureTerminalVisible(page)
+  await page.evaluate(async () => {
+    const state = window.__store?.getState()
+    if (!state) {
+      throw new Error('window.__store is not available')
+    }
+    await state.updateSettings({
+      terminalQuickCommands: [
+        {
+          id: 'e2e-command',
+          label: 'Check formatting',
+          command: 'npm run format:check',
+          appendEnter: false,
+          scope: { type: 'global' }
+        }
+      ]
+    })
+  })
+  return worktreeId
+}
+
+/** Six terminals in the left (owner) pane with the sidebar collapsed, beside a right split pane. */
+async function seedOwnerPane(page: Page): Promise<string> {
+  const worktreeId = await seedSingleQuickCommand(page)
   return page.evaluate(
-    async ({ id }) => {
-      const state = window.__store?.getState()
-      if (!state) {
-        throw new Error('window.__store is not available')
-      }
-      await state.updateSettings({
-        terminalQuickCommands: [
-          {
-            id: 'e2e-command',
-            label: 'Check formatting',
-            command: 'npm run format:check',
-            appendEnter: false,
-            scope: { type: 'global' }
-          }
-        ]
-      })
+    ({ id }) => {
+      const state = window.__store!.getState()
       state.setSidebarOpen(false)
       state.setRightSidebarOpen(true)
       const groupId = state.activeGroupIdByWorktree[id] ?? state.groupsByWorktree[id]?.[0]?.id
@@ -139,6 +147,24 @@ function focusTarget(page: Page, groupId: string): Promise<string> {
 }
 
 const addDialog = (page: Page) => page.getByRole('dialog', { name: 'Add Quick Command' })
+
+test('single quick command: open with the keyboard, ArrowDown to Add, then Enter', async ({
+  orcaPage
+}) => {
+  await seedSingleQuickCommand(orcaPage)
+  const trigger = orcaPage.getByRole('button', { name: 'More quick commands' })
+  await trigger.focus()
+  await orcaPage.keyboard.press('Enter')
+
+  const menu = orcaPage.getByRole('menu')
+  await expect(
+    menu.getByRole('menuitem', { name: 'Run quick command: Check formatting' })
+  ).toBeFocused()
+  await orcaPage.keyboard.press('ArrowDown')
+  await expect(menu.getByRole('menuitem', { name: 'Add command…' })).toBeFocused()
+  await orcaPage.keyboard.press('Enter')
+  await expect(addDialog(orcaPage)).toBeVisible()
+})
 
 async function openAddFromPaneActions(page: Page, groupId: string): Promise<void> {
   await page

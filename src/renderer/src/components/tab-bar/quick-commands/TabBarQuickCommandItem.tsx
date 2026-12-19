@@ -5,6 +5,7 @@ import {
   isTerminalAgentQuickCommand
 } from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { Item as DropdownMenuItem } from 'radix-ui/dropdown-menu'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
@@ -15,6 +16,7 @@ type TabBarQuickCommandItemProps = {
   entry: HostedTerminalQuickCommand
   showHostLabel: boolean
   selected?: boolean
+  menuItem?: boolean
   position?: number
   totalCount?: number
   onHighlight?: () => void
@@ -34,6 +36,7 @@ export function TabBarQuickCommandItem({
   entry,
   showHostLabel,
   selected = false,
+  menuItem = false,
   position,
   totalCount,
   onHighlight,
@@ -47,6 +50,8 @@ export function TabBarQuickCommandItem({
   const { command } = entry
   const body = getTerminalQuickCommandBody(command)
   const { canCopy, copyText, status } = useClipboardTextCopyFeedback(body)
+  const bodyId = `${id}-body`
+  const hostId = `${id}-host`
 
   const copyLabel =
     status === 'copied'
@@ -59,20 +64,10 @@ export function TabBarQuickCommandItem({
             })
           : t('auto.components.tab.bar.TabBarQuickCommandsButton.69a1441a21', 'Nothing to copy')
 
-  return (
-    <div
-      ref={selected ? onActiveElementChange : undefined}
-      id={id}
-      role="option"
-      aria-selected={selected}
-      aria-posinset={position}
-      aria-setsize={totalCount}
-      data-selected={selected}
-      data-value={entry.key}
-      onPointerMove={onHighlight}
-      onClick={onRun}
-      className="group/qc mx-1 my-0.5 flex cursor-pointer items-center gap-2 rounded-[7px] px-2 py-1.5 text-[12px] leading-5 data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground"
-    >
+  const rowClassName =
+    'group/qc mx-1 my-0.5 flex cursor-pointer items-center gap-2 rounded-[7px] px-2 py-1.5 text-[12px] leading-5 data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground'
+  const contents = (
+    <>
       {isTerminalAgentQuickCommand(command) ? (
         <span className="shrink-0 text-muted-foreground">
           <AgentIcon agent={command.agent} size={12} />
@@ -90,10 +85,18 @@ export function TabBarQuickCommandItem({
             {command.label}
           </span>
           {showHostLabel ? (
-            <span className="shrink-0 text-[11px] text-muted-foreground">{entry.hostLabel}</span>
+            <span
+              id={menuItem ? hostId : undefined}
+              className="shrink-0 text-[11px] text-muted-foreground"
+            >
+              {entry.hostLabel}
+            </span>
           ) : null}
         </span>
-        <span className="block truncate font-mono text-[11px] text-muted-foreground">
+        <span
+          id={menuItem ? bodyId : undefined}
+          className="block truncate font-mono text-[11px] text-muted-foreground"
+        >
           {isTerminalAgentQuickCommand(command)
             ? `${getAgentLabel(command.agent)}: ${command.prompt}`
             : command.command}
@@ -110,12 +113,16 @@ export function TabBarQuickCommandItem({
           'auto.components.tab.bar.TabBarQuickCommandsButton.192a4616a5',
           'Quick command actions'
         )}
-        className="flex shrink-0 items-center gap-0.5 can-hover:opacity-0 transition-opacity group-hover/qc:opacity-100 group-data-[selected=true]/qc:opacity-100"
+        className={cn(
+          'flex shrink-0 items-center gap-0.5 can-hover:opacity-0 transition-opacity group-hover/qc:opacity-100 group-data-[selected=true]/qc:opacity-100',
+          menuItem && 'group-focus/qc:opacity-100 group-focus/qc-menu:opacity-100'
+        )}
       >
         <button
           type="button"
           disabled={!canCopy}
           onPointerDown={stopRowSelect}
+          onPointerUp={stopRowSelect}
           onClick={(event) => {
             stopRowSelect(event)
             void copyText()
@@ -133,6 +140,7 @@ export function TabBarQuickCommandItem({
         <button
           type="button"
           onPointerDown={stopRowSelect}
+          onPointerUp={stopRowSelect}
           onClick={(event) => {
             stopRowSelect(event)
             onEdit()
@@ -149,6 +157,7 @@ export function TabBarQuickCommandItem({
         <button
           type="button"
           onPointerDown={stopRowSelect}
+          onPointerUp={stopRowSelect}
           onClick={(event) => {
             stopRowSelect(event)
             onDelete()
@@ -163,6 +172,44 @@ export function TabBarQuickCommandItem({
           <Trash2 className="size-3" />
         </button>
       </span>
+    </>
+  )
+  if (menuItem) {
+    return (
+      <DropdownMenuItem
+        className={cn(
+          rowClassName,
+          // The menu surface retains focus when opened with the mouse.
+          'outline-none focus:bg-accent focus:text-accent-foreground group-focus/qc-menu:bg-accent group-focus/qc-menu:text-accent-foreground'
+        )}
+        aria-describedby={showHostLabel ? `${bodyId} ${hostId}` : bodyId}
+        aria-label={t(
+          'auto.components.tab.bar.TabBarQuickCommandsButton.b775303755',
+          'Run quick command: {{value0}}',
+          { value0: command.label }
+        )}
+        textValue={command.label}
+        onSelect={onRun}
+      >
+        {contents}
+      </DropdownMenuItem>
+    )
+  }
+  return (
+    <div
+      ref={selected ? onActiveElementChange : undefined}
+      id={id}
+      role="option"
+      aria-selected={selected}
+      aria-posinset={position}
+      aria-setsize={totalCount}
+      data-selected={selected}
+      data-value={entry.key}
+      onPointerMove={onHighlight}
+      onClick={onRun}
+      className={rowClassName}
+    >
+      {contents}
     </div>
   )
 }
