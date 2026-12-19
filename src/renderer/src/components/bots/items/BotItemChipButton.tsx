@@ -33,9 +33,11 @@ export function BotItemChipButton({
       )}
     >
       <span className="flex size-3.5 shrink-0 items-center justify-center">{icon}</span>
-      <span className="min-w-0 truncate">{label}</span>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
       {suffix ? (
-        <span className="shrink-0 text-2xs tabular-nums text-muted-foreground">{suffix}</span>
+        <span className="whitespace-nowrap text-2xs tabular-nums text-muted-foreground">
+          {suffix}
+        </span>
       ) : null}
     </button>
   )

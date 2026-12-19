@@ -44,14 +44,16 @@ export function BotItemGitHubChip({
           number: row.number
         }))
   const repo = row.showRepo ? row.repo : null
-  // A long other repo is cut so the title keeps its room; the number always shows.
-  const suffix =
-    row.title || repo ? (
-      <span className="flex max-w-32">
-        {repo ? <span className="truncate">{repo}</span> : null}
-        {row.title ? <span className="shrink-0">#{row.number}</span> : null}
-      </span>
-    ) : null
+  // The title gives way first, then a long other repo; the number always shows.
+  const number = row.title ? `#${row.number}` : null
+  const suffix = repo ? (
+    <span className="grid max-w-32 grid-cols-[minmax(0,1fr)_auto]">
+      <span className="truncate">{repo}</span>
+      {number}
+    </span>
+  ) : (
+    number
+  )
   // Until the lookup answers, and if it fails, the card says what the tooltip would have.
   const fallback = useGitHubLinkPeekFallback(label, tip)
   const chip = (

@@ -69,8 +69,9 @@ export function GitHubItemDialogPRHeader({
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
             <WorkItemStateBadge item={{ ...workItem, state: localState }} />
-            <span className="font-mono">
-              {repoLabel ? `${repoLabel} ` : ''}#{workItem.number}
+            <span className="inline-flex max-w-full min-w-0 items-baseline gap-1.5 font-mono">
+              {repoLabel ? <span className="min-w-0 truncate">{repoLabel}</span> : null}
+              <span className="shrink-0">#{workItem.number}</span>
             </span>
             <span>
               {workItem.type === 'pr'
