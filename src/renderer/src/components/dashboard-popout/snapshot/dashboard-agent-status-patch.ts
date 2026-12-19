@@ -68,7 +68,7 @@ export function patchDashboardSnapshotFromAgentStatus(
     ...card,
     ...(event.agentType ? { agentType: event.agentType } : {}),
     ...(event.prompt ? { task: event.prompt, lastUserMessage: event.prompt } : {}),
-    ...(event.lastAssistantMessage !== undefined
+    ...(event.lastAssistantMessage !== undefined || (stateChanged && event.state === 'done')
       ? { lastAgentMessage: event.lastAssistantMessage || undefined }
       : {}),
     ...(event.orchestration?.parentPaneKey
