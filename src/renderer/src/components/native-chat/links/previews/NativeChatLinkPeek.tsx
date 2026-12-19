@@ -5,10 +5,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import { PreviewLink, PreviewLinkBinding, type PreviewAnchor } from './PreviewLink'
 import { NativeChatGitHubPeekBody, githubPeekTarget } from './NativeChatGitHubLinkPeek'
 import { NativeChatWebPeekBody } from './NativeChatWebLinkPeek'
+import { NativeChatShortcutPeekBody } from './NativeChatShortcutLinkPeek'
 import { NativeChatLinkPeekContext } from './native-chat-link-peek-context'
 import { previewableWebUrl } from './native-chat-web-link-preview'
 import { CARD_OFFSET, sideWithRoom, WINDOW_MARGIN, type PeekSide } from './link-peek-side'
 import { LinkPeekRetryContext, type LinkPeekRetryState } from './link-peek-retry-context'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { parseShortcutStoryUrl } from '../../../../../../shared/shortcut/shortcut-story-reference'
 import {
   NativeChatImagePeekFigure,
   NativeChatImagePeekLoader,
@@ -48,6 +51,11 @@ export function NativeChatLinkPeek({
   const imageFile = useNativeChatImageLinkFile(imageShown ? undefined : href)
   const peek = useContext(NativeChatLinkPeekContext)
   const body = useMemo(() => {
+    // A story link is previewed with the Shortcut token, never fetched as a web page; the web client has no Shortcut bridge.
+    const shortcut = isWebClientLocation() ? null : parseShortcutStoryUrl(href)
+    if (shortcut) {
+      return <NativeChatShortcutPeekBody key={`shortcut:${href}`} reference={shortcut} />
+    }
     const { webPreviews } = peek
     const webUrl = webPreviews ? previewableWebUrl(href) : null
     const webBody = webUrl ? (

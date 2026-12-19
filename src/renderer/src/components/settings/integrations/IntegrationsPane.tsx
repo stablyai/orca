@@ -12,6 +12,7 @@ import {
   GitLabIntegrationCard
 } from '../../integrations/source-control/cli-source-control-integration-cards'
 import { JiraIntegrationCard } from '../../integrations/task-trackers/jira-integration-card'
+import { ShortcutIntegrationCard } from '../../integrations/task-trackers/shortcut-integration-card'
 import { LinearIntegrationCard } from '../../integrations/task-trackers/linear-integration-card'
 import { IntegrationCardPresentationProvider } from '../../integrations/presentation/integration-card-presentation'
 import { usePickedPreflightCardStatuses } from '../../integrations/source-control/source-control-preflight-card-status'
@@ -140,6 +141,11 @@ export function IntegrationsPane({
           <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.jira}>
             <JiraIntegrationCard hostScope={hostScope} />
           </ProviderRow>
+          {isWebClientLocation() || hostScope.target.kind === 'environment' ? null : (
+            <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.shortcut}>
+              <ShortcutIntegrationCard />
+            </ProviderRow>
+          )}
         </SettingsGroup>
       </div>
     </IntegrationCardPresentationProvider>

@@ -25493,6 +25493,30 @@
         "seconds": "{{seconds}}s",
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
+      },
+      "shortcutPeek": {
+        "archived": "{{state}} (archived)",
+        "authFailed": "Shortcut rejected the saved token. Update it in Settings.",
+        "blocked": "Blocked",
+        "comment": "Comment",
+        "connect": "Connect Shortcut",
+        "connectPrompt": "Connect Shortcut in Settings to see this story here.",
+        "epic": "Epic",
+        "estimate": "Estimate",
+        "notFound": "This story was not found.",
+        "open": "Open in Shortcut",
+        "otherWorkspace": "This story is in a different Shortcut workspace than the saved token.",
+        "owners": "Owners",
+        "prClosed": "closed",
+        "prMerged": "merged",
+        "prOpen": "open",
+        "pullRequests": "PRs",
+        "tasks": "Tasks",
+        "tasksDone": "{{done}} of {{total}} done",
+        "typeBug": "Bug",
+        "typeChore": "Chore",
+        "typeFeature": "Feature",
+        "unavailable": "Preview unavailable."
       }
     },
     "tab": {
@@ -26563,7 +26587,13 @@
       },
       "integrations": {
         "hostBadgeShowing": "Showing integrations from {{value0}}.",
-        "hostBadgeLocalUnchanged": "Sign-ins on this computer are unchanged."
+        "hostBadgeLocalUnchanged": "Sign-ins on this computer are unchanged.",
+        "search": {
+          "shortcutDescription": "Connect Shortcut with an API token to preview story links in chat.",
+          "shortcutKeyword": "shortcut",
+          "shortcutStoryKeyword": "story",
+          "shortcutTitle": "Shortcut integration"
+        }
       },
       "plugins": {
         "localOnlyNotice": "Plugins installed on this computer. {{host}} keeps its own plugins."
@@ -26986,7 +27016,24 @@
         "envSource": "Environment variables"
       },
       "statusUnavailable": "Unavailable",
-      "hostUnreachable": "Couldn't reach {{host}}."
+      "hostUnreachable": "Couldn't reach {{host}}.",
+      "shortcut": {
+        "connect": "Connect",
+        "connectFailed": "Could not reach Shortcut.",
+        "connected": "Connected",
+        "description": "Hover a Shortcut story link in chat to see its status. Read-only.",
+        "disconnect": "Disconnect Shortcut",
+        "disconnectFailed": "Could not remove the saved Shortcut token.",
+        "getToken": "Get a token",
+        "invalidToken": "Shortcut did not accept this token.",
+        "notConnected": "Not connected",
+        "retry": "Retry",
+        "saved": "An API token is saved.",
+        "statusFailed": "Status unavailable",
+        "statusFailedDetail": "Could not check whether a token is saved.",
+        "tokenLabel": "Shortcut API token",
+        "tokenPlaceholder": "API token"
+      }
     },
     "paneResize": {
       "resizeSplit": "Resize split",
