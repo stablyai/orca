@@ -3,6 +3,7 @@ import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import { BotItemMarkdown } from './BotItemMarkdown'
 
 export function BotItemClampedText({
@@ -33,12 +34,8 @@ export function BotItemClampedText({
     }
     const measure = (): void => setClamped(node.scrollHeight > node.clientHeight + 1)
     measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(node)
-    if (node.firstElementChild) {
-      observer.observe(node.firstElementChild)
-    }
-    return () => observer.disconnect()
+    const targets = node.firstElementChild ? [node, node.firstElementChild] : [node]
+    return observeElementsResize(targets, measure)
   }, [text, open])
   const label = open
     ? t('bots.items.view.showLess', 'Show less')

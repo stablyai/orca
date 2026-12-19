@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import { X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import type { BotItemWaitingLine } from '../../../../../shared/bots/bot-item-question-answers'
 import type { BotItemReplyMarkState } from '../../../../../shared/bots/bot-item-reply-target'
 import {
@@ -183,16 +184,14 @@ function usePlaceholderRoom(
         last.inline === inline && last.ownRow === ownRow ? last : { inline, ownRow }
       )
     }
-    const observer = new ResizeObserver(measure)
-    observer.observe(frame)
-    observer.observe(slot)
+    const stopObserving = observeElementsResize([frame, slot], measure)
     measure()
     // A web font that lands later changes the text's width, not the box's.
     let live = true
     void document.fonts?.ready.then(() => live && measure())
     return () => {
       live = false
-      observer.disconnect()
+      stopObserving()
     }
   }, [box, field, text])
   return room
