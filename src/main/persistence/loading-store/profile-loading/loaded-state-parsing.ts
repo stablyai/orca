@@ -35,6 +35,7 @@ import { backfillFolderScopeConnectionIds } from '../../restoring-sessions/folde
 import { prepareLoadedTerminalSettings } from './prepare-loaded-terminal-settings'
 import { prepareLoadedProfileSettings } from './prepare-loaded-profile-settings'
 import { normalizeLoadedProfileState } from './normalize-loaded-profile-state'
+import { keepBotWorkspacesCleanupOffForExistingProfiles } from './bot-workspaces-cleanup-cohort'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { LoadedCohortMigrationOperations } from './loaded-cohort-migrations'
@@ -97,6 +98,9 @@ export class LoadedStateParsingOperations {
     let parsed: LoadedProfileState | undefined
     let rawSavedProfile: unknown
     let chatUiLaunchTipAudience: ChatUiLaunchTipAudience | null = null
+    const markNeedsSave = () => {
+      this.runtime.loadNeedsSave = true
+    }
     try {
       if (fileExistedOnLoad) {
         const readStartedAt = performance.now()
@@ -188,19 +192,18 @@ export class LoadedStateParsingOperations {
           })
           .filter((record): record is SshPtyConsumerRecovery => record !== null)
 
-        const terminalSettings = prepareLoadedTerminalSettings(parsed, () => {
-          this.runtime.loadNeedsSave = true
-        })
+        const terminalSettings = prepareLoadedTerminalSettings(parsed, markNeedsSave)
         const profileSettings = prepareLoadedProfileSettings(
           parsed,
           terminalSettings.defaults,
-          () => {
-            this.runtime.loadNeedsSave = true
-          }
+          markNeedsSave
         )
-        result = normalizeLoadedProfileState(parsed, terminalSettings, profileSettings, () => {
-          this.runtime.loadNeedsSave = true
-        })
+        result = normalizeLoadedProfileState(
+          parsed,
+          terminalSettings,
+          profileSettings,
+          markNeedsSave
+        )
       }
     } catch (err) {
       console.error('[persistence] Failed to load imported profile state:', err)
@@ -256,31 +259,26 @@ export class LoadedStateParsingOperations {
     }
     const audience =
       chatUiLaunchTipAudience ?? this.cohorts.captureChatUiLaunchTipAudience(undefined)
-    const migrated = {
-      ...this.cohorts.carryChatUiChoices(
-        this.cohorts.seedDeleteOrcaChatsWithWorkspace(
-          this.cohorts.keepMobileButtonForExistingProfiles(
-            this.cohorts.keepAppRailAndActivityCenterOffForExistingProfiles(
-              this.cohorts.seedWorktreeCardStyle(
-                this.cohorts.keepResumeOnRestartOffForExistingProfiles(
-                  this.cohorts.migrateTelemetry(
-                    current,
-                    fileExistedOnLoad,
-                    assignOnboardingAgentSurfaceCohort
-                  ),
-                  parsed
-                ),
-                rawSavedProfile
-              ),
-              rawSavedProfile
-            ),
-            rawSavedProfile
-          ),
-          rawSavedProfile
-        ),
-        parsed,
-        audience
-      ),
+    let migrated = this.cohorts.migrateTelemetry(
+      current,
+      fileExistedOnLoad,
+      assignOnboardingAgentSurfaceCohort
+    )
+    migrated = this.cohorts.keepResumeOnRestartOffForExistingProfiles(migrated, parsed)
+    migrated = this.cohorts.seedWorktreeCardStyle(migrated, rawSavedProfile)
+    migrated = this.cohorts.keepAppRailAndActivityCenterOffForExistingProfiles(
+      migrated,
+      rawSavedProfile
+    )
+    migrated = this.cohorts.keepMobileButtonForExistingProfiles(migrated, rawSavedProfile)
+    migrated = keepBotWorkspacesCleanupOffForExistingProfiles(
+      migrated,
+      rawSavedProfile,
+      markNeedsSave
+    )
+    migrated = this.cohorts.seedDeleteOrcaChatsWithWorkspace(migrated, rawSavedProfile)
+    migrated = {
+      ...this.cohorts.carryChatUiChoices(migrated, parsed, audience),
       chatUiLaunchTipAudience: audience
     }
 
