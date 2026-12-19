@@ -22,6 +22,7 @@ export function MobileNativeChatComposerSendSlot({
   value,
   draftScopeKey,
   attachmentCount,
+  annotationCount = 0,
   followUp,
   steerHead,
   steerChord,
@@ -38,6 +39,7 @@ export function MobileNativeChatComposerSendSlot({
   value: string
   draftScopeKey: string | null | undefined
   attachmentCount: number
+  annotationCount?: number
   followUp: NativeChatSendFollowUp | null
   steerHead: MobileNativeChatSteerHead | undefined
   steerChord: Pick<MobileNativeChatSteerChordPreview, 'preview' | 'runPreview'>
@@ -65,10 +67,11 @@ export function MobileNativeChatComposerSendSlot({
     sending,
     editing: attaching,
     draft: value,
-    attachmentCount
+    attachmentCount,
+    annotationCount
   })
   const stopping = showsStop && stop !== null
-  const hasDraft = value.trim() !== '' || attachmentCount > 0
+  const hasDraft = value.trim() !== '' || attachmentCount > 0 || annotationCount > 0
   // Send yields to the mic while empty or after a failed recording; once a draft exists, both sit side by side.
   const micHoldsSlot = dictationFailed || (!hasDraft && !sending)
   const preview =

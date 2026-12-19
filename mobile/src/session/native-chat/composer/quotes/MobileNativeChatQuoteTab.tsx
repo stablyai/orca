@@ -11,6 +11,11 @@ import {
   appendNativeChatQuote,
   formatNativeChatQuote
 } from '../../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
+import {
+  clearMobileNativeChatSelection,
+  readSelectedMobileReplyId,
+  type MobileNativeChatAnnotationSelection
+} from '../annotations/mobile-native-chat-annotations'
 
 // A mouse press would clear the selection, and with it the tab, before the click lands; desktop's offer does the same.
 const KEEP_SELECTION_PROPS = {
@@ -21,12 +26,15 @@ const KEEP_SELECTION_PROPS = {
 export function MobileNativeChatQuoteTab({
   value,
   onChangeText,
-  fieldRef
+  fieldRef,
+  onComment
 }: {
   /** The composer's draft, which the quote goes after as desktop's Add to chat puts it. */
   value: string
   onChangeText: (text: string) => void
   fieldRef: RefObject<TextInputInstance | null>
+  /** Opens the in-place annotation drawer for the active selection without focusing the composer. */
+  onComment?: (selection: MobileNativeChatAnnotationSelection) => void
 }): React.JSX.Element | null {
   const colors = useMobileColors()
   const queuedMessageStyles = useThemedStyles(queuedMessageStylesSheet)
@@ -36,35 +44,65 @@ export function MobileNativeChatQuoteTab({
   if (quote === null) {
     return null
   }
-  const label = t('chat.selectionQuote.action', 'Quote')
+  const quoteLabel = t('chat.selectionQuote.action', 'Quote')
+  const commentLabel = t('chat.annotations.commentAction', 'Comment')
+  const handleQuote = (): void => {
+    onChangeText(appendNativeChatQuote(value, formatNativeChatQuote(quote)))
+    // In the tap itself: iOS opens the keyboard only for a focus the gesture made.
+    fieldRef.current?.focus()
+  }
+  const handleComment = (): void => {
+    if (!onComment) {
+      return
+    }
+    const replyId = readSelectedMobileReplyId()
+    clearMobileNativeChatSelection()
+    onComment({ quote, ...(replyId ? { replyId } : {}) })
+  }
   return (
     <View
       style={[queuedMessageStyles.box, queuedMessageStyles.composerTab]}
       testID="selection-quote-tab"
       {...KEEP_SELECTION_PROPS}
     >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityHint={t(
-          'chat.selectionQuote.hint',
-          'Adds the selected text to your message as a quote'
-        )}
-        style={({ pressed }) => [styles.line, pressed && styles.pressed]}
-        onPress={() => {
-          onChangeText(appendNativeChatQuote(value, formatNativeChatQuote(quote)))
-          // In the tap itself: iOS opens the keyboard only for a focus the gesture made.
-          fieldRef.current?.focus()
-        }}
-      >
+      <View style={styles.line}>
         <Quote size={14} color={colors.textMuted} strokeWidth={2} />
         <Text style={styles.text} numberOfLines={1} ellipsizeMode="tail">
           {quote.replace(/\s+/g, ' ')}
         </Text>
-        <View style={queuedMessageStyles.steerPill}>
-          <Text style={queuedMessageStyles.steerLabel}>{label}</Text>
+        <View style={styles.actions}>
+          {onComment ? (
+            <Pressable
+              testID="selection-comment-button"
+              accessibilityRole="button"
+              accessibilityLabel={commentLabel}
+              accessibilityHint={t(
+                'chat.annotations.commentHint',
+                'Adds a comment on the selected passage without leaving your place'
+              )}
+              style={({ pressed }) => [queuedMessageStyles.steerPill, pressed && styles.pressed]}
+              onPress={handleComment}
+              {...KEEP_SELECTION_PROPS}
+            >
+              <Text style={queuedMessageStyles.steerLabel}>{commentLabel}</Text>
+            </Pressable>
+          ) : null}
+          <Pressable
+            testID="selection-quote-button"
+            accessibilityRole="button"
+            accessibilityLabel={quoteLabel}
+            accessibilityHint={t(
+              'chat.selectionQuote.hint',
+              'Adds the selected text to your message as a quote'
+            )}
+            style={({ pressed }) => [queuedMessageStyles.steerPill, pressed && styles.pressed]}
+            onPress={handleQuote}
+            {...KEEP_SELECTION_PROPS}
+          >
+            <Text style={queuedMessageStyles.steerLabel}>{quoteLabel}</Text>
+          </Pressable>
         </View>
-      </Pressable>
+      </View>
     </View>
   )
 }
@@ -85,6 +123,12 @@ export const quoteTabStylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0,
     color: colors.textMuted,
     fontSize: typography.metaSize
+  },
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    flexShrink: 0
   },
   pressed: {
     backgroundColor: colors.translucentFill

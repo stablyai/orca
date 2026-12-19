@@ -191,8 +191,10 @@ export function useMobileNativeChatImageAttachments({
           ? {
               ...intent,
               carried: { images: pendingImages, files: sentFiles },
-              onHandBack: () =>
+              onHandBack: () => {
+                intent?.onHandBack?.()
                 returnMobileNativeChatDraftAttachments(destination, pendingImages, sentFiles)
+              }
             }
           : intent
         if (structuredNativeChat && hasAttachments) {

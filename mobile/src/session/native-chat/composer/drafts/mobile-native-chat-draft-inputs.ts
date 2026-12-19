@@ -4,6 +4,7 @@ import { pickedSkillsInText } from '../../../../../../src/shared/agent-session/r
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { PendingNativeChatImage } from '../attachments/mobile-native-chat-image-attachment'
 import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
+import type { MobileNativeChatDraftAnnotation } from '../annotations/mobile-native-chat-annotations'
 import { saveMobileNativeChatDraft } from './mobile-native-chat-draft-persistence'
 import type { MobileNativeChatSavedTargetSelection } from './mobile-native-chat-saved-drafts'
 import { MobileNativeChatDraftDestination } from './mobile-native-chat-draft-destination'
@@ -17,11 +18,12 @@ export type MobileNativeChatDraftInputs = {
   images: readonly PendingNativeChatImage[]
   files: readonly PendingNativeChatFile[]
   skills: readonly AgentJournalSkillRef[]
+  annotations: readonly MobileNativeChatDraftAnnotation[]
   pending?: number
   targetSelection?: MobileNativeChatSavedTargetSelection
   targetSelectionTouched?: true
 }
-const empty: MobileNativeChatDraftInputs = { images: [], files: [], skills: [] }
+const empty: MobileNativeChatDraftInputs = { images: [], files: [], skills: [], annotations: [] }
 const drafts = new Map<string, MobileNativeChatDraftInputs>()
 const listeners = new Map<string, Set<() => void>>()
 const destinations = new Map<string, MobileNativeChatDraftDestination>()
@@ -149,6 +151,7 @@ export function closeMobileNativeChatEditInputs(
       ],
       files: [...current.files, ...(clean ? [] : input.files)],
       skills: [...current.skills, ...(clean ? [] : input.skills)],
+      annotations: current.annotations,
       pending: (current.pending ?? 0) + (input.pending ?? 0)
     }))
     destination.redirect(target)
