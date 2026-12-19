@@ -218,6 +218,7 @@ export async function fetchGrokRateLimits(
     return result('error', readResult.error)
   }
   let session = readResult.session
+  let cliFallbackError: string | null = null
   const cursorSession = readResult.cursorIssued ? readResult.session : readResult.freshCursorSession
   if (cursorSession) {
     const cliUsage = await fetchGrokCliUsage(cursorSession, options)
@@ -225,9 +226,11 @@ export async function fetchGrokRateLimits(
       return cliUsage.limits
     }
     if (cliUsage.kind === 'error') {
-      return result('error', cliUsage.message, { source: 'cli' })
-    }
-    if (readResult.cursorIssued) {
+      if (readResult.cursorIssued || options.signal?.aborted) {
+        return result('error', cliUsage.message, { source: 'cli' })
+      }
+      cliFallbackError = cliUsage.message
+    } else if (readResult.cursorIssued) {
       return result('unavailable', 'Grok usage is not available yet for Grok Build 2.0 sign-ins', {
         unsupportedUsage: true
       })
@@ -251,6 +254,9 @@ export async function fetchGrokRateLimits(
     }
   }
   if (!isGrokAccessTokenFresh(session)) {
+    if (cliFallbackError !== null) {
+      return result('error', cliFallbackError, { source: 'cli' })
+    }
     // Missing auth returned earlier; this stored session refreshes on next Grok use, so do not request login (#8497).
     return result(
       'error',

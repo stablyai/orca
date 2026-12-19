@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { runProcess } from '@orca/process-host'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { stripAnsiEscapeSequences } from '../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { GrokAuthSession } from './grok-auth'
 import {
@@ -132,6 +133,14 @@ export async function fetchGrokCliUsage(
             )
           ) {
             markGrokUsageSubcommandUnsupported(resolved.program)
+            return { kind: 'unsupported' }
+          }
+          // Plan eligibility depends on the signed-in account, not the CLI binary; do not poison the binary cache.
+          if (
+            /can['’]?t show your plan['’]?s usage here/i.test(
+              stripAnsiEscapeSequences(`${proc.stderr}\n${proc.stdout}`)
+            )
+          ) {
             return { kind: 'unsupported' }
           }
           return { kind: 'error', message: 'Grok usage request failed' }
