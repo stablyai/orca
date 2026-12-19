@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
+import { agentPathsSchema } from '../agent-definitions/reader'
 
 export const HUB_FILE = 'workspace.json'
 export const HUB_LOCAL_FILE = 'workspace.local.json'
@@ -45,6 +46,8 @@ const hubSchema = z.looseObject({
   postgres: z.strictObject({ dsn: secretRef }).optional(),
   mcp: mcpEndpoint.optional(),
   heartbeats: z.array(heartbeat).optional(),
+  // Another tool may use this key, so an unknown shape falls back to the default paths.
+  agents: agentPathsSchema.optional().catch(undefined),
   host: z.looseObject({ adapter: z.enum(['herdr', 'orca']) }).optional()
 })
 
