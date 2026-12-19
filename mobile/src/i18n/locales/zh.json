@@ -10308,5 +10308,17 @@
     "clearFilters": "清除筛选",
     "emptyBody": "创建工作区后会显示在这里。",
     "search": "搜索工作区"
+  },
+  "crashReport": {
+    "sent": "已发送错误报告",
+    "uiErrorTitle": "Orca 遇到了可恢复的界面错误",
+    "closedTitle": "Orca 意外关闭",
+    "uiErrorDescription": "发送一份保护隐私的诊断报告，帮助我们了解出错的界面部分",
+    "closedSummary": "发送保护隐私的报告，帮助我们修复问题",
+    "uiErrorNotesPlaceholder": "可选：出现此界面错误前你在做什么？",
+    "closedNotesQuestion": "你当时在做什么？（可选）",
+    "details": "详情",
+    "sendReport": "发送报告",
+    "dontSend": "不发送"
   }
 }
