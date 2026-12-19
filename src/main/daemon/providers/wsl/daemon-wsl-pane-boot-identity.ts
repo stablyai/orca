@@ -1,5 +1,5 @@
 /**
- * Each WSL bridge pane remembers its distro's boot id from its spawn, so an exit the running list
+ * Each WSL pane remembers its distro's boot id from its spawn, so an exit the running list
  * calls 'running' can still be told apart as the distro having been terminated and booted again.
  * Reads go through the background-work gate (E9): only into a distro a fresh list says is running.
  */
@@ -11,17 +11,17 @@ import { onRunningWslDistrosStopped } from '../../../wsl/discovery/wsl-running-d
 import { readWslDistroBootId } from '../../../wsl/discovery/wsl-distro-boot-id'
 import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 
-export type WslBridgeBootIdentityDeps = {
+export type WslPaneBootIdentityDeps = {
   isRunning: (distro: string) => Promise<boolean>
   /** Null when the id could not be read. */
   readBootId: (distro: string) => Promise<string | null>
   /** Confirmed running lists that no longer name a distro; returns an unsubscribe. */
   onDistrosStopped?: (listener: (stopped: string[]) => void) => () => void
-  /** A bridge exit may be its distro stopping: later background reads must start after it settles. */
+  /** A WSL pane exit may be its distro stopping: later background reads must start after it settles. */
   noteMayHaveStopped?: (distro: string, options: { shellExit: boolean }) => void
 }
 
-export const PRODUCTION_WSL_BRIDGE_BOOT_IDENTITY_DEPS: WslBridgeBootIdentityDeps = {
+export const PRODUCTION_WSL_PANE_BOOT_IDENTITY_DEPS: WslPaneBootIdentityDeps = {
   isRunning: isWslDistroRunningForBackgroundWork,
   readBootId: readWslDistroBootId,
   onDistrosStopped: onRunningWslDistrosStopped,
@@ -32,8 +32,8 @@ function distroKey(distro: string): string {
   return distro.trim().toLowerCase()
 }
 
-export class WslBridgeBootIdentity {
-  // One read per distro boot, reused by later spawns; any bridge exit of the distro drops it.
+export class WslPaneBootIdentity {
+  // One read per distro boot, reused by later spawns; any WSL pane exit of the distro drops it.
   private readonly byDistro = new Map<string, Promise<string | null>>()
   // A burst of exits (a terminate exits every pane) shares one read of the current id.
   private readonly currentReads = new Map<string, Promise<string | null>>()
@@ -42,11 +42,11 @@ export class WslBridgeBootIdentity {
     { distro: string; incarnationId: string | undefined; bootId: Promise<string | null> }
   >()
 
-  // Held only while a bridge pane lives, so an idle adapter keeps no listener.
+  // Held only while a WSL pane lives, so an idle adapter keeps no listener.
   private unsubscribeStops: (() => void) | null = null
 
   constructor(
-    private readonly deps: WslBridgeBootIdentityDeps = PRODUCTION_WSL_BRIDGE_BOOT_IDENTITY_DEPS
+    private readonly deps: WslPaneBootIdentityDeps = PRODUCTION_WSL_PANE_BOOT_IDENTITY_DEPS
   ) {}
 
   /** A spawn or reattach of `sessionId`; a new incarnation takes the distro's current boot id. */
@@ -97,7 +97,7 @@ export class WslBridgeBootIdentity {
   }
 
   /**
-   * After a bridge exit the running list answered 'running' and a user act woke the distro since:
+   * After a WSL pane exit the running list answered 'running' and a user act woke the distro since:
    * has it booted again? Execs into the distro, so never call it for an exit alone.
    */
   async rebootedSinceSpawn(sessionId: string, distro: string): Promise<boolean> {

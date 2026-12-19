@@ -1,5 +1,5 @@
 /**
- * Live local WSL (bridge) terminals per distro: the hook relay for a distro idles out only when
+ * Live local WSL terminals per distro: the hook relay for a distro idles out only when
  * none remain. Fed by the PTY layer at spawn, reattach and exit.
  */
 import { wslHookRelayStateKey } from './wsl-hook-relay-state-key'
@@ -10,7 +10,7 @@ const UNNAMED_DISTRO = ''
 
 type PresenceListener = (distro: string) => void
 
-export class WslBridgePtyPresence {
+export class WslLocalPtyPresence {
   private readonly distroByPty = new Map<string, string>()
   private readonly listeners = new Set<PresenceListener>()
 
@@ -60,4 +60,4 @@ export class WslBridgePtyPresence {
   }
 }
 
-export const wslBridgePtyPresence = new WslBridgePtyPresence()
+export const wslLocalPtyPresence = new WslLocalPtyPresence()

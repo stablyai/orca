@@ -1,5 +1,5 @@
 /**
- * Whether the terminal daemon still runs a bridge session in a distro, mounted or not: after a
+ * Whether the terminal daemon still runs a WSL session in a distro, mounted or not: after a
  * relaunch a hidden worktree's or headless tab's session is live in the daemon though no pane in
  * this app run has noted it, and orchestration, automations or mobile may wake its agent.
  */
@@ -12,7 +12,7 @@ import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { wslHookRelayStateKey } from './wsl-hook-relay-state-key'
 
 /** 'unverifiable' when any daemon generation couldn't answer: the relay then stays. */
-export type DaemonBridgeSessionVerdict = 'live' | 'none' | 'unverifiable'
+export type DaemonWslSessionVerdict = 'live' | 'none' | 'unverifiable'
 
 function sessionDistro(session: SessionInfo): string | null {
   if (typeof session.wslDistro === 'string') {
@@ -24,10 +24,10 @@ function sessionDistro(session: SessionInfo): string | null {
     : null
 }
 
-export function daemonBridgeSessionVerdict(
+export function daemonWslSessionVerdict(
   sessions: readonly SessionInfo[] | null,
   distro: string
-): DaemonBridgeSessionVerdict {
+): DaemonWslSessionVerdict {
   if (!sessions) {
     return 'unverifiable'
   }
@@ -40,12 +40,10 @@ export function daemonBridgeSessionVerdict(
     : 'none'
 }
 
-export async function readDaemonBridgeSessions(
-  distro: string
-): Promise<DaemonBridgeSessionVerdict> {
+export async function readDaemonWslSessions(distro: string): Promise<DaemonWslSessionVerdict> {
   // No daemon: local terminals run in this process, and presence already counts them all.
   if (!getDaemonProvider()) {
     return 'none'
   }
-  return daemonBridgeSessionVerdict(await listLiveDaemonSessions().catch(() => null), distro)
+  return daemonWslSessionVerdict(await listLiveDaemonSessions().catch(() => null), distro)
 }

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { classifyWslBridgeExit, type ReadRunningWslDistros } from './daemon-wsl-bridge-exit'
-import { WslBridgeBootIdentity } from './daemon-wsl-bridge-boot-identity'
+import { classifyWslPaneExit, type ReadRunningWslDistros } from './daemon-wsl-pane-exit'
+import { WslPaneBootIdentity } from './daemon-wsl-pane-boot-identity'
 import { runAsWslUserAct } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import {
   noteWslDistroMayHaveStopped,
@@ -30,7 +30,7 @@ afterEach(() => {
 async function exitedPane(shellExit = false) {
   let bootId = 'boot-a'
   const readBootId = vi.fn(async () => bootId)
-  const identity = new WslBridgeBootIdentity({
+  const identity = new WslPaneBootIdentity({
     isRunning: async () => true,
     readBootId,
     noteMayHaveStopped: noteWslDistroMayHaveStopped
@@ -50,13 +50,13 @@ async function settle<T>(promise: Promise<T>): Promise<T> {
   return promise
 }
 
-describe('classifyWslBridgeExit', () => {
+describe('classifyWslPaneExit', () => {
   it('never execs for a boot id while a terminating distro is still listed', async () => {
     const { identity, readBootId, exitAt } = await exitedPane()
     const readRunning = vi.fn<ReadRunningWslDistros>(async () => running())
 
     const verdict = await settle(
-      classifyWslBridgeExit(distro, exitAt, readRunning, () =>
+      classifyWslPaneExit(distro, exitAt, readRunning, () =>
         identity.rebootedSinceSpawn('session-1', distro)
       )
     )
@@ -80,7 +80,7 @@ describe('classifyWslBridgeExit', () => {
     })
     const readRunning = vi.fn<ReadRunningWslDistros>(async () => running())
 
-    const classified = classifyWslBridgeExit(distro, exitAt, readRunning, () =>
+    const classified = classifyWslPaneExit(distro, exitAt, readRunning, () =>
       identity.rebootedSinceSpawn('session-1', distro)
     )
     // The user opens a WSL terminal in the distro while the first list still names it.
@@ -96,7 +96,7 @@ describe('classifyWslBridgeExit', () => {
     const { exitAt } = await exitedPane()
     const readRunning = vi.fn<ReadRunningWslDistros>(async () => running())
     let verdict: string | undefined
-    void classifyWslBridgeExit(distro, exitAt, readRunning, async () => false).then(
+    void classifyWslPaneExit(distro, exitAt, readRunning, async () => false).then(
       (answer) => (verdict = answer)
     )
     await vi.advanceTimersByTimeAsync(4_000)
@@ -113,7 +113,7 @@ describe('classifyWslBridgeExit', () => {
     const { identity, readBootId, exitAt } = await exitedPane()
     const readRunning = vi.fn<ReadRunningWslDistros>(async () => running())
     let verdict: string | undefined
-    void classifyWslBridgeExit(distro, exitAt, readRunning, () =>
+    void classifyWslPaneExit(distro, exitAt, readRunning, () =>
       identity.rebootedSinceSpawn('session-1', distro)
     ).then((answer) => (verdict = answer))
     // Another pane of the distro exits every 3 s while WSL keeps listing it.
@@ -131,7 +131,7 @@ describe('classifyWslBridgeExit', () => {
     const act = runAsWslUserAct(distro, () => new Promise<void>((resolve) => (settleAct = resolve)))
     const { identity, readBootId, exitAt } = await exitedPane()
     const readRunning = vi.fn<ReadRunningWslDistros>(async () => running())
-    const classified = classifyWslBridgeExit(distro, exitAt, readRunning, () =>
+    const classified = classifyWslPaneExit(distro, exitAt, readRunning, () =>
       identity.rebootedSinceSpawn('session-1', distro)
     )
     await vi.advanceTimersByTimeAsync(700)
@@ -154,7 +154,7 @@ describe('classifyWslBridgeExit', () => {
     )
 
     const verdict = await settle(
-      classifyWslBridgeExit(distro, exitAt, readRunning, rebootedSinceSpawn)
+      classifyWslPaneExit(distro, exitAt, readRunning, rebootedSinceSpawn)
     )
 
     expect(verdict).toBe(expected)
@@ -166,7 +166,7 @@ describe('classifyWslBridgeExit', () => {
     const { identity, readBootId, exitAt } = await exitedPane(true)
     const readRunning = vi.fn<ReadRunningWslDistros>(async () => running())
     let verdict: string | undefined
-    void classifyWslBridgeExit(distro, exitAt, readRunning, () =>
+    void classifyWslPaneExit(distro, exitAt, readRunning, () =>
       identity.rebootedSinceSpawn('session-1', distro)
     ).then((answer) => (verdict = answer))
 
@@ -183,7 +183,7 @@ describe('classifyWslBridgeExit', () => {
       readRunning.mock.calls.length === 1 ? running() : STOPPED
     )
     let verdict: string | undefined
-    void classifyWslBridgeExit(distro, exitAt, readRunning, async () => false).then(
+    void classifyWslPaneExit(distro, exitAt, readRunning, async () => false).then(
       (answer) => (verdict = answer)
     )
 

@@ -1,5 +1,5 @@
 /**
- * A WSL bridge pane's process exit, when its whole distro is gone (`wsl --terminate`, a shutdown
+ * A WSL pane's process exit, when its whole distro is gone (`wsl --terminate`, a shutdown
  * or a crash), is host loss, not the shell exiting: like a daemon crash, the pane keeps its tab
  * and history and cold-restores later. `wsl.exe` reports such an exit as an ordinary code (1),
  * so only the running list, and the distro's boot id when a user act booted it again first, tells
@@ -17,7 +17,7 @@ import {
 /** The code a synthetic host-loss exit carries, as after a daemon crash. */
 export const WSL_DISTRO_LOSS_EXIT_CODE = -1
 
-// Each list of a non-zero bridge exit gives wsl.exe this long before its retry; a clean exit 0 skips it.
+// Each list of a non-zero WSL pane exit gives wsl.exe this long before its retry; a clean exit 0 skips it.
 const WSL_EXIT_CHECK_FIRST_MS = 3_000
 // One retry past the failure backoff when a read can't answer. A list naming the distro is read
 // again past each stop's confirm window, waiting until at most WSL_STOP_CONFIRM_MAX_WAIT_MS (15 s)
@@ -29,8 +29,8 @@ export type ReadRunningWslDistros = (options: {
   bypassFailureBackoff?: boolean
 }) => Promise<WslRunningDistrosRead>
 
-/** What the running list said about the distro after a bridge exit. */
-export type WslBridgeExitVerdict = 'lost' | 'running' | 'unavailable'
+/** What the running list said about the distro after a WSL pane exit. */
+export type WslPaneExitVerdict = 'lost' | 'running' | 'unavailable'
 
 /**
  * Lost only when a running list confirmed after the exit lacks the distro. The probe is the shared,
@@ -40,12 +40,12 @@ export type WslBridgeExitVerdict = 'lost' | 'running' | 'unavailable'
  * late means unchanged: the exit stays an exit. A list naming the distro inside the stop's confirm
  * window (`wsl --terminate` takes seconds) is read again once that window has passed.
  */
-export async function checkWslBridgeDistro(
+export async function checkWslPaneDistro(
   distro: string,
   exitAt: number,
   readRunning: ReadRunningWslDistros = readConfirmedRunningWslDistros,
   { firstMs = WSL_EXIT_CHECK_FIRST_MS, totalMs = WSL_EXIT_CHECK_TOTAL_MS } = {}
-): Promise<WslBridgeExitVerdict> {
+): Promise<WslPaneExitVerdict> {
   // WSL keeps listing a stopping distro for a moment; a read inside that window would say 'running'.
   const startedAfter = await settledWslRunningReadAnchor(distro, exitAt)
   const key = distro.trim().toLowerCase()
@@ -110,19 +110,19 @@ async function readWithin(
 }
 
 /**
- * The verdict for a bridge exit. The boot id, which tells a distro booted again since the pane's
+ * The verdict for a WSL pane exit. The boot id, which tells a distro booted again since the pane's
  * spawn, is read only once a user act (a WSL terminal spawn) has woken the distro since the exit:
  * reading it execs into the distro, which would boot one the user just terminated. Without such a
  * wake, a terminate and reboot by something else reads as 'running' (the exit stays an exit).
  */
-export async function classifyWslBridgeExit(
+export async function classifyWslPaneExit(
   distro: string,
   exitAt: number,
   readRunning: ReadRunningWslDistros | undefined,
   rebootedSinceSpawn: () => Promise<boolean>,
   wokenSince: (distro: string, since: number) => boolean = wasWslDistroStartedByActSince
-): Promise<WslBridgeExitVerdict | 'rebooted'> {
-  const verdict = await checkWslBridgeDistro(distro, exitAt, readRunning)
+): Promise<WslPaneExitVerdict | 'rebooted'> {
+  const verdict = await checkWslPaneDistro(distro, exitAt, readRunning)
   return verdict === 'running' && wokenSince(distro, exitAt) && (await rebootedSinceSpawn())
     ? 'rebooted'
     : verdict
