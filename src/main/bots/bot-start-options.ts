@@ -45,6 +45,10 @@ export function inheritedHomeLaunch(
   if (!launch) {
     return undefined
   }
+  // Fall back to the same agent's pin without copying options from an unknown model.
+  if (launch.model === undefined && agent === bot.agent && bot.launch?.model) {
+    return undefined
+  }
   const compatibleDefaults =
     agent === bot.agent && launch.model !== undefined && launch.model === bot.launch?.model
       ? bot.launch?.options
