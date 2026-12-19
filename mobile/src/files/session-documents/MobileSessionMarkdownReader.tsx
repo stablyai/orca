@@ -26,7 +26,8 @@ import { useMobileSessionMarkdownFileLinkOpener } from '../markdown/use-mobile-m
 import { loadMarkdownPreviewImage } from '../markdown/mobile-markdown-image-source'
 import {
   getDocumentEditDraftSnapshot,
-  markdownTabDraftKey
+  markdownTabDraftKey,
+  saveDocumentEditDraft
 } from '../../drafts/document-edit-draft-rows'
 import {
   collectOrphanedMarkdownDrafts,
@@ -267,7 +268,20 @@ export function MarkdownReader({
                 return
               }
               editDraft.discardOffer()
-              onDiscardOffer?.()
+              if (orphaned && ready?.isDirty) {
+                // Keep live edits durable after dismissing an older offer, since autosave stops while orphaned.
+                saveDocumentEditDraft(
+                  draftKey,
+                  {
+                    content: ready.localContent,
+                    baseHash: editDraft.baseHash ?? '',
+                    savedAt: Date.now()
+                  },
+                  draftLocation
+                )
+              } else if (!ready?.isDirty) {
+                onDiscardOffer?.()
+              }
             },
             onRestore: editDraft.restore,
             onCopy: () => onCopy(editDraft.offer?.content ?? '')
