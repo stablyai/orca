@@ -267,15 +267,15 @@ export function createAntigravityFileCredentialBackend(
   return {
     automaticSelection: async () => true,
     read: () => inCredentialFileOrder(`${path}.mutation`, () => readForOperation()),
-    async write(contents, expected, beforeWrite) {
-      return inCredentialFileOrder(`${path}.mutation`, async () => {
+    write: (contents, expected, beforeWrite) =>
+      inCredentialFileOrder(`${path}.mutation`, async () => {
         parseCredential(contents)
-        const current = await readForOperation(expected)
-        if (current?.contents !== (expected ?? undefined)) {
+        if ((await readForOperation(expected))?.contents !== (expected ?? undefined)) {
           throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
         }
         if (
           beforeWrite &&
+          expected !== null &&
           process.platform === 'linux' &&
           (await supportsAntigravityCredentialExchange())
         ) {
@@ -319,6 +319,5 @@ export function createAntigravityFileCredentialBackend(
           throw markPublishedError(error)
         }
       })
-    }
   }
 }

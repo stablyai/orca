@@ -124,7 +124,7 @@ export async function removeUnifiedSessionFlag(flagPath: string): Promise<void> 
 /** Where a login is staged in the slot agy doesn't read yet; never asked to publish unless
  *  `publishesOnWrite` is true (e.g. a Linux app-data unified marker already selects the file). */
 export type AntigravitySlotMedium = {
-  write(contents: string): Promise<void>
+  write(contents: string, beforeWrite?: () => void): Promise<void>
   publishesOnWrite?: boolean
 }
 
@@ -132,13 +132,17 @@ export type AntigravitySlotMedium = {
 export const fileSlotMedium = (
   file: {
     read(): Promise<AntigravityNativeCredential | null>
-    write(contents: string, expected: string | null): Promise<void>
+    write(contents: string, expected: string | null, beforeWrite?: () => void): Promise<void>
   },
   publishesOnWrite = false
 ): AntigravitySlotMedium => ({
   publishesOnWrite,
-  write: async (contents) =>
-    file.write(contents, publishesOnWrite ? null : ((await file.read())?.contents ?? null))
+  write: async (contents, beforeWrite) =>
+    file.write(
+      contents,
+      publishesOnWrite ? null : ((await file.read())?.contents ?? null),
+      publishesOnWrite ? beforeWrite : undefined
+    )
 })
 
 /** Desktop hosts write a slot's keyring item when the login comes from the keyring or the item
@@ -232,8 +236,7 @@ export async function writeSlottedAntigravityCredential(input: {
       throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
     }
     await input.verifyBeforeFlip?.()
-    input.beforeWrite?.()
-    await medium.write(contents)
+    await medium.write(contents, input.beforeWrite)
     // Target write already exposed the new login to observers watching the app-data unified marker,
     // so any subsequent flag-write or readback failure must be reported as published.
     try {

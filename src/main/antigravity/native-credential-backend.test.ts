@@ -680,3 +680,51 @@ it.skipIf(process.platform === 'win32')(
     }
   }
 )
+
+it.skipIf(process.platform === 'win32')(
+  'skips beforeWrite when guarded unified file preparation fails and invokes it once at publication',
+  async () => {
+    const unified = (subject: string) =>
+      JSON.stringify({ ...JSON.parse(credential(subject)), unified: true })
+    const root = path.join(home, '.gemini', 'antigravity-cli')
+    const desktopFlag = path.join(home, '.gemini', 'antigravity-unified-session')
+    const appFlag = path.join(root, 'antigravity-oauth-token-unified-session')
+    const unifiedFile = path.join(root, 'antigravity-oauth-token-unified')
+    const stageDir = path.join(root, '.orca-credential-switch')
+    await mkdir(root, { recursive: true })
+    const legacyA = credential('legacy-a')
+    const tokenB = unified('unified-b')
+    await writeFile(path.join(root, 'antigravity-oauth-token'), legacyA, { mode: 0o600 })
+    await writeFile(appFlag, '', { mode: 0o600 })
+    // Block staging preparation with a non-directory entry at the stage path.
+    await writeFile(stageDir, 'blocked', { mode: 0o600 })
+    vi.spyOn(nativeLinuxCredentials, 'readAntigravityLinuxCredential').mockResolvedValue(null)
+
+    const backend = createAntigravityHostCredentialBackend(home)
+    const beforeWrite = vi.fn()
+    const prepError = await backend
+      .write(tokenB, legacyA, beforeWrite)
+      .catch((caught: unknown) => caught)
+
+    expect(prepError).toBeInstanceOf(Error)
+    expect(prepError).not.toMatchObject({ published: true })
+    expect(beforeWrite).not.toHaveBeenCalled()
+    expect(existsSync(unifiedFile)).toBe(false)
+    expect(existsSync(desktopFlag)).toBe(false)
+    expect((await backend.read())?.contents).toBe(legacyA)
+
+    // Once staging can proceed, beforeWrite runs once immediately before canonical token publication.
+    await rm(stageDir)
+    const atPublish: [boolean, boolean][] = []
+    const publishGuard = vi.fn(() => {
+      atPublish.push([existsSync(unifiedFile), existsSync(desktopFlag)])
+    })
+    await backend.write(tokenB, legacyA, publishGuard)
+
+    expect(publishGuard).toHaveBeenCalledTimes(1)
+    expect(atPublish).toEqual([[false, false]])
+    expect(readFileSync(unifiedFile, 'utf8')).toBe(tokenB)
+    expect(existsSync(desktopFlag)).toBe(true)
+    expect((await backend.read())?.contents).toBe(tokenB)
+  }
+)
