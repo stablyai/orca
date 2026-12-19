@@ -1,3 +1,4 @@
+import { isAzureDevOpsOrganizationName } from './azure-devops-organization-name'
 import { isUnresolvedSshHostAlias, normalizeBitbucketRemoteHost } from './git-remote-host-alias'
 
 export type GitRemoteIdentity = {
@@ -59,6 +60,80 @@ function normalizeRemoteHost(host: string): string {
   return normalizeBitbucketRemoteHost(host)
 }
 
+/** Azure SSH clone URLs use a different host and a v3 path than the HTTPS remote of the same repo. */
+function canonicalAzureSshRemoteKey(host: string, path: string): string | null {
+  if (host !== 'ssh.dev.azure.com' && host !== 'vs-ssh.visualstudio.com') {
+    return null
+  }
+  const parts = path.split('/')
+  if (parts.length !== 4 || parts[0]?.toLowerCase() !== 'v3') {
+    return null
+  }
+  const organization = parts[1]
+  const project = parts[2]
+  const repository = parts[3]
+  if (!organization || !project || !repository) {
+    return null
+  }
+  if (host === 'ssh.dev.azure.com') {
+    return azureHttpsRemoteKey('dev.azure.com', [organization, project, '_git', repository])
+  }
+  if (!isAzureDevOpsOrganizationName(organization)) {
+    return null
+  }
+  return azureHttpsRemoteKey(`${organization.toLowerCase()}.visualstudio.com`, [
+    project,
+    '_git',
+    repository
+  ])
+}
+
+function azureHttpsRemoteKey(host: string, segments: readonly string[]): string | null {
+  try {
+    const parsed = new URL(`https://${host}/${segments.join('/')}`)
+    // The caller already removed one trailing .git. A second strip would turn a repository named Repo.git into Repo.
+    const path = parsed.pathname.replace(/^\/+/, '').replace(/\/+$/, '')
+    if (!path || parsed.hostname.toLowerCase() !== host.toLowerCase()) {
+      return null
+    }
+    return `${parsed.hostname.toLowerCase()}/${path}`
+  } catch {
+    return null
+  }
+}
+
+/** First argument is the stored key. Only that side may be a pre-rewrite Azure SSH identity. */
+export function gitRemoteCanonicalKeysMatch(
+  storedKey: string | null | undefined,
+  requestedKey: string | null | undefined
+): boolean {
+  if (!storedKey || !requestedKey) {
+    return false
+  }
+  return storedKey === requestedKey || legacyAzureSshCanonicalKey(storedKey) === requestedKey
+}
+
+function legacyAzureSshCanonicalKey(storedKey: string): string | null {
+  const separator = storedKey.indexOf('/')
+  if (separator <= 0) {
+    return null
+  }
+  const host = storedKey.slice(0, separator).toLowerCase()
+  if (host !== 'ssh.dev.azure.com' && host !== 'vs-ssh.visualstudio.com') {
+    return null
+  }
+  return canonicalAzureSshRemoteKey(host, storedKey.slice(separator + 1))
+}
+
+function canonicalRemoteKey(host: string, path: string, protocol?: string): string {
+  // An https URL on the SSH hostname is not the clone form already stored as a project key.
+  const sshProtocol = protocol == null || protocol === 'ssh:' || protocol === 'git+ssh:'
+  if (!sshProtocol) {
+    return `${host}/${path}`
+  }
+  return canonicalAzureSshRemoteKey(host, path) ?? `${host}/${path}`
+}
+
 export function isLocalFilesystemRemote(remoteUrl: string): boolean {
   return /^[A-Za-z]:[\\/]/.test(remoteUrl)
 }
@@ -76,14 +151,14 @@ export function normalizeGitRemoteUrl(remoteUrl: string): string | null {
   if (scpMatch) {
     const host = normalizeRemoteHost(scpMatch[2] ?? '')
     const path = normalizeRemotePath(scpMatch[3] ?? '')
-    return host && path ? `${host}/${path}` : null
+    return host && path ? canonicalRemoteKey(host, path) : null
   }
 
   try {
     const parsed = new URL(trimmed)
     const host = normalizeRemoteHost(parsed.hostname)
     const path = normalizeRemotePath(parsed.pathname)
-    return host && path ? `${host}/${path}` : null
+    return host && path ? canonicalRemoteKey(host, path, parsed.protocol.toLowerCase()) : null
   } catch {
     return null
   }
