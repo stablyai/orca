@@ -141,7 +141,9 @@ function appendToOpenFence(
     ...(math ? { end: source.length } : {}),
     tree: { type: 'root', children: [updated] }
   }
-  return { ...previous, source, blocks: [...previous.blocks.slice(0, -1), block] }
+  const blocks = previous.blocks.slice()
+  blocks[blocks.length - 1] = block
+  return { ...previous, source, blocks }
 }
 
 // remend can close inline formatting or trim the end while a block streams.

@@ -1,7 +1,14 @@
 import { claudeBackgroundArgs } from '../../../text-generation/launch/claude-background-run-isolation'
 import { assertJsonTextStructureWithinLimits } from '../../../json-stream/json-text-structure-limit'
 import { withoutTerminalEscapePrefix } from '../../../json-stream/terminal-escape-prefix'
-import { labelFromModelId, withoutClaudeVendor } from './model-id-label'
+import {
+  baseModelId,
+  hasWindowSuffix,
+  labelFromModelId,
+  unlistedModelLabel,
+  withoutClaudeVendor,
+  withoutWindowSuffix
+} from './model-id-label'
 
 // claude models starts chat; list_models over --print stream-json reads the picker without an API turn. Older CLIs return error with exit 0; keep seed models.
 export const CLAUDE_MODEL_LIST_STDIN = `${JSON.stringify({
@@ -33,6 +40,12 @@ export function claudeListedModelLabel(modelId: string): string {
   return withoutClaudeVendor(labelFromModelId(modelId.replace(/-\d{8}(?=$|\[)/, '')))
 }
 
+/** A listed row is keyed by the versioned model it runs, unless its value only adds a window suffix
+ *  (`[1m]`) to that model: the value keeps the window at launch. */
+function claudeListedRowId(value: string, resolvedModel: string | null | undefined): string {
+  return resolvedModel && baseModelId(resolvedModel) !== baseModelId(value) ? resolvedModel : value
+}
+
 /** The CLI names an alias `Opus 5.5` but a full id `Claude Opus 5.5`. Claude's lists sit under the Claude agent,
  *  so drop the vendor before a `<family> <version>` name only; a custom name (`Claude via Gateway`) stays whole. */
 export function claudeCliModelLabel(displayName: string): string {
@@ -40,7 +53,7 @@ export function claudeCliModelLabel(displayName: string): string {
 }
 
 /** An alias the CLI names like a listed row (`Opus 5.5` beside claude-opus-5-5) is named from its own id (`Opus`), disambiguating further if that label is also taken. */
-export function claudeAliasLabel(
+function claudeAliasLabel(
   alias: string,
   label: string,
   listed: readonly { label: string }[]
@@ -69,6 +82,66 @@ export function claudeAliasLabel(
 
 export function claudeModelAlias(agent: string, model: string): boolean {
   return agent === 'claude' && /^(?:sonnet|opus|haiku|fable)(?:\[1m\])?$/i.test(model)
+}
+
+export type ClaudeListingRow<T> = { entry: T; id: string; label: string; isDefault: boolean }
+
+/** Rows for every Claude list_models parser: keyed by claudeListedRowId so a pick saves the id the CLI reports after a turn,
+ *  then aliases no row is keyed by. The `default` entry marks the row it runs, window ignored, adding one only if none is listed. */
+export function claudeListingRows<
+  T extends { id: string; label: string; resolvedModel?: string | null }
+>(entries: readonly T[]): ClaudeListingRow<T>[] {
+  const choices = entries.filter((entry) => entry.id !== 'default')
+  const rows: ClaudeListingRow<T>[] = []
+  for (const entry of choices) {
+    const id = claudeListedRowId(entry.id, entry.resolvedModel)
+    if (id !== 'default' && !rows.some((row) => row.id === id)) {
+      const label = id === entry.id ? entry.label : claudeListedModelLabel(id)
+      rows.push({ entry, id, label, isDefault: false })
+    }
+  }
+  // A window row named like a plain row or its own windowless model (`Opus 5.5`, which a chat may save or report)
+  // leaves it that name and adds its window (`Opus 5.5 (1M context)`).
+  const plainLabels = new Set(
+    rows.filter((row) => !hasWindowSuffix(row.id)).map((row) => row.label)
+  )
+  for (const row of rows) {
+    const plain = withoutWindowSuffix(row.id)
+    if (
+      hasWindowSuffix(row.id) &&
+      (plainLabels.has(row.label) || unlistedModelLabel('claude', plain) === row.label)
+    ) {
+      row.label = `${row.label}${labelFromModelId(row.id.slice(plain.length))}`
+    }
+  }
+  const defaultEntry = entries.find((entry) => entry.id === 'default')
+  const defaultRuns = defaultEntry?.resolvedModel
+  if (defaultEntry && defaultRuns && defaultRuns !== 'default') {
+    const runs =
+      rows.find((row) => row.id === defaultRuns) ??
+      rows.find((row) => baseModelId(row.id) === baseModelId(defaultRuns))
+    if (runs) {
+      runs.isDefault = true
+    } else {
+      rows.push({
+        entry: defaultEntry,
+        id: defaultRuns,
+        label: claudeListedModelLabel(defaultRuns),
+        isDefault: true
+      })
+    }
+  }
+  for (const entry of choices) {
+    if (!rows.some((row) => row.id === entry.id)) {
+      rows.push({
+        entry,
+        id: entry.id,
+        label: claudeAliasLabel(entry.id, entry.label, rows),
+        isDefault: false
+      })
+    }
+  }
+  return rows
 }
 
 export type ClaudeListedModel = {
@@ -111,6 +184,7 @@ type RawListedModel = {
   supportsFastMode?: unknown
   supportsAutoMode?: unknown
   disabled?: unknown
+  resolvedModel?: unknown
 }
 
 function toListedModel(value: unknown): ClaudeListedModel | null {
@@ -129,6 +203,10 @@ function toListedModel(value: unknown): ClaudeListedModel | null {
       : id
   const description =
     typeof raw.description === 'string' && raw.description.trim() ? raw.description : undefined
+  const resolvedModel =
+    typeof raw.resolvedModel === 'string' && raw.resolvedModel.trim()
+      ? raw.resolvedModel
+      : undefined
   const effortLevels =
     raw.supportsEffort === true && Array.isArray(raw.supportedEffortLevels)
       ? raw.supportedEffortLevels.filter((level): level is string => typeof level === 'string')
@@ -139,18 +217,11 @@ function toListedModel(value: unknown): ClaudeListedModel | null {
     ...(description ? { description } : {}),
     effortLevels,
     supportsFastMode: raw.supportsFastMode === true,
-    ...(typeof raw.supportsAutoMode === 'boolean' ? { supportsAutoMode: raw.supportsAutoMode } : {})
+    ...(typeof raw.supportsAutoMode === 'boolean'
+      ? { supportsAutoMode: raw.supportsAutoMode }
+      : {}),
+    ...(resolvedModel ? { resolvedModel } : {})
   }
-}
-
-function valueOf(entry: unknown): unknown {
-  return entry && typeof entry === 'object' && 'value' in entry ? entry.value : undefined
-}
-
-function resolvedModelOf(entry: unknown): string | null {
-  const resolved =
-    entry && typeof entry === 'object' && 'resolvedModel' in entry ? entry.resolvedModel : undefined
-  return typeof resolved === 'string' && resolved.trim() ? resolved : null
 }
 
 export function parseClaudeModelList(stdout: string): ClaudeListedModel[] {
@@ -173,37 +244,14 @@ export function parseClaudeModelList(stdout: string): ClaudeListedModel[] {
     if (!Array.isArray(models)) {
       continue
     }
-    // Key rows by the versioned model they run, like the native-chat listing, so
-    // a remembered model matches here; an alias no row is keyed by stays listed.
-    const rows = models.filter((entry) => valueOf(entry) !== 'default')
-    const defaultRuns = resolvedModelOf(models.find((entry) => valueOf(entry) === 'default'))
-    const listed: ClaudeListedModel[] = []
-    for (const entry of [...rows, ...models.filter((entry) => !rows.includes(entry))]) {
-      const model = toListedModel(entry)
-      const resolved = resolvedModelOf(entry)
-      const id = resolved ?? model?.id
-      if (!model || !id || id === 'default' || listed.some((row) => row.id === id)) {
-        continue
-      }
-      listed.push({
-        ...model,
+    const listed = claudeListingRows(models.flatMap((entry) => toListedModel(entry) ?? [])).map(
+      ({ entry, id, label, isDefault }) => ({
+        ...entry,
         id,
-        ...(resolved ? { resolvedModel: resolved } : {}),
-        ...(resolved && resolved !== model.id ? { label: claudeListedModelLabel(resolved) } : {}),
-        ...(defaultRuns !== null && id === defaultRuns ? { isDefault: true as const } : {})
+        label,
+        ...(isDefault ? { isDefault: true as const } : {})
       })
-    }
-    for (const entry of rows) {
-      const model = toListedModel(entry)
-      const resolved = resolvedModelOf(entry)
-      if (model && !listed.some((row) => row.id === model.id)) {
-        listed.push({
-          ...model,
-          label: claudeAliasLabel(model.id, model.label, listed),
-          ...(resolved ? { resolvedModel: resolved } : {})
-        })
-      }
-    }
+    )
     if (listed.length > 0) {
       return listed
     }

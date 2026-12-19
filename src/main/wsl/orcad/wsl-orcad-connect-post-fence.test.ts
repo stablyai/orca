@@ -15,6 +15,7 @@ import { UNVERIFIABLE_ORCAD_TERMINAL_CENSUS } from '../../../shared/remote-runti
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { noteWslDistroMayHaveStopped } from '../discovery/wsl-background-distro-gate'
 import type * as HostTransport from './wsl-orcad-host-transport'
+import type * as DistroGate from '../discovery/wsl-background-distro-gate'
 import { openWslConnectStopFence, whileBackgroundFenced } from './wsl-orcad-connect-stop-fence'
 import {
   _resetWslBackgroundStopFencesForTests,
@@ -32,6 +33,8 @@ import { WslOrcadConnectionManager } from './wsl-orcad-connection'
 import type { WslOrcadConnectionStatus } from './wsl-orcad-connection-status'
 import type { WslOrcadLaunch } from './wsl-orcad-launch-contract'
 import { recoverWslOrcad } from './wsl-orcad-liveness-recovery'
+import { readWslDefaultUserBesidePin } from './wsl-orcad-account-facts'
+import { withWslHostLinuxUser } from './wsl-orcad-host-user'
 import { liveWslOrcadPairingRepairDeps } from './wsl-orcad-pairing-repair'
 import { WslOrcadReconnectBackoff } from './wsl-orcad-reconnect-backoff'
 
@@ -47,6 +50,15 @@ vi.mock('./wsl-orcad-background-death-check', () => ({
     deathCheck.distros.push(distro)
     return deathCheck.answer
   }
+}))
+
+// A running list probed now, for a background repair's wsl.exe (no stop heard needed).
+const runningNow = vi.hoisted((): { state: 'running' | 'stopped' | 'unverifiable' } => ({
+  state: 'running'
+}))
+vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
+  ...(await importOriginal<typeof DistroGate>()),
+  readWslDistroRunningState: async () => runningNow.state
 }))
 
 const repairSpawns = vi.hoisted(
@@ -340,6 +352,35 @@ describe("a no-boot connect's pairing repair", () => {
       fence.dispose()
     }
   })
+
+  // QA: `wsl --terminate` mid-repair, before Orca heard anything of it; the next wsl.exe booted it.
+  it.each(['stopped', 'unverifiable'] as const)(
+    'reads the running list before a wsl.exe, though no stop was heard (%s)',
+    async (state) => {
+      _resetWslBackgroundStopFencesForTests()
+      runningNow.state = state
+      // Only this read may prove a stop: a death check here would latch the fence by itself.
+      deathCheck.answer = 'running'
+      const deps = liveWslOrcadPairingRepairDeps('/tmp/user-data')
+      const fence = openWslConnectStopFence('RepairDistro')
+      holdBackgroundStopFence('RepairDistro', fence)
+      try {
+        repairSpawns.guest.length = 0
+        await expect(deps.readReadiness(await deps.connect(environment))).rejects.toThrow()
+        expect(repairSpawns.guest).toEqual([])
+        // A list that omits the distro proves the stop: the fence latches; no answer proves none.
+        if (state === 'stopped') {
+          expect(() => fence.assertNotStopped()).toThrow(WslDistroNotRunningError)
+        } else {
+          expect(() => fence.assertNotStopped()).not.toThrow()
+        }
+      } finally {
+        runningNow.state = 'running'
+        deathCheck.answer = 'stopped'
+        fence.dispose()
+      }
+    }
+  )
 
   it('reads as usual when no background sequence holds a fence', async () => {
     const deps = liveWslOrcadPairingRepairDeps('/tmp/user-data')
@@ -731,3 +772,30 @@ async function killDuringArm(
   await supervisor.dispose()
   return { ...run, published }
 }
+
+// Review (F22): the deploy's default-user read ran its own wsl.exe outside every background gate.
+describe("a no-boot connect's default-user read", () => {
+  it('starts no wsl.exe once the running list omits the distro', async () => {
+    _resetWslBackgroundStopFencesForTests()
+    runningNow.state = 'stopped'
+    const target = {
+      kind: 'wsl',
+      id: 'wsl:PinnedDistro',
+      distro: 'PinnedDistro',
+      label: 'P'
+    } as const
+    const fence = openWslConnectStopFence('PinnedDistro')
+    holdBackgroundStopFence('PinnedDistro', fence)
+    try {
+      repairSpawns.guest.length = 0
+      const other = await withWslHostLinuxUser('PinnedDistro', 'pinned', () =>
+        readWslDefaultUserBesidePin(target, new AbortController().signal)
+      )
+      expect(other).toBeNull()
+      expect(repairSpawns.guest).toEqual([])
+    } finally {
+      runningNow.state = 'running'
+      fence.dispose()
+    }
+  })
+})

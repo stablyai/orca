@@ -179,7 +179,8 @@ export function launchTerminalOnHost(
     viewMode: 'terminal',
     ...(args.activate === false ? { activate: false } : {}),
     autoFocus: args.autoFocus,
-    onPromptDelivered: args.onPromptDelivered
+    onPromptDelivered: args.onPromptDelivered,
+    onPromptDeliveryUnconfirmed: args.onPromptDeliveryUnconfirmed
   })
   return {
     surface: { kind: 'host-published' },

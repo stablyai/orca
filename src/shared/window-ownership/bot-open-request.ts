@@ -34,6 +34,8 @@ export type BotOpenTarget =
       readonly draft?: string
       readonly itemId?: string
     }
+  | { readonly kind: 'groupRoom'; readonly roomId: string }
+  | { readonly kind: 'needsYou' }
   | { readonly kind: 'newChat' }
   | { readonly kind: 'item'; readonly uid: string }
   | { readonly kind: 'itemNumber'; readonly number: number }
@@ -61,6 +63,7 @@ export type BotOpenRequest = {
   readonly homeWorkspaceKey: string
   readonly botId: string
   readonly target: BotOpenTarget
+  readonly reviewId?: string
 }
 
 const MAX_FILE_PATH_LENGTH = 4096
@@ -122,6 +125,10 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
         ...(raw.itemId !== undefined ? { itemId: raw.itemId } : {})
       }
     }
+    case 'groupRoom':
+      return isNonEmptyString(raw.roomId) ? { kind: 'groupRoom', roomId: raw.roomId } : null
+    case 'needsYou':
+      return { kind: 'needsYou' }
     case 'newChat':
       return { kind: 'newChat' }
     case 'item':
@@ -185,7 +192,17 @@ export function parseBotOpenRequest(raw: unknown): BotOpenRequest | null {
     return null
   }
   const target = parseBotOpenTarget(raw.target)
+  const reviewId = raw.reviewId
+  if (reviewId !== undefined && (!isNonEmptyString(reviewId) || reviewId.length > 64)) {
+    return null
+  }
   return target
-    ? { hostId, homeWorkspaceKey: raw.homeWorkspaceKey, botId: raw.botId, target }
+    ? {
+        hostId,
+        homeWorkspaceKey: raw.homeWorkspaceKey,
+        botId: raw.botId,
+        target,
+        ...(reviewId ? { reviewId } : {})
+      }
     : null
 }

@@ -1,3 +1,4 @@
+import { getGitHubLabelColor } from '../../../../../shared/github/work-items/label-colors'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
@@ -18,6 +19,7 @@ export type ProjectRowContentPatch = {
   body?: string
   state?: 'open' | 'closed' | 'merged' | 'draft'
   labels?: string[]
+  labelColors?: Record<string, string>
   assignees?: string[]
 }
 
@@ -59,9 +61,15 @@ export function patchGitHubProjectRowContent(
   }
   if (patch.labels !== undefined) {
     const existingByName = new Map(previousRow.content.labels.map((l) => [l.name, l]))
-    nextContent.labels = patch.labels.map(
-      (name) => existingByName.get(name) ?? { name, color: '808080' }
-    )
+    nextContent.labels = patch.labels.map((name) => {
+      const color = getGitHubLabelColor(patch.labelColors, name)
+      const existing = existingByName.get(name)
+      return !existing
+        ? { name, color: color ?? '808080' }
+        : color && existing.color !== color
+          ? { ...existing, color }
+          : existing
+    })
   }
   if (patch.assignees !== undefined) {
     const existingByLogin = new Map(previousRow.content.assignees.map((u) => [u.login, u]))
