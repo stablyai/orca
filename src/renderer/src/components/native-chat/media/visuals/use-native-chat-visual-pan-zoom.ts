@@ -136,9 +136,10 @@ export function useNativeChatVisualPanZoom({
   }, [overlayActive, zoomAtPagePoint])
 
   // A visual's scripts can post zoom requests at will; honor them only under the real pointer.
+  // During a drag the overlay gets the real wheel, so a frame request must not disturb the pan.
   const zoomAtFramePoint = useCallback(
     (deltaY: number, deltaMode: number, point: Point): void => {
-      if (!wheelOwnerRef.current?.owns()) {
+      if (!wheelOwnerRef.current?.hovered() || dragRef.current) {
         return
       }
       // Frame coordinates ignore the host transform, so they already are page points.

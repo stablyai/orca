@@ -3,14 +3,15 @@
 // owner, that command is dropped before fan-out, so no app surface (UI, chat, editor, terminal) zooms too.
 // Pointer enter/leave on the owner's host element cannot be forged by content inside it.
 
-// Owner and app agree on the same rule, so a gesture racing the pointer's exit is handled exactly once.
-// The frame message and main's command arrive ~1 ms apart; a short grace keeps that race covered while
-// limiting how long a fresh gesture elsewhere can be mistaken for the visual's.
+// Main's command can land just after the pointer left; a short grace keeps it from zooming the app while
+// limiting how long a fresh gesture elsewhere can be mistaken for the owner's.
 const LEAVE_GRACE_MS = 100
 
 export type WheelZoomOwner = {
   enter: () => void
   leave: () => void
+  /** True only while the pointer is on this owner. */
+  hovered: () => boolean
   /** True while the pointer is on this owner, or just left it. */
   owns: () => boolean
   dispose: () => void
@@ -31,6 +32,7 @@ export function createWheelZoomOwner(): WheelZoomOwner {
         leftAt = performance.now()
       }
     },
+    hovered: () => hovered,
     owns: () => hovered || performance.now() - leftAt < LEAVE_GRACE_MS,
     dispose: () => {
       owners.delete(owner)
