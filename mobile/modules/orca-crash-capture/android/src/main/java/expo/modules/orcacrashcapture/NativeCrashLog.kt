@@ -13,8 +13,10 @@ private const val MAX_FRAMES = 40
 private const val MAX_EXITS = 5
 private const val PREFERENCES = "orca-crash-capture"
 private const val LAST_EXIT_SEEN = "lastExitSeen"
-private const val JAVA_ACK = "java"
-private const val EXIT_ACK = "exit:"
+// "java:<at>" for a saved exception; "exit:<timestamp>:<at of the last exception listed before it>".
+private const val JAVA_ACK = "java:"
+private const val EXIT_ACK = "exit"
+private const val MAX_SAVED = 3
 private const val JS_ERROR_CLASS = "com.facebook.react.common.JavascriptException"
 
 internal object NativeCrashLog {
@@ -57,7 +59,8 @@ internal object NativeCrashLog {
       // Android keeps exits from before this version was installed; only later ones are this module's to report.
       val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
       if (!preferences.contains(LAST_EXIT_SEEN)) {
-        preferences.edit().putLong(LAST_EXIT_SEEN, System.currentTimeMillis()).apply()
+        // Written before this returns: a crash moments later must find it on disk at the next launch.
+        preferences.edit().putLong(LAST_EXIT_SEEN, System.currentTimeMillis()).commit()
       }
     } catch (_: Exception) {
       // Without the mark no exit is reported; an exception is still saved below.
@@ -66,13 +69,12 @@ internal object NativeCrashLog {
     Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
       try {
         val entry = describe(thread, throwable).putBuild(build)
-          .put("at", System.currentTimeMillis()).put("ack", JAVA_ACK)
-        val jsError = isJsError(throwable)
-        if (jsError) entry.put("jsError", true)
-        // One slot: a crash still waiting to be read is not given up for a JS fatal that JS saves itself.
-        if (!jsError || !file(context).exists()) {
-          file(context).writeText(JSONArray().put(entry).toString())
-        }
+        val at = System.currentTimeMillis()
+        entry.put("at", at).put("ack", "$JAVA_ACK$at")
+        if (isJsError(throwable)) entry.put("jsError", true)
+        // Beside the ones still waiting to be read, so neither an unread crash nor this one is given up.
+        val waiting = savedExceptions(context).takeLast(MAX_SAVED - 1)
+        file(context).writeText(JSONArray(waiting + entry).toString())
       } catch (_: Throwable) {
         // Saving must never replace the crash being saved.
       }
@@ -99,27 +101,33 @@ internal object NativeCrashLog {
       .put("thread", thread.name.takeWhile { it.isLetterOrDigit() || it == '-' || it == '_' })
   }
 
+  // The exceptions saved and not yet acknowledged, oldest first; a file cut short by its crash is dropped.
+  private fun savedExceptions(context: Context): List<JSONObject> {
+    val saved = file(context)
+    if (!saved.exists()) return emptyList()
+    return try {
+      val parsed = JSONArray(saved.readText())
+      (0 until parsed.length()).mapNotNull { parsed.optJSONObject(it) }
+    } catch (_: Exception) {
+      saved.delete()
+      emptyList()
+    }
+  }
+
   /**
-   * The saved exception, then the native crashes and ANRs Android recorded, oldest first. Nothing is
+   * The saved exceptions, then the native crashes and ANRs Android recorded, oldest first. Nothing is
    * removed: each entry carries the `ack` that [acknowledge] takes once its report is saved.
    */
   fun pending(context: Context): String {
-    val entries = JSONArray()
-    val saved = file(context)
-    if (saved.exists()) {
-      try {
-        val parsed = JSONArray(saved.readText())
-        for (index in 0 until parsed.length()) entries.put(parsed.get(index))
-      } catch (_: Exception) {
-        // A write cut short by the crash it was saving: there is nothing to hand over.
-        saved.delete()
-      }
-    }
+    val exceptions = savedExceptions(context)
+    val entries = JSONArray(exceptions)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
       try {
-        unseenExits(context).forEach { entries.put(it) }
+        // An exit's ack also covers the exceptions listed before it, and no later one.
+        val listed = exceptions.maxOfOrNull { it.optLong("at") } ?: 0
+        unseenExits(context).forEach { entries.put(it.put("ack", "${it.getString("ack")}:$listed")) }
       } catch (_: Exception) {
-        // The saved exception above must still be handed over.
+        // The saved exceptions above must still be handed over.
       }
     }
     return entries.toString()
@@ -127,12 +135,16 @@ internal object NativeCrashLog {
 
   /** Forgets the entry with this `ack` and every entry [pending] listed before it. */
   fun acknowledge(context: Context, ack: String) {
-    // The saved exception comes first, so any ack covers it.
-    file(context).delete()
-    val seen = ack.removePrefix(EXIT_ACK).takeIf { ack.startsWith(EXIT_ACK) }?.toLongOrNull() ?: return
+    val parts = ack.split(':')
+    val exitSeen = if (parts[0] == EXIT_ACK) parts.getOrNull(1)?.toLongOrNull() else null
+    val savedThrough = parts.getOrNull(if (exitSeen == null) 1 else 2)?.toLongOrNull() ?: return
+    // By time, not by position: a crash saved since the listing is not this ack's to forget.
+    val rest = savedExceptions(context).filter { it.optLong("at") > savedThrough }
+    if (rest.isEmpty()) file(context).delete() else file(context).writeText(JSONArray(rest).toString())
+    if (exitSeen == null) return
     val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-    if (seen > preferences.getLong(LAST_EXIT_SEEN, -1)) {
-      preferences.edit().putLong(LAST_EXIT_SEEN, seen).apply()
+    if (exitSeen > preferences.getLong(LAST_EXIT_SEEN, -1)) {
+      preferences.edit().putLong(LAST_EXIT_SEEN, exitSeen).apply()
     }
   }
 
@@ -164,7 +176,7 @@ internal object NativeCrashLog {
             JSONObject().put("kind", "native").put("name", "signal ${exit.status}")
           }
         entry.put("message", exit.description ?: "").put("at", exit.timestamp)
-          .put("ack", "$EXIT_ACK${exit.timestamp}").putBuild(build)
+          .put("ack", "$EXIT_ACK:${exit.timestamp}").putBuild(build)
       }
   }
 
