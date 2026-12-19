@@ -36,6 +36,7 @@ export function NativeChatDictationButton({
           type="button"
           variant={isDictating ? 'secondary' : compact ? 'ghost-muted' : 'ghost'}
           size={compact ? 'icon-xs' : 'icon-sm'}
+          focusRing="solid"
           aria-label={label}
           disabled={disabled}
           onClick={isHoldMode ? undefined : onToggle}

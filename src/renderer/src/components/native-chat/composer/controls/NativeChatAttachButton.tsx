@@ -19,6 +19,7 @@ export function NativeChatAttachButton({
           type="button"
           variant="ghost"
           size="icon-sm"
+          focusRing="solid"
           aria-label={t('components.native-chat.composer.attach', 'Attach file')}
           disabled={disabled}
           onClick={onAttach}
