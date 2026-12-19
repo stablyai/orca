@@ -64,16 +64,22 @@ export function ProjectProtectedCommandReview({
   }
 
   const review = async (): Promise<void> => {
+    const revision =
+      target.kind === 'environment'
+        ? getRuntimeEnvironmentRevision(target.environmentId)
+        : undefined
+    if (target.kind === 'environment' && !revision) {
+      toast.error(
+        t(
+          'settings.project.secrets.reviewFailed',
+          'Cannot review commands. Check the selected host and update Orca on both devices.'
+        )
+      )
+      return
+    }
     setBusy(true)
     const start = Date.now()
     try {
-      const revision =
-        target.kind === 'environment'
-          ? getRuntimeEnvironmentRevision(target.environmentId)
-          : undefined
-      if (target.kind === 'environment' && !revision) {
-        throw new Error('Pairing unavailable')
-      }
       const result = await callRuntimeRpc<Review>(
         target,
         'project.reviewProtectedCommand',
@@ -98,9 +104,8 @@ export function ProjectProtectedCommandReview({
           'Cannot review commands. Check the selected host and update Orca on both devices.'
         )
       )
-    } finally {
-      setBusy(false)
     }
+    setBusy(false)
   }
 
   const answer = async (approve: boolean): Promise<void> => {
@@ -115,11 +120,12 @@ export function ProjectProtectedCommandReview({
       input.current.value = ''
     }
     setSelection(null)
+    if (Date.now() >= selection.deadline) {
+      toast.error(t('settings.project.secrets.commandExpired', 'Protected command expired.'))
+      return
+    }
     setBusy(true)
     try {
-      if (Date.now() >= selection.deadline) {
-        throw new Error('Request expired')
-      }
       await callRuntimeRpc(
         target,
         'project.answerProtectedCommand',
@@ -151,9 +157,8 @@ export function ProjectProtectedCommandReview({
           'Could not confirm the decision. Check the requesting CLI before trying again.'
         )
       )
-    } finally {
-      setBusy(false)
     }
+    setBusy(false)
   }
 
   return (

@@ -15,6 +15,8 @@ import {
 import { DialogCancel, DialogDisclosure, DialogError } from '../../../ui/dialog-parts'
 import { ProtonPassBrandIcon } from './SecretProviderIcons'
 
+const verifyCommand = 'pass-cli user info'
+
 export function ProjectProtonPassProviderDialog({
   enabled,
   onClose,
@@ -39,9 +41,8 @@ export function ProjectProtonPassProviderDialog({
       }
     } catch {
       setFailed(true)
-    } finally {
-      setSaving(false)
     }
+    setSaving(false)
   }
 
   return (
@@ -86,9 +87,9 @@ export function ProjectProtonPassProviderDialog({
           label={t('settings.project.connectors.verifyCliLabel', 'Verify CLI connection')}
         >
           <div className="flex items-center justify-between gap-2 rounded-md bg-muted/50 px-2.5 py-1.5">
-            <code className="truncate font-mono text-xs text-foreground">pass-cli user info</code>
+            <code className="truncate font-mono text-xs text-foreground">{verifyCommand}</code>
             <CopyTextButton
-              text="pass-cli user info"
+              text={verifyCommand}
               label={t('settings.project.connectors.copyVerifyCmd', 'Copy verify command')}
             />
           </div>
