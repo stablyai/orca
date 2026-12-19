@@ -47,7 +47,6 @@ function createService(
     host ? notingSelection(store) : store,
     backend,
     undefined,
-    undefined,
     launchRestore,
     () => accountSwitchingEnabled()
   )

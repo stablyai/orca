@@ -2,6 +2,8 @@ import { acquire, release } from '../execution/github-operation-slots'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../api/rate-limit'
+import { buildRepositoryLabelsApiArgs, parseLabelColorNdjson } from '../issues/issue-field-options'
+import { splitGitHubLabelEntries } from '../../../shared/github/work-items/label-colors'
 import { projectGhExecOptions, projectHostAuthenticationError } from './project-host-execution'
 import { runGraphql } from './project-graphql'
 import { validateSlugArgs } from './project-argument-validation'
@@ -37,10 +39,13 @@ export async function listLabelsBySlug(
   noteRepositoryRateLimitSpend(args, 'core')
   try {
     const { stdout } = await ghExecFileAsync(
-      ['api', '--paginate', `repos/${args.owner}/${args.repo}/labels`, '--jq', '.[].name'],
+      buildRepositoryLabelsApiArgs(args.owner, args.repo, true),
       { encoding: 'utf-8', ...projectGhExecOptions(args.host) }
     )
-    return { ok: true, labels: stdout.trim().split('\n').filter(Boolean) }
+    const { labels, labelColors } = splitGitHubLabelEntries(parseLabelColorNdjson(stdout))
+    return Object.keys(labelColors).length > 0
+      ? { ok: true, labels, labelColors }
+      : { ok: true, labels }
   } catch (error) {
     const { stderr, stdout } = extractExecError(error)
     return { ok: false, error: classifyProjectError(stderr, stdout, args.host) }

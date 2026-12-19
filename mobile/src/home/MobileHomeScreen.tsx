@@ -56,7 +56,8 @@ export function MobileHomeScreen() {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const data = useMobileHomeData()
-  useHomeSparePage(data.hostCatalogLoaded ? data.sortedHosts.map((host) => host.id) : [])
+  const { sortedHosts, applyAgentActivity } = data
+  useHomeSparePage(data.hostCatalogLoaded ? sortedHosts.map((host) => host.id) : [])
   const insets = useSafeAreaInsets()
   const openMobileHostEdit = useOpenMobileHostEdit()
   const openMobileTasks = useOpenMobileTasks()
@@ -94,11 +95,7 @@ export function MobileHomeScreen() {
   const bottomCovered = tabBarHeight + (barHeights[tab] ?? 0)
   // The pill floats over whatever screen is on top, so only a focused Home asks it to clear Home's bars.
   useMobileDictationClearance(focused ? bottomCovered : 0)
-  const agentActions = useAgentListRowActions(
-    bottomCovered,
-    data.sortedHosts,
-    data.applyAgentActivity
-  )
+  const agentActions = useAgentListRowActions(bottomCovered, sortedHosts, applyAgentActivity)
 
   const selectTab = useCallback((next: HomeTabId) => {
     setTab(next)
@@ -120,7 +117,7 @@ export function MobileHomeScreen() {
   )
 
   // Stable handlers keep the memoized Feed sections and desktop rows from redrawing on every Home update.
-  const { router, setHostCatalog } = data
+  const { router, setHostCatalog, bots, allClients } = data
   const sessionsTab = useHomeSessionsSegment(useCallback(() => selectTab('agents'), [selectTab]))
   const seeAllBots = useCallback(() => selectTab('bots'), [selectTab])
   const openHost = useCallback(
@@ -204,7 +201,6 @@ export function MobileHomeScreen() {
             : router.push(botGroupRouteHref(row.pairedHostId, row.group.id, row.executionHost)),
     [openBotHome, router, t]
   )
-  const { bots, allClients } = data
   // Every tab leaves the Duo's status column free; its rings show the first connected desktop's plans.
   // prettier-ignore
   useFocusedUsageRail(data.sortedHosts.map((host) => data.accountsByHost[host.id]).find(Boolean) ?? null)
@@ -263,6 +259,9 @@ export function MobileHomeScreen() {
                     bottomInset={spacing.xl}
                     active={id === tab}
                     onBarHeightChange={setBotsBarHeight}
+                    onPairDesktop={pairDesktop}
+                    onReconnect={forceReconnectHost}
+                    onOpenFeed={() => selectTab('feed')}
                     onNewBot={canCreateBot ? openNewBot : undefined}
                     onOpenBot={openBot}
                   />
@@ -279,7 +278,7 @@ export function MobileHomeScreen() {
                 ) : id === 'usage' ? (
                   <MobileHomeUsageTab
                     active={id === tab}
-                    hosts={data.sortedHosts}
+                    hosts={sortedHosts}
                     connectedHosts={data.connectedHosts}
                     hostCatalog={data.hostCatalog}
                     hostCatalogLoaded={data.hostCatalogLoaded}
@@ -299,7 +298,7 @@ export function MobileHomeScreen() {
                 ) : (
                   <MobileHomeAutomationsTab
                     active={id === tab}
-                    hosts={data.sortedHosts}
+                    hosts={sortedHosts}
                     connectedHosts={data.connectedHosts}
                     hostCatalog={data.hostCatalog}
                     hostCatalogLoaded={data.hostCatalogLoaded}
