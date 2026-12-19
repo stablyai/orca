@@ -308,6 +308,10 @@ export function CommentRow({
                   : undefined
               }
               autoFocus
+              aria-label={t(
+                'auto.components.github.project.slug.dialog.Comments.editCommentLabel',
+                'Edit comment'
+              )}
               value={draft}
               onValueChange={setDraft}
               onClick={(event) => event.stopPropagation()}
