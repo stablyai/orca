@@ -51,6 +51,26 @@ export function dictationOutputsTraditionalChinese(
 }
 
 /**
+ * Converts to Taiwan Traditional, then applies the user's dictionary, so a term can fix a converted word
+ * (heard as 檔案, written 文件). Null when the text stays as the model wrote it.
+ */
+export function createTraditionalChineseRespelling(
+  model: DictationTextModel | undefined,
+  settings: Partial<DictationTextSettings> | undefined,
+  terms: readonly DictationTerm[] | undefined,
+  toTraditional: (text: string) => string
+): ((text: string) => string) | null {
+  if (!dictationOutputsTraditionalChinese(model, settings)) {
+    return null
+  }
+  const spellTerms = createDictationDictionary(
+    terms,
+    dictatedTextLanguages(model, settings?.dictationLanguage)
+  )
+  return spellTerms ? (text) => spellTerms(toTraditional(text)) : toTraditional
+}
+
+/**
  * The passes dictated text goes through before anyone sees it, or null when every pass is off.
  * `toTraditional` is the loaded converter, used when dictationOutputsTraditionalChinese says so.
  */
@@ -65,12 +85,12 @@ export function createDictationTextPipeline(
     settings?.removeFillerWords === false
       ? null
       : (text: string) => removeFillerWords(text, languages, settings?.correctionWord)
-  const spellTerms = createDictationDictionary(terms, languages)
-  const convert =
-    toTraditional && dictationOutputsTraditionalChinese(model, settings) ? toTraditional : null
+  // Fillers first: they read what the model wrote, and the Chinese ones are the same in both scripts.
   // Terms after fillers, so a filler removed at a sentence start can't recapitalize a lowercase term like "pnpm".
-  // Conversion last, so every pass before it reads what the model wrote.
-  const passes = [dropFillers, spellTerms, convert].filter((pass) => pass !== null)
+  const spell =
+    (toTraditional && createTraditionalChineseRespelling(model, settings, terms, toTraditional)) ??
+    createDictationDictionary(terms, languages)
+  const passes = [dropFillers, spell].filter((pass) => pass !== null)
   return passes.length === 0
     ? null
     : (text) => passes.reduce((current, pass) => pass(current), text)
