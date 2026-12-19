@@ -51,7 +51,8 @@ export function buildAutomationEditDraft(automation: Automation): AutomationDraf
           savedBotAutomation: {
             name: automation.name,
             botId: automation.bot.botId,
-            on: automation.on ?? []
+            on: automation.on ?? [],
+            ...(automation.bot.chat ? { chat: automation.bot.chat } : {})
           }
         }
       : {}),

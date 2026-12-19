@@ -212,6 +212,8 @@ export function AutomationEditorSettingsSidebar({
         ) : null}
         <AutomationBotTargetFields
           target={botTarget}
+          // Another bot picked in this edit has none of the saved bot's chats.
+          savedChat={saved?.botId === botTarget.botId ? saved.chat : undefined}
           bot={targetBot}
           agentField={
             targetBot ? (
