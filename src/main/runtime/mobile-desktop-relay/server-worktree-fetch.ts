@@ -1,5 +1,8 @@
 import { z } from 'zod'
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  toRuntimeExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ServerRowReader } from './server-reads-in-parts'
 import type { MobileRelayServerWorktreeRow } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
@@ -13,13 +16,16 @@ const WorktreePsReplySchema = lazyZodSchema(() =>
   z.object({ worktrees: z.array(z.looseObject({})) })
 )
 
-/** Collapse server-relative local/SSH hosts to the server id, matching the desktop sidebar. */
-function stampServerWorktreeRows<Row extends { hostId?: string }>(
+/** Keep the server as the route even when a workspace runs on its SSH target. */
+function stampServerWorktreeRows(
   environmentId: string,
-  rows: readonly Row[]
-): (Row & { hostId: `runtime:${string}` })[] {
+  rows: readonly { hostId?: string; identity?: { executionHostId?: string } }[]
+): MobileRelayServerWorktreeRow[] {
   const hostId = toRuntimeExecutionHostId(environmentId)
-  return rows.map((row) => ({ ...row, hostId }))
+  return rows.map((row) => {
+    const source = row.identity?.executionHostId ? null : parseExecutionHostId(row.hostId)
+    return { ...row, hostId, relayedSshHostId: source?.kind === 'ssh' ? source.id : undefined }
+  })
 }
 
 /** A server's rows as one desktop worktree.ps answered them, and when that call was sent. */

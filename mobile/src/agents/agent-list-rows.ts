@@ -3,6 +3,11 @@ import {
   agentListStatusNeedsYou,
   type AgentListVerdict
 } from '../../../src/shared/agent-status/presentation/agent-list-status'
+import {
+  getExecutionHostLabel,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
 import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import {
@@ -63,12 +68,27 @@ export type AgentListRow = Readonly<{
   workers: readonly AgentListRow[]
 }>
 
+export type AgentExecutionHost = Readonly<{
+  computerId: string
+  id: ExecutionHostId
+  /** SSH targets are relative to the server that owns the connection. */
+  via?: ExecutionHostId
+  /** Keep the name while the selected host has no sessions. */
+  label: string
+  installationId?: string
+  runtimeId?: string
+}>
+
 export type AgentListInput = Readonly<{
   /** Paired desktops in Home's order. */
-  hosts: readonly { id: string }[]
+  hosts: readonly { id: string; name?: string }[]
   hostStates: Readonly<Record<string, ConnectionState>>
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>
   now: number
+  agentHostDetails?: (
+    computerId: string,
+    id: ExecutionHostId
+  ) => { installationId?: string; runtimeId?: string; label?: string } | undefined
   /** Writes sent but not yet read back, by row key. */
   pendingActivity?: Readonly<Record<string, { change: AgentActivityChange; through: number }>>
 }>
@@ -100,41 +120,94 @@ export function liveHostAgents(
   return state === 'connected' && !info?.catalogUnavailable ? info?.agents : undefined
 }
 
-export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
+function pendingChange(input: AgentListInput, key: string, entry: HomeAgentEntry) {
+  const write = input.pendingActivity?.[key]
+  const verdict = listedAgentVerdict(entry.agent)
+  if (!write || !verdict || Math.max(verdict.sortAt, entry.agent.stateStartedAt) > write.through) {
+    return undefined
+  }
+  return 'cleared' in write.change && !verdict.clearable ? undefined : write.change
+}
+
+function listedAgentEntries(input: AgentListInput, hostId: string): HomeAgentEntry[] {
+  const info = input.worktreeInfo[hostId]
+  const liveAgents = liveHostAgents(info, input.hostStates[hostId])
+  // Only what the desktop lists, less what the phone just cleared; a cleared agent's workers stay, as roots.
+  return (liveAgents ?? info?.lastSeenAgents ?? info?.agents ?? []).filter((entry) => {
+    const key = agentListRowKey(hostId, entry.agent.paneKey, entry.executionHost?.id)
+    const change = pendingChange(input, key, entry)
+    return entry.agent.activity?.listed !== false && !(change && 'cleared' in change)
+  })
+}
+
+export function agentHostScope({ executionHost, workspaceHostId }: HomeAgentEntry) {
+  if (workspaceHostId?.startsWith('ssh:')) {
+    return { id: workspaceHostId, via: executionHost?.id }
+  }
+  return { id: executionHost?.id ?? workspaceHostId ?? LOCAL_EXECUTION_HOST_ID }
+}
+
+export function agentHostSources(
+  input: AgentListInput,
+  hostFilter: string | null,
+  saved: AgentExecutionHost | null
+) {
+  const available: AgentExecutionHost[] = []
+  const computers = new Map<string, HomeAgentEntry[]>()
+  for (const { id: computerId, name = computerId } of input.hosts) {
+    const included = hostFilter === null || hostFilter === computerId
+    // Resolve across computers first so narrowing Computer can't make a clone look unique.
+    if (!included && (!saved?.installationId || !saved.runtimeId)) {
+      continue
+    }
+    const entries = listedAgentEntries(input, computerId)
+    if (included) {
+      computers.set(computerId, entries)
+    }
+    const seen = new Set<string>()
+    for (const entry of entries) {
+      const { id, via } = agentHostScope(entry)
+      const key = via ? JSON.stringify([via, id]) : id
+      if (seen.has(key)) {
+        continue
+      }
+      seen.add(key)
+      // SSH target IDs belong to the owning installation, even when reached directly.
+      const owner = via ?? (id.startsWith('ssh:') ? LOCAL_EXECUTION_HOST_ID : id)
+      const { installationId, runtimeId } = input.agentHostDetails?.(computerId, owner) ?? {}
+      let label = entry.executionHost?.label
+      if (via) {
+        label = `${getExecutionHostLabel(id)} · ${label}`
+      } else if (!label) {
+        label =
+          id === LOCAL_EXECUTION_HOST_ID
+            ? name
+            : (input.agentHostDetails?.(computerId, id)?.label ?? getExecutionHostLabel(id))
+      }
+      available.push({ computerId, id, via, label, installationId, runtimeId })
+    }
+  }
+  return { available, computers }
+}
+
+export function hostAgents(
+  input: AgentListInput,
+  hostId: string,
+  entries = listedAgentEntries(input, hostId)
+): HostAgents {
   const info = input.worktreeInfo[hostId]
   const state = input.hostStates[hostId]
   const connected = state === 'connected'
-  const liveAgents = liveHostAgents(info, state)
-  const live = liveAgents !== undefined
-  // A WSL host's pane keys are its own, so they never meet the desktop's.
-  const rowKey = (server: string | undefined, paneKey: string) =>
-    agentListRowKey(hostId, paneKey, server)
-  const pending = (key: string, entry: HomeAgentEntry) => {
-    const write = input.pendingActivity?.[key]
-    const verdict = listedAgentVerdict(entry.agent)
-    if (
-      !write ||
-      !verdict ||
-      Math.max(verdict.sortAt, entry.agent.stateStartedAt) > write.through
-    ) {
-      return undefined
-    }
-    return 'cleared' in write.change && !verdict.clearable ? undefined : write.change
-  }
-  // Only what the desktop lists, less what the phone just cleared; a cleared agent's workers stay, as roots.
-  const entries = (liveAgents ?? info?.lastSeenAgents ?? info?.agents ?? []).filter((entry) => {
-    const change = pending(rowKey(entry.executionHost?.id, entry.agent.paneKey), entry)
-    return entry.agent.activity?.listed !== false && !(change && 'cleared' in change)
-  })
+  const live = liveHostAgents(info, state) !== undefined
   const entryByKey = new Map(
-    entries.map((entry) => [rowKey(entry.executionHost?.id, entry.agent.paneKey), entry])
+    entries.map((row) => [agentListRowKey(hostId, row.agent.paneKey, row.executionHost?.id), row])
   )
   const toRow = (
     node: AgentRowNode,
     depth: number,
     server: string | undefined
   ): AgentListRow | null => {
-    const key = rowKey(server, node.row.paneKey)
+    const key = agentListRowKey(hostId, node.row.paneKey, server)
     const entry = entryByKey.get(key)
     if (!entry) {
       return null
@@ -142,7 +215,7 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
     const { agent } = entry
     const verdict = listedAgentVerdict(agent)
     const liveVerdict = live ? verdict : undefined
-    const change = pending(key, entry)
+    const change = pendingChange(input, key, entry)
     const title = verdict?.title.trim() || agentListTitle(agent)
     return {
       key,

@@ -1,7 +1,10 @@
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
+import { getSshTargetIdForExecutionHost } from '../../../src/shared/execution-host/execution-host'
 import { toComposedSearchQuery } from '../../../src/shared/quick-open/quick-open-path-search'
 import { agentListEntryMatches } from './agent-list-row-text'
 import {
+  agentHostScope,
+  agentHostSources,
   agentStatusGroup,
   asTopLevel,
   byStatusThenRecent,
@@ -9,7 +12,9 @@ import {
   everyRow,
   hostAgents,
   listedAgentVerdict,
+  liveHostAgents,
   rowNeedsYou,
+  type AgentExecutionHost,
   type AgentListInput,
   type AgentListRow,
   type AgentStatusGroup,
@@ -27,12 +32,14 @@ export const AGENT_LIST_GROUP_BY_CHOICES = [
 export type AgentListGroupBy = (typeof AGENT_LIST_GROUP_BY_CHOICES)[number]
 
 export type AgentListView = Readonly<{
+  executionHost: AgentExecutionHost | null
   groupBy: AgentListGroupBy
   showWorkers: boolean
   unreadOnly: boolean
 }>
 
 export const DEFAULT_AGENT_LIST_VIEW: AgentListView = {
+  executionHost: null,
   groupBy: 'status',
   showWorkers: true,
   unreadOnly: false
@@ -106,17 +113,66 @@ const STATUS_SECTIONS: readonly AgentStatusGroup[] = [
   'idle'
 ]
 
+function resolveSelection(
+  { worktreeInfo, hostStates }: AgentListInput,
+  options: AgentExecutionHost[],
+  saved: AgentExecutionHost,
+  hostFilter: string | null
+) {
+  const { computerId, id, installationId, runtimeId } = saved
+  const exact = options.find(
+    (host) =>
+      host.computerId === computerId &&
+      host.id === id &&
+      host.via === saved.via &&
+      (!installationId || !host.installationId || host.installationId === installationId)
+  )
+  const live = (key: string) => liveHostAgents(worktreeInfo[key], hostStates[key]) !== undefined
+  if (!installationId || !runtimeId || (exact && (live(computerId) || computerId === hostFilter))) {
+    return exact
+  }
+  // Clones share installation IDs. After a restart and route change, require explicit reselection.
+  const target = getSshTargetIdForExecutionHost(id)
+  const matches = options.filter(
+    (host) =>
+      host.installationId === installationId &&
+      host.runtimeId === runtimeId &&
+      getSshTargetIdForExecutionHost(host.id) === target &&
+      live(host.computerId)
+  )
+  return matches.length === 1 ? matches[0] : exact
+}
+
 export function buildAgentList(
   input: AgentListInput,
   options: Readonly<{ view: AgentListView; hostFilter: string | null; query: string }>
-): { sections: AgentListSection[]; anyLive: boolean } {
-  const { view } = options
-  const hosts = input.hosts
-    .filter((host) => options.hostFilter === null || host.id === options.hostFilter)
-    .map((host) => hostAgents(input, host.id))
+) {
+  const { view, hostFilter } = options
+  const saved = view.executionHost
+  const { available, computers } = agentHostSources(input, hostFilter, saved)
+  const match = saved && resolveSelection(input, available, saved, hostFilter)
+  const selected = match ?? saved
+  const missing = !!saved && (!match || !computers.has(match.computerId))
+  const choices =
+    hostFilter === null ? available : available.filter((h) => h.computerId === hostFilter)
+  const executionHosts = { options: choices, selected, missing }
+  const hosts: HostAgents[] = []
+  for (const [id, entries] of computers) {
+    if (missing || (selected && selected.computerId !== id)) {
+      continue
+    }
+    // A worker can run on another host. Filter before nesting it under its coordinator.
+    const rows = selected
+      ? entries.filter((entry) => {
+          const { id, via } = agentHostScope(entry)
+          return id === selected.id && via === selected.via
+        })
+      : entries
+    hosts.push(hostAgents(input, id, rows))
+  }
   // With no desktop read this session, an empty list says nothing about running agents.
-  const anyLive = hosts.some((host) => host.live)
-  const nameDesktop = input.hosts.length > 1 && options.hostFilter === null
+  const scope = { anyLive: hosts.some((host) => host.live), executionHosts }
+  const nameDesktop = input.hosts.length > 1 && hostFilter === null
   const query = toComposedSearchQuery(options.query.trim())
 
   // Unread is the desktop's verdict, or a relayed host's own. Rows with neither stay: hiding them
@@ -176,15 +232,15 @@ export function buildAgentList(
         rows.length > 0
           ? [section({ key: 'search', rows }, 'search', 'workspace', nameDesktop)]
           : [],
-      anyLive
+      ...scope
     }
   }
 
   if (view.groupBy === 'desktop') {
     const sections = hosts.flatMap((host): AgentListSection[] => {
       const rows = topLevel(host)
-      // An offline desktop keeps its header, so its absence reads as offline rather than idle.
-      if (rows.length === 0 && host.live) {
+      // A stale header must not hide the selected host's empty state.
+      if (rows.length === 0 && (host.live || view.executionHost)) {
         return []
       }
       return [
@@ -199,7 +255,7 @@ export function buildAgentList(
         }
       ]
     })
-    return { sections, anyLive }
+    return { sections, ...scope }
   }
 
   if (view.groupBy === 'status') {
@@ -227,7 +283,7 @@ export function buildAgentList(
         })
       }
     }
-    return { sections, anyLive }
+    return { sections, ...scope }
   }
 
   const rows = hosts.flatMap((host) => topLevel(host))
@@ -257,7 +313,7 @@ export function buildAgentList(
       ? section(draft, kind, 'workspace', nameDesktop)
       : section(draft, kind, kind === 'workspace' ? 'agent' : 'workspace', false)
   )
-  return { sections, anyLive }
+  return { sections, ...scope }
 }
 
 /** Every row the list holds, folded and unshown ones included, once each: what "Mark all read" and "Clear finished" act on. */

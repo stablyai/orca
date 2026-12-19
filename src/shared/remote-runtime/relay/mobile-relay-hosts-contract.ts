@@ -56,6 +56,8 @@ export const MobileRelayHostWorktreesParamsSchema = lazyZodSchema(() =>
 /** One of a server's own `worktree.ps` rows (RuntimeWorktreePsSummary), carrying the server's host id. */
 export type MobileRelayServerWorktreeRow = Record<string, unknown> & {
   hostId: `runtime:${string}`
+  /** The server's SSH target when the row has no host-qualified identity. */
+  relayedSshHostId?: `ssh:${string}`
   /** The desktop calls this row another client's; the phone applies the shared filter value. */
   desktopOtherClient?: true
   /** The workspace runs on an environment this desktop created from a recipe; deleting it can destroy that. */
