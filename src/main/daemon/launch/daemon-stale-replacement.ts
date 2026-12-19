@@ -178,7 +178,7 @@ export async function recoverUnresponsivePreflightIncumbent(params: {
     maySignal: () => boolean,
     onOwnerConfirmedAbsent: () => void
   ) => Promise<StaleDaemonKillOutcome>
-  reprobeOwner: (...owners: (DaemonPidOwner | null | undefined)[]) => Promise<DaemonProcessHandle>
+  reprobeOwner: () => Promise<DaemonProcessHandle>
   onIncumbentReplaced?: OnIncumbentReplacedCallback
 }): Promise<DaemonProcessHandle | null> {
   const { incumbent, attributedReason, mayReplace, ownershipError } = params
@@ -223,18 +223,17 @@ export async function recoverUnresponsivePreflightIncumbent(params: {
   } else if (absentTarget && targetConfirmedAbsent) {
     params.onIncumbentReplaced?.(absentTarget, { confirmedAbsentOnly: true })
   }
-  const callerStillUnproven =
-    callerDiffers && !isTargetDaemonProcessExited(callerGuard.pid, callerGuard)
   if (
     callerDiffers &&
-    !callerStillUnproven &&
+    isTargetDaemonProcessExited(callerGuard.pid, callerGuard) &&
     (!absentTarget || !sameEndpointIdentity(callerGuard, absentTarget))
   ) {
     params.onIncumbentReplaced?.(callerGuard, { confirmedAbsentOnly: true })
   }
-  if (killOutcome.liveOwnerSurvived || callerStillUnproven) {
+  // A caller guard that is merely signal-live is settled by identity before the spawn, never vetoed here.
+  if (killOutcome.liveOwnerSurvived) {
     try {
-      return await params.reprobeOwner(killOutcome.observedLiveOwner)
+      return await params.reprobeOwner()
     } catch {
       const incumbentStillUnproven =
         incumbent !== null &&

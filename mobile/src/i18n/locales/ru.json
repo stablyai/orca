@@ -564,7 +564,13 @@
       "scheduling": "Планирование",
       "scheduled": "Запланировано",
       "opensDetails": "Открывает подробности",
-      "loadedSkill": "Загружен навык «{{value0}}»"
+      "loadedSkill": "Загружен навык «{{value0}}»",
+      "checkingSubagents": "Проверка дочерних агентов",
+      "checkedSubagents": "Дочерние агенты проверены",
+      "stoppingSubagent": "Остановка дочернего агента",
+      "stoppedSubagent": "Дочерний агент остановлен",
+      "stoppingSubagents": "Остановка всех дочерних агентов",
+      "stoppedSubagents": "Все дочерние агенты остановлены"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Загрузить сообщение повторно",
@@ -3261,7 +3267,15 @@
       "filterPausedLabel": "Показать приостановленных ботов",
       "clearSearchAndFilters": "Сбросить поиск и фильтры",
       "newGroupOn": "Компьютер для новой группы",
-      "new": "Новый бот или группа"
+      "new": "Новый бот или группа",
+      "loading": "Загрузка ботов…",
+      "unavailable": "Боты недоступны",
+      "checkComputers": "Проверьте подключение компьютеров на вкладке «Лента».",
+      "openFeed": "Открыть ленту",
+      "pairTitle": "Боты на телефоне",
+      "firstBody": "Выберите шаблон или опишите, что должен делать бот.",
+      "discoveryFailed": "Не удалось загрузить список серверов на {{host}}.",
+      "readFailed": "Не удалось загрузить ботов на {{host}}."
     },
     "computers": {
       "pairComputer": "Сопрячь компьютер"
@@ -3343,7 +3357,6 @@
       "versions": "{{installed}} → {{latest}}",
       "addsModels": "{{versions}} · добавит {{models}}",
       "update": "Обновить",
-      "commandCopied": "Команда скопирована",
       "commandNotCopied": "Не удалось скопировать команду",
       "title": "Обновления",
       "updateAll": "Обновить все",
@@ -7624,7 +7637,6 @@
       "orcaAccount": "Учётная запись Orca",
       "folder": "Папка",
       "copyPath": "Копировать путь",
-      "pathCopied": "Путь скопирован",
       "withAccess": "{{service}}: доступ у {{people}}",
       "requests_one": "{{count}} запрос",
       "requests_other": "Запросов: {{count}}",
@@ -8243,7 +8255,8 @@
             "action": "Памятка к встрече"
           }
         }
-      }
+      },
+      "exampleReply": "Пример ответа"
     },
     "tidyUp": {
       "title": "Уход за памятью",
@@ -8824,7 +8837,8 @@
       "outfitArtist": "Художник",
       "outfitScientist": "Учёный",
       "outfitParty": "Вечеринка",
-      "outfitSecurity": "Охрана"
+      "outfitSecurity": "Охрана",
+      "profile": "Профиль бота"
     },
     "agentSwitch": {
       "title": "Переключить {{name}} на {{agent}}?",
@@ -9034,13 +9048,11 @@
       "showFewer": "Показать меньше",
       "title": "Чаты",
       "search": "Поиск чатов и исполнителей",
-      "noMatch": "Нет подходящих чатов или исполнителей.",
       "empty": "Здесь появятся побочные чаты, ветки Slack и Linear и запуски автоматизаций, каждый вместе с запущенными им исполнителями.",
       "newTag": "Новый",
       "olderStep": "Показать ещё 8 · более старых: {{count}}",
       "older": "Показать более старые: {{count}}",
       "terminalRunDesktopOnly": "Запуск в терминале · откройте его в «Автоматизациях» на компьютере",
-      "searchFailed": "Не удалось выполнить поиск по чатам этого бота.",
       "searchRetry": "Повторить",
       "handedOverInline": "передан",
       "fromClosedChatInline": "из закрытого чата",
@@ -9064,7 +9076,15 @@
       "open": "Открыть",
       "delete": "Удалить чат",
       "noMessages": "Сообщений пока нет",
-      "kindConnector": "Чат {{source}}"
+      "kindConnector": "Чат {{source}}",
+      "noResults": "Попробуйте другое название чата или имя исполнителя.",
+      "searchFailedTitle": "Не удалось выполнить поиск по чатам",
+      "searching": "Поиск чатов и исполнителей…",
+      "loading": "Загрузка чатов…",
+      "none": "Чатов пока нет",
+      "noneBody": "Здесь появятся ваши разговоры с ботом {{bot}}.",
+      "refreshFailed": "Не удалось обновить чаты",
+      "lastRead": "Показаны последние доступные чаты."
     },
     "panel": {
       "backTo": "Назад к {{name}}",
@@ -9300,7 +9320,6 @@
         "full": "Полный доступ",
         "back": "Назад",
         "continue": "Продолжить",
-        "linkPlaceholder": "https://app.orca.dev/bots/share/…",
         "link": "Ссылка",
         "paste": "Вставить",
         "open": "Открыть",
@@ -9315,7 +9334,8 @@
         "haveDetail": "{{name}} · создан {{date}}",
         "stopped": "Эта ссылка больше не работает",
         "stoppedDetail": "Попросите у того, кто ею поделился, новую.",
-        "sharedBot": "Общий бот"
+        "sharedBot": "Общий бот",
+        "invalidLink": "Вставьте действительную ссылку на бота."
       },
       "previewChanged": "Предпросмотр изменился. Проверьте его перед публикацией.",
       "linkStatusUnavailable": "Не удалось проверить общую ссылку",
@@ -9470,10 +9490,7 @@
       "hitLimit": "Лимит исчерпан · сброс в {{time}}"
     },
     "activity": {
-      "loading": "Загрузка активности…",
-      "unavailable": "Активность недоступна на этом сервере.",
-      "readFailedTitle": "Не удалось загрузить активность",
-      "unavailableTitle": "Активность недоступна"
+      "loading": "Загрузка активности…"
     },
     "sheet": {
       "automations": "Автоматизации",
@@ -9561,7 +9578,11 @@
       "noChatAgents": "На {{host}} нет доступных агентов для чата.",
       "longerPurposeNeedsNewerOrca": "Назначение длиннее 200 символов. Сократите его или обновите Orca для более длинных.",
       "agentAsked": "Бот {{bot}} запросил агента {{agent}}.",
-      "agentAskedUnavailableOn": "Бот {{bot}} запросил агента {{agent}}, но {{computer}} не может его запустить."
+      "agentAskedUnavailableOn": "Бот {{bot}} запросил агента {{agent}}, но {{computer}} не может его запустить.",
+      "unreachable": "Не удаётся подключиться к {{host}}.",
+      "template": "Шаблон",
+      "removeTemplate": "Убрать шаблон",
+      "changeTemplate": "Изменить шаблон «{{name}}»"
     },
     "list": {
       "updateOrcaOn": "Обновите Orca на {{host}}",
@@ -9912,7 +9933,6 @@
         "install": "Orca ещё не установлена в {{workspace}}. Администратор Linear устанавливает её один раз для всех.",
         "copyForAdmin": "Скопировать ссылку для администратора",
         "installing": "Ожидание установки…",
-        "copied": "Ссылка скопирована.",
         "tryIt": "Попробуйте в любой задаче Linear",
         "orLabelLine": "Или добавьте метку {{label}}."
       },
@@ -10593,14 +10613,11 @@
   },
   "activity": {
     "access": {
-      "title": "{{person}} хочет задать вопрос боту {{bot}}",
-      "state": "Запрос доступа"
+      "title": "{{person}} хочет задать вопрос боту {{bot}}"
     },
     "options": {
+      "localClear": "Здесь удалено. Синхронизация с другими устройствами не подтверждена.",
       "clearRead": "Убрать прочитанные"
-    },
-    "sections": {
-      "updates": "Обновления"
     },
     "empty": {
       "itemsFailed": "Не удалось загрузить некоторые элементы ботов",
@@ -10613,8 +10630,7 @@
       "body": "Здесь отображаются агенты, которым нужно ваше внимание, завершённые ходы и запросы ботов."
     },
     "filter": {
-      "unread": "Непрочитанные",
-      "all": "Все"
+      "unread": "Непрочитанные"
     }
   },
   "homeSessions": {

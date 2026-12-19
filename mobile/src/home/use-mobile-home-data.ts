@@ -1,7 +1,6 @@
 import { useRouter, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  notifyManager,
   replaceEqualDeep,
   useQueries,
   useQueryClient,
@@ -14,12 +13,11 @@ import {
   type AgentListInput
 } from '../agents/agent-list-rows'
 import { useAgentActivityWrites } from '../agents/use-agent-activity-writes'
-import { activityNeedsYouCount } from '../activity/activity-entries'
+import { useActivityBotCount } from '../activity/use-activity-bot-items'
 import { accountsSnapshotOptions } from '../accounts/accounts-snapshot-stream'
 import type { AccountsSnapshot } from '../accounts/accounts-snapshot'
 import {
   HOST_LIST_TARGET,
-  homeWorktreeCountsKey,
   hostRepoCatalogQuery,
   NO_HOST_LIST_INPUT
 } from '../host-screen/catalog/host-list-queries'
@@ -45,6 +43,7 @@ import { projectHomeHostConnections } from './home-host-connection-projection'
 import { useHomeStoredCountsRestore } from './use-home-stored-counts-restore'
 import { useHomeUnreachableHosts } from './use-home-unreachable-hosts'
 import { useMobileHomeHostConnections } from './use-mobile-home-host-connections'
+import { useHomeAgentRefetch } from './use-home-agent-refetch'
 import { useHomeActiveAgents } from './use-home-active-agents'
 import { hydrateHomeTabHosts } from './tabs/home-tab-host'
 import { homeWslHostRowsQuery, homeWslHostsQuery } from './home-wsl-host-queries'
@@ -199,26 +198,7 @@ export function useMobileHomeData() {
   const sortedHostCatalog = useMemo(() => sortHostsByLastConnected(hostCatalog), [hostCatalog])
   // One clock for every agent count, so Feed, the Agents badge and each desktop agree.
   const now = useNow(30_000, homeFocused)
-  // A write's read is fresh, not one already out: that one may predate the write it must carry. The cached
-  // rows stay its delta base, so the desktop answers with only what changed. Pull to refresh joins a read
-  // already out instead, so it never cancels the one a write awaits.
-  const refetchHostAgents = useCallback(
-    async (hostId: string, cancelRefetch = true): Promise<void> => {
-      const entry = allClientsRef.current.find((candidate) => candidate.hostId === hostId)
-      if (entry?.client.getState() !== 'connected') {
-        return
-      }
-      await queryClient
-        .refetchQueries(
-          { queryKey: homeWorktreeCountsKey(hostId), exact: true },
-          { cancelRefetch, throwOnError: false }
-        )
-        .catch(() => undefined)
-      // Resolves once observers hold the answer, so the write's guess isn't dropped a frame early.
-      await new Promise<void>((resolve) => notifyManager.schedule(resolve))
-    },
-    [queryClient]
-  )
+  const { refetchHostAgents, refetchWrittenAgents } = useHomeAgentRefetch(allClientsRef)
   const refreshAgents = useCallback(async (): Promise<void> => {
     // Pull-to-refresh redials hosts that are down (restarting backoff), never one mid-dial.
     for (const entry of allClientsRef.current) {
@@ -245,7 +225,7 @@ export function useMobileHomeData() {
       })
     )
   }, [queryClient, refetchHostAgents])
-  const agentActivity = useAgentActivityWrites(allClients, refetchHostAgents)
+  const agentActivity = useAgentActivityWrites(allClients, refetchWrittenAgents)
   const { pendingActivity } = agentActivity
   const agentList = useMemo<AgentListInput>(
     () => ({
@@ -295,11 +275,8 @@ export function useMobileHomeData() {
     subscribed: homeFocused
   })
 
-  // Activity's badge from these counts alone, so it shows before that tab reads any items.
-  const activityNeedsYou = useMemo(
-    () => activityNeedsYouCount(agentsNeedingYou, bots.rows),
-    [agentsNeedingYou, bots.rows]
-  )
+  const activityNeedsYou =
+    agentsNeedingYou.length + useActivityBotCount(bots.rows, allClients, homeFocused, now)
 
   return {
     ...connections,
