@@ -1,3 +1,4 @@
+import { workerAcquiredAccountForDispatch } from '../../../../../orchestration/workers/lifecycle/worker-acquired-account'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { WorkerTerminalResourceRow } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import type { WorkerTerminalReleaseRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
@@ -17,6 +18,11 @@ export function projectWorkerShowCustody(
   return {
     // Why: the fleet verdict, so worker-show and worker-list cannot disagree.
     projection: fleet?.workers[0] ?? null,
+    acquiredAccount: workerAcquiredAccountForDispatch(
+      db,
+      dispatchId,
+      db.getWorkerDispatch(dispatchId)?.agent_terminal_handle ?? null
+    ),
     handedOnTo: handedOn?.toDispatchId ?? null,
     terminalResource: shown ? exposeWorkerTerminalResource(shown) : null
   }
