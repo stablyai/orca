@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -264,10 +264,7 @@ describe('Linux PID namespace agent presence', () => {
   )
 
   it('still restores saved owners and replays the spool after a stop during namespace priming', async () => {
-    const hooksDir = join(userDataPath, 'agent-hooks')
-    const savedDb = join(hooksDir, 'last-status.db')
-    const backupDb = join(userDataPath, 'saved-before-stop.db')
-    const queued = join(hooksDir, 'spool', 'pane-queued.jsonl')
+    const queued = join(userDataPath, 'agent-hooks', 'spool', 'pane-queued.jsonl')
 
     await postHookEvent(
       server,
@@ -279,8 +276,7 @@ describe('Linux PID namespace agent presence', () => {
     )
     expect(server.getStatusSnapshotForPane(PANE)[0]?.prompt).toBe('saved prompt')
     server.stop()
-    copyFileSync(savedDb, backupDb)
-    mkdirSync(join(hooksDir, 'spool'), { recursive: true })
+    mkdirSync(join(userDataPath, 'agent-hooks', 'spool'), { recursive: true })
     const record = {
       paneKey: 'tab:queued',
       source: 'codex',
@@ -294,12 +290,45 @@ describe('Linux PID namespace agent presence', () => {
     const interrupted = server.start({ env: 'production', userDataPath })
     server.stop()
     await interrupted
+
     // The cancelled load must leave the offline spool for the next start.
     expect(statSync(queued).size).toBeGreaterThan(0)
 
-    // Stopping before hydration can flush the empty in-memory state; put back what was saved.
-    copyFileSync(backupDb, savedDb)
     await server.start({ env: 'production', userDataPath })
+    expect(server.getStatusSnapshotForPane(PANE)[0]?.prompt).toBe('saved prompt')
+    expect(statSync(queued).size).toBe(0)
+  })
+
+  it('restores saved owners when the next start follows the interrupted stop right away', async () => {
+    const queued = join(userDataPath, 'agent-hooks', 'spool', 'pane-queued.jsonl')
+
+    await postHookEvent(
+      server,
+      buildBody({
+        hook_event_name: 'UserPromptSubmit',
+        session_id: 'saved-session',
+        prompt: 'saved prompt'
+      })
+    )
+    expect(server.getStatusSnapshotForPane(PANE)[0]?.prompt).toBe('saved prompt')
+    server.stop()
+    mkdirSync(join(userDataPath, 'agent-hooks', 'spool'), { recursive: true })
+    const record = {
+      paneKey: 'tab:queued',
+      source: 'codex',
+      // ast-grep-ignore: test-no-wall-clock -- the spool drops records older than a week by the real clock
+      receivedAt: Date.now(),
+      payload: { state: 'done' }
+    }
+    writeFileSync(queued, `${JSON.stringify(record)}\n`)
+
+    // stop() lands while the restarted load still waits for the PID namespace read.
+    const interrupted = server.start({ env: 'production', userDataPath })
+    server.stop()
+    const restarted = server.start({ env: 'production', userDataPath })
+    await interrupted
+    await restarted
+
     expect(server.getStatusSnapshotForPane(PANE)[0]?.prompt).toBe('saved prompt')
     expect(statSync(queued).size).toBe(0)
   })

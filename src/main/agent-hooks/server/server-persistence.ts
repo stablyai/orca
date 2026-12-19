@@ -68,6 +68,11 @@ export abstract class AgentHookServerPersistence extends AgentHookServerStatusFi
     if (!this.statusHooksEnabled && !this.statusPersistTimer) {
       return true
     }
+    // Startup reads the PID namespace before hydrating; memory saved before that would erase the disk.
+    if (this.statusHooksEnabled && !this.ownerStateInitialized) {
+      this.cancelStatusPersistTimer()
+      return true
+    }
     this.cancelStatusPersistTimer()
     if (!this.lastStatusFilePath) {
       return true
