@@ -44,8 +44,10 @@ export function createEngine(
     async start() {
       await context.db.migrate()
       await context.recovery.reconcile()
+      // Why: a taken port must fail before any run is claimed, or stop() waits on that run.
+      const url = await context.api.listen()
       await context.dispatcher.start()
-      return context.api.listen()
+      return url
     },
     async stop() {
       await context.api.close()
