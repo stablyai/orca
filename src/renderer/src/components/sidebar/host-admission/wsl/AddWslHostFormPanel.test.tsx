@@ -89,3 +89,19 @@ it('lets keyboard activation and a tap elsewhere through the footer guard', () =
   fireEvent.click(add, { ...armAt, detail: 1 })
   expect(onSubmit).toHaveBeenCalled()
 })
+
+// A touch or pen double-tap drifts past the spot, and its press releases the guard before the click.
+it('ignores the drifted second tap of a double-tap on an unaddable row', () => {
+  const onSubmit = vi.fn()
+  renderPanel({ onSubmit })
+  fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' })
+  fireEvent.click(screen.getByRole('option', { name: /Legacy/ }), { clientX: 100, clientY: 200 })
+
+  fireEvent.pointerDown(window, { clientX: 100, clientY: 210 })
+  fireEvent.click(screen.getByRole('button', { name: 'Add host' }), {
+    clientX: 100,
+    clientY: 210,
+    detail: 2
+  })
+  expect(onSubmit).not.toHaveBeenCalled()
+})

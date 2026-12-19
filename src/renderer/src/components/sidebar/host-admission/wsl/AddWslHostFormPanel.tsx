@@ -300,9 +300,9 @@ function useRowClickFooterGuard(): {
     },
     [disarm]
   )
-  // Every pointer click starts with a press, and a far one disarms; detail 0 is keyboard activation.
-  // Touch clicks are snapped to the target, so their own coordinates can't be compared.
-  const blocks = (event: React.MouseEvent): boolean => event.detail !== 0 && spot.current !== null
+  // A drifting second tap releases the spot, so the browser's own double-click count also blocks.
+  const blocks = (event: React.MouseEvent): boolean =>
+    event.detail >= 2 || (event.detail !== 0 && spot.current !== null)
   return { arm, blocks }
 }
 
