@@ -37,10 +37,16 @@ import {
 import { publishStrandedAgyLoginFromSlots } from './agy-stranded-login'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 
-/** `locked`: the keyring can't be read without unlocking it, or Orca can't tell, so asking agy
- *  could prompt. `keyring-tool-missing`: Linux Secret Service is unlocked, `secret-tool` is absent,
+/** `locked`: the keyring can't be read without unlocking it, so asking agy could prompt.
+ *  `timeout`: a keyring check didn't answer in time; doesn't prove it's locked, callers still avoid prompting.
+ *  `keyring-tool-missing`: Linux Secret Service is unlocked, `secret-tool` is absent,
  *  and no token file confirms a login when `requireConfirmedCredentials` is set. */
-export type AgyCredentialPresence = 'present' | 'absent' | 'locked' | 'keyring-tool-missing'
+export type AgyCredentialPresence =
+  | 'present'
+  | 'absent'
+  | 'locked'
+  | 'timeout'
+  | 'keyring-tool-missing'
 
 export type AgyCredentialPresenceOptions = {
   env?: NodeJS.ProcessEnv
@@ -237,7 +243,7 @@ export async function agyCredentialPresence(
       if (macPresence === 'present') {
         void strandedLoginPublished(homePath, 'present', env)
       }
-      return macPresence === 'timeout' ? 'locked' : macPresence
+      return macPresence
     }
     const file = await tokenFile()
     if (file !== 'absent') {
