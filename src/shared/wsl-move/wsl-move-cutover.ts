@@ -124,6 +124,15 @@ const WslMoveCutoverSchema = lazyZodSchema(() =>
       .catch(undefined),
     // Kept for telemetry on a later undo or host failure. Lenient: an unknown value reads as absent.
     initiator: z.enum(['auto', 'user']).optional().catch(undefined),
+    // Projects a Move to a replaced distro's host gave back to re-take; the signed manifest keeps
+    // them. Only grows. Lenient: a malformed value reads as absent, so its projects stay moved.
+    released: z
+      .object({
+        repoIds: z.array(z.string().min(1).max(1_024)).max(10_000),
+        folderWorkspaceIds: z.array(z.string().min(1).max(1_024)).max(10_000)
+      })
+      .optional()
+      .catch(undefined),
     manifest: z.unknown()
   })
 )
@@ -166,6 +175,26 @@ export function parseWslMoveCutover(value: unknown): WslMoveCutover {
     throw new Error('wsl_move_cutover_binding_mismatch')
   }
   return { ...record, manifest: { ...manifest, source } }
+}
+
+/**
+ * The projects a move still holds: its manifest's scope less any it released to a new host. Only a
+ * finished move releases, so `released` on any other phase never un-fences a project in flight.
+ */
+export function wslMoveCutoverScope(
+  cutover: Pick<WslMoveCutover, 'manifest' | 'released' | 'phase'>
+): {
+  repoIds: string[]
+  folderWorkspaceIds: string[]
+} {
+  const { scopeRepoIds, scopeFolderWorkspaceIds } = cutover.manifest.source
+  const released = isWslMoveCutoverFinished(cutover) ? cutover.released : undefined
+  const repos = new Set(released?.repoIds)
+  const folders = new Set(released?.folderWorkspaceIds)
+  return {
+    repoIds: scopeRepoIds.filter((id) => !repos.has(id)),
+    folderWorkspaceIds: scopeFolderWorkspaceIds.filter((id) => !folders.has(id))
+  }
 }
 
 export function isWslMoveCutoverFinished(cutover: Pick<WslMoveCutover, 'phase'>): boolean {
