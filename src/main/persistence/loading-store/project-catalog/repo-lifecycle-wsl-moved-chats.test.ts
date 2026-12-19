@@ -44,8 +44,13 @@ function chatTab(worktreeId: string): Tab {
   }
 }
 
+// A visit entry is what a full removal collects a partition's owner keys from.
 function sessionWith(base: WorkspaceSessionState, worktreeId: string): WorkspaceSessionState {
-  return { ...base, unifiedTabs: { [worktreeId]: [chatTab(worktreeId)] } }
+  return {
+    ...base,
+    unifiedTabs: { [worktreeId]: [chatTab(worktreeId)] },
+    lastVisitedAtByWorktreeId: { [worktreeId]: 1 }
+  }
 }
 
 /** The real profile shape: the local chats in workspaceSession, the host's own tabs in its partition. */
@@ -155,4 +160,67 @@ it("keeps a row-less moved project's chats from a session write that never named
   store.setWorkspaceSession(written)
 
   expect(store.getWorkspaceSession().unifiedTabs?.[MOVED_REPO_WORKTREE_ID]).toHaveLength(1)
+})
+
+it("keeps the host's own tabs when only the journal names the repo moved", async () => {
+  const dir = await setUp()
+  // A readable record that lags the journal proves nothing about this repo.
+  rememberWslMovedChatRecord([])
+  const store = await openTopologyStore(dir, profile(true))
+
+  store.removeProjectForHost({ id: 'repo-1', executionHostId: 'local' })
+
+  expect(store.getWorkspaceSession(HOST).unifiedTabs?.[HOST_WORKTREE_ID]).toHaveLength(1)
+})
+
+describe('with neither the journal nor the record readable', () => {
+  async function unreadableStore(state: string) {
+    const dir = await setUp({ unreadableJournal: true })
+    rememberWslMovedChatRecord([])
+    markWslMovedChatRecordUnreadable()
+    return openTopologyStore(dir, state)
+  }
+
+  it("keeps a removed repo's local tabs for the next provable sweep", async () => {
+    const plain = 'plain::/home/dev/plain'
+    const state = JSON.parse(profile(false, false))
+    const store = await unreadableStore(
+      JSON.stringify({
+        ...state,
+        repos: [repo('plain', '/home/dev/plain')],
+        workspaceSession: sessionWith(state.workspaceSession, plain)
+      })
+    )
+
+    store.removeProjectForHost({ id: 'plain', executionHostId: 'local' })
+
+    expect(store.getWorkspaceSession().unifiedTabs?.[plain]).toHaveLength(1)
+  })
+
+  it('keeps a WSL workspace a session write omits, and drops an ordinary one', async () => {
+    const plain = 'plain::/home/dev/plain'
+    const state = JSON.parse(profile(false, false))
+    const store = await unreadableStore(
+      JSON.stringify({
+        ...state,
+        workspaceSession: {
+          ...sessionWith(state.workspaceSession, MOVED_REPO_WORKTREE_ID),
+          unifiedTabs: {
+            [MOVED_REPO_WORKTREE_ID]: [chatTab(MOVED_REPO_WORKTREE_ID)],
+            [plain]: [chatTab(plain)]
+          }
+        }
+      })
+    )
+
+    // Hydration dropped both workspaces, so the write names neither in any field.
+    store.setWorkspaceSession({
+      ...store.getWorkspaceSession(),
+      unifiedTabs: {},
+      lastVisitedAtByWorktreeId: {}
+    })
+
+    expect(store.getWorkspaceSession().unifiedTabs?.[MOVED_REPO_WORKTREE_ID]).toHaveLength(1)
+    expect(store.getWorkspaceSession().unifiedTabs?.[plain]).toBeUndefined()
+  })
 })

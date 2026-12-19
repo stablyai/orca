@@ -3,14 +3,17 @@
  * needs it stays off. The readable journal names every project a host owns, which is all the record
  * may hold then, so it can be rebuilt from it. The damaged file is kept beside the new one.
  */
-import { rename } from 'node:fs/promises'
 import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
 import {
   WSL_MOVE_CUTOVER_PHASES,
   wslMoveCutoverScope
 } from '../../../../shared/wsl-move/wsl-move-cutover'
 import { toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { scanWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
+import {
+  scanWslMoveCutovers,
+  WslMoveJournalUnreadableError
+} from '../cutover-recovery/wsl-move-cutover-journal'
+import { writeFileDurable, durableWriteTempPath } from '../../../filesystem/durable-file-write'
 import { isWslMoveFenceReadable, wslMoveHostDistro } from '../quiescence/wsl-move-scope-guard'
 import {
   readWslMovedChatRecordFile,
@@ -23,14 +26,23 @@ const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
 
 /**
  * Every project the readable journal says a host owns, from its move's manifest: the Linux path
- * under the distro's UNC root, as a row-less record entry. Empty while the journal is unreadable.
+ * under the distro's UNC root, as a row-less record entry. Null while the journal is unreadable.
  */
-export function journalWslMovedProjects(userDataPath: string): WslMovedProject[] {
+export function journalWslMovedProjects(userDataPath: string): WslMovedProject[] | null {
   if (!isWslMoveFenceReadable()) {
-    return []
+    return null
+  }
+  let cutovers: ReturnType<typeof scanWslMoveCutovers>
+  try {
+    cutovers = scanWslMoveCutovers(userDataPath)
+  } catch (error) {
+    if (error instanceof WslMoveJournalUnreadableError) {
+      return null
+    }
+    throw error
   }
   const byKey = new Map<string, WslMovedProject>()
-  for (const cutover of scanWslMoveCutovers(userDataPath)) {
+  for (const cutover of cutovers) {
     if (WSL_MOVE_CUTOVER_PHASES.indexOf(cutover.phase) < COMMITTED_FROM) {
       continue
     }
@@ -73,18 +85,26 @@ export async function repairWslMovedChatRecord(
   userDataPath: string
 ): Promise<WslMovedProject[] | null> {
   const read = await readWslMovedChatRecordFile(userDataPath)
-  if (!('failure' in read) || read.failure !== 'damaged' || !isWslMoveFenceReadable()) {
+  const projects =
+    'failure' in read && read.failure === 'damaged' ? journalWslMovedProjects(userDataPath) : null
+  if (!projects || !('raw' in read) || read.raw === undefined) {
     return null
   }
-  const projects = journalWslMovedProjects(userDataPath)
   const path = wslMovedChatRecordPath(userDataPath)
   try {
-    await rename(path, `${path}.damaged-${Date.now()}`)
+    // A copy, never a rename: the record path is never absent, and a repair racing another
+    // (main and an orcad core) keeps the bytes it judged damaged, not a good record written since.
+    const damaged = `${path}.damaged-${Date.now()}`
+    await writeFileDurable(durableWriteTempPath(damaged), damaged, read.raw, 0o600)
+    const again = await readWslMovedChatRecordFile(userDataPath)
+    if (!('raw' in again) || again.raw !== read.raw) {
+      return null
+    }
     await writeWslMovedChatRecord(userDataPath, projects)
   } catch (error) {
     console.warn('[wsl-move] Could not rebuild the damaged moved chats record:', error)
     return null
   }
-  console.warn(`[wsl-move] Rebuilt the damaged moved chats record from the move journal.`)
+  console.warn('[wsl-move] Rebuilt the damaged moved chats record from the move journal.')
   return projects
 }

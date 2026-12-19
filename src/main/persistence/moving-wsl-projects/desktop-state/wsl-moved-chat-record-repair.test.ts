@@ -61,3 +61,34 @@ it("never rewrites another version's record, and still lists the journal's row-l
     }
   ])
 })
+
+it.each([
+  ['a projects map', { version: 2, projects: {} }],
+  ['no projects list', { version: 2, entries: [] }]
+])('rebuilds a record with %s whatever its version', async (_label, record) => {
+  const dir = movedProfile(JSON.stringify(record))
+
+  await loadWslMoveFenceAndMovedChats(dir)
+
+  expect(isRecordedWslMovedRepo('repo-1')).toBe(true)
+})
+
+it('rebuilds a record damaged after startup when the projects list', async () => {
+  const dir = movedProfile(JSON.stringify({ version: 1, projects: [] }))
+  await loadWslMoveFenceAndMovedChats(dir)
+  writeFileSync(join(dir, WSL_MOVED_CHAT_RECORD_FILE), '{')
+
+  await listAndRecordWslMovedProjects(dir, () => ({ repos: [], folderWorkspaces: [] }))
+
+  expect(canProveRepoIdsNotWslMoved()).toBe(true)
+})
+
+it('records a row-less project the journal names and a lagging record lacks', async () => {
+  const dir = movedProfile(JSON.stringify({ version: 1, projects: [] }))
+  await loadWslMoveFenceAndMovedChats(dir)
+
+  await listAndRecordWslMovedProjects(dir, () => ({ repos: [], folderWorkspaces: [] }))
+
+  const written = JSON.parse(readFileSync(join(dir, WSL_MOVED_CHAT_RECORD_FILE), 'utf8'))
+  expect(written.projects.map((project: { id: string }) => project.id)).toEqual(['repo-1'])
+})

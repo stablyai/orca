@@ -82,7 +82,7 @@ async function listAndRecord(
   ])
   // The journal names every row-less moved project too, so an unreadable or lagging record never hides one.
   const recordedKeys = new Set((recorded ?? []).map(wslMovedRecordKey))
-  const journalRowless = journalWslMovedProjects(userDataPath).filter((project) => {
+  const journalRowless = (journalWslMovedProjects(userDataPath) ?? []).filter((project) => {
     const key = wslMovedRecordKey(project)
     return !localRowKeys.has(key) && !recordedKeys.has(key)
   })

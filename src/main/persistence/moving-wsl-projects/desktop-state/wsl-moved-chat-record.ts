@@ -50,7 +50,7 @@ export type WslMovedChatRecordFailure = 'io' | 'damaged' | 'version' | 'entry'
 
 export type WslMovedChatRecordRead =
   | { projects: WslMovedProject[] }
-  | { failure: WslMovedChatRecordFailure; error: unknown }
+  | { failure: WslMovedChatRecordFailure; error: unknown; raw?: string }
 
 /** Reads without touching the lookup; a missing file is an empty record. */
 export async function readWslMovedChatRecordFile(
@@ -73,10 +73,11 @@ export async function readWslMovedChatRecordFile(
   try {
     parsed = JSON.parse(raw)
   } catch (error) {
-    return { failure: 'damaged', error }
+    return { failure: 'damaged', error, raw }
   }
+  // Shape first: whatever its version, a record without a projects list is no record.
   if (!isRecord(parsed) || !Array.isArray(parsed.projects)) {
-    return { failure: 'damaged', error: new Error('unexpected shape') }
+    return { failure: 'damaged', error: new Error('unexpected shape'), raw }
   }
   // Never rewrite a newer record, or one whose entries a newer build may have written.
   if (parsed.version !== RECORD_VERSION) {
