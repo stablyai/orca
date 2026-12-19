@@ -194,6 +194,22 @@ describe('antigravity-profile-paths', () => {
         AntigravityProfilePathError
       )
       expect(await readAntigravityHostPointer(userData, { userHome })).toBeNull()
+
+      // Dangling ~/.gemini symlink pointing at a still-missing profiles root must fail closed before root creation.
+      const freshData = join(root, 'fresh-data')
+      const freshRoot = join(freshData, 'antigravity-profiles')
+      await rm(extGemini, { force: true })
+      await symlink(freshRoot, extGemini)
+      await expect(writeAntigravityHostPointer(freshData, null, { userHome })).rejects.toThrow(
+        AntigravityProfilePathError
+      )
+      await expect(ensureAntigravityProfileDir(freshData, 'acct-1', { userHome })).rejects.toThrow(
+        AntigravityProfilePathError
+      )
+      await expect(lstat(freshRoot)).rejects.toMatchObject({ code: 'ENOENT' })
+      await expect(lstat(antigravityHostPointerPath(freshData))).rejects.toMatchObject({
+        code: 'ENOENT'
+      })
     }
   })
 })

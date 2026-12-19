@@ -1,7 +1,7 @@
 import { constants } from 'node:fs'
 import * as fs from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import { isDescendantOrEqualExact } from '../../filesystem/local-file-io/filesystem-path-containment'
@@ -11,7 +11,6 @@ import {
   readLocalFileBounded
 } from '../../filesystem/local-file-io/local-regular-file-read'
 import { lstatIfPresent } from '../../filesystem/merged-directory-link'
-import { canonicalPath } from '../../filesystem/nearest-existing-realpath'
 
 export const ANTIGRAVITY_PROFILES_DIR_NAME = 'antigravity-profiles'
 export const ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME = 'antigravity-cli'
@@ -81,12 +80,41 @@ export async function assertContainedNonSymlinkPath(rootDir: string, target: str
   }
 }
 
+async function canonicalOrNull(targetPath: string): Promise<string | null> {
+  const absolute = resolve(targetPath)
+  try {
+    return await fs.realpath(absolute)
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
+      return null
+    }
+  }
+  let cursor = absolute
+  while (true) {
+    const info = await lstatIfPresent(cursor).catch(() => null)
+    if (info === null) {
+      return null
+    }
+    if (info) {
+      const real = await fs.realpath(cursor).catch(() => null)
+      return real === null ? null : join(real, relative(cursor, absolute))
+    }
+    const parent = dirname(cursor)
+    if (parent === cursor) {
+      return absolute
+    }
+    cursor = parent
+  }
+}
+
 async function overlapsExternalGeminiDir(candidate: string, userHome: string): Promise<boolean> {
   const [a, b] = await Promise.all([
-    canonicalPath(candidate),
-    canonicalPath(join(userHome, '.gemini'))
+    canonicalOrNull(candidate),
+    canonicalOrNull(join(userHome, '.gemini'))
   ])
-  return isDescendantOrEqualExact(b, a) || isDescendantOrEqualExact(a, b)
+  return (
+    a === null || b === null || isDescendantOrEqualExact(b, a) || isDescendantOrEqualExact(a, b)
+  )
 }
 
 async function overlapsAnyExternalGeminiDir(
@@ -214,11 +242,14 @@ export async function readAntigravityHostPointer(
     return null
   }
   const [realRoot, realProfile, realApp] = await Promise.all([
-    canonicalPath(root),
-    canonicalPath(raw),
-    canonicalPath(app)
+    canonicalOrNull(root),
+    canonicalOrNull(raw),
+    canonicalOrNull(app)
   ])
-  return realProfile !== realRoot &&
+  return realRoot !== null &&
+    realProfile !== null &&
+    realApp !== null &&
+    realProfile !== realRoot &&
     isDescendantOrEqualExact(realProfile, realRoot) &&
     realApp !== realProfile &&
     isDescendantOrEqualExact(realApp, realProfile)
