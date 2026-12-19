@@ -27,6 +27,14 @@ export function isTransientReviewHeadFetchError(error: unknown): boolean {
     return true
   }
   const message = error instanceof Error ? error.message : String(error)
+  if (
+    /^ssh: connect to host \S+ port \d+: no route to host$/im.test(message) ||
+    /^fatal: unable to access 'https?:\/\/[^'\r\n]+': (?:failed to connect to .+: )?couldn't connect to server$/im.test(
+      message
+    )
+  ) {
+    return true
+  }
   const normalized = message.toLowerCase()
   return TRANSIENT_FETCH_ERROR_PATTERNS.some((pattern) => normalized.includes(pattern))
 }
