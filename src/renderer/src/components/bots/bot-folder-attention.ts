@@ -54,14 +54,13 @@ function folderAttention(owners: (Bot | BotGroup)[], view: AppStateView) {
 
   function refreshBot(key: string) {
     const bot = bots.get(key)
-    if (bot) {
-      update(
-        bot,
-        readPublishedBotNeedsYou(key) ??
-          (readBotItemsNeedingOwner(bot) ?? 0) +
-            Number(permissions.has(key) || readBotPairedServerAsk(bot))
-      )
+    if (!bot) {
+      return
     }
+    const items = readBotItemsNeedingOwner(bot) ?? 0
+    const asking = permissions.has(key) || readBotPairedServerAsk(bot)
+    // The panel includes items and asks, but can lag behind a new host prompt.
+    update(bot, Math.max(readPublishedBotNeedsYou(key) ?? 0, items + Number(asking)))
   }
 
   function syncPermissions(next: ReadonlySet<string>) {
