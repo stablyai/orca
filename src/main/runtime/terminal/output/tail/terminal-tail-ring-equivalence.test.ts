@@ -359,7 +359,10 @@ function legacyAppendTail(
   pieces.reverse()
   const newlyCompletedLines = pieces.map(trimTerminalLineRight)
   const partialResult = legacyApplyLineControls(rawParts.at(-1)!)
-  const nextPartialLine = trimTerminalLineRight(partialResult.text)
+  const nextPartialLine =
+    partialResult.text.length > MAX_TAIL_PARTIAL_CHARS
+      ? trimTerminalLineRight(partialResult.text)
+      : partialResult.text
   const retainedPartial = nextPartialLine.slice(-MAX_TAIL_PARTIAL_CHARS)
   const omittedNew = newCompleteLines - pieces.length
   const carriesPrev = newCompleteLines === 0 || omittedNew === 0
@@ -372,7 +375,10 @@ function legacyAppendTail(
   if (newCompleteLines > 0 || retainedPartial.length > previousPartialLine.length) {
     let totalChars = lines.reduce((sum, l) => sum + l.length, 0)
     let drop = 0
-    while (drop < lines.length && totalChars > MAX_TAIL_CHARS - retainedPartial.length) {
+    while (
+      drop < lines.length &&
+      totalChars > MAX_TAIL_CHARS - trimTerminalLineRight(retainedPartial).length
+    ) {
       totalChars -= lines[drop]!.length
       drop += 1
     }
@@ -382,7 +388,9 @@ function legacyAppendTail(
     }
   }
   const redrawCursor =
-    !partialResult.hadControl || partialResult.cursorColumn === nextPartialLine.length
+    !partialResult.hadControl ||
+    (partialResult.cursorColumn === nextPartialLine.length &&
+      trimTerminalLineRight(nextPartialLine) === nextPartialLine)
       ? null
       : { rowFromEnd: 0, column: partialResult.cursorColumn }
   return {
@@ -520,7 +528,19 @@ function assertRingInternalInvariants(ring: TerminalLineRing, partialLine: strin
 }
 
 describe('terminal tail ring differential equivalence and safety guards', () => {
-  it('is bit-identical to the frozen legacy pipeline over randomized and boundary chunk splits', () => {
+  it.each([
+    ['a separator at the end of a write', ['Build status: ', 'OK\n'], 'Build status: OK'],
+    ['a space erased by a later backspace', ['abc ', '\b', 'd\n'], 'abcd'],
+    ['a tab at the end of a redrawn row', ['foo\n\x1b[Arun\t', 'X\n'], 'run\tX']
+  ])('keeps the line intact across %s', (_name, chunks, line) => {
+    let tail = appendNormalizedToTailBuffer(EMPTY_TAIL_LINE_RING, '', '')
+    for (const chunk of chunks) {
+      tail = appendNormalizedToTailBuffer(tail.lines, tail.partialLine, chunk, tail.redrawCursor)
+    }
+    expect(tail.newlyCompletedLines).toEqual([line])
+  })
+
+  it('matches the reference pipeline over randomized and boundary chunk splits', () => {
     const corpus = buildDifferentialCorpus()
     // Extract a dense slice around the malformed CSI / C1 / OSC / surrogate / redraw region for tiny byte splits.
     const adversarialStart = corpus.indexOf(`${ESC}[2A`) - 200
