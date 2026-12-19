@@ -260,7 +260,7 @@ export function useSourceControlRemoteActionRunner({
             refreshSourceControlAfterRemoteAction({
               worktreeId: target.worktreeId,
               // Only this read says whether Git finished or stopped, so the rebase shows until then.
-              refreshGitStatus: () => refreshActiveGitStatusAfterMutation().finally(endRebaseRun),
+              refreshGitStatus: () => refreshActiveGitStatusAfterMutation(endRebaseRun),
               refreshBranchCompare: refreshBranchCompareRef.current,
               refreshGitHistory: refreshGitHistoryRef.current
             })

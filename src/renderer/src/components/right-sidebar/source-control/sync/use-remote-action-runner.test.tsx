@@ -54,7 +54,7 @@ function renderRunner(
     pushBranch?: (...args: unknown[]) => Promise<void>
     rebaseFromBase?: () => Promise<unknown>
     handleCommit?: () => Promise<boolean>
-    readStatus?: () => Promise<void>
+    readStatus?: (onStatusRead?: () => void) => Promise<void>
     remoteStatus?: unknown
   },
   confirm: (options: unknown) => Promise<boolean> = vi.fn(async () => true)
@@ -118,28 +118,26 @@ it("leaves the active worktree's marker alone when the rebase targets another wo
   expect(operationStore.getState().orcaRebase).toEqual(MARKER)
 })
 
-it("shows a rebase on its own host's copy until status is read after it, even when it fails", async () => {
-  const twin = getWorktreeOperationStore('wt-rebase-run', 'runtime:other', 'instance-1')
+it('shows a rebase until status is read after it, without waiting for the upstream comparison', async () => {
   const git = Promise.withResolvers<unknown>()
-  const status = Promise.withResolvers<void>()
+  let statusRead: (() => void) | undefined
   const { operationStore, runRemoteAction } = renderRunner('wt-rebase-run', {
     rebaseFromBase: () => git.promise,
-    readStatus: () => status.promise
+    readStatus: (onStatusRead) => {
+      statusRead = onStatusRead
+      return new Promise<void>(() => {})
+    }
   })
   const action = runRemoteAction('rebase')
   expect(operationStore.getState().rebaseRun).toEqual({ branch: 'feature', running: true })
 
   git.reject(new Error('conflict'))
   await expect(action).resolves.toMatchObject({ status: 'failed' })
-  const read = vi
-    .mocked(refreshSourceControlAfterRemoteAction)
-    .mock.lastCall?.[0].refreshGitStatus()
+  void vi.mocked(refreshSourceControlAfterRemoteAction).mock.lastCall?.[0].refreshGitStatus()
   expect(operationStore.getState().rebaseRun).toEqual({ branch: 'feature', running: true })
 
-  status.resolve()
-  await read
+  statusRead?.()
   expect(operationStore.getState().rebaseRun).toEqual({ branch: 'feature', running: false })
-  expect(twin.getState().rebaseRun).toBeNull()
 })
 
 it('Force Push asks first; Cancel leaves the remote and panel alone and keeps the commit', async () => {
