@@ -74,9 +74,26 @@ export function attachMcpAppDocumentLink(
     dispose()
     onStop(reason)
   }
+  let fallbackProbe: number | undefined
   function tryFallback(click: AnchorClick): void {
-    if (!disposed && !click.pending && !click.opened && click.fallback) {
-      probeDocument({ reader: click.fallback, proof, gesture: click.id }, undefined, click.id)
+    if (
+      !disposed &&
+      !click.pending &&
+      !click.opened &&
+      click.fallback &&
+      latestGesture === click.id &&
+      port
+    ) {
+      // Keep one separate slot for the latest anchor, even under message backpressure.
+      if (fallbackProbe !== undefined) {
+        unconfirmed.delete(fallbackProbe)
+      }
+      fallbackProbe = nextProbe
+      unconfirmed.set(nextProbe, {
+        data: { reader: click.fallback, proof, gesture: click.id },
+        gesture: click.id
+      })
+      port.postMessage({ alive: nextProbe++ })
     }
   }
   function probeDocument(data: unknown, click?: AnchorClick, gesture?: number): void {

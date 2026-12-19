@@ -13,7 +13,7 @@ export type McpAppDownload =
 
 export type McpAppHostExtras = {
   /** Sends text as the person's next message; rejects when they decline or the chat refuses it. */
-  sendMessage?: (text: string) => Promise<'draft' | void>
+  sendMessage?: (text: string, signal: AbortSignal) => Promise<'draft' | void>
   /** Replaces what this app tells the agent on its next turn. */
   updateModelContext?: (context: {
     content?: unknown[]
@@ -131,8 +131,8 @@ export function answerMcpAppExtraRequest(
         return true
       }
       const send = extras.sendMessage
-      reply.answer(() =>
-        send(text).then((outcome) =>
+      reply.answer((signal) =>
+        send(text, signal).then((outcome) =>
           outcome === 'draft' ? { _meta: { 'orca.dev/message': 'draft' } } : {}
         )
       )
