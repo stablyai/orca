@@ -72,7 +72,7 @@ function makePlan(
       detail: null
     },
     backgroundService: {
-      location: 'launchd · com.stablyai.orca.serve',
+      location: 'launchd · dev.quibo.app.serve',
       state: state('service'),
       detail: null
     },

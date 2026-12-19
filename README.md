@@ -323,6 +323,10 @@ Pair with your desktop app to monitor and steer your agents from your phone.
 
 Want to contribute or run locally? See our [CONTRIBUTING.md](.github/CONTRIBUTING.md) guide.
 
+### Building Quibo locally
+
+A build also needs Rust/cargo and the mobile package's dependencies: run `pnpm -C mobile install --frozen-lockfile` after the root `pnpm install`.
+
 <a href="https://github.com/stablyai/orca/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=stablyai/orca&max=500&columns=30" alt="Orca contributors" />
 </a>
