@@ -53,6 +53,12 @@ export function useMobilePanZoom(
   const [viewport, setViewport] = useState<PanZoomSize | null>(null)
   // null is the fitted view, so it follows the screen through rotation.
   const [manualView, setManualView] = useState<PanZoomView | null>(null)
+  // Keep the latest gesture view available between pointer events before React renders it.
+  const manualViewRef = useRef<PanZoomView | null>(null)
+  const updateView = (next: PanZoomView | null): void => {
+    manualViewRef.current = next
+    setManualView(next)
+  }
   const pointers = useRef(new Map<number, PanZoomPoint>())
   const pinch = useRef<Pinch | null>(null)
   const tap = useRef<{ start: PanZoomPoint; moved: boolean } | null>(null)
@@ -71,7 +77,7 @@ export function useMobilePanZoom(
   const [viewContent, setViewContent] = useState(content)
   if (viewContent?.width !== content?.width || viewContent?.height !== content?.height) {
     setViewContent(content)
-    setManualView(null)
+    updateView(null)
   }
 
   useEffect(() => {
@@ -105,8 +111,8 @@ export function useMobilePanZoom(
   useBackClaim(
     dismiss
       ? () => {
-          if (!fittedZoom) {
-            setManualView(null)
+          if ((manualViewRef.current?.zoom ?? 1) !== 1) {
+            updateView(null)
             return true
           }
           dismissRef.current?.onBack()
@@ -115,7 +121,7 @@ export function useMobilePanZoom(
       : fittedZoom
         ? null
         : () => {
-            setManualView(null)
+            updateView(null)
             return true
           }
   )
@@ -128,7 +134,6 @@ export function useMobilePanZoom(
       mobilePanZoomHandlers({
         geometry,
         swipeable,
-        fitted: fittedZoom,
         pointers,
         pinch,
         tap,
@@ -137,10 +142,11 @@ export function useMobilePanZoom(
         dismissSwipe,
         dismissRef,
         swipeRef,
+        manualViewRef,
         setManualView,
         setSwipeX
       }),
-    [geometry, swipeable, fittedZoom]
+    [geometry, swipeable]
   )
 
   const scale = geometry && view ? geometry.fitScale * view.zoom : 0

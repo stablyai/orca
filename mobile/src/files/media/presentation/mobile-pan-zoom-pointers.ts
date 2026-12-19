@@ -56,7 +56,6 @@ type Handlers = Pick<
 export function mobilePanZoomHandlers(input: {
   geometry: PanZoomGeometry | null
   swipeable: boolean
-  fitted: boolean
   pointers: MutableRefObject<Map<number, PanZoomPoint>>
   pinch: MutableRefObject<Pinch | null>
   tap: MutableRefObject<{ start: PanZoomPoint; moved: boolean } | null>
@@ -65,13 +64,13 @@ export function mobilePanZoomHandlers(input: {
   dismissSwipe: MutableRefObject<ImageViewerSwipe | null>
   dismissRef: { readonly current: MobilePanZoomDismiss | null }
   swipeRef: { readonly current: StepSwipe }
+  manualViewRef: MutableRefObject<PanZoomView | null>
   setManualView: Dispatch<SetStateAction<PanZoomView | null>>
   setSwipeX: Dispatch<SetStateAction<number>>
 }): Handlers {
   const {
     geometry,
     swipeable,
-    fitted,
     pointers,
     pinch,
     tap,
@@ -80,9 +79,14 @@ export function mobilePanZoomHandlers(input: {
     dismissSwipe,
     dismissRef,
     swipeRef,
+    manualViewRef,
     setManualView,
     setSwipeX
   } = input
+  const updateView = (next: PanZoomView | null): void => {
+    manualViewRef.current = next
+    setManualView(next)
+  }
   const local = (event: React.PointerEvent<HTMLDivElement>): PanZoomPoint => {
     const rect = event.currentTarget.getBoundingClientRect()
     return { x: event.clientX - rect.left, y: event.clientY - rect.top }
@@ -90,20 +94,17 @@ export function mobilePanZoomHandlers(input: {
   const zoomAt = (from: PanZoomView, nextZoom: number, anchor: PanZoomPoint, g: PanZoomGeometry) =>
     zoomViewAt({ ...g, view: from, nextZoom, anchor, contain: true })
   const toggleZoom = (point: PanZoomPoint, g: PanZoomGeometry): void => {
-    setManualView((current) => {
-      // A drag at fit leaves a view at zoom 1; that still counts as fitted, so zoom in from where it sits.
-      if (current && current.zoom !== 1) {
-        return null
-      }
-      // Prefer actual size when it is a real step up from fit; otherwise a fixed magnification.
-      const actual = 1 / g.fitScale
-      return zoomAt(
-        containedPanZoomView(current, g),
-        actual > 1.5 ? actual : DOUBLE_TAP_ZOOM,
-        point,
-        g
-      )
-    })
+    const current = manualViewRef.current
+    // A drag at fit leaves a view at zoom 1; that still counts as fitted, so zoom in from where it sits.
+    if (current && current.zoom !== 1) {
+      updateView(null)
+      return
+    }
+    // Prefer actual size when it is a real step up from fit; otherwise a fixed magnification.
+    const actual = 1 / g.fitScale
+    updateView(
+      zoomAt(containedPanZoomView(current, g), actual > 1.5 ? actual : DOUBLE_TAP_ZOOM, point, g)
+    )
   }
   const endPointer = (event: React.PointerEvent<HTMLDivElement>): void => {
     pointers.current.delete(event.pointerId)
@@ -174,7 +175,7 @@ export function mobilePanZoomHandlers(input: {
         point,
         event.timeStamp,
         pointers.current.size,
-        fitted,
+        (manualViewRef.current?.zoom ?? 1) === 1,
         Boolean(dismissRef.current)
       )
       dismissSwipe.current = started.swipe
@@ -207,10 +208,10 @@ export function mobilePanZoomHandlers(input: {
       if (previousPinch && pointers.current.size === 2 && geometry) {
         const next = pinchOf([...pointers.current.values()])
         pinch.current = next
-        setManualView((current) => {
-          const from = containedPanZoomView(current, geometry)
-          // Zoom by the spread and carry the content under the old midpoint to the new one.
-          return zoomViewAt({
+        const from = containedPanZoomView(manualViewRef.current, geometry)
+        // Zoom by the spread and carry the content under the old midpoint to the new one.
+        updateView(
+          zoomViewAt({
             ...geometry,
             view: from,
             nextZoom: from.zoom * (next.distance / previousPinch.distance),
@@ -218,7 +219,7 @@ export function mobilePanZoomHandlers(input: {
             target: next.mid,
             contain: true
           })
-        })
+        )
         return
       }
       if (pointers.current.size !== 1) {
@@ -255,9 +256,9 @@ export function mobilePanZoomHandlers(input: {
         return
       }
       const delta = { x: point.x - last.x, y: point.y - last.y }
-      setManualView((current) => {
-        const from = containedPanZoomView(current, geometry)
-        return panView(
+      const from = containedPanZoomView(manualViewRef.current, geometry)
+      updateView(
+        panView(
           from,
           delta,
           geometry.fitScale * from.zoom,
@@ -265,7 +266,7 @@ export function mobilePanZoomHandlers(input: {
           geometry.viewport,
           geometry.insets
         )
-      })
+      )
     },
     onPointerUp: endPointer,
     onPointerCancel: endPointer
