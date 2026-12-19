@@ -162,7 +162,7 @@ function observeAnchor(
 
   // A popover reopening around the anchor is transparent and scaled until its entrance ends.
   function onAnimationEnd({ target }: AnimationEvent): void {
-    if (target instanceof Node && target.contains(resolveAnchorElement(anchor))) {
+    if (target instanceof Node && target.contains(observed[0] ?? null)) {
       update()
     }
   }
