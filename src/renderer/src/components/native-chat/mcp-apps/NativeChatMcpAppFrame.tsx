@@ -225,7 +225,10 @@ export function NativeChatMcpAppFrame({
               live.current.displayMode === 'inline'
             ) {
               if ('touch' in data && data.touch === true) {
-                live.current.forwardGesture?.({ kind: 'touch-drag' })
+                live.current.forwardGesture?.({
+                  kind: 'touch-drag',
+                  nested: 'nested' in data && data.nested === true
+                })
               } else {
                 scroll.report(data.reader, data.at, 'edge' in data && data.edge === true)
               }

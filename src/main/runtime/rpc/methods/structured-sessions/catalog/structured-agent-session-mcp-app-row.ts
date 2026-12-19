@@ -7,7 +7,31 @@ import type { StructuredAgentSessionMcpApps } from '../../../../../native-chat/a
 import { resolveMcpAppCompletion } from '../../../../../native-chat/mcp-apps/mcp-app-previews'
 import { hasSuccessfulMcpAppResult } from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
 import type { RpcContext } from '../../../core'
-import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
+import {
+  requireInstalledStructuredHost,
+  requireStructuredSessionHost
+} from '../creation/structured-agent-session-gate'
+import { guardMcpAppAction } from '../../../../../native-chat/mcp-apps/mcp-app-action-guard'
+
+export async function guardAppRequest(
+  ctx: RpcContext,
+  sessionId: string,
+  itemId: string,
+  viewId: string | undefined
+) {
+  const host = await requireInstalledStructuredHost(ctx, sessionId)
+  const action = guardMcpAppAction(sessionId, itemId, viewId)
+  return {
+    ...action,
+    check() {
+      action.check()
+      if (host !== requireStructuredSessionHost(ctx, sessionId)) {
+        throw new Error('The chat host has changed.')
+      }
+      return host
+    }
+  }
+}
 
 export const notAnApp = (): never => {
   throw new Error('This tool call has no app.')

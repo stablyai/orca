@@ -1,3 +1,16 @@
+import { StructuredAgentSessionInputNotAdmitted } from '../agent-session-wire/delivery/structured-agent-session-input-admission'
+import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
+
+export function rejectPartialContext(): never {
+  throw new StructuredAgentSessionInputNotAdmitted({
+    state: 'rejected',
+    ...agentSessionFailureWords(agentSessionFailureFact('hostFault', { neverReachedAgent: true }), {
+      surface: 'rejection'
+    })
+  })
+}
+
 export type McpAppModelContextSend = Disposable & { readonly text: string; delivered: () => void }
 
 type DispatchEntry = { owner: { pins: number }; writers: number; quoted: string }

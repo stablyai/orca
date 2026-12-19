@@ -113,7 +113,7 @@ Element.prototype.attachShadow=function(options){
   observeRoot(root);
   return root;
 };
-function reader(value,at,touch,edge){if(live)post({reader:value,at:at,touch:touch,edge:edge,proof:${JSON.stringify(proof)}})}
+function reader(value,at,touch,edge,nested){if(live)post({reader:value,at:at,touch:touch,edge:edge,nested:nested,proof:${JSON.stringify(proof)}})}
 var blockedPan=new WeakSet();
 function checkTouch(event){
   var wheel=wheels.get(event);
@@ -149,7 +149,7 @@ function scrollInput(event,delta,touch){
   }
   var at=performance.timeOrigin+event.timeStamp;
   afterInput(function(){
-    if(wheel.chain&&!event.defaultPrevented&&!blockedPan.has(event))reader(delta,at,touch,wheel.edge);
+    if((touch||wheel.chain)&&!event.defaultPrevented&&!blockedPan.has(event))reader(delta,at,touch,wheel.edge,!wheel.chain);
   },0);
 }
 window.addEventListener('wheel',function(event){

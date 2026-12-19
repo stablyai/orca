@@ -194,7 +194,10 @@ export function useNativeChatReaderScrollInput(
         return
       }
       onReaderScroll()
-      onScrollGesture(gesture)
+      // Like onTouchMove, nested drags stop navigation without claiming transcript movement.
+      if (gesture.kind !== 'touch-drag' || !gesture.nested) {
+        onScrollGesture(gesture)
+      }
     },
     [onLeaveEnd, onReaderAct, onScrollGesture, onReaderScroll, scrollRef]
   )

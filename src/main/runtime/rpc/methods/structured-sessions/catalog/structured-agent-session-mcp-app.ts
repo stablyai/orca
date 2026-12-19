@@ -3,8 +3,9 @@
 import { BoundedMap } from '../../../../../../shared/collections/bounded-map'
 import {
   capturedApp,
-  appOfRow,
   actionableApp,
+  guardAppRequest,
+  appOfRow,
   notAnApp
 } from './structured-agent-session-mcp-app-row'
 import {
@@ -42,7 +43,6 @@ import {
   setMcpAppModelContext
 } from '../../../../../native-chat/mcp-apps/mcp-app-model-context'
 import { defineMethod } from '../../../core'
-import { requireStructuredSessionHost } from '../creation/structured-agent-session-gate'
 
 // Only HTML is needed beyond page one. Retain at most four bounded documents, never tool data.
 const startedPages = new BoundedMap<string, true>({ maxEntries: 256 })
@@ -244,15 +244,17 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
       ctx
     ) =>
       answerMcpAppRequest(async () => {
-        using action = guardMcpAppAction(sessionId, itemId, viewId)
+        using action = await guardAppRequest(ctx, sessionId, itemId, viewId)
         if (inspect || removeIf !== undefined) {
-          const app = (await appOfRow(ctx, sessionId, itemId, viewId)) ?? notAnApp()
-          action.check()
-          requireStructuredSessionHost(ctx, sessionId)
-          if (displayedRow !== app.legacyRow) {
-            throw new Error('This app view has changed.')
+          // An unreadable journal must not prevent withdrawing an exact pending entry.
+          const host = action.check()
+          if (
+            !host.deps.store.getRecord(sessionId) ||
+            host.deps.store.deletedChats.hasSession(sessionId)
+          ) {
+            throw new Error('The chat is no longer available.')
           }
-          return inspectMcpAppModelContext(sessionId, itemId, removeIf, app.viewId, app.legacyRow)
+          return inspectMcpAppModelContext(sessionId, itemId, removeIf, viewId, displayedRow)
         }
         const text = [
           ...(content ?? []).map((block) => block.text),
@@ -270,7 +272,6 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
           displayedRow
         )
         action.check()
-        requireStructuredSessionHost(ctx, sessionId)
         setMcpAppModelContext(sessionId, {
           itemId,
           viewId: app.viewId,
@@ -290,7 +291,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     params: AgentSessionMcpAppReadResourceParams,
     handler: ({ sessionId, itemId, viewId, legacyRow, uri }, ctx) =>
       answerMcpAppRequest(async () => {
-        using action = guardMcpAppAction(sessionId, itemId, viewId)
+        using action = await guardAppRequest(ctx, sessionId, itemId, viewId)
         const { app, agent } = await actionableApp(
           ctx,
           sessionId,
