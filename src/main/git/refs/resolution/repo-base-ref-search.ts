@@ -8,7 +8,6 @@ import {
 import { searchBranchRefSnapshot, snapshotRemoteNames } from '../snapshot/branch-ref-snapshot'
 import { searchLegacyBaseRefDetails } from './repo-legacy-ref-search'
 import type { LocalGitExecOptions } from './repo-default-base-ref'
-import { WslDistroStoppedError } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
 export async function searchBaseRefs(
   path: string,
@@ -35,16 +34,8 @@ export async function searchBaseRefDetails(
   if (!includeQualifiedRefs) {
     return searchLegacyBaseRefDetails(path, query, limit, git)
   }
-  try {
-    return await searchBranchRefSnapshot(path, query, clampRepoSearchRefsScanLimit(limit), git)
-  } catch (err) {
-    // A stopped WSL distro is the user's to see, not an empty branch list.
-    if (err instanceof WslDistroStoppedError) {
-      throw err
-    }
-    console.warn('[searchBaseRefs] branch snapshot failed', { path, err })
-    return []
-  }
+  // A failed snapshot read surfaces as a failure, not []: callers probe an empty result for a missing branch.
+  return searchBranchRefSnapshot(path, query, clampRepoSearchRefsScanLimit(limit), git)
 }
 
 export async function listRemoteNames(
