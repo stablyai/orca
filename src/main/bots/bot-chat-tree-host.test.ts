@@ -2,6 +2,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { ActivityMarks } from '../../shared/agent-status/activity-marks/activity-mark-patch'
+import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentListVerdict } from '../../shared/agent-status/presentation/agent-list-status'
 import {
   agentSessionConversationView,
   type AgentSessionConversationView
@@ -325,4 +328,84 @@ it('remaps hidden worker origins and drops deleted origins from workspaceOriginC
     'wt-from-hidden-worker': CHAT,
     'wt-from-visible-chat': CHAT
   })
+})
+
+it('derives headless bot chat unread from windowless host marks and defers to window verdicts when present', async () => {
+  dir = mkdtempSync(join(tmpdir(), 'orca-bot-chat-tree-unread-'))
+  const orchestration = new OrchestrationDb(join(dir, 'orchestration.db'))
+  db = orchestration
+  const bot = makeTestBot()
+  const base = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: CHAT }))
+  const record = agentSessionConversationView({
+    ...base,
+    conversationName: 'Bot chat',
+    lastTurn: { prompt: 'Check status', reply: 'Done', at: 1_000, state: 'settled' },
+    location: { ...base.location, workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) }
+  })
+  const paneKey = chatPaneKey(CHAT)
+  const empty: ActivityMarks = {
+    acknowledgedAgentsByPaneKey: {},
+    activityClearedAtByPaneKey: {},
+    manuallyUnreadTurnsByPaneKey: {}
+  }
+
+  const readUnread = async (
+    windowlessMarks: ActivityMarks | null,
+    verdicts?: Readonly<Record<string, AgentListVerdict>>,
+    withStatusRow = true
+  ): Promise<boolean> => {
+    const host: BotChatTreeHost = {
+      bots: () => [bot],
+      externalConversations: () => [],
+      chatTabs: async () => [],
+      statusRows: () =>
+        withStatusRow
+          ? [
+              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: overlayBotChats reads only status state, turn timestamps and paneKey.
+              {
+                paneKey,
+                state: 'done',
+                stateStartedAt: 1_000,
+                receivedAt: 1_000
+              } as AgentStatusIpcPayload
+            ]
+          : [],
+      automations: () => [],
+      automationRuns: () => new Map(),
+      recordedWorkers: async () => [],
+      sessionRecords: async () => ({
+        getRecord: (id) => (id === CHAT ? record : null),
+        listRecords: () => [record],
+        isSessionTabRetired: () => !withStatusRow
+      }),
+      db: () => orchestration,
+      dispatchWorkers: async () => [],
+      backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null },
+      agentListVerdicts: () => verdicts,
+      windowlessMarks: () => windowlessMarks
+    }
+    const tree = await readBotChatTree(host, { botId: bot.id })
+    return tree.chats.find((chat) => chat.chatId === CHAT)!.unread
+  }
+
+  expect(await readUnread(empty)).toBe(true)
+  expect(await readUnread(empty, undefined, false)).toBe(false)
+  expect(await readUnread({ ...empty, acknowledgedAgentsByPaneKey: { [paneKey]: 1_000 } })).toBe(
+    false
+  )
+  expect(await readUnread({ ...empty, activityClearedAtByPaneKey: { [paneKey]: 1_000 } })).toBe(
+    false
+  )
+  expect(
+    await readUnread(null, {
+      [paneKey]: {
+        listed: true,
+        status: 'done',
+        unread: false,
+        clearable: true,
+        sortAt: 1_000,
+        title: 'Chat'
+      }
+    })
+  ).toBe(false)
 })

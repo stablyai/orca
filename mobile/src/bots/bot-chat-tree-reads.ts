@@ -34,6 +34,18 @@ export function startBotChatTreeReads(
   const lastAt = new Map<string, number>()
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
   const asked = new Map<string, number>()
+  const inFlight = new Set<string>()
+  const pending = new Set<string>()
+
+  const finish = (key: string, ask: number): void => {
+    if (asked.get(key) !== ask) {
+      return
+    }
+    inFlight.delete(key)
+    if (pending.delete(key) && wanted.has(key)) {
+      read(key)
+    }
+  }
 
   const fire = (key: string): void => {
     const bot = wanted.get(key)
@@ -43,6 +55,8 @@ export function startBotChatTreeReads(
     lastAt.set(key, now())
     const ask = (asked.get(key) ?? 0) + 1
     asked.set(key, ask)
+    inFlight.add(key)
+    pending.delete(key)
     const current = () => asked.get(key) === ask && wanted.has(key)
     void botChatTreeRead
       .request(bot.client, { botId: bot.botId })
@@ -55,16 +69,26 @@ export function startBotChatTreeReads(
               : withoutLoading(previous, key)
           )
         }
+        finish(key, ask)
       })
       .catch(() => {
         if (current()) {
           update((previous) => withoutLoading(previous, key))
         }
+        finish(key, ask)
       })
   }
 
   const read = (key: string): void => {
-    if (!wanted.has(key) || timers.has(key)) {
+    if (!wanted.has(key)) {
+      return
+    }
+    // Keep at most one in-flight read per bot so frequent notices never starve a slow RPC.
+    if (inFlight.has(key)) {
+      pending.add(key)
+      return
+    }
+    if (timers.has(key)) {
       return
     }
     const wait = (lastAt.get(key) ?? -Infinity) + BOT_CHAT_TREE_READ_GAP_MS - now()
@@ -83,6 +107,9 @@ export function startBotChatTreeReads(
 
   const unwant = (key: string): void => {
     wanted.delete(key)
+    inFlight.delete(key)
+    pending.delete(key)
+    asked.set(key, (asked.get(key) ?? 0) + 1)
     clearTimeout(timers.get(key))
     timers.delete(key)
   }

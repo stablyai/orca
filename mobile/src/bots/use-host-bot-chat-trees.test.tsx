@@ -13,13 +13,19 @@ import { useHostBotChatTrees } from './use-host-bot-chat-trees'
 const request = vi.hoisted(() =>
   vi.fn((_client: unknown, _params: { botId: string }) => new Promise(() => {}))
 )
+const listeners = vi.hoisted(() => new Set<(event: { type: string }) => void>())
 
 vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }
 }))
 vi.mock('./use-phone-bot-chat-tree', () => ({ botChatTreeRead: { request } }))
 vi.mock('../transport/connection/shared-client-events', () => ({
-  subscribeSharedClientEvents: () => () => {}
+  subscribeSharedClientEvents: (_client: unknown, listener: (event: { type: string }) => void) => {
+    listeners.add(listener)
+    return () => {
+      listeners.delete(listener)
+    }
+  }
 }))
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only passed through to the mocked read
@@ -67,7 +73,10 @@ const readBots = () => request.mock.calls.map(([, params]) => params.botId)
 afterEach(() => {
   act(() => renderer?.unmount())
   renderer = undefined
-  request.mockClear()
+  listeners.clear()
+  request.mockReset()
+  request.mockImplementation(() => new Promise(() => {}))
+  vi.useRealTimers()
 })
 
 it('reads no folded bot, however many are listed', () => {
@@ -89,4 +98,32 @@ it('reads an opened paused bot only while the Paused section is open', () => {
   expect(readBots()).toEqual([])
   render({ listings, opens: opened('p'), pausedOpen: true })
   expect(readBots()).toEqual(['p'])
+})
+
+it('refreshes opened bots on agentListChanged and coalesces notices while a read is in flight', async () => {
+  vi.useFakeTimers()
+  let resolveFirst!: (value: unknown) => void
+  request.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveFirst = resolve
+      })
+  )
+  const listings = [listing([{ id: 'a' }, { id: 'b' }])]
+  render({ listings, opens: opened('a'), pausedOpen: false })
+  expect(readBots()).toEqual(['a'])
+
+  // Advance past the read gap while the first RPC is still pending: repeated notices must coalesce.
+  vi.advanceTimersByTime(2_000)
+  for (const listener of listeners) {
+    listener({ type: 'agentListChanged' })
+    listener({ type: 'agentListChanged' })
+  }
+  expect(readBots()).toEqual(['a'])
+
+  await act(async () => {
+    resolveFirst({ ok: false, error: { code: 'ignored', message: 'ignored' } })
+    await Promise.resolve()
+  })
+  expect(readBots()).toEqual(['a', 'a'])
 })

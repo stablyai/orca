@@ -1,4 +1,5 @@
 // `bots.chatTree`: a bot's chats with the workers each started, built on the bot's host from its own records.
+import type { ActivityMarks } from '../../shared/agent-status/activity-marks/activity-mark-patch'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentListVerdict } from '../../shared/agent-status/presentation/agent-list-status'
 import type { handedAgentRows } from '../../shared/bots/bot-activity-handed-agents'
@@ -53,6 +54,7 @@ export type BotChatTreeHost = BotActivityHost & {
   backgroundRuns: BotBackgroundRuns
   /** The desktop window's Agents-list verdicts by pane, read state included; none on a host without a window. */
   agentListVerdicts?: () => Readonly<Record<string, AgentListVerdict>> | undefined
+  windowlessMarks?: () => ActivityMarks | null
   /** Keeps each bot's base between reads; without it, every read scans every record on the host. */
   index?: Pick<BotChatTreeIndex, 'base'>
   /** Keeps settled workers between reads; without it, every read re-reads every shown worker. */
@@ -174,6 +176,7 @@ export async function readBotChatTreeParts(
   const chats = overlayBotChats(orderedBaseChats(build.chats.values()), inputs, {
     rowByPaneKey,
     readVerdicts: host.agentListVerdicts?.(),
+    windowlessMarks: host.windowlessMarks?.() ?? null,
     tabTitles: new Map(
       tabs.flatMap((tab) => (tab.title ? [[rootOf(tab.sessionId), tab.title] as const] : []))
     ),
@@ -304,6 +307,7 @@ export function runtimeBotChatTreeHost(runtime: OrcaRuntimeService): BotChatTree
     },
     backgroundRuns: runtime.lookAround,
     agentListVerdicts: () => runtime.readAgentListPublication()?.verdicts,
+    windowlessMarks: () => runtime.readWindowlessMarks(),
     ...(runtime.botChatTreeIndex ? { index: runtime.botChatTreeIndex } : {}),
     workerCache: runtime.botChatTreeWorkers,
     pairedServerCards: (botId) => hasPairedServerCards(runtime.getOrchestrationDb(), botId),
