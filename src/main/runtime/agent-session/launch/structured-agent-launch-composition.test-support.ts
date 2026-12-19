@@ -46,6 +46,7 @@ export type LaunchTestSources = {
   /** The base env; none is an empty one. */
   resolveEnvironment?: () => Promise<NodeJS.ProcessEnv>
   resolveLaunchEnv?: (agent: string) => Record<string, string>
+  prepareSelectedClaudeEnvForChat?: StructuredAgentLaunchSources['prepareSelectedClaudeEnvForChat']
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   prepareVisuals?: PrepareNativeChatVisuals
   resolveInstructions?: StructuredAgentLaunchSources['resolveInstructions']
@@ -96,6 +97,9 @@ function launchSources(deps: LaunchTestSources): StructuredAgentLaunchSources {
       ...deps.resolveLaunchEnv?.(agent)
     }),
     ...(deps.resolveLaunchEnv ? { resolveAgentLaunchEnv: deps.resolveLaunchEnv } : {}),
+    ...(deps.prepareSelectedClaudeEnvForChat
+      ? { prepareSelectedClaudeEnvForChat: deps.prepareSelectedClaudeEnvForChat }
+      : {}),
     ...(deps.resolveCommandSettings ? { resolveCommandSettings: deps.resolveCommandSettings } : {}),
     ...(deps.prepareVisuals ? { prepareVisuals: deps.prepareVisuals } : {}),
     ...(deps.resolveInstructions ? { resolveInstructions: deps.resolveInstructions } : {}),
