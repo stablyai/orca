@@ -9,9 +9,25 @@ import type { Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { formatAgentTypeLabel } from '../../../../shared/agent-status/presentation/agent-type-label'
 import type { AgentHookConsentTarget } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import type { AgentHookConsentInstallRow } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent-contract'
 
 export const formatAgentProductName = (agent: AgentHookConsentTarget): string =>
   agent === 'claude' ? 'Claude Code' : formatAgentTypeLabel(agent)
+
+// Why: a refusal to parse the file whose install just failed unwritten proves no hooks are there;
+// any other cleanup error can't prove absence.
+export const isCleanRefusal = (
+  row: AgentHookConsentInstallRow,
+  failed: readonly AgentHookConsentInstallRow[]
+): boolean =>
+  row.configPath !== '' &&
+  failed.some(
+    (f) =>
+      f.agent === row.agent &&
+      f.state === 'error' &&
+      !f.managedHooksPresent &&
+      f.configPath === row.configPath
+  )
 
 /** A path that wraps only after a separator. */
 export function ConfigPath({ path }: { path: string }): React.JSX.Element {

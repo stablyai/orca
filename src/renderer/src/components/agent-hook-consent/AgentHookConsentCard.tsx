@@ -22,6 +22,7 @@ import {
   AgentHookAllAgentsToggle,
   AgentHookHelpPopover,
   ConfigPath,
+  isCleanRefusal,
   formatAgentProductName
 } from './AgentHookConsentParts'
 import {
@@ -219,8 +220,10 @@ export function AgentHookConsentCard({
       return
     }
     onClose(result.snapshot)
-    // Why: a failed cleanup can't prove absence; an unreadable file that never got hooks is clean.
-    const leftovers = result.rows.filter((row) => row.managedHooksPresent || row.state === 'error')
+    const failed = view.kind === 'failed' ? view.failures : []
+    const leftovers = result.rows.filter(
+      (row) => row.managedHooksPresent || (row.state === 'error' && !isCleanRefusal(row, failed))
+    )
     const settings = openAgentSettingsAction(undefined, t)
     const action = {
       ...settings,
