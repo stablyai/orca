@@ -21,6 +21,7 @@ import {
   type WorktreeRemovalRefusedReply
 } from '../../../../../../shared/worktree/removal/structured-session-teardown-refusal'
 import { RuntimeRpcCallError } from '../../../../runtime/rpc/calls/runtime-rpc-result'
+import type { RuntimeCapabilityProof } from '../../../../runtime/rpc/compatibility/runtime-capability-proof'
 import { worktreeRemovalReplyTimeoutMs } from '../../../../../../shared/worktree/removal/archive-hook-removal-gate'
 
 /** Carry hostId across every removal transport: repoId::path alone repeats across hosts and cannot identify the confirmed copy (STA-4343). */
@@ -32,6 +33,8 @@ export async function dispatchWorktreeRemoval(args: {
   get: WorktreeSliceGet
   target: RuntimeClientTarget
   options: RemoveWorktreeOptions | undefined
+  sameIdSurvivingHostId?: ExecutionHostId | null
+  remoteRemovalProof?: RuntimeCapabilityProof
   /** Re-checks mid-flight ownership immediately before the destructive call. */
   assertCurrent: () => void
 }): Promise<RemoveWorktreeResult> {
@@ -115,8 +118,11 @@ async function requestWorktreeRemoval(
       ...(options?.requireMissingCheckout === true ? { requireMissingCheckout: true } : {})
     })
   }
-  const effectiveHostId =
-    options?.sameIdSurvivingHostId != null ? hostId : qualifyRuntimeCallHost(target, hostId)
+  const hasSameIdSurvivor =
+    args.sameIdSurvivingHostId != null ||
+    options?.sameIdSurvivingHostId != null ||
+    args.remoteRemovalProof !== undefined
+  const effectiveHostId = hasSameIdSurvivor ? hostId : qualifyRuntimeCallHost(target, hostId)
   return callRuntimeRpc<RemoveWorktreeResult>(
     target,
     'worktree.rm',
@@ -140,6 +146,14 @@ async function requestWorktreeRemoval(
         !skipArchive,
         options?.approvedNestedWorktrees?.length
       ),
+      ...(args.remoteRemovalProof
+        ? {
+            ...(args.remoteRemovalProof.pairingRevision !== undefined
+              ? { expectedEnvironmentPairingRevision: args.remoteRemovalProof.pairingRevision }
+              : {}),
+            expectedEnvironmentRuntimeId: args.remoteRemovalProof.runtimeId
+          }
+        : {}),
       beforeSend,
       // Deleting a workspace is the user's act: it may wake an idle-stopped WSL host (#46567).
       wake: true

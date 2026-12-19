@@ -11,7 +11,7 @@ import type { HostQualifiedRemovalStart } from './host-qualified-worktree-remova
 import {
   completeSameIdHostScopedRemoval,
   findWorktreeOnConfirmedHost,
-  refuseUnprovableRemoteHostRouting
+  resolveHostQualifiedRemoteRemovalProof
 } from './host-qualified-worktree-removal-completion'
 import {
   resolveSameIdSurvivingHostId,
@@ -93,11 +93,14 @@ export function createCompleteWorktreeRemoval(
     }
     // Why: forget-local clears Orca's records via local IPC regardless of host — the remote is gone or unreachable.
     const target = runtimeTargetForOwnerEnvironment(removalRoute?.runtimeEnvironmentId ?? null)
-    const unprovableRemoteRouting = policy.forgetLocalOnly
-      ? null
-      : refuseUnprovableRemoteHostRouting(get, worktreeId, target.kind)
-    if (unprovableRemoteRouting) {
-      throw new Error(unprovableRemoteRouting)
+    const remoteRouting = policy.forgetLocalOnly
+      ? { ok: true as const, proof: undefined }
+      : await resolveHostQualifiedRemoteRemovalProof(get, worktreeId, target, hostId)
+    if (!remoteRouting.ok) {
+      throw new Error(remoteRouting.error)
+    }
+    if (!policy.forgetLocalOnly && remoteRouting.proof) {
+      removalGenerationGuard?.assertCurrent()
     }
     let removalResult: RemoveWorktreeResult
     let snapshotPruneHandledByLocalMain = policy.forgetLocalOnly || target.kind === 'local'
@@ -110,6 +113,8 @@ export function createCompleteWorktreeRemoval(
         get,
         target,
         options: policy.options,
+        sameIdSurvivingHostId,
+        remoteRemovalProof: remoteRouting.proof,
         assertCurrent: () => removalGenerationGuard?.assertCurrent()
       })
     } catch (error) {
