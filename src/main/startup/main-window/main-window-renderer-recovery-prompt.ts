@@ -20,6 +20,7 @@ import {
   isInstallDirAclSuspect,
   waitForInstallDirAclVerdict
 } from '../windows-install-permissions/windows-install-dir-acl-recovery'
+import { mainProcessState as state } from '../main-process-state'
 import {
   installedBundleRestart,
   isQuittingOrUpdating,
@@ -38,7 +39,6 @@ const enqueuePrompt = (run: () => Promise<void>): Promise<void> => {
   promptQueue = next.catch(() => undefined)
   return next
 }
-const isPromptSuppressed = (): boolean => isQuittingOrUpdating() || isWindowlessLaunch()
 const isGenActive = (gen: number, id: number | null): boolean =>
   gen === activeGen && (id === null || isCurrentRecoveryMainWindow(id))
 
@@ -53,9 +53,12 @@ function invalidateRecovery(id?: number): void {
   installedBundleRestart.invalidatePendingChecks()
 }
 
-function showInstalledBundleTerminalPrompt(kind: InstalledBundleTerminalPromptKind): Promise<void> {
+const showInstalledBundleTerminalPrompt = (
+  kind: InstalledBundleTerminalPromptKind
+): Promise<void> => {
   const [gen, targetId] = [activeGen, activeWebContentsId]
-  const inactive = (): boolean => isPromptSuppressed() || !isGenActive(gen, targetId)
+  const inactive = (): boolean =>
+    isQuittingOrUpdating() || isWindowlessLaunch() || !isGenActive(gen, targetId)
   return inactive()
     ? Promise.resolve()
     : enqueuePrompt(() =>
@@ -72,50 +75,9 @@ type ExhaustedPromptInfo = Parameters<
   NonNullable<CreateMainWindowOptions['onRendererRecoveryExhausted']>
 >[0]
 
-// After automatic recovery stops, only main-process dialogs can offer retry/quit on a blank window.
-export async function showRendererRecoveryPrompt(
-  info: ExhaustedPromptInfo,
-  windowsCrashSignature?: () => boolean
-): Promise<void> {
-  const [gen, targetId] = [activeGen, info.webContentsId]
-  const stale = (): boolean =>
-    isPromptSuppressed() ||
-    installedBundleRestart.isReloadSuppressed() ||
-    !isGenActive(gen, targetId)
-  try {
-    await enqueuePrompt(() =>
-      presentRendererRecoveryPrompt({
-        recentRecoveryCount: info.recentRecoveryCount,
-        failure: info.cause,
-        availableCommitMB: info.lowCommit?.availableCommitMB,
-        windowsPreDocumentCrashSignature: windowsCrashSignature,
-        isQuitting: stale,
-        diagnose: describeInstallDirAclPoison,
-        isInstallDirAclSuspect,
-        waitForInstallDirAclVerdict,
-        probeLaunchCapacity: probeRendererLaunchCapacity,
-        showMessageBox: showMessageBoxOnMainWindow,
-        copyToClipboard: (text) => clipboard.writeText(text),
-        reload: () => {
-          recordDurableCrashBreadcrumb('renderer_recovery_manual_retry')
-          info.retry()
-        },
-        quit: quitFromUserCommand
-      })
-    )
-  } catch (error) {
-    console.warn(
-      '[window] Recovery prompt failed:',
-      error instanceof Error ? error.name : typeof error
-    )
-  } finally {
-    info.releasePrompt?.()
-  }
-}
-
 export function isCurrentRecoveryMainWindow(id: number): boolean {
   const win = mainWindow()
-  return Boolean(win && !win.isDestroyed() && win.webContents.id === id && !isQuittingOrUpdating())
+  return Boolean(win && !win.isDestroyed() && win.webContents.id === id && !state.isQuitting)
 }
 
 /** Per-window evidence and bundle-failure observer shared across initial load, reloads, and death. */
@@ -148,8 +110,43 @@ export function createMainWindowBundleRecovery() {
       boundId = activeWebContentsId = id
     },
     dispose: invalidateRecovery,
-    showExhaustedPrompt: (info: ExhaustedPromptInfo): Promise<void> =>
-      showRendererRecoveryPrompt(info, () => sig.matchesExhaustedSignature(info.cause)),
+    showExhaustedPrompt: async (info: ExhaustedPromptInfo): Promise<void> => {
+      const [gen, targetId] = [activeGen, info.webContentsId]
+      const stale = (): boolean =>
+        state.isQuitting ||
+        isWindowlessLaunch() ||
+        installedBundleRestart.isReloadSuppressed() ||
+        !isGenActive(gen, targetId)
+      try {
+        await enqueuePrompt(() =>
+          presentRendererRecoveryPrompt({
+            recentRecoveryCount: info.recentRecoveryCount,
+            failure: info.cause,
+            availableCommitMB: info.lowCommit?.availableCommitMB,
+            windowsPreDocumentCrashSignature: () => sig.matchesExhaustedSignature(info.cause),
+            isQuitting: stale,
+            diagnose: describeInstallDirAclPoison,
+            isInstallDirAclSuspect,
+            waitForInstallDirAclVerdict,
+            probeLaunchCapacity: probeRendererLaunchCapacity,
+            showMessageBox: showMessageBoxOnMainWindow,
+            copyToClipboard: (text) => clipboard.writeText(text),
+            reload: () => {
+              recordDurableCrashBreadcrumb('renderer_recovery_manual_retry')
+              info.retry()
+            },
+            quit: quitFromUserCommand
+          })
+        )
+      } catch (error) {
+        console.warn(
+          '[window] Recovery prompt failed:',
+          error instanceof Error ? error.name : typeof error
+        )
+      } finally {
+        info.releasePrompt?.()
+      }
+    },
     canRecoverRenderer: (): Promise<boolean> =>
       installedBundleRestart.canRecoverRenderer(
         () => boundId !== null && isCurrentRecoveryMainWindow(boundId)
@@ -171,23 +168,21 @@ export function createMainWindowBundleRecovery() {
     },
     wrapLoadObserver: (id: number, observer?: MainWindowLoadObserver): MainWindowLoadObserver => {
       let settled = false
-      const once = (fn: () => void): void => {
-        if (!settled) {
-          settled = true
-          fn()
-        }
-      }
       return {
-        onLoaded: () =>
-          once(() => {
+        onLoaded: () => {
+          if (!settled) {
+            settled = true
             onLoaded(id)
             observer?.onLoaded?.()
-          }),
-        onError: (err) =>
-          once(() => {
+          }
+        },
+        onError: (err) => {
+          if (!settled) {
+            settled = true
             observer?.onError?.(err)
             onErrorCode(id, mainWindowLoadErrorCode(err))
-          })
+          }
+        }
       }
     }
   }

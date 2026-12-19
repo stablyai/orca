@@ -11,14 +11,11 @@ export type RendererRecoveryPromptFailure = RecoveryExhaustionCause
 export type InstalledBundleTerminalPromptKind = 'incomplete' | 'stale'
 
 /** Tracks single-window packaged Windows pre-document 0x80000003 + ERR_FAILED streaks. */
-export function createWindowsPreDocumentCrashSignatureTracker({
-  isPackaged,
-  platform
-}: {
+export function createWindowsPreDocumentCrashSignatureTracker(opts: {
   isPackaged: boolean
   platform: NodeJS.Platform
 }) {
-  const enabled = isPackaged && platform === 'win32'
+  const enabled = opts.isPackaged && opts.platform === 'win32'
   let streak = 0
   let sawErrFailed = false
   const reset = (): void => {
@@ -37,12 +34,11 @@ export function createWindowsPreDocumentCrashSignatureTracker({
       if (!enabled) {
         return
       }
-      if (
+      const isBp =
         d.reason === 'crashed' &&
         typeof d.exitCode === 'number' &&
-        d.exitCode >>> 0 === WINDOWS_STATUS_BREAKPOINT &&
-        !l.rendererDocumentLoaded
-      ) {
+        d.exitCode >>> 0 === WINDOWS_STATUS_BREAKPOINT
+      if (isBp && !l.rendererDocumentLoaded) {
         streak += 1
       } else {
         reset()
@@ -50,9 +46,9 @@ export function createWindowsPreDocumentCrashSignatureTracker({
     },
     matchesExhaustedSignature: (cause: RecoveryExhaustionCause | undefined): boolean =>
       enabled &&
-      (!cause || cause === 'crash-loop' || cause === 'reload-stalled') &&
       streak >= 2 &&
-      sawErrFailed
+      sawErrFailed &&
+      (!cause || cause === 'crash-loop' || cause === 'reload-stalled')
   }
 }
 
@@ -133,8 +129,7 @@ export async function presentRendererRecoveryPrompt(
     }
     // Re-check live signature after ACL wait; keep Copy Commands and post-repair Reload if ACL is poisoned/suspect.
     if (matchesCrashSignature() && deps.diagnose() === null && !deps.isInstallDirAclSuspect?.()) {
-      await presentInstalledBundleTerminalPrompt({ ...deps, kind: 'stale' })
-      return
+      return presentInstalledBundleTerminalPrompt({ ...deps, kind: 'stale' })
     }
   }
   // Probe once before the dialog loop; Copy Commands must not spawn again. Recheck quitting afterward.

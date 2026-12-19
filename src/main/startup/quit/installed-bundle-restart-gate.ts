@@ -96,36 +96,41 @@ export function createInstalledBundleRestartGate(
       void deps.inspectInstalledBundle().then(finish, () => finish({ status: 'ok' }))
     })
 
-  const onAutoRestartFailed = (error: unknown): void => {
+  const abortRestartHold = (): void => {
     quitting = false
     releaseReloadHold()
+  }
+
+  const onAutoRestartFailed = (error: unknown): void => {
+    abortRestartHold()
     console.warn(
       '[app] Replaced-bundle restart failed:',
       error instanceof Error ? error.name : typeof error
     )
   }
 
-  const isBlocked = (checkSuppressed = false): boolean => {
+  const isGateHeld = (checkSuppressed = false): boolean => {
     if (terminalHold) {
       triggerTerminalPrompt(terminalHold)
       return true
     }
-    return (checkSuppressed && reloadSuppressed) || quitting || deps.isQuitting()
+    return (checkSuppressed && reloadSuppressed) || quitting
   }
 
   const applyVerdict = (verdict: InstalledBundleRecoveryVerdict): boolean => {
     if (verdict.status === 'ok') {
       return true
     }
-    if (isBlocked()) {
+    if (isGateHeld()) {
       return false
     }
-    if (verdict.status === 'incomplete' || verdict.status === 'stale') {
+    // Leave ordinary reload recovery in charge during external quit, abortable updater preflight, or prior relaunch.
+    if (deps.isQuitting() || (verdict.status === 'replaced' && relaunchRegistered)) {
+      return true
+    }
+    if (verdict.status !== 'replaced') {
       latchTerminal(verdict.status)
       return false
-    }
-    if (relaunchRegistered) {
-      return true
     }
     reloadSuppressed = quitting = true
     deps.recordRendererExitBreadcrumb('replaced')
@@ -145,8 +150,11 @@ export function createInstalledBundleRestartGate(
     if (isStillValid?.() === false) {
       return Promise.resolve(true)
     }
-    if (isBlocked(true)) {
+    if (isGateHeld(true)) {
       return Promise.resolve(false)
+    }
+    if (deps.isQuitting()) {
+      return Promise.resolve(true)
     }
     if (inFlightCheck) {
       return inFlightCheck
@@ -162,10 +170,10 @@ export function createInstalledBundleRestartGate(
   }
 
   const requestRestart = async (): Promise<void> => {
-    if (isBlocked()) {
+    if (isGateHeld() || deps.isQuitting()) {
       return
     }
-    quitting = true
+    reloadSuppressed = quitting = true
     const verdict = await inspectBounded()
     // Require positive replaced revalidation; never relaunch on timeout, ok, stale, or incomplete.
     if (verdict.status !== 'replaced') {
@@ -174,8 +182,7 @@ export function createInstalledBundleRestartGate(
       return
     }
     if (deps.isQuitting()) {
-      quitting = false
-      return
+      return abortRestartHold()
     }
     try {
       if (!relaunchRegistered) {
@@ -184,7 +191,7 @@ export function createInstalledBundleRestartGate(
       }
       await deps.quitForRelaunch()
     } catch (error) {
-      quitting = false
+      abortRestartHold()
       throw error
     }
   }

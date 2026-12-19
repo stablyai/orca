@@ -16,7 +16,10 @@ import {
   scheduleAppRelaunchExit,
   setBeforeRelaunchHook
 } from '../startup/quit/app-relaunch'
-import { isInstalledBundleReplaced } from '../startup/quit/installed-bundle-replacement'
+import {
+  inspectInstalledBundleForRecovery,
+  isInstalledBundleReplaced
+} from '../startup/quit/installed-bundle-replacement'
 import { setWindowMaterialSuppressed } from '../window/presentation/window-material-suppression'
 import { resolveSenderWindow } from '../window/app-window-routing'
 import { isFullTrustUIRenderer } from './ui'
@@ -288,6 +291,9 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
   ipcMain.handle('app:restart', async (event) => {
     if (routeAppRestartRequest(event.sender) === 'handed-to-main-window') {
       return
+    }
+    if ((await inspectInstalledBundleForRecovery()).status === 'incomplete') {
+      throw new Error('Installed bundle is incomplete')
     }
     relaunchApp('admin-restart')
     await runBeforeRelaunchCleanup(options.onBeforeRelaunch)

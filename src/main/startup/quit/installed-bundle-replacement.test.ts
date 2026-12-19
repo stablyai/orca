@@ -121,6 +121,12 @@ it('does not report a bundle missing mid-install, since a restart could not rela
   })
 })
 
+const swapAsar = (dir: string, buf: Buffer) => {
+  const staged = join(dir, 'app.asar.next')
+  writeFileSync(staged, buf)
+  renameSync(staged, appState.appPath)
+}
+
 it('reports missing files (including missing at launch, missing HTML, or missing exe) as incomplete', async () => {
   const missing = { status: 'incomplete', reason: 'missing-files' }
   const v255 = buildAsar({ 'package.json': '{"version":"1.4.255"}' })
@@ -128,6 +134,8 @@ it('reports missing files (including missing at launch, missing HTML, or missing
   expect(await missingBoth.inspectInstalledBundleForRecovery()).toEqual(missing)
   const missingHtml = await launchFromBundle(v255, { indexHtml: false, unpackedVersion: '1.4.255' })
   expect(await missingHtml.inspectInstalledBundleForRecovery()).toEqual(missing)
+  swapAsar(missingHtml.dir, buildAsar({ extra: '456', 'package.json': '{"version":"1.4.255"}' }))
+  expect(await missingHtml.isInstalledBundleReplaced()).toBe(false)
   const intact = await launchFromBundle(v255, { unpackedVersion: '1.4.255' })
   expect(
     await intact.inspectInstalledBundleForRecovery({ execPath: join(intact.dir, 'missing.exe') })
@@ -136,8 +144,7 @@ it('reports missing files (including missing at launch, missing HTML, or missing
   const enoent = Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
   expect(
     await intact.inspectInstalledBundleForRecovery({
-      lstat: (filePath) =>
-        filePath === appState.appPath ? Promise.reject(enoent) : new Promise(() => {})
+      lstat: (p) => (p === appState.appPath ? Promise.reject(enoent) : new Promise(() => {}))
     })
   ).toEqual(missing)
 })
@@ -146,28 +153,26 @@ it('classifies same-version rename, split disk versions, permanent mismatch, and
   const mismatch = { status: 'incomplete', reason: 'version-mismatch' }
   const asar = (v: string, extra?: string) =>
     buildAsar({ ...(extra ? { extra } : {}), 'package.json': JSON.stringify({ version: v }) })
-  const swap = (dir: string, buf: Buffer) => {
-    const staged = join(dir, 'app.asar.next')
-    writeFileSync(staged, buf)
-    renameSync(staged, appState.appPath)
-  }
   const [v255, v256] = [asar('1.4.255'), asar('1.4.256')]
   const sameVer = await launchFromBundle(v255, { unpackedVersion: '1.4.255' })
   expect(await sameVer.inspectInstalledBundleForRecovery()).toEqual({ status: 'ok' })
-  swap(sameVer.dir, asar('1.4.255', 'rebuilt'))
+  swapAsar(sameVer.dir, asar('1.4.255', 'rebuilt'))
   expect(await sameVer.inspectInstalledBundleForRecovery()).toEqual({ status: 'replaced' })
   const split = await launchFromBundle(v255, { unpackedVersion: '1.4.256' })
   expect(await split.inspectInstalledBundleForRecovery()).toEqual(mismatch)
-  swap(split.dir, asar('1.4.255', '123'))
-  expect(await split.inspectInstalledBundleForRecovery()).toEqual(mismatch)
-  const stale = await launchFromBundle(v256, {
-    runningVersion: '1.4.255',
-    unpackedVersion: '1.4.256'
+  swapAsar(split.dir, asar('1.4.255', '123'))
+  expect([
+    await split.inspectInstalledBundleForRecovery(),
+    await split.isInstalledBundleReplaced()
+  ]).toEqual([mismatch, false])
+  const check = async (buf: Buffer, opts: Parameters<typeof launchFromBundle>[1]) =>
+    (await launchFromBundle(buf, opts)).inspectInstalledBundleForRecovery()
+  expect(await check(v256, { runningVersion: '1.4.255', unpackedVersion: '1.4.256' })).toEqual({
+    status: 'stale'
   })
-  expect(await stale.inspectInstalledBundleForRecovery()).toEqual({ status: 'stale' })
   // Missing optional CLI stamp alone or coherent matching files without a launch sample stay ok.
-  const noStamp = await launchFromBundle(v256, { runningVersion: '1.4.255' })
-  expect(await noStamp.inspectInstalledBundleForRecovery()).toEqual({ status: 'ok' })
-  const coherent = await launchFromBundle(v255, { unpackedVersion: '1.4.255', recordLaunch: false })
-  expect(await coherent.inspectInstalledBundleForRecovery()).toEqual({ status: 'ok' })
+  expect(await check(v256, { runningVersion: '1.4.255' })).toEqual({ status: 'ok' })
+  expect(await check(v255, { unpackedVersion: '1.4.255', recordLaunch: false })).toEqual({
+    status: 'ok'
+  })
 })

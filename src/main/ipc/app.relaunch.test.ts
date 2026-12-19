@@ -9,7 +9,10 @@ const mocks = vi.hoisted(() => ({
   relaunchApp: vi.fn(),
   announceRuntimeRelaunch: vi.fn(async () => {}),
   scheduleAppRelaunchExit: vi.fn(),
-  quitProcess: vi.fn()
+  quitProcess: vi.fn(),
+  inspectInstalledBundleForRecovery: vi.fn(async (): Promise<{ status: string }> => ({
+    status: 'ok'
+  }))
 }))
 
 vi.mock('electron', () => ({
@@ -31,7 +34,8 @@ vi.mock('../startup/quit/app-relaunch', () => ({
 }))
 vi.mock('../startup/quit/process-quit-request', () => ({ quitProcess: mocks.quitProcess }))
 vi.mock('../startup/quit/installed-bundle-replacement', () => ({
-  isInstalledBundleReplaced: () => false
+  isInstalledBundleReplaced: () => false,
+  inspectInstalledBundleForRecovery: mocks.inspectInstalledBundleForRecovery
 }))
 vi.mock('./renderer-requests/app-restart-request', () => ({
   routeAppRestartRequest: () => 'handled-here',
@@ -99,4 +103,15 @@ it('registers the restart before cleanup and quits after the paint delay', async
   expect(mocks.quitProcess).not.toHaveBeenCalled()
   await vi.advanceTimersByTimeAsync(150)
   expect(mocks.quitProcess).toHaveBeenCalledOnce()
+
+  // Refuses app:restart when the installed bundle on disk is incomplete.
+  vi.clearAllMocks()
+  mocks.inspectInstalledBundleForRecovery.mockResolvedValueOnce({ status: 'incomplete' })
+  await expect(mocks.handlers.get('app:restart')!(event)).rejects.toThrow('incomplete')
+  await vi.advanceTimersByTimeAsync(150)
+  expect([
+    mocks.relaunchApp.mock.calls.length,
+    onBeforeRelaunch.mock.calls.length,
+    mocks.quitProcess.mock.calls.length
+  ]).toEqual([0, 0, 0])
 })

@@ -42,12 +42,10 @@ async function readPathIdentity(
 
 async function readUnpackedPackageVersion(manifestPath: string): Promise<string | null> {
   try {
-    const manifest: unknown = JSON.parse(await readUtf8File(manifestPath))
-    const version =
-      typeof manifest === 'object' && manifest !== null && 'version' in manifest
-        ? manifest.version
-        : null
-    return typeof version === 'string' && version.length > 0 ? version : null
+    const parsed: unknown = JSON.parse(await readUtf8File(manifestPath))
+    const v =
+      typeof parsed === 'object' && parsed !== null && 'version' in parsed ? parsed.version : null
+    return typeof v === 'string' && v.length > 0 ? v : null
   } catch {
     return null
   }
@@ -70,9 +68,7 @@ function statRequiredPaths(
           left = 0
           resolve('missing')
         } else {
-          if (i === 0) {
-            asar = sample
-          }
+          asar = i === 0 ? sample : asar
           if (--left === 0) {
             resolve(asar)
           }
@@ -90,7 +86,10 @@ export function recordLaunchBundleIdentity(): void {
   }
 }
 
-/** A missing bundle (install still in progress) is not reported: a restart could not relaunch. */
+const identityChanged = (a: IdentitySample | null, b: IdentitySample): boolean =>
+  a?.status === 'present' && b.status === 'present' && b.identity !== a.identity
+
+/** Only reports a complete replacement: missing files or split disk versions cannot safely relaunch. */
 export async function isInstalledBundleReplaced(): Promise<boolean> {
   if (!launchIdentity) {
     return false
@@ -100,9 +99,8 @@ export async function isInstalledBundleReplaced(): Promise<boolean> {
     readPathIdentity(app.getAppPath())
   ])
   return (
-    atLaunch.status === 'present' &&
-    current.status === 'present' &&
-    current.identity !== atLaunch.identity
+    identityChanged(atLaunch, current) &&
+    (await inspectInstalledBundleForRecovery()).status === 'replaced'
   )
 }
 
@@ -145,11 +143,7 @@ export async function inspectInstalledBundleForRecovery(options?: {
   if (asarVersion !== null && unpackedVersion !== null && asarVersion !== unpackedVersion) {
     return { status: 'incomplete', reason: 'version-mismatch' }
   }
-  if (
-    atLaunch?.status === 'present' &&
-    currentAsar.status === 'present' &&
-    currentAsar.identity !== atLaunch.identity
-  ) {
+  if (identityChanged(atLaunch, currentAsar)) {
     return { status: 'replaced' }
   }
   return asarVersion !== null && asarVersion === unpackedVersion && asarVersion !== app.getVersion()
