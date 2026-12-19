@@ -6,7 +6,8 @@ import {
   createHerdrAdapter,
   createIdleTracker,
   HerdrError,
-  MAX_WORKERS
+  MAX_WORKERS,
+  parseWorkerName
 } from './quibo-herdr.mjs'
 
 /** @param {import('orca/worker').OrcaWorker} orca */
@@ -28,7 +29,9 @@ export function registerWorkerHandlers(orca, selectedProject) {
       const found = findArchitect(agents)
       const architect = { agent: found && { name: found.name, status: found.status }, ...inbox }
       const list = buildWorkerList(agents)
-      const panes = Object.values(list.groups).flatMap((group) => group.map((row) => row.paneId))
+      // Every worker, so the over-limit banner also covers those past the list cap.
+      const workers = agents.filter((agent) => agent.name && parseWorkerName(agent.name))
+      const panes = workers.map((agent) => agent.paneId)
       const context = await contextMeter.rows(agents, new Set([...panes, found?.paneId]))
       const shownArchitect = { ...architect, paneId: found?.paneId ?? null }
       const idle = await idleTracker.idleWorkers(agents)
