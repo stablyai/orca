@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { DICTATION_LANGUAGES, engineDictationLanguage } from '../models/dictation-language'
+import type { DictationTerm } from './dictation-dictionary'
 import { createDictationTextPipeline } from './dictation-text-pipeline'
 import {
   loadTraditionalChineseConverter,
@@ -17,12 +18,13 @@ beforeAll(async () => {
 function dictate(
   text: string,
   settings: { dictationLanguage: string; uiLocale?: string },
-  model: { language: string; dictationLanguages?: readonly string[] } = whisper
+  model: { language: string; dictationLanguages?: readonly string[] } = whisper,
+  terms: readonly DictationTerm[] = []
 ): string {
   const clean = createDictationTextPipeline(
     model,
     { ...settings, removeFillerWords: false },
-    [],
+    terms,
     toTraditional
   )
   return clean ? clean(text) : text
@@ -70,5 +72,19 @@ describe('Traditional Chinese dictation', () => {
     [{ dictationLanguage: 'zh-Hant' }, { language: 'zh-en' }, '軟體']
   ])('converts only for Traditional Chinese: %o', (settings, model, written) => {
     expect(dictate('软件', settings, model)).toBe(written)
+  })
+
+  it.each([
+    ['请看合约文件', '請看合約文件'],
+    ['这个项目的质量', '這個專案的品質'],
+    ['嗯，请看合约文件', '請看合約文件']
+  ])('lets the dictionary fix a converted word: %s', (heard, written) => {
+    const terms = [
+      { term: '文件', heardAs: '檔案' },
+      { term: '品質', heardAs: '質量' }
+    ]
+    const settings = { dictationLanguage: 'zh-Hant', removeFillerWords: true }
+    const clean = createDictationTextPipeline(whisper, settings, terms, toTraditional)
+    expect(clean?.(heard)).toBe(written)
   })
 })
