@@ -1,0 +1,62 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { TEST_DSN_ENV } from '../contracts'
+import { createDatabase } from '.'
+import { createTemporaryDatabase, type TemporaryDatabase } from './__fixtures__/temporary-database'
+
+const open = (dsn: string) => createDatabase({ config: { dsn } })
+
+describe('database DSN', () => {
+  it('refuses the factory database however it is written', () => {
+    for (const dsn of [
+      'postgres://localhost/factory',
+      'postgresql://user:secret@127.0.0.1:5432/%66actory?sslmode=disable',
+      'postgres:///Factory?host=/tmp'
+    ]) {
+      expect(() => open(dsn)).toThrow('never uses the "factory" database')
+    }
+    // Without a named database pg would fall back to the environment or user name.
+    for (const dsn of ['', 'factory', 'postgres://factory@localhost', 'socket:/tmp?db=factory']) {
+      expect(() => open(dsn)).toThrow('names a database')
+    }
+  })
+})
+
+describe.skipIf(!process.env[TEST_DSN_ENV])('database migrations', () => {
+  let temp: TemporaryDatabase
+
+  beforeEach(async () => {
+    temp = await createTemporaryDatabase()
+  })
+  afterEach(async () => {
+    await temp.drop()
+  })
+
+  it('migrates once, also when two engines start together', async () => {
+    expect(await temp.db.schemaVersion()).toBe(0)
+    await Promise.all([temp.db.migrate(), temp.connect().migrate()])
+    await temp.db.migrate()
+    expect(await temp.db.schemaVersion()).toBe(1)
+  })
+
+  it('refuses a newer schema', async () => {
+    await temp.db.migrate()
+    await temp.db.query(`INSERT INTO schema_migrations (version, name) VALUES (99, 'future')`)
+    await expect(temp.db.migrate()).rejects.toThrow('update Quibo')
+  })
+
+  it('numbers events without gaps and never lets them change', async () => {
+    await temp.db.migrate()
+    const insert = `INSERT INTO events (id, author, type) VALUES ($1, '{}', 'test') RETURNING sequence`
+    await temp.db
+      .transaction(async (tx) => {
+        await tx.query(insert, ['rolled-back'])
+        throw new Error('abort')
+      })
+      .catch(() => {})
+    expect(await temp.db.query(insert, ['a'])).toEqual([{ sequence: 1 }])
+    expect(await temp.db.query(insert, ['b'])).toEqual([{ sequence: 2 }])
+    for (const sql of [`UPDATE events SET type = 'x'`, 'DELETE FROM events', 'TRUNCATE events']) {
+      await expect(temp.db.query(sql)).rejects.toThrow('append only')
+    }
+  })
+})
