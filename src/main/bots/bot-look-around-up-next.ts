@@ -8,7 +8,12 @@ import {
   type UpNextState
 } from '../../shared/bots/bot-look-around'
 import { botRunFailure } from './bot-run-failure-code'
-import { expired, type BotLookState, type StoredSuggestion } from './bot-look-around-state'
+import {
+  expired,
+  type BotLookState,
+  type StoredSuggestion,
+  type SuggestionStatus
+} from './bot-look-around-state'
 
 function visible(entry: StoredSuggestion): Suggestion {
   return {
@@ -26,6 +31,17 @@ export function upNextItems(state: BotLookState, now: number): Suggestion[] {
   return expired(state, now)
     .suggestions.filter((entry) => entry.status === 'open')
     .map(visible)
+}
+
+/** Suggestions once expired, without Up next's open-only and Look-around-on filters. */
+export function listedSuggestions(
+  state: BotLookState,
+  now: number,
+  status: SuggestionStatus | 'all'
+) {
+  return expired(state, now)
+    .suggestions.filter((entry) => status === 'all' || entry.status === status)
+    .map(({ runSessionId: _run, ...entry }) => entry)
 }
 
 export function upNextState(state: BotLookState, nextAt: number | undefined): UpNextState {

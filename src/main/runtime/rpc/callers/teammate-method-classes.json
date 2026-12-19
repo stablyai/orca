@@ -849,6 +849,7 @@
     "bots.slack.saveGrant",
     "bots.suggest",
     "bots.suggestions.dismiss",
+    "bots.suggestions.list",
     "bots.suggestions.start",
     "bots.takeOver",
     "bots.teamShares.add",
