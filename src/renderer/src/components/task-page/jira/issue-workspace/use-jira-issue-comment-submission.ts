@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import { toast } from 'sonner'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import type { JiraComment, JiraIssue } from '../../../../../../shared/jira/jira-types'
@@ -31,8 +31,10 @@ export function useJiraIssueCommentSubmission({
   setCommentSubmitting,
   setComments
 }: JiraIssueCommentSubmissionArgs): () => Promise<void> {
+  const submittingRequestIdRef = useRef<number | null>(null)
   return useCallback(async (): Promise<void> => {
-    if (!displayed || commentSubmitting) {
+    const requestId = requestIdRef.current
+    if (!displayed || commentSubmitting || submittingRequestIdRef.current === requestId) {
       return
     }
     const bodyState = getCommentBodySubmitState(commentDraft)
@@ -48,8 +50,8 @@ export function useJiraIssueCommentSubmission({
       )
       return
     }
+    submittingRequestIdRef.current = requestId
     setCommentSubmitting(true)
-    const requestId = requestIdRef.current
     try {
       const result = await jiraAddIssueCommentForTarget(
         owner,
@@ -76,12 +78,18 @@ export function useJiraIssueCommentSubmission({
       setComments((previous) => [...previous, comment])
       setCommentDraft('')
     } catch (error) {
+      if (requestId !== requestIdRef.current) {
+        return
+      }
       toast.error(
         error instanceof Error
           ? error.message
           : translate('auto.components.JiraIssueWorkspace.fa132c8aed', 'Failed to add comment.')
       )
     } finally {
+      if (submittingRequestIdRef.current === requestId) {
+        submittingRequestIdRef.current = null
+      }
       if (requestId === requestIdRef.current) {
         setCommentSubmitting(false)
       }
