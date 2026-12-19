@@ -131,6 +131,8 @@ export const CSHARP_DEFINITIONS = `
   (field_declaration (variable_declaration (variable_declarator name: (identifier) @name)))
   (event_field_declaration (variable_declaration (variable_declarator name: (identifier) @name)))
   (event_declaration name: (identifier) @name)
+  (namespace_declaration name: (_) @outline_name)
+  (file_scoped_namespace_declaration name: (_) @outline_name)
 `
 
 export const RUBY_DEFINITIONS = `

@@ -794,6 +794,26 @@ describe('Co-worker review regression invariants', () => {
     ])
   })
 
+  it('lists C# block and file-scoped namespaces in the outline only', async () => {
+    const blockSrc = [
+      'namespace Acme.Billing',
+      '{',
+      '  public class Invoice {}',
+      '  namespace Internal { class Ledger {} }',
+      '}',
+      ''
+    ].join('\n')
+    expect(
+      (await findAllDefinitionsInText('csharp', blockSrc)).map((s) => `${s.name}:${s.kind}`)
+    ).toEqual(['Acme.Billing:module', 'Invoice:class', 'Internal:module', 'Ledger:class'])
+    expect(await findDefinitionsInText('csharp', blockSrc, 'Internal')).toEqual([])
+
+    const fileScopedSrc = ['namespace Acme.Api;', '', 'public class Client {}', ''].join('\n')
+    expect(
+      (await findAllDefinitionsInText('csharp', fileScopedSrc)).map((s) => `${s.name}:${s.kind}`)
+    ).toEqual(['Acme.Api:module', 'Client:class'])
+  })
+
   it('lists Java, C# and PHP class fields as properties', async () => {
     const javaSrc = [
       'public class Repo {',
