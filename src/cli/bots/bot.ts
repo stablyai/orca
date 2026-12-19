@@ -126,7 +126,9 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     })
     if (json) {
       result.result.chats = result.result.chats.map((chat) =>
-        chat.closed || chat.self ? chat : { ...chat, ...agentTabLinks(chatPaneKey(chat.id)) }
+        chat.closed || chat.self
+          ? chat
+          : { ...chat, ...agentTabLinks(chatPaneKey(chat.liveSessionId ?? chat.id)) }
       )
     }
     printResult(result, json, (value) => formatBotChats(value))

@@ -24200,6 +24200,9 @@
         "checks_other": "{{count}} checks",
         "last-check": "Last goal check"
       },
+      "tabLinks": {
+        "unavailable": "This tab is no longer available here."
+      },
       "fileLinks": {
         "notFound": "File not found: {{value0}}",
         "unverifiable": "Couldn't check {{value0}}: {{value1}}",

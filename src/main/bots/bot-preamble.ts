@@ -83,7 +83,7 @@ const botCoreRules = (agent: BotAgent, sharing: boolean, slackQuestionCards: boo
 ]
 
 const BOT_GUIDES = [
-  'Open a guide only when needed (`orca skills get orca-cli --reference <name>`; `--reference bots` is the index):',
+  'As needed: `orca skills get orca-cli --reference <name>` (`--reference bots` for the index and tab links).',
   '- `slack` — DMs (`slack post @person`), refs/edits, scheduled posts, canvases, files, `--leave-thread`, `.html`, Slack cards (`--reference slack-cards`, charts/tables).',
   '- `google` — `google status|default`, Gmail (`search|read|draft|send`; draft unless asked), Calendar, Contacts, Drive, Docs (`--suggest`), Sheets.',
   '- `automations` — 7-day wait default, DST offset, where runs post, `watch-pr`, `github.workflow_finished`, places, Gmail/Calendar rules, webhooks (`webhooks list --bot <name>`; Copy URL on card).',
@@ -196,7 +196,6 @@ export function botRulesSections(
   const guides = `## On-demand guides\n\n${BOT_GUIDES.join('\n')}`
   const block = [
     ...(BOT_CLI_ALIAS ? [BOT_CLI_ALIAS] : []),
-    'In Orca chat, link existing tabs with the exact inline Markdown tabLink from orca worktree tabs --worktree current --json or orca bot chats --json. For linked workers use the relevant workspace selector or orca agent list --json. Skip self and closed rows. Never switch or create tabs just to link them. Keep internal links out of external replies.',
     delegation,
     identity,
     rules,

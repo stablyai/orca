@@ -1,3 +1,7 @@
+import {
+  hostSnapshotAffirmsAgentSessions,
+  hostSnapshotAffirmsClientHostedPages
+} from '../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import type { RuntimeMobileSessionTabsResult } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
@@ -29,14 +33,22 @@ export const WORKSPACE_TAB_HANDLERS: Record<string, CommandHandler> = {
     const reply = await client.call<RuntimeMobileSessionTabsResult>('session.tabs.list', {
       worktree
     })
+    const complete =
+      hostSnapshotAffirmsAgentSessions(reply.result) &&
+      hostSnapshotAffirmsClientHostedPages(reply.result)
     const tabs = reply.result.tabs.map(workspaceTabLink)
     printResult(
-      { ...reply, result: { worktree: reply.result.worktree, tabs } },
+      { ...reply, result: { worktree: reply.result.worktree, complete, tabs } },
       json,
-      (value) =>
-        value.tabs
-          .map((tab) => [tab.type, tab.title, tab.self ? '(this tab)' : tab.tabLink].join(' '))
-          .join('\n') || 'No open tabs.'
+      (value) => {
+        const lines = value.tabs.map((tab) =>
+          [tab.type, tab.title, tab.self ? '(this tab)' : tab.tabLink].join(' ')
+        )
+        if (!value.complete) {
+          lines.push('Tab inventory is incomplete. Retry in a moment.')
+        }
+        return lines.join('\n') || 'No open tabs.'
+      }
     )
   }
 }

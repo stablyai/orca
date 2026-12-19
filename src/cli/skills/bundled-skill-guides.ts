@@ -260,7 +260,7 @@ const ORCA_CLI_MARKDOWN = [
   "",
   "When the conversation points to work in Orca, consider whether an open tab would help the user follow your answer. Do this even without a request for links. For example, “How is the login fix going?” can refer to an agent, and “Where is the dev server running?” can refer to a terminal. Skip lookups for general product questions.",
   "",
-  "- For “link another tab in this workspace” or equivalent requests in any language, run `ORCA worktree tabs --worktree current --json`. Exclude the caller (`self`) and use an existing tab’s `tabLink`. For a plural request list the matching links. If none remain, say so. Never create a tab to satisfy the request.",
+  "- For “link another tab in this workspace” or equivalent requests in any language, run `ORCA worktree tabs --worktree current --json`. Exclude the caller (`self`) and use an existing tab’s `tabLink`. For a plural request list the matching links. When `complete` is false, retry later and do not infer that a tab is absent. If a complete list has no other tabs, say so. Never create a tab to satisfy the request.",
   "- For another conversation with a bot, check `ORCA bot chats --json` and skip self and closed chats. For workers linked to a bot, use the requested worker workspace or agent list. Keep internal links inside Orca.",
   "- Use recent verified results or check `ORCA agent list --json` for chats and terminal agents. For shell commands and named terminal tabs, use `ORCA terminal list --include-visual-layouts --json`. Narrow to the relevant workspace when known.",
   "- Match the task against the workspace, branch, title, agent, command or recent activity. A shared word alone is weak evidence. Include the matching row’s `tabLink` as inline Markdown beside the answer. Replace “Open tab” with a descriptive label and preserve the destination exactly.",
@@ -947,6 +947,8 @@ const ORCA_CLI_BOT_IMPORT_REFERENCE_MARKDOWN = [
 // oxfmt-ignore
 const ORCA_CLI_BOTS_REFERENCE_MARKDOWN = [
   "# Bots guide index",
+  "",
+  "In Orca chat, use the inline Markdown `tabLink` from `ORCA worktree tabs --worktree current --json`, `ORCA bot chats --json` or `ORCA agent list --json` for linked workers. Skip self and closed chats. Retry incomplete inventories. Never switch or create tabs just to link them. Keep these links out of external replies.",
   "",
   "Two rules apply across every service:",
   "",

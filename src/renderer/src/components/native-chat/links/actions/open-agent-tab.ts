@@ -8,9 +8,13 @@ import {
 } from '../../../../../../shared/agent-conversations/agent-tab-link'
 import { chatPaneKeySessionId } from '../../../../../../shared/agent-session/view/chat-pane-address'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import { collectLayoutLeafIdsInOrder } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import {
+  isTabOwnedByThisWindow,
+  workspaceRefForRenderer
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 
-export function openAgentTab(href: string): boolean {
+export async function openAgentTab(href: string): Promise<boolean> {
   let key: string
   try {
     key = decodeURIComponent(href.slice(AGENT_TAB_PREFIX.length))
@@ -29,10 +33,21 @@ export function openAgentTab(href: string): boolean {
       )
     )
     const tab = matches[0]
+    if (!tab || matches.length !== 1) {
+      return false
+    }
+    const ref = workspaceRefForRenderer(
+      tab.worktreeId,
+      tab.executionHostId ?? findKnownWorktreeById(state, tab.worktreeId)?.hostId
+    )
+    if (!isTabOwnedByThisWindow(tab.worktreeId, tab.id, ref.hostId)) {
+      return (await window.api.ownership?.select(ref, { focus: true, tabId: tab.id }))?.ok === true
+    }
     if (
-      !tab ||
-      matches.length !== 1 ||
-      activateAndRevealWorkspace(tab.worktreeId, { providesInitialSurface: true }) === false
+      activateAndRevealWorkspace(tab.worktreeId, {
+        providesInitialSurface: true,
+        executionHostId: ref.hostId
+      }) === false
     ) {
       return false
     }
@@ -59,18 +74,23 @@ export function openAgentTab(href: string): boolean {
   if (!worktreeId || owners.length !== 1) {
     return false
   }
-  const layout = state.terminalLayoutsByTabId[pane.tabId]
-  if (
-    !(layout?.root
-      ? collectLayoutLeafIdsInOrder(layout.root).includes(pane.leafId)
-      : layout?.ptyIdsByLeafId?.[pane.leafId])
-  ) {
-    return false
+  const ref = workspaceRefForRenderer(worktreeId, findKnownWorktreeById(state, worktreeId)?.hostId)
+  if (!isTabOwnedByThisWindow(worktreeId, pane.tabId, ref.hostId)) {
+    return (
+      (
+        await window.api.ownership?.select(ref, {
+          focus: true,
+          tabId: pane.tabId,
+          leafId: pane.leafId
+        })
+      )?.ok === true
+    )
   }
   return revealTerminalPane({
     worktreeId,
     tabId: pane.tabId,
     leafId: pane.leafId,
-    executionHostId: null
+    executionHostId: ref.hostId,
+    requireOwnedPane: true
   })
 }
