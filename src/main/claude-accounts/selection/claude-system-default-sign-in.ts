@@ -19,6 +19,7 @@ import { resolveLoginShellEnvironment } from '../../startup/shell-environment/lo
 import { readUserClaudeConfigDir } from '../profiles/claude-profile-paths'
 import { getClaudeProfileRouter } from '../profiles/routing/claude-profile-installed-router'
 import { claudeStateFileAsync } from '../sign-in/claude-account-folder'
+import { withClaudeConfigDirFields } from './claude-account-config-dir'
 
 const CACHE_LIMIT = 16
 const parsedCredentialsCache = new Map<
@@ -239,6 +240,7 @@ export async function withClaudeSystemDefaultSignInStatus(
   state: ClaudeRateLimitAccountsState,
   systemDefaultHome: () => string
 ): Promise<ClaudeRateLimitAccountsState> {
+  state = await withClaudeConfigDirFields(state)
   if (state.activeAccountId !== null) {
     return state
   }

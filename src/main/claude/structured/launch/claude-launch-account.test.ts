@@ -1,6 +1,8 @@
-import { homedir } from 'node:os'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { CLAUDE_PROFILE_POINTER_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { ORCAD_WSL_HOST_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import {
@@ -91,5 +93,38 @@ describe('Claude structured launch account auth', () => {
     const systemEnv = { ...inherited }
     await prepareClaudeLaunchAccount(router('system'), systemEnv, '/saved')
     expect(systemEnv).toEqual(inherited)
+  })
+})
+
+describe('System default chosen config folder launch receipt', () => {
+  let root: string | undefined
+
+  afterEach(() => {
+    if (root) {
+      rmSync(root, { recursive: true, force: true })
+      root = undefined
+    }
+  })
+
+  it('aligns receipt home and configDir when env already carried another CLAUDE_CONFIG_DIR', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-claude-launch-account-'))
+    const chosen = join(root, 'home', '.claude-personal')
+    mkdirSync(chosen, { recursive: true })
+    const router = new ClaudeProfileRouter({
+      dataRoot: join(root, 'data'),
+      userHome: join(root, 'home'),
+      env: {},
+      getSettings: () => ({
+        claudeManagedAccounts: [],
+        activeClaudeManagedAccountId: null,
+        agentStatusHooksEnabled: false,
+        disabledTuiAgents: [],
+        claudeConfigDirs: { systemDefault: chosen }
+      })
+    })
+    const env: Record<string, string> = { CLAUDE_CONFIG_DIR: join(root, 'shell-claude') }
+    const receipt = await prepareClaudeLaunchAccount(router, env, join(root, 'saved'))
+    expect(receipt).toEqual({ route: 'system', home: chosen, configDir: chosen })
+    expect(env.CLAUDE_CONFIG_DIR).toBe(chosen)
   })
 })

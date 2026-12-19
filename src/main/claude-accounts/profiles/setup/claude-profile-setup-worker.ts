@@ -12,7 +12,8 @@ export type ClaudeProfileSetupJob = {
   dataRoot: string
   profile: ClaudeProfileDescriptor
   userHome: string
-  userConfigDir: string | undefined
+  userConfigDir?: string
+  accountConfigDir?: string
   hooks: boolean
   claudeVersion: string | undefined
 }

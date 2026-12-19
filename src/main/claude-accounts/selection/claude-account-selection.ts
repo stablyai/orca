@@ -1,9 +1,11 @@
+import { saveClaudeConfigDir } from './claude-account-config-dir'
 import type {
   ClaudeManagedAccount,
   ClaudeManagedAccountSummary,
   ClaudeRateLimitAccountsState
 } from '../../../shared/agent-accounts/managed-account-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { removedClaudeAccountSettingsPatch } from './claude-account-config-dir'
 import {
   normalizeManagedAccountDisplayName,
   withManagedAccountDisplayName
@@ -46,6 +48,7 @@ export type ClaudeAccountSettings = Pick<
   | 'activeClaudeManagedAccountIdsByRuntime'
   | 'managedAccountDisplayNames'
   | 'automaticAccountSwitchFloors'
+  | 'claudeConfigDirs'
 >
 
 export type ClaudeAccountStore = {
@@ -91,6 +94,15 @@ export class ClaudeAccountSelection {
     (patch) => this.saveSettings(patch),
     (outcome) => this.selectionApplied(outcome)
   )
+
+  /** null accountId addresses System default; a null dir restores the default folder. */
+  saveConfigDir(accountId: string | null, dir: string | null, notifyChanged: () => void) {
+    return saveClaudeConfigDir(this.store, () => this.list(), accountId, dir, {
+      rateLimits: this.rateLimits,
+      refreshSystemDefaultUsage: () => this.refreshUsage(undefined, { runtime: 'host' }),
+      notifyChanged
+    })
+  }
 
   list(mode?: 'folders'): ClaudeRateLimitAccountsState {
     if (!mode) {
@@ -177,20 +189,8 @@ export class ClaudeAccountSelection {
       console.warn('[claude-accounts] Could not delete the account folder:', error)
       throw new Error(CLAUDE_ACCOUNT_FOLDER_IN_USE_MESSAGE)
     }
-    const remaining = this.store.getSettings()
-    const names = withManagedAccountDisplayName(
-      remaining.managedAccountDisplayNames,
-      'claude',
-      accountId,
-      null
-    )
     this.rateLimits.deleteAccountReadings?.('claude', accountId)
-    this.saveSettings({
-      claudeManagedAccounts: remaining.claudeManagedAccounts.filter(
-        (entry) => entry.id !== accountId
-      ),
-      ...(names ? { managedAccountDisplayNames: names } : {})
-    })
+    this.saveSettings(removedClaudeAccountSettingsPatch(this.store.getSettings(), accountId))
     await this.runtimeAuth.syncForCurrentSelection(target)
     this.rateLimits.evictInactiveClaudeCache(accountId)
     this.refreshUsage(wasSelected ? accountId : undefined, target)

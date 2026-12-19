@@ -1,5 +1,7 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { readFile, rm, writeFile } from 'node:fs/promises'
+import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
 import { dirname, join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { updateClaudeGlobalConfig } from '../../../claude/configuration/claude-folder-trust-file'
@@ -16,11 +18,21 @@ import {
   type ClaudeProfileReport,
   type ClaudeProfileSurfaceOutcome
 } from '../claude-profile-report'
-import { syncClaudeProfileSettings } from './claude-profile-settings'
-import { mergeClaudeProfileState, selectSharedClaudeProfileState } from './claude-profile-state'
+import {
+  syncClaudeProfileSettings,
+  type ClaudeProfileSettingsWrite
+} from './claude-profile-settings'
+import {
+  mergeClaudeProfileState,
+  recordClaudeProfileState,
+  retireClaudeProfileState,
+  unionClaudeProfileStateRecords,
+  selectSharedClaudeProfileState,
+  type ClaudeProfileStateRecord
+} from './claude-profile-state'
 import { copyClaudeProfileFile, linkClaudeProfileDirectory } from './claude-profile-sharing'
 
-const CLAUDE_PROFILE_MEMORY_IMPORT = '@~/.claude/CLAUDE.md\n'
+export const CLAUDE_PROFILE_MEMORY_IMPORT = '@~/.claude/CLAUDE.md\n'
 
 // Match runtime exclusions in Claude's self-hosted host-config snapshot.
 const CLAUDE_RUNTIME_STATE_ENTRIES = [
@@ -132,19 +144,58 @@ function isSharedEntry(name: string): boolean {
   )
 }
 
-async function copyState(source: string, target: string): Promise<ClaudeProfileSurfaceOutcome> {
-  if (lstatIfPresent(target)?.isSymbolicLink()) {
+async function readStateRecord(path: string): Promise<ClaudeProfileStateRecord | null> {
+  try {
+    const parsed: unknown = JSON.parse(await readFile(path, 'utf8'))
+    return typeof parsed === 'object' && parsed !== null && 'keys' in parsed
+      ? (parsed as ClaudeProfileStateRecord)
+      : null
+  } catch {
+    // Without a record nothing is retired; the next write starts one.
+    return null
+  }
+}
+
+async function copyState(
+  source: string,
+  target: string,
+  recordPath: string
+): Promise<ClaudeProfileSurfaceOutcome> {
+  const existing = lstatIfPresent(target)
+  if (existing?.isSymbolicLink()) {
     return 'user-owned'
   }
   const input = readClaudeProfileObject(source)
   if (input.kind === 'unavailable') {
     throw new ClaudeProfileSurfaceError('unreadable', 'Personal Claude state is unreadable')
   }
-  if (input.kind === 'absent') {
+  const previous = await readStateRecord(recordPath)
+  if (input.kind === 'absent' && (!previous || !existing)) {
     return 'absent'
   }
-  const shared = selectSharedClaudeProfileState(input.value)
-  if (!lstatIfPresent(target)) {
+  const shared = input.kind === 'present' ? selectSharedClaudeProfileState(input.value) : {}
+  const record = recordClaudeProfileState(shared)
+  const writeRecord = async (value: ClaudeProfileStateRecord): Promise<void> => {
+    const staged = `${recordPath}.${process.pid}.${randomUUID()}.tmp`
+    try {
+      await writeFile(staged, `${JSON.stringify(value)}\n`, { mode: 0o600 })
+      await renameFileWithWindowsRetryAsync(staged, recordPath)
+    } finally {
+      await rm(staged, { force: true })
+    }
+  }
+  // Recorded before the merge, so an interruption still lets a later switch retire either source.
+  const pending = previous ? unionClaudeProfileStateRecords(previous, record) : record
+  if (JSON.stringify(previous) !== JSON.stringify(pending)) {
+    await writeRecord(pending)
+  }
+  const saveRecord = async (outcome: ClaudeProfileSurfaceOutcome) => {
+    if (JSON.stringify(pending) !== JSON.stringify(record)) {
+      await writeRecord(record)
+    }
+    return outcome
+  }
+  if (!existing) {
     const staged = `${target}.${process.pid}.${randomUUID()}.tmp`
     try {
       writeFileSync(staged, `${JSON.stringify(mergeClaudeProfileState({}, shared), null, 2)}\n`, {
@@ -153,15 +204,16 @@ async function copyState(source: string, target: string): Promise<ClaudeProfileS
       })
       // Publish atomically without replacing a file Claude created concurrently.
       if (publishFileWithoutOverwrite(staged, target)) {
-        return 'synced'
+        return saveRecord('synced')
       }
     } finally {
       rmSync(staged, { force: true })
     }
   }
-  // Preserve keys Claude added only in this account folder.
+  // Preserve keys Claude added only in this account folder; drop what only the old source gave.
   const outcome = await updateClaudeGlobalConfig(target, (current) => {
-    const config = mergeClaudeProfileState(current, shared)
+    const retired = previous ? retireClaudeProfileState(current, previous, shared) : current
+    const config = mergeClaudeProfileState(retired, shared)
     return JSON.stringify(config) === JSON.stringify(current)
       ? { kind: 'unchanged' }
       : { kind: 'changed', config }
@@ -172,7 +224,7 @@ async function copyState(source: string, target: string): Promise<ClaudeProfileS
       `Profile Claude state is ${outcome}`
     )
   }
-  return outcome === 'updated' ? 'merged' : 'unchanged'
+  return saveRecord(outcome === 'updated' ? 'merged' : 'unchanged')
 }
 
 /** Call after ownership checks on the execution host; preserve account-bound state and credentials. */
@@ -184,6 +236,14 @@ export async function provisionClaudeProfile(args: {
   platform?: NodeJS.Platform
   /** Before the setup marker, a folder in the profile is one Claude made, not one the user owns. */
   firstSetup?: boolean
+  /** False for user-chosen folders so directory merges never recreate a disappeared root. */
+  createDefaultHome?: boolean
+  /** True when rollback already restored settings.json directly from its pre-switch snapshot. */
+  skipSettingsSync?: boolean
+  /** Reports what this attempt wrote to settings.json / settings-sync.json for safe rollback. */
+  onSettingsWrite?: (write: ClaudeProfileSettingsWrite) => void
+  /** Filled with SHA-256 digests of regular files Orca copied, so folder switches drop stale copies. */
+  copiedFiles?: Record<string, string>
 }): Promise<ClaudeProfileReport> {
   const platform = args.platform ?? process.platform
   const defaultHome = resolveClaudeDefaultHome(args.userHome, args.userConfigDir)
@@ -208,26 +268,46 @@ export async function provisionClaudeProfile(args: {
         const outcome = linkClaudeProfileDirectory(source, target, platform)
         // Why: a pane's `claude` can run before setup and create e.g. plugins/installed_plugins.json.
         return outcome === 'user-owned' && args.firstSetup && lstatIfPresent(target)?.isDirectory()
-          ? mergeClaudeProfileDirectory(args.profileHome, defaultHome, name, platform, report)
+          ? mergeClaudeProfileDirectory(
+              args.profileHome,
+              defaultHome,
+              name,
+              platform,
+              report,
+              args.createDefaultHome ?? true
+            )
           : outcome
       }
       // Directories, even linked ones, stay shared whatever their name.
       if (!entry?.isFile() || isUnsharedFile(name.toLowerCase())) {
         return 'absent'
       }
+      const recordCopy = args.copiedFiles
+        ? (bytes: Buffer) => {
+            args.copiedFiles![name] = createHash('sha256').update(bytes).digest('hex')
+          }
+        : undefined
       return name === 'CLAUDE.md' && imported
-        ? copyClaudeProfileFile(source, target, () => Buffer.from(CLAUDE_PROFILE_MEMORY_IMPORT))
-        : copyClaudeProfileFile(source, target)
+        ? copyClaudeProfileFile(
+            source,
+            target,
+            () => Buffer.from(CLAUDE_PROFILE_MEMORY_IMPORT),
+            recordCopy
+          )
+        : copyClaudeProfileFile(source, target, undefined, recordCopy)
     })
   }
-  await runClaudeProfileSurface(report, 'settings.json', () =>
-    syncClaudeProfileSettings(
-      join(defaultHome, 'settings.json'),
-      join(args.profileHome, 'settings.json'),
-      // Beside the setup marker, outside the folder Claude reads.
-      join(dirname(args.profileHome), 'settings-sync.json')
+  if (!args.skipSettingsSync) {
+    await runClaudeProfileSurface(report, 'settings.json', () =>
+      syncClaudeProfileSettings(
+        join(defaultHome, 'settings.json'),
+        join(args.profileHome, 'settings.json'),
+        // Beside the setup marker, outside the folder Claude reads.
+        join(dirname(args.profileHome), 'settings-sync.json'),
+        args.onSettingsWrite
+      )
     )
-  )
+  }
   const statePath = (configDir: string | undefined): Promise<string> =>
     resolveClaudeGlobalConfigFileAsync({
       env: { CLAUDE_CONFIG_DIR: configDir },
@@ -235,7 +315,12 @@ export async function provisionClaudeProfile(args: {
       style: platform === 'win32' ? 'win32' : 'posix'
     })
   await runClaudeProfileSurface(report, '.claude.json', async () =>
-    copyState(await statePath(args.userConfigDir), await statePath(args.profileHome))
+    copyState(
+      await statePath(args.userConfigDir),
+      await statePath(args.profileHome),
+      // Beside the setup marker, outside the folder Claude reads.
+      join(dirname(args.profileHome), 'state-sync.json')
+    )
   )
   return report
 }

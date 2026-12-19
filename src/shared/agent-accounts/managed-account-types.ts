@@ -1,3 +1,4 @@
+import type { ClaudeConfigFolderProblem } from './claude/claude-config-dirs'
 import type { CodexAccountSelectionTarget } from './codex/codex-selection-lane'
 import type { ClaudeAccountSwitchRunningSessions } from './claude/claude-account-switch-settings'
 
@@ -117,6 +118,12 @@ export type ClaudeManagedAccountSummary = {
   runsOnSystemDefault?: true
   /** The host folder its launches use; a legacy account's saved path may name an older one. */
   home?: string
+  /** Host accounts: the folder it shares skills, agents, hooks, plugins, CLAUDE.md and settings from, as `~/…` under home. */
+  configDir?: string
+  /** The user chose `configDir`; absent means the default. */
+  configDirChosen?: true
+  /** The chosen `configDir` can't be used, so launches on this account are refused. */
+  configDirProblem?: ClaudeConfigFolderProblem
 }
 
 /** A sign-in to a new account folder, or to a saved account's own when `accountId` is given. */
@@ -145,6 +152,11 @@ export type ClaudeRateLimitAccountsState = {
   systemDefaultOrganizationUuid?: string
   /** The host folder System default launches use, when accounts exist. */
   systemDefaultHome?: string
+  /** The folder System default launches read, login included, as `~/…` under home; set on the host. */
+  systemDefaultConfigDir?: string
+  systemDefaultConfigDirChosen?: true
+  /** The chosen System default folder can't be used, so its launches are refused. */
+  systemDefaultConfigDirProblem?: ClaudeConfigFolderProblem
   /** An older Orca's copy-based switching once wrote an account's login into System default. */
   systemDefaultMayBeCopied?: boolean
   /** The host's System default Claude login is missing, expired, or refused as signed out. */

@@ -153,6 +153,24 @@ export function createClaudeAccountsApi(): PreloadApi['claudeAccounts'] {
     cancelPendingLogin: () => Promise.resolve(false),
     reauthenticate: rejectHostOnlySignIn,
     waitForSignInLink: () => Promise.resolve(null),
+    setConfigDir: () =>
+      Promise.reject(
+        new Error(
+          translate(
+            'auto.components.web.preloadApi.accounts.configFolderHostOnly',
+            'Config folders can be changed only in the desktop app on the computer running Orca.'
+          )
+        )
+      ),
+    pickConfigDir: () =>
+      Promise.reject(
+        new Error(
+          translate(
+            'auto.components.web.preloadApi.accounts.configFolderHostOnly',
+            'Config folders can be changed only in the desktop app on the computer running Orca.'
+          )
+        )
+      ),
     remove: ({ accountId }) =>
       callRuntimeResult<ClaudeRateLimitAccountsState>(
         'accounts.removeClaude',
