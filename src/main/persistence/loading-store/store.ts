@@ -78,6 +78,7 @@ export class Store {
   private readonly runtime: StoreRuntimeState
   private readonly domains: StoreDomains
   private readonly state: PersistedState
+  readonly profileBornThisLoad: boolean
 
   constructor(options: StoreOptions = {}) {
     if (options.profileStateAuthority !== undefined && options.serializedState !== undefined) {
@@ -139,8 +140,8 @@ export class Store {
       initialState = createInitialFolderWorkspaceState(initialState, options.initialHomeProject)
       this.runtime.loadNeedsSave = true
     }
-    this.state = initialState
-    this.runtime.state = this.state
+    this.profileBornThisLoad = !imported && !profileDocumentExisted
+    this.runtime.state = this.state = initialState
     this.runtime.activeViewPreference = new ActiveViewPreference(
       this.runtime.dataFile,
       this.state.ui?.activeView

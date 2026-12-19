@@ -11,6 +11,7 @@ import {
   type SettingsChangedKey
 } from '../../../shared/telemetry/schemas/telemetry-property-schemas'
 import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof-pending'
 import { applyElectronProxySettings } from '../../network/proxy-settings'
 import { applyBrowserSessionProxies } from '../../browser/sessions/proxy/browser-session-proxy'
 import { applyProxyToElectronUpdaterSession } from '../../updater/lifecycle/electron-updater-proxy-session'
@@ -68,8 +69,14 @@ export async function applySettingsUpdateSideEffects(args: {
       console.warn('[settings] failed to apply network proxy settings to browser sessions')
     }
   }
+  const birthProof = pendingAgentHookBirthProof()
+  if (birthProof) {
+    // A profile created by this launch has no route yet; wait before reconciling hooks or Agent View.
+    await birthProof
+  }
+  const latestSettings = birthProof ? store.getSettings() : result
   const { getClaudeAgentViewService } = await import('../../claude/agent-view/agent-view-service')
-  await getClaudeAgentViewService().reconcile(result)
+  await getClaudeAgentViewService().reconcile(latestSettings)
   const hookSettingChanged =
     ('agentStatusHooksEnabled' in sanitizedArgs &&
       (result.agentStatusHooksEnabled ||
@@ -84,7 +91,7 @@ export async function applySettingsUpdateSideEffects(args: {
           import('../../agent-hooks/installation/managed-agent-hook-controls'),
           import('../../agent-hooks/installation/install-telemetry')
         ])
-      await applyAgentStatusHooksEnabled(result.agentStatusHooksEnabled, result, {
+      await applyAgentStatusHooksEnabled(latestSettings.agentStatusHooksEnabled, latestSettings, {
         agents: hermesOnly ? ['hermes'] : undefined,
         userInitiated: true,
         shouldHydrateShellPath: app.isPackaged,

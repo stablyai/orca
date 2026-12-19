@@ -1,3 +1,5 @@
+import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof-pending'
+import { agentHookSettingsForOtherHost } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { CodexHomeLaunchContext } from '../../../ipc/pty/host-env/types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
@@ -65,6 +67,11 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       if (runtimeHomePath === null && target?.runtime !== 'wsl') {
         // Only terminal Codex launches wait for the scheduled hook reconciliation.
         if (launchesCodex) {
+          const birthProof = pendingAgentHookBirthProof()
+          if (birthProof) {
+            // A profile created by this launch has no route yet; never read it as install-by-default or as off.
+            await birthProof
+          }
           await reconcileCodexHooksForLaunch()
         }
         return null
@@ -76,8 +83,19 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
               wslDistro: target.wslDistro?.trim() || getDefaultWslDistro()
             }
           : target
+      const birthProof = pendingAgentHookBirthProof()
+      if (birthProof) {
+        // A profile created by this launch has no route yet; never read it as install-by-default or as off.
+        await birthProof
+      }
+      // A WSL guest keeps its own default; only this computer's homes follow the new-profile record.
       const isHooksEnabled = (): boolean =>
-        isAgentStatusHooksEnabledForAgent(deps.getSettings(), 'codex')
+        isAgentStatusHooksEnabledForAgent(
+          hookTarget?.runtime === 'wsl'
+            ? agentHookSettingsForOtherHost(deps.getSettings())
+            : deps.getSettings(),
+          'codex'
+        )
       const hooksEnabled = isHooksEnabled()
       try {
         // Not a user act here: a passive restore or remount reaches this too (#35813), so a

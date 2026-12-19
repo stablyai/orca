@@ -3,6 +3,12 @@ import { installBestEffortSocketTypeOfService } from '../network/best-effort-soc
 import { guardExternalOpensInE2E } from './testing/e2e-external-open-guard'
 import { quitProcess } from './quit/process-quit-request'
 import { existsSync, mkdirSync } from 'node:fs'
+import { AGENT_HOOK_CONSENT_ACTIVE } from '../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import {
+  captureOrcaRootTraceAtEntry,
+  knownOrcaAccountRoots,
+  savedOrcaProfileMarkers
+} from '../agent-hooks/installation/orca-root-trace'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { getVersionManagerBinPaths } from '../codex-cli/command'
@@ -238,6 +244,12 @@ function areSameE2EHomePath(left: string, right: string): boolean {
 
 export function configureOrcaUserDataPathEnv(): void {
   const userDataPath = app.getPath('userData')
+  if (AGENT_HOOK_CONSENT_ACTIVE) {
+    captureOrcaRootTraceAtEntry(
+      [userDataPath, ...knownOrcaAccountRoots(homedir(), process.env, [app.getPath('appData')])],
+      savedOrcaProfileMarkers(userDataPath)
+    )
+  }
   // Validate final userData before instance locking; preflight catches refusals and exits serve.
   const serveProfileRefusal = checkServeUserDataPath({
     isServeMode: process.argv.includes('--serve'),
