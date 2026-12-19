@@ -27,13 +27,16 @@ export type OperationRowProps = {
   detail?: string | null
   /** Extra tooltip lines: the detached HEAD, why there is no primary. */
   notes?: (string | null)[]
+  /** Git is working now, rather than paused waiting for a next step. */
+  running?: boolean
   primary: OperationRowPrimary | null
+  /** Null while there is nothing in Git to abort yet. */
   abort: {
     unavailable: boolean
     busy: boolean
     reason?: string | null
     onAbort: () => void
-  }
+  } | null
   /** Identifies what Abort would abort (workspace, host, operation, step); a change disarms it. */
   abortTargetKey: string
 }
@@ -207,7 +210,7 @@ function AbortMenu({
   abortTargetKey
 }: {
   abortLabel: string
-  abort: OperationRowProps['abort']
+  abort: NonNullable<OperationRowProps['abort']>
   abortTargetKey: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -292,14 +295,15 @@ function AbortMenu({
 }
 
 /**
- * A paused rebase, merge, cherry-pick or revert, drawn in place of the HEAD row: "Rebasing" over
- * "feature/x", one primary that follows the state, and a ⋯ menu holding Abort.
+ * A rebase, merge, cherry-pick or revert, drawn in place of the HEAD row: "Rebasing" over
+ * "feature/x", a spinner while it runs, one primary that follows the state, and a ⋯ menu holding Abort.
  */
 export function OperationRow({
   operation,
   branch,
   detail = null,
   notes = NO_NOTES,
+  running = false,
   primary,
   abort,
   abortTargetKey
@@ -316,8 +320,9 @@ export function OperationRow({
         <TooltipTrigger asChild>
           <span
             tabIndex={0}
-            className="flex min-w-0 flex-1 items-center rounded-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            className="flex min-w-0 flex-1 items-center gap-1.5 rounded-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
+            {running ? <LoadingSpinner className="size-3" /> : null}
             <OperationLabel verb={copy.verb} branch={branch} detail={detail} />
             {/* The row's one live copy, named by the status alone: the tooltip already describes the
                 trigger with every line, so repeating the notes here would read them twice. */}
@@ -334,7 +339,9 @@ export function OperationRow({
       </Tooltip>
       <span className="flex shrink-0 items-center gap-0.5">
         {primary ? <PrimaryButton primary={primary} /> : null}
-        <AbortMenu abortLabel={copy.abortLabel} abort={abort} abortTargetKey={abortTargetKey} />
+        {abort ? (
+          <AbortMenu abortLabel={copy.abortLabel} abort={abort} abortTargetKey={abortTargetKey} />
+        ) : null}
       </span>
     </div>
   )

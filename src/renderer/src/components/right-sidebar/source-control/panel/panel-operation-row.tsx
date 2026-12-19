@@ -1,5 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
-import React from 'react'
+import React, { useState } from 'react'
 import { useSequencerRecovery } from '../listing/use-sequencer-recovery'
 import { OperationRow, type OperationRowOperation, type OperationRowPrimary } from './operation-row'
 import {
@@ -11,7 +11,7 @@ import {
 } from './rebase-operation-row'
 import type { SourceControlPanelModel } from './use-panel-model'
 
-/** The panel's paused rebase, merge, cherry-pick or revert, drawn in place of the HEAD row. */
+/** The panel's running rebase, or paused operation, drawn in place of the HEAD row. */
 export function SourceControlOperationRow({
   model,
   worktreeId
@@ -26,13 +26,12 @@ export function SourceControlOperationRow({
   const ai: OperationRowAi = model.sourceControlAiActionsVisible
     ? { busy: recoveryBusy, onPress: () => void model.handleResolveConflictsWithAI() }
     : null
-  if (operation === 'unknown') {
-    return null
-  }
   const identity = model.gitIdentityDisplay
   // A rebase always detaches HEAD, so its sha moves into the tooltip instead of a pill.
   const detachedNote = identity?.kind === 'detached' ? identity.sourceControlLabel : null
   const headBranch = identity?.kind === 'branch' ? identity.branchName : null
+  // Git detaches HEAD partway through, and the stop read that names the branch waits for the rebase.
+  const [branchAtStart] = useState(headBranch)
   // The paused run: a string binds the in-place confirm to it (main re-checks before aborting);
   // null means this host couldn't read it, so Abort is off (below); undefined is an older host,
   // which keeps the in-place confirm bound to HEAD and step only.
@@ -67,6 +66,31 @@ export function SourceControlOperationRow({
     operation === 'rebase' ? (model.rebaseStop?.token ?? null) : null,
     runIdentity ?? null
   ])
+  if (model.inFlightRemoteOpKind === 'rebase') {
+    return (
+      <OperationRow
+        operation="rebase"
+        branch={headBranch ?? branchAtStart}
+        notes={[detachedNote]}
+        running
+        primary={null}
+        abort={
+          operation === 'rebase'
+            ? {
+                unavailable: model.isAbortingOperation || blockedReason !== null,
+                busy: model.isAbortingOperation,
+                reason: blockedReason,
+                onAbort: () => void model.handleAbortRebase(abortOptions)
+              }
+            : null
+        }
+        abortTargetKey={abortTargetKey}
+      />
+    )
+  }
+  if (operation === 'unknown') {
+    return null
+  }
   if (operation === 'rebase') {
     return model.baseRebaseState.kind === 'rebase_paused' ? (
       <RebaseOperationRow
