@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { RUNTIME_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/protocol-version'
-import { pushRemoteRuntimeHostChatNaming } from './remote-runtime-host-chat-naming-push'
+import {
+  createRemoteRuntimeHostChatNamingPushState,
+  pushRemoteRuntimeHostChatNaming,
+  serializeRemoteRuntimeHostChatNamingPushState,
+  type RemoteRuntimeHostChatNamingPushState
+} from './remote-runtime-host-chat-naming-push'
 
 const advertised: readonly string[] = RUNTIME_CAPABILITIES
 
@@ -254,5 +259,114 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
       expect.any(Error)
     )
     warn.mockRestore()
+  })
+
+  // Restart simulation: a fresh state instance seeded from the previous one's serialized form,
+  // over a fake host store that applies settings.update like a real host.
+  function fakeHost(environmentId: string, initial: boolean) {
+    let hostValue = initial
+    let desktop = false
+    const call = vi.fn(async (_method: string, params: unknown) => {
+      hostValue = (params as { antigravityChatNaming: boolean }).antigravityChatNaming
+      return { id: 'push', ok: true as const, result: {}, _meta: { runtimeId: environmentId } }
+    })
+    const pushWith = (state: RemoteRuntimeHostChatNamingPushState) => () =>
+      pushRemoteRuntimeHostChatNaming(
+        {
+          environmentId,
+          call,
+          readHostNaming: async () => hostValue,
+          hostSupports: async () => 'supported'
+        },
+        () => ({ antigravityChatNaming: desktop }),
+        [],
+        state
+      )
+    return {
+      call,
+      pushWith,
+      setHostValue: (value: boolean) => {
+        hostValue = value
+      },
+      setDesktop: (value: boolean) => {
+        desktop = value
+      }
+    }
+  }
+
+  it('follows a later toggle after restart when this desktop pushed true', async () => {
+    const host = fakeHost('remote-restart-pushed-true', false)
+    host.setDesktop(true)
+    const before = createRemoteRuntimeHostChatNamingPushState()
+    await host.pushWith(before)()
+    expect(host.call).toHaveBeenCalledWith('settings.update', { antigravityChatNaming: true })
+
+    const after = createRemoteRuntimeHostChatNamingPushState(
+      serializeRemoteRuntimeHostChatNamingPushState(before)
+    )
+    host.call.mockClear()
+    host.setDesktop(false)
+    await host.pushWith(after)()
+    expect(host.call).toHaveBeenCalledWith('settings.update', { antigravityChatNaming: false })
+  })
+
+  it('keeps a per-host false edit after restart and stays divergent', async () => {
+    const host = fakeHost('remote-restart-per-host-false', false)
+    host.setDesktop(true)
+    const before = createRemoteRuntimeHostChatNamingPushState()
+    await host.pushWith(before)()
+
+    host.setHostValue(false) // edited on the host, then this desktop restarts
+    const after = createRemoteRuntimeHostChatNamingPushState(
+      serializeRemoteRuntimeHostChatNamingPushState(before)
+    )
+    host.call.mockClear()
+    await host.pushWith(after)()
+    expect(host.call).not.toHaveBeenCalled()
+    expect(serializeRemoteRuntimeHostChatNamingPushState(after)).toEqual({
+      'remote-restart-per-host-false': { snapshot: false, divergent: true }
+    })
+
+    const revived = createRemoteRuntimeHostChatNamingPushState(
+      serializeRemoteRuntimeHostChatNamingPushState(after)
+    )
+    host.setDesktop(false)
+    await host.pushWith(revived)()
+    expect(host.call).not.toHaveBeenCalled()
+  })
+
+  it('keeps a first-contact false snapshot eligible after restart', async () => {
+    const host = fakeHost('remote-restart-first-contact-false', false)
+    const before = createRemoteRuntimeHostChatNamingPushState()
+    await host.pushWith(before)()
+    expect(serializeRemoteRuntimeHostChatNamingPushState(before)).toEqual({
+      'remote-restart-first-contact-false': { snapshot: false }
+    })
+
+    const after = createRemoteRuntimeHostChatNamingPushState(
+      serializeRemoteRuntimeHostChatNamingPushState(before)
+    )
+    host.call.mockClear()
+    host.setDesktop(true)
+    await host.pushWith(after)()
+    expect(host.call).toHaveBeenCalledWith('settings.update', { antigravityChatNaming: true })
+  })
+
+  it('still pushes to an unchanged host after restart', async () => {
+    const host = fakeHost('remote-restart-unchanged', false)
+    host.setDesktop(true)
+    const before = createRemoteRuntimeHostChatNamingPushState()
+    await host.pushWith(before)()
+
+    const after = createRemoteRuntimeHostChatNamingPushState(
+      serializeRemoteRuntimeHostChatNamingPushState(before)
+    )
+    host.call.mockClear()
+    await host.pushWith(after)()
+    expect(host.call).toHaveBeenCalledWith('settings.update', { antigravityChatNaming: true })
+    host.call.mockClear()
+    host.setDesktop(false)
+    await host.pushWith(after)()
+    expect(host.call).toHaveBeenCalledWith('settings.update', { antigravityChatNaming: false })
   })
 })

@@ -14,7 +14,9 @@ import { onRemoteRuntimeConnectionReady } from '../connections/runtime-environme
 import { isRemoteRuntimeConnectionReady } from '../connections/runtime-environment-request-connections'
 import { callRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
 import {
+  createRemoteRuntimeHostChatNamingPushState,
   pushRemoteRuntimeHostChatNaming,
+  serializeRemoteRuntimeHostChatNamingPushState,
   type RemoteRuntimeHostCapabilityVerdict
 } from './remote-runtime-host-chat-naming-push'
 
@@ -73,10 +75,22 @@ export async function readHostNaming(
 let stopPrevious: (() => void) | null = null
 
 export function registerRemoteRuntimeChatNamingPush(args: {
-  store: Pick<Store, 'getSettings' | 'onSettingsChanged'>
+  store: Pick<Store, 'getSettings' | 'onSettingsChanged' | 'updateSettings'>
   getUserDataPath: () => string
 }): void {
   stopPrevious?.()
+  const state = createRemoteRuntimeHostChatNamingPushState(
+    args.store.getSettings().remoteHostChatNamingPushState ?? {},
+    () => {
+      try {
+        args.store.updateSettings?.({
+          remoteHostChatNamingPushState: serializeRemoteRuntimeHostChatNamingPushState(state)
+        })
+      } catch (error) {
+        console.warn('[remote-hosts] Could not save chat naming push state:', error)
+      }
+    }
+  )
   const pushTo = (environmentId: string): void => {
     const call = (method: string, params: unknown) =>
       callRuntimeEnvironment(
@@ -95,7 +109,9 @@ export function registerRemoteRuntimeChatNamingPush(args: {
       },
       () => ({
         antigravityChatNaming: args.store.getSettings().antigravityChatNaming === true
-      })
+      }),
+      undefined,
+      state
     )
   }
   const pushToReadyListed = async (): Promise<void> => {

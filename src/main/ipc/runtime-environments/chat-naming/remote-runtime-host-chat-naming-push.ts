@@ -1,6 +1,7 @@
 /** Chat naming runs on the host, so a paired remote host follows this desktop's Antigravity naming switch. */
 import { HOST_ANTIGRAVITY_CHAT_NAMING_SETTING_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { resolveHostOwnedSetting } from '../../../../shared/settings/host-owned-settings'
 import {
   createWslOrcadHostPushQueue,
@@ -10,13 +11,53 @@ import {
 
 const queue = createWslOrcadHostPushQueue()
 
-/** The last value each host is known to agree on: pushed by this desktop, or adopted after a per-host edit. */
-const snapshots = new Map<string, boolean>()
-
-/** Hosts edited in their own Settings this session: their value wins, so this desktop never pushes to them again. */
-const divergentHosts = new Set<string>()
-
 const HOST_FALLBACK = resolveHostOwnedSetting({}, 'antigravityChatNaming')
+
+export type PersistedRemoteRuntimeHostChatNamingPushState = NonNullable<
+  GlobalSettings['remoteHostChatNamingPushState']
+>
+
+/** Per-host last agreed value and divergence flag; persisted by the wiring so restarts keep both. */
+export type RemoteRuntimeHostChatNamingPushState = {
+  snapshots: Map<string, boolean>
+  divergentHosts: Set<string>
+  onChange?: () => void
+}
+
+export function createRemoteRuntimeHostChatNamingPushState(
+  persisted: PersistedRemoteRuntimeHostChatNamingPushState = {},
+  onChange?: () => void
+): RemoteRuntimeHostChatNamingPushState {
+  const snapshots = new Map<string, boolean>()
+  const divergentHosts = new Set<string>()
+  for (const [environmentId, entry] of Object.entries(persisted)) {
+    if (typeof entry?.snapshot === 'boolean') {
+      snapshots.set(environmentId, entry.snapshot)
+    }
+    if (entry?.divergent === true) {
+      divergentHosts.add(environmentId)
+    }
+  }
+  return { snapshots, divergentHosts, onChange }
+}
+
+export function serializeRemoteRuntimeHostChatNamingPushState(
+  state: RemoteRuntimeHostChatNamingPushState
+): PersistedRemoteRuntimeHostChatNamingPushState {
+  const persisted: PersistedRemoteRuntimeHostChatNamingPushState = {}
+  const ids = new Set([...state.snapshots.keys(), ...state.divergentHosts])
+  for (const environmentId of ids) {
+    persisted[environmentId] = {
+      ...(state.snapshots.has(environmentId)
+        ? { snapshot: state.snapshots.get(environmentId) }
+        : {}),
+      ...(state.divergentHosts.has(environmentId) ? { divergent: true } : {})
+    }
+  }
+  return persisted
+}
+
+const defaultState = createRemoteRuntimeHostChatNamingPushState()
 
 export type RemoteRuntimeHostCapabilityVerdict = 'supported' | 'unsupported' | 'unknown'
 
@@ -30,14 +71,31 @@ export type RemoteRuntimeHostChatNamingPush = {
 
 export type RemoteRuntimeHostChatNaming = { antigravityChatNaming: boolean }
 
-function isDivergent(environmentId: string, hostValue: boolean): boolean {
-  const snapshot = snapshots.get(environmentId)
+function isDivergent(
+  state: RemoteRuntimeHostChatNamingPushState,
+  environmentId: string,
+  hostValue: boolean
+): boolean {
+  const snapshot = state.snapshots.get(environmentId)
   return snapshot !== undefined ? hostValue !== snapshot : hostValue !== HOST_FALLBACK
 }
 
-function adoptDivergent(environmentId: string, hostValue: boolean): void {
-  divergentHosts.add(environmentId)
-  snapshots.set(environmentId, hostValue)
+function recordSnapshot(
+  state: RemoteRuntimeHostChatNamingPushState,
+  environmentId: string,
+  value: boolean
+): void {
+  state.snapshots.set(environmentId, value)
+  state.onChange?.()
+}
+
+function adoptDivergent(
+  state: RemoteRuntimeHostChatNamingPushState,
+  environmentId: string,
+  hostValue: boolean
+): void {
+  state.divergentHosts.add(environmentId)
+  recordSnapshot(state, environmentId, hostValue)
 }
 
 async function readKnownHostValue(push: RemoteRuntimeHostChatNamingPush): Promise<boolean> {
@@ -53,14 +111,15 @@ async function readKnownHostValue(push: RemoteRuntimeHostChatNamingPush): Promis
 export function pushRemoteRuntimeHostChatNaming(
   push: RemoteRuntimeHostChatNamingPush,
   readNaming: () => RemoteRuntimeHostChatNaming,
-  retryDelaysMs: readonly number[] = WSL_HOST_PUSH_RETRY_DELAYS_MS
+  retryDelaysMs: readonly number[] = WSL_HOST_PUSH_RETRY_DELAYS_MS,
+  state: RemoteRuntimeHostChatNamingPushState = defaultState
 ): Promise<void> {
   return pushToWslOrcadHostWithRetry(
     queue,
     push.environmentId,
     async () => {
-      // A host edited in its own Settings keeps its value for the rest of this session.
-      if (divergentHosts.has(push.environmentId)) {
+      // A host edited in its own Settings keeps its value; divergence is sticky, also across restarts.
+      if (state.divergentHosts.has(push.environmentId)) {
         return
       }
       const verdict = await push.hostSupports(
@@ -75,17 +134,19 @@ export function pushRemoteRuntimeHostChatNaming(
         return
       }
       const hostValue = await readKnownHostValue(push)
-      if (isDivergent(push.environmentId, hostValue)) {
-        adoptDivergent(push.environmentId, hostValue)
+      if (isDivergent(state, push.environmentId, hostValue)) {
+        adoptDivergent(state, push.environmentId, hostValue)
         return
       }
-      // settings.update has no conditional write, so re-read right before sending.
+      // settings.update has no conditional write, so re-read right before sending. An edit landing
+      // between this re-read and the host applying the update can still be lost; the read-back
+      // below only detects that after the fact, so no atomicity is claimed for that narrow window.
       const recheck = await readKnownHostValue(push)
       if (recheck !== hostValue) {
-        if (isDivergent(push.environmentId, recheck)) {
-          adoptDivergent(push.environmentId, recheck)
+        if (isDivergent(state, push.environmentId, recheck)) {
+          adoptDivergent(state, push.environmentId, recheck)
         } else {
-          snapshots.set(push.environmentId, recheck)
+          recordSnapshot(state, push.environmentId, recheck)
         }
         return
       }
@@ -94,13 +155,13 @@ export function pushRemoteRuntimeHostChatNaming(
       if (!response.ok) {
         throw new Error(response.error.message)
       }
-      snapshots.set(push.environmentId, antigravityChatNaming)
+      recordSnapshot(state, push.environmentId, antigravityChatNaming)
       const after = await push.readHostNaming().catch(() => undefined)
       if (after !== undefined && after !== antigravityChatNaming) {
         console.warn(
           `[remote-hosts] ${push.environmentId} changed its chat naming switch during a push; leaving the host value in place.`
         )
-        adoptDivergent(push.environmentId, after)
+        adoptDivergent(state, push.environmentId, after)
       }
     },
     (error) => {
