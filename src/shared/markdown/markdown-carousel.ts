@@ -1,5 +1,9 @@
 import { isWindowsAbsolutePathLike } from '../file-access/cross-platform-path'
-import { createMarkdownFenceTracker, forEachMarkdownLine } from './markdown-fence-scanner'
+import {
+  createMarkdownFenceTracker,
+  findMarkdownLineEnd,
+  skipMarkdownLineBreak
+} from './markdown-fence-scanner'
 
 export type MarkdownCarouselImage = {
   src: string
@@ -85,6 +89,10 @@ function unescapeMarkdownString(value: string): string {
 }
 
 function skipOptionalLineEndingSpace(value: string, start: number): number {
+  const ch = value[start]
+  if (ch !== ' ' && ch !== '\t' && ch !== '\r' && ch !== '\n') {
+    return start
+  }
   OPTIONAL_LINE_SPACE_PATTERN.lastIndex = start
   OPTIONAL_LINE_SPACE_PATTERN.exec(value)
   return OPTIONAL_LINE_SPACE_PATTERN.lastIndex
@@ -242,39 +250,38 @@ function parseSingleImageSlide(rawSlide: string): MarkdownCarouselImage | null {
 export function parseMarkdownImageCarousel(
   source: string
 ): [MarkdownCarouselImage, ...MarkdownCarouselImage[]] | null {
-  const images: MarkdownCarouselImage[] = []
-  const tracker = createMarkdownFenceTracker()
-  let slideStart = 0
-  let valid = true
-
-  const pushSlide = (end: number): void => {
-    if (!valid) {
-      return
-    }
-    const image = parseSingleImageSlide(source.slice(slideStart, end))
-    if (!image) {
-      valid = false
-      return
-    }
-    images.push(image)
+  if (!source.includes('<!--')) {
+    const image = parseSingleImageSlide(source)
+    return image ? [image] : null
   }
-
-  forEachMarkdownLine(source, (lineStart, lineEnd, nextLineStart) => {
-    if (!valid) {
-      return
-    }
+  const images: MarkdownCarouselImage[] = []
+  const tracker =
+    source.includes('```') || source.includes('~~~') ? createMarkdownFenceTracker() : null
+  let slideStart = 0
+  let lineStart = 0
+  while (lineStart < source.length) {
+    const lineEnd = findMarkdownLineEnd(source, lineStart)
+    const next = skipMarkdownLineBreak(source, lineEnd)
     if (
-      !tracker.insideFence &&
+      !tracker?.insideFence &&
       SLIDE_SEPARATOR_PATTERN.test(source.slice(lineStart, lineEnd).trim())
     ) {
-      pushSlide(lineStart)
-      slideStart = nextLineStart
-      return
+      const image = parseSingleImageSlide(source.slice(slideStart, lineStart))
+      if (!image) {
+        return null
+      }
+      images.push(image)
+      slideStart = next
+    } else {
+      tracker?.consumeRange(source, lineStart, lineEnd)
     }
-    tracker.consumeRange(source, lineStart, lineEnd)
-  })
-
-  pushSlide(source.length)
-  const [first, ...rest] = images
-  return valid && first ? [first, ...rest] : null
+    lineStart = next
+  }
+  const last = parseSingleImageSlide(source.slice(slideStart))
+  if (!last) {
+    return null
+  }
+  images.push(last)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the final slide was appended unconditionally.
+  return images as [MarkdownCarouselImage, ...MarkdownCarouselImage[]]
 }
