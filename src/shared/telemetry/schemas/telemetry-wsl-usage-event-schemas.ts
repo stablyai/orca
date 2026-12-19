@@ -80,9 +80,10 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
        * downgrade until the purge) and, from a dry run of the purge planner, why each stays:
        * inside the grace, a folder or mapped-drive move (held until the downgrade floor), no
        * recorded distro GUID, no fresh answer from the move's host, `other` (unrecorded, unsettled
-       * distro, or no longer held), or `eligible`; omitted while the record is unprovable. Moves
-       * the journal holds before commit (startup resets them) and committed ones not yet
-       * `retained`, both omitted while the journal is unreadable. The moved-chat record's health,
+       * distro, or no longer held), or `eligible`; omitted while the record is unprovable.
+       * `eligible` is an upper bound: the dry run skips the registry and sidecar checks, so it is no
+       * purge forecast. Moves the journal holds before commit (startup resets them) and committed
+       * ones not yet `retained`, both omitted while the journal is unreadable. The moved-chat record's health,
        * and this run's last purge pass (omitted before one ran). All optional, so older builds'
        * payloads still validate.
        */

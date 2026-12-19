@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import type { Repo } from '../../shared/repository/repo-types'
 import { seedWslMoveCutover } from '../persistence/__fixtures__/wsl-mover/wsl-move-journal-seeding'
@@ -68,4 +71,16 @@ it('counts retained local rows by why they stay, and moves before and after comm
     move_journals_committed_unretained: '1',
     moved_chat_record: 'ok'
   })
+})
+
+it('reads an absent moved-chat record as missing, not ok', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wsl-usage-move-state-'))
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
+  const store = {
+    getRepos: () => [],
+    getFolderWorkspaces: () => [],
+    getHostRepoCatalogSnapshots: () => ({})
+  }
+
+  expect((await gatherWslUsageMoveState(store, dir, [])).moved_chat_record).toBe('missing')
 })
