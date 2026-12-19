@@ -123,6 +123,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'agentsCompactMode',
   'agentsShowSearch',
   'agentsReadFilter',
+  'agentsNeedsYouOnly',
   'agentsGroupBy',
   'activityInboxStatusFilter',
   'uiZoomLevel',
