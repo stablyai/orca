@@ -1,3 +1,4 @@
+import { refuseLiveInput } from '../providers/structured-agent-session-dispatch-input'
 import type {
   StructuredAgentSessionProviderChild,
   StructuredAgentSessionHostSession
@@ -17,6 +18,27 @@ import type { AgentJournalSubmission } from '../../../../shared/agent-session/jo
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import { pendingPromptsAllUnanswerableHere } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
+
+/** A host-origin submission's original queued card ID, when automatic delivery claimed a card. */
+export function hostQueuedCardId(
+  submission: Pick<AgentJournalSubmission, 'origin' | 'queuedMessageId'>
+): string | undefined {
+  return submission.origin === 'host' ? submission.queuedMessageId : undefined
+}
+
+/** Follow a queued restart continuation across its generated submission ID. */
+export function followRestartSelection(
+  session: Pick<StructuredAgentSessionHostSession, 'restartSelection'>,
+  submission: Pick<AgentJournalSubmission, 'clientMessageId' | 'origin' | 'queuedMessageId'>
+): string | undefined {
+  const cardId = hostQueuedCardId(submission)
+  const selection = session.restartSelection
+  if (selection && cardId !== undefined && cardId === (selection.cardId ?? selection.messageId)) {
+    selection.cardId = cardId
+    selection.messageId = submission.clientMessageId
+  }
+  return cardId
+}
 
 /** A settled restart send needs no account check and no journal read on the next restart. */
 export function settleRestartSelection(
@@ -85,12 +107,15 @@ export async function assertStructuredAgentSessionInputReady(input: {
   sessionId: string
   session: StructuredAgentSessionHostSession
   binding: StructuredAgentSessionProviderChild
-  next: AgentJournalSubmission
+  next: AgentJournalSubmission & { liveTurnId?: string }
   disposed: boolean
   signal?: AbortSignal
 }): Promise<void> {
   const { deps, sessionId, session, binding, next, disposed, signal } = input
   const work = await deps.currentWork(sessionId)
+  if (next.liveTurnId !== undefined && work?.activeTurnId() !== next.liveTurnId) {
+    refuseLiveInput()
+  }
   const waits = await structuredAutomaticMailWaits(session.journal, next, work)
   const stopping = await deps.stopping(sessionId)
   const current = deps.sessions.get(sessionId) === session && session.child === binding

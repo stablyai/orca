@@ -1,32 +1,35 @@
 import type { AcpStructuredChild } from '../children/acp-structured-child'
 import { acpProcessEnvironment } from '../../launch/acp-launch-invocation'
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
+import { askAcpContextReport } from '../../turns/acp-context-report'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
 
-/** The spec's dialect and how its turns compact: a slash command, or the spec's own side channel. */
+/** The spec's dialect, how its turns compact (a slash command, or the spec's own side channel) and
+ *  what follows its last prompt. */
 export function acpTurnsDialectDeps(
   launch: AcpStructuredLaunch,
-  cwd: string,
+  child: AcpStructuredChild,
   sessionId: string,
-  child?: Pick<AcpStructuredChild, 'ended' | 'journalClosed' | 'events'>
+  now: () => number
 ): Pick<
   AcpStructuredTurnsDeps,
-  'dialect' | 'compactCommand' | 'compactSession' | 'onQueueBoundary'
+  'dialect' | 'compactCommand' | 'compactSession' | 'onPromptsDone' | 'onQueueBoundary'
 > {
   const { spec } = launch
   const compactSession = spec.compactSession
   return {
     dialect: spec.dialect,
     compactCommand: spec.dialect.compactCommand,
-    ...(child
-      ? {
-          onQueueBoundary: () => {
-            if (!child.ended && child.journalClosed === null) {
-              child.events?.publish({ queueOnly: true })
-            }
-          }
-        }
-      : {}),
+    onPromptsDone: () => {
+      if (child.lane) {
+        askAcpContextReport(child, child.lane, now)
+      }
+    },
+    onQueueBoundary: () => {
+      if (!child.ended && child.journalClosed === null) {
+        child.events?.publish({ queueOnly: true })
+      }
+    },
     ...(compactSession
       ? {
           compactSession: (signal) =>
@@ -36,7 +39,7 @@ export function acpTurnsDialectDeps(
                 prefixArgs: launch.prefixArgs,
                 ...acpProcessEnvironment(launch)
               },
-              cwd,
+              cwd: child.cwd,
               sessionId,
               signal
             })

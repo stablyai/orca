@@ -53,7 +53,8 @@ export async function spawnAcpStructuredConnection(input: {
   track: (
     connection: AcpStructuredConnection,
     launch: AcpStructuredLaunch,
-    release?: () => void
+    release?: () => void,
+    keptAccountKey?: string
   ) => void
   sharedServers?: AcpSharedServerPool
 }): Promise<{
@@ -275,7 +276,7 @@ export async function spawnAcpStructuredConnection(input: {
             }
             // From here, cancellation closes this connection even before exit is proven.
             try {
-              input.track(opened, spawning, handoff())
+              input.track(opened, spawning, handoff(), relayed?.keptAccountKey)
             } catch (error) {
               const closed = await opened.close().catch(() => false)
               if (closed || opened.sharedHasLiveSiblings) {

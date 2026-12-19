@@ -1,5 +1,6 @@
 // Pure setup state machine and display helpers for the Feishu/Lark connector dialog.
 import {
+  LARK_CONNECT_ERRORS,
   LARK_SETUP_TENANT_SCOPES,
   larkEndpoints,
   type ConnectorLarkAppStatus,
@@ -12,7 +13,10 @@ export type LarkAppAlreadyLinkedError = {
   where: 'local' | 'unknown' | { host: string }
 }
 
-export type LarkSetupError = string | LarkAppAlreadyLinkedError
+export type LarkSetupError =
+  | string
+  | LarkAppAlreadyLinkedError
+  | { code: typeof LARK_SETUP_ERR.apiRefused; detail: string }
 
 export type LarkSetupStep =
   | { kind: 'region'; region: LarkRegion; error: LarkSetupError | null }
@@ -79,6 +83,7 @@ export const LARK_SETUP_ERR = {
   invalidCredentials: 'invalid_credentials',
   denied: 'denied',
   appAlreadyLinked: 'app_already_linked',
+  ...LARK_CONNECT_ERRORS,
   generic: 'generic'
 } as const
 
@@ -166,6 +171,9 @@ export const larkDeveloperConsoleUrl = (region: LarkRegion): string =>
 
 export const larkAppSettingsUrl = (region: LarkRegion, appId: string): string =>
   `${larkEndpoints(region).openApiBaseUrl}/app/${encodeURIComponent(appId)}`
+
+export const larkAppPermissionsUrl = (region: LarkRegion, appId: string): string =>
+  `${larkEndpoints(region).openApiBaseUrl}/app/${encodeURIComponent(appId)}/auth`
 
 export const larkAdminApprovalUrl = (region: LarkRegion, appId: string): string =>
   `${region === 'feishu' ? 'https://feishu.cn' : 'https://www.larksuite.com'}/admin/app/${encodeURIComponent(appId)}`

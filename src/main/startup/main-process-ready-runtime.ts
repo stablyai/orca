@@ -1,14 +1,13 @@
-import { readBrowserTabLiveRowFields } from '../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
-import { app, nativeTheme, powerMonitor, shell, webContents } from 'electron'
+import { app, nativeTheme, powerMonitor, shell } from 'electron'
 import { performance } from 'node:perf_hooks'
 import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import { prepareBunAotRuntimeForBoot, startBunAotRuntimeLifecycle } from '../ipc/bun-aot-runtime'
 import { shouldLoadRealtimeSchedulingGuard } from './linux-runtime/linux-rttime-limit'
-import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
-import { setAgentBrowserBridgeRef } from '../ipc/browser/browser'
-import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
-import { browserSessionRegistry } from '../browser/sessions/profiles/browser-session-registry'
-import { configureBrowserClientPageAutomationRuntime } from '../browser/client-pages/execution/browser-client-page-automation-runtime'
+import {
+  attachRuntimeBrowserHost,
+  configureBrowserAutomationWhenHubLoads,
+  createAgentBrowserBridgeWithHub
+} from './browser-hub-startup'
 import {
   readLiveProcessMetricDetails,
   startPreGoneCrashSampling
@@ -45,11 +44,6 @@ import type { Store } from '../persistence/loading-store/store'
 import type { RuntimeDesktopWindowStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { windowHearsPty } from '../runtime/client/events/window-relay-guard'
 import { getWslHostService } from '../wsl/host-lifecycle/wsl-host-service-instance'
-
-function liveBrowserGuest(browserPageId: string): Electron.WebContents | null {
-  const id = browserManager.getGuestWebContentsId(browserPageId)
-  return id === null ? null : (webContents.fromId(id) ?? null)
-}
 
 function getDesktopWindowStatus(): RuntimeDesktopWindowStatus {
   const activation = state.desktopActivationGate
@@ -193,47 +187,11 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
           batch
         )
       },
-      attachBrowserHost: (runtime) => {
-        browserManager.setBrowserGuestStateChangedListener((worktreeId) => {
-          runtime.notifyMobileSessionTabsChanged(worktreeId)
-        })
-        // Main writes the rows of what it owns, so a window page's live fields reach them from here.
-        browserManager.setWindowPageRowChangedListener((worktreeId) =>
-          runtime.windowBrowserPageChanged(worktreeId)
-        )
-        runtime.setBrowserTabLiveRowReader((tabId, pageId) =>
-          readBrowserTabLiveRowFields(browserManager, liveBrowserGuest, tabId, pageId)
-        )
-        browserManager.setOffscreenTabOpener(async (request) => {
-          const { openOffscreenBrowserPageLink } =
-            await import('../runtime/browser/commands/offscreen-browser-page-link')
-          return openOffscreenBrowserPageLink(
-            (params, caller) => runtime.browserTabCreate(params, caller),
-            request
-          )
-        })
-        browserManager.setServerPagePopupPresenter((popup) => {
-          void runtime.showServerPagePopupToClient(popup).catch((error: unknown) => {
-            console.warn('[browser] could not show a page popup to its client:', error)
-          })
-        })
-        browserSessionRegistry.onProfilesChanged = () => runtime.notifyBrowserProfilesChanged()
-      }
+      attachBrowserHost: attachRuntimeBrowserHost,
+      headlessServer: state.isServeMode
     }),
-    createAgentBrowserBridge: async (onTabsChanged) => {
-      const { AgentBrowserBridge: Ctor } =
-        await import('../browser/agent-browser/agent-browser-bridge')
-      const bridge: AgentBrowserBridge = new Ctor(browserManager, { onTabsChanged })
-      state.agentBrowserBridge = bridge
-      setAgentBrowserBridgeRef(bridge)
-      return bridge
-    },
-    configureBrowserAutomation: (executeRpc) =>
-      configureBrowserClientPageAutomationRuntime({
-        browserManager,
-        getAgentBrowserBridge: () => state.agentBrowserBridge,
-        executeRpc
-      }),
+    createAgentBrowserBridge: createAgentBrowserBridgeWithHub,
+    configureBrowserAutomation: configureBrowserAutomationWhenHubLoads,
     afterFirstWindowShown: runAfterFirstWindowShown,
     startThemeAndSpeech: (fallbackMs) => startThemeAndSpeech(store, fallbackMs),
     startCrashObservers: startProcessCrashObservers

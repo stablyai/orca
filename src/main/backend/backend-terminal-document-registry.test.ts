@@ -58,6 +58,38 @@ it('releases only the reloading holder’s debt, preserves its PTYs and falls ba
   expect(session.ptyWindowHolders.getDefaultSlot()).toBeNull()
 })
 
+it('falls back to unheld when moving a PTY to a closed or retired main window, but not a missing secondary', () => {
+  const session = createPtyIpcSession({})
+  wirePtyIpcSession(session)
+  const registry = new BackendTerminalDocumentRegistry(session)
+  const main = document(1, 'main')
+  const second = document(2, 'secondary')
+  try {
+    registry.admit(main, () => true)
+    registry.admit(second, () => true)
+    expect(registry.movePtyToWindow('pty-closed-main', 'secondary')).toBe(true)
+    session.sendPtyDataToRenderer('pty-closed-main', { id: 'pty-closed-main', data: 'abcde' })
+    expect(session.rendererInFlightTotalChars).toBe(5)
+
+    // Close main: releasing a secondary window back to main must succeed via unheld fallback.
+    registry.onRetire(main, 'closed')
+    expect(registry.movePtyToWindow('pty-closed-main', 'missing')).toBe(false)
+    expect(registry.movePtyToWindow('pty-closed-main', 'main')).toBe(true)
+    expect(session.ptyWindowHolders.resolveLiveSlot('pty-closed-main')).toBeNull()
+    expect(session.rendererInFlightTotalChars).toBe(0)
+
+    // Retired (reloading) main also succeeds via unheld fallback.
+    const mainReloading = document(3, 'main')
+    registry.admit(mainReloading, () => true)
+    expect(registry.movePtyToWindow('pty-retired-main', 'secondary')).toBe(true)
+    registry.onRetire(mainReloading, 'replaced')
+    expect(registry.movePtyToWindow('pty-retired-main', 'main')).toBe(true)
+    expect(session.ptyWindowHolders.resolveLiveSlot('pty-retired-main')).toBeNull()
+  } finally {
+    registry.dispose()
+  }
+})
+
 it('shares one holder identity for control and direct calls, data, side effects and ACKs', async () => {
   const session = createPtyIpcSession({})
   wirePtyIpcSession(session)

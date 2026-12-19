@@ -92,6 +92,9 @@ export async function gitPush(
     await gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'push'))
+  } finally {
+    statusReadLeaseOwner.invalidate()
+    invalidateGitUpstreamStatusReads()
   }
 }
 
@@ -236,7 +239,7 @@ async function gitPullWithArgs(
   } finally {
     gitDiffReadDedupe.clear()
     invalidateGitStatusReads([worktreePath])
-    nativeAndWslGitUpstreamStatusReadOwner.invalidate()
+    invalidateGitUpstreamStatusReads()
     // Pull fetches and can create origin/<branch> for a branch with no upstream; drop cached upstream answers for this repo.
     await clearEffectiveUpstreamStatusCachesForWorktree(worktreePath, options)
   }

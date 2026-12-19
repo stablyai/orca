@@ -140,11 +140,11 @@ describe('structured read owner parked history retention', () => {
     owner.retainHistory()()
     owner.trimHistory()
     retry()
-    expect(owner.createWarmSnapshot?.()?.state.items).toHaveLength(rows)
+    expect(owner.createWarmSnapshot?.()?.snapshot.state.items).toHaveLength(rows)
 
     const restored = owner.activate({ ...EFFECTS, hasReadingPosition: () => false })
     restored()
-    expect(owner.createWarmSnapshot?.()?.state.items).toHaveLength(40)
+    expect(owner.createWarmSnapshot?.()?.snapshot.state.items).toHaveLength(40)
   })
 
   it('falls back to cold hydration when a provider frame shortens a paged legacy bookmark', () => {

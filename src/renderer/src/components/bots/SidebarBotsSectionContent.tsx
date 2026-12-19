@@ -1,3 +1,4 @@
+import { BotSidebarFilterHint } from './BotSidebarFilterHint'
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
@@ -12,9 +13,9 @@ import * as group from '../../../../shared/sidebar-list/sections/group-keys'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import type { SidebarBotsSectionProps } from './SidebarBotsSection'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { watchPendingSidebarRename } from '@/components/sidebar/worktree-list/navigation/use-pending-reveal'
+import { watchPendingSidebarRename } from '@/components/sidebar/worktree-list/navigation/watch-pending-sidebar-rename'
 import { selectSidebarCycleOrigin } from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
-import { botGroupMemberBots } from '../../../../shared/bots/bot-sidebar-entries'
+import { botGroupMemberBots } from '../../../../shared/bots/bot-group-roster'
 import {
   botSidebarEntryKey,
   getHostKeyedBotSidebarEntries,
@@ -134,10 +135,10 @@ export function SidebarBotsSectionContent({
   for (const fact of savedFacts) {
     const key = botSidebarEntryKey(fact.bot)
     const home = getFolderWorkspaceHostIdentity(fact.home)
-    const active =
-      botWorkspaceId === folderWorkspaceKey(fact.home.id) ||
-      homeWorkersByHostIdentity.get(home)?.workers.some((w) => w.id === activeWorkspaceId)
-    if (botPreviewSignal(fact) === null && !poppedOutEntryKeys.has(key) && !active) {
+    const sleeping = botPreviewSignal(fact) === null && !poppedOutEntryKeys.has(key)
+    const workers = homeWorkersByHostIdentity.get(home)?.workers
+    const away = botWorkspaceId !== folderWorkspaceKey(fact.home.id)
+    if (sleeping && away && !workers?.some((w) => w.id === activeWorkspaceId)) {
       asleepIds.add(key)
     }
   }
@@ -317,9 +318,7 @@ export function SidebarBotsSectionContent({
             {collapsed || windowScoped ? null : <SharedBotRequestRows />}
             {/* A room kept after its last bot went still lists, so it can be opened or deleted. */}
             {collapsed ? null : savedEntries.length > 0 && entries.length === 0 ? (
-              <div className="px-4 text-xs text-muted-foreground">
-                {t('bots.options.noneMatch', 'No bots match these filters.')}
-              </div>
+              <BotSidebarFilterHint focusRef={search.buttonRef} />
             ) : entries.length === 0 && unresolvedClaims.length === 0 ? (
               hasRequests || windowScoped || !knownNoBot ? null : (
                 <SidebarBotsEmptyState onNewBot={openNewBot} />

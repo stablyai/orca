@@ -2,9 +2,6 @@ import { constants } from 'node:fs'
 import { lstat, open, readlink, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, parse, relative, sep } from 'node:path'
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
-import * as fail from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import type { GoneRunUsageLimitProof } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-pending-gone-run-commit'
 import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 
@@ -176,23 +173,5 @@ export async function readCodexGoneRunRolloutTail(
       return null
     }
     throw error
-  }
-}
-
-export function codexLimitProof(
-  itemId: string,
-  began: number,
-  m: { at: number; resetsAt?: number; message?: string }
-): Extract<GoneRunUsageLimitProof, { kind: 'usage-limit' }> {
-  const usageLimit = m.resetsAt === undefined ? undefined : { resetsAt: m.resetsAt }
-  const detail = m.message ? fail.providerDiagnostic(m.message, 'person') : undefined
-  const f = fail.agentSessionFailureFact('usageLimitReached', { usageLimit, detail })
-  const words = agentSessionFailureWords(f, { agentName: 'Codex', surface: 'row' })
-  return {
-    kind: 'usage-limit',
-    completedAt: Math.max(m.at, began),
-    statusItemId: `codex-rollout-usage-limit:${itemId}`,
-    statusBody: { kind: 'status', tone: 'warning', ...words },
-    settlementId: `codex-rollout-turn-end:${itemId}`
   }
 }
