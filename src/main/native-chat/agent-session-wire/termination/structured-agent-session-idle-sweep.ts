@@ -9,6 +9,7 @@ import type { StructuredAgentSessionLogger } from '../host/structured-agent-sess
 import type { StructuredAgentSessionCurrentWorkHost } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import type { JournalWorkAnswer } from '../../agent-session-journal/journal-work-read'
+import type { RestartAgentOutcome } from '../../../../shared/rpc-contract/structured-agent-session/restart-agent-params'
 import { unchangedStructuredAgentSessionChild } from './structured-agent-session-unchanged-child'
 
 type RunningChild = NonNullable<StructuredAgentSessionHostSession['child']>
@@ -32,6 +33,8 @@ export type StructuredAgentSessionIdleSweepDeps = {
   providerHoldsDispatch: (sessionId: string) => boolean
   /** Provider-declared background work, asked fresh before a running child's idle stop. */
   confirmIdle: (sessionId: string) => Promise<AgentSessionIdleConfirmation> | undefined
+  /** Each tick, look again for an agent update installed while a ready child waits. */
+  recheckProviderUpdate?: (sessionId: string) => void
   /** Settle stale provider child work past its bounded idle hold before checking childWorkOpen. */
   reconcileStaleChildWork?: (sessionId: string) => boolean
   /** Bounded wait for provider writes already admitted; never rejects. */
@@ -110,13 +113,16 @@ export class StructuredAgentSessionIdleSweep {
       const agentIdleMs = this.idleWindow()
       await Promise.allSettled(
         [...this.deps.sessions.keys()].map((sessionId) =>
-          this.sweepSession(sessionId, agentIdleMs).catch((error: unknown) =>
-            this.deps.logger.warn('an idle sweep step failed', {
-              scope: 'idle-sweep',
-              sessionId,
-              error
-            })
-          )
+          this.sweepSession(sessionId, agentIdleMs)
+            // After the stop decision, so a stopped agent isn't asked and a throw stays this chat's.
+            .then(() => this.recheckProviderUpdate(sessionId))
+            .catch((error: unknown) =>
+              this.deps.logger.warn('an idle sweep step failed', {
+                scope: 'idle-sweep',
+                sessionId,
+                error
+              })
+            )
         )
       )
       if (!this.deps.isDisposed() && this.deps.onTick) {
@@ -136,10 +142,26 @@ export class StructuredAgentSessionIdleSweep {
 
   /** Stop now what a sweep past the window would, for a finished run nobody watches; Never keeps
    *  it. `anyway` also stops a viewed or Never chat's idle agent, e.g. after an account switch. */
-  async release(sessionId: string, anyway = false, onlyAccountKey?: string): Promise<void> {
+  async release(
+    sessionId: string,
+    anyway = false,
+    onlyAccountKey?: string
+  ): Promise<RestartAgentOutcome> {
+    const running = this.deps.sessions.get(sessionId)?.child
     const window = (): 0 | null => (anyway ? 0 : this.releaseWindow(sessionId))
     if (!this.deps.isDisposed() && window() === 0) {
       await this.sweepSession(sessionId, 0, window, onlyAccountKey)
+    }
+    if (!running) {
+      return 'not-running'
+    }
+    // A send meanwhile may already hold a new child; only the one asked about counts.
+    return this.deps.sessions.get(sessionId)?.child === running ? 'busy' : 'stopped'
+  }
+
+  private recheckProviderUpdate(sessionId: string): void {
+    if (this.deps.sessions.get(sessionId)?.child?.phase === 'ready') {
+      this.deps.recheckProviderUpdate?.(sessionId)
     }
   }
 

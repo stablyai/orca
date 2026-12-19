@@ -48,6 +48,8 @@ export type ClaudeStructuredLaunch = {
   resumesTranscript: boolean
   /** Version-gated flag and control support of the CLI this launch runs. */
   cliFlag: ClaudeCliFlagCheck
+  /** What this launch's command answers to `--version` now, so a replaced binary shows. */
+  cliVersion?: () => Promise<string | null>
   /** Chain identity is independent of whether a transcript exists to resume. */
   continuesChain: boolean
   /** The name of the program the user's Command runs, never its arguments; absent for the stock CLI. */

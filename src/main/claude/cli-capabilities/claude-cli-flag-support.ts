@@ -1,6 +1,7 @@
 import { realpath, stat } from 'node:fs/promises'
 import { defaultClaudeConfigDir } from '../structured/launch/claude-config-dir-pin'
 import { claudeVersionReaches, probeClaudeCliVersion } from './claude-hook-event-versions'
+import { takeClaudeVersionRetry, type ClaudeVersionMiss } from './claude-cli-version-retry'
 
 export type ClaudeCliFlag = { readonly option: string; readonly firstVersion: string }
 
@@ -134,6 +135,9 @@ export type ClaudeCliFlagSupport = {
     /** False consults cached facts or an existing probe without starting another. */
     startProbe?: boolean
   ) => Promise<ClaudeCliFlagFact>
+  /** The version the launch's binary answers now. `--version` runs for a new file state, and after a
+   *  miss again once its backoff passes; a caller during a run waits for that run. */
+  version: (launch: ClaudeCliLaunch) => Promise<string | null>
   /** Warm the version cache without waiting; failures remain retryable. */
   prewarm: (launch: ClaudeCliLaunch) => void
   /** Remember explicit flag rejection for this binary and cwd, and for the account if policy refused it. */
@@ -170,6 +174,7 @@ async function within<T>(pending: Promise<T>, ms: number): Promise<T | undefined
 
 type BinaryFacts = {
   version?: string
+  versionMiss?: ClaudeVersionMiss
   refused: Set<string>
   refusedByAccount: Map<string, Map<string, number>>
 }
@@ -286,6 +291,21 @@ export function createClaudeCliFlagSupport(
       // An already-running probe does not get a fresh wait budget.
       await within(running.settled, Math.min(running.startedAt + budgetMs, deadline) - deps.now())
       return answer(key, flag, launch)
+    },
+    version: async (launch) => {
+      const key = await keyOf(launch)
+      if (key === null) {
+        return null
+      }
+      if (
+        versionOf(key) === undefined &&
+        !probing.has(key) &&
+        takeClaudeVersionRetry(touch(key), deps.now())
+      ) {
+        probe(key, launch)
+      }
+      await probing.get(key)?.settled
+      return versionOf(key) ?? null
     },
     prewarm: (launch) => {
       void keyOf(launch).then(

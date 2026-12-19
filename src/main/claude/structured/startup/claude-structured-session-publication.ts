@@ -29,6 +29,7 @@ import type { ClaudeNamingGeneration } from '../../conversation-naming/claude-na
 import { readClaudeStartupFacts } from './claude-structured-session-startup'
 import { isClaudeNoLoginStartFailure } from './claude-structured-init-proof'
 import { claudeLaunchExternalAuth, claudeUsesExternalAuth } from './claude-external-auth'
+import { watchClaudeInstalledUpdate } from '../../cli-capabilities/claude-installed-update'
 
 export function claudeSessionInitialization(input: {
   launch: ClaudeStructuredLaunch
@@ -201,6 +202,7 @@ export function createClaudeSessionPublication(input: {
       ),
       fastModeAtStart: false,
       ...(input.launch.readOnly ? { readOnly: true } : {}),
+      runningVersion: input.initialization.proof.version(),
       translator: input.translator,
       delivery: input.delivery,
       events: input.request.events,
@@ -237,6 +239,13 @@ export function reportClaudeOptions(
         })
       )
   ).catch(() => {})
+  watchClaudeInstalledUpdate(
+    sessionId,
+    session,
+    () => sessions.get(sessionId) === session,
+    (event) =>
+      callbacks.deliver(attempt, sessionId, () => callbacks.emit(session, input.events, event))
+  )
 }
 
 export async function publishClaudeSessionAttempt({

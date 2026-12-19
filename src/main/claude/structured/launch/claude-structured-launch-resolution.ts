@@ -48,6 +48,7 @@ import {
   pendingAgentSessionRewindFork,
   type AgentSessionRewindFork
 } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import { claudeNextLaunchCommand } from '../../cli-capabilities/claude-installed-update'
 
 import type {
   ClaudeStructuredInvocation,
@@ -82,7 +83,7 @@ export type ClaudeStructuredLaunchPartDeps = {
   /** Host attachment store outside the workspace, granted to the agent at launch. */
   attachmentDirectory?: string
   /** Omit version-gated flags when support cannot be checked. */
-  cliFlags?: Pick<ClaudeCliFlagSupport, 'check'>
+  cliFlags?: Pick<ClaudeCliFlagSupport, 'check' | 'version'>
   /** This host's setting for suggested next prompts, read at each spawn; absent means off. */
   promptSuggestions?: () => boolean
   /** This host's opt-in to background compaction, read at each spawn. */
@@ -168,6 +169,7 @@ export function claudeStructuredLaunchPart(
         followDesktopSelection
       )
     }
+    const nextCommand = claudeNextLaunchCommand(sources.command)
     const launchFlags = resolveClaudeLaunchFlags(
       { ...deps, prepareVisuals: basis.visuals },
       record.sessionId,
@@ -299,6 +301,8 @@ export function claudeStructuredLaunchPart(
         resumesTranscript,
         cliFlag: async (flag, ...budget) =>
           deps.cliFlags ? deps.cliFlags.check(flag, probeLaunch, ...budget) : 'unknown',
+        cliVersion: async () =>
+          deps.cliFlags ? deps.cliFlags.version({ ...probeLaunch, command: nextCommand() }) : null,
         continuesChain,
         readOnly: basis.readOnly,
         ...(deps.backgroundCompaction !== undefined

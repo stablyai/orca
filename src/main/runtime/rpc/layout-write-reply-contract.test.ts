@@ -466,6 +466,7 @@ const NOT_LAYOUT_WRITES = new Set([
   'agentSession.release',
   'agentSession.respondToApproval',
   'agentSession.respondToQuestion',
+  'agentSession.restartAgent',
   'agentSession.restartLaunchSettled',
   'agentSession.restartResumable',
   'agentSession.restartResumableDismiss',

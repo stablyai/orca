@@ -215,6 +215,8 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   readonly mcpApps = createClaudeMcpApps(this.sessions)
   readonly atRestCommands: claudeState.ClaudeStructuredSessionAdapterDeps['atRestCommands']
   holdsDispatch = (sessionId: string): boolean => claudeHoldsDispatch(this.sessions.get(sessionId))
+  confirmIdle = (sessionId: string) => this.sessions.get(sessionId)?.backgroundTasks.wakeTurnHold()
+  recheckProviderUpdate = (id: string): void => this.sessions.get(id)?.installedUpdateCheck?.()
   requiresModelTransitionRestart = claudeOptions.claudeModelTransitionRestart(this.sessions)
   permissionModeRequiresAcquisition = keptPermission.requiresAcquisition(this.sessions)
   keptLaunchOutgrown = keptPermission.launchOutgrown(this.sessions)

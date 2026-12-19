@@ -27,7 +27,7 @@ import type {
   AgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionAtRestCommands } from '../options/structured-agent-session-at-rest-commands'
-import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
+import type * as Wire from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionThreadGoalChange } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionCloseObserver } from './structured-agent-session-adapter-stop'
@@ -122,6 +122,8 @@ export type StructuredAgentSessionOptionsReportedEvent =
     sessionId: string
     fence: number
     acquisitionGeneration: string
+    /** A newer agent is installed than this child runs; null says that no longer holds. */
+    providerUpdate?: Wire.AgentSessionProviderUpdate | null
   }
 
 export type StructuredAgentSessionLifecycleEvent =
@@ -247,6 +249,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   holdsDispatch?(sessionId: string): boolean
   /** Fresh answer before an idle stop: provider-declared work keeps the child; undefined has none to ask. */
   confirmIdle?(sessionId: string): Promise<AgentSessionIdleConfirmation> | undefined
+  /** On the idle sweep's tick: look again for a newer installed agent than the live child runs. */
+  recheckProviderUpdate?(sessionId: string): void
   /** Settle provider child work whose bounded idle hold elapsed; true when new evidence was queued. */
   reconcileStaleChildWork?(sessionId: string): boolean
   /** The root turn the live child is running, null when idle; absent when the agent cannot say. */
@@ -293,7 +297,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** The start's owner finished: nothing reads this acquisition's ending any more. */
   retireStartup?(sessionId: string, acquisitionGeneration: string): void
   /** Undefined preserves the client catalog when the provider reports none. */
-  readCommands?(sessionId: string): AgentSessionSlashCommand[] | undefined
+  readCommands?(sessionId: string): Wire.AgentSessionSlashCommand[] | undefined
   refreshCommands?(sessionId: string): Promise<void>
   atRestCommands?: StructuredAgentSessionAtRestCommands
   /** Claim the live callback, build reply, commit journal CAS, then answer; reject unbuildable replies before commit. */

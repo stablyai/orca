@@ -6,6 +6,7 @@ import {
 import type { ClaudeSession } from '../claude-structured-session-state'
 import { claudeSessionStateEndsTurn } from './claude-session-state-turn-over'
 import { isRootClaudeFrame } from './claude-turn-opening'
+import { readClaudeInit } from '../startup/claude-structured-init-proof'
 
 /** Fast routing reports precede this input and cannot vouch for its execution. */
 export function claudeExecutionObservations(session: ClaudeSession): Record<string, string> {
@@ -94,13 +95,14 @@ export function observeClaudeFrameModels(
     : null
 }
 
-/** Session facts Claude restates on its frames: Fast mode state and compaction. */
+/** Session facts Claude restates on its frames: Fast mode state, compaction and its own version. */
 export function observeClaudeSessionFrameFacts(
   session: ClaudeSession,
   frame: Record<string, unknown>
 ): void {
   observeClaudeFastModeFacts(session, frame)
   observeClaudeCompaction(session, frame)
+  session.runningVersion = readClaudeInit(frame)?.version ?? session.runningVersion
 }
 
 /** Claude reports a compaction's start and end on root status frames; a turn's end ends it too. */

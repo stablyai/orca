@@ -252,7 +252,7 @@ async function openAntigravityRpcHarness(options: HarnessOptions) {
   getHost = () => rig.host
   setStructuredAgentSessionHost(rig.host)
 
-  const pendingIdleReleases = new Set<Promise<void>>()
+  const pendingIdleReleases = new Set<Promise<unknown>>()
   const releaseIdle = rig.host.releaseIdleSession
   rig.host.releaseIdleSession = (...args) => {
     const pending = releaseIdle(...args)

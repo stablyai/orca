@@ -28,6 +28,7 @@ import {
   normalizePathDir,
   peekCachedCodexAppBinDirectory
 } from '../../shared/shell/command-resolution/codex-app-launcher'
+import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
 
 // Hermes ships only as a git checkout its installer builds with uv, and Google's installer keeps
 // agy current itself, so both stay the user's own install.
@@ -119,6 +120,13 @@ export function noteLaunchReleasesRecorded(): void {
 /** Settles once launch reclaim records every release; null once it has. */
 export function launchReleasesPending(): Promise<void> | null {
   return launchReleasesRecorded ? null : launchReleases.promise
+}
+
+/** Whether `path` is inside Orca's own copies of `agent`, e.g. found on a PATH an Orca terminal
+ *  passed on; such a path is never the user's own install. */
+export function isManagedAgentCopyPath(agent: string, path: string): boolean {
+  const folder = isManagedAgentCli(agent) ? installedFolders.get(agent) : undefined
+  return folder !== undefined && isPathInsideOrEqual(dirname(folder), path)
 }
 
 /** Orca's copy of `agent` for a launch when the user has none; null without one. */
