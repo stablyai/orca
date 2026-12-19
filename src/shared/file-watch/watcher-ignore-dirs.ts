@@ -10,6 +10,7 @@ export const WATCHER_IGNORE_DIRS: string[] = [
   'target',
   '.venv',
   '__pycache__',
+  '.worktrees',
   '.dart_tool',
   '.gradle',
   '.turbo',
