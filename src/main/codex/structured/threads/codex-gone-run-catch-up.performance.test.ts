@@ -127,7 +127,9 @@ it('recovers ten roots with indexed reads and zero directory listings across 5,0
   onTestFinished
 }) => {
   const [launched, selected, managed, system] = rolloutHomes()
-  const state = join(temp, 'journal')
+  const state = fs.mkdtempSync(join(temp, 'journal-'))
+  tails.paths.length = 0
+  tails.bytes = 0
   onTestFinished(() => closeTestAgentSessionDatabase(state))
   const journalDatabase = await openTestAgentSessionDatabase(state)
   const { logger } = recordingStructuredAgentSessionLogger()
