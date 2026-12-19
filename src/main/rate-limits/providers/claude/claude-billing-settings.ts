@@ -12,24 +12,20 @@ const BILLING_ENV = [
   'CLAUDE_CODE_USE_FOUNDRY'
 ]
 
+const PROVIDER_ENV = BILLING_ENV.filter((name) => name.startsWith('CLAUDE_CODE_USE_'))
+const AUTH_ENV = BILLING_ENV.filter((name) => !PROVIDER_ENV.includes(name))
+
 export async function claudeBillingSettings(
   configDir: string,
   configEnv: Record<string, string>,
   usage?: { launchEnv?: Record<string, string>; shellEnv?: Promise<NodeJS.ProcessEnv> }
-): Promise<boolean> {
+) {
   const launchEnv = usage ? usage.launchEnv : configEnv
-  const [user, managed, globalConfig, inherited] = await Promise.all([
+  const [user, managed, inherited] = await Promise.all([
     readClaudeSettingsFile(join(configDir, 'settings.json')),
     readClaudeSettingsFile(claudeManagedSettingsFile(launchEnv)),
-    readClaudeGlobalConfig(configEnv),
     usage?.shellEnv ?? launchEnv ?? {}
   ])
-  if (
-    [user, managed, globalConfig ?? {}].some((settings) => isSet(settings.apiKeyHelper)) ||
-    isSet(globalConfig?.primaryApiKey)
-  ) {
-    return true
-  }
   // Claude layers settings env over its launch env, managed settings last.
   const effective = new Map<string, string>()
   for (const env of [launchEnv ? {} : process.env, inherited, user.env, managed.env]) {
@@ -40,21 +36,33 @@ export async function claudeBillingSettings(
       }
     }
   }
-  if (!usage && isAuthLikeCustomHeaders(effective.get('ANTHROPIC_CUSTOM_HEADERS'))) {
-    return true
-  }
-  for (const name of BILLING_ENV) {
-    const value = effective.get(name)
-    if (typeof value === 'string' && (await inUse(name, value))) {
+  const usesProvider = PROVIDER_ENV.some((name) => isTruthy(effective.get(name) ?? ''))
+  return { usesProvider, hasExternalAuth }
+
+  async function hasExternalAuth(): Promise<boolean> {
+    if (usesProvider) {
       return true
     }
+    const globalConfig = await readClaudeGlobalConfig(configEnv)
+    if (
+      [user, managed, globalConfig ?? {}].some((settings) => isSet(settings.apiKeyHelper)) ||
+      isSet(globalConfig?.primaryApiKey)
+    ) {
+      return true
+    }
+    if (!usage && isAuthLikeCustomHeaders(effective.get('ANTHROPIC_CUSTOM_HEADERS'))) {
+      return true
+    }
+    for (const name of AUTH_ENV) {
+      const value = effective.get(name)
+      if (typeof value === 'string' && (await inUse(name, value))) {
+        return true
+      }
+    }
+    return false
   }
-  return false
 
   async function inUse(name: string, value: string): Promise<boolean> {
-    if (name.startsWith('CLAUDE_CODE_USE_')) {
-      return isTruthy(value)
-    }
     if (name !== 'ANTHROPIC_API_KEY') {
       return isSet(value)
     }

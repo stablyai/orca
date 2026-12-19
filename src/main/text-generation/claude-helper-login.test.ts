@@ -221,7 +221,7 @@ it('does not launch after a healthy credential read consumes the deadline', asyn
   expect(request.spawnAgent).not.toHaveBeenCalled()
 })
 
-it('suppresses interaction for locked Keychain items, backs off and accepts a readable file', async () => {
+it('only falls back to a healthy file after Keychain confirms absence', async () => {
   vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
   vi.mocked(runProcess).mockResolvedValue({
     code: 1,
@@ -244,10 +244,40 @@ it('suppresses interaction for locked Keychain items, backs off and accepts a re
     )
   )
   await login(60)
-  expect(await name()).toMatchObject({ success: true })
+  expect(await name()).toMatchObject({ canceled: true })
+  expect(runProcess).toHaveBeenCalledTimes(1)
   vi.setSystemTime(NOW + 11_000)
-  expect(await name()).toMatchObject({ success: true })
+  expect(await name()).toMatchObject({ canceled: true })
   expect(runProcess).toHaveBeenCalledTimes(2)
+  expect(request.spawnAgent).not.toHaveBeenCalled()
+  vi.setSystemTime(NOW + 22_000)
+  vi.mocked(runProcess).mockResolvedValue({
+    code: 0,
+    stdout: 'missing',
+    stderr: '',
+    signal: null,
+    timedOut: false
+  })
+  expect(await name()).toMatchObject({ success: true })
+  expect(request.spawnAgent).toHaveBeenCalledTimes(1)
+})
+
+it('layers managed Foundry settings over user settings and the launch environment', async () => {
+  await login(-1)
+  const { request, commit } = helpers()
+  const foundry = (value: string) => ({ CLAUDE_CODE_USE_FOUNDRY: value })
+  Object.assign(request.target.env, foundry('0'), {
+    CLAUDE_CODE_MANAGED_SETTINGS_PATH: join(dir, 'managed.json')
+  })
+  await writeFile(join(dir, 'settings.json'), JSON.stringify({ env: foundry('1') }))
+  expect(await commit()).toMatchObject({ success: true })
+  Object.assign(request.target.env, foundry('1'))
+  await writeFile(join(dir, 'managed.json'), JSON.stringify({ env: foundry('0') }))
+  expect(await commit()).toMatchObject({
+    success: false,
+    error: expect.stringContaining('renewal')
+  })
+  expect(request.spawnAgent).toHaveBeenCalledTimes(1)
 })
 
 it.each([

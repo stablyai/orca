@@ -15,8 +15,13 @@ export async function claudeUsesNonSubscriptionAuth(
     ? readUserClaudeConfigDir(launchEnv)
     : (getClaudeProfileRouter()?.userConfigDir() ?? readUserClaudeConfigDir(process.env))
   const configEnv = launchEnv ?? (userDir ? { CLAUDE_CONFIG_DIR: userDir } : {})
-  return claudeBillingSettings(configDir || userDir || join(homedir(), '.claude'), configEnv, {
-    launchEnv,
-    shellEnv: launchEnv ? undefined : hostShellEnvironment(true).catch(() => ({}))
-  })
+  const billing = await claudeBillingSettings(
+    configDir || userDir || join(homedir(), '.claude'),
+    configEnv,
+    {
+      launchEnv,
+      shellEnv: launchEnv ? undefined : hostShellEnvironment(true).catch(() => ({}))
+    }
+  )
+  return billing.hasExternalAuth()
 }

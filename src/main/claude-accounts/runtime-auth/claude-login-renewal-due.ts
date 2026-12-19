@@ -11,12 +11,6 @@ import { readClaudeOAuthCredentials } from '../../rate-limits/providers/claude/c
 // Claude renews at 5 minutes left; the extra margin covers the helper run itself.
 export const CLAUDE_HELPER_RENEWAL_MARGIN_MS = 10 * 60_000
 
-// With these Claude never renews the stored login, so nothing is at risk.
-const NON_RENEWING_PROVIDER_ENV = [
-  'CLAUDE_CODE_USE_BEDROCK',
-  'CLAUDE_CODE_USE_VERTEX',
-  'CLAUDE_CODE_USE_FOUNDRY'
-]
 let loginRevision = 0
 
 export function invalidateClaudeLoginRenewalChecks(): void {
@@ -45,14 +39,8 @@ function envValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
   return (key && env[key]) || undefined
 }
 
-const enabled = (value: string | undefined): boolean =>
-  ['1', 'true', 'yes', 'on'].includes(value?.trim().toLowerCase() ?? '')
-
 function storedLogin(env: NodeJS.ProcessEnv, cwd: string) {
-  if (
-    envValue(env, 'CLAUDE_CODE_OAUTH_TOKEN')?.trim() ||
-    NON_RENEWING_PROVIDER_ENV.some((name) => enabled(envValue(env, name)))
-  ) {
+  if (envValue(env, 'CLAUDE_CODE_OAUTH_TOKEN')?.trim()) {
     return null
   }
   const configDir = envValue(env, 'CLAUDE_CONFIG_DIR')
@@ -92,21 +80,24 @@ async function checkLogin(env: NodeJS.ProcessEnv, cwd: string, signal: AbortSign
   if (!options) {
     return null
   }
+  const launchEnv = Object.fromEntries(
+    Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)
+  )
+  if (options.keychainConfigDir) {
+    launchEnv.CLAUDE_CONFIG_DIR = options.keychainConfigDir
+  }
+  const billing = await claudeBillingSettings(options.credentialsFileConfigDir, launchEnv)
+  throwIfSignalAborted(signal)
+  if (billing.usesProvider) {
+    return null
+  }
   const login = await readClaudeOAuthCredentials(options)
   throwIfSignalAborted(signal)
   if (login.unavailable) {
     return 'Could not verify the saved Claude sign-in.'
   }
-  if (!login.token && !login.hasRefreshableCredentials) {
-    const launchEnv = Object.fromEntries(
-      Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)
-    )
-    if (options.keychainConfigDir) {
-      launchEnv.CLAUDE_CONFIG_DIR = options.keychainConfigDir
-    }
-    if (await claudeBillingSettings(options.credentialsFileConfigDir, launchEnv)) {
-      return null
-    }
+  if (!login.token && !login.hasRefreshableCredentials && (await billing.hasExternalAuth())) {
+    return null
   }
   const now = Date.now()
   if (!login.token?.trim() || (login.refreshTokenExpiresAt ?? Infinity) <= now) {

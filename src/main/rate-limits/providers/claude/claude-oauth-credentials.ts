@@ -160,9 +160,12 @@ export async function readClaudeOAuthCredentials(
     process.platform === 'darwin'
       ? await readClaudeKeychainCredentials(options)
       : emptyClaudeOAuthCredentialReadResult()
+  if (options?.forRenewalCheck && (keychain.unavailable || keychain.source !== 'none')) {
+    return keychain
+  }
   const keychainExpired =
     keychain.accessTokenExpiresAt !== undefined && keychain.accessTokenExpiresAt <= Date.now()
-  if (keychain.token && (options?.forRenewalCheck || !keychainExpired)) {
+  if (keychain.token && !keychainExpired) {
     return keychain
   }
   try {
