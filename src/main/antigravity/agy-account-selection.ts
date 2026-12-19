@@ -87,7 +87,15 @@ export class AgyAccountSelection {
           : []
       )
     )
-    this.selected = vault.selectedAccountId
+    const nextSelected = vault.selectedAccountId ?? NONE
+    const clearedPreReadStuck =
+      before === undefined &&
+      this.stuck !== null &&
+      (this.stuck.target === NONE || this.stuck.target !== nextSelected)
+    if (clearedPreReadStuck) {
+      this.stuck = null
+    }
+    this.selected = vault.selectedAccountId ?? null
     if (needsDriftSync) {
       this.emitDriftingChanged()
     }
@@ -95,6 +103,12 @@ export class AgyAccountSelection {
       this.choice++
       this.stuck = null
       this.pendingRepair = null
+      this.revision += 1
+      this.notify()
+    } else if (
+      before === undefined &&
+      (clearedPreReadStuck || this.tracked.otherAccountRunning(this.current()))
+    ) {
       this.revision += 1
       this.notify()
     }
@@ -155,10 +169,10 @@ export class AgyAccountSelection {
   }
 
   /** Records that agy's login verifiably holds `accountId`; notifies listeners once when unblocking
-   *  `stuck`, completing a pending repair, or finishing an explicit drift repair. */
+   *  `stuck`, completing a pending repair, finishing an explicit drift repair, or reconciling off-account chats. */
   noteVerifiedLogin(
     accountId: string,
-    options?: { repaired?: boolean }
+    options?: { repaired?: boolean; reconcileOffAccount?: boolean }
   ): { repaired: boolean; pendingFrom?: string | null } {
     const wasStuck = this.stuck !== null && accountId === this.stuck.target
     if (wasStuck) {
@@ -169,7 +183,7 @@ export class AgyAccountSelection {
       this.pendingRepair = null
     }
     const repaired = Boolean(pending) || options?.repaired === true
-    if (wasStuck || repaired) {
+    if (wasStuck || repaired || options?.reconcileOffAccount === true) {
       this.revision += 1
       this.notify()
     }
@@ -271,41 +285,27 @@ export class AgyAccountSelection {
     if (this.tracked.setProcess(process, key, this.selected, options)) {
       this.emitDriftingChanged()
     }
-    return () => {
-      const { previous: recorded, driftingAdded } = this.tracked.deleteProcess(
-        process,
-        this.selected
-      )
-      if (recorded === undefined) {
-        return
-      }
-      const removed = this.tracked.releaseRemovedIfUnused(recorded)
-      if (driftingAdded || removed) {
-        this.emitDriftingChanged()
-      }
-      if (recorded !== this.current() && !this.tracked.otherAccountRunning(this.current())) {
-        this.oldLoginsGone.forEach((listener) => listener())
-      }
-    }
+    return () => this.releaseProcess(process)
   }
 
   /** An agy process Orca started now, on the selected account until `spawned` says otherwise. */
   readonly started = (process: Process): void => {
     this.tracked.setProcess(process, this.current() ?? NONE, this.selected, { tentative: true })
-    process.onExit(() => {
-      const { previous: key, driftingAdded } = this.tracked.deleteProcess(process, this.selected)
-      const removed = key !== undefined ? this.tracked.releaseRemovedIfUnused(key) : false
-      if (driftingAdded || removed) {
-        this.emitDriftingChanged()
-      }
-      if (
-        key !== undefined &&
-        key !== this.current() &&
-        !this.tracked.otherAccountRunning(this.current())
-      ) {
-        this.oldLoginsGone.forEach((listener) => listener())
-      }
-    })
+    process.onExit(() => this.releaseProcess(process))
+  }
+
+  private releaseProcess(process: Process): void {
+    const { previous: key, driftingAdded } = this.tracked.deleteProcess(process, this.selected)
+    if (key === undefined) {
+      return
+    }
+    const removed = this.tracked.releaseRemovedIfUnused(key)
+    if (driftingAdded || removed) {
+      this.emitDriftingChanged()
+    }
+    if (key !== this.current() && !this.tracked.otherAccountRunning(this.current())) {
+      this.oldLoginsGone.forEach((listener) => listener())
+    }
   }
 
   /** A chat's agy spawned on `key`; one whose preparation failed says so in that chat. */
@@ -344,6 +344,10 @@ export class AgyAccountSelection {
 
   /** Whether any live Orca-started agy process is currently tracked for `key`. */
   readonly hasTrackedProcess = (key: string): boolean => this.tracked.hasTrackedProcess(key)
+
+  /** Whether any live Orca-started agy process is currently tracked on another/unknown account. */
+  readonly hasOtherAccountRunning = (target: string | null = this.current()): boolean =>
+    this.tracked.otherAccountRunning(target)
 
   private emitDriftingChanged(): void {
     for (const listener of this.driftingChanged) {

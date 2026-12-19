@@ -16,6 +16,7 @@ import {
 import { mailTakerKey, sessionMailTaker } from '../orchestration/db/messages/mail-taker'
 import { isMailboxTerminalTakingInput } from '../orchestration/mailbox/routing/mailbox-owner'
 import { publishTerminalAgentAttention } from '../client/events/terminal-agent-attention-events'
+import { isOwnerWorkPane } from '../../bots/team-share/work-person'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
 
 type Runtime = OrcaRuntimeWithAgentTransitions
@@ -31,8 +32,12 @@ export abstract class OrcaRuntimeWithAgentQuestions extends OrcaRuntimeSidebarBa
 
   constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithAgentTransitions>) {
     super(...args)
-    // Why here: this layer is in every build's chain (the sidebar-inputs layers are not). A window
-    // whose session mirrors are parked hears an agent finish or need input through this event.
+    // Why here: this layer is in every build's chain (the sidebar-inputs layers are not). Both
+    // host-list ownership gates must run unconditionally before any status store attaches, and a
+    // window whose session mirrors are parked hears an agent finish or need input through this event.
+    this.agentTransitions.isOwnerWorkPane = (paneKey, worktreeId) =>
+      isOwnerWorkPane(this, paneKey, worktreeId)
+    this.terminalAgentPhonePush.isHostListPane = this.agentTransitions.isHostListPane
     publishTerminalAgentAttention(this.agentTransitions, (event) => this.emitClientEvent(event))
   }
 

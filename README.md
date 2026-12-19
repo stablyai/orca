@@ -114,7 +114,7 @@ On one machine every agent shares the same RAM, CPU and disk, so one heavy build
 
 Pair Orca with the mobile app to get pinged when an agent needs you, reply in chat, and keep work moving on any of your machines when you are away from your desk.
 
-[iOS App Store](https://apps.apple.com/us/app/orca-ide/id6766130217) · [Google Play](https://play.google.com/store/apps/details?id=dev.orca.app) · [Android APK 0.0.78](https://github.com/stablyai/orca/releases/download/android-v0.0.78/app-release.apk) · [Docs →](https://orca.dev/docs/mobile)
+[iOS App Store](https://apps.apple.com/us/app/orca-ide/id6766130217) · [Google Play](https://play.google.com/store/apps/details?id=dev.orca.app) · [Android APK 0.0.79](https://github.com/stablyai/orca/releases/download/android-v0.0.79/app-release.apk) · [Docs →](https://orca.dev/docs/mobile)
 
 </td>
 <td width="50%">
@@ -322,7 +322,7 @@ yay -S stably-orca-bin
 Pair with your desktop app to monitor and steer your agents from your phone.
 
 - **iOS:** [Download on the App Store](https://apps.apple.com/us/app/orca-ide/id6766130217)
-- **Android:** [Google Play](https://play.google.com/store/apps/details?id=dev.orca.app) · [Download APK 0.0.78](https://github.com/stablyai/orca/releases/download/android-v0.0.78/app-release.apk) · [Install guide](https://orca.dev/docs/android-apk)
+- **Android:** [Google Play](https://play.google.com/store/apps/details?id=dev.orca.app) · [Download APK 0.0.79](https://github.com/stablyai/orca/releases/download/android-v0.0.79/app-release.apk) · [Install guide](https://orca.dev/docs/android-apk)
 
 ---
 

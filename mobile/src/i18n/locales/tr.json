@@ -3139,7 +3139,9 @@
     },
     "more": {
       "tasksNeedsComputer": "Görevlerini görmek için bir bilgisayar bağlayın",
-      "settings": "Ayarlar"
+      "settings": "Ayarlar",
+      "artifacts": "Artifact'ler",
+      "artifactsOn": "Artifact'lerin açılacağı bilgisayar"
     }
   },
   "hooks": {
@@ -10560,5 +10562,60 @@
     "clearFilters": "Filtreleri temizle",
     "emptyBody": "Bir çalışma alanı oluşturun, burada görünür.",
     "search": "Çalışma alanlarında ara"
+  },
+  "workspaceRepos": {
+    "defaults": "Proje varsayılanları",
+    "load": "Repo'lar yüklenemedi. Oluşturma işlemi proje varsayılanlarını kullanır.",
+    "retry": "Yeniden dene",
+    "title": "Repo'lar",
+    "baseLabel": "Temel",
+    "base": "{{repo}} için temel branch",
+    "default": "Varsayılan branch"
+  },
+  "taskReview": {
+    "repos": "Repo'lar",
+    "conflict": "Çakışma",
+    "new": "İzlenmeyen",
+    "both": "Hazırlanmış + hazırlanmamış",
+    "staged": "Hazırlanmış",
+    "modified": "Hazırlanmamış",
+    "noDiff": "Metin önizlemesi yok",
+    "retry": "Yeniden dene",
+    "summary": "Repo'lar {{repos}} · Değişiklikler {{files}}",
+    "unavailable": "Kullanılabilir çalışma kopyası yok",
+    "clean": "Temiz"
+  },
+  "artifacts": {
+    "openError": "Bağlantı açılamadı",
+    "back": "Artifact'lere dön",
+    "phone": "Telefon düzenini kullan",
+    "desktop": "Masaüstü düzenini kullan",
+    "browser": "Tarayıcıda aç",
+    "previewError": "Önizleme kullanılamıyor",
+    "previewHint": "Bağlantınızı kontrol edin veya bağlantıyı tarayıcınızda açın.",
+    "retry": "Yeniden dene",
+    "previewLoading": "Artifact açılıyor…",
+    "results": "Arama sonuçları",
+    "today": "Bugün",
+    "week": "Önceki 7 gün",
+    "older": "Daha eski",
+    "close": "Artifact'leri kapat",
+    "refresh": "Artifact'leri yenile",
+    "search": "Artifact'lerde ara",
+    "loading": "Artifact'ler yükleniyor…",
+    "signIn": "Bilgisayarınızda oturum açın",
+    "error": "Artifact'ler yüklenemedi",
+    "disabled": "Bu bilgisayarda artifact paylaşımı kapalı.",
+    "unconfigured": "Bu bilgisayarda artifact'ler yapılandırılmamış.",
+    "signInHint": "{{host}} üzerinde Orca'da oturum açın, ardından yeniden deneyin.",
+    "noResults": "Yüklenen artifact'lerde eşleşme yok",
+    "clear": "Aramayı temizle",
+    "empty": "Henüz artifact yok",
+    "emptyHint": "Orca'dan yayımladığınız HTML ve Markdown dosyaları burada görünür.",
+    "retryMore": "Daha fazlasını yüklemeyi yeniden dene",
+    "more": "Daha fazla artifact yükle",
+    "expired": "Bağlantının süresi doldu",
+    "offline": "Bilgisayar bağlantısı kesildi",
+    "reconnect": "Bilgisayarınızdaki artifact'leri görmek için yeniden bağlanın."
   }
 }

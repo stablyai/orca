@@ -41,6 +41,7 @@ import type { NestedWorkerDepthSettings } from '../orchestration/workers/nested-
 import type { SshRemoteControlSettings } from '../remote-runtime/ssh/ssh-remote-control-settings'
 import type { AgentWorkspaceTrustSettings } from '../agent-launch/permissions/agent-workspace-trust-decision'
 import type { KeybindingGlobalSettings } from '../keybindings/global-settings'
+import type { AgentHookConsentGlobalSettings } from '../agent-hook-listener/configuration/agent-hook-consent'
 import type { FloatingWorkspaceRolloutSettings } from './floating-workspace-settings-types'
 import type { WorkspaceBoardRolloutSettings } from './workspace-board-availability'
 import type { WorkspaceCleanupPolicySettings } from '../workspace-cleanup/workspace-cleanup-policy'
@@ -120,6 +121,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   NestedWorkerDepthSettings &
   AgentWorkspaceTrustSettings &
   KeybindingGlobalSettings &
+  AgentHookConsentGlobalSettings &
   WorkspaceCleanupPolicySettings &
   PRAutoRefreshSettings &
   GiteaGlobalSettings &

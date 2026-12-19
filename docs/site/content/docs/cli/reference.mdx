@@ -590,6 +590,8 @@ orca environment list --json
 orca environment rm --environment <selector> --json
 ```
 
+`environment add` with a code for a server that is already saved updates that server in place, keeping its name and id, once the server answers and accepts the code. Run `orca pair --grant-desktop-control` on the server, then add its new code this way to pick up desktop control.
+
 Agent status hooks:
 
 ```bash

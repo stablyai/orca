@@ -2,7 +2,7 @@ import React, { memo, useMemo, useState } from 'react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotWorkspaceActivityStatus } from './use-bot-home-status'
-import { WORKTREE_CARD_SURFACE_CLASS_NAME } from '@/components/sidebar/workspace-card/surface/worktree-card-frame-geometry'
+import { BOT_SIDEBAR_ROW_CLASS_NAME } from './BotSidebarRow'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import {
@@ -139,10 +139,10 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
       data-bot-search-result={entry.id}
       data-bot-window-marker={markerWindowKey ?? undefined}
       className={cn(
-        WORKTREE_CARD_SURFACE_CLASS_NAME,
+        BOT_SIDEBAR_ROW_CLASS_NAME,
         // shrink-0: the results scroll rather than squash rows when the split caps their height.
         markerWindowKey ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME : 'worktree-sidebar-card-hover',
-        'flex w-[calc(100%-0.25rem)] shrink-0 scroll-my-0.5 items-center pt-1.25 pb-1.5 pl-1.5 text-left',
+        'w-[calc(100%-0.25rem)] shrink-0 scroll-my-0.5 text-left',
         // Inset: the card reaches the scroller's edges, which would clip an outer ring.
         'focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset'
       )}
@@ -195,7 +195,8 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
         <span className="flex min-w-0 items-center gap-1.5">
           <span
             className={cn(
-              'min-w-0 truncate text-[13px] leading-5',
+              'min-w-0 text-[13px] leading-5 font-medium',
+              nameRanges.length > 0 ? 'line-clamp-2 wrap-anywhere' : 'truncate',
               paused ? 'text-muted-foreground' : 'text-foreground'
             )}
           >
@@ -208,7 +209,12 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
           ) : null}
         </span>
         {paused || detail ? (
-          <span className="truncate text-xs leading-4 text-muted-foreground">
+          <span
+            className={cn(
+              'text-xs leading-4 text-muted-foreground',
+              snippet ? 'line-clamp-2 wrap-anywhere' : 'truncate'
+            )}
+          >
             {paused ? t('bots.row.paused', 'Paused') : null}
             {paused && detail ? ' · ' : null}
             {detail}

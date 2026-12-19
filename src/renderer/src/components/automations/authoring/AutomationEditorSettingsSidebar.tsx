@@ -58,7 +58,7 @@ type AutomationEditorSettingsSidebarProps = {
   /** Bots this computer can run an automation as. */
   bots: readonly Bot[]
   isEditing: boolean
-  onClose: () => void
+  onClose: (afterDiscard: () => void) => void
   onManageProjects?: (repoId: string | null) => void
 }
 
@@ -175,8 +175,7 @@ export function AutomationEditorSettingsSidebar({
     const chatBot = saved ? (bots.find((entry) => entry.id === saved.botId) ?? null) : targetBot
     const askInChat = chatBot
       ? (sentence: string): void => {
-          onClose()
-          void openBotHomeTab(chatBot, { draft: sentence })
+          onClose(() => void openBotHomeTab(chatBot, { draft: sentence }))
         }
       : null
     return (
