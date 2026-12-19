@@ -54,7 +54,8 @@ export default async function activate(orca) {
     const canaryPattern = await setting('canaryPattern')
     const rules = createStatusRules({
       waiters: await setting('needsHumanWaiters', 'human'),
-      canaryPattern
+      canaryPattern,
+      autoCloseWorkflows: await setting('autoCloseWorkflows')
     })
     const statusLabels = {
       needsHuman: await setting('needsHumanLabel', 'Needs human'),
