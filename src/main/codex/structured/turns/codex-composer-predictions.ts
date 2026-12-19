@@ -113,6 +113,11 @@ export class CodexComposerPredictions {
       return
     }
     state.unreadTurnId = undefined
+    // A relay reattach replays spooled lines, so one turn's completion can arrive twice: sample
+    // each turn once, whether or not the first sample found a suggestion.
+    if (state.sourceTurnId === turnId) {
+      return
+    }
     state.sourceTurnId = turnId
     void this.sample(sessionId, session, state, turnId)
   }

@@ -19,12 +19,12 @@ function setup(request: CodexAppServerConnection['request'] = vi.fn(async () => 
   const predictions = new CodexComposerPredictions(new Map([['session-1', session]]), () => ({
     promptSuggestions: () => true
   }))
-  const notify = (method: string): void =>
+  const notify = (method: string, turnId = 'turn-9'): void =>
     predictions.observe(session, {
       sessionId: 'session-1',
       threadId: 'thread-1',
       method,
-      params: { turn: { id: 'turn-9', status: 'completed' } }
+      params: { turn: { id: turnId, status: 'completed' } }
     })
   return { request, setPromptSuggestion, predictions, notify }
 }
@@ -49,6 +49,24 @@ describe('Codex composer predictions', () => {
       expect.objectContaining({ threadId: 'thread-1', expectedTurnId: 'turn-9' }),
       expect.objectContaining({ timeoutMs: 45_000 })
     )
+  })
+
+  it('samples each turn once when its completion is replayed, and a later turn again', async () => {
+    const { request, predictions, notify } = setup()
+    predictions.interestChanged('session-1', true)
+
+    notify('turn/completed')
+    await vi.waitFor(() => {
+      expect(request).toHaveBeenCalledTimes(1)
+    })
+    notify('turn/completed')
+    expect(request).toHaveBeenCalledTimes(1)
+
+    notify('turn/started', 'turn-10')
+    notify('turn/completed', 'turn-10')
+    await vi.waitFor(() => {
+      expect(request).toHaveBeenCalledTimes(2)
+    })
   })
 
   it('keeps the suggestion when the chat is hidden again before the sample replies', async () => {
