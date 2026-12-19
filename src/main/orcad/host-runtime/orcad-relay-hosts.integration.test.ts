@@ -11,7 +11,10 @@ import {
   addEnvironmentFromPairingCode,
   removeEnvironment
 } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { encodePairingOffer } from '../../../shared/remote-runtime/pairing/pairing'
+import {
+  encodePairingOffer,
+  parsePairingCode
+} from '../../../shared/remote-runtime/pairing/pairing'
 import { addWslHostEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { STATUS_METHODS } from '../../runtime/rpc/methods/host-management/status'
@@ -25,6 +28,8 @@ import {
 import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { createPairedServerRelayHosts } from '../../ipc/runtime-environments/mobile-relay/paired-server-relay-hosts'
 import { createOrcadRelayHosts } from './orcad-relay-hosts'
+import { syncDelegatedPhoneGrants } from '../../runtime/mobile-desktop-relay/delegated-phone-grants'
+import { DELEGATED_MOBILE_DEVICE_SYNC_METHOD } from '../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
 import { prepareRecipeVm } from '../../ipc/runtime-environments/managed-orcad/runtime-environment-recipe-vm-wake'
 import type * as RecipeVmWake from '../../ipc/runtime-environments/managed-orcad/runtime-environment-recipe-vm-wake'
 
@@ -191,5 +196,60 @@ describe('a headless hub relays its phones to the servers it saved', () => {
     const prepared = vi.mocked(prepareRecipeVm).mock.calls.map(([, environment]) => environment.id)
     expect(prepared).not.toContain(namesake.id)
     expect(outcome).toBe(`Unknown environment: ${goneId}`)
+  })
+
+  it('never calls or syncs phones to a server named like a removed one', async () => {
+    const namesakeServer = await startServer()
+    const offer = namesakeServer.createPairingOffer({
+      address: '127.0.0.1',
+      name: 'Hub',
+      scope: 'runtime'
+    })
+    if (!offer.available) {
+      throw new Error('pairing unavailable')
+    }
+    const registry = mkdtempSync(join(tmpdir(), 'orcad-relay-registry-'))
+    const goneId = 'gone-server-id'
+    const namesake = await addEnvironmentFromPairingCode(registry, {
+      name: goneId,
+      pairingCode: offer.pairingUrl
+    })
+    cleanups.push(() => closeRemoteRuntimeRequestConnection(namesake.id))
+    const hosts = createPairedServerRelayHosts({
+      userDataPath: registry,
+      listRelayable: async () => [],
+      findRelayable: async () => undefined
+    })
+    // The link opened while the server was saved; it was removed before the sync went out.
+    const host = {
+      environmentId: goneId,
+      fence: 'removed',
+      pairing: parsePairingCode(offer.pairingUrl)!
+    }
+    const outcome = await syncDelegatedPhoneGrants(hosts, host, [
+      { phoneKey: 'phone-1', name: 'Pixel' }
+    ]).then(
+      () => 'synced',
+      (error: Error) => error.message
+    )
+    expect(outcome).toBe(`Unknown environment: ${goneId}`)
+    const status = await hosts.call(host, 'status.get', undefined).then(
+      () => 'answered',
+      (error: Error) => error.message
+    )
+    expect(status).toBe(`Unknown environment: ${goneId}`)
+    // Past the status check too: the sync itself never goes to the namesake.
+    const sync = await hosts
+      .call(host, DELEGATED_MOBILE_DEVICE_SYNC_METHOD, {
+        phones: [{ phoneKey: 'phone-1', name: 'Pixel' }]
+      })
+      .then(
+        () => 'answered',
+        (error: Error) => error.message
+      )
+    expect(sync).toBe(`Unknown environment: ${goneId}`)
+    expect(
+      namesakeServer['deviceRegistry']!.listDevices().filter((device) => device.parentDeviceId)
+    ).toEqual([])
   })
 })

@@ -52,9 +52,11 @@ export type PairedServerRelayHosts = Pick<
 
 // Why: a WSL host is this desktop's own distro; a phone reaches it only while it already runs.
 // A phone's open of a sleeping recipe VM is answered before the phone itself gives up.
+// Relayed by exact saved id: a server merely named like a removed one's id is never reached for it.
 const PHONE_CALL_PREPARATION: ManagedRuntimeCallPreparation = {
   wslStart: 'never',
-  recipeVmHoldMs: RECIPE_VM_PHONE_OPEN_HOLD_MS
+  recipeVmHoldMs: RECIPE_VM_PHONE_OPEN_HOLD_MS,
+  exactId: true
 }
 // A paired client's poll (its catalog load, status sync): never a wake of an idle-stopped host.
 const PHONE_BACKGROUND_PREPARATION: ManagedRuntimeCallPreparation = {
@@ -151,9 +153,7 @@ export function createPairedServerRelayHosts(options: {
         environmentId,
         {
           ...(openingBackground ? PHONE_BACKGROUND_PREPARATION : PHONE_CALL_PREPARATION),
-          ...(audience === 'computer' ? { audience } : {}),
-          // Removed since the check above: refused as unknown, a namesake never prepared for it.
-          exactId: true
+          ...(audience === 'computer' ? { audience } : {})
         },
         openingMethod,
         signal
