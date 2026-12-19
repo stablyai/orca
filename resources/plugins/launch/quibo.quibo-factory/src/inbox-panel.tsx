@@ -1,5 +1,6 @@
 import {
   atom,
+  Badge,
   Button,
   Heading,
   plugin,
@@ -44,6 +45,7 @@ export default function InboxPanel() {
   // A refresh may no longer contain the chosen recipient.
   const active = names.includes(selected) ? selected : ALL
   const threads = groupThreads(all)
+  const unread = all.filter((message) => message.unread && message.mine).length
   // A thread is listed when any of its messages passes the filters.
   const shown = threads.filter((thread) =>
     thread.messages.some(
@@ -54,7 +56,10 @@ export default function InboxPanel() {
   return (
     <Stack gap="md">
       <Row justify="between">
-        <Heading>Inbox</Heading>
+        <Row gap="xs">
+          <Heading>Inbox</Heading>
+          {unread > 0 ? <Badge tone="accent">{`${unread} unread`}</Badge> : null}
+        </Row>
         <Button onPress={() => void load()}>Refresh</Button>
       </Row>
       <Compose onSent={load} />

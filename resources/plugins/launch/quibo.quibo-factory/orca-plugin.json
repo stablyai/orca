@@ -11,6 +11,7 @@
   "pluginApi": 1,
   "main": "worker/main.mjs",
   "contributes": {
+    "statusBarItems": [{ "id": "inbox" }],
     "panels": [
       {
         "id": "kanban",

@@ -1,6 +1,7 @@
 import { PgReaderError } from './quibo-core.mjs'
 import { MissingDsnError, openReader } from './reader.mjs'
 import { noteInbox, sampleMode } from './sample-mode.mjs'
+import { humanNames, isFor, isUnread, showUnread } from './unread.mjs'
 
 const MESSAGE_LIMIT = 100
 // A panel refuses text over 16 KiB.
@@ -18,6 +19,7 @@ export function registerInbox(orca) {
       const reader = await openReader(envFile, sample)
       try {
         const rows = await reader.messages({ limit: MESSAGE_LIMIT })
+        const names = await humanNames(orca)
         const messages = rows.map((row) => ({
           id: row.id,
           sender: row.sender ?? '',
@@ -25,9 +27,11 @@ export function registerInbox(orca) {
           ticket: row.ticket ?? '',
           text: clip(row.text ?? ''),
           urgent: row.urgent === true,
-          unread: !row.read_at,
+          unread: isUnread(row),
+          mine: isFor(row, names),
           at: Date.parse(row.created_at) || 0
         }))
+        await showUnread(orca, messages.filter((message) => message.unread && message.mine).length)
         return { messages, error: null, sample }
       } finally {
         await reader.close()
@@ -38,6 +42,7 @@ export function registerInbox(orca) {
         error instanceof PgReaderError || error instanceof MissingDsnError
           ? error.message
           : 'Cannot connect to the database. Check the Database env file setting.'
+      await showUnread(orca, 0)
       return { messages: [], error: message }
     }
   })
