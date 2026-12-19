@@ -192,14 +192,25 @@ it('keeps WSL accounts on the app-wide path', async () => {
 
 it('polls once as Orca per account and keeps live usage when access is denied', async () => {
   writeSettings(join(configDir, 'settings.json'), {})
-  const requests: string[] = []
+  const request = {
+    method: 'GET',
+    url: 'https://api.anthropic.com/api/oauth/usage',
+    headers: {
+      authorization: 'Bearer token',
+      'anthropic-beta': 'oauth-2025-04-20',
+      'user-agent': 'Orca'
+    }
+  }
+  const requests: unknown[] = []
   const service = new RateLimitService()
   let denied = false
   setMainHttpClient({
-    fetch: async (input, init) => {
-      requests.push(
-        `${init?.method} ${String(input)} ${new Headers(init?.headers).get('user-agent')}`
-      )
+    fetch: async (url, init) => {
+      requests.push({
+        method: init?.method,
+        url,
+        headers: Object.fromEntries(new Headers(init?.headers))
+      })
       if (!denied) {
         return Response.json({ five_hour: { utilization: 12 } })
       }
@@ -217,7 +228,6 @@ it('polls once as Orca per account and keeps live usage when access is denied', 
     envPatch: { CLAUDE_CONFIG_DIR: configDir },
     provenance: 'profile:active'
   }))
-  const request = 'GET https://api.anthropic.com/api/oauth/usage Orca'
   try {
     await service.refreshClaudeForTarget({ runtime: 'host', wslDistro: null }, true)
     expect((await service.getState()).claude?.session?.usedPercent).toBe(12)
