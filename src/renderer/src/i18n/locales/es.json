@@ -32924,7 +32924,8 @@
         "place": "{{index}} / {{total}}",
         "next": "Elemento siguiente",
         "subWhere": "Elemento {{number}} · {{chat}}",
-        "showEarlier": "Mostrar anteriores"
+        "showEarlier": "Mostrar anteriores",
+        "jumpToTop": "Saltar hacia arriba"
       },
       "activity": {
         "canceled": "· Elemento cancelado",

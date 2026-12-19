@@ -32368,7 +32368,8 @@
         "place": "{{index}} / {{total}}",
         "next": "次の項目",
         "subWhere": "項目 {{number}} · {{chat}}",
-        "showEarlier": "以前のものを表示"
+        "showEarlier": "以前のものを表示",
+        "jumpToTop": "先頭へジャンプ"
       },
       "activity": {
         "canceled": "がこれをキャンセルしました",
