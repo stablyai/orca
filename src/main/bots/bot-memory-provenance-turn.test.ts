@@ -372,6 +372,69 @@ describe('where memories came from', () => {
       source: 'Slack, Dana'
     })
   })
+
+  it('distinguishes long place ids even when both display labels are identical', async () => {
+    const { conversation, read, write, history } = bot('')
+    const chat = conversation('writer')
+    const input = (suffix: string) =>
+      said('remember', {
+        origin: 'connector',
+        asker: {
+          source: 'github',
+          name: 'Dana',
+          userId: 'sample',
+          role: 'member',
+          place: { kind: 'issue', id: `${'g'.repeat(210)}${suffix}` }
+        }
+      })
+    const displayed = `GitHub ${'g'.repeat(193)}`
+    write('- same\n')
+    await chat.ended(input('a'), input('a'), edits('- same'))
+    expect(sources(read())).toEqual([['same', displayed]])
+    write(`${read()}- different\n`)
+    await chat.ended(input('a'), input('b'), edits('- different'))
+    expect(sources(read())).toEqual([
+      ['same', displayed],
+      ['different', 'unknown']
+    ])
+    expect((await history())[0]?.by).toEqual({
+      kind: 'chat',
+      sessionId: 'writer',
+      source: displayed
+    })
+  })
+
+  it('keeps a matching whole-file writer in history without inferring the new fact’s sender', async () => {
+    const { conversation, history, read, write } = bot('- known · from: prior\n')
+    const chat = conversation('writer')
+    const text = '- known · from: prior\n- new\n'
+    write(text)
+    await chat.ended(
+      said('replace', asker('Dana')),
+      tool('Write', { file_path: MEMORY, content: text })
+    )
+    expect(sources(read())).toEqual([
+      ['known', 'prior'],
+      ['new', 'unknown']
+    ])
+    expect((await history())[0]?.by).toEqual({ kind: 'chat', sessionId: 'writer', source: DANA })
+    write(`${read()}- other\n`)
+    await chat.ended(
+      said('replace', asker('Dana')),
+      tool('Write', { file_path: MEMORY, content: text })
+    )
+    expect((await history())[0]?.by).toEqual({ kind: 'chat', sessionId: '', source: DANA })
+  })
+
+  it('leaves manual owner additions unnamed when the chat only edited notes', async () => {
+    const { conversation, history, read, write } = bot('')
+    const chat = conversation('writer')
+    await chat.started()
+    write('- manual\n')
+    await chat.ended(said('notes'), tool('Edit', { file_path: 'notes.md', new_string: '- manual' }))
+    expect(read()).toBe('- manual\n')
+    expect((await history())[0]?.by).toEqual({ kind: 'chat', sessionId: '', source: null })
+  })
   const turn = (
     turnId: string,
     state: 'running' | 'completed',

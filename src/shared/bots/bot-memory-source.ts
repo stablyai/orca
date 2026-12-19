@@ -13,10 +13,12 @@ const MAX_URL_LENGTH = 300
  *  after cleaning: a 201st place or a place's 201st person starts past them. */
 export const BOT_MEMORY_SOURCES_SHOWN = MAX_LABEL_LENGTH
 
+type MemoryPlace = { place: string; identity?: string }
+
 /** A chat's outside sources, small enough to cross from the journal worker whatever the chat holds:
  *  places in first-seen order with their people, and up to two links (one is shown, two none). */
 export type BotMemorySources = {
-  places: { place: string; people: string[] }[]
+  places: (MemoryPlace & { people: string[] })[]
   urls: string[]
 }
 
@@ -31,7 +33,7 @@ export function withBotMemoryLink(label: string, url: string | undefined): strin
     : label
 }
 
-type OutsideSource = { place: string; person?: string; url?: string }
+type OutsideSource = MemoryPlace & { person?: string; url?: string }
 
 const SEPARATORS = /[\u00b7<>\s]+/g
 const VISIBLE = /[^\u00b7<>\s]/
@@ -62,13 +64,16 @@ function askerSource(asker: ConnectorMessageAsker): OutsideSource {
 
 function outsideSource(body: AgentJournalItemBody): OutsideSource | null {
   const source = rawOutsideSource(body)
-  return source
-    ? {
-        place: shown(source.place),
-        ...(source.person ? { person: shown(source.person) } : {}),
-        ...(source.url ? { url: urlKey(source.url) } : {})
-      }
-    : null
+  if (!source) {
+    return null
+  }
+  const place = shown(source.place)
+  return {
+    place,
+    ...(place !== source.place ? { identity: fingerprintString(source.place) } : {}),
+    ...(source.person ? { person: shown(source.person) } : {}),
+    ...(source.url ? { url: urlKey(source.url) } : {})
+  }
 }
 
 function rawOutsideSource(body: AgentJournalItemBody): OutsideSource | null {
@@ -85,45 +90,54 @@ function rawOutsideSource(body: AgentJournalItemBody): OutsideSource | null {
   return body.from && !isOwnerSourcedBotItemMail(body.from) ? { place: 'another agent' } : null
 }
 
+/** Apply the same owner-only item-mail rule when identifying an edit and its source. */
+export function isOwnerMemoryMessage(body: AgentJournalItemBody): boolean {
+  return body.kind === 'message' && body.role === 'user' && rawOutsideSource(body) === null
+}
+
 /** Gathers sources from rows or other gatherings, in order, keeping only what a label can show. */
 export function gatherBotMemorySources() {
-  const places = new Map<string, Set<string>>()
+  const places = new Map<string, MemoryPlace & { people: Set<string> }>()
   const urls = new Set<string>()
   const link = (url: string | undefined): void => {
     if (url && urls.size < 2) {
       urls.add(url)
     }
   }
-  const add = (place: string, person?: string): void => {
-    let people = places.get(place)
-    if (!people) {
+  const add = ({ place, identity }: MemoryPlace, person?: string): void => {
+    const key = identity ? `id:${identity}` : `place:${place}`
+    let entry = places.get(key)
+    if (!entry) {
       if (places.size >= BOT_MEMORY_SOURCES_SHOWN) {
         return
       }
-      people = new Set()
-      places.set(place, people)
+      entry = { place, ...(identity ? { identity } : {}), people: new Set() }
+      places.set(key, entry)
     }
-    if (person && people.size < BOT_MEMORY_SOURCES_SHOWN) {
-      people.add(person)
+    if (person && entry.people.size < BOT_MEMORY_SOURCES_SHOWN) {
+      entry.people.add(person)
     }
   }
   return {
     row: (body: AgentJournalItemBody): void => {
       const source = outsideSource(body)
       if (source) {
-        add(source.place, source.person)
+        add(source, source.person)
         link(source.url)
       }
     },
     sources: ({ places: from, urls: links }: BotMemorySources): void => {
-      for (const { place, people } of from) {
+      for (const place of from) {
         add(place)
-        people.forEach((person) => add(place, person))
+        place.people.forEach((person) => add(place, person))
       }
       links.forEach(link)
     },
     read: (): BotMemorySources => ({
-      places: [...places].map(([place, people]) => ({ place, people: [...people] })),
+      places: [...places.values()].map(({ people, ...place }) => ({
+        ...place,
+        people: [...people]
+      })),
       urls: [...urls]
     })
   }

@@ -84,7 +84,7 @@ async function memoryWriter(
   const peers = await alongside()
   const own = { sessionId, rows: ownRows }
   if (peers.length === 0 && window.history === null) {
-    return windowEdited ? own : null
+    return windowEdited && hasOwnerEdit(ownRows, folder) ? own : null
   }
   if (peers.length > MAX_CONCURRENT_WRITER_PEERS || (peers.length > 0 && !onlyFacts)) {
     return null
@@ -94,7 +94,10 @@ async function memoryWriter(
     return { sessionId: '', rows: ownRows, partial: ownProof.partial }
   }
   if (ownProof === 'truncated') {
-    return null
+    // A matching full save identifies the chat without proving which facts came from the sender.
+    return peers.length === 0 && writtenHomeFileText(ownRows, folder, 'MEMORY.md')?.text === after
+      ? { sessionId, rows: [] }
+      : null
   }
   let writer = ownProof === 'wrote' ? own : null
   const peerRowsList = await Promise.all(

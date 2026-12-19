@@ -18,7 +18,8 @@ import {
   type BotMemorySources,
   botMemorySourceLabel,
   botMemorySourceWindow,
-  botMemorySourcesOf
+  botMemorySourcesOf,
+  isOwnerMemoryMessage
 } from '../../shared/bots/bot-memory-source'
 
 /** The ended turn was a completed real turn (any sender): not Orca's kickoff, a restart continuation, or a command. */
@@ -315,12 +316,16 @@ export function besideTurn(
           // A manual edit during an owner-only chat stays unmarked even without an agent writer.
           const ownerOnly =
             label === null &&
-            own.turn.some(({ body }) => isUntaggedUserMessage(body)) &&
+            own.turn.some(({ body }) => isOwnerMemoryMessage(body)) &&
             (await alongside()).length === 0
           return {
             history: label,
             checkPeerSource: !mixed && peerSources.places.length > 0,
             inline: (rows: readonly AgentJournalRenderItem[] | undefined) => {
+              // A peer can wake while the writer's edit proof is being read.
+              if (peerKey(conversations()) !== key) {
+                return 'unknown'
+              }
               if (!rows || mixed) {
                 return ownerOnly ? null : 'unknown'
               }

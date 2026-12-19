@@ -2,7 +2,6 @@
 
 import { resolve, win32 } from 'node:path'
 import { journalItemHasSideEffects } from '../../shared/agent-session/requests/tool-call-side-effects'
-import { isUntaggedUserMessage } from './bot-turn-rows'
 import {
   botMemoryFactKeys,
   botMemoryLineKey,
@@ -15,6 +14,7 @@ import type {
 import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
 import {
   cleanBotMemoryLabel as clean,
+  isOwnerMemoryMessage,
   withBotMemoryLink as withLink
 } from '../../shared/bots/bot-memory-source'
 import { AUTOMATION_EVENT_SOURCE_NAMES } from '../automations/automation-event-prompt'
@@ -141,10 +141,10 @@ function editedPaths(body: AgentJournalItemBody): string[] {
 /** An opaque command or incomplete patch cannot rule out an owner write to MEMORY.md. */
 export function hasOwnerEdit(rows: readonly AgentJournalRenderItem[], folder: string): boolean {
   const target = homeTarget(folder, 'MEMORY.md')
-  let owner = false
+  let owner = true
   return rows.some(({ body }) => {
     if (body.kind === 'message' && body.role === 'user') {
-      owner = isUntaggedUserMessage(body)
+      owner = isOwnerMemoryMessage(body)
     }
     if (!owner || !journalItemHasSideEffects(body)) {
       return false
