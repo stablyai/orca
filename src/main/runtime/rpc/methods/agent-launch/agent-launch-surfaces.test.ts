@@ -92,6 +92,7 @@ describe('agentLaunchSurfaceFactory structured model seeding', () => {
     const runtime = {
       requireStore: () => ({ getSettings: () => settings }),
       ensureStructuredAgentSessionHost: vi.fn(async () => {}),
+      acquireWorktreeChatLease: async () => () => {},
       resolveStructuredAgentSessionCreateIntent: vi.fn(async ({ envelope, agent }) => ({
         envelope: { ...envelope, expectedRuntimeFence: null, payloadFingerprint: '' },
         provider: agent,
