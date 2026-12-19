@@ -80,6 +80,7 @@ import type { AgentHeldForUnsentTextEvent } from '../../../shared/agent-accounts
 
 export type CloseActiveTabPayload = { sourceId: string }
 
+type ModifierToken = PhysicalModifierToken
 export type UiCommandEventApi = {
   /** Desktop only. */
   onAgentHeldForUnsentText?: (callback: (event: AgentHeldForUnsentTextEvent) => void) => () => void
@@ -194,9 +195,7 @@ export type UiCommandEventApi = {
   onToggleStatusBar: (callback: () => void) => () => void
   onMoveActiveTabToNewWindow: (callback: () => void) => () => void
   onDictationKeyDown: (callback: () => void) => () => void
-  onDictationHoldStart: (
-    callback: (data: { modifier: PhysicalModifierToken }) => void
-  ) => () => void
+  onDictationHoldStart: (callback: (data: { modifier: ModifierToken }) => void) => () => void
   onExportPdfRequested: (callback: () => void) => () => void
   onAppMenuPaste: (callback: () => void) => () => void
   onAppMenuSelectionAction: (callback: (action: AppMenuSelectionAction) => void) => () => void
