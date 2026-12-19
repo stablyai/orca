@@ -1,5 +1,5 @@
 // Real Git: a blamed commit from a nested repo opens there, and the repo path cannot leave the worktree.
-import { access, chmod, mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises'
+import { access, chmod, mkdir, mkdtemp, rename, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -177,6 +177,20 @@ describe('nested repo paths that are not worktree roots', () => {
       process.platform === 'win32' ? 'junction' : 'dir'
     )
     await expectRefused('symlinked')
+  })
+
+  it('blame trusts a symlinked .git only at the selected root', async () => {
+    const linkDir = process.platform === 'win32' ? 'junction' : 'dir'
+    const rootRepo = join(root, 'root-repo')
+    await initRepoWithCommit(rootRepo, 'root.txt')
+    await rename(join(rootRepo, '.git'), join(root, 'root-repo-meta'))
+    await symlink(join(root, 'root-repo-meta'), join(rootRepo, '.git'), linkDir)
+    expect(await getBlame(rootRepo, 'root.txt')).toMatchObject({ kind: 'ready', repoSubpath: '' })
+
+    await mkdir(join(outer, 'symlinked'))
+    await writeFile(join(outer, 'symlinked', 'keep.txt'), 'two\n')
+    await symlink(join(inner, '.git'), join(outer, 'symlinked', '.git'), linkDir)
+    expect(await getBlame(outer, 'symlinked/keep.txt')).toEqual({ kind: 'unavailable' })
   })
 
   it('blame returns unavailable for a tracked bare repo faking any worktree and keeps legitimate owners', async () => {
