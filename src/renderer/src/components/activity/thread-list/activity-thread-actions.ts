@@ -124,6 +124,7 @@ export function createActivityThreadActions({
       activateStructuredAgentSessionTab({
         worktreeId: thread.worktree.id,
         tabId: thread.tab.id,
+        sessionId: chatSessionId ?? undefined,
         flashPane: true
       })
     ) {

@@ -386,6 +386,9 @@
       "botRemoved": "Bot gelöscht",
       "botUnavailable": "Bot konnte nicht geladen werden",
       "workspaceRemoved": "Quell-Arbeitsbereich entfernt"
+    },
+    "threadsSplit": {
+      "resize": "Höhe des Thread-Bereichs ändern"
     }
   },
   "app": {
@@ -3395,6 +3398,10 @@
           "bots": "bots",
           "items": "Einträge"
         }
+      },
+      "threadsView": {
+        "title": "Thread-Ansicht",
+        "description": "Agentengespräche aus allen Arbeitsbereichen in der Seitenleiste anzeigen."
       }
     },
     "recoverServer": {
@@ -35856,5 +35863,40 @@
   "forms": {
     "required": "Dieses Feld ist erforderlich.",
     "port": "Gib einen Port zwischen 1 und 65535 ein."
+  },
+  "threads": {
+    "untitled": "Neuer Thread",
+    "error": "Thread konnte nicht gestartet werden",
+    "reopenError": "Thread konnte nicht erneut geöffnet werden",
+    "new": "Neuer Thread",
+    "title": "Threads",
+    "expand": "Threads ausklappen",
+    "collapse": "Threads einklappen",
+    "reopen": "Thread erneut öffnen",
+    "markDone": "Als erledigt markieren",
+    "doneError": "Der Thread-Status konnte nicht gespeichert werden.",
+    "closed": "Geschlossen",
+    "open": "Offen",
+    "done": "Erledigt",
+    "location": "Neuer Thread in…",
+    "search": "Arbeitsbereiche suchen…",
+    "noMatch": "Keine passenden Arbeitsbereiche",
+    "home": "Startseite",
+    "currentLabel": "Aktuell",
+    "noResume": "Dieser Terminal-Agent hat kein fortsetzbares Gespräch bereitgestellt.",
+    "missing": "Dieses Gespräch ist im Sitzungsverlauf nicht verfügbar.",
+    "unavailable": "Dieser Arbeitsbereich ist nicht verfügbar. Wähle einen anderen aus.",
+    "loading": "Warte, bis die Einstellungen geladen sind, und versuche es erneut.",
+    "host": "Die Startseite ist auf diesem Host nicht verfügbar. Starte den Thread in einem geöffneten Arbeitsbereich.",
+    "homeError": "Die Startseite konnte nicht geöffnet werden.",
+    "noAgent": "Wähle in den Einstellungen einen verfügbaren Standard-Agenten aus, um einen Thread zu starten.",
+    "moved": "Der Host des Arbeitsbereichs hat sich geändert. Versuche es erneut.",
+    "display": "Thread-Anzeige",
+    "projectBadge": "Projektabzeichen",
+    "workspaceName": "Arbeitsbereichsname",
+    "projectName": "Projektname",
+    "agentIcon": "Agentensymbol",
+    "timestamp": "Letzte Aktivität",
+    "status": "Statusanzeige"
   }
 }

@@ -2322,6 +2322,10 @@
           "bots": "봇",
           "items": "항목"
         }
+      },
+      "threadsView": {
+        "title": "스레드 보기",
+        "description": "여러 워크스페이스의 에이전트 대화를 사이드바에 표시합니다."
       }
     },
     "recoverServer": {
@@ -26952,6 +26956,9 @@
       "botRemoved": "봇 삭제됨",
       "botUnavailable": "봇을 불러올 수 없음",
       "workspaceRemoved": "원본 워크스페이스 제거됨"
+    },
+    "threadsSplit": {
+      "resize": "스레드 영역 높이 조절"
     }
   },
   "editor": {
@@ -35851,5 +35858,40 @@
   "forms": {
     "required": "필수 입력 항목입니다.",
     "port": "1에서 65535 사이의 포트 번호를 입력하세요."
+  },
+  "threads": {
+    "untitled": "새 스레드",
+    "error": "스레드를 시작할 수 없습니다",
+    "reopenError": "스레드를 다시 열 수 없습니다",
+    "new": "새 스레드",
+    "title": "스레드",
+    "expand": "스레드 펼치기",
+    "collapse": "스레드 접기",
+    "reopen": "스레드 다시 열기",
+    "markDone": "완료로 표시",
+    "doneError": "스레드 상태를 저장할 수 없습니다.",
+    "closed": "닫힘",
+    "open": "열림",
+    "done": "완료",
+    "location": "새 스레드를 시작할 위치…",
+    "search": "워크스페이스 검색…",
+    "noMatch": "일치하는 워크스페이스가 없습니다",
+    "home": "홈",
+    "currentLabel": "현재",
+    "noResume": "이 터미널 에이전트가 재개할 수 있는 대화를 제공하지 않았습니다.",
+    "missing": "세션 기록에서 이 대화를 열 수 없습니다.",
+    "unavailable": "이 워크스페이스를 사용할 수 없습니다. 다른 워크스페이스를 선택하세요.",
+    "loading": "설정을 모두 불러온 후 다시 시도하세요.",
+    "host": "이 호스트에서는 홈을 사용할 수 없습니다. 열려 있는 워크스페이스에서 스레드를 시작하세요.",
+    "homeError": "홈을 열 수 없습니다.",
+    "noAgent": "스레드를 시작하려면 설정에서 사용 가능한 기본 에이전트를 선택하세요.",
+    "moved": "워크스페이스 호스트가 변경되었습니다. 다시 시도하세요.",
+    "display": "스레드 표시 설정",
+    "projectBadge": "프로젝트 배지",
+    "workspaceName": "워크스페이스 이름",
+    "projectName": "프로젝트 이름",
+    "agentIcon": "에이전트 아이콘",
+    "timestamp": "마지막 활동 시간",
+    "status": "상태 표시기"
   }
 }

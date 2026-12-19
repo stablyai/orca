@@ -1,3 +1,5 @@
+import { isConsentDesktop } from '../host-management/agent-cli-consent-desktop'
+import { isThreadHomeRequestOrGroup } from '../../../../../shared/folder-workspaces/thread-home'
 import { defineMethod } from '../../core'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
@@ -39,6 +41,9 @@ export const FOLDER_WORKSPACE_METHODS = [
     share: 'not-shared',
     params: FolderWorkspaceCreate,
     handler: async (params, context) => {
+      if (isThreadHomeRequestOrGroup(params.projectGroupId) && !isConsentDesktop(context)) {
+        throw new Error('folder_workspace_project_group_not_found')
+      }
       const viewerSupported = terminalImageViewerSupported(context)
       return context.runtime.createFolderWorkspace({
         ...params,
@@ -66,7 +71,13 @@ export const FOLDER_WORKSPACE_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: FolderWorkspaceDelete,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime, clientKind }) => {
+      if (clientKind === 'mobile') {
+        const workspace = runtime.getVisibleFolderWorkspace(params.folderWorkspaceId)
+        if (!workspace || isThreadHomeRequestOrGroup(workspace.projectGroupId)) {
+          throw new Error('folder_workspace_not_found')
+        }
+      }
       assertNotBotGroupHomeFolderWorkspace(runtime, params.folderWorkspaceId)
       const remove = (beforeCallerStop?: BeforeCallerStop) =>
         runtime.deleteFolderWorkspace(params.folderWorkspaceId, {
