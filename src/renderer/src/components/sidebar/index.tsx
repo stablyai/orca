@@ -21,7 +21,7 @@ import { LazySetupScriptPromptCard } from './setup-script-prompts/LazySetupScrip
 import { SidebarUpdatePillGate } from './updates/SidebarUpdatePillGate'
 import { WorktreeListGate } from './worktree-list/listing/WorktreeListGate'
 import WslMovedProjectsSection from '../wsl-move/WslMovedProjectsSection'
-import HiddenProjectsSection from './hidden-projects/HiddenProjectsSection'
+import HiddenSidebarSections from './hidden-worktrees/HiddenSidebarSections'
 import SidebarToolbar from './chrome/SidebarToolbar'
 import WorkspaceKanbanDrawer from './workspace-board/surface/WorkspaceKanbanDrawer'
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
@@ -301,7 +301,7 @@ function Sidebar({
             />
           </SidebarProjectsListSlot>
           {projectsCollapsed || projectScoped ? null : <WslMovedProjectsSection />}
-          {projectsCollapsed || projectScoped ? null : <HiddenProjectsSection />}
+          {projectsCollapsed || projectScoped ? null : <HiddenSidebarSections />}
         </>
       )}
     </React.Fragment>

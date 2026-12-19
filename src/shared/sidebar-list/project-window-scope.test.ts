@@ -129,6 +129,7 @@ function buildProjectWindowRows(args: {
     facts: {
       isArchived: (w) => w.isArchived,
       isInHiddenProject: () => false,
+      isHiddenWorktree: () => false,
       isProjectHidden: () => false,
       isFolderWorkspace: () => false,
       repoId: (w) => w.repoId,
