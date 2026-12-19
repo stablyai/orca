@@ -57,10 +57,8 @@ const NO_ATTACHMENTS: PendingNativeChatImage[] = []
 const NO_FILES: PendingNativeChatFile[] = []
 
 /** What a chat's composer sends through, which the chat view hands down from its route. */
-export type MobileNativeChatSendProps = Pick<
-  MobileNativeChatComposerProps,
-  'onSend' | 'sendFollowUp'
->
+type Props = MobileNativeChatComposerProps
+export type MobileNativeChatSendProps = Pick<Props, 'onSend' | 'sendFollowUp'>
 
 export function MobileNativeChatComposer({
   roomReplies,
@@ -107,14 +105,11 @@ export function MobileNativeChatComposer({
   sendFollowUp = null,
   steerHead,
   ...corner
-}: MobileNativeChatComposerProps): React.JSX.Element {
+}: Props): React.JSX.Element {
   const inputStyles = useThemedStyles(inputStylesSheet)
   const styles = composerCornerStyles(useThemedStyles(stylesSheet), corner.fitScreenCorners)
-  const gap = {
-    agent: editSession ? null : (agent ?? null),
-    ring: null,
-    toggle: corner.widthToggle ?? null
-  }
+  // prettier-ignore
+  const gap = { agent: editSession ? null : (agent ?? null), ring: null, toggle: corner.widthToggle ?? null }
   const t = useMobileTranslation()
   const fallbackInputRef = useRef<TextInputInstance>(null)
   const fieldRef = inputRef ?? fallbackInputRef
@@ -278,7 +273,6 @@ export function MobileNativeChatComposer({
     ? (goal.placeholder ?? placeholder ?? t('chat.composer.askAnything', 'Ask anything'))
     : composerPlaceholder(goal.placeholder, placeholder, mentionBots, t)
   const followUp = goal.sendFollowUp(sendFollowUp)
-  const deferHeadWhileSteering = followUp?.offersChoice === true && followUp.action === 'steer'
   const headChord = goal.holdsFollowUp ? undefined : steerHead
   const queuesAlt = !editSession && followUp?.offersChoice === true && followUp.action === 'steer'
   const chordFields = { root: groupRef, value, draftScopeKey, attachmentCount, structured, agent }
@@ -369,7 +363,7 @@ export function MobileNativeChatComposer({
                 testID="native-chat-composer-actions"
               >
                 <MobileNativeChatDictationLeading
-                  {...{ micActive, micStarting, micProcessing, cancelRef }}
+                  {...{ micActive, micStarting, micProcessing, cancelRef, gap }}
                 >
                   <MobileNativeChatComposerAttachButton
                     onAttachImage={onAttachImage}
@@ -396,9 +390,6 @@ export function MobileNativeChatComposer({
                     />
                   )}
                 </MobileNativeChatDictationLeading>
-                {corner.widthToggle ? (
-                  <MobileNativeChatWidthToggle {...corner.widthToggle} />
-                ) : null}
                 {editSession ? mic : null}
                 {editSession ? (
                   <MobileNativeChatEditActions
