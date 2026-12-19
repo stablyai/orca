@@ -43,3 +43,18 @@ it('ends a bare url at a closing parenthesis glued to Korean prose', () => {
     'root(paragraph(link(https://namu.wiki/w/(여자)아이들) 참고))'
   )
 })
+
+it('ends a bare url before CJK prose glued to it', () => {
+  expect(inline('查看 https://example.com这是中文说明')).toBe(
+    'root(paragraph(查看 link(https://example.com)这是中文说明))'
+  )
+  expect(inline('查看 https://example.com/docs这是网址后面的中文说明')).toBe(
+    'root(paragraph(查看 link(https://example.com/docs)这是网址后面的中文说明))'
+  )
+  expect(inline('查看 https://namu.wiki/w/(여자)아이들 참고')).toBe(
+    'root(paragraph(查看 link(https://namu.wiki/w/(여자)아이들) 참고))'
+  )
+  expect(inline('https://example.com/2024年夏季')).toBe(
+    'root(paragraph(link(https://example.com/2024年夏季)))'
+  )
+})
