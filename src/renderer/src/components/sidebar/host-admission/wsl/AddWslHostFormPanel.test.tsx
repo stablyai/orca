@@ -13,9 +13,7 @@ afterEach(() => {
   cleanup()
 })
 
-// The open list covers the footer, so a list left open turns the next Add click into another pick.
-it('closes the distro list when an unaddable row is clicked, keeping the selection', () => {
-  const onSelectDistro = vi.fn()
+function renderPanel(callbacks: { onSelectDistro?: () => void; onSubmit?: () => void } = {}) {
   render(
     <Dialog open>
       <DialogContent>
@@ -31,14 +29,20 @@ it('closes the distro list when an unaddable row is clicked, keeping the selecti
           error={null}
           adding={false}
           serverFilesMissing={false}
-          onSelectDistro={onSelectDistro}
+          onSelectDistro={callbacks.onSelectDistro ?? (() => {})}
           onRefresh={() => {}}
-          onSubmit={() => {}}
+          onSubmit={callbacks.onSubmit ?? (() => {})}
           onCancel={() => {}}
         />
       </DialogContent>
     </Dialog>
   )
+}
+
+// The open list covers the footer, so a list left open turns the next Add click into another pick.
+it('closes the distro list when an unaddable row is clicked, keeping the selection', () => {
+  const onSelectDistro = vi.fn()
+  renderPanel({ onSelectDistro })
 
   for (const unaddable of [/Ubuntu/, /Legacy/]) {
     fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' })
@@ -46,4 +50,23 @@ it('closes the distro list when an unaddable row is clicked, keeping the selecti
     expect(screen.queryByRole('listbox')).toBeNull()
   }
   expect(onSelectDistro).not.toHaveBeenCalled()
+})
+
+// A double-click on an unaddable row must not land its second click on the footer underneath.
+it('ignores a footer click at the row spot until the pointer moves', () => {
+  const onSubmit = vi.fn()
+  renderPanel({ onSubmit })
+  fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' })
+  fireEvent.click(screen.getByRole('option', { name: /Legacy/ }), { clientX: 100, clientY: 200 })
+
+  const add = screen.getByRole('button', { name: 'Add host' })
+  fireEvent.click(add, { clientX: 100, clientY: 200, detail: 2 })
+  expect(onSubmit).not.toHaveBeenCalled()
+
+  fireEvent.click(add, { detail: 0 })
+  expect(onSubmit).toHaveBeenCalledTimes(1)
+
+  fireEvent.pointerMove(window, { clientX: 140, clientY: 240 })
+  fireEvent.click(add, { clientX: 100, clientY: 200, detail: 1 })
+  expect(onSubmit).toHaveBeenCalledTimes(2)
 })

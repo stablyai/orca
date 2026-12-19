@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -60,6 +60,8 @@ export function AddWslHostFormPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const [listOpen, setListOpen] = useState(false)
+  // Where an unaddable row closed the list; a double-click's second half must not hit the footer.
+  const closedAt = useRef<{ x: number; y: number } | null>(null)
   const autoMovesBridgeProjects = useAppStoreKey('wslMoveAutoMovesBridgeProjects')
   const optedIn = useWslHostsAcceptNewWork()
   const moveRecords = useWslMoveOrchestratorStatus((s) => s.records)
@@ -144,9 +146,26 @@ export function AddWslHostFormPanel({
                   key={distro.name}
                   value={distro.name}
                   disabled={!addable}
-                  // A click on an unaddable row must close the list, or it stays over Add host and the next click picks another distro.
+                  // Unaddable rows still close the list so it never stays over the footer.
                   className={addable ? undefined : 'data-[disabled]:pointer-events-auto'}
-                  onClick={addable ? undefined : () => setListOpen(false)}
+                  onClick={
+                    addable
+                      ? undefined
+                      : (event) => {
+                          const point = { x: event.clientX, y: event.clientY }
+                          closedAt.current = point
+                          const release = (move: PointerEvent): void => {
+                            if (!nearPoint(move, point)) {
+                              window.removeEventListener('pointermove', release)
+                              if (closedAt.current === point) {
+                                closedAt.current = null
+                              }
+                            }
+                          }
+                          window.addEventListener('pointermove', release)
+                          setListOpen(false)
+                        }
+                  }
                 >
                   <span className="flex min-w-0 flex-col">
                     <span className="flex min-w-0 items-center gap-2">
@@ -225,7 +244,16 @@ export function AddWslHostFormPanel({
         ) : null}
       </div>
 
-      <DialogFooter className="sm:justify-between">
+      <DialogFooter
+        className="sm:justify-between"
+        onClickCapture={(event) => {
+          // detail 0 is keyboard activation, which never comes from the row click.
+          if (event.detail !== 0 && closedAt.current && nearPoint(event, closedAt.current)) {
+            event.preventDefault()
+            event.stopPropagation()
+          }
+        }}
+      >
         <span />
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button type="button" variant="outline" onClick={onCancel} disabled={adding}>
@@ -247,4 +275,8 @@ export function AddWslHostFormPanel({
       </DialogFooter>
     </>
   )
+}
+
+function nearPoint(event: { clientX: number; clientY: number }, point: { x: number; y: number }) {
+  return Math.abs(event.clientX - point.x) <= 4 && Math.abs(event.clientY - point.y) <= 4
 }
