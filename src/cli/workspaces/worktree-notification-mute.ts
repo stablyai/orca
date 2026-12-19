@@ -69,8 +69,9 @@ export async function muteOnlySet(
     worktree,
     matchFolderWorkspaces: true
   })
-  await setWorkspaceNotificationMuted(client, shown.result.worktree.id, muted)
+  // Before the mute, so a failed lookup cannot hide a mute that was applied.
   const annotated = await annotateShown(client, shown)
+  await setWorkspaceNotificationMuted(client, shown.result.worktree.id, muted)
   printResult(
     { ...annotated, result: { ...annotated.result, notificationsMuted: muted } },
     json,
