@@ -6,7 +6,7 @@ import { UserRound } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItemActor } from '../../../../../shared/bots/bot-items'
-import { botFallback, botInitial } from '../../../../../shared/bots/bot-avatar-fallback'
+import { botTileFallback, botInitial } from '../../../../../shared/bots/bot-avatar-fallback'
 import { showsBotItemSenderHeader } from '../../../../../shared/bots/bot-item-actor-name'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { BotAvatar, BotAvatarTile } from '../BotAvatar'
@@ -27,18 +27,19 @@ export function BotItemOwnFaceProvider({
 }): React.JSX.Element {
   const look = useBotAvatarLook(bot)
   const generating = useBotPictureGenerating(bot)
-  const fallback = botFallback(bot)
+  const { fallback, emojiFallback } = botTileFallback(bot)
   const face = useMemo(
     () => (
       <BotAvatarTile
         src={look.src}
         outfit={look.outfit}
         fallback={fallback}
+        emojiFallback={emojiFallback}
         generating={generating}
         className={AVATAR}
       />
     ),
-    [look.src, look.outfit, fallback, generating]
+    [look.src, look.outfit, fallback, emojiFallback, generating]
   )
   return <OwnFace.Provider value={face}>{children}</OwnFace.Provider>
 }

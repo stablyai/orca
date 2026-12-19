@@ -1,16 +1,19 @@
 import type React from 'react'
 import { cn } from '@/lib/class-names'
+import './bot-avatar.css'
 
 /** A plain picture tile, apart from BotAvatar so a mascot row paints without the look pipeline. */
 export function BotAvatarTileFrame({
   src,
   fallback,
+  emojiFallback = false,
   className,
   style,
   children
 }: {
   src: string | null
   fallback: React.ReactNode
+  emojiFallback?: boolean
   className?: string
   style?: React.CSSProperties
   children?: React.ReactNode
@@ -33,6 +36,8 @@ export function BotAvatarTileFrame({
           draggable={false}
           className="size-full object-cover"
         />
+      ) : emojiFallback && typeof fallback === 'string' ? (
+        <span data-bot-avatar-emoji>{fallback}</span>
       ) : (
         fallback
       )}
