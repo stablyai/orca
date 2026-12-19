@@ -194,10 +194,10 @@ export function createBudgetService(context: EngineContext): BudgetService {
       if (!ticket) {
         throw new EngineError('not-found', `No ticket ${ticketId}`)
       }
-      const [machine] = await context.db.query<{ blocked_reason: string | null }>(
-        'SELECT blocked_reason FROM machines WHERE id = $1',
-        [machineId]
-      )
+      const [machine] = await context.db.query<{
+        kind: 'computer' | 'cloud'
+        blocked_reason: string | null
+      }>('SELECT kind, blocked_reason FROM machines WHERE id = $1', [machineId])
       if (!machine) {
         throw new EngineError('not-found', `No machine ${machineId}`)
       }
@@ -207,6 +207,10 @@ export function createBudgetService(context: EngineContext): BudgetService {
           allowed: false,
           reason: `This machine stopped claiming: ${machine.blocked_reason}`
         }
+      }
+      // Only the cloud runner pays per use; on a computer every budget is soft.
+      if (machine.kind !== 'cloud') {
+        return { allowed: true }
       }
       // Narrowest budget first, so the reason names the most specific one. Tiers never refuse.
       const [full] = await context.db.query<BudgetRow>(
