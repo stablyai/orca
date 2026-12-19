@@ -9,6 +9,7 @@ import type {
 import type { AutomationEventTrigger } from '../automation-event-triggers'
 import type { AutomationBotTarget } from '../automation-bot-target'
 import type { AutomationOnce } from '../automation-once'
+import type { GitHubPRWatch } from '../automation-github-pr-watch'
 
 export type {
   AutomationBotResultsTo,
@@ -68,6 +69,7 @@ export type Automation = {
   bot?: AutomationBotTarget
   /** Events that start a bot automation; without a schedule it stores EVENT_ONLY_SCHEDULE. */
   on?: AutomationEventTrigger[]
+  githubPRWatch?: GitHubPRWatch
   /** A wait: runs once, on its first event or at `by`, then is deleted. Its schedule stays
    *  EVENT_ONLY_SCHEDULE, so a host that drops this never runs it on time. */
   once?: AutomationOnce
@@ -118,6 +120,7 @@ export type AutomationCreateInput = {
   sourceContext?: TaskSourceContext | null
   bot?: AutomationBotTarget
   on?: AutomationEventTrigger[]
+  githubPRWatch?: GitHubPRWatch
   once?: AutomationOnce
   /** @deprecated Legacy repo-id compatibility field required for older stored
    *  automations and clients. Pair it with runContext for new writes. */
@@ -149,6 +152,7 @@ export type AutomationUpdateInput = { launchSetupPatch?: AutomationLaunchSetupPa
     | 'sourceContext'
     | 'bot'
     | 'on'
+    | 'githubPRWatch'
     | 'once'
     | 'projectId'
     | 'workspaceMode'
