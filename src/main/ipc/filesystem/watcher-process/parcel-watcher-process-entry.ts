@@ -3,6 +3,7 @@ import { realpathSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import type * as ParcelWatcher from '@parcel/watcher'
 import { withMacosProtectedWatchExclusions } from './root-paths/macos-protected-watch-exclusions'
+import { withDefaultParcelWatcherBackend } from './native-subscriptions/parcel-watcher-backend'
 import { loadParcelWatcher } from './native-subscriptions/parcel-watcher-module-loader'
 import { startShallowWatcher } from './native-subscriptions/parcel-watcher-shallow-subscription'
 import { globIgnoreToRegExp, isGlobIgnoreEntry } from './native-subscriptions/shallow-ignore-glob'
@@ -177,7 +178,7 @@ function main(): void {
                   .then(() => send({ op: 'watch-error', id, message: WATCHER_ROOT_DELETED }))
               }
             },
-            opts as ParcelWatcher.Options
+            withDefaultParcelWatcherBackend(opts as ParcelWatcher.Options)
           )
         } finally {
           activeSubscriptionCrawlId = null

@@ -1,6 +1,7 @@
 import React from 'react'
 import { Loader2, LogIn, LogOut, Settings } from 'lucide-react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
@@ -15,7 +16,7 @@ import {
   type HelpMenuController,
   type SetupMilestones
 } from '@/components/sidebar/chrome/help-menu-controller'
-import { refocusTriggerIfFocusLost } from './app-rail-menu-focus'
+import { useAppRailTriggerFocus } from './app-rail-menu-focus'
 import type { AppRailAccount } from './AppRailAccountMenu'
 
 export type AppRailAccountMenuContentProps = {
@@ -42,10 +43,19 @@ export function AppRailAccountMenuContent({
   viewAtOpenRef
 }: AppRailAccountMenuContentProps): React.JSX.Element {
   const t = useTranslate()
-  const canSignIn = useAppStore((s) => s.orcaProfileAuthStatus?.configured === true)
-  const reconnect = useAppStore((s) => s.orcaProfileAuthStatus?.state === 'reconnect-required')
-  const signingIn = useAppStore((s) => Boolean(s.orcaProfileSignInProgress))
+  const canSignIn = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => orcaProfileAuthStatus?.configured === true
+  )
+  const reconnect = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => orcaProfileAuthStatus?.state === 'reconnect-required'
+  )
+  const signingIn = useAppStoreKey('orcaProfileSignInProgress', (orcaProfileSignInProgress) =>
+    Boolean(orcaProfileSignInProgress)
+  )
   const settingsShortcut = useOptionalShortcutLabel('app.settings')
+  const refocusTrigger = useAppRailTriggerFocus(triggerRef)
 
   return (
     <DropdownMenuContent
@@ -54,18 +64,14 @@ export function AppRailAccountMenuContent({
       sideOffset={8}
       className="w-52"
       onCloseAutoFocus={(event) => {
-        // Why: Settings and Keyboard Shortcuts open the settings page, which focuses its search (or the deep-linked
-        // pane). Radix refocuses the trigger in a timeout after closing, which could land after the page's own
-        // focus; yielding lets the page keep it.
+        // A settings deep link can leave focus on body even when we suppress Radix's own return.
+        refocusTrigger(event)
         if (
           useAppStore.getState().activeView === 'settings' &&
           viewAtOpenRef.current !== 'settings'
         ) {
           event.preventDefault()
         }
-        // If nothing took focus a frame later, hand it back to the button: a deep link (Keyboard Shortcuts) turns
-        // off the page's search autofocus and its pane takes none, and a click on blank space leaves the body.
-        refocusTriggerIfFocusLost(triggerRef.current)
       }}
     >
       {account ? (

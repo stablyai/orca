@@ -66,12 +66,18 @@ async function findLoginShellPid(snapshot: DescendantSnapshot): Promise<number |
 
 export async function terminateShutdownDescendants(
   snapshot: DescendantSnapshot,
-  shellIsRootChild: boolean
+  shellIsRootChild: boolean,
+  isCanceled?: () => boolean
 ): Promise<DescendantTreeVerdict> {
   if (snapshot.descendants.length === 0) {
     return 'exited'
   }
   return terminateDescendantSnapshotWithVerdict(snapshot, {
+    sendSignal: (pid, signal) => {
+      if (!isCanceled?.()) {
+        descendantTermination.sendDescendantSignal(pid, signal)
+      }
+    },
     verifyMs: SHUTDOWN_DESCENDANT_VERIFY_MS,
     timeoutMs: SHUTDOWN_DESCENDANT_TABLE_TIMEOUT_MS,
     keepAlive: true,

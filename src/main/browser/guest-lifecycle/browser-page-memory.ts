@@ -1,4 +1,5 @@
 import { getBrowserPageIdleDiscard } from './browser-page-idle-discard'
+import { isDebuggerHeldOnlyForViewport } from '../cdp/debugger/electron-debugger-lease'
 import {
   hasScheduledAgentBrowserPageHold,
   holdAgentBrowserPage,
@@ -83,7 +84,7 @@ export function readBrowserMemoryPageDiscardProtection(
     return { ...protection, protection: 'protected', reason: 'held' }
   }
   try {
-    if (guest.debugger.isAttached()) {
+    if (guest.debugger.isAttached() && !isDebuggerHeldOnlyForViewport(guest)) {
       return { ...protection, protection: 'protected', reason: 'debugger' }
     }
     if (guest.isDevToolsOpened()) {
@@ -238,8 +239,6 @@ export function closeBrowserMemoryPage(pageId: string): void {
     }
   }
 }
-
-export const browserMemoryGeneration = (pageId: string) => pages.get(pageId)?.generation
 
 export async function waitForBrowserPageReady(
   pageId: string,

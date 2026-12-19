@@ -1,14 +1,34 @@
 import { useCallback, useRef, useState } from 'react'
-import { toPng } from 'html-to-image'
 import { Check, Copy, Share2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '../ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip'
 import { ShareUsageCard, type ShareUsageCardProps } from './ShareUsageCard'
-import { getIntlLocale } from '@/i18n/i18n'
+import { formatTokens } from './usage-formatters'
 import { useTranslate } from '@/i18n/use-translate'
 
 type ShareUsageButtonProps = ShareUsageCardProps
+
+async function captureCardImageToClipboard(
+  getCardNode: () => HTMLDivElement | null
+): Promise<'copied' | 'unmounted' | 'failed'> {
+  try {
+    const { toPng } = await import('html-to-image')
+    const cardNode = getCardNode()
+    if (!cardNode) {
+      return 'unmounted'
+    }
+    const dataUrl = await toPng(cardNode, {
+      pixelRatio: 2,
+      backgroundColor: undefined
+    })
+    await window.api.ui.writeClipboardImage(dataUrl)
+    return 'copied'
+  } catch {
+    return 'failed'
+  }
+}
 
 function XIcon(): React.JSX.Element {
   return (
@@ -44,24 +64,20 @@ export function ShareUsageButton(props: ShareUsageButtonProps): React.JSX.Elemen
     [clearCopiedResetTimer]
   )
 
-  const captureToClipboard = useCallback(async () => {
+  const captureToClipboard = useCallback(async (): Promise<boolean> => {
     if (!cardRef.current || capturing) {
-      return
+      return false
     }
     setCapturing(true)
-    try {
-      const dataUrl = await toPng(cardRef.current, {
-        pixelRatio: 2,
-        backgroundColor: undefined
-      })
-      await window.api.ui.writeClipboardImage(dataUrl)
-      return true
-    } finally {
-      if (isMountedRef.current) {
-        setCapturing(false)
+    const outcome = await captureCardImageToClipboard(() => cardRef.current)
+    if (isMountedRef.current) {
+      setCapturing(false)
+      if (outcome === 'failed') {
+        toast.error(t('components.native-chat.composerWorkspace.copyFailed', 'Failed to copy'))
       }
     }
-  }, [capturing])
+    return outcome === 'copied'
+  }, [capturing, t])
 
   const handleCopy = useCallback(async () => {
     const ok = await captureToClipboard()
@@ -96,20 +112,10 @@ export function ShareUsageButton(props: ShareUsageButtonProps): React.JSX.Elemen
     const costStr =
       cost === null ? 'n/a' : cost < 0.01 ? `$${cost.toFixed(4)}` : `$${cost.toFixed(2)}`
 
-    const fmtTokens = (v: number): string => {
-      if (v >= 1_000_000) {
-        return `${(v / 1_000_000).toFixed(1)}M`
-      }
-      if (v >= 1_000) {
-        return `${(v / 1_000).toFixed(1)}k`
-      }
-      return v.toLocaleString(getIntlLocale())
-    }
-
     const lines = [
       `My ${rangeLabel} ${providerName} usage via @orca_build`,
       '',
-      `${fmtTokens(totalTokens)} tokens · ${costStr} est. cost`,
+      `${formatTokens(totalTokens)} tokens · ${costStr} est. cost`,
       '',
       'github.com/stablyai/orca'
     ]

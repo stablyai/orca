@@ -1,11 +1,13 @@
 import {
   automationRunResultNotRecorded,
-  resolveChatAutomationRun
+  resolveChatAutomationRun,
+  withProviderDetail
 } from './automation-chat-run-observation'
 
 import type { JournalPublication } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversations'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import { automationRunFailure } from '../../../shared/automations/history/automation-run-failure-copy'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   readAgentJournalTurn,
@@ -18,11 +20,26 @@ import { automationRunOperationId } from '../launch/automation-run-operation'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
 import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { createAutomationChatRunNoticeWatcher } from './automation-chat-run-notice-watcher'
-import { runtimeNoticeDeps } from './automation-run-owner-notice'
+import { ownerNoticeDatabaseLoading, runtimeNoticeDeps } from './automation-run-owner-notice'
 
 export type ObserveAutomationChatRunOptions = {
   automation?: Automation
   quietMs?: number
+}
+
+/** The run's prompt message id: run-derived for self-sent runs, or from its accepted chat receipt. */
+export function resolveAutomationChatRunMessageId(
+  store: Parameters<typeof readAutomationRunReceipt>[0] | undefined,
+  run: Pick<AutomationRun, 'id' | 'createdAt' | 'chatSessionId'>,
+  sentByRun: boolean
+): string | null {
+  if (sentByRun) {
+    return automationRunOperationId(run, 'run-message')
+  }
+  const receipt = store ? readAutomationRunReceipt(store, run) : null
+  return receipt?.kind === 'chat' && receipt.sessionId === run.chatSessionId && receipt.accepted
+    ? receipt.messageId
+    : null
 }
 
 /** `sentByRun`: the run sent its prompt into an existing or new chat itself, under its run-derived
@@ -40,29 +57,23 @@ export async function observeAutomationChatRun(
     throw new Error('Chat session unavailable')
   }
   const store = await runtime.openAgentSessionRecordStore()
-  const receipt = readAutomationRunReceipt(store, run)
   const agent =
     tuiAgentDisplayName(store.getConversation(run.chatSessionId)?.provider ?? 'Agent') ?? 'Agent'
-  const messageId = sentByRun
-    ? automationRunOperationId(run, 'run-message')
-    : receipt?.kind === 'chat' && receipt.sessionId === run.chatSessionId && receipt.accepted
-      ? receipt.messageId
-      : null
+  const messageId = resolveAutomationChatRunMessageId(store, run, sentByRun)
   if (!messageId) {
     return {
       status: 'dispatch_failed',
-      error: `${agent} could not confirm this run's prompt. Open the chat before running again.`
+      ...automationRunFailure('agentCouldNotConfirmPromptOpenChat', { agent })
     }
   }
   const sessionId = run.chatSessionId
   const automation =
     options?.automation ??
-    (typeof runtime.requireStore === 'function'
-      ? runtime
-          .requireStore()
-          .listAutomations?.()
-          .find((entry) => entry.id === run.automationId)
-      : undefined)
+    runtime
+      .requireStore?.()
+      .listAutomations?.()
+      .find((entry) => entry.id === run.automationId)
+  await ownerNoticeDatabaseLoading(run, automation, runtime.bots?.list() ?? [])
   return new Promise((resolve, reject) => {
     let release: (() => void) | undefined
     let stopTurnEnds: (() => void) | undefined
@@ -112,7 +123,7 @@ export async function observeAutomationChatRun(
       () =>
         finish({
           status: 'dispatch_failed',
-          error: `${agent} did not report a result within 6 hours. Open the chat before running again.`
+          ...automationRunFailure('agentNoResultWithin6h', { agent })
         }),
       Math.max(1, (run.dispatchedAt ?? run.createdAt) + 6 * 60 * 60 * 1000 - Date.now())
     )
@@ -176,7 +187,7 @@ export async function observeAutomationChatRun(
               continue
             }
             if (!work || (!work.working() && !work.hasActionablePrompt())) {
-              finish({ status: 'dispatch_failed', error: automationRunResultNotRecorded(agent) })
+              finish({ status: 'dispatch_failed', ...automationRunResultNotRecorded(agent) })
               return
             }
             continue
@@ -199,7 +210,7 @@ export async function observeAutomationChatRun(
           observed = recorded.catch(() => {})
           await recorded
           if (observation) {
-            finish(observation)
+            finish(await withProviderDetail(observation, turnItem, host, sessionId))
             return
           }
         } while (dirty && !settled)

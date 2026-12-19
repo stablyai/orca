@@ -111,13 +111,14 @@ export function useEmulatorPaneSession({
   )
 
   const clearSessionAfterShutdown = useCallback(
-    (deviceTarget?: string | null) => {
+    (deviceTarget: string | null, deviceStopped: boolean) => {
       if (!mountedRef.current) {
         return
       }
       const target =
         deviceTarget || session?.info?.deviceUdid || session?.info?.device || selectedUdid
-      setDevices((current) => markSimulatorDeviceShutdown(current, target))
+      // A killed helper leaves its device booted.
+      setDevices((current) => markSimulatorDeviceShutdown(current, deviceStopped ? target : null))
       setSession(null)
       liveTargetRef.current = null
       suppressAutoAttachRef.current = true

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { PanZoomImageDialog } from '@/components/editor/document-images/PanZoomImageDialog'
 import { useTranslate } from '@/i18n/use-translate'
+import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 
 export default function TerminalInlineImagePreviewDialog({
   canvas,
@@ -48,11 +49,12 @@ export default function TerminalInlineImagePreviewDialog({
         }
       }}
       onCloseAutoFocus={(event) => {
-        event.preventDefault()
-        // A tab switch or pane teardown can unmount the dialog without a dismissal.
-        if (dismissed.current) {
-          onRestoreFocus()
-        }
+        restoreFocusOnClose(event, () => {
+          // A tab switch or pane teardown can unmount the dialog without a dismissal.
+          if (dismissed.current) {
+            onRestoreFocus()
+          }
+        })
       }}
       src={src}
       title={t('components.terminalPane.inlineImagePreview.title', 'Terminal image')}

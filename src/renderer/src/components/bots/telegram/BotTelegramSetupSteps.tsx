@@ -1,10 +1,10 @@
 // @protected-copy: drawn inside the security-surface setup dialog
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import React, { useId, useState } from 'react'
 import { ExternalLink, Loader2 } from 'lucide-react'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { TelegramIcon } from '@/components/icons/TelegramIcon'
 import { Button } from '@/components/ui/button'
-import { ButtonGroup } from '@/components/ui/button-group'
 import { DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -20,7 +20,7 @@ import {
 } from '../../../../../shared/connector-bot-telegram-contract'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
 import { ConnectorSetupHeader, SignedInAs } from '../connector-connect-parts'
-import { BotTelegramQrFrame } from './BotTelegramQrFrame'
+import { ConnectorQrStep } from '../ConnectorQrStep'
 import {
   formatTelegramOwnerLabel,
   telegramBotOpenUrl,
@@ -42,6 +42,51 @@ export function TelegramQrStep(p: {
   const t = useTranslate()
   const deepLink = p.pairing?.deepLink ?? null
   const activeLink = p.expired ? '' : (deepLink ?? '')
+  const inactive = p.expired || (!deepLink && Boolean(p.error))
+  const status = p.error ? (
+    <p role="status" className="text-xs text-destructive">
+      {p.error === 'signed_out'
+        ? t('bots.telegram.setup.signedOutError', 'Sign in to Orca Cloud to connect Telegram.')
+        : p.error === BOT_TELEGRAM_LINK_LIMIT
+          ? t(
+              'bots.telegram.setup.linkLimitError',
+              '{{name}} already has {{count}} Telegram bots. Remove one, then try again.',
+              { name: p.botName, count: BOT_MAX_CONNECTOR_WORKSPACES }
+            )
+          : p.pairing
+            ? t(
+                'bots.telegram.setup.connectError',
+                "Couldn't finish connecting to Telegram. Check your connection and try again."
+              )
+            : t(
+                'bots.telegram.setup.startError',
+                "Couldn't start Telegram setup. Check your connection and try again."
+              )}{' '}
+      <Button type="button" variant="link" size="inlineText" onClick={p.onRetry}>
+        {t('bots.telegram.setup.tryAgain', 'Try again')}
+      </Button>
+    </p>
+  ) : p.expired ? (
+    <p role="status" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+      <span>{t('bots.telegram.setup.linkExpired', 'Link expired.')}</span>
+      <Button type="button" variant="link" size="inlineText" onClick={p.onRetry}>
+        {t('bots.telegram.setup.tryAgain', 'Try again')}
+      </Button>
+    </p>
+  ) : (
+    <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+      <Loader2 className="size-3 animate-spin" />
+      <span>
+        {p.countdown
+          ? t(
+              'bots.telegram.setup.waitingCountdown',
+              'Waiting for Telegram · expires in {{time}}',
+              { time: p.countdown }
+            )
+          : t('bots.telegram.setup.waiting', 'Waiting for Telegram…')}
+      </span>
+    </p>
+  )
   return (
     <>
       <ConnectorSetupHeader
@@ -49,100 +94,25 @@ export function TelegramQrStep(p: {
         title={t('bots.telegram.setup.title', 'Connect {{name}} to Telegram', { name: p.botName })}
         intro=""
       />
-      <div className="flex flex-col items-center gap-3.5 px-3 pt-1.5 pb-1 text-center">
-        <BotTelegramQrFrame
-          value={activeLink || null}
-          label={t('bots.telegram.setup.qrAria', 'QR code to connect {{name}} to Telegram', {
-            name: p.botName
-          })}
-        />
-        <div className="flex max-w-[340px] flex-col items-center gap-1.5">
-          <p className="text-[13px] leading-relaxed text-foreground/90">
-            {t('bots.telegram.setup.qrLead', 'Scan with your phone, or open it in Telegram.')}
-          </p>
-          {p.error ? (
-            <p role="status" className="text-xs text-destructive">
-              {p.error === 'signed_out'
-                ? t(
-                    'bots.telegram.setup.signedOutError',
-                    'Sign in to Orca Cloud to connect Telegram.'
-                  )
-                : p.error === BOT_TELEGRAM_LINK_LIMIT
-                  ? t(
-                      'bots.telegram.setup.linkLimitError',
-                      '{{name}} already has {{count}} Telegram bots. Remove one, then try again.',
-                      { name: p.botName, count: BOT_MAX_CONNECTOR_WORKSPACES }
-                    )
-                  : p.pairing
-                    ? t(
-                        'bots.telegram.setup.connectError',
-                        "Couldn't finish connecting to Telegram. Check your connection and try again."
-                      )
-                    : t(
-                        'bots.telegram.setup.startError',
-                        "Couldn't start Telegram setup. Check your connection and try again."
-                      )}{' '}
-              <Button type="button" variant="link" size="inlineText" onClick={p.onRetry}>
-                {t('bots.telegram.setup.tryAgain', 'Try again')}
-              </Button>
-            </p>
-          ) : p.expired ? (
-            <p
-              role="status"
-              className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
-            >
-              <span>{t('bots.telegram.setup.linkExpired', 'Link expired.')}</span>
-              <Button type="button" variant="link" size="inlineText" onClick={p.onRetry}>
-                {t('bots.telegram.setup.tryAgain', 'Try again')}
-              </Button>
-            </p>
-          ) : (
-            <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Loader2 className="size-3 animate-spin" />
-              <span>
-                {p.countdown
-                  ? t(
-                      'bots.telegram.setup.waitingCountdown',
-                      'Waiting for Telegram · expires in {{time}}',
-                      { time: p.countdown }
-                    )
-                  : t('bots.telegram.setup.waiting', 'Waiting for Telegram…')}
-              </span>
-            </p>
-          )}
-          <Button
-            type="button"
-            variant="link-underlined"
-            size="inlineText"
-            className="mt-2"
-            onClick={p.onUseToken}
-          >
-            {t('bots.telegram.setup.useToken', 'Use a BotFather token instead')}
-          </Button>
-        </div>
-      </div>
-      <DialogFooter className="sm:justify-between">
-        <Button type="button" variant="ghost" onClick={p.onClose}>
-          {t('bots.telegram.setup.close', 'Close')}
-        </Button>
-        <ButtonGroup>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!activeLink}
-            onClick={() => activeLink && openAppHttpLink(activeLink, { destination: 'system' })}
-          >
-            {t('bots.telegram.setup.openTelegram', 'Open in Telegram')}
-            <ExternalLink className="size-3.5" />
-          </Button>
-          <CopyTextButton
-            text={activeLink}
-            label={t('bots.telegram.setup.copyLink', 'Copy link')}
-            variant="outline"
-            size="icon"
-          />
-        </ButtonGroup>
-      </DialogFooter>
+      <ConnectorQrStep
+        qrValue={deepLink}
+        qrLabel={t('bots.telegram.setup.qrAria', 'QR code to connect {{name}} to Telegram', {
+          name: p.botName
+        })}
+        inactive={inactive}
+        lead={t('bots.telegram.setup.qrLead', 'Scan with your phone, or open it in Telegram.')}
+        status={status}
+        alternative={{
+          label: t('bots.telegram.setup.useToken', 'Use a BotFather token instead'),
+          onClick: p.onUseToken
+        }}
+        activeLink={activeLink}
+        openLabel={t('bots.telegram.setup.openTelegram', 'Open in Telegram')}
+        onOpenLink={(url) => openAppHttpLink(url, { destination: 'system' })}
+        copyLabel={t('bots.telegram.setup.copyLink', 'Copy link')}
+        closeLabel={t('bots.telegram.setup.close', 'Close')}
+        onClose={p.onClose}
+      />
     </>
   )
 }
@@ -260,6 +230,9 @@ export function TelegramTokenStep(p: {
   const inputId = useId()
   const [token, setToken] = useState('')
   const trimmed = token.trim()
+  const [attempted, setAttempted] = useSubmitAttempt()
+  const tokenError = useFieldError(attempted && !trimmed)
+
   const [before, after] = t(
     'bots.telegram.setup.tokenLead',
     'Create a bot in {{link}} and paste its token.',
@@ -276,6 +249,7 @@ export function TelegramTokenStep(p: {
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault()
+          setAttempted(true)
           if (trimmed && !p.busy && !telegramTokenNeedsEdit(p.error)) {
             p.onSubmit(trimmed)
           }
@@ -303,8 +277,10 @@ export function TelegramTokenStep(p: {
             autoComplete="off"
             spellCheck={false}
             disabled={p.busy}
-            value={token}
             aria-invalid={p.error !== null}
+            {...tokenError.props}
+            value={token}
+
             onChange={(event) => {
               setToken(event.target.value)
               if (p.error) {
@@ -312,6 +288,7 @@ export function TelegramTokenStep(p: {
               }
             }}
           />
+          {tokenError.hint}
           {p.error ? (
             <p role="status" className="text-xs text-destructive">
               {p.error === BOT_TELEGRAM_TOKEN_REJECTED
@@ -341,7 +318,7 @@ export function TelegramTokenStep(p: {
           <Button type="button" variant="ghost" disabled={p.busy} onClick={p.onBack}>
             {t('bots.telegram.setup.back', 'Back')}
           </Button>
-          <Button type="submit" disabled={p.busy || !trimmed || telegramTokenNeedsEdit(p.error)}>
+          <Button type="submit" disabled={p.busy}>
             {p.busy ? <Loader2 className="size-3.5 animate-spin" /> : null}
             {p.busy
               ? t('bots.telegram.setup.checking', 'Checking…')

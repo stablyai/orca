@@ -309,6 +309,8 @@ export function projectParityRows(
         ]
       case 'pending-creation':
         return [`PENDING ${row.key}`]
+      case 'project-window-marker':
+        return [`PROJECT_WINDOW ${row.key} window=${row.windowKey} repo=${row.repoId}`]
       // Desktop-only cards: the feed never carries detected worktrees (see exclusions).
       case 'imported-worktrees-card':
       case 'new-external-worktrees-inbox':

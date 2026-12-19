@@ -27,8 +27,6 @@ import {
   retainedTailIncludes,
   type TuiIdleHookTurn
 } from './tui-idle-hook-lane'
-import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
-import { isClaudeDialogHoldingPane } from './claude-open-dialog-hold'
 import { isPtyActivelyTyping, type PtyDeliveryHold } from './terminal-delivery-hold'
 import { isHeadlessScreenLagging } from './blocked-tail-screen-clear'
 import { isShellInFront } from '../input/terminal-command-paint-record'
@@ -186,22 +184,7 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     if (!this.hasOpenApproval()) {
       return false
     }
-    for (const paneKey of this.collectPaneKeysForPty(ptyId)) {
-      if (this.hasOpenApproval(paneKey)) {
-        return true
-      }
-    }
-    const ptyPaneKey = this.paneOfPty(this.ptysById.get(ptyId)).paneKey
-    return Boolean(ptyPaneKey && this.hasOpenApproval(ptyPaneKey))
-  }
-
-  private isClaudeDialogHoldingPty(ptyId: string): boolean {
-    const join = this.readHookRowJoinForPty(ptyId)
-    return isClaudeDialogHoldingPane({
-      row: join ? selectFreshExplicitAgentStatusRow(join, { ignoreStaleness: true }) : null,
-      respawnedAt: this.agentPromptExplicitStatusFloorByPtyId.get(ptyId),
-      readScreenLines: () => this.readLiveTerminalScreenLines(ptyId)
-    })
+    return [...this.collectPaneKeysForPtyWithRaw(ptyId)].some((key) => this.hasOpenApproval(key))
   }
 
   protected isPtyAwaitingUserInput(ptyId: string): boolean {
@@ -212,11 +195,16 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     )
   }
 
-  /** Single-pass delivery input hold: O(1) approval hold, Claude dialog, or fail-closed agy signal/screen. */
+  /** Single-pass delivery input hold: O(1) approval hold, Claude dialog, Claude subagent view,
+   *  or fail-closed agy signal/screen. */
   protected readPtyDeliveryInputHold(ptyId: string): Exclude<PtyDeliveryHold, 'draft'> {
-    return this.hasOpenApprovalForPty(ptyId) || this.isClaudeDialogHoldingPty(ptyId)
-      ? 'prompt'
-      : this.readAntigravityDeliveryScreenHold(ptyId)
+    if (this.hasOpenApprovalForPty(ptyId) || this.isClaudeDialogHoldingPty(ptyId)) {
+      return 'prompt'
+    }
+    if (this.isClaudeOpenSubagentHoldingPty(ptyId)) {
+      return 'open-subagent'
+    }
+    return this.readAntigravityDeliveryScreenHold(ptyId)
   }
 
   protected isPtyBlockedForMailDelivery(ptyId: string): boolean {
@@ -235,7 +223,9 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
   ): Promise<void> {
     if (
       !this.isPtyAwaitingUserInput(ptyId) &&
-      (options?.deferred === true || this.isAntigravityMailGuardTarget(ptyId))
+      (options?.deferred === true ||
+        this.isAntigravityMailGuardTarget(ptyId) ||
+        this.getPaneAgentForTuiIdle(ptyId) === 'claude')
     ) {
       await this.catchUpTrustedScreen(ptyId)
     }

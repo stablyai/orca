@@ -1,4 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  EMPTY_STRUCTURED_AGENT_SESSION,
+  reduceStructuredAgentSession
+} from '../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { withStructuredChatStatus } from '../../../../runtime/session-lifecycle/projection/runtime-mobile-structured-tab-status'
@@ -205,5 +209,64 @@ describe('in-chat harness switching invariants', () => {
     expect(sentPrompt).toContain('[user] work on this')
     expect(sentPrompt).toContain('Billing retry uses exponential backoff.')
     expect(sentPrompt).toContain('Summarize the retry limits')
+  })
+
+  it('clears an active prompt suggestion when switching to a different provider', async () => {
+    const current = await createRig()
+    let liveState = EMPTY_STRUCTURED_AGENT_SESSION
+    const unsubscribeLive = await current.host.subscribe({
+      id: 'live-viewer',
+      sessionId: SESSION,
+      showsPromptSuggestions: true,
+      emit: (event) => {
+        liveState = reduceStructuredAgentSession(liveState, { type: 'event', event })
+      }
+    })
+    try {
+      const firstId = await current.workingSend()
+      await appendAssistantReply(current, 'claude', 'Original Claude context.', 'turn-1')
+      await current.settleAccepted(firstId, 'one')
+      current.providerEvents().setPromptSuggestion?.({
+        id: 'suggestion-1',
+        text: 'Follow up with Claude'
+      })
+      await current.host.flushStreamedEvents(SESSION)
+      await eventually(() =>
+        expect(liveState.promptSuggestion).toEqual({
+          id: 'suggestion-1',
+          text: 'Follow up with Claude'
+        })
+      )
+
+      const dispatchBefore = current.dispatch.mock.calls.length
+      expect(
+        await current.send('Switch to Codex', undefined, {
+          fence: currentFence(current),
+          targetSelection: { agent: 'codex' }
+        }).result
+      ).toMatchObject({ ok: true })
+      await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(dispatchBefore + 1))
+
+      await eventually(() => expect(liveState.promptSuggestion).toBeNull())
+
+      let latePromptSuggestion: unknown = 'unset'
+      const unsubscribeLate = await current.host.subscribe({
+        id: 'late-viewer',
+        sessionId: SESSION,
+        showsPromptSuggestions: true,
+        emit: (event) => {
+          if (event.type === 'batch' && 'promptSuggestion' in event) {
+            latePromptSuggestion = event.promptSuggestion
+          }
+        }
+      })
+      try {
+        await eventually(() => expect(latePromptSuggestion).toBeNull())
+      } finally {
+        unsubscribeLate()
+      }
+    } finally {
+      unsubscribeLive()
+    }
   })
 })

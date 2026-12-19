@@ -3,7 +3,7 @@ import type {
   AgentJournalSubmission
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import {
-  dispatchRejectedByTransientStartFailure,
+  mailRejectionRetry,
   dispatchWasWithdrawn
 } from '../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -96,9 +96,7 @@ export function readJournalDomainMailObservation(
       return {
         kind: 'rejected',
         cancelled: dispatchWasWithdrawn(submission),
-        ...(dispatchRejectedByTransientStartFailure(submission)
-          ? { retryable: true as const }
-          : {}),
+        ...mailRejectionRetry(submission),
         recovered:
           at !== undefined &&
           ((accepted.kind === 'latest-accepted-handover' && accepted.sequence > at) ||

@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { setAppEnvironment, type AppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
@@ -165,5 +168,63 @@ it('decides a launch is foreign before anything about saved accounts, even with 
   expect(await restoreSelectedAntigravityAccount({ HOME: '/home/other' })).toEqual({
     foreign: true
   })
+  expect(
+    await restoreSelectedAntigravityAccount({ HOME: '/home/u' }, undefined, {
+      prefixArgs: ['HOME=/home/other', '/bin/agy']
+    })
+  ).toEqual({
+    foreign: true
+  })
   expect(atLaunch).not.toHaveBeenCalled()
+
+  // Explicit wrapper scripts are foreign, while stock script shims and native binaries keep host authority.
+  const dir = await mkdtemp(join(tmpdir(), 'orca-agy-wrapper-'))
+  try {
+    const wrapper = join(dir, 'custom-agy')
+    await writeFile(wrapper, '#!/bin/sh\nexec /bin/agy "$@"\n')
+    expect(
+      await agyLaunchIsForeign(HOST, { ...linux, command: wrapper, explicitCommand: true })
+    ).toBe(true)
+    expect(await agyLaunchIsForeign(HOST, { ...linux, command: wrapper })).toBe(false)
+    expect(
+      await agyLaunchIsForeign(HOST, { ...linux, command: process.execPath, explicitCommand: true })
+    ).toBe(false)
+    expect(
+      await agyLaunchIsForeign(
+        { USERPROFILE: 'C:\\Users\\U' },
+        {
+          platform: 'win32',
+          hostEnv: { USERPROFILE: 'C:\\Users\\U' },
+          hostHome: () => 'C:\\Users\\U',
+          command: 'C:\\tools\\custom-agy.cmd',
+          explicitCommand: true
+        }
+      )
+    ).toBe(true)
+    expect(
+      await agyLaunchIsForeign(
+        { USERPROFILE: 'C:\\Users\\U' },
+        {
+          platform: 'win32',
+          hostEnv: { USERPROFILE: 'C:\\Users\\U' },
+          hostHome: () => 'C:\\Users\\U',
+          command: 'C:\\tools\\agy.cmd'
+        }
+      )
+    ).toBe(false)
+    expect(
+      await agyLaunchIsForeign(
+        { USERPROFILE: 'C:\\Users\\U' },
+        {
+          platform: 'win32',
+          hostEnv: { USERPROFILE: 'C:\\Users\\U' },
+          hostHome: () => 'C:\\Users\\U',
+          command: 'C:\\tools\\agy.exe',
+          explicitCommand: true
+        }
+      )
+    ).toBe(false)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })

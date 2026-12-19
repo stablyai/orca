@@ -7,7 +7,14 @@ export function createMobileMediaSink(_relativePath: string, mimeType: string): 
   const blobType = playableBrowserMediaMimeType(mimeType)
   return {
     append: (bytes) => {
-      parts.push(new Uint8Array(bytes))
+      // Reuse standalone ArrayBuffer views directly instead of copying every chunk a second time.
+      parts.push(
+        bytes.buffer instanceof ArrayBuffer &&
+          bytes.byteOffset === 0 &&
+          bytes.byteLength === bytes.buffer.byteLength
+          ? new Uint8Array(bytes.buffer, 0, bytes.byteLength)
+          : new Uint8Array(bytes)
+      )
     },
     finish: () => {
       uri = URL.createObjectURL(new Blob(parts, { type: blobType }))

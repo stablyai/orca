@@ -315,6 +315,17 @@ describe('useGitHistoryCommitActions context fencing', () => {
     expect(mocks.getRuntimeGitCommitCompare).toHaveBeenCalledTimes(2)
   })
 
+  it("shows git's message without the Electron IPC wrapper when a compare fails", async () => {
+    mocks.getRuntimeGitCommitCompare.mockRejectedValueOnce(
+      new Error("Error invoking remote method 'git:commitCompare': Error: fatal: bad object 1234")
+    )
+    render(<Probe worktreeId="A" />)
+
+    await latest!.openHistoryCommitDiff(COMMIT)
+
+    expect(mocks.toastError.mock.lastCall?.[0]).toBe('fatal: bad object 1234')
+  })
+
   it('opens a pending diff after switching away from a still-open Graph', async () => {
     const pending = Promise.withResolvers<GitCommitCompareResult>()
     mocks.getRuntimeGitCommitCompare.mockReturnValueOnce(pending.promise)

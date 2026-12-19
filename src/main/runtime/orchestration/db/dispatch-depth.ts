@@ -28,9 +28,15 @@ export type DispatchCreator = (
       /** A structured worker's bare Orca session id, recorded beside its handle. */
       orcaSessionId?: OrcaSessionId | null
       turnSource?: DispatchCreatorTurnSource
+      answerDeliveryId?: string
     }
   /** A structured session with no terminal handle, identified by its Orca session id alone. */
-  | { kind: 'session'; orcaSessionId: OrcaSessionId; turnSource?: DispatchCreatorTurnSource }
+  | {
+      kind: 'session'
+      orcaSessionId: OrcaSessionId
+      turnSource?: DispatchCreatorTurnSource
+      answerDeliveryId?: string
+    }
 ) & {
   /** Whose work a Dispatch it creates is (`DispatchStarter`), stamped on the row once. */
   starter?: string
@@ -42,6 +48,7 @@ export function recordedCreatorIdentity(creator: DispatchCreator): {
   creatorPaneKey: string | null
   creatorOrcaSessionId: OrcaSessionId | null
   creatorTurnSource: DispatchCreatorTurnSource | null
+  creatorAnswerDeliveryId: string | null
   creatorStarter: string | null
 } {
   const creatorStarter = creator.starter ?? null
@@ -51,16 +58,19 @@ export function recordedCreatorIdentity(creator: DispatchCreator): {
       creatorPaneKey: null,
       creatorOrcaSessionId: null,
       creatorTurnSource: null,
+      creatorAnswerDeliveryId: null,
       creatorStarter
     }
   }
   const creatorTurnSource = creator.turnSource ?? null
+  const creatorAnswerDeliveryId = creator.answerDeliveryId ?? null
   if (creator.kind === 'session') {
     return {
       creatorHandle: null,
       creatorPaneKey: null,
       creatorOrcaSessionId: creator.orcaSessionId,
       creatorTurnSource,
+      creatorAnswerDeliveryId,
       creatorStarter
     }
   }
@@ -69,6 +79,7 @@ export function recordedCreatorIdentity(creator: DispatchCreator): {
     creatorPaneKey: creator.paneKey ?? null,
     creatorOrcaSessionId: creator.orcaSessionId ?? null,
     creatorTurnSource,
+    creatorAnswerDeliveryId,
     creatorStarter
   }
 }
@@ -79,6 +90,7 @@ export type CreatorTurnSourcePredecessor = {
   creator_handle: string | null
   creator_orca_session_id: string | null
   creator_turn_source: DispatchCreatorTurnSource | null
+  creator_answer_delivery_id?: string | null
 }
 
 function sameCreatorParty(
@@ -105,10 +117,16 @@ export function inheritConnectorTurnSource(
   if (creator.creatorTurnSource !== null) {
     return creator
   }
-  const inherited = predecessors.some(
+  const inherited = predecessors.find(
     (earlier) => earlier?.creator_turn_source === 'connector' && sameCreatorParty(creator, earlier)
   )
-  return inherited ? { ...creator, creatorTurnSource: 'connector' } : creator
+  return inherited
+    ? {
+        ...creator,
+        creatorTurnSource: 'connector',
+        creatorAnswerDeliveryId: inherited.creator_answer_delivery_id ?? null
+      }
+    : creator
 }
 
 /** The live Dispatch this creator is itself working on, found the way its identity is recorded. */

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SKILL_PACKAGE_CONTENT_TYPE } from '../../../shared/skills/packages/skill-package-manifest'
+import { setMainHttpClient } from '../../network/http-client'
 import { downloadSkillPackageGrant } from './skill-package-download'
 
 const roots: string[] = []
@@ -11,6 +12,7 @@ const bytes = Buffer.from('private skill package')
 const digest = createHash('sha256').update(bytes).digest('hex')
 
 afterEach(async () => {
+  setMainHttpClient(null)
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
@@ -92,6 +94,17 @@ describe('downloadSkillPackageGrant', () => {
     }
     await result.cleanup()
     await expect(readFile(result.archivePath)).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
+  it("downloads through the app's session fetch by default", async () => {
+    const downloadInput = await input({ fetcher: undefined })
+    const sessionFetch = vi.fn(async () => response(bytes))
+    setMainHttpClient({ fetch: sessionFetch, proxySession: () => null })
+
+    const result = await downloadSkillPackageGrant(downloadInput)
+
+    expect(sessionFetch).toHaveBeenCalledOnce()
+    await result.cleanup()
   })
 
   it('rejects untrusted origins and insecure grant URLs before fetch', async () => {

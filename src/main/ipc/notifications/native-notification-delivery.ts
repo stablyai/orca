@@ -19,6 +19,10 @@ import {
 } from './native-notification-lifecycle'
 import { recordNotificationDeliveryOutcome } from './notification-permission-probe'
 import {
+  resolveNotificationWorkspace,
+  type NotificationWorkspaceRuntime
+} from './notification-owner-routing'
+import {
   openNotificationClickRoute,
   resolveNotificationClickRoute
 } from './notification-click-route'
@@ -31,7 +35,8 @@ import {
 export function deliverNativeNotification(
   args: NotificationDispatchRequest,
   notificationOptions: ReturnType<typeof buildNotificationOptions>,
-  settings: NotificationSettings
+  settings: NotificationSettings,
+  runtime?: NotificationWorkspaceRuntime
 ): NotificationDispatchResult | Promise<NotificationDispatchResult> {
   if (getEffectiveNotificationSoundId(settings) !== 'system') {
     notificationOptions.silent = true
@@ -40,8 +45,9 @@ export function deliverNativeNotification(
     ...notificationOptions,
     ...macosNotificationIdentity(args)
   })
-  if (args.notificationId) {
-    const previous = activeNotificationsById.get(args.notificationId)
+  const { notificationId, source } = args
+  if (notificationId) {
+    const previous = activeNotificationsById.get(notificationId)
     if (previous) {
       closeDesktopNotification(previous.notification)
       previous.release()
@@ -54,7 +60,7 @@ export function deliverNativeNotification(
   const displayConfirmation = args.requireDisplayConfirmation
     ? trackNotificationDisplay(notification)
     : undefined
-  const entryForId: { notification: Notification; release: () => void } | null = args.notificationId
+  const entryForId: { notification: Notification; release: () => void } | null = notificationId
     ? { notification, release: () => {} }
     : null
   const release = retainNotificationUntilRelease(notification, () => {
@@ -68,18 +74,18 @@ export function deliverNativeNotification(
       notification.removeListener('failed', failedHandler)
       failedHandler = null
     }
-    if (args.notificationId && activeNotificationsById.get(args.notificationId) === entryForId) {
-      activeNotificationsById.delete(args.notificationId)
+    if (notificationId && activeNotificationsById.get(notificationId) === entryForId) {
+      activeNotificationsById.delete(notificationId)
     }
   })
-  if (entryForId && args.notificationId) {
+  if (entryForId && notificationId) {
     entryForId.release = release
-    activeNotificationsById.set(args.notificationId, entryForId)
+    activeNotificationsById.set(notificationId, entryForId)
   }
 
   failedHandler = (_event, error) => {
-    // Release immediately on macOS delivery/signing failure instead of waiting for retention expiry.
-    logNativeNotificationFailure(args.source, error)
+    // Release immediately on macOS delivery/signing failure instead of holding a history slot.
+    logNativeNotificationFailure(source, error)
     // Feed permission-card fallback evidence.
     recordNotificationDeliveryOutcome('failed')
     release()
@@ -94,15 +100,16 @@ export function deliverNativeNotification(
     args.worktreeId && sharedNotificationShareId
       ? scopeSharedFolderWorkspaceKey(sharedNotificationShareId, args.worktreeId)
       : args.worktreeId
+  const workspaceIdentity = resolveNotificationWorkspace(args, runtime)
   const clickRoute = resolveNotificationClickRoute(
     worktreeId,
     args.paneKey,
     args.surface === 'agent-session'
   )
-  if (clickRoute) {
+  if (clickRoute && workspaceIdentity) {
     clickHandler = () => {
       release()
-      openNotificationClickRoute(clickRoute)
+      void openNotificationClickRoute(clickRoute, workspaceIdentity)
     }
     notification.on('click', clickHandler)
   }

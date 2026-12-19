@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
@@ -37,12 +38,15 @@ export function useSidebarExternalWorktreeCards(args: {
     [args.filterRepoIds, repos]
   )
   const { updateRepo, fetchWorktrees } = getAppStoreState()
-  const worktreeVisibilityDefaults = useAppStore((s) => s.settings?.worktreeVisibilityDefaults)
+  const worktreeVisibilityDefaults = useAppStoreKey(
+    'settings',
+    (settings) => settings?.worktreeVisibilityDefaults
+  )
   const visibilitySettings = useMemo(
     () => (worktreeVisibilityDefaults !== undefined ? { worktreeVisibilityDefaults } : null),
     [worktreeVisibilityDefaults]
   )
-  const visibilityDefaultsByHost = useAppStore((s) => s.worktreeVisibilityDefaultsByHost)
+  const visibilityDefaultsByHost = useAppStoreKey('worktreeVisibilityDefaultsByHost')
   const [importedWorktreeCardActionState, setImportedWorktreeCardActionState] = useState<
     Map<string, ImportedWorktreeCardActionState>
   >(EMPTY_IMPORTED_ACTION_STATE)

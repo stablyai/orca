@@ -38,6 +38,7 @@ import {
 } from '../../../commits/mobile-commit-failure-recovery'
 import { useMobileCommitFailureRecovery } from '../../../commits/use-mobile-commit-failure-recovery'
 import { MobileCommitFailurePanel } from '../../../commits/MobileCommitFailurePanel'
+import { textGenerationErrorText } from '../../../commits/text-generation-failure-copy'
 import type { MobilePrTab } from '../use-mobile-pr-tab'
 import { prSheetStylesSheet as sheetStylesSheet } from '../pr-tab-styles'
 import { PrBasePicker } from './PrBasePicker'
@@ -206,7 +207,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
       if (result.success) {
         update({ title: result.fields.title || fields.title, body: result.fields.body })
       } else if (!result.canceled) {
-        setMessage({ text: result.error, error: true })
+        setMessage({ text: textGenerationErrorText(result), error: true })
       }
     } catch (err) {
       if (generation === generationRef.current) {

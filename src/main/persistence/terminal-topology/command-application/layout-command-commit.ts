@@ -6,9 +6,11 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 import type {
   LayoutApplyOutcome,
   LayoutCommand,
+  LayoutCommandResult,
   LayoutEffects
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { DurableProfileStateMutation } from '../../loading-store/store-runtime-state'
+import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
+import type { BatchableDurableProfileStateMutation } from '../../loading-store/store-runtime-state'
 import {
   keepPartitionHeldLayout,
   partitionHeldLayoutOf
@@ -33,6 +35,14 @@ export type LayoutCommandRun = {
   /** Stop replacements before writing; false preserves existing bindings. */
   stopBeforeWrite?: (ptyIds: readonly string[]) => boolean
   noteEffects?: (effects: LayoutEffects) => void
+  /**
+   * Runs inside a write that changes the layout, before main publishes it; false vetoes the write.
+   * Must not throw. A write that changes nothing does not call it.
+   */
+  onApplied?: (
+    result: LayoutCommandResult,
+    workspace: WorkspaceLayout | undefined
+  ) => boolean | void
 }
 
 // Preserve quiesced WSL rows.
@@ -52,7 +62,7 @@ export function commitWindowPaneDetach(
   command: WindowPaneDetachCommand,
   context: TerminalTopologyCommitContext,
   run: LayoutCommandRun = {}
-): DurableProfileStateMutation<LayoutApplyOutcome> {
+): BatchableDurableProfileStateMutation<LayoutApplyOutcome> {
   const resolved = resolveWindowPaneDetach(
     context.hostIds().map((hostId) => ({ hostId, session: context.getSession(hostId) })),
     hostIds,
@@ -89,7 +99,7 @@ export function commitLayoutCommand(
   command: LayoutCommand,
   context: TerminalTopologyCommitContext,
   run: LayoutCommandRun = {}
-): DurableProfileStateMutation<LayoutApplyOutcome> {
+): BatchableDurableProfileStateMutation<LayoutApplyOutcome> {
   const changes = hostIds.map((hostId) => changeIn(hostId, command, context, run.live))
   const routed = changes[0]?.change.value
   // A refusal writes nothing and names no workspace, so readers reload nothing.
@@ -104,6 +114,13 @@ export function commitLayoutCommand(
   if (effects) {
     run.noteEffects?.(effects)
   }
+  const changed = changes.some(
+    ({ change }) => change.value.ok && (change.session !== null || change.views !== undefined)
+  )
+  const model = changes[0]!.change.model?.workspaces[command.workspace]
+  if (changed && run.onApplied?.(routed.result, model) === false) {
+    return { value: { ok: false, code: 'group_set_changed' }, persist: false }
+  }
   return written(
     routed,
     changes.filter(({ change }) => change.value.ok),
@@ -115,7 +132,7 @@ export function commitLayoutCommand(
 export function commitLayoutCommandsAcrossPartitions(
   batches: readonly { hostId: WorkspaceSessionPartitionId; command: LayoutCommand }[],
   context: TerminalTopologyCommitContext
-): DurableProfileStateMutation<LayoutApplyOutcome> {
+): BatchableDurableProfileStateMutation<LayoutApplyOutcome> {
   const changes = batches.map(({ hostId, command }) => changeIn(hostId, command, context))
   const refused = changes.find(({ change }) => !change.value.ok)?.change.value
   const first = changes[0]?.change.value
@@ -154,7 +171,7 @@ function written(
   value: LayoutApplyOutcome,
   applied: readonly PartitionChange[],
   context: TerminalTopologyCommitContext
-): DurableProfileStateMutation<LayoutApplyOutcome> {
+): BatchableDurableProfileStateMutation<LayoutApplyOutcome> {
   const { editorViews } = context
   // View-only changes still need publication even without a durable session write.
   const viewRestores = applied.flatMap(({ hostId, change }) =>
@@ -182,7 +199,12 @@ function written(
     return { value, persist: false }
   }
   if (sessionRestores.length === 0) {
-    return { value, persist: false, writtenWorkspaces }
+    return {
+      value,
+      persist: false,
+      rollback: () => viewRestores.forEach((restore) => restore()),
+      writtenWorkspaces
+    }
   }
   const restores = [...viewRestores, ...sessionRestores]
   return { value, rollback: () => restores.forEach((restore) => restore()), writtenWorkspaces }

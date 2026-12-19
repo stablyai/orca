@@ -133,3 +133,21 @@ it.each(['local auth', 'pending host read'] as const)(
     expect(rpc).toHaveBeenCalledTimes(earlier ? 1 : 0)
   }
 )
+
+it('does not pin Connect Slack to a removed old team when cloud still has a stale created app', async () => {
+  const staleCloud = { state: 'created' as const, teamId: 'T-OLD', appId: 'A-OLD' }
+  expect(
+    await initialSlackSetupStep(localBot, staleCloud, undefined, undefined, undefined)
+  ).toEqual({ kind: 'token', reconnect: false, error: null })
+
+  // Another bot on this computer is in an active workspace: offer that instead of the removed one.
+  publishBots([{ ...localBot, id: 'other', slack: { appId: 'A-NEW', teamId: 'T-NEW' } }])
+  expect(
+    await initialSlackSetupStep(localBot, staleCloud, undefined, undefined, undefined)
+  ).toMatchObject({ kind: 'prepare', teamId: 'T-NEW', update: false })
+
+  // Naming the workspace explicitly (e.g. Finish setup on its card) still resumes that workspace.
+  expect(
+    await initialSlackSetupStep(localBot, staleCloud, 'T-OLD', undefined, undefined)
+  ).toMatchObject({ kind: 'prepare', teamId: 'T-OLD', update: false })
+})

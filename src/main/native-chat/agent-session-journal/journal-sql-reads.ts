@@ -103,6 +103,12 @@ export function journalSqlReads(
       }
       return items
     },
+    codexHistory: async (input, signal) =>
+      (await read({ kind: 'codex-history', ...input }, { signal })).history,
+    piHistory: async (lineage, signal) =>
+      (await read({ kind: 'pi-history', lineage: [...lineage] }, { signal })).history,
+    claudeHistoryHead: async (sessionId, signal) =>
+      (await read({ kind: 'claude-history-head', sessionId }, { signal })).head,
     acpHistory: async (input) => (await read({ kind: 'acp-history', ...input })).history,
     acpHistoryRows: async (itemIds) => (await read({ kind: 'acp-history-rows', itemIds })).rows,
     acpHistoryItems: async (itemIds) => {
@@ -136,6 +142,8 @@ export function journalSqlReads(
     statusState: async (currentFence) =>
       (await read({ kind: 'status-state', currentFence })).status,
     input,
+    terminalUsageLimitStatus: async (turnItemId) =>
+      (await read({ kind: 'terminal-usage-limit-status', turnItemId })).status,
     usageLimitCut: async (options) => (await read({ kind: 'usage-limit-cut' }, options)).cut,
     usageLimitSweepCut: async (options) =>
       (await read({ kind: 'usage-limit-sweep-cut' }, options)).cut,
@@ -156,6 +164,8 @@ export function journalSqlReads(
     latestPrompt: async () => (await read({ kind: 'latest-prompt' })).prompt,
     restartProgress: async (cursor) => (await read({ kind: 'restart-progress', cursor })).progress,
     outgrownChild: async (input) => (await read({ kind: 'outgrown-child', input })).child,
+    executionOutputMatches: async (probe, signal) =>
+      (await read({ kind: 'execution-output-matches', probe }, { signal })).matchedIndices,
     contextFloor: async () => (await read({ kind: 'context-floor' })).floor,
     cursor: async () => (await metadata()).cursor,
     physicalCursor: async (signal) => (await metadata(signal)).physicalCursor,
@@ -200,7 +210,8 @@ export function journalSqlReads(
       (await read({ kind: 'running-turn', root: options?.root }, options)).running,
     threadGoalSource: async () => (await read({ kind: 'thread-goal-source' })).source,
     claudeSnapshot: async () => (await read({ kind: 'claude-snapshot' })).snapshot,
-    contextUsage: async () => (await read({ kind: 'context-usage' })).usage,
+    optionsContext: async (includeUsage) =>
+      (await read({ kind: 'options-context', includeUsage })).context,
     visitItems: async (filter, visit) => {
       const { signal, running, agentId } = filter
       const selection: JournalItemKindsSelection =
@@ -230,4 +241,10 @@ export function journalSqlReads(
       }
     }
   })
+}
+
+/** Whether the agent accepted a person's send after `at`. */
+export async function personSentAfter(reads: JournalSqlReads, at: number): Promise<boolean> {
+  const sentAt = await reads.latestPersonAcceptedAt()
+  return sentAt !== null && sentAt > at
 }

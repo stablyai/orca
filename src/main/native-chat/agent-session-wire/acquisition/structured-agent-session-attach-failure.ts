@@ -1,4 +1,6 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { keptProviderRelayUnreachableErrorWithin } from '../../../provider-relay/provider-relay-kept-rebind'
+import { providerRelayPlacementLogFields } from '../../../provider-relay/provider-relay-placed-records'
 import type { AttachFlowInput } from './structured-agent-session-attach-flow'
 import '../providers/structured-agent-session-adapter'
 import {
@@ -121,4 +123,27 @@ export async function settleUnsupportedReservation(
   } catch (error) {
     throw new AggregateError([error], 'agent session unsupported reservation settlement failed')
   }
+}
+
+export function warnFailedProviderStart(
+  logger: AttachFlowInput['logger'],
+  sessionId: string,
+  record: AgentSessionRecord | null,
+  error: unknown,
+  logNonRelayFailure: boolean
+): void {
+  const unreachable = keptProviderRelayUnreachableErrorWithin(error)
+  if (!logNonRelayFailure && !unreachable) {
+    return
+  }
+  const owner = unreachable
+    ? (unreachable.owner ??
+      (unreachable.chatKey === sessionId ? providerRelayPlacementLogFields(record) : {}))
+    : {}
+  logger.warn('starting the provider failed', {
+    scope: 'provider-start',
+    sessionId,
+    error,
+    ...owner
+  })
 }

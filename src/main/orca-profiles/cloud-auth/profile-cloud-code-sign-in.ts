@@ -1,6 +1,7 @@
 import type { ConnectCurrentOrcaProfileResult } from '../../../shared/orca-profiles/orca-profiles'
 import type { OrcaCloudAuthConfig } from './profile-cloud-auth-config'
 import { exchangeOrcaCloudAuthCode } from './profile-cloud-client'
+import { cloudSignInFailure } from './profile-cloud-request-error'
 import { beginCloudConnectAttempt } from './profile-cloud-connect-attempts'
 import type { OrcaCloudAuthorizationCode } from './profile-cloud-pkce'
 import { getCurrentOrcaProfileAuthStatus } from './profile-cloud-service'
@@ -33,7 +34,7 @@ export async function signInCurrentOrcaProfileWithCode(
     return {
       status: 'failed',
       auth: auth(),
-      error: error instanceof Error ? error.message : String(error)
+      ...cloudSignInFailure(error)
     }
   }
   const outcome = await commitExchangedCloudSession({
@@ -48,7 +49,8 @@ export async function signInCurrentOrcaProfileWithCode(
     return { status: 'cancelled', auth: auth() }
   }
   if (outcome.status === 'refused') {
-    return { status: 'failed', auth: auth(), error: outcome.error }
+    // The refusal's English, and its code when it has one.
+    return { ...outcome, status: 'failed', auth: auth() }
   }
   return {
     status: 'connected',

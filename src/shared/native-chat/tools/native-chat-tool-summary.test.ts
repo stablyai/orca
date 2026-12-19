@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   briefToolArg,
+  createToolInputDisplay,
   describeToolInput,
   summarizeToolInput,
   truncateToolDetail
@@ -41,5 +42,40 @@ describe('describeToolInput', () => {
 
     expect(LONE_SURROGATE.test(label)).toBe(false)
     expect(label).toBe(`…${'x'.repeat(78)}`)
+  })
+
+  it('names the first file a bare apply_patch envelope edits', () => {
+    const patch = [
+      '*** Begin Patch',
+      '*** Add File: C:\\r\\plan.md',
+      '+# Plan',
+      '*** Update File: C:\\r\\notes.md',
+      '@@',
+      '-old',
+      '+new',
+      '*** End Patch'
+    ].join('\r\n')
+
+    expect(describeToolInput(patch)).toBe('C:\\r\\plan.md')
+    expect(createToolInputDisplay(patch)).toMatchObject({
+      label: 'C:\\r\\plan.md',
+      filePath: 'C:\\r\\plan.md',
+      hasDetail: true
+    })
+  })
+
+  it('keeps a string without a whole envelope as its own label', () => {
+    expect(describeToolInput('*** Begin Patch\n*** Add File: a.md\n+x')).toBe(
+      '*** Begin Patch *** Add File: a.md +x'
+    )
+  })
+
+  it('keeps the label of a string that only quotes an envelope', () => {
+    const heredoc =
+      "apply_patch <<'EOF'\n*** Begin Patch\n*** Add File: a.md\n+x\n*** End Patch\nEOF"
+    expect(describeToolInput(heredoc)).toBe(
+      "apply_patch <<'EOF' *** Begin Patch *** Add File: a.md +x *** End Patch EOF"
+    )
+    expect(createToolInputDisplay(heredoc).filePath).toBeNull()
   })
 })

@@ -1,7 +1,8 @@
 import { OrcaRuntimeWithVisibleSnapshotPreview } from './terminal-visible-state'
 import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from '../wait/terminal-interactive-probe-budget'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { showsAgentDialog } from '../wait/claude-open-dialog-hold'
+import { isClaudeDialogHoldingPane, showsAgentDialog } from '../wait/claude-open-dialog-hold'
+import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { detectTerminalWaitBlockedReason } from '../wait/terminal-wait-detection'
 import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
@@ -41,11 +42,7 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
     if (!pty && !handle) {
       return null
     }
-    const paneKeys = this.collectPaneKeysForPty(ptyId)
-    const ptyPaneKey = this.paneOfPty(pty).paneKey
-    if (ptyPaneKey) {
-      paneKeys.add(ptyPaneKey)
-    }
+    const paneKeys = this.collectPaneKeysForPtyWithRaw(ptyId)
     const handles = this.getExistingTerminalHandlesForPtyId(ptyId)
     const handlePaneKey = handle ? this.getPaneKeyForTerminalHandle(handle) : null
     if (handlePaneKey) {
@@ -77,6 +74,37 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
     return this.providerSnapshotPreferredPtys.has(ptyId)
       ? this.readCurrentProviderVisibleState(ptyId)
       : this.readCaughtUpRuledScreen(ptyId)
+  }
+
+  protected isClaudeDialogHoldingPty(ptyId: string): boolean {
+    const join = this.readHookRowJoinForPty(ptyId)
+    return isClaudeDialogHoldingPane({
+      row: join ? selectFreshExplicitAgentStatusRow(join, { ignoreStaleness: true }) : null,
+      respawnedAt: this.agentPromptExplicitStatusFloorByPtyId.get(ptyId),
+      readScreenLines: () => this.readLiveTerminalScreenLines(ptyId),
+      readTrustedScreenLines: () =>
+        this.getPaneAgentForTuiIdle(ptyId) === 'claude'
+          ? (this.readCurrentTrustedScreen(ptyId)?.lines ?? null)
+          : null
+    })
+  }
+
+  /** Typed wake lines would land in the Claude subagent transcript its agent-view plugin shows. */
+  protected isClaudeOpenSubagentHoldingPty(ptyId: string): boolean {
+    return (
+      this.getPaneAgentForTuiIdle(ptyId) === 'claude' &&
+      agentHookServer.claudeSubagentInView(this.collectPaneKeysForPtyWithRaw(ptyId))
+    )
+  }
+
+  /** collectPaneKeysForPty plus the PTY's raw pane key, which it drops when unparseable. */
+  protected collectPaneKeysForPtyWithRaw(ptyId: string): Set<string> {
+    const paneKeys = this.collectPaneKeysForPty(ptyId)
+    const ptyPaneKey = this.paneOfPty(this.ptysById.get(ptyId)).paneKey
+    if (ptyPaneKey) {
+      paneKeys.add(ptyPaneKey)
+    }
+    return paneKeys
   }
 
   /** Bounded async catch-up of the trusted screen before sending a sensitive keystroke like Enter.

@@ -15,17 +15,17 @@ export function useTerminalInlineImageMenu(
   menuItem: React.JSX.Element | null
   dialog: React.JSX.Element | null
   hasPendingPreview: () => boolean
-  openAfterMenuClose: () => boolean
+  openAfterMenuClose: (allowOpen: boolean) => boolean
 } {
   const t = useTranslate()
   const [previewImage, setPreviewImage] = useState<TerminalMenuInlineImage | null>(null)
   const pendingPreview = useRef<TerminalMenuInlineImage | null>(null)
   return {
     hasPendingPreview: () => pendingPreview.current !== null,
-    openAfterMenuClose: () => {
+    openAfterMenuClose: (allowOpen) => {
       const preview = pendingPreview.current
       pendingPreview.current = null
-      if (!preview) {
+      if (!allowOpen || !preview) {
         return false
       }
       // A warm lazy chunk must not focus its dialog until the menu has released focus.

@@ -17,6 +17,7 @@ const {
   createPackagedRuntimeNodeModuleResources,
   prunePackagedNodePty,
   prunePackagedRuntimeNodeModules,
+  prunePackagedUnusedSharedFiles,
   readPackage
 } = require('../../../packaged-runtime-node-modules.cjs')
 const { copyPackagedTranscribeCpp } = require('../../../packaged-transcribe-cpp.cjs')
@@ -175,5 +176,35 @@ describe('packaged runtime node_modules prune', () => {
     expect(existsSync(join(addonDir, 'build', 'Release', 'orca_windows_security.node'))).toBe(true)
     expect(existsSync(join(addonDir, 'build', 'Release', 'orca_windows_security.pdb'))).toBe(false)
     expect(existsSync(join(objDir, 'security.obj'))).toBe(false)
+  })
+
+  it('keeps shared worker entries spawned by path, and their reachable files', () => {
+    resourcesDir = realpathSync(mkdtempSync(join(tmpdir(), 'orca-runtime-prune-')))
+    const outDir = join(resourcesDir, 'app.asar.unpacked', 'out')
+    const hostStoreDir = join(outDir, 'shared', 'remote-runtime', 'host-store')
+    mkdirSync(join(outDir, 'cli'), { recursive: true })
+    mkdirSync(hostStoreDir, { recursive: true })
+    writeFileSync(
+      join(outDir, 'cli', 'index.js'),
+      "require('../shared/remote-runtime/host-store/client.js')\n"
+    )
+    // The client spawns the worker by filename string; no require reaches the entry (#71406).
+    writeFileSync(
+      join(hostStoreDir, 'client.js'),
+      "const entry = 'runtime-environment-store-worker-entry.js'\n"
+    )
+    writeFileSync(
+      join(hostStoreDir, 'runtime-environment-store-worker-entry.js'),
+      "require('./batch.js')\n"
+    )
+    writeFileSync(join(hostStoreDir, 'batch.js'), 'module.exports = {}\n')
+    writeFileSync(join(hostStoreDir, 'unused.js'), 'module.exports = {}\n')
+
+    prunePackagedUnusedSharedFiles(resourcesDir)
+
+    expect(existsSync(join(hostStoreDir, 'client.js'))).toBe(true)
+    expect(existsSync(join(hostStoreDir, 'runtime-environment-store-worker-entry.js'))).toBe(true)
+    expect(existsSync(join(hostStoreDir, 'batch.js'))).toBe(true)
+    expect(existsSync(join(hostStoreDir, 'unused.js'))).toBe(false)
   })
 })
