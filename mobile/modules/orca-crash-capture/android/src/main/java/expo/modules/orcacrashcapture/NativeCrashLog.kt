@@ -78,7 +78,14 @@ internal object NativeCrashLog {
         entry.put("at", System.currentTimeMillis())
         if (isJsError(throwable)) entry.put("jsError", true)
         // Not for long: an acknowledgement in flight on another thread must not hold up a dying process.
-        val locked = spoolLock.tryLock(250, TimeUnit.MILLISECONDS)
+        val locked =
+          try {
+            spoolLock.tryLock(250, TimeUnit.MILLISECONDS)
+          } catch (_: InterruptedException) {
+            // The crashing thread was interrupted; its crash is saved all the same.
+            Thread.currentThread().interrupt()
+            false
+          }
         try {
           // Beside the ones still waiting to be read, so neither an unread crash nor this one is given up.
           val waiting = savedExceptions(context).takeLast(MAX_SAVED - 1)
@@ -118,11 +125,12 @@ internal object NativeCrashLog {
   // Whole or not at all: a write that fails halfway must not cost the entries already waiting.
   private fun replaceSpool(context: Context, entries: List<JSONObject>) {
     val saved = file(context)
+    val next = File(saved.parentFile, "${saved.name}.next")
     if (entries.isEmpty()) {
       saved.delete()
+      next.delete()
       return
     }
-    val next = File(saved.parentFile, "${saved.name}.next")
     try {
       next.writeText(JSONArray(entries).toString())
       if (!next.renameTo(saved)) throw java.io.IOException("could not replace the crash spool")
@@ -138,8 +146,11 @@ internal object NativeCrashLog {
     return try {
       val parsed = JSONArray(saved.readText())
       (0 until parsed.length()).mapNotNull { parsed.optJSONObject(it) }
-    } catch (_: Exception) {
+    } catch (_: org.json.JSONException) {
       saved.delete()
+      emptyList()
+    } catch (_: Exception) {
+      // Unreadable just now, such as out of file handles: left for a later read.
       emptyList()
     }
   }
