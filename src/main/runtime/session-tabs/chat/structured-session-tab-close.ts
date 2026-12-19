@@ -294,7 +294,10 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
       eligible: () => this.passiveStructuredSessionTabChangeEligible({ close: sessionId })
     })
 
-    this.queueChatTabChanges(changesNow)
+    void this.persistHeadlessCloseSuccessors(
+      this.queueChatTabChanges(changesNow),
+      targets.map((target) => target.worktreeId)
+    )
   }
 
   // A window saves its own layout whole, chat tabs included; only a host with none saves them here.
@@ -311,7 +314,11 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
     eligible?: (change: ChatTabChange) => boolean
   ): Promise<void> {
     return StartupChatTabBatch.applyWindowlessChatTabEntries(entries, eligible, {
-      queue: (queued) => this.queueChatTabChanges(queued),
+      queue: (queued) =>
+        this.persistHeadlessCloseSuccessors(
+          this.queueChatTabChanges(queued),
+          queued.flatMap(({ worktreeId, change }) => ('close' in change ? [worktreeId] : []))
+        ),
       hasAuthoritativeWindow: () => this.hasAuthoritativeWindow(),
       sessionFor: (id) => this.getWorkspaceSessionForWorktree(id),
       hostIdFor: (id) => this.getWorkspaceSessionHostIdForWorktree(id),

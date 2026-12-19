@@ -1,5 +1,13 @@
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { selectMobileSessionTab } from '../../session-tabs/layout/mobile-session-tab-selection'
+import {
+  resolveMobileSessionActiveTab,
+  selectMobileSessionTab
+} from '../../session-tabs/layout/mobile-session-tab-selection'
+import {
+  savedPickLags,
+  withLivePickHistory,
+  withSavedShownTab
+} from '../../session-tabs/layout/saved-active-session-tab'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as MobileSessionPublication } from '../../session-tabs/publication/session-tabs-change-publication'
 import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as MobileSessionPreservation } from '../../session-tabs/restoration/mobile-session-publication-preservation'
 import { OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh } from './perform-mobile-session-pty-records-refresh'
@@ -9,7 +17,10 @@ import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type {
+  RuntimeMobileSessionSnapshotTab,
+  RuntimeMobileSessionTerminalTab
+} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import { navigationTargetsClients } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import {
@@ -17,10 +28,8 @@ import {
   deriveClientSessionTabSelection,
   projectClientSessionTabSelection
 } from '../../client/navigation/client-session-tab-selection-projection'
-import {
-  buildHeadlessMobileSessionTabGroups,
-  cloneTerminalLayoutSnapshot
-} from '../../terminal/surface/mobile-session-layout-projection'
+import { windowOwns } from '../../session-tabs/person/person-workspace-target'
+import { buildHeadlessMobileSessionTabGroups } from '../../terminal/surface/mobile-session-layout-projection'
 import { resolveLocalStructuredSessionSnapshotKey } from '../../session-tabs/restoration/mobile-session-structured-alias-merge'
 
 export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh {
@@ -202,17 +211,42 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
     snapshot: RuntimeMobileSessionTabsSnapshot,
     tab: RuntimeMobileSessionTerminalTab
   ): boolean {
-    if (snapshot.publicationEpoch.includes(':headless-merge:')) {
-      return false
-    }
+    return (
+      !this.windowOwnsMobileSessionSelection(snapshot) &&
+      this.shouldMaterializeHeadlessMobileSessionTab(snapshot, tab)
+    )
+  }
+
+  private windowOwnsMobileSessionSelection(snapshot: RuntimeMobileSessionTabsSnapshot): boolean {
+    return (
+      snapshot.publicationEpoch.includes(':headless-merge:') ||
+      (this.authoritativeWindowId !== null &&
+        this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID &&
+        this.graphStatus === 'ready')
+    )
+  }
+
+  /** Saves and publishes a chat, editor or browser pick no window will, unless a newer one stands. */
+  protected saveHeadlessHostTabPick(worktreeId: string, tabId: string, ticket: number): void {
+    const snapshots = this.mobileSessionTabsByWorktree
+    const snapshot = snapshots.get(worktreeId)
+    const tab = snapshot?.tabs.find((candidate) => candidate.id === tabId)
     if (
-      this.authoritativeWindowId !== null &&
-      this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID &&
-      this.graphStatus === 'ready'
+      !snapshot ||
+      !tab ||
+      !snapshots.hostPicks.stands(worktreeId, ticket, snapshot.activeTabId, tabId) ||
+      (windowOwns(worktreeId) && this.windowOwnsMobileSessionSelection(snapshot))
     ) {
-      return false
+      return
     }
-    return this.shouldMaterializeHeadlessMobileSessionTab(snapshot, tab)
+    const next = withLivePickHistory(
+      snapshot,
+      selectMobileSessionTab({ ...snapshot, snapshotVersion: snapshot.snapshotVersion + 1 }, tab)
+    )
+    this.persistHeadlessActiveSessionTab(worktreeId, tab, next, 'pick')
+    snapshots.hostPicks.credit(ticket, () =>
+      this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, next))
+    )
   }
 
   protected activateHeadlessMobileSessionTerminalTab(
@@ -230,7 +264,7 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
       activeTab,
       snapshot.tabGroups
     )
-    const nextSnapshot = selectMobileSessionTab(
+    const selected = selectMobileSessionTab(
       {
         ...snapshot,
         activeGroupId:
@@ -245,57 +279,46 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
       },
       activeTab
     )
-    this.persistHeadlessTerminalActiveLeaf(worktreeId, activeTab, nextSnapshot)
+    const nextSnapshot = withLivePickHistory(snapshot, selected)
+    this.persistHeadlessActiveSessionTab(worktreeId, activeTab, nextSnapshot, 'pick')
     this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, nextSnapshot))
   }
 
-  protected persistHeadlessTerminalActiveLeaf(
+  protected persistHeadlessActiveSessionTab(
     worktreeId: string,
-    tab: RuntimeMobileSessionTerminalTab,
-    snapshot: RuntimeMobileSessionTabsSnapshot
+    tab: RuntimeMobileSessionSnapshotTab,
+    snapshot: RuntimeMobileSessionTabsSnapshot,
+    cause: 'pick' | 'show' = 'show'
   ): void {
     const session = this.getWorkspaceSessionForWorktree(worktreeId)
     if (!session || !this.store?.setWorkspaceSession) {
       return
     }
-    const existingLayout = session.terminalLayoutsByTabId?.[tab.parentTabId]
-    const nextLayouts = existingLayout
-      ? {
-          ...session.terminalLayoutsByTabId,
-          [tab.parentTabId]: {
-            ...cloneTerminalLayoutSnapshot(existingLayout),
-            activeLeafId: tab.leafId
-          }
-        }
-      : session.terminalLayoutsByTabId
-    this.setWorkspaceSessionForWorktree(worktreeId, {
-      ...session,
-      activeTabId: tab.parentTabId,
-      activeTabIdByWorktree: {
-        ...session.activeTabIdByWorktree,
-        [worktreeId]: tab.parentTabId
-      },
-      ...(session.tabGroups?.[worktreeId]
-        ? {
-            tabGroups: {
-              ...session.tabGroups,
-              [worktreeId]: session.tabGroups[worktreeId].map((group) =>
-                group.id === snapshot.activeGroupId
-                  ? { ...group, activeTabId: tab.parentTabId }
-                  : group
-              )
-            }
-          }
-        : {}),
-      ...(snapshot.activeGroupId
-        ? {
-            activeGroupIdByWorktree: {
-              ...session.activeGroupIdByWorktree,
-              [worktreeId]: snapshot.activeGroupId
-            }
-          }
-        : {}),
-      terminalLayoutsByTabId: nextLayouts
-    })
+    this.setWorkspaceSessionForWorktree(
+      worktreeId,
+      withSavedShownTab(session, worktreeId, tab, snapshot.activeGroupId, cause)
+    )
+  }
+
+  /** A layout close leaves a headless group's saved pick empty or behind; save the one clients got. */
+  protected async persistHeadlessCloseSuccessors(
+    queued: Promise<void>,
+    worktreeIds: readonly string[]
+  ): Promise<void> {
+    await queued
+    for (const worktreeId of worktreeIds) {
+      const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
+      const successor = snapshot && resolveMobileSessionActiveTab(snapshot, snapshot.tabs)
+      const session = this.getWorkspaceSessionForWorktree(worktreeId)
+      const windowSaves = windowOwns(worktreeId) && this.hasAuthoritativeWindow()
+      if (
+        !windowSaves &&
+        session &&
+        successor &&
+        savedPickLags(session, worktreeId, snapshot, successor)
+      ) {
+        this.persistHeadlessActiveSessionTab(worktreeId, successor, snapshot)
+      }
+    }
   }
 }
