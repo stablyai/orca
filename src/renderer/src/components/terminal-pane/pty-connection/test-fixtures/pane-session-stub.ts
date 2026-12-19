@@ -8,7 +8,7 @@ export function paneSessionStub(overrides: Record<string, unknown> = {}): Record
       if (typeof key === 'string' && key in target) {
         return target[key]
       }
-      if (key === 'then' || key === 'predictiveEcho') {
+      if (key === 'then' || key === 'predictiveEcho' || key === 'tspPaneHost') {
         return undefined
       }
       if (!fns.has(key)) {
