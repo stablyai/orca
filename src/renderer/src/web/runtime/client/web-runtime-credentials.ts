@@ -14,19 +14,35 @@ import type { StoredWebRuntimeEnvironment } from '../../pairing/web-runtime-envi
 let keyStore: WebDeviceKeyStore | null = null
 const sources = new Map<string, WebRuntimeCredentialSource>()
 
+function credentialCacheKey(environment: StoredWebRuntimeEnvironment): string {
+  const endpoint =
+    environment.endpoints.find((entry) => entry.id === environment.preferredEndpointId) ??
+    environment.endpoints[0]
+  return `${environment.id}\0${environment.pairingRevision ?? environment.createdAt}\0${endpoint?.publicKeyB64}`
+}
+
+/** The shared source for this pairing if one was already built; never creates one. */
+export function peekWebRuntimeCredential(
+  environment: StoredWebRuntimeEnvironment
+): WebRuntimeCredentialSource | null {
+  return sources.get(credentialCacheKey(environment)) ?? null
+}
+
 /** Share credentials across primary/helper sockets; key by pairing revision so re-pair starts fresh. */
 export function webRuntimeCredentialFor(
   environment: StoredWebRuntimeEnvironment,
   callbacks: {
     forgetStoredToken: (deviceId: string) => void
     forgetPairing: () => void
-  }
+  },
+  options?: { cache?: boolean }
 ): WebRuntimeCredentialSource {
   const endpoint =
     environment.endpoints.find((entry) => entry.id === environment.preferredEndpointId) ??
     environment.endpoints[0]
-  const cacheKey = `${environment.id}\0${environment.pairingRevision ?? environment.createdAt}\0${endpoint?.publicKeyB64}`
-  const existing = sources.get(cacheKey)
+  const cacheKey = credentialCacheKey(environment)
+  const cache = options?.cache !== false
+  const existing = cache ? sources.get(cacheKey) : undefined
   if (existing) {
     return existing
   }
@@ -57,6 +73,8 @@ export function webRuntimeCredentialFor(
     subtle: typeof crypto === 'undefined' ? null : crypto.subtle,
     ...callbacks
   })
-  sources.set(cacheKey, source)
+  if (cache) {
+    sources.set(cacheKey, source)
+  }
   return source
 }
