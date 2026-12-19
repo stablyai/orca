@@ -1955,7 +1955,6 @@
         "hide": "숨기기",
         "details": "세부 정보",
         "copyDetails": "세부 정보 복사",
-        "copied": "복사됨",
         "copyFailed": "세부 정보를 복사할 수 없습니다.",
         "downloadingPercent": "다운로드 중 {{percent}}"
       },
@@ -5101,7 +5100,6 @@
             "9c2da6353b": "로그인 명령 복사",
             "b436c586d1": "명령 복사",
             "8a7f6bf5dc": "복사하지 못했습니다.",
-            "224c9d0ae8": "클립보드에 복사됨",
             "891a7d4616": "이 셸에서 해제",
             "fd17b3019f": "해제(PowerShell, 영구)",
             "ae43542893": "설정된 위치 찾기",
@@ -7435,7 +7433,6 @@
           "publishCancelled": "업로드가 취소되었습니다. 준비된 사본은 아직 다시 시도할 수 있습니다.",
           "publishFailed": "이 스킬을 게시할 수 없습니다. 준비된 사본은 아직 다시 시도할 수 있습니다.",
           "nameTaken": "스킬 이름 “{{name}}”은(는) 이미 사용 중입니다. 공유하려면 스킬 이름을 변경하세요.",
-          "copied": "공유 링크가 복사되었습니다.",
           "preparing": "미리보기 준비 중…",
           "ready": "스킬 링크 준비 완료",
           "title": "스킬 공유",
@@ -9137,7 +9134,6 @@
           "developerToolsBody": "Git에는 Apple 개발자 도구가 필요합니다. 터미널에서 이 명령을 실행한 뒤 Orca로 돌아오세요. 자동으로 다시 확인합니다.",
           "affectedOne": "{{value0}}에 대한 워크트리 검사가 일시 중지됨",
           "copyCommand": "명령 복사",
-          "copied": "명령이 복사됨",
           "retry": "지금 다시 시도",
           "restored": "Git이 다시 작동합니다. 워크트리를 새로고침했습니다.",
           "affectedProjects_one": "프로젝트 {{count}}개의 워크트리 검색이 일시 중지됨",
@@ -9538,9 +9534,7 @@
           "hostUnavailable": "Orca가 아직 이 워크스페이스의 컴퓨터에 스킬을 설치할 수 없습니다.",
           "replaceWithOrcaCopy": "Orca 버전으로 교체",
           "copyCommandAria": "명령 복사",
-          "ed197f59a2": "명령 복사",
           "failedToCopyCommand": "명령 복사 실패.",
-          "copiedCommand": "명령 복사됨.",
           "5f818f12ab": "준비 중...",
           "setupFailed": "설정 실패",
           "runCommandDescription": "Enter를 눌러 명령을 실행하세요.",
@@ -9708,14 +9702,12 @@
           "ce4d6f80d8": "에이전트 브라우저 사용 활성화"
         },
         "BrowserUseExamples": {
-          "1199258ace": "복사",
           "1188e56af4": "예시 프롬프트 복사",
           "b84807f228": "\"",
           "59722f31b4": "\"",
           "c5325e91f6": "이 중 하나를 Claude Code, Codex 또는 해당 스킬이 설치된 프로젝트의 다른 에이전트에 붙여넣으세요.",
           "2a180694f7": "시도해 보세요 - 예시 프롬프트",
-          "5ec620ccc4": "복사하지 못했습니다.",
-          "a602d43069": "{{value0}}을(를) 복사했습니다."
+          "5ec620ccc4": "복사하지 못했습니다."
         },
         "BrowserUsePane": {
           "67d9a53f47": "프로필 관리",
@@ -10209,14 +10201,12 @@
           "10243e70ff": "에이전트 모바일 에뮬레이터 제어"
         },
         "MobileEmulatorExamples": {
-          "edf13dd03b": "복사",
           "c12b253997": "예시 프롬프트 복사",
           "d151e25078": "\"",
           "b525ff2b12": "\"",
           "4daa95f25a": "Orca CLI 스킬이 설치된 프로젝트의 Claude Code, Codex 또는 다른 에이전트에 이들 중 하나를 붙여넣으세요.",
           "0820b3f84f": "시도해 보세요 - 예시 프롬프트",
-          "1f608e7d60": "프롬프트를 복사하지 못했습니다.",
-          "2b077b5544": "프롬프트를 복사했습니다."
+          "1f608e7d60": "프롬프트를 복사하지 못했습니다."
         },
         "MobileEmulatorSettingsPane": {
           "19d39113b6": "코딩 에이전트가 Orca CLI 명령을 사용하여 활성 모바일 에뮬레이터를 제어하도록 합니다.",
@@ -10736,8 +10726,6 @@
           "ff80904fc4": "브라우저 또는 데스크톱 클라이언트용으로 나중에 무효화할 수 있는 액세스 권한을 만듭니다.",
           "f8500e134a": "이 Orca 서버 공유",
           "d6c081adf4": "URL을 복사하지 못했습니다.",
-          "df0aa45a86": "페어링 URL을 복사했습니다.",
-          "13704d635e": "웹 클라이언트 URL을 복사했습니다.",
           "e8d83f2b0f": "공유 액세스 권한을 무효화하지 못했습니다.",
           "9f8e037c4a": "공유 액세스 권한을 무효화했습니다.",
           "d797f516b1": "공유 액세스 권한이 이미 무효화되었습니다.",
@@ -13802,8 +13790,7 @@
                   "notInstalled": "설치되지 않음",
                   "recheck": "다시 확인",
                   "copyFailed": "명령 복사 실패.",
-                  "copyCommand": "명령 복사",
-                  "copiedCommand": "명령이 복사되었습니다."
+                  "copyCommand": "명령 복사"
                 }
               },
               "search": {
@@ -14525,7 +14512,6 @@
           "searchDescription": "공개 목록에 표시되지 않는 링크로 스킬을 공유하세요. 링크가 있는 사람은 누구나 설치할 수 있습니다.",
           "linksReconnect": "공유 링크를 관리하려면 다시 로그인하세요.",
           "linksUnavailable": "지금은 공유 링크를 사용할 수 없습니다.",
-          "linkCopied": "공유 링크가 복사되었습니다.",
           "linkRevoked": "링크를 무효화했습니다.",
           "revokeFailed": "Orca가 이 링크를 무효화하지 못했습니다.",
           "activeLinks": "활성 공유 링크",
@@ -15104,7 +15090,6 @@
           "route": "경로",
           "protocol": "프로토콜",
           "capabilities": "기능",
-          "copied": "오류를 복사했습니다",
           "copyFailed": "오류를 복사하지 못했습니다.",
           "copyError": "오류 복사",
           "updateMenu": "업데이트…",
@@ -18460,9 +18445,7 @@
             "1953e90447": "Enter를 눌러 에이전트용 Orca CLI 오케스트레이션 스킬을 설치하세요.",
             "84e9576dac": "스킬 설정",
             "43b60ec5c3": "Orca CLI 및 오케스트레이션 스킬 설치 터미널",
-            "5c3aee22c0": "명령 복사",
-            "5eca672aac": "스킬 설치 명령 복사",
-            "b8ad063571": "스킬 설치 명령을 복사했습니다."
+            "5eca672aac": "스킬 설치 명령 복사"
           },
           "feature": {
             "tip": {
@@ -18800,7 +18783,6 @@
           "outputTruncated": "출력이 잘렸습니다: Orca가 이 셀 출력의 앞부분만 보관하고 나머지는 버렸습니다. 전부 보관하려면 파일에 기록하세요.",
           "localOnly": "노트북 셀은 이 컴퓨터의 파일에 대해서만 실행할 수 있습니다.",
           "pythonOnly": "Orca에서는 Python 노트북만 실행할 수 있습니다.",
-          "commandCopied": "명령이 복사되었습니다.",
           "createVenv": ".venv 만들기",
           "createVenvItem": "가상 환경 만들기…",
           "createVenvTitle": "가상 환경을 만들까요?",
@@ -21439,7 +21421,6 @@
       "OrcaSignInProgress": {
         "waiting": "브라우저에서 로그인을 기다리는 중",
         "copyLink": "로그인 링크 복사",
-        "copied": "로그인 링크를 복사했습니다",
         "copyFailed": "링크를 복사할 수 없습니다.",
         "signingIn": "로그인 중…",
         "cancel": "취소"
@@ -29170,7 +29151,6 @@
       "agentOwnership": "에이전트 소유 근거",
       "observationTime": "관찰 시각",
       "pid": "PID",
-      "idCopied": "Orca 세션 ID를 복사했습니다",
       "copyFailed": "Orca 세션 ID를 복사할 수 없습니다",
       "goToTerminal": "터미널로 이동",
       "copyId": "Orca 세션 ID 복사",
@@ -31116,7 +31096,6 @@
         "finishSetup": "설정 완료"
       },
       "setup": {
-        "copied": "링크를 복사했습니다.",
         "copyForAdmin": "관리자용 링크 복사",
         "close": "닫기",
         "checking": "Linear 확인 중…",
@@ -33754,7 +33733,6 @@
       "all": "모두",
       "previewFile": "{{name}} 미리보기",
       "memoryLimit": "파일 최대 {{count}}개",
-      "linkCopied": "링크를 복사했습니다",
       "stopped": "{{name}} 공유를 중지했습니다",
       "webhookNotShared": "웹훅 · 공유되지 않음",
       "commandNotShared": "명령 · 공유되지 않음",
@@ -33897,7 +33875,6 @@
       "createBotToConnect": "연결하려면 {{host}}에서 봇을 만드세요.",
       "botWorkspaceUnavailable": "현재 여기서 이 에이전트의 워크스페이스를 사용할 수 없어 해당 워크스페이스에서 페이지를 열 수 없습니다.",
       "signIn": {
-        "copied": "링크를 복사했습니다.",
         "copyLink": "링크 복사",
         "cancel": "취소",
         "again": "{{host}}에서 다시 로그인",
@@ -33958,7 +33935,6 @@
       "personHomeDetail": "{{name}}의 홈: 이 에이전트와의 기본 채팅입니다."
     },
     "settingsView": {
-      "pathCopied": "경로 복사됨",
       "computerOnHostFoot": "커넥터, 도구, 파일은 {{host}}에 있습니다. {{host}}의 모든 봇 설정은 설정 › Bots에 있습니다.",
       "computerFoot": "커넥터, 도구, 파일은 이 컴퓨터에 있습니다.",
       "pairedServer": "페어링된 서버 · 이 봇의 채팅, 도구, 자동화를 실행",

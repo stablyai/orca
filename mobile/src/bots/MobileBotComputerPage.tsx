@@ -1,11 +1,11 @@
 // Where the bot runs, read-only: its computer, the Orca account that computer runs as, and its folder.
 import { useEffect, useState, type ReactNode } from 'react'
 import { Pressable } from 'react-native'
-import { CircleUserRound, Copy, Folder, Laptop } from 'lucide-react-native'
+import { Check, CircleUserRound, Copy, Folder, Laptop } from 'lucide-react-native'
 import { ListRow } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useClipboardWriter } from '../platform/clipboard/clipboard'
+import { useMobileCopyFeedback } from '../platform/clipboard/use-mobile-copy-feedback'
 import { SettingsSection } from '../settings/settings-screen-frame'
 import { feedback, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
@@ -25,7 +25,7 @@ export function MobileBotComputerPage(props: {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const clipboard = useClipboardWriter()
+  const { copyText, copiedText, copiedLabel } = useMobileCopyFeedback()
   const { client, online, folderPath } = props
   // Undefined while checking; null when the host can't say.
   const [account, setAccount] = useState<{ state: string; email?: string } | null | undefined>(
@@ -58,6 +58,7 @@ export function MobileBotComputerPage(props: {
           : account.state === 'signed-out'
             ? t('bots.settings.signedOut', 'Signed out of Orca')
             : t('bots.settings.signInChanged', 'Orca sign-in changed')
+  const CopyIcon = copiedText === folderPath ? Check : Copy
   const icon = (Icon: typeof Laptop) => <Icon size={18} color={colors.textSecondary} />
   return (
     <>
@@ -94,17 +95,18 @@ export function MobileBotComputerPage(props: {
             accessory={
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={t('bots.settings.copyPath', 'Copy path')}
+                accessibilityLabel={
+                  copiedText === folderPath ? copiedLabel : t('bots.settings.copyPath', 'Copy path')
+                }
                 hitSlop={8}
                 style={({ pressed }) => [styles.copy, pressed && styles.pressed]}
                 onPress={() =>
-                  void clipboard.writeText(folderPath).then(
-                    () => props.showToast(t('bots.settings.pathCopied', 'Path copied')),
-                    () => props.showToast(t('bots.settings.copyFailed', 'Couldn’t copy'))
+                  void copyText(folderPath, () =>
+                    props.showToast(t('bots.settings.copyFailed', 'Couldn’t copy'))
                   )
                 }
               >
-                <Copy size={17} color={colors.textSecondary} />
+                <CopyIcon size={17} color={colors.textSecondary} />
               </Pressable>
             }
           />

@@ -11,9 +11,9 @@ import type { PanZoomViewport } from '@/components/editor/viewer-viewport/use-pa
 import { NativeChatMediaViewerFileActions } from './NativeChatMediaViewerFileActions'
 import type { NativeChatMediaViewerLayout } from './use-native-chat-media-viewer-narrow'
 import { NativeChatMediaNotesPanel } from './NativeChatMediaNotesPanel'
-import { copyNativeChatNotesText } from './native-chat-notes-copy'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { nativeChatNotesWithUnadded } from './use-native-chat-notes-delivery'
-import { nativeChatNoteTimeDigits } from './native-chat-media-notes'
+import { nativeChatNotesText, nativeChatNoteTimeDigits } from './native-chat-media-notes'
 import type { NativeChatMediaViewerStep } from './native-chat-media-viewport-keys'
 import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
 
@@ -66,22 +66,18 @@ export function NativeChatMediaViewerTopBar({
             {t('common.retry', 'Retry')}
           </Button>
           {editor.notes.length > 0 || editor.hasUnadded ? (
-            <Button
-              type="button"
+            <CopyTextButton
               variant="media-tool"
               size="xs"
-              onClick={async () => {
-                if (await copyNativeChatNotesText(title, nativeChatNotesWithUnadded(editor))) {
-                  toast.success(t('components.native-chat.copyMessage.copied', 'Copied'))
-                } else {
-                  toast.error(
-                    t('components.native-chat.notes.notesCopyFailed', 'Couldn’t copy the notes.')
-                  )
-                }
-              }}
-            >
-              {t('components.native-chat.notes.copyNotes', 'Copy notes')}
-            </Button>
+              showLabel
+              text={nativeChatNotesText(title, nativeChatNotesWithUnadded(editor), null)}
+              label={t('components.native-chat.notes.copyNotes', 'Copy notes')}
+              onCopyError={() =>
+                toast.error(
+                  t('components.native-chat.notes.notesCopyFailed', 'Couldn’t copy the notes.')
+                )
+              }
+            />
           ) : null}
         </div>
       ) : null}

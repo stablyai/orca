@@ -137,11 +137,9 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
     }
     copyInFlightRef.current = true
     try {
-      if (await copyText()) {
-        toast.success(copiedMessage)
-        return
+      if (!(await copyText())) {
+        toast.error(copyFailedMessage)
       }
-      toast.error(copyFailedMessage)
     } finally {
       copyInFlightRef.current = false
     }
@@ -185,6 +183,9 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
               title={request.destination}
             >
               {request.destination}
+            </span>
+            <span role="status" className="sr-only">
+              {copyStatus === 'copied' && copiedMessage}
             </span>
             {canCopyDestination ? (
               <Tooltip>

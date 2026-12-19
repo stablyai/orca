@@ -45,20 +45,10 @@ export function useRuntimePairingUrlCopy(mountedRef: { current: boolean }): {
             setCopiedTarget((current) => (current === target ? null : current))
           }
         }, 1400)
-        toast.success(
-          target === 'web'
-            ? t(
-                'auto.components.settings.RuntimePairingUrlGenerator.13704d635e',
-                'Copied web client URL.'
-              )
-            : t(
-                'auto.components.settings.RuntimePairingUrlGenerator.df0aa45a86',
-                'Copied pairing URL.'
-              )
-        )
       }
     } catch (error) {
       if (mountedRef.current) {
+        setCopiedTarget(null)
         toast.error(
           t(
             'auto.components.settings.RuntimePairingUrlGenerator.d6c081adf4',

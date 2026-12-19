@@ -12,7 +12,7 @@ import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
-import { useClipboardWriter } from '../../platform/clipboard/clipboard'
+import { useMobileCopyFeedback } from '../../platform/clipboard/use-mobile-copy-feedback'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../host-bots-operations'
@@ -75,7 +75,7 @@ export function MobileBotLinearSetup(props: {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const { bot, linear, hostName } = props
-  const clipboard = useClipboardWriter()
+  const { copyText, copiedText, copiedLabel } = useMobileCopyFeedback()
   const [picked, setPicked] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   /** The workspace it turned on in: Try it shows. */
@@ -316,13 +316,17 @@ export function MobileBotLinearSetup(props: {
           >
             {workspaceRow(step.workspace)}
             <ListRow
-              title={t('bots.linear.setup.copyForAdmin', 'Copy admin link')}
+              title={
+                copiedText === step.installUrl
+                  ? copiedLabel
+                  : t('bots.linear.setup.copyForAdmin', 'Copy admin link')
+              }
               accent
               value={t('bots.linear.setup.installing', 'Waiting for the install…')}
               onPress={() =>
-                void clipboard
-                  .writeText(step.installUrl)
-                  .then(() => props.showToast(t('bots.linear.setup.copied', 'Link copied.')))
+                void copyText(step.installUrl, () =>
+                  props.showToast(t('bots.share.copyFailed', 'Couldn’t copy the link'))
+                )
               }
             />
             {another}
