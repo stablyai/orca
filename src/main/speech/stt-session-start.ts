@@ -36,20 +36,25 @@ export async function startSttDictation(
   sink: SttEventSink,
   vocabulary: string[] = [],
   owner = 'desktop',
-  language?: string
+  language?: string,
+  // A sink that needs async setup (Traditional Chinese tables); awaited while the session is starting, so stop and cancel see it.
+  pendingSink?: Promise<SttEventSink>
 ): Promise<void> {
   const existing = state.sessions.get(owner)
   if (existing?.phase === 'starting') {
     return
   }
   if (existing?.phase === 'active') {
-    existing.sink = sink
-    sink({ type: 'ready' })
+    const next = pendingSink ? await pendingSink : sink
+    if (state.sessions.get(owner) === existing && existing.phase === 'active') {
+      existing.sink = next
+      next({ type: 'ready' })
+    }
     return
   }
   if (existing?.phase === 'stopping') {
     await existing.stopPromise
-    return startSttDictation(state, modelId, sink, vocabulary, owner, language)
+    return startSttDictation(state, modelId, sink, vocabulary, owner, language, pendingSink)
   }
 
   const manifest = getCatalogModel(modelId)
@@ -98,10 +103,13 @@ export async function startSttDictation(
         vocabulary
       )
     }
+    if (pendingSink) {
+      session.sink = await pendingSink
+    }
     throwIfCanceled(state, session)
     session.phase = 'active'
     state.prewarmFailedModelId = null
-    sink({ type: 'ready' })
+    session.sink({ type: 'ready' })
   } catch (error) {
     session.cloud?.cancel()
     releaseSttSession(state, session)
