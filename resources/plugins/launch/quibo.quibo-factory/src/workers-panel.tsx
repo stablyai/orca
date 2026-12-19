@@ -1,5 +1,18 @@
-import { atom, Badge, Heading, plugin, read, Row, set, Stack, Text } from 'orca'
-import type { Worker, Workers, WorkerStatus } from './workers-protocol'
+import {
+  atom,
+  Badge,
+  Button,
+  Card,
+  Heading,
+  plugin,
+  read,
+  RelativeTime,
+  Row,
+  set,
+  Stack,
+  Text
+} from 'orca'
+import type { Architect, Worker, Workers, WorkerStatus } from './workers-protocol'
 
 const POLL_MS = 2000
 
@@ -12,6 +25,7 @@ const GROUPS = [
 
 const workers = atom<Workers | null>(null)
 let loading = false
+const focusError = atom<string | null>(null)
 
 async function load(): Promise<void> {
   // A slow host must not stack requests.
@@ -22,9 +36,22 @@ async function load(): Promise<void> {
   try {
     set(workers, await plugin.request('workers', null))
   } catch {
-    set(workers, { list: null, max: 0, error: 'The plugin worker did not answer' })
+    set(workers, {
+      list: null,
+      max: 0,
+      architect: null,
+      error: 'The plugin worker did not answer'
+    })
   } finally {
     loading = false
+  }
+}
+
+async function focusArchitect(): Promise<void> {
+  try {
+    set(focusError, (await plugin.request('focusArchitect', null)).error)
+  } catch {
+    set(focusError, 'The plugin worker did not answer')
   }
 }
 
@@ -52,6 +79,34 @@ function WorkerRow({ worker, tone }: { worker: Worker; tone: (typeof GROUPS)[num
   )
 }
 
+function ArchitectCard({ architect, active }: { architect: Architect; active: string }) {
+  const failed = read(focusError)
+  const { agent, queued, lastWakeAt, error } = architect
+  return (
+    <Card title="Architect" description={agent ? agent.status : 'Not running'}>
+      <Stack gap="xs">
+        <Row justify="between">
+          <Text muted>Active workers</Text>
+          <Text>{active}</Text>
+        </Row>
+        <Row justify="between">
+          <Text muted>Queue depth</Text>
+          <Text>{queued === null ? 'Unknown' : String(queued)}</Text>
+        </Row>
+        <Row justify="between">
+          <Text muted>Last wake</Text>
+          {lastWakeAt ? <RelativeTime at={lastWakeAt} /> : <Text>Unknown</Text>}
+        </Row>
+        {error ? <Text muted size="sm">{error}</Text> : null}
+        <Button disabled={!agent} onPress={() => void focusArchitect()}>
+          Go to herdr pane
+        </Button>
+        {failed ? <Text tone="danger">{failed}</Text> : null}
+      </Stack>
+    </Card>
+  )
+}
+
 export default function Panel() {
   const current = read(workers)
   const list = current?.list
@@ -61,6 +116,12 @@ export default function Panel() {
         <Heading>Workers</Heading>
         {list ? <Badge>{`${list.total}/${current!.max}`}</Badge> : null}
       </Row>
+      {current?.architect ? (
+        <ArchitectCard
+          architect={current.architect}
+          active={list ? `${list.total}/${current.max}` : 'Unknown'}
+        />
+      ) : null}
       {current === null ? <Text muted>Loading workers</Text> : null}
       {current?.error ? <Text muted>{current.error}</Text> : null}
       {list?.total === 0 ? <Text muted>No active workers</Text> : null}
