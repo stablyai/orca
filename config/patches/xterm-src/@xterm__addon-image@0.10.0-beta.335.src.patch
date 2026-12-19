@@ -164,7 +164,7 @@ index 8fd39543118cd420e36c1614c1af370b6c7bbfbb..45f3345bbb546781df97aa73c7373313
      return this._storage?.extractTileAtBufferCell(x, y);
    }
 diff --git a/src/ImageRenderer.ts b/src/ImageRenderer.ts
-index 5854efaec1fdf9dfcb886023542998a563b6d2f2..ec6a87b434c538aa45a678d028cc31dcf8c4a25f 100644
+index 5854efaec1fdf9dfcb886023542998a563b6d2f2..117fdf72ae5096a6989346cae0aeb37a7d791aa2 100644
 --- a/src/ImageRenderer.ts
 +++ b/src/ImageRenderer.ts
 @@ -140,13 +140,19 @@ export class ImageRenderer extends Disposable implements IDisposable {
@@ -212,7 +212,7 @@ index 5854efaec1fdf9dfcb886023542998a563b6d2f2..ec6a87b434c538aa45a678d028cc31dc
  
      // Floor all pixel offsets to get stable tile mapping without any overflows.
      // Note: For not pixel perfect aligned cells like in the DOM renderer
-@@ -204,10 +211,75 @@ export class ImageRenderer extends Disposable implements IDisposable {
+@@ -204,10 +211,84 @@ export class ImageRenderer extends Disposable implements IDisposable {
      ctx.drawImage(
        img,
        Math.floor(sx), Math.floor(sy), Math.ceil(finalWidth), Math.ceil(finalHeight),
@@ -223,18 +223,26 @@ index 5854efaec1fdf9dfcb886023542998a563b6d2f2..ec6a87b434c538aa45a678d028cc31dc
  
 +  // Fit the original source into the cell grid without distorting its aspect ratio.
 +  public drawCellImage(imgSpec: IImageSpec, boxCols: number, boxRows: number, gridRow: number, gridCol: number, count: number, col: number, row: number): void {
++    this._drawCellImage(imgSpec, boxCols, boxRows, gridRow, gridCol, count, col, row, true);
++  }
++
++  public canDrawCellImage(imgSpec: IImageSpec, boxCols: number, boxRows: number, gridRow: number, gridCol: number, col: number, row: number): boolean {
++    return this._drawCellImage(imgSpec, boxCols, boxRows, gridRow, gridCol, 1, col, row, false);
++  }
++
++  private _drawCellImage(imgSpec: IImageSpec, boxCols: number, boxRows: number, gridRow: number, gridCol: number, count: number, col: number, row: number, draw: boolean): boolean {
 +    const ctx = this._layers.get(imgSpec.layer);
 +    if (!ctx) {
-+      return;
++      return false;
 +    }
 +    const { width, height } = this.cellSize;
 +    // Don't try to draw anything, if we cannot get valid renderer metrics.
 +    if (width === -1 || height === -1) {
-+      return;
++      return false;
 +    }
 +    const img = imgSpec.orig;
 +    if (!img) {
-+      return;
++      return false;
 +    }
 +
 +    const boxWidth = boxCols * width;
@@ -281,15 +289,16 @@ index 5854efaec1fdf9dfcb886023542998a563b6d2f2..ec6a87b434c538aa45a678d028cc31dc
 +      dh = sh * scale;
 +    }
 +    if (sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0) {
-+      return;
++      return false;
 +    }
-+    ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
++    if (draw) ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
++    return true;
 +  }
 +
    /**
     * Extract a single tile from an image.
     */
-@@ -219,19 +291,20 @@ export class ImageRenderer extends Disposable implements IDisposable {
+@@ -219,19 +300,20 @@ export class ImageRenderer extends Disposable implements IDisposable {
      }
      this._rescaleImage(imgSpec, width, height);
      const img = imgSpec.actual!;
@@ -318,7 +327,7 @@ index 5854efaec1fdf9dfcb886023542998a563b6d2f2..ec6a87b434c538aa45a678d028cc31dc
        );
        return canvas;
      }
-@@ -299,11 +372,16 @@ export class ImageRenderer extends Disposable implements IDisposable {
+@@ -299,11 +381,16 @@ export class ImageRenderer extends Disposable implements IDisposable {
        spec.actualCellSize.height = originalHeight;
        return;
      }
@@ -340,7 +349,7 @@ index 5854efaec1fdf9dfcb886023542998a563b6d2f2..ec6a87b434c538aa45a678d028cc31dc
      const ctx = canvas.getContext('2d');
      if (ctx) {
        ctx.drawImage(spec.orig!, 0, 0, canvas.width, canvas.height);
-@@ -321,7 +399,7 @@ export class ImageRenderer extends Disposable implements IDisposable {
+@@ -321,7 +408,7 @@ export class ImageRenderer extends Disposable implements IDisposable {
      this._oldSetRenderer = this._renderService.setRenderer.bind(this._renderService);
      this._renderService.setRenderer = (renderer: any) => {
        for (const key of [...this._layers.keys()]) {
@@ -349,7 +358,7 @@ index 5854efaec1fdf9dfcb886023542998a563b6d2f2..ec6a87b434c538aa45a678d028cc31dc
        }
        this._oldSetRenderer?.call(this._renderService, renderer);
      };
-@@ -367,13 +445,20 @@ export class ImageRenderer extends Disposable implements IDisposable {
+@@ -367,13 +454,20 @@ export class ImageRenderer extends Disposable implements IDisposable {
      }
      this._layers.set(layer, ctx);
      this.clearAll(layer);
@@ -371,7 +380,7 @@ index 5854efaec1fdf9dfcb886023542998a563b6d2f2..ec6a87b434c538aa45a678d028cc31dc
      }
    }
  
-@@ -415,7 +500,11 @@ export class ImageRenderer extends Disposable implements IDisposable {
+@@ -415,7 +509,11 @@ export class ImageRenderer extends Disposable implements IDisposable {
      for (let i = 0; i < width; i += bWidth) {
        ctx2.drawImage(blueprint, i, 0);
      }
@@ -385,13 +394,19 @@ index 5854efaec1fdf9dfcb886023542998a563b6d2f2..ec6a87b434c538aa45a678d028cc31dc
  
    public get document(): Document | undefined {
 diff --git a/src/ImageStorage.ts b/src/ImageStorage.ts
-index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..07b4e66e172114cf9f710e020939ab813b518a27 100644
+index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..86ebbda6a77497b6a681318aa2677a978d305597 100644
 --- a/src/ImageStorage.ts
 +++ b/src/ImageStorage.ts
-@@ -24,6 +24,11 @@ class ImageTileInfo {
+@@ -24,6 +24,17 @@ class ImageTileInfo {
    }
  }
  
++export interface IVirtualImageTile {
++  imageId: number;
++  tileId: number;
++  tileRow: number;
++}
++
 +export interface IImageCellCapture {
 +  hasImageAt(x: number, y: number): boolean;
 +  readImageAt(x: number, y: number): HTMLCanvasElement | undefined;
@@ -400,16 +415,17 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..07b4e66e172114cf9f710e020939ab81
  /**
   * ImageStorage - extension of CoreTerminal:
   * - hold image data
-@@ -49,6 +54,8 @@ export class ImageStorage implements IDisposable {
+@@ -49,6 +60,9 @@ export class ImageStorage implements IDisposable {
    private _viewportMetrics: { cols: number, rows: number };
    public onImageAdded: (() => void) | undefined;
    public onImageDeleted: ((storageId: number) => void) | undefined;
 +  // Placeholder cells carry image references in text and colors, not tile attributes.
 +  public onRenderLine: ((line: IBufferLine, row: number, cols: number) => void) | undefined;
++  public onResolveVirtualTile: ((line: IBufferLine, col: number, row: number, cols: number) => IVirtualImageTile | undefined) | undefined;
  
    constructor(
      private _terminal: ITerminalExt,
-@@ -74,12 +81,9 @@ export class ImageStorage implements IDisposable {
+@@ -74,12 +88,9 @@ export class ImageStorage implements IDisposable {
    }
  
    public reset(): void {
@@ -424,7 +440,7 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..07b4e66e172114cf9f710e020939ab81
      this._renderer.clearAll();
    }
  
-@@ -121,6 +125,7 @@ export class ImageStorage implements IDisposable {
+@@ -121,6 +132,7 @@ export class ImageStorage implements IDisposable {
        spec.orig.close();
      }
      this.onImageDeleted?.(id);
@@ -432,7 +448,7 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..07b4e66e172114cf9f710e020939ab81
    }
  
    /**
-@@ -155,6 +160,36 @@ export class ImageStorage implements IDisposable {
+@@ -155,6 +167,36 @@ export class ImageStorage implements IDisposable {
      }
    }
  
@@ -469,7 +485,7 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..07b4e66e172114cf9f710e020939ab81
    /**
     * Method to add an image to the storage.
     * @param img - The image to add (canvas or bitmap).
-@@ -226,7 +261,7 @@ export class ImageStorage implements IDisposable {
+@@ -226,7 +268,7 @@ export class ImageStorage implements IDisposable {
      // deleted images with zero tile count
      const zero = [];
      for (const [id, spec] of this._images.entries()) {
@@ -478,7 +494,7 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..07b4e66e172114cf9f710e020939ab81
          spec.marker?.dispose();
          zero.push(id);
        }
-@@ -349,6 +384,7 @@ export class ImageStorage implements IDisposable {
+@@ -349,6 +391,7 @@ export class ImageStorage implements IDisposable {
      for (let row = start; row <= end; ++row) {
        const line = buffer.lines.get(row + buffer.ydisp);
        if (!line) return;
@@ -486,7 +502,7 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..07b4e66e172114cf9f710e020939ab81
        for (let col = 0; col < cols; ++col) {
          const e = line.getExtended(col)?.payload;
          if (e instanceof ImageTileInfo) {
-@@ -465,20 +501,50 @@ export class ImageStorage implements IDisposable {
+@@ -465,20 +508,68 @@ export class ImageStorage implements IDisposable {
     * Retrieve original canvas at buffer position.
     */
    public getImageAtBufferCell(x: number, y: number): HTMLCanvasElement | undefined {
@@ -511,17 +527,19 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..07b4e66e172114cf9f710e020939ab81
 -          return canvas;
 -        }
 -        return orig as HTMLCanvasElement;
-+    const tile = this._getImageTileAtBufferCell(x, y);
++    const tile = this._getCaptureTile(x, y);
 +    if (!tile || !this._images.get(tile.imageId)?.orig) {
 +      return undefined;
 +    }
 +    const { imageId, tileId } = tile;
++    const tileRow = 'tileRow' in tile ? tile.tileRow : undefined;
 +    const currentOriginal = (currentX: number, currentY: number): IImageSpec['orig'] | undefined => {
 +      if (this._terminal._core.buffer !== buffer) {
 +        return undefined;
        }
-+      const current = this._getImageTileAtBufferCell(currentX, currentY);
++      const current = this._getCaptureTile(currentX, currentY);
 +      return current?.imageId === imageId && current.tileId === tileId
++        && ('tileRow' in current ? current.tileRow : undefined) === tileRow
 +        ? this._images.get(imageId)?.orig
 +        : undefined;
 +    };
@@ -529,6 +547,22 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..07b4e66e172114cf9f710e020939ab81
 +      hasImageAt: (currentX, currentY) => !!currentOriginal(currentX, currentY),
 +      readImageAt: (currentX, currentY) => this._toCanvas(currentOriginal(currentX, currentY))
 +    };
++  }
++
++  private _getCaptureTile(x: number, y: number): ImageTileInfo | IVirtualImageTile | undefined {
++    const physical = this._getImageTileAtBufferCell(x, y);
++    if (physical || !this.onResolveVirtualTile) return physical;
++    const buffer = this._terminal._core.buffer;
++    const cols = this._terminal.cols;
++    if (!Number.isInteger(x) || x < 0 || x >= cols || !Number.isInteger(y) || y < 0 || y >= buffer.lines.length) {
++      return undefined;
++    }
++    const line = buffer.lines.get(y);
++    const tile = line && this.onResolveVirtualTile(line, x, y - buffer.ydisp, cols);
++    if (!tile || this._images.get(tile.imageId)?.bufferType !== this._terminal.buffer.active.type) {
++      return undefined;
++    }
++    return tile;
 +  }
 +
 +  private _getImageTileAtBufferCell(x: number, y: number): ImageTileInfo | undefined {
@@ -548,7 +582,7 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..07b4e66e172114cf9f710e020939ab81
    }
  
    /**
-@@ -571,7 +637,7 @@ export class ImageStorage implements IDisposable {
+@@ -571,7 +662,7 @@ export class ImageStorage implements IDisposable {
      // deleted images with zero tile count
      const zero = [];
      for (const [id, spec] of this._images.entries()) {
@@ -1315,7 +1349,7 @@ index 4288dd0a4180eca8f3ae28ec0805f834b2a0a629..d4230cc2b0bb7d247b0429bb4c5f918e
 +  };
 +}
 diff --git a/src/kitty/KittyImageStorage.ts b/src/kitty/KittyImageStorage.ts
-index 1f5c09ec9e2700f8f6dbd8436a1802217dfc99ef..2a0df51c965c4e2c4c6f1935c129052cadf12153 100644
+index 1f5c09ec9e2700f8f6dbd8436a1802217dfc99ef..058ce93fdc8b66daba9a1bae6cb549a3c98d6f40 100644
 --- a/src/kitty/KittyImageStorage.ts
 +++ b/src/kitty/KittyImageStorage.ts
 @@ -3,16 +3,27 @@
@@ -1324,12 +1358,13 @@ index 1f5c09ec9e2700f8f6dbd8436a1802217dfc99ef..2a0df51c965c4e2c4c6f1935c129052c
  
 +import type { IBufferLine } from 'common/buffer/Types';
  import { IDisposable } from '@xterm/xterm';
+-import { ImageStorage } from '../ImageStorage';
+-import { ImageLayer, IAddImageOpts } from '../Types';
+-import { IKittyImageData } from './KittyGraphicsTypes';
 +import { CellData } from 'common/buffer/CellData';
 +import { FgFlags } from 'common/buffer/Constants';
 +import { ImageRenderer } from '../ImageRenderer';
- import { ImageStorage } from '../ImageStorage';
--import { ImageLayer, IAddImageOpts } from '../Types';
--import { IKittyImageData } from './KittyGraphicsTypes';
++import { ImageStorage, type IVirtualImageTile } from '../ImageStorage';
 +import { Attributes, ITerminalExt, ImageLayer, IAddImageOpts } from '../Types';
 +import { decodePlaceholderLocation, IKittyImageData, IPlaceholderLocation, IVirtualPlacement, PLACEHOLDER_CHAR } from './KittyGraphicsTypes';
 +
@@ -1393,11 +1428,12 @@ index 1f5c09ec9e2700f8f6dbd8436a1802217dfc99ef..2a0df51c965c4e2c4c6f1935c129052c
    ) {
      this._previousOnImageDeleted = this._storage.onImageDeleted;
      this._wrappedOnImageDeleted = (storageId: number) => {
-@@ -53,6 +65,27 @@ export class KittyImageStorage implements IDisposable {
+@@ -53,6 +65,28 @@ export class KittyImageStorage implements IDisposable {
        this._handleStorageImageDeleted(storageId);
      };
      this._storage.onImageDeleted = this._wrappedOnImageDeleted;
 +    this._storage.onRenderLine = this._renderPlaceholderLine;
++    this._storage.onResolveVirtualTile = this._resolveVirtualTile;
 +  }
 +
 +  // Reserved placeholder text stays in the buffer but never draws as a glyph.
@@ -1421,7 +1457,7 @@ index 1f5c09ec9e2700f8f6dbd8436a1802217dfc99ef..2a0df51c965c4e2c4c6f1935c129052c
    }
  
    public reset(): void {
-@@ -60,6 +93,8 @@ export class KittyImageStorage implements IDisposable {
+@@ -60,6 +94,8 @@ export class KittyImageStorage implements IDisposable {
      this._images.clear();
      this._kittyIdToStorageId.clear();
      this._storageIdToKittyId.clear();
@@ -1430,12 +1466,15 @@ index 1f5c09ec9e2700f8f6dbd8436a1802217dfc99ef..2a0df51c965c4e2c4c6f1935c129052c
    }
  
    public dispose(): void {
-@@ -67,11 +102,15 @@ export class KittyImageStorage implements IDisposable {
+@@ -67,11 +103,18 @@ export class KittyImageStorage implements IDisposable {
      if (this._storage.onImageDeleted === this._wrappedOnImageDeleted) {
        this._storage.onImageDeleted = this._previousOnImageDeleted;
      }
 +    if (this._storage.onRenderLine === this._renderPlaceholderLine) {
 +      this._storage.onRenderLine = undefined;
++    }
++    if (this._storage.onResolveVirtualTile === this._resolveVirtualTile) {
++      this._storage.onResolveVirtualTile = undefined;
 +    }
    }
  
@@ -1447,7 +1486,7 @@ index 1f5c09ec9e2700f8f6dbd8436a1802217dfc99ef..2a0df51c965c4e2c4c6f1935c129052c
      const oldStorageId = this._kittyIdToStorageId.get(imageId);
      if (oldStorageId !== undefined) {
        this._storage.deleteImage(oldStorageId);
-@@ -83,6 +122,25 @@ export class KittyImageStorage implements IDisposable {
+@@ -83,6 +126,25 @@ export class KittyImageStorage implements IDisposable {
        this._evictUndisplayedImages();
      }
  
@@ -1473,7 +1512,7 @@ index 1f5c09ec9e2700f8f6dbd8436a1802217dfc99ef..2a0df51c965c4e2c4c6f1935c129052c
      this._images.set(imageId, {
        ...imageData,
        id: imageId
-@@ -111,23 +169,73 @@ export class KittyImageStorage implements IDisposable {
+@@ -111,23 +173,73 @@ export class KittyImageStorage implements IDisposable {
      return this._images.get(kittyId);
    }
  
@@ -1555,7 +1594,7 @@ index 1f5c09ec9e2700f8f6dbd8436a1802217dfc99ef..2a0df51c965c4e2c4c6f1935c129052c
    }
  
    public get images(): ReadonlyMap<number, IKittyImageData> {
-@@ -147,9 +255,96 @@ export class KittyImageStorage implements IDisposable {
+@@ -147,9 +259,127 @@ export class KittyImageStorage implements IDisposable {
        if (this._images.size <= KittyImageStorage._maxStoredImages / 2) {
          break;
        }
@@ -1567,8 +1606,39 @@ index 1f5c09ec9e2700f8f6dbd8436a1802217dfc99ef..2a0df51c965c4e2c4c6f1935c129052c
 +    }
 +  }
 +
-+  // Omitted diacritics inherit only from a consecutive matching placeholder.
 +  private readonly _renderPlaceholderLine = (line: IBufferLine, row: number, cols: number): void => {
++    this._visitPlaceholderRuns(line, cols, (cell, col, count) => {
++      const run = this._resolvePlaceholderRun(cell, count);
++      if (run) {
++        const { spec, placement, gridRow, gridCol, tiles } = run;
++        this._renderer.drawCellImage(spec, placement.cols, placement.rows, gridRow, gridCol, tiles, col, row);
++      }
++      return false;
++    });
++  };
++
++  private readonly _resolveVirtualTile = (line: IBufferLine, col: number, row: number, cols: number): IVirtualImageTile | undefined => {
++    // Physical tiles take precedence; only inspect Unicode placeholders on the capture path.
++    if (!this._placeholderCell(line, col)) return undefined;
++    let tile: IVirtualImageTile | undefined;
++    this._visitPlaceholderRuns(line, cols, (cell, startCol, count) => {
++      const offset = col - startCol;
++      if (offset < 0 || offset >= count) return false;
++      const run = this._resolvePlaceholderRun(cell, count);
++      if (run && offset < run.tiles) {
++        const { spec, placement, gridRow } = run;
++        const gridCol = run.gridCol + offset;
++        if (this._renderer.canDrawCellImage(spec, placement.cols, placement.rows, gridRow, gridCol, col, row)) {
++          tile = { imageId: placement.storageId, tileId: gridCol, tileRow: gridRow };
++        }
++      }
++      return true;
++    });
++    return tile;
++  };
++
++  // Omitted diacritics inherit only from a consecutive matching placeholder.
++  private _visitPlaceholderRuns(line: IBufferLine, cols: number, visit: (cell: IPlaceholderCell, col: number, count: number) => boolean): void {
 +    if (this._virtualPlacements.size === 0) {
 +      return;
 +    }
@@ -1587,8 +1657,8 @@ index 1f5c09ec9e2700f8f6dbd8436a1802217dfc99ef..2a0df51c965c4e2c4c6f1935c129052c
 +        cell.location.column = previous.location.column + 1;
 +        cell.location.highByte = Math.max(previous.location.highByte, 1);
 +      } else {
-+        if (runLength > 0 && previous !== undefined) {
-+          this._drawPlaceholderRun(previous, col - runLength, runLength, row);
++        if (runLength > 0 && previous !== undefined && visit(previous, col - runLength, runLength)) {
++          return;
 +        }
 +        runLength = 0;
 +        if (cell !== undefined) {
@@ -1600,7 +1670,7 @@ index 1f5c09ec9e2700f8f6dbd8436a1802217dfc99ef..2a0df51c965c4e2c4c6f1935c129052c
        }
 +      previous = cell ?? previous;
 +    }
-+  };
++  }
 +
 +  private _placeholderCell(line: IBufferLine, col: number): IPlaceholderCell | undefined {
 +    if (!line.isCombined(col) && line.getCodePoint(col) !== PLACEHOLDER_CHAR) {
@@ -1635,7 +1705,7 @@ index 1f5c09ec9e2700f8f6dbd8436a1802217dfc99ef..2a0df51c965c4e2c4c6f1935c129052c
 +    return { imageId, placementId, location };
 +  }
 +
-+  private _drawPlaceholderRun(cell: IPlaceholderCell, startCol: number, count: number, row: number): void {
++  private _resolvePlaceholderRun(cell: IPlaceholderCell, count: number) {
 +    const imageId = (cell.imageId | ((cell.location.highByte - 1) << 24)) >>> 0;
 +    const placement = this._virtualPlacementFor(imageId, cell.placementId);
 +    const spec = placement && this._storage.getImageSpec(placement.storageId);
@@ -1650,6 +1720,6 @@ index 1f5c09ec9e2700f8f6dbd8436a1802217dfc99ef..2a0df51c965c4e2c4c6f1935c129052c
 +    if (tiles <= 0) {
 +      return;
      }
-+    this._renderer.drawCellImage(spec, placement.cols, placement.rows, gridRow, gridCol, tiles, startCol, row);
++    return { spec, placement, gridRow, gridCol, tiles };
    }
  }

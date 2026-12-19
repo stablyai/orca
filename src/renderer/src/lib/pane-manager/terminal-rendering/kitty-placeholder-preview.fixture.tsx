@@ -1,0 +1,130 @@
+import { Terminal } from '@xterm/xterm'
+import '@xterm/xterm/css/xterm.css'
+import { defineFixture } from '@/component-fixtures/component-fixture'
+import type { ManagedPaneInternal } from '../pane-manager-types'
+import {
+  attachInlineImages,
+  captureTerminalInlineImageCell,
+  detachInlineImages
+} from './pane-inline-images'
+import { primeTerminalImageAddon } from './terminal-image-addon-loader'
+
+function pixel(canvas: HTMLCanvasElement | null | undefined, x = 0, y = 0): number[] | null {
+  const data = canvas?.getContext('2d')?.getImageData(x, y, 1, 1).data
+  return data ? Array.from(data) : null
+}
+
+export const unicodeCells = defineFixture({
+  render: () => (
+    <>
+      <div data-kitty-terminal />
+      <pre data-testid="kitty-placeholder-result" />
+    </>
+  ),
+  interact: async (frame) => {
+    const container = frame.querySelector<HTMLElement>('[data-kitty-terminal]')
+    const result = frame.querySelector<HTMLElement>('[data-testid="kitty-placeholder-result"]')
+    if (!container || !result) {
+      throw new Error('Kitty placeholder fixture did not mount')
+    }
+    await primeTerminalImageAddon()
+    const terminal = new Terminal({ allowProposedApi: true, cols: 8, rows: 4, scrollback: 3 })
+    const pane = { terminal, id: 1, imageAddon: null } as ManagedPaneInternal
+    terminal.open(container)
+    try {
+      attachInlineImages(pane)
+      const addon = pane.imageAddon
+      if (!addon) {
+        throw new Error('Inline image addon did not load')
+      }
+      const write = (data: string): Promise<void> =>
+        new Promise((resolve) => terminal.write(data, resolve))
+      const red = [228, 34, 59, 255]
+      const blue = [24, 55, 199, 255]
+      const place = async (
+        id: number,
+        rgba: number[],
+        virtual = true,
+        width = 16,
+        height = 8,
+        cols = 2
+      ): Promise<void> => {
+        const stored = new Promise<void>((resolve) => {
+          const listener = addon.onImageAdded(() => {
+            listener.dispose()
+            resolve()
+          })
+        })
+        const image = btoa(
+          String.fromCharCode(...Array.from({ length: width * height }, () => rgba).flat())
+        )
+        const unicode = virtual ? 'U=1,' : ''
+        await write(
+          `\x1b_Ga=T,f=32,s=${width},v=${height},c=${cols},r=1,C=1,q=2,${unicode}i=${id};${image}\x1b\\`
+        )
+        await stored
+      }
+      const readCell = (x: number, y: number): number[] | null => {
+        const capture = captureTerminalInlineImageCell(terminal, x, y)
+        const color = pixel(capture?.readCanvas())
+        capture?.release()
+        return color
+      }
+
+      await place(71, red)
+      const glyph = '\u{10eeee}'
+      // The second tile inherits the first tile's row. The third is outside the two-column placement.
+      await write(`\x1b[2;1H\x1b[38;5;71m${glyph}\u0305\u0305${glyph}${glyph}\x1b[0m`)
+      terminal.refresh(0, 3)
+      const painted = await new Promise<(number[] | null)[]>((resolve) => {
+        const check = (): void => {
+          const layer = container.querySelector<HTMLCanvasElement>(
+            'canvas[class*="xterm-image-layer"]'
+          )
+          if (layer?.width && layer.height) {
+            const row = Math.floor((1.5 * layer.height) / terminal.rows)
+            const colors = [0, 1, 2].map((col) =>
+              pixel(layer, Math.floor(((col + 0.5) * layer.width) / terminal.cols), row)
+            )
+            if (colors[0]?.[0] === red[0] && colors[1]?.[0] === red[0]) {
+              resolve(colors)
+              return
+            }
+          }
+          requestAnimationFrame(check)
+        }
+        check()
+      })
+      const initial = [readCell(0, 1), readCell(1, 1), readCell(2, 1)]
+      const originalTile = captureTerminalInlineImageCell(terminal, 1, 1)
+      await write(`\x1b[2;2H\x1b[38;5;71m${glyph}\u0305\u0305\x1b[0m`)
+      const differentTile = originalTile?.hasCanvas() ?? false
+      originalTile?.release()
+      const old = captureTerminalInlineImageCell(terminal, 1, 1)
+      await place(71, red)
+      const stale = pixel(old?.readCanvas())
+      old?.release()
+      const fresh = readCell(1, 1)
+
+      await place(73, red, true, 2, 64, 3)
+      await write(`\x1b[3;1H\x1b[38;5;73m${glyph}\u0305\u0305${glyph}${glyph}\x1b[0m`)
+      const letterbox = [readCell(0, 2), readCell(1, 2), readCell(2, 2)]
+
+      await write('\x1b[4;1H')
+      await place(72, blue, false)
+      const physical = readCell(0, 3)
+      result.textContent = JSON.stringify({
+        painted,
+        initial,
+        differentTile,
+        stale,
+        fresh,
+        letterbox,
+        physical
+      })
+    } finally {
+      detachInlineImages(pane)
+      terminal.dispose()
+    }
+  }
+})
