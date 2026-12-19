@@ -7,7 +7,15 @@ import { AcpAgentError } from '../acp/transport/acp-errors'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
 
-function parseDoubaoModelListing(stdout: string): AgentSessionModelOption[] {
+function parseJsonOrUndefined(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
+export function parseDoubaoModelListing(stdout: string): AgentSessionModelOption[] {
   const listing = z.object({
     type: z.literal('result'),
     subtype: z.literal('success'),
@@ -25,7 +33,7 @@ function parseDoubaoModelListing(stdout: string): AgentSessionModelOption[] {
       )
     })
   })
-  const parsed = listing.safeParse(JSON.parse(stdout))
+  const parsed = listing.safeParse(parseJsonOrUndefined(stdout))
   if (!parsed.success) {
     return []
   }
