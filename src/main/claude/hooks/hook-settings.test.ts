@@ -4,11 +4,17 @@ import type {
   HookCommandConfig,
   HooksConfig
 } from '../../agent-hooks/installation/configuration/hook-config-schema'
-import { getManagedEventHook, getPosixManagedEventHook } from './claude-managed-event-hook'
+import {
+  eventHookFor,
+  getManagedEventHook,
+  getPosixManagedEventHook,
+  hasInstalledExecFormHooks
+} from './claude-managed-event-hook'
 import { getClaudeManagedHookPlan } from './claude-managed-hook-events'
 import {
   applyManagedHooks,
   CLAUDE_HOOK_SETTINGS,
+  getManagedScriptPath,
   OPENCLAUDE_HOOK_SETTINGS,
   removeManagedHooks,
   type ClaudeCompatibleHookSettings
@@ -75,6 +81,123 @@ describe('Windows Claude-compatible hook ownership', () => {
       })
     }
   )
+
+  // `%` takes the caret-escaped path through the cmd.exe guard and back.
+  it.each([...PROFILES, 'C:\\Users\\100%\\x'])(
+    'replaces the cmd.exe-guarded entry with a direct exe launch (#56781): %s',
+    (profile) => {
+      const agentHooks = win32.join(profile, '.orca', 'agent-hooks')
+      const scriptPath = win32.join(agentHooks, 'claude-hook.cmd')
+      const exePath = win32.join(agentHooks, 'orca-agent-hook.exe')
+      const formFor =
+        (cmdGuard: boolean) =>
+        (eventName: string): HookCommandConfig =>
+          getManagedEventHook(eventName, scriptPath, CLAUDE_HOOK_SETTINGS, exePath, {
+            execForm: true,
+            cmdGuard
+          })
+      const guarded = applyManagedHooks({}, formFor(true), 'claude-hook.cmd', plan, false)
+
+      const installed = applyManagedHooks(guarded, formFor(false), 'claude-hook.cmd', plan, false)
+
+      for (const { eventName } of plan.install) {
+        // The fixture must really be the old cmd.exe wrapper, or the migration proves nothing.
+        expect(guarded.hooks?.[eventName]?.[0]?.hooks?.[0]?.command).toMatch(/\\cmd\.exe$/i)
+        const hooks = installed.hooks?.[eventName]?.flatMap((definition) => definition.hooks ?? [])
+        expect(hooks).toEqual([
+          expect.objectContaining({ command: exePath, args: ['claude', scriptPath] })
+        ])
+      }
+    }
+  )
+
+  describe('when the Claude version probe fails', () => {
+    const agentHooks = win32.join('C:\\Users\\dev', '.orca', 'agent-hooks')
+    const scriptPath = win32.join(agentHooks, 'claude-hook.cmd')
+    const exePath = win32.join(agentHooks, 'orca-agent-hook.exe')
+    const events = plan.install.map((event) => event.eventName)
+    const install = (config: HooksConfig, execForm: boolean, cmdGuard = false): HooksConfig =>
+      applyManagedHooks(
+        config,
+        (eventName) =>
+          getManagedEventHook(eventName, scriptPath, CLAUDE_HOOK_SETTINGS, exePath, {
+            execForm,
+            cmdGuard
+          }),
+        'claude-hook.cmd',
+        plan,
+        false
+      )
+    const keepsExecForm = (config: HooksConfig): boolean =>
+      hasInstalledExecFormHooks(config, events, scriptPath, CLAUDE_HOOK_SETTINGS, exePath)
+
+    it('picks the shell form on a fresh install', () => {
+      expect(keepsExecForm({})).toBe(false)
+    })
+
+    it('picks the shell form over existing shell-form entries', () => {
+      expect(keepsExecForm(install({}, false))).toBe(false)
+    })
+
+    it('keeps existing exec-form entries and leaves the settings unchanged', () => {
+      const installed = install({}, true)
+
+      expect(keepsExecForm(installed)).toBe(true)
+      expect(install(installed, keepsExecForm(installed))).toEqual(installed)
+    })
+
+    it('keeps exec form for cmd.exe-wrapped entries, migrating them to the direct form', () => {
+      const guarded = install({}, true, true)
+
+      expect(keepsExecForm(guarded)).toBe(true)
+      expect(install(guarded, keepsExecForm(guarded))).toEqual(install({}, true))
+    })
+
+    it('decides the install form from the version, or from the installed entries without one', () => {
+      const managedScript = getManagedScriptPath(CLAUDE_HOOK_SETTINGS)
+      const managedExe = win32.join(win32.dirname(managedScript), 'orca-agent-hook.exe')
+      const hookFor = (config: HooksConfig, claudeVersion?: string): HookCommandConfig =>
+        eventHookFor(config, plan, managedExe, CLAUDE_HOOK_SETTINGS, { claudeVersion })('Stop')
+      const execEntry = getManagedEventHook(
+        'Stop',
+        managedScript,
+        CLAUDE_HOOK_SETTINGS,
+        managedExe,
+        {
+          execForm: true
+        }
+      )
+      const execInstalled: HooksConfig = { hooks: { Stop: [{ hooks: [execEntry] }] } }
+
+      expect(hookFor({}).args).toBeUndefined()
+      expect(hookFor(execInstalled)).toEqual(execEntry)
+      expect(hookFor({}, '2.1.139')).toEqual(execEntry)
+      // A known older CLI ignores `args`, so a downgrade still returns to the shell form.
+      expect(hookFor(execInstalled, '2.1.100').args).toBeUndefined()
+    })
+
+    it.each(['', '   ', 'wsl: Failed to translate the path'])(
+      'treats an unparseable version %j like a missing one and rewrites nothing',
+      (claudeVersion) => {
+        const managedScript = getManagedScriptPath(CLAUDE_HOOK_SETTINGS)
+        const managedExe = win32.join(win32.dirname(managedScript), 'orca-agent-hook.exe')
+        const reinstall = (config: HooksConfig, version?: string): HooksConfig =>
+          applyManagedHooks(
+            config,
+            eventHookFor(config, plan, managedExe, CLAUDE_HOOK_SETTINGS, {
+              claudeVersion: version
+            }),
+            'claude-hook.cmd',
+            plan,
+            false
+          )
+        const execInstalled = reinstall({}, '2.1.139')
+
+        expect(reinstall(execInstalled, claudeVersion)).toEqual(execInstalled)
+        expect(reinstall({}, claudeVersion).hooks?.Stop?.[0]?.hooks?.[0]?.args).toBeUndefined()
+      }
+    )
+  })
 })
 
 describe('POSIX Claude-compatible async PermissionRequest ownership', () => {

@@ -17,6 +17,7 @@ import {
 } from '../../agent-hooks/installation/commands/windows-native-hook-executable'
 import { publishBundledWindowsNativeHookExecutable } from '../../agent-hooks/installation/scripts/windows-native-hook-publish'
 import { WINDOWS_CLAUDE_BACKGROUND_JOB_GUARD } from '../../agent-hooks/installation/scripts/claude-background-job-guard'
+import { PROFILE_AT_DEFAULT_HOME_DETAIL } from './claude-profile-hook-target'
 
 const PAYLOAD_FILE_NAME = 'claude-hook-impl.cmd'
 
@@ -54,13 +55,14 @@ export function getWindowsClaudeHookFileStatus(
   entryPath: string,
   exeRegistered: boolean
 ): AgentHookInstallStatus {
-  if (
-    status.state === 'installed' &&
-    (!existsSync(entryPath) ||
-      !existsSync(getWindowsClaudeHookPayloadPath(entryPath)) ||
-      (exeRegistered && !existsSync(getWindowsClaudeHookExecutablePath(entryPath))))
-  ) {
+  if (status.state !== 'installed') {
+    return status
+  }
+  if (!existsSync(entryPath) || !existsSync(getWindowsClaudeHookPayloadPath(entryPath))) {
     return { ...status, state: 'partial', detail: 'Managed Claude hook script is missing' }
+  }
+  if (exeRegistered && !existsSync(getWindowsClaudeHookExecutablePath(entryPath))) {
+    return { ...status, state: 'partial', detail: 'Managed Claude hook executable is missing' }
   }
   return status
 }
@@ -90,15 +92,62 @@ export function getWindowsClaudeHookEntry(): string {
   ].join('\r\n')
 }
 
+/** `null`: no settings file registers the hook, but one could not be read to confirm it. */
+export type ClaudeHooksRegistered = () => boolean | null
+
+/** Whether any settings file's status registers the hook; `null` when an unreadable one might. */
+export function hooksRegisteredIn(statuses: AgentHookInstallStatus[]): boolean | null {
+  if (statuses.some((status) => status.managedHooksPresent)) {
+    return true
+  }
+  const unreadable = (status: AgentHookInstallStatus): boolean =>
+    status.state === 'error' && status.detail !== PROFILE_AT_DEFAULT_HOME_DETAIL
+  return statuses.some(unreadable) ? null : false
+}
+
+let warnedUnconfirmedRegistration = false
+
+async function exeIsMissing(exePath: string): Promise<boolean> {
+  try {
+    return !(await scriptStillExists(exePath))
+  } catch {
+    // An unreadable exe is not proven missing; leave it to the refresh.
+    return false
+  }
+}
+
+function confirmHooksRegistered(hooksRegistered: ClaudeHooksRegistered): boolean {
+  let registered: boolean | null
+  try {
+    registered = hooksRegistered()
+  } catch {
+    registered = null
+  }
+  if (registered === null && !warnedUnconfirmedRegistration) {
+    warnedUnconfirmedRegistration = true
+    console.warn(
+      '[agent-hooks] Claude hook exe is missing, but Claude settings could not be read to confirm the hook is registered; not restoring it'
+    )
+  }
+  return registered === true
+}
+
 export async function refreshWindowsClaudeHookFiles(
   entryPath: string,
-  payload: string
+  payload: string,
+  hooksRegistered: ClaudeHooksRegistered
 ): Promise<void> {
-  await publishBundledWindowsNativeHookExecutable(getWindowsClaudeHookExecutablePath(entryPath), {
-    createMissing: false
-  })
+  const installed = await scriptStillExists(entryPath)
+  const exePath = getWindowsClaudeHookExecutablePath(entryPath)
+  // While Claude's settings still register the hook, a deleted or quarantined exe is restored:
+  // entries that launch it directly would otherwise fail on every hook event. Uninstall keeps
+  // the entry script, so its presence alone does not prove the hook is registered. Settings
+  // are read only when the exe is actually missing, which keeps startup cheap.
+  const restoreExe =
+    installed && (await exeIsMissing(exePath)) && confirmHooksRegistered(hooksRegistered)
+  await publishBundledWindowsNativeHookExecutable(exePath, { createMissing: restoreExe })
   // Refresh only surviving entries; creating a missing entry requires installation.
-  if (!(await scriptStillExists(entryPath))) {
+  if (!installed) {
     return
   }
   // Publish payload first so a failed migration preserves the old single-file hook.

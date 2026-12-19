@@ -56,8 +56,8 @@ export const OPENCLAUDE_HOOK_SETTINGS: ClaudeCompatibleHookSettings = {
   usesWindowsCompatLauncher: false
 }
 
-/** Exec form (`args`) needs Claude support; `unguarded` names the exec form earlier builds wrote. */
-export type NativeHookFormOptions = { execForm?: boolean; unguarded?: boolean }
+/** Exec form (`args`) needs Claude support; `cmdGuard` names the cmd.exe-wrapped form earlier builds wrote. */
+export type NativeHookFormOptions = { execForm?: boolean; cmdGuard?: boolean }
 
 export function getConfigPath(settings = CLAUDE_HOOK_SETTINGS, configDir?: string): string {
   return join(configDir ?? hookDefaultConfigDir(settings), 'settings.json')
@@ -131,9 +131,10 @@ export function getManagedLifecycleHook(
   if (nativeHookPath && options.execForm) {
     const agent = getWindowsNativeHookAgent(scriptPath)
     // The exe ignores argv[2]; the script path lets builds without exec-form support replace this entry.
-    const unguarded = { command: nativeHookPath, args: [agent, scriptPath] }
-    const guard = options.unguarded ? null : buildWindowsNativeHookGuard(nativeHookPath, agent)
-    const hook = guard ?? unguarded
+    const direct = { command: nativeHookPath, args: [agent, scriptPath] }
+    // Launching the exe directly skips a cmd.exe per hook event (#56781).
+    const guard = options.cmdGuard ? buildWindowsNativeHookGuard(nativeHookPath, agent) : null
+    const hook = guard ?? direct
     return { type: 'command', ...hook, timeout: MANAGED_HOOK_TIMEOUT_SECONDS }
   }
   // Without exec form, a bare exe path launches consistently across Git Bash, PowerShell and CreateProcess.
