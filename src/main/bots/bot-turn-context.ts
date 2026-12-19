@@ -28,7 +28,7 @@ import {
 } from './bot-turn-given'
 import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { endBotTurnMemory } from './bot-turn-end-memory'
-import { botRulesBlock, readBotHomeFiles } from './bot-preamble'
+import { botRulesBlock, readBotHomeFiles, type BotRulesOwner } from './bot-preamble'
 import { botTurnFirstRunRules, carriesBotFirstRunRules } from './bot-turn-first-run'
 import type { BotHomeFilesystem } from './bot-home'
 import { type BotMemoryRecord, createBotMemoryRecord } from './bot-memory-record'
@@ -68,8 +68,7 @@ export function createBotTurnContext(
   ) => Promise<BotRecentChatsSection | null> = async () => null,
   /** Idle work for this chat and, outside automation runs, its owner-question reminders. */
   unansweredQuestionNote: BotTurnNoteRead = async () => null,
-  /** Current metadata, so a rename also reaches an already-running chat. */
-  currentBotName: (botId: string) => string | null = () => null,
+  currentBot: (botId: string) => BotRulesOwner | null = () => null,
   turnEndWaitMs?: number
 ): BotTurnContext {
   const readTopics = (folder: string): Promise<BotMemoryTopics> => readBotMemoryTopics(fs, folder)
@@ -108,10 +107,12 @@ export function createBotTurnContext(
   }
   /** Orca's Tools and Rules, under the bot's current name, go first, where they outrank memory. */
   const withOrcaRules = (sessionId: string, entry: Given, held: Held, plan: TurnPlan | null) => {
+    const bot = currentBot(entry.botId)
+    const { agent, block, name } = entry.orcaRules
     const known = {
       ...entry.orcaRules,
-      ...(entry.orcaRules.agent ? { block: botRulesBlock(entry.orcaRules.agent) } : {}),
-      name: currentBotName(entry.botId) ?? entry.orcaRules.name
+      block: agent ? botRulesBlock(agent, bot) : block,
+      name: bot?.name ?? name
     }
     return withBotRulesUpdate(known, held, plan, (orcaRules) => update(sessionId, { orcaRules }))
   }

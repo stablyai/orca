@@ -51,3 +51,19 @@ it('keeps the failure verdict when Copilot ends the session after a non-recovera
   expect(sessionEnd?.payload.state).toBe('done')
   expect(agentMainAgentVerdict(sessionEnd!.payload)).toBe('failure')
 })
+
+it('replaces prior tool output when ErrorOccurred carries an object error payload', () => {
+  const state = createHookListenerState()
+  copilotHook(state, {
+    hook_event_name: 'PostToolUse',
+    tool_name: 'bash',
+    tool_result: { textResultForLlm: 'tests passed' }
+  })
+
+  const failed = copilotHook(state, errorOccurred(false))!.payload
+
+  expect(failed.state).toBe('done')
+  expect(agentMainAgentVerdict(failed)).toBe('failure')
+  expect(failed.lastAssistantMessage).toBe('Model request failed')
+  expect(failed.lastAssistantMessageIsToolOutput).toBe(true)
+})

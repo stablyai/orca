@@ -172,7 +172,10 @@ vi.mock('electron', async () => {
     }
   }
 })
-vi.mock('../../i18n/main-i18n', () => ({ translateMain: (_k: string, fb: string) => fb }))
+vi.mock('../../i18n/main-i18n', async () => {
+  const { EventEmitter: EE } = await import('node:events')
+  return { mainI18n: new EE(), translateMain: (_k: string, fb: string) => fb }
+})
 vi.mock('../app-window-factory', () => ({
   openAppWindow: (opts: { kind: SecondaryAppWindowKind; windowKey: string }) => {
     harness.openCount += 1

@@ -14,6 +14,8 @@ export type OpenCodeConfigLayout = {
   app: string
   names: readonly string[]
   homeFolders: readonly string[]
+  /** A fork's own override of the XDG config directory, when its env sets one. */
+  globalDirectory?: (env: Readonly<Record<string, string>>) => string | undefined
 }
 
 const OPENCODE_LAYOUT: OpenCodeConfigLayout = {
@@ -25,12 +27,13 @@ const OPENCODE_LAYOUT: OpenCodeConfigLayout = {
 /** The user-level config files the layout's agent merges, in any folder. */
 export function openCodeUserConfigFiles(
   { env, homePath, directory }: ModelConfigFilesInput,
-  { app, names, homeFolders }: OpenCodeConfigLayout
+  { app, names, homeFolders, globalDirectory: forkGlobalDirectory }: OpenCodeConfigLayout
 ): string[] {
   const prefix = app.toUpperCase()
   const configDirectory = readEnvironmentVariable(env, `${prefix}_CONFIG_DIR`)?.trim()
   const explicit = readEnvironmentVariable(env, `${prefix}_CONFIG`)?.trim()
-  const globalDirectory = resolveOpenCodeConfigDirectory(env, homePath, app)
+  const globalDirectory =
+    forkGlobalDirectory?.(env) ?? resolveOpenCodeConfigDirectory(env, homePath, app)
   const files = [
     // 1.x also reads config.json here, and keeps reading it when <APP>_CONFIG_DIR is set.
     ...['config.json', ...names].map((name) => join(globalDirectory, name)),
