@@ -80,7 +80,7 @@ export function handleSessionSubprocessExit(
   ctx.producerPause.release({ resume: false, reason: 'exited' })
   ctx.termination.cancelForceKillFallback()
   ctx.shellReady.clearReadyTimer()
-  ctx.shellReady.clearFlushGate()
+  ctx.shellReady.clearPendingWrites()
   ctx.termination.disposeSubprocessHandle()
   ctx.output.broadcastExit(code, ctx.incarnationId, cause)
   ctx.onSessionExit?.(code)

@@ -1,3 +1,4 @@
+import { basename } from 'node:path'
 import type * as pty from 'node-pty'
 import type { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty-startup-ingress'
 import { readPtySlavePath } from '../../../shared/terminal/pty/native-process/pty-slave-line-discipline-echo'
@@ -10,6 +11,11 @@ import {
   drainShellStartupOutputScanState,
   scanShellStartupOutput
 } from '../../pty/shell-startup/shell-startup-output-scanner'
+import {
+  gateStartupCommandOnTimeout,
+  type ShellForegroundProbe,
+  type StartupTimeoutGate
+} from '../../pty/shell-startup/shell-startup-timeout-gate'
 import type { LocalPtyLaunchPlan } from './local-pty-launch-plan'
 import { ptyCleanupCallbacks } from './local-pty-provider-state'
 import {
@@ -32,10 +38,12 @@ export function createLocalPtyShellReadinessSession(args: {
   env: Record<string, string>
   proc: pty.IPty
   startupIngress: PtyStartupIngress
+  probeShellForeground?: ShellForegroundProbe | null
 }): LocalPtyShellReadinessSession {
   const { id, spawn, plan, env, proc, startupIngress } = args
   let resolveShellReady: ((signal: ShellReadySignal) => void) | null = null
   let shellReadyTimeout: ReturnType<typeof setTimeout> | null = null
+  let timeoutGate: StartupTimeoutGate | null = null
   let shellStartupPid: number | null = null
   let shellPromptReadinessProbe: ShellPromptReadinessProbe | null = null
   let shellStartupOutputScanState = plan.shellReadyLaunch?.supportsReadyMarker
@@ -54,6 +62,8 @@ export function createLocalPtyShellReadinessSession(args: {
       clearTimeout(shellReadyTimeout)
       shellReadyTimeout = null
     }
+    timeoutGate?.cancel()
+    timeoutGate = null
     shellPromptReadinessProbe?.dispose()
     shellPromptReadinessProbe = null
     const resolve = resolveShellReady
@@ -90,8 +100,29 @@ export function createLocalPtyShellReadinessSession(args: {
   if (spawn.command) {
     if (plan.shellReadyLaunch?.supportsReadyMarker) {
       shellReadyTimeout = setTimeout(() => {
-        releaseHeldShellReadyBytes()
-        finishShellReady({ postMarkerBytesObserved: false })
+        shellReadyTimeout = null
+        const log = (event: string, details?: object): void =>
+          console.warn(`[pty] ${event}`, {
+            sessionId: id,
+            shell: basename(plan.shellPath),
+            ...details
+          })
+        const release = (atShellPrompt = false): void => {
+          releaseHeldShellReadyBytes()
+          finishShellReady({ postMarkerBytesObserved: false, clearTypedLine: atShellPrompt })
+        }
+        timeoutGate = gateStartupCommandOnTimeout({
+          rootPid: proc.pid,
+          slavePath: readPtySlavePath(proc),
+          probe: args.probeShellForeground,
+          onReady: release,
+          onHeld: (details) => log('startup-command-held', details),
+          onExpired: () => {
+            log('startup-command-held-expired')
+            startupCommandCleanup?.()
+            release()
+          }
+        })
       }, STARTUP_COMMAND_READY_MAX_WAIT_MS)
     } else {
       finishShellReady({ postMarkerBytesObserved: false })
@@ -104,6 +135,8 @@ export function createLocalPtyShellReadinessSession(args: {
         clearTimeout(shellReadyTimeout)
         shellReadyTimeout = null
       }
+      timeoutGate?.cancel()
+      timeoutGate = null
       releaseHeldShellReadyBytes()
       startupCommandCleanup?.()
       startupCommandCleanup = null
@@ -140,6 +173,9 @@ export function createLocalPtyShellReadinessSession(args: {
         clearTimeout(shellReadyTimeout)
         shellReadyTimeout = null
       }
+      timeoutGate?.cancel()
+      timeoutGate = null
+      resolveShellReady = null
       startupCommandCleanup?.()
       shellPromptReadinessProbe?.dispose()
       shellPromptReadinessProbe = null

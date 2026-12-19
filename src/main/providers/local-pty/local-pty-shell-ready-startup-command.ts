@@ -1,5 +1,6 @@
 import type * as pty from 'node-pty'
 import { buildStartupCommandSubmission } from '../../../shared/shell/launch/startup-command-submission'
+import { KILL_TYPED_LINE } from '../../pty/shell-startup/shell-startup-timeout-gate'
 
 export const STARTUP_COMMAND_READY_MAX_WAIT_MS = 1500
 const POST_SHELL_READY_STARTUP_COMMAND_DELAY_MS = 30
@@ -7,6 +8,8 @@ const POST_SHELL_READY_STARTUP_COMMAND_FALLBACK_MS = 200
 
 export type ShellReadySignal = {
   postMarkerBytesObserved: boolean
+  /** A probe proved the shell owns its prompt: clear text the user typed ahead before submitting. */
+  clearTypedLine?: boolean
 }
 
 export function writeStartupCommandWhenShellReady(
@@ -18,6 +21,7 @@ export function writeStartupCommandWhenShellReady(
   options: { bracketedPasteSafe?: boolean } = {}
 ): void {
   let sent = false
+  let clearTypedLine = false
   let postReadyTimer: ReturnType<typeof setTimeout> | null = null
   let postReadyDataDisposable: { dispose: () => void } | null = null
 
@@ -44,9 +48,10 @@ export function writeStartupCommandWhenShellReady(
     }
     // Keep the interactive shell alive after agent exit; write once past readiness to avoid incremental-paste drops.
     proc.write(
-      buildStartupCommandSubmission(startupCommand, {
-        bracketedPasteSafe: options.bracketedPasteSafe === true
-      })
+      (clearTypedLine ? KILL_TYPED_LINE : '') +
+        buildStartupCommandSubmission(startupCommand, {
+          bracketedPasteSafe: options.bracketedPasteSafe === true
+        })
     )
   }
 
@@ -58,6 +63,7 @@ export function writeStartupCommandWhenShellReady(
     if (sent) {
       return
     }
+    clearTypedLine = signal?.clearTypedLine === true
     // precmd can fire before the line editor disables ECHO; wait for post-marker activity to prevent double echo.
     if (signal?.postMarkerBytesObserved === true) {
       schedulePostReadyFlush()
