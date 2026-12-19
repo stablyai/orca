@@ -1,0 +1,87 @@
+import {
+  atom,
+  Badge,
+  Button,
+  EmptyState,
+  Heading,
+  List,
+  ListItem,
+  Markdown,
+  read,
+  RelativeTime,
+  Row,
+  Separator,
+  set,
+  Stack,
+  Text
+} from 'orca'
+import type { InboxMessage } from './inbox-protocol'
+import { senderRole, type Thread } from './thread-grouping'
+
+const openKey = atom('')
+
+function Message({ message }: { message: InboxMessage }) {
+  return (
+    <Stack gap="xs">
+      <Row justify="between">
+        <Text weight="medium">{`${message.sender} → ${message.recipient}`}</Text>
+        <RelativeTime at={message.at} muted />
+      </Row>
+      <Row gap="xs">
+        <Badge>{`Role: ${senderRole(message.sender)}`}</Badge>
+        {message.unread ? (
+          <Badge tone="accent">Not acked</Badge>
+        ) : (
+          <Badge tone="success">Acked</Badge>
+        )}
+        {message.urgent ? <Badge tone="warning">Urgent</Badge> : null}
+      </Row>
+      <Markdown content={message.text} />
+      <Separator />
+    </Stack>
+  )
+}
+
+function summary({ messages }: Thread): string {
+  const unread = messages.filter((message) => message.unread).length
+  const last = messages.at(-1)
+  return [
+    `${messages.length} ${messages.length === 1 ? 'message' : 'messages'}`,
+    unread > 0 ? `${unread} not acked` : 'all acked',
+    ...(last ? [`last from ${last.sender}`] : [])
+  ].join(' · ')
+}
+
+/** `shown` is the filtered list; an open thread is looked up in `all`. */
+export function Threads({ all, shown }: { all: Thread[]; shown: Thread[] }) {
+  const key = read(openKey)
+  const open = all.find((thread) => thread.key === key)
+  if (open) {
+    return (
+      <Stack gap="md">
+        <Row justify="between">
+          <Heading>{open.title}</Heading>
+          <Button onPress={() => set(openKey, '')}>All threads</Button>
+        </Row>
+        {open.messages.map((message) => (
+          <Message key={message.id} message={message} />
+        ))}
+      </Stack>
+    )
+  }
+  if (shown.length === 0) {
+    return <EmptyState title="No messages" icon="bell" />
+  }
+  return (
+    <List label="Threads">
+      {shown.map((thread) => (
+        <ListItem
+          key={thread.key}
+          title={thread.title}
+          description={summary(thread)}
+          onPress={() => set(openKey, thread.key)}
+        />
+      ))}
+    </List>
+  )
+}
