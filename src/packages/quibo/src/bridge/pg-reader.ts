@@ -26,7 +26,9 @@ const MessageRow = z.object({
   text: z.string(),
   urgent: z.boolean(),
   created_at: Timestamp,
-  read_at: Timestamp.nullable()
+  read_at: Timestamp.nullable(),
+  reply_to: z.string().nullish(),
+  notified_at: z.string().nullish()
 })
 const EventRow = z.object({
   id: Id,
@@ -106,7 +108,10 @@ export async function createPgReader(options: PgReaderOptions) {
     messages: (query: { recipient?: string; ticket?: string; limit?: number } = {}) =>
       select(
         MessageRow,
-        `SELECT id, sender, recipient, ticket, text, urgent, created_at, read_at FROM messages
+        `SELECT id, sender, recipient, ticket, text, urgent, created_at, read_at,
+          to_jsonb(messages) ->> 'reply_to' AS reply_to,
+          to_jsonb(messages) ->> 'notified_at' AS notified_at
+        FROM messages
          WHERE ($1::text IS NULL OR recipient = $1) AND ($2::text IS NULL OR ticket = $2)
          ORDER BY id DESC LIMIT $3`,
         [query.recipient ?? null, query.ticket ?? null, clampLimit(query.limit ?? 100)]

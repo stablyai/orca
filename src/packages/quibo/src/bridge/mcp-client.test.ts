@@ -74,3 +74,11 @@ it('speaks the message tool contract', async () => {
     ['ack', { id: 'f-9' }]
   ])
 })
+
+it('refuses a malformed recipient before anything reaches the server', async () => {
+  const before = calls.length
+  await expect(client.sendMessage({ to: 'worker 1; drop', text: 'x' })).rejects.toThrow(
+    McpToolError
+  )
+  expect(calls).toHaveLength(before)
+})

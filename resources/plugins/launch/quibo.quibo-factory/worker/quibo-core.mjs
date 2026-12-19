@@ -34762,7 +34762,9 @@ var MessageRow = external_exports.object({
   text: external_exports.string(),
   urgent: external_exports.boolean(),
   created_at: Timestamp,
-  read_at: Timestamp.nullable()
+  read_at: Timestamp.nullable(),
+  reply_to: external_exports.string().nullish(),
+  notified_at: external_exports.string().nullish()
 });
 var EventRow = external_exports.object({
   id: Id,
@@ -34820,7 +34822,10 @@ async function createPgReader(options) {
     ),
     messages: (query = {}) => select(
       MessageRow,
-      `SELECT id, sender, recipient, ticket, text, urgent, created_at, read_at FROM messages
+      `SELECT id, sender, recipient, ticket, text, urgent, created_at, read_at,
+          to_jsonb(messages) ->> 'reply_to' AS reply_to,
+          to_jsonb(messages) ->> 'notified_at' AS notified_at
+        FROM messages
          WHERE ($1::text IS NULL OR recipient = $1) AND ($2::text IS NULL OR ticket = $2)
          ORDER BY id DESC LIMIT $3`,
       [query.recipient ?? null, query.ticket ?? null, clampLimit(query.limit ?? 100)]
@@ -34959,6 +34964,7 @@ function createFixtureReader(now = Date.now()) {
       text: text2,
       urgent,
       read_at: readHours === null ? null : ago(readHours),
+      notified_at: id === -4 ? ago(hours) : null,
       created_at: ago(hours)
     })),
     events: async ({ ticketId }) => [
@@ -40208,6 +40214,13 @@ var StreamableHTTPClientTransport = class {
   }
 };
 
+// src/packages/quibo/src/bridge/agent-address.ts
+var AGENT_ADDRESS = /^[a-z][a-z0-9]*(?:[-_.][a-z0-9]+)*$/i;
+var MAX_ADDRESS_LENGTH = 64;
+function isAgentAddress(value) {
+  return value.length <= MAX_ADDRESS_LENGTH && AGENT_ADDRESS.test(value);
+}
+
 // src/packages/quibo/src/bridge/mcp-client.ts
 var MAX_WAIT_SECONDS = 600;
 var REQUEST_TIMEOUT_MS = 3e4;
@@ -40271,6 +40284,9 @@ async function connectMessagesClient(endpoint, options = {}) {
   }
   return {
     async sendMessage(message) {
+      if (!isAgentAddress(message.to)) {
+        throw new McpToolError("send_message", "Recipient is not an agent name, such as architect");
+      }
       return storedId("send_message", await call("send_message", message));
     },
     async checkInbox() {
