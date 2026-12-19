@@ -75,7 +75,8 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
     this.clearBackgroundCheckLaunchPending()
     this.clearAvailableUpdateContext()
     this.restoreReleaseUpdateSource()
-    this.sendStatus({ state: 'error', ...updaterCodedMessage('teamUpdatePolicy') })
+    const refusal = updaterCodedMessage('teamUpdatePolicy')
+    this.sendStatus({ state: 'error', ...refusal, retryable: false })
     if (scheduleRetry) {
       this.scheduleAutomaticUpdateCheck(AUTO_UPDATE_RETRY_INTERVAL_MS)
     }
