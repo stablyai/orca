@@ -411,6 +411,7 @@ const NOT_LAYOUT_WRITES = new Set([
   'terminal.recoverPane',
   'terminal.stop',
   'terminal.stopExact',
+  'terminal.dismissFinished',
   'terminal.send',
   'terminal.ackOutput',
   'terminal.openInputSession',

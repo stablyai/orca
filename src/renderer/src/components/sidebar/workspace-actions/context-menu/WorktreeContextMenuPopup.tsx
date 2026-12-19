@@ -25,6 +25,8 @@ import {
   WslMoveFolderWorkspaceMenuItem,
   WslMoveProjectMenuItem
 } from '@/components/wsl-move/WslMoveProjectMenuItem'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { WorktreeAgentRowMenuItems } from './WorktreeAgentRowMenuItems'
 import { WorktreeContextMenuDeleteItems } from './WorktreeContextMenuDeleteItems'
 import {
   WorktreeCopySubMenu,
@@ -184,6 +186,14 @@ export function WorktreeContextMenuPopup({
           )}
           {!isMultiContext && (
             <WorktreeNotificationMuteMenuItem worktreeId={worktree.id} disabled={isDeleting} />
+          )}
+          {!isMultiContext && (
+            <WorktreeAgentRowMenuItems
+              worktreeId={worktree.id}
+              executionHostId={worktree.hostId ?? LOCAL_EXECUTION_HOST_ID}
+              agentRowPaneKey={agentRow?.agent.paneKey ?? null}
+              disabled={isDeleting}
+            />
           )}
           {!openedFromAgentRow && (
             <>

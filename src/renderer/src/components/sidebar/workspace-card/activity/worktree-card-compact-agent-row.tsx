@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from 'react'
+import { X } from 'lucide-react'
 import { DashboardAgentChildDisclosure } from '@/components/dashboard/rows/DashboardAgentChildDisclosure'
 import { AGENT_ROW_TITLE_BESIDE_MODEL_CHIP } from '@/components/dashboard/rows/agent-row-title-floor'
 import {
@@ -30,6 +31,9 @@ import type { ProgramStatusPresentation } from '../../../../../../shared/program
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAgentRowMenuTrigger } from '../../workspace-actions/context-menu/agent-row-menu-target'
+import { useAppStore } from '@/store'
+import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
+import { isDismissibleFinishedAgentRow } from './worktree-agent-row-dismissal'
 
 function getCompactAgentPrimary(
   agent: DashboardAgentRowData,
@@ -119,6 +123,8 @@ type CompactAgentRowProps = {
   hideIdentityIcon?: boolean
   cacheTimerActive?: boolean
   isUnvisited?: boolean
+  /** Finished rows offer an X in the timestamp slot. */
+  onDismiss?: (paneKey: string) => void
 }
 
 export const CompactAgentRow = React.memo(function CompactAgentRow({
@@ -137,7 +143,8 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   isFocusedPane = false,
   hideIdentityIcon = false,
   cacheTimerActive = true,
-  isUnvisited = false
+  isUnvisited = false,
+  onDismiss
 }: CompactAgentRowProps) {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
@@ -192,16 +199,58 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   )
   const menuTrigger = useAgentRowMenuTrigger(agent, handleActivate, sendTargetStatus)
   const sendTargetRow = useAgentSendTargetRow(agent.paneKey, sendTargetStatus, onSendTargetClick)
-  const timestamp = shortTime ? (
+  const hasLivePty = useAppStore((s) => tabHasLivePty(s.ptyIdsByTabId, agent.tab.id))
+  const dismissible =
+    onDismiss !== undefined &&
+    !sendTargetStatus &&
+    !hasChildDisclosure &&
+    isDismissibleFinishedAgentRow(agent, hasLivePty)
+  const handleDismiss = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation()
+      onDismiss?.(agent.paneKey)
+    },
+    [agent.paneKey, onDismiss]
+  )
+  const timestampText = shortTime ? (
     <span
       className={cn(
         'min-w-6 shrink-0 text-right text-3xs tabular-nums',
-        highlighted ? 'text-foreground/80' : 'text-muted-foreground/85'
+        highlighted ? 'text-foreground/80' : 'text-muted-foreground/85',
+        dismissible &&
+          '[grid-area:1/1] transition-opacity duration-150 group-hover/compact-agent-row:opacity-0 group-focus-within/compact-agent-row:opacity-0 [@media(hover:none)]:opacity-0'
       )}
     >
       {shortTime}
     </span>
   ) : null
+  // Timestamp and dismiss share a slot, as on full agent rows.
+  const timestamp = dismissible ? (
+    <span className="grid shrink-0 grid-cols-1 grid-rows-1 items-center justify-items-end">
+      {timestampText}
+      <button
+        type="button"
+        onClick={handleDismiss}
+        onMouseDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.stopPropagation()
+          }
+        }}
+        className={cn(
+          '[grid-area:1/1] inline-flex items-center justify-center text-muted-foreground/70 hover:text-foreground',
+          'can-hover:opacity-0 transition-opacity duration-150',
+          'group-hover/compact-agent-row:opacity-100 focus-visible:opacity-100'
+        )}
+        aria-label={t('auto.components.dashboard.DashboardAgentRow.b06e13fcf7', 'Dismiss agent')}
+        title={t('auto.components.dashboard.DashboardAgentRow.5ae84475cc', 'Dismiss')}
+      >
+        <X className="size-3" />
+      </button>
+    </span>
+  ) : (
+    timestampText
+  )
 
   // Focused fills wash out muted text; brighten the lead while preserving unread emphasis.
   const leadClassName = cn(
@@ -341,6 +390,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
       onDragStart={(e) => e.stopPropagation()}
       data-workspace-agent-row=""
       {...menuTrigger}
+      data-agent-pane-key={agent.paneKey}
       data-focused-agent-pane={highlighted ? 'true' : undefined}
       data-current={view?.current ? 'true' : undefined}
       aria-current={view?.current ? 'true' : undefined}
