@@ -34,6 +34,8 @@ export type PiRpcLaunchOptions = {
   tools?: PiToolLimit
   /** Orca's background-work bridge for this launch; absent when it could not be prepared. */
   backgroundWork?: PiBackgroundWorkLaunch
+  /** Orca's /reload command bridge extension path; absent when it could not be prepared. */
+  reloadExtension?: string
   /** Orca's background-compaction hook extension path; absent when unavailable or limited-tools. */
   backgroundCompactionExtension?: string
   /** The extension that registers a bot's own tools, and the servers it reads; absent: none. */
@@ -201,6 +203,7 @@ export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLa
       ...(options.tools === 'read' ? ['--tools', PI_READ_TOOLS.join(','), '--no-mcp'] : []),
       ...(options.tools === 'none' ? ['--no-tools', '--no-mcp'] : []),
       ...(options.backgroundWork ? ['--extension', options.backgroundWork.extension] : []),
+      ...(options.reloadExtension ? ['--extension', options.reloadExtension] : []),
       ...(options.backgroundCompactionExtension
         ? ['--extension', options.backgroundCompactionExtension]
         : []),

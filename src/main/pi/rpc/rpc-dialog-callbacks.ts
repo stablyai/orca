@@ -10,6 +10,7 @@ import type { ProviderTimelineWithdrawalCause } from '../../native-chat/agent-se
 import type { JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import { piRpcDialogPresentation, type PiRpcDialogPresentation } from './rpc-extension-dialogs'
 import { PiRpcBackgroundWork } from './background-work/rpc-background-work'
+import { PI_RELOAD_STATUS_KEY, parsePiReloadStatus, type PiReloadStatus } from './reload/rpc-reload'
 import {
   PI_RPC_BACKGROUND_COMMANDS_CHANNEL,
   PI_RPC_SUBAGENTS_CHANNEL,
@@ -43,7 +44,8 @@ export class PiRpcDialogCallbacks {
     private readonly send: (frame: JsonlRpcRecord) => Promise<void>,
     private readonly onFailed: (error: Error) => void,
     backgroundWorkDirectory: string | null,
-    private readonly onChildWork: (evidence: AgentChildWorkEvidence[]) => void
+    private readonly onChildWork: (evidence: AgentChildWorkEvidence[]) => void,
+    private readonly onReloadStatus?: (status: PiReloadStatus) => void
   ) {
     this.backgroundWork = new PiRpcBackgroundWork(backgroundWorkDirectory)
     this.childWork = [PI_RPC_SUBAGENTS_CHANNEL, PI_RPC_BACKGROUND_COMMANDS_CHANNEL].map(
@@ -81,6 +83,13 @@ export class PiRpcDialogCallbacks {
       this.backgroundWork.receive(frame) ||
       this.childWork.some((roster) => roster.receive(frame))
     ) {
+      return
+    }
+    if (frame.method === 'setStatus' && frame.statusKey === PI_RELOAD_STATUS_KEY) {
+      const status = parsePiReloadStatus(frame.statusText)
+      if (status) {
+        this.onReloadStatus?.(status)
+      }
       return
     }
     if (typeof frame.method === 'string' && DECORATION.has(frame.method)) {
