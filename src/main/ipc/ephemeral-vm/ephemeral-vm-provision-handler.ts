@@ -24,7 +24,8 @@ import {
 import { connectRuntimeOwnedSshTarget } from '../../ephemeral-vm/runtime-ssh'
 import { getRecipeRepo, resolveRecipeForRepo } from './ephemeral-vm-recipe-context'
 import type { PluginService } from '../../plugins/plugin-service'
-import { getApprovedPluginVmRecipes } from '../../plugins/contributions/plugin-approved-vm-recipes'
+import { listGlobalVmRecipes } from './ephemeral-vm-global-recipes'
+import { normalizeOpenShellSettings } from '../../../shared/remote-runtime/openshell/openshell-recipe'
 import { resolveProvisionedRootSource } from '../../ephemeral-vm/provisioned-root-source'
 import { resolveProjectRuntimeContext } from '../../runtime/project-context/project-runtime-context-resolver'
 import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
@@ -119,7 +120,7 @@ export async function handleEphemeralVmProvision(
     const recipe = await resolveRecipeForRepo(
       repo.repo.path,
       args.recipeId,
-      await getApprovedPluginVmRecipes(resolvedPluginService)
+      await listGlobalVmRecipes(store, resolvedPluginService)
     )
     if (controller?.signal.aborted) {
       return provisionFailure(ephemeralVmFailure('provisionCancelled'))
@@ -167,6 +168,7 @@ export async function handleEphemeralVmProvision(
       recipe,
       ...(Object.keys(projectCtx.env).length > 0 ? { extraEnv: projectCtx.env } : {}),
       projectId: args.projectId,
+      openShellSettings: normalizeOpenShellSettings(store.getSettings().openShell),
       workspaceId: args.workspaceId,
       workspaceName: args.workspaceName,
       ...(repoUrl ? { repoUrl } : {}),

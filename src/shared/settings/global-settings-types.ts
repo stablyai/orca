@@ -17,6 +17,7 @@ import type { GlobalWindowsRuntimeDefault } from '../execution-host/project-runt
 import type { PersistedNativeChatSessionOptions } from '../native-chat/input/native-chat-session-options'
 import type { AgentChatPermissionMode } from '../agent-launch/permissions/agent-chat-permission-mode'
 import type { CommitMessageAiSettings } from '../source-control/ai/generation/commit-message-ai-types'
+import type { OpenShellSettings } from '../remote-runtime/openshell/openshell-recipe'
 import type { HostSettingOverrides } from '../execution-host/host-setting-overrides'
 import type {
   ClaudeManagedAccount,
@@ -473,6 +474,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   experimentalPluginIsolatedFrames?: boolean
   /** Experimental: per-workspace on-demand environment recipes and setup surface. */
   experimentalEphemeralVms?: boolean
+  /** Built-in NVIDIA OpenShell sandboxes under Run on; read through normalizeOpenShellSettings. */
+  openShell?: OpenShellSettings
   /** Windows: add WSL distros as hosts, each running its own Orca server. On by default; see wsl-hosts-setting.ts. */
   experimentalWslHosts?: boolean
   /** One-shot guard: the pre-rollout false default flips on once; later explicit false sticks. */

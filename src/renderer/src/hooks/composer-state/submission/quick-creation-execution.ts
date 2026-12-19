@@ -4,6 +4,7 @@ import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-
 import { useCallback } from 'react'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
+import { vmRecipeNeedsTrust } from '../../../../../shared/remote-runtime/openshell/openshell-recipe'
 import { useAppStore } from '@/store/index'
 import { isWorkspaceStatusAllowedOnHost } from '@/store/workspaces/status/host-workspace-status-columns'
 import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-cancellation'
@@ -137,9 +138,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
       const activeEphemeralVmRecipeId = ephemeralVmsEnabled ? selectedEphemeralVmRecipeId : null
 
       if (activeEphemeralVmRecipeId && selectedWorkspaceTarget.status === 'ready') {
-        const selectedRecipe = ephemeralVmRecipes.find(
-          (recipe) => recipe.id === activeEphemeralVmRecipeId
-        )
+        const selectedRecipe = ephemeralVmRecipes.find((r) => r.id === activeEphemeralVmRecipeId)
         ephemeralVmRecipe = {
           sourceRepoId: repoId,
           recipeId: activeEphemeralVmRecipeId,
@@ -249,7 +248,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
           ? {
               ...hookPreparation,
               executionHostId: selectedRepoExecutionHostId ?? undefined,
-              confirmVmRecipe: true
+              confirmVmRecipe: vmRecipeNeedsTrust(ephemeralVmRecipes, ephemeralVmRecipe.recipeId)
             }
           : hookPreparation,
         pendingFirstAgentMessageRename,
