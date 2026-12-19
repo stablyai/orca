@@ -22,8 +22,11 @@ export function shouldHoldForCleanup(): boolean {
   return Boolean(window.api.speech.cleanUpDictation && settings && isDictationCleanupOn(settings))
 }
 
-/** Runs AI cleanup on the session's held words at finish; ✕ skips it, and the words then land as heard. */
-export function useDictationCleanup(keptRef: RefObject<DictationKeptRecording | null>) {
+/** Runs AI cleanup on the session's held words at finish; ✕ skips it, and the words then land as heard. In a plain field that also drops a waiting send. */
+export function useDictationCleanup(
+  keptRef: RefObject<DictationKeptRecording | null>,
+  clearQueuedSend: () => void
+) {
   const [cleaning, setCleaning] = useState(false)
   const [notice, setNotice] = useState<DictationCleanupNotice | null>(null)
   const skipRef = useRef<(() => void) | null>(null)
@@ -79,14 +82,18 @@ export function useDictationCleanup(keptRef: RefObject<DictationKeptRecording | 
   /** Skips a cleanup in progress (true), else lands any held words as heard: the session ends unfinished. */
   const interrupt = useCallback((): boolean => {
     const skip = skipRef.current
+    const kept = keptRef.current
     if (skip) {
+      // Unlike chat, a plain field's dialog can hide the pill that says ✕ only skips cleanup.
+      if (kept?.target?.kind === 'text') {
+        clearQueuedSend()
+      }
       skip()
       return true
     }
-    const kept = keptRef.current
     kept?.deliver.releaseHeld(undefined, kept.target)
     return false
-  }, [keptRef])
+  }, [keptRef, clearQueuedSend])
 
   const dismissNotice = useCallback(() => setNotice(null), [])
 

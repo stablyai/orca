@@ -118,3 +118,35 @@ it.each([
     }
   }
 )
+
+it('submits a plain field only once the last dictated words land in it', async () => {
+  const field = document.createElement('input')
+  document.body.append(field)
+  field.focus()
+  const target = { kind: 'text' as const, element: field }
+  const sessionRef: RefObject<DictationSession> = {
+    current: { phase: 'listening', run: 1, sessionId: 'session', heardFinalText: true }
+  }
+  const deliver = createDictationTranscriptDelivery()
+  const keptRef = { current: createDictationKeptRecording(target, deliver, {}) }
+  const saved: string[] = []
+  let release = async (_run: number, _confirmed: boolean): Promise<void> => {}
+  let submit = (): void => {}
+  function Controller(): null {
+    release = useDictationQueuedSend(sessionRef, keptRef).release
+    submit = useSendAfterDictation({ current: field }, () => saved.push(field.value))
+    return null
+  }
+  try {
+    render(<Controller />)
+    deliver('Legal sign-off', target)
+    await act(() => deliver.settled())
+    act(() => submit())
+    expect(saved).toEqual([])
+    deliver('by Friday', target)
+    await act(() => release(1, true))
+    expect(saved).toEqual(['Legal sign-off by Friday'])
+  } finally {
+    field.remove()
+  }
+})
