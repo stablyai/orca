@@ -23,24 +23,25 @@ const machine = (id: string): Actor => ({
 })
 
 // Stands in for the ticket store so this suite exercises claims alone.
-const events = {
+const events: Pick<EventStore, 'append'> = {
   append: async (tx, event) => {
+    const id = randomUUID()
     await tx.query(
       'INSERT INTO events (id, author, type, ticket_id, data) VALUES ($1, $2, $3, $4, $5)',
-      [randomUUID(), event.author, event.type, event.ticketId, event.data]
+      [id, event.author, event.type, event.ticketId, event.data]
     )
+    return { ...event, id, sequence: 0, createdAt: '' }
   }
-} as unknown as EventStore
+}
 
 describe.skipIf(!process.env[TEST_DSN_ENV])('claims', () => {
   let temp: TemporaryDatabase
   let time: number
-  const service = (db: Database) =>
-    createClaimService({
-      db,
-      events,
-      clock: { now: () => new Date(time) }
-    } as unknown as EngineContext)
+  const service = (db: Database) => {
+    const partial = { db, events, clock: { now: () => new Date(time) } }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: claims reads only these three
+    return createClaimService(partial as unknown as EngineContext)
+  }
 
   beforeEach(async () => {
     time = Date.parse('2026-01-01T00:00:00Z')
