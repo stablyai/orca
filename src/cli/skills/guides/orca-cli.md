@@ -217,6 +217,7 @@ ORCA worktree create --name task --parent-worktree active --setup skip --json
 - `--activate` and `--run-hooks` switch the user's view to the new worktree, so pass them only when the user asked to switch to it. `--agent` alone stays in the background.
 - Let Orca choose setup terminal placement from repo settings, including tab vs split behavior.
 - `worktree create` makes a new checkout. For a fresh agent in the **current** checkout, use `ORCA agent launch --agent codex --json`.
+- In a large repo, add `--sparse <dir>` (repeatable) to check out only the folders the task needs, such as `--sparse docs --sparse src/cli`. Folders are repo-relative; files at the repo root always come along.
 
 ## Review and issue references
 
