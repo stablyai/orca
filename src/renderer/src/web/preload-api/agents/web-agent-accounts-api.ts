@@ -109,7 +109,7 @@ export function createCopilotAccountsApi(): NonNullable<Partial<PreloadApi>['cop
 }
 
 export function createOpenCodeGoCredentialsApi(): PreloadApi['opencodeGoCredentials'] {
-  const notConfigured = { apiKeyConfigured: false }
+  const notConfigured = { apiKeyConfigured: false, apiKeyProtection: null }
   return {
     getStatus: () => Promise.resolve(notConfigured),
     saveApiKey: () =>

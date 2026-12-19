@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
+import { resolveCredentialSaveSealing } from '../../shared/secure-storage/credential-protection-requirement'
 import { getSecretStore, hasSecretStore } from '../../shared/secure-storage/secret-store'
 
 const ENVELOPE_PATTERN = /^(?:sealed|plain):[A-Za-z0-9+/=]*$/
@@ -74,6 +75,12 @@ function unseal(envelope: string): string {
 
 /** Without an OS keyring a sealed value would sit in plaintext the bot's agent can read: refuse it. */
 export function refuseUnsealedSecrets(hasSecret: boolean): void {
+  if (hasSecret) {
+    const decision = resolveCredentialSaveSealing()
+    if (decision.refusal) {
+      throw new Error(decision.refusal)
+    }
+  }
   if (hasSecret && !canSeal()) {
     throw new Error(
       'Orca can’t lock saved tool values on this computer because it has no system keyring, so it won’t save them.'

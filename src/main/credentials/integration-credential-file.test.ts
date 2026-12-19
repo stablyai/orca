@@ -187,4 +187,36 @@ describe('integration-credential-file async secret sealing', () => {
     expect(readFileSync(tokenPath, 'utf8')).toBe('jira_new_token')
     warnSpy.mockRestore()
   })
+
+  it('makes one sealing decision at write time: a backend flipping unavailable after the decision never falls back to plaintext', async () => {
+    const tokenPath = join(dir, 'jira-token.enc')
+    await writeEncryptedCredential('Jira', tokenPath, 'jira_existing_token')
+    const before = readFileSync(tokenPath)
+
+    let probes = 0
+    setSecretStore({
+      isEncryptionAvailable: () => {
+        probes += 1
+        return probes === 1
+      },
+      encryptString: () => {
+        throw new Error('secrets_unavailable: keyring went away mid-save')
+      },
+      decryptString: () => {
+        throw new Error('unavailable')
+      },
+      describeProtectionGap: () => null,
+      describeSealing: () => ({ kind: 'os-keychain' })
+    })
+    setRequireOsBackedCredentialProtectionResolver(() => true)
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await expect(writeEncryptedCredential('Jira', tokenPath, 'jira_new_token')).rejects.toThrow(
+      'keyring went away'
+    )
+    expect(probes).toBe(1)
+    expect(readFileSync(tokenPath)).toEqual(before)
+    expect(warnSpy).not.toHaveBeenCalled()
+    warnSpy.mockRestore()
+  })
 })

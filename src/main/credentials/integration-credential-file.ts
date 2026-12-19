@@ -1,5 +1,5 @@
 import { chmod, stat } from 'node:fs/promises'
-import { assertCredentialSaveAllowed } from '../../shared/secure-storage/credential-protection-requirement'
+import { resolveCredentialSaveSealing } from '../../shared/secure-storage/credential-protection-requirement'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { inCredentialFileOrder, stageCredentialFile } from './credential-file-io'
 import { isSecretUnavailableError } from './protected-secret-async-cache'
@@ -42,9 +42,12 @@ export async function writeEncryptedCredential(
   path: string,
   value: string
 ): Promise<void> {
-  assertCredentialSaveAllowed('electron-sync')
+  const decision = resolveCredentialSaveSealing('electron-sync')
+  if (decision.refusal) {
+    throw new Error(decision.refusal)
+  }
   const store = getSecretStore()
-  if (store.isEncryptionAvailable('electron-sync')) {
+  if (decision.seal) {
     const encryptAsync = store.encryptStringAsync
     const sealed = encryptAsync
       ? await withAsyncSecretSlot(() => encryptAsync.call(store, value, 'electron-sync'))

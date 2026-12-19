@@ -239,9 +239,16 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
     warnSpy.mockRestore()
   })
 
-  it('saves sealed keys when required protection is available and keeps the plaintext fallback when not required', async () => {
+  it('saves sealed keys when required OS-keychain protection is available and keeps the plaintext fallback when not required', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const store = createStoreInstance()
+    setSecretStore({
+      isEncryptionAvailable: () => true,
+      encryptString: (plaintext) => Buffer.from(`sealed:${plaintext}`, 'utf8'),
+      decryptString: (ciphertext) => ciphertext.toString('utf8').slice('sealed:'.length),
+      describeProtectionGap: () => null,
+      describeSealing: () => ({ kind: 'os-keychain' })
+    })
     setRequireOsBackedCredentialProtectionResolver(() => true)
     await store.save('sk-sealed-001')
     expect(await store.protection()).toBe('sealed')
@@ -260,6 +267,32 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
     setRequireOsBackedCredentialProtectionResolver(() => false)
     await store.save('sk-plain-001')
     expect(await store.protection()).toBe('plaintext')
+    warnSpy.mockRestore()
+  })
+
+  it('refuses host-key and unknown sealing when OS-backed protection is required', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const store = createStoreInstance()
+    const sealedStore = {
+      isEncryptionAvailable: () => true,
+      encryptString: (plaintext: string) => Buffer.from(`sealed:${plaintext}`, 'utf8'),
+      decryptString: (ciphertext: Buffer) => ciphertext.toString('utf8').slice('sealed:'.length),
+      describeProtectionGap: () => null
+    }
+    setRequireOsBackedCredentialProtectionResolver(() => true)
+
+    setSecretStore({
+      ...sealedStore,
+      describeSealing: () => ({ kind: 'host-key' as const, warning: 'host-held key' })
+    })
+    await expect(store.save('sk-hostkey-001')).rejects.toThrow('host-key')
+    expect(await store.protection()).toBeNull()
+
+    setSecretStore({ ...sealedStore })
+    await expect(store.save('sk-unknown-001')).rejects.toThrow(
+      'does not report OS-keychain sealing'
+    )
+    expect(await store.protection()).toBeNull()
     warnSpy.mockRestore()
   })
 })

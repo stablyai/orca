@@ -1,0 +1,142 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  _resetSecretStoreForTests,
+  setSecretStore,
+  type SecretSealing,
+  type SecretStore
+} from './secret-store'
+import {
+  _resetRequireOsBackedCredentialProtectionForTests,
+  assertCredentialSaveAllowed,
+  isCredentialProtectionRefusal,
+  isOsBackedCredentialProtectionRequired,
+  resolveCredentialSaveSealing,
+  setRequireOsBackedCredentialProtectionResolver
+} from './credential-protection-requirement'
+
+function fakeStore(overrides: Partial<SecretStore> = {}): SecretStore {
+  return {
+    isEncryptionAvailable: () => true,
+    encryptString: (plaintext) => Buffer.from(plaintext, 'utf8'),
+    decryptString: (ciphertext) => ciphertext.toString('utf8'),
+    describeProtectionGap: () => null,
+    ...overrides
+  }
+}
+
+function install(
+  store: SecretStore | null,
+  sealing: SecretSealing | undefined,
+  required: boolean
+): void {
+  if (store) {
+    setSecretStore(sealing === undefined ? store : { ...store, describeSealing: () => sealing })
+  }
+  setRequireOsBackedCredentialProtectionResolver(() => required)
+}
+
+describe('credential-protection-requirement resolver registration', () => {
+  afterEach(() => {
+    _resetRequireOsBackedCredentialProtectionForTests()
+    _resetSecretStoreForTests()
+  })
+
+  it('reads unset as off and a registered startup resolver as the live setting', () => {
+    expect(isOsBackedCredentialProtectionRequired()).toBe(false)
+    let setting = true
+    setRequireOsBackedCredentialProtectionResolver(() => setting)
+    expect(isOsBackedCredentialProtectionRequired()).toBe(true)
+    setting = false
+    expect(isOsBackedCredentialProtectionRequired()).toBe(false)
+    setRequireOsBackedCredentialProtectionResolver(null)
+    expect(isOsBackedCredentialProtectionRequired()).toBe(false)
+  })
+})
+
+describe('resolveCredentialSaveSealing trust taxonomy', () => {
+  afterEach(() => {
+    _resetRequireOsBackedCredentialProtectionForTests()
+    _resetSecretStoreForTests()
+  })
+
+  it('seals with explicit OS-keychain sealing when required', () => {
+    install(fakeStore(), { kind: 'os-keychain' }, true)
+    expect(resolveCredentialSaveSealing()).toEqual({ seal: true, refusal: null })
+  })
+
+  it('refuses host-key sealing when required but seals with it when not required', () => {
+    const hostKey: SecretSealing = { kind: 'host-key', warning: 'host-held key warning' }
+    install(fakeStore(), hostKey, true)
+    const refused = resolveCredentialSaveSealing()
+    expect(refused.seal).toBe(false)
+    expect(refused.refusal).toContain('host-key')
+    expect(refused.refusal).toContain('host-held key warning')
+
+    install(fakeStore(), hostKey, false)
+    expect(resolveCredentialSaveSealing()).toEqual({ seal: true, refusal: null })
+  })
+
+  it('refuses unknown sealing (no describeSealing) when required', () => {
+    install(fakeStore(), undefined, true)
+    const decision = resolveCredentialSaveSealing()
+    expect(decision.seal).toBe(false)
+    expect(decision.refusal).toContain('does not report OS-keychain sealing')
+  })
+
+  it('refuses basic_text/obfuscated backends reported as sealing none, with their reason', () => {
+    install(
+      fakeStore(),
+      { kind: 'none', reason: 'Secrets are obfuscated with a built-in key' },
+      true
+    )
+    const decision = resolveCredentialSaveSealing()
+    expect(decision.seal).toBe(false)
+    expect(decision.refusal).toContain('obfuscated with a built-in key')
+  })
+
+  it('refuses unavailable encryption and a missing store when required', () => {
+    install(
+      fakeStore({
+        isEncryptionAvailable: () => false,
+        describeProtectionGap: () => 'no OS keyring here'
+      }),
+      { kind: 'none', reason: 'no OS keyring here' },
+      true
+    )
+    expect(resolveCredentialSaveSealing().refusal).toContain('no OS keyring here')
+
+    _resetSecretStoreForTests()
+    setRequireOsBackedCredentialProtectionResolver(() => true)
+    expect(resolveCredentialSaveSealing().refusal).toContain('not initialized')
+  })
+
+  it('refuses mock-keychain sealing even when it reports os-keychain', () => {
+    install(fakeStore({ mockKeychain: () => true }), { kind: 'os-keychain' }, true)
+    const decision = resolveCredentialSaveSealing()
+    expect(decision.seal).toBe(false)
+    expect(decision.refusal).toContain('test mock')
+  })
+
+  it('keeps legacy availability-only behavior when the requirement is off', () => {
+    install(fakeStore({ isEncryptionAvailable: () => false }), { kind: 'none', reason: 'x' }, false)
+    expect(resolveCredentialSaveSealing()).toEqual({ seal: false, refusal: null })
+  })
+
+  it('assertCredentialSaveAllowed throws identifiable refusals and passes trusted saves', () => {
+    install(fakeStore(), { kind: 'host-key', warning: 'host-held' }, true)
+    let caught: unknown
+    try {
+      assertCredentialSaveAllowed()
+    } catch (error) {
+      caught = error
+    }
+    expect(isCredentialProtectionRefusal(caught)).toBe(true)
+    expect(isCredentialProtectionRefusal(new Error('some other failure'))).toBe(false)
+    expect(
+      isCredentialProtectionRefusal('Cannot save credential: OS-backed protection is required')
+    ).toBe(false)
+
+    install(fakeStore(), { kind: 'os-keychain' }, true)
+    expect(() => assertCredentialSaveAllowed()).not.toThrow()
+  })
+})

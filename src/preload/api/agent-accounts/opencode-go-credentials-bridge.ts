@@ -1,11 +1,12 @@
 import { ipcRenderer } from 'electron'
+import type { OpenCodeGoCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/opencode-go-credentials-status'
 import type { PreloadApi } from '../../api-types'
 
 export const opencodeGoCredentialsApi = {
-  getStatus: (): Promise<{ apiKeyConfigured: boolean }> =>
+  getStatus: (): Promise<OpenCodeGoCredentialsStatus> =>
     ipcRenderer.invoke('opencodeGoCredentials:getStatus'),
-  saveApiKey: (key: string): Promise<{ apiKeyConfigured: boolean }> =>
+  saveApiKey: (key: string): Promise<OpenCodeGoCredentialsStatus> =>
     ipcRenderer.invoke('opencodeGoCredentials:saveApiKey', key),
-  clearApiKey: (): Promise<{ apiKeyConfigured: boolean }> =>
+  clearApiKey: (): Promise<OpenCodeGoCredentialsStatus> =>
     ipcRenderer.invoke('opencodeGoCredentials:clearApiKey')
 } satisfies PreloadApi['opencodeGoCredentials']

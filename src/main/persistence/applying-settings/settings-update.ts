@@ -97,9 +97,12 @@ export function updateSettings(
   if ('artifactSharingEnabled' in updates) {
     sanitizedUpdates.artifactSharingEnabled = updates.artifactSharingEnabled === true
   }
+  // Malformed input must not silently disable an effective requirement: keep the current value.
   if ('requireOsBackedCredentialProtection' in updates) {
     sanitizedUpdates.requireOsBackedCredentialProtection =
-      updates.requireOsBackedCredentialProtection === true
+      typeof updates.requireOsBackedCredentialProtection === 'boolean'
+        ? updates.requireOsBackedCredentialProtection
+        : operations.state.settings.requireOsBackedCredentialProtection === true
   }
   if ('agentSkillSharingEnabled' in updates) {
     sanitizedUpdates.agentSkillSharingEnabled = updates.agentSkillSharingEnabled === true

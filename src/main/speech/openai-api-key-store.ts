@@ -3,6 +3,7 @@ import {
   credentialFileExists,
   stageCredentialFile
 } from '../credentials/credential-file-io'
+import { resolveCredentialSaveSealing } from '../../shared/secure-storage/credential-protection-requirement'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { readCredentialFileProtection } from '../credentials/credential-file-protection'
 import {
@@ -88,8 +89,12 @@ export async function saveOpenAiSpeechApiKey(apiKey: string): Promise<void> {
     if (!trimmed) {
       throw new Error('OpenAI API key is required')
     }
+    const decision = resolveCredentialSaveSealing()
+    if (decision.refusal) {
+      throw new Error(decision.refusal)
+    }
     await ensureOrcaDir()
-    if (getSecretStore().isEncryptionAvailable()) {
+    if (decision.seal) {
       await stageCredentialFile(getOpenAiKeyPath(), getSecretStore().encryptString(trimmed))
       cachedOpenAiSpeechApiKey = trimmed
       return

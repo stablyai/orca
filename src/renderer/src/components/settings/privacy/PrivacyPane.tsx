@@ -150,7 +150,7 @@ export function PrivacyPane({ settings }: PrivacyPaneProps): React.JSX.Element {
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.PrivacyPane.requireOsBackedDescription',
-              'Refuse to save integration tokens and provider API keys unless an OS keychain can seal them. Existing credentials stay unchanged when a save is refused.'
+              'On this desktop host, refuse to save integration tokens and provider API keys unless an OS keychain can seal them. Existing credentials stay unchanged when a save is refused. Remote orcad/server hosts are not covered.'
             )}
           </p>
         </div>

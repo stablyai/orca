@@ -1,0 +1,90 @@
+import {
+  closeTestStores,
+  createStore,
+  readPersistedState,
+  testState,
+  writeDataFile
+} from '../persistence-test-harness'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { rmSync, mkdtempSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+
+vi.mock('electron', () => ({
+  app: { getPath: () => testState.dir },
+  safeStorage: {
+    isEncryptionAvailable: () => true,
+    encryptString: (plaintext: string) => Buffer.from(plaintext, 'utf-8'),
+    decryptString: (ciphertext: Buffer) => ciphertext.toString('utf-8')
+  }
+}))
+
+vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
+
+function writeProfileSettings(settings: Record<string, unknown>): void {
+  const defaults = getDefaultPersistedState(testState.dir)
+  const { requireOsBackedCredentialProtection: _setting, ...rest } = defaults.settings
+  writeDataFile({ ...defaults, settings: { ...rest, ...settings } })
+}
+
+function malformedUpdate(value: unknown): Partial<GlobalSettings> {
+  return { requireOsBackedCredentialProtection: value } as Partial<GlobalSettings>
+}
+
+describe('requireOsBackedCredentialProtection settings sanitization', () => {
+  beforeEach(() => {
+    testState.dir = mkdtempSync(join(tmpdir(), 'orca-require-os-backed-'))
+  })
+
+  afterEach(async () => {
+    await closeTestStores()
+    rmSync(testState.dir, { recursive: true, force: true })
+  })
+
+  it('applies legitimate boolean updates in both directions', async () => {
+    const store = await createStore()
+    expect(store.getSettings().requireOsBackedCredentialProtection).toBe(false)
+
+    store.updateSettings({ requireOsBackedCredentialProtection: true })
+    expect(store.getSettings().requireOsBackedCredentialProtection).toBe(true)
+
+    store.updateSettings({ requireOsBackedCredentialProtection: false })
+    expect(store.getSettings().requireOsBackedCredentialProtection).toBe(false)
+  })
+
+  it('never lets malformed input silently disable an effective requirement', async () => {
+    const store = await createStore()
+    store.updateSettings({ requireOsBackedCredentialProtection: true })
+    await store.flushPendingOrThrowAsync()
+
+    for (const malformed of ['yes', 'true', 1, 0, null, {}, []]) {
+      store.updateSettings(malformedUpdate(malformed))
+      expect(
+        store.getSettings().requireOsBackedCredentialProtection,
+        `malformed ${JSON.stringify(malformed)}`
+      ).toBe(true)
+    }
+
+    await store.flushPendingOrThrowAsync()
+    expect(readPersistedState().settings.requireOsBackedCredentialProtection).toBe(true)
+  })
+
+  it('never lets malformed input silently enable the requirement either', async () => {
+    const store = await createStore()
+    store.updateSettings(malformedUpdate('yes'))
+    expect(store.getSettings().requireOsBackedCredentialProtection).toBe(false)
+  })
+
+  it('loads a saved true explicitly and any malformed saved value as false', async () => {
+    writeProfileSettings({ requireOsBackedCredentialProtection: true })
+    const enabled = await createStore()
+    expect(enabled.getSettings().requireOsBackedCredentialProtection).toBe(true)
+    await closeTestStores()
+
+    writeProfileSettings({ requireOsBackedCredentialProtection: 'yes' })
+    const malformed = await createStore()
+    expect(malformed.getSettings().requireOsBackedCredentialProtection).toBe(false)
+  })
+})

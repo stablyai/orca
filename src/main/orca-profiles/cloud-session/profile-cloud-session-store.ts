@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { englishTranslate } from '../../../shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
+import { resolveCredentialSaveSealing } from '../../../shared/secure-storage/credential-protection-requirement'
 import { getSecretStore } from '../../../shared/secure-storage/secret-store'
 import {
   OrcaCloudSessionStorageRefusedError,
@@ -89,7 +90,8 @@ function writeOrcaCloudSession(
   const cacheKey = orcaCloudSessionKey(profileId, userDataPath)
   const secrets = getSecretStore()
   // Checked at write time: the store can change while a remote sign-in waits on the browser.
-  const refusal = requireSealed ? sealedStorageRefusal(secrets) : null
+  const refusal =
+    resolveCredentialSaveSealing().refusal ?? (requireSealed ? sealedStorageRefusal(secrets) : null)
   if (refusal) {
     throw new OrcaCloudSessionStorageRefusedError(refusal)
   }

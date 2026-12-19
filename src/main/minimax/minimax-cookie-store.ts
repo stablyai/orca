@@ -4,6 +4,7 @@ import {
   hardenCredentialFile,
   writeCredentialEnvelope as writeSecureFile
 } from '../credentials/credential-file-io'
+import { resolveCredentialSaveSealing } from '../../shared/secure-storage/credential-protection-requirement'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { readFile, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -144,7 +145,11 @@ export async function saveMiniMaxSessionCookie(cookie: string): Promise<void> {
     if (!trimmed) {
       throw new Error('MiniMax session cookie is required')
     }
-    if (getSecretStore().isEncryptionAvailable()) {
+    const decision = resolveCredentialSaveSealing()
+    if (decision.refusal) {
+      throw new Error(decision.refusal)
+    }
+    if (decision.seal) {
       await writeSecureFile(
         getMiniMaxCookiePath(),
         encodeCookieEnvelope('encrypted', getSecretStore().encryptString(trimmed))

@@ -1,5 +1,5 @@
 import type { BigIntStats } from 'node:fs'
-import { assertCredentialSaveAllowed } from '../../shared/secure-storage/credential-protection-requirement'
+import { resolveCredentialSaveSealing } from '../../shared/secure-storage/credential-protection-requirement'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { readFile, rm, stat } from 'node:fs/promises'
 import {
@@ -159,10 +159,13 @@ export function createEncryptedApiKeyFileStore({
     if (!trimmed) {
       throw new Error(`${providerLabel} API key is required`)
     }
-    assertCredentialSaveAllowed()
+    const decision = resolveCredentialSaveSealing()
+    if (decision.refusal) {
+      throw new Error(decision.refusal)
+    }
     // Leave cache empty after write so a concurrent writer in another process cannot be pinned to stale plaintext.
     cachedApiKey = null
-    if (getSecretStore().isEncryptionAvailable()) {
+    if (decision.seal) {
       await stageCredentialFile(
         getApiKeyPath(),
         encodeApiKeyEnvelope('encrypted', getSecretStore().encryptString(trimmed)),

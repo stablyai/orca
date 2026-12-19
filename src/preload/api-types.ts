@@ -72,6 +72,7 @@ import type { OauthLoopbackApi } from '../shared/oauth-loopback-ipc'
 import type { SlackHandOffApi } from './api/slack-hand-off-api'
 import type { SharedBotHostsApi } from './api/shared-bot-hosts-api'
 import type { AvatarGenerationApi } from '../shared/avatar-generation/avatar-generation-contract'
+import type { OpenCodeGoCredentialsStatus } from '../shared/agent-accounts/usage-credentials/opencode-go-credentials-status'
 import type { SpeechApi } from './api/speech/speech-api'
 import type { SshApi } from './api/ssh/ssh-api'
 import type { PlainSshTerminalApi } from './api/terminal/plain-ssh-terminal-bridge'
@@ -195,9 +196,9 @@ export type PreloadApi = {
   runtimeEnvironments: RuntimeApi['runtimeEnvironments']
   rateLimits: RateLimitsApi
   opencodeGoCredentials: {
-    getStatus: () => Promise<{ apiKeyConfigured: boolean }>
-    saveApiKey: (key: string) => Promise<{ apiKeyConfigured: boolean }>
-    clearApiKey: () => Promise<{ apiKeyConfigured: boolean }>
+    getStatus: () => Promise<OpenCodeGoCredentialsStatus>
+    saveApiKey: (key: string) => Promise<OpenCodeGoCredentialsStatus>
+    clearApiKey: () => Promise<OpenCodeGoCredentialsStatus>
   }
   minimaxCredentials: MinimaxCredentialsApi
   zcodePlanCredentials: ZcodePlanCredentialsApi
