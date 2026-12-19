@@ -45,20 +45,56 @@ describe('resolveWindowShortcutDispatch', () => {
     ).toBe('pass')
   })
 
-  it('toggles dictation only when the shortcut mode toggles on keydown', () => {
+  it('routes dictation toggles and double-tap hold starts by mode and frame isolation', () => {
     const dictation: WindowShortcutAction = { type: 'dictationKeyDown' }
+    const doubleTapDictation: WindowShortcutAction = {
+      type: 'dictationKeyDown',
+      doubleTapModifier: 'Cmd'
+    }
     expect(resolveWindowShortcutDispatch(dictation, base)).toBe('dispatch')
+    expect(
+      resolveWindowShortcutDispatch(doubleTapDictation, {
+        ...base,
+        input: { doubleTapModifier: 'Cmd' }
+      })
+    ).toBe('dispatch')
     expect(resolveWindowShortcutDispatch(dictation, { ...base, voice: undefined })).toBe('pass')
+
     const auto: WindowShortcutDispatchContext = {
       ...base,
       voice: { enabled: true, dictationMode: 'toggle', dictationHoldToRecord: true }
     }
+    const hold: WindowShortcutDispatchContext = {
+      ...base,
+      voice: { enabled: true, dictationMode: 'hold', dictationHoldToRecord: false }
+    }
     expect(resolveWindowShortcutDispatch(dictation, auto)).toBe('pass')
+    expect(resolveWindowShortcutDispatch(dictation, hold)).toBe('pass')
     expect(
-      resolveWindowShortcutDispatch(dictation, {
+      resolveWindowShortcutDispatch(doubleTapDictation, {
         ...auto,
-        input: { doubleTapModifier: 'Shift' }
+        input: { doubleTapModifier: 'Cmd' }
+      })
+    ).toBe('dispatch-pass')
+    expect(
+      resolveWindowShortcutDispatch(doubleTapDictation, {
+        ...hold,
+        input: { doubleTapModifier: 'Cmd' }
+      })
+    ).toBe('dispatch-pass')
+    expect(
+      resolveWindowShortcutDispatch(doubleTapDictation, {
+        ...auto,
+        input: { doubleTapModifier: 'Cmd' },
+        sandboxedFrameFocused: true
       })
     ).toBe('dispatch')
+    expect(
+      resolveWindowShortcutDispatch(doubleTapDictation, {
+        ...hold,
+        input: { doubleTapModifier: 'Cmd' },
+        sandboxedFrameFocused: true
+      })
+    ).toBe('pass')
   })
 })

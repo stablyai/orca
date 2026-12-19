@@ -14,6 +14,7 @@ import type {
 } from '../../../shared/worktree/creation/launch-types'
 import { browserFindSubscriptions } from '../../renderer/renderer-runtime'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { PhysicalModifierToken } from '../../../shared/keybindings/types'
 import type { PreloadApi } from '../../api-types'
 
 export const uiTabAndBrowserCommandsApi = {
@@ -183,6 +184,19 @@ export const uiTabAndBrowserCommandsApi = {
   onDictationKeyDown: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
     return subscribeToIpc('ui:dictationKeyDown', listener)
+  },
+  onDictationHoldStart: (
+    callback: (data: { modifier: PhysicalModifierToken }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { modifier: PhysicalModifierToken }
+    ): void => {
+      if (data?.modifier) {
+        callback(data)
+      }
+    }
+    return subscribeToIpc('ui:dictationHoldStart', listener)
   },
   onActivateWorktree: (
     callback: (data: {

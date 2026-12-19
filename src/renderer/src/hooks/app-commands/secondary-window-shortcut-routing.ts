@@ -3,7 +3,10 @@ import {
   isEventTargetInsideFloatingWorkspacePanel,
   isFloatingWorkspaceKeyTarget
 } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
-import { dispatchDictationControl } from '@/components/dictation/dictation-control-events'
+import {
+  dispatchDictationControl,
+  dispatchDictationHoldStart
+} from '@/components/dictation/dictation-control-events'
 import {
   getKeybindingContext,
   type AppShortcutState
@@ -63,7 +66,8 @@ const NO_PLUGIN_COMMANDS: readonly ActivePluginCommand[] = []
 /** The renderer side of main's sendResolvedWindowShortcutAction: the same handlers its ui:* events run. */
 function runWindowShortcutAction(
   action: RoutedWindowShortcutAction,
-  preferBrowserAddressBar: boolean
+  preferBrowserAddressBar: boolean,
+  dictationHold: boolean
 ): void {
   switch (action.type) {
     case 'openSettings':
@@ -99,6 +103,9 @@ function runWindowShortcutAction(
     case 'worktreeHistoryNavigate':
       return navigateWorktreeHistoryFromShortcut(action.direction)
     case 'dictationKeyDown':
+      if (dictationHold && action.doubleTapModifier) {
+        return dispatchDictationHoldStart(action.doubleTapModifier)
+      }
       return dispatchDictationControl('toggle')
   }
 }
@@ -164,7 +171,9 @@ export function createSecondaryWindowShortcutRouter(
     if (decision === 'pass') {
       return false
     }
-    event.preventDefault()
+    if (decision !== 'dispatch-pass') {
+      event.preventDefault()
+    }
     event.stopImmediatePropagation()
     if (decision === 'consume') {
       return true
@@ -177,7 +186,7 @@ export function createSecondaryWindowShortcutRouter(
       action.type === 'toggleRightSidebar' &&
       context !== 'terminal' &&
       keybindingMatchesAction('browser.focusAddressBar', input, shortcutPlatform, state.keybindings)
-    runWindowShortcutAction(action, preferBrowserAddressBar)
+    runWindowShortcutAction(action, preferBrowserAddressBar, decision === 'dispatch-pass')
     return true
   }
 
