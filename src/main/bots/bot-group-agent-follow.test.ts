@@ -16,7 +16,7 @@ import { room, setup } from './bot-group-recovery.test-fixture'
 import { syncBotLaunchOptions } from './bot-launch-sync'
 import { createBotDefaultTargetResolver } from './bot-provider-switch-sync'
 
-async function existingMember() {
+async function existingMember(effort = 'medium') {
   const group = room()
   const { sessionId, botId } = group.members[0]
   const initial = makeTestBot({
@@ -57,7 +57,7 @@ async function existingMember() {
       workspaceId: folderWorkspaceKey(saved.folderWorkspaceId),
       workspaceKind: 'folder'
     },
-    attach: { options: { model: 'claude-opus-4-6', effort: 'medium' } },
+    attach: { options: { model: 'claude-opus-4-6', effort } },
     probeOwner: async () => ({ outcome: 'pid-absent' }),
     hostDeps: {
       resolveSwitchAccountHome: async (agent) =>
@@ -102,7 +102,15 @@ async function existingMember() {
       })
     }
   }
-  return { rig, sessionId, post, enqueue, change, launches }
+  const switchBack = async () => {
+    const prior = saved
+    saved = { ...initial, launch: { model: 'claude-sonnet-4-6', options: { effort: 'low' } } }
+    await syncBotLaunchOptions(groups.runtime, botId, saved, prior, {
+      via: 'settings',
+      at: HOST_TEST_NOW + 1
+    })
+  }
+  return { rig, sessionId, post, enqueue, change, switchBack, launches }
 }
 
 it.each([true, false])(
@@ -112,16 +120,16 @@ it.each([true, false])(
     const first = await post('Earlier message')
     await rig.settleAccepted(first, 'first')
     await change(sync)
-    if (sync) {
-      await rig.host.close(sessionId, 'evict')
-      await rig.crashRestartHostFromDisk()
-      setStructuredAgentSessionHost(rig.host)
-      expect(rig.store.getRecord(sessionId)?.stagedTargetSelection).toMatchObject({
-        agent: 'codex',
-        options: { model: 'gpt-5.4', effort: 'high' },
-        changedBy: { via: 'settings' }
+    await rig.host.close(sessionId, 'evict')
+    await rig.crashRestartHostFromDisk()
+    setStructuredAgentSessionHost(rig.host)
+    await rig.host.history({ sessionId, direction: 'tail' })
+    await eventually(() =>
+      expect(rig.host.readStatusSummary(sessionId)).toMatchObject({
+        agent: 'claude',
+        stagedTargetSelection: { agent: 'codex', options: { model: 'gpt-5.4', effort: 'high' } }
       })
-    }
+    )
     await post('After the edit')
     expect(launches.at(-1)).toMatchObject({
       agent: 'codex',
@@ -132,6 +140,29 @@ it.each([true, false])(
       options: { model: 'gpt-5.4', effort: 'high' }
     })
     expect(await rig.journal().reads.operationSent(first)).toBe(true)
+  }
+)
+
+it.each([
+  ['medium', 'claude-sonnet-4-6', 'low'],
+  ['high', 'claude-opus-4-6', 'high']
+])(
+  'returns to the original agent before the next post with room effort %s',
+  async (effort, model, expectedEffort) => {
+    const { rig, sessionId, post, change, switchBack, launches } = await existingMember(effort)
+    const first = await post('Earlier message')
+    await rig.settleAccepted(first, 'first')
+    await rig.host.close(sessionId, 'evict')
+    await change(true)
+    await rig.crashRestartHostFromDisk()
+    setStructuredAgentSessionHost(rig.host)
+    await switchBack()
+    await post('After two edits')
+    expect(launches.at(-1)).toMatchObject({
+      agent: 'claude',
+      options: { model, effort: expectedEffort }
+    })
+    expect(rig.store.getRecord(sessionId)?.stagedTargetSelection).toBeUndefined()
   }
 )
 
