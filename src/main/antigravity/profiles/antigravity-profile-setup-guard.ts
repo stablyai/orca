@@ -2,6 +2,7 @@ import * as fs from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { openDirectory } from '../../../shared/open-directory'
 import { isDescendantOrEqualExact } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { lstatIfPresent } from '../../filesystem/merged-directory-link'
 import * as bridge from './antigravity-profile-bridge'
@@ -21,10 +22,10 @@ const pathErr = (msg: string, cause?: unknown) =>
   new paths.AntigravityProfilePathError(msg, cause === undefined ? undefined : { cause })
 const fold = (p: NodeJS.Platform) =>
   p === 'win32' || p === 'darwin' || process.platform === 'win32' || process.platform === 'darwin'
-const norm = (p: string, plat: NodeJS.Platform) =>
-  fold(plat) ? resolve(p).toLowerCase() : resolve(p)
 const failInspect = (rel: string) => (e: unknown) =>
   mirror.wrapPathError(true, `Failed to inspect ${rel}`, e)
+const isNonDir = (i?: { isSymbolicLink(): boolean; isDirectory(): boolean }) =>
+  Boolean(i && (i.isSymbolicLink() || !i.isDirectory()))
 
 /** Resolves the canonical queue lock key from the nearest existing ancestor; fails closed on I/O errors. */
 export async function resolveProfileQueueKey(
@@ -51,30 +52,44 @@ export async function resolveProfileQueueKey(
   }
 }
 
+async function sameDirOnDisk(a: string, b: string): Promise<boolean> {
+  try {
+    const [rA, rB] = await Promise.all([fs.realpath(a), fs.realpath(b)])
+    if (rA !== rB) {
+      return false
+    }
+    const [sA, sB] = await Promise.all([fs.stat(a, { bigint: true }), fs.stat(b, { bigint: true })])
+    const id = mirror.fileIdentity(sA)
+    return sA.isDirectory() && sB.isDirectory() && id !== null && id === mirror.fileIdentity(sB)
+  } catch {
+    return false
+  }
+}
+
 /** Rejects a reused external bridge scan whose home directory or platform does not match the caller. */
-export function assertExternalBridgeMatches(
+export async function assertExternalBridgeMatches(
   scan: { userHome: string; userGemini: string; platform: NodeJS.Platform },
   userHome: string,
   platform: NodeJS.Platform
-) {
-  const home = resolve(userHome)
+): Promise<void> {
   if (scan.platform !== platform) {
     throw pathErr(`External bridge scan platform (${scan.platform}) does not match ${platform}`)
   }
+  const [home, sHome] = [resolve(userHome), resolve(scan.userHome)]
+  const [expGem, sGem] = [resolve(join(home, '.gemini')), resolve(scan.userGemini)]
   if (
-    norm(scan.userHome, platform) !== norm(home, platform) ||
-    norm(scan.userGemini, platform) !== norm(join(home, '.gemini'), platform)
+    (sHome === home && sGem === expGem) ||
+    (sGem === resolve(join(sHome, '.gemini')) && (await sameDirOnDisk(sHome, home)))
   ) {
-    throw pathErr('External bridge scan userHome does not match target userHome')
+    return
   }
+  throw pathErr('External bridge scan userHome does not match target userHome')
 }
 
 /** Read-only pre-check for an existing profile so unreadable manifests avoid directory mutations. */
 export async function precheckExistingProfile(u: string, acct: string, userHome: string) {
-  const [root, profileDir] = [
-    paths.antigravityProfilesRoot(u),
-    paths.antigravityProfileDir(u, acct)
-  ]
+  const root = paths.antigravityProfilesRoot(u)
+  const profileDir = paths.antigravityProfileDir(u, acct)
   const appDataDir = paths.antigravityProfileAppDataDir(profileDir)
   await paths.assertContainedNonSymlinkPath(resolve(u), appDataDir)
   for (const h of new Set([homedir(), userHome])) {
@@ -85,14 +100,50 @@ export async function precheckExistingProfile(u: string, acct: string, userHome:
   if (!pInfo) {
     return { profileDir, appDataDir, loaded: null }
   }
-  if (pInfo.isSymbolicLink() || !pInfo.isDirectory()) {
-    throw pathErr(`Expected directory at ${profileDir}`)
-  }
-  const aInfo = await lstatIfPresent(appDataDir)
-  if (aInfo && (aInfo.isSymbolicLink() || !aInfo.isDirectory())) {
-    throw pathErr(`Expected directory at ${appDataDir}`)
+  if (isNonDir(pInfo) || isNonDir(await lstatIfPresent(appDataDir))) {
+    throw pathErr(`Expected directory at ${isNonDir(pInfo) ? profileDir : appDataDir}`)
   }
   return { profileDir, appDataDir, loaded: await mirror.loadBridgeManifest(profileDir) }
+}
+
+async function assertCopyTreeNoLinks(
+  rootDir: string,
+  cap: { maxDepth: number; maxDirs: number; maxEntries: number },
+  budget: { dirs: number; entries: number },
+  depth = 0
+): Promise<void> {
+  if (depth > cap.maxDepth || budget.dirs >= cap.maxDirs) {
+    throw pathErr(`Copy tree lockout verification cap exceeded at ${rootDir}`)
+  }
+  budget.dirs += 1
+  const buf = Math.max(1, Math.min(32, cap.maxEntries - budget.entries + 1))
+  const handle = await openDirectory(rootDir, { bufferSize: buf }).catch(failInspect(rootDir))
+  try {
+    for await (const entry of handle) {
+      if (budget.entries >= cap.maxEntries) {
+        throw pathErr(`Copy tree lockout entry cap exceeded at ${rootDir}`)
+      }
+      budget.entries += 1
+      const child = join(rootDir, entry.name)
+      const info = await fs.lstat(child)
+      if (info.isSymbolicLink()) {
+        throw pathErr(`Unsafe symlink in copy tree during manifest lockout: ${child}`)
+      }
+      if (info.isDirectory()) {
+        await assertCopyTreeNoLinks(child, cap, budget, depth + 1)
+      }
+    }
+  } catch (e) {
+    failInspect(rootDir)(e)
+  }
+}
+
+async function isUnsafeHistoryLink(dir: string, target: string, gr: bridge.ExternalGeminiRoot) {
+  const [realProfile, c] = await Promise.all([
+    fs.realpath(dir).catch(failInspect(dir)),
+    bridge.validateExternalTarget(gr, target, 'dir')
+  ])
+  return c.status !== 'ok' || isDescendantOrEqualExact(c.realPath, realProfile)
 }
 
 /** Verifies read-only safety during manifest lockout without writing, chmodding, or detaching anything. */
@@ -101,35 +152,36 @@ export async function assertLockoutProfileSafe(
   platform: NodeJS.Platform,
   geminiRoot: bridge.ExternalGeminiRoot,
   mirrors: ReadonlyMap<string, mirror.ScannedMirrorDir>,
-  targets: { copies: readonly string[]; dirs: readonly string[]; history: readonly string[] }
+  targets: { copies: readonly string[]; dirs: readonly string[]; history: readonly string[] },
+  limits?: mirror.MirrorLimits
 ) {
   const noLink = async (rel: string, relRoot?: string) => {
-    const { target, existing } = await mirror
-      .inspectTarget(dir, rel, relRoot)
-      .catch(failInspect(rel))
-    if (existing?.isSymbolicLink()) {
-      throw pathErr(`Unsafe symlink at copy destination during manifest lockout: ${target}`)
+    const res = await mirror.inspectTarget(dir, rel, relRoot).catch(failInspect(rel))
+    if (res.existing?.isSymbolicLink()) {
+      throw pathErr(`Unsafe symlink at copy destination during manifest lockout: ${res.target}`)
     }
+    return res
   }
   for (const rel of targets.copies) {
     await noLink(rel)
   }
   if (platform === 'win32') {
+    const cap = { ...mirror.DEFAULT_MIRROR_LIMITS, ...limits }
+    const budget = { dirs: 0, entries: 0 }
     for (const root of targets.dirs) {
-      await noLink(root)
+      const { target, existing } = await noLink(root)
+      if (existing?.isDirectory()) {
+        await assertCopyTreeNoLinks(target, cap, budget)
+      }
       for (const f of mirrors.get(root)?.files ?? []) {
         await noLink(f.relPath, root)
       }
     }
   }
-  const realProfile = await fs.realpath(dir).catch(failInspect(dir))
   for (const rel of targets.history) {
     const { target, existing } = await mirror.inspectTarget(dir, rel).catch(failInspect(rel))
-    if (existing?.isSymbolicLink()) {
-      const c = await bridge.validateExternalTarget(geminiRoot, target, 'dir')
-      if (c.status !== 'ok' || isDescendantOrEqualExact(c.realPath, realProfile)) {
-        throw pathErr(`Unsafe or unverifiable history link during manifest lockout: ${target}`)
-      }
+    if (existing?.isSymbolicLink() && (await isUnsafeHistoryLink(dir, target, geminiRoot))) {
+      throw pathErr(`Unsafe or unverifiable history link during manifest lockout: ${target}`)
     }
   }
 }
@@ -142,21 +194,15 @@ export async function isExcludedCachedCopy(
   if (geminiRoot.status !== 'ok') {
     return false
   }
-  const id = mirror.fileIdentity(entry)
-  if (id !== null && geminiRoot.excludedInodes.inodes.has(id)) {
-    return true
-  }
-  if (id !== null && geminiRoot.excludedInodes.complete) {
-    return false
+  const [id, ex] = [mirror.fileIdentity(entry), geminiRoot.excludedInodes]
+  if (id !== null && (ex.inodes.has(id) || ex.complete)) {
+    return ex.inodes.has(id)
   }
   try {
     const live = await fs.lstat(entry.realPath, { bigint: true })
-    return !live.isFile() ||
-      live.isSymbolicLink() ||
-      live.dev !== entry.dev ||
-      live.ino !== entry.ino
-      ? true
-      : bridge.hasExcludedCredentialInode(geminiRoot, live)
+    const same =
+      live.isFile() && !live.isSymbolicLink() && live.dev === entry.dev && live.ino === entry.ino
+    return !same || bridge.hasExcludedCredentialInode(geminiRoot, live)
   } catch {
     return true
   }
@@ -180,12 +226,11 @@ export async function filterMirrorDirForReuse(
       files.push(e)
     }
   }
-  return excludedRels.length === 0
-    ? { scanned, excludedRels }
-    : {
-        scanned: { ...scanned, files, rejected: new Set([...scanned.rejected, ...excludedRels]) },
-        excludedRels
-      }
+  if (excludedRels.length === 0) {
+    return { scanned, excludedRels }
+  }
+  const rejected = new Set([...scanned.rejected, ...excludedRels])
+  return { scanned: { ...scanned, files, rejected }, excludedRels }
 }
 
 async function detachOrVerifyLink(
@@ -198,14 +243,29 @@ async function detachOrVerifyLink(
   if (!existing?.isSymbolicLink()) {
     return
   }
-  if (verifyHistory) {
-    const c = await bridge.validateExternalTarget(extCtx.geminiRoot, target, 'dir')
-    if (c.status !== 'ok' && !(await mirror.detachExternalLink(target, extCtx, rel, true))) {
-      throw pathErr(`Unverifiable history link: ${target}`)
-    }
+  if (!verifyHistory) {
+    await mirror.detachExternalLink(target, extCtx, rel, true)
     return
   }
-  await mirror.detachExternalLink(target, extCtx, rel, true)
+  const unsafe = await isUnsafeHistoryLink(dir, target, extCtx.geminiRoot)
+  if (unsafe && !(await mirror.detachExternalLink(target, extCtx, rel, true))) {
+    throw pathErr(`Unverifiable history link: ${target}`)
+  }
+}
+
+async function verifyRejectedHistoryDest(ctx: SetupLinkContext, rel: string, detached: boolean) {
+  try {
+    const { target, existing } = await mirror.inspectTarget(ctx.dir, rel).catch(failInspect(rel))
+    if (
+      existing?.isSymbolicLink() &&
+      (detached || (await isUnsafeHistoryLink(ctx.dir, target, ctx.extCtx.geminiRoot)))
+    ) {
+      throw pathErr(`Unsafe history link remains after rejection: ${target}`)
+    }
+  } catch (e) {
+    ctx.failPathOrWarn(e)
+    throw e
+  }
 }
 
 /** Reconciles a bridged file or history symlink, failing closed on history detachment errors. */
@@ -218,9 +278,8 @@ export async function syncBridgeLink(
 ) {
   if (scanned.status === 'rejected' || scanned.status === 'error') {
     if (scanned.status === 'rejected' || isHistory) {
-      await detachOrVerifyLink(ctx.dir, rel, ctx.extCtx, scanned.status === 'error').catch(
-        ctx.failPathOrWarn
-      )
+      const verify = scanned.status === 'error' || isHistory
+      await detachOrVerifyLink(ctx.dir, rel, ctx.extCtx, verify).catch(ctx.failPathOrWarn)
     }
     return
   }
@@ -232,19 +291,18 @@ export async function syncBridgeLink(
         }
       : undefined
   const res = await fn(expected).catch((e: unknown) => {
-    if (isHistory) {
-      ctx.recordFatal(
-        e instanceof paths.AntigravityProfilePathError
-          ? e
-          : pathErr(`Failed to sync history link ${rel}: ${bridge.errorMessage(e)}`, e)
-      )
-    } else {
-      ctx.failPathOrWarn(e)
-    }
+    const err =
+      !isHistory || e instanceof paths.AntigravityProfilePathError
+        ? e
+        : pathErr(`Failed to sync history link ${rel}: ${bridge.errorMessage(e)}`, e)
+    ;(isHistory ? ctx.recordFatal : ctx.failPathOrWarn)(err)
     return null
   })
   if (res?.status === 'rejected') {
     ctx.warnings.push(res.reason)
+    if (isHistory) {
+      await verifyRejectedHistoryDest(ctx, rel, res.detached)
+    }
   } else if (res?.status === 'error') {
     ctx.warn(res.error)
     if (isHistory) {
