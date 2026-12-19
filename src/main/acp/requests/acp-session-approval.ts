@@ -69,66 +69,56 @@ const ALLOWED_PREFIX_SUBCOMMANDS: ReadonlyMap<string, readonly (readonly string[
       ['search', 'commits']
     ]
   ],
-  [
-    'pnpm',
-    [['test'], ['tc'], ['typecheck'], ['lint'], ['check'], ['list'], ['ls'], ['outdated'], ['why']]
-  ],
-  ['npm', [['test'], ['lint'], ['list'], ['ls'], ['outdated']]],
-  ['yarn', [['test'], ['lint'], ['list'], ['why']]],
-  ['cargo', [['test'], ['check'], ['clippy'], ['metadata'], ['tree']]],
   ['go', [['test'], ['vet'], ['list'], ['doc'], ['version']]]
 ])
 
-// Flags that can write files, override config/cwd, mutate state, or run helper programs stay exact-match only.
-const RESTRICTED_PREFIX_FLAGS = new Set([
-  '-c',
-  '-d',
-  '-e',
-  '-f',
-  '-o',
-  '-u',
-  '-w',
-  '-x',
-  '-exec',
-  '-toolexec',
-  '--toolexec',
-  '-vettool',
-  '--vettool',
-  '-overlay',
-  '--overlay',
-  '-cpuprofile',
-  '-memprofile',
-  '-coverprofile',
-  '-blockprofile',
-  '-mutexprofile',
-  '-trace',
-  '-outputdir',
-  '--config',
-  '--dir',
-  '--prefix',
-  '--exec',
-  '--eval',
-  '--output',
-  '--output-file',
-  '--outputfile',
-  '--ext-diff',
-  '--textconv',
-  '--no-index',
-  '--open-files-in-pager',
-  '--upload-pack',
-  '--receive-pack',
-  '--script-shell',
-  '--userconfig',
-  '--globalconfig',
-  '--manifest-path',
-  '--target-dir',
-  '--fix',
-  '--write',
-  '--update',
-  '--delete',
-  '--force',
-  '--method',
-  '--web'
+// Canonical flag names (leading dashes and Go's `test.` prefix stripped) that can write files,
+// override config/cwd, mutate state, or execute helper programs stay exact-match only.
+const RESTRICTED_PREFIX_FLAG_NAMES = new Set([
+  'c',
+  'd',
+  'e',
+  'f',
+  'o',
+  'u',
+  'w',
+  'x',
+  'exec',
+  'toolexec',
+  'vettool',
+  'overlay',
+  'cpuprofile',
+  'memprofile',
+  'coverprofile',
+  'blockprofile',
+  'mutexprofile',
+  'trace',
+  'outputdir',
+  'config',
+  'dir',
+  'prefix',
+  'eval',
+  'output',
+  'output-file',
+  'outputfile',
+  'ext-diff',
+  'textconv',
+  'no-index',
+  'open-files-in-pager',
+  'upload-pack',
+  'receive-pack',
+  'script-shell',
+  'userconfig',
+  'globalconfig',
+  'manifest-path',
+  'target-dir',
+  'fix',
+  'write',
+  'update',
+  'delete',
+  'force',
+  'method',
+  'web'
 ])
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -188,9 +178,9 @@ export function safeExecuteCommandPrefix(command: string): readonly string[] | n
     const token = tokens[index]!
     const lower = token.toLowerCase()
     const flagName = lower.split('=', 1)[0]!
+    const canonicalFlag = flagName.replace(/^-+/, '').replace(/^test\./, '')
     if (
-      RESTRICTED_PREFIX_FLAGS.has(lower) ||
-      RESTRICTED_PREFIX_FLAGS.has(flagName) ||
+      (token.startsWith('-') && RESTRICTED_PREFIX_FLAG_NAMES.has(canonicalFlag)) ||
       /^-[oO]/.test(token) ||
       (baseExec !== 'go' && /^-[^-].+/.test(token))
     ) {
@@ -255,8 +245,8 @@ export function acpSessionAllowKey(
   if (serverName && toolName) {
     return JSON.stringify(['mcp', kind, serverName, toolName])
   }
-  // Fail closed when the generic MCP wrapper omits server/tool identity.
-  if (name === 'call_mcp_tool') {
+  // Fail closed when the generic MCP wrapper omits server/tool identity or the tool has no name.
+  if (name === 'call_mcp_tool' || !name) {
     return null
   }
   return JSON.stringify(['tool', kind, name, title, serverName, toolName])
