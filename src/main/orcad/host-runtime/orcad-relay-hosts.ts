@@ -144,11 +144,18 @@ export function watchSavedServers(deps: {
     const next = new Map(
       saved.map((environment) => [environment.id, pairingRevision(environment)] as const)
     )
-    for (const [environmentId, revision] of before) {
-      if (!next.has(environmentId) || next.get(environmentId) !== revision) {
+    // `listed` is the pairing last applied: a link that resolved the new one since can't hide
+    // a re-pair from the links still on the old one.
+    for (const environmentId of new Set([...before.keys(), ...listed.keys()])) {
+      const revision = next.get(environmentId)
+      if (
+        revision === undefined ||
+        (before.has(environmentId) && before.get(environmentId) !== revision) ||
+        (listed.has(environmentId) && listed.get(environmentId) !== revision)
+      ) {
         deps.retire(environmentId)
       }
-      if (!next.has(environmentId)) {
+      if (revision === undefined) {
         unlisted.add(environmentId)
       }
     }

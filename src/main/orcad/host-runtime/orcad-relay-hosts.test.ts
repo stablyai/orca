@@ -90,6 +90,17 @@ describe('headless saved-server watch', () => {
     hub.watch.stop()
   })
 
+  it('retires a re-paired server even when a new link resolved its new pairing first', async () => {
+    vi.useFakeTimers()
+    const hub = start([async () => [saved('build-box', 1)], async () => [saved('build-box', 2)]])
+    await vi.advanceTimersByTimeAsync(0)
+    // Phone 1's link is on pairing 1; phone 2 opens on pairing 2 before the list change is read.
+    hub.watch.noteResolved('build-box', 2)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(hub.retire.mock.calls).toEqual([['build-box']])
+    hub.watch.stop()
+  })
+
   it('keeps the connections of a server whose record is unreadable but still saved', async () => {
     vi.useFakeTimers()
     const hub = start(
