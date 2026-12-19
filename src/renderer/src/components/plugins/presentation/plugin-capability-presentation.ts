@@ -31,6 +31,11 @@ export function pluginCapabilityDescription(
         'auto.components.settings.PluginConsentDialog.capability.agentsRead',
         'Get notified when agent status changes'
       )
+    case 'factory-workers:chat':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.factoryWorkerChat',
+        'Chat with factory workers in local terminals and send them the messages you type'
+      )
     case 'terminal:send':
       return t(
         'auto.components.settings.PluginConsentDialog.capability.terminalRun',

@@ -1,3 +1,7 @@
+import type {
+  FactoryWorkerPane,
+  FactoryWorkerSendResult
+} from '../../../shared/factory-workers/factory-worker-chat'
 import type { PluginBlockNotice } from '../../../shared/plugins/catalog/plugin-kill-list'
 import type { PluginHostImages } from '../../../shared/plugins/images/plugin-image-url'
 import type { EditorSaveHookDecision } from '../../../shared/plugins/events/plugin-editor-save-hook'
@@ -289,6 +293,13 @@ export type PluginsApi = {
     text: string
   }) => Promise<EditorSaveHookDecision>
   onStatusBarChanged?: (callback: (overrides: PluginStatusBarOverrides) => void) => () => void
+  /** Factory worker panes opened as Chat; desktop only. */
+  listFactoryWorkerChats?: () => Promise<FactoryWorkerPane[]>
+  sendFactoryWorkerMessage?: (args: {
+    ptyId: string
+    text: string
+  }) => Promise<FactoryWorkerSendResult>
+  onFactoryWorkerChatOpened?: (callback: (pane: FactoryWorkerPane) => void) => () => void
 }
 
 export type PluginAutoUpdateEvent = {

@@ -1,4 +1,8 @@
 import { useTerminalPaneTabState } from '../controller/use-terminal-pane-tab-state'
+import {
+  useFactoryWorkerChatStore,
+  useFactoryWorkerChatSubscription
+} from '@/lib/factory-workers/factory-worker-chat-store'
 import { useCallback, useEffect, useRef } from 'react'
 import { useAppStore } from '../../../store/index'
 import { resolveNativeChatLeafTitleAgent } from './native-chat-leaf-title-agent'
@@ -88,8 +92,23 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
     },
     [getNativeChatLeafIds, getTabWideAgentHintLeafId, paneAgents, tabAgent, managerRef]
   )
+  useFactoryWorkerChatSubscription()
+  const factoryPanesByPtyId = useFactoryWorkerChatStore((state) => state.panesByPtyId)
+  const pendingFactoryOpen = useFactoryWorkerChatStore((state) => state.pendingOpen)
+  const factoryPtyIdForLeaf = useCallback(
+    (leafId: string): string | null => {
+      const bound = savedLayout?.ptyIdsByLeafId?.[leafId]
+      // The tab-level pty only identifies a leaf when the tab has a single one.
+      return bound ?? (getNativeChatLeafIds().length === 1 ? (terminalTab?.ptyId ?? null) : null)
+    },
+    [savedLayout, terminalTab?.ptyId, getNativeChatLeafIds]
+  )
   const isChatEligibleForLeaf = useCallback(
     (leafId: string | null): boolean => {
+      const factoryPtyId = leafId ? factoryPtyIdForLeaf(leafId) : null
+      if (factoryPtyId && factoryPanesByPtyId[factoryPtyId]) {
+        return true
+      }
       const detectedAgent = leafId ? (tabAgentTypeByLeaf[leafId] ?? null) : null
       const launchAgent = nativeChatLaunchAgentForLeaf({
         launchAgent: terminalTab?.launchAgent,
@@ -106,6 +125,8 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
       })
     },
     [
+      factoryPtyIdForLeaf,
+      factoryPanesByPtyId,
       tabAgentTypeByLeaf,
       nativeChatTranscriptIsLocalReadable,
       terminalTab?.launchAgent,
@@ -202,6 +223,26 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
     },
     [chatLeafId, effectiveChatViewMode, setChatLeafId, toggleTabViewMode, unifiedTabId]
   )
+  // Consumed once, so a later switch to the raw terminal is not overridden.
+  useEffect(() => {
+    if (!unifiedTabId) {
+      return
+    }
+    for (const leafId of getNativeChatLeafIds()) {
+      const ptyId = factoryPtyIdForLeaf(leafId)
+      if (ptyId && useFactoryWorkerChatStore.getState().consumeOpen(ptyId)) {
+        setChatLeafId(leafId)
+        setTabViewMode(unifiedTabId, 'chat')
+      }
+    }
+  }, [
+    pendingFactoryOpen,
+    unifiedTabId,
+    getNativeChatLeafIds,
+    factoryPtyIdForLeaf,
+    setChatLeafId,
+    setTabViewMode
+  ])
   const handleToggleNativeChat = useCallback(() => {
     const activeLeafId = managerRef.current?.getActivePane()?.leafId ?? null
     if (!activeLeafId) {
