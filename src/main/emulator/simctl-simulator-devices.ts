@@ -11,6 +11,7 @@ export type SimulatorDevice = {
   state: string
   runtime: string
   isAvailable?: boolean
+  lastBootedAt?: string
   lastUsedAt?: string
   availabilityError?: string
 }
@@ -44,6 +45,7 @@ function parseSimctlDevices(stdout: string): SimulatorDevice[] {
         state: device.state ?? 'unknown',
         runtime,
         isAvailable: device.isAvailable,
+        lastBootedAt: device.lastBootedAt,
         lastUsedAt: device.lastUsedAt ?? device.lastBootedAt,
         availabilityError: device.availabilityError
       })
