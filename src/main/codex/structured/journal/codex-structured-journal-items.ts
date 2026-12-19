@@ -40,7 +40,6 @@ import { readCodexDispatchEcho } from '../turns/codex-dispatch-receipt-correlati
 import { codexCompletedItem, interruptedCodexItemBody } from '../items/codex-unfinished-item-body'
 import {
   endedJournalReasoning,
-  withJournalReasoningLifecycle,
   type JournalReasoningLifecycle
 } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
 import type { CodexRowAttribution } from '../background-work/codex-subagent-linkage'
@@ -106,8 +105,9 @@ export class CodexJournalItems {
     const tracked = this.activeItems.get(codexStructuredItemKey(event.threadId, item.id))?.identity
     const identity =
       tracked?.provider === 'orca' ? tracked : this.identityFor(event.threadId, turnId, item)
-    // Count echoes for stable resume ordinals, but user bubbles come from submissions.
-    if (source === 'live' && item.type === 'userMessage') {
+    // Count parent input echoes for stable resume ordinals.
+    const liveInput = source === 'live' && item.type === 'userMessage'
+    if (liveInput && this.deps.attributionFor(event.threadId, turnId).agentId === undefined) {
       const echo = readCodexDispatchEcho(item, identity, this.deps.dispatchEchoes, event)
       return {
         handled: true,
@@ -128,12 +128,10 @@ export class CodexJournalItems {
           ? // Without a recorded start, completion cannot establish a duration.
             endedJournalReasoning(active?.startedAt === undefined ? undefined : receivedAt)
           : { state: 'running' }
-    const translated = withItemLifecycle(
-      codexCompletedItem(
-        codexJournalItem(item, this.helperName, active?.item),
-        active,
-        this.streams
-      ),
+    const translated = codexCompletedItem(
+      codexJournalItem(item, this.helperName, active?.item),
+      active,
+      this.streams,
       lifecycle
     )
     const command = readCodexJournalString(item, 'command')
@@ -273,38 +271,29 @@ export class CodexJournalItems {
     while (this.activeItems.size - this.streams.persistentCount > room) {
       const oldest = [...this.activeItems].find(
         ([, active]) => !codexCommandOutlivesTurn(active.item)
-      )?.[0]
-      if (typeof oldest !== 'string') {
+      )
+      if (!oldest) {
         break
       }
-      const evicted = this.activeItems.get(oldest)
-      if (evicted) {
-        const body = interruptedCodexItemBody(evicted, this.streams)
-        if (body) {
-          const admission = appendCodexLifecycleItem(this.deps.sink, evicted.identity, body, {
-            ...this.deps.attributionFor(evicted.threadId, evicted.turnId),
-            ...(evicted.startedAt === undefined ? {} : { observedAt: evicted.startedAt })
-          })
-          if (!admission.accepted) {
-            return admission
-          }
-          const published = publishCodexLifecycle(this.deps.sink)
-          if (!published.accepted) {
-            return published
-          }
+      const [key, evicted] = oldest
+      const body = interruptedCodexItemBody(evicted, this.streams)
+      if (body) {
+        const admission = appendCodexLifecycleItem(this.deps.sink, evicted.identity, body, {
+          ...this.deps.attributionFor(evicted.threadId, evicted.turnId),
+          ...(evicted.startedAt === undefined ? {} : { observedAt: evicted.startedAt })
+        })
+        if (!admission.accepted) {
+          return admission
         }
-        this.streams.forget(evicted.threadId, evicted.item.id)
-        this.suppress(evicted.threadId, evicted.turnId ?? 'outside-turn')
+        const published = publishCodexLifecycle(this.deps.sink)
+        if (!published.accepted) {
+          return published
+        }
       }
-      this.activeItems.delete(oldest)
+      this.streams.forget(evicted.threadId, evicted.item.id)
+      this.suppress(evicted.threadId, evicted.turnId ?? 'outside-turn')
+      this.activeItems.delete(key)
     }
     return CODEX_JOURNAL_ADMITTED
   }
-}
-
-function withItemLifecycle(
-  item: ReturnType<typeof codexJournalItem>,
-  state: JournalReasoningLifecycle
-): ReturnType<typeof codexJournalItem> {
-  return item.body ? { ...item, body: withJournalReasoningLifecycle(item.body, state) } : item
 }
