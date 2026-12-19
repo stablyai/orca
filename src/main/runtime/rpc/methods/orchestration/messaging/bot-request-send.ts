@@ -42,7 +42,7 @@ import { resolveBareOrchestrationRecipient } from './recipient-routing'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { handoffMailbox } from '../../../../orchestration/dock/worker-dock-delegations'
 import { statusNoteInstead } from './bot-status-note'
-import { groupRequestChat } from './bot-group-request-chat'
+import { assertOwnGroupSeat, groupRequestChat } from './bot-group-request-chat'
 import type { SendBotRequestArgs, SendParamsInput } from './bot-request-send-args'
 
 /** Mail that reaches a bot, by any address, is held to who the sending turn is for; null for other mail. */
@@ -73,11 +73,7 @@ export async function sendToBot(
   }
   const receiving = mail.newChat ? { ...found, newChat: true } : found
   const callerSessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
-  if (mail.to.includes('bot-group-member-') && !isBotGroupMemberSession(callerSessionId)) {
-    throw new Error(
-      'Group bot sessions accept peer requests only from current members of their own group.'
-    )
-  }
+  assertOwnGroupSeat(runtime, callerSessionId, receiving, mail.to)
   const acting = await readActingSender(runtime, db, callerSessionId, mail, receiving)
   if (!acting) {
     return null
@@ -123,6 +119,7 @@ async function admitBotRequestMail(
   const inGroup = isBotGroupMemberSession(acting.sessionId)
   /** Checked now and again just before storing, after every wait, against the bot as it is then. */
   const check = (landsInOtherChat: boolean) => {
+    assertOwnGroupSeat(runtime, acting.sessionId ?? undefined, receiving, args.to)
     const bot = runtime.bots.list().find((entry) => entry.id === receiving.bot.id)
     const refusal = bot
       ? botRequestRefusal({
