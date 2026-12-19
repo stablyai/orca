@@ -19,6 +19,10 @@ export function useMobileTasksGitlabGithubStatusActions<
     | 'detailPayload'
     | 'isOtherItemOpen'
     | 'captureTaskListRefresh'
+    | 'itemAddAssigneesDraft'
+    | 'itemAddLabelsDraft'
+    | 'itemRemoveAssigneesDraft'
+    | 'itemRemoveLabelsDraft'
     | 'tryBeginMutation'
     | 'setActionItem'
     | 'setDetailPayload'
@@ -36,6 +40,10 @@ export function useMobileTasksGitlabGithubStatusActions<
     detailPayload,
     isOtherItemOpen,
     captureTaskListRefresh,
+    itemAddAssigneesDraft,
+    itemAddLabelsDraft,
+    itemRemoveAssigneesDraft,
+    itemRemoveLabelsDraft,
     tryBeginMutation,
     setActionItem,
     setDetailPayload,
@@ -128,6 +136,10 @@ export function useMobileTasksGitlabGithubStatusActions<
       const refreshList = captureTaskListRefresh()
       setError('')
       const isCurrent = claimPublication(item)
+      const sentAddLabels = itemAddLabelsDraft.trim()
+      const sentRemoveLabels = itemRemoveLabelsDraft.trim()
+      const sentAddAssignees = itemAddAssigneesDraft.trim()
+      const sentRemoveAssignees = itemRemoveAssigneesDraft.trim()
       try {
         const target = requireGitHubTaskTarget(item.source)
         const params = { repo: `id:${item.source.repoId}`, number: item.source.number, updates }
@@ -216,10 +228,12 @@ export function useMobileTasksGitlabGithubStatusActions<
               }
             : current
         )
-        setItemAddLabelsDraft('')
-        setItemRemoveLabelsDraft('')
-        setItemAddAssigneesDraft('')
-        setItemRemoveAssigneesDraft('')
+        setItemAddLabelsDraft((current) => (current.trim() === sentAddLabels ? '' : current))
+        setItemRemoveLabelsDraft((current) => (current.trim() === sentRemoveLabels ? '' : current))
+        setItemAddAssigneesDraft((current) => (current.trim() === sentAddAssignees ? '' : current))
+        setItemRemoveAssigneesDraft((current) =>
+          current.trim() === sentRemoveAssignees ? '' : current
+        )
       } catch (err) {
         if (!isCurrent()) {
           return
@@ -237,7 +251,17 @@ export function useMobileTasksGitlabGithubStatusActions<
         finish()
       }
     },
-    [claimPublication, client, detailPayload, captureTaskListRefresh, tryBeginMutation]
+    [
+      claimPublication,
+      client,
+      detailPayload,
+      captureTaskListRefresh,
+      itemAddAssigneesDraft,
+      itemAddLabelsDraft,
+      itemRemoveAssigneesDraft,
+      itemRemoveLabelsDraft,
+      tryBeginMutation
+    ]
   )
   return { ...model, toggleGitLabStatus, updateGitHubIssueMetadata }
 }
