@@ -28,6 +28,8 @@ const fileSchema = z.object({
   entries: z.array(entrySchema)
 })
 
+const headerSchema = z.object({ version: z.number() })
+
 export type SessionRegistryEntry = z.infer<typeof entrySchema>
 
 export type SessionRegistry = {
@@ -87,7 +89,7 @@ function readEntries(filePath: string, now: () => number): SessionRegistryEntry[
   try {
     text = readFileSync(filePath, 'utf8')
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+    if (errorCode(error) === 'ENOENT') {
       return []
     }
     // Unreadable is not empty: treating it so would let the next write erase the registry.
@@ -99,12 +101,18 @@ function readEntries(filePath: string, now: () => number): SessionRegistryEntry[
   } catch {
     return quarantine(filePath, now)
   }
-  const version = (data as { version?: unknown } | null)?.version
-  if (typeof version === 'number' && version > REGISTRY_VERSION) {
-    throw new Error(`Session registry ${filePath} was written by a newer version (${version})`)
+  const header = headerSchema.safeParse(data)
+  if (header.success && header.data.version > REGISTRY_VERSION) {
+    throw new Error(
+      `Session registry ${filePath} was written by a newer version (${header.data.version})`
+    )
   }
   const parsed = fileSchema.safeParse(data)
   return parsed.success ? parsed.data.entries : quarantine(filePath, now)
+}
+
+function errorCode(error: unknown): unknown {
+  return error instanceof Error && 'code' in error ? error.code : undefined
 }
 
 function quarantine(filePath: string, now: () => number): [] {
@@ -137,7 +145,7 @@ function replaceFile(from: string, to: string): void {
       return
     } catch (error) {
       // Windows refuses the rename while a scanner or reader briefly holds the target.
-      const code = (error as NodeJS.ErrnoException).code
+      const code = errorCode(error)
       const busy = code === 'EPERM' || code === 'EACCES' || code === 'EBUSY'
       if (process.platform !== 'win32' || !busy || attempt >= 5) {
         throw error
