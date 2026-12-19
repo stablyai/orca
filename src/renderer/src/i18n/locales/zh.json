@@ -28635,6 +28635,7 @@
   "mediaPreview": {
     "frameLimit": "最多可标记 8 帧。请删除某一帧的所有批注，再标记其他帧。",
     "notesCount": "批注 ({{count}})",
+    "saveAndReturn": "保存并返回标签页",
     "tabNotes": "关闭此标签页后，批注将被清除。",
     "unavailable": "无法播放此媒体文件，文件可能不可用或使用了不支持的编解码器"
   },

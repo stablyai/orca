@@ -28788,6 +28788,7 @@
   "mediaPreview": {
     "frameLimit": "Bis zu 8 Bilder. Entferne die Notizen eines Bildes, um ein anderes zu markieren.",
     "notesCount": "Notizen ({{count}})",
+    "saveAndReturn": "Speichern und zurück zum Tab",
     "tabNotes": "Notizen bleiben in diesem Tab, bis du ihn schließt.",
     "unavailable": "Diese Mediendatei kann nicht wiedergegeben werden. Die Datei ist möglicherweise nicht verfügbar oder verwendet einen nicht unterstützten Codec."
   },

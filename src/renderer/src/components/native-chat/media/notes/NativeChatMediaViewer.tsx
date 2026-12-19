@@ -313,7 +313,7 @@ function ViewerBody({
         videoContext={videoContext}
         retryImage={failed ? onRetryImage : undefined}
         editor={editor}
-        onClose={videoContext === 'chat' ? saveAndReturn : () => void close()}
+        onClose={videoContext ? saveAndReturn : () => void close()}
       />
       <div
         className={cn(
