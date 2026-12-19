@@ -35,6 +35,7 @@ export class AcpTurnFailures {
   private readonly rows = new BoundedMap<string, AcpTurnFailureEvidence>({
     maxEntries: 128
   })
+  private resetDetails?: WeakMap<ProviderTimelineEvent, string>
   readonly provisional: AcpProvisionalFailureNotices
   private retryRun?: { item: string; turn: string | undefined; attempt: number }
   private retryRuns = 0
@@ -177,7 +178,26 @@ export class AcpTurnFailures {
 
   row(turn: string, report: AcpTurnFailureReport): ProviderTimelineEvent[] {
     const evidence = mergeAcpTurnFailureEvidence(this.rows.peek(turn), report)
-    return this.write(turn, evidence, { thread: this.sessionId, turn }, report.stopReason)
+    const events = this.write(turn, evidence, { thread: this.sessionId, turn }, report.stopReason)
+    // A later RPC can establish the limit while the journal keeps the first diagnostic.
+    if (
+      this.dialect.usageLimitReset &&
+      events[0] &&
+      report.stopReason === 'rate_limit' &&
+      report.failureDetail &&
+      report.failureDetail !== evidence.text
+    ) {
+      const detail = providerDiagnostic(report.failureDetail, 'person')
+      if (detail) {
+        this.resetDetails ??= new WeakMap()
+        this.resetDetails.set(events[0], detail.text)
+      }
+    }
+    return events
+  }
+
+  usageLimitResetDetail(event: ProviderTimelineEvent): string | undefined {
+    return this.resetDetails?.get(event)
   }
 
   /** Render already merged evidence; a host command passes its thread-only join. */

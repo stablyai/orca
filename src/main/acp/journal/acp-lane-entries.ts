@@ -29,7 +29,9 @@ export class AcpLaneEntries {
     // Before the batch: a turn end published first would read as a wait on a task still in the dock.
     this.backlog.push(
       ...acpChildWorkEntries(translator.backgroundTasks.drainRemovals()),
-      ...(this.deps.dialect.usageLimitReset ? events.map(this.prepare) : events),
+      ...(this.deps.dialect.usageLimitReset
+        ? events.map((event) => this.prepare(event, translator))
+        : events),
       ...acpChildWorkEntries(translator.subagents.drainEvidence())
     )
     const publish = translator.publication()
@@ -42,7 +44,10 @@ export class AcpLaneEntries {
     return this.backlog.length > 0 && (!this.pending.size || !this.pending.has(this.backlog[0]))
   }
 
-  private prepare = (event: ProviderTimelineEvent): ProviderTimelineEvent => {
+  private prepare(
+    event: ProviderTimelineEvent,
+    translator: AcpTimelineTranslator
+  ): ProviderTimelineEvent {
     if (event.type === 'session.ended') {
       // Closing drains synchronously, even when the provider never answered the lookup.
       this.pending.clear()
@@ -67,7 +72,7 @@ export class AcpLaneEntries {
     }
     const reading = dialect.usageLimitReset?.(
       connection,
-      failure.detail.text,
+      translator.failures.usageLimitResetDetail(event) ?? failure.detail.text,
       this.deps.now?.() ?? Date.now()
     )
     if (!reading) {

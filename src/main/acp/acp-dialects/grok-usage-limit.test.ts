@@ -121,7 +121,7 @@ afterEach(async () => {
 
 async function backgroundChat(
   billing: unknown,
-  options: { answerAfterReset?: boolean; duplicateNotice?: boolean } = {}
+  options: { answerAfterReset?: boolean; duplicateNotice?: boolean; afterGeneric?: string } = {}
 ) {
   let clock = NOW
   const now = () => clock
@@ -251,21 +251,25 @@ async function backgroundChat(
       runningPromptId: `prompt:${id}`
     })
     if (limited) {
-      const message = options.duplicateNotice ? RELATIVE : EXHAUSTED
-      if (options.duplicateNotice) {
+      const message = options.afterGeneric ?? (options.duplicateNotice ? RELATIVE : EXHAUSTED)
+      if (options.duplicateNotice || options.afterGeneric) {
         active().notify('_x.ai/session/update', {
           sessionId: providerId,
           update: {
             sessionUpdate: 'turn_completed',
             prompt_id: `prompt:${id}`,
             stop_reason: 'error',
-            agent_result: message
+            agent_result: options.afterGeneric ? 'Internal error' : message
           }
         })
         await eventually(async () => expect(await outcomes(sessionId)).toEqual(['failure']))
-        expect(await journal.reads.usageLimitCut()).toMatchObject({
-          resetsAt: NOW + 51 * 3_600_000
-        })
+        if (options.afterGeneric) {
+          expect(await journal.reads.usageLimitCut()).toBeNull()
+        } else {
+          expect(await journal.reads.usageLimitCut()).toMatchObject({
+            resetsAt: NOW + 51 * 3_600_000
+          })
+        }
         clock += 90
       }
       const fail = () =>
@@ -282,7 +286,9 @@ async function backgroundChat(
         fail()
       }
       await eventually(async () => expect(await outcomes(sessionId)).toEqual(['failure']))
-      expect(await journal.reads.usageLimitCut()).toMatchObject({ chain: 0, turnEndedAt: NOW })
+      await eventually(async () =>
+        expect(await journal.reads.usageLimitCut()).toMatchObject({ chain: 0, turnEndedAt: NOW })
+      )
     } else {
       active().reply(prompt, { stopReason: 'end_turn' })
       await eventually(async () => expect(await outcomes(sessionId)).toEqual(['success']))
@@ -424,6 +430,37 @@ it('does not revive a cancelled background turn when its billing window rolls ov
   expect(await chat.host.readUsageLimitContinue(SESSION)).toMatchObject({ state: 'cancelled' })
   expect(prompts()).toHaveLength(1)
 })
+
+it.each([
+  { source: 'explicit wait', message: RELATIVE, billing: null, reset: NOW + 90 + 51 * 3_600_000 },
+  { source: 'billing period', message: EXHAUSTED, billing: BILLING, reset: RESET }
+])(
+  'uses the late RPC $source when completion only reported an internal error',
+  async ({ message, billing, reset }) => {
+    const { chat, cut, tick, prompts, active, outcomes } = await backgroundChat(billing, {
+      afterGeneric: message
+    })
+    expect(cut.resetsAt).toBe(reset)
+    const history = await chat.host.history({ sessionId: SESSION, direction: 'tail' })
+    if (!history.ok) {
+      throw new Error('History refused')
+    }
+    const diagnostics = history.page.items.flatMap(({ body }) =>
+      body.kind === 'status' ? [readAgentSessionFailureFact(body.failure)] : []
+    )
+    expect(diagnostics).toContainEqual(
+      expect.objectContaining({
+        kind: 'usageLimitReached',
+        detail: { audience: 'person', text: 'Internal error' }
+      })
+    )
+    await tick(reset + 20_000)
+    await eventually(() => expect(prompts()).toHaveLength(2))
+    expect(prompts()[1]!.params).toMatchObject({ sessionId: 'grok-1' })
+    active().reply(prompts()[1]!, { stopReason: 'end_turn' })
+    await eventually(async () => expect(await outcomes(SESSION)).toEqual(['failure', 'success']))
+  }
+)
 
 it('anchors the reset to the first notice even when the RPC repeats the wait later', async () => {
   const { chat, journal, tick, frames, prompts, cut } = await backgroundChat(null, {
