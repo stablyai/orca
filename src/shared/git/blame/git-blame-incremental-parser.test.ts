@@ -49,4 +49,10 @@ describe('parseGitBlameIncremental', () => {
       ranges: [1, 2, 1, 3, 2, 0, 5, 1, 1]
     })
   })
+
+  it('matches LF output when blame records use CRLF line endings', () => {
+    expect(parseGitBlameIncremental(OUTPUT.replaceAll('\n', '\r\n'))).toEqual(
+      parseGitBlameIncremental(OUTPUT)
+    )
+  })
 })

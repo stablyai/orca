@@ -13,7 +13,7 @@ export function parseGitBlameIncremental(output: string): ParsedBlame {
   let currentStart = 0
   let currentCount = 0
 
-  for (const line of output.split('\n')) {
+  for (const line of output.split(/\r?\n/)) {
     if (!current) {
       const header = RECORD_HEADER.exec(line)
       if (!header) {
