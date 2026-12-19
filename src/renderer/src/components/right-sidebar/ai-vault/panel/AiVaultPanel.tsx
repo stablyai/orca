@@ -33,6 +33,7 @@ import { AiVaultSessionVirtualList } from '../session-list/AiVaultSessionVirtual
 import { useAiVaultSessionRefresh } from '../scanning/ai-vault-session-refresh'
 import { useAiVaultPanelHostScope } from '../scope/ai-vault-host-scope'
 import { useAiVaultPanelScope } from '../scope/use-ai-vault-panel-scope'
+import { useAiVaultPanelCollapsedGroups } from '../scope/ai-vault-panel-transient-state'
 import { usePersistedAiVaultViewOptions } from '../scope/use-persisted-ai-vault-view-options'
 import { AgentSessionContinuationDialog } from '@/components/agent-session-continuation/AgentSessionContinuationDialog'
 import { AiVaultScanIssueBanners } from '../scanning/AiVaultScanIssueBanners'
@@ -132,12 +133,12 @@ export default function AiVaultPanel({
     [activeRepo, activeWorktree, allWorktrees, projectHostSetupProjection, repos]
   )
   const activeProjectKey = projectScopeContext.activeProjectKey
-  const { scope, preferredScope, handleScopeChange, collapsedGroups, toggleGroup } =
-    useAiVaultPanelScope({
-      activeProjectKey,
-      activeWorktreePath,
-      local: workspace !== undefined
-    })
+  const panelScope = useAiVaultPanelScope({
+    activeProjectKey,
+    activeWorktreePath,
+    local: workspace !== undefined
+  })
+  const { scope, preferredScope, handleScopeChange } = panelScope
   const [query, setQuery, querySubmitted] = useAiVaultPanelQuery(initialQuery, {
     preferredScope,
     activeWorktreeId,
@@ -250,6 +251,7 @@ export default function AiVaultPanel({
     // A group room's member rows list once, in the group's home.
     roomRows: useAiVaultGroupRoomRows()
   })
+  const { collapsedGroups, toggleGroup } = useAiVaultPanelCollapsedGroups(panelScope, groups)
   const searchHitHostLabels = useMemo(
     () => (searching ? aiVaultSearchHitHostLabels(filteredSessions, hostScopeOptions, t) : null),
     [filteredSessions, hostScopeOptions, searching, t]
