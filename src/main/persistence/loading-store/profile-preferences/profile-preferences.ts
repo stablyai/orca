@@ -25,10 +25,9 @@ import { persistGithubCache } from '../github-cache/github-cache-persistence'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { scheduleSave } from '../profile-writing/write-scheduling'
 import {
-  maskPendingConsentSettings,
   recordSwitchWrites,
-  runSettingsFlush,
-  type PendingConsentMask,
+  createSettingsFlushRollback,
+  shouldRollbackSettingsOnIndeterminate,
   type SwitchWrites
 } from './settings-flush-rollback'
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
@@ -59,7 +58,6 @@ type ProfilePreferencesContext = {
   runtime: ProfilePreferencesRuntime
   scheduling: WriteSchedulingOperations
   switchWrites: SwitchWrites
-  pendingConsent?: PendingConsentMask
 }
 
 export class ProfilePreferences {
@@ -74,8 +72,7 @@ export class ProfilePreferences {
   }
 
   getSettings(): GlobalSettings {
-    const ctx = this[profilePreferencesContext]
-    return maskPendingConsentSettings(ctx.runtime.state.settings, ctx.pendingConsent)
+    return this[profilePreferencesContext].runtime.state.settings
   }
 
   onSettingsChanged(
@@ -119,7 +116,7 @@ export class ProfilePreferences {
     )
   }
 
-  updateSettingsAndFlush(
+  async updateSettingsAndFlush(
     updates: Partial<GlobalSettings>,
     options: {
       notifyListeners?: boolean
@@ -127,15 +124,51 @@ export class ProfilePreferences {
       shouldUpdate?: (current: GlobalSettings) => boolean
     } = {}
   ): Promise<GlobalSettings> {
-    return runSettingsFlush({
-      ctx: this[profilePreferencesContext],
-      updates,
-      options,
-      apply: () => this.updateSettings(updates),
-      notify: (changed, originWebContentsId) =>
-        notifySettingsChanged(this, changed, originWebContentsId),
-      getSettings: () => this.getSettings()
+    const { runtime, switchWrites } = this[profilePreferencesContext]
+    let changed: [string, unknown][] = []
+    const enablingRail =
+      updates.experimentalAppRail === true && updates.experimentalActivityCenter === true
+    const publishLiveChanges = (originWebContentsId?: number): void => {
+      if (options.notifyListeners && changed.length) {
+        const live = new Map(Object.entries(runtime.state.settings))
+        const matches = changed.filter(([key, value]) => Object.is(live.get(key), value))
+        if (matches.length) {
+          notifySettingsChanged(this, Object.fromEntries(matches), originWebContentsId)
+        }
+      }
+    }
+    await runtime.runDurableMutation(() => {
+      const previous = runtime.state.settings
+      if (options.shouldUpdate && !options.shouldUpdate(previous)) {
+        return { value: undefined, persist: false }
+      }
+      const next = this.updateSettings(updates)
+      const previousEntries = new Map(Object.entries(previous))
+      const updateKeys = new Set(Object.keys(updates))
+      changed = Object.entries(next).filter(
+        ([key, value]) => updateKeys.has(key) && !Object.is(previousEntries.get(key), value)
+      )
+      const rollback = createSettingsFlushRollback(runtime, switchWrites, previous, next, updates)
+      // Never let a later unrelated flush persist an unconfirmed choice.
+      return {
+        value: undefined,
+        writtenHostIds: [],
+        rollback: () => {
+          rollback()
+          // A later matching edit looked unchanged against the tentative settings.
+          if (enablingRail) {
+            try {
+              publishLiveChanges()
+            } catch (error) {
+              console.error('[preferences] Settings rollback listener failed:', error)
+            }
+          }
+        },
+        rollbackOnIndeterminate: shouldRollbackSettingsOnIndeterminate(updates, enablingRail)
+      }
     })
+    publishLiveChanges(options.originWebContentsId)
+    return this.getSettings()
   }
 
   getFeatureTipsSeenIds(): string[] {
@@ -255,9 +288,8 @@ export function notifySettingsChanged(
   updates: Partial<GlobalSettings>,
   originWebContentsId?: number
 ): void {
-  const settings = owner.getSettings()
   for (const listener of owner[profilePreferencesContext].runtime.settingsChangeListeners) {
-    listener(updates, settings, originWebContentsId)
+    listener(updates, owner[profilePreferencesContext].runtime.state.settings, originWebContentsId)
   }
 }
 

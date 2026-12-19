@@ -25,9 +25,8 @@ vi.mock('node:os', async (importOriginal) => {
 })
 
 import {
-  maskPendingConsentSettings,
-  runSettingsFlush,
-  type PendingConsentMask,
+  createSettingsFlushRollback,
+  shouldRollbackSettingsOnIndeterminate,
   type SwitchWrites
 } from '../../persistence/loading-store/profile-preferences/settings-flush-rollback'
 import { ProfileStateIndeterminateWriteError } from '../../persistence/profile-state/database/profile-state-write-transaction'
@@ -57,69 +56,38 @@ function createTestStore(initial: Partial<GlobalSettings> = {}) {
   } | null = null
   let verifyCalls = 0
   const persistedPatches: Partial<GlobalSettings>[] = []
-  const ctx: {
-    runtime: {
-      state: { settings: GlobalSettings }
-      runDurableMutation: Parameters<
-        typeof runSettingsFlush
-      >[0]['ctx']['runtime']['runDurableMutation']
-    }
-    switchWrites: SwitchWrites
-    pendingConsent?: PendingConsentMask
-  } = {
-    runtime: {
-      state: { settings: { ...getDefaultSettings(testHome), ...initial } },
-      runDurableMutation: async (mutate) => {
-        const mutation = mutate()
-        if (mutation.persist === false) {
-          return mutation.value
-        }
-        if (heldFlush) {
-          const gate = heldFlush
-          heldFlush = null
-          gate.entered.resolve()
-          await gate.release.promise
-        }
-        if (failNextWrite) {
-          const error = failNextWrite
-          failNextWrite = null
-          if (
-            mutation.rollback &&
-            (mutation.rollbackOnIndeterminate ||
-              profileStateWriterFailureOutcome(error) !== 'indeterminate')
-          ) {
-            mutation.rollback()
-          }
-          throw error
-        }
-        return mutation.value
-      }
-    },
-    switchWrites: {}
-  }
-
-  const getSettings = () =>
-    maskPendingConsentSettings(ctx.runtime.state.settings, ctx.pendingConsent)
+  const state = { settings: { ...getDefaultSettings(testHome), ...initial } }
+  const switchWrites: SwitchWrites = {}
+  const getSettings = () => state.settings
   const store: AgentHookConsentStore = {
     getSettings,
     updateSettingsAndFlush: async (updates, options = {}) => {
-      let applied = false
-      const result = await runSettingsFlush({
-        ctx,
-        updates,
-        options,
-        apply: () => {
-          applied = true
-          ctx.runtime.state.settings = { ...ctx.runtime.state.settings, ...updates }
-          return ctx.runtime.state.settings
-        },
-        notify: () => {},
-        getSettings
-      })
-      if (applied) {
-        persistedPatches.push(updates)
+      const previous = state.settings
+      if (options.shouldUpdate && !options.shouldUpdate(previous)) {
+        return state.settings
       }
-      return result
+      const next = { ...previous, ...updates }
+      state.settings = next
+      const rollback = createSettingsFlushRollback({ state }, switchWrites, previous, next, updates)
+      if (heldFlush) {
+        const gate = heldFlush
+        heldFlush = null
+        gate.entered.resolve()
+        await gate.release.promise
+      }
+      if (failNextWrite) {
+        const error = failNextWrite
+        failNextWrite = null
+        if (
+          shouldRollbackSettingsOnIndeterminate(updates, false) ||
+          profileStateWriterFailureOutcome(error) !== 'indeterminate'
+        ) {
+          rollback()
+        }
+        throw error
+      }
+      persistedPatches.push(updates)
+      return state.settings
     },
     verifyPersistedRevision: async () => {
       verifyCalls += 1
@@ -129,7 +97,6 @@ function createTestStore(initial: Partial<GlobalSettings> = {}) {
   return {
     store,
     persistedPatches,
-    rawSettings: () => ctx.runtime.state.settings,
     holdNextFlush: () => {
       const gate = {
         entered: Promise.withResolvers<void>(),
@@ -143,7 +110,7 @@ function createTestStore(initial: Partial<GlobalSettings> = {}) {
     },
     getVerifyCalls: () => verifyCalls,
     externalUpdate: (updates: Partial<GlobalSettings>) => {
-      ctx.runtime.state.settings = { ...ctx.runtime.state.settings, ...updates }
+      state.settings = { ...state.settings, ...updates }
     }
   }
 }
@@ -191,7 +158,7 @@ describe('AgentHookConsentService state machine', () => {
     testHome = ''
   })
 
-  it('enforces durable visibility, path/env drift, presence gating, sibling recompute, races, restart retry, and plugin rules', async () => {
+  it('enforces failed-save rollback, path/env drift, presence gating, sibling recompute, races, restart retry, and plugin rules', async () => {
     // Existing profile and switch-off stay inactive without starting a birth proof.
     const existing = createTestStore()
     const existingSvc = new AgentHookConsentService(existing.store, { active: true })
@@ -204,7 +171,7 @@ describe('AgentHookConsentService state machine', () => {
       status: 'inactive'
     })
 
-    // Item 1: tentative settings mutated before flush commit are hidden from external writers, and rollback leaves nothing installed.
+    // A failed save rolls back settings, installs nothing, and requires persisted revision verification next.
     const piInstalls: AgentHookTarget[] = []
     const piSvc = new AgentHookConsentService(mem.store, {
       active: true,
@@ -214,9 +181,9 @@ describe('AgentHookConsentService state machine', () => {
         return []
       }
     })
-    const piOffer = await piSvc.offer('pi', CARD_CTX)
-    expect(piOffer.status).toBe('offer')
-    if (piOffer.status !== 'offer') {
+    const cursorOffer = await piSvc.offer('cursor', CARD_CTX)
+    expect(cursorOffer.status).toBe('offer')
+    if (cursorOffer.status !== 'offer') {
       return
     }
     const flushGate = mem.holdNextFlush()
@@ -225,16 +192,15 @@ describe('AgentHookConsentService state machine', () => {
     )
     const pendingGrant = piSvc.answer({
       choice: 'install',
-      agent: 'pi',
-      revision: piOffer.revision,
+      agent: 'cursor',
+      revision: cursorOffer.revision,
       context: CARD_CTX
     })
     await flushGate.entered.promise
-    expect(isAgentHookInstallAllowed(mem.rawSettings(), 'pi', true)).toBe(true)
-    expect(isAgentHookInstallAllowed(mem.store.getSettings(), 'pi', true)).toBe(false)
+    expect(piInstalls).toEqual([])
     flushGate.release.resolve()
     expect((await pendingGrant).status).toBe('error')
-    expect(isAgentHookInstallAllowed(mem.store.getSettings(), 'pi', true)).toBe(false)
+    expect(isAgentHookInstallAllowed(mem.store.getSettings(), 'cursor', true)).toBe(false)
     expect(piInstalls).toEqual([])
     expect((await piSvc.read()).status).toBe('active')
     expect(mem.getVerifyCalls()).toBe(1)
