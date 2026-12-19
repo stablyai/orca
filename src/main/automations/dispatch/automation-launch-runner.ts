@@ -202,13 +202,15 @@ export async function runAutomationLaunch<Target extends RunTarget>(
     })
   } else {
     const untrack = ctx.trackCompletion(run.id, gate.withdraw)
+    // A queued prompt may have moved to a replacement Home since launch.
+    const { chatSessionId: _initialChat, ...completionTarget } = launchRunTarget
     void launch.completion
       .then(
         (completion) =>
           ctx.markDispatchResult({
             runId: run.id,
             status: completion.status,
-            ...launchRunTarget,
+            ...completionTarget,
             precheckResult,
             outputSnapshot: completion.outputSnapshot ?? null,
             error: completion.error ?? null,
@@ -222,7 +224,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
           ctx.markDispatchResult({
             runId: run.id,
             status: 'dispatch_failed',
-            ...launchRunTarget,
+            ...completionTarget,
             error: describeDispatchError(error)
           })
       )
