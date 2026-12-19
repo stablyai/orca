@@ -1,8 +1,10 @@
-// A message sent to a chat whose start failed: it restarts the chat and goes as the restart's first
-// message, holding the chat's one send slot from now until the chat exists, as a launch prompt does.
-
+import type {
+  StructuredAgentSessionSendInput,
+  StructuredAgentSessionSendRequest
+} from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-slot'
 import {
   addStructuredLaunchCaller,
+  promptOwner,
   type StructuredPromptDeliveryResult
 } from './structured-agent-session-launch-callers'
 import { stageStructuredLaunchPrompt } from './structured-agent-session-staged-prompt'
@@ -49,7 +51,9 @@ export function relaunchFailedStructuredAgentSessionWithMessage(
 export function sendMessageToStartingStructuredAgentSession(
   worktreeId: string,
   sessionId: string,
-  text: string
+  text: string,
+  attachments?: StructuredAgentSessionSendInput['attachments'],
+  request?: StructuredAgentSessionSendRequest
 ): Promise<StructuredPromptDeliveryResult> | null {
   const lifecycle = getStructuredAgentSessionLaunchLifecycle(worktreeId, sessionId)
   const starting =
@@ -60,17 +64,39 @@ export function sendMessageToStartingStructuredAgentSession(
   if (!starting || !state || structuredAgentSessionSendOut(sessionId)) {
     return null
   }
+  const { prepareAttachments, skills, onSettled } = request ?? {}
+  const options = {
+    requestId: createNonSecureContextUuid(),
+    prompt: text,
+    promptAttachments: attachments,
+    promptSkills: skills,
+    preparePrompt: prepareAttachments
+      ? async () => ({
+          ...(await prepareAttachments(
+            { text, attachments },
+            () => stagedPrompt.slot?.active() === true
+          )),
+          skills
+        })
+      : undefined
+  }
   // Typed before the agent could answer, so it waits behind any opening turn instead of steering it.
-  const stagedPrompt = stageStructuredLaunchPrompt(sessionId, text, { delivery: 'queue-if-active' })
+  const stagedPrompt = stageStructuredLaunchPrompt(sessionId, text, {
+    ...promptOwner(options),
+    delivery: 'queue-if-active'
+  })
   if (!stagedPrompt.slot) {
     return null
+  }
+  if (onSettled) {
+    void stagedPrompt.slot.outcome.then(onSettled)
   }
   const createWillCarry = !state.intent.createPrepared
   const caller = addStructuredLaunchCaller({
     group: state.callers,
     launchResult: state.promise,
     target: state.intent.target,
-    options: { requestId: createNonSecureContextUuid(), prompt: text },
+    options,
     stagedPrompt
   })
   // Only an opening message decides the launch; a later one coming back must not fail the chat.

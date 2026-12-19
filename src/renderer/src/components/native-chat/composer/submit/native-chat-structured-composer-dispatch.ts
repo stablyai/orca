@@ -163,7 +163,7 @@ export async function dispatchNativeChatStructuredComposerText(
     error:
       accepted === false
         ? (transport.sendBlockedReason ??
-          (requiresSession ? transport.sessionPendingNotice : undefined) ??
+          (requiresSession && !transport.sendOut ? transport.sessionPendingNotice : undefined) ??
           translate(
             'components.native-chat.composer.sendTemporarilyBlocked',
             "Can't send right now — wait for the current action to finish"

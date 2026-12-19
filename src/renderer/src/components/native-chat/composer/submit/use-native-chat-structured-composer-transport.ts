@@ -1,3 +1,6 @@
+import { hasRestoredNativeChatDraftPaths } from '../../drafts/native-chat-draft-attachment-staging'
+import { structuredAgentSessionDraftScopeKey } from '../../drafts/native-chat-draft-scope'
+import type { useNativeChatProvisionalLaunch } from '../../host-access/use-native-chat-provisional-launch'
 import { openNativeChatAccountUsageModal } from '@/components/native-chat/usage/native-chat-account-usage-modal'
 import { useNativeChatMcpTray } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
@@ -92,12 +95,7 @@ export function useNativeChatStructuredComposerTransport(args: {
   controller: ReturnType<typeof useStructuredAgentSession>
   /** The session's fork, run by `/fork` and `/btw`. */
   forks: NativeChatPaneForks
-  /** Sends now, restarts a failed start with the message, or refuses while the chat starts. */
-  sendThroughLaunch: (
-    text: string,
-    requiresSession: boolean,
-    send: () => boolean | 'queued'
-  ) => boolean | 'queued'
+  sendThroughLaunch: ReturnType<typeof useNativeChatProvisionalLaunch>['sendThroughLaunch']
   starting: boolean
   transportEnabled: boolean
   worktreeId: string | undefined
@@ -179,20 +177,22 @@ export function useNativeChatStructuredComposerTransport(args: {
           attachments.length > 0 ||
           request[0]?.prepareAttachments !== undefined ||
           Boolean(request[0]?.skills?.length)
-        if (starting && requiresSession) {
+        if (
+          starting &&
+          requiresSession &&
+          props.target.kind === 'environment' &&
+          hasRestoredNativeChatDraftPaths(structuredAgentSessionDraftScopeKey(props.sessionId))
+        ) {
           onError(nativeChatSessionAttachmentNotReadyNotice(props.agent, true))
           return false
         }
-        return sendThroughLaunch(text, requiresSession, () =>
-          controller.send(
-            text,
-            attachments.map(({ path, connectionId }) => ({
-              path,
-              previewUri: path,
-              ...(connectionId ? { connectionId } : {})
-            })),
-            ...request
-          )
+        const images = attachments.map(({ path, connectionId }) => ({
+          path,
+          previewUri: path,
+          ...(connectionId ? { connectionId } : {})
+        }))
+        return sendThroughLaunch(text, requiresSession, images, request[0], () =>
+          controller.send(text, images, ...request)
         )
       },
       dispatchCommand: (
