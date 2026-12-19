@@ -11,6 +11,10 @@ export const LAZY_HOST_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     async () => (await import('./agent-hooks/agent-hooks')).AGENT_HOOK_METHODS
   ),
   prefixRpcMethodGroup(
+    ['agentPrompt.'],
+    async () => (await import('./structured-sessions/agent-prompt-methods')).AGENT_PROMPT_METHODS
+  ),
+  prefixRpcMethodGroup(
     [],
     async () => (await import('./host-management/host-capabilities')).HOST_CAPABILITY_METHODS,
     {

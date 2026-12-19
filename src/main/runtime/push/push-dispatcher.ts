@@ -11,6 +11,12 @@ import {
   type ExecutionHostPushCoverage
 } from './push-burst-slots'
 import type { PushGatewayClient, PushSendNotification } from './push-gateway-client'
+import type { DesktopPushPrompt } from './desktop-push-prompt'
+import {
+  capturePushPrompt,
+  notificationForSound,
+  notificationWithAgentPrompt
+} from './push-dispatcher-prompt'
 import { PushOutcomeCounters } from './push-outcome-counters'
 import {
   NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS,
@@ -21,7 +27,6 @@ import {
   redactedMobilePushNotificationId,
   type MobilePushDeliveryMode
 } from './mobile-push-delivery-policy'
-
 import {
   dropDeadPushRegistrations,
   livePushTargets,
@@ -29,11 +34,8 @@ import {
   type PushTarget
 } from './push-target-registry'
 
-export {
-  dropDeadPushRegistrations,
-  livePushTargets,
-  type PushDispatcherRegistry
-} from './push-target-registry'
+export type { PushDispatcherRegistry }
+export { dropDeadPushRegistrations, livePushTargets }
 
 const PUSH_RETRY_DELAY_MS = 2_000
 // Split requests at the gateway's per-send limit so extra paired phones still receive notifications.
@@ -45,6 +47,8 @@ type PushDispatcherOptions = {
   deliveryMode?: MobilePushDeliveryMode
   /** Test seam: lets a suite drive the single retry without real time. */
   scheduleRetry?: (run: () => void, delayMs: number) => void
+  /** Absent keeps today's notification bytes. */
+  prompt?: DesktopPushPrompt
   coverage?: ExecutionHostPushCoverage
   onRegistrationsDropped?: () => void
 }
@@ -62,6 +66,7 @@ export class PushDispatcher {
   private readonly registry: PushDispatcherRegistry
   private readonly deliveryMode: MobilePushDeliveryMode
   private readonly scheduleRetry: (run: () => void, delayMs: number) => void
+  private readonly prompt: DesktopPushPrompt | undefined
   private readonly coverage: ExecutionHostPushCoverage | undefined
   private readonly onRegistrationsDropped: (() => void) | undefined
 
@@ -70,6 +75,7 @@ export class PushDispatcher {
     this.onRegistrationsDropped = options.onRegistrationsDropped
     this.client = options.client
     this.registry = options.registry
+    this.prompt = options.prompt
     this.deliveryMode = options.deliveryMode ?? 'full'
     this.scheduleRetry =
       options.scheduleRetry ??
@@ -81,6 +87,7 @@ export class PushDispatcher {
 
   start(): void {
     this.stopped = false
+    this.prompt?.gate.refresh()
   }
 
   stop(): void {
@@ -92,6 +99,8 @@ export class PushDispatcher {
     if (this.stopped || this.deliveryMode === 'disabled') {
       return
     }
+    // Before the coverage wait, so a newer prompt in this pane cannot replace the one that raised the alert.
+    capturePushPrompt(event, this.prompt)
     const executionHost = event.type === 'notification' ? event.executionHost : undefined
     const tokenDigests = executionHost
       ? livePushTargets(this.registry.listDevices(), Date.now()).flatMap(({ registration }) =>
@@ -141,11 +150,7 @@ export class PushDispatcher {
         )
         for (let start = 0; start < targets.length; start += MAX_REGISTRATIONS_PER_SEND) {
           const batch = targets.slice(start, start + MAX_REGISTRATIONS_PER_SEND)
-          const queued = this.deliver(
-            batch,
-            { ...plan.notification, ...(!sound ? { sound: false } : {}) },
-            0
-          )
+          const queued = this.deliver(batch, notificationForSound(plan.notification, sound), 0)
           for (const { slot, registration } of batch) {
             if (slot) {
               this.slots.recordDelivery(
@@ -215,7 +220,11 @@ export class PushDispatcher {
     }
     return {
       targets,
-      notification: buildMobilePushNotificationPayload(this.deliveryMode, event, content)
+      notification: notificationWithAgentPrompt(
+        buildMobilePushNotificationPayload(this.deliveryMode, event, content),
+        event,
+        this.deliveryMode === 'full' ? this.prompt : undefined
+      )
     }
   }
 
