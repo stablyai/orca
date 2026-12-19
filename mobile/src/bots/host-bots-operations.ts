@@ -174,7 +174,10 @@ export const botAvatarRead = bindDeferredRpcOperation(
     method: 'bots.avatar.read',
     acceptance: 'success-result-or-skip',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('bot-avatar', z.looseObject({ png: z.string().nullable() }))
+    read: rpcResultVariant(
+      'bot-avatar',
+      z.looseObject({ png: z.string().nullable(), avatar: z.string().nullable().optional() })
+    )
   })
 )
 
