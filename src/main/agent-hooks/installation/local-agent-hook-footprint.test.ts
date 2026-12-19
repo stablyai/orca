@@ -29,25 +29,21 @@ type StallState = {
   onDone: () => void
 }
 
-const state = vi.hoisted(
-  (): {
-    home: string
-    shortReadPath: string
-    stall: StallState | null
-    lstatCalls: number
-    realpathCalls: number
-    openCalls: number
-    opendirCalls: number
-  } => ({
+const { state, resetState } = vi.hoisted(() => {
+  const init = <T>(value: T): T => value
+  const fresh = () => ({
     home: '',
     shortReadPath: '',
-    stall: null,
+    stall: init<StallState | null>(null),
     lstatCalls: 0,
     realpathCalls: 0,
     openCalls: 0,
-    opendirCalls: 0
+    opendirCalls: 0,
+    openedDirs: init<string[]>([])
   })
-)
+  const s = fresh()
+  return { state: s, resetState: () => Object.assign(s, fresh()) }
+})
 
 vi.mock('node:os', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeOs>()
@@ -82,6 +78,13 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const opendir = new Proxy(actual.opendir, {
     apply(target, thisArg, argArray) {
       state.opendirCalls++
+      state.openedDirs.push(String(argArray[0]))
+      return Reflect.apply(target, thisArg, argArray)
+    }
+  })
+  const readdir = new Proxy(actual.readdir, {
+    apply(target, thisArg, argArray) {
+      state.openedDirs.push(String(argArray[0]))
       return Reflect.apply(target, thisArg, argArray)
     }
   })
@@ -101,7 +104,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     }
     return handle
   }
-  return { ...actual, lstat, realpath, opendir, open }
+  return { ...actual, lstat, realpath, opendir, readdir, open }
 })
 
 import { ampHookService } from '../../amp/hook-service'
@@ -275,18 +278,10 @@ const PLUGIN_INSTALLERS: Record<PluginAgent, (home: string) => void> = {
   opencode2: () => {
     openCode2HookService.buildPtyEnv('test-pty')
   },
-  pi: (home) => {
-    piTitlebarExtensionService.installManagedExtensions(join(home, '.pi', 'agent'), 'pi')
-  },
-  omp: (home) => {
-    piTitlebarExtensionService.installManagedExtensions(join(home, '.omp', 'agent'), 'omp')
-  },
-  'prime-agent': (home) => {
-    piTitlebarExtensionService.installManagedExtensions(
-      join(home, '.prime', 'agent'),
-      'prime-agent'
-    )
-  }
+  pi: (h) => piTitlebarExtensionService.installManagedExtensions(join(h, '.pi', 'agent'), 'pi'),
+  omp: (h) => piTitlebarExtensionService.installManagedExtensions(join(h, '.omp', 'agent'), 'omp'),
+  'prime-agent': (h) =>
+    piTitlebarExtensionService.installManagedExtensions(join(h, '.prime', 'agent'), 'prime-agent')
 }
 
 function isMarkerlessCodexTrustToml(bytes: Buffer, home: string): boolean {
@@ -319,13 +314,7 @@ function isMarkerlessCodexTrustToml(bytes: Buffer, home: string): boolean {
 }
 
 afterEach(() => {
-  state.home = ''
-  state.shortReadPath = ''
-  state.stall = null
-  state.lstatCalls = 0
-  state.realpathCalls = 0
-  state.openCalls = 0
-  state.opendirCalls = 0
+  resetState()
   vi.useRealTimers()
   vi.unstubAllEnvs()
   for (const file of chmodRestore.splice(0)) {
@@ -467,6 +456,19 @@ describe('readLocalAgentHookFootprint', () => {
     writeFile(join(home, '.bash_profile'), '')
     writeFile(join(home, '.config', 'fish', 'conf.d', 'empty.fish'), '')
     expect(await readLocalAgentHookFootprint({ homeDir: home, env })).toBe('absent')
+  })
+
+  it('skips POSIX shell startup files and fish conf.d on win32', async () => {
+    const { home, env } = makeTempHome()
+    const fishSnippetDir = join(home, '.config', 'fish', 'conf.d')
+    writeFile(join(home, '.zshrc'), `export CLAUDE_CONFIG_DIR="${join(home, 'custom-claude')}"\n`)
+    writeFile(join(fishSnippetDir, 'prompt.fish'), 'set -g fish_greeting\n')
+    writeFile(join(fishSnippetDir, 'agents.fish'), 'set -gx PI_CODING_AGENT_DIR ~/custom-pi\n')
+    const winEnv = { ...env, APPDATA: '', LOCALAPPDATA: '' }
+    expect(
+      await readLocalAgentHookFootprint({ homeDir: home, env: winEnv, platform: 'win32' })
+    ).toBe('absent')
+    expect(state.openedDirs).not.toContain(fishSnippetDir)
   })
 
   it('returns unknown on damaged, over-cap, encoded-limit, relative-override, dangling-symlink, and timed-out inputs', async () => {
@@ -642,20 +644,15 @@ describe('readLocalAgentHookFootprint', () => {
       await hit.promise
       await vi.advanceTimersByTimeAsync(2_000)
       expect(await pending, `deadline (${op})`).toBe('unknown')
-      const atAbort = {
-        lstat: state.lstatCalls,
-        realpath: state.realpathCalls,
-        open: state.openCalls,
-        opendir: state.opendirCalls
-      }
+      const atAbort = [state.lstatCalls, state.realpathCalls, state.openCalls, state.opendirCalls]
       vi.useRealTimers()
       gate.resolve()
       await done.promise
       await new Promise<void>((r) => setImmediate(r))
-      expect(state.realpathCalls, `no realpath after abort (${op})`).toBe(atAbort.realpath)
-      expect(state.openCalls, `no open after abort (${op})`).toBe(atAbort.open)
-      expect(state.lstatCalls, `no further lstat after abort (${op})`).toBe(atAbort.lstat)
-      expect(state.opendirCalls, `no opendir after abort (${op})`).toBe(atAbort.opendir)
+      expect(state.realpathCalls, `no realpath after abort (${op})`).toBe(atAbort[1])
+      expect(state.openCalls, `no open after abort (${op})`).toBe(atAbort[2])
+      expect(state.lstatCalls, `no further lstat after abort (${op})`).toBe(atAbort[0])
+      expect(state.opendirCalls, `no opendir after abort (${op})`).toBe(atAbort[3])
     }
   })
 

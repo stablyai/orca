@@ -212,22 +212,26 @@ export function collectFootprintCandidates(
     configPaths.push(join(dir, 'tui.json'), join(dir, 'tui.jsonc'))
   }
 
-  const unsetVars = AGENT_HOME_ENV_VARS.filter(
-    (name) => !(name === 'CLAUDE_CONFIG_DIR' ? claudeConfigDir : getEnv(name))?.trim()
-  )
+  const unsetVars = isWindows
+    ? []
+    : AGENT_HOME_ENV_VARS.filter(
+        (name) => !(name === 'CLAUDE_CONFIG_DIR' ? claudeConfigDir : getEnv(name))?.trim()
+      )
   const unsetPattern = unsetVars.length
     ? `(?<![A-Za-z0-9_])(?:${unsetVars.join('|')})(?![A-Za-z0-9_])`
     : ''
-  const fishDirs = dedupe(xdgDirs('fish'))
+  const fishDirs = isWindows ? [] : dedupe(xdgDirs('fish'))
   return {
     fileProbes: [...withBackups(presencePaths, true), ...withBackups(configPaths, false)],
     directoryProbes,
-    startupFiles: [
-      ...POSIX_STARTUP_FILES.map((file) => ({ path: join(home, file), presenceOnly: false })),
-      ...fishDirs.map((dir) => ({ path: join(dir, FISH_CONFIG_FILE), presenceOnly: false }))
-    ],
+    startupFiles: isWindows
+      ? []
+      : [
+          ...POSIX_STARTUP_FILES.map((file) => ({ path: join(home, file), presenceOnly: false })),
+          ...fishDirs.map((dir) => ({ path: join(dir, FISH_CONFIG_FILE), presenceOnly: false }))
+        ],
     fishSnippetDirs: fishDirs.map((dir) => join(dir, FISH_SNIPPET_DIR)),
-    unsetHomeVarPattern: unsetPattern ? new RegExp(unsetPattern, isWindows ? 'i' : '') : null,
+    unsetHomeVarPattern: unsetPattern ? new RegExp(unsetPattern) : null,
     hasInvalidOverride
   }
 }
