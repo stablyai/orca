@@ -15,8 +15,7 @@ const skip = () => () => {}
 
 // Mounted sidebars own the snapshot, including any embedded folder icons.
 let cached: WeakRef<Snapshot> | undefined
-function current(): Snapshot {
-  const raw = localStorage.getItem(key)
+function current(raw = localStorage.getItem(key)): Snapshot {
   if (raw === null) {
     return empty
   }
@@ -45,9 +44,22 @@ export function useBotFolders(enabled: boolean): FolderLayout {
   ).layout
 }
 
-export async function saveFolders(edit: (layout: FolderLayout) => FolderLayout): Promise<boolean> {
+export async function saveFolders(
+  edit: (layout: FolderLayout) => FolderLayout,
+  recoverOnCreate = false
+): Promise<boolean> {
   const commit = (): boolean => {
-    const before = current().layout
+    const raw = localStorage.getItem(key)
+    let before: FolderLayout
+    try {
+      before = current(raw).layout
+    } catch (error) {
+      if (!recoverOnCreate || !raw) {
+        throw error
+      }
+      localStorage.setItem(`${key}.invalid`, raw)
+      before = empty.layout
+    }
     const next = edit(before)
     if (next === before) {
       return false

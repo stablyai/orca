@@ -159,8 +159,7 @@ export async function focusTerminal(
     return true
   }
   try {
-    await focusRuntimeTerminalHandle(handle, environmentId)
-    return true
+    return await focusRuntimeTerminalHandle(handle, environmentId)
   } catch (error) {
     if (provesTerminalGone(error)) {
       const gone = feedback.gone ?? showAgentPaneUnavailable

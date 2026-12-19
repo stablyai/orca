@@ -1,15 +1,14 @@
-import { openBotHomeTab, openBotWorkspace } from '@/lib/bot-catalog'
+import { openBotChat, openBotHomeTab, openBotWorkspace } from '@/lib/bot-catalog'
 import { openBotAutomation } from './bot-automation-open'
 import { openBotGroupRoom } from '@/lib/bot-group-catalog'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import type { BotOpenTarget } from '../../../../shared/window-ownership/bot-open-request'
 import { isSharedBotPlaceholder } from '@/lib/shared-bot-placeholder'
 import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
 import type { FolderReview } from './bot-folder-attention'
-import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
+import { isBotHomeTabOwnedLocally } from '@/lib/workspace/ownership/route-bot-open'
+import { deliver } from '@/lib/workspace/ownership/review-bot-open'
 import { currentBotNeedsYouItems } from '../activity/inbox/use-bot-needs-you-items'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import type { AppStateView } from '@/store/retained-views/app-state-view'
@@ -53,19 +52,6 @@ async function pendingItems(bot: Bot, signal: AbortSignal) {
     .map((item) => ({ bot, uid: item.uid, at: botItemActivityAt(item, now) }))
 }
 
-function deliver(
-  owner: Parameters<typeof routeBotOpen>[0],
-  target: BotOpenTarget,
-  signal: AbortSignal,
-  local: () => Promise<boolean>
-) {
-  signal.throwIfAborted()
-  const result = Promise.withResolvers<boolean>()
-  return routeBotOpen(owner, target, result.resolve)
-    ? waitForPromiseWithSignal(result.promise, signal)
-    : local()
-}
-
 async function openPanel(bot: Bot, signal: AbortSignal, uid?: string) {
   return deliver(bot, uid ? { kind: 'item', uid } : { kind: 'needsYou' }, signal, async () => {
     if (
@@ -90,15 +76,15 @@ async function openNeed(
   signal: AbortSignal
 ) {
   if (need?.kind === 'chat') {
-    if (!bot.chatSessionId) {
-      return openBotHomeTab(bot, { current: () => !signal.aborted })
+    const home = () => openBotHomeTab(bot, { current: () => !signal.aborted })
+    if (isBotHomeTabOwnedLocally(bot)) {
+      return home()
     }
-    return deliver(bot, { kind: 'chat', sessionId: bot.chatSessionId }, signal, () =>
-      openBotHomeTab(bot, { current: () => !signal.aborted })
-    )
+    const sessionId = bot.chatSessionId ?? (await openBotChat(bot))
+    return deliver(bot, { kind: 'chat', sessionId }, signal, home)
   }
   if (need?.kind === 'session' && need.row.kind === 'worker') {
-    const open = botWorkerRowOpener(need.row, botTarget(bot))
+    const open = botWorkerRowOpener(need.row, botTarget(bot), signal)
     if (open) {
       return open()
     }
@@ -111,7 +97,7 @@ async function openNeed(
         : null
   if (sessionId) {
     return deliver(bot, { kind: 'chat', sessionId }, signal, async () => {
-      const opened = await openBotChatTab(bot, sessionId)
+      const opened = await openBotChatTab(bot, sessionId, undefined, signal)
       if (opened && !signal.aborted) {
         void markSeen(bot, [sessionId])
       }
@@ -190,7 +176,8 @@ export async function folderDecisions(
             roomId,
             botGroupRoomLabel(group, threadId),
             () => !signal.aborted,
-            signal
+            signal,
+            'shown'
           )
         })
       }

@@ -1,3 +1,4 @@
+import { sessionOpenDeps } from '@/lib/agent-session/open/session-open-deps'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { focusOpenSessionInTwinRow } from '@/lib/agent-session/open/twin-row-session-focus'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
@@ -97,9 +98,14 @@ function clickBotOpen(): ChatOpenIntent {
 export async function openBotChatTab(
   bot: BotHome,
   sessionId: string,
-  intent: ChatOpenIntent = clickBotOpen()
+  intent: ChatOpenIntent = clickBotOpen(),
+  signal?: AbortSignal
 ): Promise<boolean> {
   const retry = (): Promise<boolean> => openBotChatTab(bot, sessionId)
+  if (signal?.aborted) {
+    intent.stop()
+    return false
+  }
   if (!isBotGroupMemberSession(sessionId)) {
     const botId =
       'id' in bot && typeof bot.id === 'string'
@@ -133,12 +139,15 @@ export async function openBotChatTab(
     }
     return activateAiVaultStructuredSession(
       { structuredSession: { sessionId, workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) } },
-      { retry },
+      { retry, deps: sessionOpenDeps(signal) },
       botTarget(bot)
     )
   }
   // The home switch below is this open's own move; nothing past it is watched.
-  const home = await admitServerBotHome(bot, intent).finally(intent.stop)
+  const home = await admitServerBotHome(
+    bot,
+    signal ? { ...intent, moved: () => signal.aborted || intent.moved() } : intent
+  ).finally(intent.stop)
   if (home !== 'opened') {
     if (home === 'refused') {
       showChatOpenUnavailable({
@@ -149,14 +158,14 @@ export async function openBotChatTab(
     return false
   }
   // A thread link opened since the click is newer; this open would cancel it, so it yields.
-  if (intent.linkOpened()) {
+  if (signal?.aborted || intent.linkOpened()) {
     return false
   }
   const target = botTarget(bot)
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
   return activateAiVaultStructuredSession(
     { structuredSession: { sessionId, workspaceId } },
-    { retry },
+    { retry, deps: sessionOpenDeps(signal) },
     target
   )
 }

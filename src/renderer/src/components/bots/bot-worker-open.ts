@@ -6,7 +6,8 @@ import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host
  *  `target` is the host that runs the bot, where its workers' Dispatches live. */
 export function botWorkerRowOpener(
   row: BotWorkerRow,
-  target: RuntimeClientTarget
+  target: RuntimeClientTarget,
+  signal?: AbortSignal
 ): (() => boolean | Promise<boolean>) | null {
   const { worker, workspaceId } = row
   // A handed agent has no Dispatch to reopen; reveal its pane where it runs.
@@ -16,6 +17,7 @@ export function botWorkerRowOpener(
   return () =>
     openOrchestrationWorker(
       worker ?? { ...row, worktreeId: workspaceId, chatSessionId: null },
-      target
+      target,
+      signal
     )
 }

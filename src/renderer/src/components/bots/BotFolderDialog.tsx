@@ -126,7 +126,7 @@ export function BotFolderDialog({
         )
       }
       return adding ? moveToFolder(updated, chosen, { folder: id }) : updated
-    })
+    }, creating)
     setSaving(false)
     if (saved) {
       onSaved(deleting ? null : id)
@@ -160,11 +160,9 @@ export function BotFolderDialog({
                       name
                     })
                   : creating && chosen.length
-                    ? t(
-                        'bots.folders.moveCount',
-                        'Move {{count}} selected entries into a new folder.',
-                        { count: chosen.length }
-                      )
+                    ? t('bots.folders.moveCount', 'Move selection into a new folder ({{count}}).', {
+                        count: chosen.length
+                      })
                     : t(
                         'bots.folders.explain',
                         'Folders only organize your sidebar on this device.'

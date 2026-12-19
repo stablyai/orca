@@ -63,6 +63,7 @@ export type BotOpenRequest = {
   readonly homeWorkspaceKey: string
   readonly botId: string
   readonly target: BotOpenTarget
+  readonly reviewId?: string
 }
 
 const MAX_FILE_PATH_LENGTH = 4096
@@ -191,7 +192,17 @@ export function parseBotOpenRequest(raw: unknown): BotOpenRequest | null {
     return null
   }
   const target = parseBotOpenTarget(raw.target)
+  const reviewId = raw.reviewId
+  if (reviewId !== undefined && (!isNonEmptyString(reviewId) || reviewId.length > 64)) {
+    return null
+  }
   return target
-    ? { hostId, homeWorkspaceKey: raw.homeWorkspaceKey, botId: raw.botId, target }
+    ? {
+        hostId,
+        homeWorkspaceKey: raw.homeWorkspaceKey,
+        botId: raw.botId,
+        target,
+        ...(reviewId ? { reviewId } : {})
+      }
     : null
 }

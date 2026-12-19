@@ -3,6 +3,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
+import { sessionOpenDeps } from '@/lib/agent-session/open/session-open-deps'
 import {
   activateAiVaultStructuredSession,
   openDesktopStructuredSession
@@ -54,27 +55,16 @@ export function openAgentMessageSender(
 ): Promise<void> {
   const state = useAppStore.getState()
   // Read at click time, so a stale render cannot open what the host has since rejected.
-  const resolved = resolveAgentMessageSenderTarget(
-    state,
-    sender,
-    chatWorktreeId,
-    target,
-    dispatchId
-  )
+  const resolve = (snapshot: typeof state) =>
+    resolveAgentMessageSenderTarget(snapshot, sender, chatWorktreeId, target, dispatchId)
+  const resolved = resolve(state)
   // A blank snapshot name falls back to what the sender's address calls it.
   const label = name ?? agentMessageShownName(sender) ?? undefined
   const reopen = () =>
     openAgentMessageSender(source, sender, chatWorktreeId, target, dispatchId, name)
   if (resolved.kind === 'located') {
     return openLocatedAgentMessageSender(resolved.location, label, {
-      current: () =>
-        resolveAgentMessageSenderTarget(
-          useAppStore.getState(),
-          sender,
-          chatWorktreeId,
-          target,
-          dispatchId
-        ),
+      current: () => resolve(useAppStore.getState()),
       reopen
     })
   }
@@ -180,7 +170,8 @@ export async function openOrchestrationDispatch(
   label: string,
   host: RuntimeClientTarget,
   feedback?: { open?: StructuredSessionOpenFeedback; terminal?: TerminalFocusFeedback },
-  pairedServer?: string
+  pairedServer?: string,
+  signal?: AbortSignal
 ): Promise<boolean> {
   const terminal = feedback?.terminal ?? {
     lookupFailure: (failure: LookupFailure) => showLookupFailure(failure, label, feedback?.open)
@@ -196,10 +187,14 @@ export async function openOrchestrationDispatch(
       {
         target: host,
         pairedServer,
+        deps: sessionOpenDeps(signal),
         feedback: feedback?.open,
         retry: () => openOrchestrationDispatch(address, label, host, feedback, pairedServer)
       }
     )
+    if (signal?.aborted) {
+      return false
+    }
     if (result.kind === 'terminal') {
       // An agent known to have ended says how it ended, wherever its exited terminal ran.
       const ended = feedback?.open?.ended

@@ -7,7 +7,6 @@ import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { RepositoryIconColorSection } from '../settings/repository/identity/RepositoryIconColorSection'
 import { IconTile } from '../repo/project-peek/ProjectIconStylePanels'
-import { DEFAULT_REPO_BADGE_COLOR } from '../../../../shared/repository/appearance/repo-badge-color'
 import {
   sanitizeRepoMonogramText,
   sanitizeRepoIcon
@@ -100,9 +99,8 @@ export function BotFolderIconPicker({
       compact
       noColorLabel={t('bots.folders.noColor', 'No color')}
       badgeColor={color}
-      onBadgeColorChange={(value) =>
-        onChange({ icon, color: value === DEFAULT_REPO_BADGE_COLOR ? undefined : value })
-      }
+      onClearColor={() => onChange({ icon, color: undefined })}
+      onBadgeColorChange={(value) => onChange({ icon, color: value })}
     />
   )
   return (

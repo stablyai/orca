@@ -5,6 +5,8 @@ import { useAppStore } from '@/store/index'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
+import type { RuntimeTerminalFocus } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import {
@@ -313,11 +315,10 @@ function getTerminalHandleFocusHint(showActions: boolean): string {
 export async function focusRuntimeTerminalHandle(
   handle: string,
   runtimeEnvironmentId: string | null
-): Promise<void> {
-  const environmentId = runtimeEnvironmentId?.trim()
-  const target = environmentId
-    ? ({ kind: 'environment', environmentId } as const)
-    : ({ kind: 'local' } as const)
-  // Main owns term_* mapping; resolve through terminal.focus on click instead of mirroring hover state.
-  await callRuntimeRpc(target, 'terminal.focus', { terminal: handle, navigation: 'host' })
+): Promise<boolean> {
+  const target = runtimeTargetForOwnerEnvironment(runtimeEnvironmentId)
+  const params = { terminal: handle, navigation: 'host' }
+  type Result = { focus: RuntimeTerminalFocus }
+  const { focus } = await callRuntimeRpc<Result>(target, 'terminal.focus', params)
+  return focus.navigated === true
 }

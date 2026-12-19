@@ -11,6 +11,8 @@ import {
 import { revealElementInScrollContainer } from '@/components/sidebar/worktree-list/navigation/worktree-sidebar-reveal'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { FolderMenuContext, type FolderAction } from './BotFolderMenu'
+import { toast } from 'sonner'
+import { useTranslate } from '@/i18n/use-translate'
 import { saveFolders } from './bot-folder-storage'
 import { moveToFolder, type FolderLayout } from './bot-sidebar-folders'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
@@ -39,6 +41,7 @@ export function BotFolderProvider({
   listRef: RefObject<HTMLDivElement | null>
   endForReveal: () => void
 }) {
+  const t = useTranslate()
   const [folderAction, setFolderAction] = useState<FolderAction | null>(
     startWithFolder ? { kind: 'new', keys: [] } : null
   )
@@ -97,7 +100,13 @@ export function BotFolderProvider({
             },
             move: (keys: readonly string[], id: string | null) => {
               const ticket = ++revision.current
-              void saveFolders((l) => moveToFolder(l, keys, { folder: id })).then((saved) => {
+              void saveFolders((l) => {
+                if (id !== null && !l.folders.some((folder) => folder.id === id)) {
+                  toast.error(t('bots.folders.missing', 'The destination folder no longer exists.'))
+                  return l
+                }
+                return moveToFolder(l, keys, { folder: id })
+              }).then((saved) => {
                 if (saved && ticket === revision.current) {
                   finishFolderEdit(id)
                 }
@@ -105,7 +114,7 @@ export function BotFolderProvider({
             }
           }
         : null,
-    [enabled, layout, finishFolderEdit]
+    [enabled, layout, finishFolderEdit, t]
   )
   return (
     <FolderMenuContext.Provider value={menu}>

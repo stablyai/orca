@@ -1,7 +1,11 @@
 import { findBotGroupRoom } from '../../../../shared/bots/bot-group'
 import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
 import { refreshBotHostGroups } from '@/lib/bot-group-list'
-import { openBotGroup } from '@/lib/bot-group-catalog'
+import { openBotGroupRoom } from '@/lib/bot-group-catalog'
+import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
+import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
+import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import { receiveReviewOpen } from '@/lib/workspace/ownership/review-bot-open'
 import { toast } from 'sonner'
 import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { BotOpenRequest } from '../../../../shared/window-ownership/bot-open-request'
@@ -56,22 +60,72 @@ async function resolveTargetBot(request: BotOpenRequest) {
   return find() ?? null
 }
 
+async function openDecision(request: BotOpenRequest, signal?: AbortSignal): Promise<boolean> {
+  const { target } = request
+  if (target.kind === 'groupRoom') {
+    cancelPendingBotThreadOpen()
+    const intent = watchChatOpenIntent()
+    try {
+      const find = () => findBotGroupRoom(readBotGroupsOnHost(request.hostId) ?? [], target.roomId)
+      if (!find()) {
+        await refreshBotHostGroups(request.hostId)
+      }
+      const room = find()
+      if (
+        !room ||
+        room.group.id !== request.botId ||
+        folderWorkspaceKey(room.group.folderWorkspaceId) !== request.homeWorkspaceKey ||
+        signal?.aborted ||
+        intent.moved()
+      ) {
+        return false
+      }
+      return await openBotGroupRoom(
+        room.group,
+        target.roomId,
+        botGroupRoomLabel(room.group, room.threadId),
+        () => !intent.moved(),
+        signal,
+        'shown'
+      )
+    } finally {
+      intent.stop()
+    }
+  }
+  const bot = await resolveTargetBot(request)
+  if (
+    !bot ||
+    signal?.aborted ||
+    folderWorkspaceKey(bot.folderWorkspaceId) !== request.homeWorkspaceKey
+  ) {
+    return false
+  }
+  if (target.kind === 'chat') {
+    return runFromOwnerRouting(() => openBotChatTab(bot, target.sessionId, undefined, signal))
+  }
+  if (target.kind === 'needsYou') {
+    const { revealBotHome } = await import('@/components/bots/BotHoverNeedsYou')
+    if (signal?.aborted || !runFromOwnerRouting(() => openBotHome(bot))) {
+      return false
+    }
+    revealBotHome()
+    return true
+  }
+  if (target.kind === 'item' && runFromOwnerRouting(() => openBotHome(bot))) {
+    runFromOwnerRouting(() => openBotItem(bot, target.uid))
+    return true
+  }
+  return false
+}
+
 /** Apply an owner-routed bot open locally without bouncing it back to main. */
 export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void> {
   const { target } = request
-  if (target.kind === 'groupRoom') {
-    const find = () => findBotGroupRoom(readBotGroupsOnHost(request.hostId) ?? [], target.roomId)
-    if (!find()) {
-      await refreshBotHostGroups(request.hostId)
-    }
-    const room = find()
-    if (
-      room &&
-      room.group.id === request.botId &&
-      folderWorkspaceKey(room.group.folderWorkspaceId) === request.homeWorkspaceKey
-    ) {
-      await openBotGroup(room.group, room.threadId)
-    }
+  if (request.reviewId) {
+    return receiveReviewOpen(request.reviewId, (signal) => openDecision(request, signal))
+  }
+  if (target.kind === 'groupRoom' || target.kind === 'needsYou') {
+    await openDecision(request)
     return
   }
   if (target.kind === 'file' || target.kind === 'web') {
@@ -163,16 +217,6 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
         requestNativeChatComposerFocus(structuredAgentSessionTabId(target.sessionId), {
           revealDraft: true
         })
-      }
-      return
-    }
-    case 'needsYou': {
-      const { revealBotHome } = await import('@/components/bots/BotHoverNeedsYou')
-      if (
-        folderWorkspaceKey(bot.folderWorkspaceId) === request.homeWorkspaceKey &&
-        runFromOwnerRouting(() => openBotHome(bot))
-      ) {
-        revealBotHome()
       }
       return
     }

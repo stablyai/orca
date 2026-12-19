@@ -1,3 +1,4 @@
+import { sessionOpenDeps } from '@/lib/agent-session/open/session-open-deps'
 import {
   activateAiVaultStructuredSession,
   structuredSessionOpenFeedback
@@ -59,7 +60,10 @@ type OpenableWorker = Pick<
 /** A worker whose terminal is gone and has no log to show opens its workspace, where its work is. Only a workspace its
  *  record places on the host that answered: a federated worker's is on another computer, and a row without a record
  *  gets the notice. */
-function revealWorkspaceOfGoneTerminal(worker: OpenableWorker, target: RuntimeClientTarget): void {
+function revealWorkspaceOfGoneTerminal(
+  worker: OpenableWorker,
+  target: RuntimeClientTarget
+): boolean {
   const outcome =
     worker.host === 'local' && worker.worktreeId
       ? activateAndRevealWorkspaceWithOutcome(worker.worktreeId, {
@@ -71,34 +75,46 @@ function revealWorkspaceOfGoneTerminal(worker: OpenableWorker, target: RuntimeCl
         })
       : null
   if (outcome && 'opened' in outcome) {
-    return
+    return true
   }
   // Activation that refused has said why itself.
   if (!outcome?.refused.failureNotified) {
     showAgentPaneUnavailable()
   }
+  return false
 }
 
 /** Opens the worker's chat tab, else the worker through its Dispatch, so a terminal Orca closed reopens;
  *  a terminal that is gone for good (its workspace removed, say) shows the conversation's log instead,
  *  and with no log to show, the worker's workspace. */
-export function openOrchestrationWorker(
+export async function openOrchestrationWorker(
   worker: OpenableWorker,
-  target: RuntimeClientTarget
+  target: RuntimeClientTarget,
+  signal?: AbortSignal
 ): Promise<boolean> {
+  if (signal?.aborted) {
+    return false
+  }
   if (worker.host !== 'remote' && worker.chatSessionId && worker.worktreeId) {
     return activateAiVaultStructuredSession(
       { structuredSession: { workspaceId: worker.worktreeId, sessionId: worker.chatSessionId } },
-      undefined,
+      signal
+        ? { deps: sessionOpenDeps(signal), retry: () => openOrchestrationWorker(worker, target) }
+        : undefined,
       target
     )
   }
   // The host finds the terminal gone at lookup (no pane for its handle), or focus finds it gone.
-  const terminalGone = (): void =>
-    void openWorkerTranscript(worker.dispatchId, target, () =>
-      revealWorkspaceOfGoneTerminal(worker, target)
+  let fallback: Promise<boolean> | undefined
+  const terminalGone = (): void => {
+    fallback ??= openWorkerTranscript(
+      worker.dispatchId,
+      target,
+      () => revealWorkspaceOfGoneTerminal(worker, target),
+      signal
     )
-  return openOrchestrationDispatch(
+  }
+  const opened = await openOrchestrationDispatch(
     `dispatch:${worker.dispatchId}`,
     worker.title,
     target,
@@ -109,16 +125,22 @@ export function openOrchestrationWorker(
         lookupFailure: (failure: LookupFailure) => showLookupFailure(failure, worker.title)
       }
     },
-    worker.host === 'remote' ? worker.hostEnvironmentId : undefined
+    worker.host === 'remote' ? worker.hostEnvironmentId : undefined,
+    signal
   )
+  return fallback ?? opened
 }
 
 /** The worker's conversation log, read only; `noLog` when there is none to show (the dead-pane notice by default). */
 export async function openWorkerTranscript(
   dispatchId: string,
   target: RuntimeClientTarget,
-  noLog: () => void = showAgentPaneUnavailable
-): Promise<void> {
+  noLog: () => boolean | void = showAgentPaneUnavailable,
+  signal?: AbortSignal
+): Promise<boolean> {
+  if (signal?.aborted) {
+    return false
+  }
   // The host answers with its own paths, which only this computer's host shares with us.
   if (target.kind === 'local') {
     let result: OrchestrationWorkerTranscriptResult | null = null
@@ -131,6 +153,9 @@ export async function openWorkerTranscript(
     } catch {
       // An older host has no transcript method; it falls through to noLog.
     }
+    if (signal?.aborted) {
+      return false
+    }
     const transcript = result?.transcript
     const log: Pick<AiVaultSession, 'agent' | 'filePath' | 'executionHostId'> | null =
       transcript && isAiVaultAgent(transcript.agent)
@@ -142,9 +167,9 @@ export async function openWorkerTranscript(
         : null
     if (log && canOpenAiVaultSessionLogInOrca(log)) {
       if (await openAiVaultSessionLogInOrca(log, { notifyMissingWorkspace: false })) {
-        return
+        return true
       }
     }
   }
-  noLog()
+  return !signal?.aborted && noLog() === true
 }
