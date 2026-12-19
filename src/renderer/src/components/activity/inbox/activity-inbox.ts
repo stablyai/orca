@@ -19,7 +19,11 @@ import {
 } from '@/lib/bot-catalog-snapshot'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { HostAccessRequest } from '@/lib/bot-access-requests'
-import { readBotItemsSeen, subscribeBotItemsSeen } from '@/lib/bot-items-seen'
+import {
+  readBotItemsSeen,
+  resendBotItemsCleared,
+  subscribeBotItemsSeen
+} from '@/lib/bot-items-seen'
 import {
   freshActivityLiveAgentState,
   isHistoricalActivityState
@@ -130,7 +134,14 @@ export function hasActivityInboxAgentAttention(
   source: AgentAttentionSource,
   now: number,
   isBotWorkspace: ((worktreeId: string) => boolean) | null = null,
-  isWorktreeVisible: ((worktreeId: string) => boolean) | null = null
+  isWorktreeVisible:
+    | ((
+        worktreeId: string,
+        paneKey: string,
+        entry?: AgentStatusEntry,
+        ptyId?: string | null
+      ) => boolean)
+    | null = null
 ): boolean {
   const { projection } = source.agentStatusByPaneKey
   const runtimeOrchestration = source.runtimeAgentOrchestrationByPaneKey
@@ -141,7 +152,8 @@ export function hasActivityInboxAgentAttention(
     if (
       paneKey &&
       worktreeId &&
-      (!isWorktreeVisible || isWorktreeVisible(worktreeId)) &&
+      (!isWorktreeVisible ||
+        isWorktreeVisible(worktreeId, paneKey, undefined, unsupported.ptyId)) &&
       !isChildWorkerEntry(source.agentStatusByPaneKey.get(paneKey)) &&
       runtimeOrchestration?.[paneKey] === undefined
     ) {
@@ -164,7 +176,7 @@ export function hasActivityInboxAgentAttention(
       (kind === 'ask' ||
         kind === 'failed' ||
         (kind === 'outcome' && !isBotWorkspace?.(worktreeId))) &&
-      (!isWorktreeVisible || isWorktreeVisible(worktreeId))
+      (!isWorktreeVisible || isWorktreeVisible(worktreeId, paneKey, entry))
     ) {
       return true
     }
@@ -223,6 +235,15 @@ export function readActivityInboxBotKeys(
   return readActivityInboxBots(botsEnabled, visibleHostIds, isShared)
     .map(({ bot }) => botRefKey(bot))
     .join('\u0001')
+}
+
+/** Retries undelivered clear cursors across all live bots, even on hosts hidden by Bots → Hosts. */
+export function resendPendingBotClears(bots: readonly Bot[]): void {
+  for (const bot of bots) {
+    if (readBotHostState(bot.hostId) === 'live') {
+      resendBotItemsCleared(bot)
+    }
+  }
 }
 
 /**

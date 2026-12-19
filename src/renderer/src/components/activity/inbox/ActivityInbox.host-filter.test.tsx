@@ -15,25 +15,38 @@ import type * as AgentPaneThreadsModule from '../threads/use-agent-pane-threads'
 
 const HOST_A: ExecutionHostId = 'runtime:host-a'
 const HOST_B: ExecutionHostId = 'runtime:host-b'
-const LIVE_HOST_IDS: readonly ExecutionHostId[] = ['local', HOST_A, HOST_B]
+const ALL_HOST_IDS: readonly ExecutionHostId[] = ['local', HOST_A, HOST_B]
+const HOST_B_OFFLINE_IDS: readonly ExecutionHostId[] = ['local', HOST_A]
 
 const fixtures = vi.hoisted(
   (): {
     bots: Bot[]
     itemsByBotId: Map<string, BotItem[]>
     countsByBotKey: Map<string, number>
+    hostStateByHost: Map<string, string>
+    liveHostIds: readonly ExecutionHostId[]
+    botChangeListeners: Set<() => void>
     threads: AgentPaneThread[]
-    rpcBotIds: string[]
+    rpcCalls: { botId: string; method: string; params: Record<string, unknown> }[]
+    failNextMarkRpc: boolean
     acknowledged: string[]
   } => ({
     bots: [],
     itemsByBotId: new Map(),
     countsByBotKey: new Map(),
+    hostStateByHost: new Map(),
+    liveHostIds: [],
+    botChangeListeners: new Set(),
     threads: [],
-    rpcBotIds: [],
+    rpcCalls: [],
+    failNextMarkRpc: false,
     acknowledged: []
   })
 )
+
+function notifyBotChanges(): void {
+  fixtures.botChangeListeners.forEach((listener) => listener())
+}
 
 vi.mock('@/lib/bots-enabled', () => ({
   selectBotsEnabled: () => true
@@ -41,15 +54,20 @@ vi.mock('@/lib/bots-enabled', () => ({
 
 vi.mock('@/lib/bot-catalog-snapshot', () => ({
   readBots: () => fixtures.bots,
-  readBotHostIds: () => LIVE_HOST_IDS,
-  readLiveBotHostIds: () => LIVE_HOST_IDS,
-  readBotHostState: () => 'live',
+  readBotHostIds: () => ALL_HOST_IDS,
+  readLiveBotHostIds: () => fixtures.liveHostIds,
+  readBotHostState: (hostId: string) => fixtures.hostStateByHost.get(hostId) ?? 'live',
   readBotHostListed: () => true,
   readHostBots: (hostId: string) => fixtures.bots.filter((bot) => bot.hostId === hostId),
   readBotItemsNeedingOwner: (bot: Bot) =>
     fixtures.countsByBotKey.get(`${bot.hostId}\u0000${bot.id}`) ?? 0,
   readBotNeedsYouOthersLast: () => 10,
-  subscribeToBotChanges: () => () => {}
+  subscribeToBotChanges: (listener: () => void) => {
+    fixtures.botChangeListeners.add(listener)
+    return () => {
+      fixtures.botChangeListeners.delete(listener)
+    }
+  }
 }))
 
 vi.mock('@/lib/bot-hosts', () => ({
@@ -57,10 +75,19 @@ vi.mock('@/lib/bot-hosts', () => ({
   botTarget: (ref: { hostId: string }) => ({ kind: 'host', hostId: ref.hostId }),
   callBotRpc: (
     bot: { hostId: string; id: string },
-    _method: string,
-    _params: Record<string, unknown>
-  ): Promise<BotItemsListRead> => {
-    fixtures.rpcBotIds.push(bot.id)
+    method: string,
+    params: Record<string, unknown>
+  ): Promise<BotItemsListRead | { clearedThrough?: string }> => {
+    fixtures.rpcCalls.push({ botId: bot.id, method, params })
+    if (method === 'bots.items.owner.mark') {
+      if (fixtures.failNextMarkRpc) {
+        fixtures.failNextMarkRpc = false
+        return Promise.reject(new Error('host temporarily unavailable'))
+      }
+      const clearedThrough =
+        typeof params.clearedThrough === 'string' ? params.clearedThrough : undefined
+      return Promise.resolve({ clearedThrough })
+    }
     return Promise.resolve({
       items: fixtures.itemsByBotId.get(bot.id) ?? [],
       counts: {},
@@ -86,6 +113,7 @@ vi.mock('../threads/use-agent-pane-threads', async (importOriginal) => ({
 
 const { default: ActivityInbox } = await import('./ActivityInbox')
 const { useActivityInboxAttention } = await import('./use-activity-inbox-dot')
+const { markBotItemsCleared, resetBotItemsSeenForTest } = await import('@/lib/bot-items-seen')
 
 function makeBot(id: string, name: string, hostId: ExecutionHostId): Bot {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture with fields read by ActivityInbox.
@@ -192,9 +220,14 @@ beforeEach(() => {
     [`${HOST_A}\u0000bot-a`, 1],
     [`${HOST_B}\u0000bot-b`, 4]
   ])
+  fixtures.hostStateByHost = new Map()
+  fixtures.liveHostIds = ALL_HOST_IDS
+  fixtures.botChangeListeners.clear()
   fixtures.threads = []
-  fixtures.rpcBotIds = []
+  fixtures.rpcCalls = []
+  fixtures.failNextMarkRpc = false
   fixtures.acknowledged = []
+  resetBotItemsSeenForTest()
   useAppStore.setState({
     ...useAppStore.getInitialState(),
     botsVisibleHostIds: null,
@@ -270,7 +303,48 @@ describe('ActivityInbox sidebar machine filtering', () => {
     await waitFor(() => {
       expect(screen.getByTestId('header-count').textContent).toContain('1 item')
     })
-    expect(fixtures.rpcBotIds).toEqual(['bot-a'])
+    expect(fixtures.rpcCalls.map((call) => call.botId)).toEqual(['bot-a'])
+  })
+
+  it('retries a pending Clear cursor when a hidden host reconnects without fetching its Needs-you items', async () => {
+    const botB = fixtures.bots[1]
+    fixtures.failNextMarkRpc = true
+    fixtures.hostStateByHost.set(HOST_B, 'offline')
+    fixtures.liveHostIds = HOST_B_OFFLINE_IDS
+    useAppStore.setState({ botsVisibleHostIds: ['local', HOST_A] })
+
+    // Queue an undelivered Clear cursor for Bot B before hiding/reconnecting HOST_B.
+    markBotItemsCleared(botB, 10)
+    for (let i = 0; i < 4; i += 1) {
+      await Promise.resolve()
+    }
+
+    render(<Harness />)
+    await waitFor(() => {
+      expect(screen.getByTestId('header-count').textContent).toContain('1 item')
+    })
+
+    // Reconnect HOST_B while it remains hidden in Bots -> Hosts.
+    act(() => {
+      fixtures.hostStateByHost.set(HOST_B, 'live')
+      fixtures.liveHostIds = ALL_HOST_IDS
+      notifyBotChanges()
+    })
+
+    await waitFor(() => {
+      expect(
+        fixtures.rpcCalls.filter(
+          (call) => call.botId === 'bot-b' && call.method === 'bots.items.owner.mark'
+        )
+      ).toHaveLength(2)
+    })
+    // Hidden Bot B never had a Needs-you list RPC issued and never appeared in the inbox count.
+    expect(
+      fixtures.rpcCalls.filter(
+        (call) => call.botId === 'bot-b' && call.method === 'bots.items.list'
+      )
+    ).toHaveLength(0)
+    expect(screen.getByTestId('header-count').textContent).toContain('1 item')
   })
 
   it('filters workspace agent entries by visibleWorkspaceHostIds including local fallback for missing hostId', async () => {

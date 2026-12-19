@@ -23,7 +23,7 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useTranslate } from '@/i18n/use-translate'
-import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { readBots, readLiveBotHostIds, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { botRefKey } from '@/lib/bot-hosts'
 import { readBotItemsSeenVersion, subscribeBotItemsSeen } from '@/lib/bot-items-seen'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
@@ -48,6 +48,7 @@ import {
   pruneBotItemMarks,
   type ItemEntry
 } from './activity-inbox-bot-item-reads'
+import { resendPendingBotClears } from './activity-inbox'
 import { holdActivityInboxOpen } from './activity-inbox-open'
 import { isActivityInboxEntryNews } from './activity-inbox-entry-state'
 import {
@@ -89,6 +90,7 @@ export default function ActivityInbox({
   const t = useTranslate()
   const { storeData, allThreads } = useAllAgentPaneThreads({ inbox: true })
   const allBots = useSyncExternalStore(subscribeToBotChanges, readBots)
+  const liveBotHosts = useSyncExternalStore(subscribeToBotChanges, readLiveBotHostIds)
   const botsEnabled = useAppStore(selectBotsEnabled)
   const bots = botsEnabled ? allBots : NO_BOTS
   const sources = useActivityInboxBotSources()
@@ -144,12 +146,16 @@ export default function ActivityInbox({
 
   // Keep the host cursor and the marks in step with what the bots' lists hold now.
   useEffect(() => {
-    // allBots: deleting an uncounted bot leaves the counted set unchanged.
-    recomputeOn([seenVersion, allBots], () => {
+    // allBots & liveBotHosts: deleting an uncounted bot leaves the counted set unchanged, and a
+    // reconnecting hidden host still retries any pending clear cursor without mounting an item reader.
+    recomputeOn([seenVersion, allBots, liveBotHosts], () => {
+      if (botsEnabled) {
+        resendPendingBotClears(allBots)
+      }
       advanceBotItemCursors(itemsByBot, countedBotsByKey.values(), itemMarks)
       pruneBotItemMarks(itemsByBot, countedBotsByKey, itemMarks, botsEnabled)
     })
-  }, [itemsByBot, countedBotsByKey, itemMarks, seenVersion, botsEnabled, allBots])
+  }, [itemsByBot, countedBotsByKey, itemMarks, seenVersion, botsEnabled, allBots, liveBotHosts])
 
   const unreadsOnly = readFilter === 'unread'
   // Kept in the store, like Unreads: the inbox unmounts whenever Activity closes, and reopening it keeps the filter.

@@ -5,7 +5,6 @@ import { recomputeOn } from '@/lib/recompute-on'
 import { botRefKey } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import type { AppState } from '@/store/types'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import {
@@ -134,16 +133,18 @@ export function filterActivityInboxAgentEntriesByHost(
 export function filterHiddenUnreadBotThreadsByHost(
   threads: AgentPaneThread[],
   bots: readonly Bot[],
-  scope: ResolvedActivityInboxHostScope
+  scope: ResolvedActivityInboxHostScope,
+  state: AppState = useAppStore.getState()
 ): AgentPaneThread[] {
   if (scope.botsVisibleHostIds === null) {
     return threads
   }
   const filtered = threads.filter((thread) => {
+    // Resolve the owning bot first so teammate-shared workspaces with a synthetic view hostId keep shared exemption.
+    const bot =
+      botOfWorkspace(state, bots, thread.worktree) ?? findBotByWorkspace(bots, thread.worktree.id)
     const hostId =
-      thread.worktree.hostId ??
-      findBotByWorkspace(bots, thread.worktree.id)?.hostId ??
-      getWorktreeExecutionHostId(thread.worktree, thread.repo ?? undefined)
+      bot?.hostId ?? getWorktreeExecutionHostId(thread.worktree, thread.repo ?? undefined)
     return botSidebarHostShown(hostId, scope.botsVisibleHostIds, scope.isSharedBotHost)
   })
   return filtered.length === threads.length ? threads : filtered
@@ -176,7 +177,8 @@ export function buildActivityInboxEntries({
   opened,
   openedKey,
   allThreads,
-  hostScope
+  hostScope,
+  state = useAppStore.getState()
 }: {
   agentEntries: readonly AgentEntry[]
   itemsByBot: BotItemsByBot
@@ -188,6 +190,7 @@ export function buildActivityInboxEntries({
   openedKey: string | null
   allThreads: readonly AgentPaneThread[]
   hostScope: ResolvedActivityInboxHostScope
+  state?: AppState
 }): ActivityInboxEntry[] {
   const all: ActivityInboxEntry[] = [
     ...agentEntries,
@@ -202,10 +205,17 @@ export function buildActivityInboxEntries({
       bot: bots.find((bot) => bot.id === request.botId && bot.hostId === request.hostId) ?? null
     })
   }
-  const visibleOpened = opened && isActivityInboxEntryHostVisible(opened, hostScope) ? opened : null
   const botOfThread = (thread: AgentPaneThread): Bot | null =>
-    botOfWorkspace(useAppStore.getState(), bots, thread.worktree)
-  return withOpenedEntry(all, visibleOpened, allThreads, botOfThread)
+    botOfWorkspace(state, bots, thread.worktree)
+  // Re-check host visibility after withOpenedEntry refreshes bot ownership and live thread state.
+  const withOpened = withOpenedEntry(all, opened, allThreads, botOfThread)
+  if (withOpened.length > all.length) {
+    const kept = withOpened.at(-1)
+    if (kept && !isActivityInboxEntryHostVisible(kept, hostScope)) {
+      return all
+    }
+  }
+  return withOpened
 }
 
 /** Applies sidebar host filters to inbox agent rows, bot items, and access requests. */
@@ -277,28 +287,7 @@ export function useHostFilteredActivityInboxEntries({
   return { agentEntries, hiddenUnread, countedBotsByKey, entries }
 }
 
-/** Host-visibility check for the rail dot's pane scan, matching `isActivityInboxEntryHostVisible`. */
-export function isActivityInboxWorktreeIdHostVisible(
-  state: AppState,
-  bots: readonly Bot[],
-  worktreeId: string,
-  scope: ResolvedActivityInboxHostScope
-): boolean {
-  if (!hasActivityInboxHostFilter(scope)) {
-    return true
-  }
-  const worktree = state.getKnownWorktreeById(worktreeId)
-  const bot =
-    worktree !== undefined
-      ? botOfWorkspace(state, bots, worktree)
-      : findBotByWorkspace(bots, worktreeId)
-  if (bot !== null) {
-    return botSidebarHostShown(bot.hostId, scope.botsVisibleHostIds, scope.isSharedBotHost)
-  }
-  if (scope.visibleWorkspaceHostIdSet === null) {
-    return true
-  }
-  const repo = worktree ? getIndexedRepoMap(state.repos).get(worktree.repoId) : undefined
-  const hostId = getWorktreeExecutionHostId(worktree ?? {}, repo)
-  return scope.visibleWorkspaceHostIdSet.has(hostId)
-}
+export {
+  isActivityInboxWorktreeIdHostVisible,
+  resolveActivityPaneExecutionHostId
+} from './activity-inbox-pane-host'

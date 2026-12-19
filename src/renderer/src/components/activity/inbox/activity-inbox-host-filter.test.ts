@@ -53,7 +53,8 @@ const {
   hasActivityInboxBotAttention,
   isLiveAccessRequest,
   readActivityInboxBotKeys,
-  readActivityInboxBots
+  readActivityInboxBots,
+  resendPendingBotClears
 } = await import('./activity-inbox')
 const {
   buildActivityInboxEntries,
@@ -63,6 +64,8 @@ const {
   isActivityInboxWorktreeIdHostVisible,
   resolveActivityInboxHostScope
 } = await import('./activity-inbox-host-filter')
+const { markBotItemsCleared, resetBotItemsSeenForTest } = await import('@/lib/bot-items-seen')
+const botHosts = await import('@/lib/bot-hosts')
 
 const HOST_A: ExecutionHostId = 'runtime:host-a'
 const HOST_B: ExecutionHostId = 'runtime:host-b'
@@ -155,6 +158,7 @@ beforeEach(() => {
   mockState.hostStateByHost.clear()
   mockState.sharedHostIds.clear()
   mockState.requests = []
+  resetBotItemsSeenForTest()
 })
 
 describe('activity-inbox host filtering', () => {
@@ -413,5 +417,284 @@ describe('activity-inbox host filtering', () => {
         isVisible
       )
     ).toBe(true)
+  })
+
+  it('resolves owning bot first in filterHiddenUnreadBotThreadsByHost so shared bots with synthetic view hostId stay visible', () => {
+    const VIEW_HOST: ExecutionHostId = 'runtime:view-host'
+    const sharedBot = makeBot('shared', HOST_SHARED, 'fw-shared')
+    const hiddenBot = makeBot('b', HOST_B, 'fw-b')
+    mockState.sharedHostIds.add(HOST_SHARED)
+
+    const scope = resolveActivityInboxHostScope({
+      botsVisibleHostIds: ['local', HOST_A],
+      visibleWorkspaceHostIds: null,
+      workspaceHostScope: 'all'
+    })
+    // Empty state so botOfWorkspace resolves via folder ancestors / home folder id fallback.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests read only these store fields.
+    const emptyState = {
+      folderWorkspaces: [],
+      worktreesByRepo: {},
+      detectedWorktreesByRepo: {},
+      workspaceLineageByWorktreeId: {}
+    } as unknown as AppState
+
+    const sharedThreadWithSyntheticViewHost = makeThread({
+      paneKey: 'shared-view-pane',
+      worktreeId: folderWorkspaceKey('fw-shared'),
+      hostId: VIEW_HOST
+    })
+    const hiddenBotThread = makeThread({
+      paneKey: 'hidden-bot-pane',
+      worktreeId: folderWorkspaceKey('fw-b'),
+      hostId: HOST_B
+    })
+
+    expect(
+      filterHiddenUnreadBotThreadsByHost(
+        [sharedThreadWithSyntheticViewHost, hiddenBotThread],
+        [sharedBot, hiddenBot],
+        scope,
+        emptyState
+      ).map((thread) => thread.paneKey)
+    ).toEqual(['shared-view-pane'])
+  })
+
+  it('re-checks host visibility after withOpenedEntry refreshes bot ownership on an opened agent row', () => {
+    const botA = makeBot('a', HOST_A, 'fw-a')
+    const botB = makeBot('b', HOST_B, 'fw-b')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests read only these store fields.
+    const appState = {
+      folderWorkspaces: [],
+      worktreesByRepo: {},
+      detectedWorktreesByRepo: {},
+      workspaceLineageByWorktreeId: {}
+    } as unknown as AppState
+
+    // Case 1: Opened snapshot was a visible local workspace agent (bot: null), then thread's workspace belongs to excluded Bot B.
+    const openedAsLocal = makeAgentEntry({
+      paneKey: 'pane-reassigned',
+      worktreeId: 'wt-local',
+      hostId: 'local',
+      bot: null
+    })
+    const refreshedUnderHiddenBot = makeThread({
+      paneKey: 'pane-reassigned',
+      worktreeId: folderWorkspaceKey('fw-b'),
+      hostId: HOST_B
+    })
+    const botFilterScope = resolveActivityInboxHostScope({
+      botsVisibleHostIds: ['local', HOST_A],
+      visibleWorkspaceHostIds: ['local'],
+      workspaceHostScope: 'all'
+    })
+    expect(
+      buildActivityInboxEntries({
+        agentEntries: [],
+        itemsByBot: new Map(),
+        countedBotsByKey: new Map(),
+        itemMarks: {},
+        requests: [],
+        bots: [botA, botB],
+        opened: openedAsLocal,
+        openedKey: openedAsLocal.key,
+        allThreads: [refreshedUnderHiddenBot],
+        hostScope: botFilterScope,
+        state: appState
+      })
+    ).toEqual([])
+
+    // Case 2: Opened snapshot was owned by visible Bot A, then moves to a non-bot workspace on excluded HOST_B.
+    const openedAsVisibleBot = makeAgentEntry({
+      paneKey: 'pane-moved-out',
+      worktreeId: folderWorkspaceKey('fw-a'),
+      hostId: HOST_A,
+      bot: botA
+    })
+    const refreshedAsHiddenWorkspace = makeThread({
+      paneKey: 'pane-moved-out',
+      worktreeId: 'wt-host-b',
+      hostId: HOST_B
+    })
+    expect(
+      buildActivityInboxEntries({
+        agentEntries: [],
+        itemsByBot: new Map(),
+        countedBotsByKey: new Map(),
+        itemMarks: {},
+        requests: [],
+        bots: [botA, botB],
+        opened: openedAsVisibleBot,
+        openedKey: openedAsVisibleBot.key,
+        allThreads: [refreshedAsHiddenWorkspace],
+        hostScope: botFilterScope,
+        state: appState
+      })
+    ).toEqual([])
+  })
+
+  it('distinguishes twin worktrees sharing the same worktreeId across different hosts in rail dot attention', () => {
+    const statusEntry = (paneKey: string): AgentStatusEntry => ({
+      state: 'waiting',
+      prompt: 'Need input',
+      updatedAt: NOW,
+      stateStartedAt: NOW - 1000,
+      agentType: 'claude',
+      paneKey,
+      terminalTitle: 'claude',
+      stateHistory: []
+    })
+
+    const twinLocal = { id: 'wt-twin', repoId: 'repo-shared', hostId: 'local' as const }
+    const twinHostB = { id: 'wt-twin', repoId: 'repo-shared', hostId: HOST_B }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests read only these store fields.
+    const appState = {
+      repos: [
+        { id: 'repo-shared', executionHostId: 'local', connectionId: null },
+        { id: 'repo-shared', executionHostId: HOST_B, connectionId: null }
+      ],
+      folderWorkspaces: [],
+      worktreesByRepo: {},
+      detectedWorktreesByRepo: {},
+      workspaceLineageByWorktreeId: {},
+      tabsByWorktree: {},
+      ptyIdsByTabId: {},
+      unifiedTabsByWorktree: {
+        'wt-twin': [
+          {
+            id: 'ut-local',
+            entityId: 'tab-local',
+            contentType: 'terminal',
+            worktreeId: 'wt-twin',
+            executionHostId: 'local'
+          },
+          {
+            id: 'ut-remote',
+            entityId: 'tab-remote',
+            contentType: 'terminal',
+            worktreeId: 'wt-twin',
+            executionHostId: HOST_B
+          }
+        ]
+      },
+      getKnownWorktreeById: (id: string, executionHostId?: ExecutionHostId) => {
+        if (id !== 'wt-twin') {
+          return undefined
+        }
+        return executionHostId === HOST_B ? twinHostB : twinLocal
+      }
+    } as unknown as AppState
+
+    const makeSource = (paneKeys: string[]) => {
+      const map = new Map(paneKeys.map((paneKey) => [paneKey, statusEntry(paneKey)]))
+      const statuses = Object.assign(map, {
+        projection: {
+          rowWorktree: (paneKey: string) => (paneKeys.includes(paneKey) ? 'wt-twin' : null)
+        }
+      })
+      return {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: scan reads entries(), get(), and projection.rowWorktree.
+        agentStatusByPaneKey: statuses as unknown as AppState['agentStatusByPaneKey'],
+        migrationUnsupportedByPtyId: {},
+        acknowledgedAgentsByPaneKey: {},
+        activityClearedAtByPaneKey: {}
+      }
+    }
+
+    const localOnlyScope = resolveActivityInboxHostScope({
+      botsVisibleHostIds: null,
+      visibleWorkspaceHostIds: ['local'],
+      workspaceHostScope: 'all'
+    })
+    const localOnlyVisible = (
+      worktreeId: string,
+      paneKey: string,
+      entry?: AgentStatusEntry,
+      ptyId?: string | null
+    ) =>
+      isActivityInboxWorktreeIdHostVisible(
+        appState,
+        [],
+        worktreeId,
+        localOnlyScope,
+        paneKey,
+        entry,
+        ptyId
+      )
+
+    const localPaneKey = 'tab-local:11111111-1111-4111-8111-111111111111'
+    const remotePaneKey = 'tab-remote:22222222-2222-4222-8222-222222222222'
+
+    // Remote twin waiting must NOT light dot when only local is visible, even though local twin shares wt-twin.
+    expect(
+      hasActivityInboxAgentAttention(makeSource([remotePaneKey]), NOW, null, localOnlyVisible)
+    ).toBe(false)
+    expect(
+      hasActivityInboxAgentAttention(makeSource([localPaneKey]), NOW, null, localOnlyVisible)
+    ).toBe(true)
+
+    const remoteOnlyScope = resolveActivityInboxHostScope({
+      botsVisibleHostIds: null,
+      visibleWorkspaceHostIds: [HOST_B],
+      workspaceHostScope: 'all'
+    })
+    const remoteOnlyVisible = (
+      worktreeId: string,
+      paneKey: string,
+      entry?: AgentStatusEntry,
+      ptyId?: string | null
+    ) =>
+      isActivityInboxWorktreeIdHostVisible(
+        appState,
+        [],
+        worktreeId,
+        remoteOnlyScope,
+        paneKey,
+        entry,
+        ptyId
+      )
+
+    expect(
+      hasActivityInboxAgentAttention(makeSource([localPaneKey]), NOW, null, remoteOnlyVisible)
+    ).toBe(false)
+    expect(
+      hasActivityInboxAgentAttention(makeSource([remotePaneKey]), NOW, null, remoteOnlyVisible)
+    ).toBe(true)
+  })
+
+  it('retries pending clear cursors across live bots even when their host is offline earlier or hidden', async () => {
+    const flushMicrotasks = async (): Promise<void> => {
+      for (let i = 0; i < 4; i += 1) {
+        await Promise.resolve()
+      }
+    }
+    const botB = makeBot('b', HOST_B)
+    const callSpy = vi
+      .spyOn(botHosts, 'callBotRpc')
+      .mockRejectedValueOnce(new Error('temporary disconnect'))
+      .mockResolvedValueOnce({ clearedThrough: 'e10' })
+
+    // Initial clear fails transiently; flush catch + finally microtasks so pending clear stays queued.
+    markBotItemsCleared(botB, 10)
+    await flushMicrotasks()
+    expect(callSpy).toHaveBeenCalledTimes(1)
+
+    // While host is offline, resendPendingBotClears skips it.
+    mockState.hostStateByHost.set(HOST_B, 'offline')
+    resendPendingBotClears([botB])
+    expect(callSpy).toHaveBeenCalledTimes(1)
+
+    // Once host reconnects, resendPendingBotClears retries the pending clear cursor.
+    mockState.hostStateByHost.set(HOST_B, 'live')
+    resendPendingBotClears([{ ...botB, itemsCleared: 0 }])
+    await flushMicrotasks()
+    expect(callSpy).toHaveBeenCalledTimes(2)
+    expect(callSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'b', hostId: HOST_B }),
+      'bots.items.owner.mark',
+      { botId: 'b', marks: {}, clearedThrough: 'e10' },
+      { background: true }
+    )
+    callSpy.mockRestore()
   })
 })
