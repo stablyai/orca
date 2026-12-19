@@ -85,13 +85,11 @@ export async function findStructuredAgentSessionAdoptionTranscript(
             return exact
           }
         } catch (error) {
-          if (
-            !(
-              error instanceof Error &&
-              'code' in error &&
-              (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-            )
-          ) {
+          if (!(
+            error instanceof Error &&
+            'code' in error &&
+            (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+          )) {
             throw error
           }
         }
