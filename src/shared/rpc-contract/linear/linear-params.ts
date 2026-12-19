@@ -10,6 +10,10 @@ export const LinearLabelIds = lazyZodSchema(() =>
   z.array(requiredString('Invalid label ID')).optional()
 )
 
+export const OptionalLinearTemplateId = lazyZodSchema(() =>
+  z.string().trim().min(1, 'Invalid template ID').optional()
+)
+
 export const Connect = lazyZodSchema(() =>
   z.object({
     apiKey: requiredString('Invalid API key')
@@ -55,7 +59,7 @@ export const CreateIssue = lazyZodSchema(() =>
       priority: LinearPriority,
       assigneeId: z.union([z.string(), z.null()]).optional(),
       labelIds: LinearLabelIds,
-      templateId: OptionalString,
+      templateId: OptionalLinearTemplateId,
       useDefaultTemplate: z.boolean().optional()
     })
     .superRefine((value, ctx) => {

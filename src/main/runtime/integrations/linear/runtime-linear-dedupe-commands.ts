@@ -3,7 +3,6 @@ import {
   getCommentByUuidForAgent as getLinearCommentByUuidForAgent,
   getIssueByUuidForAgent as getLinearIssueByUuidForAgent
 } from '../../../linear/issues/linear-issue-lookups'
-import { sameStringSet } from './linear-label-id-equality'
 import {
   LinearAgentAccessError,
   linearError,
@@ -233,7 +232,9 @@ export class RuntimeLinearDedupeCommands extends RuntimeLinearCommentLookupComma
       return false
     }
     const issueLabelIds = issue.labelIds ?? issue.labels?.map((label) => label.id) ?? []
-    if (intent.labelIds !== undefined && !sameStringSet(issueLabelIds, intent.labelIds)) {
+    const issueLabelSet = new Set(issueLabelIds)
+    // Why: Linear merges template labels with manually supplied labels on create.
+    if (intent.labelIds !== undefined && !intent.labelIds.every((id) => issueLabelSet.has(id))) {
       return false
     }
     return true

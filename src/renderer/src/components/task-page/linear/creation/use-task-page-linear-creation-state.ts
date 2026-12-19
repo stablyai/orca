@@ -200,13 +200,13 @@ export function useTaskPageLinearCreationState(model: TaskPageJiraListProjection
     const id = typeof value === 'function' ? value(newLinearIssueTeamId) : value
     setNewLinearIssueTeamIdState(id)
     setNewLinearIssueStateId(null)
-    issueForm.setNewLinearIssueAssigneeId(null)
-    issueForm.setNewLinearIssuePriority(0)
+    issueForm.setNewLinearIssueAssigneeId(undefined)
+    issueForm.setNewLinearIssuePriority(null)
     const targetTeam = availableTeams.find((team) => team.id === id) ?? availableTeams[0]
     issueForm.setNewLinearIssueProjectId(
       selectedLinearProject?.workspaceId === targetTeam?.workspaceId
-        ? (selectedLinearProject?.id ?? null)
-        : null
+        ? selectedLinearProject?.id
+        : undefined
     )
     issueForm.setNewLinearIssueLabelIds([])
   }

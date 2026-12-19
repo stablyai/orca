@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
+import { OptionalLinearTemplateId } from './linear-params'
 
 export const LINEAR_DUE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
@@ -179,7 +180,7 @@ export const LinearIssueCreate = lazyZodSchema(() =>
       projectInput: OptionalString,
       parentInput: OptionalString,
       parentCurrent: z.boolean().optional(),
-      templateId: OptionalString,
+      templateId: OptionalLinearTemplateId,
       useDefaultTemplate: z.boolean().optional(),
       workspaceId: OptionalString.refine((value) => value !== 'all', {
         message: '--workspace all is not valid for Linear writes'

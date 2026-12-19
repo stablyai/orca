@@ -38,6 +38,8 @@ describe('empty selector flags', () => {
 
   it.each([
     ['linear create', 'parent', ['linear', 'create'], [['title', 'Follow-up']]],
+    ['linear create', 'template', ['linear', 'create'], [['title', 'Follow-up']]],
+    ['linear create', 'template', ['linear', 'create'], [['title', 'Follow-up']], '   '],
     ['linear create', 'workspace', ['linear', 'create'], [['title', 'Follow-up']]],
     [
       'linear status set',

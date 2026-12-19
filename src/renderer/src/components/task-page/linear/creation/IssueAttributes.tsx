@@ -28,6 +28,9 @@ export function TaskPageLinearIssueAttributes({
     newLinearMembers,
     newLinearLabels
   } = model
+  const priority = newLinearIssuePriority ?? 0
+  const assigneeId = newLinearIssueAssigneeId ?? null
+  const projectId = newLinearIssueProjectId ?? null
   return (
     <div className="flex flex-wrap items-center gap-2 border-t border-border/40 pt-4 mt-2">
       <Popover>
@@ -140,20 +143,20 @@ export function TaskPageLinearIssueAttributes({
               <button
                 type="button"
                 onClick={() => setNewLinearIssueAssigneeId(null)}
-                className={`w-full flex items-center justify-between text-left px-2 py-1.5 text-xs rounded-sm hover:bg-muted transition-colors ${newLinearIssueAssigneeId === null ? 'bg-muted font-medium text-foreground' : 'text-foreground/80'}`}
+                className={`w-full flex items-center justify-between text-left px-2 py-1.5 text-xs rounded-sm hover:bg-muted transition-colors ${assigneeId === null ? 'bg-muted font-medium text-foreground' : 'text-foreground/80'}`}
               >
                 <div className="flex items-center gap-2">
                   <UserRound className="size-3.5 text-muted-foreground/50" />
                   <span>{t('auto.components.TaskPage.42a9160321', 'Unassigned')}</span>
                 </div>
-                {newLinearIssueAssigneeId === null && <Check className="size-3 text-foreground" />}
+                {assigneeId === null && <Check className="size-3 text-foreground" />}
               </button>
               {newLinearMembers.data.map((m) => (
                 <button
                   key={m.id}
                   type="button"
                   onClick={() => setNewLinearIssueAssigneeId(m.id)}
-                  className={`w-full flex items-center justify-between text-left px-2 py-1.5 text-xs rounded-sm hover:bg-muted transition-colors ${newLinearIssueAssigneeId === m.id ? 'bg-muted font-medium text-foreground' : 'text-foreground/80'}`}
+                  className={`w-full flex items-center justify-between text-left px-2 py-1.5 text-xs rounded-sm hover:bg-muted transition-colors ${assigneeId === m.id ? 'bg-muted font-medium text-foreground' : 'text-foreground/80'}`}
                 >
                   <div className="flex items-center gap-2 truncate">
                     {m.avatarUrl ? (
@@ -167,9 +170,7 @@ export function TaskPageLinearIssueAttributes({
                     )}
                     <span className="truncate">{m.displayName}</span>
                   </div>
-                  {newLinearIssueAssigneeId === m.id && (
-                    <Check className="size-3 text-foreground" />
-                  )}
+                  {assigneeId === m.id && <Check className="size-3 text-foreground" />}
                 </button>
               ))}
             </div>
@@ -184,15 +185,15 @@ export function TaskPageLinearIssueAttributes({
             disabled={newLinearIssueSubmitting}
             className="flex items-center gap-1.5 px-2 py-1 rounded-md text-xs border border-border/80 bg-muted/15 hover:bg-muted/50 active:bg-muted transition-colors text-foreground/80 cursor-pointer disabled:opacity-50"
           >
-            <LinearPriorityIcon priority={newLinearIssuePriority} className="size-3.5" />
+            <LinearPriorityIcon priority={priority} className="size-3.5" />
             <span>
-              {newLinearIssuePriority === 1
+              {priority === 1
                 ? t('auto.components.TaskPage.f373ab1a4f', 'Urgent')
-                : newLinearIssuePriority === 2
+                : priority === 2
                   ? t('auto.components.TaskPage.345b169f1f', 'High')
-                  : newLinearIssuePriority === 3
+                  : priority === 3
                     ? t('auto.components.TaskPage.7fd59c18d8', 'Medium')
-                    : newLinearIssuePriority === 4
+                    : priority === 4
                       ? t('auto.components.TaskPage.69591944e7', 'Low')
                       : t('auto.components.TaskPage.c8d5bec5f7', 'Priority')}
             </span>
@@ -229,13 +230,13 @@ export function TaskPageLinearIssueAttributes({
               key={p.val}
               type="button"
               onClick={() => setNewLinearIssuePriority(p.val)}
-              className={`w-full flex items-center justify-between text-left px-2 py-1.5 text-xs rounded-sm hover:bg-muted transition-colors ${newLinearIssuePriority === p.val ? 'bg-muted font-medium text-foreground' : 'text-foreground/80'}`}
+              className={`w-full flex items-center justify-between text-left px-2 py-1.5 text-xs rounded-sm hover:bg-muted transition-colors ${priority === p.val ? 'bg-muted font-medium text-foreground' : 'text-foreground/80'}`}
             >
               <div className="flex items-center gap-2">
                 <LinearPriorityIcon priority={p.val} className="size-3.5" />
                 <span>{p.label}</span>
               </div>
-              {newLinearIssuePriority === p.val && <Check className="size-3 text-foreground" />}
+              {priority === p.val && <Check className="size-3 text-foreground" />}
             </button>
           ))}
         </PopoverContent>
@@ -276,26 +277,26 @@ export function TaskPageLinearIssueAttributes({
               <button
                 type="button"
                 onClick={() => setNewLinearIssueProjectId(null)}
-                className={`w-full flex items-center justify-between text-left px-2 py-1.5 text-xs rounded-sm hover:bg-muted transition-colors ${newLinearIssueProjectId === null ? 'bg-muted font-medium text-foreground' : 'text-foreground/80'}`}
+                className={`w-full flex items-center justify-between text-left px-2 py-1.5 text-xs rounded-sm hover:bg-muted transition-colors ${projectId === null ? 'bg-muted font-medium text-foreground' : 'text-foreground/80'}`}
               >
                 <div className="flex items-center gap-2">
                   <FolderKanban className="size-3.5 text-muted-foreground/50" />
                   <span>{t('auto.components.TaskPage.1742eafc14', 'No Project')}</span>
                 </div>
-                {newLinearIssueProjectId === null && <Check className="size-3 text-foreground" />}
+                {projectId === null && <Check className="size-3 text-foreground" />}
               </button>
               {newLinearIssueProjects.map((p) => (
                 <button
                   key={p.id}
                   type="button"
                   onClick={() => setNewLinearIssueProjectId(p.id)}
-                  className={`w-full flex items-center justify-between text-left px-2 py-1.5 text-xs rounded-sm hover:bg-muted transition-colors ${newLinearIssueProjectId === p.id ? 'bg-muted font-medium text-foreground' : 'text-foreground/80'}`}
+                  className={`w-full flex items-center justify-between text-left px-2 py-1.5 text-xs rounded-sm hover:bg-muted transition-colors ${projectId === p.id ? 'bg-muted font-medium text-foreground' : 'text-foreground/80'}`}
                 >
                   <div className="flex items-center gap-2 truncate">
                     <FolderKanban className="size-3.5 text-muted-foreground/70 flex-shrink-0" />
                     <span className="truncate">{p.name}</span>
                   </div>
-                  {newLinearIssueProjectId === p.id && <Check className="size-3 text-foreground" />}
+                  {projectId === p.id && <Check className="size-3 text-foreground" />}
                 </button>
               ))}
             </div>

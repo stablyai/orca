@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import type {
   LinearTeam,
   LinearWorkflowState
@@ -10,7 +10,15 @@ import { useTaskPageLinearIssueCreation } from './use-task-page-linear-issue-cre
 import type { TaskPageLinearProjectCreationModel } from './use-task-page-linear-project-creation'
 
 const states = vi.hoisted(() => new Map<string, Promise<LinearWorkflowState[]>>())
-const sent = vi.hoisted((): { teamId: string; stateId?: string }[] => [])
+const sent = vi.hoisted(
+  (): {
+    teamId: string
+    stateId?: string
+    priority?: number
+    assigneeId?: string | null
+    projectId?: string | null
+  }[] => []
+)
 vi.mock('@/runtime/linear/runtime-linear-project-client', () => ({
   linearTeamStates: (_settings: unknown, teamId: string) => states.get(teamId),
   linearTeamLabels: async () => [],
@@ -18,7 +26,16 @@ vi.mock('@/runtime/linear/runtime-linear-project-client', () => ({
   linearListProjects: async () => ({ items: [] })
 }))
 vi.mock('@/runtime/linear/runtime-linear-issue-client', () => ({
-  linearCreateIssue: async (_settings: unknown, input: { teamId: string; stateId?: string }) => {
+  linearCreateIssue: async (
+    _settings: unknown,
+    input: {
+      teamId: string
+      stateId?: string
+      priority?: number
+      assigneeId?: string | null
+      projectId?: string | null
+    }
+  ) => {
     sent.push(input)
     return { ok: false, error: 'stop' }
   }
@@ -53,6 +70,11 @@ const model = {
   selectedLinearProject: null
 } as unknown as TaskPageLinearProjectCreationModel
 
+beforeEach(() => {
+  sent.length = 0
+  states.clear()
+})
+
 it('sends a status of the new team after the user switches teams', async () => {
   states.set('A', Promise.resolve([todo('a-todo')]))
   let resolveTeamB!: (value: LinearWorkflowState[]) => void
@@ -78,4 +100,33 @@ it('sends a status of the new team after the user switches teams', async () => {
     ['B', undefined],
     ['B', 'b-todo']
   ])
+})
+
+it('omits untouched picker defaults and sends explicit clear overrides', async () => {
+  states.set('A', Promise.resolve([todo('a-todo')]))
+  const { result } = renderHook(() =>
+    useTaskPageLinearIssueCreation({ ...model, ...useTaskPageLinearCreationState(model) })
+  )
+  act(() => {
+    result.current.setNewLinearIssueOpen(true)
+    result.current.setNewLinearIssueTitle('Fix it')
+  })
+  await waitFor(() => expect(result.current.newLinearIssueStateId).toBe('a-todo'))
+
+  await act(() => result.current.handleCreateNewLinearIssue())
+  expect(sent[0]).not.toHaveProperty('priority')
+  expect(sent[0]).not.toHaveProperty('assigneeId')
+  expect(sent[0]).not.toHaveProperty('projectId')
+
+  act(() => {
+    result.current.setNewLinearIssuePriority(0)
+    result.current.setNewLinearIssueAssigneeId(null)
+    result.current.setNewLinearIssueProjectId(null)
+  })
+  await act(() => result.current.handleCreateNewLinearIssue())
+  expect(sent[1]).toMatchObject({
+    priority: 0,
+    assigneeId: null,
+    projectId: null
+  })
 })

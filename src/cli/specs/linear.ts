@@ -288,7 +288,7 @@ export const LINEAR_COMMAND_SPECS: CommandSpec[] = [
     ],
     notes: [
       'Use --body-file - to read multiline issue bodies from stdin.',
-      'The team default template is applied automatically; supplied fields override its defaults. Use --template for a specific template or --no-default-template to skip it.'
+      'The team default template is applied automatically; supplied fields override its defaults, except labels, which Linear merges with template labels. Use --template for a specific template or --no-default-template to skip it.'
     ]
   }
 ]

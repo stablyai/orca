@@ -107,9 +107,9 @@ export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreat
         description: newLinearIssueBody || undefined,
         workspaceId: newLinearIssueTargetTeam.workspaceId,
         stateId: newLinearIssueStateId || undefined,
-        priority: newLinearIssuePriority,
-        assigneeId: newLinearIssueAssigneeId || undefined,
-        projectId: newLinearIssueProjectId || null,
+        ...(newLinearIssuePriority !== null ? { priority: newLinearIssuePriority } : {}),
+        ...(newLinearIssueAssigneeId !== undefined ? { assigneeId: newLinearIssueAssigneeId } : {}),
+        ...(newLinearIssueProjectId !== undefined ? { projectId: newLinearIssueProjectId } : {}),
         labelIds: newLinearIssueLabelIds.length > 0 ? newLinearIssueLabelIds : undefined
       }).catch((error: unknown) => ({
         ok: false as const,

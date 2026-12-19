@@ -25,13 +25,16 @@ export type LinearIssueTemplateOptions = {
 // Linear treats useDefaultTemplate and templateId as mutually exclusive; manual fields still override template defaults.
 function linearIssueTemplateFields(options?: LinearIssueTemplateOptions): Record<string, unknown> {
   const templateId = options?.templateId?.trim()
+  if (options?.templateId !== undefined && !templateId) {
+    throw new LinearWriteFailure('failed', 'Invalid template ID')
+  }
+  if (templateId && options?.useDefaultTemplate === true) {
+    throw new LinearWriteFailure('failed', 'Use either templateId or useDefaultTemplate, not both')
+  }
   if (templateId) {
     return { templateId }
   }
-  if (options?.useDefaultTemplate === false) {
-    return {}
-  }
-  return { useDefaultTemplate: true }
+  return options?.useDefaultTemplate === false ? {} : { useDefaultTemplate: true }
 }
 
 export async function createIssue(
@@ -67,12 +70,12 @@ export async function createIssue(
       title,
       ...(description ? { description } : {}),
       ...(options?.parentId ? { parentId: options.parentId } : {}),
-      ...(options?.projectId ? { projectId: options.projectId } : {}),
+      ...(options?.projectId !== undefined ? { projectId: options.projectId } : {}),
       ...(options?.stateId ? { stateId: options.stateId } : {}),
       ...(options?.priority !== undefined ? { priority: options.priority } : {}),
       ...(options?.estimate !== undefined ? { estimate: options.estimate } : {}),
       ...(options?.dueDate !== undefined ? { dueDate: options.dueDate } : {}),
-      ...(options?.assigneeId ? { assigneeId: options.assigneeId } : {}),
+      ...(options?.assigneeId !== undefined ? { assigneeId: options.assigneeId } : {}),
       ...(options?.labelIds ? { labelIds: options.labelIds } : {}),
       ...linearIssueTemplateFields(options)
     })
@@ -129,6 +132,7 @@ export async function createIssueForAgent(
     throw new LinearWriteFailure('failed', 'Not connected to Linear')
   }
 
+  const templateFields = linearIssueTemplateFields(options)
   return runLinearWrite(
     entry,
     options.signal,
@@ -139,14 +143,14 @@ export async function createIssueForAgent(
         title,
         ...(description ? { description } : {}),
         ...(options.parentId ? { parentId: options.parentId } : {}),
-        ...(options.projectId ? { projectId: options.projectId } : {}),
+        ...(options.projectId !== undefined ? { projectId: options.projectId } : {}),
         ...(options.stateId ? { stateId: options.stateId } : {}),
         ...(options.assigneeId !== undefined ? { assigneeId: options.assigneeId } : {}),
         ...(options.priority !== undefined ? { priority: options.priority } : {}),
         ...(options.estimate !== undefined ? { estimate: options.estimate } : {}),
         ...(options.dueDate !== undefined ? { dueDate: options.dueDate } : {}),
         ...(options.labelIds !== undefined ? { labelIds: options.labelIds } : {}),
-        ...linearIssueTemplateFields(options)
+        ...templateFields
       })
       if (!result.success) {
         throw new LinearWriteFailure('failed', 'Linear create failed')

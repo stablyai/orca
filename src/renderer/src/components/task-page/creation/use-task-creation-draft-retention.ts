@@ -95,15 +95,15 @@ export const sameLinearIssueFormSignature = (
 export const linearIssueFormPickerDefaults: Pick<
   LinearIssueForm,
   'stateId' | 'assigneeId' | 'priority' | 'projectId' | 'labelIds'
-> = { stateId: null, assigneeId: null, priority: 0, projectId: null, labelIds: [] }
+> = { stateId: null, assigneeId: undefined, priority: null, projectId: undefined, labelIds: [] }
 export type LinearIssueForm = LinearIssueFormSignature & {
   open: boolean
   runtime: string
   attempt: object | null
   stateId: string | null
-  assigneeId: string | null
-  priority: number
-  projectId: string | null
+  assigneeId: string | null | undefined
+  priority: number | null
+  projectId: string | null | undefined
   labelIds: string[]
   retirement: LinearIssueFormSignature | null
 }

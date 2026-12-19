@@ -28,6 +28,7 @@ import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
   getPresentNonBlankRepeatedStringFlag,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -241,9 +242,8 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
         'Use either --parent or --parent-current, not both'
       )
     }
-    const templateId = getOptionalStringFlag(flags, 'template')
-    const noDefaultTemplate = flags.get('no-default-template') === true
-    if (templateId && noDefaultTemplate) {
+    const templateId = getPresentNonBlankStringFlag(flags, 'template')
+    if (templateId !== undefined && flags.get('no-default-template') === true) {
       throw new RuntimeClientError(
         'invalid_argument',
         'Use either --template or --no-default-template, not both'
@@ -266,7 +266,7 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
       parentInput,
       parentCurrent,
       templateId,
-      useDefaultTemplate: noDefaultTemplate ? false : undefined,
+      useDefaultTemplate: flags.get('no-default-template') === true ? false : undefined,
       workspaceId,
       writeId: getOptionalWriteId(flags),
       context: buildLinearCurrentContext(cwd, client.isRemote)

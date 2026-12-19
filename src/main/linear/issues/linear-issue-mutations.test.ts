@@ -72,20 +72,54 @@ describe('Linear issue creation templates', () => {
     const input = lastCreateInput()
     expect(input.useDefaultTemplate).toBe(true)
     expect(input).not.toHaveProperty('templateId')
+    expect(input).not.toHaveProperty('projectId')
+    expect(input).not.toHaveProperty('assigneeId')
     expect(input.title).toBe('Manual title')
     expect(input.description).toBe('Manual body')
     expect(input.labelIds).toEqual(['label-1'])
   })
 
-  it('createIssue sends an explicit templateId instead of the default-template flag', async () => {
-    await createIssue('team-1', 'Title', undefined, undefined, {
-      templateId: 'template-1',
-      useDefaultTemplate: true
+  it('createIssue sends one explicit trimmed templateId with manual values', async () => {
+    await createIssue('team-1', 'Manual title', 'Manual body', undefined, {
+      templateId: '  template-1  ',
+      labelIds: ['label-1']
     })
 
     const input = lastCreateInput()
     expect(input.templateId).toBe('template-1')
     expect(input).not.toHaveProperty('useDefaultTemplate')
+    expect(input.title).toBe('Manual title')
+    expect(input.description).toBe('Manual body')
+    expect(input.labelIds).toEqual(['label-1'])
+  })
+
+  it('createIssue preserves explicit null project and assignee overrides', async () => {
+    await createIssue('team-1', 'Title', undefined, undefined, {
+      templateId: 'template-1',
+      projectId: null,
+      assigneeId: null
+    })
+
+    const input = lastCreateInput()
+    expect(input.templateId).toBe('template-1')
+    expect(input.projectId).toBeNull()
+    expect(input.assigneeId).toBeNull()
+  })
+
+  it('createIssue rejects conflicting template fields and malformed template IDs', async () => {
+    await expect(
+      createIssue('team-1', 'Title', undefined, undefined, {
+        templateId: 'template-1',
+        useDefaultTemplate: true
+      })
+    ).resolves.toEqual({
+      ok: false,
+      error: 'Use either templateId or useDefaultTemplate, not both'
+    })
+    await expect(
+      createIssue('team-1', 'Title', undefined, undefined, { templateId: '   ' })
+    ).resolves.toEqual({ ok: false, error: 'Invalid template ID' })
+    expect(createIssueMock).not.toHaveBeenCalled()
   })
 
   it('createIssue sends no template fields when the default template is opted out', async () => {
@@ -106,11 +140,13 @@ describe('Linear issue creation templates', () => {
     expect(input).not.toHaveProperty('templateId')
   })
 
-  it('createIssueForAgent sends only an explicit templateId and keeps manual labels', async () => {
+  it('createIssueForAgent sends one explicit templateId with manual values and null overrides', async () => {
     await createIssueForAgent('team-1', 'Agent title', 'Agent body', 'workspace-1', {
       id: WRITE_ID,
       templateId: 'template-2',
-      labelIds: ['label-9']
+      labelIds: ['label-9'],
+      projectId: null,
+      assigneeId: null
     })
 
     const input = lastCreateInput()
@@ -118,13 +154,24 @@ describe('Linear issue creation templates', () => {
     expect(input).not.toHaveProperty('useDefaultTemplate')
     expect(input.description).toBe('Agent body')
     expect(input.labelIds).toEqual(['label-9'])
+    expect(input.projectId).toBeNull()
+    expect(input.assigneeId).toBeNull()
   })
 
-  it('a blank templateId falls back to the default template', async () => {
-    await createIssue('team-1', 'Title', undefined, undefined, { templateId: '   ' })
-
-    const input = lastCreateInput()
-    expect(input.useDefaultTemplate).toBe(true)
-    expect(input).not.toHaveProperty('templateId')
+  it('createIssueForAgent rejects conflicting template fields and malformed template IDs', async () => {
+    await expect(
+      createIssueForAgent('team-1', 'Agent title', undefined, 'workspace-1', {
+        id: WRITE_ID,
+        templateId: 'template-2',
+        useDefaultTemplate: true
+      })
+    ).rejects.toThrow('Use either templateId or useDefaultTemplate, not both')
+    await expect(
+      createIssueForAgent('team-1', 'Agent title', undefined, 'workspace-1', {
+        id: WRITE_ID,
+        templateId: '   '
+      })
+    ).rejects.toThrow('Invalid template ID')
+    expect(createIssueMock).not.toHaveBeenCalled()
   })
 })
