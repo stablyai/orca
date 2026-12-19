@@ -21,6 +21,7 @@ import {
   selectWslHostRefusingUntilReady
 } from '@/runtime/hosts/wsl/wsl-host-awaiting-user-connect'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { paneShowsWslHostStoppedCard } from '@/runtime/hosts/wsl/wsl-host-stopped-status'
 import { withoutWslHostRefusalLines } from '../../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
 import { mapPaneTerminalErrors } from '../../../errors/terminal-error-accumulation'
@@ -101,8 +102,8 @@ export function TerminalPaneRecoveryPortals({
   }, [pairingRefusedEnvironmentId])
   const ownerEnvironmentId = useWorkspaceRuntimeEnvironmentId(controller.worktreeId)
   // One subscription for both the card and the retry: one listener per mounted surface.
-  const ownerWslHost = useAppStore((state) =>
-    ownerEnvironmentId ? state.wslHostStatuses[ownerEnvironmentId] : undefined
+  const ownerWslHost = useAppStoreKey('wslHostStatuses', (wslHostStatuses) =>
+    ownerEnvironmentId ? wslHostStatuses[ownerEnvironmentId] : undefined
   )
   const stoppedWslDistro = ownerWslHost?.state === 'distro-stopped' ? ownerWslHost.distro : null
   // Switch off: only the user's Connect makes a WSL host's first connect, so Reconnect asks for one.

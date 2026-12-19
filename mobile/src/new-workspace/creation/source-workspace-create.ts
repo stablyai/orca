@@ -11,6 +11,7 @@ import { resolveWorkspaceCreateName } from '../../../../src/shared/workspace/nam
 import type { WorkspaceAgentChoice } from './workspace-agent-selection'
 import { toTaskItem } from '../source-selection/composer-work-item-task'
 import {
+  type RepoChoices,
   startupAgentCreateFields,
   buildTaskWorkspaceCreateParams,
   type WorkspaceCreateParams
@@ -46,6 +47,7 @@ export type CreateWorkspaceFromComposerArgs = {
   worktreeCreateIdempotency: WorktreeCreateIdempotencyProbe
   agentLaunchSupported: WorktreeCreateAgentLaunch['supported']
   branchIntentSupported?: boolean | Promise<boolean>
+  repoChoices?: RepoChoices
   parent?: WorktreeCreateParent
 }
 
@@ -159,6 +161,7 @@ async function createWorkItemWorkspace(
   })
   // Reuse the computed name for collision suffixes, matching blank-workspace creation.
   const result = await createWorktreeWithNameRetry({
+    repoChoices: args.repoChoices,
     parent: args.parent,
     approvedSetupHash: args.approvedSetupHash,
     client,
@@ -196,12 +199,11 @@ async function createBranchWorkspace(
   } = args
   const createdWithAgentId = agent.choice === 'blank' ? undefined : agent.choice
   const agentLaunch = resolveComposerAgentLaunch(createdWithAgentId, args.agentLaunchSupported)
-  const comment = note?.trim()
   const manualDisplayName = nameIsAutoManaged === true ? undefined : workspaceName?.trim()
   const applyCommon = (params: WorkspaceCreateParams): WorkspaceCreateParams => {
     Object.assign(params, startupAgentCreateFields(createdWithAgentId))
-    if (comment) {
-      params.comment = comment
+    if (note?.trim()) {
+      params.comment = note.trim()
     }
     return params
   }
@@ -213,6 +215,7 @@ async function createBranchWorkspace(
       fallback: selection.localBranchName
     })
     return createWorktreeWithNameRetry({
+      repoChoices: args.repoChoices,
       parent: args.parent,
       approvedSetupHash: args.approvedSetupHash,
       client,
@@ -241,6 +244,7 @@ async function createBranchWorkspace(
     fallback: selection.branchNameOverride || selection.localBranchName
   })
   return createWorktreeWithNameRetry({
+    repoChoices: args.repoChoices,
     parent: args.parent,
     approvedSetupHash: args.approvedSetupHash,
     client,
@@ -288,9 +292,9 @@ async function createNewBranchWorkspace(
   const createdWithAgentId = agent.choice === 'blank' ? undefined : agent.choice
   const agentLaunch = resolveComposerAgentLaunch(createdWithAgentId, args.agentLaunchSupported)
   const manualDisplayName = nameIsAutoManaged === true ? undefined : workspaceName?.trim()
-  const comment = note?.trim()
   // Preserve typed git branch names, including slashes; sanitize only the folder, and retry suffixes against the branch name.
   return createWorktreeWithNameRetry({
+    repoChoices: args.repoChoices,
     parent: args.parent,
     approvedSetupHash: args.approvedSetupHash,
     client,
@@ -308,8 +312,8 @@ async function createNewBranchWorkspace(
           : {}),
         ...startupAgentCreateFields(createdWithAgentId)
       }
-      if (comment) {
-        params.comment = comment
+      if (note?.trim()) {
+        params.comment = note.trim()
       }
       return params
     }

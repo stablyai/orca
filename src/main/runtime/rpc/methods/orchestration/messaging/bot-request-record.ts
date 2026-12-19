@@ -1,12 +1,13 @@
 // The record this host wrote beside a bot request when it admitted it.
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import type { BotRequestRecord } from '../../../../../bots/bot-request-view'
+import { botRequestPayload, type BotRequestRecord } from '../../../../../bots/bot-request-view'
+import type { MessagePriority } from '../../../../orchestration/db/orchestration-records'
+import { isPassive } from '../../../../orchestration/mailbox/structured-mail/structured-mail-coalesce'
 import type { Bot } from '../../../../../../shared/bot-types'
-import type { PairedSender } from '../../../../../../shared/orchestration/mailbox/paired-sender-name'
 import type { BotRequestActsFor } from '../../../../../bots/bot-request-asker'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
-import type { ActingSender } from './bot-recipient'
+import type { ActingMail, ActingSender } from './bot-recipient'
 
 /** The record this host wrote for a request; null for mail that isn't one. */
 export function botRequestRecord(db: OrchestrationDb, messageId: string): BotRequestRecord | null {
@@ -80,13 +81,48 @@ export function answersRequest(
  *  pairing). That bot is no bot of this Orca's, so only its name is kept, beside its computer. */
 export function botRequestSender(
   bot: Pick<Bot, 'id' | 'name'> | null,
-  paired: PairedSender | undefined
-): Pick<BotRequestRecord, 'fromBotId' | 'fromBotName' | 'fromPairedComputer'> {
+  paired: ActingMail['pairedSender']
+): Pick<BotRequestRecord, 'fromBotId' | 'fromBotName' | 'fromPairedComputer' | 'cardless'> {
   if (paired) {
-    return { fromBotId: null, fromBotName: paired.botName, fromPairedComputer: paired.computer }
+    return {
+      fromBotId: null,
+      fromBotName: paired.botName,
+      fromPairedComputer: paired.computer,
+      ...(paired.cardless ? { cardless: true } : {})
+    }
   }
   return {
     fromBotId: bot?.id ?? null,
     fromBotName: bot?.name ?? null
+  }
+}
+
+/** Builds a bot request's mail payload, flagging same-bot question handoffs and passive plain status. */
+export function buildBotRequestMailPayload(
+  db: OrchestrationDb,
+  record: BotRequestRecord,
+  messageId: string,
+  args: {
+    from: string
+    params: { priority?: MessagePriority; threadId?: string }
+    images?: readonly string[]
+  }
+): { payload: string; questionLinked: boolean } {
+  const questionLinked =
+    record.fromBotId !== null &&
+    record.fromBotId === record.toBotId &&
+    record.purpose === 'handoff' &&
+    record.answersRequest !== undefined &&
+    db.getBotRequest(record.answersRequest)?.purpose === 'question'
+  const passive = isPassive(db, {
+    type: record.purpose,
+    priority: args.params.priority ?? 'normal',
+    thread_id: args.params.threadId ?? null,
+    reply_to: null,
+    from_handle: args.from
+  })
+  return {
+    questionLinked,
+    payload: botRequestPayload(record, messageId, args.from, args.images, questionLinked, passive)
   }
 }

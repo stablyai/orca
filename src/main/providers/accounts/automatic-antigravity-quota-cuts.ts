@@ -1,6 +1,9 @@
 import {
   automaticAccountSwitchAfter,
   cutCooldownResetAt,
+  formatHandledSwitchWalkEntry,
+  MAX_HANDLED_SWITCH_CUTS,
+  readHandledSwitchRoot,
   readAutomaticAccountSwitchHandledCuts
 } from '../../../shared/settings/host-owned-settings'
 import {
@@ -21,27 +24,24 @@ import {
 import { savedChatAuthIsPersonal } from '../../antigravity/antigravity-chat-route'
 import { antigravitySignInHoldsNativeLogin } from '../../antigravity/antigravity-chat-sign-in'
 import type { AntigravityAccountService } from '../../antigravity/native-account-service'
-import {
-  sameAccountHome,
-  usageLimitCutLaunch
-} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
+import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import {
   automaticSwitchCutIdentity,
   type AccountSwitchSettings,
   type AccountSwitchStatePatch
 } from './automatic-account-switch'
-import type {
-  AutomaticAccountSwitchCut,
-  AutomaticAccountSwitchResult,
-  AutomaticAccountSwitchSkip,
-  HostAutomaticAccountSwitchRequest
+import {
+  agyCutAccount,
+  isProvenChargeCut,
+  type AutomaticAccountSwitchCut,
+  type AutomaticAccountSwitchResult,
+  type AutomaticAccountSwitchSkip,
+  type HostAutomaticAccountSwitchRequest
 } from './automatic-switch-adapter'
+export { agyCutAccount }
 
 export const agyCutId = ({ id, cut }: AutomaticAccountSwitchCut) =>
   automaticSwitchCutIdentity(id, cut)
-
-export const agyCutAccount = ({ record, cut, launchedAccountId }: AutomaticAccountSwitchCut) =>
-  record ? usageLimitCutLaunch(record.launchedAccount, cut.fence).accountId : launchedAccountId
 
 export function readAgySwitchCuts(
   input: HostAutomaticAccountSwitchRequest,
@@ -72,7 +72,7 @@ export function readAgySwitchCuts(
   return { cuts, handled }
 }
 
-type QueuedCuts = {
+export type QueuedCuts = {
   cuts: ReturnType<typeof readAgySwitchCuts>['cuts']
   isCurrent: HostAutomaticAccountSwitchRequest['isCurrent']
 }
@@ -84,12 +84,8 @@ export function withQueuedAgyCuts<T>(
   request: QueuedCuts,
   run: (waiting: ReadonlySet<QueuedCuts>) => Promise<T>
 ): Promise<T> {
-  let waiting = waitingByService.get(service)
-  if (!waiting) {
-    waiting = new Set()
-    waitingByService.set(service, waiting)
-  }
-  const queue = waiting
+  const queue = waitingByService.get(service) ?? new Set<QueuedCuts>()
+  waitingByService.set(service, queue)
   queue.add(request)
   return service.serializeAutomaticSwitch(() => {
     queue.delete(request)
@@ -97,75 +93,76 @@ export function withQueuedAgyCuts<T>(
   })
 }
 
-export function queuedAgyCooldowns(
+// All cuts in one publication leave the same source, so only the FIFO survivors need encoding.
+export function agyWalkBatch(ids: readonly string[], source: string, stop = false) {
+  const unique = [...new Set(ids.toReversed())]
+  return unique
+    .slice(0, MAX_HANDLED_SWITCH_CUTS)
+    .toReversed()
+    .map((id) => formatHandledSwitchWalkEntry(id, [source], stop))
+}
+
+export function queuedAgyChanges(
   waiting: ReadonlySet<QueuedCuts>,
   source: string,
   home: AutomaticAccountSwitchCut['home'],
   settings: AccountSwitchSettings,
   now: number,
+  scanned: Set<QueuedCuts>,
   prepared?: Readonly<Record<string, number>>
-): Record<string, number> {
+) {
+  const walkUpdates: string[] = []
+  const handled = readAutomaticAccountSwitchHandledCuts(settings, 'antigravity')
   const resets = { ...prepared }
   const after = automaticAccountSwitchAfter(settings, 'antigravity')
   const existing = settings.accountCooldowns?.antigravity
-  for (const { cuts, isCurrent } of waiting) {
-    for (const { trigger, source: account, group } of cuts) {
-      const at = cutCooldownResetAt(trigger.cut, now)
-      const key = agyCooldownKey(source, group)
+  for (const request of waiting) {
+    if (scanned.has(request)) {
+      continue
+    }
+    scanned.add(request)
+    const { cuts, isCurrent } = request
+    for (const { trigger, source: account, group, cutId } of cuts) {
       if (
-        account === source &&
-        !trigger.onward &&
-        trigger.cut.turnEndedAt > after &&
-        trigger.cut.turnEndedAt <= now &&
-        Number.isFinite(at) &&
-        at > Math.max(now, existing?.[key] ?? 0, resets[key] ?? 0) &&
-        sameAccountHome(home, trigger.home) &&
-        isCurrent(trigger)
+        account !== source ||
+        !(trigger.cut.turnEndedAt > after && trigger.cut.turnEndedAt <= now) ||
+        !sameAccountHome(home, trigger.home) ||
+        !isCurrent(trigger) ||
+        (trigger.onward && (trigger.onward.cause ?? 'signed-out') === 'signed-out')
       ) {
+        continue
+      }
+      const quotaCut = trigger.onward
+        ? trigger.onward.cause === 'quota'
+          ? { resetsAt: trigger.onward.resetsAt, turnEndedAt: trigger.onward.signedOutAt }
+          : null
+        : trigger.cut.switchOnly
+          ? null
+          : trigger.cut
+      const at = quotaCut ? cutCooldownResetAt(quotaCut, now) : 0
+      if (!trigger.onward && quotaCut && at <= now) {
+        continue
+      }
+      const root = readHandledSwitchRoot(handled, cutId)
+      if (root.stopped || root.visited.has(source) || root.present !== !!trigger.onward) {
+        continue
+      }
+      walkUpdates.push(cutId)
+      if (!quotaCut || !isProvenChargeCut(trigger)) {
+        continue
+      }
+      const key = agyCooldownKey(source, group)
+      if (Number.isFinite(at) && at > Math.max(now, existing?.[key] ?? 0, resets[key] ?? 0)) {
         resets[key] = at
       }
     }
   }
-  return resets
-}
-
-export async function saveLateAgyCooldowns(
-  waiting: ReadonlySet<QueuedCuts>,
-  source: string,
-  home: AutomaticAccountSwitchCut['home'],
-  deps: {
-    settings: () => AccountSwitchSettings
-    saveState: (patch: AccountSwitchStatePatch) => void
-    flushState: () => Promise<void>
-    now: () => number
-  }
-): Promise<void> {
-  // Another cut can queue while the native login or a settings write is in progress.
-  let seen = 0
-  while (seen < waiting.size) {
-    seen = waiting.size
-    const settings = deps.settings()
-    const resets = queuedAgyCooldowns(waiting, source, home, settings, deps.now())
-    if (!Object.keys(resets).length) {
-      return
-    }
-    deps.saveState({
-      accountCooldowns: {
-        ...settings.accountCooldowns,
-        antigravity: { ...settings.accountCooldowns?.antigravity, ...resets }
-      }
-    })
-    await deps.flushState()
-  }
+  return { resets, walkUpdates }
 }
 
 export type AgySwitchCandidateResolution =
-  | {
-      candidate: { accountId: string; label: string }
-    }
-  | {
-      reason: AutomaticAccountSwitchSkipReason
-    }
+  | { candidate: { accountId: string; label: string } }
+  | { reason: AutomaticAccountSwitchSkipReason }
 
 export function createAgyCandidatePicker(
   backups: readonly { account: StoredAntigravityAccount }[],
@@ -175,18 +172,20 @@ export function createAgyCandidatePicker(
   staleMs: number,
   isCurrent: () => boolean
 ) {
-  const byGroup = new Map<AgyQuotaGroup, AgySwitchCandidateResolution>()
-  return (group: AgyQuotaGroup): AgySwitchCandidateResolution | undefined => {
-    if (!byGroup.has(group)) {
-      const picked = resolveAgySwitchCandidate(backups, cooldowns, group, target, now, staleMs, {
-        isCurrent
+  const cache = new Map<string, AgySwitchCandidateResolution>()
+  return (group: AgyQuotaGroup, visited?: ReadonlySet<string>) => {
+    const key = visited?.size ? `${group}|${JSON.stringify([...visited])}` : group
+    let picked = cache.get(key)
+    if (!picked) {
+      picked = resolveAgySwitchCandidate(backups, cooldowns, group, target, now, staleMs, {
+        isCurrent,
+        visited
       })
-      if (!picked) {
-        return undefined
+      if (picked) {
+        cache.set(key, picked)
       }
-      byGroup.set(group, picked)
     }
-    return byGroup.get(group)
+    return picked
   }
 }
 
@@ -197,25 +196,25 @@ export function resolveAgySwitchCandidate(
   target: RateLimitRuntimeTarget,
   now: number,
   staleMs: number,
-  options?: {
-    isCurrent?: () => boolean
-  }
+  options?: { isCurrent?: () => boolean; visited?: ReadonlySet<string> }
 ): AgySwitchCandidateResolution | undefined {
   const flags = { coolingDown: false }
   for (const { account } of backups) {
     if (options?.isCurrent && !options.isCurrent()) {
       return undefined
     }
-    if (isAgyAccountCoolingDown(cooldowns, account.id, group, now)) {
-      flags.coolingDown = true
+    if (options?.visited?.has(account.id)) {
       continue
     }
     const stored = storedAntigravityReading(account, target)
     const freshReading =
-      stored && stored.status === 'ok' && stored.error === null && now - stored.updatedAt <= staleMs
+      stored?.status === 'ok' && stored.error === null && now - stored.updatedAt <= staleMs
         ? stored
         : null
-    if (agyReadingVetoesGroup(freshReading, group, now, staleMs)) {
+    if (
+      isAgyAccountCoolingDown(cooldowns, account.id, group, now) ||
+      agyReadingVetoesGroup(freshReading, group, now, staleMs)
+    ) {
       flags.coolingDown = true
       continue
     }
@@ -226,9 +225,7 @@ export function resolveAgySwitchCandidate(
       }
     }
   }
-  return {
-    reason: pickAutomaticSwitchSkipReason(flags)
-  }
+  return { reason: pickAutomaticSwitchSkipReason(flags) }
 }
 
 export async function restoreAgySwitchOnFailure(
@@ -279,12 +276,8 @@ export function settleAgyTimedOutSelect(
     .then(async ({ ok, err }) => {
       const { beforeState, recorded, releaseWrite } = getState()
       releaseWrite?.()
-      await restoreAgySwitchOnFailure(
-        deps,
-        beforeState,
-        recorded,
-        !ok && (!releaseWrite || (err !== undefined && isPrePublish(err)))
-      )
+      const shouldRestore = !ok && (!releaseWrite || (err !== undefined && isPrePublish(err)))
+      await restoreAgySwitchOnFailure(deps, beforeState, recorded, shouldRestore)
     })
     .catch(() => {})
 }
@@ -292,20 +285,24 @@ export function settleAgyTimedOutSelect(
 export function buildAgySwitchOutcome(
   trigger: AutomaticAccountSwitchCut,
   movedTo: string,
-  handledIds: readonly string[],
+  handledHops: ReadonlyMap<string, number | undefined>,
   reasons: readonly AutomaticAccountSwitchSkip[],
   eligibleCuts: readonly { trigger: AutomaticAccountSwitchCut }[],
   onwardMeta: { label?: string; hop?: number } | undefined
 ): AutomaticAccountSwitchResult {
-  const handledSet = new Set(handledIds)
-  const skippedReasons = reasons.filter((e) => !handledSet.has(agyCutId(e.cut)))
+  const skippedReasons = reasons.filter((e) => !handledHops.has(agyCutId(e.cut)))
   return {
     ...trigger,
-    ...(onwardMeta ? { movedFrom: onwardMeta.label, hop: onwardMeta.hop } : {}),
+    ...(onwardMeta
+      ? {
+          movedFrom: onwardMeta.label,
+          hop: onwardMeta.hop,
+          ...(trigger.onward?.cause ? { onwardCause: trigger.onward.cause } : {})
+        }
+      : {}),
     movedTo,
-    handled: onwardMeta
-      ? [trigger]
-      : eligibleCuts.map((e) => e.trigger).filter((e) => handledSet.has(agyCutId(e))),
+    handledHops,
+    handled: eligibleCuts.map((e) => e.trigger).filter((e) => handledHops.has(agyCutId(e))),
     ...(skippedReasons.length ? { skippedReasons } : {})
   }
 }

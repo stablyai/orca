@@ -88,9 +88,12 @@ export type UiWindowApi = {
   maximize: () => void
   isMaximized: () => Promise<boolean>
   onMaximizeChanged: (callback: (isMaximized: boolean) => void) => () => void
-  /** Focused, shown and not minimized, from the window itself. */
+  /** Focused, shown and not minimized, from the owning window itself. */
   isWindowActive: () => Promise<boolean>
   onWindowActiveChanged: (callback: (active: boolean) => void) => () => void
+  /** Shown and not minimized (includes unfocused visible windows), from the owning window itself. */
+  isWindowShown?: () => Promise<boolean>
+  onWindowShownChanged?: (callback: (shown: boolean) => void) => () => void
   requestClose: () => void
   popupMenu: () => void
   openSettings: () => void

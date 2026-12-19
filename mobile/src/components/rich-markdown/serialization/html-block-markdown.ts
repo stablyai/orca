@@ -4,10 +4,22 @@ import {
   inlineChildren,
   inlineMarkdown,
   inlineNodesMarkdown,
-  textContent,
   trailingLineBreaks
 } from './html-inline-markdown'
 import { holdsUnownedList, listMarkdown } from './html-list-markdown'
+import { escapeFenceLikeLines } from './markdown-code-fence'
+
+// A line after a typed blank line opens a paragraph on reload, so its indent is spelled as an entity or it reads as code.
+function paragraphMarkdown(nodes: Iterable<Node>): string {
+  return escapeFenceLikeLines(
+    inlineNodesMarkdown(nodes)
+      .trim()
+      .replace(/\n[ \t]+(?=\n)/g, '\n')
+      .replace(/(\n\n)([ \t])/g, (_, gap: string, indent: string) =>
+        indent === '\t' ? `${gap}&#9;` : `${gap}&#32;`
+      )
+  )
+}
 
 function* paragraphCodeNodes(element: Element): Generator<Node | null> {
   const pending: (Node | null)[] = []
@@ -46,7 +58,7 @@ function blocksAroundLists(element: Element, preserveCode = false): string {
   const blocks: string[] = []
   let inline: Node[] = []
   const flushInline = () => {
-    const markdown = inlineNodesMarkdown(inline).trim()
+    const markdown = paragraphMarkdown(inline)
     if (markdown) {
       blocks.push(markdown)
     }
@@ -89,7 +101,7 @@ function quoteMarkdown(element: Element, legacyChildIndent: boolean): string {
   const blocks: string[] = []
   let inline: Node[] = []
   const flushInline = () => {
-    const markdown = inlineNodesMarkdown(inline).trim()
+    const markdown = paragraphMarkdown(inline)
     if (markdown) {
       blocks.push(markdown)
     }
@@ -152,7 +164,7 @@ function tableCellMarkdown(cell: Element): string {
 // Unknown block elements serialize inline content so browser-created tags cannot lose user text.
 export function blockMarkdown(node: Node, legacyChildIndent = false): string {
   if (node.nodeType === Node.TEXT_NODE) {
-    return textContent(node).trim()
+    return paragraphMarkdown([node])
   }
   if (!(node instanceof Element)) {
     return ''
@@ -168,7 +180,7 @@ export function blockMarkdown(node: Node, legacyChildIndent = false): string {
     if (node.querySelector('pre') && hasParagraphCodeBlock(node)) {
       return blocksAroundLists(node, true)
     }
-    return holdsUnownedList(node) ? blocksAroundLists(node) : inlineChildren(node).trim()
+    return holdsUnownedList(node) ? blocksAroundLists(node) : paragraphMarkdown(node.childNodes)
   }
   if (tag === 'blockquote') {
     return quoteMarkdown(node, legacyChildIndent)
@@ -202,5 +214,5 @@ export function blockMarkdown(node: Node, legacyChildIndent = false): string {
   if (tag === 'img') {
     return inlineMarkdown(node)
   }
-  return inlineChildren(node).trim()
+  return paragraphMarkdown(node.childNodes)
 }

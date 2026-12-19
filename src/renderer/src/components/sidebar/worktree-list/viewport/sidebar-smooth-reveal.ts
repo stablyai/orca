@@ -10,30 +10,20 @@ export function createSidebarSmoothReveal(args: {
   onRetired: () => void
 }) {
   let owned: { target: number } | null = null
-  let retirement: 'abort' | 'settled' | null = null
 
   const retire = (instance: SidebarVirtualizer, offset: number, abort: boolean) => {
     if (!owned) {
       return
     }
     owned = null
-    retirement = abort ? 'abort' : 'settled'
-    try {
-      // Replace the library operation at the live position without clamp/layout reads.
-      instance.scrollBy(offset - (instance.scrollOffset ?? offset), { behavior: 'auto' })
-    } finally {
-      retirement = null
+    instance.cancelScroll()
+    if (abort) {
+      elementScroll(offset, { behavior: 'auto' }, instance)
     }
     args.onRetired()
   }
 
   const scrollTo = (offset: number, options: ScrollOptions, instance: SidebarVirtualizer) => {
-    if (retirement) {
-      if (retirement === 'abort') {
-        elementScroll(offset, options, instance)
-      }
-      return
-    }
     const element = instance.scrollElement
     const target = offset + (options.adjustments ?? 0)
     if (options.behavior === 'smooth' && element) {

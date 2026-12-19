@@ -1,5 +1,7 @@
 import { useEffect, useMemo } from 'react'
+import { selectPersistedActiveView } from '../startup/active-view-persist'
 import { useAppStore } from '../../store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { isWebClientLocation } from '../platform/web-client-location'
 import {
   writeWebChatReadMarkEdits,
@@ -197,8 +199,8 @@ function createPersistedUIWriteController(): PersistedUIWriteController {
  * Keep activeView off this debounce; its tiny separate preference avoids full durable writes per navigation (#9002). */
 export function usePersistedUIWriter(): void {
   const controller = useMemo(() => createPersistedUIWriteController(), [])
-  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
-  const activeView = useAppStore((s) => s.activeView)
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
+  const activeView = useAppStoreFields(['activeView', 'appRailPreview'], selectPersistedActiveView)
   const selectUi = useMemo(() => createPersistedUIWriteSelector(), [])
   const ui = useAppStore(selectUi)
   useEffect(() => {

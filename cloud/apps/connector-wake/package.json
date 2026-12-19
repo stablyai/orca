@@ -12,17 +12,17 @@
     "spike": "tsx spike/run-spike.ts"
   },
   "dependencies": {
-    "jose": "^6.2.16",
+    "jose": "^6.3.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261103.1",
-    "@types/node": "^24.19.2",
+    "@cloudflare/workers-types": "^5.20261210.1",
+    "@types/node": "^24.19.5",
     "@types/ws": "^8.18.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vitest": "^5.0.5",
-    "wrangler": "^4.157.0",
-    "ws": "^8.22.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.173.1",
+    "ws": "^8.23.2"
   }
 }

@@ -1,7 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { withAbsoluteMcpCommands } from '../acp/launch/acp-mcp-server'
 import { acpStructuredLaunchPart } from '../acp/launch/acp-structured-launch-resolution'
 import { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
 import { NO_LINKED_SKILLS } from '../native-chat/native-chat-skill-roots'
@@ -11,6 +12,7 @@ import { DSH_LAUNCH_SPEC } from './dsh-acp-launch-spec'
 
 const folders: string[] = []
 afterEach(() => {
+  vi.restoreAllMocks()
   folders.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }))
 })
 
@@ -28,15 +30,20 @@ const STORED_SERVERS = [
   { name: 'fake', command: 'fake-mcp', args: ['serve'] },
   { name: 'missing', command: 'no-such-mcp-57745', args: [] },
   { name: 'local', command: join('tools', 'local-mcp'), args: [] },
+  { name: 'home-backslash', command: '~\\bin/home-mcp', args: [] },
   { name: 'own-path', command: 'own-mcp', args: [], env: { PATH: 'own-bin' } }
 ]
 
 /** Launches `spec` in a session folder whose PATH holds `fake-mcp` only through a relative entry,
  *  with `tools/local-mcp` and `own-bin/own-mcp` (on its server's own PATH only) in the folder, and
  *  returns what reaches session/new. */
-async function launchedMcpServers(
-  spec: AcpLaunchSpec
-): Promise<{ mcpServers: unknown; onPath: string; inFolder: string; onOwnPath: string }> {
+async function launchedMcpServers(spec: AcpLaunchSpec): Promise<{
+  mcpServers: unknown
+  onPath: string
+  inFolder: string
+  inHomeBackslash: string
+  onOwnPath: string
+}> {
   const home = tempDir('dsh-mcp-home-')
   const bin = tempDir('dsh-mcp-bin-')
   const cwd = join(home, 'workspace')
@@ -48,6 +55,8 @@ async function launchedMcpServers(
   const onPath = script(join(bin, 'fake-mcp'))
   mkdirSync(join(cwd, 'tools'))
   const inFolder = script(join(cwd, 'tools', 'local-mcp'))
+  mkdirSync(join(home, 'bin'))
+  const inHomeBackslash = script(join(home, 'bin', 'home-mcp'))
   mkdirSync(join(cwd, 'own-bin'))
   const onOwnPath = script(join(cwd, 'own-bin', 'own-mcp'))
   // Relative, so it finds `fake-mcp` only from the session folder, not from Orca's own cwd.
@@ -95,17 +104,19 @@ async function launchedMcpServers(
     agent: 'dsh',
     providerHandle: null
   })
-  return { mcpServers: launch.mcpServers, onPath, inFolder, onOwnPath }
+  return { mcpServers: launch.mcpServers, onPath, inFolder, inHomeBackslash, onOwnPath }
 }
 
 describe('a dsh chat’s MCP servers', () => {
   // dsh's ACP server refuses `session/new` when a stdio server's command is not an absolute path.
   it('reach session/new as absolute commands, without one nothing finds', async () => {
-    const { mcpServers, onPath, inFolder, onOwnPath } = await launchedMcpServers(DSH_LAUNCH_SPEC)
+    const { mcpServers, onPath, inFolder, inHomeBackslash, onOwnPath } =
+      await launchedMcpServers(DSH_LAUNCH_SPEC)
 
     expect(mcpServers).toEqual([
       { name: 'fake', command: onPath, args: ['serve'], env: [] },
       { name: 'local', command: inFolder, args: [], env: [] },
+      { name: 'home-backslash', command: inHomeBackslash, args: [], env: [] },
       { name: 'own-path', command: onOwnPath, args: [], env: [{ name: 'PATH', value: 'own-bin' }] }
     ])
   })
@@ -122,5 +133,33 @@ describe('a dsh chat’s MCP servers', () => {
         env: Object.entries(env ?? {}).map(([name, value]) => ({ name, value }))
       }))
     )
+  })
+
+  it('resolves extensionless absolute Windows MCP commands without altering explicit or missing ones', async () => {
+    const dir = tempDir('dsh-mcp-win-abs-')
+    const shimBase = join(dir, 'my-mcp')
+    writeFileSync(shimBase, '#!/bin/sh\n', { mode: 0o755 })
+    writeFileSync(`${shimBase}.cmd`, '@echo off\r\n')
+    const explicitCmd = join(dir, 'explicit.exe')
+    writeFileSync(`${explicitCmd}.cmd`, '@echo off\r\n')
+    const missingAbs = join(dir, 'missing-mcp')
+
+    const servers = [
+      { name: 'shim', command: shimBase, args: [], env: [] },
+      { name: 'explicit', command: explicitCmd, args: [], env: [] },
+      { name: 'missing', command: missingAbs, args: [], env: [] }
+    ]
+
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    const winResolved = await withAbsoluteMcpCommands(servers, { USERPROFILE: dir }, dir)
+    expect(winResolved).toEqual([
+      { name: 'shim', command: `${shimBase}.cmd`, args: [], env: [] },
+      { name: 'explicit', command: explicitCmd, args: [], env: [] },
+      { name: 'missing', command: missingAbs, args: [], env: [] }
+    ])
+
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+    const posixResolved = await withAbsoluteMcpCommands(servers, { HOME: dir }, dir)
+    expect(posixResolved).toEqual(servers)
   })
 })

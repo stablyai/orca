@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Platform, Text, View } from 'react-native'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
+import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { radii, spacing } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
@@ -16,23 +17,49 @@ type Props = {
   height: number
 }
 
+const INLINE_WEBVIEW_ORIGIN_WHITELIST = ['about:blank', 'about:srcdoc']
+
+function allowInlineDocumentNavigation(request: ShouldStartLoadRequest): boolean {
+  return request.url === 'about:blank' || request.url === 'about:srcdoc'
+}
+
 // RN Text cannot draw bundled woff2 fonts, so the preview is a small WebView with the real font.
 export function TerminalFontPreview({ textScale, fontStyle, columnsWidth, height }: Props) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const webViewRef = useRef<WebView>(null)
+  const loadedRef = useRef(false)
   const look = terminalFontPreviewLook(textScale, fontStyle, Platform.OS === 'ios')
   const lookJson = JSON.stringify(look)
   // Rebuild only when the font file changes; size, spacing and weight are pushed into the open page.
-  const source = useMemo(
-    () => ({ html: terminalFontPreviewHtml(fontStyle.font, look) }),
+  const { source, initialLookJson } = useMemo(
+    () => ({
+      source: { html: terminalFontPreviewHtml(fontStyle.font, look) },
+      initialLookJson: lookJson
+    }),
     [fontStyle.font]
   )
-  const apply = () =>
+  const appliedLookJsonRef = useRef(initialLookJson)
+  useEffect(() => {
+    loadedRef.current = false
+    appliedLookJsonRef.current = initialLookJson
+  }, [source, initialLookJson])
+  const applyIfNeeded = (nextLookJson: string) => {
+    if (!loadedRef.current || appliedLookJsonRef.current === nextLookJson) {
+      return
+    }
+    appliedLookJsonRef.current = nextLookJson
     webViewRef.current?.injectJavaScript(
-      `window.__orcaPreview && window.__orcaPreview(${lookJson});true;`
+      `window.__orcaPreview && window.__orcaPreview(${nextLookJson});true;`
     )
-  useEffect(apply, [lookJson])
+  }
+  useEffect(() => {
+    applyIfNeeded(lookJson)
+  }, [lookJson])
+  const handleLoadEnd = () => {
+    loadedRef.current = true
+    applyIfNeeded(lookJson)
+  }
 
   const [cellWidth, setCellWidth] = useState<number | null>(null)
   const onMessage = (event: WebViewMessageEvent) => {
@@ -70,12 +97,19 @@ export function TerminalFontPreview({ textScale, fontStyle, columnsWidth, height
           ref={webViewRef}
           source={source}
           style={styles.webview}
-          originWhitelist={['*']}
+          originWhitelist={INLINE_WEBVIEW_ORIGIN_WHITELIST}
+          onShouldStartLoadWithRequest={allowInlineDocumentNavigation}
+          cacheEnabled={false}
+          setSupportMultipleWindows={false}
+          allowFileAccess={false}
+          allowsLinkPreview={false}
+          bounces={false}
+          overScrollMode="never"
           javaScriptEnabled
           scrollEnabled={false}
           // Like the terminal: OS font scaling must not change what the preview measures.
           textZoom={100}
-          onLoadEnd={apply}
+          onLoadEnd={handleLoadEnd}
           onMessage={onMessage}
           importantForAccessibility="no-hide-descendants"
           accessibilityElementsHidden

@@ -32,12 +32,11 @@ import { claudeOwnServerNames } from '../../../bots/bot-tools-claude'
 import { forgetClaudeNeedsAuth } from '../../configuration/claude-needs-auth-cache'
 import {
   deliverHostMcpServers,
-  forgetSessionHostMcpDelivered,
   noteSessionIgnoresHostMcp
 } from '../../../mcp-servers/session-host-mcp-delivery'
 import { noteClaudeMcpConfigRefused } from '../../../mcp-servers/mcp-agent-problems'
 import type { ClaudeCliFlagSupport } from '../../cli-capabilities/claude-cli-flag-support'
-import { claudeLaunchServersFor, resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
+import { claudeSentServers, resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
 import { withNativeChatVisualsEnv } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import {
   claudeLastLaunchedHome,
@@ -86,6 +85,8 @@ export type ClaudeStructuredLaunchPartDeps = {
   cliFlags?: Pick<ClaudeCliFlagSupport, 'check'>
   /** This host's setting for suggested next prompts, read at each spawn; absent means off. */
   promptSuggestions?: () => boolean
+  /** This host's opt-in to background compaction, read at each spawn. */
+  backgroundCompaction?: () => boolean
   /** Whether Claude wrote a transcript for this id; defaults to the transcript resolver. */
   hasTranscript?: (input: {
     providerSessionId: string
@@ -227,7 +228,9 @@ export function claudeStructuredLaunchPart(
           {
             ...withClaudeArtifactChoice(base, sources.overlay, deps.artifactTool?.() ?? false),
             // The turn translator relies on Claude's authoritative idle frame when no result arrives.
-            [CLAUDE_SESSION_STATE_EVENTS_ENV]: '1'
+            [CLAUDE_SESSION_STATE_EVENTS_ENV]: '1',
+            CLAUDE_CODE_ENABLE_BG_SHELL_PRESSURE_REAP:
+              base.CLAUDE_CODE_ENABLE_BG_SHELL_PRESSURE_REAP ?? '1'
           },
           visuals?.visuals ?? null
         ),
@@ -257,25 +260,19 @@ export function claudeStructuredLaunchPart(
     // Refused, no host server reaches Claude, so none is recorded as Orca's or leaks its token.
     const offered = refused.mcpConfig ? tools.beside(tools.hostNames).tools : tools
     // The host list's servers the launch account's own Claude config doesn't already name.
-    const deliveredHere = await deliverHostMcpServers(
-      record.sessionId,
-      'Claude Code',
-      offered,
-      () => claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
+    const kept = await deliverHostMcpServers(record.sessionId, 'Claude Code', offered, () =>
+      claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
     )
     const cliFlag: ClaudeStructuredLaunch['cliFlag'] = async (flag, ...budget) =>
       deps.cliFlags ? deps.cliFlags.check(flag, probeLaunch, ...budget) : 'unknown'
-    // After delivery, so the relay key is named in env only while a server still carries it; never
-    // when managed settings refuse the servers, since then the launch passes none.
-    const { tools: delivered, mcpServersDelivery } = refused.mcpConfig
-      ? { tools: deliveredHere, mcpServersDelivery: flags.mcpServersDelivery }
-      : await claudeLaunchServersFor(deliveredHere, flags.mcpServersDelivery, cliFlag)
-    // A host server left out for an unknown CLI isn't the session's.
-    forgetSessionHostMcpDelivered(
-      record.sessionId,
-      [...deliveredHere.hostNames].filter((name) => !delivered.hostNames.has(name))
-    )
-    void forgetClaudeNeedsAuth(launchHome, delivered.hostNames)
+    // After delivery, so the relay key is named in env only while a server still carries it.
+    const { delivered, sent } = await claudeSentServers(record.sessionId, kept, flags, cliFlag)
+    if (!refused.mcpConfig) {
+      void forgetClaudeNeedsAuth(
+        launchHome,
+        delivered.servers.map((server) => server.name)
+      )
+    }
     return {
       launch: {
         pathToClaudeCodeExecutable: command,
@@ -286,10 +283,7 @@ export function claudeStructuredLaunchPart(
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,
           ...discovery,
-          ...(await claudeBotSessionOptions(basis, linked.projects, delivered, {
-            ...flags,
-            mcpServersDelivery
-          })),
+          ...(await claudeBotSessionOptions(basis, linked.projects, delivered, sent)),
           ...(promptSuggestions ? { promptSuggestions } : {}),
           extraArgs: {
             ...discovery.extraArgs,
@@ -310,6 +304,9 @@ export function claudeStructuredLaunchPart(
         cliFlag,
         continuesChain,
         readOnly: basis.readOnly,
+        ...(deps.backgroundCompaction !== undefined
+          ? { backgroundCompaction: deps.backgroundCompaction() }
+          : {}),
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(delivered.appBound ? { appBoundGrants: true as const } : {}),
         ...(sources.configuredProgram ? { configuredProgram: sources.configuredProgram } : {}),

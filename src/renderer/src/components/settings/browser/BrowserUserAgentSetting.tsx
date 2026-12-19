@@ -6,7 +6,7 @@ import type {
 import { BROWSER_USER_AGENT_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import {
@@ -22,7 +22,10 @@ export function BrowserUserAgentSetting(): React.JSX.Element {
   const title = t('settings.browser.userAgent.title', 'Browser identity')
   // This desktop's identity drives its local, SSH and This device pages whichever host is focused.
   const hostsPages = !isWebClientLocation()
-  const hasServers = useAppStore((s) => s.runtimeEnvironments.length > 0)
+  const hasServers = useAppStoreKey(
+    'runtimeEnvironments',
+    (runtimeEnvironments) => runtimeEnvironments.length > 0
+  )
   const description =
     hostsPages && hasServers
       ? `${getBrowserUserAgentDescription(t)} ${t(

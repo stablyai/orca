@@ -76,14 +76,8 @@ export class BotToolRelay {
     options: { keepFor?: ToolRelayKeep; hostRevocationGeneration?: number; hostOnly?: boolean } = {}
   ): Promise<RelayGrantAnswer> {
     const origin = async () => `http://127.0.0.1:${await this.listen()}`
-    return this.kept.grant(
-      owner,
-      folders,
-      origin,
-      options.keepFor,
-      options.hostRevocationGeneration,
-      options.hostOnly === true
-    )
+    const { keepFor, hostRevocationGeneration, hostOnly = false } = options
+    return this.kept.grant(owner, folders, origin, keepFor, hostRevocationGeneration, hostOnly)
   }
 
   /** The bot a relay or identity key names; null once revoked, or for one no kept agent carries. */
@@ -280,13 +274,15 @@ export class BotToolRelay {
   ): Promise<void> {
     const body = req.method === 'POST' ? await readBody(req) : undefined
     const key = credentialKey(folder, credentialId)
-    const ask = async (rejected?: string): Promise<credentials.BotToolCredentialAnswer> => {
+    const ask = async (
+      refusal: { rejected?: string; refusedFresh?: string } = {}
+    ): Promise<credentials.BotToolCredentialAnswer> => {
       const next = await this.source({
         host: 'local' as const,
         folder,
         credentialId,
         signal,
-        ...(rejected === undefined ? {} : { rejected })
+        ...refusal
       }).catch(() => ({ kind: 'unavailable' as const }))
       signal.throwIfAborted()
       return next
@@ -316,10 +312,11 @@ export class BotToolRelay {
       }
       await upstream.body?.cancel()
       if (tries === 2) {
-        // A token fresh from the app was refused too: only a new sign-in helps.
+        // A token fresh from the app was refused too: only a new sign-in helps, so the row says so.
+        await ask({ refusedFresh: answer.bearer })
         return answers.answerSignInNeeded(req, res, body)
       }
-      answer = await ask(answer.bearer)
+      answer = await ask({ rejected: answer.bearer })
     }
     if (upstream.status >= 300 && upstream.status < 400) {
       await upstream.body?.cancel()

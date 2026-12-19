@@ -188,6 +188,7 @@ export function rollbackTaskPageGitHubWorkItemMutation(args: {
       args.key.itemId,
       {
         state: recomposed.state,
+        ...('stateReason' in pending.previous ? { stateReason: recomposed.stateReason } : {}),
         autoMergeEnabled: recomposed.autoMergeEnabled
       },
       args.key.repoId,

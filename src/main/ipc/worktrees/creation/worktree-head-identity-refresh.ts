@@ -1,8 +1,10 @@
 import { basename } from 'node:path'
-import { hasLiveFullWindowOrFallback } from '../../../host/full-window-broadcast-port'
-import type { BrowserWindow } from 'electron'
+import {
+  hasLiveFullWindowOrFallback,
+  type BroadcastableWindow
+} from '../../../host/full-window-broadcast-port'
 import type { WorktreeHeadIdentity } from '../../../../shared/worktree/types'
-import { notifyWorktreeHeadIdentitiesChanged } from '../worktree-remote'
+import { notifyWorktreeHeadIdentitiesChanged } from '../worktree-change-notifications'
 import {
   createWorktreeHeadIdentityCache,
   readGitCommonHeadIdentities,
@@ -20,7 +22,7 @@ import {
 type HeadIdentityWatchHost = {
   path: string
   repos: ReadonlyMap<string, unknown>
-  mainWindow: BrowserWindow
+  mainWindow: BroadcastableWindow | null
   disposed: boolean
 }
 
@@ -199,7 +201,7 @@ export async function refreshWorktreeHeadIdentities(
     const { identities, complete, headlessEntryKeys, evictedEntryKeys } =
       await readGitCommonHeadIdentities(host.path, state.cache, effectiveScope)
     evictedNow = evictedEntryKeys.size > 0
-    if (host.disposed || host.mainWindow.isDestroyed()) {
+    if (host.disposed || !hasLiveFullWindowOrFallback(host.mainWindow)) {
       return
     }
     // Discarded or incomplete reads cannot establish a full freshness checkpoint.

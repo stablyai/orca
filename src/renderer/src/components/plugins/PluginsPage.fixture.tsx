@@ -1,6 +1,7 @@
 import React from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { PluginHostListEntry } from '../../../../shared/plugins/plugin-list-entry'
 import { AppRail } from '../app-rail/AppRail'
 import PluginsPage from './PluginsPage'
@@ -103,7 +104,7 @@ export const longName = defineFixture({
 })
 
 function SettingsPane({ width }: { width: number }): React.JSX.Element | null {
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   return settings ? (
     <ActiveSettingsSectionProvider value="plugins">

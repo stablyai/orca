@@ -9,6 +9,7 @@ import {
   type LinearApiKeyDialogHost
 } from '@/components/integrations/task-trackers/linear-api-key-dialog'
 import { Button } from '@/components/ui/button'
+import { SettingsGroupScrollRows } from '@/components/settings/section-layout/SettingsGroup'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import {
   getProviderRuntimeContextKey,
@@ -16,21 +17,16 @@ import {
 } from '@/runtime/hosts/observations/provider-runtime-context'
 import { recomputeOn } from '@/lib/recompute-on'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   IntegrationCardDetails,
   IntegrationCardShell
 } from '../presentation/integration-card-shell'
 import { useIntegrationSubordinateRowClass } from '../presentation/integration-card-presentation'
 import { LinearAgentSkillInstallCta } from '../../skills/setup/linear-agent-skill-install-cta'
-import { useScopeServerName } from '../../provider-accounts/use-provider-host-scope'
-import {
-  getIntegrationHostScope,
-  getProviderAccountScope
-} from '../../provider-accounts/provider-account-scope'
+import { RecheckButton } from '../source-control/cli-source-control-integration-cards'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import type { LinearConnectionStatus } from '../../../../../shared/linear/workspace-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
 import {
   isSameHost,
@@ -38,7 +34,6 @@ import {
   type IntegrationCardConnection
 } from './integration-card-connection'
 import { usePickedHostLinearConnection } from './task-tracker-host-adapters'
-import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
 import { LINEAR_INTEGRATION_SECTION_ID } from './task-provider-integration-section-ids'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
@@ -53,51 +48,49 @@ type LinearCardConnection = IntegrationCardConnection<
 
 /** `hostScope`: the host the Settings Host menu names owns the card; without it, the default host does. */
 export function LinearIntegrationCard({
-  hostScope
+  hostScope,
+  pickedConnection
 }: {
   hostScope?: SettingsHostScope
+  /** Shared picked-host connection from a parent list so status reads are not duplicated. */
+  pickedConnection?: LinearCardConnection
 }): React.JSX.Element {
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const defaultHost = defaultScopeHost(settings)
   const picked = hostScope?.target
   // The default host's Linear access is the app's own (Tasks shows it), so picking that host
   // changes it exactly as before; only another host needs its own reads and writes.
   const pickedIsDefault = !picked || (hostScope.available && isSameHost(picked, defaultHost))
-  const ofDefault = useDefaultHostLinearConnection(defaultHost, hostScope !== undefined)
-  const ofPicked = usePickedHostLinearConnection(pickedIsDefault ? NO_PICKED_HOST : hostScope)
+  const ofDefault = useDefaultHostLinearConnection()
+  const ofPicked = usePickedHostLinearConnection(
+    pickedIsDefault || pickedConnection ? NO_PICKED_HOST : hostScope
+  )
   // One view for both owners: crossing between them must not remount the card's other rows.
-  return <LinearIntegrationCardView connection={pickedIsDefault ? ofDefault : ofPicked} />
+  return (
+    <LinearIntegrationCardView
+      connection={pickedIsDefault ? ofDefault : (pickedConnection ?? ofPicked)}
+    />
+  )
 }
 
-function useDefaultHostLinearConnection(
-  defaultHost: RuntimeClientTarget,
-  followsHostPicker: boolean
-): LinearCardConnection {
-  const linearStatus = useAppStore((s) => s.linearStatus)
-  const linearStatusChecked = useAppStore((s) => s.linearStatusChecked)
-  const linearStatusContextKey = useAppStore((s) => s.linearStatusContextKey)
+function useDefaultHostLinearConnection(): LinearCardConnection {
+  const linearStatus = useAppStoreKey('linearStatus')
+  const linearStatusChecked = useAppStoreKey('linearStatusChecked')
+  const linearStatusContextKey = useAppStoreKey('linearStatusContextKey')
   const disconnectLinearWorkspace = appStoreActions.disconnectLinearWorkspace
   const checkLinearConnection = appStoreActions.checkLinearConnection
   const testLinearConnection = appStoreActions.testLinearConnection
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
   const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
     getProviderRuntimeContextKey(settings)
   )
   const contextMatches = linearStatusContextKey === providerRuntimeContextKey
-  const t = useTranslate()
-  // One name lookup serves both wordings of the scope row.
-  const serverName = useScopeServerName(defaultHost)
   return {
     hostKey: 'default',
-    remote: defaultHost.kind === 'environment',
     status: linearStatus,
     checking: !contextMatches || !linearStatusChecked,
     connected: contextMatches && linearStatus.connected,
-    scope: followsHostPicker
-      ? getIntegrationHostScope(defaultHost, serverName, t)
-      : getProviderAccountScope(defaultHost, serverName, t),
-    followsHostPicker,
     unreachableNote: null,
     writeBlockedNote: null,
     recheck: () => void checkLinearConnection(true),
@@ -112,7 +105,6 @@ function LinearIntegrationCardView({
   connection: LinearCardConnection
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
   const mountedRef = useMountedRef()
   const {
     status: linearStatus,
@@ -188,87 +180,26 @@ function LinearIntegrationCardView({
     setTestingWorkspaceId(null)
   }
 
-  return (
-    <IntegrationCardShell
-      settingsSectionId={LINEAR_INTEGRATION_SECTION_ID}
-      icon={<LinearIcon className="size-5" />}
-      name="Linear"
-      description={
-        connected
-          ? t(
-              workspaces.length === 1
-                ? 'auto.components.settings.task.tracker.integration.cards.connectedWorkspaceSingular'
-                : 'auto.components.settings.task.tracker.integration.cards.connectedWorkspacePlural',
-              workspaces.length === 1
-                ? '{{count}} workspace connected'
-                : '{{count}} workspaces connected',
-              { count: workspaces.length }
-            )
-          : unreachableNote
-            ? unreachableNote
-            : checking
-              ? t(
-                  'auto.components.settings.task.tracker.integration.cards.fe9231215b',
-                  'Checking Linear access before showing setup actions.'
-                )
-              : t(
-                  'auto.components.settings.task.tracker.integration.cards.eae4a9f16b',
-                  'Add Linear access to browse and link issues.'
-                )
-      }
-      checking={checking}
-      statusTone={connected ? 'connected' : 'attention'}
-      statusLabel={
-        connected
-          ? t(
-              'auto.components.settings.task.tracker.integration.cards.statusConnected',
-              'Connected'
-            )
-          : unreachableNote
-            ? t('components.integrations.statusUnavailable', 'Unavailable')
-            : t(
-                'auto.components.settings.task.tracker.integration.cards.statusNotConnected',
-                'Not connected'
-              )
-      }
-      actions={
-        !checking && !unreachableNote ? (
-          <Button
-            variant={connected ? 'outline' : 'default'}
-            size="sm"
-            disabled={writeBlockedNote !== null}
-            onClick={() => setDialogOpen(true)}
+  const details = unreachableNote ? null : (
+    <IntegrationCardDetails>
+      {writeBlockedNote ? (
+        <p className="text-xs text-muted-foreground">{writeBlockedNote}</p>
+      ) : null}
+      <UnsealedCredentialNotice
+        protection={linearStatus.credentialProtection ?? null}
+        credentialName={t(
+          'auto.components.settings.task.tracker.integration.cards.linearTokenName',
+          'Your Linear API token'
+        )}
+      />
+      {connected ? (
+        <div className="space-y-2">
+          <SettingsGroupScrollRows
+            rowCount={workspaces.length}
+            label={t('auto.components.settings.TasksPane.09ae2d7c51', 'Linear')}
+            inset
+            rowsClassName="space-y-2"
           >
-            {connected
-              ? t(
-                  'auto.components.settings.task.tracker.integration.cards.622c224082',
-                  'Add workspace access'
-                )
-              : t(
-                  'auto.components.settings.task.tracker.integration.cards.1a12e33fe5',
-                  'Add Linear access'
-                )}
-          </Button>
-        ) : null
-      }
-    >
-      <IntegrationCardDetails>
-        <ProviderAccountScopeRow
-          scope={connection.scope}
-          followsHostPicker={connection.followsHostPicker}
-        />
-        {writeBlockedNote ? (
-          <p className="text-xs text-muted-foreground">{writeBlockedNote}</p>
-        ) : null}
-        <UnsealedCredentialNotice
-          protection={linearStatus.credentialProtection ?? null}
-          credentialName={t(
-            'auto.components.settings.task.tracker.integration.cards.linearTokenName',
-            'Your Linear API token'
-          )}
-        />
-        {connected ? (
-          <div className="space-y-2">
             {workspaces.map((workspace) => {
               const testResult = testResultByWorkspace[workspace.id]
               const testing = testingWorkspaceId === workspace.id
@@ -337,35 +268,89 @@ function LinearIntegrationCardView({
                 </div>
               )
             })}
-            <p className="text-[11px] text-muted-foreground/70">
-              {t(
-                'auto.components.settings.task.tracker.integration.cards.6224fe9d34',
-                'Each connected Linear workspace has one key stored by the active runtime. Full-access keys can cover all teams the key owner can access; restricted keys can be replaced any time.'
-              )}
-            </p>
-          </div>
+          </SettingsGroupScrollRows>
+        </div>
+      ) : !checking ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={connection.rechecking}
+          onClick={connection.recheck}
+        >
+          {t('auto.components.settings.task.tracker.integration.cards.c90f2ef419', 'Re-check')}
+        </Button>
+      ) : null}
+      <LinearAgentSkillInstallCta />
+    </IntegrationCardDetails>
+  )
+
+  return (
+    <IntegrationCardShell
+      settingsSectionId={LINEAR_INTEGRATION_SECTION_ID}
+      icon={<LinearIcon className="size-5" />}
+      name="Linear"
+      description={
+        connected
+          ? t(
+              workspaces.length === 1
+                ? 'auto.components.settings.task.tracker.integration.cards.connectedWorkspaceSingular'
+                : 'auto.components.settings.task.tracker.integration.cards.connectedWorkspacePlural',
+              workspaces.length === 1
+                ? '{{count}} workspace connected'
+                : '{{count}} workspaces connected',
+              { count: workspaces.length }
+            )
+          : unreachableNote
+            ? unreachableNote
+            : checking
+              ? t(
+                  'auto.components.settings.task.tracker.integration.cards.fe9231215b',
+                  'Checking Linear access before showing setup actions.'
+                )
+              : t(
+                  'auto.components.settings.task.tracker.integration.cards.eae4a9f16b',
+                  'Add Linear access to browse and link issues.'
+                )
+      }
+      checking={checking}
+      statusTone={connected ? 'connected' : 'attention'}
+      statusLabel={
+        connected
+          ? t(
+              'auto.components.settings.task.tracker.integration.cards.statusConnected',
+              'Connected'
+            )
+          : unreachableNote
+            ? t('components.integrations.statusUnavailable', 'Unavailable')
+            : t(
+                'auto.components.settings.task.tracker.integration.cards.statusNotConnected',
+                'Not connected'
+              )
+      }
+      actions={
+        unreachableNote ? (
+          <RecheckButton onClick={connection.canRecheck === false ? null : connection.recheck} />
         ) : !checking ? (
-          <>
-            {unreachableNote ? null : (
-              <p className="text-xs text-muted-foreground">
-                {t(
-                  'auto.components.settings.task.tracker.integration.cards.cef18762a2',
-                  'Add access with a Personal API key from your Linear settings. Full-access keys can see every team the key owner can reach.'
+          <Button
+            variant={connected ? 'outline' : 'default'}
+            size="sm"
+            disabled={writeBlockedNote !== null}
+            onClick={() => setDialogOpen(true)}
+          >
+            {connected
+              ? t(
+                  'auto.components.settings.task.tracker.integration.cards.622c224082',
+                  'Add workspace access'
+                )
+              : t(
+                  'auto.components.settings.task.tracker.integration.cards.1a12e33fe5',
+                  'Add Linear access'
                 )}
-              </p>
-            )}
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={connection.rechecking}
-              onClick={connection.recheck}
-            >
-              {t('auto.components.settings.task.tracker.integration.cards.c90f2ef419', 'Re-check')}
-            </Button>
-          </>
-        ) : null}
-        <LinearAgentSkillInstallCta settings={settings} />
-      </IntegrationCardDetails>
+          </Button>
+        ) : null
+      }
+    >
+      {details}
 
       <LinearApiKeyDialog
         // A typed key and a pending answer belong to the host the dialog was opened for.
@@ -382,28 +367,5 @@ function LinearIntegrationCardView({
         contentClassName="z-[120]"
       />
     </IntegrationCardShell>
-  )
-}
-
-function ProviderAccountScopeRow({
-  scope,
-  followsHostPicker
-}: {
-  scope: LinearCardConnection['scope']
-  followsHostPicker: boolean
-}) {
-  const t = useTranslate()
-  const subordinateRowClass = useIntegrationSubordinateRowClass('text-xs')
-
-  return (
-    <ProviderHostScopeControl
-      labelPrefix={t(
-        'auto.components.settings.task.tracker.integration.cards.account_scope_prefix',
-        'Account scope'
-      )}
-      scope={scope}
-      followsHostPicker={followsHostPicker}
-      className={subordinateRowClass}
-    />
   )
 }

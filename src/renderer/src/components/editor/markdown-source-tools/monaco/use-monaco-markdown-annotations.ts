@@ -19,7 +19,7 @@ import type { DiffComment } from '../../../../../../shared/file-review/diff-comm
 import type { WorkspaceResource } from '@/lib/workspace/ownership/workspace-copy-owner'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isMarkdownComment } from '@/lib/source-control/review/comments/diff-comment-compat'
 import {
   formatMarkdownReviewNotes,
@@ -86,7 +86,7 @@ export function useMonacoMarkdownAnnotations(params: {
   const addDiffComment = appStoreActions.addDiffComment
   const deleteDiffComment = appStoreActions.deleteDiffComment
   const updateDiffComment = appStoreActions.updateDiffComment
-  const scrollToDiffCommentId = useAppStore((s) => s.scrollToDiffCommentId)
+  const scrollToDiffCommentId = useAppStoreKey('scrollToDiffCommentId')
   const setScrollToDiffCommentId = appStoreActions.setScrollToDiffCommentId
 
   const markdownComments = useMemo(() => {

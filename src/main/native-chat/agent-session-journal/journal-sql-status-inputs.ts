@@ -1,45 +1,37 @@
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
-import type {
-  AgentJournalRenderItem,
-  AgentJournalSubmission
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
-import type { JournalSqlScope } from './journal-sql-scope'
 import { journalDomainLatestSteerId } from './journal-domain-status-inputs'
 
 const PAGE = 128
 
-/** Drive related item/group metadata, never the historical submission payload population. */
-export function* sqlStatusRelatedInputIds(
-  scope: JournalSqlScope,
+type InputCandidate = { id: string; ordinal: number }
+
+function* inputCandidates(
+  state: JournalSqlStatusContext,
   start: number,
-  floor: number
-): Iterable<string> {
-  let cursor = [floor, 0, -1]
-  for (;;) {
-    const rows = scope.db
-      .prepare(`SELECT i.sequence,i.sequence_index,i.ordinal,s.message_id
-      FROM journal_items i LEFT JOIN journal_submission_attempts s
-      ON s.session_id=i.session_id AND s.epoch=i.epoch AND s.current=1 AND s.item_id=i.item_id
-      AND s.ordinal>=?
-      WHERE i.session_id=? AND i.epoch=? AND i.hidden=0 AND i.prompt=1 AND i.sequence>?
-      AND (i.sequence,i.sequence_index,i.ordinal)>(?,?,?)
-      ORDER BY i.sequence,i.sequence_index,i.ordinal LIMIT ?`)
-      .all(start, ...scope.prefix, floor, ...cursor, PAGE)
-    for (const row of rows) {
-      scope.examined(row)
-      if (row.message_id !== null) {
-        yield String(row.message_id)
-      }
-    }
-    const last = rows.at(-1)
-    if (rows.length < PAGE || !last) {
-      break
-    }
-    cursor = [Number(last.sequence), Number(last.sequence_index), Number(last.ordinal)]
+  floor: number,
+  seeds: readonly AgentJournalSubmission[]
+): Iterable<InputCandidate> {
+  for (const { clientMessageId: id } of seeds) {
+    yield { id, ordinal: state.inputOrdinal(id) }
   }
+
+  const { scope } = state
+  const prompts = scope.db
+    .prepare(`SELECT s.message_id,s.ordinal
+    FROM journal_items i JOIN journal_submission_attempts s
+      ON s.session_id=i.session_id AND s.epoch=i.epoch AND s.current=1 AND s.item_id=i.item_id
+    WHERE i.session_id=? AND i.epoch=? AND i.hidden=0 AND i.prompt=1 AND i.sequence>? AND s.ordinal>=?
+    ORDER BY i.sequence,i.sequence_index,i.ordinal`)
+    .iterate(...scope.prefix, floor, start)
+  for (const row of prompts) {
+    scope.examined(row)
+    yield { id: String(row.message_id), ordinal: Number(row.ordinal) }
+  }
+
   let after = ''
   for (;;) {
     const rows = scope.db
@@ -59,7 +51,7 @@ export function* sqlStatusRelatedInputIds(
       scope.examined(item)
       const id = journalDomainLatestSteerId(scope, String(row.steer_turn_item_id))
       if (id !== undefined) {
-        yield id
+        yield { id, ordinal: state.inputOrdinal(id) }
       }
     }
     const last = rows.at(-1)
@@ -70,7 +62,10 @@ export function* sqlStatusRelatedInputIds(
   }
 }
 
-function firstInputItem(item: AgentJournalRenderItem | null, floor: number): boolean {
+function firstInputItem(state: JournalSqlStatusContext, id: string, floor: number): boolean {
+  const native = state.displayed(agentJournalSubmissionKey(id))
+  const providerId = native ? undefined : state.submission(id)?.providerItemId
+  const item = native ?? (providerId ? state.displayed(providerId) : null)
   return !!(
     item &&
     item.sequence > floor &&
@@ -88,22 +83,26 @@ export function readJournalSqlFirstInputId(
   floor: number,
   seeds: readonly AgentJournalSubmission[]
 ): string | null {
-  const order = state
-  const ids = new Set(seeds.map((entry) => entry.clientMessageId))
-  for (const id of state.relatedInputIds(start, floor)) {
-    ids.add(id)
+  if (start >= state.submissionCount) {
+    return null
   }
-  const candidates = [...ids]
-    .map((id) => ({ id, ordinal: order.inputOrdinal(id) }))
-    .filter(({ ordinal }) => ordinal >= start)
-    .sort((a, b) => a.ordinal - b.ordinal)
-  for (const { id } of candidates) {
-    const native = state.displayed(agentJournalSubmissionKey(id))
-    const providerId = native ? undefined : state.submission(id)?.providerItemId
-    const item = native ?? (providerId ? state.displayed(providerId) : null)
-    if (firstInputItem(item, floor)) {
+
+  const seen = new Set<string>()
+  const later: InputCandidate[] = []
+  for (const candidate of inputCandidates(state, start, floor, seeds)) {
+    const { id, ordinal } = candidate
+    if (seen.has(id)) {
+      continue
+    }
+    seen.add(id)
+    // Nothing can precede start. Resolve ties in the same seed, prompt, steer order as the stable sort.
+    if (ordinal === start && firstInputItem(state, id, floor)) {
       return id
     }
+    if (ordinal > start) {
+      later.push(candidate)
+    }
   }
-  return null
+  later.sort((a, b) => a.ordinal - b.ordinal)
+  return later.find(({ id }) => firstInputItem(state, id, floor))?.id ?? null
 }

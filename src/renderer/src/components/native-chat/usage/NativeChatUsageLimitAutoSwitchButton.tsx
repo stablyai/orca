@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   selectResumeOnUsageReset,
   turnOnAutomaticAccountSwitching,
@@ -19,7 +19,7 @@ export function UsageLimitAutoSwitchButton({
   disabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const on = useAppStore((s) => s.settings?.automaticAccountSwitching === true)
+  const on = useAppStoreKey('settings', (settings) => settings?.automaticAccountSwitching === true)
   const [saving, setSaving] = useState(false)
   const busy = disabled || saving
   const toggle = (): void => {

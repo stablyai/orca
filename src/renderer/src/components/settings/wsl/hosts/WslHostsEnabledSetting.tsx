@@ -1,5 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Label } from '../../../ui/label'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { Switch } from '@/components/ui/switch'
@@ -11,7 +11,7 @@ import { appStoreActions } from '@/store/actions'
 export function WslHostsEnabledSetting(): React.JSX.Element {
   const t = useTranslate()
   const entry = getWslHostsSearchEntry()
-  const enabled = useAppStore((s) => isWslHostsSettingOn(s.settings))
+  const enabled = useAppStoreKey('settings', (settings) => isWslHostsSettingOn(settings))
   const updateSettings = appStoreActions.updateSettings
   return (
     <SearchableSetting

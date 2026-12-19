@@ -3,7 +3,7 @@ import { botGroupReplyDraft } from '../../../../shared/bots/bot-group-mentions'
 import { BotGroupTranscriptOwner, useBotGroupFileContexts } from './BotGroupTranscriptOwner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
@@ -16,8 +16,7 @@ import {
   botGroupOwnerMessageBlocks,
   botGroupRoom,
   findBotGroupRoom,
-  type BotGroupMessage,
-  type BotGroupTurn as Turn
+  type BotGroupMessage
 } from '../../../../shared/bots/bot-group'
 import { NativeChatComposer } from '../native-chat/composer/NativeChatComposer'
 import { NativeChatPaneFileDropSurface } from '../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
@@ -32,10 +31,12 @@ import { BOT_GROUP_TRANSCRIPT_COLUMN_CLASS } from '../native-chat/appearance/nat
 import { NativeChatTranscriptViewport } from '../native-chat/NativeChatTranscriptViewport'
 import { NativeChatDock, NativeChatDockTranscript } from '../native-chat/pane/dock/NativeChatDock'
 import { useNativeChatSurface } from '../native-chat/use-native-chat-surface'
+import { BotGroupChatHeader } from './BotGroupChatHeader'
 import { NativeChatSurface, NativeChatSurfaceFindBar } from '../native-chat/NativeChatSurface'
 import { useBotGroupLinkContextFor, type BotGroupRoomLinks } from './use-bot-group-room-links'
 import { MessageRow } from '../native-chat/messages/rows/NativeChatMessageRow'
 import { BotGroupSessionReader, useBotGroupSessions } from './BotGroupSessionReader'
+import { useBotGroupReaders } from './use-bot-group-readers'
 import { BotGroupMessageList } from './BotGroupMessageList'
 import { botErrorText } from './bot-presentation'
 import { BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
@@ -50,6 +51,7 @@ import {
 import { nativeChatUploadDeliveryNotice } from '../native-chat/session/structured/delivery/structured-agent-session-delivery-notices'
 import type { NativeChatComposerHandle } from '../native-chat/composer/native-chat-composer-types'
 
+const GroupComposer = memo(NativeChatComposer)
 const EMPTY_MESSAGES: BotGroupMessage[] = []
 
 export function BotGroupChat({
@@ -99,39 +101,7 @@ export function BotGroupChat({
     () => botGroupRoomTimeline(loaded, data?.replies),
     [loaded, data?.replies]
   )
-  const readers = useMemo(() => {
-    if (!group) {
-      return []
-    }
-    const bySession = new Map<
-      string,
-      Pick<Turn, 'sessionId' | 'agent'> & { operationIds: string[] }
-    >()
-    for (const member of group.members) {
-      const bot = bots.find((bot) => bot.id === member.botId && bot.hostId === group.hostId)
-      if (bot) {
-        bySession.set(member.sessionId, {
-          sessionId: member.sessionId,
-          agent: bot.agent,
-          operationIds: []
-        })
-      }
-    }
-    for (const message of messages) {
-      for (const turn of message.turns) {
-        if (!turn.revoked && !turn.frozenItems && turn.error === undefined) {
-          const operationIds = bySession.get(turn.sessionId)?.operationIds ?? []
-          operationIds.push(turn.operationId)
-          bySession.set(turn.sessionId, {
-            sessionId: turn.sessionId,
-            agent: turn.agent,
-            operationIds
-          })
-        }
-      }
-    }
-    return [...bySession.values()]
-  }, [group, bots, messages])
+  const readers = useBotGroupReaders(group, bots, messages)
   const roomScope = `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`
   const { room, mentionNames, recipientId, localBots } = useBotGroupComposerRoom(
     roomScope,
@@ -231,6 +201,7 @@ export function BotGroupChat({
     },
     [group, threadId]
   )
+  const stopAll = useCallback(() => stop(), [stop])
   const reply = useCallback(
     (botId: string) => {
       if (!group) {
@@ -279,6 +250,9 @@ export function BotGroupChat({
               />
             ))
           : null}
+        {group && roomName && !surface.find.isOpen && (messages.length > 0 || pendingRow) ? (
+          <BotGroupChatHeader group={group} title={roomName} />
+        ) : null}
         <NativeChatDockTranscript>
           <NativeChatMentionNamesContext.Provider value={mentionNames}>
             <NativeChatTranscriptViewport
@@ -288,6 +262,7 @@ export function BotGroupChat({
               forwardedGesture={follow.forwardedGesture}
               showJump={follow.showJump}
               onJump={follow.jumpToLatest}
+              deferToolRunMount
               memoryKey={`bot-group:${roomId}`}
               overlays={<NativeChatSurfaceFindBar surface={surface} isVisible={isVisible} />}
             >
@@ -370,7 +345,7 @@ export function BotGroupChat({
         </NativeChatDockTranscript>
         <NativeChatDock active={isVisible}>
           {group ? <BotGroupApprovalDock group={group} sessions={sessions} /> : null}
-          <NativeChatComposer
+          <GroupComposer
             ref={composerRef}
             terminalTabId={tabId}
             paneKey={roomScope}
@@ -381,7 +356,7 @@ export function BotGroupChat({
             room={room}
             isWorking={working}
             canSend={Boolean(group)}
-            onStop={() => stop()}
+            onStop={stopAll}
             notices={notices}
           />
         </NativeChatDock>

@@ -10,6 +10,7 @@ import { useState, useMemo, useCallback, useLayoutEffect, useRef } from 'react'
 import type { LinearIssue } from '../../../../shared/linear/issue-types'
 import type { JiraIssue } from '../../../../shared/jira/jira-types'
 import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
 import {
   findTaskPageJiraIssue,
@@ -200,7 +201,8 @@ export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
   }, [clearSelectedLinearIssue, setDialogWorkItem, setSelectedJiraIssue])
   const selectedJiraIssueKey = pageData.openJiraIssue?.key ?? selectedJiraIssueKeyState
   const selectedJiraIssueFallback = pageData.openJiraIssue ?? selectedJiraIssueFallbackState
-  const jiraCacheSnapshot = useAppStore(
+  const jiraCacheSnapshot = useAppStoreFields(
+    ['jiraIssueCache', 'jiraSearchCache'],
     useShallow((s) => ({
       issueCache: s.jiraIssueCache,
       searchCache: s.jiraSearchCache

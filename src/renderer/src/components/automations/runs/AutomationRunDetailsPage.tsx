@@ -2,7 +2,7 @@ import type { AutomationPageBack } from '../AutomationsPageFrame'
 import React, { useEffect, useMemo, useRef, type CSSProperties } from 'react'
 import { ArrowUpRight, ChevronLeft, ChevronRight, KeyRound, Monitor } from 'lucide-react'
 import { useShallow } from '@/store/shallow'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { resolveNativeChatFontSizes } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { withWindowNativeChatFontSize } from '../../native-chat/appearance/native-chat-appearance-style'
 import { Button } from '@/components/ui/button'
@@ -26,6 +26,7 @@ import type { SelectedAutomationRunHistoryOutcome } from './use-selected-automat
 import {
   AUTOMATION_EDITOR_SECTION_LABEL_CLASS,
   AutomationRunErrorNotice,
+  AutomationRunProviderDetails,
   AutomationRunSetupSkippedNotice,
   formatAutomationDateTime,
   formatAutomationDateTimeWithRelative
@@ -85,7 +86,8 @@ export function AutomationRunDetailsPage({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const { nativeChatAppearance, windowNativeChatFontSize, terminalFontSize } = useAppStore(
+  const { nativeChatAppearance, windowNativeChatFontSize, terminalFontSize } = useAppStoreFields(
+    ['settings', 'nativeChatFontSize'],
     useShallow((state) => ({
       nativeChatAppearance: state.settings?.nativeChatAppearance,
       windowNativeChatFontSize: state.nativeChatFontSize,
@@ -368,6 +370,7 @@ export function AutomationRunDetailsPage({
                 'This run did not start, and no reason was recorded.'
               )
             }
+            details={<AutomationRunProviderDetails key={run.id} run={run} shown={errorText} />}
           />
         ) : null}
 

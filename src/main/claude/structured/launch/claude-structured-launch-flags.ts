@@ -22,6 +22,7 @@ import {
   type ClaudeCliFlagSupport,
   type ClaudeCliLaunch
 } from '../../cli-capabilities/claude-cli-flag-support'
+import { forgetSessionHostMcpDelivered } from '../../../mcp-servers/session-host-mcp-delivery'
 import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 
 const THINKING_DISPLAY_ARGS: Readonly<Record<string, string>> = { 'thinking-display': 'summarized' }
@@ -80,6 +81,30 @@ export async function claudeLaunchServersFor(
     "[claude] Claude Code's version is unknown, so this bot chat starts without its tools that go through Orca's relay."
   )
   return { tools: tools.withoutRelayKey(), mcpServersDelivery: delivery }
+}
+
+/** A chat's `claudeLaunchServersFor`, and its flags with how they're sent. */
+export async function claudeSentServers(
+  sessionId: string,
+  tools: SessionMcpTools,
+  flags: ClaudeLaunchFlags,
+  check: ClaudeCliFlagCheck
+): Promise<{ delivered: SessionMcpTools; sent: ClaudeLaunchFlags }> {
+  // Managed settings refuse the servers, so the launch passes none.
+  if (flags.refused.mcpConfig) {
+    return { delivered: tools, sent: flags }
+  }
+  const { tools: delivered, mcpServersDelivery } = await claudeLaunchServersFor(
+    tools,
+    flags.mcpServersDelivery,
+    check
+  )
+  // A host server left out for an unknown CLI isn't the session's.
+  forgetSessionHostMcpDelivered(
+    sessionId,
+    [...tools.hostNames].filter((name) => !delivered.hostNames.has(name))
+  )
+  return { delivered, sent: { ...flags, mcpServersDelivery } }
 }
 
 /** The CLI a stream-json launch starts, as flag checks key it. */

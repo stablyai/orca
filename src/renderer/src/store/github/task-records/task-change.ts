@@ -9,10 +9,14 @@ import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositor
 export type TaskChange = {
   title?: string
   state?: GitHubWorkItem['state']
+  stateReason?: GitHubWorkItem['stateReason']
   labels?: Readonly<Record<string, boolean>>
   assignees?: Readonly<Record<string, GitHubAssignableUser | null>>
 }
-export type TaskFacts = Pick<GitHubWorkItem, 'title' | 'state' | 'labels' | 'assignees'>
+export type TaskFacts = Pick<
+  GitHubWorkItem,
+  'title' | 'state' | 'stateReason' | 'labels' | 'assignees'
+>
 type TaskSources = readonly (TaskSourceContext | null | undefined)[]
 const login = (value: string) => value.toLowerCase()
 
@@ -46,7 +50,7 @@ export function applyTaskChange<T extends TaskFacts>(item: T, change: TaskChange
   return {
     ...item,
     ...(change.title === undefined ? {} : { title: change.title }),
-    ...(change.state === undefined ? {} : { state: change.state }),
+    ...(change.state === undefined ? {} : { state: change.state, stateReason: change.stateReason }),
     labels,
     ...(assignees === undefined ? {} : { assignees })
   }
@@ -56,6 +60,7 @@ export function composeTaskChanges(earlier: TaskChange | undefined, later: TaskC
   return {
     title: later.title ?? earlier?.title,
     state: later.state ?? earlier?.state,
+    stateReason: later.state === undefined ? earlier?.stateReason : later.stateReason,
     labels: { ...earlier?.labels, ...later.labels },
     assignees: { ...earlier?.assignees, ...later.assignees }
   }
@@ -75,7 +80,7 @@ export function publishTaskChange(
     const next = applyTaskChange(row, change)
     return {
       ...(change.title === undefined ? {} : { title: next.title }),
-      ...(change.state === undefined ? {} : { state: next.state }),
+      ...(change.state === undefined ? {} : { state: next.state, stateReason: next.stateReason }),
       ...(next.labels === row.labels ? {} : { labels: next.labels }),
       ...(next.assignees === row.assignees ? {} : { assignees: next.assignees })
     }

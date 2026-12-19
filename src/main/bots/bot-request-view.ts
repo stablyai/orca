@@ -1,6 +1,7 @@
 // What each side of a bot request reads, worked out from Orca's record of it: who sent it and for whom,
 // how to answer and where the answer appears, and what the sender does when an answer comes back.
 import { CONNECTOR_SOURCE_NAMES } from '../../shared/connectors/external-conversation-link'
+import { slackPlaceOfConversation } from '../../shared/connectors/slack-place'
 import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
 import { slackThreadPostCommand } from '../../shared/bots/bot-item-report-hint'
 import type { BotRequestConversation, BotWakingPlace } from './bot-request-asker'
@@ -32,6 +33,9 @@ export type BotRequestRecord = {
   fromComputer?: string | null
   /** Sent by a worker that bot started, for it; the answer goes to the worker. */
   fromWorker?: boolean
+  /** The asking chat has no card for it (a paired computer's `send --on` leaves none), so its
+   *  sender passes the answer on. */
+  cardless?: true
   toBotId: string
   toBotName: string
   purpose: BotRequestPurpose
@@ -72,10 +76,9 @@ export function botRequestAnswerRef(record: BotRequestRecord): string | null {
   if (record.purpose !== 'handoff' || conversation?.source !== 'slack' || !inChannel) {
     return null
   }
-  // A Slack conversation is `team:channel:thread:botUser` (the cloud's perThreadBotConversationId).
-  const [team, channel, thread] = conversation.externalId.split(':')
-  return team && channel && thread
-    ? ['slack', team, channel, thread].map((part) => encodeURIComponent(part)).join(':')
+  const place = slackPlaceOfConversation(conversation)
+  return place?.threadTs && !place.channelId.startsWith('D')
+    ? `slack:${place.teamId}:${place.channelId}:${place.threadTs}`
     : null
 }
 
@@ -94,15 +97,14 @@ export function botRequestAskerLabel(asker: BotRequestAsker): string {
 const askersOf = (record: BotRequestRecord): string =>
   askedByOf(record).map(botRequestAskerLabel).join(', ')
 
+type BotRequestSenderFields = Pick<
+  BotRequestRecord,
+  'fromBotName' | 'fromWorker' | 'fromPairedComputer' | 'fromPairedServer' | 'fromComputer'
+>
+
 /** Who sent it, as the receiving bot reads it; `from` is the mail's sender address, which names a
  *  sender that is no bot or agent (a script's `--from qa-gate`, here or on a paired computer). */
-export function botRequestSenderName(
-  record: Pick<
-    BotRequestRecord,
-    'fromBotName' | 'fromWorker' | 'fromPairedComputer' | 'fromPairedServer' | 'fromComputer'
-  >,
-  from: string
-): string {
+export function botRequestSenderName(record: BotRequestSenderFields, from: string): string {
   const paired = savedPairedSender(record)
   if (paired) {
     return pairedSenderName(paired, from)
@@ -158,16 +160,14 @@ function originLine(record: BotRequestRecord): Record<string, string> {
  *  there on its own card, whoever asked. A worker's request has no card: its answer goes to the
  *  worker. */
 export function answeredOnCard(
-  record: Pick<BotRequestRecord, 'fromWorker' | 'askedInConversation'>
+  record: Pick<BotRequestRecord, 'fromWorker' | 'askedInConversation' | 'cardless'>
 ): boolean {
-  return !record.fromWorker && record.askedInConversation === undefined
+  return !record.fromWorker && record.askedInConversation === undefined && !record.cardless
 }
 
 /** Shown on the card, and the sending turn answers no one outside its chat, so the card is enough;
  *  a turn answering another chat's request passes the answer on there. */
-function answerStaysOnCard(
-  record: Pick<BotRequestRecord, 'fromWorker' | 'askedInConversation' | 'answersRequest'>
-): boolean {
+function answerStaysOnCard(record: BotRequestRecord): boolean {
   return answeredOnCard(record) && record.answersRequest === undefined
 }
 
@@ -178,15 +178,7 @@ const TITLE_SENDER_MAX = 40
 /** A request chat's title: a bot's own new chat is named for its subject alone; another sender's
  *  names who sent it first. Cut on a word, within the sidebar's room. */
 export function botRequestChatTitle(
-  record: Pick<
-    BotRequestRecord,
-    | 'fromBotId'
-    | 'fromBotName'
-    | 'fromWorker'
-    | 'fromPairedComputer'
-    | 'fromPairedServer'
-    | 'fromComputer'
-  >,
+  record: Pick<BotRequestRecord, 'fromBotId'> & BotRequestSenderFields,
   from: string,
   botId: string,
   subject: string
@@ -203,7 +195,8 @@ export function botRequestView(
   record: BotRequestRecord,
   messageId: string,
   from: string,
-  questionLinked = false
+  questionLinked = false,
+  passive = false
 ): Record<string, string> {
   const sender = senderOf(record, from)
   const askers = askersOf(record)
@@ -213,7 +206,9 @@ export function botRequestView(
       for: askers,
       ...originLine(record),
       kind: 'status: for your information; there is no job to take and nothing to answer',
-      next: `Use it in your own work if it bears on it. If it needs nothing from you, stay silent with ${BOT_QUIET_MARKER}.`
+      next: passive
+        ? 'Use it in your own work if it bears on it; there is nothing to answer.'
+        : `Use it in your own work if it bears on it. If it needs nothing from you, stay silent with ${BOT_QUIET_MARKER}.`
     }
   }
   const reply = (body: string) => `orca orchestration reply --id ${messageId} --body '${body}'`
@@ -334,8 +329,9 @@ export function botRequestUnansweredText(
     return `${failedTurn} Your ${record.purpose} hasn't been handled yet; ${bot} continues on its own when the limit resets, so don't redo it.`
   }
   // A handoff it read is its job now: no reply yet isn't a refusal.
-  if (why === 'ended' && record.purpose === 'handoff' && (record.group || answeredOnCard(record))) {
-    return `${bot} read your handoff and ended its turn without a reply; the job is still ${bot}'s, so don't redo it or call it dropped. ${record.group ? `The room shows ${bot}'s turn.` : `Your owner's card reads that ${bot} has it.`}`
+  const tracked = record.group || record.cardless || answeredOnCard(record)
+  if (why === 'ended' && record.purpose === 'handoff' && tracked) {
+    return `${bot} read your handoff and ended its turn without a reply; the job is still ${bot}'s, so don't redo it or call it dropped. ${record.group ? `The room shows ${bot}'s turn.` : record.cardless ? `Tell ${askersOf(record)} in one line that ${bot} has it.` : `Your owner's card reads that ${bot} has it.`}`
   }
   const verb = wasRead ? 'answered' : 'read'
   const what =
@@ -364,10 +360,11 @@ export function botRequestPayload(
   messageId: string,
   from: string,
   images: readonly string[] = [],
-  questionLinked = false
+  questionLinked = false,
+  passive = false
 ): string {
   return JSON.stringify({
-    botRequest: botRequestView(record, messageId, from, questionLinked),
+    botRequest: botRequestView(record, messageId, from, questionLinked, passive),
     ...(images.length > 0 ? { images } : {})
   })
 }

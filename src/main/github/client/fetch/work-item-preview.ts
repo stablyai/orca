@@ -26,7 +26,7 @@ const NUMBER_PREVIEW_QUERY = `query($owner: String!, $repo: String!, $number: In
   repository(owner: $owner, name: $repo) {
     issueOrPullRequest(number: $number) {
       __typename
-      ... on Issue { ${COMMON_FIELDS} issueState: state comments { totalCount } }
+      ... on Issue { ${COMMON_FIELDS} issueState: state stateReason comments { totalCount } }
       ... on PullRequest {
         ${COMMON_FIELDS}
         pullState: state isDraft headRefName baseRefName headRefOid headRepositoryOwner { login }
@@ -90,6 +90,7 @@ const previewSchema = lazyZodSchema(() =>
     commonSchema.extend({
       __typename: z.literal('Issue'),
       issueState: z.enum(['OPEN', 'CLOSED']),
+      stateReason: z.string().nullable().optional(),
       comments: z.object({ totalCount: z.number().int().nonnegative() })
     }),
     commonSchema.extend({

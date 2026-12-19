@@ -14,7 +14,7 @@ import {
   getMobileSidebarShortcutSearchEntry
 } from './mobile-settings-search'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { MobileRelayBetaNotice } from '../../mobile/pairing/MobileRelayBetaNotice'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { appStoreActions } from '@/store/actions'
@@ -28,7 +28,10 @@ export function MobileSettingsPane({
   hostScope?: SettingsHostScope
 }): React.JSX.Element {
   const t = useTranslate()
-  const showMobileButton = useAppStore((s) => s.settings?.showMobileButton === true)
+  const showMobileButton = useAppStoreKey(
+    'settings',
+    (settings) => settings?.showMobileButton === true
+  )
   const updateSettings = appStoreActions.updateSettings
   const remoteEnvironmentId =
     hostScope.target.kind === 'environment' && !isPairedWebClientWindow()

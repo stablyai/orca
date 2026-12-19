@@ -31,7 +31,7 @@ export type SourceControlRemoteActionKind =
 
 // Distinguish failures from supersession/no-ops so Create PR cannot treat supersession as destructive failure.
 export type RunRemoteActionResult =
-  | { status: 'ok' }
+  | { status: 'ok'; autostashConflict?: boolean }
   | { status: 'failed'; error: SourceControlActionError }
   | { status: 'superseded' }
   | { status: 'skipped' }
@@ -174,7 +174,7 @@ export function useSourceControlRemoteActionRunner({
               return { status: 'ok' }
             }
             if (kind === 'fast_forward') {
-              await fastForwardBranch(
+              const result = await fastForwardBranch(
                 target.worktreeId,
                 target.worktreePath,
                 target.connectionId,
@@ -182,7 +182,7 @@ export function useSourceControlRemoteActionRunner({
                 { runtimeTarget: target.target }
               )
               retireOrcaRebaseMarker()
-              return { status: 'ok' }
+              return { status: 'ok', autostashConflict: result.autostashConflict === true }
             }
             if (kind === 'fetch') {
               await fetchBranch(

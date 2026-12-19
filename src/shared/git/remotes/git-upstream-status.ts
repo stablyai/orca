@@ -36,7 +36,8 @@ export function preserveVerifiedDivergenceFields(
   return {
     ...next,
     behindCommitsArePatchEquivalent: prev.behindCommitsArePatchEquivalent,
-    ...(prev.hasPatchIdCollision ? { hasPatchIdCollision: true } : {})
+    ...(prev.hasPatchIdCollision ? { hasPatchIdCollision: true } : {}),
+    ...(prev.pushesToUpstream ? { pushesToUpstream: true } : {})
   }
 }
 

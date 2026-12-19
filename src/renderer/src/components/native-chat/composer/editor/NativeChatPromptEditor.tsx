@@ -39,7 +39,7 @@ import { createNativeChatPromptInput } from './native-chat-prompt-input-adapter'
 import { useNativeChatComposerMount } from '../focus/native-chat-composer-mount'
 import { useNativeChatComposerMarkdown } from './markdown/use-native-chat-composer-markdown'
 import { useNativeChatPromptEditorHandle } from '../../native-chat-prompt-editor-handle'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   nativeChatAddedSliceProps,
   stripNativeChatAddedText
@@ -78,7 +78,10 @@ function NativePromptEditor({
   useLayoutEffect(() => {
     adopted.current = snapshot
   }, [snapshot])
-  const spellcheck = useAppStore((s) => s.settings?.nativeChatComposerSpellcheck !== false)
+  const spellcheck = useAppStoreKey(
+    'settings',
+    (settings) => settings?.nativeChatComposerSpellcheck !== false
+  )
   const claimSelection = () => {
     selection.claim()
     const position = adopted.current && nativeChatDraftPositions.get(adopted.current)

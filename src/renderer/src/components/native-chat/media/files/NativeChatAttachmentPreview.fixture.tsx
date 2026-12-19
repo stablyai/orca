@@ -74,6 +74,30 @@ export const clientOverBudgetPreview = defineFixture({
   )
 })
 
+export const clientReadFailedPreview = defineFixture({
+  width: 960,
+  setup: () => {
+    stageNativeChatDraftFile(SCOPE, '/Users/demo/missing-notes.txt')
+    Reflect.set(window.api.fs, 'stat', async () => {
+      throw new Error('ENOENT')
+    })
+    Reflect.set(window.api.fs, 'readFileChunk', async () => {
+      throw new Error('ENOENT')
+    })
+  },
+  render: () => (
+    <div className="h-[540px] w-full bg-chat-canvas">
+      <NativeChatAttachmentPreview
+        path="/Users/demo/missing-notes.txt"
+        stagedScope={SCOPE}
+        target={REMOTE_TARGET}
+        runtimeContext={REMOTE_CONTEXT}
+        onClose={() => {}}
+      />
+    </div>
+  )
+})
+
 const PENDING_IMAGE_SVG = [
   '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">',
   '<rect width="640" height="400" rx="12" fill="#0f172a"/>',

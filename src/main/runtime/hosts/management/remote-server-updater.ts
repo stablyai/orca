@@ -41,9 +41,7 @@ const unavailableSnapshot = (runtimeId: string): RemoteServerUpdaterSnapshot => 
   status: { state: 'idle' }
 })
 
-let configured = false
-let warnedSnapshotUnavailable = false
-let adapter: RemoteServerUpdaterAdapter = {
+const unconfiguredAdapter: RemoteServerUpdaterAdapter = {
   getSnapshot: unavailableSnapshot,
   check: () => {
     throw new Error('remote_update_manual_required')
@@ -54,6 +52,20 @@ let adapter: RemoteServerUpdaterAdapter = {
   install: () => {
     throw new Error('remote_update_manual_required')
   }
+}
+
+let configured = false
+let warnedSnapshotUnavailable = false
+let adapter: RemoteServerUpdaterAdapter = unconfiguredAdapter
+
+// Why: shared-worker test files reuse this module, so a launch gate's unavailable reason leaked into later files.
+export function resetRemoteServerUpdaterForTests(): void {
+  configuredInstallMode = 'unsupported-headless-serve'
+  unavailableReason = 'updater-unavailable'
+  unavailableManualOnly = false
+  configured = false
+  warnedSnapshotUnavailable = false
+  adapter = unconfiguredAdapter
 }
 
 export function setRemoteServerUpdaterUnavailable(

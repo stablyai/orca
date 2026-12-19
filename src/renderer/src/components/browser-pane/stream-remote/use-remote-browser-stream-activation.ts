@@ -1,3 +1,4 @@
+import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { useEffect } from 'react'
 import { useWindowStreamVisible } from '@/lib/window-activity/use-window-stream-visibility'
 import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
@@ -7,7 +8,7 @@ type RemoteBrowserStreamActivationOptions = {
   browserPageId: string
   clearPendingRemoteInput: () => void
   isActive: boolean
-  lifecycle: Pick<RemoteBrowserStreamLifecycle, 'open'>
+  lifecycle: Pick<RemoteBrowserStreamLifecycle, 'open' | 'contactRegained'>
   reopenNonce: number
   runtimeWorktree: string
   /** The page is an optimistic stage; the host has not published it, so there is nothing to open. */
@@ -32,7 +33,11 @@ export function useRemoteBrowserStreamActivation({
       return
     }
     const closeStream = lifecycle.open()
+    const unsubscribe = subscribeRuntimeHostContactRegained(activeRuntimeEnvironmentId, () =>
+      lifecycle.contactRegained()
+    )
     return () => {
+      unsubscribe()
       closeStream()
       clearPendingRemoteInput()
     }

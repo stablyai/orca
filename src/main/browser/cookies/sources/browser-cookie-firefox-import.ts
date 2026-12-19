@@ -1,4 +1,4 @@
-import { DatabaseSync } from 'node:sqlite'
+import SyncDatabase from '../../../sqlite/sync-database'
 import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { copyFile, mkdtemp } from 'node:fs/promises'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
@@ -92,7 +92,10 @@ export async function importCookiesFromFirefox(
     let firefoxColumns: Set<string>
     let rows: FirefoxRow[]
     try {
-      const db = new DatabaseSync(tmpCookiesPath, { readOnly: true })
+      const db = new SyncDatabase(tmpCookiesPath, {
+        foreignReadOnly: true,
+        timeout: 250
+      })
       try {
         // Older Firefox schemas lack the server-declared partition column.
         firefoxColumns = new Set(
