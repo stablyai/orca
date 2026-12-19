@@ -113,6 +113,8 @@ type QueueBatchRow = {
   unattended?: boolean
   recovers?: string
   targetSelection?: StructuredAgentSessionTargetSelection
+  /** The card's admission proof cannot be transferred to a new message ID. */
+  preserveOnSplit?: boolean
 }
 
 const ordinaryBatchFields = {
@@ -209,6 +211,15 @@ export function queueBatchCompatibility<TCard extends QueueBatchRow>(
       return { block: 'settings' }
     }
     last.cards.push(card)
+  }
+  // Only later multi-card runs are replaced by a single new queue row.
+  if (
+    runs.some(
+      ({ cards }, index) =>
+        index > 0 && cards.length > 1 && cards.some((card) => card.preserveOnSplit)
+    )
+  ) {
+    return { block: 'separate' }
   }
   return { options: runs[0]?.options ?? null, runs }
 }

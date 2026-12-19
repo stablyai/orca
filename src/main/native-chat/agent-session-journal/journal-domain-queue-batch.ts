@@ -11,6 +11,7 @@ import { journalDomainHeldMessageIds } from './journal-domain-edit-leases'
 import type { JournalAutomaticSelection } from './journal-automatic-submission'
 import { journalDomainInputEligibility } from './journal-domain-input-eligibility'
 import {
+  journalBatchCard,
   readJournalDomainLiveQueueRows,
   readJournalDomainQueuePauses
 } from './journal-domain-queue-reads'
@@ -165,7 +166,7 @@ export function admitJournalQueueBatch(
     refuseBatch('editing')
   }
   const compatible = queueBatchCompatibility(
-    rows.map(({ card }) => card),
+    rows.map(journalBatchCard),
     work.record.provider,
     operation.picksApply === true,
     work.record.providerSwitchedAtFence

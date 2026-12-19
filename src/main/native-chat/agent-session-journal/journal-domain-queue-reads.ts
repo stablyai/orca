@@ -11,6 +11,7 @@ import {
 } from './queued-messages/queued-message-pause-marks'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 import {
+  type JournalDomainQueueRow,
   readJournalDomainQueueRow,
   SELECT_JOURNAL_DOMAIN_QUEUE_ROW
 } from './journal-domain-queue-rows'
@@ -91,6 +92,15 @@ export type JournalQueueReadCard = QueuedMessageRow & {
   rowRevision?: number
   retryRevision?: string
   missingWriterTarget?: 'ordinary' | 'unknown'
+  preserveOnSplit?: true
+}
+
+/** Use the same private hint for batch admission and publication without exposing the target. */
+export function journalBatchCard({
+  card,
+  writerTarget
+}: JournalDomainQueueRow): JournalQueueReadCard {
+  return writerTarget ? { ...card, preserveOnSplit: true } : card
 }
 
 /** Membership outlives automatic eligibility until the card's handoff completes. */
@@ -100,18 +110,17 @@ export function readJournalDomainQueueList(
 ): JournalQueueReadCard[] {
   let queueRevision: number | undefined
   return [
-    ...readJournalDomainLiveQueueRows(db, target).map(
-      ({ card, revision, writerTarget, nonBotAtAdmission }) => {
-        const row: JournalQueueReadCard = { ...card, rowRevision: revision }
-        if (writerTarget && card.state === 'returned') {
-          queueRevision ??= readJournalDomainQueueHead(db, target).queueRevision
-          row.retryRevision = writerRetryRevision(target, card, revision, queueRevision)
-        } else if (isWriterConflictCard(card)) {
-          row.missingWriterTarget = nonBotAtAdmission === true ? 'ordinary' : 'unknown'
-        }
-        return row
+    ...readJournalDomainLiveQueueRows(db, target).map((entry) => {
+      const { card, revision, writerTarget, nonBotAtAdmission } = entry
+      const row = { ...journalBatchCard(entry), rowRevision: revision }
+      if (writerTarget && card.state === 'returned') {
+        queueRevision ??= readJournalDomainQueueHead(db, target).queueRevision
+        row.retryRevision = writerRetryRevision(target, card, revision, queueRevision)
+      } else if (isWriterConflictCard(card)) {
+        row.missingWriterTarget = nonBotAtAdmission === true ? 'ordinary' : 'unknown'
       }
-    ),
+      return row
+    }),
     ...owedDispatchedCards(db, target, isQueuedAgentJournalSubmission)
   ].sort(compareQueuedRows)
 }

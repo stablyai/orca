@@ -74,11 +74,6 @@ export class StructuredAgentSessionHost {
     this.deps = deps = sessionLogger.withNeverThrowingLogger(deps)
     deps.rewindCheckpoints = this.rewindCheckpoints
     this.clientDelivery.watchAtRestCommands(deps.adapter)
-    this.stopWatchingWriterOwners = watchWriterOwners(
-      deps,
-      this.sessions,
-      this.clientDelivery.subscribers
-    )
     this.background = new Background(
       deps,
       this.sessions,
@@ -145,6 +140,11 @@ export class StructuredAgentSessionHost {
     this.usageLimitContinue = usageLimit.start(this.mutationContext(), this, this.collaborators())
     this.runtimeState.startLeaseRenewal()
     this.lifetime.idleSweep.start()
+    this.stopWatchingWriterOwners = watchWriterOwners(
+      deps,
+      this.sessions,
+      this.clientDelivery.subscribers
+    )
   }
 
   private now = (): number => this.deps.now?.() ?? Date.now()

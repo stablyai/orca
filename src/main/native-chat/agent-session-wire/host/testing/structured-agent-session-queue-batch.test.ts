@@ -155,6 +155,46 @@ it('keeps a Bot writer refusal out of Send all and rejects an unproven individua
   expect(await rig!.drafts()).toEqual(returned)
 })
 
+it('keeps the entire batch intact when a later run would merge writer-bound drafts', async () => {
+  const current = (rig = await createQueuedMessageTestRig({
+    location: {
+      executionHostId: 'local',
+      workspaceId: 'folder:bot',
+      workspaceKind: 'folder',
+      wslDistro: null
+    },
+    hostDeps: { isBotHome: () => true, isProviderSwitchReleased: () => true }
+  }))
+  const running = await current.workingSend()
+  const ids: string[] = []
+  for (const agent of ['claude', 'codex', 'codex'] as const) {
+    const result = await current.send(`draft ${ids.length}`, 'queue-if-active', {
+      targetSelection: { agent }
+    }).result
+    if (!result.ok || !('queued' in result.value)) {
+      throw new Error('Expected a queued draft')
+    }
+    ids.push(result.value.queued.messageId)
+  }
+  await journal().markQueueReopen(current.store.getConversation(SESSION)!.currentFence, 'close')
+  await current.settleAccepted(running, 'opening')
+  const before = await publishedCards()
+  expect(before.map((card) => card.messageId)).toEqual(ids)
+  const drafts = () => Promise.all(ids.map((id) => journal().queuedMessages.getForSend(id)))
+  const originals = await drafts()
+  expect(originals.map((row) => row.hasWriterTarget)).toEqual([false, true, true])
+
+  // A client can send the valid batch revision even if a newer UI hides Send all.
+  const op = hostTestOperationId()
+  expect(await sendAll({ revision: before[0]!.batchRevision!, messageIds: ids }, op)).toMatchObject(
+    refused('separate')
+  )
+  expect(before[0]?.batchBlock).toBe('separate')
+  expect(await current.submission(op)).toBeUndefined()
+  expect(await drafts()).toEqual(originals)
+  expect(await publishedCards()).toEqual(before)
+})
+
 it.each(['idle', 'live'])('%s restores rejected cards in order for retry', async (mode) => {
   const image = { type: 'image-ref' as const, path: '/fixture/picture.png' }
   const skill = { name: 'review', path: '/fixture/review/SKILL.md' }
