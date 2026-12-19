@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { readFolderLayout, type BotFolder, type FolderLayout } from './bot-sidebar-folders'
@@ -9,29 +9,37 @@ import {
 } from './bot-folder-preference'
 
 const empty = readFolderLayout(null)
-let snapshot = empty
-let last: string | null = null
-function current(): FolderLayout {
-  const raw = localStorage.getItem(key)
-  if (raw !== last) {
-    snapshot = readFolderLayout(raw)
-    last = raw
-  }
-  return snapshot
-}
-function read(): FolderLayout {
+const noLayout = () => null
+const skip = () => () => {}
+
+function readRaw(): string | null {
   try {
-    return current()
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function parseLayout(raw: string | null): FolderLayout {
+  try {
+    return raw ? readFolderLayout(raw) : empty
   } catch {
     return empty
   }
 }
+
 export function useBotFolders(enabled: boolean): FolderLayout {
-  return useSyncExternalStore(subscribeBotFolders, enabled ? read : () => empty, () => empty)
+  const raw = useSyncExternalStore(
+    enabled ? subscribeBotFolders : skip,
+    enabled ? readRaw : noLayout,
+    noLayout
+  )
+  return useMemo(() => parseLayout(raw), [raw])
 }
+
 export async function saveFolders(edit: (layout: FolderLayout) => FolderLayout): Promise<boolean> {
   const commit = (): boolean => {
-    const before = current()
+    const before = readFolderLayout(localStorage.getItem(key))
     const next = edit(before)
     if (next === before) {
       return false
@@ -53,7 +61,7 @@ export async function saveFolders(edit: (layout: FolderLayout) => FolderLayout):
 }
 export function unfoldBotFolder(entryId: string): boolean {
   const containsEntry = (f: BotFolder) => f.folded && f.keys.includes(entryId)
-  if (!read().folders.some(containsEntry)) {
+  if (!parseLayout(readRaw()).folders.some(containsEntry)) {
     return false
   }
   void saveFolders((layout) => {

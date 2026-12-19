@@ -47,7 +47,7 @@ async function pendingItems(bot: Bot, signal: AbortSignal) {
   const now = Date.now()
   return items
     .filter((item) => item.status === 'needs_you' && !isBotItemSnoozed(item, now))
-    .map((item) => ({ bot, item, at: botItemActivityAt(item, now) }))
+    .map((item) => ({ bot, uid: item.uid, at: botItemActivityAt(item, now) }))
 }
 
 async function openNeed(
@@ -106,15 +106,15 @@ export async function folderDecisions(
     .flatMap((result) => result ?? [])
     .filter(({ bot }) => readBotHostState(bot.hostId) === 'live' && readBotItemsNeedingOwner(bot))
     .sort((a, b) => a.at - b.at)
-    .map(({ bot, item }) => ({
-      key: JSON.stringify([botRefKey(bot), 'item', item.uid]),
+    .map(({ bot, uid }) => ({
+      key: JSON.stringify([botRefKey(bot), 'item', uid]),
       open: () => {
-        if (routeBotOpen(bot, { kind: 'item', uid: item.uid })) {
+        if (routeBotOpen(bot, { kind: 'item', uid })) {
           return
         }
         openBotFromSidebar(bot, () => {
           onOpen()
-          openBotItem(bot, item.uid)
+          openBotItem(bot, uid)
         })
       }
     }))

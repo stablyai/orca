@@ -16,6 +16,10 @@ export function useReviewFolder(onOpen: () => void) {
     const request = new AbortController()
     active.current = request
     const key = await reviewDecisions(review, view, onOpen, t, request, last.current)
+    if (active.current !== request) {
+      return
+    }
+    active.current = null
     if (key !== undefined) {
       last.current = key
     }
