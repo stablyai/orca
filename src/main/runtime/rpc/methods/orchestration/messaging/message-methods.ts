@@ -13,6 +13,7 @@ import {
   TaskListParams
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { TaskUpdateParams } from './task-update-params'
+import { readInboxHistoryPage } from '../../../../orchestration/db/messages/inbox-history-page'
 
 export const ORCHESTRATION_MESSAGE_METHODS = [
   ORCHESTRATION_REPLY_METHOD,
@@ -30,6 +31,18 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
           ? ' --run takes the bare Run id; --terminal takes the run:<id> mailbox.'
           : ''
         throw new OrchestrationError('run_not_found', `Run ${params.run} was not found.${hint}`)
+      }
+      if (params.page) {
+        return readInboxHistoryPage(
+          db,
+          {
+            terminal: params.terminal
+              ? resolveOrchestrationParty(params.terminal, db).address
+              : undefined,
+            run: params.run
+          },
+          params.page
+        )
       }
       // Return empty for stale/unknown handles because historical mail outlives handle deletion (design doc §3.3).
       const messages = params.terminal

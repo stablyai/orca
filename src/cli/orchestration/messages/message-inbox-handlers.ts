@@ -18,6 +18,7 @@ import { resolveOrchestrationTerminalHandle } from '../identity/terminal-identit
 import { withReceiptNext } from '../receipt-next-text'
 import { printOrchestrationResult } from '../agent-view'
 import { formatMessageViewText, toMessageView, type MessageView } from './message-agent-views'
+import type { InboxHistoryPageInfo } from '../../../shared/orchestration/inbox-history-page'
 
 export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
   'orchestration reply': async (ctx) => {
@@ -61,14 +62,31 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
   'orchestration inbox': async ({ flags, client, json }) => {
     const full = flags.has('full')
     const run = getPresentStringFlag(flags, 'run')
+    const cursor = getPresentStringFlag(flags, 'cursor')
+    const pageSize = getOptionalPositiveIntegerValueFlag(flags, 'page-size')
+    const paged = cursor !== undefined || pageSize !== undefined
+    if (paged && flags.has('limit')) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Use --page-size instead of --limit for paginated inbox history.'
+      )
+    }
     const result = await client.call<{
       messages: MessageSummary[]
       count: number
+      pagination?: InboxHistoryPageInfo
     }>('orchestration.inbox', {
       limit: getOptionalPositiveIntegerValueFlag(flags, 'limit'),
       terminal: getPresentStringFlag(flags, 'terminal'),
-      run
+      run,
+      ...(paged ? { page: { size: pageSize, cursor } } : {})
     })
+    if (paged && result.result.pagination?.version !== 1) {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        'This server does not support inbox history pages. Update Orca on it before continuing.'
+      )
+    }
     // Why: a server older than v1.4.257 (reachable via --environment) drops `run` and returns every Run's mail.
     if (run && result.result.messages.some((message) => message.run_id !== run)) {
       throw new RuntimeClientError(
@@ -78,40 +96,54 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
     }
     if (!full) {
       printOrchestrationResult(result, json, {
-        fields: (value): { messages: MessageView[] } => ({
+        fields: (value): { messages: MessageView[]; pagination?: InboxHistoryPageInfo } => ({
           messages: value.messages.map((message) =>
             inboxRowView(toMessageView(message, { recipient: true }))
-          )
+          ),
+          ...(value.pagination ? { pagination: value.pagination } : {})
         }),
         text: (fields) =>
-          fields.messages.length === 0
+          (fields.messages.length === 0
             ? 'No messages.'
-            : fields.messages.map((view) => formatMessageViewText(view)).join('\n\n')
+            : fields.messages.map((view) => formatMessageViewText(view)).join('\n\n')) +
+          historyPageText(fields.pagination)
       })
       return
     }
     printResult(result, json, (value) => {
       if (value.count === 0) {
-        return 'No messages.'
+        return `No messages.${historyPageText(value.pagination)}`
       }
-      return value.messages
-        .map((message) => {
-          const head = `${message.id}${formatMessageReadOnlyTag(message)} ${message.from_handle} -> ${message.to_handle ?? '?'}: "${message.subject}"`
-          if (!full) {
-            return head
-          }
-          const parts = [head]
-          if (message.body && message.body.length > 0) {
-            parts.push(message.body)
-          }
-          if (message.payload) {
-            parts.push(`[payload] ${message.payload}`)
-          }
-          return parts.join('\n')
-        })
-        .join(full ? '\n\n' : '\n')
+      return (
+        value.messages
+          .map((message) => {
+            const head = `${message.id}${formatMessageReadOnlyTag(message)} ${message.from_handle} -> ${message.to_handle ?? '?'}: "${message.subject}"`
+            if (!full) {
+              return head
+            }
+            const parts = [head]
+            if (message.body && message.body.length > 0) {
+              parts.push(message.body)
+            }
+            if (message.payload) {
+              parts.push(`[payload] ${message.payload}`)
+            }
+            return parts.join('\n')
+          })
+          .join(full ? '\n\n' : '\n') + historyPageText(value.pagination)
+      )
     })
   }
+}
+
+function historyPageText(page: InboxHistoryPageInfo | undefined): string {
+  if (!page) {
+    return ''
+  }
+  const status = page.hasMore
+    ? `More history: repeat the same filters with --cursor ${page.nextCursor}`
+    : 'End of retained history at this sequence cutoff.'
+  return `\n\nHistory through sequence ${page.throughSequence} (non-consuming; bounded live read).\n${status}`
 }
 
 const INBOX_BODY_PREVIEW_CHARS = 200
