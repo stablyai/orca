@@ -103,3 +103,5 @@ Declare requests and worker posts once with declaration merging, in a file both 
 ## Limits
 
 A render is refused, keeping the last good one, past 5000 nodes, depth 64, 512 KiB of data, 16 KiB per text, 1 KiB per label prop, 32 props per node or 500 Select options.
+
+A single Tree accepts at most 2000 items across all levels, nested at most 16 levels deep (roots are level 1). Collapsed children still count: use `hasChildren` and `onToggle` to load children on demand, and keep the supplied items within the cap. A Table accepts at most 5000 rows and 32 columns; paginate or filter larger data sets. These are per-component limits, in addition to the render-wide data budget. Exceeding them warns with the reason and draws a placeholder for that component that names it, for example `Tree could not be drawn: items: more than 2000 items`.

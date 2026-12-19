@@ -1,15 +1,14 @@
 import { isPluginJsonObject } from '../manifest/plugin-json-object'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import { readPluginDeclarativeProps } from './plugin-declarative-props'
 import {
   PLUGIN_DECLARATIVE_CATALOG,
-  PLUGIN_DECLARATIVE_ICON_SET,
   PLUGIN_DECLARATIVE_INLINE_COMPONENTS,
   PLUGIN_DECLARATIVE_INTERACTIVE_COMPONENTS,
   PLUGIN_DECLARATIVE_SLOT_CHILDREN,
   isPluginDeclarativeComponentName,
   type PluginDeclarativeChild,
   type PluginDeclarativeChildPolicy,
-  type PluginDeclarativeComponentName,
   type PluginDeclarativeNode
 } from './plugin-declarative-catalog'
 import { PLUGIN_DECLARATIVE_LIMITS as LIMITS } from './plugin-declarative-limits'
@@ -64,42 +63,6 @@ function readChildren(raw: unknown, path: string): unknown[] {
     fail(path, 'children must be an array')
   }
   return raw
-}
-
-/** Drops unknown or invalid props (with a warning); null when a required prop is missing. */
-function readProps(
-  type: PluginDeclarativeComponentName,
-  raw: Record<string, unknown>,
-  warn: (message: string) => void
-): Record<string, unknown> | null {
-  const shape: Record<string, { safeParse(value: unknown): { success: boolean; data?: unknown } }> =
-    PLUGIN_DECLARATIVE_CATALOG[type].props.shape
-  const props: Record<string, unknown> = {}
-  for (const [name, value] of Object.entries(raw)) {
-    if (value === undefined) {
-      continue
-    }
-    if (!Object.hasOwn(shape, name)) {
-      warn(`${type}: ignored unknown prop "${sliceAtCodeUnitLimit(name, 64)}"`)
-      continue
-    }
-    const parsed = shape[name].safeParse(value)
-    if (!parsed.success) {
-      warn(`${type}: ignored invalid ${name}`)
-      continue
-    }
-    props[name] = parsed.data
-  }
-  for (const [name, schema] of Object.entries(shape)) {
-    if (!Object.hasOwn(props, name) && !schema.safeParse(undefined).success) {
-      warn(`${type}: missing required ${name}; showing a placeholder`)
-      return null
-    }
-  }
-  if (typeof props.icon === 'string' && !PLUGIN_DECLARATIVE_ICON_SET.has(props.icon)) {
-    warn(`${type}: unknown icon "${props.icon}"; showing a fallback glyph`)
-  }
-  return props
 }
 
 /**
@@ -215,18 +178,30 @@ export function parsePluginDeclarativeTree(raw: unknown): PluginDeclarativeTreeR
         warn(`unknown component ${type}; showing a placeholder`)
         out.push({ type: 'Unsupported', ...keyField, props: { name: type }, children: [] })
         bytes += NODE_OVERHEAD_BYTES + type.length
+        if (bytes > LIMITS.maxTreeBytes) {
+          fail(path, `tree exceeds ${LIMITS.maxTreeBytes} bytes`)
+        }
         continue
       }
       const rawProps = item.props ?? {}
       if (!isPluginJsonObject(rawProps) || Object.keys(rawProps).length > LIMITS.maxPropsPerNode) {
         fail(path, 'props must be an object with few fields')
       }
-      const props = readProps(type, rawProps, warn)
-      if (!props) {
-        out.push({ type: 'Unsupported', ...keyField, props: { name: type }, children: [] })
-        bytes += NODE_OVERHEAD_BYTES + type.length
+      const read = readPluginDeclarativeProps(type, rawProps, warn)
+      if (!read.ok) {
+        out.push({
+          type: 'Unsupported',
+          ...keyField,
+          props: { name: type, reason: read.reason },
+          children: []
+        })
+        bytes += NODE_OVERHEAD_BYTES + type.length + read.reason.length
+        if (bytes > LIMITS.maxTreeBytes) {
+          fail(path, `tree exceeds ${LIMITS.maxTreeBytes} bytes`)
+        }
         continue
       }
+      const { props } = read
       bytes += NODE_OVERHEAD_BYTES + JSON.stringify(props).length
       if (bytes > LIMITS.maxTreeBytes) {
         fail(path, `tree exceeds ${LIMITS.maxTreeBytes} bytes`)

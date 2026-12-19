@@ -148,7 +148,9 @@ function renderComponents({ catalog, limits }, { components, services }) {
       [
         '## Limits',
         '',
-        `A render is refused, keeping the last good one, past ${limit.maxNodes} nodes, depth ${limit.maxDepth}, ${limit.maxTreeBytes / 1024} KiB of data, ${limit.maxTextLength / 1024} KiB per text, ${limit.maxLabelLength / 1024} KiB per label prop, ${limit.maxPropsPerNode} props per node or ${limit.maxSelectOptions} Select options.`
+        `A render is refused, keeping the last good one, past ${limit.maxNodes} nodes, depth ${limit.maxDepth}, ${limit.maxTreeBytes / 1024} KiB of data, ${limit.maxTextLength / 1024} KiB per text, ${limit.maxLabelLength / 1024} KiB per label prop, ${limit.maxPropsPerNode} props per node or ${limit.maxSelectOptions} Select options.`,
+        '',
+        `A single Tree accepts at most ${limit.maxTreeItems} items across all levels, nested at most ${limit.maxTreeItemDepth} levels deep (roots are level 1). Collapsed children still count: use \`hasChildren\` and \`onToggle\` to load children on demand, and keep the supplied items within the cap. A Table accepts at most ${limit.maxTableRows} rows and ${limit.maxTableColumns} columns; paginate or filter larger data sets. These are per-component limits, in addition to the render-wide data budget. Exceeding them warns with the reason and draws a placeholder for that component that names it, for example \`Tree could not be drawn: items: more than ${limit.maxTreeItems} items\`.`
       ]
     ]
   )
