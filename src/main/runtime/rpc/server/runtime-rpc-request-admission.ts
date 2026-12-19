@@ -8,6 +8,7 @@ import { RuntimeRpcBinaryRouting } from './runtime-rpc-binary-routing'
 import { classifyRuntimeLongPoll, type RuntimeLongPollClass } from './runtime-rpc-long-poll'
 import { OWNER_RPC_CALLER_SCOPE, type RpcCallerScope } from '../callers/rpc-caller-scope'
 import { LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
+import { LOCAL_RUNTIME_STREAMING_METHODS } from '../../../../shared/remote-runtime/rpc/local-runtime-streaming-methods'
 
 // Short calls that stop on disconnect without long-poll keepalives or admission slots.
 const DISCONNECT_FORWARDED_METHODS = new Set([
@@ -96,14 +97,18 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
       return
     }
     const { request, callerScope } = parsed
-    // Only browser.screencast streams over local Unix sockets; keep unary methods on handleMessage.
-    if (request.method !== 'browser.screencast') {
+    // Only these stream over local Unix sockets; keep unary methods on handleMessage.
+    if (
+      request.method !== 'browser.screencast' &&
+      !LOCAL_RUNTIME_STREAMING_METHODS.has(request.method)
+    ) {
       reply(JSON.stringify(await this.handleMessage(rawMessage, context)))
       return
     }
     await this.dispatcher.dispatchStreaming(request, reply, {
       connectionId: context?.connectionId,
-      sendBinary: context?.sendBinary,
+      // CLI streams are JSON-only: binary output on the local socket has no backlog bound.
+      sendBinary: request.method === 'browser.screencast' ? context?.sendBinary : undefined,
       signal: context?.signal,
       connectionSignal: context?.signal,
       caller: LOCAL_CLI_RPC_CALLER,
