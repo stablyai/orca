@@ -32,6 +32,8 @@ export type AllAgentPaneThreadsStoreData = Pick<
   | 'migrationUnsupportedByPtyId'
   | 'tabsByWorktree'
   | 'ptyIdsByTabId'
+  | 'terminalLayoutsByTabId'
+  | 'runtimePaneTitlesByTabId'
   | 'repos'
   | 'projectGroups'
   | 'worktreesByRepo'
@@ -118,6 +120,9 @@ export function selectAllAgentPaneThreadStoreData(s: AppState): AllAgentPaneThre
     migrationUnsupportedByPtyId: s.migrationUnsupportedByPtyId,
     tabsByWorktree: s.tabsByWorktree,
     ptyIdsByTabId: s.ptyIdsByTabId,
+    // Why: a split pane's row is titled from its own pane, not the tab title of the focused one.
+    terminalLayoutsByTabId: s.terminalLayoutsByTabId,
+    runtimePaneTitlesByTabId: s.runtimePaneTitlesByTabId,
     activityTabs: selectActivityTabs(s.unifiedTabsByWorktree),
     structuredTabs: getStructuredAgentSessionTabs(s.unifiedTabsByWorktree),
     repos: s.repos,
