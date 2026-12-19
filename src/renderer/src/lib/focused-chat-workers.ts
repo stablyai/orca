@@ -14,8 +14,13 @@ import { useOrchestrationSessionsWorkers } from './orchestration-session-workers
 const LOCAL: RuntimeClientTarget = { kind: 'local' }
 const NO_WORKERS: readonly OrchestrationSessionWorker[] = []
 
+type FocusedTabState = Pick<
+  AppState,
+  'groupsByWorktree' | 'activeGroupIdByWorktree' | 'unifiedTabsByWorktree'
+>
+
 /** The tab the workspace's focused tab group shows. */
-export function selectFocusedTab(state: AppState, worktreeId: string | null): Tab | null {
+export function selectFocusedTab(state: FocusedTabState, worktreeId: string | null): Tab | null {
   if (!worktreeId) {
     return null
   }
@@ -26,7 +31,10 @@ export function selectFocusedTab(state: AppState, worktreeId: string | null): Ta
 }
 
 /** The native chat in the workspace's focused tab group, if that group shows one. */
-export function selectFocusedChatTab(state: AppState, worktreeId: string | null): Tab | null {
+export function selectFocusedChatTab(
+  state: FocusedTabState,
+  worktreeId: string | null
+): Tab | null {
   const tab = selectFocusedTab(state, worktreeId)
   return tab && isStructuredTab(tab) ? tab : null
 }

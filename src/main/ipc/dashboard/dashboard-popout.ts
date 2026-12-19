@@ -4,6 +4,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import { createStoreNativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import type { KeybindingService } from '../../keybindings/keybinding-service'
 import type { DashboardSnapshot } from '../../../shared/agent-status/presentation/dashboard-snapshot'
+import { isDashboardAppTheme } from '../../../shared/plugins/appearance/dashboard-app-theme'
 import {
   createOrFocusDashboardPopout,
   closeDashboardPopout,
@@ -14,7 +15,7 @@ import { sendToMainWindow } from '../../window/app-window-routing'
 import { mainProcessState as state } from '../../startup/main-process-state'
 import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
 import { selectWorkspace } from '../../window/ownership/workspace-selection'
-import { isFullTrustUIRenderer } from '../ui'
+import { isFullTrustUIRenderer, isFullTrustUIRendererMainFrame } from '../ui'
 import {
   admitDashboardSnapshot,
   isDashboardPaneKey,
@@ -37,6 +38,7 @@ export function registerDashboardPopoutHandlers(
   if (ipc === ipcMain) {
     ipcMain.removeHandler('dashboardPopout:open')
     ipcMain.removeHandler('dashboard:publishSnapshot')
+    ipcMain.removeHandler('dashboard:publishAppTheme')
     ipcMain.removeHandler('dashboard:requestSnapshot')
     ipcMain.removeHandler('dashboard:getPopoutOpen')
     ipcMain.removeHandler('dashboardPopout:revealAgent')
@@ -87,6 +89,22 @@ export function registerDashboardPopoutHandlers(
         ? { ...admitted.snapshot, repoIconsByRepoId: lastSnapshot.repoIconsByRepoId }
         : admitted.snapshot
     appWindowOfKind('dashboard')?.webContents.send('dashboard:snapshot', admitted.snapshot)
+  })
+
+  ipc.handle('dashboard:publishAppTheme', (event, selection: unknown): void => {
+    if (
+      mainWindowWebContents() !== event.sender ||
+      !isFullTrustUIRendererMainFrame(event) ||
+      !isDashboardEnabled(store)
+    ) {
+      return
+    }
+    if (selection === null || isDashboardAppTheme(selection)) {
+      appWindowOfKind('dashboard')?.webContents.send(
+        'dashboard:appTheme',
+        selection && { anchorId: selection.anchorId, themeId: selection.themeId }
+      )
+    }
   })
 
   // Replay immediately, then request fresh renderer state.

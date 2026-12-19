@@ -139,6 +139,15 @@ const worktreeShowAnswer = z.object({ worktree: z.object({ id: z.string() }) })
 const OK = { ok: true } as const
 
 const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
+  'appearance.setAppThemeRules': bind(
+    api['appearance.setAppThemeRules'],
+    async (params, { pluginId, services, scope }) => {
+      if (!services.appearance) {
+        throw new PluginHostCallError('unavailable', 'desktop appearance service is unavailable')
+      }
+      return services.appearance.setAppThemeRules(pluginId, params.configuration, scope)
+    }
+  ),
   'appearance.read': bind(api['appearance.read'], async (_params, { services }) => {
     if (!services.appearance) {
       throw new PluginHostCallError('unavailable', 'desktop appearance service is unavailable')

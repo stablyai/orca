@@ -61,7 +61,7 @@ if (!rootElement) {
 function PopoutSettingsSync(): null {
   const settings = useAppStoreKey('settings')
   useReduceVisualEffects(settings?.reduceVisualEffects)
-  useAppThemePaint()
+  useAppThemePaint(true)
 
   useEffect(() => {
     let disposed = false
