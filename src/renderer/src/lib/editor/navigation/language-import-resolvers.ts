@@ -45,7 +45,7 @@ export function clearComposerPsr4Cache(): void {
 }
 
 const RUST_USE_PATTERN =
-  /^[^\S\r\n]*(?:pub(?:\([^)\r\n]{0,64}\))?\s+)?use\s+((?:crate|super|self)(?:::[A-Za-z_]\w*)*)(?:::\{([^;]{0,1024})\}|\s+as\s+([A-Za-z_]\w*))?\s*;/gm
+  /^[^\S\r\n]*(?:pub(?:\([^)\r\n]{0,64}\))?\s+)?use\s+((?:crate|super|self|[A-Za-z_]\w*)(?:::[A-Za-z_]\w*)*)(?:::\{([^;]{0,1024})\}|\s+as\s+([A-Za-z_]\w*))?\s*;/gm
 const RUST_NESTED_USE_GROUP = /^((?:[A-Za-z_]\w*::)*)\{([\s\S]*)\}$/
 const RUST_MOD_PATTERN = /^[^\S\r\n]*(?:pub(?:\([^)\r\n]{0,64}\))?\s+)?mod\s+([A-Za-z_]\w*)\s*;/gm
 
@@ -135,7 +135,10 @@ export function findRustLocalSymbolImport(
     if ((alias ?? tail) === symbolName && tail) {
       const candidates = buildRustModuleCandidates(currentRelativePath, segments)
       if (candidates.length > 0) {
-        return { candidates, importedName: tail }
+        // `use module;` binds the module itself; `use module::Item` binds an item inside it.
+        return segments.length === 1
+          ? { candidates, importedName: tail, isModuleTarget: true }
+          : { candidates, importedName: tail }
       }
     }
   }
@@ -159,7 +162,7 @@ export function buildRustModuleCandidates(
   segments: readonly string[],
   options?: { childModuleOnly?: boolean; childModuleFirst?: boolean }
 ): string[] {
-  if (segments.length < 2) {
+  if (segments.length === 0) {
     return []
   }
   const normCur = currentRelativePath.replace(/\\/g, '/').replace(/^\/+/, '')
@@ -170,6 +173,7 @@ export function buildRustModuleCandidates(
 
   let baseParts: string[]
   let idx = 1
+  const isBareRoot = segments[0] !== 'crate' && segments[0] !== 'self' && segments[0] !== 'super'
   if (segments[0] === 'crate') {
     const srcIdx = curDirParts.lastIndexOf('src')
     baseParts = srcIdx !== -1 ? curDirParts.slice(0, srcIdx + 1) : ['src']
@@ -185,7 +189,9 @@ export function buildRustModuleCandidates(
       idx += 1
     }
   } else {
-    return []
+    // Rust 2018 uniform paths resolve a bare first segment from the current module.
+    baseParts = isModEntry ? [...curDirParts] : [...curDirParts, stem]
+    idx = 0
   }
 
   const tailParts = segments.slice(idx)
@@ -219,7 +225,7 @@ export function buildRustModuleCandidates(
   if (tailParts.length >= 2) {
     addModule([...baseParts, ...tailParts.slice(0, -1)])
   } else {
-    if (segments[0] === 'crate' || baseParts.at(-1) === 'src') {
+    if (!isBareRoot && (segments[0] === 'crate' || baseParts.at(-1) === 'src')) {
       addFile([...baseParts, 'lib.rs'].join('/'))
       addFile([...baseParts, 'main.rs'].join('/'))
     }
