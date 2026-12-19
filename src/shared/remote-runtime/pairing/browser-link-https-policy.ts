@@ -42,7 +42,8 @@ function isLiteralLoopbackHostname(hostname: string): boolean {
     const octets = parseIpv4Octets(dottedMapped[1]!)
     return octets !== null && isLoopbackIpv4Octets(octets)
   }
-  const embedded = normalized.match(/^::(?:ffff:)?([0-9a-f]{1,4}):([0-9a-f]{1,4})$/)
+  // Only IPv4-mapped ::ffff/96 forms qualify; deprecated IPv4-compatible ::/96 embeddings do not.
+  const embedded = normalized.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/)
   if (embedded) {
     const high = Number.parseInt(embedded[1]!, 16)
     const low = Number.parseInt(embedded[2]!, 16)

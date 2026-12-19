@@ -45,6 +45,10 @@ describe('isBrowserLinkAllowedForUrl', () => {
     expect(isBrowserLinkAllowedForUrl('http://[::1]:6768/web-index.html', true)).toBe(true)
     expect(isBrowserLinkAllowedForUrl('http://[0:0:0:0:0:0:0:1]/web-index.html', true)).toBe(true)
     expect(isBrowserLinkAllowedForUrl('http://[::ffff:127.0.0.1]/web-index.html', true)).toBe(true)
+    expect(isBrowserLinkAllowedForUrl('http://[::ffff:7f00:1]/web-index.html', true)).toBe(true)
+    expect(
+      isBrowserLinkAllowedForUrl('http://[0:0:0:0:0:ffff:127.0.0.1]/web-index.html', true)
+    ).toBe(true)
     expect(isBrowserLinkAllowedForUrl('http://2130706433/web-index.html', true)).toBe(true)
     expect(isBrowserLinkAllowedForUrl('http://localhost:6768/web-index.html', true)).toBe(true)
     expect(isBrowserLinkAllowedForUrl('http://foo.localhost/web-index.html', true)).toBe(true)
@@ -64,6 +68,15 @@ describe('isBrowserLinkAllowedForUrl', () => {
       false
     )
     expect(isBrowserLinkAllowedForUrl('http://ip6-localhost/web-index.html', true)).toBe(false)
+  })
+
+  it('rejects IPv4-compatible IPv6 embeddings of loopback when HTTPS-only is on', () => {
+    expect(isBrowserLinkAllowedForUrl('http://[::127.0.0.1]/web-index.html', true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl('http://[::7f00:1]/web-index.html', true)).toBe(false)
+    expect(isBrowserLinkAllowedForUrl('http://[0:0:0:0:0:0:127.0.0.1]/web-index.html', true)).toBe(
+      false
+    )
+    expect(isBrowserLinkAllowedForUrl('http://[0:0:0:0:0:0:0:1]/web-index.html', true)).toBe(true)
   })
 
   it('rejects non-loopback http, unknown schemes, and garbage when HTTPS-only is on', () => {

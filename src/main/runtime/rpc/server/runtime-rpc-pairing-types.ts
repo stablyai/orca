@@ -172,9 +172,25 @@ export type MobilePairingConnectionContext = Readonly<{
 
 // Keepalive counts as traffic at both ends so long polls survive 30s/60s idle limits (design §3.1).
 
-export function createWebClientUrl(endpoint: string, pairingUrl: string): string {
-  const url = new URL(endpoint)
-  url.protocol = url.protocol === 'wss:' || url.protocol === 'https:' ? 'https:' : 'http:'
+// Total by design: unsupported schemes and malformed endpoints reject as null instead
+// of throwing or being coerced to http, so direct callers cannot mint a downgraded link.
+export function createWebClientUrl(endpoint: string, pairingUrl: string): string | null {
+  let url: URL
+  try {
+    url = new URL(endpoint)
+  } catch {
+    return null
+  }
+  if (!url.hostname) {
+    return null
+  }
+  if (url.protocol === 'wss:' || url.protocol === 'https:') {
+    url.protocol = 'https:'
+  } else if (url.protocol === 'ws:' || url.protocol === 'http:') {
+    url.protocol = 'http:'
+  } else {
+    return null
+  }
   url.pathname = webClientPathForEndpoint(url.pathname)
   url.search = ''
   // Credential-bearing pairing fragments stay out of proxy logs and Referer headers.
@@ -206,6 +222,9 @@ export function resolveRuntimeBrowserLink(args: {
     return { webClientUrl: null }
   }
   const webClientUrl = createWebClientUrl(args.endpoint, args.pairingUrl)
+  if (!webClientUrl) {
+    return { webClientUrl: null }
+  }
   if (!isBrowserLinkAllowedForUrl(webClientUrl, args.httpsOnly)) {
     return { webClientUrl: null, browserLinkUnavailableReason: 'https_only_required' }
   }

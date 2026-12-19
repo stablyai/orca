@@ -144,6 +144,31 @@ describe('HTTPS-only browser links', () => {
     expect(offer.browserLinkUnavailableReason).toBe('https_only_required')
   })
 
+  it('rejects IPv4-compatible and DNS-alias loopback spellings at mint ingress when on', () => {
+    store.updateSettings({ runtimePairingHttpsOnly: true })
+
+    const compatible = mintRuntime('::127.0.0.1')
+    if (!compatible.available) {
+      throw new Error('offer unavailable')
+    }
+    expect(compatible.pairingUrl).toMatch(/^orca:\/\//)
+    expect(compatible.webClientUrl).toBeNull()
+    expect(compatible.browserLinkUnavailableReason).toBe('https_only_required')
+
+    const alias = mintRuntime('lvh.me')
+    if (!alias.available) {
+      throw new Error('offer unavailable')
+    }
+    expect(alias.webClientUrl).toBeNull()
+    expect(alias.browserLinkUnavailableReason).toBe('https_only_required')
+
+    const mapped = mintRuntime('::ffff:127.0.0.1')
+    if (!mapped.available) {
+      throw new Error('offer unavailable')
+    }
+    expect(mapped.webClientUrl).toMatch(/^http:\/\/\[::ffff:7f00:1\]:\d+\/web-index\.html#pairing=/)
+  })
+
   it('leaves mobile pairing untouched by the browser-link policy', () => {
     store.updateSettings({ runtimePairingHttpsOnly: true })
     const offer = server.createPairingOffer({
