@@ -1,18 +1,39 @@
 import * as fs from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { dirname, join } from 'node:path'
 import { writeCredentialFileAtomic } from '../../credentials/integration-credential-file'
-import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
-import { lstatIfPresent, mergeDirectoryIntoLink } from '../../filesystem/merged-directory-link'
+import { lstatIfPresent } from '../../filesystem/merged-directory-link'
 import { linkAntigravityFolder } from '../antigravity-chat-user-skills'
-import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from '../antigravity-cli-settings'
-import { shareAntigravityInstallationId } from '../antigravity-installation-id'
-import { readBoundedUserFile } from '../antigravity-orca-home-config-sync'
 import { parseAntigravityNativeCredential } from '../native-credential-codec'
 import * as slots from '../native-credential-slot'
+import {
+  isExcludedAntigravityProfileName,
+  joinRel,
+  linkExistingHistoryDir,
+  readValidatedExternalFile,
+  syncValidatedPosixFileLink,
+  validateExternalSource,
+  type BoundedReadOutcome,
+  type ValidatedExternalSource
+} from './antigravity-profile-bridge'
+import {
+  applyScannedMirrorDir,
+  loadBridgeManifest,
+  removeOwnedCopyIfUnmodified,
+  saveBridgeManifest,
+  scanMirrorDirBounded,
+  writeManagedCopy,
+  type MirrorBudget,
+  type MirrorLimits,
+  type ScannedMirrorDir
+} from './antigravity-profile-mirror'
 import * as paths from './antigravity-profile-paths'
 
+export { isExcludedAntigravityProfileName }
+
 const APP = paths.ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME
+const HOOKS_REL_PATH = 'config/hooks.json'
+const INSTALLATION_ID_REL_PATH = `${APP}/installation_id`
+
 export const ANTIGRAVITY_BRIDGED_DIRS = [
   'config/rules',
   'config/skills',
@@ -25,117 +46,113 @@ export const ANTIGRAVITY_BRIDGED_FILES = [
   'config/skills.json',
   'config/mcp_config.json',
   'config/config.json',
-  'config/hooks.json',
+  HOOKS_REL_PATH,
   `${APP}/mcp_oauth_tokens.json`,
   `${APP}/settings.json`
 ] as const
 export const ANTIGRAVITY_HISTORY_DIRS = [`${APP}/conversations`, `${APP}/brain`] as const
-const EXCLUDED = new Set([
-  ...slots.ANTIGRAVITY_LOGIN_FILES,
-  slots.ANTIGRAVITY_DESKTOP_UNIFIED_SESSION_FILE,
-  'cache',
-  '.cli-server.json',
-  'lock'
-])
-const EXCLUDED_SUFFIX =
-  /(?:\.lock(?:\.[^./\\]+)?|\.lck|\.sqlite3?(?:-wal|-shm)?|\.db(?:-wal|-shm)?)$/i
 
-/** Hard exclusion guard: credentials, cache, server state, locks, and SQLite stay isolated. */
-export const isExcludedAntigravityProfileName = (name: string): boolean =>
-  EXCLUDED.has(name.toLowerCase()) ||
-  EXCLUDED_SUFFIX.test(name) ||
-  slots.isAgyLoginTempFileName(name)
-
-const statOrNull = (p: string) =>
-  fs.stat(p).catch((e: unknown) => (isDefinitiveAbsence(e) ? null : Promise.reject(e)))
-const joinRel = (base: string, relPath: string) => join(base, ...relPath.split('/'))
-const mkdirPrivate = (dir: string) => fs.mkdir(dir, { recursive: true, mode: 0o700 })
-
-async function syncBridgedFile(
-  profileDir: string,
-  target: string,
-  source: string,
+export type PreparedExternalBridge = {
+  userGemini: string
   platform: NodeJS.Platform
-): Promise<void> {
-  if (platform === 'win32') {
-    await paths.assertContainedNonSymlinkPath(profileDir, target)
-    const content = await readBoundedUserFile(source).catch(() => null)
-    const existing = await lstatIfPresent(target)
-    const regular = Boolean(existing?.isFile() && !existing.isSymbolicLink())
-    if (!content) {
-      await (regular ? fs.rm(target, { force: true }) : undefined)
-      return
-    }
-    if (
-      regular &&
-      Number(existing!.size) === content.length &&
-      (await fs.readFile(target).catch(() => null))?.equals(content)
-    ) {
-      return
-    }
-    await mkdirPrivate(dirname(target))
-    return writeFileDurable(durableWriteTempPath(target), target, content, 0o600)
-  }
-  await paths.assertContainedNonSymlinkPath(profileDir, dirname(target))
-  const [srcInfo, existing] = await Promise.all([statOrNull(source), lstatIfPresent(target)])
-  const sameLink =
-    existing?.isSymbolicLink() &&
-    resolve(dirname(target), await fs.readlink(target)) === resolve(source)
-  if (!srcInfo?.isFile()) {
-    await (sameLink ? fs.unlink(target) : undefined)
-    return
-  }
-  if (sameLink || (existing && !existing.isSymbolicLink() && !existing.isFile())) {
-    return
-  }
-  await (existing ? fs.unlink(target) : undefined)
-  await mkdirPrivate(dirname(target))
-  await fs.symlink(source, target, 'file')
+  warnings: string[]
+  dirs: Map<string, ValidatedExternalSource>
+  mirrorDirs: Map<string, ScannedMirrorDir>
+  posixFiles: Map<string, ValidatedExternalSource>
+  copiedFiles: Map<string, BoundedReadOutcome>
+  installationId: BoundedReadOutcome
+  historyDirs: Map<string, ValidatedExternalSource>
+  mirrorBudget: MirrorBudget
 }
 
-async function mirrorDirBounded(
-  profileDir: string,
-  srcDir: string,
-  dstDir: string,
-  budget: { files: number; bytes: number },
-  depth: number
-): Promise<void> {
-  if (depth > 8) {
-    return
+const isCopiedFile = (relPath: string, platform: NodeJS.Platform): boolean =>
+  platform === 'win32' || relPath === HOOKS_REL_PATH
+
+const warnOutcome = (
+  outcome: ValidatedExternalSource | BoundedReadOutcome,
+  warn: (msg: string) => void
+): void => {
+  if (outcome.status === 'rejected') {
+    warn(outcome.reason)
+  } else if (outcome.status === 'error') {
+    warn(outcome.error instanceof Error ? outcome.error.message : String(outcome.error))
   }
-  await paths.assertContainedNonSymlinkPath(profileDir, dstDir)
-  if (!(await statOrNull(srcDir))?.isDirectory()) {
-    const existing = await lstatIfPresent(dstDir)
-    await (existing?.isDirectory() && !existing.isSymbolicLink()
-      ? fs.rm(dstDir, { recursive: true, force: true })
-      : undefined)
-    return
+}
+
+/** Scans external `~/.gemini` once so profile setup and O(N) vault migration reuse validated inputs. */
+export async function scanExternalAntigravityBridgeSources(
+  userHome: string,
+  platform: NodeJS.Platform = process.platform,
+  mirrorLimits?: MirrorLimits
+): Promise<PreparedExternalBridge> {
+  const userGemini = join(userHome, '.gemini')
+  const realGemini = await fs.realpath(userGemini).catch(() => null)
+  const warnings: string[] = []
+  const warn = (msg: string) => warnings.push(msg)
+  const mirrorBudget: MirrorBudget = {
+    files: 0,
+    bytes: 0,
+    visitedDirs: 0,
+    visitedEntries: 0,
+    exhausted: false
   }
-  await mkdirPrivate(dstDir)
-  const kept = new Set<string>()
-  for (const name of await fs.readdir(srcDir)) {
-    if (isExcludedAntigravityProfileName(name)) {
-      continue
+  const dirs = new Map<string, ValidatedExternalSource>()
+  const mirrorDirs = new Map<string, ScannedMirrorDir>()
+  for (const relPath of ANTIGRAVITY_BRIDGED_DIRS) {
+    const src = joinRel(userGemini, relPath)
+    if (platform === 'win32') {
+      const scanned = await scanMirrorDirBounded(
+        realGemini,
+        relPath,
+        src,
+        mirrorBudget,
+        platform,
+        mirrorLimits
+      )
+      mirrorDirs.set(relPath, scanned)
+      warnings.push(...scanned.warnings)
+    } else {
+      const checked = await validateExternalSource(realGemini, src, 'dir')
+      dirs.set(relPath, checked)
+      warnOutcome(checked, warn)
     }
-    const [src, dst] = [join(srcDir, name), join(dstDir, name)]
-    const info = await fs.stat(src).catch(() => null)
-    if (info?.isDirectory()) {
-      kept.add(name)
-      await mirrorDirBounded(profileDir, src, dst, budget, depth + 1)
-    } else if (
-      info?.isFile() &&
-      budget.files < 500 &&
-      info.size <= ANTIGRAVITY_SETTINGS_MAX_BYTES &&
-      budget.bytes + info.size <= 16 * 1024 * 1024
-    ) {
-      budget.files += 1
-      budget.bytes += info.size
-      kept.add(name)
-      await syncBridgedFile(profileDir, dst, src, 'win32')
+  }
+  const posixFiles = new Map<string, ValidatedExternalSource>()
+  const copiedFiles = new Map<string, BoundedReadOutcome>()
+  for (const relPath of ANTIGRAVITY_BRIDGED_FILES) {
+    const src = joinRel(userGemini, relPath)
+    if (isCopiedFile(relPath, platform)) {
+      const read = await readValidatedExternalFile(realGemini, src)
+      copiedFiles.set(relPath, read)
+      warnOutcome(read, warn)
+    } else {
+      const checked = await validateExternalSource(realGemini, src, 'file')
+      posixFiles.set(relPath, checked)
+      warnOutcome(checked, warn)
     }
   }
-  for (const name of (await fs.readdir(dstDir).catch(() => [])).filter((n) => !kept.has(n))) {
-    await fs.rm(join(dstDir, name), { recursive: true, force: true })
+  const installationId = await readValidatedExternalFile(
+    realGemini,
+    joinRel(userGemini, INSTALLATION_ID_REL_PATH)
+  )
+  warnOutcome(installationId, warn)
+  const historyDirs = new Map<string, ValidatedExternalSource>()
+  for (const relPath of ANTIGRAVITY_HISTORY_DIRS) {
+    const checked = await validateExternalSource(realGemini, joinRel(userGemini, relPath), 'dir')
+    historyDirs.set(relPath, checked)
+    warnOutcome(checked, warn)
+  }
+  return {
+    userGemini,
+    platform,
+    warnings,
+    dirs,
+    mirrorDirs,
+    posixFiles,
+    copiedFiles,
+    installationId,
+    historyDirs,
+    mirrorBudget
   }
 }
 
@@ -145,45 +162,92 @@ export async function prepareAntigravityProfile(input: {
   accountId: string
   userHome: string
   platform?: NodeJS.Platform
+  externalBridge?: PreparedExternalBridge
+  mirrorLimits?: MirrorLimits
 }) {
   const { userDataDir, accountId, userHome, platform = process.platform } = input
-  const warnings: string[] = []
+  const bridge =
+    input.externalBridge ??
+    (await scanExternalAntigravityBridgeSources(userHome, platform, input.mirrorLimits))
+  const warnings = [...bridge.warnings]
+  const warn = (e: unknown) => warnings.push(e instanceof Error ? e.message : String(e))
   const { profileDir, appDataDir } = await paths.ensureAntigravityProfileDir(
     userDataDir,
     accountId,
     { userHome }
   )
-  const userGemini = join(userHome, '.gemini')
-  const warn = (e: unknown) => warnings.push(e instanceof Error ? e.message : String(e))
-  const placeFile = (src: string, dst: string) => syncBridgedFile(profileDir, dst, src, platform)
+  const manifest = await loadBridgeManifest(profileDir)
+  const manifestBefore = JSON.stringify(manifest)
+
   for (const relPath of ANTIGRAVITY_BRIDGED_DIRS) {
-    const [src, dst] = [joinRel(userGemini, relPath), joinRel(profileDir, relPath)]
-    await (
-      platform === 'win32'
-        ? mirrorDirBounded(profileDir, src, dst, { files: 0, bytes: 0 }, 0)
-        : paths
-            .assertContainedNonSymlinkPath(profileDir, dirname(dst))
-            .then(() => linkAntigravityFolder(dst, src, platform))
-    ).catch(warn)
-  }
-  for (const relPath of ANTIGRAVITY_BRIDGED_FILES) {
-    await placeFile(joinRel(userGemini, relPath), joinRel(profileDir, relPath)).catch(warn)
-  }
-  if ((await fs.stat(join(userGemini, APP, 'installation_id')).catch(() => null))?.isFile()) {
-    await shareAntigravityInstallationId(join(userGemini, APP), appDataDir, placeFile)
-  }
-  const realProfile = await fs.realpath(profileDir)
-  for (const relPath of ANTIGRAVITY_HISTORY_DIRS) {
-    const [source, destination] = [joinRel(profileDir, relPath), joinRel(userGemini, relPath)]
-    if ((await statOrNull(destination))?.isDirectory()) {
-      const rel = relative(realProfile, await fs.realpath(destination))
-      if (rel && (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel))) {
-        await mkdirPrivate(dirname(source))
-        await mergeDirectoryIntoLink({ source, destination, platform, onWarning: warn }).catch(warn)
+    const [src, dst] = [joinRel(bridge.userGemini, relPath), joinRel(profileDir, relPath)]
+    if (platform === 'win32') {
+      const scanned = bridge.mirrorDirs.get(relPath)
+      if (scanned) {
+        await applyScannedMirrorDir(profileDir, relPath, scanned, manifest).catch(warn)
       }
+      continue
+    }
+    const checked = bridge.dirs.get(relPath)
+    await paths
+      .assertContainedNonSymlinkPath(profileDir, dirname(dst))
+      .then(async () => {
+        if (checked?.status === 'ok') {
+          await linkAntigravityFolder(dst, src, platform)
+        } else if (
+          (checked?.status === 'absent' || checked?.status === 'rejected') &&
+          (await lstatIfPresent(dst))?.isSymbolicLink()
+        ) {
+          await fs.unlink(dst)
+        }
+      })
+      .catch(warn)
+  }
+
+  for (const relPath of ANTIGRAVITY_BRIDGED_FILES) {
+    if (isCopiedFile(relPath, platform)) {
+      const read = bridge.copiedFiles.get(relPath)
+      const mode = relPath === HOOKS_REL_PATH && platform !== 'win32' ? 0o400 : 0o600
+      if (read?.status === 'ok') {
+        await writeManagedCopy(profileDir, relPath, read.bytes, mode, manifest).catch(warn)
+      } else if (read?.status === 'absent') {
+        await removeOwnedCopyIfUnmodified(profileDir, relPath, manifest).catch(warn)
+      }
+    } else {
+      await syncValidatedPosixFileLink(
+        profileDir,
+        joinRel(profileDir, relPath),
+        joinRel(bridge.userGemini, relPath),
+        bridge.posixFiles.get(relPath) ?? { status: 'absent' }
+      ).catch(warn)
     }
   }
-  return { profileDir, appDataDir, warnings }
+
+  if (bridge.installationId.status === 'ok') {
+    await writeManagedCopy(
+      profileDir,
+      INSTALLATION_ID_REL_PATH,
+      bridge.installationId.bytes,
+      platform === 'win32' ? 0o600 : 0o400,
+      manifest
+    ).catch(warn)
+  }
+  if (JSON.stringify(manifest) !== manifestBefore) {
+    await saveBridgeManifest(profileDir, manifest).catch(warn)
+  }
+
+  const realProfile = await fs.realpath(profileDir)
+  for (const relPath of ANTIGRAVITY_HISTORY_DIRS) {
+    await linkExistingHistoryDir({
+      profileDir,
+      realProfile,
+      sourceLink: joinRel(profileDir, relPath),
+      externalDest: joinRel(bridge.userGemini, relPath),
+      validatedDest: bridge.historyDirs.get(relPath) ?? { status: 'absent' },
+      platform
+    }).catch(warn)
+  }
+  return { profileDir, appDataDir, warnings, mirrorBudget: bridge.mirrorBudget }
 }
 
 const assertRegularOrAbsent = async (filePath: string) => {
@@ -195,6 +259,26 @@ const assertRegularOrAbsent = async (filePath: string) => {
   }
 }
 
+/** Completes an interrupted unified seed by writing the missing marker without overwriting the token. */
+export async function completeManagedProfileUnifiedFlag(input: {
+  userDataDir: string
+  accountId: string
+  userHome?: string
+}) {
+  const { profileDir, appDataDir } = await paths.ensureAntigravityProfileDir(
+    input.userDataDir,
+    input.accountId,
+    { userHome: input.userHome }
+  )
+  const [legacyPath, unifiedPath, flagPath] = slots.ANTIGRAVITY_LOGIN_FILES.map((n) =>
+    join(appDataDir, n)
+  )
+  await Promise.all([legacyPath, unifiedPath, flagPath].map(assertRegularOrAbsent))
+  await writeCredentialFileAtomic(flagPath, Buffer.alloc(0), undefined, true)
+  await fs.rm(legacyPath, { force: true })
+  return { profileDir, appDataDir, slot: 'unified' as const, tokenPath: unifiedPath }
+}
+
 /** Atomically seeds one managed profile's private credential slot and clears stale sibling files. */
 export async function seedManagedProfileCredential(input: {
   userDataDir: string
@@ -202,19 +286,25 @@ export async function seedManagedProfileCredential(input: {
   credentials: string
   userHome?: string
 }) {
-  const { userDataDir, accountId, credentials, userHome } = input
-  const slot = slots.antigravityCredentialSlotOf(parseAntigravityNativeCredential(credentials))
+  const slot = slots.antigravityCredentialSlotOf(
+    parseAntigravityNativeCredential(input.credentials)
+  )
   const { profileDir, appDataDir } = await paths.ensureAntigravityProfileDir(
-    userDataDir,
-    accountId,
-    { userHome }
+    input.userDataDir,
+    input.accountId,
+    { userHome: input.userHome }
   )
   const [legacyPath, unifiedPath, flagPath] = slots.ANTIGRAVITY_LOGIN_FILES.map((n) =>
     join(appDataDir, n)
   )
   await Promise.all([legacyPath, unifiedPath, flagPath].map(assertRegularOrAbsent))
   const tokenPath = join(appDataDir, slots.antigravityTokenFileForSlot(slot))
-  await writeCredentialFileAtomic(tokenPath, Buffer.from(credentials, 'utf8'), undefined, true)
+  await writeCredentialFileAtomic(
+    tokenPath,
+    Buffer.from(input.credentials, 'utf8'),
+    undefined,
+    true
+  )
   if (slot === 'unified') {
     await assertRegularOrAbsent(flagPath)
     await writeCredentialFileAtomic(flagPath, Buffer.alloc(0), undefined, true)

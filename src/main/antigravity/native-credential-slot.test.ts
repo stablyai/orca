@@ -6,8 +6,8 @@ import {
   antigravityUnifiedLoginEnabled,
   isAgyLoginArtifactFileName,
   isAgyLoginTempFileName,
-  resolveActiveAntigravitySlot,
-  resolveLinuxFileBackedAntigravitySlot
+  probeLinuxAppDataUnifiedFlag,
+  resolveActiveAntigravitySlot
 } from './native-credential-slot'
 
 let home: string
@@ -77,27 +77,27 @@ describe('resolveActiveAntigravitySlot', () => {
     }
   )
 
-  it('resolveLinuxFileBackedAntigravitySlot checks both app-data and desktop unified flags read-only', async () => {
+  it('probeLinuxAppDataUnifiedFlag checks only the app-data unified flag read-only', async () => {
     await mkdir(appDataDir(), { recursive: true })
-    expect(await resolveLinuxFileBackedAntigravitySlot({ userHome: home, platform: 'linux' })).toBe(
-      'legacy'
+    expect(await probeLinuxAppDataUnifiedFlag({ userHome: home, platform: 'linux' })).toBe(
+      'missing'
+    )
+    // Desktop flag alone must NOT trigger app-data unified fallback.
+    await writeFile(desktopFlag(), '')
+    expect(await probeLinuxAppDataUnifiedFlag({ userHome: home, platform: 'linux' })).toBe(
+      'missing'
     )
     await writeFile(fileFlag(), '')
-    expect(await resolveLinuxFileBackedAntigravitySlot({ userHome: home, platform: 'linux' })).toBe(
-      'unified'
+    expect(await probeLinuxAppDataUnifiedFlag({ userHome: home, platform: 'linux' })).toBe(
+      'present'
     )
     expect(
-      await resolveLinuxFileBackedAntigravitySlot({
+      await probeLinuxAppDataUnifiedFlag({
         userHome: home,
         env: { AGY_UNIFIED_LOGIN: '0' },
         platform: 'linux'
       })
-    ).toBe('legacy')
-    await rm(fileFlag())
-    await writeFile(desktopFlag(), '')
-    expect(await resolveLinuxFileBackedAntigravitySlot({ userHome: home, platform: 'linux' })).toBe(
-      'unified'
-    )
+    ).toBe('missing')
   })
 })
 

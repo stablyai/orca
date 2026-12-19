@@ -1,4 +1,4 @@
-import { lstat, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   macosCredentialTargetForSlot,
@@ -30,11 +30,23 @@ import {
   chooseAntigravitySlotMedium,
   fileSlotMedium,
   resolveActiveAntigravitySlot,
-  resolveLinuxFileBackedAntigravitySlot,
   writeSlottedAntigravityCredential,
   type AntigravityCredentialSlot,
   type AntigravitySlotMedium
 } from './native-credential-slot'
+import {
+  antigravityKeyringFallbackMarker,
+  observeAntigravityTokenFile,
+  readAntigravityKeyringFallback,
+  readHostCredentialWithFallback
+} from './native-linux-file-fallback'
+export {
+  KEYRING_FALLBACK_FUTURE_SKEW_MS,
+  KEYRING_FALLBACK_MS,
+  antigravityKeyringFallbackMarker,
+  isKeyringFallbackActiveAt,
+  readAntigravityKeyringFallback
+} from './native-linux-file-fallback'
 export {
   createAntigravityFileCredentialBackend,
   isAntigravityFileStorageHost
@@ -73,32 +85,6 @@ function hostKeyring(slot: AntigravityCredentialSlot): {
   throw new Error('Native Antigravity account switching is not supported on this host.')
 }
 
-// agy keeps to its token file this long after a keyring timeout, then removes the marker and retries.
-export const KEYRING_FALLBACK_MS = 60 * 60_000
-// Tolerates float mtimeMs vs integer Date.now() and brief NTP jitter without pinning future-dated markers.
-export const KEYRING_FALLBACK_FUTURE_SKEW_MS = 5_000
-
-export function isKeyringFallbackActiveAt(mtimeMs: number, now = Date.now()): boolean {
-  const age = now - mtimeMs
-  return age >= -KEYRING_FALLBACK_FUTURE_SKEW_MS && age < KEYRING_FALLBACK_MS
-}
-
-/** agy writes this after a keyring timeout and reads only its file store until it expires. */
-export function antigravityKeyringFallbackMarker(home: string): string {
-  return join(home, '.gemini', 'antigravity-cli', 'cache', 'antigravity-keyring-unavailable')
-}
-
-/** `active` while agy reads only its token file; `expired` once agy would retry the keyring. */
-export async function readAntigravityKeyringFallback(
-  home: string
-): Promise<'active' | 'expired' | null> {
-  const marker = await lstat(antigravityKeyringFallbackMarker(home)).catch(() => null)
-  if (!marker?.isFile()) {
-    return null
-  }
-  return isKeyringFallbackActiveAt(marker.mtimeMs) ? 'active' : 'expired'
-}
-
 export function createAntigravityHostCredentialBackend(home: string): AntigravityCredentialBackend {
   if (process.platform === 'win32') {
     return createAntigravityWindowsCredentialBackend(getAntigravityWindowsHome(process.env))
@@ -122,7 +108,6 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
     }
     return slot
   }
-  const linuxFileSlot = () => readableSlot(() => resolveLinuxFileBackedAntigravitySlot(location))
   const slotted = {
     env: process.env,
     flagPath: antigravityUnifiedSessionFlagPath(location),
@@ -131,7 +116,9 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
   if (location.keyringBypassed) {
     const readActive = async () => files[await readableSlot()].read()
     const read = async () =>
-      files[await (process.platform === 'linux' ? linuxFileSlot() : readableSlot())].read()
+      process.platform === 'linux'
+        ? observeAntigravityTokenFile(root, await readableSlot())
+        : files[await readableSlot()].read()
     return {
       automaticSelection: async () => true,
       read,
@@ -169,10 +156,14 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
   const readActive = async () => readSlot(await readableSlot())
   const read = async () => {
     const slot = await readableSlot()
-    return (
-      ((await fileStoreOnly()) ? null : await keyrings[slot].read()) ??
-      files[process.platform === 'linux' ? await linuxFileSlot() : slot].read()
-    )
+    return readHostCredentialWithFallback({
+      location,
+      slot,
+      fileStoreOnly,
+      readKeyring: () => keyrings[slot].read(),
+      readFallbackFile: () => files[slot].read(),
+      env: process.env
+    })
   }
   // The macOS keychain answers whether an item exists from its attributes, without a dialog.
   const inKeyring = async (slot: AntigravityCredentialSlot) =>

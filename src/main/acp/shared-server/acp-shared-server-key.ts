@@ -9,6 +9,7 @@ import {
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV,
   ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV
 } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { withLoopbackNoProxy } from '../../mcp-servers/session-mcp-tools'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
@@ -65,18 +66,26 @@ async function binaryGeneration(
   return [version ?? null, ...mtimes]
 }
 
-const envText = (
-  env: Readonly<Record<string, string | undefined>> | undefined,
-  name: string,
-  platform: NodeJS.Platform
-): string | undefined =>
-  !env
-    ? undefined
-    : platform !== 'win32'
-      ? env[name]?.trim() || undefined
-      : Object.entries(env)
-          .find(([k, v]) => k.toUpperCase() === name.toUpperCase() && Boolean(v?.trim()))?.[1]
-          ?.trim()
+const WINDOWS_HOME_ENV_KEYS = ['HOME', 'USERPROFILE', 'GEMINI_HOME'] as const
+const WINDOWS_HOME_ENV_SET: ReadonlySet<string> = new Set(WINDOWS_HOME_ENV_KEYS)
+
+function normalizeWindowsHomeEnvForHash(
+  env: Readonly<Record<string, string>>
+): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(env)) {
+    if (!WINDOWS_HOME_ENV_SET.has(k.toUpperCase())) {
+      out[k] = v
+    }
+  }
+  for (const name of WINDOWS_HOME_ENV_KEYS) {
+    const value = readEnvironmentVariable(env, name, 'win32')
+    if (value !== undefined) {
+      out[name] = value
+    }
+  }
+  return out
+}
 
 async function sharedServerCwd(
   launch: ProviderProcessLaunch,
@@ -88,8 +97,12 @@ async function sharedServerCwd(
   // Never pin a chat's worktree folder (Windows cannot delete a pinned worktree, and WSL UNC
   // cwds break Windows credential detection). Each session passes its own `cwd` over ACP.
   const base =
-    envText(launch.env, 'HOME', process.platform) ||
-    envText(launch.env, 'USERPROFILE', process.platform) ||
+    (launch.env
+      ? readEnvironmentVariable(launch.env, 'HOME', process.platform)?.trim()
+      : undefined) ||
+    (launch.env
+      ? readEnvironmentVariable(launch.env, 'USERPROFILE', process.platform)?.trim()
+      : undefined) ||
     homedir()
   const candidate = resolveCwd ? await resolveCwd({ cwd: base, env: launch.env ?? {} }) : base
   try {
@@ -150,7 +163,8 @@ export async function acpSharedServerSpec(input: {
       ]
     : pathResolvedArgs
   const envToDelete = [...new Set([...(launch.envToDelete ?? []), ...PER_CHAT_ENV_KEYS])].sort()
-  const sortedEnv = Object.entries(env).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  const hashEnv = process.platform === 'win32' ? normalizeWindowsHomeEnvForHash(env) : env
+  const sortedEnv = Object.entries(hashEnv).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
   const key = createHash('sha256')
     .update(
       JSON.stringify({
@@ -267,11 +281,12 @@ export function acpCredentialStoreKey(
     dir = /^--?gemini[-_]dir$/.test(a) ? launch.args[i + 1] : /^--?gemini[-_]dir=(.+)$/.exec(a)?.[1]
   }
   const env = launch.env
+  const readEnv = (name: string) => (env ? readEnvironmentVariable(env, name, platform) : undefined)
   const home =
     platform === 'win32'
-      ? (envText(env, 'USERPROFILE', platform) ?? envText(env, 'HOME', platform))
-      : (envText(env, 'HOME', platform) ?? envText(env, 'USERPROFILE', platform))
-  const raw = dir ?? envText(env, 'GEMINI_HOME', platform) ?? home ?? launch.cwd ?? ''
+      ? (readEnv('USERPROFILE') ?? readEnv('HOME'))
+      : (readEnv('HOME') ?? readEnv('USERPROFILE'))
+  const raw = dir ?? readEnv('GEMINI_HOME') ?? home ?? launch.cwd ?? ''
   if (!raw) {
     return ''
   }

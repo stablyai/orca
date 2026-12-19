@@ -207,32 +207,90 @@ it.skipIf(process.platform === 'win32')(
 )
 
 it.skipIf(process.platform === 'win32')(
-  'reads Linux unified token file across both static file mode and D-Bus keyring fallback without mutating files (#72761)',
+  'keeps forced-file authoritative legacy login over stale desktop unified marker and allows switching',
   async () => {
     const root = path.join(home, '.gemini', 'antigravity-cli')
     await mkdir(root, { recursive: true })
+    const legacyToken = credential('legacy-active')
+    const staleUnified = JSON.stringify({
+      ...JSON.parse(credential('stale-unified')),
+      unified: true
+    })
+    await writeFile(path.join(root, 'antigravity-oauth-token'), legacyToken, { mode: 0o600 })
+    // Stale desktop unified flag alone must not hide legacy login or select an inactive unified token.
+    await writeFile(path.join(home, '.gemini', 'antigravity-unified-session'), '', { mode: 0o600 })
+    vi.stubEnv('AGY_CLI_FORCE_FILE_TOKEN_STORAGE', '1')
+
+    expect((await createAntigravityHostCredentialBackend(home).read())?.contents).toBe(legacyToken)
+
+    await writeFile(path.join(root, 'antigravity-oauth-token-unified'), staleUnified, {
+      mode: 0o600
+    })
+    expect((await createAntigravityHostCredentialBackend(home).read())?.contents).toBe(legacyToken)
+
+    // Switching from the read legacy login to a new unified account succeeds cleanly.
+    const nextUnified = JSON.stringify({ ...JSON.parse(credential('next-unified')), unified: true })
+    await createAntigravityHostCredentialBackend(home).write(nextUnified, legacyToken)
+    expect((await createAntigravityHostCredentialBackend(home).read())?.contents).toBe(nextUnified)
+    expect(existsSync(path.join(root, 'antigravity-oauth-token-unified-session'))).toBe(true)
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'falls back on Linux D-Bus null or missing secret-tool without mutating stages, while keeping locked keyrings locked (#72761)',
+  async () => {
+    const root = path.join(home, '.gemini', 'antigravity-cli')
+    const stageDir = path.join(root, '.orca-credential-switch')
+    await mkdir(stageDir, { recursive: true, mode: 0o700 })
     const unifiedToken = JSON.stringify({
       ...JSON.parse(credential('linux-unified')),
       unified: true
     })
+    const heldPath = path.join(stageDir, 'antigravity-oauth-token.deadbeef00000001.held')
+    const tmpPath = path.join(stageDir, 'antigravity-oauth-token.deadbeef00000001.tmp')
+    const stagedPayload = credential('abandoned-stage')
+    await writeFile(heldPath, stagedPayload, { mode: 0o600 })
+    await writeFile(tmpPath, credential('abandoned-next'), { mode: 0o600 })
     await writeFile(path.join(root, 'antigravity-oauth-token-unified'), unifiedToken, {
       mode: 0o600
     })
     await writeFile(path.join(root, 'antigravity-oauth-token-unified-session'), '', { mode: 0o600 })
-    vi.spyOn(nativeLinuxCredentials, 'readAntigravityLinuxCredential').mockResolvedValue(null)
 
-    // Keyring-unavailable fallback (D-Bus present, Secret Service absent) reads unified token file.
-    const fallbackRead = await createAntigravityHostCredentialBackend(home).read()
-    expect(fallbackRead?.contents).toBe(unifiedToken)
-    expect(existsSync(path.join(home, '.gemini', 'antigravity-unified-session'))).toBe(false)
+    // 1) Secret Service unavailable (null) reads unified file and leaves abandoned stage byte-identical.
+    const linuxSpy = vi
+      .spyOn(nativeLinuxCredentials, 'readAntigravityLinuxCredential')
+      .mockResolvedValue(null)
+    expect((await createAntigravityHostCredentialBackend(home).read())?.contents).toBe(unifiedToken)
+    expect(readFileSync(heldPath, 'utf8')).toBe(stagedPayload)
+    expect(existsSync(tmpPath)).toBe(true)
     expect(existsSync(path.join(root, 'antigravity-oauth-token'))).toBe(false)
+    expect(existsSync(path.join(home, '.gemini', 'antigravity-unified-session'))).toBe(false)
 
-    // Static file mode also honors desktop unified flag when present.
-    vi.stubEnv('AGY_CLI_FORCE_FILE_TOKEN_STORAGE', '1')
-    await rm(path.join(root, 'antigravity-oauth-token-unified-session'))
-    await writeFile(path.join(home, '.gemini', 'antigravity-unified-session'), '', { mode: 0o600 })
-    const staticRead = await createAntigravityHostCredentialBackend(home).read()
-    expect(staticRead?.contents).toBe(unifiedToken)
-    expect(existsSync(path.join(root, 'antigravity-oauth-token-unified-session'))).toBe(false)
+    // 2) Missing secret-tool (after gdbus confirmed unlocked collection) falls back to unified file.
+    linuxSpy.mockRejectedValue(
+      new nativeLinuxCredentials.AntigravityKeyringToolMissingError(
+        'secret-tool',
+        'secret-tool missing'
+      )
+    )
+    expect((await createAntigravityHostCredentialBackend(home).read())?.contents).toBe(unifiedToken)
+    expect(readFileSync(heldPath, 'utf8')).toBe(stagedPayload)
+
+    // 3) Locked keyring MUST throw and never fall back to the token file.
+    linuxSpy.mockRejectedValue(new Error('Your Linux keyring is locked'))
+    await expect(createAntigravityHostCredentialBackend(home).read()).rejects.toThrow(/locked/)
+
+    // 4) Missing secret-tool with no token file rethrows missing-tool error (never signed out).
+    await rm(path.join(root, 'antigravity-oauth-token-unified'))
+    linuxSpy.mockRejectedValue(
+      new nativeLinuxCredentials.AntigravityKeyringToolMissingError(
+        'secret-tool',
+        'secret-tool missing'
+      )
+    )
+    await expect(createAntigravityHostCredentialBackend(home).read()).rejects.toBeInstanceOf(
+      nativeLinuxCredentials.AntigravityKeyringToolMissingError
+    )
+    expect(readFileSync(heldPath, 'utf8')).toBe(stagedPayload)
   }
 )

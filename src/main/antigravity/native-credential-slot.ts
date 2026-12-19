@@ -93,24 +93,17 @@ export async function resolveActiveAntigravitySlot(
   return flag === 'present' ? 'unified' : flag === 'missing' ? 'legacy' : 'unreadable'
 }
 
-/** Read-only Linux file-backed slot lookup: checks both app-data and desktop unified flags. */
-export async function resolveLinuxFileBackedAntigravitySlot(
+/** Read-only probe for Linux app-data unified session flag when Secret Service falls back to files. */
+export async function probeLinuxAppDataUnifiedFlag(
   input: Omit<AntigravitySlotLocation, 'keyringBypassed'> & {
     env?: NodeJS.ProcessEnv
     platform?: NodeJS.Platform
   }
-): Promise<AntigravityActiveSlot> {
+): Promise<'present' | 'missing' | 'unreadable'> {
   if (!antigravityUnifiedLoginEnabled(input.env ?? process.env, input.platform)) {
-    return 'legacy'
+    return 'missing'
   }
-  const check = (keyringBypassed: boolean) =>
-    probeUnifiedFlag(antigravityUnifiedSessionFlagPath({ ...input, keyringBypassed }))
-  const flags = await Promise.all([check(true), check(false)])
-  return flags.includes('present')
-    ? 'unified'
-    : flags.includes('unreadable')
-      ? 'unreadable'
-      : 'legacy'
+  return probeUnifiedFlag(antigravityUnifiedSessionFlagPath({ ...input, keyringBypassed: true }))
 }
 
 /** A private regular flag file; renamed into place so a link there is replaced, not followed. */

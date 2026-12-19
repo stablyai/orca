@@ -11,7 +11,7 @@ afterEach(async () => {
 })
 
 describe('acp-shared-server-key Windows env casing', () => {
-  it('reads HOME, USERPROFILE, and GEMINI_HOME case-insensitively on win32', () => {
+  it('reads HOME, USERPROFILE, and GEMINI_HOME case-insensitively on win32 with exact uppercase precedence and preserves POSIX whitespace', () => {
     const a = acpCredentialStoreKey(
       { command: 'agy', args: [], env: { USERPROFILE: 'C:\\Users\\Alice\\' } },
       undefined,
@@ -31,6 +31,19 @@ describe('acp-shared-server-key Windows env casing', () => {
     expect(b).toBe(a)
     expect(c).toBe(a)
 
+    // Exact uppercase wins when mixed-case aliases coexist on Windows.
+    expect(
+      acpCredentialStoreKey(
+        {
+          command: 'agy',
+          args: [],
+          env: { UserProfile: 'C:\\Users\\Stale', USERPROFILE: 'C:\\Users\\Exact' }
+        },
+        undefined,
+        'win32'
+      )
+    ).toBe('c:\\users\\exact')
+
     const g1 = acpCredentialStoreKey(
       { command: 'agy', args: [], env: { GEMINI_HOME: 'C:\\Profiles\\Acct1\\' } },
       undefined,
@@ -44,7 +57,7 @@ describe('acp-shared-server-key Windows env casing', () => {
     expect(g1).toBe('c:\\profiles\\acct1')
     expect(g2).toBe(g1)
 
-    // POSIX remains case-sensitive.
+    // POSIX remains case-sensitive and preserves trailing/internal path whitespace.
     expect(
       acpCredentialStoreKey(
         { command: 'agy', args: [], env: { gemini_home: '/tmp/lower', HOME: '/home/alice' } },
@@ -52,15 +65,46 @@ describe('acp-shared-server-key Windows env casing', () => {
         'linux'
       )
     ).toBe('/home/alice')
+    expect(
+      acpCredentialStoreKey(
+        { command: 'agy', args: [], env: { HOME: '/home/my user/space ' } },
+        undefined,
+        'linux'
+      )
+    ).toBe('/home/my user/space ')
   })
 
-  it('resolves sharedServerCwd from mixed-case UserProfile on win32', async () => {
+  it('produces identical spec.key and cwd for mixed-case HOME, USERPROFILE, and GEMINI_HOME on win32', async () => {
     const fakeHome = await mkdtemp(join(tmpdir(), 'acp-win-home-'))
     dirs.push(fakeHome)
     vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    const spec = await acpSharedServerSpec({
-      launch: { command: 'agy', args: ['acp'], cwd: '/fallback', env: { UserProfile: fakeHome } }
+
+    const upper = await acpSharedServerSpec({
+      launch: {
+        command: 'agy',
+        args: ['acp'],
+        cwd: '/fallback',
+        env: { USERPROFILE: fakeHome, GEMINI_HOME: 'C:\\Profiles\\A' }
+      }
     })
-    expect(spec.launch.cwd).toBe(fakeHome)
+    const mixed = await acpSharedServerSpec({
+      launch: {
+        command: 'agy',
+        args: ['acp'],
+        cwd: '/fallback',
+        env: { UserProfile: fakeHome, gemini_home: 'C:\\Profiles\\A' }
+      }
+    })
+    expect(mixed.launch.cwd).toBe(fakeHome)
+    expect(upper.launch.cwd).toBe(fakeHome)
+    expect(mixed.key).toBe(upper.key)
+
+    const upperHome = await acpSharedServerSpec({
+      launch: { command: 'agy', args: ['acp'], cwd: '/fallback', env: { HOME: fakeHome } }
+    })
+    const lowerHome = await acpSharedServerSpec({
+      launch: { command: 'agy', args: ['acp'], cwd: '/fallback', env: { home: fakeHome } }
+    })
+    expect(lowerHome.key).toBe(upperHome.key)
   })
 })

@@ -20,10 +20,7 @@ import {
   readAntigravityMacOSCredentialPresence,
   readAntigravityMacOSCredentialPresenceDetail
 } from './native-macos-credentials'
-import {
-  AntigravityKeyringToolMissingError,
-  readAntigravityLinuxCredential
-} from './native-linux-credentials'
+import { readAntigravityLinuxCredential } from './native-linux-credentials'
 import {
   hasAntigravityWindowsCredential,
   windowsCredentialTargetForSlot
@@ -32,9 +29,12 @@ import {
   antigravityTokenFileForSlot,
   antigravityUnifiedSessionFlagPath,
   resolveActiveAntigravitySlot,
-  resolveLinuxFileBackedAntigravitySlot,
   type AntigravityCredentialSlot
 } from './native-credential-slot'
+import {
+  isLinuxSecretToolMissingError,
+  observeLinuxFallbackPresence
+} from './native-linux-file-fallback'
 import { publishStrandedAgyLoginFromSlots } from './agy-stranded-login'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 
@@ -192,10 +192,17 @@ export async function agyCredentialPresence(
   if (slot === 'unreadable') {
     return 'locked'
   }
-  options.onSlot?.(slot, keyringBypassed)
+  let slotReported = false
+  const reportSlot = (resolvedSlot: AntigravityCredentialSlot) => {
+    if (!slotReported) {
+      slotReported = true
+      options.onSlot?.(resolvedSlot, keyringBypassed)
+    }
+  }
   const keyringFallback = keyringBypassed ? null : await readAntigravityKeyringFallback(homePath)
   // While the fallback window is active agy reads only its token file; after expiry check the keyring again.
   if (trustKeyringFallbackMarker && keyringFallback === 'active') {
+    reportSlot(slot)
     return 'present'
   }
   const tokenFile = async (
@@ -229,19 +236,22 @@ export async function agyCredentialPresence(
       ? 'locked'
       : 'absent'
   }
-  const linuxTokenFile = async (): Promise<AgyCredentialPresence> => {
-    const fileSlot = await resolveLinuxFileBackedAntigravitySlot({ userHome: homePath, env })
-    if (fileSlot === 'unreadable') {
-      return 'locked'
-    }
-    options.onSlot?.(fileSlot, keyringBypassed)
-    return tokenFile(fileSlot)
-  }
   // The same store choice agy's credential backends make, including its hour after a keyring timeout.
-  if (keyringFallback === 'active' || keyringBypassed) {
-    return process.platform === 'linux' ? linuxTokenFile() : tokenFile()
+  if (keyringBypassed) {
+    reportSlot(slot)
+    return tokenFile()
+  }
+  if (keyringFallback === 'active') {
+    if (process.platform === 'linux') {
+      const fallback = await observeLinuxFallbackPresence(homePath, slot, false, env)
+      reportSlot(fallback.slot)
+      return fallback.status
+    }
+    reportSlot(slot)
+    return tokenFile()
   }
   if (process.platform === 'darwin') {
+    reportSlot(slot)
     const macPresence = await readAntigravityMacOSCredentialPresence(
       macosCredentialTargetForSlot(slot),
       { signal }
@@ -277,6 +287,7 @@ export async function agyCredentialPresence(
       : 'absent'
   }
   if (process.platform === 'win32') {
+    reportSlot(slot)
     const found = await hasAntigravityWindowsCredential(
       windowsCredentialTargetForSlot(slot).target
     ).then(
@@ -293,15 +304,20 @@ export async function agyCredentialPresence(
   const keyring = await readAntigravityLinuxCredential({ signal, slot }).then(
     (credential): AgyCredentialPresence | 'tokenFile' => (credential ? 'present' : 'tokenFile'),
     (error: unknown): AgyCredentialPresence =>
-      error instanceof AntigravityKeyringToolMissingError && error.program === 'secret-tool'
+      isLinuxSecretToolMissingError(error)
         ? requireConfirmedCredentials
           ? 'keyring-tool-missing'
           : 'present'
         : 'locked'
   )
-  if (keyring === 'keyring-tool-missing') {
-    const fallback = await linuxTokenFile()
-    return fallback === 'present' || fallback === 'locked' ? fallback : 'keyring-tool-missing'
+  if (keyring === 'keyring-tool-missing' || keyring === 'tokenFile') {
+    const fallback = await observeLinuxFallbackPresence(homePath, slot, false, env)
+    reportSlot(fallback.slot)
+    if (fallback.status === 'present' || fallback.status === 'locked') {
+      return fallback.status
+    }
+    return keyring === 'keyring-tool-missing' ? 'keyring-tool-missing' : 'absent'
   }
-  return keyring === 'tokenFile' ? linuxTokenFile() : keyring
+  reportSlot(slot)
+  return keyring
 }

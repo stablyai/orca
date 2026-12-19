@@ -1,7 +1,7 @@
 import { runProcess } from '@orca/process-host'
-import { mkdtemp, realpath, rm, stat } from 'node:fs/promises'
+import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { join } from 'node:path'
 import {
   compareAppVersions,
   isValidAppVersion
@@ -61,25 +61,55 @@ async function resolveBinary(
   const cmd = command.trim()
   const exts =
     platform === 'win32' && !/\.[a-z0-9]+$/i.test(cmd)
-      ? (readEnvironmentVariable(env, 'PATHEXT', platform) ?? '.EXE;.CMD;.BAT;.COM').split(';')
+      ? (readEnvironmentVariable(env, 'PATHEXT', platform) ?? '.EXE;.CMD;.BAT;.COM')
+          .split(';')
+          .filter(Boolean)
       : ['']
+  const pathSep = platform === 'win32' ? ';' : ':'
   const list = !cmd
     ? []
     : cmd.includes('/') || cmd.includes('\\')
       ? [cmd]
       : (readEnvironmentVariable(env, 'PATH', platform) ?? '')
-          .split(delimiter)
-          .flatMap((d) => (d ? exts.filter(Boolean).map((e) => join(d, `${cmd}${e}`)) : []))
+          .split(pathSep)
+          .flatMap((d) => (d ? exts.map((e) => join(d, `${cmd}${e}`)) : []))
   for (const c of list) {
-    const info = await stat(c).catch(() => null)
+    const info = await fs.stat(c).catch(() => null)
     if (info?.isFile()) {
       return {
-        binaryPath: await realpath(c).catch(() => c),
+        binaryPath: await fs.realpath(c).catch(() => c),
         identity: `${info.size}:${info.mtimeMs}`
       }
     }
   }
   return null
+}
+
+function awaitWithSignal(
+  promise: Promise<AgyIsolationCapability>,
+  signal: AbortSignal | undefined,
+  abortedResult: AgyIsolationCapability
+): Promise<AgyIsolationCapability> {
+  if (!signal) {
+    return promise
+  }
+  if (signal.aborted) {
+    return Promise.resolve(abortedResult)
+  }
+  return new Promise<AgyIsolationCapability>((resolve, reject) => {
+    const onAbort = () => resolve(abortedResult)
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      }
+    )
+  })
 }
 
 /** Fail-closed probe for `agy >= 1.5.16` and `--gemini_dir` support, cached by resolved binary + mtime. */
@@ -90,6 +120,7 @@ export async function probeAgyIsolationCapability(options: {
   signal?: AbortSignal
   runProbe?: AgyProbeRunner
   bypassCache?: boolean
+  createTempDir?: () => Promise<string>
 }): Promise<AgyIsolationCapability> {
   const env = options.env ?? process.env
   const platform = options.platform ?? process.platform
@@ -97,14 +128,22 @@ export async function probeAgyIsolationCapability(options: {
   if (!resolved) {
     return cap('missing-binary', null, null)
   }
+  const abortedResult = cap('unsupported-flag', resolved.binaryPath, null)
+  if (options.signal?.aborted) {
+    return abortedResult
+  }
   const key = resolved.binaryPath
   const useCache = !options.bypassCache && !options.runProbe
   if (useCache && cache.get(key)?.identity === resolved.identity) {
-    return cache.get(key)!.promise
+    return awaitWithSignal(cache.get(key)!.promise, options.signal, abortedResult)
   }
   const runner: AgyProbeRunner = options.runProbe ?? runProcess
+  // Never bind one caller's AbortSignal to a shared cached probe.
+  const probeSignal = useCache ? undefined : options.signal
   const promise = (async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-agy-cap-'))
+    const dir = await (options.createTempDir
+      ? options.createTempDir()
+      : fs.mkdtemp(join(tmpdir(), 'orca-agy-cap-')))
     try {
       const home = join(dir, 'home')
       const keys = platform === 'win32' ? ['PATH', 'PATHEXT', 'SYSTEMROOT', 'COMSPEC'] : ['PATH']
@@ -130,7 +169,7 @@ export async function probeAgyIsolationCapability(options: {
           env: probeEnv,
           timeoutMs: 5_000,
           maxOutputBytes: 16 * 1024,
-          signal: options.signal
+          signal: probeSignal
         })
       const flagged = await run([
         '--gemini_dir',
@@ -146,7 +185,7 @@ export async function probeAgyIsolationCapability(options: {
         !flagged ||
         flagged.timedOut ||
         flagged.signal ||
-        options.signal?.aborted
+        probeSignal?.aborted
       ) {
         return {
           result: cap(
@@ -180,19 +219,27 @@ export async function probeAgyIsolationCapability(options: {
               cacheable: Boolean(verRun && !verRun.timedOut && !verRun.signal)
             }
     } finally {
-      await rm(dir, { recursive: true, force: true }).catch(() => undefined)
+      await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined)
     }
-  })().then(({ result, cacheable }) => {
-    if (useCache && !cacheable && cache.get(key)?.promise === promise) {
-      cache.delete(key)
+  })().then(
+    ({ result, cacheable }) => {
+      if (useCache && !cacheable && cache.get(key)?.promise === promise) {
+        cache.delete(key)
+      }
+      return result
+    },
+    (error: unknown) => {
+      if (useCache && cache.get(key)?.promise === promise) {
+        cache.delete(key)
+      }
+      throw error
     }
-    return result
-  })
+  )
   if (useCache) {
     if (!cache.has(key) && cache.size >= 32) {
       cache.clear()
     }
     cache.set(key, { identity: resolved.identity, promise })
   }
-  return promise
+  return useCache ? awaitWithSignal(promise, options.signal, abortedResult) : promise
 }
