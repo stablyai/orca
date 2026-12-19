@@ -13,7 +13,10 @@ import {
 } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-events'
 import type { EphemeralVmRuntimeRecord } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { cleanupOwnedEphemeralVmRuntime } from '../../ephemeral-vm/owned-runtime-cleanup'
-import { stopEphemeralVmRuntimeCleanup } from '../../ephemeral-vm/runtime-cleanup-control'
+import {
+  queueEphemeralVmRuntimeCleanup,
+  stopEphemeralVmRuntimeCleanup
+} from '../../ephemeral-vm/runtime-cleanup-control'
 import {
   buildEphemeralVmRecipeCleanupCommand,
   buildEphemeralVmRecipeCleanupPayload
@@ -146,15 +149,28 @@ export function registerEphemeralVmRuntimeHandlers(
     }
   )
 
+  const requireRuntime = (userDataPath: string, runtimeId: string): EphemeralVmRuntimeRecord => {
+    const record = listEphemeralVmRuntimes(userDataPath).find((entry) => entry.id === runtimeId)
+    if (!record) {
+      throw new Error(`Unknown ephemeral VM runtime: ${runtimeId}`)
+    }
+    return record
+  }
+
   ipc.handle(
     'ephemeralVm:cleanup',
-    async (_event, args: { runtimeId: string }): Promise<EphemeralVmRuntimeRecord> => {
+    async (_event, { runtimeId }: { runtimeId: string }): Promise<EphemeralVmRuntimeRecord> => {
       const userDataPath = app.getPath('userData')
-      const workspaceId = listEphemeralVmRuntimes(userDataPath).find(
-        (entry) => entry.id === args.runtimeId
-      )?.workspaceId
-      const cleanup = () => cleanupOwnedEphemeralVmRuntime(store, userDataPath, args.runtimeId)
-      return workspaceId ? runtime.destroyWorkspaceVm(workspaceId, cleanup) : cleanup()
+      const { workspaceId } = requireRuntime(userDataPath, runtimeId)
+      return queueEphemeralVmRuntimeCleanup({
+        userDataPath,
+        runtimeId,
+        run: (signal) => {
+          const cleanup = () =>
+            cleanupOwnedEphemeralVmRuntime(store, userDataPath, runtimeId, signal)
+          return workspaceId ? runtime.destroyWorkspaceVm(workspaceId, cleanup) : cleanup()
+        }
+      })
     }
   )
 
@@ -170,12 +186,7 @@ export function registerEphemeralVmRuntimeHandlers(
         return (await stopping).runtime
       }
 
-      const runtime = listEphemeralVmRuntimes(userDataPath).find(
-        (entry) => entry.id === args.runtimeId
-      )
-      if (!runtime) {
-        throw new Error(`Unknown ephemeral VM runtime: ${args.runtimeId}`)
-      }
+      const runtime = requireRuntime(userDataPath, args.runtimeId)
       if (runtime.cleanupStatus !== 'running') {
         return runtime
       }

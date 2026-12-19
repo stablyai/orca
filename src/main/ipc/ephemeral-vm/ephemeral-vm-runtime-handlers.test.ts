@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import {
   listEphemeralVmRuntimes,
   upsertEphemeralVmRuntime
@@ -27,11 +27,10 @@ vi.mock('../../ephemeral-vm/runtime-environment-release', () => ({
   releaseEphemeralVmRuntimeEnvironments: async () => {}
 }))
 
-const userDataPath = mkdtempSync(join(tmpdir(), 'orca-vm-suspend-'))
+let userDataPath: string
 
-it('keeps a VM cleaned when Settings requests cleanup during suspend', async ({
-  onTestFinished
-}) => {
+async function queueCleanupDuringSuspend() {
+  userDataPath = mkdtempSync(join(tmpdir(), 'orca-vm-suspend-'))
   onTestFinished(() => {
     vi.restoreAllMocks()
     return removeTempDirs([userDataPath])
@@ -67,7 +66,7 @@ it('keeps a VM cleaned when Settings requests cleanup during suspend', async ({
     await finish.promise
     return success
   })
-  vi.spyOn(ShellRecipeDriver.prototype, 'runDestroy').mockResolvedValue(success)
+  const destroy = vi.spyOn(ShellRecipeDriver.prototype, 'runDestroy').mockResolvedValue(success)
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recipe lookup is stubbed and the VM has no saved server.
   const store = {} as Store
@@ -78,8 +77,15 @@ it('keeps a VM cleaned when Settings requests cleanup during suspend', async ({
   registerEphemeralVmRuntimeHandlers(store, { handle: (key, fn) => handlers.set(key, fn) }, host)
   const suspending = host.suspendWorkspaceVm(workspaceId)
   await started.promise
-  const cleaning = handlers.get('ephemeralVm:cleanup')!(undefined as never, { runtimeId: 'rt-1' })
+  const invoke = (channel: string) =>
+    handlers.get(channel)!(undefined as never, { runtimeId: runtime.id })
+  const cleaning = invoke('ephemeralVm:cleanup')
   await setImmediate()
+  return { workspaceId, suspending, finish, cleaning, invoke, destroy }
+}
+
+it('keeps a VM cleaned when Settings requests cleanup during suspend', async () => {
+  const { workspaceId, suspending, finish, cleaning } = await queueCleanupDuringSuspend()
   finish.resolve()
   await Promise.all([suspending, cleaning])
 
@@ -87,4 +93,17 @@ it('keeps a VM cleaned when Settings requests cleanup during suspend', async ({
     { status: 'cleaned', cleanupStatus: 'succeeded' }
   ])
   expect(findWorkspaceEphemeralVmRuntime(userDataPath, workspaceId)).toBeUndefined()
+})
+
+it('stops a queued Settings cleanup before suspend finishes without destroying the VM', async () => {
+  const { suspending, finish, cleaning, invoke, destroy } = await queueCleanupDuringSuspend()
+  await invoke('ephemeralVm:stopCleanup')
+  finish.resolve()
+  const [, result] = await Promise.all([suspending, cleaning])
+
+  expect(destroy).not.toHaveBeenCalled()
+  expect(result).toMatchObject({ cleanupStatus: 'failed', cleanupLastErrorCode: 'cleanupStopped' })
+  expect(listEphemeralVmRuntimes(userDataPath)).toMatchObject([
+    { status: 'suspended', cleanupStatus: 'not_started' }
+  ])
 })
