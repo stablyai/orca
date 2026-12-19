@@ -2,6 +2,7 @@ import type { ApprovalService } from './approvals'
 import type { BudgetService } from './budget'
 import type { ClaimService } from './claims'
 import type { ApiServer, Dispatcher, Recovery } from './lifecycle'
+import type { Reconciler } from './reconciler'
 import type { Authenticator, MachineService } from './machines'
 import type { Clock, Database, EngineConfig } from './platform'
 import type { RunnerHost } from './runner'
@@ -28,5 +29,6 @@ export type EngineContext = {
   budget: BudgetService
   dispatcher: Dispatcher
   recovery: Recovery
+  reconciler: Reconciler
   api: ApiServer
 }

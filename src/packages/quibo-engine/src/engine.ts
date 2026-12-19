@@ -6,6 +6,7 @@ import type { Clock, EngineConfig, EngineContext } from './contracts'
 import { createDatabase } from './db'
 import { createDispatcher } from './dispatcher'
 import { createAuthenticator, createMachineService } from './machines'
+import { createReconciler } from './reconciler'
 import { createRecovery } from './recovery'
 import { createFakeRunner } from './runner/fake'
 import { createOrcaRunner } from './runner/orca'
@@ -37,6 +38,8 @@ export function createEngine(
   context.dispatcher = createDispatcher(context)
   const recovery = createRecovery(context)
   context.recovery = recovery
+  const reconciler = createReconciler(context)
+  context.reconciler = reconciler
   context.api = createApiServer(context)
 
   return {
@@ -47,11 +50,13 @@ export function createEngine(
       // Why: a taken port must fail before any run is claimed, or stop() waits on that run.
       const url = await context.api.listen()
       await context.dispatcher.start()
+      reconciler.start()
       return url
     },
     async stop() {
       await context.api.close()
       recovery.stop()
+      await reconciler.stop()
       await context.dispatcher.stop()
       await context.db.close()
     }

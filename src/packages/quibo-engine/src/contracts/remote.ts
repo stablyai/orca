@@ -3,6 +3,7 @@ import type { BudgetService } from './budget'
 import type { ClaimService } from './claims'
 import type { Dispatcher, Recovery } from './lifecycle'
 import type { MachineService } from './machines'
+import type { Reconciler } from './reconciler'
 import type { Actor, TicketEvent } from './records'
 import type { MemberService, TicketService } from './tickets'
 import type { WorkflowService } from './workflows'
@@ -28,6 +29,7 @@ export type EngineOperations = {
   budget: Remote<BudgetService>
   dispatcher: Remote<Pick<Dispatcher, 'launch'>>
   recovery: Remote<Pick<Recovery, 'cancel' | 'remove'>>
+  reconciler: Remote<Reconciler>
 }
 
 export type ClientOptions = { url: string; token: string; version: string }

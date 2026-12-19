@@ -150,5 +150,14 @@ export const ticketCommands: Command[] = [
       await engine.call('approvals', 'decide', pending.id, decision)
       print(`#${ticket.number}`, pending.step, decision)
     }
+  },
+  {
+    usage: 'reconcile',
+    async run() {
+      const findings = await connectFromEnvironment().call('reconciler', 'run')
+      for (const finding of findings) {
+        print(finding.ticketId, finding.action, finding.kind, finding.detail)
+      }
+    }
   }
 ]

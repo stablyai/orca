@@ -38,7 +38,8 @@ const terminalList = z.object({
       handle: z.string(),
       worktreeId: z.string(),
       connected: z.boolean(),
-      exitCause: z.object({ kind: z.string() }).nullish()
+      exitCause: z.object({ kind: z.string() }).nullish(),
+      lastOutputAt: z.number().nullish()
     })
   ),
   truncated: z.boolean()
@@ -56,7 +57,8 @@ const worktreePs = z.object({
             prompt: z.string().nullish(),
             lastAssistantMessage: z.string().nullish(),
             interrupted: z.boolean().optional(),
-            restoredUnconfirmed: z.boolean().optional()
+            restoredUnconfirmed: z.boolean().optional(),
+            updatedAt: z.number().nullish()
           })
         )
         .default([])

@@ -1,4 +1,4 @@
-import type { Id, Project, Ticket, WorkflowStep } from './records'
+import type { Id, Project, Ticket, Timestamp, WorkflowStep } from './records'
 
 export type RunRequest = {
   ticket: Ticket
@@ -14,6 +14,13 @@ export type RunSession = { id: Id; ticketId: Id; workspacePath: string | null }
 /** 'cannot-tell' is never treated as dead. */
 export type SessionState = 'live' | 'dead' | 'cannot-tell'
 
+export type SessionInspection = {
+  /** 'none' when the session never had a workspace on disk. */
+  workspace: 'present' | 'missing' | 'unknown' | 'none'
+  /** Null when the runner cannot say. */
+  lastProgressAt: Timestamp | null
+}
+
 export type RunOutcome =
   | { kind: 'done'; cost: number; summary: string }
   | { kind: 'blocked'; cost: number; reason: string }
@@ -25,6 +32,7 @@ export type RunnerHost = {
   /** Stays pending while the run hangs. */
   outcome: (session: RunSession) => Promise<RunOutcome>
   state: (session: RunSession) => Promise<SessionState>
+  inspect?: (session: RunSession) => Promise<SessionInspection>
   /** Sessions this host still knows about, for recovery after a restart. */
   sessions: () => Promise<RunSession[]>
   stop: (session: RunSession) => Promise<void>
