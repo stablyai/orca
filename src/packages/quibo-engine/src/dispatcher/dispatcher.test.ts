@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   TEST_DSN_ENV,
   type Actor,
@@ -95,6 +95,48 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
     expect
       .poll(async () => (await context.tickets.get(owner, ticketId)).status, { timeout: 5_000 })
       .toBe(status)
+
+  it('never writes a result over a claim a person has already released', async () => {
+    const ticket = await createTicket()
+    await dispatcher.start()
+    await reaches(ticket.id, 'running')
+    const claim = await context.claims.get(owner, ticket.id)
+    const person = createClaimService({ ...context, db: temp.connect() })
+
+    // A person releases just as the result is about to be written.
+    let release: Promise<void> | undefined
+    const { transaction } = context.db
+    context.db.transaction = (work) =>
+      transaction((tx) =>
+        work({
+          query: async (sql, params) => {
+            if (sql.startsWith('UPDATE tickets SET') && params?.includes('done')) {
+              let settled = false
+              release = person.release(owner, claim!).finally(() => (settled = true))
+              // Until the release has committed, or is queued behind this write.
+              await vi.waitFor(async () => {
+                const waiting = await temp.db.query(
+                  "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"
+                )
+                expect(settled || waiting.length > 0).toBe(true)
+              })
+            }
+            return tx.query(sql, params)
+          }
+        })
+      )
+    finishRun({ kind: 'done', cost: 0, summary: '' })
+    await reaches(ticket.id, 'done')
+    await release
+
+    const events = await context.tickets.history(owner, ticket.id)
+    const written = events.findIndex((event) =>
+      JSON.stringify(event.data).includes('"status":"done"')
+    )
+    const released = events.findIndex((event) => event.type === 'claim.released')
+    expect(written).toBeGreaterThan(-1)
+    expect(released).toBeGreaterThan(written)
+  })
 
   it('claims nothing while run agents is off, then lets a running agent finish after switch-off', async () => {
     await context.machines.setRunAgents(owner, 'host', false)

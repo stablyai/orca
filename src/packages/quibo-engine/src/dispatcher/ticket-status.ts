@@ -1,10 +1,34 @@
+import { createClaimService } from '../claims'
 import {
   EngineError,
   type Actor,
+  type ClaimRef,
+  type Database,
   type EngineContext,
   type Id,
   type TicketStatus
 } from '../contracts'
+import { createTicketService } from '../tickets'
+
+/** Writes only while the claim is held; a release waits until the write has committed. */
+export function setTicketStatusWhileClaimed(
+  context: EngineContext,
+  actor: Actor,
+  claim: ClaimRef,
+  status: TicketStatus,
+  reason: string
+): Promise<void> {
+  return context.db.transaction(async (tx) => {
+    // Ticket before claim, as claim() locks them; NO KEY lets a release still log its event.
+    await tx.query('SELECT 1 FROM tickets WHERE id = $1 FOR NO KEY UPDATE', [claim.ticketId])
+    const db: Database = { ...context.db, query: tx.query, transaction: (work) => work(tx) }
+    const bound = { ...context, db }
+    if (await createClaimService(bound).holds(actor, claim)) {
+      const tickets = createTicketService(bound)
+      await setTicketStatus({ ...bound, tickets }, actor, claim.ticketId, status, reason)
+    }
+  })
+}
 
 /** Writes only real changes, and never over a person's stop or cancel. */
 export async function setTicketStatus(

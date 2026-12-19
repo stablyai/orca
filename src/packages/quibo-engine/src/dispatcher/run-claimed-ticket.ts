@@ -9,7 +9,7 @@ import {
   type Ticket,
   type WorkflowStep
 } from '../contracts'
-import { setTicketStatus } from './ticket-status'
+import { setTicketStatus, setTicketStatusWhileClaimed } from './ticket-status'
 
 export type ClaimedRun = {
   actor: Actor
@@ -50,8 +50,8 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
   }, CLAIM_HEARTBEAT_MS)
 
   const finish = async (status: Ticket['status'], reason: string) => {
-    if (!claimLost && (await context.claims.holds(actor, claim))) {
-      await setTicketStatus(context, actor, ticket.id, status, reason)
+    if (!claimLost) {
+      await setTicketStatusWhileClaimed(context, actor, claim, status, reason)
     }
   }
 
