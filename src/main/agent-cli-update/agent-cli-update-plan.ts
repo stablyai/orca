@@ -5,6 +5,7 @@ import { parseCliVersion } from '../../shared/app-lifecycle/identity/app-version
 import { agentSessionInstallCommand } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import type { OwnAgentCli } from './agent-cli-own-install'
 import { latestAgentCliRelease } from './agent-cli-latest-release'
+import { agentCliUpdaterLaunch } from './agent-cli-updater-environment'
 import {
   agentCliUpdateDefinition,
   isNpmInstall,
@@ -56,8 +57,12 @@ function managedPackageOf(
   version: string
 ): OwnAgentCli['managedPackage'] {
   const { managedPackage } = cli
-  if (!managedPackage || asCliReports(agent, managedPackage.installedVersion) !== version) {
+  const packaged = managedPackage?.installedVersion
+  if (!managedPackage || (packaged && asCliReports(agent, packaged) !== version)) {
     return undefined
+  }
+  if (managedPackage.ownsCommand) {
+    return managedPackage
   }
   const plan = agentCliUpdateDefinition(agent).plan(version, cli.realPath)
   return writesInstall(agent, cli, plan) || addsSecondCopy(agent, plan) ? managedPackage : undefined
@@ -86,22 +91,21 @@ export function updatePlan(
 export async function latestReleaseFor(
   agent: AgentCliUpdateAgent,
   cli: OwnAgentCli,
-  installed: string
+  installed: string,
+  afterUpdate = false
 ): Promise<string | null> {
   const managedPackage = managedPackageOf(agent, cli, installed)
   const definition = agentCliUpdateDefinition(agent)
   if (!managedPackage) {
-    return latestAgentCliRelease(definition.latest(installed, cli.realPath, cli.env))
+    // Grok is asked as its update starts, or another Node on PATH could answer for it.
+    const launch = await agentCliUpdaterLaunch(agent, cli)
+    return latestAgentCliRelease(definition.latest(installed, cli.realPath, launch), afterUpdate)
   }
-  const offered = await managedPackage.candidateVersion()
+  const offered = await managedPackage.candidateVersion(installed)
   const latest = offered && asCliReports(agent, offered)
   return definition.staysOnMajor &&
     managedPackage.overridesPin &&
     latest?.split('.')[0] !== installed.split('.')[0]
     ? null
     : latest
-}
-
-export function planCommand(cli: OwnAgentCli, plan: AgentCliUpdatePlan): string {
-  return plan.runnable ? [cli.command, ...plan.args].join(' ') : plan.command
 }

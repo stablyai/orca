@@ -132,11 +132,9 @@ export async function readStructuredAgentSessionOptions(
   const capabilities = agents.capabilities(agent)
   const restingOptions = await atRest()
   const recovery = await readStructuredSessionRecovery(session, context, sessionId)
-  const [floor, goalSource, contextUsage] = await Promise.all([
-    session.journal.reads.contextFloor(),
-    session.journal.reads.threadGoalSource(),
-    capabilities?.contextUsage ? session.journal.reads.contextUsage() : undefined
-  ])
+  const { floor, goalSource, contextUsage } = await session.journal.reads.optionsContext(
+    capabilities?.contextUsage === true
+  )
   const contextFloor = floor ? { contextFloor: floor } : {}
   if (live && fillsLiveModelsFromCatalog(agent)) {
     const listed = restingOptions.inventory.origin === 'unknown' ? null : restingOptions.inventory
@@ -298,9 +296,9 @@ export async function readStructuredAgentSessionOptions(
       ? { compactInstructions: true }
       : {}),
     // Live children may narrow declared capabilities, never expand them — except adapters whose
-    // steering command is confirmed only by the running agent's command list.
+    // steering support is confirmed only by the running agent.
     acceptsImages: capabilities?.imagePrompts === true && options.acceptsImages !== false,
-    steering: agents.definition(agent)?.liveSteerCommand
+    steering: agents.definition(agent)?.liveSteering
       ? (live?.steering ?? 'queue')
       : capabilities?.steering === 'inject' && options.steering === 'queue'
         ? 'queue'

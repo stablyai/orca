@@ -42,6 +42,30 @@ const observeListOffset: typeof observeElementOffset = (instance, report) =>
     }
   })
 
+function usePreviewMount(
+  rowsRef: React.RefObject<HTMLDivElement | null>,
+  revealPreview: (node: HTMLDivElement | null) => void,
+  virtualRows: readonly unknown[]
+): (node: HTMLDivElement | null) => void {
+  // Child refs attach before layout. Only a later lazy mount needs its own reveal.
+  const layoutReady = useRef(false)
+  useLayoutEffect(() => {
+    revealPreview(rowsRef.current)
+    layoutReady.current = true
+    return () => {
+      layoutReady.current = false
+    }
+  }, [rowsRef, revealPreview, virtualRows])
+  return useCallback(
+    (node: HTMLDivElement | null) => {
+      if (node && layoutReady.current) {
+        revealPreview(node)
+      }
+    },
+    [revealPreview]
+  )
+}
+
 export function BotSidebarVirtualRows<
   Entry extends { id: string; kind?: 'bot' | 'group' | 'squad' }
 >({
@@ -135,7 +159,7 @@ export function BotSidebarVirtualRows<
     },
     [previewId]
   )
-  useLayoutEffect(() => revealPreview(rowsRef.current), [revealPreview, virtualRows])
+  const revealOnMount = usePreviewMount(rowsRef, revealPreview, virtualRows)
 
   // Rendered entries sit in normal flow, with spacers standing in for the rows not rendered. A
   // bot's entry grows after its first measure (its chats load, it unfolds); placed at a measured
@@ -169,7 +193,7 @@ export function BotSidebarVirtualRows<
               entry,
               index,
               <div ref={placeholderRef} style={{ height: ESTIMATED_ENTRY_HEIGHT }} />,
-              entry.id === previewId ? revealPreview : undefined
+              entry.id === previewId ? revealOnMount : undefined
             )}
           </div>
         ]

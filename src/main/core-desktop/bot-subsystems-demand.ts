@@ -9,7 +9,6 @@ import { googleTriggerStatePath } from '../google/google-trigger-state-path'
 import { imessageConnectorOn } from '../imessage/imessage-switch'
 import { getActiveOrcaProfileAccount } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
-import { readAllWorktreeMetaForHost } from '../persistence/host-qualified-worktree-meta'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
@@ -28,10 +27,9 @@ type ProfileStore = Pick<
   | 'getBots'
   | 'listAutomations'
   | 'listAutomationRuns'
+  | 'hasWorktreeConversationLinks'
   | 'getRepos'
   | 'getFolderWorkspaces'
-  | 'getAllWorktreeMeta'
-  | 'getAllWorktreeMetaForHost'
 >
 
 function signedInToOrcaCloud(): boolean {
@@ -41,16 +39,16 @@ function signedInToOrcaCloud(): boolean {
 function hasExternalConversationLinks(store: ProfileStore): boolean {
   const linked = (record: { externalConversations?: unknown }): boolean =>
     Array.isArray(record.externalConversations) && record.externalConversations.length > 0
-  const hosts = new Set<ExecutionHostId>([
-    LOCAL_EXECUTION_HOST_ID,
-    ...store.getRepos().map(getRepoExecutionHostId)
-  ])
-  for (const hostId of hosts) {
-    if (Object.values(readAllWorktreeMetaForHost(store, hostId)).some(linked)) {
-      return true
-    }
+  if (store.getFolderWorkspaces().some(linked)) {
+    return true
   }
-  return store.getFolderWorkspaces().some(linked)
+  return store.hasWorktreeConversationLinks(
+    () =>
+      new Set<ExecutionHostId>([
+        LOCAL_EXECUTION_HOST_ID,
+        ...store.getRepos().map(getRepoExecutionHostId)
+      ])
+  )
 }
 
 // What the scheduler's first tick without a Google rule leaves, so a later rule does not replay the gap.
@@ -77,9 +75,9 @@ export async function profileUsesBotSubsystems(store: ProfileStore): Promise<boo
     store.getBots().length > 0 ||
     store.listAutomations().length > 0 ||
     store.listAutomationRuns().length > 0 ||
-    hasExternalConversationLinks(store) ||
     signedInToOrcaCloud() ||
-    imessageConnectorOn()
+    imessageConnectorOn() ||
+    hasExternalConversationLinks(store)
   ) {
     return true
   }

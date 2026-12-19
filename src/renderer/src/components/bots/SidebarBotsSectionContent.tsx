@@ -1,3 +1,4 @@
+import { BotSidebarFilterHint } from './BotSidebarFilterHint'
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
@@ -12,7 +13,7 @@ import { squadIdForEntryKey } from '../../../../shared/bots/bot-squads'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import type { SidebarBotsSectionProps } from './SidebarBotsSection'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { watchPendingSidebarRename } from '@/components/sidebar/worktree-list/navigation/use-pending-reveal'
+import { watchPendingSidebarRename } from '@/components/sidebar/worktree-list/navigation/watch-pending-sidebar-rename'
 import { selectSidebarCycleOrigin } from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
 import { getHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
@@ -295,9 +296,7 @@ export function SidebarBotsSectionContent({
             {collapsed || windowScoped ? null : <SharedBotRequestRows />}
             {/* A room kept after its last bot went still lists, so it can be opened or deleted. */}
             {collapsed ? null : savedEntries.length > 0 && displayRows.length === 0 ? (
-              <div className="px-4 text-xs text-muted-foreground">
-                {t('bots.options.noneMatch', 'No bots match these filters.')}
-              </div>
+              <BotSidebarFilterHint focusRef={search.buttonRef} />
             ) : displayRows.length === 0 && unresolvedClaims.length === 0 ? (
               hasRequests || windowScoped || !knownNoBot ? null : (
                 <SidebarBotsEmptyState onNewBot={openNewBot} />
