@@ -1,5 +1,6 @@
 import React from 'react'
 import { ChevronDown } from 'lucide-react'
+import { RepoMark } from '@/components/repo/RepoMark'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useNow } from '@/lib/window-activity/use-now'
@@ -115,6 +116,7 @@ export function ActivityStatusGroupHeader({
           <AgentStateDot state={group.state} size="sm" />
         </span>
       ) : null}
+      {group.repo ? <RepoMark repo={group.repo} size="md" /> : null}
       <span className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-[0.05em] text-foreground/80 transition-colors group-hover:text-foreground">
         {group.label}
       </span>
