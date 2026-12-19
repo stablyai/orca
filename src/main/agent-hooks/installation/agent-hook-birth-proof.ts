@@ -1,37 +1,60 @@
 import {
   AGENT_HOOK_BIRTH_ADMISSION,
   AGENT_HOOK_CONSENT_ACTIVE,
-  type AgentHookAdmission
+  parseAgentHookRoute,
+  type AgentHookAdmission,
+  type AgentHookConsentGlobalSettings
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { clampAgentHookTelemetryDurationMs } from '../../../shared/telemetry/agent-hook-consent-telemetry'
-import type { LoginShellAgentHomeAdoptResult } from './agent-home-login-shell'
-import {
-  birthProofObservation,
-  notifyBirthProofObserverSafely,
-  publishBirthProofObservation,
-  resetBirthProofObservationStateForTests,
-  setAgentHookBirthProofObserver,
-  type AgentHookBirthProofObservation,
-  type AgentHookBirthProofObserver,
-  type BirthProofCheckResult
-} from './agent-hook-birth-proof-observation'
+import type { AgentHookProfileCheckedDetail } from '../../../shared/telemetry/schemas/telemetry-agent-hook-consent-schemas'
+import type { LoginShellAgentHomeAdoptResult as AdoptResult } from './agent-home-login-shell'
 import type {
-  LocalAgentHookFootprint,
-  LocalAgentHookFootprintCheckResult,
-  LocalAgentHookFootprintOptions
+  LocalAgentHookFootprintOptions,
+  LocalAgentHookFootprintResult as FootprintResult
 } from './local-agent-hook-footprint'
 import { orcaRootTraceAtEntry, type OrcaRootTrace } from './orca-root-trace'
 
-export {
-  setAgentHookBirthProofObserver,
-  type AgentHookBirthProofObservation,
-  type AgentHookBirthProofObserver
-}
-
 const FOOTPRINT_WAIT_MS = 2_000
-const TIMEOUT_RESULT: BirthProofCheckResult = { footprint: 'unknown', cause: 'timeout' }
+
+export type AgentHookBirthProofObservation = {
+  detail: AgentHookProfileCheckedDetail
+  durationMs: number
+  settings: AgentHookConsentGlobalSettings | null
+  writeFailure?: { error: unknown }
+}
+export type AgentHookBirthProofObserver = (observation: AgentHookBirthProofObservation) => void
+type BirthProofOutcome = FootprintResult | 'home_unknown'
 
 let pendingProof: Promise<void> | null = null
+let observer: AgentHookBirthProofObserver | null = null
+let pendingObservation: AgentHookBirthProofObservation | null = null
+let observationDone = false
+
+function publishObservation(obs: AgentHookBirthProofObservation): void {
+  // First settled outcome wins; a late read or retry cannot report again.
+  if (observationDone || pendingObservation) {
+    return
+  }
+  if (!observer) {
+    pendingObservation = obs
+    return
+  }
+  observationDone = true
+  try {
+    observer(obs)
+  } catch (error) {
+    console.warn('[agent-hooks] birth-proof observer failed:', error)
+  }
+}
+
+/** Consume an already-settled birth-proof observation once, or deliver the future one once on settlement. */
+export function setAgentHookBirthProofObserver(next: AgentHookBirthProofObserver | null): void {
+  observer = next
+  if (next && pendingObservation) {
+    const obs = pendingObservation
+    pendingObservation = null
+    publishObservation(obs)
+  }
+}
 
 /** Set only while a profile created by this launch is still being checked; a hook writer waits for it. */
 export function pendingAgentHookBirthProof(): Promise<void> | null {
@@ -79,72 +102,40 @@ export type BirthProofOptions = {
   isServeMode?: boolean
   rootTrace?: OrcaRootTrace
   waitMs?: number
-  adoptLoginShellHomes?: (
-    options: BirthProofAdoptOptions
-  ) => Promise<boolean | LoginShellAgentHomeAdoptResult>
-  readFootprint?: (
-    options: LocalAgentHookFootprintOptions
-  ) => Promise<LocalAgentHookFootprint | LocalAgentHookFootprintCheckResult>
-  onObservation?: AgentHookBirthProofObserver
+  adoptLoginShellHomes?: (options: BirthProofAdoptOptions) => Promise<AdoptResult>
+  readFootprint?: (options: LocalAgentHookFootprintOptions) => Promise<FootprintResult>
 }
 
-async function adoptLoginShellHomesDefault(
-  options: BirthProofAdoptOptions
-): Promise<LoginShellAgentHomeAdoptResult> {
-  const { adoptLoginShellAgentHomesForBirthProofWithCause } =
-    await import('./agent-home-login-shell')
-  return adoptLoginShellAgentHomesForBirthProofWithCause(process.env, options)
+async function adoptLoginShellHomesDefault(options: BirthProofAdoptOptions): Promise<AdoptResult> {
+  const { adoptLoginShellAgentHomesForBirthProof } = await import('./agent-home-login-shell')
+  return adoptLoginShellAgentHomesForBirthProof(process.env, options)
 }
 
 async function readLocalFootprintDefault(
   options: LocalAgentHookFootprintOptions
-): Promise<LocalAgentHookFootprintCheckResult> {
-  const { readLocalAgentHookFootprintWithCause } = await import('./local-agent-hook-footprint')
-  return readLocalAgentHookFootprintWithCause(options)
-}
-
-function normalizeFootprint(
-  result: LocalAgentHookFootprint | LocalAgentHookFootprintCheckResult
-): BirthProofCheckResult {
-  if (typeof result !== 'string') {
-    return result
-  }
-  return result === 'absent'
-    ? { footprint: 'absent', cause: 'clean' }
-    : result === 'present'
-      ? { footprint: 'present', cause: 'footprint_present' }
-      : { footprint: 'unknown', cause: 'footprint_unknown' }
+): Promise<FootprintResult> {
+  const { readLocalAgentHookFootprint } = await import('./local-agent-hook-footprint')
+  return readLocalAgentHookFootprint(options)
 }
 
 function withinWait(
-  run: (signal: AbortSignal) => Promise<BirthProofCheckResult>,
+  run: (signal: AbortSignal) => Promise<BirthProofOutcome>,
   waitMs: number
-): Promise<BirthProofCheckResult> {
+): Promise<BirthProofOutcome> {
   if (waitMs <= 0) {
-    return Promise.resolve(TIMEOUT_RESULT)
+    return Promise.resolve('timeout')
   }
   return new Promise((resolve) => {
     const controller = new AbortController()
-    let settled = false
-    const finish = (result: BirthProofCheckResult): void => {
-      if (settled) {
-        return
-      }
-      settled = true
+    const done = (result: BirthProofOutcome): void => {
       clearTimeout(timer)
-      resolve(result)
+      resolve(controller.signal.aborted ? 'timeout' : result)
     }
     const timer = setTimeout(() => {
       controller.abort()
-      finish(TIMEOUT_RESULT)
+      resolve('timeout')
     }, waitMs)
-    void run(controller.signal).then(
-      (result) => finish(controller.signal.aborted ? TIMEOUT_RESULT : result),
-      () =>
-        finish(
-          controller.signal.aborted ? TIMEOUT_RESULT : { footprint: 'unknown', cause: 'error' }
-        )
-    )
+    void run(controller.signal).then(done, () => done('error'))
   })
 }
 
@@ -153,31 +144,23 @@ async function readFootprintAfterLoginShellHomes(
   signal: AbortSignal,
   adoptHomes: BirthProofOptions['adoptLoginShellHomes'],
   readFootprint: NonNullable<BirthProofOptions['readFootprint']>
-): Promise<BirthProofCheckResult> {
+): Promise<BirthProofOutcome> {
   const startedAt = performance.now()
   if (adoptHomes) {
-    try {
-      const adopted = await adoptHomes({ signal, timeoutMs: waitMs })
-      if (signal.aborted || adopted === 'timeout') {
-        return TIMEOUT_RESULT
-      }
-      if (adopted === false || adopted === 'home_unknown') {
-        return { footprint: 'unknown', cause: 'home_unknown' }
-      }
-    } catch {
-      return signal.aborted ? TIMEOUT_RESULT : { footprint: 'unknown', cause: 'error' }
+    const adopted = await adoptHomes({ signal, timeoutMs: waitMs })
+    if (signal.aborted) {
+      return 'timeout'
+    }
+    if (adopted !== 'adopted') {
+      return adopted
     }
   }
   const remainingMs = waitMs - (performance.now() - startedAt)
   if (remainingMs <= 0 || signal.aborted) {
-    return TIMEOUT_RESULT
+    return 'timeout'
   }
-  try {
-    const result = await readFootprint({ timeoutMs: Math.ceil(remainingMs), signal })
-    return signal.aborted ? TIMEOUT_RESULT : normalizeFootprint(result)
-  } catch {
-    return signal.aborted ? TIMEOUT_RESULT : { footprint: 'unknown', cause: 'error' }
-  }
+  const result = await readFootprint({ timeoutMs: Math.ceil(remainingMs) })
+  return signal.aborted ? 'timeout' : result
 }
 
 /**
@@ -189,36 +172,42 @@ export function startAgentHookBirthProof(
   store: BirthProofStore,
   options: BirthProofOptions = {}
 ): Promise<void> | null {
-  const active = options.active ?? AGENT_HOOK_CONSENT_ACTIVE
   if (
-    !active ||
+    !(options.active ?? AGENT_HOOK_CONSENT_ACTIVE) ||
     (options.isServeMode ?? process.argv.includes('--serve')) ||
     !store.profileBornThisLoad
   ) {
     return null
   }
-  let reported = false
-  const emit = (observation: AgentHookBirthProofObservation): void => {
-    if (reported) {
+  const emit = (
+    durationMs: number,
+    detail: AgentHookProfileCheckedDetail,
+    writeFailure?: { error: unknown }
+  ): void => {
+    if (observationDone || pendingObservation) {
       return
     }
-    reported = true
-    if (options.onObservation) {
-      notifyBirthProofObserverSafely(options.onObservation, observation)
-    } else {
-      publishBirthProofObservation(observation)
+    let settings: AgentHookConsentGlobalSettings | null = null
+    if (detail.outcome === 'new' || writeFailure) {
+      const getSettings: unknown = Reflect.get(store, 'getSettings')
+      if (typeof getSettings !== 'function') {
+        settings =
+          detail.outcome === 'new' ? { agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION } : null
+      } else {
+        try {
+          settings = parseAgentHookRoute(Reflect.apply(getSettings, store, []))
+        } catch {}
+      }
     }
+    publishObservation({ detail, durationMs, settings, ...(writeFailure && { writeFailure }) })
   }
   const rootTrace = options.rootTrace ?? orcaRootTraceAtEntry()
   if (rootTrace !== 'absent') {
     emit(
-      birthProofObservation(
-        rootTrace === 'present'
-          ? { outcome: 'existing', reason: 'root_trace_present' }
-          : { outcome: 'unknown', reason: 'root_trace_unknown' },
-        0,
-        active
-      )
+      0,
+      rootTrace === 'present'
+        ? { outcome: 'existing', reason: 'root_trace_present' }
+        : { outcome: 'unknown', reason: 'root_trace_unknown' }
     )
     return null
   }
@@ -233,34 +222,25 @@ export function startAgentHookBirthProof(
       (signal) => readFootprintAfterLoginShellHomes(waitMs, signal, adoptHomes, readFootprint),
       waitMs
     ).then((result) => {
-      const durationMs = clampAgentHookTelemetryDurationMs(performance.now() - startedAt)
+      const durationMs = performance.now() - startedAt
+      const footprint = result === 'absent' || result === 'present' ? result : 'unknown'
       // Reached only for a profile created by this launch with no Orca folder around it.
-      console.log(`[agent-hooks] new-profile check: existing hooks ${result.footprint}`)
-      if (result.footprint === 'absent') {
+      console.log(`[agent-hooks] new-profile check: existing hooks ${footprint}`)
+      if (result === 'absent') {
         try {
           store.updateSettings({ agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION })
         } catch (error) {
-          emit(
-            birthProofObservation(
-              { outcome: 'unknown', reason: 'store_write_failed' },
-              durationMs,
-              active,
-              error
-            )
-          )
+          emit(durationMs, { outcome: 'unknown', reason: 'store_write_failed' }, { error })
           throw error
         }
-        emit(birthProofObservation({ outcome: 'new', reason: 'clean' }, durationMs, active))
+        emit(durationMs, { outcome: 'new', reason: 'clean' })
         return
       }
       emit(
-        birthProofObservation(
-          result.footprint === 'present'
-            ? { outcome: 'existing', reason: 'footprint_present' }
-            : { outcome: 'unknown', reason: result.cause },
-          durationMs,
-          active
-        )
+        durationMs,
+        result === 'present'
+          ? { outcome: 'existing', reason: 'footprint_present' }
+          : { outcome: 'unknown', reason: result === 'unknown' ? 'footprint_unknown' : result }
       )
     })
   )
@@ -289,5 +269,7 @@ export function ensureAgentHookBirthProof(store: BirthProofStore): Promise<void>
 export function _resetAgentHookBirthProofForTests(): void {
   pendingProof = null
   processProof = undefined
-  resetBirthProofObservationStateForTests()
+  observer = null
+  pendingObservation = null
+  observationDone = false
 }

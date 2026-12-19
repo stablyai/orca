@@ -2,21 +2,29 @@ import { chmodSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { adoptLoginShellAgentHomesForBirthProof } from './agent-home-login-shell'
+import {
+  isAgentHookConsentProfile,
+  type AgentHookConsentGlobalSettings
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import {
+  adoptLoginShellAgentHomesForBirthProof,
+  type LoginShellAgentHomeAdoptResult
+} from './agent-home-login-shell'
 import {
   readLocalAgentHookFootprint,
-  readLocalAgentHookFootprintWithCause,
-  type LocalAgentHookFootprint
+  type LocalAgentHookFootprintResult
 } from './local-agent-hook-footprint'
 import {
+  _resetAgentHookBirthProofForTests,
   pendingAgentHookBirthProof,
   runAfterAgentHookBirthProof,
   runSyncOrAfterAgentHookBirthProof,
+  setAgentHookBirthProofObserver,
   startAgentHookBirthProof,
   type AgentHookBirthProofObservation,
-  type BirthProofAdoptOptions,
-  type BirthProofOptions
+  type BirthProofAdoptOptions
 } from './agent-hook-birth-proof'
+import { initializeAgentHookConsentTelemetry } from './install-telemetry'
 import {
   desktopOrcaEntryTraceInput,
   knownOrcaAccountRoots,
@@ -36,6 +44,7 @@ function makeTempDir(prefix: string): string {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllEnvs()
+  _resetAgentHookBirthProofForTests()
   for (const dir of tempRoots.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -47,17 +56,25 @@ type ProveInput = {
   isServeMode?: boolean
   rootTrace?: OrcaRootTrace
   waitMs?: number
-  adoptLoginShellHomes?: (options: BirthProofAdoptOptions) => Promise<boolean>
-  footprint?: () => Promise<LocalAgentHookFootprint>
+  adoptLoginShellHomes?: (
+    options: BirthProofAdoptOptions
+  ) => Promise<LoginShellAgentHomeAdoptResult>
+  footprint?: () => Promise<LocalAgentHookFootprintResult>
+  updateSettings?: () => unknown
+  getSettings?: () => AgentHookConsentGlobalSettings | null | undefined
 }
 
 function prove(input: ProveInput) {
-  const updateSettings = vi.fn()
+  const updateSettings = input.updateSettings ?? vi.fn()
   const readFootprint = vi.fn(
-    () => input.footprint?.() ?? Promise.resolve<LocalAgentHookFootprint>('absent')
+    () => input.footprint?.() ?? Promise.resolve<LocalAgentHookFootprintResult>('absent')
   )
   const proof = startAgentHookBirthProof(
-    { profileBornThisLoad: input.born ?? true, updateSettings },
+    {
+      profileBornThisLoad: input.born ?? true,
+      updateSettings,
+      ...(input.getSettings ? { getSettings: input.getSettings } : {})
+    },
     {
       active: input.active ?? true,
       isServeMode: input.isServeMode ?? false,
@@ -153,7 +170,10 @@ const failClosedCases: readonly (readonly [string, ProveInput])[] = [
   ['an unreadable agent config', { footprint: () => Promise.resolve('unknown') }],
   ['a failed read', { footprint: () => Promise.reject(new Error('read failed')) }],
   ['a read that never finishes', { footprint: () => new Promise(() => {}) }],
-  ['a failed login-shell adoption', { adoptLoginShellHomes: () => Promise.resolve(false) }],
+  [
+    'a failed login-shell adoption',
+    { adoptLoginShellHomes: () => Promise.resolve('home_unknown') }
+  ],
   [
     'a login-shell adoption rejection',
     { adoptLoginShellHomes: () => Promise.reject(new Error('shell failed')) }
@@ -168,12 +188,22 @@ it.each(failClosedCases)('records nothing after %s', async (_name, input) => {
 })
 
 it.skipIf(process.platform === 'win32')(
-  'treats failing or timed-out login-shell adoption probes as unknown and never mutates env late',
+  'preserves shell spawn error, base timeout precedence, and late-abort safety during login-shell adoption',
   async () => {
     const dir = makeTempDir('orca-birth-shell-')
+    // Already-set homes skip probes and stay adopted even with timeoutMs=0.
+    expect(
+      await adoptLoginShellAgentHomesForBirthProof(
+        { GROK_HOME: '/grok', KIRO_HOME: '/kiro' },
+        { timeoutMs: 0 }
+      )
+    ).toBe('adopted')
+
     vi.stubEnv('SHELL', join(dir, 'missing-shell'))
     const failedEnv: NodeJS.ProcessEnv = {}
-    expect(await adoptLoginShellAgentHomesForBirthProof(failedEnv, { timeoutMs: 200 })).toBe(false)
+    expect(await adoptLoginShellAgentHomesForBirthProof(failedEnv, { timeoutMs: 200 })).toBe(
+      'error'
+    )
     expect(failedEnv.GROK_HOME).toBeUndefined()
 
     const slowShell = join(dir, 'slow-shell.sh')
@@ -354,16 +384,16 @@ it('treats every Orca data root, inherited custom root, and saved-profile marker
 
 it('adopts login-shell homes before reading footprint and holds launches until settled', async () => {
   const order: string[] = []
-  let releaseRead!: (value: LocalAgentHookFootprint) => void
+  let releaseRead!: (value: LocalAgentHookFootprintResult) => void
   const { proof, updateSettings } = prove({
     waitMs: 500,
     adoptLoginShellHomes: async () => {
       order.push('adopt')
-      return true
+      return 'adopted'
     },
     footprint: () => {
       order.push('read')
-      return new Promise<LocalAgentHookFootprint>((resolve) => {
+      return new Promise<LocalAgentHookFootprintResult>((resolve) => {
         releaseRead = resolve
       })
     }
@@ -390,126 +420,110 @@ it('adopts login-shell homes before reading footprint and holds launches until s
   expect(runSyncOrAfterAgentHookBirthProof(() => 'now')).toBe('now')
 })
 
-it('reports distinct profile_checked reasons for clean, root traces, footprint unknown, timeouts, errors, and write failure', async () => {
+it('delivers one observation per cause through the real handoff, stays silent with switch off, and reports admission write failures once', async () => {
   const scope = makeTempDir('orca-birth-telemetry-')
-  const observe = async (
-    input: ProveInput & {
-      updateSettings?: () => unknown
-      readFootprintWithCause?: BirthProofOptions['readFootprint']
-    }
-  ): Promise<AgentHookBirthProofObservation[]> => {
-    const observations: AgentHookBirthProofObservation[] = []
-    const proof = startAgentHookBirthProof(
-      { profileBornThisLoad: input.born ?? true, updateSettings: input.updateSettings ?? vi.fn() },
-      {
-        active: input.active ?? true,
-        isServeMode: input.isServeMode ?? false,
-        rootTrace: input.rootTrace ?? 'absent',
-        waitMs: input.waitMs ?? 40,
-        adoptLoginShellHomes: input.adoptLoginShellHomes,
-        readFootprint:
-          input.readFootprintWithCause ??
-          (() => input.footprint?.() ?? Promise.resolve<LocalAgentHookFootprint>('absent')),
-        onObservation: (observation) => observations.push(observation)
-      }
-    )
+  const capture = async (input: ProveInput): Promise<AgentHookBirthProofObservation[]> => {
+    _resetAgentHookBirthProofForTests()
+    const seen: AgentHookBirthProofObservation[] = []
+    setAgentHookBirthProofObserver((obs) => seen.push(obs))
+    const { proof } = prove(input)
     await proof
-    return observations
+    return seen
   }
 
-  // Inactive, serve, and saved profiles emit nothing.
-  expect(await observe({ active: false })).toEqual([])
-  expect(await observe({ isServeMode: true })).toEqual([])
-  expect(await observe({ born: false })).toEqual([])
+  // Switch off emits nothing and reads nothing at telemetry init.
+  const getSettingsOff = vi.fn(() => ({ agentHookAdmission: 'bad' }))
+  initializeAgentHookConsentTelemetry({ getSettings: getSettingsOff })
+  expect(getSettingsOff).not.toHaveBeenCalled()
+  expect(await capture({ active: false })).toEqual([])
+  expect(await capture({ isServeMode: true })).toEqual([])
+  expect(await capture({ born: false })).toEqual([])
 
-  // Root short circuits report without waiting.
-  expect((await observe({ rootTrace: 'present' }))[0]?.profileChecked).toMatchObject({
-    outcome: 'existing',
-    reason: 'root_trace_present',
-    agent_hook_consent_rollout_v1: 'unassigned',
-    agent_hook_consent_active: false,
-    host_kind: 'local',
-    duration_ms: 0
-  })
-  expect((await observe({ rootTrace: 'unknown' }))[0]?.profileChecked).toMatchObject({
-    outcome: 'unknown',
-    reason: 'root_trace_unknown',
-    duration_ms: 0
-  })
+  // Pre-observer settlement is delivered once and never replayed.
+  _resetAgentHookBirthProofForTests()
+  prove({ rootTrace: 'present' })
+  const buffered: AgentHookBirthProofObservation[] = []
+  setAgentHookBirthProofObserver((obs) => buffered.push(obs))
+  setAgentHookBirthProofObserver((obs) => buffered.push(obs))
+  expect(buffered).toHaveLength(1)
+  expect(buffered[0]?.detail).toEqual({ outcome: 'existing', reason: 'root_trace_present' })
 
-  // Clean birth vs footprint present vs footprint unknown vs inner/outer timeouts vs errors.
-  expect((await observe({}))[0]?.profileChecked).toMatchObject({
-    outcome: 'new',
-    reason: 'clean',
-    agent_hook_consent_active: true
-  })
-  expect(
-    (await observe({ footprint: () => Promise.resolve('present') }))[0]?.profileChecked
-  ).toMatchObject({
-    outcome: 'existing',
-    reason: 'footprint_present',
-    agent_hook_consent_active: false
-  })
-  expect(
-    (await observe({ footprint: () => Promise.resolve('unknown') }))[0]?.profileChecked
-  ).toMatchObject({
-    outcome: 'unknown',
-    reason: 'footprint_unknown'
-  })
-  expect(
-    (
-      await observe({
-        readFootprintWithCause: () =>
-          readLocalAgentHookFootprintWithCause({ homeDir: scope, env: {}, timeoutMs: 0 })
-      })
-    )[0]?.profileChecked
-  ).toMatchObject({
-    outcome: 'unknown',
-    reason: 'timeout'
-  })
+  const cases: readonly (readonly [ProveInput, AgentHookBirthProofObservation['detail']])[] = [
+    [{ rootTrace: 'unknown' }, { outcome: 'unknown', reason: 'root_trace_unknown' }],
+    [{}, { outcome: 'new', reason: 'clean' }],
+    [
+      { footprint: () => Promise.resolve('present') },
+      { outcome: 'existing', reason: 'footprint_present' }
+    ],
+    [
+      { footprint: () => Promise.resolve('unknown') },
+      { outcome: 'unknown', reason: 'footprint_unknown' }
+    ],
+    [
+      { footprint: () => readLocalAgentHookFootprint({ homeDir: scope, env: {}, timeoutMs: 0 }) },
+      { outcome: 'unknown', reason: 'timeout' }
+    ],
+    [{ waitMs: 0 }, { outcome: 'unknown', reason: 'timeout' }],
+    [
+      { adoptLoginShellHomes: () => Promise.resolve('home_unknown') },
+      { outcome: 'unknown', reason: 'home_unknown' }
+    ],
+    [
+      { adoptLoginShellHomes: () => Promise.resolve('error') },
+      { outcome: 'unknown', reason: 'error' }
+    ],
+    [
+      { footprint: () => Promise.reject(new Error('boom')) },
+      { outcome: 'unknown', reason: 'error' }
+    ]
+  ]
+  for (const [input, expected] of cases) {
+    const seen = await capture(input)
+    expect(seen).toHaveLength(1)
+    expect(seen[0]?.detail).toEqual(expected)
+  }
 
-  let resolveLate!: (value: LocalAgentHookFootprint) => void
-  const outerTimeout = await observe({
-    waitMs: 15,
-    footprint: () =>
-      new Promise<LocalAgentHookFootprint>((resolve) => {
-        resolveLate = resolve
-      })
+  // Deterministic outer timeout settles once; late resolution cannot report a second time.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  _resetAgentHookBirthProofForTests()
+  const timedOut: AgentHookBirthProofObservation[] = []
+  setAgentHookBirthProofObserver((obs) => timedOut.push(obs))
+  let resolveLate!: (value: LocalAgentHookFootprintResult) => void
+  const { proof: timeoutProof } = prove({
+    waitMs: 50,
+    footprint: () => new Promise<LocalAgentHookFootprintResult>((r) => (resolveLate = r))
   })
-  expect(outerTimeout).toHaveLength(1)
-  expect(outerTimeout[0]?.profileChecked).toMatchObject({ outcome: 'unknown', reason: 'timeout' })
-  // Late settlement after timeout never reports a second time.
+  await vi.advanceTimersByTimeAsync(50)
+  await timeoutProof
   resolveLate('absent')
   await Promise.resolve()
-  expect(outerTimeout).toHaveLength(1)
+  expect(timedOut).toHaveLength(1)
+  expect(timedOut[0]?.detail).toEqual({ outcome: 'unknown', reason: 'timeout' })
+  vi.useRealTimers()
 
-  expect(
-    (await observe({ adoptLoginShellHomes: () => Promise.resolve(false) }))[0]?.profileChecked
-  ).toMatchObject({ outcome: 'unknown', reason: 'home_unknown' })
-  expect(
-    (await observe({ waitMs: 15, adoptLoginShellHomes: () => new Promise(() => {}) }))[0]
-      ?.profileChecked
-  ).toMatchObject({ outcome: 'unknown', reason: 'timeout' })
-  expect(
-    (await observe({ footprint: () => Promise.reject(new Error('boom')) }))[0]?.profileChecked
-  ).toMatchObject({ outcome: 'unknown', reason: 'error' })
-
-  const writeFailed = await observe({
+  // Throwing undefined still records writeFailure once with inactive gate.
+  const throwUndefined = await capture({
+    getSettings: () => ({}),
     updateSettings: () => {
+      throw undefined
+    }
+  })
+  expect(throwUndefined).toHaveLength(1)
+  expect(throwUndefined[0]?.detail).toEqual({ outcome: 'unknown', reason: 'store_write_failed' })
+  expect(throwUndefined[0]?.writeFailure).toEqual({ error: undefined })
+  expect(isAgentHookConsentProfile(throwUndefined[0]?.settings, true)).toBe(false)
+
+  // Throwing after settings already hold v2 new preserves the settled active gate and unknown outcome.
+  let stored: AgentHookConsentGlobalSettings = {}
+  const throwAfterMutate = await capture({
+    getSettings: () => stored,
+    updateSettings: () => {
+      stored = { agentHookAdmission: { version: 2, state: 'new' } }
       throw Object.assign(new Error('readonly'), { code: 'EROFS' })
     }
   })
-  expect(writeFailed).toHaveLength(1)
-  expect(writeFailed[0]?.profileChecked).toMatchObject({
-    outcome: 'unknown',
-    reason: 'store_write_failed',
-    agent_hook_consent_active: false
-  })
-  expect(writeFailed[0]?.consentError).toEqual({
-    agent_hook_consent_rollout_v1: 'unassigned',
-    agent_hook_consent_active: false,
-    host_kind: 'local',
-    stage: 'admission_write',
-    reason: 'permission'
-  })
+  expect(throwAfterMutate).toHaveLength(1)
+  expect(throwAfterMutate[0]?.detail).toEqual({ outcome: 'unknown', reason: 'store_write_failed' })
+  expect(throwAfterMutate[0]?.writeFailure?.error).toBeInstanceOf(Error)
+  expect(isAgentHookConsentProfile(throwAfterMutate[0]?.settings, true)).toBe(true)
 })

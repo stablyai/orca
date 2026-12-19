@@ -19,6 +19,18 @@ export type AgentHookAdmission =
 
 export const AGENT_HOOK_BIRTH_ADMISSION = { version: 2, state: 'new' } as const
 
+export function isKnownAgentHookAdmission(value: unknown): value is AgentHookAdmission {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return false
+  }
+  const version = Reflect.get(value, 'version')
+  const state = Reflect.get(value, 'state')
+  return (
+    (version === 2 && state === 'new') ||
+    (version === 1 && (state === 'candidate' || state === 'new'))
+  )
+}
+
 /** The whole-computer answer: never ask again, or install for every agent including ones added later. */
 export type AgentHookPrompt = 'never' | 'all'
 

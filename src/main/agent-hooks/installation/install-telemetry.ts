@@ -1,123 +1,102 @@
-import { AGENT_HOOK_CONSENT_ACTIVE } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import {
+  AGENT_HOOK_CONSENT_ACTIVE,
+  isAgentHookConsentProfile,
+  isKnownAgentHookAdmission,
+  type AgentHookConsentGlobalSettings
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import {
-  agentHookConsentTelemetryContext,
-  classifyAgentHookConsentErrorReason,
-  classifyAgentHookInstallFailureKind,
-  isKnownStoredAgentHookAdmission
-} from '../../../shared/telemetry/agent-hook-consent-telemetry'
-import type {
-  AgentHookConsentErrorProps,
-  AgentHookConsentLaunchSource,
-  AgentHookConsentSurface,
-  AgentHookConsentTelemetryAgent,
-  AgentHookConsentTelemetryContext,
-  AgentHookInstallFailureTelemetryKind
+  AGENT_HOOK_CONSENT_MAX_DURATION_MS,
+  type AgentHookConsentErrorReason
 } from '../../../shared/telemetry/schemas/telemetry-agent-hook-consent-schemas'
+import type { HookInstallAgent } from '../../../shared/telemetry/schemas/telemetry-daemon-event-schemas'
+import type { EventProps } from '../../../shared/telemetry/telemetry-event-classification'
 import { track } from '../../telemetry/client'
-import {
-  setAgentHookBirthProofObserver,
-  type AgentHookBirthProofObservation
-} from './agent-hook-birth-proof'
+import { setAgentHookBirthProofObserver } from './agent-hook-birth-proof'
 
-export type RecordManagedHookInstallFailureOptions = {
-  active?: boolean
-  context?: AgentHookConsentTelemetryContext
-  failureKind?: AgentHookInstallFailureTelemetryKind
-  launchSource?: AgentHookConsentLaunchSource
-  surface?: AgentHookConsentSurface
-}
-
-export type ConsentAdmissionSettingsStore = {
-  getSettings: () => { agentHookAdmission?: unknown }
-}
-
-export function recordManagedHookInstallFailure(
-  agent: AgentHookConsentTelemetryAgent,
-  error: unknown,
-  options?: RecordManagedHookInstallFailureOptions
-): void {
+export function recordManagedHookInstallFailure(agent: HookInstallAgent, error: unknown): void {
   try {
-    const errorMessage = errnoCodeOrUnknown(error)
-    if (!(options?.active ?? AGENT_HOOK_CONSENT_ACTIVE)) {
-      track('agent_hook_install_failed', { agent, error_message: errorMessage })
-      return
-    }
-    const context = options?.context
-    const failureKind =
-      options?.failureKind ?? (context ? classifyAgentHookInstallFailureKind(error) : undefined)
     track('agent_hook_install_failed', {
       agent,
-      error_message: errorMessage,
-      ...context,
-      ...(failureKind !== undefined ? { failure_kind: failureKind } : {}),
-      ...(options?.launchSource !== undefined ? { launch_source: options.launchSource } : {}),
-      ...(options?.surface !== undefined ? { surface: options.surface } : {})
+      error_message: errnoCodeOrUnknown(error)
     })
   } catch (telemetryError) {
     console.error('[agent-hooks] Failed to record install-failure telemetry:', telemetryError)
   }
 }
 
-export function recordAgentHookConsentError(
-  props: AgentHookConsentErrorProps,
-  active = AGENT_HOOK_CONSENT_ACTIVE
-): boolean {
-  if (!active) {
-    return false
-  }
-  try {
-    return track('agent_hook_consent_error', props)
-  } catch (telemetryError) {
-    console.warn('[agent-hooks] Failed to record consent-error telemetry:', telemetryError)
-    return false
-  }
-}
+const localConsentContext = (settings: AgentHookConsentGlobalSettings | null) => ({
+  agent_hook_consent_rollout_v1: 'unassigned' as const,
+  agent_hook_consent_active: isAgentHookConsentProfile(settings, true),
+  host_kind: 'local' as const
+})
 
-export function reportAgentHookBirthProofObservation(
-  observation: AgentHookBirthProofObservation
-): void {
-  try {
-    track('agent_hook_profile_checked', observation.profileChecked)
-    if (observation.consentError) {
-      track('agent_hook_consent_error', observation.consentError)
+function classifyConsentErrorReason(error: unknown): AgentHookConsentErrorReason {
+  const code = errnoCodeOrUnknown(error)
+  if (code === 'unknown') {
+    if (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')) {
+      return 'timeout'
     }
-  } catch (telemetryError) {
-    console.warn('[agent-hooks] Failed to record birth-proof telemetry:', telemetryError)
+    return error instanceof SyntaxError ? 'invalid_data' : 'unknown'
   }
+  return code === 'ETIMEDOUT'
+    ? 'timeout'
+    : /^E(ACCES|PERM|ROFS)$/.test(code)
+      ? 'permission'
+      : /^E(CONNREFUSED|CONNRESET|PIPE|NOTCONN|HOSTUNREACH|NETUNREACH)$/.test(code)
+        ? 'disconnected'
+        : /^E(NOSYS|NOTSUP|OPNOTSUPP)$/.test(code)
+          ? 'unsupported'
+          : /^E(AGAIN|BUSY|MFILE|NFILE|NOMEM)$/.test(code)
+            ? 'unavailable'
+            : 'io'
 }
 
-export function reportMalformedStoredAgentHookAdmission(
-  store: ConsentAdmissionSettingsStore,
-  active = AGENT_HOOK_CONSENT_ACTIVE
+function trackConsent<N extends 'agent_hook_profile_checked' | 'agent_hook_consent_error'>(
+  name: N,
+  props: EventProps<N>
 ): void {
-  if (!active) {
-    return
-  }
-  const ctx = agentHookConsentTelemetryContext(null, 'local', active)
-  let rawAdmission: unknown
   try {
-    rawAdmission = store.getSettings().agentHookAdmission
-  } catch (error) {
-    recordAgentHookConsentError(
-      { ...ctx, stage: 'admission_read', reason: classifyAgentHookConsentErrorReason(error) },
-      active
-    )
-    return
-  }
-  if (rawAdmission !== undefined && !isKnownStoredAgentHookAdmission(rawAdmission)) {
-    recordAgentHookConsentError({ ...ctx, stage: 'admission_read', reason: 'invalid_data' }, active)
+    track(name, props)
+  } catch (telemetryError) {
+    console.warn(`[agent-hooks] Failed to record ${name} telemetry:`, telemetryError)
   }
 }
 
 /** Bind birth-proof and admission-read reporting after telemetry init without awaiting proof or replaying on later opt-in. */
 export function initializeAgentHookConsentTelemetry(
-  store: ConsentAdmissionSettingsStore,
+  store: { getSettings: () => { agentHookAdmission?: unknown } },
   active = AGENT_HOOK_CONSENT_ACTIVE
 ): void {
   if (!active) {
     return
   }
-  setAgentHookBirthProofObserver(reportAgentHookBirthProofObservation)
-  reportMalformedStoredAgentHookAdmission(store, active)
+  setAgentHookBirthProofObserver((obs) => {
+    const ctx = localConsentContext(obs.settings)
+    const duration_ms = Number.isFinite(obs.durationMs)
+      ? Math.min(AGENT_HOOK_CONSENT_MAX_DURATION_MS, Math.max(0, Math.round(obs.durationMs)))
+      : 0
+    trackConsent('agent_hook_profile_checked', { ...ctx, ...obs.detail, duration_ms })
+    if (obs.writeFailure) {
+      trackConsent('agent_hook_consent_error', {
+        ...ctx,
+        stage: 'admission_write',
+        reason: classifyConsentErrorReason(obs.writeFailure.error)
+      })
+    }
+  })
+  const reportReadError = (reason: AgentHookConsentErrorReason): void =>
+    trackConsent('agent_hook_consent_error', {
+      ...localConsentContext(null),
+      stage: 'admission_read',
+      reason
+    })
+  try {
+    const raw = store.getSettings().agentHookAdmission
+    if (raw !== undefined && !isKnownAgentHookAdmission(raw)) {
+      reportReadError('invalid_data')
+    }
+  } catch (error) {
+    reportReadError(classifyConsentErrorReason(error))
+  }
 }

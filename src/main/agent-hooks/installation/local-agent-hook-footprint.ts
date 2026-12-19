@@ -14,16 +14,12 @@ import {
 import { scanText, type LocalAgentHookFootprint } from './local-agent-hook-footprint-markers'
 
 export type { LocalAgentHookFootprint }
-export type LocalAgentHookFootprintCheckResult =
-  | { footprint: 'absent'; cause: 'clean' }
-  | { footprint: 'present'; cause: 'footprint_present' }
-  | { footprint: 'unknown'; cause: 'footprint_unknown' | 'timeout' | 'error' }
+export type LocalAgentHookFootprintResult = LocalAgentHookFootprint | 'timeout' | 'error'
 export type LocalAgentHookFootprintOptions = {
   homeDir?: string
   env?: NodeJS.ProcessEnv
   platform?: NodeJS.Platform
   timeoutMs?: number
-  signal?: AbortSignal
 }
 type TextScanner = (text: string) => LocalAgentHookFootprint
 
@@ -184,59 +180,28 @@ async function scanAccount(
   )
 }
 
-/** Read-only check for Orca hook traces left inside local agents' own folders, preserving timeout/error causes. */
-export async function readLocalAgentHookFootprintWithCause(
-  options: LocalAgentHookFootprintOptions = {}
-): Promise<LocalAgentHookFootprintCheckResult> {
-  const timeoutMs = options.timeoutMs ?? DEFAULT_DEADLINE_MS
-  if (timeoutMs <= 0 || options.signal?.aborted) {
-    return { footprint: 'unknown', cause: 'timeout' }
-  }
-  const controller = new AbortController()
-  let timer: ReturnType<typeof setTimeout> | undefined
-  let onExternalAbort: (() => void) | undefined
-  const deadline = new Promise<LocalAgentHookFootprintCheckResult>((resolve) => {
-    const expire = (): void => {
-      controller.abort()
-      resolve({ footprint: 'unknown', cause: 'timeout' })
-    }
-    onExternalAbort = expire
-    options.signal?.addEventListener('abort', expire, { once: true })
-    timer = setTimeout(expire, timeoutMs)
-  })
-  try {
-    return await Promise.race([
-      scanAccount(options, controller.signal).then(
-        (footprint): LocalAgentHookFootprintCheckResult => {
-          if (controller.signal.aborted) {
-            return { footprint: 'unknown', cause: 'timeout' }
-          }
-          if (footprint === 'absent') {
-            return { footprint: 'absent', cause: 'clean' }
-          }
-          if (footprint === 'present') {
-            return { footprint: 'present', cause: 'footprint_present' }
-          }
-          return { footprint: 'unknown', cause: 'footprint_unknown' }
-        },
-        (): LocalAgentHookFootprintCheckResult => ({
-          footprint: 'unknown',
-          cause: controller.signal.aborted ? 'timeout' : 'error'
-        })
-      ),
-      deadline
-    ])
-  } finally {
-    clearTimeout(timer)
-    if (onExternalAbort) {
-      options.signal?.removeEventListener('abort', onExternalAbort)
-    }
-  }
-}
-
 /** Read-only check for Orca hook traces left inside local agents' own folders. */
 export async function readLocalAgentHookFootprint(
   options: LocalAgentHookFootprintOptions = {}
-): Promise<LocalAgentHookFootprint> {
-  return (await readLocalAgentHookFootprintWithCause(options)).footprint
+): Promise<LocalAgentHookFootprintResult> {
+  const timeoutMs = options.timeoutMs ?? DEFAULT_DEADLINE_MS
+  if (timeoutMs <= 0) {
+    return 'timeout'
+  }
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => {
+      controller.abort()
+      resolve('timeout')
+    }, timeoutMs)
+  })
+  try {
+    const result = await Promise.race([scanAccount(options, controller.signal), deadline])
+    return controller.signal.aborted ? 'timeout' : result
+  } catch {
+    return controller.signal.aborted ? 'timeout' : 'error'
+  } finally {
+    clearTimeout(timer)
+  }
 }
