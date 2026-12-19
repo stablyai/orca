@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -35,6 +35,7 @@ function rig(overrides: Partial<PiAtRestCommandDeps> = {}, hang = false): Rig {
   const catalog = new PiAtRestCommandCatalog({
     resolveWorkspacePath: async () => workspace,
     resolveEnvironment: async () => ({ PATH: '/bin' }),
+    stateDirectory: workspace,
     resolveCommand: () => '/configured/pi',
     probeVersion: async () => ({ version: '1.7.0' }),
     connect: (launch) => {
@@ -107,6 +108,16 @@ describe('PiAtRestCommandCatalog', () => {
       PI_RELOAD_COMMAND_NAME
     ])
     expect(launches).toHaveLength(1)
+    await catalog.closeAll()
+  })
+
+  it('omits /reload when the bridge extension cannot be written for the live chat', async () => {
+    const blocked = join(workspace, 'not-a-directory')
+    await writeFile(blocked, '')
+    const { catalog } = rig({ stateDirectory: blocked })
+    expect(await catalog.settled(piRecord(), 5_000, true)).toEqual([
+      { name: 'picker-probe', kind: 'command', description: 'Picker probe' }
+    ])
     await catalog.closeAll()
   })
 

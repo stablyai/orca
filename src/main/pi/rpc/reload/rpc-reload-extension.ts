@@ -72,9 +72,10 @@ export function parsePiReloadStatus(raw: unknown): PiReloadStatus | null {
 
 /** Include /reload in resting command probes that omit the live-session bridge extension. */
 export function withPiReloadCommand(
-  commands: AgentSessionSlashCommand[]
+  commands: AgentSessionSlashCommand[],
+  bridgeAvailable = true
 ): AgentSessionSlashCommand[] {
-  if (commands.some((command) => command.name === PI_RELOAD_COMMAND_NAME)) {
+  if (!bridgeAvailable || commands.some((command) => command.name === PI_RELOAD_COMMAND_NAME)) {
     return commands
   }
   return [

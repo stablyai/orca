@@ -1,8 +1,29 @@
 import type { PiRpcSession } from '../rpc-session'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
 import type { ProviderTimelineEvent } from '../../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
-import { PI_RELOAD_SUCCESS_TEXT, type PiReloadStatus } from './rpc-reload-extension'
+import type { PiRpcPrompt } from '../prompts/rpc-prompt'
+import {
+  PI_RELOAD_COMMAND_NAME,
+  PI_RELOAD_SUCCESS_TEXT,
+  type PiReloadStatus
+} from './rpc-reload-extension'
+
+const PI_RELOAD_PROMPT = /^\/reload(?:\s|$)/
+
+/** /reload reaches the model unless Pi loaded a command of that name, so refuse it otherwise. */
+export function piReloadPromptUnavailable(
+  prompt: Pick<PiRpcPrompt, 'message' | 'images'>,
+  commands: readonly AgentSessionSlashCommand[] | undefined
+): boolean {
+  return (
+    commands !== undefined &&
+    prompt.images.length === 0 &&
+    PI_RELOAD_PROMPT.test(prompt.message.trim()) &&
+    !commands.some((command) => command.name === PI_RELOAD_COMMAND_NAME)
+  )
+}
 
 export type PiRpcReloadSessionDeps = {
   generation: string
@@ -47,7 +68,8 @@ export class PiRpcReloadCoordinator {
   }
 
   flushPending(): void {
-    if (!this.pendingRefresh) {
+    // Another turn settling must not spend the refresh the /reload prompt still owes us.
+    if (!this.pendingRefresh || this.deps.hasInFlightTurn()) {
       return
     }
     this.pendingRefresh = false
