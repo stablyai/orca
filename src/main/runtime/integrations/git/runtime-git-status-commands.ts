@@ -31,6 +31,7 @@ import { assertRuntimeReadWslDistroRunning } from './runtime-wsl-background-read
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
+import { gitRepoRootFor } from './runtime-git-repo-path'
 import { readWorktreeAtRiskLocalFiles } from '../../../git/worktrees/removal/worktree-at-risk-local-files'
 
 const FOLDER_PROJECT_STATUS_READ_ERROR =
@@ -51,7 +52,8 @@ export class RuntimeGitStatusCommands {
 
   async getRuntimeGitStatus(
     worktreeSelector: string,
-    options?: Omit<GitProviderStatusOptions, 'pushTarget'>
+    options?: Omit<GitProviderStatusOptions, 'pushTarget'>,
+    repoPath?: string
   ): Promise<GitStatusResult> {
     // A client showing this workspace is a user act; its status is the implicit wake (E9).
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
@@ -69,13 +71,17 @@ export class RuntimeGitStatusCommands {
         readError: FOLDER_PROJECT_STATUS_READ_ERROR
       }
     }
-    const provider = requireRuntimeGitProvider(target)
+    // Why: shared-link filtering belongs to the workspace root repository. A nested repository has
+    // its own config, and applying the enclosing list would hide its own files that share a name.
+    const provider = requireRuntimeGitProvider(
+      target,
+      repoPath ? { nestedRepository: true } : undefined
+    )
     const statusOptions: GitProviderStatusOptions | undefined = target.worktree.pushTarget
       ? { ...options, pushTarget: target.worktree.pushTarget }
       : options
-    return statusOptions
-      ? provider.getStatus(target.worktree.path, statusOptions)
-      : provider.getStatus(target.worktree.path)
+    const root = await gitRepoRootFor(target.worktree.path, repoPath)
+    return statusOptions ? provider.getStatus(root, statusOptions) : provider.getStatus(root)
   }
 
   async getRuntimeGitSubmoduleStatus(
@@ -99,17 +105,34 @@ export class RuntimeGitStatusCommands {
     return requireRuntimeGitProvider(target).checkIgnoredPaths(target.worktree.path, relativePaths)
   }
 
-  async getRuntimeGitRefs(worktreeSelector: string, query?: string) {
+  async getRuntimeGitRefs(worktreeSelector: string, query?: string, repoPath?: string) {
     const target = await resolveGatedGitTarget(this.host, worktreeSelector)
-    return requireRuntimeGitProvider(target).getHistoryRefs(target.worktree.path, query)
+    return requireRuntimeGitProvider(target).getHistoryRefs(
+      await gitRepoRootFor(target.worktree.path, repoPath),
+      query
+    )
+  }
+
+  async getRuntimeGitRemotes(
+    worktreeSelector: string,
+    repoPath?: string
+  ): Promise<{ name: string; url: string }[]> {
+    const target = await resolveGatedGitTarget(this.host, worktreeSelector)
+    return requireRuntimeGitProvider(target).listRemoteUrls(
+      await gitRepoRootFor(target.worktree.path, repoPath)
+    )
   }
 
   async getRuntimeGitHistory(
     worktreeSelector: string,
-    options: GitHistoryOptions = {}
+    options: GitHistoryOptions = {},
+    repoPath?: string
   ): Promise<GitHistoryResult> {
     const target = await resolveGatedGitTarget(this.host, worktreeSelector)
-    return requireRuntimeGitProvider(target).getHistory(target.worktree.path, options)
+    return requireRuntimeGitProvider(target).getHistory(
+      await gitRepoRootFor(target.worktree.path, repoPath),
+      options
+    )
   }
 
   async getRuntimeGitConflictOperation(worktreeSelector: string): Promise<GitConflictOperation> {

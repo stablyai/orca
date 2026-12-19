@@ -1,9 +1,11 @@
+import { posix } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { PLUGIN_COMMAND_ALIAS_ACTION_IDS } from '../contributions/plugin-command-actions'
 import { parseWorkspaceKey } from '../../workspace/identity/workspace-scope'
 import { spec, WORKER_ONLY } from './plugin-host-method-spec'
+import { PLUGIN_GIT_API } from './plugin-host-api-git'
 
 /**
  * Orca state and actions a full-access worker cannot reach from Node: its workspaces, terminals
@@ -235,6 +237,24 @@ export function isPluginWorkspaceRelativePath(path: string): boolean {
   )
 }
 
+/** Whether `repo` is a workspace-root-relative path a plugin may name. */
+/**
+ * Whether `repo` is a workspace-root-relative path a plugin may name. The path must already be
+ * normalised: readers strip it as a prefix from a workspace-relative file path, so `pkg/sub/` and
+ * `pkg/sub` must not both pass as the same repository.
+ */
+export function isWorkspaceRelativeRepo(repo: string): boolean {
+  if (repo === '') {
+    return true
+  }
+  if (repo.startsWith('/') || /^[A-Za-z]:[\\/]/.test(repo) || repo.includes('\\')) {
+    return false
+  }
+  // posix.normalize keeps a trailing slash, so compare against a slash-free copy too.
+  const normalized = posix.normalize(repo).replace(/\/+$/, '')
+  return normalized === repo && normalized !== '..' && !normalized.startsWith('../')
+}
+
 const editorOpenParams = lazyZodSchema(() =>
   z.strictObject({
     workspaceId,
@@ -353,5 +373,8 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
     surfaces: WORKER_ONLY,
     params: commandsRunParams,
     result: commandsRunResult
-  })
+  }),
+  // Read-only Git data sits beside the workspace methods it is addressed by: every `git.*` call
+  // names a `workspaceId` and runs on the host that owns it (plan DP-20261129-09 REQ-001).
+  ...PLUGIN_GIT_API
 }
