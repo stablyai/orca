@@ -7,6 +7,7 @@ import {
   List,
   MoreHorizontal,
   PanelLeftClose,
+  Puzzle,
   Server,
   SquareTerminal,
   UserCircle
@@ -34,6 +35,7 @@ import type { HostScreenController } from './use-host-screen-controller'
 import { HostSharedLinksSheet } from './host-shared-links-sheet'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../src/shared/mcp-servers/mcp-servers'
+import { PLUGIN_MOBILE_PANELS_RUNTIME_CAPABILITY } from '../../../src/shared/plugins/plugin-mobile-panels-capability'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 
 function isErrorVerdict(v: ConnectionVerdict): boolean {
@@ -153,6 +155,7 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
   const disconnected = connState !== 'connected'
   // Only on a host that serves MCP servers; a host that hasn't answered yet lists nothing.
   const mcpServers = useRouteCapability(MCP_SERVERS_RUNTIME_CAPABILITY)
+  const pluginPanels = useRouteCapability(PLUGIN_MOBILE_PANELS_RUNTIME_CAPABILITY)
   const hostPath = `/h/${encodeURIComponent(hostId)}`
 
   const navigationGroup: ActionSheetAction[] = [
@@ -189,6 +192,18 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
             disabled: disconnected,
             closeBeforePress: true,
             onPress: () => actions.navigateFromHostList(`${hostPath}/mcp`)
+          }
+        ]
+      : []),
+    ...(pluginPanels
+      ? [
+          {
+            id: 'plugins',
+            label: t('hostScreen.hostScreenHeader.plugins', 'Plugins'),
+            icon: Puzzle,
+            disabled: disconnected,
+            closeBeforePress: true,
+            onPress: () => actions.navigateFromHostList(`${hostPath}/plugins`)
           }
         ]
       : []),

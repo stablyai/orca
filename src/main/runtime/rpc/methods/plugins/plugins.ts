@@ -281,7 +281,8 @@ export const PLUGIN_METHODS = [
     // Enforce panel capabilities here too because headless clients relay bridge calls over RPC.
     name: 'plugins.panelAction',
     ...notShared('host-admin'),
-    callers: { phone: 'refused', teammate: 'refused' },
+    // A phone acts only through the panel session it opened, on the desktop it relays through.
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     // Apply raw admission before strict parsing so malformed/oversize traffic still consumes panel budget.
     params: PluginsPanelActionParams,
     handler: async (params, context) => {
@@ -295,13 +296,20 @@ export const PLUGIN_METHODS = [
   defineMethod({
     name: 'plugins.readPanelEntry',
     ...notShared('workspace'),
-    callers: { phone: 'refused', teammate: 'refused' },
+    // A phone opens only panels whose manifest set `mobile: true` (plugin-panel-controller).
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: PluginReadPanelEntryParams,
     handler: async (params, context): Promise<PluginFrameEntry | null> => {
       const service = await requirePluginServiceReady()
       await service.whenReady()
       const ownerKey = bindRpcPanelOwner(service, context)
-      const entry = await service.panels.open(ownerKey, params.pluginKey, params.panelId)
+      const entry = await service.panels.open(
+        ownerKey,
+        params.pluginKey,
+        params.panelId,
+        undefined,
+        { mobile: context.callerScope?.kind === 'mobile' }
+      )
       if (context.signal?.aborted) {
         service.panels.revokeOwner(ownerKey)
         return null

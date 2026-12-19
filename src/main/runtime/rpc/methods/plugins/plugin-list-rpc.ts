@@ -6,7 +6,8 @@ export const PLUGIN_LIST_METHODS = [
   defineMethod({
     name: 'plugins.list',
     ...notShared('workspace'),
-    callers: { phone: 'refused', teammate: 'refused' },
+    // Plugins and their workers run on the desktop, so a phone asks the desktop it relays through.
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: null,
     handler: async () => {
       const idle = await listIdlePluginsForRpc()
