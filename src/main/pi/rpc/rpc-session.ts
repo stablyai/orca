@@ -28,6 +28,7 @@ import {
 } from './rpc-failure-cleanup'
 import type { PiBackgroundCompactionController } from './compaction/rpc-background-compaction'
 import { trackPiProbeFolder } from './background-work/rpc-background-work-bridge'
+import { createPiSessionReloadCoordinator } from './reload/rpc-reload'
 import type { PiRelayedProcess } from './relay/pi-relay-launch'
 import { piSessionKeptForQuit } from './relay/pi-relay-reattach'
 
@@ -109,6 +110,7 @@ export class PiRpcSession {
       onInputAccepted: (clientMessageId) =>
         this.settle(clientMessageId, this.joinedTurns.accepted(clientMessageId))
     })
+    const reload = createPiSessionReloadCoordinator(this, deps.logger, this.isCurrentSession)
     this.turns = new PiRpcTurns({
       lane: this.lane,
       generation,
@@ -124,7 +126,10 @@ export class PiRpcSession {
       ...piBackgroundCompactionTurnHooks(this.backgroundCompaction),
       settled: (id, outcome) => this.settle(id, outcome),
       accepting: (id, opener) => this.joinedTurns.accepting(id, opener),
-      idle: () => this.dialogs.cancelAll('turnEnded'),
+      idle: () => {
+        this.dialogs.cancelAll('turnEnded')
+        reload.flushPending()
+      },
       claimHistory: () => this.history.claim(),
       showsIdleRow: this.history.showsIdleRow,
       failed: (error) => this.fail(error),
@@ -141,7 +146,8 @@ export class PiRpcSession {
       (frame) => this.connection.send(frame),
       (error) => this.fail(error),
       this.probeDirectory,
-      (evidence) => deps.onChildWorkEvidence?.(input.identity.sessionId, evidence, input.events)
+      (evidence) => deps.onChildWorkEvidence?.(input.identity.sessionId, evidence, input.events),
+      (status) => reload.receive(status)
     )
     this.connection = (
       deps.openConnection ??

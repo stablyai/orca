@@ -37,6 +37,7 @@ import {
   ensurePiBackgroundWorkBridge,
   type PiBackgroundWorkLaunch
 } from '../background-work/rpc-background-work-bridge'
+import { piReloadLaunchField } from '../reload/rpc-reload'
 import { piBackgroundCompactionLaunchFields } from '../compaction/rpc-background-compaction-extension'
 import { piTitlebarExtensionService } from '../../managed-extensions/titlebar-extension-service'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
@@ -66,6 +67,7 @@ export type PiRpcLaunchPartDeps = {
   probeVersion?: AgentCliVersionReader
   resolveFullAccess?: () => boolean
   ensureBackgroundWorkBridge?: () => Promise<PiBackgroundWorkLaunch | null>
+  ensureReloadExtension?: () => Promise<string | null>
   managedExtensionsEnabled?: () => boolean
   logger?: StructuredAgentSessionLogger
   /** Where a chat's standing instructions are written for Pi to read. */
@@ -236,6 +238,7 @@ export function piRpcLaunchPart(
           })
         ))
     )()
+    const reload = await piReloadLaunchField(deps)
     const bgCompaction = await piBackgroundCompactionLaunchFields({
       tools,
       hasBackgroundWork: backgroundWork !== null,
@@ -256,6 +259,7 @@ export function piRpcLaunchPart(
         ...(forkFile ? { forkFile } : {}),
         ...(replacement ? { replacement } : {}),
         ...(backgroundWork ? { backgroundWork } : {}),
+        ...reload,
         ...bgCompaction,
         ...(instructionsFile ? { instructionsFile } : {}),
         ...(skillDirs.length > 0 ? { skillDirs } : {}),

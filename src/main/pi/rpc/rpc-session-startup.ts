@@ -30,6 +30,8 @@ export class PiRpcSessionStartup {
   commands?: AgentSessionSlashCommand[]
   /** Continue capture only from a claim reconciled to Pi's current leaf. */
   historyAnchor?: PiHistoryAnchor
+  private refreshingCommands?: Promise<void>
+  private queuedCommandRefresh = false
 
   constructor(
     private readonly input: StructuredAgentSessionAcquireInput,
@@ -175,14 +177,69 @@ export class PiRpcSessionStartup {
     }
   }
 
-  private async readCommands(): Promise<void> {
+  async refreshAfterReload(generation: string): Promise<void> {
+    if (this.failedCause() || this.connection.closed || !this.isCurrent()) {
+      return
+    }
+    let observe: ((options: AgentSessionOptionsResult) => boolean) | undefined
+    const options = await this.readListing(() => {
+      observe = this.prepareObservation()
+    })
+    if (options && !this.failedCause() && !this.connection.closed && this.isCurrent()) {
+      const adopted = observe?.(options) === true
+      const { catalogListing } = withLiveCatalogListing(options)
+      this.reportOptions(generation, adopted ? options.current : {}, catalogListing)
+    }
+    if (this.failedCause() || this.connection.closed || !this.isCurrent()) {
+      return
+    }
+    await this.refreshCommands()
+  }
+
+  async refreshCommands(): Promise<void> {
+    if (this.failedCause() || this.connection.closed || !this.isCurrent()) {
+      return
+    }
+    if (this.refreshingCommands) {
+      this.queuedCommandRefresh = true
+      await this.refreshingCommands
+      return
+    }
+    const run = (async () => {
+      do {
+        this.queuedCommandRefresh = false
+        await this.readCommands(true)
+      } while (
+        this.queuedCommandRefresh &&
+        !this.failedCause() &&
+        !this.connection.closed &&
+        this.isCurrent()
+      )
+    })()
+    this.refreshingCommands = run
+    try {
+      await run
+    } finally {
+      if (this.refreshingCommands === run) {
+        this.refreshingCommands = undefined
+      }
+    }
+  }
+
+  private async readCommands(publishQuiet = false): Promise<void> {
     try {
       const result = await readPiRpcCommands(this.connection)
       if (this.failedCause() || this.connection.closed || !this.isCurrent()) {
         return
       }
+      if (
+        this.commands !== undefined &&
+        JSON.stringify(this.commands) === JSON.stringify(result.commands)
+      ) {
+        return
+      }
       this.commands = result.commands
-      this.input.events?.publish()
+      this.input.events?.publish(publishQuiet ? { activity: false } : undefined)
     } catch (error) {
       this.warn('Pi commands could not be read', 'pi-commands', error)
     }
