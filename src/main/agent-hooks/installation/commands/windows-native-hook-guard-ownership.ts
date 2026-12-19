@@ -13,7 +13,7 @@ const NATIVE_EXE_SUFFIX = new RegExp(
   'i'
 )
 const SYSTEM32_POWERSHELL_EXE =
-  /^[A-Za-z]:\/(?:[^/\r\n]+\/)*System32\/WindowsPowerShell\/v1\.0\/powershell\.exe$/i
+  /^(?:[A-Za-z]:\/(?:[^/\r\n]+\/)*System32\/WindowsPowerShell\/v1\.0\/powershell\.exe|powershell\.exe)$/i
 const POWERSHELL_PREAMBLE =
   WINDOWS_POWERSHELL_HOOK_PROGRESS_PREFIX + WINDOWS_POWERSHELL_HOOK_POLICY_BYPASS
 
@@ -32,25 +32,20 @@ function parseEncodedPowerShellCommand(
     if (/\s/.test(char)) {
       break
     }
-    if (trimmed.startsWith("'`'", index)) {
-      launcher += '`'
-      index += 3
-      continue
-    }
     if (char === '"') {
       const end = trimmed.indexOf('"', index + 1)
       if (end === -1) {
         return null
       }
       const segment = trimmed.slice(index + 1, end)
-      if (!segment || /[\r\n]/.test(segment)) {
+      if (!segment || (segment !== '$' && /[\r\n$`\\]/.test(segment))) {
         return null
       }
       launcher += segment
       index = end + 1
       continue
     }
-    if (/[;&|<>\r\n]/.test(char)) {
+    if (!/^[A-Za-z0-9_.:/\\-]$/u.test(char)) {
       return null
     }
     launcher += char

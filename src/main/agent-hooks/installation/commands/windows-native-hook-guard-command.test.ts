@@ -149,6 +149,50 @@ describe('Windows native hook guard', () => {
     }
   })
 
+  it('uses the PATH PowerShell name when SystemRoot contains a backtick', () => {
+    const previousRoot = process.env.SystemRoot
+    process.env.SystemRoot = 'D:\\Tools`X'
+    try {
+      const command = buildWindowsNativeHookGuardCommand(exeIn('C:\\Users\\Jane Doe'), 'claude')!
+      expect(command).toMatch(/^powershell\.exe -NoProfile -EncodedCommand /)
+      const matches = createManagedCommandMatcher('claude-hook.cmd')
+      expect(matches(command)).toBe(true)
+      expect(matches(replaceLauncher(command))).toBe(false)
+    } finally {
+      if (previousRoot === undefined) {
+        delete process.env.SystemRoot
+      } else {
+        process.env.SystemRoot = previousRoot
+      }
+    }
+  })
+
+  it('keeps a quoted literal dollar and rejects executable substitutions in launchers', () => {
+    const previousRoot = process.env.SystemRoot
+    process.env.SystemRoot = 'D:\\Tools$X'
+    try {
+      const command = buildWindowsNativeHookGuardCommand(exeIn('C:\\Users\\Jane Doe'), 'claude')!
+      expect(command).toMatch(
+        /^D:\/Tools"\$"X\/System32\/WindowsPowerShell\/v1\.0\/powershell\.exe -NoProfile -EncodedCommand /
+      )
+      const matches = createManagedCommandMatcher('claude-hook.cmd')
+      expect(matches(command)).toBe(true)
+      for (const launcher of [
+        'C:/Windows"$(printf user >audit.txt)"/System32/WindowsPowerShell/v1.0/powershell.exe',
+        'C:/Windows"$HOME"/System32/WindowsPowerShell/v1.0/powershell.exe',
+        'C:/Windows"`id`"/System32/WindowsPowerShell/v1.0/powershell.exe'
+      ]) {
+        expect(matches(replaceLauncher(command, launcher)), launcher).toBe(false)
+      }
+    } finally {
+      if (previousRoot === undefined) {
+        delete process.env.SystemRoot
+      } else {
+        process.env.SystemRoot = previousRoot
+      }
+    }
+  })
+
   it('owns its guard entries but never a user command that wraps the exe', () => {
     const guard = buildWindowsNativeHookGuard(exeIn('C:\\Users\\Jo Smith'), 'claude', ENV)!
     const userEntry = { ...guard, args: [...guard.args!, '&', 'echo', 'user'] }

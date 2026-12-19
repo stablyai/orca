@@ -39,15 +39,16 @@ export function encodeWindowsPowerShellHookCommand(
 const SAFE_LAUNCHER_PATH_CHAR = /^[A-Za-z0-9_.:/\\-]$/u
 
 /** Quotes shell metacharacters in place; the drive-letter head stays unquoted so PowerShell 5.1
- * can invoke the path without a call operator, while cmd.exe and Git Bash keep it one token. */
+ * can invoke the path without a call operator, while cmd.exe and Git Bash keep it one token.
+ * A backtick has no quoting form shared by cmd.exe, Git Bash and PowerShell; use the PATH name
+ * for that non-default SystemRoot instead of emitting a command one of the hosts cannot parse. */
 export function quoteWindowsPowerShellLauncherPath(exe: string): string {
+  if (exe.includes('`')) {
+    return 'powershell.exe'
+  }
   let quoted = ''
   for (const char of exe) {
-    if (SAFE_LAUNCHER_PATH_CHAR.test(char)) {
-      quoted += char
-    } else {
-      quoted += char === '`' ? `'\`'` : `"${char}"`
-    }
+    quoted += SAFE_LAUNCHER_PATH_CHAR.test(char) ? char : `"${char}"`
   }
   return quoted
 }

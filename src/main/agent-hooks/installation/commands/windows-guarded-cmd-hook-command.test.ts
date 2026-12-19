@@ -141,6 +141,37 @@ describe('Windows guarded cmd.exe batch hook command', () => {
     }
   })
 
+  it('recognizes embedded-quoted launcher metacharacters and rejects launcher substitutions', () => {
+    const previousRoot = process.env.SystemRoot
+    const stopPath = 'C:\\Users\\Jane Doe\\.orca\\agent-hooks\\antigravity-stop.cmd'
+    const matchesStop = createManagedCommandMatcher('antigravity-stop.cmd')
+    try {
+      for (const [root, prefix] of [
+        ['D:\\Tools&X', 'D:/Tools"&"X/System32/WindowsPowerShell/v1.0/powershell.exe'],
+        ['D:\\Tools$X', 'D:/Tools"$"X/System32/WindowsPowerShell/v1.0/powershell.exe']
+      ]) {
+        process.env.SystemRoot = root!
+        const wrapped = wrapWindowsGuardedBatchHookCommand(stopPath, {
+          fallbackStdout: '{"decision":""}',
+          stdinMayStayOpen: true
+        })
+        expect(wrapped.startsWith(`${prefix} -NoProfile -EncodedCommand `)).toBe(true)
+        expect(matchesStop(wrapped)).toBe(true)
+        const tampered = wrapped.replace(
+          /^.+? -NoProfile/,
+          'C:/Windows"$(printf user >audit.txt)"/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile'
+        )
+        expect(matchesStop(tampered)).toBe(false)
+      }
+    } finally {
+      if (previousRoot === undefined) {
+        delete process.env.SystemRoot
+      } else {
+        process.env.SystemRoot = previousRoot
+      }
+    }
+  })
+
   it('rejects relative, non-.orca, non-System32, tampered, or composite guarded cmd.exe commands during ownership matching', () => {
     const path = 'C:\\Users\\Alice\\.orca\\agent-hooks\\antigravity-pre-tool-use.cmd'
     const valid = buildWindowsGuardedCmdHookCommand(path, { env: ENV })!
