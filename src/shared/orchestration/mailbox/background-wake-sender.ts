@@ -13,7 +13,10 @@ export function storedSenderName(from: string | undefined): string | undefined {
   return isBackgroundWakeSender(from) ? BACKGROUND_WAKE_SENDER : from
 }
 
-/** Whether mail from this sender gets a `[Reply: ...]` line: Orca's own system senders take no reply. */
-export function offersReplyHint(from: string | undefined): boolean {
+/** A plugin handoff names its sender but has no Orca return mailbox. */
+export function offersReplyHint(from: string | undefined, type: string | undefined): boolean {
+  if (type === 'handoff' && from?.startsWith('plugin:')) {
+    return false
+  }
   return from !== BOT_ITEM_MAIL_SENDER && !isBackgroundWakeSender(from)
 }
