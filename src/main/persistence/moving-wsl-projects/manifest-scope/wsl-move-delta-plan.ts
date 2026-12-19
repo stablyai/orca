@@ -54,6 +54,8 @@ export type WslMoveHostHolding = {
   highestGeneration: number
   /** Its own repositories' folders: a project whose folder is another one there stays here. */
   repos: readonly { id: string; path: string }[]
+  /** Its project groups' ids, so Add on host never resends one the host already has. */
+  projectGroupIds?: readonly string[]
 }
 
 export type WslMovePlanRefusal =

@@ -140,7 +140,7 @@ export function exportWslMoveManifest(
   }
   const catalog: OrcadMigrationCatalogPayload = {
     repositories: repos,
-    projectGroups: referencedGroups(allGroups, [...repos, ...folderWorkspaces]),
+    projectGroups: referencedProjectGroups(allGroups, [...repos, ...folderWorkspaces]),
     folderWorkspaces
   }
   const source: OrcadMigrationLocalWslManifestSource = {
@@ -260,7 +260,7 @@ function pickLocalRows<T extends { id: string }>(
 }
 
 /** Groups the moved rows sit in, with their ancestors; copied, so rows left here keep theirs. */
-function referencedGroups(
+export function referencedProjectGroups(
   groups: readonly ProjectGroup[],
   rows: readonly (Pick<Repo, 'projectGroupId'> | Pick<FolderWorkspace, 'projectGroupId'>)[]
 ): ProjectGroup[] {

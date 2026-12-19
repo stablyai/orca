@@ -21,6 +21,7 @@ import type {
 import {
   WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL,
   WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL,
+  type WslMoveAddOnHostResult,
   type WslMoveOrchestratorRecord,
   type WslMoveOrchestratorUserAction
 } from '../../../shared/wsl-move/wsl-move-orchestrator-types'
@@ -59,6 +60,8 @@ export type WslMoveApi = {
     /** For `added-on-host`: the projects' kind:id keys. */
     projects?: string[]
   }) => Promise<{ record: WslMoveOrchestratorRecord } | null>
+  /** R38 Add on host: re-adds these present projects (kind:id keys) on the host under their own ids. */
+  addOnHost: (request: { distro: string; projects: string[] }) => Promise<WslMoveAddOnHostResult>
   /** T2: the window opened a bridge project of this distro; main never boots it. */
   orchestratorProjectOpened: (distro: string) => Promise<void>
   /** Returns the unsubscribe. `choicesLoaded` is false while main has not read the saved choices. */
@@ -92,6 +95,7 @@ export const wslMoveApi: WslMoveApi = {
   listOrchestrator: () => ipcRenderer.invoke('wslMoveOrchestrator:list'),
   orchestratorUserAction: (request) =>
     ipcRenderer.invoke('wslMoveOrchestrator:userAction', request),
+  addOnHost: (request) => ipcRenderer.invoke('wslMove:addOnHost', request),
   orchestratorProjectOpened: (distro) =>
     ipcRenderer.invoke('wslMoveOrchestrator:projectOpened', distro),
   onOrchestratorStatus: (listener) => {

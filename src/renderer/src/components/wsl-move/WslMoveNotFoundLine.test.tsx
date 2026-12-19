@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WslMoveNewDistroProject } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 
 const store = vi.hoisted(() => ({
-  addRepoPath: vi.fn(),
   fetchWslMovedProjects: vi.fn(async () => {})
 }))
 vi.mock('@/store', () => ({ useAppStore: { getState: () => store } }))
@@ -29,7 +28,6 @@ describe('the line naming what a replaced distro’s host could not re-take', ()
     render(
       <WslMoveNotFoundLine
         distro="Ubuntu"
-        environmentId="wsl:ubuntu"
         projects={[project('gone', 'missing'), { ...project('old', 'missing'), removed: true }]}
       />
     )
@@ -43,41 +41,10 @@ describe('the line naming what a replaced distro’s host could not re-take', ()
     expect(store.fetchWslMovedProjects).toHaveBeenCalled()
   })
 
-  it('adds present folders on the host and marks only the ones it added', async () => {
-    store.addRepoPath.mockImplementation(async (path: string) =>
-      path.endsWith('ok') ? { id: 'new' } : null
-    )
-    render(
-      <WslMoveNotFoundLine
-        distro="Ubuntu"
-        environmentId="wsl:ubuntu"
-        projects={[project('ok', 'present'), project('bad', 'present', 'folder')]}
-      />
-    )
-    expect(
-      screen.getByText("2 projects are in Ubuntu but weren't added to its host: ok, bad")
-    ).toBeTruthy()
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Add on host' })))
-    expect(store.addRepoPath).toHaveBeenCalledWith('/home/dev/ok', 'git', {
-      runtimeEnvironmentId: 'wsl:ubuntu',
-      displayName: 'ok'
-    })
-    expect(store.addRepoPath).toHaveBeenCalledWith('/home/dev/bad', 'folder', {
-      runtimeEnvironmentId: 'wsl:ubuntu',
-      displayName: 'bad'
-    })
-    expect(userAction).toHaveBeenCalledWith({
-      distro: 'Ubuntu',
-      action: 'added-on-host',
-      projects: ['repo:ok']
-    })
-  })
-
   it('shows nothing once every project was removed or added', () => {
     const { container } = render(
       <WslMoveNotFoundLine
         distro="Ubuntu"
-        environmentId="wsl:ubuntu"
         projects={[
           { ...project('a', 'missing'), removed: true },
           { ...project('b', 'present'), added: true }

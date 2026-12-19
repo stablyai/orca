@@ -5,7 +5,8 @@ import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-ho
 
 export function wslMoveHostHolding(
   repositories: readonly OrcadServerRepository[],
-  folderWorkspaces: readonly { id: string }[]
+  folderWorkspaces: readonly { id: string }[],
+  projectGroups: readonly { id: string }[] = []
 ): WslMoveHostHolding {
   return {
     repoIds: repositories.map((repo) => repo.id),
@@ -13,6 +14,7 @@ export function wslMoveHostHolding(
     // The host keeps no per-distro generation it can report yet.
     highestGeneration: 0,
     // As the host's commit checks them: rows on other hosts are different checkouts.
-    repos: repositories.filter(isRepoOnCatalogHost).map(({ id, path }) => ({ id, path }))
+    repos: repositories.filter(isRepoOnCatalogHost).map(({ id, path }) => ({ id, path })),
+    projectGroupIds: projectGroups.map((group) => group.id)
   }
 }

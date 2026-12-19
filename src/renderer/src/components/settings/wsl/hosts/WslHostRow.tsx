@@ -153,11 +153,7 @@ export function WslHostRow({
         onKeep={() => setConfirmingForceId(null)}
       />
     ) : moveLine ? (
-      <WslMoveOrchestratorStatusLine
-        distro={distro}
-        environmentId={environment.id}
-        onRemoveHost={() => onRemove(environment)}
-      />
+      <WslMoveOrchestratorStatusLine distro={distro} onRemoveHost={() => onRemove(environment)} />
     ) : undefined
   return (
     <ServerListRow

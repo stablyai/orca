@@ -201,6 +201,18 @@ export type WslMoveNewDistroProject = {
   added?: true
 }
 
+/**
+ * Add on host. `added`: the projects (`kind:id`) now on the host under the ids they moved with.
+ * `onHostElsewhere`: the host already lists a project at that folder under another id.
+ */
+export type WslMoveAddOnHostResult =
+  | { outcome: 'added'; added: string[]; onHostElsewhere: string[] }
+  | {
+      outcome: 'failed'
+      reason: 'unavailable' | 'move-running' | 'host-unreachable' | 'host-outdated' | 'failed'
+      detail?: string
+    }
+
 export type WslMoveOrchestratorAnswer =
   | { choice: 'not-now'; until: number }
   | { choice: 'not-asked' }

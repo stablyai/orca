@@ -20,7 +20,8 @@ describe('the WSL host holding the move planner reads', () => {
       repos: [
         { id: 'on-host', path: '/home/me/app' },
         { id: 'local-stamp', path: '/home/me/site' }
-      ]
+      ],
+      projectGroupIds: []
     })
   })
 })

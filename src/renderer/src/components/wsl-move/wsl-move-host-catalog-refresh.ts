@@ -32,9 +32,13 @@ export function refreshWslMoveHostCatalogs(
   previous: Record<string, WslMoveOrchestratorRecord>,
   next: Record<string, WslMoveOrchestratorRecord>
 ): void {
-  if (!endedMoveToHost(previous, next)) {
-    return
+  if (endedMoveToHost(previous, next)) {
+    refetchWslMoveHostCatalogs()
   }
+}
+
+/** Every host's projects and the moved list, refetched. */
+export function refetchWslMoveHostCatalogs(): void {
   const store = useAppStore.getState()
   void Promise.allSettled([
     store.fetchReposForAllHosts(),

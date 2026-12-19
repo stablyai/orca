@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { toast } from 'sonner'
 import { CircleAlert } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
@@ -12,9 +13,11 @@ import {
 } from '@/components/ui/dialog'
 import { useAppStore } from '@/store'
 import type {
+  WslMoveAddOnHostResult,
   WslMoveNewDistroProject,
   WslMoveOrchestratorRecord
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { refetchWslMoveHostCatalogs } from './wsl-move-host-catalog-refresh'
 
 // The line stays one line's worth; the rest are counted in the number.
 const NAMES_SHOWN = 5
@@ -72,32 +75,48 @@ async function removeNotFound(distro: string): Promise<void> {
   await useAppStore.getState().fetchWslMovedProjects()
 }
 
-/** Adds each folder on the host through the normal Add; only the ones it added are marked. */
-async function addOnHost(
+function addOnHostFailure(
+  t: Translate,
   distro: string,
-  environmentId: string,
+  result: Extract<WslMoveAddOnHostResult, { outcome: 'failed' }>
+): string {
+  if (result.reason === 'move-running') {
+    return t(
+      'wslMove.orchestrator.addOnHostMoveRunning',
+      'A move to the {{distro}} host is running. Try Add on host again when it finishes.',
+      { distro }
+    )
+  }
+  if (result.reason === 'host-outdated') {
+    return t(
+      'wslMove.orchestrator.addOnHostUpdate',
+      'Update Orca in {{distro}}, then try Add on host again.',
+      { distro }
+    )
+  }
+  return t(
+    'wslMove.orchestrator.addOnHostFailed',
+    "Couldn't add the projects on the {{distro}} host, so nothing changed. Try again.",
+    { distro }
+  )
+}
+
+/** Main re-adds them on the host under the ids they moved with, so their chats and sessions resolve. */
+async function addOnHost(
+  t: Translate,
+  distro: string,
   projects: readonly WslMoveNewDistroProject[]
 ): Promise<void> {
-  const { addRepoPath } = useAppStore.getState()
-  const added: string[] = []
-  for (const project of projects) {
-    const options = { runtimeEnvironmentId: environmentId, displayName: project.name }
-    const repo = await addRepoPath(
-      project.path,
-      project.kind === 'repo' ? 'git' : 'folder',
-      options
-    )
-    if (repo) {
-      added.push(`${project.kind}:${project.id}`)
-    }
+  const result = await window.api.wslMove.addOnHost({
+    distro,
+    projects: projects.map(({ kind, id }) => `${kind}:${id}`)
+  })
+  if (result.outcome === 'failed') {
+    toast.error(addOnHostFailure(t, distro, result), { description: result.detail })
+    return
   }
-  if (added.length > 0) {
-    await window.api.wslMove.orchestratorUserAction({
-      distro,
-      action: 'added-on-host',
-      projects: added
-    })
-  }
+  // The host's catalog changed without a host-list or window change, so nothing else refetches it.
+  refetchWslMoveHostCatalogs()
 }
 
 function Line({ text, children }: { text: string; children: React.ReactNode }) {
@@ -115,11 +134,9 @@ function Line({ text, children }: { text: string; children: React.ReactNode }) {
 /** R38: the moved projects the user's Move to a replaced distro's host could not re-take. */
 export function WslMoveNotFoundLine({
   distro,
-  environmentId,
   projects
 }: {
   distro: string
-  environmentId: string
   projects: readonly WslMoveNewDistroProject[]
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -141,7 +158,7 @@ export function WslMoveNotFoundLine({
             disabled={adding}
             onClick={() => {
               setAdding(true)
-              void addOnHost(distro, environmentId, present)
+              void addOnHost(t, distro, present)
                 .catch(console.error)
                 .finally(() => setAdding(false))
             }}

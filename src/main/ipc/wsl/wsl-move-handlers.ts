@@ -30,6 +30,11 @@ import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/ex
 import { listUnfinishedWslMoves } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-host-automations-rewrite'
 import { runTrackedWslMove } from '../../telemetry/wsl-move-telemetry'
 import { currentWslMoveOrchestrator } from './wsl-move-orchestrator-start'
+import { wslMoveJournalKey } from '../../../shared/wsl-move/wsl-move-cutover'
+import { wslMoveNewDistroProjectKey } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-new-distro-projects'
+import { addWslMovedProjectsOnHost } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-add-on-host'
+import type { WslMoveAddOnHostResult } from '../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { runAsWslUserAct } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { readWslBridgeDistroRegistrations } from '../../wsl/discovery/wsl-bridge-distro-registrations'
 
 import {
@@ -50,7 +55,8 @@ export const WSL_MOVE_HANDLER_CHANNELS = [
   'wslMove:listUnfinished',
   'wslMove:isRunning',
   'wslMove:useProjectHereAgain',
-  'wslMove:distroRegistrations'
+  'wslMove:distroRegistrations',
+  'wslMove:addOnHost'
 ] as const
 
 type RendererEvent = { sender?: Pick<WebContents, 'id' | 'session'> }
@@ -179,6 +185,41 @@ function registerWslMoveDriverHandlers(
   )
   // The quit prompt's question; a quit now loses the run, which the next launch undoes.
   ipcMain.handle('wslMove:isRunning', (): boolean => wslHostsGateOpen() && isAnyWslMoveRunning())
+  // R38 Add on host: the user's click, so its connect may start the distro.
+  ipcMain.handle(
+    'wslMove:addOnHost',
+    async (event: RendererEvent, request: unknown): Promise<WslMoveAddOnHostResult> => {
+      const parsed = parseAddOnHostRequest(request)
+      if (refuseUnlessOpen(event, wslHostsServing) || !parsed || !driverDeps) {
+        return { outcome: 'failed', reason: 'unavailable' }
+      }
+      // Only what the line offers: a folder the new distro has, not added yet.
+      const offered = new Set(
+        currentWslMoveOrchestrator()
+          ?.list()
+          .find((record) => wslMoveJournalKey(record.distro) === wslMoveJournalKey(parsed.distro))
+          ?.newDistroProjects?.projects.filter(
+            (project) => project.folder === 'present' && !project.added
+          )
+          .map(wslMoveNewDistroProjectKey)
+      )
+      const projects = parsed.projects.filter((key) => offered.has(key))
+      const deps = driverDeps()
+      const result = await runAsWslUserAct(parsed.distro, () =>
+        addWslMovedProjectsOnHost(getUserDataPath(), parsed.distro, projects, {
+          connectHost: () => deps.connectHost(parsed.distro),
+          now: () => new Date()
+        })
+      )
+      if (result.outcome === 'added') {
+        const onHost = [...result.added, ...result.onHostElsewhere]
+        if (onHost.length > 0) {
+          await currentWslMoveOrchestrator()?.userAction(parsed.distro, 'added-on-host', onHost)
+        }
+      }
+      return result
+    }
+  )
   ipcMain.handle(
     'wslMove:cancel',
     (event: RendererEvent, distro: unknown): boolean =>
@@ -186,6 +227,23 @@ function registerWslMoveDriverHandlers(
       typeof distro === 'string' &&
       cancelWslMove(distro)
   )
+}
+
+function parseAddOnHostRequest(request: unknown): { distro: string; projects: string[] } | null {
+  if (
+    typeof request !== 'object' ||
+    request === null ||
+    !('distro' in request) ||
+    typeof request.distro !== 'string' ||
+    !('projects' in request) ||
+    !Array.isArray(request.projects)
+  ) {
+    return null
+  }
+  const projects = request.projects
+    .filter((key): key is string => typeof key === 'string')
+    .slice(0, 500)
+  return { distro: request.distro, projects }
 }
 
 function invalidRequest(): WslMoveRefusal {

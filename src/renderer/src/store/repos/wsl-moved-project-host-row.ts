@@ -40,7 +40,7 @@ export function wslMovedProjectHasHostRow(
   const onDistroHost = (hostId: string): boolean =>
     wslMovedProjectOnHost(project, catalog.runtimeEnvironments, hostId) !== null
   const listsProject = catalog.repos.some((repo) => {
-    // Add on host registers a folder as a folder-kind repo. It never stands for a Git project by
+    // A folder re-added by hand is a folder-kind repo. It never stands for a Git project by
     // folder: a replacement without Git must not hide the Git project's entry.
     const sameKind = isFolderRepo(repo) === (project.kind === 'folder')
     const sameRow =

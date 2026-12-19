@@ -26,6 +26,7 @@ const NON_WINDOWS_ALL_CHANNELS = [
   'wslMove:useProjectHereAgain',
   'wslMoveOrchestrator:userAction',
   'wslMove:distroRegistrations',
+  'wslMove:addOnHost',
   'wslDriveProject:preview',
   'wslDriveProject:convert',
   'wslDriveProject:repairWorktrees',
@@ -67,6 +68,7 @@ export function registerNonWindowsWslIpcStubs(): void {
   }))
   ipcMain.handle('wslMoveOrchestrator:userAction', () => null)
   ipcMain.handle('wslMove:distroRegistrations', () => null)
+  ipcMain.handle('wslMove:addOnHost', () => ({ outcome: 'failed', reason: 'unavailable' }))
   ipcMain.handle('wslDriveProject:preview', () => {
     throw new Error('wsl_drive_project_unavailable')
   })
