@@ -37,7 +37,9 @@ test('sample factory flow: Kanban, Architect, Inbox reply @golden', async ({ orc
   ).toBeVisible()
 
   await openFactoryPanel(orcaPage, 'Inbox')
-  await orcaPage.getByText('How long should old uploads be kept?').first().click()
+  await expect(orcaPage.getByText('How long should old uploads be kept?').first()).toBeVisible()
+  // The first card is the architect's escalation; only its button opens the thread.
+  await orcaPage.getByRole('button', { name: 'Open thread' }).first().click()
   const reply = orcaPage.getByRole('textbox', { name: "Reply to architect's message" })
   await reply.fill('Keep them for 30 days.')
   await orcaPage.getByRole('button', { name: 'Send reply' }).click()
