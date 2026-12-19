@@ -32,7 +32,7 @@ import {
   botFoldLiveStatus,
   type BotWorkspaceLiveCounts
 } from '../../../../shared/bots/bot-sidebar-workspaces'
-import { BotAvatar } from './BotAvatar'
+import { BotStoppableAvatar } from './BotPictureStopButton'
 import { FOLD_TOGGLE_CLASS } from './BotChatRowControls'
 import { botRowLineAge, BotRowLineView } from './BotRowActivityLine'
 import { BotRowMenuFooter, BotRowMenuItems, BotRowWindowMenuItems } from './BotRowContextMenu'
@@ -124,7 +124,13 @@ export function BotRow({
   return (
     <>
       <BotSidebarRow
-        avatar={<BotAvatar bot={bot} className="size-8 rounded-md text-sm" />}
+        avatar={
+          <BotStoppableAvatar
+            bot={bot}
+            className="size-8 rounded-md text-sm"
+            stopClassName="rounded-md"
+          />
+        }
         name={bot.name}
         nameMark={shareLine ? <BotShareMark line={shareLine} /> : null}
         windowBadge={

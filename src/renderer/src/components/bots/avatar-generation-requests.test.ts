@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
 import type { AvatarGenerationResult } from '../../../../shared/avatar-generation/avatar-generation-contract'
@@ -36,11 +37,15 @@ vi.mock('./generated-avatar-descriptions', () => ({
 }))
 
 import {
+  avatarRequestPending,
   cancelAvatarRequest,
   handOffAvatarRequest,
   releaseAvatarRequest,
   resetAvatarRequestsForTests,
   startAvatarRequest,
+  stopBotPictureGeneration,
+  useBotPictureGenerating,
+  useBotPictureStoppable,
   type AvatarRequestHost
 } from './avatar-generation-requests'
 import {
@@ -310,5 +315,87 @@ describe('avatar generation requests', () => {
     expect(mocks.cancel).toHaveBeenCalledWith({ requestId: id })
     expect(at.landed).not.toHaveBeenCalled()
     expect(mocks.uploadBotAvatar).not.toHaveBeenCalled()
+  })
+
+  it("stops a bot's run with its picker closed, drops the late result, and lets the next run land", async () => {
+    const landFirst = nextRun()
+    const { id } = startFor({ kind: 'bot', bot: bot() })
+    releaseAvatarRequest(id)
+
+    stopBotPictureGeneration({ hostId: 'local', id: 'b1' })
+    await landFirst(made)
+    await flush()
+
+    expect(mocks.cancel).toHaveBeenCalledWith({ requestId: id })
+    expect(avatarRequestPending(id)).toBe(false)
+    expect(mocks.uploadBotAvatar).not.toHaveBeenCalled()
+
+    const landSecond = nextRun()
+    const { host: again } = startFor({ kind: 'bot', bot: bot() })
+    await landSecond(made)
+    await flush()
+
+    expect(again.landed).toHaveBeenCalledTimes(1)
+    expect(mocks.uploadBotAvatar).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops a run with its picker open and puts that host back to idle', () => {
+    nextRun()
+    const { id, host: at } = startFor({ kind: 'bot', bot: bot() })
+
+    stopBotPictureGeneration({ hostId: 'local', id: 'b1' })
+
+    expect(at.ended).toHaveBeenCalledTimes(1)
+    expect(at.failed).not.toHaveBeenCalled()
+    expect(avatarRequestPending(id)).toBe(false)
+  })
+
+  it("leaves another bot's run alone", async () => {
+    const land = nextRun()
+    const { id } = startFor({ kind: 'bot', bot: bot({ id: 'b2' }) })
+
+    stopBotPictureGeneration({ hostId: 'local', id: 'b1' })
+    await land(made)
+    await flush()
+
+    expect(mocks.cancel).not.toHaveBeenCalled()
+    expect(avatarRequestPending(id)).toBe(false)
+    expect(mocks.uploadBotAvatar).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not take back a picture whose upload has begun', async () => {
+    let finishUpload: (saved: Bot) => void = () => {}
+    mocks.uploadBotAvatar.mockImplementationOnce(
+      () => new Promise<Bot>((done) => (finishUpload = done))
+    )
+    const land = nextRun()
+    const { id, host: at } = startFor({ kind: 'bot', bot: bot() })
+    await land(made)
+    await flush()
+
+    stopBotPictureGeneration({ hostId: 'local', id: 'b1' })
+
+    expect(mocks.cancel).not.toHaveBeenCalled()
+    expect(avatarRequestPending(id)).toBe(true)
+    finishUpload(bot({ avatar: 'upload:abc', avatarRevision: 9 }))
+    await flush()
+    expect(avatarRequestPending(id)).toBe(false)
+    expect(at.ended).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops offering Stop to a mounted row once the upload begins, while it still shows generating', async () => {
+    mocks.uploadBotAvatar.mockImplementationOnce(() => new Promise<Bot>(() => {}))
+    const ref = bot()
+    const stoppable = renderHook(() => useBotPictureStoppable(ref))
+    const generating = renderHook(() => useBotPictureGenerating(ref))
+    const land = nextRun()
+    startFor({ kind: 'bot', bot: bot() })
+    await waitFor(() => expect(stoppable.result.current).toBe(true))
+
+    await land(made)
+    await flush()
+
+    await waitFor(() => expect(stoppable.result.current).toBe(false))
+    expect(generating.result.current).toBe(true)
   })
 })

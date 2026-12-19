@@ -2,7 +2,6 @@
 // that asked for it, and its picture lands on the bot it was asked for, once, unless a newer choice was
 // made since. A picture for a bot that exists is uploaded here behind the host's revision check; a host
 // without the check gets it from the open picker instead (BotPictureButton), still only while eligible.
-import { useSyncExternalStore } from 'react'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { botHostHas } from '@/lib/bot-host-status'
 import { useAppStore } from '@/store'
@@ -14,6 +13,7 @@ import type {
   AvatarImageAgent,
   GeneratedAvatarImage
 } from '../../../../shared/avatar-generation/avatar-generation-contract'
+import { finish, notify, requests } from './avatar-generation-request-registry'
 import { avatarPngFromBlob } from './bot-avatar-intake'
 import { avatarGenerationApi, setAvatarAgentStatus } from './avatar-generation-capability-store'
 import { rememberGeneratedPicture } from './generated-avatar-descriptions'
@@ -31,26 +31,15 @@ import {
 } from './avatar-generation-request-apply'
 
 export type { AvatarRequestHost, AvatarRequestOwner, GeneratedAvatar }
+export {
+  useBotPictureGenerating,
+  useBotPictureStoppable
+} from './avatar-generation-request-registry'
 
-const requests = new Map<string, Request>()
-const listeners = new Set<() => void>()
 let signedOutEpoch = 0
-
-function notify(): void {
-  for (const listener of listeners) {
-    listener()
-  }
-}
 
 function ownerKey(owner: Owner): string {
   return owner.kind === 'bot' ? botRefKey(owner.ref) : owner.key
-}
-
-function finish(request: Request): void {
-  if (requests.get(request.id) === request) {
-    requests.delete(request.id)
-    notify()
-  }
 }
 
 function cancelRun(request: Request): void {
@@ -223,6 +212,21 @@ export function cancelAvatarRequest(id: string): void {
   }
 }
 
+/** Ends every picture being made for the bot, with or without a picker open: the agent is told to stop,
+ *  a late result is ignored, and the bot keeps the picture it has. One already being uploaded finishes. */
+export function stopBotPictureGeneration(bot: BotRef): void {
+  const key = botRefKey(bot)
+  for (const request of Array.from(requests.values())) {
+    if (
+      request.owner.kind === 'bot' &&
+      botRefKey(request.owner.ref) === key &&
+      request.status !== 'applying'
+    ) {
+      cancelRun(request)
+    }
+  }
+}
+
 /** The host that asked is going away. A run for a bot not yet made ends with it; one for a bot that
  *  exists keeps going, if its host can check the revision, and lands on its own. */
 export function releaseAvatarRequest(id: string): void {
@@ -301,28 +305,6 @@ export function handOffAvatarRequest(
       }
     }
   }
-}
-
-function botGenerating(key: string): boolean {
-  for (const request of requests.values()) {
-    if (request.owner.kind === 'bot' && botRefKey(request.owner.ref) === key) {
-      return true
-    }
-  }
-  return false
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
-
-/** Whether a picture is being made for the bot, from any picker in this window, open or closed. */
-export function useBotPictureGenerating(bot: BotRef): boolean {
-  const key = botRefKey(bot)
-  return useSyncExternalStore(subscribe, () => botGenerating(key))
 }
 
 /** For tests: forget every run. */
