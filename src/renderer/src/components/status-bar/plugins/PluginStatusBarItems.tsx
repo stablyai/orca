@@ -23,6 +23,7 @@ import {
   type ActivePluginStatusBarItem
 } from '@/store/plugins/status-bar/plugin-status-bar-items'
 import type { PluginStatusBarItemAlignment } from '../../../../../shared/plugins/contributions/plugin-status-bar-item-contribution'
+import { PluginPanelStatusBarItem } from './PluginPanelStatusBarItem'
 import { attachSidewaysWheel } from '../../tab-bar/strip/tab-strip-scroll-metrics'
 
 const ITEM_CLASS =
@@ -59,6 +60,13 @@ function PluginStatusBarItem({
       {item.text !== undefined ? <span className="text-[11px]">{item.text}</span> : null}
     </>
   )
+  if (item.panelTabKey) {
+    return (
+      <PluginPanelStatusBarItem item={item} tabKey={item.panelTabKey} className={ITEM_CLASS}>
+        {content}
+      </PluginPanelStatusBarItem>
+    )
+  }
   return (
     <Tooltip>
       <TooltipTrigger asChild>
