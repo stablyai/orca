@@ -462,7 +462,7 @@ describe('relocateProjectPath', () => {
   it('keeps a failed chat move retryable after the profile is reopened', async () => {
     sandbox = await realpath(await mkdtemp(join(tmpdir(), 'orca-relocate-retry-')))
     const oldDir = join(sandbox, 'before')
-    const newDir = join(sandbox, 'after')
+    const newDir = sandbox
     const dataFile = join(sandbox, 'profile', 'data.json')
     const chatsPath = join(sandbox, 'chats')
     await mkdir(join(oldDir, 'sub'), { recursive: true })
@@ -478,8 +478,10 @@ describe('relocateProjectPath', () => {
     store.addRepo(repo)
     const setup = store.getProjectHostSetups().find((entry) => entry.repoId === repo.id)!
     const priorWorkspace = `retry::${oldDir}`
-    const oldChatOnlyWorkspace = `retry::${join(oldDir, 'sub')}`
-    const newChatOnlyWorkspace = `retry::${join(newDir, 'sub')}`
+    const oldPin = join(oldDir, 'before', 'historical')
+    const newPin = join(newDir, 'before', 'historical')
+    const oldChatOnlyWorkspace = `retry::${oldPin}`
+    const newChatOnlyWorkspace = `retry::${newPin}`
     const chatStore = await openTestAgentSessionRecordStore(chatsPath, { hostId: 'local' })
     const location: AgentSessionExecutionLocation = {
       executionHostId: 'local',
@@ -489,8 +491,14 @@ describe('relocateProjectPath', () => {
     }
     await seedChat(chatStore, 'chat-move-me', location, join(oldDir, 'sub'))
     await seedChat(chatStore, 'outside-pin', location, sandbox)
-    await seedChat(chatStore, 'chat-only', { ...location, workspaceId: oldChatOnlyWorkspace })
-    await rename(oldDir, newDir)
+    await seedChat(
+      chatStore,
+      'chat-only',
+      { ...location, workspaceId: oldChatOnlyWorkspace },
+      oldPin
+    )
+    await rename(join(oldDir, 'sub'), join(newDir, 'sub'))
+    await rm(oldDir, { recursive: true })
     let activeChats = chatStore
     const notifications: [string, string][] = []
     const relocate = () =>
@@ -561,6 +569,10 @@ describe('relocateProjectPath', () => {
     expect(reopenedChats.getRecord('chat-move-me')?.location.workspaceId).toBe(`retry::${newDir}`)
     expect(reopenedChats.getRecord('chat-move-me')?.launchDirectory).toBe(join(newDir, 'sub'))
     expect(reopenedChats.getRecord('outside-pin')?.launchDirectory).toBe(sandbox)
+    expect(reopenedChats.getRecord('chat-only')).toMatchObject({
+      location: { workspaceId: newChatOnlyWorkspace },
+      launchDirectory: newPin
+    })
     expect(notifications).toContainEqual([oldChatOnlyWorkspace, newChatOnlyWorkspace])
     await closeTestStores()
     store = createSqliteTestStore(Store, { dataFile })

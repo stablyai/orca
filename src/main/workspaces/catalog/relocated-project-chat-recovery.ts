@@ -76,13 +76,15 @@ async function rekeyRelocatedProjectChats(
   for (const { oldId, newId } of movedPairs) {
     rekeyMap.set(oldId, newId)
   }
+  const knownDestinations = new Set(rekeyMap.values())
   const extraPairs: RelocatedWorktreePair[] = []
   for (const record of chatStore.listRecords()) {
     if (record.location.executionHostId !== executionHostId) {
       continue
     }
     const { workspaceId } = record.location
-    if (rekeyMap.has(workspaceId)) {
+    // A completed destination can still be under fromRoot when moving to an ancestor.
+    if (rekeyMap.has(workspaceId) || knownDestinations.has(workspaceId)) {
       continue
     }
     const mapped = mapChatWorkspaceId(oldRepo, workspaceId, oldRepo.path, destinationPath)
@@ -93,6 +95,9 @@ async function rekeyRelocatedProjectChats(
   }
   if (rekeyMap.size === 0) {
     return movedPairs
+  }
+  if ([...rekeyMap].some(([from, to]) => from !== to && rekeyMap.has(to))) {
+    throw new Error('Overlapping native chat relocation paths cannot be safely retried.')
   }
   const discoveredPairs = extraPairs.length > 0 ? [...movedPairs, ...extraPairs] : null
   if (discoveredPairs) {

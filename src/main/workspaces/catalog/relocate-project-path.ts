@@ -60,7 +60,6 @@ async function relocateUnlocked(
   const runtime = resolveLocalWorkspaceRuntime(store, repo, repo.path)
   if (
     !isRepoOnCatalogHost(repo) ||
-    Boolean(repo.connectionId) ||
     wslDistroForPath(repo.path) ||
     runtime?.status === 'repair-required' ||
     runtime?.runtime.kind === 'wsl'

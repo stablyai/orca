@@ -1,6 +1,5 @@
 import {
   getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import {
@@ -9,14 +8,9 @@ import {
 } from '../../../../shared/file-access/cross-platform-path'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import {
-  workspaceSessionPartitionHostId,
-  workspaceSessionPartitionIdsForHost
-} from '../../../../shared/workspace-session/workspace-session-partition-owner'
 import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import { WORKTREE_IDENTITY_MIGRATION_DOMAINS } from '../../profile-save-domains'
-import { replaceWorkspaceSessionPartitions } from '../../restoring-sessions/workspace-session-partition-replacement'
 import { applyProjectHostSetupCompatibilityState } from '../../tracking-repos/project-host-compatibility'
 import { findRepoRowForHostScopedWrite } from '../../tracking-repos/repo-update-operations'
 import { migrateWorktreeIdentity } from '../../tracking-repos/worktree-identity-migration'
@@ -86,38 +80,6 @@ function rebaseMovedWorktreeMetadata(
   }
 }
 
-function rebaseMovedSessions(
-  state: PersistedState,
-  { oldId, newId }: RelocatedWorktreePair,
-  hostId: ExecutionHostId,
-  oldRoot: string,
-  newRoot: string
-): void {
-  const ownedHosts = new Set<ExecutionHostId>(workspaceSessionPartitionIdsForHost(hostId))
-  if (ownedHosts.has(LOCAL_EXECUTION_HOST_ID) && state.workspaceSession) {
-    const rebased = rebaseWorkspaceSessionPathsForWorktree(
-      state.workspaceSession,
-      newId,
-      oldRoot,
-      newRoot,
-      oldId
-    )
-    if (rebased) {
-      state.workspaceSession = rebased
-    }
-  }
-  const partitions = replaceWorkspaceSessionPartitions(
-    state.workspaceSessionsByHostId,
-    (session, partitionHostId) =>
-      ownedHosts.has(workspaceSessionPartitionHostId(partitionHostId))
-        ? rebaseWorkspaceSessionPathsForWorktree(session, newId, oldRoot, newRoot, oldId)
-        : null
-  )
-  if (partitions !== state.workspaceSessionsByHostId) {
-    state.workspaceSessionsByHostId = partitions
-  }
-}
-
 function updateProjectMemberSourcePaths(
   state: PersistedState,
   repoId: string,
@@ -178,10 +140,11 @@ export function relocateProjectPathRecord(
 
   for (const { oldId, newId } of pairs) {
     clearDestinationStamp(state, newId, hostId)
-    migrateWorktreeIdentity(state, oldId, newId, false, hostId)
+    migrateWorktreeIdentity(state, oldId, newId, false, hostId, (session) =>
+      rebaseWorkspaceSessionPathsForWorktree(session, newId, oldPath, destinationPath, oldId)
+    )
     migrateWorktreeMetadataLocator(state, oldId, newId, hostId)
     rebaseMovedWorktreeMetadata(state, newId, hostId, oldPath, destinationPath)
-    rebaseMovedSessions(state, { oldId, newId }, hostId, oldPath, destinationPath)
   }
 
   applyProjectHostSetupCompatibilityState(state, state.repos)

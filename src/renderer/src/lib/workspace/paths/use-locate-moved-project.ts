@@ -70,6 +70,49 @@ export async function relocateLocalFolderWorkspaceWithPicker(
   return true
 }
 
+function observeLocalRepoPath(
+  repoId: string,
+  path: string,
+  onStatus: (status: FolderWorkspacePathStatus) => void
+): () => void {
+  let generation = 0
+  const refresh = async (): Promise<void> => {
+    const id = ++generation
+    const status = await window.api.folderWorkspaces
+      .getPathStatus({ scope: 'path', path, localRepoId: repoId })
+      .catch((): FolderWorkspacePathStatus => ({ path, exists: false, reason: 'unavailable' }))
+    if (id === generation) {
+      onStatus(status)
+    }
+  }
+  const onFocus = (): void => {
+    void refresh()
+  }
+  onFocus()
+  window.addEventListener('focus', onFocus)
+  return () => {
+    generation += 1
+    window.removeEventListener('focus', onFocus)
+  }
+}
+
+async function locateWithPendingStatus(
+  repo: Repo,
+  setLocating: (locating: boolean) => void,
+  onRelocated?: () => void
+): Promise<boolean> {
+  setLocating(true)
+  try {
+    const relocated = await relocateLocalRepoWithPicker(repo)
+    if (relocated) {
+      onRelocated?.()
+    }
+    return relocated
+  } finally {
+    setLocating(false)
+  }
+}
+
 export function useLocateMovedProject(
   repo: Repo | null | undefined,
   options?: { enabled?: boolean; onRelocated?: () => void }
@@ -81,6 +124,7 @@ export function useLocateMovedProject(
 } {
   const enabled = (options?.enabled ?? true) && isRelocatableLocalRepo(repo)
   const repoPath = enabled && repo ? repo.path : null
+  const repoId = enabled && repo ? repo.id : null
   const [statusRecord, setStatusRecord] = useState<{
     path: string
     status: FolderWorkspacePathStatus
@@ -88,33 +132,13 @@ export function useLocateMovedProject(
   const [locating, setLocating] = useState(false)
 
   useEffect(() => {
-    if (!repoPath) {
+    if (!repoPath || !repoId) {
       return
     }
-    let requestId = 0
-    const refresh = async (): Promise<void> => {
-      const id = ++requestId
-      const status = await window.api.folderWorkspaces
-        .getPathStatus({ scope: 'path', path: repoPath })
-        .catch((): FolderWorkspacePathStatus => ({
-          path: repoPath,
-          exists: false,
-          reason: 'unavailable'
-        }))
-      if (requestId === id) {
-        setStatusRecord({ path: repoPath, status })
-      }
-    }
-    const onFocus = (): void => {
-      void refresh()
-    }
-    onFocus()
-    window.addEventListener('focus', onFocus)
-    return () => {
-      requestId += 1
-      window.removeEventListener('focus', onFocus)
-    }
-  }, [repoPath, repo])
+    return observeLocalRepoPath(repoId, repoPath, (status) => {
+      setStatusRecord({ path: repoPath, status })
+    })
+  }, [repoPath, repoId, repo])
 
   const pathStatus =
     repoPath !== null && statusRecord?.path === repoPath ? statusRecord.status : null
@@ -126,16 +150,7 @@ export function useLocateMovedProject(
     if (!repo || locating) {
       return false
     }
-    setLocating(true)
-    try {
-      const relocated = await relocateLocalRepoWithPicker(repo)
-      if (relocated) {
-        onRelocated?.()
-      }
-      return relocated
-    } finally {
-      setLocating(false)
-    }
+    return locateWithPendingStatus(repo, setLocating, onRelocated)
   }, [repo, locating, onRelocated])
 
   return { pathStatus, isMissing, locating, locate }

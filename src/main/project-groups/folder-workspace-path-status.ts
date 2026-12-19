@@ -1,5 +1,7 @@
 import { resolveQualifiedFolderWorkspaceResult } from '../../shared/folder-workspaces/folder-workspace-execution-host'
 import {
+  isRepoOnCatalogHost,
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
@@ -204,6 +206,15 @@ export async function getFolderWorkspacePathStatus(
   store: FolderWorkspacePathStatusStore,
   request: FolderWorkspacePathStatusRequest
 ): Promise<FolderWorkspacePathStatus> {
+  if (request.scope === 'path' && request.localRepoId) {
+    const repo = store
+      .getRepos()
+      .find((entry) => entry.id === request.localRepoId && isRepoOnCatalogHost(entry))
+    if (!repo || repo.path !== request.path || request.connectionId) {
+      return { path: request.path, exists: false, reason: 'unavailable' }
+    }
+    return getResolvedFolderWorkspacePathStatus({ folderPath: repo.path }, LOCAL_EXECUTION_HOST_ID)
+  }
   if (request.scope === 'folder-workspace') {
     const result = resolveQualifiedFolderWorkspaceResult(
       {

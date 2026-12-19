@@ -10,7 +10,12 @@ import {
   ownedEditorFileId,
   parseOwnedEditorFileId
 } from '../../../shared/workspace-session/workspace-session-pane-ownership'
+import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { Tab, TabGroup } from '../../../shared/workspace-layout/tab-groups/tab-types'
+
+function isLocalEditorFile(file: PersistedOpenFile): boolean {
+  return !file.externalSshTargetId && (file.runtimeEnvironmentId?.trim() || 'local') === 'local'
+}
 
 function rebaseOpenFiles(
   files: readonly PersistedOpenFile[],
@@ -18,6 +23,9 @@ function rebaseOpenFiles(
   newRoot: string
 ): { files: PersistedOpenFile[]; pathMap: Map<string, string> } | null {
   const proposed = files.map((file) => {
+    if (!isLocalEditorFile(file)) {
+      return null
+    }
     const nextPath = rebasePathInsideRoot(file.filePath, oldRoot, newRoot)
     return nextPath && nextPath !== file.filePath ? nextPath : null
   })
@@ -28,7 +36,9 @@ function rebaseOpenFiles(
     const key = nextPath ? normalizeRuntimePathForComparison(nextPath) : null
     if (key === null || candidates.has(key)) {
       proposed[index] = null
-      blocked.push(normalizeRuntimePathForComparison(file.filePath))
+      if (isLocalEditorFile(file)) {
+        blocked.push(normalizeRuntimePathForComparison(file.filePath))
+      }
     } else {
       candidates.set(key, index)
     }
@@ -63,14 +73,19 @@ function remapEditorId(
 ): string {
   const owned = parseOwnedEditorFileId(id)
   if (owned) {
-    if (owned.worktreeId !== worktree.from && owned.worktreeId !== worktree.to) {
+    const fromKey = worktreeWorkspaceKey(worktree.from)
+    const toKey = worktreeWorkspaceKey(worktree.to)
+    const target =
+      owned.worktreeId === worktree.from || owned.worktreeId === worktree.to
+        ? worktree.to
+        : owned.worktreeId === fromKey || owned.worktreeId === toKey
+          ? toKey
+          : null
+    if (!target) {
       return id
     }
-    return ownedEditorFileId(
-      pathMap?.get(owned.filePath) ?? owned.filePath,
-      worktree.to,
-      owned.runtimeKey
-    )
+    const path = owned.runtimeKey === 'local' ? pathMap?.get(owned.filePath) : undefined
+    return ownedEditorFileId(path ?? owned.filePath, target, owned.runtimeKey)
   }
   if (!pathMap) {
     return id
@@ -91,9 +106,10 @@ function rebaseUnifiedTabsAndGroups(
   session: WorkspaceSessionState,
   keys: readonly string[],
   pathsByKey: ReadonlyMap<string, ReadonlyMap<string, string>>,
-  edit: () => WorkspaceSessionState,
   worktree: WorktreeMove
-): void {
+): Pick<WorkspaceSessionState, 'unifiedTabs' | 'tabGroups'> {
+  let unifiedTabs: WorkspaceSessionState['unifiedTabs']
+  let tabGroups: WorkspaceSessionState['tabGroups']
   const tabIdsByKey = new Map<string, Map<string, string>>()
   if (session.unifiedTabs) {
     let tabsChanged = false
@@ -130,7 +146,7 @@ function rebaseUnifiedTabsAndGroups(
       }
     }
     if (tabsChanged) {
-      edit().unifiedTabs = nextUnified
+      unifiedTabs = nextUnified
     }
   }
   if (tabIdsByKey.size > 0 && session.tabGroups) {
@@ -171,9 +187,10 @@ function rebaseUnifiedTabsAndGroups(
       }
     }
     if (groupsChanged) {
-      edit().tabGroups = nextGroups
+      tabGroups = nextGroups
     }
   }
+  return { ...(unifiedTabs && { unifiedTabs }), ...(tabGroups && { tabGroups }) }
 }
 
 export function rebaseOpenFileSessionPaths(
@@ -181,9 +198,11 @@ export function rebaseOpenFileSessionPaths(
   keys: readonly string[],
   oldRoot: string,
   newRoot: string,
-  edit: () => WorkspaceSessionState,
   worktree: WorktreeMove
-): void {
+): Partial<WorkspaceSessionState> {
+  let openFilesByWorktree: WorkspaceSessionState['openFilesByWorktree']
+  let activeFileIdByWorktree: WorkspaceSessionState['activeFileIdByWorktree']
+  let markdownFrontmatterVisible: WorkspaceSessionState['markdownFrontmatterVisible']
   const pathsByKey = new Map<string, ReadonlyMap<string, string>>()
   const allMovedFiles = new Map<string, string>()
   if (session.openFilesByWorktree) {
@@ -205,7 +224,7 @@ export function rebaseOpenFileSessionPaths(
       }
     }
     if (filesChanged) {
-      edit().openFilesByWorktree = nextOpenFiles
+      openFilesByWorktree = nextOpenFiles
     }
   }
   if (session.activeFileIdByWorktree) {
@@ -222,22 +241,34 @@ export function rebaseOpenFileSessionPaths(
       }
     }
     if (activeChanged) {
-      edit().activeFileIdByWorktree = nextActive
+      activeFileIdByWorktree = nextActive
     }
   }
   if (session.markdownFrontmatterVisible) {
-    let fmChanged = false
-    const nextFm = { ...session.markdownFrontmatterVisible }
-    for (const [fromPath, toPath] of allMovedFiles) {
-      if (fromPath in nextFm && !(toPath in nextFm)) {
-        nextFm[toPath] = nextFm[fromPath]!
-        delete nextFm[fromPath]
-        fmChanged = true
+    const retained = new Map<string, boolean>()
+    const moved = new Map<string, boolean>()
+    let changed = false
+    for (const [id, value] of Object.entries(session.markdownFrontmatterVisible)) {
+      const owned = parseOwnedEditorFileId(id)
+      const key = owned?.worktreeId.startsWith('worktree:')
+        ? worktreeWorkspaceKey(worktree.to)
+        : worktree.to
+      const destination = remapEditorId(id, owned ? pathsByKey.get(key) : allMovedFiles, worktree)
+      if (destination === id) {
+        retained.set(id, value)
+      } else {
+        moved.set(destination, value)
+        changed = true
       }
     }
-    if (fmChanged) {
-      edit().markdownFrontmatterVisible = nextFm
+    if (changed) {
+      markdownFrontmatterVisible = Object.fromEntries([...moved, ...retained])
     }
   }
-  rebaseUnifiedTabsAndGroups(session, keys, pathsByKey, edit, worktree)
+  return {
+    ...rebaseUnifiedTabsAndGroups(session, keys, pathsByKey, worktree),
+    ...(openFilesByWorktree && { openFilesByWorktree }),
+    ...(activeFileIdByWorktree && { activeFileIdByWorktree }),
+    ...(markdownFrontmatterVisible && { markdownFrontmatterVisible })
+  }
 }

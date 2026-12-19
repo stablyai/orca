@@ -91,7 +91,15 @@ export function RepositoryIdentitySearchRows(
       <SearchableSetting
         title={t('settings.project.location.label', 'Folder location')}
         description={repo.path}
-        keywords={searchKeywords([repo.displayName, repo.path, 'location', 'folder', 'path'], t)}
+        keywords={searchKeywords(
+          [
+            repo.displayName,
+            repo.path,
+            { key: 'settings.project.location.label', fallback: 'Folder location' },
+            { key: 'auto.components.settings.general.search.fb4f338a3d', fallback: 'path' }
+          ],
+          t
+        )}
         className="py-0"
         forceVisible={forceVisible}
       >

@@ -1,37 +1,32 @@
 import { rebasePathInsideRoot } from '../../../shared/file-access/cross-platform-path'
 import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import type {
-  PersistedBrowserPage,
-  WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
-import type { BrowserWorkspace } from '../../../shared/browser/workspaces/browser-workspace-types'
-import type { TerminalTab } from '../../../shared/workspace-layout/terminal-tab-types'
+import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { rebaseFileUriInsideRoot, rebaseWorktreeMetaPaths } from './worktree-meta-path-rebase'
 import { rebaseOpenFileSessionPaths } from './worktree-open-file-path-rebase'
 
 export { rebaseFileUriInsideRoot, rebaseWorktreeMetaPaths }
 
-function rebaseTerminalTabs(
-  tabs: readonly TerminalTab[],
-  oldRoot: string,
-  newRoot: string
-): TerminalTab[] | null {
-  let changed = false
-  const next = tabs.map((tab) => {
-    if (!tab.startupCwd) {
-      return tab
+function mapSessionRows<T>(
+  buckets: Readonly<Record<string, T[]>> | undefined,
+  keys: readonly string[],
+  map: (row: T) => T
+): Record<string, T[]> | undefined {
+  let next: Record<string, T[]> | undefined
+  for (const key of keys) {
+    const rows = buckets?.[key]
+    if (!rows) {
+      continue
     }
-    const rebased = rebasePathInsideRoot(tab.startupCwd, oldRoot, newRoot)
-    if (!rebased || rebased === tab.startupCwd) {
-      return tab
+    const mapped = rows.map(map)
+    if (mapped.some((row, i) => row !== rows[i])) {
+      next ??= { ...buckets }
+      next[key] = mapped
     }
-    changed = true
-    return { ...tab, startupCwd: rebased }
-  })
-  return changed ? next : null
+  }
+  return next
 }
 
-/** Rebases saved paths inside `oldRoot` to `newRoot` for a relocated worktree's session records. */
+/** Pure transform, published with the host-scoped session identity migration. */
 export function rebaseWorkspaceSessionPathsForWorktree(
   session: WorkspaceSessionState,
   worktreeId: string,
@@ -40,87 +35,28 @@ export function rebaseWorkspaceSessionPathsForWorktree(
   oldWorktreeId: string
 ): WorkspaceSessionState | null {
   const keys = [worktreeId, worktreeWorkspaceKey(worktreeId)]
-  let next: WorkspaceSessionState | null = null
-  const edit = (): WorkspaceSessionState => (next ??= { ...session })
-
-  if (session.tabsByWorktree) {
-    let tabsChanged = false
-    const nextTabs = { ...session.tabsByWorktree }
-    for (const key of keys) {
-      const list = session.tabsByWorktree[key]
-      if (!list) {
-        continue
-      }
-      const rebased = rebaseTerminalTabs(list, oldRoot, newRoot)
-      if (rebased) {
-        nextTabs[key] = rebased
-        tabsChanged = true
-      }
-    }
-    if (tabsChanged) {
-      edit().tabsByWorktree = nextTabs
-    }
-  }
-
-  rebaseOpenFileSessionPaths(session, keys, oldRoot, newRoot, edit, {
-    from: oldWorktreeId,
-    to: worktreeId
+  const tabsByWorktree = mapSessionRows(session.tabsByWorktree, keys, (tab) => {
+    const startupCwd = tab.startupCwd && rebasePathInsideRoot(tab.startupCwd, oldRoot, newRoot)
+    return startupCwd && startupCwd !== tab.startupCwd ? { ...tab, startupCwd } : tab
   })
-
-  if (session.browserTabsByWorktree) {
-    let browserTabsChanged = false
-    const nextBrowserTabs: Record<string, BrowserWorkspace[]> = { ...session.browserTabsByWorktree }
-    for (const key of keys) {
-      const list = session.browserTabsByWorktree[key]
-      if (!list) {
-        continue
-      }
-      let bucketChanged = false
-      const nextList = list.map((workspace) => {
-        const rebased = rebaseFileUriInsideRoot(workspace.url, oldRoot, newRoot)
-        if (!rebased) {
-          return workspace
-        }
-        bucketChanged = true
-        return { ...workspace, url: rebased }
-      })
-      if (bucketChanged) {
-        nextBrowserTabs[key] = nextList
-        browserTabsChanged = true
-      }
-    }
-    if (browserTabsChanged) {
-      edit().browserTabsByWorktree = nextBrowserTabs
-    }
+  const rebaseUrl = <T extends { url: string }>(row: T): T => {
+    const url = rebaseFileUriInsideRoot(row.url, oldRoot, newRoot)
+    return url ? { ...row, url } : row
   }
-
-  if (session.browserPagesByWorkspace) {
-    let pagesChanged = false
-    const nextPages: Record<string, PersistedBrowserPage[]> = {
-      ...session.browserPagesByWorkspace
-    }
-    for (const [workspaceId, pages] of Object.entries(session.browserPagesByWorkspace)) {
-      let bucketChanged = false
-      const nextList = pages.map((page) => {
-        if (page.worktreeId !== worktreeId) {
-          return page
-        }
-        const rebased = rebaseFileUriInsideRoot(page.url, oldRoot, newRoot)
-        if (!rebased) {
-          return page
-        }
-        bucketChanged = true
-        return { ...page, url: rebased }
-      })
-      if (bucketChanged) {
-        nextPages[workspaceId] = nextList
-        pagesChanged = true
-      }
-    }
-    if (pagesChanged) {
-      edit().browserPagesByWorkspace = nextPages
-    }
+  const browserTabsByWorktree = mapSessionRows(session.browserTabsByWorktree, keys, rebaseUrl)
+  const browserPagesByWorkspace = mapSessionRows(
+    session.browserPagesByWorkspace,
+    Object.keys(session.browserPagesByWorkspace ?? {}),
+    (page) => (page.worktreeId === worktreeId ? rebaseUrl(page) : page)
+  )
+  const paths = {
+    ...rebaseOpenFileSessionPaths(session, keys, oldRoot, newRoot, {
+      from: oldWorktreeId,
+      to: worktreeId
+    }),
+    ...(tabsByWorktree && { tabsByWorktree }),
+    ...(browserTabsByWorktree && { browserTabsByWorktree }),
+    ...(browserPagesByWorkspace && { browserPagesByWorkspace })
   }
-
-  return next
+  return Object.keys(paths).length > 0 ? { ...session, ...paths } : null
 }
