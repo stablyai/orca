@@ -5,7 +5,12 @@ import { expect, it } from 'vitest'
 import { agentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { createAgentModelCatalogFilePersistence } from '../../native-chat/agent-model-catalog/agent-model-catalog-persistence'
 import { AgentModelCatalogStore } from '../../native-chat/agent-model-catalog/agent-model-catalog-store'
-import { createClaudeModelCatalogProbe } from './claude-model-catalog-probe'
+import type { runAgentModelCatalogListing } from '../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
+import {
+  createClaudeModelCatalogProbe,
+  runClaudeListing,
+  type ClaudeModelCatalogProbeDeps
+} from './claude-model-catalog-probe'
 
 it('re-stamps the Claude catalog when the gateway model cache changes', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-claude-catalog-stamp-'))
@@ -106,4 +111,38 @@ it('rediscovers after editing the Claude --settings file in place and when it is
     await persistence?.close()
     await rm(root, { recursive: true, force: true })
   }
+})
+
+it('drops an inherited OAuth token when listing a saved account, keeping it for System default', async () => {
+  const envs: NodeJS.ProcessEnv[] = []
+  const runListing: typeof runAgentModelCatalogListing = async (_launch, options) => {
+    envs.push({ ...options.inheritedEnv })
+    return ''
+  }
+  const makeDeps = (account: 'managed' | 'system'): ClaudeModelCatalogProbeDeps => ({
+    resolveInheritedEnv: async () => ({
+      PATH: '/usr/bin',
+      CLAUDE_CODE_OAUTH_TOKEN: 'account-a-token',
+      ANTHROPIC_AUTH_TOKEN: 'gateway-token',
+      CLAUDE_CODE_USE_BEDROCK: '1'
+    }),
+    resolveCommand: () => ({ command: 'claude', prefixArgs: [] }),
+    resolveAuthPolicy: () => ({ account }),
+    runListing
+  })
+
+  await runClaudeListing(makeDeps('managed'), {
+    accountHomePath: '/accounts/b',
+    stdin: '{}',
+    site: 'claude-probe-test'
+  })
+  expect(envs.at(-1)).not.toHaveProperty('CLAUDE_CODE_OAUTH_TOKEN')
+  expect(envs.at(-1)?.ANTHROPIC_AUTH_TOKEN).toBe('gateway-token')
+
+  await runClaudeListing(makeDeps('system'), {
+    accountHomePath: '/accounts/b',
+    stdin: '{}',
+    site: 'claude-probe-test'
+  })
+  expect(envs.at(-1)?.CLAUDE_CODE_OAUTH_TOKEN).toBe('account-a-token')
 })
