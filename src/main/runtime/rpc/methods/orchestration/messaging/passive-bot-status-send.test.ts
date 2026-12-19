@@ -9,8 +9,6 @@ import { testOrcaSessionId } from '../../../../../../shared/agent-session/identi
 import { OrchestrationStructuredMailboxPointerDelivery } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
 import * as C from '../../../../orchestration/mailbox/structured-mail/structured-mail-coalesce'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
-import type * as RecipientRouting from './recipient-routing'
-import type * as BotsChats from '../../bots-chats'
 import * as F from './bot-recipient.test-fixture'
 import { commentAsMaker } from '../../bots-items-maker-comment'
 import { deliverPeerMailToBot } from '../federation/peer-mail-bot-delivery'
@@ -18,34 +16,19 @@ import { storePeerMailForAgent } from '../federation/peer-mail-agent-store'
 
 const { isPassive, STRUCTURED_MAIL_COALESCE_MS: WAIT } = C
 const PLAIN = testOrcaSessionId('99999999-9999-4999-8999-999999999999')
-vi.mock('../../bots-chats', async (orig) => ({
-  ...(await orig<typeof BotsChats>()),
-  botChatTakingMail: async (_r: unknown, _b: unknown, id: string) => ({
+const fx = vi.hoisted(() => () => import('./bot-recipient.test-fixture'))
+vi.mock('../../bots-chats', async (o) => ({
+  ...(await o<Record<string, unknown>>()),
+  botChatTakingMail: async (_r: unknown, _b: unknown, sessionId: string) => ({
     title: null,
-    sessionId: id
+    sessionId
   })
 }))
-vi.mock(
-  '../../../../../bots/bot-session-tabs',
-  async () => (await import('./bot-recipient.test-fixture')).botSessionTabsMock
-)
-vi.mock(
-  '../../../../../bots/bot-chat-session',
-  async () => (await import('./bot-recipient.test-fixture')).botChatSessionMock
-)
-vi.mock(
-  '../../../../../bots/bot-chat-mail-hold',
-  async () => (await import('./bot-recipient.test-fixture')).botChatMailHoldMock
-)
-vi.mock(
-  '../../../../../bots/bot-chat-status-line',
-  async () => (await import('./bot-recipient.test-fixture')).botChatStatusLineMock
-)
-vi.mock('./recipient-routing', async (orig) =>
-  (await import('./bot-recipient.test-fixture')).recipientRoutingMock(
-    await orig<typeof RecipientRouting>()
-  )
-)
+vi.mock('../../../../../bots/bot-session-tabs', async () => (await fx()).botSessionTabsMock)
+vi.mock('../../../../../bots/bot-chat-session', async () => (await fx()).botChatSessionMock)
+vi.mock('../../../../../bots/bot-chat-mail-hold', async () => (await fx()).botChatMailHoldMock)
+vi.mock('../../../../../bots/bot-chat-status-line', async () => (await fx()).botChatStatusLineMock)
+vi.mock('./recipient-routing', async (o) => (await fx()).recipientRoutingMock(await o()))
 
 function receiptOf(raw: unknown): { id: string; next?: string } {
   const o = raw && typeof raw === 'object' ? raw : null
@@ -73,14 +56,12 @@ describe('wake-by-default producer & regression paths', () => {
       getCliCommand: () => 'orca',
       senderSnapshot: () => ({ name: 'sender', agent: null }),
       host: {
-        send: async (i) => {
-          if (!i.stillOwed()) {
-            return { kind: 'obsolete' }
-          }
-          cards.set(i.operationId, i.body)
-          i.admitted?.()
-          return { kind: 'sent', state: 'accepted' }
-        },
+        send: async (i) =>
+          i.stillOwed()
+            ? (cards.set(i.operationId, i.body),
+              i.admitted?.(),
+              { kind: 'sent', state: 'accepted' })
+            : { kind: 'obsolete' },
         observe: obs,
         wakeQueue: () => undefined,
         withdraw: obs,
@@ -100,31 +81,22 @@ describe('wake-by-default producer & regression paths', () => {
     )
   }
   const rowOf = (id: string) => mail.db.getMessageById(id)!
-  const send = async (params: Record<string, unknown>, ctx: Record<string, unknown> = {}) =>
-    receiptOf(await harness.call('orchestration.send', params, { runtime: mail.runtime, ...ctx }))
-  const sendDocs = (extra: Record<string, unknown> = {}, ctx?: Record<string, unknown>) =>
-    send(
-      { from: 'qa-gate', to: 'bot:Docs', type: 'status', subject: 's', body: 'b', ...extra },
-      ctx
-    )
+  const send = async (p: Record<string, unknown>, c: Record<string, unknown> = {}) =>
+    receiptOf(await harness.call('orchestration.send', p, { runtime: mail.runtime, ...c }))
+  const sendDocs = (x: Record<string, unknown> = {}, c?: Record<string, unknown>) =>
+    send({ from: 'qa-gate', to: 'bot:Docs', type: 'status', subject: 's', body: 'b', ...x }, c)
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     mail = F.setupBotMail(harness)
     items = BotItemsStore.open(':memory:')
     vi.spyOn(mail.runtime.botItems, 'store').mockReturnValue(F.memoryBotItemsRemote(items))
   })
-  afterEach(() => {
-    items.dispose()
-    vi.restoreAllMocks()
-    harness.cleanup()
-    vi.useRealTimers()
-  })
+  afterEach(() => (items.dispose(), vi.restoreAllMocks(), harness.cleanup(), vi.useRealTimers()))
 
   it('explicit local --type status to a non-group bot marks passive:true, updates receipt/view, and parks on an idle chat', async () => {
     const r = await sendDocs({ subject: 'Build green', body: 'All checks passed.' })
-    const row = rowOf(r.id)
-    const p = JSON.parse(row.payload ?? 'null')
-    expect([isPassive(row), p.passive, row.payload?.includes(BOT_QUIET_MARKER)]).toEqual([
+    const [row, p] = [rowOf(r.id), JSON.parse(rowOf(r.id).payload ?? 'null')]
+    expect([isPassive(row), p.passive, !!row.payload?.includes(BOT_QUIET_MARKER)]).toEqual([
       true,
       true,
       false
@@ -133,15 +105,14 @@ describe('wake-by-default producer & regression paths', () => {
     expect(r.next).toContain('reads this on its next turn')
     expect(r.next).toContain('--type question or --type handoff')
     expect(await idle(F.DOCS_CHAT, 60 * 60_000)).toEqual([])
-    const unread = mail.db.getUndeliveredUnreadMessages(`orca_session_id:${F.DOCS_CHAT}`)
-    expect([rowOf(row.id).read, unread.map((m) => m.id)]).toEqual([0, [row.id]])
+    const mbx = `orca_session_id:${F.DOCS_CHAT}`
+    const ids = mail.db.getUndeliveredUnreadMessages(mbx).map((m) => m.id)
+    expect([rowOf(row.id).read, ids]).toEqual([0, [row.id]])
   })
 
   it('explicit --type status with high priority or threadId stays waking, and plain untyped or forged passive wakes idle chats', async () => {
-    const [hi, th] = [
-      await sendDocs({ priority: 'high', subject: 'Urgent' }),
-      await sendDocs({ threadId: 't1', subject: 'Threaded' })
-    ]
+    const hi = await sendDocs({ priority: 'high', subject: 'Urgent' })
+    const th = await sendDocs({ threadId: 't1', subject: 'Threaded' })
     expect([isPassive(rowOf(hi.id)), isPassive(rowOf(th.id))]).toEqual([false, false])
     expect(rowOf(hi.id).payload).toContain(BOT_QUIET_MARKER)
     expect(await idle(F.DOCS_CHAT, 0)).toEqual([[hi.id, th.id]])
@@ -149,15 +120,14 @@ describe('wake-by-default producer & regression paths', () => {
     expect([isPassive(rowOf(paired.id)), await idle(F.DOCS_CHAT)]).toEqual([false, [[paired.id]]])
     const to = `orca_session_id:${PLAIN}`
     const plain = await send({ from: 'cli-handoff', to, subject: 'Task', body: 'Go.' })
-    const fp = '{"passive":true,"note":"kept"}'
-    const forged = await send({ from: 'untrusted', to, subject: 'F', body: 'x', payload: fp })
+    const payload = '{"passive":true,"note":"kept"}'
+    const forged = await send({ from: 'untrusted', to, subject: 'F', body: 'x', payload })
     const [pRow, fRow] = [rowOf(plain.id), rowOf(forged.id)]
-    expect([isPassive(pRow), isPassive(fRow), JSON.parse(fRow.payload!)]).toEqual([
-      false,
-      false,
-      { note: 'kept' }
+    expect([isPassive(pRow), isPassive(fRow)]).toEqual([false, false])
+    expect([JSON.parse(fRow.payload!), await idle(PLAIN)]).toEqual([
+      { note: 'kept' },
+      [[pRow.id, fRow.id]]
     ])
-    expect(await idle(PLAIN)).toEqual([[pRow.id, fRow.id]])
   })
 
   it('regression: --on peer-mail delivery (plain chat AND bot chat) and commentAsMaker wake idle chats', async () => {
@@ -169,11 +139,8 @@ describe('wake-by-default producer & regression paths', () => {
     const type = 'status' as const
     const bm = { ...base, conversationId: 'c2', messageId: 'b1', to: 'bot:Docs', type }
     const res = await deliverPeerMailToBot(mail.runtime, bm, 'fp1', undefined, null)
-    expect([res, isPassive(rowOf('b1')), await idle(F.DOCS_CHAT)]).toEqual([
-      'delivered',
-      false,
-      [['b1']]
-    ])
+    expect([res, isPassive(rowOf('b1'))]).toEqual(['delivered', false])
+    expect(await idle(F.DOCS_CHAT)).toEqual([['b1']])
     const src = { kind: 'thread' as const, title: null }
     const madeBy = { botId: 'ranger', chatId: F.RANGER_CHAT }
     const spec = { ownerBotId: 'docs', chatId: F.DOCS_CHAT, source: src, title: 'G' }
@@ -197,10 +164,9 @@ describe('wake-by-default producer & regression paths', () => {
     const sentIds: string[] = []
     for (const type of ['worker_done', 'escalation', 'decision_gate', 'status'] as const) {
       const r = receiptOf(await mail.send(F.WORKER, { type, subject: `late ${type}`, body: type }))
-      const row = rowOf(r.id)
-      expect([row.to_handle, isPassive(row)], type).toEqual([runMbx, false])
+      expect([rowOf(r.id).to_handle, isPassive(rowOf(r.id))], type).toEqual([runMbx, false])
       expect(r.next, type).not.toContain('reads this on its next turn')
-      sentIds.push(row.id)
+      sentIds.push(r.id)
     }
     expect(await idle(F.RANGER_THREAD, WAIT, runMbx)).toEqual([sentIds])
   })

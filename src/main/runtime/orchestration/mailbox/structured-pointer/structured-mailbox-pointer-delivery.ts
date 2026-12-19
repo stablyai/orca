@@ -311,16 +311,16 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         }
         return
       }
-      const idle = await this.hold.idleNow(mailboxHandle, selectedFor, batch.length, hold.idle)
-      const passiveOnly = await this.waits.waits(selection, batch, idle)
-      if (passiveOnly === 'park') {
+      const reselect = () => selectOwnedMail(this.deps, selection)
+      const ready = await this.waits.resolve(selection, batch, hold.idle, reselect)
+      if (ready === 'park') {
         // Its timer or next waking mail/steerable turn redrives this mailbox.
         this.parkIfStillOwned(mailboxHandle, selectedFor, currentReservedTypes)
         return
       }
       // A takeover or release since selection: the next pass selects it under the new owner's rules.
       target = this.deps.resolveStructuredTarget(mailboxHandle)
-      if (target?.sessionId !== selectedFor) {
+      if (ready === 'retry' || target?.sessionId !== selectedFor) {
         continue
       }
       // Parked first, so a send that throws is retried on this session's next journal edge.
@@ -330,12 +330,12 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         db,
         mailboxHandle,
         target,
-        batch,
+        ready.batch,
         senderSnapshot,
         async () => (await this.deps.host.idle?.(selectedFor)) === true,
         () => this.deps.resolveStructuredTarget(mailboxHandle)?.sessionId === selectedFor,
         // Only what a card carried is offered: the rest stays unread for the next pass.
-        { idleNow: idle, passiveOnly, attempted: ({ id }) => offered.add(`${id}:${selectedFor}`) }
+        { ...ready.admit, attempted: ({ id }) => offered.add(`${id}:${selectedFor}`) }
       )
       if (step === 'park') {
         // An edge during the send may have taken the entry; the refusal still waits for the next one.

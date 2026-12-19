@@ -194,7 +194,9 @@ export class StructuredMailPassiveWait {
   constructor(
     private readonly canJoinTurn: (sessionId: string) => Promise<boolean>,
     private readonly burst?: StructuredMailBurstWait,
-    private readonly getMessageWaiters?: WaiterLookup
+    private readonly getMessageWaiters?: WaiterLookup,
+    private readonly readIdle?: (sessionId: string) => Promise<boolean>,
+    private readonly stillOwned?: (mailboxHandle: string, sessionId: string) => boolean
   ) {}
 
   private excluded(m: string, r?: ReadonlySet<string>): string[] {
@@ -222,31 +224,57 @@ export class StructuredMailPassiveWait {
     return this.burst?.holding(db, m, s) ?? false
   }
 
-  /** Returns `'park'` to park, `true` to join a steerable turn (passive-only), or `false` to send. */
-  async waits(
+  /** Resolves passive/burst wait for `initial`, re-selecting once if waking mail lands during the check. */
+  async resolve<T extends CoalesceFields & Pick<MessageRow, 'id' | 'payload'>>(
     { db, mailboxHandle: m, sessionId: s, reservedTypes: r }: WaitTarget,
-    batch: readonly (CoalesceFields & Pick<MessageRow, 'payload'>)[],
-    idle?: boolean
-  ): Promise<'park' | boolean> {
-    if (isPassiveBatch(m, batch)) {
-      if (await this.canJoinTurn(s).catch(() => false)) {
-        this.waiting.delete(m)
-        return true
+    initial: T[],
+    knownIdle: boolean | undefined,
+    reselect: () => T[]
+  ): Promise<
+    'park' | 'retry' | { batch: T[]; admit: { idleNow?: boolean; passiveOnly: boolean } }
+  > {
+    const idleFor = (size: number, known?: boolean) =>
+      known ?? (size > 1 && foldsWhileWorking(m) ? this.readIdle?.(s) : undefined)
+    let [batch, idleNow] = [initial, await idleFor(initial.length, knownIdle)]
+    for (let reselected = false; ; reselected = true) {
+      if (isPassiveBatch(m, batch)) {
+        if (await this.canJoinTurn(s).catch(() => false)) {
+          this.waiting.delete(m)
+          return { batch, admit: { idleNow, passiveOnly: true } }
+        }
+        const excluded = this.excluded(m, r)
+        // Synchronous after the await: no row can land between the waking check and reading the cursor.
+        if (!hasWakingUnread(db, m, excluded)) {
+          this.burst?.end(m)
+          this.waiting.set(m, {
+            sessionId: s,
+            through: latestPassiveCursor(db, m),
+            excludeKey: passiveExclusionKey(db, m, excluded)
+          })
+          return 'park'
+        }
+        if (!reselected) {
+          this.waiting.delete(m)
+          if (this.stillOwned && !this.stillOwned(m, s)) {
+            return 'retry'
+          }
+          const next = reselect()
+          if (next.length === 0) {
+            return 'retry'
+          }
+          const same = next.length === batch.length && next.every((x, i) => x.id === batch[i]!.id)
+          batch = next
+          if (!same) {
+            idleNow = await idleFor(batch.length)
+          }
+          continue
+        }
       }
-      const excluded = this.excluded(m, r)
-      // Synchronous after the await: no row can land between the waking check and reading the cursor.
-      if (!hasWakingUnread(db, m, excluded)) {
-        this.burst?.end(m)
-        this.waiting.set(m, {
-          sessionId: s,
-          through: latestPassiveCursor(db, m),
-          excludeKey: passiveExclusionKey(db, m, excluded)
-        })
-        return 'park'
-      }
+      this.waiting.delete(m)
+      return (await this.burst?.waits(db, m, s, batch, idleNow))
+        ? 'park'
+        : { batch, admit: { idleNow, passiveOnly: false } }
     }
-    this.waiting.delete(m)
-    return (await this.burst?.waits(db, m, s, batch, idle)) ? 'park' : false
   }
 
   /** Reset watermark to 0 when an older-sequence row may become deliverable again. */
@@ -268,6 +296,7 @@ export function deliveryWaits(
   getDeps: () => {
     getDb: MailDatabaseOwner
     getMessageWaiters?: WaiterLookup
+    resolveStructuredTarget?: (m: string) => { sessionId: string } | null
     host: {
       idle?: (id: string) => Promise<boolean>
       canJoinTurn?: (id: string) => Promise<boolean>
@@ -276,10 +305,12 @@ export function deliveryWaits(
   redrive: (m: string) => void
 ): StructuredMailPassiveWait {
   const h = () => getDeps().host
-  const idle = (id: string) => h().idle?.(id) ?? Promise.resolve(false)
+  const idle = async (id: string) => (await h().idle?.(id)) === true
   return new StructuredMailPassiveWait(
     async (id) => h().canJoinTurn?.(id) ?? (h().idle ? !(await idle(id)) : true),
     new StructuredMailBurstWait({ getDb: () => getDeps().getDb(), idle, redrive }),
-    (m) => getDeps().getMessageWaiters?.(m)
+    (m) => getDeps().getMessageWaiters?.(m),
+    idle,
+    (m, s) => getDeps().resolveStructuredTarget?.(m)?.sessionId === s
   )
 }
