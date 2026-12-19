@@ -55,8 +55,8 @@ jobs:
       - name: Run operation-count and retention contracts
         if: github.event_name != 'pull_request' || matrix.os != 'ubuntu-latest'
         env:
-          # Isolated test processes can reuse compiled dependencies on this runner only.
-          NODE_COMPILE_CACHE: ${{ runner.temp }}/orca-contracts-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
+          # Reuse compiled dependencies between isolated workers only on Mac.
+          NODE_COMPILE_CACHE: ${{ runner.os == 'macOS' && format('{0}/orca-contracts', runner.temp) || '' }}
         run: >-
           pnpm test:perf:contracts --shard=${{ matrix.shard }}/${{ matrix.shards }}
           ${{ runner.os == 'macOS' && '--maxWorkers=3' || '' }}
