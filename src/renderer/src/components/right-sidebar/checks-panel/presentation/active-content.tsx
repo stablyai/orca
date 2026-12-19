@@ -185,6 +185,7 @@ export function ChecksPanelActiveContent({
           titleInputRef={model.titleInputRef}
           author={details?.item.author}
           authorAvatarUrl={details?.item.authorAvatarUrl}
+          createdAt={details?.item.createdAt}
         />
       ) : (
         <PullRequestSidebarHeader
@@ -193,6 +194,7 @@ export function ChecksPanelActiveContent({
           titleInputRef={model.titleInputRef}
           author={details?.item.author}
           authorAvatarUrl={details?.item.authorAvatarUrl}
+          createdAt={details?.item.createdAt}
         />
       )}
       {(detachedHeadDisplay || (activeReview.provider === 'github' && pr?.stack)) && (

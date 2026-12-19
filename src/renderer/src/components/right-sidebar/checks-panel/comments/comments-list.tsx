@@ -321,7 +321,7 @@ export function PRCommentsList(
                   <div className={presentation.sectionTriageLabel}>
                     {t(
                       'auto.components.right.sidebar.checks.panel.content.c3a8e5d710',
-                      'Needs review · {{value0}}',
+                      'Needs review | {{value0}}',
                       { value0: triageGroups.open.length }
                     )}
                   </div>

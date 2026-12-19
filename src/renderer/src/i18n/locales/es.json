@@ -16188,8 +16188,8 @@
             "6645ac7dd1": "Reabriendo…",
             "d2ca293f3d": "Procesando…",
             "closedToast": "{{value0}} cerrado",
-            "9a41a687b7": "Cola hasta #{{pr}} · {{count}} PR",
-            "38a1bccb14": "Cola hasta #{{pr}} · {{count}} PR",
+            "9a41a687b7": "Cola hasta #{{pr}} | {{count}} PR",
+            "38a1bccb14": "Cola hasta #{{pr}} | {{count}} PR",
             "3de88351c5": "GitHub agregará esta solicitud de extracción y todas las solicitudes de extracción debajo de ella a la cola de combinación.",
             "a32fe6dba6": "GitHub fusionará esta solicitud de extracción y todas las solicitudes de extracción que se encuentren debajo de ella en la pila.",
             "markingReady": "Marcado listo...",
@@ -16698,8 +16698,8 @@
                 "a6de3e5a20": "Limpiar comentarios en cola",
                 "f8a2c91d04": "Poner en cola para el agente",
                 "b4e8a1c902": "En cola",
-                "e8b4c1a903": "Resuelto · {{value0}}",
-                "c3a8e5d710": "Necesita revisión · {{value0}}",
+                "e8b4c1a903": "Resuelto | {{value0}}",
+                "c3a8e5d710": "Necesita revisión | {{value0}}",
                 "a7f0c7e8d1": "Poner en cola",
                 "8a621a2c4f": "Agrupados",
                 "b13f85d75c": "Cronología",
@@ -17548,8 +17548,8 @@
                   "2bb21fc326": "#{{pr}} aún necesita aprobación de revisión.",
                   "c23faf74df": "#{{pr}} debe actualizarse.",
                   "f561e80968": "#{{pr}} está bloqueada.",
-                  "mergeThroughLabel_one": "Fusionar hasta #{{pr}} incluido · {{count}} PR",
-                  "mergeThroughLabel_other": "Fusionar hasta #{{pr}} incluido · {{count}} PR",
+                  "mergeThroughLabel_one": "Fusionar hasta #{{pr}} incluido | {{count}} PR",
+                  "mergeThroughLabel_other": "Fusionar hasta #{{pr}} incluido | {{count}} PR",
                   "mergeThroughLabel_many": "Fusionar hasta #{{pr}} incluido · {{count}} PR"
                 }
               }
@@ -17590,7 +17590,7 @@
             "7737bd66be": "Contraer pila #{{value0}}",
             "0c1645ebd0": "Expandir pila #{{value0}}",
             "e3ee2daa32": "Pila #{{value0}}",
-            "cb440931b7": "{{value0}} de {{value1}} · {{value2}}",
+            "cb440931b7": "{{value0}} de {{value1}} | {{value2}}",
             "525259fa17": "Los detalles de la pila no están disponibles temporalmente."
           },
           "CreateHostedReviewBasePicker": {

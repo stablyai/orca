@@ -17004,8 +17004,8 @@
             "3ce211ece6": "{{value0}} öğesini yeniden aç",
             "6645ac7dd1": "Yeniden açılıyor...",
             "d2ca293f3d": "Çalışılıyor...",
-            "9a41a687b7": "#{{pr}} ve altındaki PR'ları sıraya al · {{count}} PR",
-            "38a1bccb14": "#{{pr}} ve altındaki PR'ları sıraya al · {{count}} PR",
+            "9a41a687b7": "#{{pr}} ve altındaki PR'ları sıraya al | {{count}} PR",
+            "38a1bccb14": "#{{pr}} ve altındaki PR'ları sıraya al | {{count}} PR",
             "3de88351c5": "GitHub bu pull request'i ve altındaki tüm pull request'leri merge sırasına ekleyecek.",
             "a32fe6dba6": "GitHub bu pull request'i ve yığında onun altındaki tüm pull request'leri merge edecek.",
             "markingReady": "İncelemeye hazır olarak işaretleniyor...",
@@ -17503,8 +17503,8 @@
                 "a6de3e5a20": "Kuyruktaki yorumları temizle",
                 "f8a2c91d04": "Ajan için kuyruğa al",
                 "b4e8a1c902": "Kuyrukta",
-                "e8b4c1a903": "Çözüldü · {{value0}}",
-                "c3a8e5d710": "İnceleme gerekiyor · {{value0}}",
+                "e8b4c1a903": "Çözüldü | {{value0}}",
+                "c3a8e5d710": "İnceleme gerekiyor | {{value0}}",
                 "a7f0c7e8d1": "Kuyruk",
                 "8a621a2c4f": "Gruplandırılmış",
                 "b13f85d75c": "Zaman çizelgesi",
@@ -18326,8 +18326,8 @@
                   "2bb21fc326": "#{{pr}} hâlâ inceleme onayı bekliyor.",
                   "c23faf74df": "#{{pr}} güncellenmeli.",
                   "f561e80968": "#{{pr}} engellendi.",
-                  "mergeThroughLabel_other": "#{{pr}} dahil merge et · {{count}} PR",
-                  "mergeThroughLabel_one": "#{{pr}} dahil merge et · {{count}} PR"
+                  "mergeThroughLabel_other": "#{{pr}} dahil merge et | {{count}} PR",
+                  "mergeThroughLabel_one": "#{{pr}} dahil merge et | {{count}} PR"
                 }
               }
             }
@@ -18367,7 +18367,7 @@
             "7737bd66be": "#{{value0}} yığınını daralt",
             "0c1645ebd0": "#{{value0}} yığınını genişlet",
             "e3ee2daa32": "Yığın #{{value0}}",
-            "cb440931b7": "{{value0}} / {{value1}} · {{value2}}",
+            "cb440931b7": "{{value0}} / {{value1}} | {{value2}}",
             "525259fa17": "Yığın ayrıntıları geçici olarak kullanılamıyor."
           },
           "CreateHostedReviewBasePicker": {

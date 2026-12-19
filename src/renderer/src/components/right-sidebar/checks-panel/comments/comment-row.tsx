@@ -28,6 +28,7 @@ import {
   ResolveButton
 } from './comment-controls'
 import { isMutablePRConversationComment } from '../../../../../../shared/github/comments/pr-comment-mutability'
+import { MetaDivider } from '../presentation/meta-divider'
 
 export function CommentRow({
   imageUploadAddress,
@@ -248,7 +249,14 @@ export function CommentRow({
         {authorName}
         {relativeTime ? (
           <span className={presentation.time} aria-hidden={presentation.time === 'hidden'}>
-            {presentation.useCardLayout ? `· ${relativeTime}` : relativeTime}
+            {presentation.useCardLayout ? (
+              <>
+                <MetaDivider />
+                {relativeTime}
+              </>
+            ) : (
+              relativeTime
+            )}
           </span>
         ) : null}
         {automated && (

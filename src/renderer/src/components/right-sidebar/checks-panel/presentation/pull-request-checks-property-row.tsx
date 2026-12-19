@@ -25,6 +25,7 @@ import { useChecksListState } from '../refresh/use-checks-list-state'
 import { callSidebarGitHub } from '../review-data/use-pull-request-sidebar-details'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 import { GHOST_TRIGGER, PropertyRow } from './pull-request-property-grid'
+import { MetaDivider } from './meta-divider'
 
 const SPIN = 'animate-spin motion-reduce:animate-none'
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
@@ -215,7 +216,12 @@ export function ChecksPropertyRow(p: { model: Model; coldChecks: boolean }) {
           {lead ? (
             <>
               <span className="font-medium text-foreground">{lead}</span>
-              {passed > 0 && <span className="text-muted-foreground"> · {passLbl}</span>}
+              {passed > 0 && (
+                <>
+                  <MetaDivider />
+                  <span className="text-muted-foreground">{passLbl}</span>
+                </>
+              )}
             </>
           ) : (
             <span className="text-foreground">{fallback}</span>

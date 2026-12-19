@@ -17001,8 +17001,8 @@
             "3ce211ece6": "{{value0}} wieder öffnen",
             "6645ac7dd1": "Wird wieder geöffnet…",
             "d2ca293f3d": "Wird bearbeitet…",
-            "9a41a687b7": "Bis #{{pr}} einreihen · {{count}} PR",
-            "38a1bccb14": "Bis #{{pr}} einreihen · {{count}} PRs",
+            "9a41a687b7": "Bis #{{pr}} einreihen | {{count}} PR",
+            "38a1bccb14": "Bis #{{pr}} einreihen | {{count}} PRs",
             "3de88351c5": "GitHub fügt diesen Pull Request und alle darunterliegenden Pull Requests zur Merge-Warteschlange hinzu.",
             "a32fe6dba6": "GitHub mergt diesen Pull Request und alle darunterliegenden Pull Requests im Stack.",
             "markingReady": "Wird als bereit markiert…",
@@ -17502,8 +17502,8 @@
                 "a6de3e5a20": "Kommentarwarteschlange leeren",
                 "f8a2c91d04": "Für den Agenten einreihen",
                 "b4e8a1c902": "In der Warteschlange",
-                "e8b4c1a903": "Gelöst · {{value0}}",
-                "c3a8e5d710": "Review erforderlich · {{value0}}",
+                "e8b4c1a903": "Gelöst | {{value0}}",
+                "c3a8e5d710": "Review erforderlich | {{value0}}",
                 "a7f0c7e8d1": "Einreihen",
                 "8a621a2c4f": "Gruppiert",
                 "b13f85d75c": "Zeitverlauf",
@@ -18325,8 +18325,8 @@
                   "2bb21fc326": "#{{pr}} benötigt noch eine Review-Genehmigung.",
                   "c23faf74df": "#{{pr}} muss aktualisiert werden.",
                   "f561e80968": "#{{pr}} ist blockiert.",
-                  "mergeThroughLabel_one": "Bis einschließlich #{{pr}} mergen · {{count}} PR",
-                  "mergeThroughLabel_other": "Bis einschließlich #{{pr}} mergen · {{count}} PRs"
+                  "mergeThroughLabel_one": "Bis einschließlich #{{pr}} mergen | {{count}} PR",
+                  "mergeThroughLabel_other": "Bis einschließlich #{{pr}} mergen | {{count}} PRs"
                 }
               }
             }
@@ -18366,7 +18366,7 @@
             "7737bd66be": "Stack #{{value0}} einklappen",
             "0c1645ebd0": "Stack #{{value0}} aufklappen",
             "e3ee2daa32": "Stack #{{value0}}",
-            "cb440931b7": "{{value0}} von {{value1}} · {{value2}}",
+            "cb440931b7": "{{value0}} von {{value1}} | {{value2}}",
             "525259fa17": "Stack-Details sind vorübergehend nicht verfügbar."
           },
           "CreateHostedReviewBasePicker": {
