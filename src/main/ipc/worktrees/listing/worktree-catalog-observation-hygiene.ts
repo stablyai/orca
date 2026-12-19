@@ -142,12 +142,11 @@ export function worktreeCatalogHygienePlan(
         getRegisteredWorktreeRootsRevision(repo.id) === witness.authorizedRootsRevision
       ) {
         // Reuse listing roots for authorization to avoid another Git scan and macOS folder-permission prompts.
-        registerWorktreeRootsForRepo(
-          store,
-          repo,
-          [repo.path, ...worktrees.map((worktree) => worktree.path)],
-          gitOptions
-        )
+        const roots = [repo.path, ...worktrees.map((worktree) => worktree.path)]
+        if (observation.outcome.kind === 'rows' && observation.outcome.gitMainPath) {
+          roots.push(observation.outcome.gitMainPath)
+        }
+        registerWorktreeRootsForRepo(store, repo, roots, gitOptions)
         witness.rootsRevision = getRegisteredWorktreeRootsRevision(repo.id)
       }
       if (changed && observation.outcome.kind === 'rows' && announceListingChange) {

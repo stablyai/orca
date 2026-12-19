@@ -30,6 +30,10 @@ export function unregisterPty(ptyId: string): void {
   }
 }
 
+export function isPtyRegistered(ptyId: string): boolean {
+  return registry.has(ptyId)
+}
+
 /** The shell PID a PTY published at spawn or adoption; null when its host published none. */
 export function getRegisteredPtyPid(ptyId: string): number | null {
   return registry.get(ptyId)?.pid ?? null

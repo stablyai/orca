@@ -5,7 +5,7 @@ import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path
 
 /** One `git worktree list`; a successful empty catalog stays distinct from a failed run. */
 export type WorktreeCatalogOutcome =
-  | { kind: 'rows'; worktrees: GitWorktreeInfo[] }
+  | { kind: 'rows'; worktrees: GitWorktreeInfo[]; gitMainPath?: string }
   | { kind: 'true-empty' }
   | { kind: 'failed'; error: unknown }
 
@@ -43,8 +43,31 @@ export type WorktreeCatalogObservation = {
   unavailableRootBackoffMs?: number
 }
 
+export type WorktreeCatalogFlight = {
+  promise: Promise<WorktreeCatalogObservation | null>
+  cancelDelay?: () => void
+}
+
+export type WorktreeCatalogEntry = {
+  repoId: string
+  hostId: string
+  repoPath: string
+  runtimeKey: string
+  retired: boolean
+  nextFlightAt: number
+  flight: WorktreeCatalogFlight | null
+  checkingMainPath?: Pick<WorktreeCatalogObservation, 'generation' | 'revision'> & {
+    worktrees: GitWorktreeInfo[]
+  }
+  success: WorktreeCatalogObservation | null
+  failure: WorktreeCatalogObservation | null
+  revision: number
+  announcedRevision?: number
+  observerId?: symbol
+}
+
 export type WorktreeCatalogFlightPlan = {
-  scan: () => Promise<WorktreeCatalogOutcome>
+  scan: (checkingMainPath?: (rows: GitWorktreeInfo[]) => void) => Promise<WorktreeCatalogOutcome>
   captureWitness?: () => WorktreeCatalogWitness | undefined
   observerId?: symbol
   observed?: (observation: WorktreeCatalogObservation, announceListingChange?: boolean) => void
@@ -143,7 +166,7 @@ export function patchWorktreeObservationHeads(
   }
   return {
     ...observation,
-    outcome: { kind: 'rows', worktrees },
+    outcome: { ...observation.outcome, worktrees },
     // Old pre-scan admin fingerprint no longer matches the moved HEAD; rely on adaptive TTL until next scan.
     adminFingerprint: null
   }
