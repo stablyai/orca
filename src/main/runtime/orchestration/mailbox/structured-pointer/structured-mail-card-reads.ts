@@ -89,20 +89,32 @@ export async function canPassiveJoin(
   return Boolean(work?.activeTurnId() && !work.hasActionablePrompt())
 }
 
-/** Atomic admission options for passive-only cards: require a running steerable active turn at commit. */
-export const passiveTurnGuard = (
+type GuardInput = {
+  sessionId: string
+  passiveOnly?: boolean
+  externalWake?: boolean
+  stillOwed: () => boolean
+}
+
+export const mailAdmitGuard = (
   host: StructuredAgentSessionHost,
-  id: string,
-  onRefuse: () => never
-) => ({
-  queueOnly: 'active-turn' as const,
-  admitting: () => {
-    const ready = host.agentRunning(id) && !host.reads.agentStarting(id)
-    if (!ready || !mailJoinsStructuredTurn(host.deps, id)) {
-      onRefuse()
-    }
-  }
-})
+  { sessionId: id, passiveOnly, externalWake, stillOwed }: GuardInput,
+  onRefuse: () => never,
+  onObsolete: () => never
+) =>
+  passiveOnly
+    ? {
+        queueOnly: 'active-turn' as const,
+        admitting: () => {
+          const ready = host.agentRunning(id) && !host.reads.agentStarting(id)
+          if (!ready || !mailJoinsStructuredTurn(host.deps, id)) {
+            onRefuse()
+          }
+        }
+      }
+    : externalWake
+      ? { admitting: () => (stillOwed() ? undefined : onObsolete()) }
+      : {}
 
 /** Release passive-only recovery reservations back to passive selection, then resend remaining cards. */
 export async function resendActiveStructuredMailCards<TWaiter extends OrchestrationMessageWaiter>(

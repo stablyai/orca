@@ -183,6 +183,34 @@ type WaitTarget = {
   sessionId: string
   reservedTypes?: ReadonlySet<string>
 }
+type PassiveAdmit = { idleNow?: boolean; passiveOnly: boolean; reservedTypes?: ReadonlySet<string> }
+
+type Waiters = ReadonlySet<{ typeFilter: readonly string[] | undefined }>
+type ExtWake = { db: OrchestrationDb | null; m: string; w?: Waiters; r?: ReadonlySet<string> }
+
+export function excludedMailTypes(waiters?: Waiters, reserved?: ReadonlySet<string>): string[] {
+  const types = new Set(reserved)
+  waiters?.forEach((w) => w.typeFilter?.forEach((t) => types.add(t)))
+  return [...types]
+}
+
+export function cardStillOwed(
+  owed: readonly ('owed' | 'stale' | 'unavailable')[],
+  released: boolean,
+  ext: ExtWake | null
+) {
+  const s: 'owed' | 'stale' | 'unavailable' = owed.includes('stale')
+    ? 'stale'
+    : owed.includes('unavailable')
+      ? 'unavailable'
+      : 'owed'
+  if (s !== 'owed' || released) {
+    return { owed: s, wakeGone: false, ok: false }
+  }
+  const wakeGone =
+    !!ext && (!ext.db || !hasWakingUnread(ext.db, ext.m, excludedMailTypes(ext.w, ext.r)))
+  return { owed: s, wakeGone, ok: !wakeGone }
+}
 
 /** Per mailbox: passive-only mail parked until waking mail arrives or a steerable turn can join,
  *  coordinated ahead of `StructuredMailBurstWait`. Tracks `through` for O(1) incremental scans. */
@@ -199,11 +227,8 @@ export class StructuredMailPassiveWait {
     private readonly stillOwned?: (mailboxHandle: string, sessionId: string) => boolean
   ) {}
 
-  private excluded(m: string, r?: ReadonlySet<string>): string[] {
-    const types = new Set(r)
-    this.getMessageWaiters?.(m)?.forEach((w) => w.typeFilter?.forEach((t) => types.add(t)))
-    return [...types]
-  }
+  private excluded = (m: string, r?: ReadonlySet<string>) =>
+    excludedMailTypes(this.getMessageWaiters?.(m), r)
 
   async holding({ db, mailboxHandle: m, sessionId: s, reservedTypes: r }: WaitTarget) {
     const entry = this.waiting.get(m)
@@ -230,9 +255,7 @@ export class StructuredMailPassiveWait {
     initial: T[],
     knownIdle: boolean | undefined,
     reselect: () => T[]
-  ): Promise<
-    'park' | 'retry' | { batch: T[]; admit: { idleNow?: boolean; passiveOnly: boolean } }
-  > {
+  ): Promise<'park' | 'retry' | { batch: T[]; admit: PassiveAdmit }> {
     const idleFor = (size: number, known?: boolean) =>
       known ?? (size > 1 && foldsWhileWorking(m) ? this.readIdle?.(s) : undefined)
     let [batch, idleNow] = [initial, await idleFor(initial.length, knownIdle)]
@@ -273,7 +296,7 @@ export class StructuredMailPassiveWait {
       this.waiting.delete(m)
       return (await this.burst?.waits(db, m, s, batch, idleNow))
         ? 'park'
-        : { batch, admit: { idleNow, passiveOnly: false } }
+        : { batch, admit: { idleNow, passiveOnly: false, reservedTypes: r } }
     }
   }
 

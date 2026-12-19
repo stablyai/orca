@@ -13,6 +13,7 @@ import {
   structuredMailCardMemberId
 } from './structured-pointer-operation-id'
 import type {
+  StructuredMailCardOptions,
   StructuredMailFollowUp,
   StructuredPointerDeliveryDependencies
 } from './structured-mailbox-pointer-host-contract'
@@ -29,6 +30,7 @@ import type { StructuredPointerTarget } from './structured-mailbox-pointer-deliv
 import { readReportItems } from './structured-mail-report-items'
 import type { StructuredMailRetryHooks } from '../structured-mail/structured-mail-start-retry'
 import { restoredMailNeedsRunningAgent } from './restored-mail-admission'
+import * as coalesce from '../structured-mail/structured-mail-coalesce'
 
 export type StructuredMailAdmitStep = 'next' | 'park' | 'split'
 
@@ -69,7 +71,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   input: readonly MessageRow[] | readonly mailCustody.StructuredMailResend[],
   senderSnapshot: SenderSnapshotResolver,
   admissionCache?: StructuredMailAdmissionCache,
-  options?: { fitPrefix?: boolean; passiveOnly?: boolean; attempted?: (m: MessageRow) => void }
+  options?: StructuredMailCardOptions
 ): Promise<StructuredMailAdmitStep> {
   const sessionId = target.sessionId
   const again = isResend(input) ? input : null
@@ -223,7 +225,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   }
   const ids = card.map((message) => message.id)
   // The host's last answer, set inside its own check: a holder, so the read after the send sees it.
-  const last: { owed: QueuedMessageOwed } = { owed: 'owed' }
+  const last: { owed: QueuedMessageOwed; wakeGone: boolean } = { owed: 'owed', wakeGone: false }
   let admitted = false
   const markAdmitted = () => {
     if (admitted) {
@@ -237,30 +239,26 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       escalationIds.forEach((id) => ctx.deps.escalationAdmission?.(id, mailboxHandle, true))
     }
   }
+  const externalWake =
+    !again && !options?.passiveOnly && coalesce.isPassiveBatch(mailboxHandle, card)
   const outcome = await ctx.deps.host.send({
     ...target,
     operationId,
     expectedRuntimeFence: fence,
     mailboxHandle,
     passiveOnly: options?.passiveOnly,
+    ...(externalWake ? { externalWake: true } : {}),
     body,
     stillOwed: () => {
+      const [liveDb, w] = [ctx.deps.getDb(), ctx.deps.getMessageWaiters(mailboxHandle)]
       // Every message of the card, one by one: a check that took one makes the card obsolete.
       const owed = ids.map((id) => ctx.authority.owedTo(sessionId, mailboxHandle, [id]))
-      last.owed = owed.includes('stale')
-        ? 'stale'
-        : owed.includes('unavailable')
-          ? 'unavailable'
-          : 'owed'
-      return (
-        last.owed === 'owed' &&
-        !shouldReleaseOrchestrationPointer(
-          ctx.deps.getDb(),
-          mailboxHandle,
-          card,
-          ctx.deps.getMessageWaiters(mailboxHandle)
-        )
-      )
+      const rel = shouldReleaseOrchestrationPointer(liveDb, mailboxHandle, card, w)
+      const r = options?.reservedTypes
+      const ext = externalWake ? { db: liveDb, m: mailboxHandle, w, r } : null
+      const res = coalesce.cardStillOwed(owed, rel, ext)
+      ;[last.owed, last.wakeGone] = [res.owed, res.wakeGone]
+      return res.ok
     },
     // At once, not after the agent starts: a build that settles each message alone then finds the card.
     admitted: markAdmitted
@@ -296,11 +294,11 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     case 'obsolete':
       attempts.forEach((attempt) => db.releaseStructuredMailSend(attempt))
       // A waiter or check took part of a folded card: the rest goes again on a fresh pass.
-      if (last.owed === 'stale' || card.length > 1) {
+      if (last.wakeGone || last.owed === 'stale' || card.length > 1) {
         // Custody moved during the send: its owner now, a terminal included, is told.
         queueMicrotask(() => ctx.redeliver(mailboxHandle))
       }
-      return last.owed === 'unavailable' ? 'park' : 'next'
+      return last.wakeGone || last.owed === 'unavailable' ? 'park' : 'next'
     case 'queued':
       markAdmitted()
       cache.queued = true

@@ -18,6 +18,13 @@ import type {
   JournalMailObservation
 } from '../../../../native-chat/agent-session-journal/journal-mail-observation'
 
+export type StructuredMailCardOptions = {
+  fitPrefix?: boolean
+  passiveOnly?: boolean
+  reservedTypes?: ReadonlySet<string>
+  attempted?: (m: MessageRow) => void
+}
+
 export type StructuredPointerSendOutcome =
   /** The chat's queue took it, as it takes a person's message sent while the agent works. */
   | { kind: 'queued' }
@@ -44,6 +51,8 @@ export type StructuredMailboxPointerHost = {
     mailboxHandle?: string
     /** Passive-only batch: refuse admission unless a joinable turn is still running. */
     passiveOnly?: boolean
+    /** Passive-only card relying on out-of-card waking mail: recheck `stillOwed` at commit too. */
+    externalWake?: boolean
     /** The chat's journal has it: called as admission returns, before any wait for the agent. */
     admitted?: () => void
   }) => Promise<StructuredPointerSendOutcome>

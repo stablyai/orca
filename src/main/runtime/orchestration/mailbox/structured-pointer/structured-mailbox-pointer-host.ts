@@ -296,9 +296,9 @@ export function createStructuredMailboxPointerHost(
               }
               owner?.beforeSend(input)
             },
-            ...(input.passiveOnly
-              ? cardReads.passiveTurnGuard(host, input.sessionId, refusePassive)
-              : {}),
+            ...cardReads.mailAdmitGuard(host, input, refusePassive, () => {
+              throw new StructuredMailObsoleteError()
+            }),
             ...(input.admitted ? { admitted: input.admitted } : {})
           }
         })

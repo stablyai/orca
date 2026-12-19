@@ -8,6 +8,7 @@ import { botItemMailImageBlocks } from '../structured-mail/bot-item-mail-images'
 import { foldsWhileWorking, isFyi, isPassive } from '../structured-mail/structured-mail-coalesce'
 import type { StructuredMailAdmissionCache } from './structured-mail-admission-cache'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
+import type { StructuredMailCardOptions } from './structured-mailbox-pointer-host-contract'
 import {
   admitStructuredMailCard,
   type StructuredMailAdmitStep,
@@ -73,9 +74,11 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
   /** The chat's state as the pass read it, for a batch it can change; false means `holdMode`. */
   {
     idleNow,
-    passiveOnly,
-    attempted
-  }: { idleNow?: boolean; passiveOnly?: boolean; attempted: (message: MessageRow) => void }
+    ...cardOptions
+  }: Omit<StructuredMailCardOptions, 'fitPrefix'> & {
+    idleNow?: boolean
+    attempted: (message: MessageRow) => void
+  }
 ): Promise<StructuredMailAdmitStep> {
   const holdMode = idleNow === false
   // A working chat's batch ends with its first card, queued: reads past what it can carry are wasted.
@@ -96,7 +99,7 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
       members,
       senderSnapshot,
       admissionCache,
-      { fitPrefix: holdMode, passiveOnly, attempted }
+      { ...cardOptions, fitPrefix: holdMode }
     )
   }
   const queuedEnds = () => foldsWhileWorking(mailboxHandle) && admissionCache.queued === true

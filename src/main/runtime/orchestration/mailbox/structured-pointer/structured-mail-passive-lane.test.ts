@@ -10,10 +10,10 @@ import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
 import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../../db/messages/message-orca-provenance'
 import type { StructuredMailboxPointerHost } from './structured-mailbox-pointer-host-contract'
-import { OrchestrationStructuredMailboxPointerDelivery } from './structured-mailbox-pointer-delivery'
+import { OrchestrationStructuredMailboxPointerDelivery as Dlv } from './structured-mailbox-pointer-delivery'
 import { createStructuredMailboxPointerHost } from './structured-mailbox-pointer-host'
-import { OrchestrationMailboxOwner } from '../routing/mailbox-owner'
-import { OrchestrationMailboxNotificationCoordinator } from '../notifications/mailbox-notification-coordinator'
+import { OrchestrationMailboxOwner as Owner } from '../routing/mailbox-owner'
+import { OrchestrationMailboxNotificationCoordinator as Coord } from '../notifications/mailbox-notification-coordinator'
 import * as C from '../structured-mail/structured-mail-coalesce'
 import { scanPassiveUnread } from '../../db/messages/undelivered-inbox-query'
 import * as Q from '../questions/question-reconcile'
@@ -29,61 +29,41 @@ import { HOST_TEST_NOW } from '../../../../native-chat/agent-session-wire/host/t
 const sid = (n: number) =>
   testOrcaSessionId(`00000000-0000-4000-8000-${String(n).padStart(12, '0')}`)
 const mbx = (n: number) => `orca_session_id:${sid(n)}`
-const [SESSION, MAILBOX] = [sid(11), mbx(11)]
+const [SESSION, MAILBOX, WAIT] = [sid(11), mbx(11), C.STRUCTURED_MAIL_COALESCE_MS]
 const PASSIVE = '{"botRequest":{"kind":"status"},"passive":true}'
-const WAIT = C.STRUCTURED_MAIL_COALESCE_MS
-const [noop, nil, no] = [() => {}, () => null, () => false]
+const ITEM_MAIL = { from: BOT_ITEM_MAIL_SENDER, orcaAuthored: 'item-mail' as const }
+const [noop, nil, no, undef] = [() => {}, () => null, () => false, () => undefined]
+const idsOf = (b: J.AgentJournalMessageItem) =>
+  orchestrationMailNotice(b.from)?.messages.map((m) => m.messageId) ?? []
 type Extra = Partial<Parameters<OrchestrationDb['insertMessage']>[0]>
-
-const APPROVAL_KEY = { provider: 'codex' as const, threadId: 't', turnId: 'f', ordinal: 1 }
-const approvalItem = (ok: boolean): Extract<J.AgentJournalItemBody, { kind: 'approval' }> => ({
-  kind: 'approval',
-  title: 'Run?',
-  detail: null,
-  options: [{ id: 'yes', label: 'Allow' }],
-  resolution: ok
-    ? { state: 'resolved', selectedOptionId: 'yes', resolvedBy: 'user', resolvedAt: Date.now() }
-    : { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
-})
 type Card = { body: J.AgentJournalMessageItem; state: 'accepted' | 'waiting' }
 function createChat() {
   const [cards, watchers] = [new Map<string, Card>(), new Set<() => void>()]
   const waiters = new Set<{ typeFilter: string[] | undefined }>()
   const obs = async (_: string, op: string): Promise<StructuredSendAnswer> =>
     cards.has(op) ? { kind: cards.get(op)!.state } : { kind: 'absent' }
-  let onCanJoin: (() => void) | undefined
-  const c = {
-    idle: true,
-    queues: false,
-    canJoinTurn: false,
-    setOnCanJoin: (fn: () => void) => (onCanJoin = fn),
-    waiters,
-    notify: () => watchers.forEach((w) => w()),
-    handed: () =>
-      [...cards.values()].map(
-        (v) => orchestrationMailNotice(v.body.from)?.messages.map((m) => m.messageId) ?? []
-      ),
-    host: (min = false): StructuredMailboxPointerHost => ({
-      send: async (i) => {
-        if (!i.stillOwed()) {
-          return { kind: 'obsolete' }
-        }
-        const state = cards.get(i.operationId)?.state ?? (c.queues ? 'waiting' : 'accepted')
-        cards.set(i.operationId, { body: i.body, state })
-        i.admitted?.()
-        return state === 'waiting' ? { kind: 'queued' } : { kind: 'sent', state: 'accepted' }
-      },
-      observe: obs,
-      wakeQueue: noop,
-      withdraw: obs,
-      waitingCard: async (_s, op) => cards.get(op)?.state === 'waiting',
-      idle: min ? undefined : async () => c.idle,
-      canJoinTurn: min ? undefined : async () => (onCanJoin?.(), c.canJoinTurn),
-      currentFence: () => 1,
-      watchJournal: (_s, fn) => (watchers.add(fn), () => watchers.delete(fn))
-    })
+  const c = { idle: true, queues: false, canJoinTurn: false, onCanJoin: noop, onSend: noop }
+  const send: StructuredMailboxPointerHost['send'] = async (i) => {
+    c.onSend()
+    if (!i.stillOwed()) {
+      return { kind: 'obsolete' }
+    }
+    const state = cards.get(i.operationId)?.state ?? (c.queues ? 'waiting' : 'accepted')
+    cards.set(i.operationId, { body: i.body, state })
+    i.admitted?.()
+    return state === 'waiting' ? { kind: 'queued' } : { kind: 'sent', state: 'accepted' }
   }
-  return c
+  const base = { send, observe: obs, wakeQueue: noop, withdraw: obs, currentFence: () => 1 }
+  const watchJournal = (_s: string, fn: () => void) => (watchers.add(fn), () => watchers.delete(fn))
+  const waitingCard = async (_s: string, op: string) => cards.get(op)?.state === 'waiting'
+  const host = (min = false): StructuredMailboxPointerHost => {
+    const join = min ? undefined : async () => (c.onCanJoin(), c.canJoinTurn)
+    const idle = min ? undefined : async () => c.idle
+    return { ...base, waitingCard, watchJournal, idle, canJoinTurn: join }
+  }
+  const notify = () => watchers.forEach((w) => w())
+  const handed = () => [...cards.values()].map((v) => idsOf(v.body))
+  return Object.assign(c, { waiters, notify, handed, host })
 }
 type TestChat = ReturnType<typeof createChat>
 
@@ -98,31 +78,33 @@ const drain = async (ms = 0) => {
 describe('structured mail wake-by-default passive lane', () => {
   let db: OrchestrationDb
   let chat: TestChat
-  const makeLane = (host: StructuredMailboxPointerHost, m = MAILBOX, w?: TestChat['waiters']) =>
-    new OrchestrationStructuredMailboxPointerDelivery({
-      getDb: () => db,
-      getMessageWaiters: () => w,
-      resolveStructuredTarget: (h) => (h === m ? { sessionId: SESSION, dispatchId: null } : null),
-      mailboxEnded: () => false,
-      unresolvedCustody: () => 'elsewhere',
-      getCliCommand: () => 'orca',
-      senderSnapshot: () => ({ name: 'peer', agent: null }),
-      host
-    })
+  const makeLane = (host: StructuredMailboxPointerHost, m = MAILBOX, w?: TestChat['waiters']) => {
+    const d1 = { getDb: () => db, getMessageWaiters: () => w, mailboxEnded: no, host }
+    const [custody, cli] = [() => 'elsewhere' as const, () => 'orca' as const]
+    const target = (h: string) => (h === m ? { sessionId: SESSION, dispatchId: null } : null)
+    const d2 = { unresolvedCustody: custody, getCliCommand: cli, resolveStructuredTarget: target }
+    const senderSnapshot = () => ({ name: 'peer', agent: null })
+    return new Dlv({ ...d1, ...d2, senderSnapshot })
+  }
+  type Lane = ReturnType<typeof makeLane>
   const lane = (c = chat, m = MAILBOX, min = false) => makeLane(c.host(min), m, c.waiters)
-  const runLane = async (l: ReturnType<typeof makeLane>, m: string, ms = 0) => (
-    l.deliverForHandle(m),
-    drain(ms)
+  const box = (n: number, m = mbx(n), c = createChat()) => [m, c, lane(c, m)] as const
+  const run = (l: Lane, m: string, ms = 0) => (l.deliverForHandle(m), drain(ms))
+  const handed = async (l: Lane, m: string, c: TestChat, ms = 0) => (
+    await run(l, m, ms),
+    c.handed()
   )
-  const parked = (id: string) => [
-    db.getMessageById(id)?.read,
-    db.getMessageById(id)?.delivered_at,
-    db.getStructuredMailSendsForMessages([id]).length
-  ]
+  const rsvN = (id: string) => db.getStructuredMailSendsForMessages([id]).length
+  const parked = (id: string, r = db.getMessageById(id)) => [r?.read, r?.delivered_at, rsvN(id)]
+  const unread = (m = MAILBOX, limit = 60) =>
+    db.getUndeliveredUnreadMessages(m, undefined, { limit })
   const add = (s: string, type: MessageType = 'status', x?: Extra) =>
     db.insertMessage({ from: 'orca_session_id:peer', to: MAILBOX, subject: s, body: s, type, ...x })
   const addP = (s: string, x?: Extra) =>
     add(s, 'status', { payload: PASSIVE, orcaAuthored: 'bot-request', ...x })
+  const addItemP = (s: string, to = MAILBOX) =>
+    add(s, 'status', { to, ...ITEM_MAIL, payload: '{"passive":true}' })
+  const markRead = (ids: string[]) => db.markAsRead(ids, { kind: 'session', sessionId: SESSION })
   const bulk = (to: string, from: number, n: number) => {
     let seq = 0
     db.db.exec('BEGIN')
@@ -132,82 +114,68 @@ describe('structured mail wake-by-default passive lane', () => {
     db.db.exec('COMMIT')
     return seq
   }
-  beforeEach(
-    () => (
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }),
-      (db = new OrchestrationDb(':memory:')),
-      (chat = createChat())
-    )
-  )
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    ;[db, chat] = [new OrchestrationDb(':memory:'), createChat()]
+  })
   afterEach(() => (db.close(), vi.useRealTimers()))
 
   it('strips forged passive:true, rejects pre-upgrade caller payloads, and wakes every non-passive kind', async () => {
     const forged = add('forged', 'status', { payload: '{"passive":true,"keep":"yes"}' })
     expect([C.isPassive(forged), JSON.parse(forged.payload!)]).toEqual([false, { keep: 'yes' }])
-    await runLane(lane(), MAILBOX, WAIT)
-    expect(chat.handed()).toEqual([[forged.id]])
-
-    const sideChat: Extra = { from: BOT_SIDE_CHAT_NOTICE_SENDER, orcaAuthored: 'side-chat-notice' }
-    const itemMail: Extra = { from: BOT_ITEM_MAIL_SENDER, orcaAuthored: 'item-mail' }
-    const cases: [string, MessageType, Extra?, number?, string?][] = [
+    expect(await handed(lane(), MAILBOX, chat, WAIT)).toEqual([[forged.id]])
+    type Case = [string, MessageType, Extra?, number?, string?]
+    const side: Extra = { from: BOT_SIDE_CHAT_NOTICE_SENDER, orcaAuthored: 'side-chat-notice' }
+    const kinds: MessageType[] = ['question', 'handoff', 'worker_done', 'escalation']
+    const cases: Case[] = [
       ['pre-q', 'question', undefined, 0, '{"passive":true}'],
       ['pre-h', 'handoff', undefined, 0, '{"passive":true}'],
       ['pre-s', 'status', undefined, WAIT, '{"passive":true}'],
+      ...kinds.map((t): Case => [t, t]),
       ['hi-s', 'status', { priority: 'high' }, 0, PASSIVE],
-      ['question', 'question'],
-      ['handoff', 'handoff'],
-      ['worker_done', 'worker_done'],
-      ['escalation', 'escalation'],
       ['reply_to', 'status', { replyTo: 'msg_orig' }],
-      ['side-chat', 'status', sideChat],
+      ['side-chat', 'status', side],
       ['orca notice', 'status', { from: 'orca:bot-request' }],
-      ['item mail', 'status', itemMail],
+      ['item mail', 'status', ITEM_MAIL],
       ['unmarked FYI', 'status', undefined, WAIT]
     ]
     for (const [i, [name, type, extra, waitMs, raw]] of cases.entries()) {
-      const [m, c] = [mbx(100 + i), createChat()]
+      const [m, c, l] = box(100 + i)
       const row = add(name, type, { to: m, ...extra })
       if (raw) {
         db.db.prepare('UPDATE messages SET payload = ? WHERE id = ?').run(raw, row.id)
         const f = [C.isPassive(db.getMessageById(row.id)!), C.hasWakingUnread(db, m)]
         expect([...f, Q.hasPendingFollowUpMail(db, [m], [])], name).toEqual([false, true, true])
       }
-      await runLane(lane(c, m), m, waitMs ?? 0)
-      expect(c.handed(), name).toEqual([[row.id]])
+      expect(await handed(l, m, c, waitMs ?? 0), name).toEqual([[row.id]])
     }
-    const itemP = add('item-p', 'status', { ...itemMail, payload: '{"passive":true}' })
-    expect(C.isPassive(itemP)).toBe(true)
+    expect(C.isPassive(addItemP('item-p'))).toBe(true)
   })
 
-  it('parks passive mail on idle/queue-only chats, releases absent passive recovery, keeps mixed cards, folds into waking mail, joins steerable turns, and never parks dispatch', async () => {
+  it('parks passive mail, releases absent recovery, keeps mixed cards, folds, joins turns, guards page/fold stale wakes, and skips dispatch', async () => {
     const delivery = lane()
     const [p1, p2] = [addP('s1'), addP('s2')]
     expect(C.isPassive(p1)).toBe(true)
-    await runLane(delivery, MAILBOX, 60 * 60_000)
-    const unread = db.getUndeliveredUnreadMessages(MAILBOX).map((m) => m.id)
-    expect([chat.handed(), unread]).toEqual([[], [p1.id, p2.id]])
+    const pOut = await handed(delivery, MAILBOX, chat, 60 * 60_000)
+    expect([pOut, unread().map((m) => m.id)]).toEqual([[], [p1.id, p2.id]])
     ;[chat.idle, chat.queues] = [false, true]
     chat.notify()
     await drain()
     expect(chat.handed()).toEqual([])
     chat.queues = false
     const wake = add('review', 'question')
-    await runLane(delivery, MAILBOX)
+    await run(delivery, MAILBOX)
     const p3 = addP('s3')
-    await runLane(delivery, MAILBOX)
-    expect(chat.handed()).toEqual([[p1.id, p2.id, wake.id]])
+    expect(await handed(delivery, MAILBOX, chat)).toEqual([[p1.id, p2.id, wake.id]])
     delivery.forgetSession(SESSION)
     chat.canJoinTurn = true
-    await runLane(delivery, MAILBOX)
+    await run(delivery, MAILBOX)
     const disp = addP('dispatch', { to: 'dispatch:ctx_1' })
-    await runLane(lane(chat, 'dispatch:ctx_1'), 'dispatch:ctx_1')
-    expect(chat.handed()).toEqual([[p1.id, p2.id, wake.id], [p3.id], [disp.id]])
+    const dOut = await handed(lane(chat, 'dispatch:ctx_1'), 'dispatch:ctx_1', chat)
+    expect(dOut).toEqual([[p1.id, p2.id, wake.id], [p3.id], [disp.id]])
     const [minChat, minMsg] = [createChat(), addP('minimal')]
-    await runLane(lane(minChat, MAILBOX, true), MAILBOX)
-    expect(minChat.handed()).toEqual([[minMsg.id]])
-    // Absent-journal recovery releases passive-only reservations (0 cards sent) and keeps mixed cards.
-    const [rMbx, rChat] = [mbx(44), createChat()]
-    const rLane = lane(rChat, rMbx)
+    expect(await handed(lane(minChat, MAILBOX, true), MAILBOX, minChat)).toEqual([[minMsg.id]])
+    const [rMbx, rChat, rLane] = box(44)
     const rBase = { mailbox_handle: rMbx, session_id: SESSION, minted_at_ms: Date.now() }
     const rsv = (message_id: string, operation_id: string) =>
       db.reserveStructuredMailSend({ ...rBase, message_id, operation_id })
@@ -215,24 +183,29 @@ describe('structured mail wake-by-default passive lane', () => {
     const [mP, mW] = [addP('mp', { to: rMbx }), add('mw', 'question', { to: rMbx })]
     db.markAsDelivered([aW.id, mP.id, mW.id], rMbx)
     rsv(aP.id, 'op-ap')
-    await runLane(rLane, rMbx)
-    expect([rChat.handed(), parked(aP.id)]).toEqual([[], [0, null, 0]])
+    expect([await handed(rLane, rMbx, rChat), parked(aP.id)]).toEqual([[], [0, null, 0]])
     db.markAsUndelivered([aW.id])
-    await runLane(rLane, rMbx)
+    await run(rLane, rMbx)
     ;[mP, mW].forEach((m) => rsv(m.id, 'op-mix'))
-    await runLane(rLane, rMbx)
-    expect(rChat.handed()).toEqual([
-      [aP.id, aW.id],
-      [mP.id, mW.id]
-    ])
-    // Full-page (55 passive rows) waking-overlap never loops indefinitely and delivers the waking row.
-    const [fMbx, fChat] = [mbx(45), createChat()]
+    const rOut = (await handed(rLane, rMbx, rChat)).map((x) => x.join())
+    expect(rOut).toEqual([`${aP.id},${aW.id}`, `${mP.id},${mW.id}`])
+    const [fMbx, fChat, fLane] = box(45)
     bulk(fMbx, 0, 55)
     let fWake = ''
-    fChat.setOnCanJoin(() => (fWake ||= add('f-wake', 'question', { to: fMbx }).id))
-    await runLane(lane(fChat, fMbx), fMbx)
-    const flat = fChat.handed().flat()
-    expect([flat.length, flat.includes(fWake)]).toEqual([56, true])
+    fChat.onCanJoin = () => (fWake ||= add('f-wake', 'question', { to: fMbx }).id)
+    const fOut = await handed(fLane, fMbx, fChat)
+    expect([fOut.map((c) => c.length), fOut.flat().includes(fWake)]).toEqual([[50, 6], true])
+    const foldBox = (n: number, [m, c, l] = box(n)) =>
+      [m, c, l, addItemP('p', m), add('q', 'question', { to: m })] as const
+    const [okMbx, okChat, okLane, okP, okQ] = foldBox(46)
+    expect(await handed(okLane, okMbx, okChat)).toEqual([[okP.id], [okQ.id]])
+    const [stMbx, stChat, stLane, stP, stQ] = foldBox(47)
+    let took = 0
+    stChat.onSend = () => (took++ ? undefined : markRead([stQ.id]))
+    const stOut = await handed(stLane, stMbx, stChat)
+    expect([stOut, took > 0, parked(stP.id)]).toEqual([[], true, [0, null, 0]])
+    const stQ2 = add('st-q2', 'question', { to: stMbx })
+    expect(await handed(stLane, stMbx, stChat)).toEqual([[stP.id], [stQ2.id]])
   })
 
   it('cursor guards: paged owner hand-back, live typed waiter exclusion, and O(1) scan over 10k rows', async () => {
@@ -247,95 +220,80 @@ describe('structured mail wake-by-default passive lane', () => {
     const q51 = add('qB-51', 'question', { to: detached, runId: runB.id })
     db.db.exec('COMMIT')
     ;[runA.id, runB.id].forEach((id) => db.rememberRunCoordinatorHandle(id, detached))
-    const parkedB = addP('parked-B', { to: mB, runId: runB.id })
-    const laneB = lane(chat, mB)
-    const ownerDeps = {
-      getDb: () => db,
-      getTerminal: nil,
-      getTerminalProcessIncarnation: nil,
-      onRoutedMessageTypes: noop,
-      onForeignMailboxRouted: (m: string, t: string) => coord.notifyRoutedMailbox(m, t)
-    }
-    const coord = new OrchestrationMailboxNotificationCoordinator<{
-      typeFilter: string[] | undefined
-    }>({
-      mailboxOwner: new OrchestrationMailboxOwner(ownerDeps),
-      pointerDelivery: { deliverForHandle: noop, deliver: noop, retirePty: noop },
-      structuredPointerDelivery: laneB,
-      getDb: () => db,
-      getTerminalForHandle: nil,
-      getPaneKeyForHandle: () => undefined,
-      getMessageWaiters: () => undefined,
-      hasTerminalHandle: no,
-      deliverForHandle: (h, r) => coord.deliverForHandle(h, r),
-      notifyMessageArrived: (h, t) => coord.notifyMessageArrived(h, t),
-      resolveMessageWaiters: noop
-    })
-    await runLane(laneB, mB)
-    expect(chat.handed()).toEqual([])
+    const [parkedB, laneB] = [addP('parked-B', { to: mB, runId: runB.id }), lane(chat, mB)]
+    const oA = { getDb: () => db, getTerminal: nil, getTerminalProcessIncarnation: nil }
+    const onForeignMailboxRouted = (m: string, t: string) => coord.notifyRoutedMailbox(m, t)
+    const mailboxOwner = new Owner({ ...oA, onRoutedMessageTypes: noop, onForeignMailboxRouted })
+    const pty = { deliverForHandle: noop, deliver: noop, retirePty: noop }
+    const c1 = { mailboxOwner, pointerDelivery: pty, structuredPointerDelivery: laneB }
+    const c2 = { getDb: () => db, getTerminalForHandle: nil, getPaneKeyForHandle: undef }
+    const c3 = { getMessageWaiters: undef, hasTerminalHandle: no, resolveMessageWaiters: noop }
+    const deliverForHandle = (h: string, r?: ReadonlySet<string>) => coord.deliverForHandle(h, r)
+    const notifyMessageArrived = (h: string, t: string) => coord.notifyMessageArrived(h, t)
+    const c4 = { deliverForHandle, notifyMessageArrived }
+    type W = { typeFilter: string[] | undefined }
+    const coord = new Coord<W>({ ...c1, ...c2, ...c3, ...c4 })
+    expect(await handed(laneB, mB, chat)).toEqual([])
     coord.notifyMessageArrived(detached, 'question')
     await drain()
     expect(chat.handed()).toEqual([[q51.id, parkedB.id]])
-
+    const scan = (m: string, after: number, ex: string[]) => scanPassiveUnread(db, m, after, ex)
     const bench = (m: string, targets: number[], ex: string[], fromSeq?: number) => {
       let [n, cur] = [0, 0]
       for (const target of targets) {
-        cur = bulk(m, n, target)
-        n = target
+        ;[cur, n] = [bulk(m, n, target), target]
         if (fromSeq !== undefined) {
-          expect(scanPassiveUnread(db, m, fromSeq, ex).through).toBe(cur)
+          expect(scan(m, fromSeq, ex).through).toBe(cur)
         }
         const t0 = performance.now()
         for (let i = 0; i < 50; i++) {
-          expect(scanPassiveUnread(db, m, cur, ex)).toEqual({ waking: false, through: cur })
+          expect(scan(m, cur, ex)).toEqual({ waking: false, through: cur })
         }
         expect((performance.now() - t0) / 50).toBeLessThan(1)
       }
       return cur
     }
-    const [wMbx, wChat] = [mbx(22), createChat()]
-    const [wLane, waiter] = [lane(wChat, wMbx), { typeFilter: ['question'] }]
+    const [wMbx, wChat, wLane] = box(22)
+    const waiter = { typeFilter: ['question'] }
     wChat.waiters.add(waiter)
     const [heldQ, p0] = [add('held', 'question', { to: wMbx }), addP('p0', { to: wMbx })]
-    await runLane(wLane, wMbx)
+    await run(wLane, wMbx)
     bench(wMbx, [100, 1_000], ['question'], p0.sequence)
-    await runLane(wLane, wMbx)
-    expect(wChat.handed()).toEqual([])
+    expect(await handed(wLane, wMbx, wChat)).toEqual([])
     wChat.waiters.delete(waiter)
-    await runLane(wLane, wMbx)
-    expect(wChat.handed()[0]?.[0]).toBe(heldQ.id)
+    expect((await handed(wLane, wMbx, wChat))[0]?.[0]).toBe(heldQ.id)
     const sMbx = mbx(33)
     const cur = bench(sMbx, [100, 1_000, 10_000], [])
     expect(C.hasWakingUnread(db, sMbx, [], cur)).toBe(false)
     const wake = add('wake', 'question', { to: sMbx })
-    const sRes = [scanPassiveUnread(db, sMbx, cur, []).waking, C.hasWakingUnread(db, sMbx, [], cur)]
+    const sRes = [scan(sMbx, cur, []).waking, C.hasWakingUnread(db, sMbx, [], cur)]
     expect([...sRes, wake.sequence > cur]).toEqual([true, true, true])
   })
 
   it('55+ parked passive rows never stall question-reconcile or hide waking row #56', () => {
-    const taker = `session:${SESSION}`
-    const from = 'orca_session_id:asker'
-    const message = { from, to: MAILBOX, subject: 'q', type: 'question' as const }
+    const [taker, from, M] = [`session:${SESSION}`, 'orca_session_id:asker', [MAILBOX]]
     const bot = { fromBotId: 'asker', toBotId: 'docs', purpose: 'question' as const, depth: 1 }
+    const message = { from, to: MAILBOX, subject: 'q', type: 'question' as const }
     const admitted = db.admitBotRequest({ ...bot, rootKey: 'root-p55', record: '{}', message })
     const qId = admitted.kind === 'sent' ? admitted.message.id : ''
     expect(admitted.kind).toBe('sent')
-    db.markAsRead([qId], { kind: 'session', sessionId: SESSION })
+    markRead([qId])
     bulk(MAILBOX, 0, 55)
     const woke = () => [
       C.hasWakingUnread(db, MAILBOX),
-      Q.hasPendingFollowUpMail(db, [MAILBOX], []),
-      Q.hasDeliverableFollowUpMail(db, [MAILBOX], [])
+      Q.hasPendingFollowUpMail(db, M, []),
+      Q.hasDeliverableFollowUpMail(db, M, [])
     ]
-    const facts = { running: no, mailboxes: () => [MAILBOX], handingOver: no, dispatchParty: nil }
+    const facts = { running: no, mailboxes: () => M, handingOver: no, dispatchParty: nil }
     expect(woke()).toEqual([false, false, false])
-    const told = Q.reconcileQuestions(db, facts, () => 'told', taker)
-    expect(told).toEqual([{ messageId: qId, taker, kind: 'bot' }])
+    expect(Q.reconcileQuestions(db, facts, () => 'told', taker)).toEqual([
+      { messageId: qId, taker, kind: 'bot' }
+    ])
     add('wake #56', 'question', { payload: '{"botRequest":{"kind":"question"}}' })
     expect(woke()).toEqual([true, true, true])
   })
 
-  it('real host parks behind failedTurn/prompt, joins steerable turn, skips queue-only, and aborts on beforeRun, post-admitted, post-claim, and waking-overlap races', async () => {
+  it('real host parks behind failedTurn/prompt, joins steerable turn, skips queue-only, and aborts on all turn-end and stale-wake races', async () => {
     vi.useRealTimers()
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(HOST_TEST_NOW)
@@ -352,39 +310,26 @@ describe('structured mail wake-by-default passive lane', () => {
         throw new Error('expected attached provider')
       }
       const logger = recordingStructuredAgentSessionLogger().logger
-      const fail = (r: string) => {
-        throw new Error(r)
-      }
-      const acpBase = { sink, sessionId: SESSION, agent: 'codex' as const, agentName: 'Bot' }
-      const acpRest = { generation: gen, providerSessionId: 't', dialect: OPENCODE_ACP_DIALECT }
-      acp = new AcpStructuredLane({
-        ...acpBase,
-        ...acpRest,
-        logger,
-        onInputAccepted: noop,
-        onFailed: fail
-      })
-      const hooks: Partial<Record<'beforeRun' | 'admitted', () => Promise<void>>> = {}
+      const a1 = { sink, sessionId: SESSION, agent: 'codex' as const, agentName: 'Bot', logger }
+      const a2 = { generation: gen, providerSessionId: 't', dialect: OPENCODE_ACP_DIALECT }
+      acp = new AcpStructuredLane({ ...a1, ...a2, onInputAccepted: noop, onFailed: expect.fail })
+      const hooks: Partial<Record<'beforeRun' | 'admitted', () => unknown>> = {}
       const origSend = rig.host.send.bind(rig.host)
       const wrap = (k: 'beforeRun' | 'admitted', fn?: () => unknown) => async () => {
         await fn?.()
         const h = hooks[k]
-        hooks[k] = undefined
-        await h?.()
+        await ((hooks[k] = undefined), h?.())
       }
       rig.host.send = (c, p) => {
-        const beforeRun = wrap('beforeRun', p.beforeRun)
-        return origSend(c, { ...p, beforeRun, admitted: wrap('admitted', p.admitted) })
+        const [beforeRun, admitted] = [wrap('beforeRun', p.beforeRun), wrap('admitted', p.admitted)]
+        return origSend(c, { ...p, beforeRun, admitted })
       }
       const pointerHost = createStructuredMailboxPointerHost()
-      const delivery = makeLane(pointerHost)
-      const deliverOnce = () =>
-        new Promise<void>((r) => delivery.deliverForHandle(MAILBOX, undefined, r))
+      const dlv = makeLane(pointerHost)
+      const once = () => new Promise<void>((r) => dlv.deliverForHandle(MAILBOX, undefined, r))
       let tick = 0
-      const apply = async (ev: Parameters<AcpStructuredLane['apply']>[0]) => {
-        acp!.apply(ev)
-        await sink.written?.()
-      }
+      type Ev = Parameters<AcpStructuredLane['apply']>[0]
+      const apply = (ev: Ev) => (acp!.apply(ev), sink.written?.())
       const endTurn = (turn: string, outcome: 'success' | 'failure') =>
         apply([{ type: 'turn.end', turn, state: 'completed', outcome, at: Date.now() + ++tick }])
       const openTurn = async (turn: string, key: string) => {
@@ -392,25 +337,27 @@ describe('structured mail wake-by-default passive lane', () => {
         await apply([{ type: 'turn.open', turn, at: Date.now() + ++tick }])
       }
       const setApproval = async (ok: boolean) => {
-        const scope = { turnScope: J.AGENT_JOURNAL_THREAD_SCOPE }
-        events.appendItem(APPROVAL_KEY, approvalItem(ok), scope)
+        const key = { provider: 'codex' as const, threadId: 't', turnId: 'f', ordinal: 1 }
+        const r1 = { state: 'resolved', selectedOptionId: 'yes', resolvedBy: 'user' } as const
+        const r0 = { state: 'pending', selectedOptionId: null, resolvedBy: null } as const
+        const resolution = ok ? { ...r1, resolvedAt: Date.now() } : { ...r0, resolvedAt: null }
+        const b = { kind: 'approval' as const, title: 'Run?', detail: null }
+        const item = { ...b, options: [{ id: 'yes', label: 'Allow' }], resolution }
+        events.appendItem(key, item, { turnScope: J.AGENT_JOURNAL_THREAD_SCOPE })
         await rig.host.flushStreamedEvents(SESSION)
       }
       const expectJoined = async (idx: number, ids: string[], key: string) => {
         await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(idx + 1))
         const call = rig.dispatch.mock.calls[idx]![0]
-        const got = orchestrationMailNotice(call.body.from)?.messages.map((m) => m.messageId)
-        expect(got).toEqual(ids)
+        expect(idsOf(call.body)).toEqual(ids)
         await rig.settleAccepted(call.clientMessageId, key)
-        const allRead = () => ids.every((id) => db.getMessageById(id)?.read === 1)
-        await eventually(() => expect(allRead()).toBe(true))
+        const read = () => ids.every((id) => db.getMessageById(id)?.read === 1)
+        await eventually(() => expect(read()).toBe(true))
       }
-      const sendP = async (s: string) => {
-        const id = addP(s).id
-        await deliverOnce()
-        return id
-      }
+      const sendP = async (s: string, id = addP(s).id) => (await once(), id)
+      const sendQ = (s: string, id = add(s, 'question').id) => (dlv.deliverForHandle(MAILBOX), id)
       const calls = () => rig.dispatch.mock.calls
+      const settled = async (id: string) => [await rig.drafts(), parked(id)]
 
       await apply([{ type: 'turn.open', turn: 'f', at: Date.now() }])
       await endTurn('f', 'failure')
@@ -424,53 +371,41 @@ describe('structured mail wake-by-default passive lane', () => {
       rig.adapter.steeringMode = () => 'queue'
       const third = await sendP('s3')
       expect([calls().length, await rig.drafts()]).toEqual([2, []])
-      // Before-commit race: turn ends after beforeRun, before journal write commits.
       rig.adapter.steeringMode = () => 'inject'
       hooks.beforeRun = () => endTurn('owner-turn', 'success')
-      await deliverOnce()
-      expect([calls().length, await rig.drafts(), parked(third)]).toEqual([2, [], [0, null, 0]])
+      await once()
+      expect([calls().length, ...(await settled(third))]).toEqual([2, [], [0, null, 0]])
       await openTurn('owner-turn-2', 'owner-msg-2')
       await expectJoined(3, [third], 'mail-msg-2')
       expect(calls()[3]![0].liveTurnId).toBe('p:t:owner-turn-2')
-      // Post-admitted / pre-claim race: turn ends after card admission, before queue claim.
       hooks.admitted = () => endTurn('owner-turn-2', 'success')
       const fourth = await sendP('s4')
-      const settled = async (id: string) => [await rig.drafts(), parked(id)]
       await eventually(async () => expect(await settled(fourth)).toEqual([[], [0, null, 0]]))
       expect(calls()).toHaveLength(4)
-      const wakeAfter = add('wake', 'question').id
-      delivery.deliverForHandle(MAILBOX)
-      await expectJoined(4, [fourth, wakeAfter], 'mail-msg-3')
-      // Post-claim / pre-handover race: turn ends in onMessageAdmitted on joinsRunningTurn.
+      await expectJoined(4, [fourth, sendQ('wake')], 'mail-msg-3')
       let endOnJoin: string | null = 'owner-turn-3'
       const origAdmit = rig.host.deps.onMessageAdmitted
       rig.host.deps.onMessageAdmitted = (msg) => {
         origAdmit?.(msg)
         if (msg.joinsRunningTurn && endOnJoin) {
-          const turn = endOnJoin
+          void endTurn(endOnJoin, 'success')
           endOnJoin = null
-          void endTurn(turn, 'success')
         }
       }
       await openTurn('owner-turn-3', 'owner-msg-3')
       const fifth = await sendP('s5')
-      await eventually(async () =>
-        expect([endOnJoin, ...(await settled(fifth))]).toEqual([null, [], [0, null, 0]])
-      )
-      expect(calls()).toHaveLength(6)
-      expect((await rig.host.currentWork(SESSION))?.activeTurnId()).toBeNull()
-      const wake2 = add('wake2', 'question').id
-      delivery.deliverForHandle(MAILBOX)
-      await expectJoined(6, [fifth, wake2], 'mail-msg-4')
-      // Waking-overlap race: waking question arrives during async canJoinTurn=false right after turn end.
+      const s5 = async () => [endOnJoin, ...(await settled(fifth))]
+      await eventually(async () => expect(await s5()).toEqual([null, [], [0, null, 0]]))
+      const active = (await rig.host.currentWork(SESSION))?.activeTurnId()
+      expect([calls().length, active]).toEqual([6, null])
+      await expectJoined(6, [fifth, sendQ('wake2')], 'mail-msg-4')
       await openTurn('owner-turn-4', 'owner-msg-4')
       let [overlap, wake3] = [false, '']
       const origJoin = pointerHost.canJoinTurn!
       pointerHost.canJoinTurn = async (id) => {
         const ok = await origJoin(id)
         if (!ok && endOnJoin === null && !overlap) {
-          ;[overlap, wake3] = [true, add('wake3', 'question').id]
-          delivery.deliverForHandle(MAILBOX)
+          ;[overlap, wake3] = [true, sendQ('wake3')]
         }
         return ok
       }
@@ -479,6 +414,25 @@ describe('structured mail wake-by-default passive lane', () => {
       await eventually(() => expect(overlap).toBe(true))
       await expectJoined(8, [sixth, wake3], 'mail-msg-5')
       expect([calls().length, calls()[8]![0].liveTurnId]).toEqual([9, undefined])
+      // Page-boundary stale-wake race: 55 passive rows + wake4 taken at pointerHost.send -> 0 idle dispatches.
+      let [tookWake, wake4] = [false, '']
+      const origPtrSend = pointerHost.send.bind(pointerHost)
+      pointerHost.send = async (input) => {
+        if (!tookWake && wake4) {
+          tookWake = true
+          markRead([wake4])
+          expect([input.passiveOnly, input.stillOwed()]).toEqual([false, false])
+        }
+        return origPtrSend(input)
+      }
+      bulk(MAILBOX, 0, 55)
+      wake4 = add('wake4', 'question').id
+      await once()
+      await eventually(() => expect(tookWake).toBe(true))
+      await once()
+      const [left, sends] = [unread().length, db.getStructuredMailSends(MAILBOX).length]
+      const read4 = db.getMessageById(wake4)?.read
+      expect([calls().length, await rig.drafts(), left, sends, read4]).toEqual([9, [], 55, 0, 1])
     } finally {
       acp?.dispose()
       setStructuredAgentSessionHost(null)
