@@ -7,6 +7,7 @@ import {
   parseQoderCnModelListing,
   QODER_CN_LAUNCH_SPEC
 } from '../../qoder-cn/qoder-cn-acp-launch-spec'
+import { QODER_LAUNCH_SPEC } from '../../qoder/qoder-acp-launch-spec'
 
 describe('QODER_CN_ACP_DIALECT model selection', () => {
   type Choice = { value: string; name: string }
@@ -50,6 +51,7 @@ describe('QODER_CN_ACP_DIALECT model selection', () => {
     // `--list-models` prints built-in models by display name only.
     const picks = parseQoderCnModelListing('MODEL\nAuto\nMiniMax-M4\n').map((model) => model.id)
     expect(picks).toEqual(['Auto', 'MiniMax-M4'])
+    expect(QODER_LAUNCH_SPEC.dialect).toBe(QODER_CN_LAUNCH_SPEC.dialect)
 
     expect(await sendTo('auto', builtIn, 'MiniMax-M4')).toEqual(['model=minimax-m4'])
     expect(await sendTo('minimax-m4', builtIn, 'Auto')).toEqual(['model=auto'])

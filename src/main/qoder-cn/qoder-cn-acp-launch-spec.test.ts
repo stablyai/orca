@@ -75,16 +75,20 @@ describe('parseQoderCnModelListing', () => {
 })
 
 describe('QODER_CN_LAUNCH_SPEC', () => {
-  it('registers qoder-cn as a structured ACP chat agent without affecting qoder', () => {
+  it('registers qoder-cn as a structured ACP chat agent separate from international qoder', () => {
     expect(acpLaunchSpecFor('qoder-cn')).toBe(QODER_CN_LAUNCH_SPEC)
     expect(REGISTERED_STRUCTURED_AGENTS).toContain('qoder-cn')
     expect(structuredAgentRuntimeMetadata('qoder-cn')?.definition.agent).toBe('qoder-cn')
     expect(isNativeChatAgent('qoder-cn')).toBe(true)
     expect(agentChatPermissionModes('qoder-cn')?.modes).toEqual(['ask', 'full-access'])
 
-    expect(acpLaunchSpecFor('qoder')).toBeNull()
-    expect(REGISTERED_STRUCTURED_AGENTS).not.toContain('qoder')
-    expect(isNativeChatAgent('qoder')).toBe(false)
+    expect(acpLaunchSpecFor('qoder')).not.toBe(QODER_CN_LAUNCH_SPEC)
+    expect(acpLaunchSpecFor('qoder')?.account.pin).toEqual({
+      accountHomeVariable: 'QODER_CONFIG_DIR'
+    })
+    expect(QODER_CN_LAUNCH_SPEC.account.pin).toEqual({
+      accountHomeVariable: 'QODERCN_CONFIG_DIR'
+    })
   })
 
   it('uses cross-platform install directories, QODERCN_CONFIG_DIR config files, and sign-in/install commands', () => {
