@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { PLUGIN_EVENT_NAMES } from '../contributions/plugin-event-contribution'
+import { PLUGIN_FRAME_EVENT_NAMES } from '../contributions/plugin-event-contribution'
 import { ALL_SURFACES, FRAMES_ONLY, spec } from './plugin-host-method-spec'
+import { pluginQueueAddress } from './plugin-host-api-chat-queue'
 import { pluginWorkspaceIdSchema } from './plugin-host-api-workspace-methods'
 import { AGENT_STATUS_STATES } from '../../agent-status/contracts/agent-status-types'
 import { hasUnsafeProviderSessionIdChars } from '../../agent-session/lifecycle/agent-session-resume'
@@ -39,7 +40,8 @@ const agentsListParams = lazyZodSchema(() =>
     .strictObject({
       /** A workspace by the id `workspace.list` gives, instead of the focused one (host API 1.10;
        *  older hosts refuse it with `invalid_params`). */
-      workspaceId: pluginWorkspaceIdSchema.optional()
+      workspaceId: pluginWorkspaceIdSchema.optional(),
+      includeQueueIds: z.literal(true).optional()
     })
     .optional()
 )
@@ -60,6 +62,7 @@ const agentsListResult = lazyZodSchema(() =>
           /** The agent's own session id, which `agent.resume` takes; null when Orca has none.
            *  Absent before host API 1.8. */
           sessionId: pluginAgentSessionIdSchema.nullable().optional(),
+          orcaSessionId: pluginQueueAddress.shape.orcaSessionId.optional(),
           /** The orchestration task Orca dispatched to this agent and that is still open, with its
            *  title (`''` when the task has none); null when it runs none, including once its task
            *  completed or failed. Absent before host API 1.9. */
@@ -74,7 +77,7 @@ const agentsListResult = lazyZodSchema(() =>
 )
 
 const eventsSubscribeParams = lazyZodSchema(() =>
-  z.strictObject({ event: z.enum(PLUGIN_EVENT_NAMES) })
+  z.strictObject({ event: z.enum(PLUGIN_FRAME_EVENT_NAMES) })
 )
 const eventsSubscribeResult = lazyZodSchema(() => z.object({ ok: z.literal(true) }))
 
@@ -93,9 +96,10 @@ export const PLUGIN_PANEL_BRIDGE_API = {
   }),
   'agents.list': spec({
     summary:
-      'The agents in the focused workspace, or in the one `workspaceId` names (rejected when no workspace has it): their terminal, title, agent kind, status, session and dispatched task. `agent.status.changed` reports each change after. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent.',
+      'The agents in the focused workspace, or in the one `workspaceId` names (rejected when no workspace has it): their terminal, title, agent kind, status, session and dispatched task. A worker with `queue:read` can pass `includeQueueIds: true` to get `orcaSessionId` for chats it can read with `chat.queue.list`. `sessionId` remains the provider’s ID. `agent.status.changed` reports each change after. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent.',
     since: 2,
-    paramsSince: { workspaceId: 10 },
+    paramsSince: { workspaceId: 10, includeQueueIds: 11 },
+    paramCapabilities: { includeQueueIds: 'queue:read' },
     scope: 'any-workspace',
     capability: 'agent:read',
     mutation: false,

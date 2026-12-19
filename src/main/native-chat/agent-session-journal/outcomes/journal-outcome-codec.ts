@@ -70,9 +70,12 @@ export function encodeJournalOutcomes(
         : journalEntryJson(entry.key, entry.value, (key, value) => {
             const current = untracked(key, value)
             if (entry.path === 'queue.cards' && current === untracked('', entry.value)) {
-              const { recovers: _derived, ...stored } = z
-                .record(z.string(), z.unknown())
-                .parse(current)
+              // Enqueue time lives in the domain database. Frozen outcome readers reject new keys.
+              const {
+                recovers: _derived,
+                enqueuedAt: _domainTime,
+                ...stored
+              } = z.record(z.string(), z.unknown()).parse(current)
               return stored
             }
             return current

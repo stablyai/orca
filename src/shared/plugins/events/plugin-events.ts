@@ -11,6 +11,7 @@ import {
 import { pluginEditorTypographySchema } from '../workers/plugin-host-api-editor-typography'
 import { pluginWorkspaceIdSchema } from '../workers/plugin-host-api-workspace-methods'
 import { pluginAgentSessionIdSchema } from '../workers/plugin-host-api-panel-methods'
+import { pluginQueueAddress } from '../workers/plugin-host-api-chat-queue'
 
 /**
  * Payload contracts for the v0 plugin event set (workspace lifecycle + agent
@@ -101,7 +102,8 @@ export const PLUGIN_EVENT_PAYLOAD_SCHEMAS = {
   'workspace.removed': workspaceRemovedPayloadSchema,
   'agent.status.changed': agentStatusChangedPayloadSchema,
   'workspace.changed': workspaceChangedPayloadSchema,
-  'editor.typography.changed': pluginEditorTypographySchema
+  'editor.typography.changed': pluginEditorTypographySchema,
+  'chat.queue.changed': pluginQueueAddress
 } satisfies Record<PluginEventName, z.ZodType>
 
 /** One line per event for the generated reference and author typings. */
@@ -114,6 +116,8 @@ export const PLUGIN_EVENT_SUMMARIES: Record<PluginEventName, string> = {
     'An agent in a terminal pane changed status; `workspaceId` is null when Orca cannot tie the pane to a workspace, `workspaceListId` (host API 1.7) is the id `workspace.list` gives that workspace, `terminalId` names its terminal when Orca lists it, and `sessionId` (host API 1.8) is what `agent.resume` takes. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent.',
   'workspace.changed':
     'The focused workspace changed, or its terminals were opened, closed or renamed; `context` is what `workspace.readContext` now answers, its `workspaceId` included. Each new subscriber first gets the current context.',
+  'chat.queue.changed':
+    'A queue in an open local chat changed. The event carries only the chat ID, even when the changed item is hidden from `chat.queue.list`. Several changes can share one event. Read the queue again to get the current list.',
   'editor.typography.changed':
     "What Orca's file editor uses changed (a setting or the editor zoom); the payload is what `editor.readTypography` now answers. Needs no capability."
 }

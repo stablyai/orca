@@ -326,7 +326,7 @@ function renderEvents({ events, eventContribution, typeText }, { services, frame
         '## Components panel events (`on(event, handler)` from `orca`)',
         '',
         ...services.literalMembers('OrcaEvents', { flatten: false }).map(bullet),
-        '- Every worker event above, with the same payload and capability; a panel needs no `contributes.events` entry, it subscribes while it is open. HTML panels get them on `orca.on` too.'
+        '- Panels can subscribe to workspace, agent status and editor events while open, with the same payload and capability as workers. Only workers receive `chat.queue.changed`.'
       ]
     ]
   )

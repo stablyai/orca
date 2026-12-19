@@ -6,7 +6,7 @@ import {
   pluginStatusBarItemPatchSchema
 } from '../contributions/plugin-status-bar-item-contribution'
 import { PLUGIN_SCHEMA_NEWEST_SINCE } from '../installation/plugin-host-version'
-import { parsePluginManifest } from './plugin-manifest'
+import { parseHostPluginManifest, parsePluginManifest } from './plugin-manifest'
 import { satisfiesOrcaEngineRange } from './plugin-manifest-engine-range'
 import { pluginEngineFloor } from './plugin-engine-floor'
 import {
@@ -100,6 +100,34 @@ describe('pluginEngineFloor for real panel icons', () => {
     expect(floor({ path: 'M1. 2' })?.version).not.toBe(PLUGIN_PANEL_PATH_ICON_SINCE)
   })
 })
+
+it.each([1, 2])(
+  'keeps the five-event limit on older hosts for format %i, even for repeats',
+  (manifestVersion) => {
+    const manifest = (orca: string, count: number) => ({
+      manifestVersion,
+      ...(manifestVersion === 1
+        ? { publisher: 'sample', pluginApi: 1 }
+        : { execution: 'trusted-worker' }),
+      id: 'demo',
+      name: 'Demo',
+      version: '1.0.0',
+      engines: { orca },
+      main: 'worker.mjs',
+      contributes: {
+        events: Array.from({ length: count }, () => ({ on: 'editor.typography.changed' }))
+      }
+    })
+    for (const parse of [parsePluginManifest, parseHostPluginManifest]) {
+      expect(parse(manifest('>=1.4.313', 5)).ok).toBe(true)
+      expect(parse(manifest('>=1.4.313', 6))).toMatchObject({
+        ok: false,
+        error: expect.stringMatching(/engines\.orca.*1\.4\.314/)
+      })
+      expect(parse(manifest('>=1.4.314', 6)).ok).toBe(true)
+    }
+  }
+)
 
 describe('status bar item alignment', () => {
   const parseItems = (orca: string, ...alignments: string[]) =>

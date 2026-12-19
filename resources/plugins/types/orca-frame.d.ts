@@ -6,6 +6,7 @@ declare module 'orca/frame' {
     Disposable,
     HostApi,
     HostApiVersion,
+    HostParams,
     PluginBridgeApi,
     PluginEvents,
     SecretsApi,
@@ -31,7 +32,7 @@ declare module 'orca/frame' {
   export type EditorEdit = { baseVersion: number; content: EditorContent }
   /** Payloads of `orca.on(event, handler)`: frame events, and workspace and agent events (each
    *  needs the read capability of its domain: `workspace:read` or `agent:read`). */
-  export type FrameEvents = PluginEvents & {
+  export type FrameEvents = Pick<PluginEvents, HostParams<'events.subscribe'>['event']> & {
     /** The `--orca-*` variables and the `light`/`dark` class on `<html>` already changed. */
     theme: FrameTheme
     /** Custom editors: a new document; `orca.document.onDidChange` is the usual way to listen. */

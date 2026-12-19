@@ -180,6 +180,40 @@ capability kinds the user approved (such as `['storage:own']`), fixed when the w
 host still checks each call. In `agent.status.changed`, `state` and `mainAgent.state` are one of `working`, `blocked`, `waiting`
 and `done`. Every event's payload is in the [host API reference](plugin-host-api.md#events).
 
+To read waiting prompts in an open native chat on this host, request `queue:read` in a trusted
+worker. Pass the bare `orcaSessionId` to [`chat.queue.list`](plugin-host-api.md#chatqueuelist).
+If you already list agents with `agent:read`, you can request the queue ID alongside the
+provider's `sessionId`. Keep using `sessionId` for provider operations such as `agent.resume`.
+
+```ts
+const { agents } = await orca.host.call('agents.list', { workspaceId, includeQueueIds: true })
+const counts = new Map<string, number>()
+for (const { orcaSessionId } of agents) {
+  if (!orcaSessionId) continue
+  try {
+    const { totalCount } = await orca.host.call('chat.queue.list', { orcaSessionId })
+    counts.set(orcaSessionId, totalCount)
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'unavailable') {
+      counts.delete(orcaSessionId)
+      continue
+    }
+    throw error
+  }
+}
+```
+
+Only eligible rows include `orcaSessionId`. The ID stays the same across `/clear`. If a chat
+closes before the read completes, discard its cached queue on `unavailable` and keep reading
+the other chats. Keep message text out of logs.
+
+To follow changes, declare `{ "on": "chat.queue.changed" }` in `contributes.events` and subscribe
+before the first read. The event carries only `orcaSessionId`. Refresh that chat's queue when it
+arrives. Several changes can share one event.
+
+With `queue:read`, a worker can tell which eligible chat had queue activity and when. It can
+receive an event even when only hidden items change and the visible list stays the same.
+
 A worker command can take over one of Orca's own actions with `"replaces": "<action>"` in
 `contributes.commands` (the same actions a declarative `action` may name; `engines.orca`
 `>=1.4.248`). When that action fires from its shortcut, the palette or a menu, Orca runs the

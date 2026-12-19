@@ -231,6 +231,7 @@ export function admitJournalQueueBatch(
         fingerprint: agentSessionSendBodyFingerprint(target.sessionId, body),
         ...waitingBase,
         queuedAt: first.card.queuedAt,
+        enqueuedAt: first.card.enqueuedAt,
         deliveryMode: 'queue',
         unattended: false,
         ...(run.options

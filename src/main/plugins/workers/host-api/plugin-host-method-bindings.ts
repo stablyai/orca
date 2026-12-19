@@ -1,19 +1,17 @@
-import { z } from 'zod'
 import {
   isPluginHostMethodName,
   PLUGIN_HOST_API,
   PLUGIN_HOST_METHOD_NAMES,
   type PluginHostMethodName,
+  type PluginHostResult,
   type PluginJsonValue
 } from '../../../../shared/plugins/workers/plugin-host-api'
 import {
-  projectPluginWorkspaceAgents,
   pluginFrameWorkspaceContext,
   projectPluginWorkspaceContext,
   type PluginAgentStatusRow,
   type PluginWorkspaceTerminal
 } from './plugin-workspace-projection'
-import type { PluginHostCallScope } from './plugin-host-call-scope'
 import type { PluginDataArea } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import {
   PLUGIN_PANEL_BRIDGE_HANDLERS,
@@ -31,14 +29,10 @@ import { PLUGIN_WORKSPACE_CREATE_HANDLERS } from './plugin-host-workspace-create
 import { PLUGIN_AUTOMATION_HANDLERS } from './plugin-host-automation-bindings'
 import { PLUGIN_AGENT_HISTORY_HANDLERS } from './plugin-host-agent-history-bindings'
 import { PLUGIN_PROJECT_VISIBILITY_HANDLERS } from './plugin-host-project-visibility-binding'
-import {
-  pluginHostRpc as rpc,
-  pluginWorkspaceSelector as workspaceSelector,
-  type PluginRuntimeRpc
-} from './plugin-host-runtime-call'
+import type { PluginRuntimeRpc } from './plugin-host-runtime-call'
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
-import { PluginHostCallError } from './plugin-host-call-scope'
+import { PluginHostCallError, type PluginHostCallScope } from './plugin-host-call-scope'
 import type {
   PluginActionConfirmation,
   PluginConfirmationSubject
@@ -74,6 +68,8 @@ export type PluginDesktopFrameServices = {
 }
 
 export type PluginHostServices = {
+  listChatQueue?(orcaSessionId: string): Promise<PluginHostResult<'chat.queue.list'>>
+  queueIdForAgent?(row: PluginAgentStatusRow): string | undefined
   appearance?: PluginAppearanceService | null
   /** This Orca's own editor settings; absent where no profile is loaded (relay conformance). */
   editorTypography?: PluginEditorTypographySource | null
@@ -135,10 +131,17 @@ export type PluginHostServices = {
 
 const api = PLUGIN_HOST_API
 
-const worktreeShowAnswer = z.object({ worktree: z.object({ id: z.string() }) })
 const OK = { ok: true } as const
 
 const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
+  'chat.queue.list': bind(api['chat.queue.list'], async (params, ctx) => {
+    const result = await ctx.services.listChatQueue?.(params.orcaSessionId).catch(() => null)
+    ctx.scope.assertActive()
+    if (!result) {
+      throw new PluginHostCallError('unavailable', 'chat queue is unavailable')
+    }
+    return result
+  }),
   'appearance.read': bind(api['appearance.read'], async (_params, { services }) => {
     if (!services.appearance) {
       throw new PluginHostCallError('unavailable', 'desktop appearance service is unavailable')
@@ -172,30 +175,6 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
       return surface === 'worker' ? projected : pluginFrameWorkspaceContext(projected)
     }
   ),
-  'agents.list': bind(api['agents.list'], async (params, { services, scope }) => {
-    const worktreeId = params?.workspaceId
-      ? worktreeShowAnswer.parse(
-          await rpc(services)(
-            'worktree.show',
-            { worktree: workspaceSelector(params.workspaceId), matchFolderWorkspaces: true },
-            scope.signal ? { signal: scope.signal } : {}
-          )
-        ).worktree.id
-      : (await services.resolveActiveWorktreeContext())?.worktreeId
-    if (!worktreeId) {
-      return { agents: [] }
-    }
-    const terminals = await services.listWorktreeTerminals(worktreeId).catch(() => [])
-    return {
-      agents: projectPluginWorkspaceAgents(
-        worktreeId,
-        terminals,
-        services.listAgentStatuses(),
-        // Only read when the workspace has agents: it reads the orchestration database.
-        () => services.listAgentTaskTitles?.() ?? new Map()
-      )
-    }
-  }),
   'terminal.sendText': bind(api['terminal.sendText'], async (params, { services, scope }) => {
     const context = await services.resolveActiveWorktreeContext()
     if (!context) {
