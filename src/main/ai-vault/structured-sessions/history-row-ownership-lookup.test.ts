@@ -307,6 +307,47 @@ describe('parseResumeInvocations through sandbox wrappers', () => {
   })
 })
 
+describe('parseResumeInvocations through shell grouping, negation, and sudo flags', () => {
+  it.each([
+    ['(claude --resume sess-1)', 'claude', 'sess-1'],
+    ['(cd /repo && claude --resume sess-1)', 'claude', 'sess-1'],
+    ['(cd /repo) && claude --resume sess-1', 'claude', 'sess-1'],
+    ['echo $(claude --resume sess-1)', 'claude', 'sess-1'],
+    ['echo $(cd /repo && claude --resume sess-1)', 'claude', 'sess-1'],
+    ['echo $(claude --resume sess-1', 'claude', 'sess-1'],
+    ['echo \\\\$(claude --resume sess-1)', 'claude', 'sess-1'],
+    ['claude --append-system-prompt \\(test\\) --resume sess-1', 'claude', 'sess-1'],
+    ['claude --append-system-prompt $(pwd) --resume sess-1', 'claude', 'sess-1'],
+    ['FOO=$(pwd) claude --resume sess-1', 'claude', 'sess-1'],
+    ['{ claude --resume sess-1; }', 'claude', 'sess-1'],
+    ['! claude --resume sess-1', 'claude', 'sess-1'],
+    ['time ! claude --resume sess-1', 'claude', 'sess-1'],
+    ['time { claude --resume sess-1; }', 'claude', 'sess-1'],
+    ['sudo -D /repo claude --resume sess-1', 'claude', 'sess-1'],
+    ['sudo --chdir /repo -h host -T 30 -R /srv -C 3 claude --resume sess-1', 'claude', 'sess-1'],
+    ['sudo -p "pw: " -r role -t type -U dev claude --resume sess-1', 'claude', 'sess-1'],
+    ['sudo -E claude --resume sess-1', 'claude', 'sess-1'],
+    ['sudo --preserve-env claude --resume sess-1', 'claude', 'sess-1'],
+    ['claude --resume "sess-(1)"', 'claude', 'sess-(1)'],
+    ["claude --resume 'sess-(1)'", 'claude', 'sess-(1)']
+  ] as const)('matches %s to provider %s', (command, provider, target) => {
+    expect(targets(command)).toEqual([{ provider, target }])
+  })
+
+  it('keeps quoted parentheses inside arguments and does not skip past wrapped programs', () => {
+    expect(targets('echo "use (claude --resume sess-1)"')).toEqual([])
+    expect(targets('echo $(pwd) claude --resume sess-1')).toEqual([])
+    expect(targets('echo $(printf %s $(pwd)) claude --resume sess-1')).toEqual([])
+    expect(targets('echo $((1 + (2 * 3))) claude --resume sess-1')).toEqual([])
+    expect(targets('echo \\$\\(claude --resume sess-1\\)')).toEqual([])
+    expect(targets('(echo claude --resume sess-1)')).toEqual([])
+    expect(targets('{ echo claude --resume sess-1; }')).toEqual([])
+    expect(targets('! echo claude --resume sess-1')).toEqual([])
+    expect(targets('sudo -D /repo echo claude --resume sess-1')).toEqual([])
+    expect(targets('sudo ! claude --resume sess-1')).toEqual([])
+  })
+})
+
 describe('parseResumeInvocations CLI command aliases', () => {
   it.each([
     ['dsh-tui --backend=dsh --resume sess-1', 'dsh', 'sess-1'],

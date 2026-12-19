@@ -23,4 +23,42 @@ describe('commandProgramIndex', () => {
     expect(commandProgramIndex(['wsl', '-d', 'Ubuntu'])).toBe(-1)
     expect(commandProgramIndex(['wsl.exe', '--distribution', 'Ubuntu', '--cd', '/repo'])).toBe(-1)
   })
+
+  it('returns -1 for bare shell grouping or negation tokens and option-only sudo', () => {
+    expect(commandProgramIndex(['{'])).toBe(-1)
+    expect(commandProgramIndex(['}'])).toBe(-1)
+    expect(commandProgramIndex(['!'])).toBe(-1)
+    expect(commandProgramIndex(['sudo', '-D', '/repo'])).toBe(-1)
+  })
+})
+
+describe('shellCommands escaping and command substitutions', () => {
+  it('keeps escaped parentheses inside words while splitting unescaped grouping after escaped backslashes', () => {
+    expect([...shellCommands('claude --append-system-prompt \\(test\\) --resume sess-1')]).toEqual([
+      ['claude', '--append-system-prompt', '\\(test\\)', '--resume', 'sess-1']
+    ])
+    expect([...shellCommands('echo \\\\(claude --resume sess-1)')]).toEqual([
+      ['echo', '\\\\'],
+      ['claude', '--resume', 'sess-1']
+    ])
+    expect([...shellCommands('\\\\server\\share\\claude.exe --resume sess-1')]).toEqual([
+      ['\\\\server\\share\\claude.exe', '--resume', 'sess-1']
+    ])
+  })
+
+  it('restores the enclosing command across nested command substitutions and preserves unclosed inner commands', () => {
+    expect([...shellCommands('echo $(pwd) claude --resume sess-1')]).toEqual([
+      ['pwd'],
+      ['echo', '$()', 'claude', '--resume', 'sess-1']
+    ])
+    expect([...shellCommands('echo $(printf %s $(pwd)) claude --resume sess-1')]).toEqual([
+      ['pwd'],
+      ['printf', '%s', '$()'],
+      ['echo', '$()', 'claude', '--resume', 'sess-1']
+    ])
+    expect([...shellCommands('echo $(claude --resume sess-1')]).toEqual([
+      ['claude', '--resume', 'sess-1'],
+      ['echo', '$()']
+    ])
+  })
 })
