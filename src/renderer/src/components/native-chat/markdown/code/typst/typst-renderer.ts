@@ -15,11 +15,13 @@ type Job = {
   key: string
   source: string
   dark: boolean
+  viewers: number
+  drawn: Promise<TypstResult>
   settle: (result: TypstResult, keep: boolean) => void
 }
 
 const results = new Map<string, TypstResult>()
-const pending = new Map<string, Promise<TypstResult>>()
+const pending = new Map<string, Job>()
 const queue: Job[] = []
 let worker: Worker | null = null
 let ready = false
@@ -111,32 +113,55 @@ export function readTypst(source: string, look: TypstLook): TypstResult | null {
   return results.get(keyOf(source, look)) ?? null
 }
 
-/** Draws one block at a time, off the window's thread; the same block is drawn once. */
-export function drawTypst(source: string, look: TypstLook): Promise<TypstResult> {
+/** Draws one block at a time, off the window's thread; the same block is drawn once. `leave` drops
+ *  a block nobody waits for any more, so it holds up no other chat's. */
+export function drawTypst(
+  source: string,
+  look: TypstLook
+): { drawn: Promise<TypstResult>; leave: () => void } {
   const key = keyOf(source, look)
   const known = results.get(key)
   if (known) {
-    return Promise.resolve(known)
+    return { drawn: Promise.resolve(known), leave: () => {} }
   }
-  const waiting = pending.get(key)
-  if (waiting) {
-    return waiting
-  }
-  const drawn = new Promise<TypstResult>((resolve) => {
-    queue.push({
-      key,
-      source: typstDocument(source, look),
-      dark: look.dark,
-      settle: (result, keep) => {
-        pending.delete(key)
-        if (keep) {
-          setWithLRU(results, key, result, MAX_RESULTS)
-        }
-        resolve(result)
+  const job = pending.get(key) ?? queued(key, source, look)
+  job.viewers += 1
+  let left = false
+  return {
+    drawn: job.drawn,
+    leave: () => {
+      if (left) {
+        return
       }
-    })
-  })
-  pending.set(key, drawn)
+      left = true
+      job.viewers -= 1
+      const place = queue.indexOf(job)
+      if (job.viewers === 0 && place !== -1) {
+        queue.splice(place, 1)
+        pending.delete(key)
+      }
+    }
+  }
+}
+
+function queued(key: string, source: string, look: TypstLook): Job {
+  const { promise, resolve } = Promise.withResolvers<TypstResult>()
+  const job: Job = {
+    key,
+    source: typstDocument(source, look),
+    dark: look.dark,
+    viewers: 0,
+    drawn: promise,
+    settle: (result, keep) => {
+      pending.delete(key)
+      if (keep) {
+        setWithLRU(results, key, result, MAX_RESULTS)
+      }
+      resolve(result)
+    }
+  }
+  pending.set(key, job)
+  queue.push(job)
   drawNext()
-  return drawn
+  return job
 }

@@ -43,13 +43,15 @@ export function useTypstDrawing(
       return
     }
     let current = true
-    void drawTypst(source, { dark, widthPx }).then((result) => {
+    const { drawn, leave } = drawTypst(source, { dark, widthPx })
+    void drawn.then((result) => {
       if (current) {
         setDrawn({ source, result })
       }
     })
     return () => {
       current = false
+      leave()
     }
   }, [dark, source, widthPx])
   // Until a new width or scheme is drawn, the block's last drawing stands.
