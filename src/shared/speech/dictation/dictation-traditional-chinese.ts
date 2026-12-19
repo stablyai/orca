@@ -1,4 +1,8 @@
-export type TraditionalChineseConverter = (text: string) => string
+export type TraditionalChineseConverter = {
+  (text: string): string
+  /** Characters only, keeping the words: Taiwan's tables would turn a term like 文件 into 檔案. */
+  characters: (text: string) => string
+}
 
 const HAN = /\p{Script=Han}/u
 // Kana means Japanese, whose kanji the Chinese tables would rewrite.
@@ -11,15 +15,20 @@ async function buildConverter(): Promise<TraditionalChineseConverter> {
     import('opencc-js/core'),
     import('opencc-js/preset/cn2t')
   ])
-  const toTaiwan = ConverterBuilder(preset)({ from: 'cn', to: 'twp' })
-  return (text) => {
-    if (!HAN.test(text) || KANA.test(text)) {
-      return text
+  const converterFor = ConverterBuilder(preset)
+  const inTaiwanScript =
+    (convert: (text: string) => string) =>
+    (text: string): string => {
+      if (!HAN.test(text) || KANA.test(text)) {
+        return text
+      }
+      const converted = convert(text)
+      // Taiwan writes 台 day to day (台灣, 一台電腦); keep 臺 only where the text already had it.
+      return text.includes('臺') ? converted : converted.replaceAll('臺', '台')
     }
-    const converted = toTaiwan(text)
-    // Taiwan writes 台 day to day (台灣, 一台電腦); keep 臺 only where the text already had it.
-    return text.includes('臺') ? converted : converted.replaceAll('臺', '台')
-  }
+  return Object.assign(inTaiwanScript(converterFor({ from: 'cn', to: 'twp' })), {
+    characters: inTaiwanScript(converterFor({ from: 'cn', to: 'tw' }))
+  })
 }
 
 /** Simplified to Taiwan Traditional Chinese with Taiwan's words (软件 → 軟體). Loaded on first use: its tables are about 1 MB. */
