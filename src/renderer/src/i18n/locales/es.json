@@ -23298,6 +23298,9 @@
         "compactionTokensAfter": "ahora {{after}} tokens",
         "idleCompaction": "Contexto compactado en inactividad",
         "harnessSwitched": "Se cambió de {{from}} a {{to}}",
+        "changedFromCli": "Cambiado desde la línea de comandos · {{when}}",
+        "changedInChat": "Cambiado en este chat · {{when}}",
+        "changedAt": "Cambiado · {{when}}",
         "automaticSwitchMoved": "Movido a {{account}}",
         "automaticSwitchOnwardMoved": "{{from}} no tiene sesión iniciada. Se cambió a {{to}}",
         "permissionNextMessage": "{{mode}} se aplica a partir de tu próximo mensaje. Detén esta respuesta para aplicarlo ahora.",
@@ -24595,6 +24598,7 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "Se cambiará a {{agent}} en tu próximo mensaje",
+        "viaCli": "vía CLI",
         "queuedMessageSwitchesTo": "El mensaje en cola cambia a {{agent}}",
         "thisServer": "este servidor",
         "updateHostToSwitchAgents": "Cambiar de agente requiere una versión más reciente en {{host}}",

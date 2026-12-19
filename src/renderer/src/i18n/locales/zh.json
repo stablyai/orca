@@ -22716,7 +22716,10 @@
         "permissionNextMessage": "{{mode}} 将从你的下一条消息开始生效。停止当前回复即可立即应用。",
         "permissionOwnNextMessage": "{{agent}} 设置将从你的下一条消息开始生效。停止当前回复即可立即应用。",
         "codexModelRerouted": "Codex 已切换模型：{{from}} → {{to}}。",
-        "harnessSwitched": "已从 {{from}} 切换到 {{to}}"
+        "harnessSwitched": "已从 {{from}} 切换到 {{to}}",
+        "changedFromCli": "已从命令行更改 · {{when}}",
+        "changedInChat": "已在此聊天中更改 · {{when}}",
+        "changedAt": "已更改 · {{when}}"
       },
       "providerFrame": {
         "byteCount_other": "{{count}} 字节",
@@ -24200,6 +24203,7 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "发送下一条消息时将切换到 {{agent}}",
+        "viaCli": "通过 CLI",
         "queuedMessageSwitchesTo": "排队的消息将切换到 {{agent}}",
         "thisServer": "此服务器",
         "updateHostToSwitchAgents": "切换智能体需要 {{host}} 更新到更高版本",

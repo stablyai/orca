@@ -23424,6 +23424,9 @@
         "compactionTokensAfter": "jetzt {{after}} Tokens",
         "idleCompaction": "Kontext im Leerlauf komprimiert",
         "harnessSwitched": "Von {{from}} zu {{to}} gewechselt",
+        "changedFromCli": "Über die Befehlszeile geändert · {{when}}",
+        "changedInChat": "In diesem Chat geändert · {{when}}",
+        "changedAt": "Geändert · {{when}}",
         "automaticSwitchMoved": "Gewechselt zu {{account}}",
         "automaticSwitchOnwardMoved": "{{from}} ist nicht angemeldet. Gewechselt zu {{to}}",
         "permissionNextMessage": "{{mode}} gilt ab deiner nächsten Nachricht. Stoppe diese Antwort, um den Modus sofort anzuwenden.",
@@ -25391,6 +25394,7 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "Wechselt für deine nächste Nachricht zu {{agent}}",
+        "viaCli": "über CLI",
         "queuedMessageSwitchesTo": "Die Nachricht in der Warteschlange wechselt zu {{agent}}",
         "thisServer": "diesem Server",
         "updateHostToSwitchAgents": "Zum Wechseln ist eine neuere Version auf {{host}} erforderlich",

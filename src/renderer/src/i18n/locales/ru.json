@@ -24207,6 +24207,9 @@
         "compactionTokensAfter": "сейчас {{after}} токенов",
         "idleCompaction": "Контекст сжат в простое",
         "harnessSwitched": "Сменился агент: {{from}} → {{to}}",
+        "changedFromCli": "Изменено из командной строки · {{when}}",
+        "changedInChat": "Изменено в этом чате · {{when}}",
+        "changedAt": "Изменено · {{when}}",
         "automaticSwitchMoved": "Переключено на {{account}}",
         "automaticSwitchOnwardMoved": "Вход в {{from}} не выполнен. Переключено на {{to}}",
         "permissionNextMessage": "Режим «{{mode}}» вступит в силу со следующего сообщения. Чтобы применить его сейчас, остановите текущий ответ.",
@@ -26322,7 +26325,8 @@
         "importDone": "Импорт завершён"
       },
       "harnessSwitch": {
-        "pendingNextTurn": "Следующее сообщение получит агент {{agent}}",
+        "pendingNextTurn": "Со следующего сообщения: {{agent}}",
+        "viaCli": "через CLI",
         "queuedMessageSwitchesTo": "Сообщение в очереди переключит чат на агента {{agent}}",
         "thisServer": "этот сервер",
         "updateHostToSwitchAgents": "Для смены агента нужна более новая версия на сервере {{host}}",
