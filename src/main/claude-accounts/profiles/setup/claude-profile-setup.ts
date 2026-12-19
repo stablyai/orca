@@ -28,6 +28,8 @@ export async function provisionClaudeAccountProfile(args: {
   /** Runs after settings are copied so hook entries survive; null disables installation. */
   installHooks: ((target: { configDir: string }) => AgentHookInstallStatus) | null
   platform?: NodeJS.Platform
+  /** Omit Orca's managed Claude hooks from the settings copy when Claude hooks are not consented. */
+  excludeManagedHooks?: boolean
 }): Promise<ClaudeProfileSetupReport> {
   const platform = args.platform ?? process.platform
   const report = createClaudeProfileReport()
@@ -52,7 +54,13 @@ export async function provisionClaudeAccountProfile(args: {
   const shared = { profileHome: home, userHome: args.userHome, userConfigDir: args.userConfigDir }
   for (const step of [
     () => shareClaudeProfileHistory({ ...shared, platform }),
-    () => provisionClaudeProfile({ ...shared, platform, firstSetup })
+    () =>
+      provisionClaudeProfile({
+        ...shared,
+        platform,
+        firstSetup,
+        ...(args.excludeManagedHooks ? { excludeManagedHooks: true } : {})
+      })
   ]) {
     try {
       const part = await step()

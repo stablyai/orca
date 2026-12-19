@@ -36,6 +36,7 @@ type ServiceDeps = {
   listProfiles: typeof listClaudeProfileHomesAsync
   loginEnv: typeof resolveLoginShellEnvironment
   claudeOnPath: (settings: NavigationSettings) => Promise<boolean>
+  consentActive?: boolean
 }
 
 // Same presence rule as the managed Claude hooks: no Claude CLI, no writes to its config (#43445).
@@ -59,6 +60,7 @@ export class ClaudeAgentViewService {
   private pluginRoot?: string
   private readonly configs = new Set<string>()
   private defaultConfig = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
+  private latestSettings?: NavigationSettings
 
   constructor(
     private readonly userDataPath: string,
@@ -71,8 +73,13 @@ export class ClaudeAgentViewService {
     }
   ) {}
 
+  private isAllowed(settings: NavigationSettings | undefined): boolean {
+    return isAgentHookInstallAllowed(settings, 'claude', this.deps.consentActive)
+  }
+
   reconcile(settings: NavigationSettings): Promise<void> {
-    if (!isAgentHookInstallAllowed(settings, 'claude')) {
+    this.latestSettings = settings
+    if (!this.isAllowed(settings)) {
       this.key = undefined
       this.enabled = false
       this.writesConfig = false
@@ -98,9 +105,15 @@ export class ClaudeAgentViewService {
         // Never write Claude settings while a brand-new profile is still proving its baseline.
         await birthProof
       }
+      if (!this.isAllowed(this.latestSettings)) {
+        return
+      }
       const env = enabled ? await this.deps.loginEnv() : process.env
       // Without Claude, leave its config untouched: neither add the binding nor remove one.
       const writesConfig = !enabled || (await this.deps.claudeOnPath(settings).catch(() => false))
+      if (!this.isAllowed(this.latestSettings)) {
+        return
+      }
       if (generation === this.generation) {
         this.writesConfig = writesConfig
       }
@@ -118,7 +131,13 @@ export class ClaudeAgentViewService {
         }
       }
       for (const dir of writesConfig ? this.configs : []) {
+        if (!this.isAllowed(this.latestSettings)) {
+          return
+        }
         await this.deps.reconcileConfig(join(dir, 'settings.json'), enabled)
+      }
+      if (!this.isAllowed(this.latestSettings)) {
+        return
       }
       const root = enabled ? await this.deps.ensurePlugin(this.userDataPath) : undefined
       if (generation === this.generation) {
@@ -134,7 +153,7 @@ export class ClaudeAgentViewService {
     }
     this.configs.add(dir)
     return this.enqueue(async () => {
-      if (this.writesConfig) {
+      if (this.writesConfig && this.isAllowed(this.latestSettings)) {
         await this.deps.reconcileConfig(join(dir, 'settings.json'), this.enabled)
       }
     })
@@ -153,7 +172,7 @@ export class ClaudeAgentViewService {
     if (
       args.settings?.claudeSubagentNavigationEnabled === false ||
       !isAgentStatusHooksEnabledForAgent(args.settings, 'claude') ||
-      !isAgentHookInstallAllowed(args.settings, 'claude') ||
+      !this.isAllowed(args.settings) ||
       args.isWsl ||
       (args.launchAgent
         ? args.launchAgent !== 'claude'

@@ -184,6 +184,8 @@ export async function provisionClaudeProfile(args: {
   platform?: NodeJS.Platform
   /** Before the setup marker, a folder in the profile is one Claude made, not one the user owns. */
   firstSetup?: boolean
+  /** Omit Orca's managed Claude hooks from the settings copy when Claude hooks are not consented. */
+  excludeManagedHooks?: boolean
 }): Promise<ClaudeProfileReport> {
   const platform = args.platform ?? process.platform
   const defaultHome = resolveClaudeDefaultHome(args.userHome, args.userConfigDir)
@@ -225,7 +227,8 @@ export async function provisionClaudeProfile(args: {
       join(defaultHome, 'settings.json'),
       join(args.profileHome, 'settings.json'),
       // Beside the setup marker, outside the folder Claude reads.
-      join(dirname(args.profileHome), 'settings-sync.json')
+      join(dirname(args.profileHome), 'settings-sync.json'),
+      args.excludeManagedHooks ? { excludeManagedHooks: true } : undefined
     )
   )
   const statePath = (configDir: string | undefined): Promise<string> =>

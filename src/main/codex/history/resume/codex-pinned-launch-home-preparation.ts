@@ -25,37 +25,34 @@ export function prepareCodexPinnedLaunchHome(
   return runSyncOrAfterAgentHookBirthProof(async () => {
     const isSystemHome =
       normalizeRuntimePathForComparison(home) === normalizeRuntimePathForComparison(systemHomePath)
-    if (isSystemHome) {
-      if (!AGENT_HOOK_CONSENT_ACTIVE || isAgentHookInstallAllowed(deps.getSettings(), 'codex')) {
-        try {
+    const isHooksEnabled = () => {
+      const current = deps.getSettings()
+      return (
+        isAgentStatusHooksEnabledForAgent(current, 'codex') &&
+        (!AGENT_HOOK_CONSENT_ACTIVE || isAgentHookInstallAllowed(current, 'codex'))
+      )
+    }
+    try {
+      if (isSystemHome) {
+        if (!AGENT_HOOK_CONSENT_ACTIVE || isAgentHookInstallAllowed(deps.getSettings(), 'codex')) {
           await reconcileCodexHooksForLaunch()
-        } catch (error) {
-          // Hook repair must not prevent launch in the verified home.
-          console.warn('[codex-hook-service] failed to prepare automatic resume home:', error)
+        }
+      } else {
+        const settings = deps.getSettings()
+        if (!AGENT_HOOK_CONSENT_ACTIVE || isAgentHookInstallAllowed(settings, 'codex')) {
+          await (isAgentStatusHooksEnabledForAgent(settings, 'codex')
+            ? codexHookService.installForLaunchPrep(home, true, isHooksEnabled)
+            : codexHookService.refreshRuntimeUserHooksForLaunchPrep(home))
         }
       }
-      return
+    } catch (error) {
+      // Hook repair must not prevent launch in the verified home.
+      console.warn('[codex-hook-service] failed to prepare automatic resume home:', error)
     }
-    const settings = deps.getSettings()
-    if (isAgentHookInstallAllowed(settings, 'codex')) {
-      const isHooksEnabled = () => {
-        const current = deps.getSettings()
-        return (
-          isAgentStatusHooksEnabledForAgent(current, 'codex') &&
-          isAgentHookInstallAllowed(current, 'codex')
-        )
-      }
-      try {
-        await (isAgentStatusHooksEnabledForAgent(settings, 'codex')
-          ? codexHookService.installForLaunchPrep(home, true, isHooksEnabled)
-          : codexHookService.refreshRuntimeUserHooksForLaunchPrep(home))
-      } catch (error) {
-        // Hook repair must not prevent launch in the verified home.
-        console.warn('[codex-hook-service] failed to prepare automatic resume home:', error)
-      }
+    if (!isSystemHome) {
+      await deps.getRuntimeHome()?.prepareAccountHistoryForPinnedHome(home)
+      // Hook repair may skip or fail before its config mirror applies the guard.
+      deps.ensureSocketGuard(home)
     }
-    await deps.getRuntimeHome()?.prepareAccountHistoryForPinnedHome(home)
-    // Hook repair may skip or fail before its config mirror applies the guard.
-    deps.ensureSocketGuard(home)
   })
 }

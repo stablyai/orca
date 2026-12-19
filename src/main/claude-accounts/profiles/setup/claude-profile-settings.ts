@@ -8,6 +8,14 @@ import {
   type ClaudeProfileSurfaceOutcome
 } from '../claude-profile-report'
 import { CLAUDE_AUTH_ENV_VARS, isAuthLikeCustomHeaders } from '../../runtime-auth/environment'
+import {
+  createManagedCommandMatcher,
+  removeManagedCommands
+} from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
+import {
+  getManagedScriptFileName,
+  removeManagedStatusLine
+} from '../../../claude/hooks/hook-settings'
 
 // Auth settings stay per account so one login never answers for another.
 const PRIVATE_SETTINGS_KEYS = new Set([
@@ -36,10 +44,54 @@ function isPrivateEnvEntry(name: string, value: unknown): boolean {
   )
 }
 
-function selectSharedSettings(source: Record<string, unknown>): Record<string, unknown> {
+function stripManagedClaudeHooks(hooks: Record<string, unknown>): {
+  hooks: Record<string, unknown>
+  changed: boolean
+} {
+  const isManagedCommand = createManagedCommandMatcher(getManagedScriptFileName())
+  const cleaned: Record<string, unknown> = {}
+  let changed = false
+  for (const [eventName, definitions] of Object.entries(hooks)) {
+    if (!Array.isArray(definitions)) {
+      cleaned[eventName] = definitions
+      continue
+    }
+    const remaining = removeManagedCommands(definitions, isManagedCommand)
+    if (JSON.stringify(remaining) !== JSON.stringify(definitions)) {
+      changed = true
+    }
+    if (remaining.length > 0) {
+      cleaned[eventName] = remaining
+    }
+  }
+  return { hooks: cleaned, changed }
+}
+
+function hasManagedClaudeHooks(value: unknown): boolean {
+  return isPlainRecord(value) && stripManagedClaudeHooks(value).changed
+}
+
+function hasManagedClaudeStatusLine(value: unknown): boolean {
+  return removeManagedStatusLine({ statusLine: value }).changed
+}
+
+function selectSharedSettings(
+  source: Record<string, unknown>,
+  excludeManagedHooks = false
+): Record<string, unknown> {
   const shared: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(source)) {
     if (PRIVATE_SETTINGS_KEYS.has(key)) {
+      continue
+    }
+    if (excludeManagedHooks && key === 'hooks' && isPlainRecord(value)) {
+      const { hooks: sharedHooks } = stripManagedClaudeHooks(value)
+      if (Object.keys(sharedHooks).length > 0 || Object.keys(value).length === 0) {
+        shared.hooks = sharedHooks
+      }
+      continue
+    }
+    if (excludeManagedHooks && key === 'statusLine' && hasManagedClaudeStatusLine(value)) {
       continue
     }
     if (key === 'env' && isPlainRecord(value)) {
@@ -79,13 +131,22 @@ function mergeSettings(
   digests: Record<string, string>,
   current: ClaudeProfileRead<Record<string, unknown>>,
   lastSync: ClaudeProfileRead<Record<string, unknown>>,
-  legacyEnvDigest?: string
+  legacyEnvDigest?: string,
+  excludeManagedHooks = false
 ): Record<string, unknown> {
   if (current.kind !== 'present') {
     return { ...defaults }
   }
   const applySharedKey = (settings: Record<string, unknown>, key: string): void => {
     if (PRIVATE_SETTINGS_KEYS.has(key)) {
+      return
+    }
+    // Denial never removes managed entries already present in an existing account folder.
+    if (
+      excludeManagedHooks &&
+      ((key === 'hooks' && hasManagedClaudeHooks(current.value.hooks)) ||
+        (key === 'statusLine' && hasManagedClaudeStatusLine(current.value.statusLine)))
+    ) {
       return
     }
     if (key === 'env') {
@@ -124,6 +185,14 @@ function mergeSettings(
         settings[key] = current.value[key]
       }
     }
+    if (excludeManagedHooks) {
+      if (hasManagedClaudeHooks(current.value.hooks)) {
+        settings.hooks = current.value.hooks
+      }
+      if (hasManagedClaudeStatusLine(current.value.statusLine)) {
+        settings.statusLine = current.value.statusLine
+      }
+    }
     if (Object.hasOwn(current.value, 'env')) {
       applySharedKey(settings, 'env')
     }
@@ -150,7 +219,8 @@ function mergeSettings(
 export function syncClaudeProfileSettings(
   source: string,
   target: string,
-  record: string
+  record: string,
+  options?: { excludeManagedHooks?: boolean }
 ): ClaudeProfileSurfaceOutcome {
   if (lstatIfPresent(target)?.isSymbolicLink()) {
     return 'user-owned'
@@ -159,7 +229,9 @@ export function syncClaudeProfileSettings(
   if (input.kind === 'unavailable') {
     throw new ClaudeProfileSurfaceError('unreadable', 'Personal Claude settings are unreadable')
   }
-  const defaults = input.kind === 'present' ? selectSharedSettings(input.value) : {}
+  const excludeManagedHooks = options?.excludeManagedHooks === true
+  const defaults =
+    input.kind === 'present' ? selectSharedSettings(input.value, excludeManagedHooks) : {}
   const legacyEnvDigest =
     input.kind === 'present' && Object.hasOwn(input.value, 'env')
       ? digestValue(input.value.env)
@@ -188,7 +260,14 @@ export function syncClaudeProfileSettings(
       outcome = 'synced'
       continue
     }
-    const settings = mergeSettings(defaults, digests, current, lastSync, legacyEnvDigest)
+    const settings = mergeSettings(
+      defaults,
+      digests,
+      current,
+      lastSync,
+      legacyEnvDigest,
+      excludeManagedHooks
+    )
     const unchanged =
       current.kind === 'present'
         ? JSON.stringify(settings) === read

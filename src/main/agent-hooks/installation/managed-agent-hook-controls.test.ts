@@ -38,6 +38,7 @@ import {
   clearManagedAgentHookOutcomes,
   mergeManagedAgentHookReport
 } from './managed-agent-hook-status-report'
+import { ClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 
 const TEST_AGENTS: readonly AgentHookTarget[] = ['cursor', 'kimi']
 
@@ -89,7 +90,7 @@ describe('managed-agent-hook-controls consent enforcement', () => {
     const sentinel = JSON.stringify({
       version: 1,
       hooks: {
-        stop: [{ command: '/stale/orca/cursor-hook.sh stop' }]
+        stop: [{ command: '/stale/.orca/agent-hooks/cursor-hook.sh' }]
       }
     })
     writeFileSync(cursorConfigPath, sentinel, 'utf8')
@@ -176,30 +177,54 @@ describe('managed-agent-hook-controls consent enforcement', () => {
     expect(readFileSync(cursorConfigPath, 'utf8')).toBe(cursorBefore)
   })
 
-  it('keeps switch-off behavior unchanged even for a recorded-new profile without consent', async () => {
-    const settings = {
-      agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION,
-      agentCmdOverrides: overrides
-    }
-    const results = await installManagedAgentHooks(settings, { agents: TEST_AGENTS })
-    expect(results.map((r) => [r.agent, r.state])).toEqual([
-      ['cursor', 'installed'],
-      ['kimi', 'installed']
-    ])
-    expect(existsSync(join(testHome, '.cursor', 'hooks.json'))).toBe(true)
-    expect(existsSync(join(testHome, '.kimi-code', 'config.toml'))).toBe(true)
+  it('prevents a queued Agent View grant or disable cleanup from writing after a later denial', async () => {
+    const calls: boolean[] = []
+    const base = { agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION }
+    const service = new ClaudeAgentViewService(testHome, {
+      loginEnv: async () => ({}),
+      claudeOnPath: async () => true,
+      listProfiles: async () => [],
+      reconcileConfig: async (_path, enabled) => {
+        calls.push(enabled)
+      },
+      ensurePlugin: async () => 'plugin',
+      consentActive: true
+    })
 
-    const live: AgentHookInstallStatus[] = TEST_AGENTS.map((agent) => ({
-      agent,
-      state: 'not_installed',
-      configPath: '',
-      managedHooksPresent: false,
-      detail: null
-    }))
-    const report = mergeManagedAgentHookReport(live, settings)
-    expect(report.map((r) => [r.agent, r.state])).toEqual([
-      ['cursor', 'not_installed'],
-      ['kimi', 'not_installed']
-    ])
+    service.reconcile({ ...base, agentHookConsent: { claude: 'granted' } })
+    await service.reconcile({ ...base, agentHookConsent: { claude: 'declined' } })
+    expect(calls).toEqual([])
+    expect(service.read()).toBeUndefined()
+
+    service.reconcile({
+      ...base,
+      agentStatusHooksEnabled: false,
+      agentHookConsent: { claude: 'granted' }
+    })
+    await service.reconcile({ ...base, agentHookConsent: { claude: 'declined' } })
+    expect(calls).toEqual([])
+    expect(service.read()).toBeUndefined()
+
+    let releaseLoginEnv: (() => void) | undefined
+    const inFlight = new ClaudeAgentViewService(testHome, {
+      loginEnv: () =>
+        new Promise((resolve) => {
+          releaseLoginEnv = () => resolve({})
+        }),
+      claudeOnPath: async () => true,
+      listProfiles: async () => [],
+      reconcileConfig: async (_path, enabled) => {
+        calls.push(enabled)
+      },
+      ensurePlugin: async () => 'plugin',
+      consentActive: true
+    })
+    inFlight.reconcile({ ...base, agentHookConsent: { claude: 'granted' } })
+    await Promise.resolve()
+    const declined = inFlight.reconcile({ ...base, agentHookConsent: { claude: 'declined' } })
+    releaseLoginEnv?.()
+    await declined
+    expect(calls).toEqual([])
+    expect(inFlight.read()).toBeUndefined()
   })
 })

@@ -67,7 +67,8 @@ export async function runClaudeProfileSetup(args: {
       userHome: args.userHome(),
       userConfigDir: args.userConfigDir(),
       hooks,
-      claudeVersion: claudeVersion ?? undefined
+      claudeVersion: claudeVersion ?? undefined,
+      ...(!hookAllowed ? { excludeManagedHooks: true } : {})
     })
     if (report.outcome === 'prepared' && hookAllowed) {
       await getClaudeAgentViewService(args.dataRoot).prepareProfile(args.profile.home)

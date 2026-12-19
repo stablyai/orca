@@ -45,7 +45,8 @@ export type ProfileStateOfflineLocation = {
 export type AgentHookSettings = Pick<
   GlobalSettings,
   'agentStatusHooksEnabled' | 'disabledTuiAgents'
->
+> &
+  AgentHookConsentGlobalSettings
 
 export type AgentHookSettingsUpdate = {
   settings: Pick<GlobalSettings, 'agentCmdOverrides' | 'disabledTuiAgents'> &
@@ -206,10 +207,23 @@ export function assertOfflineProfileStateMutationRuntime(): void {
   }
 }
 
+function projectConsentFields(
+  settings: AgentHookConsentGlobalSettings
+): AgentHookConsentGlobalSettings {
+  if (!isAgentHookConsentProfile(settings)) {
+    return {}
+  }
+  const consent = parseAgentHookConsent(settings.agentHookConsent)
+  return {
+    ...parseAgentHookRoute(settings),
+    ...(Object.keys(consent).length > 0 ? { agentHookConsent: consent } : {})
+  }
+}
+
 function projectAgentHookSettings(
   settings: AgentHookSettingsUpdate['settings']
 ): AgentHookSettingsUpdate['settings'] {
-  const projected: AgentHookSettingsUpdate['settings'] = {
+  return {
     agentCmdOverrides: isRecord(settings.agentCmdOverrides)
       ? Object.fromEntries(
           Object.entries(settings.agentCmdOverrides).filter(
@@ -219,16 +233,8 @@ function projectAgentHookSettings(
       : {},
     disabledTuiAgents: Array.isArray(settings.disabledTuiAgents)
       ? settings.disabledTuiAgents.filter((value) => typeof value === 'string')
-      : []
-  }
-  if (!isAgentHookConsentProfile(settings)) {
-    return projected
-  }
-  const consent = parseAgentHookConsent(settings.agentHookConsent)
-  return {
-    ...projected,
-    ...parseAgentHookRoute(settings),
-    ...(Object.keys(consent).length > 0 ? { agentHookConsent: consent } : {})
+      : [],
+    ...projectConsentFields(settings)
   }
 }
 
@@ -273,6 +279,7 @@ function readAgentHookSettingsFromSettingsValue(value: unknown): AgentHookSettin
   const settings = isRecord(value) ? value : {}
   return {
     agentStatusHooksEnabled: settings.agentStatusHooksEnabled !== false,
-    disabledTuiAgents: normalizeDisabledTuiAgents(settings.disabledTuiAgents)
+    disabledTuiAgents: normalizeDisabledTuiAgents(settings.disabledTuiAgents),
+    ...projectConsentFields(settings)
   }
 }
