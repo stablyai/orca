@@ -118,6 +118,7 @@ export function useNativeChatInterruptedContinuation(input: {
     auto: usageLimitAutoContinue,
     unavailable: usageLimitAutoContinueUnavailable,
     continueAt: usageLimitContinueAt,
+    manualReady: usageLimitManualReady,
     limitedAccount: usageLimitLimitedAccount,
     switchHold
   } = useNativeChatUsageLimitAutoContinue(target, sessionId, unresolvedUsageLimitCut)
@@ -226,6 +227,7 @@ export function useNativeChatInterruptedContinuation(input: {
       usageLimitAutoContinue,
       usageLimitAutoContinueUnavailable,
       usageLimitContinueAt,
+      usageLimitManualReady,
       usageLimitLimitedAccount,
       onUsageLimitHandOffStarted:
         usageLimitAutoContinue?.kind === 'scheduled' ? usageLimitAutoContinue.cancel : undefined,
@@ -247,6 +249,7 @@ export function useNativeChatInterruptedContinuation(input: {
       usageLimitAutoContinue,
       usageLimitAutoContinueUnavailable,
       usageLimitContinueAt,
+      usageLimitManualReady,
       usageLimitLimitedAccount,
       usageCapability,
       continueUsageLimit

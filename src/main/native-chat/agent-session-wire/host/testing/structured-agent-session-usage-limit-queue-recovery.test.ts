@@ -10,6 +10,7 @@ import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/j
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS } from '../../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { mapCodexRpcRateLimits } from '../../../../rate-limits/providers/codex/codex-rpc-rate-limit-mapper'
 import { usageLimitAccountSources } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
 import {
   HOST_TEST_NOW as NOW,
@@ -48,6 +49,185 @@ function reading(usedPercent: number, updatedAt: number): ProviderRateLimits {
     status: 'ok'
   }
 }
+
+it.each(['codex', 'fable', 'sonnet'] as const)(
+  'offers a manual %s retry on a matching refill without moving the automatic deadline',
+  async (model) => {
+    const claude = model !== 'codex'
+    const home = { variable: claude ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME', path: '/test/managed' }
+    const account = { runtime: 'host' as const, wslDistro: null, accountId: 'first' }
+    const quota = (used: number, at: number): ProviderRateLimits => {
+      const snapshot = reading(used, at)
+      if (!claude) {
+        return snapshot
+      }
+      return model === 'fable'
+        ? { ...snapshot, provider: 'claude', fableWeekly: snapshot.weekly, weekly: null }
+        : { ...snapshot, provider: 'claude', fableWeekly: reading(100, at).weekly }
+    }
+    const fresh = {
+      ...quota(0, NOW + 1_000),
+      usageMetadata: { readingAccount: account }
+    }
+    let limits: ProviderRateLimits = { ...fresh, ...quota(100, NOW) }
+    let witness = 'original'
+    rig = await createQueuedMessageTestRig({
+      agent: claude ? 'claude' : undefined,
+      attach: {
+        accountHome: home,
+        ...(claude && {
+          options: { model: model === 'sonnet' ? 'claude-sonnet-4-6' : 'claude-fable-5-2' }
+        })
+      },
+      now: () => NOW + 30_000,
+      accountKey: () => account.accountId,
+      acquiredAccountHome: () => home,
+      usageLimitAutoContinue: {
+        isEnabled: () => true,
+        isWorkspaceAsleep: () => false,
+        subscribe: () => () => {},
+        accountWitness: () => witness,
+        accountUsage: async () => ({
+          scope: 'host',
+          account: { key: account.accountId, read: () => limits, refresh: () => false }
+        })
+      }
+    })
+    const { host, store } = rig
+    await eventually(() =>
+      expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+    )
+    let seen: ReturnType<typeof host.readStatusSummary>
+    host.subscribeStatus({
+      id: 'chat',
+      emit: (event) => {
+        if (event.type === 'status' && event.session.sessionId === SESSION) {
+          seen = event.session
+        }
+      }
+    })
+    await host.setSessionTabVisibility(SESSION, true)
+    const { journal } = await host.conversation(SESSION)
+    await appendFailedTurn(
+      journal,
+      { fence: store.getRecord(SESSION)!.lease.runtimeFence, name: 'limited' },
+      agentSessionFailureFact('usageLimitReached', {
+        usageLimit: {
+          blockers: [
+            claude
+              ? {
+                  provider: 'claude',
+                  scope: model === 'fable' ? 'fableWeekly' : '7d',
+                  resetsAt: RESET
+                }
+              : { provider: 'codex', scope: 'window', minutes: 10_080, resetsAt: RESET }
+          ]
+        }
+      })
+    )
+    const published = () => seen?.usageLimitContinue
+    await host.usageLimitContinue.tick()
+    await eventually(() =>
+      expect(published()).toMatchObject({ state: 'scheduled', resetsAt: RESET })
+    )
+    const waiting = published()
+    expect(waiting).not.toHaveProperty('manualReady')
+    const window = reading(0, NOW).weekly!
+    const expired = { ...window, resetsAt: NOW }
+    const daily = mapCodexRpcRateLimits({
+      rateLimits: {
+        secondary: { usedPercent: 0, windowDurationMins: 1_440, resetsAt: RESET / 1_000 }
+      }
+    })
+    for (const unproven of [
+      { ...daily, updatedAt: fresh.updatedAt, usageMetadata: fresh.usageMetadata },
+      { ...fresh, weekly: expired, fableWeekly: expired },
+      { ...fresh, updatedAt: NOW },
+      { ...fresh, status: 'error' as const },
+      { ...fresh, ...quota(98, NOW + 500) },
+      { ...fresh, usageMetadata: { readingAccount: { ...account, accountId: 'other' } } },
+      { ...fresh, usageMetadata: { ...fresh.usageMetadata, source: 'live-session' as const } },
+      { ...fresh, usageMetadata: { ...fresh.usageMetadata, retryAtMs: RESET } },
+      { ...fresh, weekly: null, fableWeekly: null, session: { ...window, windowMinutes: 300 } },
+      { ...fresh, session: { ...window, windowMinutes: 300, usedPercent: 100 } }
+    ]) {
+      limits = unproven
+      await host.usageLimitContinue.tick()
+      expect(await host.readUsageLimitContinue(SESSION)).toEqual(waiting)
+    }
+    limits = fresh
+    await host.usageLimitContinue.tick()
+    await eventually(() => expect(published()).toEqual({ ...waiting, manualReady: true }))
+    expect(await journal.reads.pendingSubmissions()).toEqual([])
+    witness = 'replaced'
+    expect(await host.readUsageLimitContinue(SESSION)).toEqual(waiting)
+    limits = { ...fresh, ...quota(100, NOW + 2_000) }
+    await host.usageLimitContinue.tick()
+    await eventually(() => expect(published()).toEqual(waiting))
+    limits = fresh
+    await host.usageLimitContinue.tick()
+    expect(await host.readUsageLimitContinue(SESSION)).toEqual(waiting)
+  }
+)
+
+it.each([true, false])(
+  'orders manual refill readings for the original account across switches (auto: %s)',
+  async (enabled) => {
+    const home = (id: string) => ({ variable: 'CODEX_HOME', path: `/test/${id}` })
+    let selected = 'a'
+    let limits: ProviderRateLimits | null = null
+    rig = await createQueuedMessageTestRig({
+      now: () => NOW + 50_000,
+      accountKey: () => 'a',
+      acquiredAccountHome: () => home('a'),
+      attach: { accountHome: home('a') },
+      usageLimitAutoContinue: {
+        isEnabled: () => enabled,
+        isWorkspaceAsleep: () => false,
+        subscribe: () => () => {},
+        accountWitness: () => selected,
+        accountUsage: async () => ({
+          scope: selected,
+          account: { key: selected, read: () => limits, refresh: () => false }
+        })
+      }
+    })
+    const { host, store } = rig
+    host.deps.launchAccountHome = async () => home(selected)
+    await eventually(() =>
+      expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+    )
+    await host.setSessionTabVisibility(SESSION, true)
+    const { journal } = await host.conversation(SESSION)
+    await appendFailedTurn(
+      journal,
+      { fence: store.getRecord(SESSION)!.lease.runtimeFence, name: 'limited' },
+      agentSessionFailureFact('usageLimitReached', {
+        usageLimit: {
+          blockers: [{ provider: 'codex', scope: 'window', minutes: 10_080, resetsAt: RESET }]
+        }
+      })
+    )
+    const ready = async (accountId: string, seconds: number, used: number) => {
+      limits = {
+        ...reading(used, NOW + seconds * 1_000),
+        usageMetadata: { readingAccount: { runtime: 'host', wslDistro: null, accountId } }
+      }
+      await host.usageLimitContinue.tick()
+      return (await host.readUsageLimitContinue(SESSION))?.manualReady === true
+    }
+    expect(await ready('a', 10, 0)).toBe(true)
+    expect(await ready('b', 28, 100)).toBe(false)
+    expect.soft(await ready('a', 20, 0)).toBe(true)
+    expect(await ready('a', 25, 100)).toBe(false)
+    selected = 'b'
+    expect(await ready('b', 42, 100)).toBe(false)
+    selected = 'a'
+    expect.soft(await ready('a', 10, 0)).toBe(false)
+    expect(await ready('a', 39, 0)).toBe(true)
+    expect(await journal.reads.pendingSubmissions()).toEqual([])
+  }
+)
 
 async function relaunchedChat(reset: number | null = RESET) {
   let clock = NOW

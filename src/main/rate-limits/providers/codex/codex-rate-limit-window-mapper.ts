@@ -31,6 +31,12 @@ export function mapCodexRateLimitWindow(
     usedPercent: Math.min(100, Math.max(0, raw.usedPercent)),
     // Normalize the one-minute duration drift in older app-server builds.
     windowMinutes: expectedWindowMinutes,
+    ...(raw.windowDurationMins !== expectedWindowMinutes
+      ? {
+          reportedWindowMinutes:
+            typeof raw.windowDurationMins === 'number' ? raw.windowDurationMins : null
+        }
+      : {}),
     resetsAt,
     resetDescription
   }
