@@ -11,6 +11,8 @@ import {
   structuredAgentBaseEnvironment
 } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
+import { buildConfiguredProxyEnv } from '../../../shared/network/network-proxy'
+import { readNetworkProxySettings } from '../../browser/network/execution-routes/browser-network-proxy-settings-source'
 import {
   dropProxyEnvOverriddenBy,
   withSettingsProxyEnv
@@ -78,7 +80,14 @@ type Deps = {
 
 const fingerprintOf = (server: McpCommandServer): string =>
   createHash('sha256')
-    .update(JSON.stringify([server.command, server.args, server.env ?? {}]))
+    .update(
+      JSON.stringify([
+        server.command,
+        server.args,
+        server.env ?? {},
+        buildConfiguredProxyEnv(readNetworkProxySettings())
+      ])
+    )
     .digest('hex')
 
 /** The user's login-shell environment with the server's own env over it, run from `cwd`. */
@@ -90,14 +99,14 @@ export async function prepareMcpCommandLaunch(
     shellEnv: await hostShellEnvironment(),
     policy: { inheritAll: true, names: [] }
   })
+  // It serves every session, so it carries none's identity or AppImage mount environment.
+  const env = stripInheritedOrcaIdentityEnv(baseEnv)
+  removeAppImageRuntimeEnv(env)
   // Settings proxy sits under the server's own env, as terminals get it.
   const proxyEnv = withSettingsProxyEnv(env)
   if (proxyEnv) {
     Object.assign(env, proxyEnv)
   }
-  // It serves every session, so it carries none's identity or AppImage mount environment.
-  const env = stripInheritedOrcaIdentityEnv(baseEnv)
-  removeAppImageRuntimeEnv(env)
   // Case-insensitive on Windows, so the server's `Path` replaces the shell's `PATH`.
   const serverEnv = server.env ?? {}
   dropProxyEnvOverriddenBy(env, serverEnv, process.platform)

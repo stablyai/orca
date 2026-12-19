@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { setNetworkProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
-import { withConfiguredProxyEnv, withSettingsProxyEnv } from './configured-proxy-child-env'
+import {
+  dropProxyEnvOverriddenBy,
+  readInheritedBypassRules,
+  withConfiguredProxyEnv,
+  withSettingsProxyEnv
+} from './configured-proxy-child-env'
 
 const SETTINGS_PROXY = 'http://proxy.example:3128'
 
@@ -260,5 +265,34 @@ describe('withSettingsProxyEnv', () => {
     const env = withSettingsProxyEnv({ NO_PROXY: 'corp.internal', no_proxy: '*' })
 
     expect(env?.NO_PROXY).toBe('*')
+  })
+
+  it('does not treat a normalized wildcard list as a standalone wildcard', () => {
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: SETTINGS_PROXY,
+      httpProxyBypassRules: ''
+    }))
+
+    const env = withSettingsProxyEnv({ NO_PROXY: ',* ,' })
+
+    expect(env?.NO_PROXY).toBe('*,localhost,127.0.0.1,127.0.0.0/8,::1,::ffff:127.0.0.0/104')
+  })
+
+  it('drops the paired spelling when server env overrides one', () => {
+    const env = { PATH: '/usr/bin', HTTPS_PROXY: 'http://settings', https_proxy: 'http://settings' }
+
+    dropProxyEnvOverriddenBy(env, { HTTPS_PROXY: 'http://server' }, 'darwin')
+
+    expect(env).toEqual({ PATH: '/usr/bin' })
+  })
+
+  it('reads the first non-empty inherited spelling unless merging is requested', () => {
+    const env = { NO_PROXY: 'corp.internal', no_proxy: '*' }
+
+    expect(readInheritedBypassRules(env, 'darwin')).toEqual(['corp.internal'])
+    expect(readInheritedBypassRules(env, 'darwin', { mergeSpellings: true })).toEqual([
+      'corp.internal',
+      '*'
+    ])
   })
 })

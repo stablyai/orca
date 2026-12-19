@@ -3,6 +3,7 @@ import {
   chromiumBypassRulesToNoProxyEntries,
   inheritedNoProxyEntries,
   LOOPBACK_NO_PROXY_ENTRIES,
+  NO_PROXY_ENV_KEYS,
   PROXY_ENV_KEYS
 } from '../../shared/network/network-proxy'
 import { readNetworkProxySettings } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
@@ -65,8 +66,22 @@ function schemeEnvName(key: string): string | null {
 
 export function readInheritedBypassRules(
   env: NodeJS.ProcessEnv,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  options: { mergeSpellings?: boolean } = {}
 ): string[] {
+  if (options.mergeSpellings !== true) {
+    for (const name of NO_PROXY_ENV_KEYS) {
+      const found = Object.entries(env).find(
+        ([key, value]) =>
+          (platform === 'win32' ? key.toLowerCase() === name.toLowerCase() : key === name) &&
+          Boolean(value?.trim())
+      )
+      if (found) {
+        return inheritedNoProxyEntries(found[1])
+      }
+    }
+    return []
+  }
   const entries: string[] = []
   for (const [key, value] of Object.entries(env)) {
     if (isInheritedNoProxyKey(key, platform) && value?.trim()) {
@@ -82,11 +97,8 @@ export function hasStandaloneInheritedWildcard(
   platform: NodeJS.Platform = process.platform
 ): boolean {
   for (const [key, value] of Object.entries(env)) {
-    if (isInheritedNoProxyKey(key, platform) && value?.trim()) {
-      const entries = inheritedNoProxyEntries(value)
-      if (entries.length === 1 && entries[0] === '*') {
-        return true
-      }
+    if (isInheritedNoProxyKey(key, platform) && value?.trim() === '*') {
+      return true
     }
   }
   return false
@@ -130,7 +142,10 @@ export function applyProxyEnvToChild(
     }
   }
   const noProxy = [
-    ...new Set([...readInheritedBypassRules(baseEnv, platform), ...extraBypassRules])
+    ...new Set([
+      ...readInheritedBypassRules(baseEnv, platform, { mergeSpellings: true }),
+      ...extraBypassRules
+    ])
   ].join(',')
   nextEnv.NO_PROXY = noProxy
   nextEnv.no_proxy = noProxy
@@ -170,7 +185,7 @@ export function withSettingsProxyEnv(
     return env
   }
   const baseEnv = { ...(env ?? process.env) }
-  const inheritedEntries = readInheritedBypassRules(baseEnv, platform)
+  const inheritedEntries = readInheritedBypassRules(baseEnv, platform, { mergeSpellings: true })
   const settingsEntries = chromiumBypassRulesToNoProxyEntries(settings?.httpProxyBypassRules)
   const globalBypass =
     settingsEntries.includes('*') || hasStandaloneInheritedWildcard(baseEnv, platform)

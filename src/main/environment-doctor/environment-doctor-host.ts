@@ -89,7 +89,7 @@ export function createHostEnvironmentDoctorDeps(
         )
         // Unattended like Orca's setup run: no credential prompt can wait on a terminal.
         const env = gitCredentialPromptGuardEnv({
-          ...(await baseEnv()),
+          ...(await baseEnv(null)),
           ...getSetupEnvVars({ path: rootPath }, worktreePath)
         })
         // cmd.exe prints its own messages in the OEM code page, so decode the raw bytes once at the end.

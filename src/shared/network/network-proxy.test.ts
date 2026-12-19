@@ -82,7 +82,7 @@ describe('chromiumBypassRulesToExactTargets', () => {
       { scheme: null, host: 'corp.example', port: '80' },
       { scheme: 'https', host: 'api.example', port: null },
       { scheme: 'http', host: '10.1.2.3', port: null },
-      { scheme: 'https', host: '[2001:db8::1]', port: '8443' },
+      { scheme: 'https', host: '[2001:0db8:0:0:0:0:0:1]', port: '8443' },
       { scheme: null, host: '[::1]', port: '8443' }
     ])
   })
