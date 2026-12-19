@@ -79,9 +79,18 @@ export async function runCliMain(
   // Why: tools that use orca as BROWSER run it with the URL as the only argument (#21956).
   const commandArgv =
     argv.length === 1 && /^https?:\/\//i.test(argv[0]) ? ['open-url', '--url', argv[0]] : argv
+  // `orca secret request ... -- <command>`: the command's own words are never Orca flags.
+  const secretAt = commandArgv.findIndex(
+    (token, index) => token === 'secret' && commandArgv[index + 1] === 'request'
+  )
+  const dashesAt = secretAt === -1 ? -1 : commandArgv.indexOf('--', secretAt)
   const parsed = normalizeCommandPositionals(
     COMMAND_SPECS,
-    parseArgs(commandArgv, COMMAND_PATHS, COMMAND_SPECS)
+    parseArgs(
+      dashesAt === -1 ? commandArgv : commandArgv.slice(0, dashesAt),
+      COMMAND_PATHS,
+      COMMAND_SPECS
+    )
   )
   const helpPath = resolveHelpPath(parsed)
   if (helpPath !== null) {

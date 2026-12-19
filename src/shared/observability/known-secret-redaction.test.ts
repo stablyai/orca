@@ -1,0 +1,85 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import type { rememberKnownSecret as RememberKnownSecret } from './known-secret-redaction'
+import type { redactString as RedactString } from './redactor'
+
+// Remembered values last for the process, so this file uses its own module copies: a shared worker
+// would otherwise redact these words in every later file.
+let rememberKnownSecret: typeof RememberKnownSecret
+let redactString: typeof RedactString
+
+beforeAll(async () => {
+  vi.resetModules()
+  ;({ rememberKnownSecret } = await import('./known-secret-redaction'))
+  ;({ redactString } = await import('./redactor'))
+})
+
+afterAll(() => {
+  vi.resetModules()
+})
+
+describe('known secret redaction', () => {
+  it('masks a whole provider token that contains a shorter known value', () => {
+    rememberKnownSecret('SHORT_KEY', 'ghp_aa')
+    expect(redactString(`token ghp_${'a'.repeat(36)} end`)).toBe(
+      'token [redacted:github-token] end'
+    )
+  })
+
+  it('masks a short value only as a whole token', () => {
+    rememberKnownSecret('PIN', '7391')
+    expect(redactString('received 7391')).toBe('received [redacted:PIN]')
+    expect(redactString('port 17391')).toBe('port 17391')
+  })
+
+  it('leaves an earlier mask whole on a repeat pass', () => {
+    rememberKnownSecret('TAG_WORD', 'labeled')
+    expect(redactString('[redacted:labeled-kv] and labeled')).toBe(
+      '[redacted:labeled-kv] and [redacted:TAG_WORD]'
+    )
+  })
+
+  it('masks a known value inside text shaped like a mask', () => {
+    rememberKnownSecret('CANARY', 'canary-secret-value')
+    expect(redactString('[redacted:canary-secret-value]')).toBe('[redacted:[redacted:CANARY]]')
+  })
+
+  it('keeps assignment coverage when a known value is the credential label', () => {
+    rememberKnownSecret('LABEL', 'token')
+    expect(redactString('token=opaque-canary end')).toBe('[redacted:labeled-kv] end')
+  })
+
+  it('never leaves a value rebuilt from mask edges, overlaps or a partial mask', () => {
+    rememberKnownSecret('EDGE', ']edgecase')
+    rememberKnownSecret('RUN', 'qqqqqqqq')
+    const pem = '-----BEGIN RSA PRIVATE KEY-----\nkey\n-----END RSA PRIVATE KEY-----'
+    for (const text of [
+      '[redacted]edgecase',
+      ']edgecaseedgecase',
+      'q'.repeat(15),
+      `${pem}edgecase`
+    ]) {
+      const out = redactString(text)
+      expect(out).not.toContain(']edgecase')
+      expect(out).not.toMatch(/q/)
+    }
+  })
+
+  it('keeps URL userinfo and .env value coverage when a known value is the scheme or key', () => {
+    rememberKnownSecret('URL_PREFIX', 'https://')
+    rememberKnownSecret('KEY_NAME', 'BUILD_MODE')
+    expect(redactString('connect https://alice:opaque-canary@example.test/path')).toBe(
+      'connect [redacted:URL_PREFIX][redacted]@example.test/path'
+    )
+    expect(redactString('BUILD_MODE=opaque-canary')).toBe(
+      '[redacted:KEY_NAME]=[redacted:env-value]'
+    )
+  })
+
+  it('never rebuilds a value from a fallback run or a mask a later pass adds', () => {
+    rememberKnownSecret('EDGE', ']edgecase')
+    rememberKnownSecret('COLON_EDGE', ']:canary')
+    rememberKnownSecret('STAR', '*')
+    expect(redactString('Bearer ]:canary:canary')).not.toContain(']:canary')
+    expect(redactString('"/tmp/file"edgecase', 'server')).not.toContain(']edgecase')
+  })
+})
