@@ -7,7 +7,12 @@ import { PluginHostCallError } from './plugin-host-call-scope'
 import type { PluginHostServices } from './plugin-host-method-bindings'
 import { forgetPluginOpenedTerminal, isPluginOpenedTerminal } from './plugin-opened-terminals'
 import { bind, type BoundPluginHostMethod } from './plugin-host-method-bind'
-import { pluginTerminalTitle } from './plugin-workspace-projection'
+import { pluginListedWorkspaceId, pluginTerminalTitle } from './plugin-workspace-projection'
+import {
+  listPairedTerminalAnswer,
+  pairedEnvironmentId,
+  terminalListAnswer
+} from './plugin-paired-terminals'
 import {
   pluginHostEffect as effect,
   pluginHostRenderer as renderer,
@@ -17,20 +22,6 @@ import {
 
 const api = PLUGIN_HOST_API
 
-// The parts of each runtime answer a host method reads; anything else is dropped.
-const terminalListAnswer = lazyZodSchema(() =>
-  z.object({
-    terminals: z.array(
-      z.object({
-        handle: z.string(),
-        title: z.string().nullable(),
-        paneTitle: z.string().optional()
-      })
-    ),
-    totalCount: z.number().optional(),
-    truncated: z.boolean().optional()
-  })
-)
 const terminalFocusAnswer = lazyZodSchema(() =>
   z.object({ focus: z.object({ navigated: z.boolean().optional() }) })
 )
@@ -51,18 +42,43 @@ async function inFocusedWorkspace(
   return terminals.some((terminal) => terminal.id === terminalId)
 }
 
+/** The paired server's own listing when `workspaceId` is the focused workspace and it lives on one. */
+async function listFocusedPairedTerminals(
+  services: PluginHostServices,
+  workspaceId: string
+): Promise<unknown> {
+  if (!services.callEnvironment) {
+    return undefined
+  }
+  const context = await services.resolveActiveWorktreeContext()
+  const environmentId = pairedEnvironmentId(context?.executionHostId)
+  if (
+    !context ||
+    !environmentId ||
+    (workspaceId !== context.worktreeId &&
+      workspaceId !==
+        pluginListedWorkspaceId({ id: context.worktreeId, identityKey: context.identityKey }))
+  ) {
+    return undefined
+  }
+  return listPairedTerminalAnswer(services.callEnvironment, environmentId, context.worktreeId)
+}
+
 export const PLUGIN_TERMINAL_ACTION_HANDLERS = {
   'terminal.list': bind(api['terminal.list'], async ({ workspaceId }, { services, scope }) => {
-    const answer = await rpc(services)(
-      'terminal.list',
-      {
-        worktree: workspaceSelector(workspaceId),
-        limit: PLUGIN_WORKSPACE_TERMINAL_LIMIT,
-        includeVisualLayouts: false,
-        includePreview: false
-      },
-      scope.signal ? { signal: scope.signal } : {}
-    )
+    const pairedAnswer = await listFocusedPairedTerminals(services, workspaceId)
+    const answer =
+      pairedAnswer ??
+      (await rpc(services)(
+        'terminal.list',
+        {
+          worktree: workspaceSelector(workspaceId),
+          limit: PLUGIN_WORKSPACE_TERMINAL_LIMIT,
+          includeVisualLayouts: false,
+          includePreview: false
+        },
+        scope.signal ? { signal: scope.signal } : {}
+      ))
     const { terminals, totalCount, truncated } = terminalListAnswer.parse(answer)
     // Why filter: one over-long handle must not fail the whole list; it counts as left out.
     const listed = terminals

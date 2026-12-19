@@ -39,6 +39,7 @@ import {
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
 import { PluginHostCallError } from './plugin-host-call-scope'
+import type { PluginPairedEnvironmentCall } from './plugin-paired-terminals'
 import type {
   PluginActionConfirmation,
   PluginConfirmationSubject
@@ -48,6 +49,8 @@ export type PluginWorktreeContext = {
   worktreeId: string
   /** Host-qualified identity key, which `workspace.list` ids carry; absent without one. */
   identityKey?: string
+  /** The paired server holding the workspace's terminals; absent for a workspace on this host. */
+  executionHostId?: string
   branch: string
   displayName: string
 }
@@ -77,15 +80,17 @@ export type PluginHostServices = {
   appearance?: PluginAppearanceService | null
   /** This Orca's own editor settings; absent where no profile is loaded (relay conformance). */
   editorTypography?: PluginEditorTypographySource | null
+  callEnvironment?: PluginPairedEnvironmentCall | null
   resolveActiveWorktreeContext(): Promise<PluginWorktreeContext | null>
-  listWorktreeTerminals(worktreeId: string): Promise<PluginWorkspaceTerminal[]>
+  listWorktreeTerminals(worktreeId: string, host?: string): Promise<PluginWorkspaceTerminal[]>
   listAgentStatuses(): readonly PluginAgentStatusRow[]
   /** The title of the orchestration task each pane runs, by pane key (`tabId:leafId`); absent
    *  where no runtime dispatches tasks. */
   listAgentTaskTitles?(): ReadonlyMap<string, string>
   sendTerminalText(
     terminalId: string,
-    action: { text: string; enter: boolean }
+    action: { text: string; enter: boolean },
+    executionHostId?: string
   ): Promise<{ accepted: boolean }>
   dispatchPluginNotification(input: {
     pluginId: string
@@ -165,8 +170,9 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
     async (_params, { services, surface }) => {
       const context = await services.resolveActiveWorktreeContext()
       // A remote host may be unreachable; its workspace context still exists, so omit only its terminals.
-      const terminals = context
-        ? await services.listWorktreeTerminals(context.worktreeId).catch(() => [])
+      const { worktreeId, executionHostId } = context ?? {}
+      const terminals = worktreeId
+        ? await services.listWorktreeTerminals(worktreeId, executionHostId).catch(() => [])
         : []
       const projected = projectPluginWorkspaceContext(context, terminals)
       return surface === 'worker' ? projected : pluginFrameWorkspaceContext(projected)
@@ -202,13 +208,18 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
       throw new Error('no active worktree is available for terminal input')
     }
     // Handles outlive focus changes; revalidate current workspace membership before terminal input.
-    const terminals = await services.listWorktreeTerminals(context.worktreeId)
+    const { worktreeId, executionHostId } = context
+    const terminals = await services.listWorktreeTerminals(worktreeId, executionHostId)
     if (!terminals.some((terminal) => terminal.id === params.terminalId)) {
       throw new Error('terminal is outside the active worktree')
     }
     const { text, enter } = params
     scope.assertActive()
-    const result = await services.sendTerminalText(params.terminalId, { text, enter })
+    const result = await services.sendTerminalText(
+      params.terminalId,
+      { text, enter },
+      executionHostId
+    )
     return { accepted: result.accepted }
   }),
   'notifications.show': bind(api['notifications.show'], async (params, { pluginId, services }) =>
