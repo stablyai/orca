@@ -2,6 +2,7 @@ import type SyncDatabase from '../../sqlite/sync-database'
 import type { SessionSearchScope } from './session-search-engine-types'
 import { orExpression, planSessionSearchQuery, quoteFtsTerm } from './session-search-query-planner'
 import { SessionSearchPostings } from './session-search-postings'
+import { hasCjk } from '../storage/session-search-cjk'
 
 const MIN_TERM_LENGTH = 4
 const MAX_TERM_LENGTH = 40
@@ -81,7 +82,8 @@ export class SessionSearchTypoRepair {
     vocabulary = new SessionSearchVocabularyBudget()
   ): string | null {
     const lowered = term.toLowerCase()
-    if (lowered.length < MIN_TERM_LENGTH || lowered.length > MAX_TERM_LENGTH) {
+    // Edit distance over CJK runs would rewrite a substring query into an unrelated run.
+    if (lowered.length < MIN_TERM_LENGTH || lowered.length > MAX_TERM_LENGTH || hasCjk(term)) {
       return null
     }
     const ownExpression = orExpression(
