@@ -123,7 +123,15 @@ export async function admitClosingStructuredAgentSession(
             record: authority.record,
             child: child && { fence: child.fence }
           }) &&
-          !(authority.replaced && authority.record.currentFence <= authority.replaced.fence) &&
+          // Startup also records the fence of already released chats. Only a settled
+          // journal and a verified release can clear that fence without a new child.
+          (!authority.replaced ||
+            authority.record.currentFence > authority.replaced.fence ||
+            (authority.record.currentFence === authority.replaced.fence &&
+              !authority.replaced.kept &&
+              !child &&
+              authority.record.ownerObservation.claimStatus === 'released' &&
+              !work.unsettled)) &&
           !(child && session.lastEndedChild && sameProviderChild(child, session.lastEndedChild))
         ) {
           state = 'idle'

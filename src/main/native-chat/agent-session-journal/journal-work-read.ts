@@ -33,6 +33,7 @@ export type JournalWorkReadResult =
       kind: 'child-work'
       working: boolean
       activeTurn: boolean
+      unsettled: boolean
       actionablePrompt: boolean
       newestTurnCompletedAt: number | undefined
     }

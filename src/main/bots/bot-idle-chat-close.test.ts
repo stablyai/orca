@@ -1,3 +1,8 @@
+import { HOST_TEST_SESSION } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  leaveUnfinishedWork,
+  exitWhileSettlementFails
+} from '../native-chat/agent-session-wire/host/testing/structured-agent-session-leftover-settlement.test-fixture'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { createQueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
@@ -35,9 +40,9 @@ it('keeps guarded close requests incompatible with an unguarded host', () => {
   expect(ChatCloseParams.safeParse({ idleSessionId: '' }).success).toBe(false)
 })
 
-async function setup() {
+async function setup(sessionId: string = TASK_CHAT) {
   const r = await createQueuedMessageTestRig({
-    sessionId: TASK_CHAT,
+    sessionId,
     location: botLoc(),
     restartable: true
   })
@@ -46,9 +51,11 @@ async function setup() {
     setStructuredAgentSessionHost(null)
     await r.dispose()
   })
-  await r.host.setSessionTabVisibility(TASK_CHAT, true)
-  await attachChat(r.host, HOME, 'thread-home')
-  await r.host.setSessionTabVisibility(HOME, true)
+  await r.host.setSessionTabVisibility(sessionId, true)
+  if (sessionId === TASK_CHAT) {
+    await attachChat(r.host, HOME, 'thread-home')
+    await r.host.setSessionTabVisibility(HOME, true)
+  }
   const tabPeople = new Map<string, string[]>()
   const runtime = {
     ensureStructuredAgentSessionHost: async () => setStructuredAgentSessionHost(r.host),
@@ -90,6 +97,127 @@ it('closes only an idle owner side chat and keeps its agent read history', async
   expect(r.host.isSessionTabVisible(HOME)).toBe(true)
   expect(r.host.isSessionTabVisible(TASK_CHAT)).toBe(false)
   expect((await r.host.reads.agentReadPage(TASK_CHAT, 10)).entries).toEqual(before.entries)
+})
+
+it('closes a released chat after a host restart without losing history', async () => {
+  const { r, ctx } = await setup()
+  await r.settleAccepted(await r.workingSend(), 'one')
+  await eventually(() => expect(r.host.readStatusSummary(TASK_CHAT)?.status).toBe('idle'))
+  expect(await r.stop()).toMatchObject({ ok: true })
+  await eventually(() =>
+    expect(r.store.getConversation(TASK_CHAT)?.ownerObservation.claimStatus).toBe('released')
+  )
+  const before = await r.host.reads.agentReadPage(TASK_CHAT, 10)
+  expect(before.entries.length).toBeGreaterThan(0)
+  await r.crashRestartHostFromDisk()
+  expect(r.store.replacedRuntime(TASK_CHAT)?.fence).toBe(
+    r.store.getConversation(TASK_CHAT)?.currentFence
+  )
+  expect(r.host.isSessionTabVisible(TASK_CHAT)).toBe(true)
+  await expect(closeIdleChat(TASK_CHAT, ctx)).resolves.toMatchObject({ closed: true })
+  expect(r.host.isSessionTabVisible(TASK_CHAT)).toBe(false)
+  expect((await r.host.reads.agentReadPage(TASK_CHAT, 10)).entries).toEqual(before.entries)
+})
+
+it('keeps an interrupted turn even when the exited owner was released', async () => {
+  const { r, ctx } = await setup(HOST_TEST_SESSION)
+  await r.settleAccepted(await r.workingSend(), 'one')
+  await leaveUnfinishedWork(r)
+  await exitWhileSettlementFails(r)
+  expect((await r.journal(HOST_TEST_SESSION).reads.newestTurn())?.state).toBe('running')
+  await r.crashRestartHostFromDisk()
+  await expect(closeIdleChat(HOST_TEST_SESSION, ctx)).rejects.toMatchObject({
+    data: { outcome: 'refused', stopped: false }
+  })
+  expect(r.host.isSessionTabVisible(HOST_TEST_SESSION)).toBe(true)
+})
+
+it('keeps a chat waiting for an answer', async () => {
+  const { r, ctx } = await setup(HOST_TEST_SESSION)
+  await r.workingSend()
+  await leaveUnfinishedWork(r, { prompt: true })
+  await expect(closeIdleChat(HOST_TEST_SESSION, ctx)).rejects.toThrow(/waiting for an answer/)
+})
+
+it('keeps queued input across a crash', async () => {
+  const { r, ctx } = await setup()
+  await r.workingSend()
+  await r.send('follow up', 'queue-if-active').result
+  await r.crashRestartHostFromDisk()
+  await expect(closeIdleChat(TASK_CHAT, ctx)).rejects.toMatchObject({
+    data: { outcome: 'refused', stopped: false }
+  })
+  expect(await r.drafts()).toHaveLength(1)
+})
+
+it('keeps a chat when a send arrives during the idle check', async () => {
+  const { r, ctx } = await setup()
+  const check = r.host.currentWorkAtRest.bind(r.host)
+  vi.spyOn(r.host, 'currentWorkAtRest').mockImplementationOnce(async (id) => {
+    const result = await check(id)
+    await r.workingSend()
+    return result
+  })
+  await expect(closeIdleChat(TASK_CHAT, ctx)).rejects.toThrow(/not confirmed/)
+  expect(r.host.isSessionTabVisible(TASK_CHAT)).toBe(true)
+})
+
+it('keeps a live owner when restart precedes stop confirmation', async () => {
+  const { r, ctx } = await setup()
+  expect(await r.stop()).toMatchObject({ ok: true })
+  await r.crashRestartHostFromDisk()
+  expect(r.store.getConversation(TASK_CHAT)?.ownerObservation.claimStatus).toBe('live')
+  await expect(closeIdleChat(TASK_CHAT, ctx)).rejects.toMatchObject({
+    data: { outcome: 'refused', stopped: false }
+  })
+  expect(r.host.isSessionTabVisible(TASK_CHAT)).toBe(true)
+})
+
+it.each([
+  { claimStatus: 'live' },
+  { claimStatus: 'reserved' },
+  { claimStatus: 'conflicted' },
+  { unreconciled: true },
+  { handoffStage: 'recovering' },
+  { kept: true }
+] as const)('keeps an unverified or reattached owner after restart: %o', async (override) => {
+  const { r, ctx } = await setup()
+  expect(await r.stop()).toMatchObject({ ok: true })
+  await eventually(() =>
+    expect(r.store.getConversation(TASK_CHAT)?.ownerObservation.claimStatus).toBe('released')
+  )
+  await r.crashRestartHostFromDisk()
+  const record = r.store.getConversation(TASK_CHAT)!
+  expect(record.ownerObservation.claimStatus).toBe('released')
+  if ('kept' in override) {
+    vi.spyOn(r.store, 'replacedRuntime').mockReturnValue({ fence: record.currentFence, kept: true })
+  } else {
+    const read = r.store.getConversation
+    vi.spyOn(r.store, 'getConversation').mockImplementation((id) =>
+      id === TASK_CHAT
+        ? { ...record, ownerObservation: { ...record.ownerObservation, ...override } }
+        : read(id)
+    )
+  }
+  const owner = r.store.getConversation(TASK_CHAT)!.ownerObservation
+  const replaced = r.store.replacedRuntime(TASK_CHAT)
+  expect(replaced?.fence).toBe(record.currentFence)
+  expect({
+    claimStatus: owner.claimStatus,
+    unreconciled: owner.unreconciled,
+    handoffStage: owner.handoffStage,
+    kept: replaced?.kept === true
+  }).toEqual({
+    claimStatus: 'released',
+    unreconciled: false,
+    handoffStage: null,
+    kept: false,
+    ...override
+  })
+  await expect(closeIdleChat(TASK_CHAT, ctx)).rejects.toMatchObject({
+    data: { outcome: 'refused', stopped: false }
+  })
+  expect(r.host.isSessionTabVisible(TASK_CHAT)).toBe(true)
 })
 
 it('follows a committed clear from the listed root but refuses a group successor', async () => {
