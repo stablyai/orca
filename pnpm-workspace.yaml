@@ -31,6 +31,20 @@ minimumReleaseAgeExclude:
   - '@tsrs/linux-x64-musl@7.1.0-rc.4'
   - '@tsrs/win32-arm64@7.1.0-rc.4'
   - '@tsrs/win32-x64@7.1.0-rc.4'
+  # Official Bun 1.5.0 release (AOT compiler + runtime parity with desktop orca-runtime).
+  - 'bun@1.5.0'
+  - '@oven/bun-darwin-aarch64@1.5.0'
+  - '@oven/bun-darwin-x64@1.5.0'
+  - '@oven/bun-freebsd-aarch64@1.5.0'
+  - '@oven/bun-freebsd-x64@1.5.0'
+  - '@oven/bun-linux-aarch64@1.5.0'
+  - '@oven/bun-linux-aarch64-android@1.5.0'
+  - '@oven/bun-linux-aarch64-musl@1.5.0'
+  - '@oven/bun-linux-x64@1.5.0'
+  - '@oven/bun-linux-x64-android@1.5.0'
+  - '@oven/bun-linux-x64-musl@1.5.0'
+  - '@oven/bun-windows-aarch64@1.5.0'
+  - '@oven/bun-windows-x64@1.5.0'
 shamefullyHoist: true
 
 # Enables pnpm's global virtual store outside CI; under config/ because the repo root only admits
