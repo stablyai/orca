@@ -20,7 +20,7 @@ afterEach(async () => {
 })
 
 describe('decodeCopilotTranscriptLine', () => {
-  it('decodes main-thread messages, stringified tool args, and error messages while skipping synthetic and subagent rows', () => {
+  it('decodes main-thread messages, stringified tool args, and error messages while skipping memory/autopilot synthetic and subagent rows', () => {
     const lines = [
       JSON.stringify({
         type: 'session.start',
@@ -31,6 +31,17 @@ describe('decodeCopilotTranscriptLine', () => {
         id: 'u-mem',
         timestamp: '2026-11-27T21:36:44.000Z',
         data: { content: '', source: 'memory', transformedContent: '<memories>none</memories>' }
+      }),
+      JSON.stringify({
+        type: 'user.message',
+        id: 'u-auto',
+        timestamp: '2026-11-27T21:36:44.250Z',
+        data: {
+          content: '',
+          source: 'autopilot',
+          transformedContent:
+            '<current_datetime>2026-11-27T13:36:44-08:00</current_datetime>\n\nYou have not yet marked the task as complete.'
+        }
       }),
       JSON.stringify({
         type: 'user.message',
@@ -86,14 +97,14 @@ describe('decodeCopilotTranscriptLine', () => {
 
     expect(decoded).toEqual([
       {
-        id: 'line-3:u-1',
+        id: 'line-4:u-1',
         role: 'user',
         blocks: [{ type: 'text', text: '  Inspect package.json' }],
         timestamp: Date.parse('2026-11-27T21:36:45.000Z'),
         source: 'transcript'
       },
       {
-        id: 'line-5:a-1',
+        id: 'line-6:a-1',
         role: 'assistant',
         model: 'claude-opus-5.5',
         blocks: [
@@ -104,7 +115,7 @@ describe('decodeCopilotTranscriptLine', () => {
         source: 'transcript'
       },
       {
-        id: 'line-7:te-1',
+        id: 'line-8:te-1',
         role: 'tool',
         blocks: [
           {
