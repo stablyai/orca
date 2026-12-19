@@ -97,6 +97,16 @@ describe("a paired worker's question its coordinator here stopped on", () => {
     expect(getRemoteOwnedQuestion(db, id)).toMatchObject({ ended: 'unanswered', awaiting: null })
   })
 
+  it('retires the notice when its worker has settled before the paired computer takes it', async () => {
+    call.send.mockResolvedValue({ expired: true })
+    const reconciler = start()
+    const id = askedFromBox()
+    db.markAsRead([id], { kind: 'session', sessionId: COORDINATOR })
+    await decided(reconciler)
+
+    expect(getRemoteOwnedQuestion(db, id)).toMatchObject({ ended: 'dropped', awaiting: null })
+  })
+
   it('keeps it owed while that computer is unreachable, and sends it on its next pull', async () => {
     call.send.mockRejectedValueOnce(UNREACHABLE).mockResolvedValue({})
     const reconciler = start()

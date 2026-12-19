@@ -1,5 +1,6 @@
 import type { z } from 'zod'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RpcContext } from '../../../core'
+import { peerQuestionNotice } from './receive-peer-question-notice'
 import { handBackReplayTargets } from '../../../../orchestration/db/messages/helper-mailbox-hand-back'
 import {
   readMutationReplayNudge,
@@ -11,15 +12,13 @@ import type { SendParams } from './send-params'
 import { followThroughWorkerReport, settledDispatchId } from './settled-worker-follow-through'
 import { resumeSentSessionRequest } from './sent-session-request-recovery'
 import { notifyPendingInterruptMail } from './worker-turn-interrupt'
-import type { SentSessionRequestReceiptKey } from '../../../../orchestration/db/mutation-receipts/mutation-receipt-store'
 
 /** An accepted send's replay redelivers its nudge and follow-through; undefined when it carries none. */
 export function replayAcceptedSend(
-  runtime: OrcaRuntimeService,
   params: z.infer<typeof SendParams>,
-  replayedMutationReceipt: unknown,
-  mutationReceiptKey?: SentSessionRequestReceiptKey
+  context: RpcContext
 ): { receipt: unknown } | undefined {
+  const { runtime, replayedMutationReceipt, orchestrationMutation } = context
   const legacyReplayNudge = readWorkerDoneReplayNudge(
     'orchestration.send',
     params,
@@ -33,9 +32,16 @@ export function replayAcceptedSend(
   }
   const receipt = stripMutationReplayNudge(replayedMutationReceipt)
   const db = runtime.getOrchestrationDb()
+  const notice = peerQuestionNotice(params, context)
+  if (notice) {
+    const dispatch = db.getDispatchContextById(notice.dispatchId)
+    if (dispatch?.status !== 'pending' && dispatch?.status !== 'dispatched') {
+      return { receipt }
+    }
+  }
   const recovery =
     replayNudge.kind === 'messages' && (params.type === 'question' || params.type === 'handoff')
-      ? resumeSentSessionRequest(db, mutationReceiptKey)
+      ? resumeSentSessionRequest(db, orchestrationMutation)
       : undefined
   const notify = () => replayMutationNudge(runtime, replayNudge)
   if (recovery) {
