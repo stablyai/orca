@@ -9,17 +9,15 @@ import {
   hasPendingMovedOrcadAutomationsForTarget
 } from '../../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
 import {
-  hasLegacyRelayBridgedLeases,
-  isLegacyRelayBridgeRunning,
-  startLegacyRelayBridge
-} from '../../../ssh/legacy-relay/bridge/legacy-relay-bridge-loaded'
-import {
   enableMovedOrcadAutomationsForTarget,
   enableRemoteOrcadAutomation
 } from '../../../persistence/migrating-orcad-catalog/retained-source/orcad-migration-moved-automations'
 import type { OrcadManagedServing } from '../../../managed-server/lifecycle/orcad-managed-serving'
 
 export type ManagedOrcadMigrationRecoveryHost = {
+  hasLegacyRelayBridgedLeases: (targetId: string) => boolean
+  isLegacyRelayBridgeRunning: (targetId: string) => boolean
+  startLegacyRelayBridge: (targetId: string) => Promise<void>
   isConnectInFlight: (targetId: string) => boolean
   isTransportConnected: (targetId: string) => boolean
   connectAutomatic: (targetId: string) => Promise<unknown>
@@ -54,7 +52,10 @@ export function restoreManagedHostLegacyMigrationState(
   if (!targetId) {
     return
   }
-  if (hasLegacyRelayBridgedLeases(targetId) && !isLegacyRelayBridgeRunning(targetId)) {
+  if (
+    recoveryHost?.hasLegacyRelayBridgedLeases(targetId) &&
+    !recoveryHost.isLegacyRelayBridgeRunning(targetId)
+  ) {
     scheduleOnce(pendingBridgeRestores, targetId, () => restoreLegacyRelayBridge(targetId))
   }
   if (hasPendingInitialOrcadMigrationForTarget(userDataPath, targetId)) {
@@ -88,12 +89,12 @@ function scheduleOnce(
 
 async function restoreLegacyRelayBridge(targetId: string): Promise<void> {
   const host = recoveryHost
-  if (!host || isLegacyRelayBridgeRunning(targetId) || host.isConnectInFlight(targetId)) {
+  if (!host || host.isLegacyRelayBridgeRunning(targetId) || host.isConnectInFlight(targetId)) {
     return
   }
   try {
     if (host.isTransportConnected(targetId)) {
-      await startLegacyRelayBridge(targetId)
+      await host.startLegacyRelayBridge(targetId)
       return
     }
     await host.connectAutomatic(targetId)

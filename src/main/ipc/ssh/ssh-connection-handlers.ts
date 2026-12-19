@@ -8,7 +8,7 @@ import {
   connectInFlight,
   runSshTestConnectionProbe
 } from './ssh-connect-attempt-registry'
-import { connectTarget } from './ssh-connect-flow'
+import { connectTarget, legacyRelayBridgeRecoveryHooks } from './ssh-connect-flow'
 import { connectionManager } from './ssh-ipc-context'
 import { installManagedOrcadMigrationRecoveryHost } from '../runtime-environments/managed-orcad/managed-orcad-migration-recovery'
 import { publishHostServerStatus } from '../runtime-environments/managed-orcad/runtime-environment-managed-tunnel'
@@ -28,6 +28,7 @@ export function registerSshConnectionHandlers(handle: RegisterSshRequest): void 
     getState: (targetId: string) => getPublicSshState(targetId)
   })
   installManagedOrcadMigrationRecoveryHost({
+    ...legacyRelayBridgeRecoveryHooks(),
     isConnectInFlight: (targetId) => connectInFlight.has(targetId),
     isTransportConnected: (targetId) =>
       connectionManager?.getState(targetId)?.status === 'connected',

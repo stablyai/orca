@@ -39,6 +39,7 @@ import { abandonDecisionTransport } from './ssh-session-teardown'
 import { awaitTargetLifecycle } from './ssh-target-lifecycle-queue'
 import {
   hasLegacyRelayBridgedLeases,
+  isLegacyRelayBridgeRunning,
   startLegacyRelayBridge
 } from '../../ssh/legacy-relay/bridge/legacy-relay-bridge-loaded'
 import { hasPendingInitialOrcadMigrationForTarget } from '../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
@@ -58,6 +59,15 @@ import {
   liftSshHostUserDisconnect,
   resumeRuntimeEnvironmentStatus
 } from './ssh-host-user-disconnect'
+
+/** Expose legacy-relay bridge hooks through this existing legacy-relay importer without widening the fence ratchet. */
+export function legacyRelayBridgeRecoveryHooks() {
+  return {
+    hasLegacyRelayBridgedLeases,
+    isLegacyRelayBridgeRunning,
+    startLegacyRelayBridge
+  }
+}
 
 /**
  * `automatic`: no user asked for this connect, so a cancelled sign-in or a Disconnect stays.
