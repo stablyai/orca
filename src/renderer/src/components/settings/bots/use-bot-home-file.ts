@@ -94,6 +94,7 @@ export function useBotHomeFile(listedHome: BotHome, relativePath: string): BotHo
         try {
           const result = await writeBotHomeFile(home, relativePath, next, {
             expectedSignature: getDiskBaselineSignature(base),
+            expectedSignatureKind: 'decoded-text',
             allowMissing: base === ''
           })
           generation.current += 1

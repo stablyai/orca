@@ -107,6 +107,7 @@ export function useCombinedDiffSectionSave({
                 : {
                     kind: 'guarded',
                     signature: utf8DiskSignature ?? getDiskBaselineSignature(loaded),
+                    signatureKind: utf8DiskSignature !== undefined ? 'raw-bytes' : 'decoded-text',
                     allowMissing: false,
                     // Why: text without U+FFFD decoded losslessly, so only U+FFFD needs the host's byte check.
                     requireLosslessUtf8:

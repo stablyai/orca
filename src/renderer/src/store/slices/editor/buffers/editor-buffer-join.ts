@@ -28,6 +28,7 @@ function joinOnto(
     joining.draft !== undefined &&
     target.draft === joining.draft &&
     target.record.lastKnownDiskSignature === joining.record.lastKnownDiskSignature &&
+    target.record.lastKnownDiskSignatureKind === joining.record.lastKnownDiskSignatureKind &&
     target.record.externalMutation === joining.record.externalMutation &&
     target.record.pendingOwnerMigration === joining.record.pendingOwnerMigration
   return identical ? 'merge' : 'detach'

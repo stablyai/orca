@@ -98,6 +98,7 @@ export function settleEditorRecordAfterWrite(
         ...writeEditorBuffer(next, file.id, {
           isDirty,
           lastKnownDiskSignature: signature,
+          lastKnownDiskSignatureKind: 'decoded-text',
           externalMutation:
             !discarded && file.externalMutation === 'changed' ? undefined : file.externalMutation
         }),
@@ -121,7 +122,11 @@ export function settleEditorRecordAfterWrite(
       } else {
         editorBufferKept[key] = {
           ...kept,
-          record: { ...kept.record, lastKnownDiskSignature: signature }
+          record: {
+            ...kept.record,
+            lastKnownDiskSignature: signature,
+            lastKnownDiskSignatureKind: 'decoded-text'
+          }
         }
       }
     }

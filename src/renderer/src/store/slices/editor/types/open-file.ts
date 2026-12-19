@@ -1,4 +1,5 @@
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { DiskBaselineSignatureKind } from '../../../../../../shared/file-write/disk-baseline-signature'
 import type { RecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import type {
@@ -73,6 +74,8 @@ export type OpenFile = {
   externalMutation?: 'deleted' | 'renamed' | 'changed'
   /** Signature of the disk content this tab's edits are based on; persisted so a restore detects a changed-on-disk conflict before autosave clobbers an agent write. */
   lastKnownDiskSignature?: string
+  /** Which representation `lastKnownDiskSignature` hashes (diff tabs baseline raw bytes). */
+  lastKnownDiskSignatureKind?: DiskBaselineSignatureKind
   /** Blocks saves while a restored tab's filesystem authority is being replaced. */
   pendingOwnerMigration?: boolean
   // Transient Orca move echo proof; survives atomic rekey, operationId supersedes prior verifications after re-move.

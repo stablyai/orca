@@ -82,12 +82,17 @@ export async function checkLocalDiskWritePrecondition(
       throw error
     }
     if (utf16) {
-      // The raw-bytes signature is cheaper and fits diff tabs; only an editor tab's text baseline
-      // needs the decoded signature, which yields between slices.
-      if ((await diskSignatureOfUtf8(buffer)) === precondition.expectedSignature) {
-        return precondition.requireLosslessUtf8 ? 'not-utf8' : null
-      }
-      if ((await diskSignatureOfUtf16Text(buffer)) !== precondition.expectedSignature) {
+      // Compare only the representation the baseline was taken over: a decoded text baseline and a
+      // raw-byte diff baseline may spell the same hash for different disk bytes.
+      const kind = precondition.expectedSignatureKind
+      const matches =
+        kind === 'decoded-text'
+          ? (await diskSignatureOfUtf16Text(buffer)) === precondition.expectedSignature
+          : kind === 'raw-bytes'
+            ? (await diskSignatureOfUtf8(buffer)) === precondition.expectedSignature
+            : (await diskSignatureOfUtf8(buffer)) === precondition.expectedSignature ||
+              (await diskSignatureOfUtf16Text(buffer)) === precondition.expectedSignature
+      if (!matches) {
         return 'changed'
       }
       return precondition.requireLosslessUtf8 ? 'not-utf8' : null

@@ -15,6 +15,7 @@ import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-
 import { trackExternalChangeConflictAction } from './editor-external-change-telemetry'
 import { attemptEditorFileSave } from '../save/commands/editor-file-save-attempt'
 import {
+  editorDiskSignatureKind,
   editorModelDraftHolder,
   editorModelSiblingTabs,
   isEditorBaselineRestampSuperseded,
@@ -40,6 +41,7 @@ export function reloadTabContentFromDisk(
   const holder = liveTab ? editorModelDraftHolder(state, liveTab) : undefined
   const discardedDraft = state.editorDrafts[holder?.id ?? file.id]
   const discardedDiskSignature = liveTab?.lastKnownDiskSignature
+  const discardedDiskSignatureKind = liveTab ? editorDiskSignatureKind(liveTab) : undefined
   // Clear every model sibling’s draft before reload because drafts shadow loaded content.
   const siblings = liveTab ? editorModelSiblingTabs(state, liveTab) : [file]
   for (const tab of siblings) {
@@ -73,7 +75,12 @@ export function reloadTabContentFromDisk(
           )
           if (discardedDiskSignature !== undefined) {
             // Restore the old disk signature so restart scans preserve the conflict alongside the recovered draft.
-            setEditorDiskBaseline(current, file.id, discardedDiskSignature)
+            setEditorDiskBaseline(
+              current,
+              file.id,
+              discardedDiskSignature,
+              discardedDiskSignatureKind
+            )
           }
           for (const tab of liveSiblings) {
             current.setEditorDraft(tab.id, discardedDraft)
@@ -123,7 +130,12 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
       return
     }
     // Move the shared model baseline once for all sibling views.
-    const moved = setEditorDiskBaseline(current, file.id, getDiskBaselineSignature(result.content))
+    const moved = setEditorDiskBaseline(
+      current,
+      file.id,
+      getDiskBaselineSignature(result.content),
+      'decoded-text'
+    )
     // Dirty siblings share the kept text; revealing them must not reload disk.
     const modelDirty = isEditorModelDirty(current, liveFile)
     for (const tab of moved) {

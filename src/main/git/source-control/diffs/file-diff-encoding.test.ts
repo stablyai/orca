@@ -89,6 +89,7 @@ it('honors a UTF-16 BOM and protects the explicit BOM-less decoding from unconfi
       join(repo, 'utf16.c'),
       {
         expectedSignature: selected.modifiedUtf8DiskSignature,
+        expectedSignatureKind: 'raw-bytes',
         allowMissing: false,
         requireLosslessUtf8: true
       },
@@ -146,6 +147,7 @@ it('decodes the short GBK diff explicitly and still requires conversion consent'
       path,
       {
         expectedSignature: result.modifiedUtf8DiskSignature,
+        expectedSignatureKind: 'raw-bytes',
         allowMissing: false,
         requireLosslessUtf8: true
       },

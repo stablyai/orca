@@ -77,8 +77,69 @@ it('accepts the raw-byte baseline a diff tab stamps', async () => {
   await expect(
     checkLocalDiskWritePrecondition(
       path,
-      { expectedSignature: baseline, requireLosslessUtf8: true },
+      {
+        expectedSignature: baseline,
+        expectedSignatureKind: 'raw-bytes',
+        requireLosslessUtf8: true
+      },
       'flask==3.2.0\r\n'
+    )
+  ).resolves.toBe('not-utf8')
+})
+
+it('keeps raw-byte and decoded UTF-16 baselines distinct', async () => {
+  const path = await scratchFile()
+  const original = utf16Bytes('中')
+  // The raw bytes read as UTF-8 are the same text a replacement UTF-16 file can decode to.
+  const replacementText = original.toString('utf8')
+  const rawBaseline = await diskSignatureOfUtf8(original)
+  expect(rawBaseline).toBe(getDiskBaselineSignature(replacementText))
+
+  await writeFile(path, utf16Bytes(replacementText))
+  await expect(
+    checkLocalDiskWritePrecondition(
+      path,
+      {
+        expectedSignature: rawBaseline,
+        expectedSignatureKind: 'raw-bytes',
+        requireLosslessUtf8: false
+      },
+      'edited\n'
+    )
+  ).resolves.toBe('changed')
+  await expect(
+    checkLocalDiskWritePrecondition(
+      path,
+      {
+        expectedSignature: rawBaseline,
+        expectedSignatureKind: 'raw-bytes',
+        requireLosslessUtf8: true
+      },
+      'edited\n'
+    )
+  ).resolves.toBe('changed')
+
+  // The same bytes do match a decoded-text baseline, so the representation must decide.
+  await expect(
+    checkLocalDiskWritePrecondition(
+      path,
+      {
+        expectedSignature: getDiskBaselineSignature(replacementText),
+        expectedSignatureKind: 'decoded-text',
+        requireLosslessUtf8: false
+      },
+      'edited\n'
+    )
+  ).resolves.toBeNull()
+  await expect(
+    checkLocalDiskWritePrecondition(
+      path,
+      {
+        expectedSignature: getDiskBaselineSignature(replacementText),
+        expectedSignatureKind: 'decoded-text',
+        requireLosslessUtf8: true
+      },
+      'edited\n'
     )
   ).resolves.toBe('not-utf8')
 })

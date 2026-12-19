@@ -17,7 +17,11 @@ const OWNERSHIP = FILE_MUTATION_OWNERSHIP_RUNTIME_CAPABILITY
 const V1 = FILE_WRITE_DISK_PRECONDITION_RUNTIME_CAPABILITY
 const EDITED = 'Caf\uFFFD au lait!\n'
 
-const lossless = { expectedSignature: expect.any(String), requireLosslessUtf8: true }
+const lossless = {
+  expectedSignature: expect.any(String),
+  expectedSignatureKind: 'decoded-text',
+  requireLosslessUtf8: true
+}
 
 // Why: like the desktop editor, hosts that can't check bytes fall back to the decoded text and refuse any U+FFFD.
 it.each([

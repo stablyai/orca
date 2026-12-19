@@ -1,3 +1,6 @@
+/** Which representation of a file a baseline signature hashes: decoded text or raw bytes read as UTF-8. */
+export type DiskBaselineSignatureKind = 'decoded-text' | 'raw-bytes'
+
 // Two independent FNV lanes plus length reduce collisions that could hide external writes and permit silent overwrite (#7265).
 export function getDiskBaselineSignature(content: string): string {
   return new DiskBaselineSignatureBuilder().update(content).digest()

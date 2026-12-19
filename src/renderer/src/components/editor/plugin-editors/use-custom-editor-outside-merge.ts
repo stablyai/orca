@@ -137,7 +137,7 @@ export async function mergeOutsideChangeIntoEditor(
       return false
     }
     const state = useAppStore.getState()
-    setEditorDiskBaseline(state, fileId, getDiskBaselineSignature(disk))
+    setEditorDiskBaseline(state, fileId, getDiskBaselineSignature(disk), 'decoded-text')
     state.setExternalMutation(fileId, null)
     recordCustomEditorAncestor(fileId, disk)
     // The tab's saved text (what its dirty state compares to) is now this disk text, as after a
