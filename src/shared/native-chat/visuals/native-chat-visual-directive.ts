@@ -3,7 +3,9 @@
 // (no quote/backslash/control characters). file is required; title optional; reject duplicate keys, ignore unknown keys for newer agents.
 
 import { WEBHOOK_HOOK_ID_PATTERN } from '../../connector-webhook-id-pattern'
+import { isPosixAbsolutePath, getRuntimePathBasename } from '../../file-access/cross-platform-path'
 
+export const CODEX_FILE_CITATION_MARKER = ':codex-file-citation{'
 export const NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER = '::orca-visual{'
 // ::orca-webhook{hook="wh_…"}: the webhook card. Only the hook id is in the line; the card reads the rest from the host.
 export const NATIVE_CHAT_WEBHOOK_DIRECTIVE_MARKER = '::orca-webhook{'
@@ -11,6 +13,7 @@ const DIRECTIVE_MARKERS = [
   NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER,
   NATIVE_CHAT_WEBHOOK_DIRECTIVE_MARKER
 ]
+const STREAMING_DIRECTIVE_MARKERS = [...DIRECTIVE_MARKERS, CODEX_FILE_CITATION_MARKER]
 
 /** Longest line the grammar considers. Bounds parsing and the streaming-tail check. */
 export const NATIVE_CHAT_VISUAL_DIRECTIVE_MAX_LINE_LENGTH = 512
@@ -36,6 +39,7 @@ const FILE_NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{M}\p{N}._-]*\.html$/u
 const WINDOWS_DEVICE_BASE_NAME =
   /^(?:con|prn|aux|nul|com[0-9\u00B9\u00B2\u00B3]|lpt[0-9\u00B9\u00B2\u00B3]|conin\$|conout\$)$/i
 const ATTRIBUTE_PATTERN = /^([a-z]+)="([^"]*)"/
+const CITATION_ATTRIBUTE_PATTERN = /^([a-z_]+)="([^"]*)"/
 const LINE_SPACE = /^[ \t]*/
 
 /** One scratch-folder .html basename; reject directories, traversal, drive/UNC/device/stream forms. */
@@ -52,10 +56,10 @@ export function isNativeChatVisualFileName(name: string): boolean {
   return !WINDOWS_DEVICE_BASE_NAME.test(baseName)
 }
 
-function isPlainAttributeValue(value: string): boolean {
+function isPlainAttributeValue(value: string, allowBackslash: boolean): boolean {
   for (let index = 0; index < value.length; index += 1) {
     const code = value.charCodeAt(index)
-    if (code < 0x20 || code === 0x7f || code === 0x5c) {
+    if (code < 0x20 || code === 0x7f || (!allowBackslash && code === 0x5c)) {
       return false
     }
   }
@@ -77,16 +81,16 @@ function leadingSpaceCount(line: string): number {
   return count
 }
 
-function parseAttributes(body: string): Map<string, string> | null {
+function parseAttributes(body: string, citation: boolean): Map<string, string> | null {
   const attributes = new Map<string, string>()
   let rest = body.replace(LINE_SPACE, '')
   while (rest.length > 0) {
-    const match = ATTRIBUTE_PATTERN.exec(rest)
+    const match = (citation ? CITATION_ATTRIBUTE_PATTERN : ATTRIBUTE_PATTERN).exec(rest)
     if (!match) {
       return null
     }
     const [whole, key, value] = match
-    if (attributes.has(key) || !isPlainAttributeValue(value)) {
+    if (attributes.has(key) || !isPlainAttributeValue(value, citation && key === 'path')) {
       return null
     }
     attributes.set(key, value)
@@ -114,7 +118,28 @@ function directiveAttributes(rawLine: string, marker: string): Map<string, strin
   if (!trimmedEnd.endsWith('}')) {
     return null
   }
-  return parseAttributes(trimmedEnd.slice(indent + marker.length, -1))
+  return parseAttributes(
+    trimmedEnd.slice(indent + marker.length, -1),
+    marker === CODEX_FILE_CITATION_MARKER
+  )
+}
+
+/** A standalone output names a literal file on the chat host. Connector citations use a different route. */
+export function codexOutputFilePath(line: string): string | null {
+  const attributes = directiveAttributes(line, CODEX_FILE_CITATION_MARKER)
+  if (attributes?.get('purpose') !== 'output' || attributes.has('mode')) {
+    return null
+  }
+  const path = attributes.get('path')
+  return path && isCodexOutputFilePath(path) ? path : null
+}
+
+export function isCodexOutputFilePath(path: string): boolean {
+  if ((!isPosixAbsolutePath(path) && !/^[a-z]:[\\/]/i.test(path)) || /[\\/]$/.test(path)) {
+    return false
+  }
+  const name = getRuntimePathBasename(path)
+  return name !== '.' && name !== '..'
 }
 
 /** The directive a whole line spells, or null when the line is anything else. */
@@ -163,7 +188,7 @@ export function isPendingNativeChatVisualDirectiveTail(lastLine: string): boolea
     return false
   }
   const rest = line.slice(indent)
-  return DIRECTIVE_MARKERS.some((marker) =>
+  return STREAMING_DIRECTIVE_MARKERS.some((marker) =>
     rest.length <= marker.length
       ? marker.startsWith(rest)
       : rest.startsWith(marker) && !/[\r\n]/.test(rest)

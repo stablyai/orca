@@ -14,6 +14,7 @@ import type { Processor, PluggableList } from 'unified'
 import {
   NATIVE_CHAT_VISUAL_DIRECTIVE_MAX_LINE_LENGTH,
   NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE,
+  codexOutputFilePath,
   parseNativeChatVisualDirectiveLine
 } from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { nativeChatBotDirectiveCardOf } from '../../../../../../shared/native-chat/bot-cards/native-chat-bot-card-kind'
@@ -27,20 +28,27 @@ const VIRTUAL_SPACE = -1
 const NONCE_PROPERTY = 'dataOrcaVisual'
 const FILE_PROPERTY = 'dataOrcaVisualFile'
 const TITLE_PROPERTY = 'dataOrcaVisualTitle'
+const OUTPUT_PROPERTY = 'dataOrcaOutputPath'
 const HOOK_PROPERTY = 'dataOrcaVisualHook'
 export const NATIVE_CHAT_VISUAL_PLACEHOLDER_PROPERTIES = [
   NONCE_PROPERTY,
   FILE_PROPERTY,
   TITLE_PROPERTY,
-  HOOK_PROPERTY
+  HOOK_PROPERTY,
+  OUTPUT_PROPERTY
 ] as const
 
-function parseDirectiveLine(
-  line: string
-): { file: string; title: string | null; hookId: null } | { hookId: string } | null {
+function directiveProperties(line: string): Record<string, string> | null {
+  const path = codexOutputFilePath(line)
+  if (path) {
+    return { [OUTPUT_PROPERTY]: path }
+  }
   const visual = parseNativeChatVisualDirectiveLine(line)
   if (visual) {
-    return { ...visual, hookId: null }
+    return {
+      [FILE_PROPERTY]: visual.file,
+      ...(visual.title ? { [TITLE_PROPERTY]: visual.title } : {})
+    }
   }
   const card = nativeChatBotDirectiveCardOf(line)
   if (!card) {
@@ -48,16 +56,13 @@ function parseDirectiveLine(
   }
   switch (card.kind) {
     case 'webhook':
-      return { hookId: card.value.hookId }
+      return { [HOOK_PROPERTY]: card.value.hookId }
   }
 }
 
 export type NativeChatVisualNode = Node & {
   type: 'nativeChatVisual'
-  file: string
-  title: string | null
-  /** Set for a webhook card line, whose file and title stay empty. */
-  hookId: string | null
+  properties: Record<string, string> | null
   /** The line as written, for a directive shown as text instead. */
   source: string
   data?: { hName?: string; hProperties?: Record<string, string> }
@@ -83,7 +88,7 @@ function tokenizeVisualLine(this: TokenizeContext, effects: Effects, ok: State, 
     // EOF, or a line ending (the negative codes below the tab/virtual-space codes).
     if (code === null || code < HORIZONTAL_TAB) {
       effects.exit(TOKEN_TYPE)
-      return parseDirectiveLine(line) ? ok(code) : nok(code)
+      return directiveProperties(line) ? ok(code) : nok(code)
     }
     if (line.length >= NATIVE_CHAT_VISUAL_DIRECTIVE_MAX_LINE_LENGTH) {
       return nok(code)
@@ -107,25 +112,15 @@ const visualMicromarkExtension: MicromarkExtension = { flow: { [COLON]: visualLi
 const visualFromMarkdown: FromMarkdownExtension = {
   enter: {
     [TOKEN_TYPE](token) {
-      this.enter(
-        { type: 'nativeChatVisual', file: '', title: null, hookId: null, source: '' },
-        token
-      )
+      this.enter({ type: 'nativeChatVisual', properties: null, source: '' }, token)
     }
   },
   exit: {
     [TOKEN_TYPE](token) {
       const node = this.stack.at(-1)
-      const source = this.sliceSerialize(token)
-      const directive = parseDirectiveLine(source)
-      if (node?.type === 'nativeChatVisual' && directive) {
-        if (directive.hookId === null) {
-          node.file = directive.file
-          node.title = directive.title
-        } else {
-          node.hookId = directive.hookId
-        }
-        node.source = source
+      if (node?.type === 'nativeChatVisual') {
+        node.source = this.sliceSerialize(token)
+        node.properties = directiveProperties(node.source)
       }
       this.exit(token)
     }
@@ -142,7 +137,7 @@ function hasChildren(node: RootContent): node is RootContent & ChildList {
   return 'children' in node && Array.isArray(node.children)
 }
 
-/** Mount only standalone top-level directives within the per-message cap; render nested/excess directives as authored text. */
+/** Only top-level directives mount. File links don't consume the frame budget. */
 function placeVisuals(
   parent: ChildList,
   isRoot: boolean,
@@ -151,21 +146,18 @@ function placeVisuals(
 ): void {
   parent.children = parent.children.map((child) => {
     if (child.type === 'nativeChatVisual') {
-      if (!isRoot || mounted.count >= NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE) {
+      if (!isRoot || !child.properties) {
         return literalParagraph(child)
       }
-      mounted.count += 1
+      if (!child.properties[OUTPUT_PROPERTY]) {
+        if (mounted.count >= NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE) {
+          return literalParagraph(child)
+        }
+        mounted.count += 1
+      }
       child.data = {
         hName: 'div',
-        hProperties: {
-          [NONCE_PROPERTY]: nonce,
-          ...(child.hookId
-            ? { [HOOK_PROPERTY]: child.hookId }
-            : {
-                [FILE_PROPERTY]: child.file,
-                ...(child.title ? { [TITLE_PROPERTY]: child.title } : {})
-              })
-        }
+        hProperties: { [NONCE_PROPERTY]: nonce, ...child.properties }
       }
       return child
     }
