@@ -44,7 +44,8 @@ type PluginPanelControllerOptions = {
   onSessionClosed?: (panelId: string) => void
 }
 
-type FrameOpenOptions = { shell?: boolean }
+/** `mobile`: a phone opens it, so only an html panel whose manifest set `mobile: true`, in the nested shell. */
+type FrameOpenOptions = { shell?: boolean; mobile?: boolean }
 
 type LoadedPluginPanel = {
   entry: { html: string; ui?: 'components' }
@@ -248,7 +249,7 @@ export class PluginPanelController {
     if (isCurrent?.() === false) {
       return null
     }
-    const loaded = await this.load(pluginKey, surface, contributionId, options.shell !== false)
+    const loaded = await this.load(pluginKey, surface, contributionId, options)
     if (!loaded || isCurrent?.() === false) {
       return null
     }
@@ -259,18 +260,20 @@ export class PluginPanelController {
     pluginKey: string,
     surface: PluginPanelSessionBinding['surface'],
     contributionId: string,
-    withShell = true
+    { shell = true, mobile = false }: FrameOpenOptions = {}
   ): Promise<LoadedPluginPanel | null> {
     const plugin = this.options.resolveApprovedPlugin(pluginKey)
     const contribution = plugin ? findFrameContribution(plugin, surface, contributionId) : null
-    if (!plugin || !contribution) {
+    const declarative = contribution?.ui === 'components'
+    // A phone opens only an html panel that set `mobile: true` (editors have no such field); every
+    // way a phone opens a frame passes this one check, so the RPC method need not repeat it.
+    if (!plugin || !contribution || (mobile && (declarative || contribution.mobile !== true))) {
       return null
     }
-    const declarative = contribution.ui === 'components'
     // Why no entry text: a declarative entry is a module the desktop guest imports, and an
     // isolated-only editor never runs in the srcdoc fallback; both show they need the desktop app.
     const shellEntry = declarative || contribution.frame === 'isolated' ? null : contribution.entry
-    const html = withShell ? await this.readShell(plugin, shellEntry, surface) : ''
+    const html = shell ? await this.readShell(plugin, shellEntry, surface, mobile) : ''
     if (html === null) {
       return null
     }
@@ -289,7 +292,8 @@ export class PluginPanelController {
   private async readShell(
     plugin: ValidDiscoveredPlugin,
     entryPath: string | null,
-    surface: PluginFrameSurface
+    surface: PluginFrameSurface,
+    nested: boolean
   ): Promise<string | null> {
     const { pluginKey } = plugin
     const log = this.options.log(pluginKey)
@@ -303,7 +307,8 @@ export class PluginPanelController {
               entryPath,
               PLUGIN_PANEL_ENTRY_MAX_BYTES
             ),
-        surface
+        surface,
+        { nested }
       )
       const current = this.options.resolveApprovedPlugin(pluginKey)
       if (current !== plugin || current.rootDir !== plugin.rootDir) {
@@ -327,7 +332,7 @@ function findFrameContribution(
   plugin: ValidDiscoveredPlugin,
   surface: PluginPanelSessionBinding['surface'],
   id: string
-): { entry: string; ui?: string; frame?: string } | null {
+): { entry: string; ui?: string; frame?: string; mobile?: boolean } | null {
   const list =
     surface === 'panel'
       ? plugin.manifest.contributes.panels

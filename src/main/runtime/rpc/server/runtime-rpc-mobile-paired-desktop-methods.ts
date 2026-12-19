@@ -95,6 +95,11 @@ export const PAIRED_DESKTOP_METHODS = [
   'github.project.updatePullRequestBySlug',
   'github.project.viewTable',
   'github.project.workItemDetailsBySlug',
+  // Plugins and their workers run on the Mac. A phone opens only panels whose manifest set
+  // `mobile: true` (plugin-panel-controller), and acts only through the session it opened.
+  'plugins.list',
+  'plugins.readPanelEntry',
+  'plugins.panelAction',
   // User preferences live on the Mac; the phone's settings screens mirror the desktop's.
   'settings.get',
   'settings.getTerminalQuickCommands',

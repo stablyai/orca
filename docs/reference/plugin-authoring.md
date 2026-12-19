@@ -149,6 +149,12 @@ Browser clients (`orca serve` in a web browser) still load a frame as one sandbo
 with an opaque origin and `connect-src 'none'`: inline your scripts and styles, use `data:` URLs
 for images and fonts, and do not rely on storage, workers or WASM loaded by URL there.
 
+Orca Mobile lists an html panel under Host ⋯ › Plugins only when the panel sets `mobile: true`
+(needs `engines.orca` `>=1.4.315`). The phone loads it the same way, as one document in a frame
+with no network, so the same rules apply. It reaches its worker with `orca.plugin.request` and
+reads its store and settings, but worker posts and events never arrive there, so poll; and it has
+no `orca.shell` or `orca.files`. The worker and its requests still run on the desktop.
+
 A worker's `main` module's **default export** is `activate(orca)`, which Orca calls once when the
 worker starts; it may be `async`. A named `export function activate` is not called: the worker
 fails to start with an error saying so.
