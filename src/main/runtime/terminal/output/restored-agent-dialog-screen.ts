@@ -13,7 +13,9 @@ import {
   isAntigravityMailGuardTarget,
   type AntigravityDeliveryScreenHold
 } from '../wait/antigravity-mail-screen-guard'
+import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import { providerVisibleScreenHasComposerDraft } from '../input/agent-composer-draft-reader'
+import { hasComposerDraft, isPtyActivelyTyping } from '../wait/terminal-delivery-hold'
 
 export type TrustedTerminalScreen = {
   lines: readonly string[]
@@ -198,6 +200,28 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
       isAntigravity,
       isAntigravity || this.terminalRunFacts.readLastDrivingInputAt(ptyId) !== null
     )
+  }
+
+  /** True when the composer may hold text the user has not sent (typed-only; dim suggestions stay eligible). */
+  protected hasUnsentComposerDraft(ptyId: string, agent: TerminalAgent | null): boolean {
+    if (isPtyActivelyTyping(this.terminalRunFacts, ptyId)) {
+      return true
+    }
+    if (this.providerSnapshotPreferredPtys.has(ptyId)) {
+      return this.providerScreenHasComposerDraft(ptyId)
+    }
+    const state = this.readWholeScreenModel(ptyId)
+    if (!state) {
+      return false
+    }
+    if (
+      state.unrepaintedReflowGrid !== undefined ||
+      state.outputSequence < this.getPtyOutputSequence(ptyId) ||
+      state.emulator.isSynchronizedOutput
+    ) {
+      return true
+    }
+    return hasComposerDraft(agent, state.emulator.getCursorLineContext())
   }
 
   private readCurrentDialogScreenWithoutRead(ptyId: string): readonly string[] | null {

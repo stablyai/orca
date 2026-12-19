@@ -156,9 +156,10 @@ it('moves idle panes off the spent account, skips busy/unknown/shared/cannotFoll
 })
 
 it('refuses a pane with an unsent composer draft and rechecks it before stopping', async () => {
-  let draft = false
+  let draft = true
   let typed = false
   const restarted: string[] = []
+  const restartAttempts: string[] = []
   const pane = makePane('p1', 't1:l1', 's1')
   const adapter: AutomaticSwitchTerminalAdapter = {
     agents: ['claude'],
@@ -173,6 +174,7 @@ it('refuses a pane with an unsent composer draft and rechecks it before stopping
     restartRefusalBeforeStop: () => null,
     hasUnsentDraft: () => draft,
     restartAgentPaneInPlace: async (ptyId, _session, stillCurrent, beforeStop) => {
+      restartAttempts.push(ptyId)
       if (!typed) {
         typed = true
         draft = true
@@ -185,6 +187,12 @@ it('refuses a pane with an unsent composer draft and rechecks it before stopping
     }
   })
 
+  expect(await mover.movePane('claude', adapter, pane)).toEqual({
+    moved: false,
+    reason: 'unsent_draft'
+  })
+  expect(restartAttempts).toEqual([])
+  draft = false
   expect(await mover.movePane('claude', adapter, pane)).toEqual({ moved: false, reason: 'busy' })
   expect(restarted).toEqual([])
   draft = false

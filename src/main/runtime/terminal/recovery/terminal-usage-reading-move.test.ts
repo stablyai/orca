@@ -79,6 +79,7 @@ function makeHarness(options?: {
   paneAccount?: string | null | undefined
   phase?: AgentPhase
   restartRefusal?: string | null
+  hasUnsentDraft?: () => boolean
   sharedSession?: boolean
   observations?: ReadonlyMap<string, ProviderRateLimits>
   cooldowns?: Record<string, number>
@@ -127,6 +128,7 @@ function makeHarness(options?: {
     continuesAfterUsageLimit: () => true,
     phaseOf: () => phase,
     restartRefusalBeforeStop: () => options?.restartRefusal ?? null,
+    hasUnsentDraft: () => options?.hasUnsentDraft?.() ?? false,
     restartAgentPaneInPlace: async (ptyId, launch, stillCurrent, beforeStop) => {
       options?.beforeStopHook?.()
       if (stillCurrent && !stillCurrent()) {
@@ -217,10 +219,21 @@ describe('TerminalUsageLimit.observeUsage (Claude weekly exhaustion)', () => {
     await flush()
     expect(busy.restarted).toEqual([])
 
-    const draft = makeHarness({ restartRefusal: 'unsent_draft' })
+    const draft = makeHarness({ hasUnsentDraft: () => true })
     draft.handler.observeUsage([claudeUpdate('acc-a', makeClaudeReading())])
     await flush()
     expect(draft.restarted).toEqual([])
+
+    let midFlightDraft = false
+    const draftMidFlight = makeHarness({
+      hasUnsentDraft: () => midFlightDraft,
+      beforeStopHook: () => {
+        midFlightDraft = true
+      }
+    })
+    draftMidFlight.handler.observeUsage([claudeUpdate('acc-a', makeClaudeReading())])
+    await flush()
+    expect(draftMidFlight.restarted).toEqual([])
 
     const shared = makeHarness({ sharedSession: true })
     shared.handler.observeUsage([claudeUpdate('acc-a', makeClaudeReading())])

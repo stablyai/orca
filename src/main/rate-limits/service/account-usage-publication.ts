@@ -66,9 +66,10 @@ export class AccountUsagePublication {
       }
     }
     this.clearDesktop()
-    // Usage listeners still see each update the snapshot covers: the
-    // renderer and the desktop queue are what the snapshot replaces.
-    this.deliver(covered, coveredLegacy, revision)
+    if (covered.length > 0 || coveredLegacy.length > 0) {
+      // Usage listeners still see updates covered by a snapshot; only renderer deltas are replaced.
+      this.deliver(covered, coveredLegacy, revision)
+    }
   }
 
   private deliver(

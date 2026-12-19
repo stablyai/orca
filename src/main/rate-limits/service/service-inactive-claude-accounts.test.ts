@@ -188,15 +188,16 @@ it('publishes an inactive account reading to usage listeners', async () => {
     error: null,
     status: 'ok'
   })
-  const seen: { provider: string; accountId: string | null }[] = []
+  const batches: { provider: string; accountId: string | null }[][] = []
   service.onUsageChange((updates) => {
-    seen.push(...updates.map(({ provider, accountId }) => ({ provider, accountId })))
+    batches.push(updates.map(({ provider, accountId }) => ({ provider, accountId })))
   })
 
   await service.fetchInactiveClaudeAccountsOnOpen()
   await new Promise((resolve) => setTimeout(resolve, 0))
 
-  expect(seen).toContainEqual({ provider: 'claude', accountId: 'idle' })
+  expect(batches.flat()).toContainEqual({ provider: 'claude', accountId: 'idle' })
+  expect(batches.every((batch) => batch.length > 0)).toBe(true)
 })
 
 it('publishes an inactive account reading to usage listeners while a window is attached', async () => {
@@ -220,13 +221,25 @@ it('publishes an inactive account reading to usage listeners while a window is a
     error: null,
     status: 'ok'
   })
-  const seen: { provider: string; accountId: string | null }[] = []
+  const batches: { provider: string; accountId: string | null }[][] = []
   service.onUsageChange((updates) => {
-    seen.push(...updates.map(({ provider, accountId }) => ({ provider, accountId })))
+    batches.push(updates.map(({ provider, accountId }) => ({ provider, accountId })))
   })
+  const waitForSnapshot = () =>
+    new Promise<void>((resolve) => {
+      const stop = service.onStateChange(() => {
+        stop()
+        resolve()
+      })
+    })
 
+  const firstSnapshot = waitForSnapshot()
   await service.fetchInactiveClaudeAccountsOnOpen()
-  await new Promise((resolve) => setTimeout(resolve, 0))
+  await firstSnapshot
+  const secondSnapshot = waitForSnapshot()
+  service.evictInactiveClaudeCache('other')
+  await secondSnapshot
 
-  expect(seen).toContainEqual({ provider: 'claude', accountId: 'idle' })
+  expect(batches.flat()).toContainEqual({ provider: 'claude', accountId: 'idle' })
+  expect(batches.every((batch) => batch.length > 0)).toBe(true)
 })

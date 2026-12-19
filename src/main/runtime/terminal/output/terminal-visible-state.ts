@@ -22,8 +22,6 @@ import { readScreenClearingBlockedTail } from '../wait/blocked-tail-screen-clear
 import { projectAnsiSnapshot } from './terminal-snapshot-projection'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
-import { readRecognizedAgentComposerDraftFromContext } from '../input/agent-composer-draft-reader'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 
 export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeWithCaptureProviderTerminalBuffer {
   protected async visibleSnapshotPreview(ptyId: string, preview: string): Promise<string> {
@@ -275,25 +273,6 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
       ...projectTerminalRows(state.emulator.getVisibleRows()),
       alternateScreen: state.emulator.isAlternateScreen
     }
-  }
-
-  /** True when the composer holds text the user has not sent; an unreadable screen counts as empty. */
-  protected hasUnsentComposerDraft(ptyId: string, agent: TerminalAgent | null): boolean {
-    const state = this.readWholeScreenModel(ptyId)
-    if (
-      !state ||
-      state.unrepaintedReflowGrid !== undefined ||
-      state.outputSequence < this.getPtyOutputSequence(ptyId) ||
-      state.emulator.isSynchronizedOutput
-    ) {
-      return false
-    }
-    const draft = readRecognizedAgentComposerDraftFromContext(
-      state.emulator.getCursorLineContext(),
-      agent,
-      agent === 'antigravity'
-    )
-    return draft !== null && draft.trim().length > 0
   }
 
   protected readWholeScreenModel(ptyId: string | null | undefined): RuntimeHeadlessTerminal | null {
