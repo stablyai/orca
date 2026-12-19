@@ -2,6 +2,9 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
+  getRepoSshConnectionId,
+  getSshTargetIdForExecutionHost,
+  toRuntimeExecutionHostId,
   getSettingsFocusedExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   normalizeHostPart,
@@ -33,6 +36,21 @@ export function repoMatchesHostIdentity(
   hostId: string
 ): boolean {
   return repo.id === repoId && getRepoExecutionHostId(repo) === hostId
+}
+
+export function repoOwnsWorktreeHost(
+  repo: RepoIdentityParts,
+  worktree: { hostId?: ExecutionHostId; runtimeOwnerEnvironmentId?: string }
+): boolean {
+  const owner = worktree.runtimeOwnerEnvironmentId?.trim()
+  const hostId = owner
+    ? toRuntimeExecutionHostId(owner)
+    : (worktree.hostId ?? LOCAL_EXECUTION_HOST_ID)
+  return (
+    getRepoExecutionHostId(repo) === hostId &&
+    (!hostId.startsWith('runtime:') ||
+      getRepoSshConnectionId(repo) === getSshTargetIdForExecutionHost(worktree.hostId))
+  )
 }
 
 export function findRepoForHost<T extends RepoIdentityParts>(

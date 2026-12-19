@@ -239,6 +239,7 @@ export function useLinearIssueEditController({
 
   return {
     layout,
+    dueDate: issue.dueDate,
     labelPopoverOpen,
     setLabelPopoverOpen,
     estimatePopoverOpen,

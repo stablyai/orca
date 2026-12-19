@@ -2,9 +2,10 @@ import React, { memo, useMemo, useState } from 'react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotWorkspaceActivityStatus } from './use-bot-home-status'
-import { WORKTREE_CARD_SURFACE_CLASS_NAME } from '@/components/sidebar/workspace-card/surface/worktree-card-surface'
+import { BOT_SIDEBAR_ROW_CLASS_NAME } from './BotSidebarRow'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOffline } from '@/lib/bot-host-views'
+import { botRefKey } from '@/lib/bot-hosts'
 import {
   WINDOW_MARKER_ROW_SURFACE_CLASS_NAME,
   WindowMarkerBadge
@@ -18,7 +19,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { foldBotStatus } from '../../../../shared/bots/bot-row-status'
-import { botGroupMemberBots } from '../../../../shared/bots/bot-sidebar-entries'
+import { botGroupMemberBots } from '../../../../shared/bots/bot-group-roster'
 import {
   botPurposeSnippet,
   splitBotSearchText,
@@ -110,13 +111,13 @@ function Marked({
 export const BotSearchResultRow = memo(function BotSearchResultRow({
   match,
   purposeLine,
-  botsById,
+  bots,
   onSelect,
   menuActions
 }: {
   match: BotSearchMatch<BotSearchEntry>
   purposeLine: string | null
-  botsById: ReadonlyMap<string, Bot>
+  bots: readonly Bot[]
   onSelect: (entry: BotSearchEntry) => void
   menuActions: BotSearchResultMenuActions
 }): React.JSX.Element {
@@ -139,10 +140,10 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
       data-bot-search-result={entry.id}
       data-bot-window-marker={markerWindowKey ?? undefined}
       className={cn(
-        WORKTREE_CARD_SURFACE_CLASS_NAME,
+        BOT_SIDEBAR_ROW_CLASS_NAME,
         // shrink-0: the results scroll rather than squash rows when the split caps their height.
         markerWindowKey ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME : 'worktree-sidebar-card-hover',
-        'flex w-[calc(100%-0.25rem)] shrink-0 scroll-my-0.5 items-center pt-1.25 pb-1.5 pl-1.5 text-left',
+        'w-[calc(100%-0.25rem)] shrink-0 scroll-my-0.5 text-left',
         // Inset: the card reaches the scroller's edges, which would clip an outer ring.
         'focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset'
       )}
@@ -184,7 +185,7 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
       ) : (
         <span className="mr-2 shrink-0">
           <BotGroupFaces
-            faces={botGroupFaces(botGroupMemberBots(entry.group, botsById), (bot) => bot.id)}
+            faces={botGroupFaces(botGroupMemberBots(entry.group, bots), botRefKey)}
             className="size-8"
             slot={32}
           />
@@ -195,7 +196,8 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
         <span className="flex min-w-0 items-center gap-1.5">
           <span
             className={cn(
-              'min-w-0 truncate text-[13px] leading-5',
+              'min-w-0 text-[13px] leading-5 font-medium',
+              nameRanges.length > 0 ? 'line-clamp-2 wrap-anywhere' : 'truncate',
               paused ? 'text-muted-foreground' : 'text-foreground'
             )}
           >
@@ -203,12 +205,17 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
           </span>
           {markerWindowKey ? (
             <span className="ml-auto flex shrink-0 items-center">
-              <WindowMarkerBadge windowKey={markerWindowKey} variant="icon" />
+              <WindowMarkerBadge windowKey={markerWindowKey} variant="icon" focusable={false} />
             </span>
           ) : null}
         </span>
         {paused || detail ? (
-          <span className="truncate text-xs leading-4 text-muted-foreground">
+          <span
+            className={cn(
+              'text-xs leading-4 text-muted-foreground',
+              snippet ? 'line-clamp-2 wrap-anywhere' : 'truncate'
+            )}
+          >
             {paused ? t('bots.row.paused', 'Paused') : null}
             {paused && detail ? ' · ' : null}
             {detail}

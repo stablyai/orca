@@ -31,10 +31,10 @@ import { useSidebarHostScopeOptions } from './use-sidebar-host-scope-options'
 import { SidebarHostScopeMenuSection } from './SidebarHostScopeMenuSection'
 import { PROJECT_ORDER_OPTIONS, SORT_OPTIONS } from './sidebar-workspace-option-items'
 import {
-  WorktreeCardDisplayMenuItem,
   WorktreeCardLayoutMenuItem,
   WorktreeCardPropertiesMenuItem
 } from '../../workspace-card/surface/worktree-card-option-items'
+import { WorktreeCardDisplayMenuItem } from '../../workspace-card/surface/worktree-card-display-menu'
 import {
   getShownWorkspaceViewSections,
   type WorkspaceViewOptionKey,

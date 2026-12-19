@@ -20,7 +20,7 @@ import { useForceReconnect } from '../../transport/connection/host-client-hooks'
 import { useWorkspaceClient } from '../../worktree/execution-hosts/use-workspace-client'
 import { connectionRetryAction } from '../../transport/connection/connection-retry-action'
 import { getWorktreeLabel } from '../../worktree/row-presentation/worktree-label'
-import type { DirectoryCache, DirectoryState, TreeNode } from './file-tree'
+import type { DirectoryCache, DirectoryState, ToggleDirectory, TreeNode } from './file-tree'
 import { spacing } from '../../theme/mobile-theme'
 import { fileDirectoryQuery, type DirectoryRead } from './mobile-file-explorer-operations'
 import {
@@ -107,6 +107,7 @@ export function MobileFileExplorerPanel(props: {
   const host = { hostId, client }
   const rootQuery = useHostQuery(fileDirectoryQuery, host, target, ROOT)
   const rootRead = rootQuery.data
+  const legacyListTruncated = rootRead?.kind === 'legacy' && rootRead.truncated
   // A legacy root already holds every folder.
   const folders = useMemo(
     () => (rootRead?.kind === 'directory' ? shownFolders(expanded) : []),
@@ -204,6 +205,7 @@ export function MobileFileExplorerPanel(props: {
   const { filter, setFilter, filtering, rows, searchPending, contentPending, onToggleDirectory } =
     useMobileFileExplorerRows({
       scope,
+      legacyListTruncated,
       directoryCache,
       expanded,
       setExpanded,
@@ -255,9 +257,14 @@ export function MobileFileExplorerPanel(props: {
   useEffect(() => {
     symlinkHandlersRef.current = { filtering, onToggleDirectory, previewFile }
   }, [filtering, onToggleDirectory, previewFile])
-  const handleToggleDirectory = useCallback(
-    (relativePath: string) =>
-      toggleDirectoryWithSymlinkRevalidation(relativePath, expanded, symlinkHandlersRef),
+  const handleToggleDirectory = useCallback<ToggleDirectory>(
+    (relativePath, folderChain) =>
+      toggleDirectoryWithSymlinkRevalidation(
+        relativePath,
+        expanded,
+        symlinkHandlersRef,
+        folderChain
+      ),
     [expanded, toggleDirectoryWithSymlinkRevalidation]
   )
   const { openRowActions, rootMenuButton, newEntry, overlays } = useMobileFileExplorerActions({
@@ -311,7 +318,7 @@ export function MobileFileExplorerPanel(props: {
       trailing={rootMenuButton}
       refreshing={refreshing}
       subtitle={
-        rootRead?.kind === 'legacy' && rootRead.truncated
+        legacyListTruncated
           ? t('files.fileExplorerPanel.truncatedList', '{{worktreeLabel}} - Showing first 5000', {
               worktreeLabel
             })

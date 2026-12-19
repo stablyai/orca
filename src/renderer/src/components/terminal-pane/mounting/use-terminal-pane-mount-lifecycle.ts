@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { startTransition, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { getCachedTerminalTabForWorktree } from '../controller/tab-state/terminal-tab-lookup'
 import { sanitizeTerminalLayoutPaneTitles } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-title-sanitization'
@@ -14,6 +14,8 @@ import { e2eConfig } from '@/app-shell/startup/e2e-config'
 import { isTerminalTabParked } from '../parking/output-watchers/terminal-parked-watcher-registry'
 import { prepareTerminalPaneMount } from './terminal-pane-mount-preparation'
 import { createTerminalPaneManagerOptions } from './terminal-pane-manager-options'
+import { notifyMenuTerminalSurface } from '../input/focus/terminal-menu-handoff'
+import { isMenuTerminalSelection } from '../input/focus/terminal-menu-selection'
 import { restoreTerminalPaneLayout } from '../layout/terminal-pane-layout-restore'
 import { runBootstrapSplitInMain } from '../layout/split/terminal-pane-bootstrap-split-in-main'
 import { installTerminalPaneMountEvents } from './terminal-pane-mount-events'
@@ -60,7 +62,23 @@ export function useTerminalPaneMountLifecycle(
       Boolean(
         getCachedTerminalTabForWorktree(useAppStore.getState().tabsByWorktree, worktreeId, tabId)
       )
+    // Why: tabs mount from staggered microtasks; a pending Default-lane update makes every
+    // store-driven SyncLane commit count toward React's nested-update limit (#185).
+    // startTransition reports and swallows sync throws; rethrow so failures reach the boundary.
     const commit = (snapshots: LocalScrollbackSnapshots): void => {
+      let failure: { error: unknown } | undefined
+      startTransition(() => {
+        try {
+          mountNow(snapshots)
+        } catch (error) {
+          failure = { error }
+        }
+      })
+      if (failure) {
+        throw failure.error
+      }
+    }
+    const mountNow = (snapshots: LocalScrollbackSnapshots): void => {
       const current = latest.current
       const state = useAppStore.getState()
       if (!isCurrent()) {
@@ -92,7 +110,7 @@ export function useTerminalPaneMountLifecycle(
     )
     const retire = pending?.retire
     if (pending) {
-      setMount({ tabId, worktreeId, cwd, manager: null, phase: 'local' })
+      startTransition(() => setMount({ tabId, worktreeId, cwd, manager: null, phase: 'local' }))
       void pending.ready.catch((error) => {
         if (isCurrent()) {
           setMount({ tabId, worktreeId, cwd, manager: null, phase: 'local', failure: { error } })
@@ -101,7 +119,9 @@ export function useTerminalPaneMountLifecycle(
       void pending.local.then(
         (needsHost) => {
           if (isCurrent() && needsHost) {
-            setMount({ tabId, worktreeId, cwd, manager: null, phase: 'host' })
+            startTransition(() =>
+              setMount({ tabId, worktreeId, cwd, manager: null, phase: 'host' })
+            )
           }
         },
         () => {}
@@ -117,6 +137,11 @@ export function useTerminalPaneMountLifecycle(
     // Each resource transaction follows the manager identity; the commit reads live preferences.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deps.tabId, deps.worktreeId, deps.cwd])
+  useLayoutEffect(() => {
+    if (manager && deps.isActive) {
+      notifyMenuTerminalSurface(deps.tabId)
+    }
+  }, [deps.isActive, deps.tabId, manager])
   if (matches && mount.failure) {
     throw mount.failure.error
   }
@@ -195,13 +220,14 @@ function mountTerminalPane(
     ptyDeps
   })
 
+  const focusOnMount = deps.isActive && !isMenuTerminalSelection(deps.tabId)
   runBootstrapSplitInMain({
     manager,
     worktreeId: deps.worktreeId,
     tabId: deps.tabId,
     ptyDeps,
     issueCommandSplit: deps.issueCommandSplit,
-    isActive: deps.isActive
+    isActive: focusOnMount
   })
 
   if (deps.issueCommandSplit) {
@@ -211,7 +237,7 @@ function mountTerminalPane(
   preparation.syncCanExpandState()
   preparation.syncPaneCount()
   preparation.applyAppearance(manager)
-  queueResizeAll(deps.isActive)
+  queueResizeAll(focusOnMount)
   deps.persistLayoutSnapshot()
   scheduleRuntimeGraphSync()
   const removeMountEvents = installTerminalPaneMountEvents({

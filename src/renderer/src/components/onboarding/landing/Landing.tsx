@@ -11,6 +11,7 @@ import {
 } from './landing-preflight-dismissal'
 import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { NewWorkspaceComposerModal } from '@/components/new-workspace/composer/new-workspace-composer-modal-preload'
 import { useTranslate } from '@/i18n/use-translate'
 import { hasGitHubBackedProject, type PreflightIssue } from './landing-preflight-issues'
 import { useLandingPreflightRuntime } from './landing-preflight-runtime'
@@ -286,7 +287,12 @@ export default function Landing(): React.JSX.Element {
               </button>
             )}
 
-            <button className={LANDING_ACTION_BUTTON_CLASS} onClick={handleCreateWorkspace}>
+            <button
+              className={LANDING_ACTION_BUTTON_CLASS}
+              onClick={handleCreateWorkspace}
+              onPointerEnter={NewWorkspaceComposerModal.preload}
+              onFocus={NewWorkspaceComposerModal.preload}
+            >
               <GitBranchPlus className="size-3.5" />
               {createActionLabel}
             </button>

@@ -13,7 +13,6 @@ import {
   resolveConfiguredRemoteBranchName,
   resolveLocalBranchName
 } from '../git/refs/snapshot/branch-ref-snapshot-data'
-import { gitOptionalLocksDisabledEnv } from '../git/command-runner/git-environment/git-process-env'
 import {
   parsePorcelainV1Records,
   type PorcelainV1Record
@@ -273,11 +272,9 @@ export async function hasUncommittedChanges(
 ): Promise<boolean> {
   requireReachableGitRoute(executionHostId)
   // NUL-delimited raw paths keep Git quoting from defeating shared-link matching.
-  const { stdout } = await gitExecFileAsync(['status', '--porcelain', '-z'], {
+  const { stdout } = await gitExecFileAsync(['status', '--porcelain', '-z', '--no-renames'], {
     cwd: repoPath,
-    ...getHostedReviewLocalGitOptions(options),
-    // Avoid optional index locks while users run Git commands.
-    env: gitOptionalLocksDisabledEnv()
+    ...getHostedReviewLocalGitOptions(options)
   })
   const records = parsePorcelainV1Records(stdout)
   if (records.length === 0) {

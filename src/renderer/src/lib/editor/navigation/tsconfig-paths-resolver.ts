@@ -1,4 +1,4 @@
-import { parse as parseJsonc } from 'jsonc-parser'
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { createTimedLruCache } from './definition-candidate-ranking'
 import {
   buildEcmascriptCandidatesForBase,
@@ -56,8 +56,9 @@ export function parseTsconfigPathsJson(
   configDirRel = '',
   templateConfigDirRel = configDirRel
 ): ParsedTsconfig {
-  const raw: unknown = parseJsonc(jsonText)
-  if (typeof raw !== 'object' || raw === null) {
+  const errors: ParseError[] = []
+  const raw: unknown = parseJsonc(jsonText, errors, { allowTrailingComma: true })
+  if (errors.length > 0 || typeof raw !== 'object' || raw === null) {
     return { config: EMPTY_CONFIG, extendsPaths: [], referencePaths: [] }
   }
 

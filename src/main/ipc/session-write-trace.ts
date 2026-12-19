@@ -22,6 +22,7 @@ import { isFrozenOrcadSourceSessionPartition } from '../persistence/migrating-or
 import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import { refusesWindowWrites } from '../persistence/window-session-write'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { applyRemoteDesktopOverlayPatch } from '../runtime/workspace-layout/remote-server-overlay-drafts'
 
 export function isSessionPartitionFenced(
   store: Store,
@@ -208,7 +209,7 @@ export function registerSessionReadAndFlushHandlers(
   })
   ipcMain.handle(
     'session:set-pure-client-frozen',
-    (event, environmentId: string, frozen: boolean): boolean => {
+    async (event, environmentId: string, frozen: boolean): Promise<boolean> => {
       if (typeof environmentId !== 'string' || !environmentId) {
         return false
       }
@@ -216,6 +217,7 @@ export function registerSessionReadAndFlushHandlers(
       if (!sender) {
         return false
       }
+      await runtime.remoteServerLayouts?.partitions.ready()
       const hostId = toRuntimeExecutionHostId(environmentId)
       return (
         runtime.remoteServerLayouts?.setHandoverSettled(
@@ -245,16 +247,19 @@ export function registerSessionReadAndFlushHandlers(
           return
         }
         await runtime.remoteServerLayouts?.partitions.ready()
-        runtime.remoteServerLayouts?.partitions.applyDesktopOverlayPatch(
-          environmentId,
-          sender.windowKey,
-          patch
-        )
+        if (runtime.remoteServerLayouts) {
+          applyRemoteDesktopOverlayPatch(
+            runtime.remoteServerLayouts,
+            environmentId,
+            sender.windowKey,
+            patch
+          )
+        }
       }
     }
   )
   // Lifecycle success requires durable writes; Store.flush only logs failures.
-  ipcMain.handle('session:flush', () => store.flushPendingOrThrowAsync())
+  ipcMain.handle('session:flush', () => store.flushPendingOrThrowAsync({ trackedOnly: true }))
   ipcMain.handle(
     'session:confirm-rehydration',
     (event, hostId?: string | null, workspaceKeys?: readonly string[] | null) => {

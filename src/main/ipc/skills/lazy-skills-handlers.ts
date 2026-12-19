@@ -7,7 +7,10 @@ const SKILLS_IPC_CHANNELS = [
   'skills:discover',
   'skills:bundledPlan',
   'skills:bundledExecute',
-  'skills:bundledAutoUpdate',
+  'skills:bundledAutoUpdate'
+] as const
+
+const SKILL_CLOUD_IPC_CHANNELS = [
   'skills:prepareShare',
   'skills:publishShare',
   'skills:cancelShare',
@@ -37,6 +40,16 @@ export function registerLazySkillsHandlers(store: Store, runtime?: OrcaRuntimeSe
     const { registerSkillsHandlers } = await import('./skills')
     withSkillIpcRegistrar(ipc, () => registerSkillsHandlers(store, runtime))
   })
+  if (runtime) {
+    registerLazyIpcHandleGroup(SKILL_CLOUD_IPC_CHANNELS, async (ipc) => {
+      const [{ createSkillDiscovery }, { registerSkillCloudIpcHandlers }] = await Promise.all([
+        import('./skills'),
+        import('./skill-cloud-ipc-handlers')
+      ])
+      const { discoverForUserAct } = createSkillDiscovery(store, runtime)
+      withSkillIpcRegistrar(ipc, () => registerSkillCloudIpcHandlers(runtime, discoverForUserAct))
+    })
+  }
 }
 
 export function registerLazySkillDeleteIpcHandlers(

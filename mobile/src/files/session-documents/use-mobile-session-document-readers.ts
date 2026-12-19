@@ -1,3 +1,6 @@
+import { isFloatingWorkspaceWorktreeId } from '../../session/floating-workspace'
+import { mobileTaskFilePath } from './mobile-task-file-path'
+import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { useCallback, useEffect, useRef } from 'react'
 import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
 import { translate } from '../../i18n/mobile-i18n'
@@ -36,6 +39,22 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
     sessionTabsRef
   } = scope
   const { diffShowWhitespace } = useMobileSourceControlSettings(hostId, client, connState).settings
+  const taskFolders = useOptionalRouteCapability('mobile.task-folders.v1')
+  // Restored desktop tabs may still carry checkout-relative names. Git diffs keep that spelling.
+  const tabPath = useCallback(
+    async (tab: Extract<MobileSessionTab, { type: 'file' | 'markdown' }>) => {
+      if (
+        !client ||
+        !taskFolders ||
+        isFloatingWorkspaceWorktreeId(worktreeId) ||
+        (tab.type === 'file' && tab.diffSource)
+      ) {
+        return tab.relativePath
+      }
+      return mobileTaskFilePath(client, worktreeId, tab.relativePath, tab.filePath)
+    },
+    [client, taskFolders, worktreeId]
+  )
   const markdownReadSeqRef = useRef(new Map<string, number>())
   // Diffs built or loading under the old whitespace choice are dropped so the open tab reads them again.
   const builtWhitespaceRef = useRef(diffShowWhitespace)
@@ -114,7 +133,7 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
         const fallback = filePreviewTextRead.interpret(
           await filePreviewTextRead.request(client, {
             worktree: `id:${worktreeId}`,
-            relativePath: tab.relativePath
+            relativePath: await tabPath(tab)
           })
         )
         if (!fallback.accepted) {
@@ -139,7 +158,7 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
         })
       }
     },
-    [client, worktreeId]
+    [client, worktreeId, tabPath]
   )
 
   const readFileTab = useCallback(
@@ -163,7 +182,7 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
       try {
         const doc = await resolveMobileFileTabDoc(client, {
           worktreeId,
-          relativePath: tab.relativePath,
+          relativePath: await tabPath(tab),
           diffSource: tab.diffSource,
           ...(tab.oldPath ? { oldPath: tab.oldPath } : {}),
           ignoreTrimWhitespace: shouldIgnoreTrimWhitespace(diffShowWhitespace),
@@ -182,7 +201,7 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
         publish({ status: 'error', message: previewMessage })
       }
     },
-    [client, diffShowWhitespace, sessionTabsRef, worktreeId]
+    [client, diffShowWhitespace, sessionTabsRef, worktreeId, tabPath]
   )
   return {
     readMarkdownTab,

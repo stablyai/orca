@@ -300,13 +300,15 @@ export function acpSessionNotRestoredRow(
   reason: string
 ): ProviderTimelineEvent[] {
   // `mcp-servers-changed` replaces before any reopen attempt, so it must not say the reopen failed.
-  const kind = acpIsBackendReplacementReason(reason)
-    ? 'sessionBackendChanged'
-    : reason === 'mcp-servers-changed'
-      ? 'sessionReplacedForMcpServers'
-      : reason === 'restore-failed-catch-up'
-        ? 'sessionRestoredWithHistory'
-        : 'sessionNotRestored'
+  // A poisoned session names no cause: a sign-in change is one, media over agy's budget another.
+  const kind =
+    reason === 'backend-changed'
+      ? 'sessionBackendChanged'
+      : reason === 'mcp-servers-changed'
+        ? 'sessionReplacedForMcpServers'
+        : reason === 'restore-failed-catch-up' || reason === 'poisoned'
+          ? 'sessionRestoredWithHistory'
+          : 'sessionNotRestored'
   const row = agentSessionFailureWords(agentSessionFailureFact(kind), { surface: 'row', agentName })
   return [
     {

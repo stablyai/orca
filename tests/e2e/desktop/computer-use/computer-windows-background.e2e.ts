@@ -246,5 +246,29 @@ describe.skipIf(!isWindows || !e2eOptIn || process.env.CI !== 'true')(
       expect(after.activations).toBe(before.activations)
       expect(after.notes).toBe(before.notes)
     })
+
+    test('keys go to a modal dialog the window owns', async () => {
+      const { app, waitForState } = requireFormsFixture()
+      await waitForState((state) => !state.active, 'fixture window inactive')
+      const confirm = await formsIndex(/^\s*(\d+)\s+button Semantic confirm/m)
+      const press = (key: string, ...flags: string[]): Promise<unknown> =>
+        runOrcaCli(['computer', 'press-key', '--app', app, '--key', key, ...flags, '--json'])
+      await runOrcaCli([
+        'computer',
+        'click',
+        '--app',
+        app,
+        '--element-index',
+        confirm,
+        '--no-screenshot',
+        '--json'
+      ])
+      await waitForState((state) => state.dialog === 'behind', 'dialog behind the holder window')
+      // Home does nothing in a message box; --restore-window has to raise the dialog, since its owner is disabled.
+      await press('Home', '--restore-window', '--no-screenshot')
+      await press('Return', '--no-screenshot')
+      const after = await waitForState((state) => state.dialog === 'closed', 'dialog answered')
+      expect(after.confirms, after.events.join('\n')).toBe(1)
+    })
   }
 )

@@ -43,6 +43,7 @@ it.each([
       id: worktreeId,
       repoId: 'repo',
       path: '/repo',
+      branch: '', // A detached worktree keeps activation from scheduling a background PR lookup.
       hostId: 'runtime:host'
     })
     useAppStore.setState(

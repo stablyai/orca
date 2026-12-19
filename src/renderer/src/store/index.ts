@@ -5,6 +5,7 @@ import { withStatusTransaction } from './status-transaction/status-transaction-b
 import { withBrowserInitializationPresentations } from './slices/browser/hosts/browser-initialization-presentation-store'
 import { registerTerminalNoticeShutdownReader } from '@/components/terminal-pane/pty-transport/delivery/pty-notice-exit'
 import { registerStructuredSelectionCatalogStore } from '@/lib/agent-session/options/structured-agent-session-selection-controller'
+import { registerMenuTerminalSelectionStore } from '@/components/terminal-pane/input/focus/terminal-menu-selection'
 import { canOfferHttpLinkGroupAction } from '@/lib/browser/navigation/http-link-in-group-availability'
 import type { StateCreator } from 'zustand'
 import { createChunkedStore } from './create-chunked-store'
@@ -191,6 +192,11 @@ for (const install of STORE_OBSERVER_INSTALLERS) {
 registerStructuredSelectionCatalogStore({
   read: useAppStore.getState,
   subscribe: useAppStore.subscribe
+})
+
+registerMenuTerminalSelectionStore({
+  read: useAppStore.getState,
+  subscribeKeys: useAppStore.subscribeKeys
 })
 registerHttpLinkStoreAccessor(() => useAppStore.getState(), useAppStore.subscribe)
 registerHttpLinkGroupActionAvailability((request) =>

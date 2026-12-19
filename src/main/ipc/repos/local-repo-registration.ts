@@ -5,7 +5,7 @@ import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/ho
 import { inspectGitRepoForRegistrationAsync } from '../../git/repositories/discovery/repo-detection'
 import { getRepoName } from '../../git/repositories/repository-name'
 import {
-  getRepoExecutionHostId,
+  isRepoOnCatalogHost,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
 import { findProjectAtSameRealPath } from '../../workspaces/catalog/project-realpath-identity'
@@ -40,8 +40,6 @@ export async function addLocalRepoFromPath(
   const resolvedPath = gitInfo?.rootPath ?? path
   const pathKey = normalizeRuntimePathForComparison(path)
   const reopen = repoKind === 'folder' && !options?.preserveExistingKind
-  const isLocalCandidate = (repo: Repo): boolean =>
-    reopen ? getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID : !repo.connectionId
   const reuse = async (repo: Repo) => ({
     repo: reopen ? await reopenProjectAsFolder(store, repo) : repo,
     alreadyExisted: true
@@ -49,7 +47,8 @@ export async function addLocalRepoFromPath(
   const existing = store
     .getRepos()
     .find(
-      (repo) => isLocalCandidate(repo) && normalizeRuntimePathForComparison(repo.path) === pathKey
+      (repo) =>
+        isRepoOnCatalogHost(repo) && normalizeRuntimePathForComparison(repo.path) === pathKey
     )
   if (existing) {
     return reuse(existing)
@@ -61,14 +60,15 @@ export async function addLocalRepoFromPath(
       .getRepos()
       .find(
         (repo) =>
-          !repo.connectionId && normalizeRuntimePathForComparison(repo.path) === resolvedPathKey
+          isRepoOnCatalogHost(repo) &&
+          normalizeRuntimePathForComparison(repo.path) === resolvedPathKey
       )
     if (existingAfterRootResolve) {
       return { repo: existingAfterRootResolve, alreadyExisted: true }
     }
   }
   const existingAtRealPath = await findProjectAtSameRealPath(
-    store.getRepos().filter((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID),
+    store.getRepos().filter(isRepoOnCatalogHost),
     resolvedPath
   )
   if (existingAtRealPath) {
@@ -78,7 +78,7 @@ export async function addLocalRepoFromPath(
   const isMainCheckout = matchLinkedWorktreeMainCheckout(gitInfo)
   const trackedMainRepo = store
     .getRepos()
-    .find((repo) => !repo.connectionId && isMainCheckout(repo))
+    .find((repo) => isRepoOnCatalogHost(repo) && isMainCheckout(repo))
   if (trackedMainRepo) {
     return { repo: trackedMainRepo, alreadyExisted: true }
   }
@@ -90,7 +90,7 @@ export async function addLocalRepoFromPath(
   })
   // Another registration can finish while icon discovery is pending.
   const raceWinner = store.getRepos().find((repo) => {
-    if (!isLocalCandidate(repo)) {
+    if (!isRepoOnCatalogHost(repo)) {
       return false
     }
     const repoPathKey = normalizeRuntimePathForComparison(repo.path)

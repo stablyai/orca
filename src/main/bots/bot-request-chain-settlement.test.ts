@@ -343,6 +343,8 @@ it('defers bounce while child answer mail awaits delivery, then settles on the n
     subject: 'Re: sub-job',
     body: 'done',
     type: 'status',
+    replyTo: child,
+    threadId: child,
     runId
   })
   await settleBotRequestTurn(runtime(), 'chat', 'turn-a', { outcome: 'success' })
@@ -752,8 +754,8 @@ it('revisits both a child-woken earlier parent and a deferred acting handoff on 
   await settleBotRequestTurn(runtime(), 'chat', 'turn-b', { outcome: 'success' })
   expect(db.getBotRequestOutcome(requestB)).toBeNull()
 
-  // Wake turn reads child's reply while another ordinary follow-up waits: A must settle now (not
-  // re-defer and lose its child link), and once the extra follow-up is read, B settles too.
+  // Wake turn reads child's reply while another waking follow-up waits (plain status is passive):
+  // A must settle now (not re-defer and lose its child link), and once the follow-up is read, B settles too.
   send('m3', wakeForA.id, null, { turn: TURN_R, via: 'start' })
   turn('turn-r', 'm3', 'success')
   const extraFollowUp = db.insertMessage({
@@ -761,7 +763,7 @@ it('revisits both a child-woken earlier parent and a deferred acting handoff on 
     to: 'orca_session_id:chat',
     subject: 'FYI',
     body: 'note',
-    type: 'status',
+    type: 'worker_done',
     runId
   })
   await settleBotRequestTurn(runtime(), 'chat', 'turn-r', { outcome: 'success' })

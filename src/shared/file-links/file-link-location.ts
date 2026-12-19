@@ -57,6 +57,11 @@ export function isBareFileLinkLocation(value: string): boolean {
   return location?.line != null && isKnownExtensionlessFilename(location.pathText)
 }
 
+/** Names the same folder explicitly (`./notes.md:12`) so URL parsers don't read `notes.md:` as a scheme. */
+export function toSameFolderFileLinkHref(href: string): string {
+  return isBareFileLinkLocation(href.replace(/[?#].*/s, '')) ? `./${href}` : href
+}
+
 /** Inverse of `parseFileLinkLocation`: `path`, `path:line`, or `path:line:column`. */
 export function formatFileLinkLocation(location: {
   pathText: string

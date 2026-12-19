@@ -56,6 +56,8 @@ export type PreflightCardStatuses = {
   statuses: PreflightIntegrationStatuses
   unavailable: boolean
   unreachableNote?: string | null
+  /** False when Re-check cannot reach anything, such as a server that is no longer saved. */
+  canRecheck?: boolean
   /** The host the shown status came from; null until a current answer exists. */
   host: PreflightStatusHost | null
   refresh: () => void
@@ -78,6 +80,7 @@ export function usePickedPreflightCardStatuses(
     statuses: getPreflightIntegrationStatuses(picked.status, new Set()),
     unavailable: picked.unreachableNote !== null,
     unreachableNote: picked.unreachableNote,
+    canRecheck: hostScope.available,
     host: { target: hostScope.target, followsWorkspace: false },
     refresh: () => picked.recheck(),
     refreshAfterWrite: () => picked.recheck({ supersedePending: true })

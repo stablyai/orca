@@ -1,3 +1,4 @@
+import { mobileTaskFileRoot } from '../../../files/mobile-task-file-root'
 import { defineMethod, notShared } from '../../core'
 import { WorktreeShow } from '../../../../../shared/rpc-contract/workspaces/worktree-params'
 import { workspaceKeyOfRow } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -6,7 +7,7 @@ export const WORKTREE_SHOW_METHOD = defineMethod({
   name: 'worktree.show',
   ...notShared('workspace'),
   params: WorktreeShow,
-  handler: async (params, { runtime }) => {
+  handler: async (params, { runtime, clientKind, clientCapabilities }) => {
     const worktree = await runtime.showManagedWorktree(params.worktree, undefined, {
       matchFolders: params.matchFolderWorkspaces === true
     })
@@ -30,8 +31,13 @@ export const WORKTREE_SHOW_METHOD = defineMethod({
             }
           }
         : worktree
+    const mobileFileRoot =
+      clientKind === 'mobile' && clientCapabilities?.includes('mobile.task-folders.v1')
+        ? mobileTaskFileRoot(worktree, worktree.identity?.executionHostId ?? worktree.hostId)
+        : undefined
     return {
       worktree: shown,
+      ...(mobileFileRoot ? { mobileFileRoot } : {}),
       ...(runtime.readBotWorkspacePlace(worktree.id, worktree.hostId) !== null
         ? { botOwned: true as const }
         : {})

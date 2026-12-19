@@ -1,7 +1,7 @@
 /** Stores mail to a bot with Orca's record of the request beside it, after the checks pass. */
 
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
-import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
+import { loadGroupMember } from '../../../../../bots/bot-group-runtime-registry'
 import { randomUUID } from 'node:crypto'
 import { runtimeBotChats } from '../../../../../bots/bot-chat-session'
 import {
@@ -11,7 +11,7 @@ import {
 } from '../../../../../bots/bot-held-chat-request'
 import { admitInNewChat, sessionAddress } from './bot-request-conversation'
 import { ownerChatCard } from './bot-request-owner-card'
-import { botRequestPayload, type BotRequestRecord } from '../../../../../bots/bot-request-view'
+import type { BotRequestRecord } from '../../../../../bots/bot-request-view'
 import { requestAskersOf } from '../../../../../bots/bot-request-askers-of'
 import type { BotRequestAdmission } from '../../../../orchestration/db/bot-requests/bot-request-store'
 import {
@@ -37,7 +37,12 @@ import { botChatMailReachNow } from '../../bots-chats'
 import { resolveItem } from '../../bots-items-write-support'
 import { recordReceiptForPostCommitNudge } from './mutation-replay-nudge'
 import { botRequestChain, botRequestSendKey } from './bot-request-chain'
-import { answersRequest, askedInConversation, botRequestSender } from './bot-request-record'
+import {
+  answersRequest,
+  askedInConversation,
+  botRequestSender,
+  buildBotRequestMailPayload
+} from './bot-request-record'
 import { resolveBareOrchestrationRecipient } from './recipient-routing'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { handoffMailbox } from '../../../../orchestration/dock/worker-dock-delegations'
@@ -147,9 +152,8 @@ async function admitBotRequestMail(
     purpose === 'question' && !args.pairedSender && !args.pairedDevice
       ? acting.dispatchId
       : undefined
-  const groupScope = isBotGroupMemberSession(acting.sessionId)
-    ? await runtimeBotGroups(runtime).peerScope(acting.sessionId, target.id, acting.turn)
-    : null
+  const room = await loadGroupMember(runtime, acting.sessionId)
+  const groupScope = room && (await room.groups.peerScope(room.sessionId, target.id, acting.turn))
   const landsIn = groupRequestChat(groupScope, args, target.name)
   // In a group the request lands in the target's chat in the room: the sending chat when it names itself.
   const landsInOtherChat = groupScope ? landsIn !== acting.sessionId : namesOtherChat
@@ -217,13 +221,7 @@ async function admitBotRequestMail(
     return blockedReceipt(blocked).receipt
   }
   // The whole payload is Orca's, so the receiving bot never reads the sender's own fields as these.
-  const questionLinked =
-    record.fromBotId !== null &&
-    record.fromBotId === record.toBotId &&
-    record.purpose === 'handoff' &&
-    record.answersRequest !== undefined &&
-    db.getBotRequest(record.answersRequest)?.purpose === 'question'
-  const payload = botRequestPayload(record, messageId, args.from, args.images, questionLinked)
+  const { payload, questionLinked } = buildBotRequestMailPayload(db, record, messageId, args)
   const request = {
     ...key,
     fromBotId: record.fromBotId,
@@ -248,7 +246,7 @@ async function admitBotRequestMail(
     }
     // The bot may have been paused or removed while the Chat was found.
     check(landsInOtherChat)
-    runtimeBotGroups(runtime).assertPeerScope(groupScope)
+    room?.groups.assertPeerScope(groupScope)
     const mail = {
       id: messageId,
       from: args.from,
@@ -271,7 +269,7 @@ async function admitBotRequestMail(
       return blockedReceipt(admission)
     }
     const { message } = admission
-    runtimeBotGroups(runtime).noteMailed(groupScope?.operationId, target.id)
+    room?.groups.noteMailed(groupScope?.operationId, target.id)
     card.write({ messageId: message.id })
     const sent = recordReceiptForPostCommitNudge(
       args.recordMutationReceipt,

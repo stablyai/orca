@@ -96,6 +96,9 @@ public static class OrcaDesktopWin32 {
     public static extern bool IsIconic(IntPtr hwnd);
 
     [DllImport("user32.dll")]
+    public static extern bool IsWindowEnabled(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(IntPtr hwnd);
 
     [DllImport("user32.dll")]
@@ -175,6 +178,20 @@ public static class OrcaDesktopWin32 {
         if (!ownedDialog || !IsTargetWindow(target, processId)) { return 0; }
         dialog = root;
         return owner;
+    }
+
+    // The topmost enabled dialog the target owns, or zero. A modal dialog disables its owner, so keys go to the dialog.
+    public static IntPtr FindOwnedDialog(IntPtr target, int processId) {
+        var found = IntPtr.Zero;
+        EnumWindows((hwnd, _) => {
+            IntPtr dialog;
+            if (ControlProcessId(hwnd, processId, target, out dialog) == 0 || dialog != hwnd || !IsWindowEnabled(hwnd)) {
+                return true;
+            }
+            found = hwnd;
+            return false;
+        }, IntPtr.Zero);
+        return found;
     }
 
     // Process.MainWindowHandle's rule (first visible unowned window in z-order) without transient popups.
@@ -984,6 +1001,38 @@ function Assert-OrcaKeyboardFocus([IntPtr]$WindowHandle, $Operation, $RestoreFai
         "To press a button in the background, click it with click --element-index; to enter text, use type-text --element-index <field>."
     }
     throw (New-OrcaForegroundRefusal $Process "$verb sends keys, which go only to the window in front" $alternative "takes the user's keyboard")
+}
+
+# The foreground window when it is a dialog the target window owns and may take input; otherwise $null.
+function Get-OrcaForegroundDialog($Process) {
+    $front = [OrcaDesktopWin32]::GetForegroundWindow()
+    $dialog = [IntPtr]::Zero
+    [void][OrcaDesktopWin32]::ControlProcessId($front, $Process.Id, $Process.TargetWindow, [ref]$dialog)
+    if ($dialog -eq [IntPtr]::Zero -or $dialog -ne $front) { return $null }
+    Assert-OrcaWindowOwner $front $Process -PassThru
+}
+
+# The window keys for the target go to. Why: a modal dialog disables its owner, so the owner is never the foreground
+# window while the dialog is open, and Return to confirm a file picker was refused even with the picker in front (#68322).
+function Resolve-OrcaKeyboardWindow($Process, [IntPtr]$WindowHandle, $RootElement, $Operation) {
+    $dialog = Get-OrcaForegroundDialog $Process
+    if ($null -ne $dialog) { return $dialog }
+    $failure = $null
+    if ([bool]$Operation.restoreWindow) {
+        $modal = [IntPtr]::Zero
+        if (-not [OrcaDesktopWin32]::IsWindowEnabled($WindowHandle)) {
+            $modal = [OrcaDesktopWin32]::FindOwnedDialog($WindowHandle, $Process.Id)
+        }
+        if ($modal -eq [IntPtr]::Zero) {
+            $failure = Restore-OrcaWindow $WindowHandle $RootElement
+        } else {
+            Assert-OrcaWindowOwner $modal $Process
+            $failure = Restore-OrcaWindow $modal (Get-OrcaRootElement $Process $modal)
+            if ($null -eq $failure) { return $modal }
+        }
+    }
+    Assert-OrcaKeyboardFocus $WindowHandle $Operation $failure $Process
+    $WindowHandle
 }
 
 # Raises the target for real mouse input, then returns its frame read after the raise (restoring moves it).
@@ -2779,9 +2828,9 @@ function Invoke-OrcaOperation($Operation) {
     $fromElement = Find-OrcaElement $root $Operation.fromElement
     $toElement = Find-OrcaElement $root $Operation.toElement
     $typesIntoElement = $Operation.tool -eq "type_text" -and $null -ne $Operation.element
+    $keyWindow = $handle
     if ($Operation.tool -in @("type_text", "press_key", "hotkey", "paste_text") -and -not $typesIntoElement) {
-        $restoreFailure = if ($restoreWindow) { Restore-OrcaWindow $handle $root } else { $null }
-        Assert-OrcaKeyboardFocus $handle $Operation $restoreFailure $process
+        $keyWindow = Resolve-OrcaKeyboardWindow $process $handle $root $Operation
     }
     $foregroundBefore = [OrcaDesktopWin32]::GetForegroundWindow()
     # Why: a stale or frameless target must fail before any refusal or raise; a minimized window has no frames until restored.
@@ -2926,20 +2975,20 @@ function Invoke-OrcaOperation($Operation) {
             if ($typesIntoElement) {
                 $action = Invoke-OrcaElementTextInsertion $element $Operation.element $process $handle $root $Operation $text
             } else {
-                Send-OrcaText $handle $text
+                Send-OrcaText $keyWindow $text
                 $action = [pscustomobject]@{ path = "synthetic"; actionName = "typeText"; fallbackReason = $null; verification = [pscustomobject]@{ state = "unverified"; reason = "synthetic_input" } }
             }
         }
         "press_key" {
-            Send-OrcaKey $handle (Get-OrcaRequiredString $Operation.key "key")
+            Send-OrcaKey $keyWindow (Get-OrcaRequiredString $Operation.key "key")
             $action = [pscustomobject]@{ path = "synthetic"; actionName = "pressKey"; fallbackReason = $null; verification = [pscustomobject]@{ state = "unverified"; reason = "synthetic_input" } }
         }
         "hotkey" {
-            Send-OrcaHotkey $handle (Get-OrcaRequiredString $Operation.key "key")
+            Send-OrcaHotkey $keyWindow (Get-OrcaRequiredString $Operation.key "key")
             $action = [pscustomobject]@{ path = "synthetic"; actionName = "hotkey"; fallbackReason = $null; verification = [pscustomobject]@{ state = "unverified"; reason = "synthetic_input" } }
         }
         "paste_text" {
-            Send-OrcaPasteText $handle (Get-OrcaRequiredString $Operation.text "text")
+            Send-OrcaPasteText $keyWindow (Get-OrcaRequiredString $Operation.text "text")
             $action = [pscustomobject]@{ path = "clipboard"; actionName = "paste"; fallbackReason = $null; verification = [pscustomobject]@{ state = "unverified"; reason = "clipboard_paste" } }
         }
         "set_value" {

@@ -101,7 +101,11 @@ export async function scanSameFileDefinitions(
     grammarId,
     sourceText,
     (tree, grammar) => {
-      const { definitionNodes, importNodes } = collectSymbolCaptures(tree, grammar, symbolName)
+      const captures = collectSymbolCaptures(tree, grammar, symbolName)
+      if (!captures) {
+        return unavailable
+      }
+      const { definitionNodes, importNodes } = captures
       const sites = definitionNodes.map((node): SameFileDefinitionSite => {
         const site = nodeToSite(node)
         return scopeTypes && isLocalToFunctionOutside(node, scopeTypes, lineNumber, column)
