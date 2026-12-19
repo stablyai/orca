@@ -1,3 +1,4 @@
+import { redactSecretLike } from '../../shared/crash-reporting/crash-report-redaction'
 import { agentCliVersionReadNote } from './agent-cli-version-read-note'
 import type {
   AgentCliUpdateAgent,
@@ -34,26 +35,40 @@ export function plainUpdaterOutput(text: string): string {
 export async function manualUpdateResult(
   agent: AgentCliUpdateAgent,
   updated: OwnAgentCli,
+  before: string | null,
   after: string | null,
   latest: string | null,
   result: UpdaterRun,
   command: string,
   npm: NpmRunLogs
 ): Promise<AgentCliUpdateRunResult> {
-  // Spinners and colours mean nothing outside a terminal; every client shows this as plain text.
-  const output = [result.stdout, result.stderr, result.stoppedBecause ?? '']
-    .map((text) => plainUpdaterOutput(text))
-    .filter(Boolean)
-    .join('\n')
   // The version decides when readable: a failed run that leaves the CLI at the latest release is done
   // (e.g. a wrapper around a desktop app's CLI), and a clean exit still behind it (e.g. Homebrew) is not.
+  const cleanExit = result.code === 0 && result.stoppedBecause === null
+  const verifiedWithoutManifest =
+    agent !== 'antigravity' || (before && after && compareAppVersions(after, before) > 0)
   const current =
-    after && latest
-      ? compareAppVersions(after, latest) >= 0
-      : result.code === 0 && result.stoppedBecause === null
+    after && latest ? compareAppVersions(after, latest) >= 0 : cleanExit && verifiedWithoutManifest
   if (current) {
     return { ok: true }
   }
+  let outcome = result.stoppedBecause
+  if (!outcome && agent === 'antigravity') {
+    outcome =
+      result.code === null
+        ? 'The updater ended without an exit code.'
+        : `Updater exit code: ${result.code}.`
+    if (before && after === before) {
+      outcome += ' The installed version did not change.'
+    }
+    if (!latest && after) {
+      outcome += ' Orca could not verify the latest release.'
+    }
+  }
+  const output = [outcome ?? '', result.stdout, result.stderr]
+    .map(plainUpdaterOutput)
+    .filter(Boolean)
+    .join('\n')
   // Names the copy Orca reads, so an update that landed in another install (e.g. one shadowed by an
   // earlier PATH entry) is visible in the failure view.
   const location =
@@ -61,7 +76,11 @@ export async function manualUpdateResult(
       ? updated.program
       : `${updated.program} (${updated.realPath})`
   const reads = agentCliVersionReadNote(agent, location, after, latest)
-  const ran = await stripNpmTempLogPointers([output, reads].filter(Boolean).join('\n\n'), npm.dir)
+  const diagnostic = agent === 'antigravity' ? redactSecretLike(output) : output
+  const ran = await stripNpmTempLogPointers(
+    [diagnostic, reads].filter(Boolean).join('\n\n'),
+    npm.dir
+  )
   // The update has run by now; a reason that can't be read must not cost its result.
   const reason = await npmFailureReason({
     agent,
