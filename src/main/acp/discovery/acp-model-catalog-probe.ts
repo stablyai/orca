@@ -17,6 +17,7 @@ import type {
 import { acpModelCatalogStampWithConfig } from './acp-model-catalog-input-stamp'
 import { withoutLeadingTerminalEscapes } from '../../../shared/json-stream/terminal-escape-prefix'
 import {
+  rethrowAgentModelCatalogListingExit,
   runAgentModelCatalogListing,
   runAgentModelCatalogSession
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
@@ -159,7 +160,7 @@ export function createAcpModelCatalogProbe(
                 envToDelete
               },
               { site: `${spec.agent}-model-catalog-probe`, signal: gate.signal, timeoutMs: null }
-            )
+            ).catch(rethrowAgentModelCatalogListingExit(resolved.configuredProgram !== undefined))
             current()
             models = await discoveryPolicy.applyLazyCommandConfigModelEfforts(
               listing.parse(withoutLeadingTerminalEscapes(stdout)),

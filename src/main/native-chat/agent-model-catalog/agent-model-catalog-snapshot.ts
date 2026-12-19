@@ -230,6 +230,9 @@ export function projectAgentModelCatalogSnapshot(
     heldUnavailable && !(params.records?.live && heldUnavailable.reason === 'notSignedIn')
       ? heldUnavailable
       : undefined
+  const listingFailure = deps.store.hasActiveFailure(bound.fingerprint)
+    ? deps.store.failure(bound.fingerprint)?.listingFailure
+    : undefined
   return {
     ...(result ?? { origin: 'unknown' }),
     ...(result?.listingNamesConfiguredModel &&
@@ -253,7 +256,8 @@ export function projectAgentModelCatalogSnapshot(
           deps.store.efforts.due(bound.fingerprint, params.selectedModel))))
       ? { listingInProgress: true as const }
       : {}),
-    ...(unavailable ? { unavailable } : {})
+    ...(unavailable ? { unavailable } : {}),
+    ...(listingFailure ? { listingFailure } : {})
   }
 }
 

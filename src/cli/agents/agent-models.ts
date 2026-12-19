@@ -117,13 +117,16 @@ function listedCatalog(agent: string, catalog: AgentSessionModelCatalogResult) {
     agentCommandNotRunnable: 'The configured agent command cannot run.',
     notSignedIn: 'The provider account is signed out.'
   }
+  const exited = catalog.listingFailure?.reason === 'commandExited' && catalog.listingFailure
   const message = catalog.waitExpired
     ? 'Timed out waiting for the provider to finish listing models. Try again.'
     : reason
       ? reasons[reason]
       : catalog.listingInProgress
         ? 'The model listing is still in progress. Try again.'
-        : 'The provider did not return a model listing for this host and workspace.'
+        : exited
+          ? `The ${exited.configured ? 'configured command' : 'agent CLI'} exited with code ${exited.exitCode} while listing models.${exited.configured ? ` Check ${agent}'s Command in Settings > Agents.` : ''}`
+          : 'The provider did not return a model listing for this host and workspace.'
   throw new RuntimeClientError(
     catalog.waitExpired ? 'model_catalog_timeout' : 'model_catalog_unavailable',
     `${agent}: ${message}`,

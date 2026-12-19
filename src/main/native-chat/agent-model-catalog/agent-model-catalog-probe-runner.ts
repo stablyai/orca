@@ -14,6 +14,7 @@ import { providerStderrDetail } from '../../provider-process/provider-stderr-tai
 import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import { recoverHiddenProbeCwd } from '../../lib/hidden-probe-cwd'
+import { AgentModelCatalogListingFailedError } from './agent-model-catalog-failures'
 
 // Allow cold network-backed listings; timed-out pickers retain their existing catalog.
 export const AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS = 15_000
@@ -39,6 +40,23 @@ export class AgentModelCatalogProbeError extends Error {
     this.name = 'AgentModelCatalogProbeError'
   }
 }
+
+/** A non-zero exit names the command that failed, so a read can point at its setting. */
+export const rethrowAgentModelCatalogListingExit =
+  (configured: boolean) =>
+  (error: unknown): never => {
+    const exitCode =
+      error instanceof AgentModelCatalogProbeError && error.reason === 'exit'
+        ? error.failedExit?.exitCode
+        : undefined
+    throw typeof exitCode === 'number' && exitCode !== 0 && error instanceof Error
+      ? new AgentModelCatalogListingFailedError(error.message, {
+          reason: 'commandExited',
+          exitCode,
+          configured
+        })
+      : error
+  }
 
 function probeClosePolicy(supervised: boolean): ProviderProcessClosePolicy {
   return {
