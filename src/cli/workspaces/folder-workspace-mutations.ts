@@ -27,6 +27,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { getWorktreeReadFlags } from './worktree-unread-flag'
+import { muteAfterSet } from './worktree-notification-mute'
 import {
   callerStopUnsupportedError,
   findCallerInRemovalTarget
@@ -136,7 +137,10 @@ async function setFolderWorkspace(
   if (!updated.result.folderWorkspace) {
     throw folderGone(folderId)
   }
-  return showFolderWorkspace(client, folderId)
+  // Before the mute, so a connection lost during it still prints the saved result.
+  const shown = await showFolderWorkspace(client, folderId)
+  const muted = await muteAfterSet(client, flags, key)
+  return { ...shown, result: { ...shown.result, ...muted } }
 }
 
 /** `worktree rm` on a folder workspace: Orca forgets it; the folder stays on disk. False for any other selector. */

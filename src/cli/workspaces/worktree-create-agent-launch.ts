@@ -29,6 +29,7 @@ import { printLineageSummary } from './worktree-lineage-summary'
 import { printHookWarning } from './worktree-removal-warnings'
 import { withSetupDecisionRecovery } from './worktree-setup-decision-recovery'
 import { withCliAgentLaunchRecovery } from '../agents/agent-launch-recovery'
+import { muteCreated } from './worktree-notification-mute'
 
 type WorktreeAgentLaunchResult = Pick<
   RuntimeWorktreeCreateResult,
@@ -37,6 +38,7 @@ type WorktreeAgentLaunchResult = Pick<
   /** Absent only when the host could not show the worktree it just created. */
   worktree?: RuntimeWorktreeRecord
   launch: AgentLaunchResult
+  notificationsMuted?: boolean
 }
 
 export async function createWorktreeWithAgent(args: {
@@ -85,7 +87,10 @@ export async function createWorktreeWithAgent(args: {
     )
     const created = {
       ...response,
-      result: await withFolderSetupSupportWarning(client, response.result, create)
+      result: {
+        ...(await muteCreated(client, response.result.worktree?.id, flags)),
+        ...(await withFolderSetupSupportWarning(client, response.result, create))
+      }
     }
     printHookWarning(created.result, json)
     printLineageSummary(created.result, json)
@@ -105,6 +110,8 @@ export async function createWorktreeWithAgent(args: {
     ),
     launch.operationId !== undefined
   )
+  // Before the show call, to shorten the unmuted window.
+  const muted = await muteCreated(client, launched.result.worktreeId, flags)
   const worktree = await showLaunchedWorktree(client, launched.result.worktreeId)
   const setupWarning = await folderSetupUnsupportedWarning(
     client,
@@ -124,7 +131,8 @@ export async function createWorktreeWithAgent(args: {
           crossStoreLineage: worktree.crossStoreLineage ?? null
         }
       : { lineage: null }),
-    launch: launched.result
+    launch: launched.result,
+    ...muted
   }
   printLineageSummary(result, json)
   printResult({ ...launched, result }, json, (value) =>

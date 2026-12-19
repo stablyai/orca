@@ -104,7 +104,9 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     'project-host-setup':
       '--project-host-setup <id> Create on this project host setup (see orca project setups)',
     'run-hooks':
-      '--run-hooks            Legacy alias for --setup run that also reveals the worktree'
+      '--run-hooks            Legacy alias for --setup run that also reveals the worktree',
+    'mute-notifications':
+      '--mute-notifications   Mute the new workspace: no banners, sounds, phone pushes or tray dot'
   },
   'skills get': {
     full: '--full                 Print the full guide with bundled references',
@@ -223,7 +225,10 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'worktree set': {
     unread: '--unread               Mark the workspace unread in the sidebar',
-    read: '--read                 Mark the workspace read, clearing the unread dot'
+    read: '--read                 Mark the workspace read, clearing the unread dot',
+    'mute-notifications':
+      '--mute-notifications   Mute banners, sounds, phone pushes and tray dot for the workspace',
+    'unmute-notifications': "--unmute-notifications Turn the workspace's notifications back on"
   },
   search: {
     query: '--query <text>         Search text; also accepted as the positional argument',
