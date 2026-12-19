@@ -132,6 +132,10 @@ export function pluginBotForFolderWorkspace(
   return pluginBotForWorktree(dir, folder)
 }
 
+function normalizeExecutionHostId(hostId: string | null | undefined): string {
+  return hostId && hostId.length > 0 ? hostId : LOCAL_EXECUTION_HOST_ID
+}
+
 export async function resolvePluginWorkspaceBot(
   call: PluginRuntimeRpc | null | undefined,
   context: { worktreeId: string; hostId?: string | null; bot?: PluginBotAttribution | null }
@@ -146,18 +150,23 @@ export async function resolvePluginWorkspaceBot(
   if (scope?.type === 'folder') {
     let executionHostId: string | null = context.hostId ?? null
     let botOwner: BotOwnerLike
-    if (context.hostId === undefined) {
-      try {
-        const shown = folderWorkspaceShowAnswer.safeParse(
-          await call('folderWorkspace.show', { folderWorkspaceId: scope.folderWorkspaceId })
-        )
-        if (shown.success && shown.data.folderWorkspace) {
-          executionHostId = shown.data.folderWorkspace.executionHostId ?? null
+    try {
+      const shown = folderWorkspaceShowAnswer.safeParse(
+        await call('folderWorkspace.show', { folderWorkspaceId: scope.folderWorkspaceId })
+      )
+      if (shown.success && shown.data.folderWorkspace) {
+        const shownHostId = shown.data.folderWorkspace.executionHostId ?? null
+        const hostMatches =
+          context.hostId === undefined ||
+          context.hostId === null ||
+          normalizeExecutionHostId(shownHostId) === normalizeExecutionHostId(context.hostId)
+        if (hostMatches) {
+          executionHostId = shownHostId
           botOwner = shown.data.folderWorkspace.botOwner
         }
-      } catch {
-        // Minimal hosts or stubs without folderWorkspace.show fall back to local-host check.
       }
+    } catch {
+      // Minimal hosts or stubs without folderWorkspace.show fall back to local-host check.
     }
     const isLocal = !executionHostId || executionHostId === LOCAL_EXECUTION_HOST_ID
     if (!isLocal && (!botOwner || botOwner.released || !botOwner.botId)) {
@@ -169,6 +178,9 @@ export async function resolvePluginWorkspaceBot(
       executionHostId,
       botOwner
     })
+  }
+  if (context.hostId && context.hostId !== LOCAL_EXECUTION_HOST_ID) {
+    return null
   }
   let botOwner: BotOwnerLike
   try {

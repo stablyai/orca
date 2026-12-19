@@ -23,6 +23,41 @@ function createDelegate(
   }
 }
 
+async function runReadContextScenario(input: {
+  context: Awaited<ReturnType<PluginRuntimeDelegate['resolveActiveWorktreeContext']>>
+  rpc: PluginRuntimeRpc
+}) {
+  const readContext = getBoundPluginHostMethod('workspace.readContext')
+  if (!readContext) {
+    throw new Error('missing workspace.readContext')
+  }
+  const delegate = createDelegate(input.context, input.rpc)
+  const services = bindPluginHostServices({ delegate, pluginsDataDir: '/tmp/unused-plugins' })
+  const prepared = readContext.prepare(undefined)
+  expect(prepared.ok).toBe(true)
+  if (!prepared.ok) {
+    throw new Error(prepared.issue)
+  }
+  const workerResult = await prepared.execute({
+    pluginId: 'p',
+    surface: 'worker',
+    services,
+    scope: UNSCOPED_PLUGIN_HOST_CALL
+  })
+  const panelResult = await prepared.execute({
+    pluginId: 'p',
+    surface: 'panel',
+    services,
+    scope: UNSCOPED_PLUGIN_HOST_CALL
+  })
+  const change = await readPluginWorkspaceChange(delegate)
+  return {
+    worker: workerResult?.value,
+    panel: panelResult?.value,
+    change: change.change.context
+  }
+}
+
 describe('plugin bot attribution', () => {
   it('marks bot home folders, bot-owned worktrees, and excludes person or paired remote folders in workspace.list', async () => {
     const rpc: PluginRuntimeRpc = async (method) => {
@@ -156,48 +191,12 @@ describe('plugin bot attribution', () => {
   })
 
   it('attributes workspace.readContext (worker and panel) and readPluginWorkspaceChange for bot home, bot worktree, person workspace, and paired remote folder', async () => {
-    const readContext = getBoundPluginHostMethod('workspace.readContext')
-    if (!readContext) {
-      throw new Error('missing workspace.readContext')
-    }
-
-    const runScenario = async (input: {
-      context: Awaited<ReturnType<PluginRuntimeDelegate['resolveActiveWorktreeContext']>>
-      rpc: PluginRuntimeRpc
-    }) => {
-      const delegate = createDelegate(input.context, input.rpc)
-      const services = bindPluginHostServices({ delegate, pluginsDataDir: '/tmp/unused-plugins' })
-      const prepared = readContext.prepare(undefined)
-      expect(prepared.ok).toBe(true)
-      if (!prepared.ok) {
-        throw new Error(prepared.issue)
-      }
-      const workerResult = await prepared.execute({
-        pluginId: 'p',
-        surface: 'worker',
-        services,
-        scope: UNSCOPED_PLUGIN_HOST_CALL
-      })
-      const panelResult = await prepared.execute({
-        pluginId: 'p',
-        surface: 'panel',
-        services,
-        scope: UNSCOPED_PLUGIN_HOST_CALL
-      })
-      const change = await readPluginWorkspaceChange(delegate)
-      return {
-        worker: workerResult?.value,
-        panel: panelResult?.value,
-        change: change.change.context
-      }
-    }
-
     const botsList = {
       bots: [{ id: 'bot-1', name: 'Reviewer Bot', folderWorkspaceId: 'folder-bot-home' }]
     }
 
     // 1. Focused bot home folder
-    const botHome = await runScenario({
+    const botHome = await runReadContextScenario({
       context: {
         worktreeId: 'folder:folder-bot-home',
         path: '/profile/bots/reviewer',
@@ -227,7 +226,7 @@ describe('plugin bot attribution', () => {
     )
 
     // 2. Focused bot-owned Git worktree (raw id stripped on panel, bot preserved)
-    const botWt = await runScenario({
+    const botWt = await runReadContextScenario({
       context: {
         worktreeId: 'r1::/wt/bot-owned',
         path: '/wt/bot-owned',
@@ -259,7 +258,7 @@ describe('plugin bot attribution', () => {
       }
       throw new Error(`unexpected ${method}`)
     })
-    const personWt = await runScenario({
+    const personWt = await runReadContextScenario({
       context: {
         worktreeId: 'r1::/wt/person',
         path: '/wt/person',
@@ -274,7 +273,7 @@ describe('plugin bot attribution', () => {
     expect(personRpc.mock.calls.some(([method]) => method === 'bots.list')).toBe(false)
 
     // 4. Paired remote folder sharing folder.id with a local bot gets bot: null via folderWorkspace.show
-    const remoteViaShow = await runScenario({
+    const remoteViaShow = await runReadContextScenario({
       context: {
         worktreeId: 'folder:folder-bot-home',
         path: '/remote/work',
@@ -296,7 +295,7 @@ describe('plugin bot attribution', () => {
     expect(remoteViaShow.change).toMatchObject({ bot: null })
 
     // 5. Paired remote folder carrying hostId directly gets bot: null without misattribution
-    const remoteViaHostId = await runScenario({
+    const remoteViaHostId = await runReadContextScenario({
       context: Object.assign(
         {
           worktreeId: 'folder:folder-bot-home',
@@ -307,6 +306,9 @@ describe('plugin bot attribution', () => {
         { hostId: 'runtime:remote-1' }
       ),
       rpc: async (method) => {
+        if (method === 'folderWorkspace.show') {
+          return { folderWorkspace: null }
+        }
         if (method === 'bots.list') {
           return botsList
         }
@@ -317,10 +319,117 @@ describe('plugin bot attribution', () => {
     expect(remoteViaHostId.change).toMatchObject({ bot: null })
   })
 
+  it('attributes a remote folder carrying hostId when folderWorkspace.show matches host and botOwner', async () => {
+    const botsList = {
+      bots: [{ id: 'bot-1', name: 'Reviewer Bot', folderWorkspaceId: 'folder-bot-home' }]
+    }
+    const result = await runReadContextScenario({
+      context: Object.assign(
+        {
+          worktreeId: 'folder:folder-remote-bot',
+          path: '/remote/bot-folder',
+          branch: '',
+          displayName: 'Remote Bot Folder'
+        },
+        { hostId: 'runtime:remote-1' }
+      ),
+      rpc: async (method) => {
+        if (method === 'folderWorkspace.show') {
+          return {
+            folderWorkspace: {
+              id: 'folder-remote-bot',
+              executionHostId: 'runtime:remote-1',
+              botOwner: { botId: 'bot-1' }
+            }
+          }
+        }
+        if (method === 'bots.list') {
+          return botsList
+        }
+        throw new Error(`unexpected ${method}`)
+      }
+    })
+    expect(result.worker).toMatchObject({ bot: { id: 'bot-1', name: 'Reviewer Bot' } })
+    expect(result.panel).toMatchObject({ bot: { id: 'bot-1', name: 'Reviewer Bot' } })
+    expect(result.change).toMatchObject({ bot: { id: 'bot-1', name: 'Reviewer Bot' } })
+  })
+
+  it('ignores colliding local folder botOwner when remote folder context carries hostId', async () => {
+    const botsList = {
+      bots: [{ id: 'bot-1', name: 'Reviewer Bot', folderWorkspaceId: 'folder-bot-home' }]
+    }
+    const result = await runReadContextScenario({
+      context: Object.assign(
+        {
+          worktreeId: 'folder:folder-bot-home',
+          path: '/remote/work',
+          branch: '',
+          displayName: 'Remote Twin'
+        },
+        { hostId: 'runtime:remote-1' }
+      ),
+      rpc: async (method) => {
+        if (method === 'folderWorkspace.show') {
+          return {
+            folderWorkspace: {
+              id: 'folder-bot-home',
+              executionHostId: null,
+              botOwner: { botId: 'bot-1' }
+            }
+          }
+        }
+        if (method === 'bots.list') {
+          return botsList
+        }
+        throw new Error(`unexpected ${method}`)
+      }
+    })
+    expect(result.worker).toMatchObject({ bot: null })
+    expect(result.panel).toMatchObject({ bot: null })
+    expect(result.change).toMatchObject({ bot: null })
+  })
+
+  it('skips unqualified worktree.show and returns bot: null for paired remote Git worktrees', async () => {
+    const botsList = {
+      bots: [{ id: 'bot-1', name: 'Reviewer Bot', folderWorkspaceId: 'folder-bot-home' }]
+    }
+    const rpc = vi.fn<PluginRuntimeRpc>(async (method) => {
+      if (method === 'worktree.show') {
+        return { worktree: { id: 'r1::/wt/bot-owned', botOwner: { botId: 'bot-1' } } }
+      }
+      if (method === 'bots.list') {
+        return botsList
+      }
+      throw new Error(`unexpected ${method}`)
+    })
+    const result = await runReadContextScenario({
+      context: Object.assign(
+        {
+          worktreeId: 'r1::/wt/bot-owned',
+          path: '/remote/wt/bot-owned',
+          branch: 'refs/heads/feat/bot',
+          displayName: 'remote-wt'
+        },
+        { hostId: 'runtime:remote-1' }
+      ),
+      rpc
+    })
+    expect(result.worker).toMatchObject({ bot: null })
+    expect(result.panel).toMatchObject({ bot: null })
+    expect(result.change).toMatchObject({ bot: null })
+    expect(rpc.mock.calls.filter(([method]) => method === 'worktree.show')).toHaveLength(0)
+    expect(rpc.mock.calls.filter(([method]) => method === 'bots.list')).toHaveLength(0)
+  })
+
   it('re-emits workspace.changed when the bots save domain updates a bot name', async () => {
     let botName = 'Old Name'
-    let onState: ((domains: readonly string[] | undefined) => void) | null = null
-    let onSession: (() => void) | null = null
+    const listeners: {
+      onState: ((domains: readonly string[] | undefined) => void) | null
+      onSession: (() => void) | null
+    } = {
+      onState: null,
+      onSession: null
+    }
     const emitted: unknown[] = []
 
     const delegate = createDelegate(
@@ -352,18 +461,22 @@ describe('plugin bot attribution', () => {
         }
       },
       onSessionWritten: (listener) => {
-        onSession = listener
+        listeners.onSession = listener
         return () => {}
       },
       onStateWritten: (listener) => {
-        onState = listener
+        listeners.onState = listener
         return () => {}
       },
       delayMs: 5
     })
 
     try {
-      onSession?.()
+      const { onSession, onState } = listeners
+      if (!onSession || !onState) {
+        throw new Error('expected workspace context watchers to register listeners')
+      }
+      onSession()
       await vi.waitFor(() => {
         expect(emitted).toHaveLength(1)
       })
@@ -372,7 +485,7 @@ describe('plugin bot attribution', () => {
       })
 
       botName = 'Renamed Bot'
-      onState?.(['bots'])
+      onState(['bots'])
       await vi.waitFor(() => {
         expect(emitted).toHaveLength(2)
       })
