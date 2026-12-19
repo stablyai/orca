@@ -119,6 +119,7 @@ export const ProviderRateLimitsSchema = z
       .string()
       .nullish()
       .transform((value) => value ?? null),
+    notice: z.string().nullable().optional(),
     status: z.enum(['idle', 'fetching', 'ok', 'error', 'unavailable']),
     usageMetadata: UsageMetadataSchema.optional().catch(undefined)
   })
