@@ -268,7 +268,7 @@ describe('mobile crash reports', () => {
     // A native record from another build is another crash.
     expect(store.takeNativeEcho({ ...window, build: '0.0.39 211' })).toBe(false)
     expect(store.takeNativeEcho({ ...window, build: '0.0.40 212' })).toBe(true)
-    expect(store.takeNativeEcho(window)).toBe(true)
+    expect(store.takeNativeEcho({ ...window, build: '212' })).toBe(true)
     expect(store.takeNativeEcho(window)).toBe(false)
   })
 })
