@@ -8,6 +8,7 @@ import type {
   BrowserGeolocationResult,
   BrowserInterceptEnableResult,
   BrowserInterceptDisableResult,
+  BrowserInterceptedRequest,
   BrowserCaptureStartResult,
   BrowserCaptureStopResult,
   BrowserConsoleResult,
@@ -147,18 +148,24 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     browserPageId?: string
   ): Promise<BrowserInterceptEnableResult> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const urlPattern = patterns?.[0] ?? '**/*'
-      const args = ['network', 'route', urlPattern]
-      const result = (await this.execAgentBrowser(
-        sessionName,
-        args
-      )) as BrowserInterceptEnableResult
+      const urlPatterns = patterns?.length ? patterns : ['**/*']
+      // Why: agent-browser keeps one route per call and replies only { routed: <glob> }.
+      for (const urlPattern of urlPatterns) {
+        await this.execAgentBrowser(sessionName, ['network', 'route', urlPattern])
+        // Why: a later glob's failure leaves this route live, so swaps must still restore it.
+        const routedSession = this.sessions.get(sessionName)
+        if (routedSession) {
+          routedSession.activeInterceptPatterns = [
+            ...new Set([...routedSession.activeInterceptPatterns, urlPattern])
+          ]
+        }
+      }
       const session = this.sessions.get(sessionName)
       if (session) {
         this.pendingInterceptRestore.delete(sessionName)
-        session.activeInterceptPatterns = patterns?.length ? patterns : ['*']
+        session.activeInterceptPatterns = urlPatterns
       }
-      return result
+      return { enabled: true, patterns: urlPatterns }
     })
   }
 
@@ -167,27 +174,27 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     browserPageId?: string
   ): Promise<BrowserInterceptDisableResult> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const result = (await this.execAgentBrowser(sessionName, [
-        'network',
-        'unroute'
-      ])) as BrowserInterceptDisableResult
+      // Why: a bare unroute clears every route and replies only { unrouted: 'all' }.
+      await this.execAgentBrowser(sessionName, ['network', 'unroute'])
       const session = this.sessions.get(sessionName)
       if (session) {
         this.pendingInterceptRestore.delete(sessionName)
         session.activeInterceptPatterns = []
       }
-      return result
+      return { disabled: true }
     })
   }
 
   async interceptList(
     worktreeId?: string,
     browserPageId?: string
-  ): Promise<{ requests: unknown[] }> {
+  ): Promise<{ requests: BrowserInterceptedRequest[] }> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return (await this.execAgentBrowser(sessionName, ['network', 'requests'])) as {
-        requests: unknown[]
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's `network requests --json` data has this shape; it names the id `requestId`.
+      const result = (await this.execAgentBrowser(sessionName, ['network', 'requests'])) as {
+        requests: (Omit<BrowserInterceptedRequest, 'id'> & { requestId: string })[]
       }
+      return { requests: result.requests.map((r) => ({ ...r, id: r.requestId })) }
     })
   }
 
