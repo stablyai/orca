@@ -69,6 +69,21 @@ export function AutomationAdvancedRows({
           disabled={disabled}
           onSelect={(grace) => change({ grace })}
         />
+        <ListRow
+          key="spread"
+          title={t('automations.mobile.startAtScheduledTime', 'Start at scheduled time')}
+          accessory={
+            <MobileSwitch
+              accessibilityLabel={t(
+                'automations.mobile.startAtScheduledTime',
+                'Start at scheduled time'
+              )}
+              value={draft.skipScheduleSpread}
+              onValueChange={(skipScheduleSpread) => change({ skipScheduleSpread })}
+              disabled={disabled}
+            />
+          }
+        />
       </ListGroup>
       <SectionHeader title={t('automations.mobile.workspace', 'Workspace')} />
       <ListGroup>

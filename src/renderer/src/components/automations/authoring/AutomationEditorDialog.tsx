@@ -77,6 +77,7 @@ export type AutomationDraft = {
   // Validate new input strictly; do not re-judge a saved cadence that still runs.
   savedSchedule: string | null
   missedRunGraceMinutes: string
+  skipScheduleSpread: boolean
   scheduleWarning: string | null
   /** The bot automation being edited, as saved: its chat changes it, so a handoff names this, not unsaved input. */
   savedBotAutomation?: { name: string; botId: string; on: readonly AutomationEventTrigger[] }

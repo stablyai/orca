@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { Automation } from '../../../shared/automations/automation-definition'
-import { updatedAutomationSchedule } from './automation-schedule-operations'
+import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
+import type { Repo } from '../../../shared/repository/repo-types'
+import { createAutomation } from './automation-definition-operations'
+import { updateAutomation } from './automation-definition-update'
+import {
+  getAutomationScheduleSpreadMs,
+  updatedAutomationSchedule
+} from './automation-schedule-operations'
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -42,6 +49,20 @@ describe('updatedAutomationSchedule', () => {
   })
 
   // Older parsers compare uppercase keywords, so a lowercase rule stored as typed reads as invalid there.
+  it('returns zero spread when the automation opted out, and the default otherwise', () => {
+    let sawSpread = false
+    for (let index = 0; index < 50; index += 1) {
+      const base = { ...paused, id: `auto-${index}`, rrule: 'FREQ=HOURLY;BYMINUTE=0' }
+      if (getAutomationScheduleSpreadMs(base, 'desktop', dtstart) > 0) {
+        sawSpread = true
+      }
+      expect(
+        getAutomationScheduleSpreadMs({ ...base, skipScheduleSpread: true }, 'desktop', dtstart)
+      ).toBe(0)
+    }
+    expect(sawSpread).toBe(true)
+  })
+
   it('stores an edited RRULE uppercase', () => {
     const { rrule } = updatedAutomationSchedule(
       paused,
@@ -50,5 +71,68 @@ describe('updatedAutomationSchedule', () => {
     )
 
     expect(rrule).toBe('FREQ=WEEKLY;BYDAY=MO,FR;BYHOUR=9;BYMINUTE=0')
+  })
+})
+
+describe('skipScheduleSpread persistence', () => {
+  const dtstart = Date.UTC(2026, 5, 1, 9)
+  const operations = () => {
+    const state = getDefaultPersistedState('/home/test')
+    const repo: Repo = {
+      id: 'r1',
+      path: '/repo',
+      displayName: 'test',
+      badgeColor: '#fff',
+      addedAt: 1
+    }
+    state.repos = [repo]
+    return { state, storageAuthority: 'desktop' as const, flush: () => {}, recordCreated: () => {} }
+  }
+
+  const createSkipped = () => {
+    const ops = operations()
+    const automation = createAutomation(ops, {
+      name: 'Hourly',
+      prompt: 'Run.',
+      agentId: 'claude',
+      projectId: 'r1',
+      workspaceMode: 'existing',
+      workspaceId: 'r1::wt1',
+      timezone: 'UTC',
+      timezoneExplicit: true,
+      rrule: 'FREQ=HOURLY;BYMINUTE=0',
+      dtstart,
+      skipScheduleSpread: true
+    })
+    return { ops, automation }
+  }
+
+  it('keeps the opt-out on create and defaults absent on create without it', () => {
+    const { automation } = createSkipped()
+    expect(automation.skipScheduleSpread).toBe(true)
+    expect(getAutomationScheduleSpreadMs(automation, 'desktop', dtstart)).toBe(0)
+
+    const plain = createAutomation(operations(), {
+      name: 'Hourly',
+      prompt: 'Run.',
+      agentId: 'claude',
+      projectId: 'r1',
+      workspaceMode: 'existing',
+      workspaceId: 'r1::wt1',
+      timezone: 'UTC',
+      rrule: 'FREQ=HOURLY;BYMINUTE=0',
+      dtstart
+    })
+    expect(plain).not.toHaveProperty('skipScheduleSpread')
+  })
+
+  it('applies the opt-out and its removal on update', () => {
+    const { ops, automation } = createSkipped()
+    expect(
+      updateAutomation(ops, automation.id, { skipScheduleSpread: false }).skipScheduleSpread
+    ).toBe(false)
+    expect(
+      updateAutomation(ops, automation.id, { skipScheduleSpread: true }).skipScheduleSpread
+    ).toBe(true)
   })
 })

@@ -217,6 +217,7 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
     `workspaceId: ${automation.workspaceId ?? 'null'}`,
     `baseBranch: ${automation.baseBranch ?? 'null'}`,
     `reuseSession: ${automation.reuseSession}`,
+    `skipScheduleSpread: ${automation.skipScheduleSpread ?? false}`,
     `target: ${automation.executionTargetType}:${automation.executionTargetId}`,
     ...(result.owner ? [`host: ${formatOwnerSelector(result.owner.selector)}`] : []),
     `prompt: ${automation.prompt}`

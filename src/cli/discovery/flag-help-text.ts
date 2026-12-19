@@ -135,6 +135,10 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     '--extra-agent-args=<args> Extra agent arguments for fresh runs; empty clears',
   'workspace-mode': '--workspace-mode <mode> existing or new-per-run',
   'missed-run-grace-minutes': '--missed-run-grace-minutes <n> Missed-run grace window',
+  'skip-schedule-spread':
+    '--skip-schedule-spread Start at the first tick at or after the scheduled time, with no spread delay',
+  'spread-schedule':
+    '--spread-schedule       Use the default spread delay after the scheduled time',
   'value-stdin': '--value-stdin          Read value payload from stdin',
   'window-id': '--window-id <id>      Target a window id from list-windows',
   'window-index': '--window-index <n>   Target a window index from list-windows',

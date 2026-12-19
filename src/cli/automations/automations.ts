@@ -45,6 +45,7 @@ import {
   getProviderFlag,
   getReuseSessionFlag,
   getScheduleFlag,
+  getSkipScheduleSpreadFlag,
   getSourceContextFlag,
   getWorkspaceModeFlag
 } from './automation-handler-flags'
@@ -96,14 +97,14 @@ async function resolveDefaultTarget(
   if (target.repo || target.workspace || client.isRemote) {
     return target
   }
-  try {
-    return { workspace: await resolveCurrentWorktreeSelector(cwd, client, 'workspace') }
-  } catch (error) {
-    if (error instanceof RuntimeClientError && error.code === 'selector_ambiguous') {
-      throw error
-    }
-    return {}
-  }
+  return resolveCurrentWorktreeSelector(cwd, client, 'workspace')
+    .then((workspace) => ({ workspace }))
+    .catch((error) => {
+      if (error instanceof RuntimeClientError && error.code === 'selector_ambiguous') {
+        throw error
+      }
+      return {}
+    })
 }
 
 // Read the authoritative owner for fencing; older hosts omit it and impose no precondition.
@@ -111,8 +112,7 @@ async function resolveAutomationMutationState(
   client: Parameters<CommandHandler>[0]['client'],
   id: string
 ): Promise<AutomationShowPayload> {
-  const result = await client.call<AutomationShowPayload>('automation.show', { id })
-  return result.result
+  return (await client.call<AutomationShowPayload>('automation.show', { id })).result
 }
 
 export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
@@ -163,15 +163,14 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       baseBranch: getBaseBranchFlag(flags) ?? undefined,
       reuseSession: getReuseSessionFlag(flags),
       ...getTimezoneFlags(flags),
+      skipScheduleSpread: getSkipScheduleSpreadFlag(flags),
       enabled: getEnabledFlag(flags),
       missedRunGraceMinutes: getOptionalPositiveIntegerFlag(flags, 'missed-run-grace-minutes'),
       ...schedule
     } satisfies AutomationCreateParams
     await assertAutomationFieldsSupported(client, create)
     const { writer, params } = await routeAutomationCreate(client, target, create)
-    if (writer !== client) {
-      await assertAutomationFieldsSupported(writer, create)
-    }
+    await (writer !== client ? assertAutomationFieldsSupported(writer, create) : undefined)
     // The caller's chat lives on this client's host, so only a local write names it.
     const result = await writer.call<{ automation: Automation }>('automation.create', {
       ...params,
@@ -193,7 +192,6 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     const setupDecision = getAutomationSetupFlag(flags)
     const target = await getExplicitTarget(flags, cwd, client)
     // `--trigger none` on edit leaves only the automation's events to start it.
-    const schedule = getScheduleFlag(flags, { allowEventOnly: true })
     const on = getEventTriggersFlag(flags)
     const once = getOnceFlags(flags)
     const botEdits = getBotTargetEditFlags(flags)
@@ -216,11 +214,12 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       baseBranch: getBaseBranchFlag(flags),
       reuseSession: getReuseSessionFlag(flags),
       ...getTimezoneFlags(flags),
+      skipScheduleSpread: getSkipScheduleSpreadFlag(flags),
       enabled: getEnabledFlag(flags),
       missedRunGraceMinutes: getOptionalPositiveIntegerFlag(flags, 'missed-run-grace-minutes'),
       ...(on ? { on } : {}),
       ...(once ? { once } : {}),
-      ...schedule
+      ...getScheduleFlag(flags, { allowEventOnly: true })
     } satisfies AutomationUpdateParams
     await assertAutomationFieldsSupported(client, updates)
     const { owner: expectedOwner, automation: current } = await resolveAutomationMutationState(

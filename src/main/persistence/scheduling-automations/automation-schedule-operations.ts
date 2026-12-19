@@ -132,6 +132,9 @@ export function getAutomationScheduleSpreadMs(
   authority: AutomationStorageAuthority,
   occurrence: number
 ): number {
+  if (automation.skipScheduleSpread) {
+    return 0
+  }
   return automationScheduleSpreadMs(
     automation,
     occurrence,

@@ -30,7 +30,8 @@ const editsSchema = z
     extraAgentArgs: z.string(),
     precheckCommand: z.string(),
     precheckTimeout: z.string(),
-    grace: z.string()
+    grace: z.string(),
+    skipScheduleSpread: z.boolean()
   } satisfies Record<keyof AutomationDraft, z.ZodType>)
   .partial()
 

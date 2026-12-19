@@ -88,7 +88,7 @@ describe('automationIsDue', () => {
   })
 })
 
-function hourly(nextRunAt: number): Automation {
+function hourly(nextRunAt: number, skipScheduleSpread = false): Automation {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the code under test reads only these fields
   return {
     id: LATE_SPREAD_ID,
@@ -97,7 +97,8 @@ function hourly(nextRunAt: number): Automation {
     timezone: 'UTC',
     enabled: true,
     nextRunAt,
-    missedRunGraceMinutes: 720
+    missedRunGraceMinutes: 720,
+    ...(skipScheduleSpread ? { skipScheduleSpread: true } : {})
   } satisfies Partial<Automation> as Automation
 }
 
@@ -189,6 +190,56 @@ describe('due pass after a missed tick', () => {
   })
 })
 
+describe('due pass for an automation that opted out of the spread', () => {
+  it('starts it on the first tick at or after the nominal time, once for that occurrence', async () => {
+    const automation = hourly(HOUR_START - 3_600_000, true)
+    const createRun = vi.fn<TriggerRuns['createRun']>(
+      async (_automation, scheduledFor) =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only scheduledFor is read by this fixture.
+        ({ scheduledFor }) as AutomationRun
+    )
+    const advanceNextRun = vi.fn<TriggerRuns['advanceNextRun']>(async () => automation)
+    let advancing: Promise<unknown> | undefined
+    const launch = vi.fn<AutomationTriggerRunContext['launch']>(
+      (_automation, _run, _target, afterCreate) => {
+        advancing = afterCreate?.()
+      }
+    )
+    const ctx = stubTriggerContext({
+      store: {
+        listAutomations: () => [automation],
+        listAutomationRuns: () => [],
+        getLatestAutomationOccurrence: (entry, now) => {
+          if (now === undefined) {
+            throw new Error('the due pass passes its own now')
+          }
+          return latestAutomationOccurrenceAtOrBefore(entry.rrule, DTSTART, now, 'UTC')
+        },
+        getAutomationScheduleSpreadMs: (entry, occurrence) =>
+          automationScheduleSpreadMs(entry, occurrence, 'UTC')
+      },
+      runs: { createRun, advanceNextRun },
+      resolveTarget: () => ({
+        ok: false,
+        errorCode: 'noDispatchHost',
+        error: 'Unavailable in test'
+      }),
+      launch
+    })
+    // 30s after the nominal slot: well inside the default spread for this id.
+    expect(hourlySpread(LATE_SPREAD_ID)).toBeGreaterThan(30_000)
+    await runDueAutomations({
+      ctx,
+      now: HOUR_START + 30_000,
+      isActive: () => true,
+      captureTarget: (entry) => entry
+    })
+    await advancing
+    expect(createRun).toHaveBeenCalledExactlyOnceWith(automation, HOUR_START)
+    expect(launch).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('restart inside a newer occurrence spread', () => {
   it('strands the superseded held run instead of launching it before the new one', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the decision reads only status and scheduledFor
@@ -242,6 +293,40 @@ describe('restart inside the held occurrence own spread', () => {
     const spread = hourlySpread(LATE_SPREAD_ID)
     expect(decide(HOUR_START + spread, spread)).toBe('due')
     expect(decide(HOUR_START + 30_000, 0)).toBe('due')
+  })
+})
+
+describe('restart catch-up for an automation that opted out of the spread', () => {
+  it('leaves the held run to the due pass, which runs it at its nominal time', () => {
+    const automation = hourly(HOUR_START, true)
+    const heldSpreadMs = automationScheduleSpreadMs(automation, HOUR_START, 'UTC')
+    expect(heldSpreadMs).toBe(0)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the decision reads only status and scheduledFor
+    const run = {
+      status: 'pending',
+      scheduledFor: HOUR_START
+    } satisfies Partial<AutomationRun> as AutomationRun
+    expect(
+      restartCatchUpDecision({
+        automation,
+        run,
+        now: HOUR_START + 30_000,
+        wakeGateDelayMs: 0,
+        latestOccurrence: HOUR_START,
+        heldSpreadMs
+      })
+    ).toBe('due')
+    // Past grace it is still stranded, exactly as a spread automation's held run is.
+    expect(
+      restartCatchUpDecision({
+        automation: { ...automation, missedRunGraceMinutes: 0 },
+        run,
+        now: HOUR_START + 180_000,
+        wakeGateDelayMs: 0,
+        latestOccurrence: HOUR_START,
+        heldSpreadMs
+      })
+    ).toBe('strand')
   })
 })
 

@@ -128,6 +128,7 @@ export function createAutomation(
     runContext: contexts.runContext ?? input.runContext ?? null,
     sourceContext: contexts.sourceContext ?? input.sourceContext ?? null,
     ...botAndTriggerFields(input),
+    ...(input.skipScheduleSpread ? { skipScheduleSpread: true } : {}),
     projectId: input.projectId,
     ...executionTarget,
     schedulerOwner,

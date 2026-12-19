@@ -143,9 +143,7 @@ export async function saveOrcaAutomation(
     setupDecision,
     automation: currentAutomation
   })
-  if (trust?.decision === 'skip') {
-    setupDecision = 'skip'
-  }
+  setupDecision = trust?.decision === 'skip' ? 'skip' : setupDecision
 
   const runContext = targetEdited
     ? (recordedContext ??
@@ -212,7 +210,8 @@ export async function saveOrcaAutomation(
     ...(edited('reuseSession') || edited('workspaceMode')
       ? { reuseSession: draft.workspaceMode === 'existing' && draft.reuseSession }
       : {}),
-    ...(edited('missedRunGraceMinutes') ? { missedRunGraceMinutes } : {})
+    ...(edited('missedRunGraceMinutes') ? { missedRunGraceMinutes } : {}),
+    ...(edited('skipScheduleSpread') ? { skipScheduleSpread: draft.skipScheduleSpread } : {})
   }
   if (!currentAutomation || (scheduleEdited && currentAutomation.rrule !== rrule)) {
     updates.rrule = rrule
@@ -240,6 +239,9 @@ export async function saveOrcaAutomation(
     missedRunGraceMinutes: currentAutomation
       ? currentAutomation.missedRunGraceMinutes
       : missedRunGraceMinutes,
+    skipScheduleSpread: currentAutomation
+      ? currentAutomation.skipScheduleSpread
+      : draft.skipScheduleSpread,
     ...updates
   })
 

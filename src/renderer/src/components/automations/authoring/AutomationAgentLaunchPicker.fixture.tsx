@@ -28,6 +28,7 @@ const DRAFT: AutomationDraft = {
   customSchedule: '',
   savedSchedule: null,
   missedRunGraceMinutes: '',
+  skipScheduleSpread: false,
   scheduleWarning: null,
   bot: null
 }

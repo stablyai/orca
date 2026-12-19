@@ -137,6 +137,69 @@ describe('automations create --base-branch', () => {
   })
 })
 
+describe('automations schedule spread flags', () => {
+  it('sends --skip-schedule-spread on create and --spread-schedule on edit', async () => {
+    const client = new RuntimeClient('/unused', undefined, null, 'test-host', 'orca')
+    const call = vi.spyOn(client, 'call').mockResolvedValue({
+      id: 'request',
+      ok: true,
+      result: { automation: { id: 'automation', workspaceMode: 'new_per_run' }, owner: null },
+      _meta: { runtimeId: 'host' }
+    })
+    vi.spyOn(process.stdout, 'write').mockReturnValue(true)
+
+    await AUTOMATION_HANDLERS['automations create']({
+      flags: new Map<string, string | boolean>([
+        ['name', 'Hourly'],
+        ['trigger', 'hourly'],
+        ['provider', 'codex'],
+        ['prompt', 'Check'],
+        ['skip-schedule-spread', true]
+      ]),
+      client,
+      cwd: '/unused',
+      json: true
+    })
+    const createCall = call.mock.calls.find(([method]) => method === 'automation.create')
+    expect(createCall?.[1]).toMatchObject({ skipScheduleSpread: true })
+
+    await AUTOMATION_HANDLERS['automations edit']({
+      flags: new Map<string, string | boolean>([
+        ['id', 'automation'],
+        ['spread-schedule', true]
+      ]),
+      client,
+      cwd: '/unused',
+      json: true
+    })
+    expect(call).toHaveBeenCalledWith(
+      'automation.update',
+      expect.objectContaining({
+        updates: expect.objectContaining({ skipScheduleSpread: false })
+      })
+    )
+  })
+
+  it('refuses both spread switches on edit before any runtime call', async () => {
+    const client = new RuntimeClient('/unused', undefined, null, null, 'orca')
+    const call = vi.spyOn(client, 'call').mockRejectedValue(new Error('Unexpected runtime call'))
+
+    await expect(
+      AUTOMATION_HANDLERS['automations edit']({
+        flags: new Map<string, string | boolean>([
+          ['id', 'automation'],
+          ['skip-schedule-spread', true],
+          ['spread-schedule', true]
+        ]),
+        client,
+        cwd: '/unused',
+        json: true
+      })
+    ).rejects.toMatchObject({ code: 'invalid_argument' })
+    expect(call).not.toHaveBeenCalled()
+  })
+})
+
 describe('automations runs', () => {
   it.each([
     ['id', 'Missing value for --id'],

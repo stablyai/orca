@@ -114,6 +114,7 @@ export async function saveBotAutomation(
       // Unchanged, it is left out, so an automation whose bot was deleted can still be renamed.
       ...(botEdited && !isSameBotTarget(current?.bot, bot) ? { bot } : {}),
       ...(edited('missedRunGraceMinutes') ? { missedRunGraceMinutes } : {}),
+      ...(edited('skipScheduleSpread') ? { skipScheduleSpread: draft.skipScheduleSpread } : {}),
       ...(scheduleEdited
         ? botSchedulePatch(draft.eventsOnly === true, current, {
             rrule,
@@ -164,7 +165,8 @@ export async function saveBotAutomation(
     timezone,
     rrule,
     dtstart: time.now,
-    missedRunGraceMinutes
+    missedRunGraceMinutes,
+    skipScheduleSpread: draft.skipScheduleSpread
   }
   const saved = await createAutomationOnDestination(
     here.authority,

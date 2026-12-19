@@ -155,6 +155,7 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
     dayOfWeek: '1',
     customSchedule: '',
     missedRunGraceMinutes: '720',
+    skipScheduleSpread: false,
     savedSchedule: null,
     scheduleWarning: null
   })

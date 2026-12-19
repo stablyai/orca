@@ -182,6 +182,7 @@ export class RuntimeAutomationController {
           reuseSession: input.reuseSession,
           timezone: input.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
           timezoneExplicit: input.timezoneExplicit,
+          skipScheduleSpread: input.skipScheduleSpread,
           rrule: input.rrule,
           dtstart: input.dtstart,
           enabled: input.enabled,
@@ -200,11 +201,8 @@ export class RuntimeAutomationController {
     updates: RuntimeAutomationUpdateInput,
     options?: AutomationUpdatePreconditions
   ): Promise<Automation> {
-    const store = this.store
-    if (!store?.updateAutomation) {
-      throw new Error('runtime_unavailable')
-    }
-    const updateAutomation = store.updateAutomation.bind(store)
+    const store = this.store ?? this.unavailable()
+    const updateAutomation = store.updateAutomation?.bind(store) ?? this.unavailable()
     const current = this.show(id)
     const [
       { copyRuntimeAutomationPatchValues, hasRuntimeAutomationUpdateValue },

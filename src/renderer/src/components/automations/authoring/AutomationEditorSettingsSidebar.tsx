@@ -14,6 +14,7 @@ import { AutomationMissedRunGraceField } from './AutomationMissedRunGraceField'
 import { AutomationPrecheckFields } from './AutomationPrecheckFields'
 import AutomationProjectCombobox from './AutomationProjectCombobox'
 import { AutomationSchedulePicker } from './AutomationSchedulePicker'
+import { AutomationScheduleSpreadField } from './AutomationScheduleSpreadField'
 import { AutomationSessionField } from './AutomationSessionField'
 import { AutomationSetupDecisionField } from './AutomationSetupDecisionField'
 import { AutomationWorkspaceField } from './AutomationWorkspaceField'
@@ -193,6 +194,11 @@ export function AutomationEditorSettingsSidebar({
                 )
             : undefined
         )}
+        {!draft.eventsOnly ? (
+          <div className="mb-4">
+            <AutomationScheduleSpreadField draft={draft} onDraftChange={onDraftChange} />
+          </div>
+        ) : null}
         {saved?.on.length ? (
           <AutomationBotEventsField
             triggers={saved.on}
@@ -278,6 +284,11 @@ export function AutomationEditorSettingsSidebar({
         {schedulePicker(
           t('auto.components.automations.AutomationEditorDialog.c4b19094c2', 'Schedule')
         )}
+        {!draft.eventsOnly ? (
+          <div className="mb-4">
+            <AutomationScheduleSpreadField draft={draft} onDraftChange={onDraftChange} />
+          </div>
+        ) : null}
         <div className="mb-4">
           <AutomationMissedRunGraceField
             disabled={false}

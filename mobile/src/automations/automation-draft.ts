@@ -37,6 +37,7 @@ export type AutomationDraft = {
   precheckCommand: string
   precheckTimeout: string
   grace: string
+  skipScheduleSpread: boolean
 }
 
 export function newAutomationDraft(current?: MobileAutomation): AutomationDraft {
@@ -58,7 +59,8 @@ export function newAutomationDraft(current?: MobileAutomation): AutomationDraft 
     extraAgentArgs: current?.extraAgentArgs ?? '',
     precheckCommand: current?.precheck?.command ?? '',
     precheckTimeout: String(current?.precheck?.timeoutSeconds ?? 60),
-    grace: String(current?.missedRunGraceMinutes ?? 720)
+    grace: String(current?.missedRunGraceMinutes ?? 720),
+    skipScheduleSpread: current?.skipScheduleSpread ?? false
   }
 }
 
@@ -69,9 +71,8 @@ export function automationDraftEdits(
 ): Partial<AutomationDraft> | null {
   const before = new Map(Object.entries(original))
   const edits = Object.entries(draft).filter(([key, value]) => value !== before.get(key))
-  return edits.some(([key]) => key !== 'targetEdited' && key !== 'setupDecisionEdited')
-    ? Object.fromEntries(edits)
-    : null
+  const changed = edits.some(([key]) => key !== 'targetEdited' && key !== 'setupDecisionEdited')
+  return changed ? Object.fromEntries(edits) : null
 }
 
 export function automationDraftChanged(original: AutomationDraft, draft: AutomationDraft): boolean {
@@ -81,10 +82,8 @@ export function automationDraftChanged(original: AutomationDraft, draft: Automat
 // The host checks arguments for an agent or surface this build doesn't know.
 function assertKnownExtraAgentArgs(draft: AutomationDraft): void {
   const { agentId, surface } = draft
-  if (
-    isTuiAgent(agentId) &&
-    (surface === undefined || surface === 'chat' || surface === 'terminal')
-  ) {
+  const surfaceKnown = surface === undefined || surface === 'chat' || surface === 'terminal'
+  if (isTuiAgent(agentId) && surfaceKnown) {
     assertAutomationExtraAgentArgs({ ...draft, agentId, surface })
   }
 }
@@ -193,7 +192,8 @@ function editableFields(draft: AutomationDraft): UpdateFields {
     precheck: draft.precheckCommand.trim()
       ? { command: draft.precheckCommand, timeoutSeconds: Number(draft.precheckTimeout) }
       : null,
-    missedRunGraceMinutes: Number(draft.grace)
+    missedRunGraceMinutes: Number(draft.grace),
+    skipScheduleSpread: draft.skipScheduleSpread
   }
 }
 

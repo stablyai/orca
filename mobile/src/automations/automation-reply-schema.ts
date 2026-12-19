@@ -35,6 +35,7 @@ export const automationSchema = z.looseObject({
   extraAgentArgs: z.string().optional(),
   setupDecision: z.enum(['inherit', 'run', 'skip']).optional(),
   missedRunGraceMinutes: z.number(),
+  skipScheduleSpread: z.boolean().optional(),
   runContext: z
     .object({
       kind: z.literal('workspace-run'),

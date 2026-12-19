@@ -13,6 +13,7 @@ export const RUNTIME_AUTOMATION_PATCH_KEYS = [
   'setupTrustHash',
   'reuseSession',
   'timezone',
+  'skipScheduleSpread',
   'rrule',
   'dtstart',
   'enabled',

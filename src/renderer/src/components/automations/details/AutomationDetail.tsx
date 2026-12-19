@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
-import { automationCadenceLabel } from './automation-when-label'
+import { automationCadenceLabel, formatAutomationGrace } from './automation-when-label'
 import { formatUiNarrowDuration } from '@/i18n/relative-time-format'
 import {
   AUTOMATION_EDITOR_SECTION_LABEL_CLASS,
@@ -18,8 +18,7 @@ import type { AutomationTargetAvailability } from '../hosts/automation-target-av
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import { getAutomationHostDetailDisplay } from '../hosts/automation-host-detail-display'
 import { getAutomationSourceDisplay } from './automation-source-display'
-import { translate } from '@/i18n/i18n'
-import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { AutomationPromptDisclosure } from './AutomationPromptDisclosure'
 import { automationRunErrorText } from '../runs/automation-run-error-copy'
 import {
@@ -94,23 +93,6 @@ function DetailPropertySection({
       </dl>
     </section>
   )
-}
-
-function formatGrace(minutes: number, t: Translate = translate): string {
-  if (minutes <= 0) {
-    return t('auto.components.automations.AutomationDetail.noGrace', 'No grace')
-  }
-  if (minutes < 60) {
-    return t('auto.components.automations.AutomationDetail.graceMinutes', '{{count}} minutes', {
-      count: minutes,
-      defaultValue_one: '{{count}} minute'
-    })
-  }
-  const hours = minutes / 60
-  return t('auto.components.automations.AutomationDetail.graceHours', '{{count}} hours', {
-    count: hours,
-    defaultValue_one: '{{count}} hour'
-  })
 }
 
 const NO_HISTORY_RECOVERY = (): void => {}
@@ -199,7 +181,14 @@ export function AutomationDetail({
     {
       key: 'grace',
       label: t('auto.components.automations.AutomationDetail.missedRunGrace', 'Missed-run grace'),
-      value: formatGrace(automation.missedRunGraceMinutes, t)
+      value: formatAutomationGrace(automation.missedRunGraceMinutes, t)
+    },
+    {
+      key: 'scheduleSpread',
+      label: t('automations.scheduleSpread.label', 'Schedule spread'),
+      value: automation.skipScheduleSpread
+        ? t('automations.scheduleSpread.detailSkipped', 'On time (no spread)')
+        : t('automations.scheduleSpread.detailDefault', 'Spread a few minutes (default)')
     },
     {
       key: 'precheck',

@@ -9237,6 +9237,7 @@
       "timeoutMinutes": "{{count}} min",
       "timeoutSeconds": "{{count}} sec",
       "catchUp": "Catch up missed runs",
+      "startAtScheduledTime": "Start at scheduled time",
       "baseBranch": "Base branch",
       "defaultBranch": "Default",
       "setupScript": "Setup script",

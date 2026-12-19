@@ -6639,6 +6639,7 @@
       "timeoutMinutes": "{{count}} 分钟",
       "timeoutSeconds": "{{count}} 秒",
       "catchUp": "补跑错过的运行",
+      "startAtScheduledTime": "在计划时间开始",
       "baseBranch": "基础分支",
       "defaultBranch": "默认",
       "setupScript": "设置脚本",
