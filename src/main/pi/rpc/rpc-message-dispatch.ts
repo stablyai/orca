@@ -14,6 +14,7 @@ import type {
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import { applyPiRpcSessionOption } from './options/rpc-options'
 import { PiRpcPromptError, preparePiRpcPrompt, type PiRpcPrompt } from './prompts/rpc-prompt'
+import { isPiReloadPrompt, piReloadPromptUnavailable } from './reload/rpc-reload-session'
 import type { PiRpcSession, PiRpcSessionDeps } from './rpc-session'
 
 type DispatchInput = Parameters<StructuredAgentSessionAdapter['dispatch']>[0]
@@ -56,6 +57,27 @@ export async function dispatchPiRpcMessage(
   input.signal?.throwIfAborted()
   if (!isCurrent() || session.connection.closed) {
     return exited()
+  }
+  if (isPiReloadPrompt(prompt) && session.startup.commands === undefined) {
+    // The shared refresh keeps running for other readers; only this send stops with its signal.
+    await waitForPromiseWithSignal(session.startup.refreshCommands(), input.signal)
+    input.signal?.throwIfAborted()
+    if (!isCurrent() || session.connection.closed) {
+      return exited()
+    }
+  }
+  if (piReloadPromptUnavailable(prompt, session.startup.commands)) {
+    logger.warn('Pi /reload refused: this chat has no reload command to run it', {
+      scope: 'pi-reload',
+      sessionId: input.sessionId
+    })
+    return {
+      state: 'rejected',
+      ...agentSessionFailureWords(agentSessionFailureFact('commandUnavailable'), {
+        agentName: 'Pi',
+        surface: 'rejection'
+      })
+    }
   }
   input.onInputPreparation?.()
   // Pi refuses prompts during a requested compaction. Wait it out, then reapply this send's

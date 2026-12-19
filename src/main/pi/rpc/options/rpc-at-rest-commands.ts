@@ -20,15 +20,20 @@ import {
   type PiSessionlessProbeConnection
 } from './rpc-model-catalog-probe'
 import { readPiRpcCommands } from './rpc-options'
+import { piReloadLaunchField, withPiReloadCommand } from '../reload/rpc-reload-extension'
+import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 
 export type PiAtRestCommandDeps = {
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   resolveEnvironment: () => Promise<NodeJS.ProcessEnv>
+  /** Where a live Pi launch writes its /reload bridge extension. */
+  stateDirectory: string
   refreshEnvironmentAfterMiss?: (askedAt: number) => Promise<void>
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   resolveCommand?: typeof resolveCliCommand
   probeVersion?: AgentCliVersionReader
   connect?: (launch: ProviderProcessLaunch) => PiSessionlessProbeConnection
+  logger?: StructuredAgentSessionLogger
 }
 
 /** Covers invocation resolution and the probe itself. */
@@ -92,6 +97,11 @@ export class PiAtRestCommandCatalog extends AtRestCommandCatalog {
               throw new Error('Pi command context retired')
             }
             admitted()
+            // Only offer /reload where the live chat will actually pass its bridge to Pi.
+            const reload = await piReloadLaunchField({
+              dataDirectory: deps.stateDirectory,
+              ...(deps.logger ? { logger: deps.logger } : {})
+            })
             const launch = buildPiRpcLaunch({
               command,
               prefixArgs,
@@ -108,7 +118,12 @@ export class PiAtRestCommandCatalog extends AtRestCommandCatalog {
               (connection) => readPiRpcCommands(connection),
               { label: 'pi-commands', signal, timeoutMs: PROBE_TIMEOUT_MS }
             )
-            return { commands: result.commands, fromAgent: true }
+            return {
+              commands: result.commands
+                ? withPiReloadCommand(result.commands, reload.reloadExtension !== undefined)
+                : undefined,
+              fromAgent: true
+            }
           } finally {
             release()
           }

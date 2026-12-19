@@ -57,6 +57,8 @@ function createPiRpcAdapter(context: StructuredAgentAdapterContext): StructuredA
       resolveWorkspacePath: deps.resolveWorkspacePath,
       resolveEnvironment: () => context.environment.resolveAgentEnvironment('pi'),
       refreshEnvironmentAfterMiss: context.environment.refreshAfterMissingProgram,
+      stateDirectory: deps.stateDirectory,
+      logger: deps.logger,
       ...(deps.resolveAgentCommandSettings
         ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
         : {})

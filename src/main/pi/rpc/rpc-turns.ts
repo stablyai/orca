@@ -21,7 +21,7 @@ import { interpretReplayedPiPromptReply, piTurnEndEvents } from './relay/pi-rela
 export class PiRpcTurns {
   readonly usage: PiRpcUsageReadBack
   private readonly messages: PiRpcMessages
-  private readonly delivery: PiRpcPromptDelivery
+  readonly delivery: PiRpcPromptDelivery
   private readonly idleCheck: PiRpcIdleCheck
   private revision = 0
   private turn = 0
@@ -80,6 +80,8 @@ export class PiRpcTurns {
           this.turnSettling = false
           this.idleCheck.schedule(this.revision)
         }
+        // A refused prompt schedules no idle check, so a held reload refresh needs this release to run.
+        this.deps.dispatchReleased?.()
       }
     })
   }
