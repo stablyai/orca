@@ -224,7 +224,7 @@ export function AgentInstallOffers({
           {onOpenAgentSettings ? (
             <AgentSettingsMenuItem variant={variant} onSelect={onOpenAgentSettings} />
           ) : (
-            <OpenAgentSettingsMenuItem variant={variant} />
+            <OpenAgentSettingsMenuItem variant={variant} host={hostTarget} />
           )}
         </>
       ) : null}

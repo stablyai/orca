@@ -28,6 +28,7 @@ import { AgentMenuLoadingRows } from './AgentMenuLoadingRows'
 import { useNewTabAgentMenuRows } from './use-new-tab-agent-menu-rows'
 import type { NewTabAgentMenuModel } from './new-tab-agent-menu-model'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
+import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import {
   chatUnavailableLabel,
   rowStatusLabel,
@@ -204,7 +205,11 @@ export function ProjectedAgentMenuItems({
           )
         })
       )}
-      <OpenAgentSettingsMenuItem />
+      <OpenAgentSettingsMenuItem
+        host={structuredAgentSessionTargetForHost(
+          model.pickerContext?.executionHostId ?? rows[0]?.executionHostId
+        )}
+      />
     </>
   )
 }
