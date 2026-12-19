@@ -189,7 +189,9 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
   let activatedSessionId: string | null = null
   if (callerCurrent() && useAppStore.getState().getKnownWorktreeById(worktreeId, bot.hostId)) {
     homeOpened = openHomeNow()
-    const knownSessionId = bot.chatSessionId
+    // The catalog's Home, not the caller's copy of the agent, which a replaced Home leaves stale.
+    const knownSessionId = (readHostBots(bot.hostId).find((entry) => entry.id === bot.id) ?? bot)
+      .chatSessionId
     if (
       homeOpened &&
       !shared &&

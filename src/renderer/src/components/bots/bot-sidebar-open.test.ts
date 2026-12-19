@@ -7,6 +7,7 @@ import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
+import { publishBots } from '@/lib/bot-catalog-snapshot'
 
 const mocks = vi.hoisted(() => {
   const openBotWorkspacePromises: Promise<boolean>[] = []
@@ -123,6 +124,8 @@ beforeEach(() => {
   mocks.openBotWorkspacePromises.length = 0
   clearRuntimeCompatibilityCache()
   useAppStore.setState(useAppStore.getInitialState(), true)
+  // The catalog is the Home an open goes by, so one test's agents mustn't reach the next.
+  publishBots([], { threadReplies: false, webhooks: undefined })
   seedHomeWorkspace()
 })
 
