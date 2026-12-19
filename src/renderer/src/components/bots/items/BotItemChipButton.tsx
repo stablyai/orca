@@ -14,7 +14,7 @@ export function BotItemChipButton({
 }: Omit<ComponentProps<'button'>, 'children'> & {
   icon: ReactNode
   label: string
-  suffix?: string | null
+  suffix?: ReactNode
   tip?: string
   /** False when a hover card on the chip already shows what the tooltip would; screen readers still
    *  hear the tip as the chip's description. */

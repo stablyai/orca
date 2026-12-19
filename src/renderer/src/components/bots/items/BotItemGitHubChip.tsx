@@ -4,10 +4,7 @@ import { NativeChatLinkPeek } from '@/components/native-chat/links/previews/Nati
 import { hasGitHubLinkPeek } from '@/components/native-chat/links/previews/NativeChatGitHubLinkPeek'
 import { NativeChatLinkPeekContext } from '@/components/native-chat/links/previews/native-chat-link-peek-context'
 import { getTaskPageGitHubWorkItemStateLabel } from '@/components/task-page/github/listing/task-page-github-work-item-status'
-import {
-  botItemGitHubRef,
-  type BotItemGitHubRow
-} from '../../../../../shared/bots/bot-item-link-rows'
+import type { BotItemGitHubRow } from '../../../../../shared/bots/bot-item-link-rows'
 import { BotItemChipButton } from './BotItemChipButton'
 import { gitHubIcon, useOpenWeb } from './BotItemLinks'
 import {
@@ -46,13 +43,22 @@ export function BotItemGitHubChip({
       : t('bots.items.link.issue', 'Issue #{{number}}', {
           number: row.number
         }))
+  const repo = row.showRepo ? row.repo : null
+  // A long other repo is cut so the title keeps its room; the number always shows.
+  const suffix =
+    row.title || repo ? (
+      <span className="flex max-w-32">
+        {repo ? <span className="truncate">{repo}</span> : null}
+        {row.title ? <span className="shrink-0">#{row.number}</span> : null}
+      </span>
+    ) : null
   // Until the lookup answers, and if it fails, the card says what the tooltip would have.
   const fallback = useGitHubLinkPeekFallback(label, tip)
   const chip = (
     <BotItemChipButton
       icon={gitHubIcon(row)}
       label={label}
-      suffix={row.title ? botItemGitHubRef(row) : row.showRepo ? row.repo : null}
+      suffix={suffix}
       tip={tip}
       tooltip={!card}
       onClick={(event) => openWeb(row.url, event)}
