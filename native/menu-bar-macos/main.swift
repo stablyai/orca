@@ -121,7 +121,7 @@ private final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     if statusItem == nil { statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength) }
     statusItem?.button?.image = image
     // macOS 27 can leave status-item tooltips floating above other apps (#56429).
-    if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27 {
+    if ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 {
       statusItem?.button?.setAccessibilityLabel(snapshot.tooltip)
     } else {
       statusItem?.button?.toolTip = snapshot.tooltip
