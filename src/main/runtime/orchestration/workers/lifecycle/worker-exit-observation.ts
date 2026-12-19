@@ -106,6 +106,8 @@ export type WorkerEnd = Pick<TerminalWorkerExit, 'error' | 'options' | 'processE
   /** The process or provider that ended. */
   fence: string
   from: string
+  /** How the Dispatch settles; failed with `error` unless given. */
+  settle?: () => DispatchContextRow['status'] | undefined
 }
 
 /** A worker that ended without its coordinator asking: its Dispatch fails and it owes the coordinator
@@ -127,9 +129,10 @@ export function observeWorkerEnd(
     deps.usageLimitStall?.release(dispatch.id)
     return
   }
-  // A stop asked for earlier (unconfirmed, or by a runtime before a restart) settles the Dispatch as failed, but sends no mail.
+  const settle = end.settle ?? (() => db.failDispatch(dispatch.id, end.error, end.options)?.status)
+  // A stop asked for earlier (unconfirmed, or by a runtime before a restart) settles the Dispatch, but sends no mail.
   if (isWorkerStopRequested(state?.state)) {
-    db.failDispatch(dispatch.id, end.error, end.options)
+    settle()
     bounceUnreadWorkerMail(db, dispatch.id, end.error, deps.notify, 'ended')
     deps.usageLimitStall?.release(dispatch.id)
     return
@@ -145,7 +148,7 @@ export function observeWorkerEnd(
         legacyStopKey: 'gone',
         gone: { from: end.from, ...end.gone },
         settle: () => {
-          const settled = db.failDispatch(dispatch.id, end.error, end.options)?.status
+          const settled = settle()
           return settled === 'failed' || settled === 'circuit_broken' ? settled : undefined
         }
       },

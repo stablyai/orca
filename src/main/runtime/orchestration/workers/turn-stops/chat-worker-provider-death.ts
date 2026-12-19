@@ -7,6 +7,7 @@ import {
   isWorkerStartOrStopUndecided,
   observeWorkerEnd
 } from '../lifecycle/worker-exit-observation'
+import { endedChatWorkerEnd } from '../lifecycle/ended-chat'
 
 /** A chat worker's provider died with no turn running: nothing else tells its coordinator. */
 export function reportChatWorkerProviderDeath(
@@ -64,21 +65,9 @@ export function reportChatWorkerClosedByUser(
       return
     }
     for (const { dispatch, from } of chatWorkerDispatches(closed.sessionId, db)) {
-      observeWorkerEnd(
-        db,
-        runtimeId,
-        dispatch,
-        {
-          fence: `${closed.sessionId}:${closed.fence}`,
-          from,
-          error: "The worker's chat was closed in Orca",
-          options: { workerProcessExited: true, terminationReason: 'operator_close' },
-          // A worker-stop in flight settles its own stop once its close returns.
-          processExited: false,
-          gone: { reason: 'lost', cause: 'it was closed in Orca', lastOutput: undefined }
-        },
-        deps
-      )
+      const fence = `${closed.sessionId}:${closed.fence}`
+      const ended = endedChatWorkerEnd(db, runtimeId, dispatch.id, 'closed', fence, from)
+      observeWorkerEnd(db, runtimeId, dispatch, ended, deps)
     }
   } catch (error) {
     console.warn('[orchestration] chat worker close report failed', closed.sessionId, error)

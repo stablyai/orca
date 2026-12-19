@@ -240,6 +240,7 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
         error: error instanceof Error ? error.message : String(error)
       })
     }
+    this.settleEndedChat(sessionId)
   }
 
   /** Settlement drops anything parked for the session; nothing will ever redrive it again. */
@@ -292,6 +293,17 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
   }
 
   protected scheduleRestoredMessageRepoints(): void {
+    const db = this._orchestrationDb
+    // A chat that ended holding work is settled before its restored mail is offered.
+    const pass = this.settleEndedChats()
+    if (!pass) {
+      this.repointRestoredMessages()
+      return
+    }
+    void pass.then(() => this._orchestrationDb === db && this.repointRestoredMessages())
+  }
+
+  private repointRestoredMessages(): void {
     let handles: Set<string>
     try {
       const db = this._orchestrationDb

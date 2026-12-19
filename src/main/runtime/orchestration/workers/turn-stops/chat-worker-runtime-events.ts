@@ -12,6 +12,17 @@ import {
 import { RuntimeStructuredAgentHost } from '../../../agent-session/installation/runtime-structured-agent-host'
 import { readStructuredAgentSessionRecord } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { createChatOrcaSessionIdResolver } from '../../addressing/session-lineage/canonical-orca-session-id'
+import {
+  endedChatSkips,
+  holdsOnlyRepairMail,
+  settleEndedChat,
+  settleEndedChats,
+  type EndedChatSkips
+} from '../lifecycle/ended-chat'
+import { readRepairMailWith } from '../../mailbox/structured-pointer/restored-mail-admission'
+import type { OrchestrationDb } from '../../db/orchestration-db'
+import { isHostShuttingDown } from '../../../../startup/quit/host-shutdown-state'
 import { agentSessionRunPlacement } from '../../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import { providerRelayRoute } from '../../../../provider-relay/provider-relay-route'
 import {
@@ -102,5 +113,70 @@ export abstract class RuntimeChatWorkerEvents extends RuntimeStructuredAgentHost
   /** A chat worker a person closed mid-work fails its Dispatch and tells the Run, as a closed terminal does. */
   onStructuredUserClosedProviderForMail(closed: { sessionId: string; fence: number }): void {
     reportChatWorkerClosedByUser(closed, this.getRuntimeId(), this.workerTurnStopReportDeps)
+    this.settleEndedChat(closed.sessionId)
+  }
+
+  private endedChatsReadable = false
+  private endedChatsPass: { db: OrchestrationDb; done: Promise<void> } | null = null
+
+  /** The chat host is installed with its saved chats read: what ended before this start settles,
+   *  then restored mail may be offered. */
+  async settleEndedChatsAtStart(): Promise<void> {
+    this.endedChatsReadable = true
+    readRepairMailWith((mailbox) => {
+      const db = this._orchestrationDb
+      return db !== null && !db.isClosed && holdsOnlyRepairMail(db, mailbox)
+    })
+    try {
+      // One not open yet settles as it opens; one opened only for receipts starts its services first.
+      if (this._orchestrationDb) {
+        this.getExistingOrchestrationDb()
+      }
+      // A database replaced meanwhile has its own pass.
+      for (let pass = this.settleEndedChats(); pass;) {
+        await pass
+        const next = this.settleEndedChats()
+        pass = next === pass ? null : next
+      }
+    } catch (error) {
+      console.warn('[orchestration] ended chats were not settled at start', error)
+    }
+  }
+
+  /** The quiet pass, once per database once its chats are readable; null when none runs. */
+  protected settleEndedChats(): Promise<void> | null {
+    const db = this._orchestrationDb
+    const skip = this.endedChatsReadable && db && !isHostShuttingDown() && this.endedChatSkips()
+    if (!db || !skip) {
+      return null
+    }
+    if (this.endedChatsPass?.db !== db) {
+      const current = () => this._orchestrationDb === db && !db.isClosed && !isHostShuttingDown()
+      const deliverRestored = (mailbox: string) =>
+        void this.orchestrationMailboxNotifications.deliverRestoredForHandle(mailbox)
+      const deps = this.workerTurnStopReportDeps
+      const done = settleEndedChats(db, this.getRuntimeId(), deps, skip, current, deliverRestored)
+      this.endedChatsPass = {
+        db,
+        done: done.catch((error) => console.warn('[orchestration] ended chats not settled', error))
+      }
+    }
+    return this.endedChatsPass.done
+  }
+
+  /** A chat a hint says ended, settled now. */
+  protected settleEndedChat(sessionId: string): void {
+    const db = this._orchestrationDb
+    const skip = this.endedChatsReadable && db && !isHostShuttingDown() && this.endedChatSkips()
+    if (db && skip) {
+      const root = createChatOrcaSessionIdResolver()(sessionId)
+      settleEndedChat(db, this.getRuntimeId(), root, this.workerTurnStopReportDeps, skip)
+    }
+  }
+
+  /** Null without a store; nothing is read until a chat that holds a role reads as ended. */
+  private endedChatSkips(): EndedChatSkips | null {
+    const store = this.store
+    return store ? endedChatSkips(store, () => store.getBots?.()) : null
   }
 }

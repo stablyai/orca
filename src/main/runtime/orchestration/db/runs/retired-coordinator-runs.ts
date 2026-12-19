@@ -5,15 +5,17 @@
 import type { OrchestrationDb } from '../orchestration-db'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationCoordinatorKey } from '../../addressing/orchestration-caller-identity'
+import type { RunRow } from '../orchestration-records'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 
 function retireCoordinatorRuns(
   db: OrchestrationDb,
-  coordinator: OrchestrationCoordinatorKey
+  coordinator: OrchestrationCoordinatorKey,
+  eligible?: (run: RunRow) => boolean
 ): void {
   const changed = runLifecycleWriteTransaction(db.db, 'retire_coordinator_runs', () =>
-    db.unbindOtherRunsForCoordinator(coordinator, '')
+    db.unbindOtherRunsForCoordinator(coordinator, '', eligible)
   )
   if (changed.length > 0) {
     db.crewChanges.notify(
@@ -22,9 +24,14 @@ function retireCoordinatorRuns(
   }
 }
 
-export function retireCoordinatorChatRuns(db: OrchestrationDb, sessionId: string): void {
+export function retireCoordinatorChatRuns(
+  db: OrchestrationDb,
+  sessionId: string,
+  eligible?: (run: RunRow) => boolean
+): void {
   if (isOrcaSessionId(sessionId)) {
-    retireCoordinatorRuns(db, { orcaSessionId: sessionId, paneKey: null, terminalHandle: null })
+    const coordinator = { orcaSessionId: sessionId, paneKey: null, terminalHandle: null }
+    retireCoordinatorRuns(db, coordinator, eligible)
   }
 }
 

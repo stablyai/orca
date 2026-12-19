@@ -5,6 +5,7 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { QuestionNoticeWriter } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { encodeFederatedControlMessage } from '../../../../orchestration/legacy-remote/federation-control-message'
 import { deliverQuestionAnswer } from '../../../../orchestration/mailbox/questions/question-answer-delivery'
+import { settlingAtStart } from '../../../../orchestration/db/questions/readerless-run-questions'
 import { currentRunCoordinatorSessionAddressSql } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
 import { ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 
@@ -92,8 +93,11 @@ export function workerAskNotices(
       to: `dispatch:${question.dispatch_id}`,
       runId: question.run_id
     })
-    // After the write commits: a waiting `ask` takes it, else it's mail that wakes the worker.
-    queueMicrotask(() => deliverQuestionAnswer(runtime, question))
+    // After the write commits: a waiting `ask` takes it, else it's mail that wakes the worker; a
+    // drop from settling ended chats at start is read when the worker next runs.
+    if (dropped === null || settlingAtStart.getStore() !== true) {
+      queueMicrotask(() => deliverQuestionAnswer(runtime, question))
+    }
     return 'told'
   }
 }
