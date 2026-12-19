@@ -79,7 +79,11 @@ export function withFallbackActivity(
   if (verdict.clearable && source.state === 'done' && (fallback.cleared ?? 0) >= through) {
     return UNLISTED
   }
-  if (fallback.unread !== undefined && fallback.unread >= (fallback.read ?? 0)) {
+  if (
+    fallback.unread !== undefined &&
+    fallback.unread > (fallback.read ?? 0) &&
+    (source.state !== 'working' || fallback.unread === source.stateStartedAt)
+  ) {
     return verdict.unread ? verdict : { ...verdict, unread: true }
   }
   return verdict.unread && (fallback.read ?? 0) >= through ? { ...verdict, unread: false } : verdict

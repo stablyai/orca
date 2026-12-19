@@ -28,6 +28,14 @@ import {
   type AgentAttentionTurn
 } from '../../../../../shared/agent-status/presentation/agent-turn-unread'
 
+function readActivityMarks(runtime: { requireStore: () => RuntimeStore }): ActivityMarks | null {
+  try {
+    return activityMarkRegistryForStore(runtime.requireStore())?.marks() ?? null
+  } catch {
+    return null
+  }
+}
+
 function requireActivityMarks(runtime: { requireStore: () => RuntimeStore }) {
   const registry = activityMarkRegistryForStore(runtime.requireStore())
   if (!registry) {
@@ -131,6 +139,7 @@ function windowlessUnreadPatch(
   paneKeys: readonly string[],
   requestedAt: number,
   marks: ActivityMarks,
+  ackBefore: ReadonlyMap<string, number>,
   turnOf: (paneKey: string) => number | undefined,
   upToTimestamp?: number
 ): ActivityMarkPatch {
@@ -141,7 +150,8 @@ function windowlessUnreadPatch(
     if (upToTimestamp !== undefined && turn !== undefined && turn > upToTimestamp) {
       continue
     }
-    if ((marks.acknowledgedAgentsByPaneKey[key] ?? 0) > requestedAt) {
+    const ackNow = marks.acknowledgedAgentsByPaneKey[key] ?? 0
+    if (ackNow > requestedAt || ackNow > (ackBefore.get(key) ?? 0)) {
       continue
     }
     acknowledged[key] = null
@@ -185,9 +195,15 @@ export const AGENT_ACTIVITY_METHODS = [
         ...(params.upToTimestamp !== undefined ? { upToTimestamp: params.upToTimestamp } : {})
       }
       const canMarkUnreadWithoutWindow = !params.read && ownsHostReadMarks(context.callerScope)
-      // The turns in view when asked: one that starts while the window answers is not the one marked.
+      // The turns and acks in view when asked: reads or turns arriving while waiting must not be clobbered.
       const turnOf = canMarkUnreadWithoutWindow
         ? agentTurnsOf(context.runtime, params.paneKeys)
+        : undefined
+      const initialAcks = canMarkUnreadWithoutWindow
+        ? readActivityMarks(context.runtime)?.acknowledgedAgentsByPaneKey
+        : undefined
+      const ackBefore = initialAcks
+        ? new Map(params.paneKeys.map((key) => [key, initialAcks[key] ?? 0]))
         : undefined
       await applyOrMarkWithoutWindow(context, change, (requestedAt, marks) =>
         // Read up to the turn the phone showed; the host clamps to its own clock either way.
@@ -202,6 +218,7 @@ export const AGENT_ACTIVITY_METHODS = [
                 params.paneKeys,
                 requestedAt,
                 marks,
+                ackBefore ?? new Map(),
                 turnOf ?? (() => undefined),
                 params.upToTimestamp
               )

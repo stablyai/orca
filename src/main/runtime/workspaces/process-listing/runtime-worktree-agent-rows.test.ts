@@ -48,15 +48,18 @@ describe('withFallbackActivity', () => {
     expect(withFallbackActivity(closedChat, settled, { read: 5_000 })).toBe(closedChat)
   })
 
-  it('flips a read verdict back to unread on fallback unread, unless cleared or covered by a newer read', () => {
-    const readVerdict = listed({ unread: false })
-    expect(withFallbackActivity(readVerdict, settled, { unread: 900 })).toEqual(
-      listed({ unread: true })
-    )
-    expect(withFallbackActivity(readVerdict, settled, { unread: 900, read: 500 })).toEqual(
-      listed({ unread: true })
-    )
-    expect(withFallbackActivity(readVerdict, settled, { unread: 900, cleared: 1_000 })).toEqual({
+  it('flips a read verdict back to unread on fallback unread for its turn, unless cleared or covered by a newer read', () => {
+    const read = listed({ unread: false })
+    const unread = listed({ unread: true })
+    expect(withFallbackActivity(read, settled, { unread: 900 })).toEqual(unread)
+    expect(
+      withFallbackActivity(read, { state: 'working', stateStartedAt: 900 }, { unread: 900 })
+    ).toEqual(unread)
+    expect(
+      withFallbackActivity(read, { state: 'working', stateStartedAt: 2_000 }, { unread: 900 })
+    ).toBe(read)
+    expect(withFallbackActivity(read, settled, { unread: 900, read: 500 })).toEqual(unread)
+    expect(withFallbackActivity(read, settled, { unread: 900, cleared: 1_000 })).toEqual({
       listed: false
     })
   })
