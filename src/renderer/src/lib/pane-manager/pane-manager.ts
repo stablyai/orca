@@ -62,7 +62,8 @@ import { createManagedPaneDivider, createPaneDragCallbacks } from './pane-manage
 import {
   equalizeManagedPaneSizes,
   fitRevealedPanes,
-  refreshAllPaneTerminals
+  refreshAllPaneTerminals,
+  resizeManagedActivePane
 } from './pane-manager-layout-sweeps'
 import { collectPaneRenderingDiagnostics } from './terminal-rendering/pane-rendering-diagnostics'
 import { applyPaneLayoutGeometry } from './pane-layout/pane-layout-geometry-apply'
@@ -181,16 +182,17 @@ export class PaneManager {
     equalizeManagedPaneSizes(this.panes, this.root, this.options.onLayoutChanged)
   }
 
+  resizeActivePane(direction: Parameters<typeof resizeManagedActivePane>[1]): void {
+    resizeManagedActivePane(this.host, direction)
+  }
+
   /** Apply host split orientation/ratios; followFrameTree also reshapes matching leaves. Never emit onLayoutChanged: host geometry must not persist or push back. */
   applyLayoutGeometry(layout: TerminalPaneLayoutNode, followFrameTree = false): boolean {
     return applyPaneLayoutGeometry(this.host, layout, followFrameTree)
   }
 
   getActivePane(): ManagedPane | null {
-    if (this.activePaneId === null) {
-      return null
-    }
-    const pane = this.panes.get(this.activePaneId)
+    const pane = this.activePaneId === null ? undefined : this.panes.get(this.activePaneId)
     return pane ? toPublicPane(pane) : null
   }
 

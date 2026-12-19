@@ -1,5 +1,7 @@
 import type { ManagedPaneInternal } from './pane-manager-types'
-import './pane-layout/pane-tree-ops'
+import type { PaneManagerHost } from './pane-manager-host'
+import { refitPanesUnder } from './pane-layout/pane-tree-ops'
+import { nudgePaneSplit, type PaneResizeDirection } from './pane-layout/pane-split-nudge'
 import { equalizePaneSplitSizes } from './pane-layout/pane-tree-equalization'
 import { fitRevealedPane } from './terminal-fit/pane-reveal-fit'
 
@@ -39,4 +41,22 @@ export function equalizeManagedPaneSizes(
   }
 
   onLayoutChanged?.()
+}
+
+/** One keyboard step of a divider drag: refit, persist, and commit ratios as a drag release does. */
+export function resizeManagedActivePane(
+  host: PaneManagerHost,
+  direction: PaneResizeDirection
+): void {
+  const activePaneId = host.getActivePaneId()
+  const pane = activePaneId === null ? undefined : host.panes.get(activePaneId)
+  const moved = pane ? nudgePaneSplit(pane.container, direction) : null
+  if (!moved) {
+    return
+  }
+  for (const el of moved) {
+    refitPanesUnder(el, host.panes)
+  }
+  host.options.onLayoutChanged?.()
+  host.options.onDividerRatiosCommitted?.()
 }

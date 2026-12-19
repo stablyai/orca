@@ -14,7 +14,7 @@ type DividerFlexFrameScheduler = {
   cancel: () => void
 }
 
-const MIN_PANE_SIZE = 50
+export const MIN_PANE_SIZE = 50
 const dividerDragCleanups = new WeakMap<HTMLElement, () => void>()
 
 export function createDividerFlexFrameScheduler({
