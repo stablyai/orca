@@ -79,7 +79,7 @@ export type AgentLaunchSetupPanelProps = {
   effortDefault?: boolean
   /** Row and search bar density; `switcher` matches the in-chat switcher mock. */
   density?: 'model' | 'switcher'
-  /** Switcher pane showing an agent other than the committed one: suppress ✓ until a model is picked. */
+  /** Switcher pane showing an agent other than the committed one: picks stay staged until made. */
   browsing?: boolean
   /** Rail tabs and search agent rows only browse; empty settled catalogs offer a default row. */
   browseOnTab?: boolean
@@ -163,8 +163,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
   // Enter opens the surface switched on under Open in; the launch card's filled button is its default.
   const enterSurface = offeredSurface(entry, mode === 'select' ? draft.surface : undefined)
   const renderModelRow = (model: (typeof modelRows.rows)[number]) => {
-    const current =
-      !browsing && (model.unlisted || (currentModel === model.id && !modelInArguments))
+    const current = model.unlisted ? !browsing : currentModel === model.id && !modelInArguments
     return (
       <AgentPickerModelRow
         key={model.id}

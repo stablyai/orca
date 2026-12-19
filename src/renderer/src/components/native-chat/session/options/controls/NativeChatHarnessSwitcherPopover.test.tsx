@@ -542,7 +542,7 @@ const codexSettledEntry = (extra?: Partial<AgentPickerEntry>): AgentPickerEntry 
     ...extra
   })
 
-it('shows the browsed agent effort and speed footer staged until a model is picked', async () => {
+it('shows the browsed agent catalog default checked and effort and speed staged until a model is picked', async () => {
   const onSwitchWithLabel = vi.fn()
   const onSet = vi.fn()
   render(
@@ -555,7 +555,8 @@ it('shows the browsed agent effort and speed footer staged until a model is pick
   await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
   expect(onSwitchWithLabel).not.toHaveBeenCalled()
   expect(onSet).not.toHaveBeenCalled()
-  expect(document.querySelector('[data-agent-launch-setup] [data-current="true"]')).toBeNull()
+  const checked = document.querySelector('[data-agent-launch-setup] [data-current="true"]')
+  expect(checked?.textContent).toBe('GPT-6.1-Sol')
   const footer = document.querySelector<HTMLElement>(
     '[data-agent-launch-picker] > [data-agent-launch-setup] > div:last-child'
   )
