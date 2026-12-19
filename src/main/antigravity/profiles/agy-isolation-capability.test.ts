@@ -8,6 +8,7 @@ import {
   rename,
   rm,
   stat,
+  truncate,
   writeFile
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -29,11 +30,14 @@ let dir: string
 let command: string
 const runner = vi.mocked(runProcess)
 
+const directSize = 16 * 1024 * 1024
+
 async function writeBinary(file: string) {
   const handle = await open(process.execPath, 'r')
   try {
     const { buffer } = await handle.read(Buffer.alloc(4), 0, 4, 0)
     await writeFile(file, buffer, { mode: 0o700 })
+    await truncate(file, directSize)
   } finally {
     await handle.close()
   }
@@ -185,6 +189,7 @@ it('refuses a temporary root linked into the external Gemini directory before la
 })
 
 it('shares a cold probe and lets one waiter leave without cancelling the other', async () => {
+  await truncate(command, 4)
   const controller = new AbortController()
   const homes = new Set<string>()
   runner.mockImplementation(async ({ args, cwd, signal }) => {
@@ -227,7 +232,14 @@ it('rejects ACP honoring only the Gemini directory', async () => {
   expect(await probeAgyIsolationCapability({ command })).toEqual({ status: 'unsupported-flag' })
 })
 
-it('rechecks an unchanged native launcher after its runtime switches', async () => {
+it.each(['small launcher', 'large binary in shims'])('immediately rechecks a %s', async (kind) => {
+  if (kind === 'small launcher') {
+    await truncate(command, 4)
+  } else {
+    await mkdir(join(dir, 'shims'))
+    command = join(dir, 'shims', 'agy.exe')
+    await writeBinary(command)
+  }
   vi.useFakeTimers({ toFake: ['performance'] })
   try {
     let version = '1.6.1'
@@ -235,9 +247,6 @@ it('rechecks an unchanged native launcher after its runtime switches', async () 
     const probe = () => probeAgyIsolationCapability({ command })
     expect(await probe()).toMatchObject({ status: 'supported' })
     version = '1.5.15'
-    vi.advanceTimersByTime(59_999)
-    expect(await probe()).toMatchObject({ status: 'supported' })
-    vi.advanceTimersByTime(1)
     expect(await probe()).toEqual({ status: 'unsupported-version', version })
   } finally {
     vi.useRealTimers()

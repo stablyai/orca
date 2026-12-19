@@ -16,7 +16,6 @@ import { isNativeExecutable, resolveAgyBinary } from './agy-isolation-binary'
 import { assertOutsideGemini } from './antigravity-profile-paths'
 
 const APP_DIR = 'probe-app-data'
-// Native launchers can switch runtimes without changing their own file metadata.
 const CACHE_TTL_MS = 60_000
 
 export const AGY_ISOLATION_MINIMUM_VERSION = '1.5.16'
@@ -147,7 +146,11 @@ function acquireProbe(binaryPath: string, generation: string) {
   let entry = pending.get(generation)
   if (!entry) {
     const controller = new AbortController()
-    const waiters = new PromiseSettlementWaiters(coldProbe(binaryPath, controller.signal))
+    const waiters = new PromiseSettlementWaiters(coldProbe(binaryPath, controller.signal), () => {
+      if (pending.get(generation) === entry) {
+        pending.delete(generation)
+      }
+    })
     entry = { controller, waiters, callers: 0 }
     pending.set(generation, entry)
   }
@@ -171,8 +174,8 @@ export async function probeAgyIsolationCapability({
     if (!binary) {
       return { status: 'missing-binary' }
     }
-    const { binaryPath, generation } = binary
-    const cached = cache.get(generation)
+    const { binaryPath, generation, cacheable } = binary
+    const cached = cacheable && cache.get(generation)
     if (cached) {
       if (performance.now() < cached.expiresAt) {
         return cached.result
@@ -188,7 +191,7 @@ export async function probeAgyIsolationCapability({
         return { status: 'binary-changed' }
       }
       signal?.throwIfAborted()
-      if (result.status === 'supported' && !cache.has(generation)) {
+      if (cacheable && result.status === 'supported' && !cache.has(generation)) {
         if (cache.size >= 32) {
           cache.clear()
         }
@@ -197,12 +200,10 @@ export async function probeAgyIsolationCapability({
       return result
     } finally {
       entry.callers--
-      if (entry.callers === 0) {
+      if (entry.callers === 0 && signal?.aborted && pending.get(generation) === entry) {
         pending.delete(generation)
-        if (signal?.aborted) {
-          controller.abort()
-          await waiters.promise
-        }
+        controller.abort()
+        await waiters.promise
       }
     }
   } catch {

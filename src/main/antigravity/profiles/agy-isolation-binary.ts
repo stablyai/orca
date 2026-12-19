@@ -4,6 +4,10 @@ import { resolveExecutableCommandAsync } from '../../../shared/shell/command-res
 import { normalizePathEntry } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { readLocalFilePrefix } from '../../filesystem/local-file-io/local-regular-file-read'
 
+// Small native launchers can switch runtimes without changing their own generation.
+const MIN_DIRECT_BINARY_SIZE = 16n * 1024n * 1024n
+const SHIMS_DIR = /[\\/]shims[\\/]/i
+
 export async function resolveAgyBinary(command: string, pathEnv: string, signal?: AbortSignal) {
   const path = await resolveExecutableCommandAsync(command, {
     pathEnv: pathEnv
@@ -22,7 +26,9 @@ export async function resolveAgyBinary(command: string, pathEnv: string, signal?
   const generation = [binaryPath, info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].join(
     '\0'
   )
-  return { binaryPath, generation }
+  const cacheable =
+    info.size >= MIN_DIRECT_BINARY_SIZE && !SHIMS_DIR.test(path) && !SHIMS_DIR.test(binaryPath)
+  return { binaryPath, generation, cacheable }
 }
 
 // A script can strip directory arguments and still forward --version and --help.
