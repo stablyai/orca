@@ -7,6 +7,7 @@ import {
   findNameMatches,
   isNameFilterQueryTooLarge,
   NAME_MATCH_PREVIEW_LIMIT,
+  prepareFolderMatchCandidates,
   prepareNameMatchCandidates,
   type NameMatchCandidates,
   type NameMatchResults
@@ -14,6 +15,7 @@ import {
 
 const NO_NAME_MATCHES: NameMatchResults = { total: 0, matches: [] }
 const NO_CANDIDATES: NameMatchCandidates = []
+const NO_FOLDERS: readonly string[] = []
 
 type UseFileExplorerNameFilterResult = {
   hasNameFilterQuery: boolean
@@ -22,9 +24,13 @@ type UseFileExplorerNameFilterResult = {
   nameMatches: NameMatchResults | null
   /** Too large to list here or on the host, so an empty result describes no search. */
   nameQuerySkipped: boolean
+  /** Folders named by the query, derived from the same listing; null while it loads. */
+  folderMatches: NameMatchResults | null
   /** Show all is on for this query, so `nameMatches` lists every match. */
   showingAllNames: boolean
   showAllNameMatches: () => void
+  showingAllFolders: boolean
+  showAllFolderMatches: () => void
 }
 
 /** Name half of the combined search: the same listing request as the old name filter, projected to flat ranked rows. */
@@ -34,6 +40,7 @@ export function useFileExplorerNameFilter({
   worktreePath,
   displayRootPath,
   showDotfiles,
+  listedFolders = NO_FOLDERS,
   remotePreviewLimit = NAME_MATCH_PREVIEW_LIMIT
 }: {
   query: string
@@ -41,6 +48,8 @@ export function useFileExplorerNameFilter({
   worktreePath: string | null
   displayRootPath: string | null
   showDotfiles: boolean
+  /** Relative directory paths, including empty folders the file listing cannot see. */
+  listedFolders?: readonly string[]
   /** Legacy remote listings can include ignored paths that consume preview slots. */
   remotePreviewLimit?: number
 }): UseFileExplorerNameFilterResult {
@@ -54,6 +63,8 @@ export function useFileExplorerNameFilter({
   })
   const [showAllQuery, setShowAllQuery] = useState<string | null>(null)
   const showAll = showAllQuery === query
+  const [showAllFoldersQuery, setShowAllFoldersQuery] = useState<string | null>(null)
+  const showAllFolders = showAllFoldersQuery === query
   const { files, loading, operationOwner } = nameFilterFiles
   const previewLimit =
     operationOwner?.kind === 'runtime' || operationOwner?.kind === 'ssh'
@@ -63,6 +74,14 @@ export function useFileExplorerNameFilter({
   const candidates = useMemo(
     () => (worktreePath ? prepareNameMatchCandidates(files, worktreePath) : NO_CANDIDATES),
     [files, worktreePath]
+  )
+  // Why: built only while a query is open, since the tree's folders change on every expand.
+  const folderCandidates = useMemo(
+    () =>
+      worktreePath && hasNameFilterQuery
+        ? prepareFolderMatchCandidates(candidates, listedFolders, worktreePath)
+        : NO_CANDIDATES,
+    [candidates, hasNameFilterQuery, listedFolders, worktreePath]
   )
   const nameMatches = useMemo(() => {
     if (!hasNameFilterQuery || !worktreePath) {
@@ -94,7 +113,40 @@ export function useFileExplorerNameFilter({
     showDotfiles,
     worktreePath
   ])
+  const folderMatches = useMemo(() => {
+    if (!hasNameFilterQuery || !worktreePath) {
+      return null
+    }
+    if (queryTooLarge) {
+      return NO_NAME_MATCHES
+    }
+    // File ancestors arrive with the file list. Listed folders can match before that.
+    if (loading && folderCandidates.length === 0) {
+      return null
+    }
+    return findNameMatches({
+      candidates: folderCandidates,
+      query,
+      worktreePath,
+      displayRootPath: displayRootPath ?? worktreePath,
+      showDotfiles,
+      limit: showAllFolders ? null : previewLimit,
+      kind: 'folder'
+    })
+  }, [
+    displayRootPath,
+    folderCandidates,
+    hasNameFilterQuery,
+    loading,
+    previewLimit,
+    query,
+    queryTooLarge,
+    showAllFolders,
+    showDotfiles,
+    worktreePath
+  ])
   const showAllNameMatches = useCallback(() => setShowAllQuery(query), [query])
+  const showAllFolderMatches = useCallback(() => setShowAllFoldersQuery(query), [query])
 
   const nameQuerySkipped =
     hasNameFilterQuery && (queryTooLarge || nameFilterFiles.querySkipped === true)
@@ -103,7 +155,10 @@ export function useFileExplorerNameFilter({
     nameFilterFiles,
     nameMatches,
     nameQuerySkipped,
+    folderMatches,
     showingAllNames: showAll,
-    showAllNameMatches
+    showAllNameMatches,
+    showingAllFolders: showAllFolders,
+    showAllFolderMatches
   }
 }

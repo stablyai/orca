@@ -1,0 +1,177 @@
+import { useEffect, useRef, useState } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useRuntimeHostDisconnected } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { readRuntimeDirectoryPage } from '@/runtime/files/reads/runtime-directory-page-client'
+import { getRuntimeGitIgnoredPaths } from '@/runtime/source-control/git/runtime-git-status-client'
+import {
+  FILE_READ_DIR_MAX_PAGE_ENTRIES,
+  type DirEntryCursor
+} from '../../../../../../shared/file-listing/file-dir-page'
+import {
+  buildIgnoredSet,
+  isPathIgnored
+} from '../../../../../../shared/git/status/git-path-decoration'
+import {
+  captureFileExplorerOperationGuard,
+  getFileExplorerOperationRoute,
+  useFileListOperationOwner
+} from '../navigation/file-explorer-operation-owner'
+import { listFileExplorerFolders, readListedFolderEntries } from './file-explorer-folder-list'
+import { describeFileExplorerReadError } from './file-explorer-read-error'
+
+type FolderListing = {
+  paths: string[]
+  loading: boolean
+  truncated: boolean
+  error: string | null
+}
+
+const EMPTY_PATHS: string[] = []
+const EMPTY_LISTING: FolderListing = {
+  paths: EMPTY_PATHS,
+  loading: false,
+  truncated: false,
+  error: null
+}
+const LOADING_LISTING: FolderListing = { ...EMPTY_LISTING, loading: true }
+const IGNORE_BATCH = 256
+
+export function useFileExplorerFolderList({
+  enabled,
+  worktreeId,
+  worktreePath,
+  rootPath,
+  showDotfiles,
+  hideGitIgnored,
+  rescanToken = 0
+}: {
+  enabled: boolean
+  worktreeId: string | null
+  worktreePath: string | null
+  rootPath: string | null
+  showDotfiles: boolean
+  hideGitIgnored: boolean
+  /** A new value walks again, e.g. after a manual tree refresh during an open search. */
+  rescanToken?: number
+}): FolderListing {
+  const operationOwner = useFileListOperationOwner(worktreeId)
+  const ownerKey = JSON.stringify(operationOwner)
+  const connectionId = getFileExplorerOperationRoute(operationOwner)?.connectionId
+  const connectionStatus = useAppStoreKey('sshConnectionStates', (states) =>
+    connectionId ? states.get(connectionId)?.status : undefined
+  )
+  // Why: runtime owners have no connection ID, so a failed walk retries when the host reconnects.
+  const runtimeDisconnected = useRuntimeHostDisconnected(
+    operationOwner.kind === 'runtime' ? operationOwner.environmentId : null
+  )
+  const key = [
+    worktreeId,
+    worktreePath,
+    rootPath,
+    ownerKey,
+    connectionStatus ?? '',
+    runtimeDisconnected,
+    rescanToken,
+    showDotfiles,
+    hideGitIgnored
+  ].join('\n')
+  const [result, setResult] = useState<(FolderListing & { key: string }) | null>(null)
+  const settledKeyRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (!enabled || !worktreeId || !worktreePath || !rootPath) {
+      // Why: a new search session walks again, so deleted or new folders show up. Dropping the old
+      // result also makes the next session read as pending until its own walk settles.
+      settledKeyRef.current = null
+      setResult(null)
+      return
+    }
+    if (settledKeyRef.current === key) {
+      return
+    }
+    // Why: the stored result is replaced below, so an older settled key no longer matches it.
+    // Dropping the result too keeps A -> B -> A from showing A's old walk as settled while the
+    // new A walk still runs.
+    settledKeyRef.current = null
+    setResult(null)
+    if (!getFileExplorerOperationRoute(JSON.parse(ownerKey))) {
+      settledKeyRef.current = key
+      setResult({ ...EMPTY_LISTING, key })
+      return
+    }
+
+    const controller = new AbortController()
+    const { signal } = controller
+    const scan = async (): Promise<{ paths: string[]; truncated: boolean }> => {
+      const guard = captureFileExplorerOperationGuard(worktreeId, JSON.parse(ownerKey))
+      const context = {
+        target: guard.route.target,
+        connectionId: guard.route.connectionId,
+        worktreeId,
+        worktreePath
+      }
+      return listFileExplorerFolders({
+        worktreePath,
+        rootPath,
+        showDotfiles,
+        signal,
+        async readDirectory(path) {
+          return readListedFolderEntries(async (after: DirEntryCursor | undefined) => {
+            signal.throwIfAborted()
+            guard.assertCurrent()
+            return readRuntimeDirectoryPage(
+              context,
+              path,
+              { ...(after ? { after } : {}), limit: FILE_READ_DIR_MAX_PAGE_ENTRIES },
+              { followSymlinks: false, wakeWslDistro: false }
+            )
+          }, signal)
+        },
+        filterIgnored: hideGitIgnored
+          ? async (paths) => {
+              const included: string[] = []
+              for (let offset = 0; offset < paths.length; offset += IGNORE_BATCH) {
+                signal.throwIfAborted()
+                guard.assertCurrent()
+                const batch = paths.slice(offset, offset + IGNORE_BATCH)
+                const ignored = buildIgnoredSet(
+                  await getRuntimeGitIgnoredPaths(context, batch),
+                  worktreePath
+                )
+                included.push(...batch.filter((path) => !isPathIgnored(ignored, path)))
+              }
+              return included
+            }
+          : undefined
+      })
+    }
+
+    void scan().then(
+      (listing) => {
+        if (signal.aborted) {
+          return
+        }
+        settledKeyRef.current = key
+        setResult({ ...listing, key, loading: false, error: null })
+      },
+      (error: unknown) => {
+        if (signal.aborted) {
+          return
+        }
+        // Why: callers still show cached folders, so the failed walk marks that fallback incomplete.
+        setResult({
+          ...EMPTY_LISTING,
+          key,
+          truncated: true,
+          error: describeFileExplorerReadError(error)
+        })
+      }
+    )
+    return () => controller.abort()
+  }, [enabled, hideGitIgnored, key, ownerKey, rootPath, showDotfiles, worktreeId, worktreePath])
+
+  if (!enabled || !worktreeId || !worktreePath || !rootPath) {
+    return EMPTY_LISTING
+  }
+  return result?.key === key ? result : LOADING_LISTING
+}

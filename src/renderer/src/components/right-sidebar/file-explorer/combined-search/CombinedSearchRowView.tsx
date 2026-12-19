@@ -1,15 +1,9 @@
 import React from 'react'
-import { Copy, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { basename, dirname } from '@/lib/path'
 import { cn } from '@/lib/class-names'
-import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuTrigger
-} from '@/components/ui/context-menu'
-import { preventSecondaryMenuSelection } from '@/components/ui/prevent-secondary-menu-selection'
+import { FileTypeIcon, FolderIcon } from '@/components/icons/FileTypeIcon'
+import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { getScreenSubmitModifierLabel } from '@/lib/keyboard/screen-submit-shortcut'
 import { normalizeSearchFileMatchCount } from '../../../../../../shared/file-search/search-match-count'
@@ -20,13 +14,10 @@ import type { TreeNode } from '../tree/file-explorer-types'
 import type { NameMatchRowActions } from './use-name-match-row-actions'
 import type { NameMatch } from './name-match-results'
 import { HighlightedName } from './HighlightedName'
+import { CopyPathMenu } from './combined-search-row-parts'
+import { formatScopeHeadingPath, getFileLineNumberDigits } from './combined-search-row-format'
 import { formatFileOptionAriaLabel } from './combined-search-announcement'
-import {
-  formatScopeHeadingPath,
-  getCombinedSearchOptionId,
-  getFileLineNumberDigits,
-  type CombinedSearchRow
-} from './combined-search-rows'
+import { getCombinedSearchOptionId, type CombinedSearchRow } from './combined-search-rows'
 
 export type ActivateRow = (index: number, permanent: boolean) => void
 export type ToNode = (match: NameMatch) => TreeNode | null
@@ -47,28 +38,6 @@ function keepFieldFocus(event: React.MouseEvent): void {
   if (event.button === 0) {
     event.preventDefault()
   }
-}
-
-function CopyPathMenu({
-  children,
-  copyValue,
-  label
-}: {
-  children: React.ReactElement
-  copyValue: string
-  label: string
-}): React.JSX.Element {
-  return (
-    <ContextMenu>
-      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-      <ContextMenuContent onPointerUpCapture={preventSecondaryMenuSelection}>
-        <ContextMenuItem onClick={() => window.api.ui.writeClipboardText(copyValue)}>
-          <Copy className="size-3.5" />
-          {label}
-        </ContextMenuItem>
-      </ContextMenuContent>
-    </ContextMenu>
-  )
 }
 
 export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
@@ -113,20 +82,22 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
   }
   switch (row.type) {
     case 'section': {
+      const scopedHeading = (path: string): string =>
+        row.section === 'folders'
+          ? t('fileExplorer.combinedSearch.foldersIn', 'Folders in {{path}}', { path })
+          : t('fileExplorer.combinedSearch.filesIn', 'Files in {{path}}', { path })
       const heading =
         row.section === 'text'
           ? scopeLabel
             ? t('fileExplorer.combinedSearch.textInWorkspace', 'Text in workspace')
             : t('fileExplorer.combinedSearch.text', 'Text')
           : scopeLabel
-            ? t('fileExplorer.combinedSearch.filesIn', 'Files in {{path}}', {
-                path: formatScopeHeadingPath(scopeLabel)
-              })
-            : t('fileExplorer.combinedSearch.files', 'Files')
+            ? scopedHeading(formatScopeHeadingPath(scopeLabel))
+            : row.section === 'folders'
+              ? t('fileExplorer.combinedSearch.folders', 'Folders')
+              : t('fileExplorer.combinedSearch.files', 'Files')
       const fullHeading =
-        row.section === 'files' && scopeLabel
-          ? t('fileExplorer.combinedSearch.filesIn', 'Files in {{path}}', { path: scopeLabel })
-          : undefined
+        row.section !== 'text' && scopeLabel ? scopedHeading(scopeLabel) : undefined
       return (
         <div
           role="presentation"
@@ -204,6 +175,40 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
         </ContextMenu>
       )
     }
+    case 'folder':
+      return (
+        <CopyPathMenu
+          copyValue={row.match.relativePath}
+          label={copyPathLabel}
+          onClosed={onMenuClosed}
+        >
+          <div
+            {...optionProps}
+            title={row.match.relativePath}
+            className={cn(optionClassName(active), 'h-6 gap-1.5')}
+            data-combined-search-folder=""
+          >
+            <FolderIcon
+              folderPath={row.match.name}
+              open={false}
+              className="size-3.5 shrink-0 text-muted-foreground"
+            />
+            <span
+              className={cn(
+                'min-w-0 shrink truncate',
+                row.match.ignored ? 'pr-0.5 italic text-muted-foreground' : 'text-foreground'
+              )}
+            >
+              <HighlightedName name={row.match.name} query={query} />
+            </span>
+            {row.match.dir ? (
+              <span className="min-w-0 flex-1 basis-0 truncate text-2xs text-muted-foreground">
+                {row.match.dir}
+              </span>
+            ) : null}
+          </div>
+        </CopyPathMenu>
+      )
     case 'show-all':
       return (
         <div

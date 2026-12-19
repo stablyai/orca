@@ -6,8 +6,11 @@ export function useFileExplorerManualRefresh(refreshTree: () => Promise<unknown>
   isRefreshing: boolean
   showRefreshSpinner: boolean
   handleRefresh: () => void
+  /** Counts manual refreshes, so an open search can walk its folders again. */
+  refreshCount: number
 } {
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const [refreshCount, setRefreshCount] = useState(0)
   const [showRefreshSpinner, setShowRefreshSpinner] = useState(false)
   const isRefreshingRef = useRef(false)
   const spinnerTimerRef = useRef<number | null>(null)
@@ -35,6 +38,7 @@ export function useFileExplorerManualRefresh(refreshTree: () => Promise<unknown>
 
     isRefreshingRef.current = true
     setIsRefreshing(true)
+    setRefreshCount((count) => count + 1)
     // Delay the spinner so fast local refreshes do not flicker while slow SSH refreshes remain visible.
     spinnerTimerRef.current = window.setTimeout(
       () => setShowRefreshSpinner(true),
@@ -51,5 +55,5 @@ export function useFileExplorerManualRefresh(refreshTree: () => Promise<unknown>
     })
   }, [clearSpinnerTimer, refreshTree])
 
-  return { isRefreshing, showRefreshSpinner, handleRefresh }
+  return { isRefreshing, showRefreshSpinner, handleRefresh, refreshCount }
 }

@@ -254,6 +254,7 @@ describe('Reveal leaves search', () => {
 
 const ROW_ACTIONS_STUB: NameMatchRowActions = {
   open: () => undefined,
+  revealFolder: () => undefined,
   copyPaths: () => undefined,
   startNew: () => undefined,
   startRename: () => undefined,

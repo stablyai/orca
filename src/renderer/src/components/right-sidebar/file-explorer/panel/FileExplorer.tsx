@@ -183,16 +183,21 @@ function FileExplorerFiles(): React.JSX.Element {
   }, [activeWorktreeId, openSearch, searchOpen])
   const hasNameFilter = searchActive
 
-  const { rowProjection, ignoredByRelativePath, showGitIgnoredFiles, toggleGitIgnoredFiles } =
-    useFileExplorerVisibleRowProjection(
-      activeWorktreeId,
-      visibleFilesWorktreePath,
-      tree.dirCache,
-      expanded,
-      activeRepoSupportsGit,
-      showDotfiles,
-      visibleFilesWorktreePath ? displayRootPath : null
-    )
+  const {
+    rowProjection,
+    ignoredByRelativePath,
+    ignoredSet: treeIgnoredSet,
+    showGitIgnoredFiles,
+    toggleGitIgnoredFiles
+  } = useFileExplorerVisibleRowProjection(
+    activeWorktreeId,
+    visibleFilesWorktreePath,
+    tree.dirCache,
+    expanded,
+    activeRepoSupportsGit,
+    showDotfiles,
+    visibleFilesWorktreePath ? displayRootPath : null
+  )
   const rowExpandedPaths = expanded
   const visibleRowCount = rowProjection.getVisibleCount()
   const manualRefresh = useFileExplorerManualRefresh(tree.refreshTree)
@@ -354,6 +359,9 @@ function FileExplorerFiles(): React.JSX.Element {
           searchRegionId={searchRegionId}
           onCloseSearch={closeSearch}
           rowActions={nameRowActions}
+          dirCache={tree.dirCache}
+          treeIgnoredSet={treeIgnoredSet}
+          folderRescanToken={manualRefresh.refreshCount}
           tree={
             // Kept mounted under results so clearing the query restores its scroll and caches.
             <FileExplorerFilesTreePane

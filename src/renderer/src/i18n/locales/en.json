@@ -28127,6 +28127,8 @@
     "combinedSearch": {
       "files": "Files",
       "filesIn": "Files in {{path}}",
+      "folders": "Folders",
+      "foldersIn": "Folders in {{path}}",
       "text": "Text",
       "textInWorkspace": "Text in workspace",
       "showAll": "Show all {{count}}",

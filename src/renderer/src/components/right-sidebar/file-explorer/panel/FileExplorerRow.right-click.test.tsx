@@ -101,6 +101,7 @@ function ExplorerRowsHarness({
 function makeSearchRowActions(): NameMatchRowActions {
   return {
     open: noop,
+    revealFolder: noop,
     copyPaths: noop,
     startNew: noop,
     startRename: noop,
