@@ -144,9 +144,11 @@ export function MobileSessionSidebar({
   // A late workspace name can wrap and shrink the list after its first layout.
   const scrollRef = useRef<ScrollViewInstance>(null)
   const contentRef = useRef<HostInstance>(null)
+  const frame = useRef({ height: 0, covered: 0, offsetY: 0 })
   const scrolledRef = useRef(false)
   const [scrolled, setScrolled] = useState(false)
   const syncScrolled = useCallback((offsetY: number) => {
+    frame.current.offsetY = offsetY
     const next = isSidebarHeaderScrolled(offsetY)
     if (next !== scrolledRef.current) {
       scrolledRef.current = next
@@ -159,17 +161,16 @@ export function MobileSessionSidebar({
     },
     [syncScrolled]
   )
-  const frame = useRef({ height: 0, covered: 0 })
   frame.current.covered = pillBottom + PILL_HEIGHT + spacing.lg
   const currentRow = useRef<HostInstance | null>(null)
   const dragged = useRef(false)
   const revealCurrent = useCallback(
-    (row: HostInstance, resized = false) => {
+    (row: HostInstance | null, resized = false) => {
       if (dragged.current || (!resized && currentRow.current === row)) {
         return
       }
       currentRow.current = row
-      if (frame.current.height <= 0) {
+      if (row === null || frame.current.height <= 0) {
         return
       }
       // A frame later, so the folds above it have their heights.
@@ -179,11 +180,12 @@ export function MobileSessionSidebar({
           return
         }
         row.measureLayout(content, (_x, y, _width, height) => {
-          const { height: viewport, covered } = frame.current
+          const { height: viewport, covered, offsetY } = frame.current
           const targetY = computeSidebarRevealScrollY({
             rowY: y,
             rowHeight: height,
             viewportHeight: viewport,
+            offsetY,
             coveredBottom: covered
           })
           if (targetY === null || dragged.current || row !== currentRow.current) {
@@ -253,7 +255,7 @@ export function MobileSessionSidebar({
             onRowClosing={holdRows}
             keepsRunningOnClose={keepsRunningOnClose}
             holdsUnsent={holdsUnsent}
-            onCurrentLayout={revealCurrent}
+            currentRowRef={revealCurrent}
           />
           <MobileSessionOtherWorkspaces
             hostId={hostId}
