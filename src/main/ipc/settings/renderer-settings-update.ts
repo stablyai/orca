@@ -23,7 +23,7 @@ export function sanitizeRendererSettingsUpdate(
   delete sanitizedArgs.pluginConsents
   delete sanitizedArgs.disabledPlugins
   delete sanitizedArgs.pluginExternalHostGrants
-  // oxlint-disable-next-line unicorn/no-typeof-undefined -- undeclared outside electron-vite builds; a bare read throws.
+  // Undeclared outside electron-vite builds; a bare read throws.
   if (typeof ORCA_AGENT_HOOK_CONSENT_ACTIVE === 'undefined' || ORCA_AGENT_HOOK_CONSENT_ACTIVE) {
     if (agentHookConsentActive ?? AGENT_HOOK_CONSENT_ACTIVE) {
       delete sanitizedArgs.agentHookAdmission
