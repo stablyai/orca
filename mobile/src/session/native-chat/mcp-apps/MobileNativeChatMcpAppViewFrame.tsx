@@ -142,7 +142,7 @@ export function MobileNativeChatMcpAppViewFrame(
         performance.timeOrigin + performance.now() - lastInsidePress < PRESS_WINDOW_MS,
       handlers: {
         callTool: (...args) => latest.current.props.handlers.callTool(...args),
-        readResource: (uri) => latest.current.props.handlers.readResource(uri),
+        readResource: (...args) => latest.current.props.handlers.readResource(...args),
         message: (text) => latest.current.props.handlers.message(text),
         openLink: (url) => {
           const { props } = latest.current

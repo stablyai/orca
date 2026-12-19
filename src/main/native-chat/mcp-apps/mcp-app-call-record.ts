@@ -137,7 +137,7 @@ export async function recoverChatCalls(
   }
   if ('acknowledgeChatOutcome' in request) {
     const id = folderName(request.slot)
-    await updateMcpAppCalls(async () => {
+    await updateMcpAppCalls(request.unassigned ? id : owner, async () => {
       const folder = join(root, id)
       const call = await readAt(folder)
       check()
@@ -167,12 +167,20 @@ export async function recoverChatCalls(
       calls.push({ slot, receipt, tool, startedAt, running: active.has(receipt) })
     }
   }
+  let hasUnassigned = false
+  if (!request.unassigned) {
+    for (const id of entries) {
+      if (legacySlot.test(id) && (await files(join(root, id)).catch(() => null))?.length !== 0) {
+        hasUnassigned = true
+        break
+      }
+    }
+  }
   check()
   return {
     calls,
     unreadable,
-    ...(!request.unassigned &&
-      entries.some((id) => legacySlot.test(id)) && { hasUnassigned: true }),
+    ...(hasUnassigned && { hasUnassigned }),
     next: slots.length > page.length ? page.at(-1) : undefined
   }
 }
@@ -256,15 +264,20 @@ export function mcpAppCallRecord({ sessionId, view, restrictedDevice }: McpAppCa
       return call
     },
     hold(call: PendingCall) {
-      return updateMcpAppCalls(() => persist(pendingCall.parse({ ...call, mobileOwner })))
+      return updateMcpAppCalls(nativeChatScratchFolderName(sessionId), () =>
+        persist(pendingCall.parse({ ...call, mobileOwner }))
+      )
     },
     release(call: PendingCall, check?: () => void) {
       // A late acknowledgement can only remove its own file.
       const folder = call.legacy ? legacyDirectory : directory
-      return updateMcpAppCalls(async () => {
-        check?.()
-        await releaseAt(folder, call.receipt, root)
-      })
+      return updateMcpAppCalls(
+        call.legacy ? hash : nativeChatScratchFolderName(sessionId),
+        async () => {
+          check?.()
+          await releaseAt(folder, call.receipt, root)
+        }
+      )
     }
   }
 }

@@ -123,14 +123,16 @@ export async function checkMcpAppPreview(row: McpAppRow) {
 async function request<T>(
   row: McpAppRow,
   method: string,
-  params: Record<string, unknown>
+  params: Record<string, unknown>,
+  signal?: AbortSignal
 ): Promise<T> {
   const access = await rowAccess(row)
+  signal?.throwIfAborted()
   const answer = await callStructuredAgentSession<AgentSessionMcpAppRequestResult<T>>(
     row.target,
     method,
     { ...access.params, ...params },
-    access.options()
+    access.options(signal)
   )
   requirePairing(row)
   if (!answer.ok) {
@@ -181,7 +183,7 @@ export async function callMcpAppTool(
   if (!answer.ok && 'unknownOutcome' in answer && answer.receipt) {
     if (await confirm(answer.previousTool ?? '', true)) {
       signal.throwIfAborted()
-      await request(row, 'agentSession.mcpAppCallTool', { acknowledge: answer.receipt })
+      await request(row, 'agentSession.mcpAppCallTool', { acknowledge: answer.receipt }, signal)
     }
     // Checking a previous outcome never authorizes a new call.
     throw new Error(answer.message)
@@ -204,8 +206,12 @@ export async function callMcpAppTool(
   return answer.value
 }
 
-export function readMcpAppResource(row: McpAppRow, uri: string): Promise<unknown> {
-  return request(row, 'agentSession.mcpAppReadResource', { uri })
+export function readMcpAppResource(
+  row: McpAppRow,
+  uri: string,
+  signal?: AbortSignal
+): Promise<unknown> {
+  return request(row, 'agentSession.mcpAppReadResource', { uri }, signal)
 }
 
 type AppContext = { content?: unknown[]; structuredContent?: Record<string, unknown> }

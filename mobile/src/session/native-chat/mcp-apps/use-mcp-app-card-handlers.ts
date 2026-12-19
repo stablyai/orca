@@ -69,8 +69,14 @@ export function useMcpAppCardHandlers(
         }
         throw new Error(reply.message || mobileNativeChatMcpAppViewCallFailureText(reply.code))
       },
-      readResource: async (uri) => {
-        const reply = await readMobileNativeChatMcpAppViewResource(source, callId, viewId, uri)
+      readResource: async (uri, signal) => {
+        const reply = await readMobileNativeChatMcpAppViewResource(
+          source,
+          callId,
+          viewId,
+          uri,
+          signal
+        )
         if (reply.ok) {
           return { contents: reply.contents }
         }

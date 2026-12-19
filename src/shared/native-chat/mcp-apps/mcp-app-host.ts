@@ -46,7 +46,11 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
   let sentContext: McpAppHostContext | null = null
   let nextHostRequest = 0
   let appDisplayModes: string[] | undefined
-  const extras = options.readOnly ? readerExtras(options.extras) : (options.extras ?? {})
+  const extras = options.readOnly
+    ? readerExtras(options.extras)
+    : options.resourcesOnly
+      ? { ...options.extras, updateModelContext: undefined }
+      : (options.extras ?? {})
   const hostRequests = new Map<string, () => void>()
 
   const post = (message: unknown): void => {
@@ -91,6 +95,10 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
       fail(id, -32000, 'App messages require a successful tool result.')
       return
     }
+    if (options.resourcesOnly && method === 'tools/call') {
+      fail(id, -32000, 'App actions require a successful tool result.')
+      return
+    }
     if (options.readOnly && (method === 'tools/call' || method === 'resources/read')) {
       fail(id, -32601, 'Update the Orca host to enable app actions.')
       return
@@ -113,7 +121,9 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
           hostInfo: { name: 'orca', version: options.appVersion },
           hostCapabilities: {
             openLinks: {},
-            ...(!options.readOnly && !options.toolsDisabled && { serverTools: {} }),
+            ...(!options.readOnly &&
+              !options.toolsDisabled &&
+              !options.resourcesOnly && { serverTools: {} }),
             ...(!options.readOnly && { serverResources: {} }),
             logging: {},
             ...mcpAppExtraCapabilities(extras),
@@ -156,8 +166,8 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
           fail(id, -32602, 'Only http(s) links can be opened.')
           return
         }
-        answer(id, async () => {
-          const opening = options.openLink(url)
+        answer(id, async (signal) => {
+          const opening = options.openLink(url, signal)
           trackOpen?.(opening)
           await opening
           return {}

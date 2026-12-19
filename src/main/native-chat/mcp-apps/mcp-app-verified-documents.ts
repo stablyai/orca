@@ -1,3 +1,4 @@
+import { invalidateMcpAppActions } from './mcp-app-action-guard'
 import { readFile } from 'node:fs/promises'
 import { getAgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store-registry'
 import { createHash } from 'node:crypto'
@@ -9,18 +10,24 @@ import {
 } from '../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { AgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store'
 
-export type ResourceRow = { sessionId: string; itemId: string; legacyRow?: string }
+export type ResourceRow = {
+  sessionId: string
+  itemId: string
+  legacyRow?: string
+  check?: () => void
+}
 // Only a verified document can outlive a missing result file. Never retain the inputs or result.
 type VerifiedDocument = { digest: string; csp?: McpAppSnapshot['csp'] }
 const verifiedDocuments = new WeakMap<
   AgentSessionAttachmentStore,
   BoundedMap<string, VerifiedDocument>
 >()
-// Keep only two digests per viewed item for the lifetime of its chat, independent of CSP eviction.
-type Proof = { identity: string; digest: string }
+// Keep only one identity digest per viewed item for the lifetime of its chat, independent of CSP eviction.
+type Proof = { identity: string }
 const proofs = new WeakMap<AgentSessionAttachmentStore, Map<string, Map<string, Proof>>>()
 
 export function forgetMcpAppProofs(sessionId: string) {
+  invalidateMcpAppActions(sessionId)
   const store = getAgentSessionAttachmentStore()
   if (store) {
     proofs.get(store)?.delete(sessionId)
@@ -42,31 +49,16 @@ function documentKey(row: ResourceRow, app: AgentJournalMcpApp) {
   ])
 }
 
-export async function hasVerifiedDocument(
+export function hasVerifiedDocument(
   store: AgentSessionAttachmentStore,
   row: ResourceRow,
-  app: AgentJournalMcpApp,
-  operation: 'resource' | 'action'
+  app: AgentJournalMcpApp
 ) {
-  const lookup = () => proofs.get(store)?.get(row.sessionId)?.get(row.itemId)
-  const proof = lookup()
-  if (
-    !proof ||
-    store !== getAgentSessionAttachmentStore() ||
-    proof.identity !== documentDigest(documentKey(row, app))
-  ) {
-    return false
-  }
-  if (operation === 'resource') {
-    return true
-  }
-  // Mutations also require the exact original document, still present on this host.
-  const html = await readFile(app.documentPath, 'utf8').catch(() => null)
+  const proof = proofs.get(store)?.get(row.sessionId)?.get(row.itemId)
   return (
-    html !== null &&
-    documentDigest(html) === proof.digest &&
-    getAgentSessionAttachmentStore() === store &&
-    lookup() === proof
+    !!proof &&
+    store === getAgentSessionAttachmentStore() &&
+    proof.identity === documentDigest(documentKey(row, app))
   )
 }
 
@@ -92,7 +84,7 @@ export function recordDocumentResult(
     return
   }
   const digest = documentDigest(snapshot.html)
-  items.set(row.itemId, { identity, digest })
+  items.set(row.itemId, { identity })
   sessions.set(row.sessionId, items)
   proofs.set(store, sessions)
   const verified =
@@ -128,18 +120,14 @@ export async function reopenVerifiedDocument(
   row: ResourceRow,
   app: AgentJournalMcpApp
 ): Promise<McpAppSnapshot | null> {
-  if (
-    app.previewState ||
-    app.cancelled ||
-    !(await hasVerifiedDocument(store, row, app, 'resource'))
-  ) {
+  if (app.previewState || app.cancelled || !hasVerifiedDocument(store, row, app)) {
     return null
   }
   const html = await readFile(app.documentPath, 'utf8').catch(() => null)
   const verified = verifiedDocuments.get(store)?.get(documentKey(row, app))
   if (
     html === null ||
-    store !== getAgentSessionAttachmentStore() ||
+    !hasVerifiedDocument(store, row, app) ||
     !verified ||
     verified.digest !== documentDigest(html)
   ) {

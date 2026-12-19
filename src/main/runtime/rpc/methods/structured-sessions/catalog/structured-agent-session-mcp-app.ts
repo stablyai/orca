@@ -45,6 +45,7 @@ import { defineMethod } from '../../../core'
 import { requireStructuredSessionHost } from '../creation/structured-agent-session-gate'
 
 // Only HTML is needed beyond page one. Retain at most four bounded documents, never tool data.
+const startedPages = new BoundedMap<string, true>({ maxEntries: 256 })
 const pagedHtml = new BoundedMap<string, string>({
   maxEntries: 4,
   maxBytes: 16 * 1024 * 1024,
@@ -62,6 +63,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
       { sessionId, itemId, viewId, legacyRow, htmlOffset, revision, checkPreview },
       ctx
     ): Promise<AgentSessionMcpAppDocumentResult> => {
+      using action = guardMcpAppAction(sessionId, itemId, viewId)
       const app = await capturedApp(ctx, sessionId, itemId)
       // A row-only reader can render a static upgrade notice, never the replacement's data.
       if (
@@ -89,6 +91,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
         return { ok: false, reason: 'not-an-app' }
       }
       const resolved = await resolveMcpAppCompletion(app)
+      action.check()
       if (checkPreview && resolved.previewState === 'running') {
         return { ok: true, snapshot: { html: '', input: null, result: null, preview: true } }
       }
@@ -99,7 +102,12 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
           : undefined
       const html = pageKey && htmlOffset ? pagedHtml.get(pageKey) : undefined
       if (pageKey && htmlOffset && app.revision && html === undefined) {
-        return readMcpAppHtmlRange(resolved.documentPath, app.revision, htmlOffset)
+        if (!startedPages.get(pageKey)) {
+          return { ok: false, reason: 'gone' }
+        }
+        const range = await readMcpAppHtmlRange(resolved.documentPath, app.revision, htmlOffset)
+        action.check()
+        return range
       }
       const snapshot =
         html !== undefined
@@ -107,8 +115,10 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
           : await readMcpAppSnapshot(resolved, !checkPreview, {
               sessionId,
               itemId,
-              legacyRow: app.legacyRow
+              legacyRow: app.legacyRow,
+              check: action.check
             })
+      action.check()
       if (!snapshot) {
         return { ok: false, reason: 'gone' }
       }
@@ -124,6 +134,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
         if (!page.ok || htmlOffset + page.snapshot.html.length === snapshot.html.length) {
           pagedHtml.delete(pageKey)
         } else if (html === undefined) {
+          startedPages.set(pageKey, true)
           indexMcpAppHtml(resolved.documentPath, snapshot.html)
           pagedHtml.set(pageKey, snapshot.html)
         }

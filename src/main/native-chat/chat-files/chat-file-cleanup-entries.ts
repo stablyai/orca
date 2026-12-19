@@ -83,7 +83,7 @@ export function createOrcaDataChatFileEntries(deps: {
         return null
       }
       const path = join(outcomesRoot, entry.name)
-      return { path, folderName, remove: () => updateMcpAppCalls(() => remove(path)) }
+      return { path, folderName, remove: () => updateMcpAppCalls(folderName, () => remove(path)) }
     })
   const agyRoot = antigravitySessionSlotsRoot(stateDirectory)
   const instructionsRoot = join(stateDirectory, 'acp-instructions')
@@ -92,7 +92,7 @@ export function createOrcaDataChatFileEntries(deps: {
     {
       name: 'mcp-app-outcomes',
       removeForChat: (record) =>
-        updateMcpAppCalls(async () => {
+        updateMcpAppCalls(nativeChatScratchFolderName(record.sessionId), async () => {
           const owner = nativeChatScratchFolderName(record.sessionId)
           for (const candidate of await outcomes()) {
             if (candidate.folderName === owner) {

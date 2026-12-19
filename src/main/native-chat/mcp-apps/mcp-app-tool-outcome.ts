@@ -7,11 +7,17 @@ import {
   type McpAppCallKey,
   type PendingCall
 } from './mcp-app-call-record'
+import { BoundedMap } from '../../../shared/collections/bounded-map'
 import { randomUUID } from 'node:crypto'
 import {
   readMcpAppToolResult,
   type McpAppToolResult
 } from '../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+
+// Even if storage rejects cleanup, distinguish a failed pre-dispatch check on this host.
+const undispatched = new BoundedMap<string, true>({ maxEntries: 4096 })
+const cleanupFailed =
+  'Tool not dispatched. Its receipt could not be removed. Check host storage and clear the receipt before retrying.'
 
 export class McpAppToolOutcomeUnknown extends Error {
   constructor(
@@ -20,7 +26,12 @@ export class McpAppToolOutcomeUnknown extends Error {
     readonly previousTool?: string,
     readonly attemptId?: string
   ) {
-    super('The tool may already have run. Check the result before trying again.', { cause })
+    super(
+      receipt && undispatched.get(receipt)
+        ? cleanupFailed
+        : 'The tool may already have run. Check the result before trying again.',
+      { cause }
+    )
   }
 }
 
@@ -104,7 +115,10 @@ export async function runMcpAppCall(
       check()
       prepared.check()
     } catch (error) {
-      await record.release(call).catch(() => {})
+      await record.release(call).catch((cause: unknown) => {
+        undispatched.set(call.receipt, true)
+        throw new Error(cleanupFailed, { cause })
+      })
       throw error
     }
     const result = await invokeMcpAppTool(prepared.invoke).catch((error: unknown) => {

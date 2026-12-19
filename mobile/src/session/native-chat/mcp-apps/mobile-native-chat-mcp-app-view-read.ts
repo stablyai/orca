@@ -12,6 +12,7 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
 import {
   mobileMcpAppRow,
+  mcpAppRequestOptions,
   type MobileNativeChatMcpAppViewSource
 } from './mobile-native-chat-mcp-app-view-source'
 
@@ -130,7 +131,7 @@ export async function checkMobileMcpAppPreview(
   const response = await viewRead.request(
     source.client,
     { ...mobileMcpAppRow(source, itemId, viewId), revision, checkPreview: true },
-    { timeoutMs: READ_TIMEOUT_MS, budgetSpansConnect: true }
+    mcpAppRequestOptions(READ_TIMEOUT_MS)
   )
   const reply = viewRead.interpret(response)
   return reply?.ok ? reply.snapshot : undefined
@@ -153,7 +154,7 @@ export async function readMobileNativeChatMcpAppView(
       const response = await viewRead.request(
         source.client,
         { ...mobileMcpAppRow(source, itemId, viewId), ...page },
-        { timeoutMs: READ_TIMEOUT_MS, budgetSpansConnect: true }
+        mcpAppRequestOptions(READ_TIMEOUT_MS)
       )
       const refusal = response.ok ? undefined : response.error
       if (refusal && isMobileMethodUnavailableError(refusal.code, refusal.message)) {
@@ -192,7 +193,7 @@ export async function inspectMobileMcpAppCall(
   const response = await viewToolCall.request(
     source.client,
     { ...mobileMcpAppRow(source, itemId, viewId), inspectOutcome: true },
-    { timeoutMs: 5000, budgetSpansConnect: true }
+    mcpAppRequestOptions(5000)
   )
   // Only a completed inspection or a legacy host without this parameter permits local clearance.
   if (!response.ok && response.error.code === 'invalid_argument') {
@@ -218,7 +219,7 @@ export async function acknowledgeMobileMcpAppCall(
     const response = await viewToolCall.request(
       source.client,
       { ...mobileMcpAppRow(source, itemId, viewId), acknowledge },
-      { timeoutMs: 5000, budgetSpansConnect: true }
+      mcpAppRequestOptions(5000)
     )
     const reply = viewToolCall.interpret(response)
     return reply && !reply.ok && reply.unknownOutcome && reply.receipt
@@ -250,13 +251,7 @@ export async function callMobileNativeChatMcpAppViewTool(
         arguments: args,
         ...(attemptId && attemptHosts.has(source.client) && { attemptId })
       },
-      {
-        timeoutMs: CALL_TIMEOUT_MS,
-        budgetSpansConnect: true,
-        failWhenDisconnected: true,
-        // Once sent, keep waiting for the receipt even if the app stops listening.
-        beforeSend: () => signal.throwIfAborted()
-      }
+      { ...mcpAppRequestOptions(CALL_TIMEOUT_MS, signal), failWhenDisconnected: true }
     )
     const reply = viewToolCall.interpret(response)
     if (!reply) {
@@ -298,7 +293,8 @@ export async function readMobileNativeChatMcpAppViewResource(
   source: MobileNativeChatMcpAppViewSource,
   itemId: string,
   viewId: string | undefined,
-  uri: string
+  uri: string,
+  signal?: AbortSignal
 ): Promise<
   { ok: true; contents: unknown[] } | { ok: false; code: 'refused' | 'failed'; message?: string }
 > {
@@ -306,7 +302,7 @@ export async function readMobileNativeChatMcpAppViewResource(
     const response = await viewResourceRead.request(
       source.client,
       { ...mobileMcpAppRow(source, itemId, viewId), uri },
-      { timeoutMs: READ_TIMEOUT_MS, budgetSpansConnect: true }
+      mcpAppRequestOptions(READ_TIMEOUT_MS, signal)
     )
     const reply = viewResourceRead.interpret(response)
     return reply?.ok

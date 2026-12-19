@@ -10,6 +10,15 @@ export type MobileNativeChatMcpAppViewSource = {
   legacyRow?: string
 }
 
+// Cancellation gates dispatch. Once sent, keep waiting for a receipt even if the app stops listening.
+export function mcpAppRequestOptions(timeoutMs: number, signal?: AbortSignal) {
+  return {
+    timeoutMs,
+    budgetSpansConnect: true,
+    ...(signal && { beforeSend: () => signal.throwIfAborted() })
+  }
+}
+
 export function mobileMcpAppRow(
   source: MobileNativeChatMcpAppViewSource,
   itemId: string,

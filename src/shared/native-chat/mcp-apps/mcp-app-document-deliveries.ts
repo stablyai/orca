@@ -1,5 +1,26 @@
 import type { McpAppDelivery } from './mcp-app-host-types'
 
+import { MCP_APP_DOCUMENT_HANDSHAKE } from './native-chat-mcp-app-document'
+
+export function validHandshake(data: unknown, proof: string) {
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    'orca' in data &&
+    data.orca === MCP_APP_DOCUMENT_HANDSHAKE &&
+    'proof' in data &&
+    data.proof === proof
+  )
+}
+
+export function reportedGesture(answer: object) {
+  const age =
+    'at' in answer && typeof answer.at === 'number'
+      ? performance.timeOrigin + performance.now() - answer.at
+      : Number.NaN
+  return 'gesture' in answer && age >= 0 && age < 1000 ? answer.gesture : undefined
+}
+
 const DELIVERY_TIMEOUT_MS = 5_000
 
 export function createMcpAppDeliveries(limit: number) {

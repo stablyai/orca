@@ -200,7 +200,7 @@ function GrantedCard({
     }
   }, [])
   const handlers = useMcpAppCardHandlers(source, callId, app.viewId, outcome, uncertain, showIn)
-  useMobileNativeChatRowPin(fullscreen && state.kind === 'ready')
+  useMobileNativeChatRowPin(fullscreen && state.kind === 'ready', setFullscreen)
   const view = state.kind === 'ready' ? state.view : null
   const title = typeof view?.tool?.title === 'string' ? view.tool.title : app.tool
   const header = <CardHeader title={title} server={app.server} />

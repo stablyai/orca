@@ -21,7 +21,7 @@ export function writeMcpAppRow(
     const app = body.kind === 'tool-call' ? body.mcpAppView : undefined
     const finish =
       previous && app?.viewId && !app.cancelled && !app.previewState
-        ? trackMcpAppPublication(app.viewId)
+        ? trackMcpAppPublication(app.viewId, !!sink.written)
         : undefined
     const admission = sink.tryReviseResolvedItemAndPublish(
       bytes,
@@ -31,6 +31,9 @@ export function writeMcpAppRow(
     )
     if (!admission.accepted) {
       finish?.()
+    } else if (finish && sink.written) {
+      // A closed sink can drop the write without delivering an outcome.
+      void sink.written().then(finish, finish)
     }
     return
   }

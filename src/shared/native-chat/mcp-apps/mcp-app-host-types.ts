@@ -22,6 +22,7 @@ export type AfterMcpAppDelivery = (notify: McpAppDelivery) => void
 export type McpAppHostOptions = {
   appVersion: string
   readOnly?: boolean
+  resourcesOnly?: boolean
   toolsDisabled?: boolean
   csp: McpAppCsp | undefined
   post: (message: unknown, notify?: McpAppDelivery) => void
@@ -32,8 +33,8 @@ export type McpAppHostOptions = {
     signal: AbortSignal,
     afterDelivery: AfterMcpAppDelivery
   ) => Promise<McpAppToolResult>
-  readResource: (uri: string) => Promise<unknown>
-  openLink: (url: string) => Promise<void>
+  readResource: (uri: string, signal: AbortSignal) => Promise<unknown>
+  openLink: (url: string, signal: AbortSignal) => Promise<void>
   onSizeChanged: (height: number) => void
   onRequestTeardown: () => void
   extras?: McpAppHostExtras

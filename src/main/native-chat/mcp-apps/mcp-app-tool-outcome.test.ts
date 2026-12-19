@@ -263,6 +263,8 @@ it('recovers an unassigned hold without the original chat and settles only that 
   }
   expect((await read()).calls).toMatchObject([{ slot, tool: 'send', receipt, running: false }])
   await review({ ...ack, unassigned: true })
+  await mkdir(folder, { recursive: true })
+  expect((await review({ inspectChatOutcomes: true })).hasUnassigned).toBeFalsy()
   expect((await read()).calls).toEqual([])
   expect(await mcpAppCallRecord(viewKey('forgotten view')).read()).toBeNull()
 })
@@ -287,6 +289,13 @@ it('keeps receipts private between devices with workspace grants', async () => {
       pairedDeviceId: 'host-view'
     })
   }
+  const paired = (pairedDeviceId: string) => ({
+    ...viewKey('transfer'),
+    restrictedDevice: mcpAppReceiptDevice({
+      callerScope: { kind: 'runtime-paired', grants: [] },
+      pairedDeviceId
+    })
+  })
   const member = device('first')
   const peer = {
     ...member,
@@ -297,10 +306,18 @@ it('keeps receipts private between devices with workspace grants', async () => {
   }
   const { receipt } = await runMcpAppCall(owner, 'send', prepare, () => {})
   assert.isDefined(receipt)
+  await expect(acknowledgeMcpAppCall(paired('first'), receipt)).rejects.toThrow(/original device/)
   await expect(checkMcpAppCall(member)).rejects.toThrow(/original device/)
   await expect(acknowledgeMcpAppCall(member, receipt)).rejects.toThrow(/original device/)
   await expect(runMcpAppCall(member, 'send', prepare, () => {})).rejects.toThrow(/original device/)
   await acknowledgeMcpAppCall(owner, receipt)
+  const native = await runMcpAppCall(paired('first'), 'send', prepare, () => {})
+  assert.isDefined(native.receipt)
+  await expect(acknowledgeMcpAppCall(paired('second'), native.receipt)).rejects.toThrow(
+    /original device/
+  )
+  await expect(acknowledgeMcpAppCall(member, native.receipt)).rejects.toThrow(/original device/)
+  await acknowledgeMcpAppCall(paired('first'), native.receipt)
   const own = await runMcpAppCall(member, 'send', prepare, () => {})
   assert.isDefined(own.receipt)
   await expect(acknowledgeMcpAppCall(device('second'), own.receipt)).rejects.toThrow(

@@ -43,11 +43,16 @@ type Page = {
   older?: LoadPage
   unassigned?: boolean
   unreadable?: boolean
+  clearedWithoutRefresh?: boolean
 }
 
 export function McpAppRowOutcomeReview({ row }: { row: McpAppRow }) {
   const supported = useStructuredAgentSessionHostCapability(row.target, MCP_APP_RECEIPT_CAPABILITY)
   return supported ? <OutcomeReview load={() => loadRowOutcome(row)} /> : null
+}
+
+async function afterClear(refresh: LoadPage): Promise<Page> {
+  return (await refresh().catch(() => undefined)) ?? { calls: [], clearedWithoutRefresh: true }
 }
 
 async function loadRowOutcome(row: McpAppRow): Promise<Page | undefined> {
@@ -59,7 +64,9 @@ async function loadRowOutcome(row: McpAppRow): Promise<Page | undefined> {
       { ...access.params, ...params },
       access.options()
     )
-    requirePairing(row)
+    if (!('acknowledge' in params && result.ok)) {
+      requirePairing(row)
+    }
     return result
   }
   const reply = await send({ inspectOutcome: true })
@@ -77,7 +84,9 @@ async function loadRowOutcome(row: McpAppRow): Promise<Page | undefined> {
         tool: reply.previousTool,
         running: false,
         clear: async () =>
-          (await send({ acknowledge: receipt })).ok ? loadRowOutcome(row) : undefined
+          (await send({ acknowledge: receipt })).ok
+            ? afterClear(() => loadRowOutcome(row))
+            : undefined
       }
     ]
   }
@@ -86,7 +95,6 @@ async function loadRowOutcome(row: McpAppRow): Promise<Page | undefined> {
 async function loadOutcomes(
   { target, sessionId }: Props,
   previous: Pin | undefined,
-  call?: Call,
   after?: string,
   unassigned = false
 ): Promise<Page | undefined> {
@@ -114,11 +122,10 @@ async function loadOutcomes(
       { sessionId, ...(unassigned && { unassigned: true }), ...params },
       { ...pairingOptions(current), expectedEnvironmentRuntimeId: current.runtimeId }
     )
-    requirePairing(current)
+    if (!('acknowledgeChatOutcome' in params && result.ok)) {
+      requirePairing(current)
+    }
     return result
-  }
-  if (call && !(await send({ acknowledgeChatOutcome: call.receipt, slot: call.slot })).ok) {
-    return
   }
   const reply = await send({ inspectChatOutcomes: true, after })
   if (!reply.ok || !reply.outcomes) {
@@ -128,16 +135,17 @@ async function loadOutcomes(
   return {
     calls: calls.map((entry) => ({
       ...entry,
-      clear: () => loadOutcomes({ target, sessionId }, current, entry, undefined, unassigned)
+      clear: async () =>
+        (await send({ acknowledgeChatOutcome: entry.receipt, slot: entry.slot })).ok
+          ? afterClear(() => loadOutcomes({ target, sessionId }, current, undefined, unassigned))
+          : undefined
     })),
     unreadable,
     unassigned,
     older: hasUnassigned
-      ? () => loadOutcomes({ target, sessionId }, current, undefined, undefined, true)
+      ? () => loadOutcomes({ target, sessionId }, current, undefined, true)
       : undefined,
-    next: next
-      ? () => loadOutcomes({ target, sessionId }, current, undefined, next, unassigned)
-      : undefined
+    next: next ? () => loadOutcomes({ target, sessionId }, current, next, unassigned) : undefined
   }
 }
 
@@ -186,9 +194,14 @@ function OutcomeReview({ load }: { load: LoadPage }) {
               'Some calls could not be verified. Check again.'
             )
           : null}
-        {outcomes && !outcomes.unreadable && !outcomes.next && !outcomes.calls.length
-          ? t('components.native-chat.mcpApp.noCalls', 'No unconfirmed calls on this page.')
-          : null}
+        {outcomes?.clearedWithoutRefresh
+          ? t(
+              'components.native-chat.mcpApp.clearedWithoutRefresh',
+              'Receipt cleared. Could not refresh the list. Check again.'
+            )
+          : outcomes && !outcomes.unreadable && !outcomes.next && !outcomes.calls.length
+            ? t('components.native-chat.mcpApp.noCalls', 'No unconfirmed calls on this page.')
+            : null}
       </div>
       {outcomes?.calls.map((call) => (
         <div key={call.receipt} className="border-t border-border py-1">

@@ -24811,6 +24811,7 @@
       "mcpApp": {
         "callRunning": "Call in progress",
         "clearCall": "I verified this call. Clear receipt",
+        "clearedWithoutRefresh": "Receipt cleared. Could not refresh the list. Check again.",
         "keepCall": "Keep receipt",
         "nextCalls": "Next calls",
         "noCalls": "No unconfirmed calls on this page.",

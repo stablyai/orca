@@ -56,7 +56,8 @@ export function startMobileNativeChatMcpAppViewExchange(options: {
     byte.toString(16).padStart(2, '0')
   ).join('')
   let opening: number | undefined
-  async function open(url: string): Promise<void> {
+  async function open(url: string, signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted()
     const id = link.openingGesture()
     if (id === undefined || id === opening || !options.pressed()) {
       throw new Error('Tap a link to open it.')
@@ -116,6 +117,7 @@ export function startMobileNativeChatMcpAppViewExchange(options: {
   const bridge = createMcpAppHost({
     appVersion: options.hostVersion,
     toolsDisabled: view.toolsDisabled,
+    resourcesOnly: view.verifiedResources,
     csp: undefined,
     post: link.post,
     hostContext: () => {
@@ -144,7 +146,8 @@ export function startMobileNativeChatMcpAppViewExchange(options: {
     readResource: handlers.readResource,
     openLink: open,
     extras: {
-      sendMessage: async (text) => {
+      sendMessage: async (text, signal) => {
+        signal.throwIfAborted()
         if (!options.pressed() || !handlers.message(text)) {
           throw new Error('Tap to insert a draft.')
         }

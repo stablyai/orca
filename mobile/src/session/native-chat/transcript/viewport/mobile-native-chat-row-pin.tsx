@@ -8,8 +8,9 @@ import {
 } from 'react'
 import { FIRST_ROWS, resolveMobileNativeChatWindow } from './mobile-native-chat-windowing'
 
-type Pin = (key: string) => () => void
-const RowPin = createContext<(() => () => void) | null>(null)
+type Dismiss = (value: false) => void
+type Pin = (key: string, dismiss: Dismiss) => () => void
+const RowPin = createContext<((dismiss: Dismiss) => () => void) | null>(null)
 
 export function PinnableRow({
   rowKey,
@@ -20,24 +21,31 @@ export function PinnableRow({
   pin: Pin
   children: ReactNode
 }): React.JSX.Element {
-  const hold = useCallback(() => pin(rowKey), [pin, rowKey])
+  const hold = useCallback((dismiss: Dismiss) => pin(rowKey, dismiss), [pin, rowKey])
   return <RowPin.Provider value={hold}>{children}</RowPin.Provider>
 }
 
-export function useMobileNativeChatRowPin(active: boolean): void {
+export function useMobileNativeChatRowPin(active: boolean, dismiss: Dismiss): void {
   const hold = useContext(RowPin)
-  useLayoutEffect(() => (active ? hold?.() : undefined), [active, hold])
+  useLayoutEffect(() => (active ? hold?.(dismiss) : undefined), [active, hold, dismiss])
 }
 
 // A top-layer dialog still belongs to its row. Keep a bounded window around it until it closes.
 export function usePinnedWindow(...params: Parameters<typeof resolveMobileNativeChatWindow>) {
-  const [pinned, setPinned] = useState<string | null>(null)
-  const pin = useCallback((key: string) => {
-    setPinned(key)
-    return () => setPinned((current) => (current === key ? null : current))
+  const [pinned, setPinned] = useState<{ key: string; dismiss: Dismiss } | null>(null)
+  const pin = useCallback((key: string, dismiss: Dismiss) => {
+    const entry = { key, dismiss }
+    setPinned(entry)
+    return () => setPinned((current) => (current === entry ? null : current))
   }, [])
-  const [count, , , indexOf] = params
-  const at = pinned === null ? undefined : indexOf.get(pinned)
+  const [count, , , indexOf, , jump] = params
+  const navigating = jump !== undefined && indexOf.has(jump)
+  useLayoutEffect(() => {
+    if (navigating) {
+      pinned?.dismiss(false)
+    }
+  }, [navigating, pinned])
+  const at = !pinned || navigating ? undefined : indexOf.get(pinned.key)
   const range = resolveMobileNativeChatWindow(...params)
   if (at === undefined || (at >= range.first && at < range.last)) {
     return { ...range, pin, paused: at !== undefined }

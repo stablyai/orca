@@ -1,8 +1,10 @@
-import { MCP_APP_DOCUMENT_HANDSHAKE } from './native-chat-mcp-app-document'
-
 import type { McpAppDelivery } from './mcp-app-host-types'
 
-import { createMcpAppDeliveries } from './mcp-app-document-deliveries'
+import {
+  createMcpAppDeliveries,
+  validHandshake,
+  reportedGesture
+} from './mcp-app-document-deliveries'
 
 const HANDSHAKE_TIMEOUT_MS = 5_000
 const MAX_UNCONFIRMED_MESSAGES = 256
@@ -84,12 +86,18 @@ export function attachMcpAppDocumentLink(
     dispose()
     onStop(reason)
   }
-  function tryFallback(click: AnchorClick): void {
-    if (!disposed && !click.pending && !click.opened && click.fallback) {
-      probeDocument({ reader: click.fallback, proof, gesture: click.id }, undefined, click.id)
+  let fallbackProbe: number | undefined
+  function tryFallback({ id, pending, opened, fallback }: AnchorClick): void {
+    if (!disposed && !pending && !opened && fallback && latestGesture === id) {
+      probeDocument({ reader: fallback, proof, gesture: id }, undefined, id, true)
     }
   }
-  function probeDocument(data: unknown, click?: AnchorClick, gesture?: number): void {
+  function probeDocument(
+    data: unknown,
+    click?: AnchorClick,
+    gesture?: number,
+    fallback = false
+  ): void {
     if (!port) {
       return
     }
@@ -98,7 +106,13 @@ export function attachMcpAppDocumentLink(
       data !== null &&
       'method' in data &&
       data.method === 'notifications/cancelled'
-    if (cancellation) {
+    if (fallback) {
+      // One separate slot for the latest anchor, even under message backpressure.
+      if (fallbackProbe !== undefined) {
+        unconfirmed.delete(fallbackProbe)
+      }
+      fallbackProbe = nextProbe
+    } else if (cancellation) {
       // Never confirm delivery past a dropped cancellation. Fail closed if both queues flood.
       if (cancellationProbes >= MAX_UNCONFIRMED_MESSAGES) {
         stop('missing')
@@ -121,13 +135,7 @@ export function attachMcpAppDocumentLink(
     if (!port) {
       const candidate = event.ports[0]
       const data: unknown = event.data
-      const handshake =
-        typeof data === 'object' &&
-        data !== null &&
-        'orca' in data &&
-        data.orca === MCP_APP_DOCUMENT_HANDSHAKE &&
-        'proof' in data &&
-        data.proof === proof
+      const handshake = validHandshake(data, proof)
       if (!handshake || event.ports.length !== 1 || !candidate) {
         for (const transferred of event.ports) {
           transferred.close()
@@ -162,11 +170,7 @@ export function attachMcpAppDocumentLink(
           deliveries.confirm(probe)
           return
         }
-        const age =
-          'at' in answer && typeof answer.at === 'number'
-            ? performance.timeOrigin + performance.now() - answer.at
-            : Number.NaN
-        const reported = 'gesture' in answer && age >= 0 && age < 1000 ? answer.gesture : undefined
+        const reported = reportedGesture(answer)
         if (confirmation?.probe === probe) {
           confirmation.finish(reported)
           return
@@ -242,7 +246,7 @@ export function attachMcpAppDocumentLink(
       if ('method' in data && data.method === 'ui/open-link') {
         probeDocument(
           data,
-          activeClick === undefined ? undefined : anchors.get(activeClick),
+          anchors.get(activeClick ?? latestGesture ?? -1),
           activeClick ?? latestGesture
         )
         return

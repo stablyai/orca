@@ -5,7 +5,9 @@ import {
 import type { McpAppToolResult } from './native-chat-mcp-app'
 
 // A preview may request server data as soon as the app initializes.
-export function createPreviewResourceGate(read: (uri: string) => Promise<unknown>) {
+export function createPreviewResourceGate(
+  read: (uri: string, signal: AbortSignal) => Promise<unknown>
+) {
   let outcome: boolean | undefined
   let complete!: (ready: boolean) => void
   const completed = new Promise<boolean>((resolve) => {
@@ -30,7 +32,7 @@ export function createPreviewResourceGate(read: (uri: string) => Promise<unknown
       if (!ready) {
         throw new Error('The app preview did not complete successfully.')
       }
-      return read(uri)
+      return read(uri, signal)
     }
   }
 }

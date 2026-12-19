@@ -14,11 +14,21 @@ export function mcpAppCallOwner(name: string) {
   return /^([a-f0-9]{32})-[a-f0-9]{32}$/.exec(name)?.[1]
 }
 
-let writing = Promise.resolve()
+const writing = new Map<string, Promise<void>>()
 
 // Serialize publication and cleanup, never discovery or provider work.
-export function updateMcpAppCalls(operation: () => Promise<void>): Promise<void> {
-  const next = writing.then(operation)
-  writing = next.catch(() => {})
-  return next
+export async function updateMcpAppCalls(
+  owner: string,
+  operation: () => Promise<void>
+): Promise<void> {
+  const next = (writing.get(owner) ?? Promise.resolve()).then(operation)
+  const settled = next.catch(() => {})
+  writing.set(owner, settled)
+  try {
+    await next
+  } finally {
+    if (writing.get(owner) === settled) {
+      writing.delete(owner)
+    }
+  }
 }

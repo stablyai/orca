@@ -277,7 +277,8 @@ export function NativeChatMcpAppFrame({
             afterDelivery,
             signal
           ),
-        readResource: (uri) => readMcpAppResource(row, uri),
+        readResource: (uri, signal) => readMcpAppResource(row, uri, signal),
+        resourcesOnly: snapshot.verifiedResources,
         readOnly: snapshot.requiresHostUpgrade,
         toolsDisabled: snapshot.toolsDisabled,
         openLink,
