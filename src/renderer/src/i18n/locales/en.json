@@ -670,7 +670,8 @@
         "pageChanged": "This page closed or changed profile during the import. Try again.",
         "noCookiesForSites": "No cookies found for {{sites}}.",
         "serverCantImportSites": "Update Orca on this server to import chosen sites.",
-        "noRefreshSource": "There is no browser import to refresh for this profile."
+        "noRefreshSource": "There is no browser import to refresh for this profile.",
+        "blockedByTeamPolicy": "Cookie import is turned off by your team."
       },
       "notice": {
         "failed": "Cookie import failed: {{reason}}",
@@ -919,8 +920,14 @@
       },
       "cookieWarning": {
         "undecryptable": "{{count}} cookies couldn't be decrypted. Try closing the browser or importing a cookie file.",
+        "undecryptable_one": "{{count}} cookie couldn't be decrypted. Try closing the browser or importing a cookie file.",
+        "undecryptable_other": "{{count}} cookies couldn't be decrypted. Try closing the browser or importing a cookie file.",
         "partitionSkipped": "{{count}} cookies had unreadable site partitions.",
-        "writeRejected": "{{count}} cookies couldn't be written to the session."
+        "partitionSkipped_one": "{{count}} cookie had an unreadable site partition.",
+        "partitionSkipped_other": "{{count}} cookies had unreadable site partitions.",
+        "writeRejected": "{{count}} cookies couldn't be written to the session.",
+        "writeRejected_one": "{{count}} cookie couldn't be written to the session.",
+        "writeRejected_other": "{{count}} cookies couldn't be written to the session."
       },
       "actionShort": "Import",
       "completeSubtitle": "Summary for {{browser}}",
@@ -935,9 +942,17 @@
       "canceled": "Import was canceled.",
       "closeBrowserFirst": "Make sure {{browser}} is fully closed",
       "cookiesAppBound": "{{count}} cookies use app-bound encryption and couldn't be decrypted.",
+      "cookiesAppBound_one": "{{count}} cookie uses app-bound encryption and couldn't be decrypted.",
+      "cookiesAppBound_other": "{{count}} cookies use app-bound encryption and couldn't be decrypted.",
       "cookiesKeyringUnavailable": "{{count}} cookies couldn't be decrypted because the system keyring was unavailable.",
+      "cookiesKeyringUnavailable_one": "{{count}} cookie couldn't be decrypted because the system keyring was unavailable.",
+      "cookiesKeyringUnavailable_other": "{{count}} cookies couldn't be decrypted because the system keyring was unavailable.",
       "cookiesPartitionSkipped": "{{count}} cookies had unreadable site partitions and were skipped.",
+      "cookiesPartitionSkipped_one": "{{count}} cookie had an unreadable site partition and was skipped.",
+      "cookiesPartitionSkipped_other": "{{count}} cookies had unreadable site partitions and were skipped.",
       "cookiesUndecryptable": "{{count}} cookies couldn't be decrypted. Make sure the browser is fully closed.",
+      "cookiesUndecryptable_one": "{{count}} cookie couldn't be decrypted. Make sure the browser is fully closed.",
+      "cookiesUndecryptable_other": "{{count}} cookies couldn't be decrypted. Make sure the browser is fully closed.",
       "extensions": {
         "cantImportFromBrowser": "Extensions can't be imported from {{browser}}.",
         "couldNotReadList": "Could not read {{browser}}'s extension list.",
@@ -955,6 +970,8 @@
       "passwordsFailed": "Passwords couldn't be imported.",
       "passwordsFailedShort": "Passwords couldn't be imported",
       "passwordsUndecryptableCsvHint": "{{count}} saved passwords couldn't be decrypted. Export a CSV from {{browser}} to import them.",
+      "passwordsUndecryptableCsvHint_one": "{{count}} saved password couldn't be decrypted. Export a CSV from {{browser}} to import it.",
+      "passwordsUndecryptableCsvHint_other": "{{count}} saved passwords couldn't be decrypted. Export a CSV from {{browser}} to import them.",
       "passwordsUnsupportedBrowser": "Passwords can't be imported directly from {{browser}}.",
       "sites": {
         "label": "Sites",
@@ -1945,6 +1962,7 @@
           "indentation": "indentation",
           "long_lines": "long lines",
           "about": "about",
+          "orcaUpdates": "Orca Updates",
           "aboutTitle": "About",
           "nest": "nest",
           "nonOrca": "non-Orca",
@@ -2002,7 +2020,7 @@
         "title": "Tabs"
       },
       "about": {
-        "title": "Orca Updates",
+        "title": "Updates",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Inline Git blame",
@@ -2688,6 +2706,15 @@
     "keepAwake": {
       "teamDisabled": "Keep computer awake is turned off by your team."
     },
+    "keepScreenOn": {
+      "title": "Keep the screen on",
+      "description": "The screen stays on while Orca keeps this computer awake. When this is off, the screen can turn off and lock.",
+      "descriptionRequired": "This computer can go to sleep when its screen turns off, so Orca keeps the screen on whenever it keeps the computer awake.",
+      "menuDescription": "Don’t let the screen turn off",
+      "menuRequired": "This computer needs it on to stay awake",
+      "keywordScreen": "screen",
+      "keywordLock": "lock"
+    },
     "artifacts": {
       "teamDisabled": "Artifact sharing is turned off by your team.",
       "hostReadFailed": "Couldn’t load artifact publishing settings from {{host}}.",
@@ -3312,19 +3339,17 @@
       "bunAotRuntime": {
         "title": "Bun AOT runtime",
         "description": "Download a native runtime for faster startup and lower memory use.",
-        "copy": "Run background helpers on the native Bun AOT runtime for faster startup and lower memory use. Turn off to switch back to Electron; this experimental switch will be hidden after restart.",
+        "copy": "Download Bun AOT (~88 MB) to start background helpers faster and use less memory. Restart to apply. Turn off to switch back to Electron.",
         "active": "Active in this session.",
         "toggleLabel": "Toggle Bun AOT runtime",
         "restartBanner": "Restart Orca to apply the runtime change.",
-        "restartDisableBanner": "Restart Orca to switch back to Electron. This experimental switch will be hidden after restart.",
-        "hiddenOnCloseBanner": "This experimental switch is paused for new opt-ins and will be hidden after you close Settings.",
         "restarting": "Restarting…",
         "restartNow": "Restart now",
         "dialog": {
           "disableTitle": "Restart to restore standard runtime",
           "readyTitle": "Bun AOT runtime ready",
           "downloadTitle": "Downloading Bun AOT runtime",
-          "disableDesc": "Orca will switch back to the standard Electron helper runtime on restart. This experimental switch is paused for new opt-ins and will be hidden after restart.",
+          "disableDesc": "Orca will switch back to the standard Electron helper runtime on restart.",
           "readyDesc": "Restart Orca to launch background helpers with the compiled Bun AOT runtime.",
           "downloadDesc": "Fetching the native Bun AOT helper binary for your machine. You can cancel anytime to stay on the standard runtime."
         },
@@ -4297,18 +4322,25 @@
             "toast": {
               "undecryptableAppBound": "Orca cannot decrypt {{value0}} of this browser's cookies because they use app-bound encryption. You can import cookies from a file using “From File…”.",
               "undecryptableAppBoundMixed": "Orca cannot decrypt {{value0}} of this browser's cookies because they use app-bound encryption; {{value1}} more could not be decrypted for another reason. You can import cookies from a file using “From File…”.",
-              "undecryptableKeyring": "{{value0}} cookies could not be decrypted because the system keyring was unavailable. Unlock your login keyring (or install a Secret Service provider such as gnome-keyring) and import again.",
-              "undecryptableKeyringMixed": "{{value0}} cookies could not be decrypted because the system keyring was unavailable; {{value1}} more could not be decrypted for another reason. Unlock your login keyring (or install a Secret Service provider such as gnome-keyring) and import again.",
+              "undecryptableKeyring_one": "{{value0}} cookie could not be decrypted because the system keyring was unavailable. Unlock your login keyring (or install a Secret Service provider such as gnome-keyring) and import again.",
+              "undecryptableKeyring_other": "{{value0}} cookies could not be decrypted because the system keyring was unavailable. Unlock your login keyring (or install a Secret Service provider such as gnome-keyring) and import again.",
+              "undecryptableKeyringMixed_one": "{{value0}} cookie could not be decrypted because the system keyring was unavailable; {{value1}} more could not be decrypted for another reason. Unlock your login keyring (or install a Secret Service provider such as gnome-keyring) and import again.",
+              "undecryptableKeyringMixed_other": "{{value0}} cookies could not be decrypted because the system keyring was unavailable; {{value1}} more could not be decrypted for another reason. Unlock your login keyring (or install a Secret Service provider such as gnome-keyring) and import again.",
               "secretToolMissing": "Orca couldn't read {{count}} of {{browser}}'s encrypted cookies because secret-tool isn't installed. Install libsecret-tools (or your distribution's equivalent) and import again.",
               "cookieKeyLocked": "Orca couldn't read {{count}} of {{browser}}'s encrypted cookies because access to the system keyring was locked or denied. Unlock your login keyring, allow access if prompted, and import again.",
               "cookieKeyUnavailable": "Orca couldn't read {{count}} of {{browser}}'s encrypted cookies because the cookie encryption key couldn't be read. Try importing again, import cookies using “From File…”, or sign in directly in Orca.",
-              "otherUndecryptableCookies": "{{count}} more cookies could not be decrypted for another reason.",
-              "undecryptableUnknown": "{{value0}} cookies could not be decrypted and were skipped. Close the source browser completely and try the import again.",
+              "otherUndecryptableCookies_one": "{{count}} more cookie could not be decrypted for another reason.",
+              "otherUndecryptableCookies_other": "{{count}} more cookies could not be decrypted for another reason.",
+              "undecryptableUnknown_one": "{{value0}} cookie could not be decrypted and was skipped. Close the source browser completely and try the import again.",
+              "undecryptableUnknown_other": "{{value0}} cookies could not be decrypted and were skipped. Close the source browser completely and try the import again.",
               "unrecognizedWarning": "The cookie import finished with a warning this version of Orca does not recognize. Update Orca to see the details, then check this profile before relying on its cookies.",
-              "undecryptableUnrecognizedReason": "{{value0}} cookies could not be decrypted and were skipped for a reason this version of Orca does not recognize. Update Orca to see the details, then try the import again.",
-              "cookiesSkipped": "{{value0}} cookies skipped.",
+              "undecryptableUnrecognizedReason_one": "{{value0}} cookie could not be decrypted and was skipped for a reason this version of Orca does not recognize. Update Orca to see the details, then try the import again.",
+              "undecryptableUnrecognizedReason_other": "{{value0}} cookies could not be decrypted and were skipped for a reason this version of Orca does not recognize. Update Orca to see the details, then try the import again.",
+              "cookiesSkipped_one": "{{value0}} cookie skipped.",
+              "cookiesSkipped_other": "{{value0}} cookies skipped.",
               "partitionSkippedCounts": "Cookies with unreadable site partitions: {{value0}}. Related cookies also skipped: {{value1}}. Check these sites in this profile before signing in again.",
-              "partitionSkipped": "{{value0}} cookies were not imported because their site-partition could not be read. Sign in to those sites again in Orca.",
+              "partitionSkipped_one": "{{value0}} cookie was not imported because its site-partition could not be read. Sign in to that site again in Orca.",
+              "partitionSkipped_other": "{{value0}} cookies were not imported because their site-partition could not be read. Sign in to those sites again in Orca.",
               "locationClientHosted": "Saved on this device for {{value0}}.",
               "locationRemoteHost": "Read and saved on {{value0}}.",
               "googleCookiesSkippedLocal": "Google cookies were not imported. Open a browser in Orca with this profile, then sign into Google.",
@@ -4667,6 +4699,9 @@
           "antigravityNoQuotaReportedExit": "Antigravity usage is not available. The Antigravity CLI did not report a quota (exit {{code}}).",
           "antigravitySignedOut": "Antigravity usage is not available. Sign in with `agy` to report this account’s quota.",
           "antigravityRefreshCancelled": "Antigravity usage refresh was cancelled.",
+          "antigravityCliTooOld": "Antigravity usage needs agy {{minVersion}} or newer (found {{detectedVersion}}). Update the agy CLI to show quota in the status bar.",
+          "antigravityCliVersionUnreadable": "Antigravity usage is unavailable because the agy CLI version could not be read. Update agy to {{minVersion}} or newer.",
+          "antigravityUnifiedSessionCliTooOld": "Antigravity usage needs agy {{minVersion}} or newer for the active unified session (found {{detectedVersion}}). Run `agy update` to show accurate quota.",
           "zcodeAccountChanged": "ZCode Coding Plan account changed during refresh"
         }
       },
@@ -7295,7 +7330,11 @@
             "7c129b08ff": "Loading host…"
           },
           "nativeChatCliFork": {
-            "cannotOpenInCli": "This session cannot be opened in the CLI."
+            "cannotOpenInCli": "This session cannot be opened in the CLI.",
+            "queuedPromptsTitle": "Queued prompts won't move to terminal",
+            "queuedPromptsDescription_one": "This chat has {{count}} queued prompt. Terminal sessions can't carry over Orca's prompt queue — it stays in the chat and may still run there.",
+            "queuedPromptsDescription_other": "This chat has {{count}} queued prompts. Terminal sessions can't carry over Orca's prompt queue — they stay in the chat and may still run there.",
+            "queuedPromptsUnknownDescription": "Orca couldn't check whether this chat has queued prompts. Terminal sessions can't carry over Orca's prompt queue — any queued prompts stay in the chat and may still run there."
           },
           "tabCreateEntry": {
             "fileNotFound": "File not found: {{path}}",
@@ -9016,8 +9055,10 @@
           "removeWithChildrenFolder_other": "Removes this workspace and {{count}} children from Orca. Folders on disk are kept.",
           "removeWithChildrenMixed_one": "Removes this workspace and {{count}} child from Orca. Git worktrees and merged branches are deleted from disk; folder workspaces stay on disk.",
           "removeWithChildrenMixed_other": "Removes this workspace and {{count}} children from Orca. Git worktrees and merged branches are deleted from disk; folder workspaces stay on disk.",
-          "removeWithChildrenGit_one": "Deletes this workspace and {{count}} child from disk. Merged branches are deleted too.",
-          "removeWithChildrenGit_other": "Deletes this workspace and {{count}} children from disk. Merged branches are deleted too.",
+          "alsoDeletesChildren_one": "Also deletes {{count}} child workspace.",
+          "alsoDeletesChildren_other": "Also deletes {{count}} child workspaces.",
+          "keepsChildren_one": "Keeps {{count}} child workspace.",
+          "keepsChildren_other": "Keeps {{count}} child workspaces.",
           "removeSingleFolderFromOrca": "Removes it from Orca. The folder on disk is kept.",
           "deleteSingleWorktreeAndBranch": "Deletes this workspace from disk. Merged branches are deleted too."
         },
@@ -10595,8 +10636,7 @@
           "bd16d363ed": "Codex accounts",
           "4d274a02f0": "OpenCode Go session cookie",
           "4d41177f74": "MiniMax session cookie",
-          "109431f707": "OpenCode Go workspace ID",
-          "340d6f7a85": "Each account’s sign-in stays separate and on this device."
+          "109431f707": "OpenCode Go workspace ID"
         },
         "AdvancedPane": {
           "40b29e0bf3": "Restart",
@@ -16621,7 +16661,7 @@
           "uncompared": "Orca couldn’t compare this version with the one you approved. Check what it can access before you update.",
           "newInVersion": "New in this version:",
           "titleMany": "Review {{value0}} updates",
-          "history": "See its changes on GitHub"
+          "history": "See its changes on {{value0}}"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "its publisher",
@@ -20589,6 +20629,9 @@
           "cloudLimitReached": "Dictation stopped at the 10-minute cloud limit.",
           "retryUnmatched": "Retry couldn't tell which words were already typed, so it inserted them all."
         },
+        "queued-send": {
+          "canceled": "Send canceled because you left the draft. Your text is still saved as a draft."
+        },
         "dictation-transcript-delivery": {
           "copiedAfterFailedInsert": "Dictation couldn't be inserted, so it was copied to the clipboard.",
           "copiedWithoutTarget": "No text field was focused, so dictation was copied to the clipboard.",
@@ -23031,8 +23074,6 @@
       },
       "agentSurface": {
         "chat": {
-          "shortLabel": "Chat",
-          "shortDescription": "Rendered messages and diffs",
           "label": "Chat UI",
           "description": "Agents reply in a chat, with rendered messages and diffs.",
           "recommended": "Recommended",
@@ -23040,7 +23081,6 @@
           "noneDetected": "None of your detected agents work in Chat UI."
         },
         "terminal": {
-          "shortDescription": "Each agent’s own CLI",
           "label": "Terminal",
           "description": "Each agent's own CLI, exactly as it ships. Works with every CLI agent."
         },
@@ -23647,7 +23687,13 @@
           "triedSearchWeb": "Tried to search the web",
           "task": "Task",
           "scheduling": "Scheduling",
-          "scheduled": "Scheduled"
+          "scheduled": "Scheduled",
+          "checkingSubagents": "Checking on subagents",
+          "checkedSubagents": "Checked on subagents",
+          "stoppingSubagent": "Stopping a subagent",
+          "stoppedSubagent": "Stopped a subagent",
+          "stoppingSubagents": "Stopping all subagents",
+          "stoppedSubagents": "Stopped all subagents"
         },
         "runBrowserOne": "Used the browser",
         "runPlanOne": "Updated the plan",
@@ -26514,6 +26560,9 @@
       "integrations": {
         "hostBadgeShowing": "Showing integrations from {{value0}}.",
         "hostBadgeLocalUnchanged": "Sign-ins on this computer are unchanged."
+      },
+      "plugins": {
+        "localOnlyNotice": "Plugins installed on this computer. {{host}} keeps its own plugins."
       }
     },
     "agentChildRow": {
@@ -28124,7 +28173,6 @@
       "restartAgy": "Busy sessions stop their work and restart. Sessions without a saved chat start a new one.",
       "multiple": "{{value0}} active",
       "usageOnly": "Usage only",
-      "copyClaude": "Copy Claude sign-in link",
       "search": "Search all providers and accounts",
       "refresh": "Refresh Claude and Codex usage",
       "more": "More providers",
@@ -28317,7 +28365,17 @@
       "chatsUseKey": "New chats use this key",
       "chatsUseLogin": "New chats use this login",
       "terminalUses": "agy in the terminal uses this account",
-      "chatsUseActive": "New chats use the active account"
+      "chatsUseActive": "New chats use the active account",
+      "verificationTitle": "Account verification required",
+      "verificationOpenedBody": "Finished verifying in your browser? Sign in again to complete setup, or request a fresh link.",
+      "verificationBody": "Google requires verification for this Antigravity plan. Complete Google's check in your browser, then sign in again.",
+      "verificationHelpBody": "Google requires verification for this Antigravity plan. Update agy CLI to get a direct verification link here, or check Google verification help, then sign in again.",
+      "openVerificationAgain": "Open verification link",
+      "verifyGoogleAccount": "Verify Google account",
+      "googleVerificationHelp": "Google verification help",
+      "copyVerificationLink": "Copy link",
+      "verificationLinkMeta": "{{host}} · Verification links expire after a few minutes.",
+      "dismissVerification": "Dismiss"
     },
     "claude": {
       "added": "Account added. Select it to use it for the next Claude you start.",
@@ -28336,7 +28394,6 @@
       "signIn": "Sign in",
       "moreSignInOptions": "More sign-in options",
       "copySignInLink": "Copy sign-in link instead",
-      "signInLinkCopied": "Sign-in link copied. Open it in a private window to sign in with a different account.",
       "signInLinkCopyFailed": "Could not copy the link.",
       "switchSessions": {
         "title": "Switched to {{account}}",
@@ -28402,7 +28459,10 @@
         "about": "About Claude usage checks"
       },
       "organizationSuffix": "Organization ···{{suffix}}",
-      "personalOrganization": "Personal"
+      "personalOrganization": "Personal",
+      "signedInAsOther": "Signed in as {{value0}} instead. Sign in again to use this account",
+      "signedInAsOtherInfo": "Needs attention · Signed in as {{value0}} instead",
+      "signedInAsOtherShort": "Signed in as {{value0}} instead"
     },
     "codex": {
       "signInAgain": "Sign in again",
@@ -30294,6 +30354,7 @@
     },
     "runFailures": {
       "botProviderErrorNotSaved": "The bot's turn failed, but this run did not save the provider's error. The original Chat may contain more details.",
+      "providerDetail": "Error: {{detail}}",
       "noDispatchHost": "No Orca window was available to launch the automation.",
       "unevaluableSchedule": "Orca could not evaluate this automation and skipped the occurrence.",
       "noRunnableHost": "This automation has no host to run on.",
@@ -34694,7 +34755,12 @@
         "qrGeneric": "Could not connect to {{service}}.",
         "appAlreadyLinkedHost": "This {{service}} app is already connected on {{host}}. Disconnect it there, or use a separate app.",
         "appAlreadyLinkedLocal": "This {{service}} app is already connected on this computer. Disconnect it first, or use a separate app.",
-        "appAlreadyLinked": "This {{service}} app is already connected on another computer. Disconnect it there, or use a separate app."
+        "appAlreadyLinked": "This {{service}} app is already connected on another computer. Disconnect it there, or use a separate app.",
+        "manualGeneric": "Could not connect to {{service}}. Try again.",
+        "apiRefused": "{{service}} refused the connection: {{reason}}",
+        "platformPolicy": "{{service}} blocked this app (platform policy).",
+        "botFeatureDisabled": "Turn on the bot feature for this app in the {{service}} developer console.",
+        "network": "Couldn't reach {{service}} (network or proxy)."
       },
       "whoCanAsk": {
         "peopleIn": "People in {{org}}",

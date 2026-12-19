@@ -20,9 +20,11 @@ import {
 } from '../recovery/structured-agent-session-outgrown-child'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 import * as switchRecord from '../../../runtime/agent-session/records/agent-session-record-provider-switch'
+import type { AgentSessionChangeOrigin } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import {
   buildProviderSwitchHandoff,
   hasConversationHistorySinceClear,
+  resolveSwitchModelDisplayLabel,
   writeOwedProviderSwitchDivider
 } from './structured-agent-session-provider-handoff'
 
@@ -164,6 +166,7 @@ export async function commitProviderSwitchOnRecord(
     clientMessageId?: string
     typedBy?: AgentJournalMessageItem['typedBy']
     source?: ProviderSwitchSource
+    changedBy?: AgentSessionChangeOrigin
   }
 ): Promise<AgentSessionRecord> {
   // An earlier switch's divider lands first, so a new switch never replaces one still owed.
@@ -193,7 +196,15 @@ export async function commitProviderSwitchOnRecord(
           now
         })
       : undefined
+  const fromModel = record.options?.model
   const model = target.options?.model
+  const label = (agent: StructuredAgentId, m?: string) => {
+    const sid = agent === record.provider ? sessionId : undefined
+    return resolveSwitchModelDisplayLabel(context.deps, agent, m, sid, record.launchDirectory)
+  }
+  const [fromModelLabel, toModelLabel] = hasHistory
+    ? await Promise.all([label(record.provider, fromModel), label(target.provider, model)])
+    : [undefined, undefined]
   // The record commit is the switch; its divider row is derived from it, here or at next open.
   const updated = await context.deps.store.updateRecord(sessionId, {
     kind: 'commit-provider-switch',
@@ -208,7 +219,11 @@ export async function commitProviderSwitchOnRecord(
             divider: {
               fromAgent: record.provider,
               toAgent: target.provider,
-              ...(model ? { toModel: model } : {})
+              ...(fromModel ? { fromModel } : {}),
+              ...(model ? { toModel: model } : {}),
+              ...(fromModelLabel ? { fromModelLabel } : {}),
+              ...(toModelLabel ? { toModelLabel } : {}),
+              ...(target.changedBy ? { changedBy: target.changedBy } : {})
             }
           }
         : {}),

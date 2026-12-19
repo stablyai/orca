@@ -52,6 +52,8 @@ export type CatalogFetchState = {
   commitBlobCount: { pending?: Promise<number> }
   blobFetcher: PluginGitObjectFetcher | undefined
   imageCache?: PluginImageCache | null
+  /** A cold cache misses the same images on every 64-object round. Forget misses after this fetch. */
+  missedImageHashes: Set<string>
   /** Buffers satisfied from imageCache, so provenance does not rewrite them back to disk. */
   reusedImages?: Set<Buffer>
 }
@@ -69,6 +71,7 @@ export async function fetchCatalogRound(
     commitBlobCount,
     blobFetcher,
     imageCache,
+    missedImageHashes,
     reusedImages
   }: CatalogFetchState,
   expectedHashes?: ReadonlyMap<string, string>
@@ -103,6 +106,7 @@ export async function fetchCatalogRound(
       listed,
       expectedHashes,
       imageCache,
+      missedImageHashes,
       ...(reusedImages ? { reusedImages } : {}),
       maxRetainedBytes: CATALOG_BLOB_CACHE_MAX_BYTES,
       maxRoundBytes: CATALOG_BLOB_ROUND_MAX_BYTES

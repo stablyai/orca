@@ -48,6 +48,7 @@ import { useFollowDeviceUiLocale } from '../src/i18n/use-follow-device-ui-locale
 import { startMobileUiLanguage, UI_LANGUAGE_STORAGE_KEY } from '../src/i18n/ui-language-preference'
 import { multiGetAsyncStorage } from '../src/storage/async-storage-batch'
 import { FEED_PREVIEW_LAYOUT_KEY, seedFeedPreviewLayout } from '../src/home/feed-preview-layout'
+import { HOME_TAB_ORDER_KEY, seedHomeTabOrder } from '../src/home/tabs/home-tab-order'
 import { subscribeMobileUiLanguage } from '../src/i18n/mobile-i18n'
 import { startDeviceStore } from '../src/device-store/device-store'
 import { AppLockGate, appLockReady } from '../src/app-lock/AppLockGate'
@@ -68,8 +69,9 @@ SplashScreen.preventAutoHideAsync()
 const bootPreferences = multiGetAsyncStorage([
   APPEARANCE_STORAGE_KEY,
   UI_LANGUAGE_STORAGE_KEY,
-  FEED_PREVIEW_LAYOUT_KEY
-]).catch((): readonly (string | null)[] => [null, null, null])
+  FEED_PREVIEW_LAYOUT_KEY,
+  HOME_TAB_ORDER_KEY
+]).catch((): readonly (string | null)[] => [null, null, null, null])
 // Apply the phone's scheme before the first render; the saved choice lands under the splash.
 const appearanceReady = startMobileAppearance(
   bootPreferences.then(([appearance = null]) => appearance)
@@ -80,6 +82,7 @@ const languageReady = startMobileUiLanguage(bootPreferences.then(([, language = 
 const lockReady = appLockReady()
 // Feed's last shape rides the same read, so its first frame keeps each section's room.
 seedFeedPreviewLayout(bootPreferences.then(([, , layout = null]) => layout))
+seedHomeTabOrder(bootPreferences.then(([, , , tabOrder = null]) => tabOrder))
 
 // Create orca-desktop channel at boot: background FCM can arrive before socket subscription, and Android drops unknown-channel pushes.
 void ensureDesktopNotificationChannel().catch(() => {})
@@ -262,62 +265,49 @@ export default function RootLayout() {
                         headerShadowVisible: false
                         // Leave orientation unset: react-native-screens overrides rotation lock even for default; Android manifest fullUser honors the user’s setting.
                       }}
-                    >
-                      <Stack.Screen
-                        name="index"
-                        options={{
-                          headerShown: false,
-                          headerTitle: () => <OrcaLogo size={22} />
-                        }}
-                      />
-                      <Stack.Screen name="pair-scan" options={{ headerShown: false }} />
-                      <Stack.Screen name="pair" options={{ headerShown: false }} />
-                      <Stack.Screen name="pair-confirm" options={{ headerShown: false }} />
-                      <Stack.Screen
-                        name="mobile-onboarding"
-                        options={{
-                          headerShown: false,
-                          presentation: 'modal',
-                          gestureEnabled: false
-                        }}
-                      />
-                      <Stack.Screen name="settings" options={{ headerShown: false }} />
-                      <Stack.Screen name="appearance-settings" options={{ headerShown: false }} />
-                      <Stack.Screen name="terminal-settings" options={{ headerShown: false }} />
-                      <Stack.Screen
-                        name="terminal-font-settings"
-                        options={{ headerShown: false }}
-                      />
-                      <Stack.Screen name="terminal-keys" options={{ headerShown: false }} />
-                      <Stack.Screen name="native-chat-settings" options={{ headerShown: false }} />
-                      <Stack.Screen name="browser-settings" options={{ headerShown: false }} />
-                      <Stack.Screen name="voice-settings" options={{ headerShown: false }} />
-                      <Stack.Screen name="notifications" options={{ headerShown: false }} />
-                      <Stack.Screen name="troubleshoot" options={{ headerShown: false }} />
-                      <Stack.Screen name="troubleshoot-issue" options={{ headerShown: false }} />
-                      <Stack.Screen name="connection-log" options={{ headerShown: false }} />
-                      <Stack.Screen name="about" options={{ headerShown: false }} />
-                      <Stack.Screen name="app-lock-settings" options={{ headerShown: false }} />
-                      {/* A session with nothing under it in the host stack (a bot opened from Home) pops this screen instead. */}
-                      <Stack.Screen
-                        name="h"
-                        options={{ headerShown: false, gestureResponseDistance: belowTopBar }}
-                      />
-                      <Stack.Screen
-                        name="new-workspace"
-                        options={{
-                          headerShown: false,
-                          // Draws nothing of its own: the drawer is the page's, over Home.
-                          presentation: 'transparentModal',
-                          animation: 'none',
-                          contentStyle: { backgroundColor: 'transparent' }
-                        }}
-                      />
-                    </Stack>
-                  </SideSafeArea>
-                  {/* Last, so its waiting drawer sits above whatever screen the link landed on. */}
-                  <BotLinkRouter />
-                </SideRailProvider>
+                    />
+                    <Stack.Screen name="pair-scan" options={{ headerShown: false }} />
+                    <Stack.Screen name="pair" options={{ headerShown: false }} />
+                    <Stack.Screen name="pair-confirm" options={{ headerShown: false }} />
+                    <Stack.Screen
+                      name="mobile-onboarding"
+                      options={{ headerShown: false, presentation: 'modal', gestureEnabled: false }}
+                    />
+                    <Stack.Screen name="settings" options={{ headerShown: false }} />
+                    <Stack.Screen name="host-settings" options={{ headerShown: false }} />
+                    <Stack.Screen name="appearance-settings" options={{ headerShown: false }} />
+                    <Stack.Screen name="terminal-settings" options={{ headerShown: false }} />
+                    <Stack.Screen name="terminal-font-settings" options={{ headerShown: false }} />
+                    <Stack.Screen name="terminal-keys" options={{ headerShown: false }} />
+                    <Stack.Screen name="native-chat-settings" options={{ headerShown: false }} />
+                    <Stack.Screen name="browser-settings" options={{ headerShown: false }} />
+                    <Stack.Screen name="voice-settings" options={{ headerShown: false }} />
+                    <Stack.Screen name="notifications" options={{ headerShown: false }} />
+                    <Stack.Screen name="troubleshoot" options={{ headerShown: false }} />
+                    <Stack.Screen name="troubleshoot-issue" options={{ headerShown: false }} />
+                    <Stack.Screen name="connection-log" options={{ headerShown: false }} />
+                    <Stack.Screen name="about" options={{ headerShown: false }} />
+                    <Stack.Screen name="app-lock-settings" options={{ headerShown: false }} />
+                    {/* A session with nothing under it in the host stack (a bot opened from Home) pops this screen instead. */}
+                    <Stack.Screen
+                      name="h"
+                      options={{ headerShown: false, gestureResponseDistance: belowTopBar }}
+                    />
+                    <Stack.Screen
+                      name="new-workspace"
+                      options={{
+                        headerShown: false,
+                        // Draws nothing of its own: the drawer is the page's, over Home.
+                        presentation: 'transparentModal',
+                        animation: 'none',
+                        contentStyle: { backgroundColor: 'transparent' }
+                      }}
+                    />
+                  </Stack>
+                </SideSafeArea>
+                {/* Last, so its waiting drawer sits above whatever screen the link landed on. */}
+                <BotLinkRouter />
+              </SideRailProvider>
               </ThemeProvider>
               {isRetiredGithubAndroidApp ? <AppMoveScreen /> : null}
             </NativeScreenErrorBoundary>
