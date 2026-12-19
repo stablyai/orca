@@ -29,7 +29,8 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
     id: 'cursor',
     displayName: 'Cursor',
     globalSegments: ['.cursor', 'skills'],
-    workspaceSegments: null
+    workspaceSegments: null,
+    homeEnv: 'CURSOR_CONFIG_DIR'
   },
   // Gemini CLI also reads ~/.agents/skills and warns when ~/.gemini/skills repeats a name.
   {
