@@ -20,12 +20,8 @@ export function readPiPromptSuggestionFrame(frame: JsonlRpcRecord): string | nul
   const lines = Array.isArray(frame.widgetLines) ? frame.widgetLines : []
   const first = lines
     .filter((line): line is string => typeof line === 'string')
-    .flatMap((line) => line.split(/\r\n|\r|\n/))
-    .map((line) =>
-      stripAnsiEscapeSequences(line)
-        .replace(/[\t\v\f]/g, ' ')
-        .replace(CONTROL_CHARACTERS, '')
-    )
+    .flatMap((line) => stripAnsiEscapeSequences(line).split(/\r\n|\r|\n/))
+    .map((line) => line.replace(/[\t\v\f]/g, ' ').replace(CONTROL_CHARACTERS, ''))
     .find((line) => line.trim() !== '')
   return readPromptSuggestionText(first ?? '')
 }

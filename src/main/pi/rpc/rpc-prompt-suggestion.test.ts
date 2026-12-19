@@ -21,6 +21,9 @@ describe('readPiPromptSuggestionFrame', () => {
     expect(readPiPromptSuggestionFrame(frame(['ok\u001b]52;c;Zm9v\u0007\r']))).toBe('ok')
     expect(readPiPromptSuggestionFrame(frame(['Run\tthe tests']))).toBe('Run the tests')
     expect(readPiPromptSuggestionFrame(frame(['\r\nfirst\nsecond line']))).toBe('first')
+    expect(
+      readPiPromptSuggestionFrame(frame(['\u001b]0;hidden\npayload\u0007Run the tests']))
+    ).toBe('Run the tests')
   })
 
   it('treats no lines as a clear and ignores every other frame', () => {
