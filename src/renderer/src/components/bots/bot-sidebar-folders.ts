@@ -1,3 +1,4 @@
+import { translate } from '@/i18n/i18n'
 import { sanitizeRepoIcon, type RepoIcon } from '../../../../shared/repository/appearance/repo-icon'
 import { normalizeRepoBadgeColor } from '../../../../shared/repository/appearance/repo-badge-color'
 
@@ -46,7 +47,7 @@ export function readFolderLayout(raw: string | null): FolderLayout {
     })
   const folders = value.folders.map(({ id, name, icon, color, folded, keys }) => {
     if (typeof id !== 'string' || !id || ids.has(id) || typeof name !== 'string' || !name.trim()) {
-      throw new Error('Invalid bot folder')
+      throw new Error(translate('bots.folders.invalid', 'Invalid bot folder'))
     }
     ids.add(id)
     return {

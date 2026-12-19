@@ -34949,6 +34949,7 @@
     },
     "folders": {
       "none": "No folder",
+      "invalid": "Invalid bot folder",
       "new": "New folder",
       "rename": "Rename folder",
       "icon": "Change icon",

@@ -71,6 +71,7 @@ async function reviewDecisions(
     if (!signal.aborted) {
       toast.error(t('bots.folders.loadFailed', 'Could not load pending decisions.'))
     }
+    return undefined
   } finally {
     request.abort()
   }
