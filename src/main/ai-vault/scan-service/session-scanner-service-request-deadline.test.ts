@@ -161,6 +161,79 @@ it('keeps History admission available when distinct sidebar scans flood the serv
   }
 })
 
+it.each([false, true])(
+  'lets History interrupt and then resume a sidebar scan (sent: %s)',
+  async (sent) => {
+    vi.useFakeTimers()
+    const { history, sidebar, historyWorkers, sidebarWorkers } = scannerPair()
+    try {
+      const read = sidebar.request(scan).catch((error: Error) => error.message)
+      if (sent) {
+        await vi.advanceTimersByTimeAsync(0)
+      }
+      const list = history.request(scan).catch((error: Error) => error.message)
+      await vi.advanceTimersByTimeAsync(0)
+      const worker = sidebarWorkers[0]!
+      const finish = (child: FakeChild, id: number, message: string) =>
+        child.emit('message', { type: 'error', id, message, retryable: false })
+      if (sent) {
+        expect(worker.sent).toContainEqual({ type: 'cancel', id: 1 })
+        expect(historyWorkers).toHaveLength(0)
+        finish(worker, 1, 'interrupted')
+        await vi.advanceTimersByTimeAsync(0)
+      }
+      expect(historyWorkers).toHaveLength(1)
+      expect(worker.sent).not.toContainEqual(
+        expect.objectContaining({ type: 'request', id: sent ? 2 : 1 })
+      )
+      finish(historyWorkers[0]!, 1, 'history finished')
+      await expect(list).resolves.toBe('history finished')
+      await vi.advanceTimersByTimeAsync(0)
+      const id = sent ? 2 : 1
+      expect(worker.sent).toContainEqual(expect.objectContaining({ type: 'request', id }))
+      finish(worker, id, 'sidebar finished')
+      await expect(read).resolves.toBe('sidebar finished')
+    } finally {
+      history.dispose()
+      sidebar.dispose()
+    }
+  }
+)
+
+it.each(['timeout', 'oom'])('resumes interrupted sidebar work after worker %s', async (reason) => {
+  vi.useFakeTimers()
+  const { history, sidebar, historyWorkers, sidebarWorkers } = scannerPair()
+  try {
+    const read = sidebar.request(scan).catch((error: Error) => error.message)
+    await vi.advanceTimersByTimeAsync(0)
+    const list = history.request(scan).catch((error: Error) => error.message)
+    const worker = sidebarWorkers[0]!
+    if (reason === 'oom') {
+      worker.emit('disconnect')
+      worker.stderr.emit('data', 'FATAL ERROR: Reached heap limit\n')
+    } else {
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(worker.sent).toContainEqual({ type: 'shutdown' })
+    }
+    expect(historyWorkers).toHaveLength(0)
+    worker.emit('close')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(sidebarWorkers).toHaveLength(1)
+    historyWorkers[0]!.emit('message', { type: 'error', id: 1, message: 'done', retryable: false })
+    await expect(list).resolves.toBe('done')
+    await vi.advanceTimersByTimeAsync(2500)
+    expect(sidebarWorkers).toHaveLength(2)
+    const retry = sidebarWorkers[1]!
+    expect(retry.sent).not.toContainEqual({ type: 'shutdown' })
+    expect(retry.sent).toContainEqual(expect.objectContaining({ type: 'request', id: 2 }))
+    retry.emit('message', { type: 'error', id: 2, message: 'resumed', retryable: false })
+    await expect(read).resolves.toBe('resumed')
+  } finally {
+    history.dispose()
+    sidebar.dispose()
+  }
+})
+
 it('waits for a sidebar cancellation ack, then runs History before a replacement scan', async () => {
   vi.useFakeTimers()
   const { history, sidebar, historyWorkers, sidebarWorkers } = scannerPair()

@@ -1,7 +1,7 @@
 import type { ChildProcess } from 'node:child_process'
 import { createAiVaultScanCancelledError } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import * as state from './session-scanner-service-client-state'
-import type { AiVaultServiceScanListener } from './session-scanner-service-request-deadline'
+import * as deadlines from './session-scanner-service-request-deadline'
 import { AiVaultServiceRestartPolicy } from './session-scanner-service-restart-policy'
 import type {
   AiVaultSessionSearchInit,
@@ -44,7 +44,7 @@ export class AiVaultScannerServiceClient {
   request<T>(
     body: AiVaultServiceRequestBody,
     signal?: AbortSignal,
-    scanListener?: AiVaultServiceScanListener
+    scanListener?: deadlines.AiVaultServiceScanListener
   ): Promise<T> {
     if (this.disposed) {
       return Promise.reject(new Error('AI Vault service client was disposed.'))
@@ -151,6 +151,11 @@ export class AiVaultScannerServiceClient {
     second?.pumpLocal()
   }
 
+  private yieldScan(): void {
+    const { active, queue, child, onDeadline } = this
+    deadlines.yieldSidebarScan(active, queue, child, () => this.nextId++, onDeadline)
+  }
+
   private pumpLocal(): void {
     if (this.disposed || this.restartPolicy.restartScheduled || this.outOfMemory.pendingVerdict) {
       return
@@ -161,10 +166,9 @@ export class AiVaultScannerServiceClient {
       queue: this.queue,
       ensureChild: () => this.ensureChild(),
       onDeadline: this.onDeadline,
-      scanBlocked:
-        this.outOfMemory.scanDraining ||
-        peer?.outOfMemory.scanDraining ||
-        peer?.active.get('cache')?.request.operation === 'scan',
+      scanDraining: this.outOfMemory.scanDraining || !!peer?.outOfMemory.scanDraining,
+      peerActive: peer?.active,
+      interruptPeer: peer?.options.transient ? () => peer.yieldScan() : undefined,
       retryStart: () => !this.disposed && this.restartPolicy.restartScheduled,
       pump: () => this.pump()
     })
@@ -193,11 +197,8 @@ export class AiVaultScannerServiceClient {
           : this.ensureChild()
       )
     }
-    if (this.child && !this.readyWaiter) {
-      return Promise.resolve(this.child)
-    }
-    if (this.readyWaiter) {
-      return this.readyWaiter.promise
+    if (this.child) {
+      return this.readyWaiter?.promise ?? Promise.resolve(this.child)
     }
     const startError = this.restartPolicy.startError()
     if (startError) {

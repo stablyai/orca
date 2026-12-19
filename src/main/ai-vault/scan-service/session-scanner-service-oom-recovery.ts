@@ -3,6 +3,7 @@ import {
   rejectAiVaultServiceCall,
   type AiVaultServicePendingCall
 } from './session-scanner-service-client-state'
+import { resumeInterruptedScan } from './session-scanner-service-request-deadline'
 import { recordAiVaultServiceExit } from './session-scanner-service-exit'
 
 /** Holds a faulted child's scans until its exit says whether it ran out of heap, then reruns them once. */
@@ -43,7 +44,11 @@ export class AiVaultServiceOutOfMemoryRecovery {
     const scans = active.filter((call) => call.sent && call.request.operation === 'scan')
     // A retiring child has been told to stop, but its scan may still be unwinding.
     this.drainingScans += scans.length
-    const held = this.ranOutOfMemory || retire ? [] : scans
+    // Requeue a scan interrupted for History exactly once. The draining count above
+    // still blocks both clients until the previous worker exits.
+    const resumed = scans.filter(resumeInterruptedScan)
+    const held =
+      this.ranOutOfMemory || retire ? [] : scans.filter((call) => !resumed.includes(call))
     for (const call of held) {
       this.awaitingExit.add(call)
     }
@@ -72,7 +77,7 @@ export class AiVaultServiceOutOfMemoryRecovery {
       }
       onSettled()
     })
-    return active.filter((call) => !held.includes(call))
+    return active.filter((call) => !held.includes(call) && !resumed.includes(call))
   }
 
   rejectAll(error: Error): void {

@@ -266,7 +266,9 @@ export function pumpAiVaultServiceLanes(state: {
   queue: AiVaultServicePendingCall[]
   ensureChild: () => Promise<ChildProcess>
   onDeadline: (error: Error) => void
-  scanBlocked: boolean
+  scanDraining: boolean
+  peerActive?: Map<AiVaultServicePendingCall['lane'], AiVaultServicePendingCall>
+  interruptPeer?: () => void
   retryStart: () => boolean
   pump: () => void
 }): void {
@@ -275,8 +277,17 @@ export function pumpAiVaultServiceLanes(state: {
       continue
     }
     const index = state.queue.findIndex((call) => call.lane === lane)
-    if (index === -1 || (state.scanBlocked && state.queue[index]?.request.operation === 'scan')) {
+    if (index === -1) {
       continue
+    }
+    if (state.queue[index]?.request.operation === 'scan') {
+      if (state.scanDraining) {
+        continue
+      }
+      state.interruptPeer?.()
+      if (state.peerActive?.get('cache')?.request.operation === 'scan') {
+        continue
+      }
     }
     const call = state.queue.splice(index, 1)[0]!
     state.active.set(lane, call)
@@ -285,7 +296,7 @@ export function pumpAiVaultServiceLanes(state: {
         sendAiVaultServiceCall(
           child,
           call,
-          () => state.active.get(call.lane) === call,
+          () => !call.sent && state.active.get(call.lane) === call,
           state.onDeadline
         ),
       (error: Error) => {
