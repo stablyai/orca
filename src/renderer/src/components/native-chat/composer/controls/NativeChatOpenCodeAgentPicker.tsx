@@ -45,8 +45,9 @@ function AgentSelect({
     >
       <SelectTrigger
         size="xs"
+        variant="ghost"
         aria-label={t('components.native-chat.composer.openCodeAgent', 'OpenCode agent')}
-        className="max-w-36 border-0 bg-transparent text-chat-foreground shadow-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring dark:bg-transparent dark:hover:bg-accent"
+        className="max-w-36"
       >
         <Bot className="size-3.5" />
         <span className="truncate">{label}</span>
