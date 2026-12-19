@@ -56,6 +56,8 @@ export type HostWaitRequest = {
 
 /** `target` is an agent name or a pane ID. */
 export type HostAdapter = {
+  /** Ends the pane and whatever runs in it. */
+  close: (paneId: string) => Promise<void>
   readonly kind: HostKind
   /** Read-only: opens and changes nothing. */
   where: () => Promise<HostLocation>

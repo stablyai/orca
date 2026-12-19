@@ -28,11 +28,21 @@ export type Architect = {
   error: string | null
 }
 
+export type IdleTarget = ContextRow['target']
+export type IdleWorker = { target: IdleTarget; idleMs: number }
+export type CloseResult = {
+  closed: string[]
+  skipped: { name: string; reason: string }[]
+  error: string | null
+}
+
 export type Workers = {
   list: { groups: Record<WorkerStatus, Worker[]>; total: number; hidden: number } | null
   max: number
   architect: Architect | null
   context: Record<string, ContextRow>
+  /** Workers idle past the threshold, including any over the list cap. */
+  idle: IdleWorker[]
   error: string | null
 }
 
@@ -41,6 +51,7 @@ declare module 'orca' {
   interface PluginRequests {
     workers: { input: null; output: Workers }
     compact: { input: ContextRow['target']; output: { error: string | null } }
+    closeIdle: { input: IdleTarget[]; output: CloseResult }
     focusArchitect: { input: null; output: { error: string | null } }
   }
 }
