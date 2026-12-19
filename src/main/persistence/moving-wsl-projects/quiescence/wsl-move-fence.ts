@@ -3,7 +3,8 @@
 import {
   type WslMoveCutover,
   type WslMoveCutoverPhase,
-  WSL_MOVE_CUTOVER_PHASES
+  WSL_MOVE_CUTOVER_PHASES,
+  wslMoveCutoverScope
 } from '../../../../shared/wsl-move/wsl-move-cutover'
 import { scanWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
 import { comparableWslPath } from '../manifest-scope/wsl-move-comparable-path'
@@ -111,10 +112,11 @@ export function wslMoveFenceFromCutovers(
       fencedRoots.push(fencedRootsOf(cutover))
     }
     if (target === hidden) {
-      const { distro, scopeRepoIds, scopeFolderWorkspaceIds } = cutover.manifest.source
-      scopeRepoIds.forEach((id) => hostDistro.repoIds.set(id, distro))
-      scopeFolderWorkspaceIds.forEach((id) => hostDistro.folderWorkspaceIds.set(id, distro))
-      scopeRepoIds.forEach((id) => hostMappedDrives.set(id, cutover.mappedDrives ?? []))
+      const { distro } = cutover.manifest.source
+      const { repoIds, folderWorkspaceIds } = wslMoveCutoverScope(cutover)
+      repoIds.forEach((id) => hostDistro.repoIds.set(id, distro))
+      folderWorkspaceIds.forEach((id) => hostDistro.folderWorkspaceIds.set(id, distro))
+      repoIds.forEach((id) => hostMappedDrives.set(id, cutover.mappedDrives ?? []))
     }
     // Keep retained sessions frozen even after the destination commits.
     if (index >= SESSION_FROZEN_FROM) {
@@ -138,11 +140,11 @@ function addScope(
   target: { repoIds: Set<string>; folderWorkspaceIds: Set<string> },
   cutover: Readonly<WslMoveCutover>
 ): void {
-  const { scopeRepoIds, scopeFolderWorkspaceIds } = cutover.manifest.source
-  for (const id of scopeRepoIds) {
+  const { repoIds, folderWorkspaceIds } = wslMoveCutoverScope(cutover)
+  for (const id of repoIds) {
     target.repoIds.add(id)
   }
-  for (const id of scopeFolderWorkspaceIds) {
+  for (const id of folderWorkspaceIds) {
     target.folderWorkspaceIds.add(id)
   }
 }
