@@ -1,12 +1,86 @@
-/**
- * Q-154 connection status item stub: fill in here, without touching the router.
- * @param {import('orca/worker').OrcaWorker} orca
- * @param {ReturnType<typeof import('./engine.mjs').createEngineSource>} _engine
- */
-export function startEngineConnectionStatus(orca, _engine) {
-  if (orca.host?.has('statusBar.update')) {
-    void orca.host
-      .call('statusBar.update', { id: 'engine-connection', visible: false })
-      .catch(() => {})
+import { isEngineError } from './engine.mjs'
+
+const CHECK_MS = 15_000
+
+const VIEWS = {
+  online: {
+    label: 'Connected',
+    tone: 'success',
+    tooltip: 'Connected to the engine'
+  },
+  offline: {
+    label: 'Offline',
+    tone: 'danger',
+    tooltip: 'Offline: nothing can be changed or launched'
+  },
+  'update-required': {
+    label: 'Update Quibo',
+    tone: 'warning',
+    tooltip: 'This app and the engine differ: update Quibo'
   }
+}
+
+/** The MacBook keeps no database before phase 3, so nothing can be waiting. */
+const WAITING_TO_SYNC = 0
+
+/**
+ * Keeps the `engine-connection` status bar item current; hidden with no engine configured.
+ * @param {import('orca/worker').OrcaWorker} orca
+ * @param {ReturnType<typeof import('./engine.mjs').createEngineSource>} engine
+ */
+export function startEngineConnectionStatus(orca, engine) {
+  if (!orca.host?.has('statusBar.update')) {
+    return
+  }
+  let state = null
+  let problem = ''
+
+  async function paint() {
+    const configured = await engine.configured()
+    const view = VIEWS[state]
+    if (configured && !view) {
+      return
+    }
+    const patch = configured
+      ? {
+          visible: true,
+          text: `● Mac mini · ${view.label} · ${WAITING_TO_SYNC} to sync`,
+          tone: view.tone,
+          tooltip: `${problem || view.tooltip} · ${WAITING_TO_SYNC} changes waiting to sync`.slice(
+            0,
+            256
+          )
+        }
+      : { visible: false }
+    await orca.host.call('statusBar.update', { id: 'engine-connection', ...patch })
+  }
+
+  // A refused update is retried on the next check.
+  const repaint = () => void paint().catch(() => {})
+
+  engine.onState((next) => {
+    // Every retry passes through `connecting`; keeping the last answer avoids flicker.
+    if (next !== 'connecting') {
+      state = next
+      problem = ''
+      repaint()
+    }
+  })
+
+  // Also picks up a changed engine URL or token file.
+  async function check() {
+    try {
+      const client = await engine.client()
+      problem = ''
+      const next = client?.state()
+      state = !next || next === 'connecting' ? state : next
+    } catch (error) {
+      state = 'offline'
+      problem = isEngineError(error) ? error.message : ''
+    }
+    repaint()
+  }
+
+  setInterval(() => void check(), CHECK_MS).unref?.()
+  void check()
 }
