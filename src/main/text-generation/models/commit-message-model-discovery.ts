@@ -98,18 +98,23 @@ export async function discoverModelsLocal(
   const attempt = await runClaudeBackgroundAttempts({
     agentId: input.agentId,
     run: async (strictMcp): ReturnType<typeof discoverModelsOnce> => {
+      let timeoutMs = SOURCE_CONTROL_GENERATION_TIMEOUT_MS
       if (input.agentId === 'claude' && !input.options.wslDistro) {
+        const started = Date.now()
         const problem = await claudeHelperLoginProblem(env ?? process.env, process.cwd())
-        if (problem) {
-          return { result: { success: false, error: problem } }
+        timeoutMs -= Math.max(0, Date.now() - started)
+        if (problem || timeoutMs <= 0) {
+          return {
+            result: { success: false, error: problem ?? 'Claude model discovery timed out.' }
+          }
         }
       }
       const rebuilt = strictMcp
         ? planned
         : planModelDiscovery(spec, input.agentCommandOverride, input.backslash, strictMcp)
       return rebuilt.ok
-        ? discoverModelsOnce(probe, spec, rebuilt.plan, env)
-        : Promise.resolve({ result: { success: false as const, error: rebuilt.error } })
+        ? discoverModelsOnce(probe, spec, rebuilt.plan, env, timeoutMs)
+        : { result: { success: false, error: rebuilt.error } }
     },
     failedExit: (outcome) => (outcome.result.success ? undefined : outcome.failedExit)
   })
@@ -120,7 +125,8 @@ async function discoverModelsOnce(
   input: DiscoverModelsLocalInput,
   spec: AgentModelProbeSpec,
   plan: CommitMessagePlan,
-  env: NodeJS.ProcessEnv | undefined
+  env: NodeJS.ProcessEnv | undefined,
+  timeoutMs: number
 ): Promise<{ result: DiscoverCommitMessageModelsResult; failedExit?: ClaudeBackgroundFailedExit }> {
   let failedExit: ClaudeBackgroundFailedExit | undefined
 
@@ -136,10 +142,7 @@ async function discoverModelsOnce(
   // The app-server answers `model/list` over the stdin it must keep open.
   const appServer = spec.modelDiscovery !== undefined && 'listing' in spec.modelDiscovery
   const startDiscovery = (): LocalProcessExecution<DiscoverCommitMessageModelsResult> => {
-    let markProcessClosed!: () => void
-    const processClosed = new Promise<void>((resolve) => {
-      markProcessClosed = resolve
-    })
+    const { promise: processClosed, resolve: markProcessClosed } = Promise.withResolvers<void>()
     const result = new Promise<DiscoverCommitMessageModelsResult>((resolve) => {
       let child: SpawnedSourceControlAgentProcess
       let listing: CodexModelListDiscovery | null = null
@@ -208,7 +211,7 @@ async function discoverModelsOnce(
           success: false,
           error: `${spec.label} model discovery timed out after ${SOURCE_CONTROL_GENERATION_TIMEOUT_MS / 1000}s.`
         })
-      }, SOURCE_CONTROL_GENERATION_TIMEOUT_MS)
+      }, timeoutMs)
 
       const stdoutDecoder = new StringDecoder('utf8')
       const stderrDecoder = new StringDecoder('utf8')

@@ -67,19 +67,37 @@ export function runLocalPlanForAgent(input: {
     !wslDistro &&
     [
       'conversation-name',
+      'dictation-cleanup',
       'branch-name',
       'commit-message',
       'jira-issue-summary',
       'pull-request-fields'
     ].includes(input.operation)
   ) {
+    const deadlineAt = Date.now() + totalTimeoutMs
     return runCancelableLocalGeneration<InternalTextGenerationResult>(
       input.operation,
       target.cwd,
-      async (isCanceled) => {
-        const problem = await claudeHelperLoginProblem(target.env ?? process.env, target.cwd)
+      async (isCanceled, signal) => {
         if (isCanceled() || input.shouldExecute?.() === false) {
           return CANCELED_GENERATION_RESULT
+        }
+        const problem = await claudeHelperLoginProblem(
+          target.env ?? process.env,
+          target.cwd,
+          signal
+        )
+        if (isCanceled() || input.shouldExecute?.() === false) {
+          return CANCELED_GENERATION_RESULT
+        }
+        const remaining = deadlineAt - Date.now()
+        if (signal.aborted || remaining <= 0) {
+          return {
+            success: false,
+            ...textGenerationFailure('timedOut', {
+              seconds: SOURCE_CONTROL_GENERATION_TIMEOUT_MS / 1000
+            })
+          }
         }
         if (problem) {
           // Naming already seeded a local title. A skip must not schedule retries.
@@ -87,12 +105,13 @@ export function runLocalPlanForAgent(input: {
             ? CANCELED_GENERATION_RESULT
             : { success: false, error: problem }
         }
-        const execution = launch(input.plan)
+        const execution = launch(input.plan, remaining)
         return input.shouldExecute
           ? execution.result.finally(() => execution.processClosed)
           : execution.result
       },
-      target.laneId
+      target.laneId,
+      totalTimeoutMs
     )
   }
   const prepare = (): LocalProcessExecution<InternalTextGenerationResult> => {

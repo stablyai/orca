@@ -52,6 +52,14 @@ const schema = lazyZodSchema(() =>
       .optional()
   })
 )
+function expiryMs(value: unknown): number | undefined {
+  const time = typeof value === 'string' && value.trim() ? Number(value) : value
+  if (typeof time !== 'number' || !Number.isFinite(time)) {
+    return undefined
+  }
+  return time >= 1e9 && time < 1e12 ? time * 1000 : time
+}
+
 export function parseClaudeOAuthCredentialsJson(
   raw: string,
   source: ClaudeOAuthCredentialSource
@@ -71,10 +79,8 @@ export function parseClaudeOAuthCredentialsJson(
       hasRefreshableCredentials: Boolean(oauth?.refreshToken),
       ...(hasSubscriptionRecord ? { hasSubscriptionRecord: true } : {}),
       ...(refreshTokenHash ? { refreshTokenHash } : {}),
-      ...(typeof oauth?.expiresAt === 'number' ? { accessTokenExpiresAt: oauth.expiresAt } : {}),
-      ...(typeof oauth?.refreshTokenExpiresAt === 'number'
-        ? { refreshTokenExpiresAt: oauth.refreshTokenExpiresAt }
-        : {}),
+      accessTokenExpiresAt: expiryMs(oauth?.expiresAt),
+      refreshTokenExpiresAt: expiryMs(oauth?.refreshTokenExpiresAt),
       ...(planType ? { planType } : {}),
       source
     }
@@ -98,10 +104,10 @@ export function emptyClaudeOAuthCredentialReadResult(): ClaudeOAuthCredentialRea
 export async function readClaudeCredentialsFromStrictKeychain(
   configDir: string | undefined,
   source: ClaudeOAuthCredentialSource,
-  batchAliases?: boolean
+  noninteractive?: boolean
 ): Promise<ClaudeOAuthCredentialReadResult> {
   try {
-    const contents = await readActiveClaudeKeychainCredentialsStrict(configDir, batchAliases)
+    const contents = await readActiveClaudeKeychainCredentialsStrict(configDir, noninteractive)
     return contents
       ? parseClaudeOAuthCredentialsJson(contents, source)
       : emptyClaudeOAuthCredentialReadResult()
@@ -117,7 +123,11 @@ async function readClaudeKeychainCredentials(
   options?: ClaudeOAuthCredentialReadOptions
 ): Promise<ClaudeOAuthCredentialReadResult> {
   if (!options?.keychainConfigDir) {
-    return readClaudeCredentialsFromStrictKeychain(undefined, 'legacy-keychain')
+    return readClaudeCredentialsFromStrictKeychain(
+      undefined,
+      'legacy-keychain',
+      options?.forRenewalCheck
+    )
   }
   const scoped = await readClaudeCredentialsFromStrictKeychain(
     options.keychainConfigDir,
@@ -127,7 +137,11 @@ async function readClaudeKeychainCredentials(
   if (scoped.token || !options.unsuffixedKeychainFallback) {
     return scoped
   }
-  const legacy = await readClaudeCredentialsFromStrictKeychain(undefined, 'legacy-keychain')
+  const legacy = await readClaudeCredentialsFromStrictKeychain(
+    undefined,
+    'legacy-keychain',
+    options.forRenewalCheck
+  )
   // A readable token takes precedence over an unavailable keychain item.
   const candidates = [scoped, legacy]
   return (
@@ -148,7 +162,7 @@ export async function readClaudeOAuthCredentials(
       : emptyClaudeOAuthCredentialReadResult()
   const keychainExpired =
     keychain.accessTokenExpiresAt !== undefined && keychain.accessTokenExpiresAt <= Date.now()
-  if (keychain.token && !keychainExpired) {
+  if (keychain.token && (options?.forRenewalCheck || !keychainExpired)) {
     return keychain
   }
   try {
@@ -178,13 +192,9 @@ export async function readClaudeOAuthCredentials(
       // A file with no token must not hide a refreshable, subscription, or unreadable Keychain login.
       result = keychain
     }
-    // A fallback can answer this check while a failed read still needs retrying next time.
-    if (options?.forRenewalCheck && (keychain.unavailable || file.unavailable)) {
-      return { ...result, unavailable: true }
-    }
     return result
   } catch (error) {
-    if (keychain.token && !options?.forRenewalCheck) {
+    if (keychain.token) {
       return keychain
     }
     return isDefinitiveAbsence(error) ? keychain : { ...keychain, unavailable: true }

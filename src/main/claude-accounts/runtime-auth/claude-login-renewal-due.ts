@@ -1,3 +1,5 @@
+import { invalidateQuietClaudeKeychainReads } from './keychain'
+import { claudeBillingSettings } from '../../rate-limits/providers/claude/claude-billing-settings'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import {
@@ -10,16 +12,16 @@ import { readClaudeOAuthCredentials } from '../../rate-limits/providers/claude/c
 export const CLAUDE_HELPER_RENEWAL_MARGIN_MS = 10 * 60_000
 
 // With these Claude never renews the stored login, so nothing is at risk.
-const NON_RENEWING_PROVIDER_ENV = ['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX']
-const UNKNOWN_LOGIN_TTL_MS = 60_000
-const MAX_LOGIN_TTL_MS = 5 * 60_000
-const RENEWAL_CACHE_LIMIT = 16
-const renewalChecks = new Map<string, { validUntil: number; due: Promise<boolean> }>()
+const NON_RENEWING_PROVIDER_ENV = [
+  'CLAUDE_CODE_USE_BEDROCK',
+  'CLAUDE_CODE_USE_VERTEX',
+  'CLAUDE_CODE_USE_FOUNDRY'
+]
 let loginRevision = 0
 
 export function invalidateClaudeLoginRenewalChecks(): void {
   loginRevision++
-  renewalChecks.clear()
+  invalidateQuietClaudeKeychainReads()
 }
 
 export function observeClaudeCredentialChange(
@@ -58,30 +60,53 @@ function storedLogin(env: NodeJS.ProcessEnv, cwd: string) {
   const home = envValue(env, process.platform === 'win32' ? 'USERPROFILE' : 'HOME') ?? homedir()
   return {
     credentialsFileConfigDir: path.resolve(cwd, configDir ?? path.join(home, '.claude')),
-    keychainConfigDir: configDir,
+    keychainConfigDir:
+      configDir && !path.isAbsolute(configDir) ? path.resolve(cwd, configDir) : configDir,
     forRenewalCheck: true
   }
 }
 
-// One-off launches need fresh evidence even if a picker cached a previous login.
+// Bound the wait even when a mounted home stops answering.
 export async function claudeHelperLoginProblem(
   env: NodeJS.ProcessEnv,
-  cwd: string
+  cwd: string,
+  signal?: AbortSignal
 ): Promise<string | null> {
+  throwIfSignalAborted(signal)
+  const deadline = AbortSignal.timeout(5_000)
+  const bounded = signal ? AbortSignal.any([signal, deadline]) : deadline
+  const revision = loginRevision
+  try {
+    const problem = await waitForPromiseWithSignal(checkLogin(env, cwd, bounded), bounded)
+    if (revision === loginRevision) {
+      return problem
+    }
+  } catch {
+    throwIfSignalAborted(signal)
+  }
+  return 'Could not verify the saved Claude sign-in.'
+}
+
+async function checkLogin(env: NodeJS.ProcessEnv, cwd: string, signal: AbortSignal) {
   const options = storedLogin(env, cwd)
   if (!options) {
     return null
   }
-  const revision = loginRevision
   const login = await readClaudeOAuthCredentials(options)
-  if (login.unavailable || revision !== loginRevision) {
+  throwIfSignalAborted(signal)
+  if (login.unavailable) {
     return 'Could not verify the saved Claude sign-in.'
   }
-  if (
-    login.source === 'none' &&
-    (envValue(env, 'ANTHROPIC_API_KEY')?.trim() || envValue(env, 'ANTHROPIC_AUTH_TOKEN')?.trim())
-  ) {
-    return null
+  if (!login.token && !login.hasRefreshableCredentials) {
+    const launchEnv = Object.fromEntries(
+      Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)
+    )
+    if (options.keychainConfigDir) {
+      launchEnv.CLAUDE_CONFIG_DIR = options.keychainConfigDir
+    }
+    if (await claudeBillingSettings(options.credentialsFileConfigDir, launchEnv)) {
+      return null
+    }
   }
   const now = Date.now()
   if (!login.token?.trim() || (login.refreshTokenExpiresAt ?? Infinity) <= now) {
@@ -96,62 +121,4 @@ export async function claudeHelperLoginProblem(
       : 'Claude needs a new sign-in.'
   }
   return null
-}
-
-/** A helper run started now would renew this login, and Claude may exit before saving the
- *  rotated single-use refresh token. Only a user-started Claude run should renew it. */
-export async function claudeLoginRenewalDue(
-  env: NodeJS.ProcessEnv,
-  now?: number,
-  signal?: AbortSignal
-): Promise<boolean> {
-  const options = storedLogin(env, process.cwd())
-  if (!options) {
-    return false
-  }
-  throwIfSignalAborted(signal)
-  const key = `${options.keychainConfigDir ?? ''}\0${options.credentialsFileConfigDir}`
-  const cached = renewalChecks.get(key)
-  if (cached && (now ?? Date.now()) < cached.validUntil) {
-    return waitForPromiseWithSignal(cached.due, signal)
-  }
-
-  const revision = loginRevision
-  const due = readClaudeOAuthCredentials(options)
-    .then(
-      ({ hasRefreshableCredentials, accessTokenExpiresAt, refreshTokenExpiresAt, unavailable }) => {
-        if (loginRevision !== revision) {
-          return true
-        }
-        const checkedAt = now ?? Date.now()
-        const renewalAt =
-          hasRefreshableCredentials && accessTokenExpiresAt !== undefined
-            ? accessTokenExpiresAt - CLAUDE_HELPER_RENEWAL_MARGIN_MS
-            : undefined
-        const refreshExpires = refreshTokenExpiresAt ?? Infinity
-        if (renewalAt !== undefined && renewalAt <= checkedAt && checkedAt < refreshExpires) {
-          return true
-        }
-        if (!unavailable) {
-          entry.validUntil =
-            renewalAt === undefined || refreshExpires <= checkedAt
-              ? checkedAt + UNKNOWN_LOGIN_TTL_MS
-              : Math.min(renewalAt, refreshExpires, checkedAt + MAX_LOGIN_TTL_MS)
-        }
-        return false
-      }
-    )
-    .finally(() => {
-      if (entry.validUntil === Infinity && renewalChecks.get(key) === entry) {
-        renewalChecks.delete(key)
-      }
-    })
-  const entry = { validUntil: Infinity, due }
-  renewalChecks.delete(key)
-  const oldest = renewalChecks.keys().next().value
-  if (renewalChecks.size >= RENEWAL_CACHE_LIMIT && oldest !== undefined) {
-    renewalChecks.delete(oldest)
-  }
-  renewalChecks.set(key, entry)
-  return waitForPromiseWithSignal(due, signal)
 }
