@@ -32,7 +32,7 @@ type ProviderAccounts = {
   /** Whether `system` (the provider's own sign-in, outside Orca's vault) can be selected. */
   hasSystemDefault: boolean
   choices: () => Promise<AccountChoice[]>
-  list: () => Promise<void>
+  list: (options?: { refreshUsage?: boolean }) => Promise<void>
   select: (accountId: string | null) => Promise<void>
   remove: (accountId: string) => Promise<void>
 }
@@ -42,8 +42,16 @@ type ClaudeCodexSnapshot = {
   codex: CodexRateLimitAccountsState
 }
 
+function readRateLimitSnapshot(
+  client: HandlerContext['client'],
+  options?: { refreshUsage?: boolean }
+) {
+  return client.call<ClaudeCodexSnapshot>('accounts.list', {
+    refreshUsage: options?.refreshUsage ?? false
+  })
+}
+
 function claudeAccounts({ client, json }: HandlerContext): ProviderAccounts {
-  const read = () => client.call<ClaudeCodexSnapshot>('accounts.list', { refreshUsage: false })
   const print = async (method: string, accountId: string | null) =>
     printResult(
       await client.call<ClaudeRateLimitAccountsState>(method, { accountId }),
@@ -53,9 +61,10 @@ function claudeAccounts({ client, json }: HandlerContext): ProviderAccounts {
   return {
     label: 'Claude',
     hasSystemDefault: true,
-    choices: async () => getManagedAccountLookupNames((await read()).result.claude.accounts),
-    list: async () => {
-      const response = await read()
+    choices: async () =>
+      getManagedAccountLookupNames((await readRateLimitSnapshot(client)).result.claude.accounts),
+    list: async (options) => {
+      const response = await readRateLimitSnapshot(client, options)
       printResult({ ...response, result: response.result.claude }, json, (state) =>
         formatAccountsBlock('Claude', state)
       )
@@ -66,15 +75,15 @@ function claudeAccounts({ client, json }: HandlerContext): ProviderAccounts {
 }
 
 function codexAccounts({ client, cwd, json }: HandlerContext): ProviderAccounts {
-  const read = () => client.call<ClaudeCodexSnapshot>('accounts.list', { refreshUsage: false })
   const format = (state: CodexRateLimitAccountsState) => formatAccountsBlock('Codex', state)
   const wslTarget = getWslAccountTarget(cwd)
   return {
     label: 'Codex',
     hasSystemDefault: true,
-    choices: async () => getManagedAccountLookupNames((await read()).result.codex.accounts),
-    list: async () => {
-      const response = await read()
+    choices: async () =>
+      getManagedAccountLookupNames((await readRateLimitSnapshot(client)).result.codex.accounts),
+    list: async (options) => {
+      const response = await readRateLimitSnapshot(client, options)
       printResult({ ...response, result: response.result.codex }, json, format)
     },
     // Why ForTarget from WSL: plain selectCodex always writes the Windows host slot.
@@ -260,9 +269,13 @@ export async function removeAgentAccount(ctx: HandlerContext): Promise<void> {
 }
 
 /** `orca account list --agent <id>`: one provider's saved accounts. */
-export async function listAgentAccounts(ctx: HandlerContext, agentFlag: unknown): Promise<void> {
+export async function listAgentAccounts(
+  ctx: HandlerContext,
+  agentFlag: unknown,
+  options?: { refreshUsage?: boolean }
+): Promise<void> {
   if (typeof agentFlag !== 'string' || !isAccountAgent(agentFlag)) {
     throw new RuntimeClientError('invalid_argument', AGENT_FLAG_HINT)
   }
-  await providerAccounts(ctx, agentFlag).list()
+  await providerAccounts(ctx, agentFlag).list(options)
 }
