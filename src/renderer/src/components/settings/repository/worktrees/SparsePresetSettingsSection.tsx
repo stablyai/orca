@@ -42,6 +42,7 @@ export function SparsePresetSettingsSection({
   const [deletingPresetId, setDeletingPresetId] = useState<string | null>(null)
   const [operationError, setOperationError] = useState<string | null>(null)
   const mountedRef = useMountedRef()
+  const submittingRef = useRef(false)
   const sectionRef = useRef<HTMLElement | null>(null)
   const returnPresetIdRef = useRef<string | null>(null)
   const returnFocusRef = useRef<HTMLElement | null>(null)
@@ -125,9 +126,10 @@ export function SparsePresetSettingsSection({
   }
 
   const handleSaveDraft = async (): Promise<void> => {
-    if (!draft || !canSaveDraft || !parsedDirectories) {
+    if (!draft || !canSaveDraft || submittingRef.current || !parsedDirectories) {
       return
     }
+    submittingRef.current = true
     setSubmitting(true)
     setOperationError(null)
     try {
@@ -152,6 +154,7 @@ export function SparsePresetSettingsSection({
         )
       }
     } finally {
+      submittingRef.current = false
       if (mountedRef.current) {
         setSubmitting(false)
       }
