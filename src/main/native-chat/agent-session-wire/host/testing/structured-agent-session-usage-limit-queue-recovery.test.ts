@@ -49,6 +49,70 @@ function reading(usedPercent: number, updatedAt: number): ProviderRateLimits {
   }
 }
 
+it('offers a manual retry on a matching refill without moving the automatic deadline', async () => {
+  const home = hostTestAttachParams(null).accountHome
+  const account = { runtime: 'host' as const, wslDistro: null, accountId: 'first' }
+  const fresh = {
+    ...reading(0, NOW + 1_000),
+    usageMetadata: { readingAccount: account }
+  }
+  let limits: ProviderRateLimits = { ...fresh, ...reading(100, NOW) }
+  rig = await createQueuedMessageTestRig({
+    now: () => NOW + 30_000,
+    accountKey: () => account.accountId,
+    acquiredAccountHome: () => home,
+    usageLimitAutoContinue: {
+      isEnabled: () => true,
+      isWorkspaceAsleep: () => false,
+      subscribe: () => () => {},
+      accountUsage: async () => ({
+        scope: 'host',
+        account: { key: account.accountId, read: () => limits, refresh: () => false }
+      })
+    }
+  })
+  const { host, store } = rig
+  await eventually(() =>
+    expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+  )
+  await store.setSessionTabVisibility(SESSION, true)
+  const { journal } = await host.conversation(SESSION)
+  await appendFailedTurn(
+    journal,
+    { fence: store.getRecord(SESSION)!.lease.runtimeFence, name: 'limited' },
+    agentSessionFailureFact('usageLimitReached', {
+      usageLimit: {
+        blockers: [{ provider: 'codex', scope: 'window', minutes: 10_080, resetsAt: RESET }]
+      }
+    })
+  )
+  const published = () => host.readStatusSummary(SESSION)?.usageLimitContinue
+  await host.usageLimitContinue.tick()
+  await eventually(() => expect(published()).toMatchObject({ state: 'scheduled', resetsAt: RESET }))
+  const waiting = published()
+  expect(waiting).not.toHaveProperty('manualReady')
+  for (const unproven of [
+    { ...fresh, updatedAt: NOW },
+    { ...fresh, status: 'error' as const },
+    { ...fresh, ...reading(98, NOW + 500) },
+    { ...fresh, usageMetadata: { readingAccount: { ...account, accountId: 'other' } } },
+    { ...fresh, usageMetadata: { ...fresh.usageMetadata, source: 'live-session' as const } },
+    { ...fresh, weekly: null, session: { ...fresh.weekly!, windowMinutes: 300 } },
+    { ...fresh, session: { ...fresh.weekly!, windowMinutes: 300, usedPercent: 100 } }
+  ]) {
+    limits = unproven
+    await host.usageLimitContinue.tick()
+    expect(await host.readUsageLimitContinue(SESSION)).toEqual(waiting)
+  }
+  limits = fresh
+  await host.usageLimitContinue.tick()
+  await eventually(() => expect(published()).toEqual({ ...waiting, manualReady: true }))
+  expect(await journal.reads.pendingSubmissions()).toEqual([])
+  limits = { ...fresh, ...reading(100, NOW + 2_000) }
+  await host.usageLimitContinue.tick()
+  await eventually(() => expect(published()).toEqual(waiting))
+})
+
 async function relaunchedChat(reset: number | null = RESET) {
   let clock = NOW
   let enabled = true
