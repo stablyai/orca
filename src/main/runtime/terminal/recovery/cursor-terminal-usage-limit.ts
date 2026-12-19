@@ -67,7 +67,7 @@ function lastNoticeMatch(text: string): RegExpExecArray | null {
 function noticeLineDetail(text: string, match: RegExpExecArray): string {
   const leadingBreak = match[0].startsWith('\r\n') ? 2 : match[0].startsWith('\n') ? 1 : 0
   const lineStart = match.index + leadingBreak
-  const lineEnd = text.indexOf('\n', lineStart)
+  const lineEnd = text.indexOf('\n', match.index + match[0].length)
   return text
     .slice(lineStart, lineEnd === -1 ? text.length : lineEnd)
     .slice(0, 160)

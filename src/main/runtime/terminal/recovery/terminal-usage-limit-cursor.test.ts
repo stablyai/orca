@@ -123,6 +123,26 @@ describe('Cursor terminal usage limits', () => {
     })
   })
 
+  it('keeps a multiline Error prefix notice and its reset time while dropping a later line', () => {
+    const expected = {
+      limit: { window: 'weekly', resetsAt: NOW + DAY_MS },
+      detail: 'Error: Weekly usage limit reached. It resets in 1 day.'
+    }
+    const row = cursorRow({
+      lastAssistantMessage:
+        'Error:\nWeekly usage limit reached. It resets in 1 day.\nRetry in 5 minutes.'
+    })
+    expect(detectCursorTerminalUsageLimit(row, NOW)).toEqual(expected)
+    const screen = projectRows([
+      '  Cursor Agent',
+      '  Error:',
+      '  Weekly usage limit reached. It resets in 1 day.',
+      '  Retry in 5 minutes.',
+      '  → Plan, search, build anything'
+    ])
+    expect(detectCursorTerminalUsageLimit(cursorRow(), NOW, screen)).toEqual(expected)
+  })
+
   it('reads reset timing from a later source when the first notice names none', () => {
     const row = cursorRow({ lastAssistantMessage: 'Weekly usage limit reached.' })
     const screen = projectRows(['Weekly usage limit reached. It resets in 2 days.'])
