@@ -18,6 +18,7 @@ import {
   WslDistroUnverifiableConnectError
 } from './wsl-orcad-connection-errors'
 import { guardTransportCommands } from './wsl-orcad-transport-guard'
+import { trackWslChannelAskedEnd } from '../execution/wsl-channel-asked-end'
 import {
   endWslRunningWitnessDemand,
   isWslDistroWitnessedRunning,
@@ -285,29 +286,14 @@ async function confirmRunningPastDeath(distro: string, key: string, diedAt: numb
 }
 
 /**
- * Reports a command's wsl.exe that exits non-zero or by a signal though the desktop had neither
- * closed it nor ended its stdin when it first showed its death (its output ended, or it exited): a
- * terminate kills it before its stop note lands. Latched then, because the listener's teardown
- * (output end, socket end, the client's close) closes the channel before the exit arrives.
+ * Reports a command's wsl.exe that exits non-zero or by a signal though the desktop had not asked
+ * it to end when it first showed its death (wsl-channel-asked-end): a terminate kills it before its
+ * stop note lands.
  */
 function observeUnaskedDeath(distro: string, channel: RemoteCommandChannel): RemoteCommandChannel {
-  let asked = false
-  let askedAtDeath: boolean | null = null
-  const close = channel.close.bind(channel)
-  channel.close = () => {
-    asked = true
-    close()
-  }
-  // Our own destroy (an operation abort) asks for the end; a failed write's destroy does not.
-  const destroy = channel.destroy.bind(channel)
-  channel.destroy = (error?: Error) => {
-    asked ||= error === undefined || error.name === 'AbortError'
-    return destroy(error)
-  }
-  const latch = (): boolean => (askedAtDeath ??= asked || channel.writableEnded)
-  channel.once('end', latch)
+  const askedEnd = trackWslChannelAskedEnd(channel)
   channel.once('exit', (code: number | null, signal: NodeJS.Signals | null) => {
-    if (latch() || (code === 0 && !signal)) {
+    if (askedEnd() || (code === 0 && !signal)) {
       return
     }
     noteBackgroundSpawnDiedUnasked(distro)

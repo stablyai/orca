@@ -10,7 +10,9 @@ const mocks = vi.hoisted(() => {
   const captured: { deps?: BridgeDeps } = {}
   return {
     captured,
-    openChannel: vi.fn(async () => Object.assign(new EventEmitter(), { close() {} })),
+    openChannel: vi.fn(async () =>
+      Object.assign(new EventEmitter(), { close() {}, destroy() {}, writableEnded: false })
+    ),
     list: vi.fn(async (): Promise<string[]> => [])
   }
 })
@@ -103,12 +105,20 @@ it('reads the list when the live bridges died in a stall and their exits are sti
 })
 
 // A bridge script exits 0 on its own (orcad closed the socket), and a pane close may SIGKILL its
-// wsl.exe after the grace: neither costs a read per close.
+// wsl.exe after the grace: neither costs a read per close. A terminate ends the guest's output
+// first, and the listener's teardown closes the channel before the exit arrives: still a kill.
 it.each([
-  ['killed under it (wsl.exe exits 1), reads the list', 1, false, 'refused'],
-  ['ended by its own script (exit 0), still trusts the other', 0, false, 'opened'],
-  ['closed by the desktop, then killed (exit 1), still trusts the other', 1, true, 'opened'],
-  ['closed by the desktop, then killed by signal, still trusts the other', null, true, 'opened']
+  ['killed under it (wsl.exe exits 1), reads the list', 1, 'never', 'refused'],
+  ['killed under it by a signal, reads the list', null, 'never', 'refused'],
+  [
+    'killed, its output ended and closed before the exit, reads the list',
+    1,
+    'after-end',
+    'refused'
+  ],
+  ['ended by its own script (exit 0), still trusts the other', 0, 'never', 'opened'],
+  ['closed by the desktop, then killed (exit 1), still trusts the other', 1, 'first', 'opened'],
+  ['closed by the desktop, then killed by signal, still trusts the other', null, 'first', 'opened']
 ] as const)('one of several live bridges %s', async (_case, code, closed, outcome) => {
   const activity = new WslOrcadBridgeActivity()
   mocks.list.mockResolvedValue(['Ubuntu'])
@@ -132,7 +142,10 @@ it.each([
   await dial()
   const killed = await mocks.openChannel.mock.results[0].value
   // The first bridge's exit lands; on a terminate the other's is still on its way.
-  if (closed) {
+  if (closed === 'after-end') {
+    killed.emit('end')
+  }
+  if (closed !== 'never') {
     killed.close()
   }
   setImmediate(() => killed.emit('exit', code, null))

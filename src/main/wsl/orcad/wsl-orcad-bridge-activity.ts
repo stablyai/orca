@@ -7,6 +7,7 @@
 import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
 import type { WslOrcadWatch } from './wsl-orcad-watch'
 import { noteWslDistroMayHaveStopped } from '../discovery/wsl-background-distro-gate'
+import { trackWslChannelAskedEnd } from '../execution/wsl-channel-asked-end'
 
 export type WslOrcadBridgeChannelEvents = {
   proving(): boolean
@@ -41,22 +42,17 @@ export function observeWslOrcadBridgeChannel(
 const WSL_ORCAD_BRIDGE_SCRIPT_EXITS: readonly (number | null)[] = [0, 127]
 
 /**
- * A bridge's wsl.exe ended with no exit of its script's own and no close from the desktop: killed
- * under it, as by `wsl --terminate`. Notes the stop even while other bridges still prove the distro
+ * A bridge's wsl.exe ended with no exit of its script's own, and the desktop had not asked it to
+ * end when it first showed its death (wsl-channel-asked-end): killed under it, as by `wsl --terminate`. Notes the stop even while other bridges still prove the distro
  * runs (their exits land up to ~5 ms later), so the next dial reads the list instead of trusting them.
  */
 export function noteWslOrcadBridgeKilledUnasked(
   channel: RemoteCommandChannel,
   distro: string
 ): RemoteCommandChannel {
-  let closedLocally = false
-  const close = channel.close.bind(channel)
-  channel.close = () => {
-    closedLocally = true
-    close()
-  }
+  const askedEnd = trackWslChannelAskedEnd(channel)
   channel.once('exit', (code: number | null) => {
-    if (!closedLocally && !WSL_ORCAD_BRIDGE_SCRIPT_EXITS.includes(code)) {
+    if (!askedEnd() && !WSL_ORCAD_BRIDGE_SCRIPT_EXITS.includes(code)) {
       noteWslDistroMayHaveStopped(distro)
     }
   })
