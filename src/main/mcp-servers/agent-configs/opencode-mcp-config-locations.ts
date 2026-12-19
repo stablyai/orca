@@ -1,6 +1,6 @@
 // OpenCode 1.x and 2.x launch-order MCP config file resolution.
 import { stat } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import type {
   AgentMcpConfigContext,
@@ -98,6 +98,25 @@ function openCodeInlineLocation(context: AgentMcpConfigContext): AgentMcpConfigL
         }
       ]
     : []
+}
+
+export function openCodeUserConfigLocations(
+  context: AgentMcpConfigContext,
+  projectPath?: string
+): AgentMcpConfigLocation[] {
+  const custom = envValue(context, 'OPENCODE_CONFIG_DIR')
+  const explicit = envValue(context, 'OPENCODE_CONFIG')
+  const override = (value: string, kind: 'file' | 'directory'): AgentMcpConfigLocation[] => {
+    const path = resolveLaunchPath(value, projectPath)
+    const files = asLocations('user', kind === 'file' ? [path] : configFiles(path))
+    return projectPath && !isAbsolute(value)
+      ? files.map((file) => ({ ...file, projectRelative: true }))
+      : files
+  }
+  const directory = custom
+    ? override(custom, 'directory')
+    : asLocations('user', configFiles(join(xdgConfigHome(context), 'opencode')))
+  return explicit ? [...directory, ...override(explicit, 'file')] : directory
 }
 
 /** OpenCode config locations in the merge order `launch.openCodeRelease` loads them. */
