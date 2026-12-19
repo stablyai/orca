@@ -36,7 +36,8 @@ import {
 } from './bot-finished-chat-eligibility'
 import { sideChatOwesNoRunsOrAutomations } from './bot-side-chat-handover'
 
-export type FinishedBotChatCloseReason = 'task' | 'quiet'
+/** `owner`: the owner's Close idle chats, the quiet close without the 7-day wait. */
+export type FinishedBotChatCloseReason = 'task' | 'quiet' | 'owner'
 
 export const QUIET_BOT_CHAT_CLOSE_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -122,7 +123,7 @@ export function closeableBotChat(
     isBotGroupMemberSession(rootId) ||
     !botOfHomeWorkspace([bot], record.location.workspaceId) ||
     (backgroundRun &&
-      (why !== 'quiet' || isProtectedBackgroundRun(runtime.lookAround, bot.id, record, chatIds))) ||
+      (why === 'task' || isProtectedBackgroundRun(runtime.lookAround, bot.id, record, chatIds))) ||
     isHeldInChatTab(host.deps.store, sessionId, runtime, teammateTabs)
   ) {
     return null
