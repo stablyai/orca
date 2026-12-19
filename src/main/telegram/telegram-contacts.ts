@@ -58,7 +58,9 @@ export function telegramContacts(
     ): TelegramContact => {
       const person = seen.get(id)
       const name = inlineUntrusted(known || person?.name || id, 64) || id
-      const username = normalizeTelegramUsername(handle ?? person?.username ?? '') || undefined
+      // The one last seen: `handle` is from when the owner claimed the link, and people change theirs.
+      const username =
+        normalizeTelegramUsername((person ? person.username : handle) ?? '') || undefined
       const notes = [...(username ? [`@${username}`] : []), ...(kind === 'owner' ? [kind] : [])]
       return {
         telegramBotId,

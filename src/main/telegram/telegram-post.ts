@@ -62,7 +62,8 @@ function postFailure(error: unknown, label: string): unknown {
     return error
   }
   const { kind, httpStatus, description, retryAfterSec } = error
-  if (kind === 'network' || httpStatus >= 500) {
+  // Only a 4xx says no: a 200 whose body was cut off may have posted too.
+  if (httpStatus < 400 || httpStatus >= 500) {
     return new ConnectorActError(
       'connector_post_unknown',
       "Telegram didn't answer, so the post may have gone through. Check the chat before trying again."

@@ -235,6 +235,20 @@ describe('orca telegram RPCs', () => {
     expect(calls()).toMatchObject([{ method: 'sendMessage', chat_id: chatId, text: 'hi' }])
   })
 
+  it('knows the owner by the username last seen, not the one they claimed the link with', async () => {
+    await host.stateStore.recordPerson(SCOUT, {
+      userId: String(OWNER),
+      name: 'Maya Lin',
+      username: 'maya_new'
+    })
+    expect(await result('bots.telegram.post', { target: '@maya_new', text: 'hi' })).toMatchObject({
+      chatId: OWNER
+    })
+    expect(await refusal('bots.telegram.post', { target: '@mayalin', text: 'hi' })).toMatchObject({
+      code: 'connector_refused'
+    })
+  })
+
   it.each([
     ['a person on another link', '6002'],
     ['a grant with no link', '6003'],
@@ -337,15 +351,18 @@ describe('orca telegram RPCs', () => {
     const fault = { status: 500, errorCode: 500, description: `boom bot${SCOUT_TOKEN}` }
     fake.injectNextError(SCOUT_TOKEN, 'sendMessage', { ...fault, drop: true })
     fake.injectNextError(SCOUT_TOKEN, 'sendMessage', fault)
+    fake.injectNextError(SCOUT_TOKEN, 'sendMessage', { ...fault, status: 200, errorCode: 200 })
     fake.injectNextError(SCOUT_TOKEN, 'sendMessage', { ...fault, status: 400, errorCode: 400 })
     fake.injectNextError(SCOUT_TOKEN, 'sendMessage', { ...fault, status: 401, errorCode: 401 })
     const answers = [
       await refusal('bots.telegram.post', { text: 'hi' }),
       await refusal('bots.telegram.post', { text: 'hi' }),
       await refusal('bots.telegram.post', { text: 'hi' }),
+      await refusal('bots.telegram.post', { text: 'hi' }),
       await refusal('bots.telegram.post', { text: 'hi' })
     ]
     expect(answers).toMatchObject([
+      { code: 'connector_post_unknown' },
       { code: 'connector_post_unknown' },
       { code: 'connector_post_unknown' },
       { code: 'connector_refused' },
