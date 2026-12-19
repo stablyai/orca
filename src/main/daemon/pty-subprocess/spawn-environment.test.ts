@@ -62,6 +62,22 @@ it('suppresses the Oh-My-Zsh update prompt only for startup commands, keeping ca
   ).toBe('false')
 })
 
+it('deletes an inherited variable in any case on Windows, which reads env names that way', () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  vi.stubEnv('claude_code_oauth_token', 'inherited-token')
+
+  const env = createDaemonPtyEnvironment({
+    sessionId: 'pane',
+    cols: 80,
+    rows: 24,
+    envToDelete: ['CLAUDE_CODE_OAUTH_TOKEN']
+  })
+
+  expect(Object.keys(env).filter((key) => key.toUpperCase() === 'CLAUDE_CODE_OAUTH_TOKEN')).toEqual(
+    []
+  )
+})
+
 it('strips the compatibility layer Windows applied to Orca.exe before spawning a pane (#58145)', () => {
   vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
   vi.stubEnv('__COMPAT_LAYER', 'DetectorsAppHealth')

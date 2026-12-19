@@ -5,16 +5,18 @@ import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/s
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { replacedPaneBindingState } from '../../../persistence/loading-store/terminal-bindings/replaced-pane-binding'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeSleepResumeRecorder } from '../../terminal/stop/worktree-sleep-resume-records'
-import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentSessionResumeClaim } from './agent-session-resume-claims'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { personWorkspacePartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
 import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
-import type { AgentPaneRestartRefusal, AgentPaneRestartResult } from './restart-agent-pane-types'
+import type {
+  AgentPaneRestartRefusal,
+  AgentPaneRestartResult,
+  AgentPaneRestartSession
+} from './restart-agent-pane-types'
+import { withAgentPaneRestartEnv } from './restart-agent-pane-launch-env'
 
 export type { AgentPaneRestartRefusal, AgentPaneRestartResult }
 
@@ -26,23 +28,14 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
   ): Promise<{ busy: true } | { busy: false; historySeed?: PtyHistorySeed }>
 
   /** Restarts a pane's agent conversation in a new terminal in the same tab and leaf; the spawn
-   *  applies whatever account is selected now, and `claudeResumeFolder` moves only the Claude
+   *  applies whatever account is selected now unless the terminal's recorded Claude account pin
+   *  keeps its own (`useSelectedAccount` drops it), and `claudeResumeFolder` moves only the Claude
    *  resume itself elsewhere. Refusals other than `stop_failed` and `create_failed` stop nothing.
    *  `stillCurrent` confirms, last before the stop, that the pane still runs `session` and should
    *  move. A null `providerSession` starts the agent afresh. */
   async restartAgentPaneInPlace(
     ptyId: string,
-    session: {
-      agent: TuiAgent
-      providerSession: AgentProviderSessionMetadata | null
-      followupPrompt?: string
-      followupBeforePaste?: (ptyId: string) => Promise<string | undefined>
-      assertBeforeCreate?: () => void
-      assertBeforeFollowup?: () => void
-      alreadyAtRest?: boolean
-      useSelectedAccount?: true
-      claudeResumeFolder?: ClaudeResumeFolder
-    },
+    session: AgentPaneRestartSession,
     stillCurrent: () => boolean | Promise<boolean> = () => true,
     beforeStop: (current: RuntimePtyWorktreeRecord) => boolean = () => true
   ): Promise<AgentPaneRestartResult> {
@@ -84,6 +77,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
               })
             : this.resolveMobileSessionTerminalCommand(workspace, { agent: session.agent })
         )
+        .then((launch) => launch && withAgentPaneRestartEnv(launch, session))
         .catch(() => null)
       if (!resume) {
         return { ok: false, reason: 'no_resume_command' }
