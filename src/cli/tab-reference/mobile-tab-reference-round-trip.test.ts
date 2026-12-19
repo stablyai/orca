@@ -1,20 +1,24 @@
-import { recoverChatTabReferences } from '../../../main/runtime/session-tabs/chat/structured-session-chat-tab-reference'
+import { recoverChatTabReferences } from '../../main/runtime/session-tabs/chat/structured-session-chat-tab-reference'
 import { describe, expect, it } from 'vitest'
-import { build, testContext, WS } from '../commands/workspace-layout-command.test-fixture'
-import type { WorkspaceLayoutModel } from '../workspace-layout-model'
-import { ownedEditorFileId } from '../../workspace-session/workspace-session-pane-ownership'
-import { projectSessionTabs } from './old-client-session-tabs-projection'
+import {
+  build,
+  testContext,
+  WS
+} from '../../shared/workspace-layout/commands/workspace-layout-command.test-fixture'
+import type { WorkspaceLayoutModel } from '../../shared/workspace-layout/workspace-layout-model'
+import { ownedEditorFileId } from '../../shared/workspace-session/workspace-session-pane-ownership'
+import { projectSessionTabs } from '../../shared/workspace-layout/old-client/old-client-session-tabs-projection'
 import {
   createSessionTabsTabDeltaDecoder,
   createSessionTabsTabDeltaEncoder
-} from '../../remote-runtime/session-graph/session-tabs-tab-delta'
-import { SESSION_TABS_TAB_DELTA_RUNTIME_CAPABILITY } from '../../remote-runtime/protocol/session-tabs-runtime-capabilities'
-import { formatTabReference } from '../../tab-reference/tab-reference'
+} from '../../shared/remote-runtime/session-graph/session-tabs-tab-delta'
+import { SESSION_TABS_TAB_DELTA_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import { formatTabReference } from '../../shared/tab-reference/tab-reference'
 import {
   resolveTerminalReference,
   chatSessionForTabId,
   normalizeBrowserPageReference
-} from '../../../cli/tab-reference/copied-tab-reference'
+} from './copied-tab-reference'
 
 const view = { groups: {}, panes: {}, editorDrafts: {} }
 const facts = { tabLabels: {}, terminalRows: {}, browserTabs: {} }
