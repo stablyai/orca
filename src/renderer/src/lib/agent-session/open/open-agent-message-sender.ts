@@ -201,7 +201,12 @@ export async function openOrchestrationDispatch(
       const onServer = ended
         ? { ...terminal, gone: () => ended(label) }
         : pairedServerTerminalFeedback(terminal, host, result, label)
-      return await focusTerminal(result.handle, terminalEnvironmentId(host, result), onServer)
+      return await focusTerminal(
+        result.handle,
+        terminalEnvironmentId(host, result),
+        onServer,
+        signal
+      )
     }
     return result.kind === 'opened'
   } catch (error) {

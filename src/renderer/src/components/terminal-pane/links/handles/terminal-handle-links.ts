@@ -231,9 +231,7 @@ export function createTerminalHandleLinkProvider(
               }
             },
             hover: () => {
-              const showActions = deps.getLinkActionContext
-                ? deps.getLinkActionContext() !== null
-                : true
+              const showActions = deps.getLinkActionContext?.() !== null
               deps.linkTooltip.textContent = `${parsed.text} (${getTerminalHandleFocusHint(showActions)})`
               deps.linkTooltip.style.display = ''
             },
@@ -314,11 +312,12 @@ function getTerminalHandleFocusHint(showActions: boolean): string {
 
 export async function focusRuntimeTerminalHandle(
   handle: string,
-  runtimeEnvironmentId: string | null
+  runtimeEnvironmentId: string | null,
+  signal?: AbortSignal
 ): Promise<boolean> {
   const target = runtimeTargetForOwnerEnvironment(runtimeEnvironmentId)
   const params = { terminal: handle, navigation: 'host' }
   type Result = { focus: RuntimeTerminalFocus }
-  const { focus } = await callRuntimeRpc<Result>(target, 'terminal.focus', params)
+  const { focus } = await callRuntimeRpc<Result>(target, 'terminal.focus', params, { signal })
   return focus.navigated === true
 }

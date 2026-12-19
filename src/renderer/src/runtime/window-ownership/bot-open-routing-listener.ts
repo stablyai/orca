@@ -15,7 +15,11 @@ import {
 } from '../../../../shared/window-ownership/window-claims'
 import { translate } from '@/i18n/i18n'
 import { botErrorMessage } from '@/components/bots/bot-presentation'
-import { openBotChatTab, startAndOpenBotChat } from '@/components/bots/bot-session-open'
+import {
+  openReviewedBotChat,
+  openBotChatTab,
+  startAndOpenBotChat
+} from '@/components/bots/bot-session-open'
 import { openBotConnectorsTab, openBotSettings } from '@/components/bots/bot-settings-open'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import { openBotItem, openBotItemNumber } from '@/components/bots/items/bot-item-open'
@@ -80,42 +84,38 @@ async function openDecision(request: BotOpenRequest, signal?: AbortSignal): Prom
       ) {
         return false
       }
-      return await openBotGroupRoom(
-        room.group,
-        target.roomId,
-        botGroupRoomLabel(room.group, room.threadId),
-        () => !intent.moved(),
-        signal,
-        'shown'
-      )
+      const label = botGroupRoomLabel(room.group, room.threadId)
+      const current = () => !intent.moved()
+      return await openBotGroupRoom(room.group, target.roomId, label, current, signal, 'shown')
     } finally {
       intent.stop()
     }
   }
   const bot = await resolveTargetBot(request)
-  if (
-    !bot ||
-    signal?.aborted ||
-    folderWorkspaceKey(bot.folderWorkspaceId) !== request.homeWorkspaceKey
-  ) {
+  const home = request.homeWorkspaceKey
+  if (!bot || signal?.aborted || folderWorkspaceKey(bot.folderWorkspaceId) !== home) {
     return false
   }
   if (target.kind === 'chat') {
-    return runFromOwnerRouting(() => openBotChatTab(bot, target.sessionId, undefined, signal))
+    return runFromOwnerRouting(() => openReviewedBotChat(bot, target.sessionId, signal))
   }
-  if (target.kind === 'needsYou') {
-    const { revealBotHome } = await import('@/components/bots/BotHoverNeedsYou')
-    if (signal?.aborted || !runFromOwnerRouting(() => openBotHome(bot))) {
-      return false
-    }
-    revealBotHome()
-    return true
+  if (target.kind !== 'needsYou' && target.kind !== 'item') {
+    return false
   }
-  if (target.kind === 'item' && runFromOwnerRouting(() => openBotHome(bot))) {
-    runFromOwnerRouting(() => openBotItem(bot, target.uid))
-    return true
+  const host = bot.hostId
+  const state = useAppStore.getState()
+  if (host !== LOCAL_EXECUTION_HOST_ID && !state.getKnownWorktreeById(home, host)) {
+    await fetchBotHomeFolders(bot).catch(() => {})
   }
-  return false
+  const reveal =
+    target.kind === 'item'
+      ? () => openBotItem(bot, target.uid)
+      : (await import('@/components/bots/BotHoverNeedsYou')).revealBotHome
+  if (signal?.aborted || !runFromOwnerRouting(() => openBotHome(bot))) {
+    return false
+  }
+  runFromOwnerRouting(reveal)
+  return true
 }
 
 /** Apply an owner-routed bot open locally without bouncing it back to main. */

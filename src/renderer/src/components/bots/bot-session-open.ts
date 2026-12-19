@@ -170,6 +170,18 @@ export async function openBotChatTab(
   )
 }
 
+export async function openReviewedBotChat(
+  bot: Bot,
+  sessionId: string,
+  signal?: AbortSignal
+): Promise<boolean> {
+  const opened = await openBotChatTab(bot, sessionId, undefined, signal)
+  if (opened && !signal?.aborted) {
+    void markSeen(bot, [sessionId])
+  }
+  return opened
+}
+
 /** Starts a bot chat on its host from the user's click, then opens it here. A move to another
  *  workspace while the host starts it keeps the window where the user put it. */
 export function startAndOpenBotChat(

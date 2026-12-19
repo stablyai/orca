@@ -1,3 +1,4 @@
+import { committedTransaction, indexedDbConnection } from '@/app-shell/storage/indexeddb-connection'
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -44,6 +45,25 @@ export function useBotFolders(enabled: boolean): FolderLayout {
   ).layout
 }
 
+let lockDatabase: ReturnType<typeof indexedDbConnection> | undefined
+
+// HTTP origins lack Web Locks. IndexedDB serializes readwrite callbacks on the same store across tabs.
+async function commitWithDatabaseLock(commit: () => boolean): Promise<boolean> {
+  lockDatabase ??= indexedDbConnection(indexedDB, key, 1, (db) => db.createObjectStore('lock'))
+  const transaction = (await lockDatabase()).transaction('lock', 'readwrite')
+  const done = committedTransaction(transaction)
+  let saved = false
+  transaction.objectStore('lock').get(key).onsuccess = () => {
+    try {
+      saved = commit()
+    } catch {
+      transaction.abort()
+    }
+  }
+  await done
+  return saved
+}
+
 export async function saveFolders(
   edit: (layout: FolderLayout) => FolderLayout,
   recoverOnCreate = false
@@ -73,7 +93,9 @@ export async function saveFolders(
     return true
   }
   try {
-    return navigator.locks ? await navigator.locks.request(key, commit) : commit()
+    return navigator.locks
+      ? await navigator.locks.request(key, commit)
+      : await commitWithDatabaseLock(commit)
   } catch {
     toast.error(translate('bots.folders.saveFailed', 'Could not save bot folders on this device.'))
     return false

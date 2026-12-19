@@ -23,7 +23,7 @@ import type { BotItemsListRead } from '../../../../shared/bots/bot-item-schema'
 import type { Bot } from '../../../../shared/bot-types'
 import { revealBotHome } from './BotHoverNeedsYou'
 import { openBotItem } from './items/bot-item-open'
-import { openBotChatTab, markSeen } from './bot-session-open'
+import { openReviewedBotChat } from './bot-session-open'
 import { botWorkerRowOpener } from './bot-worker-open'
 import { readPublishedBotNeedsYou } from './bot-needs-you-published'
 import { readBotNow } from './use-bot-now'
@@ -96,13 +96,9 @@ async function openNeed(
         ? need.row.sessionId
         : null
   if (sessionId) {
-    return deliver(bot, { kind: 'chat', sessionId }, signal, async () => {
-      const opened = await openBotChatTab(bot, sessionId, undefined, signal)
-      if (opened && !signal.aborted) {
-        void markSeen(bot, [sessionId])
-      }
-      return opened
-    })
+    return deliver(bot, { kind: 'chat', sessionId }, signal, () =>
+      openReviewedBotChat(bot, sessionId, signal)
+    )
   }
   if (need?.kind === 'session' && need.row.kind === 'run') {
     openBotAutomation(bot.hostId, need.row.automationId, need.row.runId)

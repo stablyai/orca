@@ -16,16 +16,22 @@ import {
   isAiVaultAgent,
   type AiVaultSession
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import {
   ORCHESTRATION_WORKER_TRANSCRIPT_METHOD,
   type OrchestrationWorkerTranscriptResult
 } from '../../../shared/orchestration/workers/orchestration-worker-transcript'
 import { revealTerminalPane } from './workspace/activation/reveal-terminal-pane'
+import { activateAndRevealWorkspaceWithOutcome } from './workspace/activation/worktree-activation'
 import {
-  activateAndRevealWorkspaceWithOutcome,
-  activateAndRevealWorktree
-} from './workspace/activation/worktree-activation'
+  isWorkspaceOwnedByThisWindow,
+  workspaceRefForRenderer
+} from './workspace/ownership/window-ownership-client'
+import { getKnownExecutionHostIdForWorktree } from './workspace/ownership/worktree-runtime-owner'
+import { useAppStore } from '@/store'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { OrchestrationSessionWorker } from '../../../shared/orchestration-session-workers'
@@ -35,7 +41,7 @@ export function revealWorkerPane(
   workspaceId: string,
   paneKey: string | null,
   hostId?: `runtime:${string}`
-): boolean {
+): boolean | Promise<boolean> {
   const pane = paneKey ? parsePaneKey(paneKey) : null
   if (pane) {
     return revealTerminalPane({
@@ -45,10 +51,32 @@ export function revealWorkerPane(
       executionHostId: hostId ?? null
     })
   }
-  return (
-    activateAndRevealWorktree(workspaceId, hostId ? { executionHostId: hostId } : undefined) !==
-    false
-  )
+  return revealWorkerWorkspace(workspaceId, hostId, false)
+}
+
+function revealWorkerWorkspace(
+  workspaceId: string,
+  hostId: ExecutionHostId | undefined,
+  notify: boolean
+): boolean | Promise<boolean> {
+  const owner = hostId ?? getKnownExecutionHostIdForWorktree(useAppStore.getState(), workspaceId)
+  if (!isWorkspaceOwnedByThisWindow(workspaceId, owner)) {
+    const ref = workspaceRefForRenderer(workspaceId, owner)
+    return (
+      window.api.ownership?.select(ref, { focus: true }).then(
+        (result) => result.ok,
+        () => false
+      ) ?? false
+    )
+  }
+  const outcome = activateAndRevealWorkspaceWithOutcome(workspaceId, { executionHostId: hostId })
+  if ('opened' in outcome) {
+    return true
+  }
+  if (notify && !outcome.refused.failureNotified) {
+    showAgentPaneUnavailable()
+  }
+  return false
 }
 
 type OpenableWorker = Pick<
@@ -63,25 +91,16 @@ type OpenableWorker = Pick<
 function revealWorkspaceOfGoneTerminal(
   worker: OpenableWorker,
   target: RuntimeClientTarget
-): boolean {
-  const outcome =
-    worker.host === 'local' && worker.worktreeId
-      ? activateAndRevealWorkspaceWithOutcome(worker.worktreeId, {
-          // Named even for this computer, so a paired copy with the same id never stands in for it.
-          executionHostId:
-            target.kind === 'environment'
-              ? `runtime:${target.environmentId}`
-              : LOCAL_EXECUTION_HOST_ID
-        })
-      : null
-  if (outcome && 'opened' in outcome) {
-    return true
-  }
-  // Activation that refused has said why itself.
-  if (!outcome?.refused.failureNotified) {
+): boolean | Promise<boolean> {
+  if (worker.host !== 'local' || !worker.worktreeId) {
     showAgentPaneUnavailable()
+    return false
   }
-  return false
+  const hostId =
+    target.kind === 'environment'
+      ? (`runtime:${target.environmentId}` as const)
+      : LOCAL_EXECUTION_HOST_ID
+  return revealWorkerWorkspace(worker.worktreeId, hostId, true)
 }
 
 /** Opens the worker's chat tab, else the worker through its Dispatch, so a terminal Orca closed reopens;
@@ -135,7 +154,7 @@ export async function openOrchestrationWorker(
 export async function openWorkerTranscript(
   dispatchId: string,
   target: RuntimeClientTarget,
-  noLog: () => boolean | void = showAgentPaneUnavailable,
+  noLog: () => boolean | void | Promise<boolean> = showAgentPaneUnavailable,
   signal?: AbortSignal
 ): Promise<boolean> {
   if (signal?.aborted) {
@@ -171,5 +190,5 @@ export async function openWorkerTranscript(
       }
     }
   }
-  return !signal?.aborted && noLog() === true
+  return !signal?.aborted && (await noLog()) === true
 }
