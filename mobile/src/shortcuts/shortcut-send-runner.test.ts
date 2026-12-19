@@ -91,7 +91,15 @@ function computer(answer: (text: string) => Heard | Promise<Heard> = () => 'take
   // The sends its earlier chats have, as `chat message`.
   const recorded: string[] = []
   const homeOf = (botId: string) => `home-${botId}`
-  const host = { client, received, answer, capabilities, recorded, homeOf }
+  const host = {
+    client,
+    received,
+    answer,
+    capabilities,
+    recorded,
+    homeOf,
+    conflict: 'operationIdReused'
+  }
   const ok = (result: unknown): RpcResponse => ({
     id: 'rpc',
     ok: true,
@@ -115,7 +123,13 @@ function computer(answer: (text: string) => Heard | Promise<Heard> = () => 'take
     const send = sendParams.parse(params)
     const { clientOperationId: operation, payloadFingerprint: fingerprint } = send.envelope
     const [{ text }] = send.body.blocks
+    const first = received.find((earlier) => earlier.operation === operation)
     received.push({ text, operation, fingerprint })
+    if (first && first.fingerprint !== fingerprint) {
+      const details = { reason: host.conflict }
+      const refusal = { code: 'agent_session_operation_conflict', message: 'conflict', details }
+      return ok({ ok: false, refusal })
+    }
     const heard = await host.answer(text)
     if (heard === 'lost') {
       throw markRpcDeliveryUnknown(new Error('timed out'))
@@ -343,6 +357,43 @@ it('should still send a message an older build saved after a lost answer', async
   await vi.advanceTimersByTimeAsync(60_000)
   expect(host.received).toHaveLength(1)
   expect(finished).toEqual(['hello: delivered'])
+})
+
+/** A lost first try, saved as an older build did: without its queue choice. */
+async function loseOlderTry(host: ReturnType<typeof computer>, was: string[], now: string[]) {
+  host.capabilities = was
+  run(host)
+  queue('ada', 'hello')
+  await vi.advanceTimersByTimeAsync(0)
+  stop()
+  saved.sends = saved.sends.map((send) => ({ ...send, triedQueued: undefined }))
+  refreshShortcutSends()
+  host.capabilities = now
+  const finished = run(host)
+  await vi.advanceTimersByTimeAsync(0)
+  return finished
+}
+
+it.each([
+  ['gained', [], [AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY]],
+  ['lost', [AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY], []]
+])(
+  'should repeat an older build’s request when the computer %s its message queue',
+  async (_, was, now) => {
+    const host = computer(() => (host.received.length > 1 ? 'taken' : 'lost'))
+    const finished = await loseOlderTry(host, was, now)
+    expect(finished).toEqual(['hello: delivered'])
+    expect(host.received).toHaveLength(3)
+    expect(host.received[2]).toEqual(host.received[0])
+  }
+)
+
+it('should not ask again when the refusal does not say the computer has the message', async () => {
+  const host = computer(() => 'lost')
+  host.conflict = 'fingerprintMismatch'
+  const finished = await loseOlderTry(host, [], [AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY])
+  expect(finished).toEqual(['hello: maybe-sent'])
+  expect(host.received).toHaveLength(2)
 })
 
 it('should say it may have been sent when the computer could not confirm it', async () => {

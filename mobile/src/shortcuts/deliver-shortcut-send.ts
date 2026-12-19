@@ -21,7 +21,10 @@ import { openBotHomeChat } from '../bots/host-bots-read'
 import { translate } from '../i18n/mobile-i18n'
 import { readHostStatusReply } from '../query/host-status-query'
 import { mobileAgentSessionWriteNoticeText } from '../session/native-chat/agent-session/agent-session-write-notice-copy'
-import { requestStructuredAgentSessionMutation } from '../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
+import {
+  requestStructuredAgentSessionMutation,
+  type StructuredAgentSessionMutationCallResult
+} from '../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
 import { mobileStructuredSendDelivery } from '../session/native-chat/composer/delivery/mobile-structured-send-delivery'
 import { readMobileStructuredSendRecorded } from '../session/native-chat/composer/delivery/mobile-structured-send-recorded-read'
 import { readProbedHostCapabilities } from '../transport/connection/host-status-probe-operations'
@@ -65,6 +68,18 @@ export async function shortcutSendStopped(
     return { kind: 'waiting' }
   }
   return paired.some((host) => host.id === send.bot.pairedHostId) ? null : { kind: 'unpaired' }
+}
+
+/** The computer already has this id, so asking with the first request's choice can't send it twice. */
+function hasSendAsAnotherRequest(
+  result: StructuredAgentSessionMutationCallResult<AgentSessionSendResult>
+): boolean {
+  return (
+    result.status === 'refused' &&
+    result.failure.kind === 'refused' &&
+    result.failure.code === 'agent_session_operation_conflict' &&
+    result.failure.details?.reason === 'operationIdReused'
+  )
 }
 
 function rejectionDelivery(submission: AgentJournalSubmission): ShortcutDelivery {
@@ -120,30 +135,35 @@ export async function deliverShortcutSend(
       false
     noteShortcutSendTried(send.id, { sessionId, queued })
     const late: { stop: ShortcutDelivery | null } = { stop: null }
-    const result = await requestStructuredAgentSessionMutation<AgentSessionSendResult>({
-      client,
-      method: 'agentSession.send',
-      fingerprintMethod: 'agentSession.send',
-      sessionId,
-      expectedRuntimeFence: null,
-      fields: {
-        body,
-        ...agentSessionSendControlFields(queued ? { delivery: 'queue-if-active' } : {})
-      },
-      clientOperationId,
-      timeoutMs: DELIVERY_TIMEOUT_MS,
-      // The last look, as the request may have waited for the computer to connect.
-      beforeSend: () => {
-        if (signal.aborted) {
-          late.stop = { kind: 'waiting' }
-        } else if (hostWasRemoved(send.bot.pairedHostId)) {
-          late.stop = { kind: 'unpaired' }
+    const ask = (queue: boolean) =>
+      requestStructuredAgentSessionMutation<AgentSessionSendResult>({
+        client,
+        method: 'agentSession.send',
+        fingerprintMethod: 'agentSession.send',
+        sessionId,
+        expectedRuntimeFence: null,
+        fields: {
+          body,
+          ...agentSessionSendControlFields(queue ? { delivery: 'queue-if-active' } : {})
+        },
+        clientOperationId,
+        timeoutMs: DELIVERY_TIMEOUT_MS,
+        // The last look, as the request may have waited for the computer to connect.
+        beforeSend: () => {
+          if (signal.aborted) {
+            late.stop = { kind: 'waiting' }
+          } else if (hostWasRemoved(send.bot.pairedHostId)) {
+            late.stop = { kind: 'unpaired' }
+          }
+          if (late.stop) {
+            throw new Error('Shortcut send stopped')
+          }
         }
-        if (late.stop) {
-          throw new Error('Shortcut send stopped')
-        }
-      }
-    })
+      })
+    let result = await ask(queued)
+    if (!late.stop && hasSendAsAnotherRequest(result)) {
+      result = await ask(!queued)
+    }
     if (late.stop) {
       return late.stop
     }
