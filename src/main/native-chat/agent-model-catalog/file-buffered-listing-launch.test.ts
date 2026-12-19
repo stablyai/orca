@@ -70,4 +70,22 @@ describe.skipIf(process.platform === 'win32')('file-buffered model listing', () 
       'default'
     ])
   })
+
+  it('reports an overflow when the watchdog stops a CLI past the cap', async () => {
+    folder = mkdtempSync(join(tmpdir(), 'orca-listing-'))
+    const cli = join(folder, 'cli.cjs')
+    writeFileSync(cli, "process.stdout.write('x'.repeat(5000)); setTimeout(() => {}, 10_000)")
+
+    const listing = runAgentModelCatalogListing(
+      {
+        command: process.execPath,
+        args: [cli],
+        env: { ELECTRON_RUN_AS_NODE: '1' },
+        bufferStdoutInFile: true
+      },
+      { site: 'file-buffered-listing-test', timeoutMs: 8_000, maxOutputBytes: 1000 }
+    )
+
+    await expect(listing).rejects.toMatchObject({ reason: 'output-overflow' })
+  })
 })

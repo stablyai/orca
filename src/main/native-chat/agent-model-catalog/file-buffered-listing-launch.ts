@@ -14,6 +14,8 @@ const FILE_BUFFERED_STDOUT_SCRIPT = [
   '(size=0; while tools sleep 1; do size=$((size + $(tools head -c $((limit - size + 1)) <&5 | tools wc -c))); [ "$size" -le "$limit" ] || kill -TERM 0; done) >/dev/null 2>&1 3>&- 4<&- &',
   'watchdog=$!',
   'exec 5<&-',
+  // Outlives the watchdog's group TERM to replay past the cap; `''` would be inherited by the CLI.
+  'trap : TERM',
   '"$@" >&3 3>&- 4<&-',
   'status=$?',
   '{ kill "$watchdog" && wait "$watchdog"; } 2>/dev/null',
