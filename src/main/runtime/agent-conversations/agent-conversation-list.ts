@@ -14,6 +14,7 @@ import type {
 import { structuredAgentSessionIdFromTabId } from '../../../shared/agent-session/view/structured-agent-session-tab-id'
 import { resolveLineageRunningSession } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { ResolvedAgentConversation } from './agent-conversation-address'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { connectionEvidenceHostId } from '../workspaces/process-listing/runtime-worktree-summary-paths'
@@ -167,6 +168,9 @@ export async function openAgentPane(resolved: ResolvedAgentConversation) {
     if (
       live.kind !== 'here' ||
       live.record.location.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
+      // A goal starts the agent without clearing the mark; a running chat is awake.
+      (live.record.sleptAt !== undefined &&
+        !getStructuredAgentSessionHost()?.agentRunning(live.sessionId)) ||
       !resolved.store.listVisibleSessionIds?.().includes(live.sessionId)
     ) {
       return null

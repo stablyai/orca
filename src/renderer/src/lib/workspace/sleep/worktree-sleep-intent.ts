@@ -50,6 +50,11 @@ export function hasWorktreeSleepIntent(worktreeId: string | null): boolean {
   return worktreeId !== null && sleepingWorktreeIds.has(worktreeId)
 }
 
+/** Its terminals and chats are still being stopped. */
+export function isWorktreeSleepTearingDown(worktreeId: string): boolean {
+  return tearingDownWorktreeIds.has(worktreeId)
+}
+
 export function onWorktreeSleepIntentCleared(worktreeId: string, listener: () => void): () => void {
   const listeners = wakeListenersByWorktreeId.get(worktreeId) ?? new Set<() => void>()
   listeners.add(listener)
