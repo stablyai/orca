@@ -1,4 +1,5 @@
 import { areSameFilePaths } from './definition-candidate-ranking'
+import { scanSignatureLine, type SignatureParenState } from './hover-signature-parens'
 import { extractImportSpecifierAtColumn } from './import-path-resolver'
 import { resolveGrammarForFile } from './language-grammar-registry'
 import {
@@ -75,8 +76,13 @@ export function extractDeclarationSnippet(
 
   // Collect declaration signature lines up to the body opening (`{`, `=>`, or balanced `)`).
   const sigLines: string[] = []
-  let openParens = 0
-  let seenParen = false
+  const parens: SignatureParenState = {
+    openParens: 0,
+    seenParen: false,
+    quote: null,
+    blockComment: false,
+    escaped: false
+  }
   let totalChars = 0
 
   for (let i = startIdx; i < Math.min(lines.length, startIdx + MAX_SIGNATURE_LINES); i += 1) {
@@ -92,14 +98,7 @@ export function extractDeclarationSnippet(
     sigLines.push(bounded)
     totalChars += bounded.length
 
-    for (const ch of bounded) {
-      if (ch === '(') {
-        openParens += 1
-        seenParen = true
-      } else if (ch === ')') {
-        openParens = Math.max(0, openParens - 1)
-      }
-    }
+    scanSignatureLine(bounded, parens)
 
     const continuesNextLine =
       bounded.endsWith('(') ||
@@ -107,7 +106,7 @@ export function extractDeclarationSnippet(
       bounded.endsWith('=') ||
       bounded.endsWith('|')
     const closesHeader =
-      (!seenParen || openParens === 0) &&
+      (!parens.seenParen || parens.openParens === 0) &&
       (bounded.endsWith('{') ||
         bounded.endsWith(';') ||
         bounded.endsWith(':') ||
