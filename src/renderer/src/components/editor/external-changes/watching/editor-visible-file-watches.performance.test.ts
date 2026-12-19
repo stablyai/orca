@@ -28,6 +28,7 @@ import { VISIBLE_FILE_WATCH_DELAY_MS, VisibleFileWatches } from './editor-visibl
 
 const delay = VISIBLE_FILE_WATCH_DELAY_MS
 const WS = 'R1::/repo'
+const [NFC, NFD] = ['/outside/\u00e9.md', '/outside/e\u0301.md']
 const store = () => useAppStore.getState()
 const initial = store()
 const io = countIo()
@@ -36,6 +37,7 @@ vi.mock('@/runtime/files/reads/runtime-file-read-client', () => ({
   readRuntimeFileContent: readFile
 }))
 const disk = new Map<string, FileWatchSnapshot>()
+const watched = new Map<string, string>()
 let listener: ((payload: FileChangedPayload) => void) | undefined
 let reloads: string[][] = []
 let watches: VisibleFileWatches
@@ -44,19 +46,16 @@ let deferAnswers = false
 let pendingAnswers: (() => void)[] = []
 let watchStatus: 'watching' | 'unsupported' = 'watching'
 
-const bound = (stamp: string, identity = 'ino-1'): FileWatchSnapshot => ({
-  state: 'bound',
-  identity,
-  stamp
-})
+const bound = (stamp: string, identity = 'ino-1') => ({ state: 'bound' as const, identity, stamp })
 const fsApi: FileWatchApi = {
-  watchFile: io.wrap('rpc', async ({ filePath }) => {
+  watchFile: io.wrap('rpc', async ({ id, filePath }) => {
+    watched.set(id, filePath)
     if (deferAnswers) {
       await new Promise<void>((r) => pendingAnswers.push(r))
     }
     return { status: watchStatus, snapshot: disk.get(filePath) ?? bound('initial') }
   }),
-  unwatchFile: io.wrap('rpc', async () => undefined),
+  unwatchFile: io.wrap('rpc', async (id) => void watched.delete(id)),
   onFileChanged: (cb) => ((listener = cb), () => (listener = undefined))
 }
 const eventDetail = (e: Event): EditorPathMutationTarget | undefined =>
@@ -171,12 +170,11 @@ beforeEach(() => {
   window.addEventListener(ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT, onReload)
   mountWatches()
   reloads = []
-  disk.clear()
+  ;[disk, watched].forEach((m) => m.clear())
   deferAnswers = false
   pendingAnswers = []
   watchStatus = 'watching'
-  readFile.mockReset()
-  readFile.mockResolvedValue({ content: 'text', isBinary: false })
+  readFile.mockReset().mockResolvedValue({ content: 'text', isBinary: false })
 })
 
 afterEach(() => {
@@ -253,7 +251,7 @@ describe('visible file watches', () => {
     for (const size of [1, 1000]) {
       useAppStore.setState(initial, true)
       // Linux keeps NFC and NFD spellings distinct; unsaved edits in the NFD sibling must not block reload.
-      const paths = ['/outside/\u00e9.md', '/outside/e\u0301.md', ...range(size)]
+      const paths = [NFC, NFD, ...range(size)]
       deferAnswers = true
       openFiles(paths, [paths[0]])
       store().markFileDirty(paths[1], true)
@@ -292,8 +290,7 @@ describe('visible file watches', () => {
     expect([reads(), reloads]).toEqual([1, []])
 
     remount(true)
-    const [nfc, nfd] = ['/outside/\u00e9.md', '/outside/e\u0301.md']
-    openFiles([nfc, nfd], [nfc])
+    openFiles([NFC, NFD], [NFC])
     const [t] = selectTargets().values()
     show([])
     const send = (kind: 'delete' | 'update', p: string) =>
@@ -301,10 +298,11 @@ describe('visible file watches', () => {
         { worktreePath: '/outside', events: [{ kind, absolutePath: p }] },
         { ...t, documentPath: p }
       )
-    send('delete', nfc)
-    send('update', nfd)
+    send('delete', NFC)
+    send('update', NFD)
     await settle()
-    send('update', nfd)
+    send('update', NFD)
+    await settle()
     expect(store().openFiles.map((f) => f.externalMutation)).toEqual(['deleted', undefined])
   })
 
@@ -490,21 +488,19 @@ describe('visible file watches', () => {
   })
 
   it('reloads a preview tab when its arming edit tab closes and a write lands during the delay', async () => {
-    const [edit, other] = [fileRecord('/outside/a.md'), fileRecord('/outside/b.md')]
-    const preview = fileRecord('/outside/a.md', {
-      id: 'markdown-preview::/outside/a.md',
-      mode: 'markdown-preview'
-    })
+    const p = '/outside/a.md'
+    const [edit, other] = [fileRecord(p), fileRecord('/outside/b.md')]
+    const preview = fileRecord(p, { id: `markdown-preview::${p}`, mode: 'markdown-preview' })
     openRecords([edit, preview, other], [edit.id, other.id])
     await settle()
     show([edit.id, preview.id])
     reloads = []
     openRecords([preview, other], [preview.id])
     show([other.id])
-    disk.set('/outside/a.md', bound('written'))
-    emit('/outside/a.md', 'update', bound('written'))
+    disk.set(p, bound('written'))
+    emit(p, 'update', bound('written'))
     await showSettle([preview.id])
-    expect(reloads).toEqual([['/outside/a.md']])
+    expect(reloads).toEqual([[p]])
 
     remount(true)
     const baselined = { ...preview, lastKnownDiskSignature: getDiskBaselineSignature('stale') }
@@ -512,9 +508,22 @@ describe('visible file watches', () => {
     readFile.mockResolvedValue({ content: 'fresh', isBinary: false })
     await settle()
     expect([reloads, reads()]).toEqual([[], 0])
+    const before = io.read()
     openRecords([baselined], [baselined.id])
     await settle()
-    expect([reloads, reads()]).toEqual([[['/outside/a.md']], 1])
+    expect([reloads, reads(), io.delta(before).rpc]).toEqual([[[p]], 1, 0])
+  })
+
+  it('re-acquires watch when representative switches between NFC and NFD spellings', async () => {
+    openFiles([NFC, NFD], [NFC, NFD])
+    for (const [i, shown] of [[NFC], [NFC, NFD], [NFD, NFC]].entries()) {
+      await showSettle(shown)
+      const snap = bound(`w${i}`)
+      ;[NFC, NFD].forEach((p) => disk.set(p, snap))
+      watched.forEach((p) => emit(p, 'update', snap))
+      await settle()
+    }
+    expect(reloads).toEqual([[NFC], [NFD], [NFC]])
   })
 
   it('keeps never-loaded tabs at zero reads and reloads across N and 10N shows, reuses openFileIndex, and frees listeners', async () => {

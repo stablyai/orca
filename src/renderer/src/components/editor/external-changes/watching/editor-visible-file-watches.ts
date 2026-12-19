@@ -116,7 +116,7 @@ export class VisibleFileWatches {
     // Why acquire first: a path moving between two targets keeps main's shared watch armed.
     for (const [key, target] of targets) {
       const current = this.held.get(key)
-      if (!current || current.resyncOnShow) {
+      if (!current || current.resyncOnShow || current.target.documentPath !== target.documentPath) {
         if (current) {
           this.release(key, current)
         }
