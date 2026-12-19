@@ -1,23 +1,14 @@
 // Chat actor caching and outbound native-mention text delivery for Feishu/Lark group replies.
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
-import {
-  deliverLarkAnswer,
-  deliverLarkCard,
-  deliverLarkMessage,
-  type LarkDeliveryTarget
-} from './lark-bridge-delivery'
-import { buildNoteCard, type LarkCard2 } from './lark-cards'
+import { deliverLarkMessage, type LarkDeliveryTarget } from './lark-bridge-delivery'
+import { isLarkQuotaExceededError } from './lark-http-transport'
 import {
   formatLarkNativeMentions,
   prepareMentionTextDelivery,
   type FormattedLarkMentions
 } from './lark-mentions'
 import type { LarkChatActor, LarkRestClient } from './lark-rest-client'
-import { isLarkSendPermissionError, type LarkSendOutcome } from './lark-send-permission'
 import type { LarkStateStore } from './lark-state-store'
-import type { ClaimedLarkStatusCard } from './lark-status-cards'
 import { recordLarkSentReply } from './lark-topic-history'
-import { resolveLarkAnswerPresentation } from './lark-turn-progress'
 
 const CHAT_ACTORS_TTL_MS = 60_000
 const MAX_CACHED_CHATS = 200
@@ -80,9 +71,12 @@ export class LarkChatActorCache {
       return cached.actors
     }
     // Failed lookups are evicted so the next reply retries without blocking outbound delivery.
-    const pending = fetchChatActors(client, chatId).catch(() => {
+    const pending = fetchChatActors(client, chatId).catch((error: unknown) => {
       if (this.entries.get(key)?.actors === pending) {
         this.entries.delete(key)
+      }
+      if (isLarkQuotaExceededError(error)) {
+        throw error
       }
       return []
     })
@@ -219,7 +213,7 @@ export async function tryDeliverLarkGroupMentions(params: {
     uuid &&
     stateStore
       .listPendingStatusCards(target.appId, externalId)
-      .some((card) => card.patchedAnswerDeliveryId === uuid)
+      .some((card) => card.patchedAnswerDeliveryId === uuid && !card.patchFolded)
   ) {
     return false
   }
@@ -240,77 +234,10 @@ export async function tryDeliverLarkGroupMentions(params: {
     recordLarkSentReply(sentId, markdown)
     return true
   } catch (error) {
-    if (params.fallbackOnPreSendError && !sentAny) {
+    if (params.fallbackOnPreSendError && !sentAny && !isLarkQuotaExceededError(error)) {
       console.warn('[lark-bridge] native mention delivery failed; falling back to card', error)
       return false
     }
     throw error
-  }
-}
-
-/** Delivers a direct turn-end answer as native-mention `text` when applicable, else Card JSON 2.0. */
-export async function deliverLarkDirectAnswer(params: {
-  client: LarkRestClient
-  target: LarkDeliveryTarget
-  markdown: string
-  footerText: string
-  replyInThreadDisabled: Set<string>
-  uuid?: string
-  resolveGroupMentions?: LarkGroupMentionResolver
-  onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
-}): Promise<void> {
-  try {
-    if (!(await tryDeliverLarkGroupMentions({ ...params, fallbackOnPreSendError: true }))) {
-      const sentId = await deliverLarkAnswer(
-        params.client,
-        params.target,
-        params.markdown,
-        params.footerText,
-        {
-          replyInThreadDisabled: params.replyInThreadDisabled,
-          uuid: params.uuid
-        }
-      )
-      recordLarkSentReply(sentId, params.markdown)
-    }
-    params.onSendOutcome?.(params.target.appId, 'sent')
-  } catch (err: unknown) {
-    if (isLarkSendPermissionError(err)) {
-      params.onSendOutcome?.(params.target.appId, 'missing_permission')
-    }
-    console.warn('[lark-bridge] direct turn-end delivery failed', err)
-  }
-}
-
-/** Delivers an outbox-filled answer, updating the claimed status card in place or posting a new card. */
-export async function deliverLarkClaimedAnswer(params: {
-  client: LarkRestClient
-  target: LarkDeliveryTarget
-  fill: NonNullable<JournalConnectorReplyRow['fill']>
-  markdown: string
-  replyInThreadDisabled: Set<string>
-  claimed?: ClaimedLarkStatusCard
-  updateStatusCard?: (card: LarkCard2) => Promise<boolean>
-}): Promise<void> {
-  const { client, target, fill, markdown, claimed, updateStatusCard } = params
-  try {
-    const deliverOpts = {
-      replyInThreadDisabled: params.replyInThreadDisabled,
-      uuid: fill.answerDeliveryId,
-      updateStatusCard
-    }
-    if (fill.outcome === 'no_answer') {
-      await deliverLarkCard(client, target, buildNoteCard(markdown), deliverOpts)
-      return
-    }
-    const { footerText, workSummary } = resolveLarkAnswerPresentation(target.botName, fill, claimed)
-    const sentId = await deliverLarkAnswer(client, target, markdown, footerText, {
-      ...deliverOpts,
-      statusCardMessageId: claimed?.messageId,
-      workSummary
-    })
-    recordLarkSentReply(sentId, markdown)
-  } finally {
-    claimed?.release()
   }
 }

@@ -29,7 +29,7 @@ import {
   handleBotItemAnswerDelivery,
   runtimeBotItemAnswerDeps
 } from '../bots/bot-item-answer-admission'
-import { runtimeBotItemSlackDrain } from '../bots/bot-item-question-origin-runtime'
+import { installRuntimeBotItemSlackDrain } from '../bots/bot-item-question-origin-runtime'
 import { cancelConnectorConnectsForAccountChange } from './connector-connect'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
@@ -160,10 +160,7 @@ export function createConnectorCloud({
         )
     }
   }
-  const slackDrain = runtimeBotItemSlackDrain(runtime)
-  runtime.botItems.slackDrain?.dispose()
-  runtime.botItems.slackDrain = slackDrain
-  void slackDrain.startRecovery()
+  const slackDrain = installRuntimeBotItemSlackDrain(runtime, store)
   return new ConnectorCloud({
     userDataPath,
     origin: resolveConnectorOrigin(process.env, environment.isPackaged()),
@@ -176,6 +173,7 @@ export function createConnectorCloud({
       slackDrain.resetForSwitch()
     },
     replyJournal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null,
+    onRepliesSettled: (externalId) => slackDrain.onConversationSettled(externalId),
     botItemNumbers: () => runtime.botItems.numbers.known(),
     machine: {
       runtime: kind,
@@ -255,6 +253,7 @@ export function createConnectorCloud({
       },
       itemAnswer: (delivery) =>
         handleBotItemAnswerDelivery(runtimeBotItemAnswerDeps(runtime), delivery),
+      itemAskCardsEnabled: () => store.getSettings().experimentalSlackQuestionCards === true,
       helloAnswered: (answer) => {
         webhooks.helloAnswered(answer)
         migratePlaces()

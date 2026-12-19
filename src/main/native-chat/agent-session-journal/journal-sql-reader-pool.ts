@@ -34,8 +34,7 @@ import {
 } from './journal-sql-reader-retention'
 import {
   JournalSqlReaderIdleShrink,
-  retireJournalReaderSlot,
-  shrinkIdleBurstReaders
+  retireJournalReaderSlot
 } from './journal-sql-reader-burst-shrink'
 import { JournalSqlReaderCoalescing } from './journal-sql-reader-coalescing'
 
@@ -44,22 +43,18 @@ export class JournalSqlReaderPool {
   private readonly overlaps = new JournalTurnOverlapBatch(this)
   private readonly slots: ReaderSlot[] = []
   private readonly retiring = new Set<Promise<void>>()
-  private readonly idleShrink = new JournalSqlReaderIdleShrink({
-    onBurstShrink: () =>
-      !this.closed &&
-      shrinkIdleBurstReaders(
-        this.slots,
-        [this.forkSlot, this.conversionSlot],
-        this.replaced,
-        this.retiring
-      ),
-    onWarmShrink: () =>
-      !this.closed &&
-      shrinkIdleBurstReaders(this.slots, [this.forkSlot], this.replaced, this.retiring, 0, (r) => {
-        if (this.conversionSlot === r) {
-          this.conversionSlot = undefined
-        }
-      })
+  private readonly idleShrink = new JournalSqlReaderIdleShrink(this.slots, (index, fullyIdle) => {
+    const slot = this.slots[index]!
+    if (this.closed || slot.pendingCount > 0 || slot === this.forkSlot) {
+      return
+    }
+    if (slot === this.conversionSlot) {
+      if (!fullyIdle) {
+        return
+      }
+      this.conversionSlot = undefined
+    }
+    retireJournalReaderSlot(this.slots, index, this.replaced, this.retiring)
   })
   private closed = false
   private closing?: Promise<void>
@@ -290,7 +285,12 @@ export class JournalSqlReaderPool {
     let slot = this.slots
       .filter((slot) => slot !== this.forkSlot && (!forFork || slot !== this.conversionSlot))
       .toSorted((a, b) => a.pendingCount - b.pendingCount)[0]
-    if ((!slot || slot.pendingCount > 0) && this.slots.length < JOURNAL_SQL_READERS) {
+    // Avoid opening a second worker for one cleanup page during PR watch discovery.
+    const opening = databaseRead?.kind === 'retired-heads' ? slot?.openingDatabaseRead : undefined
+    const shareWatchReader =
+      opening?.kind === 'pr-watch' && opening.operation.kind === 'watch-chats'
+    const busy = !slot || (slot.pendingCount > 0 && !shareWatchReader)
+    if (busy && this.slots.length < JOURNAL_SQL_READERS) {
       slot = new ReaderSlot(
         this.filename,
         this.originalFilename,
@@ -300,7 +300,7 @@ export class JournalSqlReaderPool {
       )
       this.slots.push(slot)
     }
-    this.idleShrink.onSlotUsed(this.slots.length, this.slots.indexOf(slot!))
+    this.idleShrink.onSlotUsed(slot!)
     return slot!
   }
 
