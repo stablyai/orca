@@ -1119,7 +1119,11 @@
       "connect": "Connect",
       "disconnect": "Disconnect",
       "networkDiagnostics": "Network diagnostics",
-      "editComputer": "Edit computer"
+      "editComputer": "Edit computer",
+      "openTerminal": "Open terminal",
+      "openTerminalOn": "Open terminal on {{server}}",
+      "connectToOpenTerminal": "Connect to open a terminal",
+      "updateServerToOpenTerminal": "Update {{server}} to open a terminal"
     },
     "hostPendingCreationRow": {
       "creatingWorkspace": "Creating workspace…"

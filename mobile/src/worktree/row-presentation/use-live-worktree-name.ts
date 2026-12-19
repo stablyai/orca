@@ -12,6 +12,7 @@ import {
   isFloatingWorkspaceWorktreeId
 } from '../../session/floating-workspace'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import {
   classifyWorktreeShowResponse,
   type WorktreeShowResolution
@@ -45,6 +46,7 @@ export function useLiveWorktreeName({
   const t = useMobileTranslation()
   // Floating workspaces have no worktree record; probing would keep fallback polling forever.
   const isFloatingWorkspace = isFloatingWorkspaceWorktreeId(worktreeId)
+  const routeExecutionHost = useWorkspaceExecutionHost()
   const routeNameHint = routeName?.trim() ?? ''
   const [worktreeName, setWorktreeName] = useState<{
     worktreeId: string
@@ -223,7 +225,8 @@ export function useLiveWorktreeName({
     return {
       name: getFloatingWorkspaceTitle(t),
       path: null,
-      hostId: 'local',
+      // The floating shell runs on the route's machine: a relayed server's, else the paired host's.
+      hostId: routeExecutionHost ?? 'local',
       branch: null,
       resolution: 'unknown'
     }

@@ -5,7 +5,10 @@ import {
   STANDALONE_SESSION_PARAM,
   type HostStackRouteTarget
 } from '../navigation/host-stack-navigation'
-import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
+import {
+  BRIDGE_NEW_TERMINAL_ROUTE_PARAM,
+  BRIDGE_OPEN_INTENT_ROUTE_PARAM
+} from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { nextPaneIntent, SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 
 export type MobileSessionRouteParams = {
@@ -22,6 +25,8 @@ export type MobileSessionRouteParams = {
   standalone?: boolean
   /** Opens only to show its bot item or access request; Back from it returns to the opener. */
   itemOnly?: boolean
+  /** Adds one fresh shell tab once the session's tabs load, even when it already has some. */
+  newTerminal?: boolean
 }
 
 /** The session screen's shell route pathname, which the page's screen at that route also names. */
@@ -39,7 +44,8 @@ export function mobileSessionRouteTarget({
   homeDraft,
   executionHost,
   standalone,
-  itemOnly
+  itemOnly,
+  newTerminal
 }: MobileSessionRouteParams): HostStackRouteTarget {
   return {
     name: HOST_SESSION_ROUTE,
@@ -53,7 +59,8 @@ export function mobileSessionRouteTarget({
       ...(homeDraft ? { homeDraft } : {}),
       ...(executionHost ? { executionHost } : {}),
       ...(standalone ? { [STANDALONE_SESSION_PARAM]: '1' } : {}),
-      ...(itemOnly ? { [ITEM_ONLY_PARAM]: '1' } : {})
+      ...(itemOnly ? { [ITEM_ONLY_PARAM]: '1' } : {}),
+      ...(newTerminal ? { [BRIDGE_NEW_TERMINAL_ROUTE_PARAM]: nextPaneIntent() } : {})
     }
   }
 }

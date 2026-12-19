@@ -1,5 +1,10 @@
-import { useEffect, useEffectEvent, useReducer, type RefObject } from 'react'
-import { shouldAutoCreateInitialSessionTerminal } from './initial-session-terminal'
+import { useEffect, useEffectEvent, useReducer, useRef, type RefObject } from 'react'
+import { BRIDGE_NEW_TERMINAL_ROUTE_PARAM } from '../../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
+import { useSessionRouteRequest } from '../../../session/use-session-route-request'
+import {
+  shouldAutoCreateInitialSessionTerminal,
+  shouldCreateRequestedSessionTerminal
+} from './initial-session-terminal'
 
 type InitialSessionTerminalAutoCreateState = {
   autoCreatedForWorktree: string | null
@@ -81,6 +86,36 @@ export function useInitialSessionTerminalAutoCreate(
     visibleTabCount,
     worktreeId
   ])
+}
+
+// The route's newTerminal request (long-press "Open terminal") opens one shell once tabs load, even across a reconnect.
+export function useRequestedSessionTerminal(args: {
+  client: unknown
+  connState: string
+  terminalsLoaded: boolean
+  createInFlight: boolean
+  createTerminal: () => void
+}): void {
+  const { client, connState, terminalsLoaded, createInFlight } = args
+  const request = useSessionRouteRequest(BRIDGE_NEW_TERMINAL_ROUTE_PARAM)?.value || null
+  const applied = useRef<string | null>(null)
+  const createTerminal = useEffectEvent(args.createTerminal)
+  useEffect(() => {
+    if (
+      !client ||
+      !shouldCreateRequestedSessionTerminal({
+        request,
+        appliedRequest: applied.current,
+        connected: connState === 'connected',
+        tabsLoaded: terminalsLoaded,
+        createInFlight
+      })
+    ) {
+      return
+    }
+    applied.current = request
+    createTerminal()
+  }, [client, connState, createInFlight, request, terminalsLoaded])
 }
 
 // Key hydration by workspace so route reuse cannot expose the previous workspace’s ready state.
