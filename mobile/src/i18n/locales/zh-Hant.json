@@ -1112,7 +1112,10 @@
     },
     "selectionQuote": {
       "action": "引用",
-      "hint": "將所選文字作為引用加入訊息"
+      "hint": "將所選文字作為引用加入訊息",
+      "copyHint": "複製所選文字",
+      "reply": "回覆",
+      "replyHint": "在訊息中引用所選文字並開啟鍵盤"
     },
     "botCards": {
       "request": {

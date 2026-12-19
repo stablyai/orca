@@ -1170,7 +1170,10 @@
     },
     "selectionQuote": {
       "action": "引用",
-      "hint": "将所选文本作为引用添加到消息中"
+      "hint": "将所选文本作为引用添加到消息中",
+      "copyHint": "复制所选文本",
+      "reply": "回复",
+      "replyHint": "在消息中引用所选文本并打开键盘"
     },
     "botCards": {
       "request": {

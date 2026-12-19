@@ -1,5 +1,8 @@
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
-import { mobileNativeChatMarkdownImageBlock } from './mobile-native-chat-markdown-image-block'
+import {
+  mobileNativeChatMarkdownImageBlock,
+  mobileNativeChatMarkdownImageDraws
+} from './mobile-native-chat-markdown-image-block'
 import { useCallback } from 'react'
 import { Text } from 'react-native'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
@@ -69,14 +72,14 @@ export function Prose({
   const prose = useNativeChatProseText(fontScale, userMessage === true)
   const renderImage = useCallback(
     (href: string, alt: string): React.ReactNode => {
+      // Null keeps the plain link; long-press selection reads the same decision.
+      if (!mobileNativeChatMarkdownImageDraws(href, alt)) {
+        return null
+      }
       const remote = classifyRemoteChatImageUrl(href)
       if (remote) {
         const block =
           remote.kind === 'https' ? mobileNativeChatMarkdownImageBlock(remote.url, alt) : null
-        // Preserve plain-link fallback for unsupported HTTPS formats (e.g. SVG) that cannot render natively.
-        if (remote.kind === 'https' && !block) {
-          return null
-        }
         return (
           <MobileMarkdownRemoteImageGate
             key={remote.url}
