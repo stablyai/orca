@@ -83,8 +83,8 @@ async function probe(
   if (!hasReachedAppVersion(version, AGY_ISOLATION_MINIMUM_VERSION)) {
     return { status: 'unsupported-version', version }
   }
-  const acp = ['acp', '--gemini-dir', dir, '--app-data-dir', APP_DIR]
-  const help = await run([...acp, '--help'])
+  const acp = (target: string) => ['acp', '--gemini-dir', target, '--app-data-dir', APP_DIR]
+  const help = await run([...acp(dir), '--help'])
   if (typeof help !== 'string') {
     return help
   }
@@ -97,11 +97,12 @@ async function probe(
     }
   }
   // ACP initializes the requested directory on EOF. An empty conversation listing may write nothing.
-  const startup = await run(acp)
+  const startupDir = await mkdtemp(join(dir, 'startup-'))
+  const startup = await run(acp(startupDir))
   if (typeof startup !== 'string') {
     return startup
   }
-  const appDir = join(dir, APP_DIR)
+  const appDir = join(startupDir, APP_DIR)
   if (!(await lstat(appDir).catch(() => null))?.isDirectory() || !(await readdir(appDir)).length) {
     return { status: 'unsupported-flag' }
   }

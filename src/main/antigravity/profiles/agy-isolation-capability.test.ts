@@ -78,11 +78,13 @@ it('accepts stderr ACP help in a disposable private home and invalidates on same
     ) {
       return output('', help)
     }
+    const target = args?.[2]
     if (
+      target &&
       args?.join('|') ===
-      ['acp', '--gemini-dir', cwd, '--app-data-dir', 'antigravity-cli'].join('|')
+        ['acp', '--gemini-dir', target, '--app-data-dir', 'antigravity-cli'].join('|')
     ) {
-      await mkdir(join(cwd, 'antigravity-cli', 'log'), { recursive: true })
+      await mkdir(join(target, 'antigravity-cli', 'log'), { recursive: true })
       return output('')
     }
     throw new Error('unexpected arguments')
@@ -150,9 +152,12 @@ it.each(['aborted', 'timeout'])('discards a %s probe and removes its directory',
   })
 })
 
-it('rejects a native launcher that forwards help and version but drops directory flags', async () => {
+it.each([false, true])('rejects dropped ACP flags with version logs present: %s', async (logs) => {
   runner.mockImplementation(async ({ args, cwd }) => {
     if (args?.includes('--version')) {
+      if (logs) {
+        await mkdir(join(args[1]!, 'antigravity-cli', 'log'), { recursive: true })
+      }
       return output('1.6.1')
     }
     if (args?.includes('--help')) {
@@ -192,7 +197,7 @@ it('shares a cold probe and lets one waiter leave without cancelling the other',
     }
     controller.abort()
     signal?.throwIfAborted()
-    await mkdir(join(cwd!, 'antigravity-cli', 'log'), { recursive: true })
+    await mkdir(join(args![2]!, 'antigravity-cli', 'log'), { recursive: true })
     return output('')
   })
   const results = await Promise.all([

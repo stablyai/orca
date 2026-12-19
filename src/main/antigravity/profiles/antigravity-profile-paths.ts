@@ -76,8 +76,9 @@ async function readPointer(pointer: string, entry: BigIntStats) {
 }
 
 // Only missing components may be projected. A dangling link has an entry but no real path.
-async function canonicalPath(target: string): Promise<string> {
-  let cursor = resolve(target)
+async function canonicalPath(target: string) {
+  const absolute = resolve(target)
+  let cursor = absolute
   while (true) {
     try {
       await fs.lstat(cursor)
@@ -89,8 +90,31 @@ async function canonicalPath(target: string): Promise<string> {
       cursor = dirname(cursor)
     }
   }
-  const path = join(await fs.realpath(cursor), relative(cursor, target))
-  return process.platform === 'linux' ? path : path.normalize('NFC').toLowerCase()
+  const existing = await fs.realpath(cursor)
+  const path = join(existing, relative(cursor, absolute))
+  return {
+    path: process.platform === 'linux' ? path : path.normalize('NFC').toLowerCase(),
+    existing,
+    identity: cursor === absolute ? await fs.stat(existing, { bigint: true }) : null
+  }
+}
+
+// Linux casefold mounts can preserve alternate spellings through realpath.
+async function hasAncestor(cursor: string, base: BigIntStats | null) {
+  if (!base) {
+    return false
+  }
+  while (true) {
+    const info = await fs.stat(cursor, { bigint: true })
+    if (info.dev === base.dev && info.ino === base.ino) {
+      return true
+    }
+    const parent = dirname(cursor)
+    if (parent === cursor) {
+      return false
+    }
+    cursor = parent
+  }
 }
 
 export async function assertOutsideGemini(root: string, userHome?: string) {
@@ -99,7 +123,12 @@ export async function assertOutsideGemini(root: string, userHome?: string) {
     const external = await canonicalPath(join(home, '.gemini')).catch(() =>
       fail('Unresolvable ~/.gemini')
     )
-    if (within(external, canonical) || within(canonical, external)) {
+    if (
+      within(external.path, canonical.path) ||
+      within(canonical.path, external.path) ||
+      (await hasAncestor(canonical.existing, external.identity)) ||
+      (await hasAncestor(external.existing, canonical.identity))
+    ) {
       fail('Private directories must not overlap ~/.gemini')
     }
   }

@@ -5,6 +5,7 @@ import {
   mkdir,
   mkdtemp,
   readdir,
+  realpath,
   readFile,
   rm,
   stat,
@@ -18,6 +19,7 @@ import {
   AntigravityProfilePathError,
   antigravityHostPointerPath,
   antigravityProfileDir,
+  assertOutsideGemini,
   ensureAntigravityProfileDir,
   isValidAntigravityAccountId,
   readAntigravityHostPointer,
@@ -28,6 +30,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const fs = await importOriginal<typeof FsPromises>()
   return {
     ...fs,
+    realpath: vi.fn(fs.realpath),
     readdir: vi.fn(fs.readdir)
   }
 })
@@ -99,6 +102,21 @@ describe('antigravity-profile-paths', () => {
       )
     }
   })
+
+  it.runIf(process.platform === 'linux')(
+    'rejects a temporary root aliased to ~/.gemini despite distinct realpath spellings',
+    async () => {
+      const home = await makeTemp()
+      const external = join(home, '.gemini')
+      const temp = join(home, '.GEMINI')
+      await mkdir(external)
+      if (!(await stat(temp).catch(() => null))) {
+        await symlink(external, temp)
+      }
+      vi.mocked<(path: string) => Promise<string>>(realpath).mockResolvedValueOnce(temp)
+      await expect(assertOutsideGemini(temp, home)).rejects.toThrow('must not overlap')
+    }
+  )
 
   it('rejects a casefold alias even when lookup succeeds on Linux', async () => {
     const root = await makeTemp()
