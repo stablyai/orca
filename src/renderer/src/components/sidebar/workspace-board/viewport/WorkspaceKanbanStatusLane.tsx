@@ -1,5 +1,5 @@
 import React, { useMemo, useRef } from 'react'
-import { Plus } from 'lucide-react'
+import { Lock, Plus } from 'lucide-react'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type {
   WorkspaceStatus,
@@ -12,6 +12,7 @@ import {
 } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
+import { useAppStore } from '@/store'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import WorkspaceKanbanLaneCardList from './WorkspaceKanbanLaneCardList'
 import { serializeWorkspaceLaneFullIds } from '../drag/workspace-kanban-filtered-drop-index'
@@ -83,6 +84,11 @@ function WorkspaceKanbanStatusLane({
   const laneScrollRef = useRef<HTMLDivElement | null>(null)
   const meta = getWorkspaceStatusVisualMeta(status, t)
   const statusLabel = translateWorkspaceBoardStatusLabel(status, t)
+  const isHostManaged = useAppStore((s) => !s.workspaceStatuses.some(({ id }) => id === status.id))
+  const hostManagedLabel = t(
+    'auto.components.sidebar.WorkspaceKanbanStatusLane.hostManagedReadOnly',
+    'Read-only here. Edit this status on the paired host.'
+  )
   // Only filtered-away cards justify No matches; intrinsically empty lanes remain Empty.
   const laneTotalCount = totalCount ?? items.length
   const isFiltered = hasQuery && laneTotalCount > 0
@@ -118,6 +124,7 @@ function WorkspaceKanbanStatusLane({
     <section
       data-workspace-status-drop-target=""
       data-workspace-status={status.id}
+      aria-label={statusLabel}
       // Filtered drag/drop needs full membership beyond rendered cards; omit the extra DOM payload when unfiltered.
       data-workspace-lane-full-ids={laneFullIdsAttribute}
       data-contextual-tour-target={
@@ -167,13 +174,33 @@ function WorkspaceKanbanStatusLane({
       <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border/70 py-0 pl-3 pr-2">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <meta.icon className={cn('size-3.5 shrink-0', meta.tone)} />
-          <div className="min-w-0 truncate text-[12px] font-semibold text-foreground">
+          <div
+            className="min-w-0 truncate text-[12px] font-semibold text-foreground"
+            title={statusLabel}
+          >
             {statusLabel}
           </div>
           <div className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-medium leading-none text-muted-foreground">
             {isFiltered ? `${items.length} / ${laneTotalCount}` : items.length}
           </div>
         </div>
+        {isHostManaged ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span
+                role="img"
+                aria-label={hostManagedLabel}
+                tabIndex={0}
+                className="shrink-0 rounded-sm text-muted-foreground focus-visible:outline-1 focus-visible:outline-ring"
+              >
+                <Lock aria-hidden="true" className="size-3.5" />
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={6}>
+              {hostManagedLabel}
+            </TooltipContent>
+          </Tooltip>
+        ) : null}
         <Tooltip>
           <TooltipTrigger asChild>{createButton}</TooltipTrigger>
           <TooltipContent side="bottom" sideOffset={6}>
