@@ -56,7 +56,8 @@ export function spawnBackendChild(args: {
 }) {
   const msg = backendRoleMessages(args.role)
   const { port1, port2 } = new MessageChannelMain()
-  const desktopAotRuntime = resolveDesktopBunAotRuntimePath()
+  // Desktop Bun AOT bundles only the production usage role; dev runtime role falls back to Electron utilityProcess.
+  const desktopAotRuntime = args.role === 'usage' ? resolveDesktopBunAotRuntimePath() : null
   const entry = resolveWorkerThreadEntryPath(
     currentWorkerEntryLayout(__dirname),
     'backend-entry.js'
@@ -75,6 +76,7 @@ export function spawnBackendChild(args: {
               ...desktopAppResourcesPathEnv()
             }
             deleteEnvKeys(env, ['BUN_OPTIONS', 'BUN_BE_BUN'])
+            env.BUN_OPTIONS = '--smol'
             return env
           })()
         })

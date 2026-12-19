@@ -3,7 +3,10 @@ import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { DSH_ACP_DIALECT } from '../acp/acp-dialects/dsh-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
-import { isValidEnvironmentVariableName } from '../../shared/shell/launch/environment-overlay'
+import {
+  isValidEnvironmentVariableName,
+  readEnvironmentVariable
+} from '../../shared/shell/launch/environment-overlay'
 import { deliverDshInstructions } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { ACP_CHAT_COMMAND_IGNORING_TERMINAL } from '../../shared/agent-launch/catalog/acp-chat-command-display'
@@ -48,8 +51,9 @@ function dshInstallDirectories(input: {
     ]
   }
   if (process.platform === 'win32') {
-    const localAppData = env.LOCALAPPDATA?.trim() || join(homePath, 'AppData', 'Local')
-    const programFiles = env.ProgramFiles?.trim() || 'C:\\Program Files'
+    const localAppData =
+      readEnvironmentVariable(env, 'LOCALAPPDATA')?.trim() || join(homePath, 'AppData', 'Local')
+    const programFiles = readEnvironmentVariable(env, 'ProgramFiles')?.trim() || 'C:\\Program Files'
     return [
       join(localAppData, 'Programs', 'DeepSeek Harness', 'resources', 'runtime', 'cli', 'bin'),
       join(programFiles, 'DeepSeek Harness', 'resources', 'runtime', 'cli', 'bin')

@@ -40,6 +40,10 @@ export type BotTurnGiven = BotTurnSkills & {
   recentChats: string | null
   /** Persisted idle-item memo (`JSON.stringify([[number, lastEventId], ...])`); null: none yet. */
   idleItems: string | null
+  /** Persisted person-turn count for the unanswered-question reminder; null: none yet. */
+  personTurns: string | null
+  /** True once a turn carrying first-run rules was actually taken in this conversation. */
+  firstRunRulesGiven: boolean
   /** The record's version when `memory` was set: a change since by another writer is outside. */
   memoryRecord: number
   /** MEMORY.md when the running turn started; null: unchecked, so nothing it holds is the turn's. */
@@ -58,7 +62,7 @@ export type BotTurnGiven = BotTurnSkills & {
 }
 
 /** What a launch gave its agent: the files when `delivered`, memory/ as the session's agent last saw
- *  it when `resumed` (so a topic edited while it was stopped is told), and nothing yet of turns. */
+ *  it when `resumed` (so a topic edited while it was stopped is told). */
 export function launchedBotTurnGiven(launch: {
   botId: string
   folder: string
@@ -105,10 +109,12 @@ export function launchedBotTurnGiven(launch: {
     topicsAtStart: null,
     recentChats: resumedKey('recentChats'),
     idleItems: resumedKey('idleItems'),
+    personTurns: resumedKey('personTurns'),
+    firstRunRulesGiven: kept?.firstRunRulesGiven ?? false,
     memoryRecord: launch.memoryRecord,
     memoryAtStart: null,
     receiptAtStart: null,
-    scannedThrough: null,
+    scannedThrough: kept?.scannedThrough ?? null,
     turnEpoch: (prior?.turnEpoch ?? 0) + 1,
     lastTurnCompletedAt: resumed ? (prior?.lastTurnCompletedAt ?? null) : null,
     turnActive: true,
@@ -128,6 +134,8 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
     memoryText: null,
     recentChats: null,
     idleItems: null,
+    personTurns: null,
+    firstRunRulesGiven: false,
     lastHad: {
       soul: entry.soul ?? entry.lastHad.soul,
       memory: entry.memory ?? entry.lastHad.memory
