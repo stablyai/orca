@@ -174,6 +174,7 @@ export function capturePendingCreationQueuedChatMessages(
               undefined,
               body.skills,
               undefined,
+              undefined,
               draftClaim?.draft?.owner
             )
           } catch (error) {

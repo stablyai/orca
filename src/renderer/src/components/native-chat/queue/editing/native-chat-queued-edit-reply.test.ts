@@ -45,14 +45,14 @@ it('edits a queued reply as words plus a strip and saves it unchanged as the sam
   expect(readNativeChatComposerDraft(edit.scopeKey).text).toBe('Why blue?')
   expect(readNativeChatReplyTarget(edit.scopeKey)?.excerpt).toBe('Updated the cards.')
   expect(nativeChatQueuedEditDirty(edit)).toBe(false)
-  expect(nativeChatQueuedEditInput(edit, true, false).text).toBe(SENT)
+  expect(nativeChatQueuedEditInput(edit, true, false, false).text).toBe(SENT)
 })
 
 it('cancelling the strip counts as an edit and saves the words without the quote', () => {
   const edit = createNativeChatQueuedEditDraft(queued(), 'agent-session:main')
   cancelNativeChatReplyTarget(edit.scopeKey)
   expect(nativeChatQueuedEditDirty(edit)).toBe(true)
-  expect(nativeChatQueuedEditInput(edit, true, false).text).toBe('Why blue?')
+  expect(nativeChatQueuedEditInput(edit, true, false, false).text).toBe('Why blue?')
 })
 
 it('an edit handed back to the message box keeps answering the same message', () => {

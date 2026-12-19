@@ -3,14 +3,17 @@ import {
   KEPT_TRANSCRIPTS_PER_TAB,
   useNativeChatViewState
 } from '../../pane/ownership/native-chat-view-memory'
-import { toggleNativeChatExpandedKey } from './native-chat-expanded-keys'
+import {
+  expandNativeChatExpandedKey,
+  toggleNativeChatExpandedKey
+} from './native-chat-expanded-keys'
 
 const NO_EXPANDED_TURNS: ReadonlySet<string> = new Set()
 
 /** A transcript's expanded turns, kept with its chat tab so a released view returns with them open. */
 export function useNativeChatExpandedTurns(
   transcriptKey: string
-): [ReadonlySet<string>, (turnKey: string) => void] {
+): [ReadonlySet<string>, (turnKey: string) => void, (turnKey: string) => void] {
   const [expanded, setExpanded] = useNativeChatViewState(
     `expanded-turns:${transcriptKey}`,
     NO_EXPANDED_TURNS,
@@ -20,5 +23,9 @@ export function useNativeChatExpandedTurns(
     (turnKey: string) => setExpanded((current) => toggleNativeChatExpandedKey(current, turnKey)),
     [setExpanded]
   )
-  return [expanded, toggle]
+  const expand = useCallback(
+    (turnKey: string) => setExpanded((current) => expandNativeChatExpandedKey(current, turnKey)),
+    [setExpanded]
+  )
+  return [expanded, toggle, expand]
 }

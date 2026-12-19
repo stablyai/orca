@@ -1,5 +1,8 @@
 import { useContext } from 'react'
-import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
+import {
+  NativeChatInSubagentSheet,
+  NativeChatSubagentIdContext
+} from '../../subagents/native-chat-subagent-sheet-context'
 import { cn } from '@/lib/class-names'
 import { quietBotAnswer } from '../../../../../../shared/bot-quiet-result'
 import { useNativeChatBotAnswers } from './native-chat-bot-answer-context'
@@ -23,6 +26,7 @@ import { NativeChatForkAction } from '../actions/NativeChatForkAction'
 import type { useNativeChatWorkRun } from '../../tools/runs/use-native-chat-work-run'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatGalleryMessageContext } from '../../media/images/gallery/native-chat-image-gallery-context'
+import { NativeChatMarkdownImageOwnerContext } from '../../media/images/native-chat-markdown-image-owner'
 
 function messageIsStreaming(
   message: NativeChatMessage,
@@ -68,6 +72,7 @@ export function NativeChatAssistantMessageRow({
   const words = nativeChatAgentRowWords(message, t)
   const streaming = messageIsStreaming(message, activeTurnIsWorking, trailingRun)
   const inBotChat = useNativeChatBotAnswers()
+  const sessionId = useContext(NativeChatMarkdownImageOwnerContext)?.sessionId
   const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
   const quiet = quietBotAnswer(words, {
     botAnswer: inBotChat && message.role === 'assistant' && !unfoldedForFind,
@@ -80,6 +85,7 @@ export function NativeChatAssistantMessageRow({
   // a turn they belong to its holder, which may draw only images when folding hid its words.
   // A subagent's sheet is read-only history: its rows offer no turn actions.
   const inSheet = useContext(NativeChatInSubagentSheet)
+  const subagentId = useContext(NativeChatSubagentIdContext)
   const showControls =
     !isSystem &&
     !inSheet &&
@@ -115,7 +121,15 @@ export function NativeChatAssistantMessageRow({
           className="text-sm"
           renderCodeBlock={isSystem ? NativeChatPlainCodeBlock : NativeChatCodeBlock}
           linkifyFilePaths
-          {...(isSystem ? {} : NATIVE_CHAT_QUOTE_SOURCE_PROPS)}
+          // Names the chat and message a quote came from, so the quote can jump back to it.
+          {...(isSystem
+            ? {}
+            : {
+                ...NATIVE_CHAT_QUOTE_SOURCE_PROPS,
+                'data-native-chat-quote-source-session-id': sessionId ?? undefined,
+                'data-native-chat-quote-source-message-id': message.id,
+                'data-native-chat-quote-source-subagent-id': subagentId ?? undefined
+              })}
           visualMessageId={message.role === 'assistant' ? message.id : undefined}
           // Only the live turn’s prose frontier can be mid-sentence; structured rows have no per-row streaming flag.
           streaming={streaming}

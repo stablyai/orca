@@ -80,6 +80,7 @@ it('one window’s pick, send, cancel and handed-back send never change another 
       undefined,
       undefined,
       undefined,
+      undefined,
       takenAt
     )
   )

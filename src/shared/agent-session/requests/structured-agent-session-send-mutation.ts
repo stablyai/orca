@@ -11,6 +11,10 @@ import {
 } from '../../rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import type { StructuredAgentId } from '../lifecycle/provider-handles/agent-session-provider-handle'
 import { structuredAgentSessionPayloadFingerprint } from '../lifecycle/operations/structured-agent-session-mutation'
+import {
+  sentNativeChatCitations,
+  type NativeChatCitation
+} from '../../native-chat/input/quotes/native-chat-citation'
 
 /** Control fields affect the operation fingerprint, never the body hash used for provider echoes. */
 export type StructuredAgentSessionSendControl = {
@@ -66,6 +70,7 @@ export function agentSessionSendFields(
 export function agentSessionMessagePayload(body: AgentJournalMessageItem): AgentJournalMessageItem {
   const {
     from: _sender,
+    citations: _citations,
     typedBy: _typedBy,
     quoted: _quoted,
     origin: _origin,
@@ -143,12 +148,15 @@ export function structuredAgentSessionStoredText(text: string): string {
 export function structuredAgentSessionSendBody(
   text: string,
   attachments: readonly StructuredAgentSessionAttachment[],
-  skills: readonly AgentJournalSkillRef[] = []
+  skills: readonly AgentJournalSkillRef[] = [],
+  citations: readonly NativeChatCitation[] = []
 ): z.infer<typeof SendBody> {
   const picked = pickedSkillsInText(text, skills)
   if (picked.length > MAX_SKILL_REFS) {
     throw new SkillRefLimitError()
   }
+  // Only the quotes this text still carries are kept; the agent reads the quotes, never this.
+  const cited = sentNativeChatCitations(text, citations)
   return {
     kind: 'message',
     role: 'user',
@@ -158,7 +166,8 @@ export function structuredAgentSessionSendBody(
         : []),
       ...attachments.map((attachment) => ({ type: 'image-ref' as const, path: attachment.path }))
     ],
-    ...(picked.length > 0 ? { skills: picked } : {})
+    ...(picked.length > 0 ? { skills: picked } : {}),
+    ...(cited.length > 0 ? { citations: cited } : {})
   }
 }
 

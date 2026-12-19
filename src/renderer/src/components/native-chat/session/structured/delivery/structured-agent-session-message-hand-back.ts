@@ -103,6 +103,8 @@ export function returnMessageToComposer(
   /** Uploads the host no longer stores: their chips come back asking to be attached again. */
   expiredUploadIds?: ReadonlySet<string>,
   skills?: AgentJournalMessageItem['skills'],
+  /** The quote sources its words were sent with; the returned words keep those they still carry. */
+  citations?: AgentJournalMessageItem['citations'],
   /** The reply custody its send took the reply under, or null if it took none; absent when unknown
    *  (a message from an earlier session), where the strip returns unless the box holds another reply. */
   replyCustody?: number | null,
@@ -161,7 +163,8 @@ export function returnMessageToComposer(
     {
       text,
       images,
-      ...(document ? { document } : {})
+      ...(document ? { document } : {}),
+      ...(citations?.length ? { citations } : {})
     },
     owner
   )
@@ -183,6 +186,7 @@ export function handBackStructuredAgentSessionMessage(
     imageConnectionIds,
     expiredUploadIds,
     body.skills,
+    body.citations,
     replyCustody
   )
 }
