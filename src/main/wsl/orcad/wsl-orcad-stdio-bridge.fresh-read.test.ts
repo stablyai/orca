@@ -74,3 +74,30 @@ it('reuses a recent running list only while a bridge socket proves liveness', as
   expect(mocks.list).toHaveBeenCalledTimes(2)
   expect(mocks.openChannel).toHaveBeenCalledTimes(2)
 })
+
+it('reads the list when the live bridges died in a stall and their exits are still queued', async () => {
+  const activity = new WslOrcadBridgeActivity()
+  mocks.list.mockResolvedValue(['Ubuntu'])
+  await listenWslOrcadStdioBridge(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge provider is mocked.
+    {} as never,
+    {
+      environmentId: 'wsl:ubuntu',
+      distro: 'Ubuntu',
+      remotePort: 6768,
+      localPort: 0,
+      label: 'Ubuntu',
+      events: activity.events('wsl:ubuntu')
+    },
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only openChannel is reached.
+    { openChannel: mocks.openChannel } as never
+  )
+  const dial = () => mocks.captured.deps!.openChannel({}, {})
+  await dial()
+  const live = await mocks.openChannel.mock.results[0].value
+  // `wsl --terminate` while the main thread was blocked: the bridge's exit lands after the next dial asks.
+  setImmediate(() => live.emit('exit'))
+  mocks.list.mockResolvedValue([])
+  await expect(dial()).rejects.toMatchObject({ code: 'WSL_DISTRO_STOPPED' })
+  expect(mocks.openChannel).toHaveBeenCalledTimes(1)
+})

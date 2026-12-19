@@ -11,6 +11,7 @@ import {
 } from '../../managed-server/lifecycle/orcad-stdio-bridge-provider'
 import type { StartedPortForward } from '../../ssh/port-forwarding/ssh-port-forward-provider'
 import { wasWslDistroLastSeenRunningSettled } from '../discovery/wsl-background-distro-gate'
+import { settleQueuedWslExits } from '../execution/wsl-running-witness'
 import { WSL_UNC_RUNNING_LEASE_MS } from '../filesystem/wsl-path-blocked-distro'
 import { assertWslUncPathRunning } from '../filesystem/wsl-unc-access-gate'
 
@@ -51,10 +52,15 @@ export function listenWslOrcadStdioBridge(
       ...dependencies,
       openChannel: async (conn, bridge) => {
         // Without a live bridge, an external stop can go unnoticed and the next spawn would boot WSL.
-        if (
-          !events?.proving() ||
-          !wasWslDistroLastSeenRunningSettled(distro, { maxAgeMs: WSL_UNC_RUNNING_LEASE_MS })
-        ) {
+        const bridgeProvesRunning = (): boolean =>
+          events?.proving() === true &&
+          wasWslDistroLastSeenRunningSettled(distro, { maxAgeMs: WSL_UNC_RUNNING_LEASE_MS })
+        let trusted = bridgeProvesRunning()
+        if (trusted) {
+          await settleQueuedWslExits()
+          trusted = bridgeProvesRunning()
+        }
+        if (!trusted) {
           await assertWslUncPathRunning('', distro, { fresh: true })
         }
         const channel = await dependencies.openChannel(conn, bridge)

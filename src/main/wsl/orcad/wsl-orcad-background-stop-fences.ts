@@ -21,6 +21,7 @@ import { guardTransportCommands } from './wsl-orcad-transport-guard'
 import {
   endWslRunningWitnessDemand,
   isWslDistroWitnessedRunning,
+  settleQueuedWslExits,
   setWslRunningWitnessDemand
 } from '../execution/wsl-running-witness'
 
@@ -169,12 +170,6 @@ export function assertNoBackgroundStopAtSpawn(distro: string): void {
   assertNoUnprovenWslStop(distro)
 }
 
-async function yieldTurns(turns: number): Promise<void> {
-  for (let turn = 0; turn < turns; turn += 1) {
-    await new Promise<void>((resolve) => setImmediate(resolve))
-  }
-}
-
 /**
  * `assertBackgroundStillRunning`, then a running list probed after `requestedAt`. Why: a stop
  * nothing reported yet (`wsl --terminate` with no Orca wsl.exe in the distro) leaves no note or mark
@@ -209,9 +204,8 @@ async function assertListedRunningSince(distro: string, requestedAt: number): Pr
   }
   const key = wslDistroHolderKey(distro)
   if (isWslDistroWitnessedRunning(distro)) {
-    // A stalled main thread leaves a witness's exit queued: let it land (one turn can fall short
-    // from a poll-phase callback), then trust only a witness still alive with no death since.
-    await yieldTurns(2)
+    // Then trust only a witness still alive with no death since.
+    await settleQueuedWslExits()
     if (exempt(distro) || (isWslDistroWitnessedRunning(distro) && !unaskedDeaths.has(key))) {
       return
     }
