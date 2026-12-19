@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import { Image as ImageIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -7,9 +8,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import type TerminalInlineImagePreviewDialog from './TerminalInlineImagePreviewDialog'
 import type { TerminalMenuInlineImage } from './use-terminal-context-menu-trigger'
 
-type Preview = {
+type Selection = {
   image: TerminalMenuInlineImage
+  release: () => void
+}
+type Preview = Selection & {
   requestId: symbol
+  focusOwner: Element | null
   activePaneId: number | null
   ready?: {
     Dialog: typeof TerminalInlineImagePreviewDialog
@@ -27,21 +32,45 @@ export function useTerminalInlineImageMenu(
 } {
   const t = useTranslate()
   const [preview, setPreview] = useState<Preview | null>(null)
-  const pendingPreview = useRef<TerminalMenuInlineImage | null>(null)
-  const requestedPreview = useRef<symbol | null>(null)
+  const pendingPreview = useRef<Selection | null>(null)
+  const requestedPreview = useRef<Preview | null>(null)
+  useLayoutEffect(() => {
+    const releaseRequests = (): void => {
+      pendingPreview.current?.release()
+      pendingPreview.current = null
+      requestedPreview.current?.release()
+      requestedPreview.current = null
+    }
+    const cancelLoadingPreview = (): void => {
+      releaseRequests()
+      setPreview((current) => (current?.ready ? current : null))
+    }
+    window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, cancelLoadingPreview)
+    return () => {
+      window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, cancelLoadingPreview)
+      releaseRequests()
+    }
+  }, [])
   useLayoutEffect(() => {
     if (!preview || preview.ready) {
       return
     }
     const { image, requestId } = preview
     let active = true
-    const isRequested = (): boolean => active && requestedPreview.current === requestId
-    const ownsPreview = (): boolean =>
-      image.isCurrent() && image.getActivePaneId() === preview.activePaneId
+    const isRequested = (): boolean => active && requestedPreview.current === preview
+    const ownsPreview = (): boolean => {
+      const focus = document.activeElement
+      return (
+        image.isCurrent() &&
+        image.getActivePaneId() === preview.activePaneId &&
+        (focus === preview.focusOwner || focus === null || focus === document.body)
+      )
+    }
     const finish = (next: Preview | null): boolean => {
       if (!isRequested()) {
         return false
       }
+      preview.release()
       requestedPreview.current = null
       setPreview((current) => (current?.requestId === requestId ? next : current))
       return true
@@ -87,21 +116,34 @@ export function useTerminalInlineImageMenu(
   return {
     hasPendingPreview: () => pendingPreview.current !== null,
     openAfterMenuClose: (allowOpen) => {
-      const preview = pendingPreview.current
+      const selection = pendingPreview.current
       pendingPreview.current = null
-      if (!allowOpen || !preview?.isCurrent() || !preview.readCanvas()) {
+      if (
+        !allowOpen ||
+        !selection ||
+        !selection.image.isCurrent() ||
+        !selection.image.readCanvas()
+      ) {
+        selection?.release()
         return false
       }
       // A warm lazy chunk must not focus its dialog until the menu has released focus.
-      const requestId = Symbol()
-      requestedPreview.current = requestId
-      setPreview({ image: preview, requestId, activePaneId: preview.getActivePaneId() })
+      requestedPreview.current?.release()
+      const request = {
+        ...selection,
+        requestId: Symbol(),
+        activePaneId: selection.image.getActivePaneId(),
+        focusOwner: document.activeElement
+      }
+      requestedPreview.current = request
+      setPreview(request)
       return true
     },
     menuItem: inlineImage ? (
       <DropdownMenuItem
         onSelect={() => {
-          pendingPreview.current = inlineImage
+          pendingPreview.current?.release()
+          pendingPreview.current = { image: inlineImage, release: inlineImage.retain() }
         }}
       >
         <ImageIcon />

@@ -24,12 +24,104 @@ export function terminalRendersInlineImages(terminal: Terminal): boolean {
   return terminalsRenderingInlineImages.has(terminal)
 }
 
-export function getTerminalInlineImageAtCell(
+export type TerminalInlineImageCell = {
+  readCanvas: () => HTMLCanvasElement | null
+  retain: () => () => void
+  release: () => void
+}
+
+export function captureTerminalInlineImageCell(
   terminal: Terminal,
   x: number,
   y: number
-): HTMLCanvasElement | null {
-  return terminalsRenderingInlineImages.get(terminal)?.getImageAtBufferCell(x, y) ?? null
+): TerminalInlineImageCell | null {
+  const addon = terminalsRenderingInlineImages.get(terminal)
+  if (!addon) {
+    return null
+  }
+  let buffer: Terminal['buffer']['active']
+  let marker: ReturnType<Terminal['registerMarker']> | undefined
+  try {
+    buffer = terminal.buffer.active
+    if (
+      x < 0 ||
+      x >= terminal.cols ||
+      y < 0 ||
+      y >= buffer.length ||
+      !addon.getImageAtBufferCell(x, y)
+    ) {
+      return null
+    }
+    if (buffer.type === 'normal') {
+      marker = terminal.registerMarker(y - buffer.baseY - buffer.cursorY)
+      if (!marker || marker.isDisposed) {
+        return null
+      }
+    }
+  } catch {
+    return null
+  }
+  const subscriptions: { dispose: () => void }[] = []
+  let retained = 1
+  let disposed = false
+  const dispose = (): void => {
+    if (disposed) {
+      return
+    }
+    disposed = true
+    for (const subscription of subscriptions.splice(0)) {
+      subscription.dispose()
+    }
+    marker?.dispose()
+  }
+  const releaseLease = (): (() => void) => {
+    let released = false
+    return () => {
+      if (!released) {
+        released = true
+        if (--retained === 0) {
+          dispose()
+        }
+      }
+    }
+  }
+  // A marker tracks the row, not the tile or raster identity. Fail closed on content changes.
+  try {
+    if (marker) {
+      subscriptions.push(marker.onDispose(dispose))
+    }
+    subscriptions.push(terminal.onWriteParsed(dispose))
+    subscriptions.push(terminal.onResize(dispose))
+    subscriptions.push(terminal.buffer.onBufferChange(dispose))
+    subscriptions.push(addon.onImageAdded(dispose))
+  } catch {
+    dispose()
+    return null
+  }
+  return {
+    readCanvas: () => {
+      try {
+        // The alternate buffer has no scrollback; parsed output and resize both invalidate it.
+        const row = marker?.line ?? y
+        return !disposed &&
+          !marker?.isDisposed &&
+          row >= 0 &&
+          row < buffer.length &&
+          x < terminal.cols &&
+          terminal.buffer.active === buffer &&
+          terminalsRenderingInlineImages.get(terminal) === addon
+          ? (addon.getImageAtBufferCell(x, row) ?? null)
+          : null
+      } catch {
+        return null
+      }
+    },
+    retain: () => {
+      retained += 1
+      return releaseLease()
+    },
+    release: releaseLease()
+  }
 }
 
 export function terminalHasStoredInlineImages(terminal: Terminal): boolean {

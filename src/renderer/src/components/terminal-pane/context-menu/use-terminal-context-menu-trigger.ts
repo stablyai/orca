@@ -7,7 +7,10 @@ import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { TerminalPasteSource } from '../input/paste/terminal-paste-model'
 import { copyTerminalSelection } from '../clipboard/terminal-selection-copy'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
-import { getTerminalInlineImageAtCell } from '@/lib/pane-manager/terminal-rendering/pane-inline-images'
+import {
+  captureTerminalInlineImageCell,
+  type TerminalInlineImageCell
+} from '@/lib/pane-manager/terminal-rendering/pane-inline-images'
 import { getTerminalBufferPositionForMouseEvent } from '../input/pointer/terminal-mouse-buffer-position'
 import { createTerminalRightClickPasteCapture } from '../input/paste/create-terminal-right-click-paste-capture'
 
@@ -21,8 +24,7 @@ type UseTerminalContextMenuTriggerDeps = {
   ) => Promise<void>
 }
 
-export type TerminalMenuInlineImage = {
-  readCanvas: () => HTMLCanvasElement | null
+export type TerminalMenuInlineImage = TerminalInlineImageCell & {
   getActivePaneId: () => number | null
   isCurrent: () => boolean
   restoreFocus: () => void
@@ -49,12 +51,22 @@ export function useTerminalContextMenuTrigger({
   const menuOpenedAtRef = useRef(0)
   const [open, setMenuOpen] = useState(false)
   const [inlineImage, setInlineImage] = useState<TerminalMenuInlineImage | null>(null)
-  const setOpen = useCallback((nextOpen: boolean) => {
-    if (!nextOpen) {
-      setInlineImage(null)
-    }
-    setMenuOpen(nextOpen)
+  const inlineImageRef = useRef<TerminalMenuInlineImage | null>(null)
+  const replaceInlineImage = useCallback((image: TerminalMenuInlineImage | null) => {
+    inlineImageRef.current?.release()
+    inlineImageRef.current = image
+    setInlineImage(image)
   }, [])
+  const setOpen = useCallback(
+    (nextOpen: boolean) => {
+      if (!nextOpen) {
+        replaceInlineImage(null)
+      }
+      setMenuOpen(nextOpen)
+    },
+    [replaceInlineImage]
+  )
+  useEffect(() => () => inlineImageRef.current?.release(), [])
   const [point, setPoint] = useState({ x: 0, y: 0 })
 
   useEffect(() => {
@@ -117,17 +129,11 @@ export function useTerminalContextMenuTrigger({
       inlineImageAllowed && terminal?.element?.contains(event.target as Node)
         ? getTerminalBufferPositionForMouseEvent(terminal, event.nativeEvent)
         : null
-    if (terminal && container && paneId !== undefined && position) {
-      const buffer = terminal.buffer.active
-      const readCanvas = (): HTMLCanvasElement | null => {
-        try {
-          return terminal.buffer.active === buffer
-            ? getTerminalInlineImageAtCell(terminal, position.x - 1, position.y - 1)
-            : null
-        } catch {
-          return null
-        }
-      }
+    const image =
+      terminal && position
+        ? captureTerminalInlineImageCell(terminal, position.x - 1, position.y - 1)
+        : null
+    if (image && terminal && container && paneId !== undefined) {
       // A menu can outlive its pane, and another pane can reuse its numeric id.
       const isCurrent = (): boolean =>
         managerRef.current === manager &&
@@ -142,22 +148,19 @@ export function useTerminalContextMenuTrigger({
             (pane) =>
               pane.id === paneId && pane.terminal === terminal && pane.container === container
           )
-      setInlineImage(
-        readCanvas()
-          ? {
-              readCanvas,
-              getActivePaneId: () => manager.getActivePane()?.id ?? null,
-              isCurrent,
-              restoreFocus: () => {
-                if (isCurrent()) {
-                  focusPaneIfFocusUnclaimed({ container, terminal })
-                }
-              }
-            }
-          : null
-      )
+      replaceInlineImage({
+        ...image,
+        getActivePaneId: () => manager.getActivePane()?.id ?? null,
+        isCurrent,
+        restoreFocus: () => {
+          if (isCurrent()) {
+            focusPaneIfFocusUnclaimed({ container, terminal })
+          }
+        }
+      })
     } else {
-      setInlineImage(null)
+      image?.release()
+      replaceInlineImage(null)
     }
     menuOpenedAtRef.current = Date.now()
     const bounds = boundsElement.getBoundingClientRect()
