@@ -5,7 +5,7 @@ import type {
   ProjectRuntimeContextStore,
   ResolveProjectRuntimeContextArgs
 } from '../runtime/project-context/project-runtime-context-resolver'
-import { resolveBotProjectRuntimeEnv } from './bot-project-runtime-env'
+import { resolveBotProjectRuntimeEnv, resolveBotSessionEnv } from './bot-project-runtime-env'
 
 const sampleProject: Project = {
   id: 'proj_bot',
@@ -121,5 +121,46 @@ describe('resolveBotProjectRuntimeEnv', () => {
         resolveSecrets
       })
     ).rejects.toThrow(/UNBOUND_SECRET/)
+  })
+})
+
+describe('resolveBotSessionEnv', () => {
+  it('disables Claude Code auto-memory only for Claude bot sessions', async () => {
+    const store = makeStore()
+    const standalone = { id: 'bot-1' }
+
+    await expect(resolveBotSessionEnv(standalone, store, 'claude')).resolves.toEqual({
+      CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1'
+    })
+    await expect(resolveBotSessionEnv(standalone, store, 'codex')).resolves.toEqual({})
+    await expect(resolveBotSessionEnv(null, store, 'claude')).resolves.toEqual({})
+  })
+
+  it('merges Claude auto-memory disable under project envVars and honors explicit overrides', async () => {
+    const store = makeStore()
+    await expect(
+      resolveBotSessionEnv({ id: 'bot-2', projectId: 'proj_bot' }, store, 'claude')
+    ).resolves.toEqual({
+      CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+      APP_ENV: 'staging'
+    })
+
+    const overrideProject: Project = {
+      ...sampleProject,
+      config: {
+        ...sampleProject.config,
+        envVars: { claude_code_disable_auto_memory: '0', APP_ENV: 'staging' }
+      }
+    }
+    const overrideStore: ProjectRuntimeContextStore = {
+      ...store,
+      getProjects: () => [overrideProject]
+    }
+    await expect(
+      resolveBotSessionEnv({ id: 'bot-2', projectId: 'proj_bot' }, overrideStore, 'claude', 'win32')
+    ).resolves.toEqual({
+      claude_code_disable_auto_memory: '0',
+      APP_ENV: 'staging'
+    })
   })
 })

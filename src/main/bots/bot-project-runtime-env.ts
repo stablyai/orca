@@ -1,4 +1,5 @@
 import type { Bot } from '../../shared/bot-types'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 import {
   resolveProjectRuntimeContext,
   type ProjectRuntimeContextStore,
@@ -73,20 +74,38 @@ export function getBotProjectDisabledSkills(
   )
 }
 
-/** Resolves a bot session's project envVars. Never seals owner secrets into long-lived bot processes. */
+/** Disables Claude Code's built-in auto-memory so bots store facts only in Orca's MEMORY.md / memory/. */
+export const CLAUDE_CODE_DISABLE_AUTO_MEMORY_ENV = 'CLAUDE_CODE_DISABLE_AUTO_MEMORY'
+
+/** Resolves a bot session's project envVars and provider defaults. Never seals owner secrets into long-lived bot processes. */
 export async function resolveBotSessionEnv(
   bot: Pick<Bot, 'id' | 'projectId' | 'projectSecretGrants' | 'skillProjects'> | null,
-  store: BotProjectRuntimeEnvStore | undefined
+  store: BotProjectRuntimeEnvStore | undefined,
+  provider?: string,
+  platform: NodeJS.Platform = process.platform
 ): Promise<Record<string, string>> {
-  if (!bot?.projectId) {
+  if (!bot) {
     return {}
   }
-  const resolved = await resolveBotProjectRuntimeEnv({
-    bot,
-    store,
-    isOwnerTurn: false
-  })
-  return resolved.env
+  const projectEnv = bot.projectId
+    ? (
+        await resolveBotProjectRuntimeEnv({
+          bot,
+          store,
+          isOwnerTurn: false
+        })
+      ).env
+    : {}
+  if (
+    provider !== 'claude' ||
+    readEnvironmentVariable(projectEnv, CLAUDE_CODE_DISABLE_AUTO_MEMORY_ENV, platform) !== undefined
+  ) {
+    return projectEnv
+  }
+  return {
+    [CLAUDE_CODE_DISABLE_AUTO_MEMORY_ENV]: '1',
+    ...projectEnv
+  }
 }
 
 /** Resolves a Bot's Project envVars and granted secrets. Fails closed if an owner-turn granted secret is unbound or fails resolution. */
