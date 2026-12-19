@@ -12,7 +12,9 @@ import {
   PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY
 } from '../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { STRUCTURED_AGENT_SESSION_RENDERER_CLIENT_CAPABILITIES } from '../../../shared/agent-session/capabilities/structured-agent-session-renderer-client-capabilities'
 import {
+  AGENT_SESSION_ACCEPTED_SEND_RUNTIME_CAPABILITY,
   CLAUDE_STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
 } from '../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
@@ -28,13 +30,18 @@ import {
 } from '../../../shared/bot-runtime-capabilities'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { RuntimeClientError } from './types'
+import { RuntimeClientError, RuntimeRpcFailureError } from './types'
 import {
   RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY,
   type RuntimeRpcStagedReplyPart
 } from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import { readRuntimeRpcStagedReply } from '../../../shared/remote-runtime/requests/runtime-rpc-staged-reply-read'
+import { subscribeRemoteRuntimeTransport } from '../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
+import type {
+  RemoteRuntimeTransportSubscription,
+  RemoteRuntimeTransportSubscriptionCallbacks
+} from '../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
 
 // Paired CLI callers are not exempt from the host's agent.launch or chat rename gates like the local socket is.
 export const CLI_CLIENT_CAPABILITIES = [
@@ -63,13 +70,110 @@ const AGENT_READ_CLIENT_CAPABILITIES = [
   PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY
 ] as const
 
+// Structured chat sessions (`orca chat attach`) omit accepted-send so the host holds send replies until handover/rejection.
+const STRUCTURED_SESSION_CLI_CAPABILITIES = Array.from(
+  new Set([...CLI_CLIENT_CAPABILITIES, ...STRUCTURED_AGENT_SESSION_RENDERER_CLIENT_CAPABILITIES])
+).filter((cap) => cap !== AGENT_SESSION_ACCEPTED_SEND_RUNTIME_CAPABILITY)
+// Stream routers do not unpack staged reply descriptors; omit staged-reply on subscription sockets.
+const STRUCTURED_SESSION_CLI_STREAM_CAPABILITIES = STRUCTURED_SESSION_CLI_CAPABILITIES.filter(
+  (cap) => cap !== RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
+)
+
 function clientCapabilitiesFor(method: string) {
   if (method === 'agentSession.modelCatalog' || method === 'preflight.agentModels') {
     return [...AGENT_READ_CLIENT_CAPABILITIES, AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY]
   }
+  if (
+    method.startsWith('agentSession.') &&
+    method !== 'agentSession.rename' &&
+    method !== 'agentSession.toolCaller'
+  ) {
+    return STRUCTURED_SESSION_CLI_CAPABILITIES
+  }
   return method === 'agent.read' || method === 'agent.send' || method === 'agent.wait'
     ? AGENT_READ_CLIENT_CAPABILITIES
     : CLI_CLIENT_CAPABILITIES
+}
+
+export async function subscribeWebSocket<TResult>(
+  connection: PairedRuntimeConnection,
+  method: string,
+  params: unknown,
+  timeoutMs: number,
+  callbacks: {
+    onResponse: (response: RuntimeRpcResponse<TResult>) => void
+    onError: (error: Error) => void
+    onClose: () => void
+  },
+  options?: {
+    envelope?: RuntimeOrchestrationEnvelope
+    signal?: AbortSignal
+    beforeSubscribe?: (
+      sendRequest: (
+        method: string,
+        params: unknown,
+        timeoutMs: number
+      ) => Promise<RuntimeRpcResponse<unknown>>
+    ) => Promise<void>
+  }
+): Promise<RemoteRuntimeTransportSubscription> {
+  let handle: RemoteRuntimeTransportSubscription | null = null
+  let terminated = false
+  const wrapped: RemoteRuntimeTransportSubscriptionCallbacks<TResult> = {
+    onResponse: (response) => {
+      if (terminated) {
+        return
+      }
+      if (response.ok === false) {
+        terminated = true
+        handle?.close()
+        callbacks.onError(new RuntimeRpcFailureError(response))
+        return
+      }
+      callbacks.onResponse(response)
+    },
+    onError: (error) => {
+      if (terminated) {
+        return
+      }
+      terminated = true
+      callbacks.onError(new RuntimeClientError(error.code, error.message, error.data))
+    },
+    onClose: () => {
+      if (terminated) {
+        return
+      }
+      callbacks.onClose()
+    }
+  }
+  try {
+    handle = await subscribeRemoteRuntimeTransport<TResult>(
+      connection,
+      method,
+      params,
+      timeoutMs,
+      wrapped,
+      {
+        signal: options?.signal,
+        envelope: options?.envelope,
+        beforeSubscribe: options?.beforeSubscribe,
+        clientCapabilities: method.startsWith('agentSession.')
+          ? STRUCTURED_SESSION_CLI_STREAM_CAPABILITIES
+          : CLI_CLIENT_CAPABILITIES.filter(
+              (cap) => cap !== RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
+            )
+      }
+    )
+    if (terminated) {
+      handle.close()
+    }
+    return handle
+  } catch (error) {
+    if (error instanceof RemoteRuntimeClientError) {
+      throw new RuntimeClientError(error.code, error.message, error.data)
+    }
+    throw error
+  }
 }
 
 export async function sendWebSocketRequest<TResult>(

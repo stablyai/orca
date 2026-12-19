@@ -1,5 +1,6 @@
 // Why: the single security boundary for the bundled CLI — auth-token enforcement, metadata publication, transport orchestration.
 import { RuntimeRpcMobilePairing } from './runtime-rpc-mobile-pairing'
+import { UnixSocketTransport } from '../transports/unix-socket-transport'
 import { publishHostDescriptor } from '../../hosts/platform-probe/host-descriptor'
 import type { OrcaRuntimeRpcServerOptions } from './runtime-rpc-pairing-types'
 import { peerViewEnded } from '../../../bots/team-share/teammate-peer-view-request'
@@ -60,9 +61,14 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
 
   /** What a host's idle exit reads to know whether any client is still using this server. */
   readClientActivity(): RuntimeRpcClientActivity {
+    const localStreams = this.activeTransports.reduce(
+      (sum, transport) =>
+        sum + (transport instanceof UnixSocketTransport ? transport.activeJsonStreamCount() : 0),
+      0
+    )
     return {
       // Passive watchers (keep-awake on a WSL host) must not hold the server and its distro up.
-      openConnections: this.mobileSocketWiring?.idleBlockingConnectionCount ?? 0,
+      openConnections: (this.mobileSocketWiring?.idleBlockingConnectionCount ?? 0) + localStreams,
       requestsInFlight: this.clientRequestsInFlight,
       lastRequestAt: this.lastClientRequestAt
     }
