@@ -58,10 +58,14 @@ export function useWorktreeNativeDrag(args: {
           ?.getAttribute('data-worktree-host-identity') ??
         uniqueDraggedKeys(draggedCopies.filter((copy) => copy.id === worktreeId))[0]
       const { getWorktreeDragGroups } = ctx
-      const sourceGroupKey = worktreeKey
-        ? (getWorktreeDragGroups().find((group) => group.worktreeIds.includes(worktreeKey))?.key ??
-          null)
-        : null
+      const sourceGroupKey =
+        event.currentTarget
+          .closest<HTMLElement>('[data-worktree-drag-group-key]')
+          ?.getAttribute('data-worktree-drag-group-key') ??
+        (worktreeKey
+          ? (getWorktreeDragGroups().find((group) => group.worktreeIds.includes(worktreeKey))?.key ??
+            null)
+          : null)
       if (!worktreeKey || !sourceGroupKey) {
         return
       }
