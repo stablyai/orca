@@ -3662,8 +3662,8 @@ var require_lib = __commonJS({
     var helper = require_helper();
     module.exports = function(connInfo, cb) {
       var file2 = helper.getFileName();
-      fs.stat(file2, function(err, stat5) {
-        if (err || !helper.usePgPass(stat5, file2)) {
+      fs.stat(file2, function(err, stat6) {
+        if (err || !helper.usePgPass(stat6, file2)) {
           return cb(void 0);
         }
         var st = fs.createReadStream(file2);
@@ -12597,15 +12597,15 @@ var require_windows = __commonJS({
       }
       return false;
     }
-    function checkStat(stat5, path3, options) {
-      if (!stat5.isSymbolicLink() && !stat5.isFile()) {
+    function checkStat(stat6, path3, options) {
+      if (!stat6.isSymbolicLink() && !stat6.isFile()) {
         return false;
       }
       return checkPathExt(path3, options);
     }
     function isexe(path3, options, cb) {
-      fs.stat(path3, function(er, stat5) {
-        cb(er, er ? false : checkStat(stat5, path3, options));
+      fs.stat(path3, function(er, stat6) {
+        cb(er, er ? false : checkStat(stat6, path3, options));
       });
     }
     function sync(path3, options) {
@@ -12621,20 +12621,20 @@ var require_mode = __commonJS({
     isexe.sync = sync;
     var fs = __require("fs");
     function isexe(path3, options, cb) {
-      fs.stat(path3, function(er, stat5) {
-        cb(er, er ? false : checkStat(stat5, options));
+      fs.stat(path3, function(er, stat6) {
+        cb(er, er ? false : checkStat(stat6, options));
       });
     }
     function sync(path3, options) {
       return checkStat(fs.statSync(path3), options);
     }
-    function checkStat(stat5, options) {
-      return stat5.isFile() && checkMode(stat5, options);
+    function checkStat(stat6, options) {
+      return stat6.isFile() && checkMode(stat6, options);
     }
-    function checkMode(stat5, options) {
-      var mod = stat5.mode;
-      var uid = stat5.uid;
-      var gid = stat5.gid;
+    function checkMode(stat6, options) {
+      var mod = stat6.mode;
+      var uid = stat6.uid;
+      var gid = stat6.gid;
       var myUid = options.uid !== void 0 ? options.uid : process.getuid && process.getuid();
       var myGid = options.gid !== void 0 ? options.gid : process.getgid && process.getgid();
       var u = parseInt("100", 8);
@@ -49247,12 +49247,94 @@ function createOutbox({
     }
   };
 }
+
+// src/packages/quibo/src/bridge/engine-reader.ts
+var PHASES = {
+  open: "queued",
+  waiting: "queued",
+  "needs-approval": "spec",
+  "needs-owner": "in-progress",
+  running: "in-progress",
+  stopping: "in-progress",
+  done: "done",
+  cancelled: "done"
+};
+var NEEDS_HUMAN = /* @__PURE__ */ new Set(["needs-approval", "needs-owner"]);
+var engineCardId = (ticket) => `T-${ticket.number}`;
+async function findEngineTicketId(source, cardId) {
+  const tickets = await source.tickets.list();
+  return tickets.find((ticket) => engineCardId(ticket) === cardId)?.id ?? null;
+}
+function createEngineReader(source) {
+  return {
+    connection: void 0,
+    async tickets(limit) {
+      const tickets = await source.tickets.list();
+      return [...tickets].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, limit).map((ticket) => ({
+        id: engineCardId(ticket),
+        phase: PHASES[ticket.status] ?? ticket.status,
+        title: ticket.title,
+        flow: ticket.workflowName,
+        body: {
+          spec: ticket.body,
+          humanGates: NEEDS_HUMAN.has(ticket.status) ? [ticket.status] : []
+        },
+        updated_at: ticket.updatedAt
+      }));
+    },
+    async events({ ticketId, limit }) {
+      const id = await findEngineTicketId(source, ticketId);
+      const events = id ? await source.tickets.history(id) : [];
+      return events.slice(-limit).map((event) => ({
+        id: event.sequence,
+        ts: event.createdAt,
+        ticket_id: ticketId,
+        kind: event.type,
+        cmd: "",
+        by: event.author.kind,
+        body: event.data,
+        inserted_at: event.createdAt
+      }));
+    },
+    async close() {
+    }
+  };
+}
+
+// src/packages/quibo/src/bridge/engine-token.ts
+import { readFile as readFile3, stat as stat5 } from "node:fs/promises";
+import { homedir as homedir3 } from "node:os";
+import { join as join5 } from "node:path";
+var EngineSettingsError = class extends Error {
+  name = "EngineSettingsError";
+};
+async function readEngineToken(file2, platform = process.platform) {
+  if (!file2) {
+    throw new EngineSettingsError("Set the engine token file in the plugin settings");
+  }
+  const path3 = /^~[/\\]/.test(file2) ? join5(homedir3(), file2.slice(2)) : file2;
+  const info = await stat5(path3).catch(() => {
+    throw new EngineSettingsError("Cannot read the engine token file");
+  });
+  if (platform !== "win32" && info.mode & 63) {
+    throw new EngineSettingsError(
+      "The engine token file must be readable by its owner only (chmod 600)"
+    );
+  }
+  const token = (await readFile3(path3, "utf8")).trim();
+  if (!token) {
+    throw new EngineSettingsError("The engine token file is empty");
+  }
+  return token;
+}
 export {
+  EngineSettingsError,
   HubConfigError,
   McpToolError,
   OutboxError,
   PgReaderError,
   connectMessagesClient,
+  createEngineReader,
   createFetchScheduler,
   createFixtureReader,
   createOutbox,
@@ -49261,10 +49343,13 @@ export {
   createPgReader,
   createProjectSwitcher,
   createReconnectMonitor,
+  engineCardId,
+  findEngineTicketId,
   findHubRoot,
   isFixtureMode,
   loadHubConfig,
   readAgentDefinitions,
+  readEngineToken,
   readReviewState,
   resolveHubPath
 };

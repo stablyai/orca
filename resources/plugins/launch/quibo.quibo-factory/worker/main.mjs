@@ -18,6 +18,12 @@ import { registerWorkerHandlers } from './workers.mjs'
 import { watchUnread } from './unread.mjs'
 import { createUsage, registerUsage } from './usage.mjs'
 import { registerWorktree } from './worktree.mjs'
+import { createEngineSource, isEngineError } from './engine.mjs'
+import { registerEngineActions } from './engine-actions.mjs'
+import { startEngineConnectionStatus } from './engine-connection-status.mjs'
+import { registerMachineLabels } from './engine-machine-labels.mjs'
+import { registerMachines } from './engine-machines.mjs'
+import { registerEngineSession } from './engine-session.mjs'
 
 const TICKET_LIMIT = 500
 
@@ -31,7 +37,6 @@ export default async function activate(orca) {
   // Sends what was still queued when the worker last stopped.
   const compose = registerCompose(orca, projects.session)
   void compose.flush().catch(() => {})
-  registerDetail(orca)
   registerSampleMode(orca)
   registerPanels(orca, projects.session)
   const usage = createUsage(orca)
@@ -41,10 +46,17 @@ export default async function activate(orca) {
   registerAgents(orca, projects.session)
   const monitor = startHealthStatus(orca, projects.health)
   const ticketFeed = createPgFeed({ channel: 'tickets' })
+  const engine = createEngineSource(orca)
+  registerMachineLabels(orca, engine)
+  registerMachines(orca, engine)
+  startEngineConnectionStatus(orca, engine)
+  registerEngineActions(orca, engine)
+  registerEngineSession(orca, engine)
+  registerDetail(orca, engine.openTickets)
 
-  async function readTickets(envFile, sample) {
+  async function readTickets(envFile, sample, open = openReader) {
     // One reader per load: loads are user-driven, and a changed DSN applies at once.
-    const reader = await openReader(envFile, sample)
+    const reader = await open(envFile, sample)
     try {
       if (reader.connection) {
         void ticketFeed.follow(reader.connection)
@@ -69,7 +81,10 @@ export default async function activate(orca) {
     compose.submit
   )
 
-  orca.panels.handle('tickets-revision', async () => ticketFeed.revision())
+  orca.panels.handle(
+    'tickets-revision',
+    async () => ticketFeed.revision() + engine.revision()
+  )
 
   orca.panels.handle('tickets', async () => {
     const column = createPhaseMapper(await setting('phaseColumns'))
@@ -86,7 +101,7 @@ export default async function activate(orca) {
     }
     const sample = await sampleMode(orca)
     try {
-      const rows = await readTickets(envFile, sample)
+      const rows = await readTickets(envFile, sample, engine.openTickets)
       const columns = Object.fromEntries(COLUMN_IDS.map((id) => [id, []]))
       const unmapped = []
       for (const row of rows) {
@@ -100,7 +115,8 @@ export default async function activate(orca) {
         void monitor.check()
       }
       // Other errors may quote the connection string.
-      const safe = error instanceof PgReaderError || error instanceof MissingDsnError
+      const safe =
+        error instanceof PgReaderError || error instanceof MissingDsnError || isEngineError(error)
       const message = safe ? error.message : 'Cannot connect to the factory database'
       return { columns: null, unmapped: [], error: message }
     }

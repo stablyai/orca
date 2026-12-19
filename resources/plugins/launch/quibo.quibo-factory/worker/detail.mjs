@@ -1,5 +1,6 @@
 import { PgReaderError } from './quibo-core.mjs'
 import { MissingDsnError, openReader } from './reader.mjs'
+import { isEngineError } from './engine.mjs'
 import { sampleMode } from './sample-mode.mjs'
 import { isRecord, pullRequest, text } from './ticket-card.mjs'
 
@@ -68,13 +69,13 @@ function toDetail(row, rows) {
 }
 
 /** @param {import('orca/worker').OrcaWorker} orca */
-export function registerDetail(orca) {
+export function registerDetail(orca, openTickets = openReader) {
   orca.panels.handle('ticket', async (input) => {
     const id = text(input?.id)
     const envFile = String((await orca.settings.get('envFile')) ?? '').trim()
     const sample = await sampleMode(orca)
     try {
-      const reader = await openReader(envFile, sample)
+      const reader = await openTickets(envFile, sample)
       try {
         const row = (await reader.tickets(TICKET_LIMIT)).find((ticket) => ticket.id === id)
         if (!row) {
@@ -88,7 +89,8 @@ export function registerDetail(orca) {
       }
     } catch (error) {
       // Other errors may quote the connection string.
-      const safe = error instanceof PgReaderError || error instanceof MissingDsnError
+      const safe =
+        error instanceof PgReaderError || error instanceof MissingDsnError || isEngineError(error)
       const message = safe ? error.message : 'Cannot connect to the factory database'
       return { ticket: null, error: message }
     }

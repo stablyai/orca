@@ -21,7 +21,8 @@
     "statusBarItems": [
       { "id": "budget" },
       { "id": "inbox" },
-      { "id": "health", "text": "● Engine", "tooltip": "Engine health: checking" }
+      { "id": "health", "text": "● Engine", "tooltip": "Engine health: checking" },
+      { "id": "engine-connection", "text": "● Mac mini", "tooltip": "Connection to the engine" }
     ],
     "panels": [
       {
@@ -73,6 +74,13 @@
         "icon": "blocks",
         "entry": "src/panels-panel.tsx",
         "ui": "components"
+      },
+      {
+        "id": "machines",
+        "title": "Machines",
+        "icon": "activity",
+        "entry": "src/machines-panel.tsx",
+        "ui": "components"
       }
     ],
     "settings": [
@@ -94,6 +102,20 @@
         "key": "envFile",
         "title": "Database env file",
         "description": "Path to a file with DATABASE_URL or LH_FACTORY_DB.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "engineUrl",
+        "title": "Engine URL",
+        "description": "Address of the orgs engine, such as http://127.0.0.1:7741. Empty keeps reading the factory database.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "engineTokenFile",
+        "title": "Engine token file",
+        "description": "Path to a file holding your engine token, readable by you only (chmod 600).",
         "type": "string",
         "default": ""
       },
