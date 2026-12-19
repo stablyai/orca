@@ -1,9 +1,15 @@
 // @vitest-environment happy-dom
-import { act, type ReactNode, useRef, useState } from 'react'
+import { act, type ReactNode, useEffect, useRef, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const keyboardDismiss = vi.hoisted(() => vi.fn())
+const keyboardDismiss = vi.hoisted(() =>
+  vi.fn(() => {
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur()
+    }
+  })
+)
 const hapticsSelection = vi.hoisted(() => vi.fn())
 const mainFocusSpy = vi.hoisted(() => vi.fn())
 
@@ -41,19 +47,29 @@ vi.mock('../../../../layout/side-safe-area', () => ({
 vi.mock('../../../../components/bottom-drawer/BottomDrawer', () => ({
   BottomDrawer: ({
     visible,
+    dismissKeyboardOnHide = true,
     children,
     footer
   }: {
     visible: boolean
+    dismissKeyboardOnHide?: boolean
     children: ReactNode
     footer?: ReactNode
-  }) =>
-    visible ? (
+  }) => {
+    const wasVisibleRef = useRef(visible)
+    useEffect(() => {
+      if (wasVisibleRef.current && !visible && dismissKeyboardOnHide) {
+        keyboardDismiss()
+      }
+      wasVisibleRef.current = visible
+    }, [dismissKeyboardOnHide, visible])
+    return visible ? (
       <div data-testid="mock-bottom-drawer">
         {children}
         {footer}
       </div>
     ) : null
+  }
 }))
 vi.mock('react-native-reanimated', async () => {
   // @ts-expect-error TS7016: react-native-web ships no type declarations.
@@ -616,5 +632,61 @@ describe('MobileNativeChatAnnotations end-to-end flow', () => {
     expect(readMobileNativeChatDraftInputs(scope).annotations[0]?.comment).toBe(
       'Must survive unknown host command'
     )
+  })
+
+  it('keeps the comment input focused across Review -> Edit even if a sibling hide calls Keyboard.dismiss()', () => {
+    const scope = 'host\0wt\0tab-review-edit-focus'
+    const onSend = vi.fn(async () => true)
+    const { container } = mountComposer({ scope, onSend })
+
+    selectTextIn(container.querySelector('[data-testid="passage-1"]')!)
+    click(container.querySelector('[data-testid="selection-comment-button"]'))
+    const createInput = container.querySelector('[data-testid="annotation-editor-input"]')
+    expect(document.activeElement).toBe(createInput)
+    setTextareaValue(createInput, 'Original note')
+    click(container.querySelector('[aria-label="Save"]'))
+
+    click(container.querySelector('[data-testid="annotations-tray-open"]'))
+    keyboardDismiss.mockClear()
+
+    // Capture the next-frame focus callback so we can simulate iOS Keyboard.dismiss() firing mid-transition.
+    const queuedFrames: FrameRequestCallback[] = []
+    const rafSpy = vi
+      .spyOn(globalThis, 'requestAnimationFrame')
+      .mockImplementation((cb: FrameRequestCallback) => {
+        queuedFrames.push(cb)
+        return queuedFrames.length
+      })
+    const cafSpy = vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => undefined)
+    try {
+      click(container.querySelector('[data-testid="annotation-edit-0"]'))
+      // Review drawer closing for Edit must not trigger Keyboard.dismiss().
+      expect(keyboardDismiss).not.toHaveBeenCalled()
+      const editInput = container.querySelector(
+        '[data-testid="annotation-editor-input"]'
+      ) as HTMLElement | null
+      expect(editInput).not.toBeNull()
+      expect(document.activeElement).toBe(editInput)
+
+      // Even if a hide effect or iOS transition calls Keyboard.dismiss() on the same beat, the next-frame focus restores focus.
+      act(() => {
+        keyboardDismiss()
+      })
+      expect(document.activeElement).not.toBe(editInput)
+      act(() => {
+        while (queuedFrames.length > 0) {
+          queuedFrames.shift()?.(0)
+        }
+      })
+      expect(document.activeElement).toBe(editInput)
+
+      // Cancel / Save still dismisses keyboard normally.
+      keyboardDismiss.mockClear()
+      click(container.querySelector('[aria-label="Cancel"]'))
+      expect(keyboardDismiss).toHaveBeenCalled()
+    } finally {
+      rafSpy.mockRestore()
+      cafSpy.mockRestore()
+    }
   })
 })

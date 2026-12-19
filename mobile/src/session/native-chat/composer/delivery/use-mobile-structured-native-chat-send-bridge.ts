@@ -136,7 +136,6 @@ export function useMobileStructuredNativeChatSendBridge(args: {
             }
             if (outcome === 'unknown') {
               // A host command whose reply was lost minted no journal id; its text returns now, as a terminal chat's does.
-              settleMobileNativeChatInFlightSend(inFlightId)
               if (queued) {
                 intent?.onHandBack?.()
               } else {
@@ -145,13 +144,14 @@ export function useMobileStructuredNativeChatSendBridge(args: {
                 })
                 restoreMobileNativeChatIntentAnnotations(origin.draftDestination, intent)
               }
+              settleMobileNativeChatInFlightSend(inFlightId)
               intent?.onOutcome?.(outcome)
               return outcome
             }
-            settleMobileNativeChatInFlightSend(inFlightId, outcome === 'rejected' ? 'kept' : 'sent')
             if (outcome === 'rejected') {
               handBack()
             }
+            settleMobileNativeChatInFlightSend(inFlightId, outcome === 'rejected' ? 'kept' : 'sent')
             intent?.onOutcome?.(outcome)
             return outcome
           }

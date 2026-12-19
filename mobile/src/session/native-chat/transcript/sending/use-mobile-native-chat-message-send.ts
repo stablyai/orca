@@ -216,14 +216,15 @@ export function useMobileNativeChatMessageSend(args: {
         }
         return finish('unknown')
       }
-      settleMobileNativeChatInFlightSend(inFlightId, outcome === 'rejected' ? 'kept' : 'sent')
       if (outcome === 'rejected') {
         if (syncComposer) {
           restoreComposer(origin, composerDraftText)
         }
+        settleMobileNativeChatInFlightSend(inFlightId, 'kept')
         onSendError(sendCopy.messageNotSentText())
         return finish('rejected')
       }
+      settleMobileNativeChatInFlightSend(inFlightId, 'sent')
       if (classification === 'chat') {
         acceptSend(origin, text, images)
       } else if (recordControlSend) {

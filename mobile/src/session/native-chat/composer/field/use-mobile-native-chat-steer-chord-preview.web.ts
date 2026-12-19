@@ -21,6 +21,7 @@ export function useMobileNativeChatSteerChordPreview({
   value,
   draftScopeKey,
   attachmentCount,
+  annotationCount = 0,
   structured,
   agent,
   snapshot,
@@ -29,7 +30,7 @@ export function useMobileNativeChatSteerChordPreview({
   pickerOpen,
   sendAlternate
 }: MobileNativeChatSteerChordPreviewInput): MobileNativeChatSteerChordPreview {
-  const hasDraft = value.trim() !== '' || attachmentCount > 0
+  const hasDraft = value.trim() !== '' || attachmentCount > 0 || annotationCount > 0
   // A typed chat command runs as itself, so the chord sends it no differently; a picked
   // interaction-mode skill (/plan) is a message, as the phone's send reads it.
   const deliversMessage =

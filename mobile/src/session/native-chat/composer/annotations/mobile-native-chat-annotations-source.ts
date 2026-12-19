@@ -8,7 +8,7 @@ import { returnMobileNativeChatInFlightToOfflineQueue } from '../delivery/mobile
 import {
   hydrateSavedMobileNativeChatInFlightAnnotations,
   readMobileNativeChatInFlightAnnotationsByScope
-} from '../delivery/mobile-native-chat-in-flight-sends'
+} from './mobile-native-chat-in-flight-annotations'
 import {
   restoreMobileNativeChatDraftAnnotations,
   restoreSavedMobileNativeChatDraftAnnotations,
@@ -33,10 +33,10 @@ export function returnTargetSelectionInFlightSend(
   if (!send.targetSelection) {
     return false
   }
-  if (!send.annotations?.length) {
+  if (!send.annotations?.length && send.composerText === undefined) {
     return returnMobileNativeChatInFlightToOfflineQueue(scope, destination.active, send)
   }
-  if (destination.active) {
+  if (destination.active && send.annotations?.length) {
     restoreMobileNativeChatDraftAnnotations(destination, send.annotations)
   }
   const composerText = returnedInFlightComposerText(send)

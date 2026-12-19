@@ -1,4 +1,12 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import {
   View,
   Pressable,
@@ -58,6 +66,8 @@ export type MountedBottomDrawerProps = {
   scrollResetKey?: string | null
   /** False leaves the screen behind undimmed, for a sheet whose changes show there. */
   dimsBackground?: boolean
+  /** False keeps the soft keyboard open when hiding to hand off to another input-bearing sheet. */
+  dismissKeyboardOnHide?: boolean
   /** Docked edge to edge under the content, at the sheet's bottom; it pads the safe area itself. */
   footer?: ReactNode
 }
@@ -75,6 +85,7 @@ export function MountedBottomDrawer({
   zIndex = 1000,
   scrollResetKey = null,
   dimsBackground = true,
+  dismissKeyboardOnHide = true,
   footer
 }: MountedBottomDrawerProps) {
   const styles = useThemedStyles(bottomDrawerStylesSheet)
@@ -127,13 +138,20 @@ export function MountedBottomDrawer({
     }
   }, [interactive, visible])
 
+  const dismissKeyboardOnHideRef = useRef(dismissKeyboardOnHide)
+  useLayoutEffect(() => {
+    dismissKeyboardOnHideRef.current = dismissKeyboardOnHide
+  }, [dismissKeyboardOnHide])
+
   useEffect(() => {
     // Both directions run from wherever the sheet is, so a reopen mid-close never jumps.
     if (visible) {
       scrollOffsetY.value = 0
       showDrawer(motion)
     } else {
-      Keyboard.dismiss()
+      if (dismissKeyboardOnHideRef.current) {
+        Keyboard.dismiss()
+      }
       setKeyboardInset(0)
       hideDrawer(motion, onHidden)
     }

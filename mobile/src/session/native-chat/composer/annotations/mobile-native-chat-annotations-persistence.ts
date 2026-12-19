@@ -13,7 +13,7 @@ import { persistMirroredReadBack } from '../../../../storage/mirrored-storage-ke
 import {
   deviceStoreDraftBackend,
   durableDraftRow,
-  durableDraftRowKey,
+  workspaceDraftRowKey,
   type DurableDraftRow,
   type DurableDraftRowBackend
 } from '../../../../drafts/durable-draft-rows'
@@ -51,8 +51,8 @@ export function mobileNativeChatAnnotationsLegacyKey(hostId: string, worktreeId:
   return workspaceScopedKey(CHAT_ANNOTATIONS_STORAGE_PREFIX, hostId, worktreeId)
 }
 
-export function mobileNativeChatAnnotationsDeviceKey(worktreeId: string): string {
-  return durableDraftRowKey('chatAnnotations', worktreeId, 'v1')
+export function mobileNativeChatAnnotationsDeviceKey(hostId: string, worktreeId: string): string {
+  return workspaceDraftRowKey('chatAnnotations', { hostId, worktreeId }, 'v1')
 }
 
 const encodeLegacySlot = (value: unknown): string | null =>
@@ -101,12 +101,22 @@ function legacyBackend(key: string): DurableDraftRowBackend {
   }
 }
 
+async function tryClearLegacySlot(key: string): Promise<boolean> {
+  try {
+    const readBack = await persistMirroredReadBack(key, null)
+    return readBack === null || readBack === ''
+  } catch {
+    return false
+  }
+}
+
 function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDraftRowBackend {
   const store = readPageDeviceStore()
   if (!store?.available()) {
     return legacyBackend(legacyKey)
   }
   const row = deviceStoreDraftBackend(store, workspace.row.key)
+  let legacyClearPending = false
   return {
     read: async () => {
       const [stored, legacy] = await Promise.all([
@@ -127,18 +137,28 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
       const merged = new Map([...legacy, ...parseSavedAnnotations(stored.value)])
       const value = savedAnnotationsValue(merged)
       if (await row.write(value)) {
-        await persistMirroredReadBack(legacyKey, null).catch(() => null)
+        legacyClearPending = !(await tryClearLegacySlot(legacyKey))
+      } else {
+        legacyClearPending = true
       }
       return { ok: true, value }
     },
-    write: (value) =>
-      row.write(
+    write: async (value) => {
+      const written = await row.write(
         fitSavedAnnotations(
           value,
           (fitted) => fitted,
           (fitted) => encodeDeviceStoreValue(fitted).length <= DEVICE_STORE_MAX_VALUE_LENGTH
         )
       )
+      if (!written) {
+        return false
+      }
+      if (legacyClearPending) {
+        legacyClearPending = !(await tryClearLegacySlot(legacyKey))
+      }
+      return !legacyClearPending
+    }
   }
 }
 
@@ -151,7 +171,7 @@ function workspaceFor(hostId: string, worktreeId: string): Workspace {
       worktreeId,
       retainedTabs: null,
       closedTabs: new Set(),
-      row: durableDraftRow(mobileNativeChatAnnotationsDeviceKey(worktreeId), {
+      row: durableDraftRow(mobileNativeChatAnnotationsDeviceKey(hostId, worktreeId), {
         backend: () => deviceStoreBackend(created, legacyKey),
         snapshot: () => snapshot(created),
         restore: (value) => restore(created, value)

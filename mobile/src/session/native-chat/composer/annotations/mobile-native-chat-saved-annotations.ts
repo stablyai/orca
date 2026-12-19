@@ -37,13 +37,14 @@ function parseSavedInFlightAnnotations(value: unknown): MobileNativeChatSavedInF
       continue
     }
     const annotations = parseMobileNativeChatDraftAnnotations(item.annotations)
-    if (annotations.length === 0) {
+    const composerText = typeof item.composerText === 'string' ? item.composerText : null
+    if (annotations.length === 0 && composerText === null) {
       continue
     }
     seen.add(id)
     parsed.push({
       id,
-      composerText: typeof item.composerText === 'string' ? item.composerText : '',
+      composerText: composerText ?? '',
       annotations
     })
   }
@@ -116,7 +117,7 @@ export function savedAnnotationsValue(
     : { v: MOBILE_NATIVE_CHAT_SAVED_ANNOTATIONS_VERSION, tabs: Object.fromEntries(tabs) }
 }
 
-/** Keeps as many tabs/annotations as fit within the slot's independent storage budget. */
+/** Two-phase packing: reserves budget for all tabs' in-flight metadata first, then fills loose draft annotations. */
 export function fitSavedAnnotations<Encoded>(
   value: unknown,
   encode: (value: unknown) => Encoded,
@@ -128,38 +129,66 @@ export function fitSavedAnnotations<Encoded>(
     return whole
   }
   const kept = new Map<string, MobileNativeChatSavedTabAnnotations>()
+
+  // Phase 1: prioritize in-flight metadata across every tab so active sends survive cold restart.
   for (const [tabId, entry] of tabs) {
-    kept.set(tabId, entry)
+    if (!entry.inFlight?.length) {
+      continue
+    }
+    kept.set(tabId, { annotations: [], inFlight: entry.inFlight })
     if (fits(encode(savedAnnotationsValue(kept)))) {
       continue
     }
     kept.delete(tabId)
-    // Try fitting a prefix of this tab's annotations so one large tab still saves what fits.
-    if (entry.annotations.length > 0) {
-      const fittedNotes: MobileNativeChatDraftAnnotation[] = []
-      for (const note of entry.annotations) {
-        fittedNotes.push(note)
-        const candidate: MobileNativeChatSavedTabAnnotations = {
-          annotations: fittedNotes,
-          ...(entry.inFlight?.length ? { inFlight: entry.inFlight } : {})
+    const fittedInFlight: MobileNativeChatSavedInFlightAnnotation[] = []
+    for (const send of entry.inFlight) {
+      fittedInFlight.push(send)
+      kept.set(tabId, { annotations: [], inFlight: [...fittedInFlight] })
+      if (!fits(encode(savedAnnotationsValue(kept)))) {
+        fittedInFlight.pop()
+        if (fittedInFlight.length > 0) {
+          kept.set(tabId, { annotations: [], inFlight: [...fittedInFlight] })
+        } else {
+          kept.delete(tabId)
         }
-        kept.set(tabId, candidate)
-        if (!fits(encode(savedAnnotationsValue(kept)))) {
-          fittedNotes.pop()
-          if (fittedNotes.length > 0 || entry.inFlight?.length) {
-            kept.set(tabId, {
-              annotations: [...fittedNotes],
-              ...(entry.inFlight?.length ? { inFlight: entry.inFlight } : {})
-            })
-            if (!fits(encode(savedAnnotationsValue(kept)))) {
-              kept.delete(tabId)
-            }
-          } else {
-            kept.delete(tabId)
-          }
-          break
-        }
+        break
       }
+    }
+  }
+
+  // Phase 2: pack loose draft annotations into the remaining quota, prefix-trimming oversized tabs.
+  for (const [tabId, entry] of tabs) {
+    if (entry.annotations.length === 0) {
+      continue
+    }
+    const existing = kept.get(tabId)
+    const inFlight = existing?.inFlight
+    kept.set(tabId, {
+      annotations: entry.annotations,
+      ...(inFlight?.length ? { inFlight } : {})
+    })
+    if (fits(encode(savedAnnotationsValue(kept)))) {
+      continue
+    }
+    const fittedNotes: MobileNativeChatDraftAnnotation[] = []
+    for (const note of entry.annotations) {
+      fittedNotes.push(note)
+      kept.set(tabId, {
+        annotations: [...fittedNotes],
+        ...(inFlight?.length ? { inFlight } : {})
+      })
+      if (!fits(encode(savedAnnotationsValue(kept)))) {
+        fittedNotes.pop()
+        break
+      }
+    }
+    if (fittedNotes.length > 0 || inFlight?.length) {
+      kept.set(tabId, {
+        annotations: [...fittedNotes],
+        ...(inFlight?.length ? { inFlight } : {})
+      })
+    } else {
+      kept.delete(tabId)
     }
   }
   return encode(savedAnnotationsValue(kept))

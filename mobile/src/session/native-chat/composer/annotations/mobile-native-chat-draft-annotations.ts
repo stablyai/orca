@@ -13,10 +13,16 @@ import {
   updateMobileNativeChatAnnotation,
   type MobileNativeChatDraftAnnotation
 } from './mobile-native-chat-annotations'
+import {
+  clearAnnotationTombstones,
+  readDeletedAnnotationIds,
+  recordDeletedAnnotationIds
+} from './mobile-native-chat-annotation-tombstones'
+import {
+  pruneInFlightSendAnnotations,
+  readUnsettledInFlightAnnotationIds
+} from './mobile-native-chat-in-flight-annotations'
 
-const MAX_TOMBSTONES_PER_SCOPE = 256
-// Per-scope deleted annotation tombstones prevent notes deleted/cleared mid-send from resurrecting on send return.
-const deletedAnnotationIdsByScope = new Map<string, Set<string>>()
 const touchedAnnotationScopes = new Set<string>()
 
 function resolveDestination(
@@ -25,29 +31,8 @@ function resolveDestination(
   return typeof target === 'string' ? mobileNativeChatDraftDestination(target) : target
 }
 
-function recordDeletedAnnotationIds(scope: string, ids: readonly string[]): void {
-  if (ids.length === 0) {
-    return
-  }
-  let deleted = deletedAnnotationIdsByScope.get(scope)
-  if (!deleted) {
-    deleted = new Set<string>()
-    deletedAnnotationIdsByScope.set(scope, deleted)
-  }
-  for (const id of ids) {
-    deleted.add(id)
-  }
-  while (deleted.size > MAX_TOMBSTONES_PER_SCOPE) {
-    const oldest = deleted.values().next().value
-    if (oldest === undefined) {
-      break
-    }
-    deleted.delete(oldest)
-  }
-}
-
 export function retireMobileNativeChatAnnotationTracking(scope: string): void {
-  deletedAnnotationIdsByScope.delete(scope)
+  clearAnnotationTombstones(scope)
   touchedAnnotationScopes.delete(scope)
 }
 
@@ -105,7 +90,9 @@ export function removeMobileNativeChatDraftAnnotationItem(
     return
   }
   touchedAnnotationScopes.add(destination.scope)
-  recordDeletedAnnotationIds(destination.scope, [id])
+  const protectedIds = readUnsettledInFlightAnnotationIds(destination.scope)
+  recordDeletedAnnotationIds(destination.scope, [id], protectedIds)
+  pruneInFlightSendAnnotations(destination.scope, new Set([id]))
   updateMobileNativeChatDraftInputs(
     destination,
     (current) => {
@@ -124,18 +111,15 @@ export function clearMobileNativeChatDraftAnnotations(
     return
   }
   touchedAnnotationScopes.add(destination.scope)
+  const protectedIds = readUnsettledInFlightAnnotationIds(destination.scope)
+  const currentIds = readMobileNativeChatDraftInputs(destination.scope).annotations.map(
+    (note) => note.id
+  )
+  recordDeletedAnnotationIds(destination.scope, [...currentIds, ...protectedIds], protectedIds)
+  pruneInFlightSendAnnotations(destination.scope)
   updateMobileNativeChatDraftInputs(
     destination,
-    (current) => {
-      if (current.annotations.length === 0) {
-        return current
-      }
-      recordDeletedAnnotationIds(
-        destination.scope,
-        current.annotations.map((note) => note.id)
-      )
-      return { ...current, annotations: [] }
-    },
+    (current) => (current.annotations.length === 0 ? current : { ...current, annotations: [] }),
     'annotations'
   )
 }
@@ -172,7 +156,7 @@ export function restoreMobileNativeChatDraftAnnotations(
   if (!destination.active) {
     return
   }
-  const deletedIds = deletedAnnotationIdsByScope.get(destination.scope)
+  const deletedIds = readDeletedAnnotationIds(destination.scope)
   updateMobileNativeChatDraftInputs(
     destination,
     (current) => ({
@@ -248,5 +232,5 @@ export function returnedInFlightComposerText(send: {
   readonly composerText?: string
   readonly annotations?: readonly MobileNativeChatDraftAnnotation[]
 }): string {
-  return send.annotations?.length ? (send.composerText ?? '') : send.text
+  return send.composerText !== undefined ? send.composerText : send.text
 }

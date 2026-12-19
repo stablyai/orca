@@ -298,6 +298,44 @@ describe('saved draft parsing, persistence retention, and command exemption', ()
     expect(fittedJson!.length).toBeLessThanOrEqual(450)
     const fitted = parseSavedAnnotations(JSON.parse(fittedJson!))
     expect(fitted.get('tab-a')?.annotations).toHaveLength(1)
+
+    // Two-phase fit: earlier tab filling the 16 KiB legacy cap must not drop a later tab's in-flight metadata.
+    const cap = 16 * 1024
+    const fillerNotes = Array.from({ length: 16 }, (_, idx) =>
+      note(
+        `fill-${idx}`,
+        `quote-${idx} ${'q'.repeat(600)}`,
+        `comment-${idx} ${'c'.repeat(600)}`,
+        idx,
+        idx
+      )
+    )
+    const inFlightNote = note('if-1', 'important passage', 'do not lose in-flight metadata', 99, 99)
+    const crowded = new Map([
+      ['tab-drafts', { annotations: fillerNotes }],
+      [
+        'tab-inflight',
+        {
+          annotations: [],
+          inFlight: [{ id: 'send-priority', composerText: 'prose', annotations: [inFlightNote] }]
+        }
+      ]
+    ])
+    const crowdedJson = fitSavedAnnotations(
+      savedAnnotationsValue(crowded),
+      (v) => (v === null ? null : JSON.stringify(v)),
+      (raw) => (raw?.length ?? 0) <= cap
+    )
+    expect(crowdedJson).not.toBeNull()
+    expect(crowdedJson!.length).toBeLessThanOrEqual(cap)
+    const crowdedParsed = parseSavedAnnotations(JSON.parse(crowdedJson!))
+    expect(crowdedParsed.get('tab-inflight')?.inFlight).toEqual([
+      { id: 'send-priority', composerText: 'prose', annotations: [inFlightNote] }
+    ])
+    expect(crowdedParsed.get('tab-drafts')?.annotations.length ?? 0).toBeGreaterThan(0)
+    expect(crowdedParsed.get('tab-drafts')?.annotations.length ?? 0).toBeLessThan(
+      fillerNotes.length
+    )
   })
 
   it('exempts explicit slash commands but not picked skills or normal prose', () => {

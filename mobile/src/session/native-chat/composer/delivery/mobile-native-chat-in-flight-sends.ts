@@ -4,10 +4,13 @@ import {
   readMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs
 } from '../drafts/mobile-native-chat-draft-inputs'
-import { consumeMobileNativeChatDraftAnnotations } from '../annotations/mobile-native-chat-draft-annotations'
-import type { MobileNativeChatDraftAnnotation } from '../annotations/mobile-native-chat-annotations'
-import { saveMobileNativeChatAnnotations } from '../annotations/mobile-native-chat-annotations-persistence'
-import type { MobileNativeChatSavedInFlightAnnotation } from '../annotations/mobile-native-chat-saved-annotations'
+import { consumeSubmittedMobileAnnotations } from '../annotations/mobile-native-chat-annotations'
+import {
+  readInFlightSendAnnotations,
+  recordInFlightSendAnnotations,
+  retireInFlightSendAnnotations,
+  settleInFlightSendAnnotations
+} from '../annotations/mobile-native-chat-in-flight-annotations'
 import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
 import type { MobileNativeChatSendOrigin } from '../../transcript/sending/mobile-native-chat-pending-echo'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
@@ -27,14 +30,8 @@ type InFlightEntry = {
   held: boolean
   // Chip ids this send took; a sent send drops them in the same write that forgets it.
   carriedIds?: ReadonlySet<string>
-  carriedAnnotations?: readonly MobileNativeChatDraftAnnotation[]
 }
 const inFlightSends = new Map<string, InFlightEntry>()
-// Holds in-flight annotation metadata when the annotations row loads ahead of the main draft row.
-const pendingInFlightAnnotations = new Map<
-  string,
-  { scope: string; entry: MobileNativeChatSavedInFlightAnnotation }
->()
 // Bumped when saved sends become claimable (a load brought them back or a hold let go).
 let savedInFlightVersion = 0
 const savedInFlightListeners = new Set<() => void>()
@@ -89,19 +86,10 @@ export function beginMobileNativeChatInFlightSend(
         (chip) => chip.id
       )
     ),
-    ...(carriedAnnotations && carriedAnnotations.items.length > 0
-      ? { carriedAnnotations: carriedAnnotations.items }
-      : {}),
     send: {
       id,
       kind,
       text,
-      ...(carriedAnnotations && carriedAnnotations.items.length > 0
-        ? {
-            composerText: carriedAnnotations.composerText,
-            annotations: carriedAnnotations.items
-          }
-        : {}),
       skills: queued?.skills ?? inputs.skills,
       images: (carried?.images ?? []).map(({ path }) => ({ path })),
       files: savedMobileNativeChatFiles(carried?.files ?? []),
@@ -116,7 +104,12 @@ export function beginMobileNativeChatInFlightSend(
   })
   saveMobileNativeChatDraft(scope, 'immediate')
   if (carriedAnnotations && carriedAnnotations.items.length > 0) {
-    saveMobileNativeChatAnnotations(scope, 'immediate')
+    recordInFlightSendAnnotations(
+      scope,
+      id,
+      carriedAnnotations.composerText,
+      carriedAnnotations.items
+    )
   }
   return id
 }
@@ -131,11 +124,8 @@ export function settleMobileNativeChatInFlightSend(
     return
   }
   inFlightSends.delete(id)
-  pendingInFlightAnnotations.delete(id)
   const carried = entry.carriedIds
-  const carriedAnnotations = entry.carriedAnnotations
-  const hadAnnotations =
-    (carriedAnnotations?.length ?? 0) > 0 || (entry.send.annotations?.length ?? 0) > 0
+  const carriedAnnotations = settleInFlightSendAnnotations(entry.scope, id)
   // A sent send's chips leave the box in the same write, so a kill can't bring them back as a draft.
   if (outcome === 'sent' && carried && carried.size > 0) {
     updateMobileNativeChatDraftInputs(entry.scope, (inputs) => ({
@@ -145,12 +135,16 @@ export function settleMobileNativeChatInFlightSend(
     }))
   }
   if (outcome === 'sent' && carriedAnnotations && carriedAnnotations.length > 0) {
-    consumeMobileNativeChatDraftAnnotations(entry.scope, carriedAnnotations)
+    updateMobileNativeChatDraftInputs(
+      entry.scope,
+      (inputs) => {
+        const next = consumeSubmittedMobileAnnotations(inputs.annotations, carriedAnnotations)
+        return next.length === inputs.annotations.length ? inputs : { ...inputs, annotations: next }
+      },
+      'annotations'
+    )
   }
   saveMobileNativeChatDraft(entry.scope, 'immediate')
-  if (hadAnnotations) {
-    saveMobileNativeChatAnnotations(entry.scope, 'immediate')
-  }
 }
 
 /** Saved sends nobody is waiting on yet; the caller now holds them until it settles or releases them. */
@@ -215,7 +209,21 @@ export function restoredFiles(
 export function readMobileNativeChatInFlightSend(
   id: string
 ): { scope: string; send: MobileNativeChatInFlightSend } | null {
-  return inFlightSends.get(id) ?? null
+  const entry = inFlightSends.get(id)
+  if (!entry) {
+    return null
+  }
+  const annotations = readInFlightSendAnnotations(id)
+  return annotations
+    ? {
+        scope: entry.scope,
+        send: {
+          ...entry.send,
+          composerText: annotations.composerText,
+          annotations: annotations.annotations
+        }
+      }
+    : entry
 }
 
 export function readMobileNativeChatInFlightSendsByScope(): Map<
@@ -236,69 +244,11 @@ export function registerSavedMobileNativeChatInFlightSends(
 ): void {
   const returned = sends.filter((send) => !inFlightSends.has(send.id))
   for (const send of returned) {
-    const pending = pendingInFlightAnnotations.get(send.id)
-    if (pending && pending.scope === scope) {
-      pendingInFlightAnnotations.delete(send.id)
-      inFlightSends.set(send.id, {
-        scope,
-        held: false,
-        carriedAnnotations: pending.entry.annotations,
-        send: {
-          ...send,
-          composerText: pending.entry.composerText,
-          annotations: pending.entry.annotations
-        }
-      })
-    } else {
-      inFlightSends.set(send.id, { scope, send, held: false })
-    }
+    inFlightSends.set(send.id, { scope, send, held: false })
   }
   if (returned.length > 0) {
     notifyClaimable()
   }
-}
-
-/** Attaches in-flight annotation metadata loaded from the isolated annotations slot. */
-export function hydrateSavedMobileNativeChatInFlightAnnotations(
-  scope: string,
-  entries: readonly MobileNativeChatSavedInFlightAnnotation[]
-): void {
-  for (const entry of entries) {
-    const existing = inFlightSends.get(entry.id)
-    if (existing && existing.scope === scope) {
-      existing.send = {
-        ...existing.send,
-        composerText: entry.composerText,
-        annotations: entry.annotations
-      }
-      existing.carriedAnnotations = entry.annotations
-    } else if (!existing) {
-      pendingInFlightAnnotations.set(entry.id, { scope, entry })
-    }
-  }
-}
-
-export function readMobileNativeChatInFlightAnnotationsByScope(): Map<
-  string,
-  MobileNativeChatSavedInFlightAnnotation[]
-> {
-  const byScope = new Map<string, MobileNativeChatSavedInFlightAnnotation[]>()
-  for (const { scope, send } of inFlightSends.values()) {
-    if (!send.annotations?.length) {
-      continue
-    }
-    byScope.set(scope, [
-      ...(byScope.get(scope) ?? []),
-      { id: send.id, composerText: send.composerText ?? '', annotations: send.annotations }
-    ])
-  }
-  for (const { scope, entry } of pendingInFlightAnnotations.values()) {
-    const list = byScope.get(scope) ?? []
-    if (!list.some((item) => item.id === entry.id)) {
-      byScope.set(scope, [...list, entry])
-    }
-  }
-  return byScope
 }
 
 export function retireMobileNativeChatInFlightSends(scope: string): void {
@@ -307,9 +257,5 @@ export function retireMobileNativeChatInFlightSends(scope: string): void {
       inFlightSends.delete(id)
     }
   }
-  for (const [id, entry] of pendingInFlightAnnotations) {
-    if (entry.scope === scope) {
-      pendingInFlightAnnotations.delete(id)
-    }
-  }
+  retireInFlightSendAnnotations(scope)
 }

@@ -272,7 +272,15 @@ export function MobileNativeChatComposer({
   const followUp = goal.sendFollowUp(sendFollowUp)
   const headChord = goal.holdsFollowUp ? undefined : steerHead
   const queuesAlt = !editSession && followUp?.offersChoice === true && followUp.action === 'steer'
-  const chordFields = { root: groupRef, value, draftScopeKey, attachmentCount, structured, agent }
+  const chordFields = {
+    root: groupRef,
+    value,
+    draftScopeKey,
+    attachmentCount,
+    annotationCount,
+    structured,
+    agent
+  }
   const steerChord = useMobileNativeChatSteerChordPreview({
     ...chordFields,
     snapshot: sessionOptions?.controller.snapshot,

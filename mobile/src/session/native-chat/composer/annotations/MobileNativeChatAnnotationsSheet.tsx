@@ -15,6 +15,7 @@ import type { MobileNativeChatDraftAnnotation } from './mobile-native-chat-annot
 /** Review sheet listing saved quote-comment pairs with edit, delete, clear-all, and send-all actions. */
 export function MobileNativeChatAnnotationsSheet({
   visible,
+  dismissKeyboardOnHide,
   annotations,
   canSend,
   sending,
@@ -25,6 +26,7 @@ export function MobileNativeChatAnnotationsSheet({
   onClose
 }: {
   visible: boolean
+  dismissKeyboardOnHide?: boolean
   annotations: readonly MobileNativeChatDraftAnnotation[]
   canSend: boolean
   sending: boolean
@@ -73,7 +75,13 @@ export function MobileNativeChatAnnotationsSheet({
     ) : undefined
 
   return (
-    <BottomDrawer visible={visible} onClose={onClose} contentScrollable footer={footer}>
+    <BottomDrawer
+      visible={visible}
+      dismissKeyboardOnHide={dismissKeyboardOnHide}
+      onClose={onClose}
+      contentScrollable
+      footer={footer}
+    >
       <View testID="annotations-review-sheet">
         <SheetHeader title={title} onClose={onClose} />
         <View style={styles.list}>

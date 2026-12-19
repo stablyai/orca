@@ -222,6 +222,7 @@ export function useMobileNativeChatAnnotations(args: {
     <BottomDrawerModalHost>
       <MobileNativeChatAnnotationsSheet
         visible={reviewOpen}
+        dismissKeyboardOnHide={editorTarget === null}
         annotations={items}
         canSend={canSendAll}
         sending={sending}
@@ -238,7 +239,7 @@ export function useMobileNativeChatAnnotations(args: {
       />
       <MobileNativeChatAnnotationEditorSheet
         target={editorTarget}
-        zIndex={1}
+        zIndex={1001}
         stripEdit={stripHiddenEdit}
         onSave={saveEditor}
         onClose={closeEditor}

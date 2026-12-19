@@ -1,5 +1,13 @@
-import { useState } from 'react'
-import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import {
+  Keyboard,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type TextInputInstance
+} from 'react-native'
 import { ChevronDown, ChevronUp, Quote } from 'lucide-react-native'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
@@ -83,6 +91,23 @@ function AnnotationEditorBody({
   const quote = target.mode === 'edit' ? target.annotation.quote : target.quote
   const [comment, setComment] = useState(target.mode === 'edit' ? target.annotation.comment : '')
   const [quoteExpanded, setQuoteExpanded] = useState(false)
+  const commentInputRef = useRef<TextInputInstance>(null)
+
+  useEffect(() => {
+    commentInputRef.current?.focus()
+    // Re-assert focus on the next frame so a sibling sheet closing in the same commit cannot steal focus on iOS.
+    if (typeof requestAnimationFrame !== 'function') {
+      return
+    }
+    const frame = requestAnimationFrame(() => {
+      commentInputRef.current?.focus()
+    })
+    return () => {
+      if (typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(frame)
+      }
+    }
+  }, [])
 
   const trimmed = comment.trim()
   const canSave = trimmed.length > 0
@@ -150,6 +175,7 @@ function AnnotationEditorBody({
           </View>
         </Pressable>
         <TextInput
+          ref={commentInputRef}
           testID="annotation-editor-input"
           value={comment}
           onChangeText={(next) => setComment(stripEdit ? stripEdit(comment, next) : next)}

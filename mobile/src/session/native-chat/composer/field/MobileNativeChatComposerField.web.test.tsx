@@ -22,7 +22,10 @@ vi.mock('../../../../platform/keyboard/keyboard-occlusion', () => ({
 }))
 import { Keyboard, View, type HostInstance } from 'react-native'
 import { primaryModifierKey } from '../../../../platform/keyboard/primary-modifier-key'
-import type { NativeChatSteerChordHold } from '../../../../../../src/shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
+import {
+  NATIVE_CHAT_STEER_CHORD_HOLD_MS,
+  type NativeChatSteerChordHold
+} from '../../../../../../src/shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
 import { MobileNativeChatComposerField } from './MobileNativeChatComposerField.web'
 import { useMobileNativeChatSteerChordPreview } from './use-mobile-native-chat-steer-chord-preview.web'
 
@@ -37,6 +40,9 @@ afterEach(() => {
 
 function mount(opts: {
   initialValue?: string
+  annotationCount?: number
+  onSteerHead?: () => boolean
+  onSendAlternate?: () => void
   onKeyboardSubmit?: (
     value: string,
     setValue: (v: string) => void,
@@ -51,6 +57,7 @@ function mount(opts: {
   const root = createRoot(host)
   roots.push(root)
   let [setVal, setScope, bump] = [(_v: string) => {}, (_s: string) => {}, () => {}]
+  let latestChord: ReturnType<typeof useMobileNativeChatSteerChordPreview> | null = null
   function Harness() {
     const [value, setValue] = useState(opts.initialValue ?? '')
     const [scope, setScopeState] = useState('tab-a')
@@ -62,14 +69,21 @@ function mount(opts: {
       value,
       draftScopeKey: scope,
       attachmentCount: 0,
+      annotationCount: opts.annotationCount,
       structured: null,
       agent: null,
       snapshot: undefined,
       followUp: { action: 'steer', offersChoice: true },
-      steerHead: { steers: () => true, run: () => true, interrupts: false, light: () => {} },
+      steerHead: {
+        steers: () => true,
+        run: () => opts.onSteerHead?.() ?? true,
+        interrupts: false,
+        light: () => {}
+      },
       pickerOpen: false,
-      sendAlternate: () => {}
+      sendAlternate: () => opts.onSendAlternate?.()
     })
+    latestChord = steerChord
     ;[setVal, setScope, bump] = [setValue, setScopeState, () => setTick((n) => n + 1)]
     return (
       <View ref={groupRef}>
@@ -106,7 +120,8 @@ function mount(opts: {
         }
         setVal(v)
       }),
-    rerender: () => act(() => bump())
+    rerender: () => act(() => bump()),
+    readChord: () => latestChord!
   }
 }
 
@@ -302,5 +317,63 @@ describe('MobileNativeChatComposerField.web', () => {
     })
     press({ key: 'Enter', ...modFlag })
     expect(actions).toEqual(['queue:abc한', 'steer-head'])
+  })
+
+  it('treats pending annotations as a draft for steer-chord preview instead of steering the queued head', () => {
+    vi.useFakeTimers()
+    try {
+      const modKey = primaryModifierKey()
+      const modFlag = modKey === 'Meta' ? { metaKey: true } : { ctrlKey: true }
+
+      const steerHeadWithAnnotations = vi.fn(() => true)
+      const sendAlternateWithAnnotations = vi.fn()
+      const annotated = mount({
+        initialValue: '',
+        annotationCount: 2,
+        onSteerHead: steerHeadWithAnnotations,
+        onSendAlternate: sendAlternateWithAnnotations
+      })
+      annotated.editor.focus()
+      act(() => {
+        annotated.editor.dispatchEvent(
+          new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: modKey, ...modFlag })
+        )
+      })
+      act(() => {
+        vi.advanceTimersByTime(NATIVE_CHAT_STEER_CHORD_HOLD_MS)
+      })
+      expect(annotated.readChord().preview).toBe('queue')
+      act(() => {
+        annotated.readChord().runPreview()
+      })
+      expect(sendAlternateWithAnnotations).toHaveBeenCalledTimes(1)
+      expect(steerHeadWithAnnotations).not.toHaveBeenCalled()
+
+      const steerHeadEmpty = vi.fn(() => true)
+      const sendAlternateEmpty = vi.fn()
+      const empty = mount({
+        initialValue: '',
+        annotationCount: 0,
+        onSteerHead: steerHeadEmpty,
+        onSendAlternate: sendAlternateEmpty
+      })
+      empty.editor.focus()
+      act(() => {
+        empty.editor.dispatchEvent(
+          new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: modKey, ...modFlag })
+        )
+      })
+      act(() => {
+        vi.advanceTimersByTime(NATIVE_CHAT_STEER_CHORD_HOLD_MS)
+      })
+      expect(empty.readChord().preview).toBe('steer-queued')
+      act(() => {
+        empty.readChord().runPreview()
+      })
+      expect(steerHeadEmpty).toHaveBeenCalledTimes(1)
+      expect(sendAlternateEmpty).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
