@@ -34787,8 +34787,9 @@ function clampLimit(limit) {
   return Math.min(Math.max(Math.trunc(limit) || 1, 1), 1e3);
 }
 async function createPgReader(options) {
+  const connection2 = parseFactoryDsn(await resolveDsn(options.dsn, options.env));
   const pool = new Pool({
-    ...parseFactoryDsn(await resolveDsn(options.dsn, options.env)),
+    ...connection2,
     max: MAX_CONNECTIONS,
     connectionTimeoutMillis: QUERY_TIMEOUT_MS,
     query_timeout: QUERY_TIMEOUT_MS,
@@ -34809,6 +34810,8 @@ async function createPgReader(options) {
     }
   }
   return {
+    /** For a LISTEN session on the same database; holds the password. */
+    connection: connection2,
     tickets: (limit = 200) => select(
       TicketRow,
       `SELECT id, phase, title, flow, body, updated_at FROM tickets
@@ -34830,6 +34833,60 @@ async function createPgReader(options) {
       [query.ticketId ?? null, query.afterId ?? 0, clampLimit(query.limit ?? 100)]
     ),
     close: () => pool.end()
+  };
+}
+
+// src/packages/quibo/src/bridge/pg-feed.ts
+var CONNECT_TIMEOUT_MS = 2e3;
+var IDLE_MS = 3e4;
+function createPgFeed({ channel, connect = (config2) => new Client(config2) }) {
+  let revision = 0;
+  let current = null;
+  let idle;
+  function drop(client = current?.client) {
+    if (client && current?.client === client) {
+      current = null;
+      void client.end().catch(() => {
+      });
+    }
+  }
+  async function follow(connection2) {
+    clearTimeout(idle);
+    idle = setTimeout(() => drop(), IDLE_MS);
+    idle.unref?.();
+    const key = JSON.stringify(connection2);
+    if (current?.key === key) {
+      return;
+    }
+    drop();
+    const client = connect({
+      ...connection2,
+      connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
+      keepAlive: true,
+      options: "-c default_transaction_read_only=on",
+      application_name: "quibo-listen"
+    });
+    current = { key, client };
+    client.on("notification", () => {
+      revision += 1;
+    });
+    client.on("error", () => drop(client));
+    client.on("end", () => drop(client));
+    try {
+      await client.connect();
+      await client.query(`LISTEN ${channel}`);
+    } catch {
+      drop(client);
+    }
+  }
+  return {
+    follow,
+    /** Grows with every notification; panels reload when it moves. */
+    revision: () => revision,
+    stop: () => {
+      clearTimeout(idle);
+      drop();
+    }
   };
 }
 
@@ -40530,6 +40587,7 @@ export {
   McpToolError,
   PgReaderError,
   connectMessagesClient,
+  createPgFeed,
   createPgReader,
   createProjectSwitcher,
   createReconnectMonitor,
