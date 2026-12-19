@@ -11,6 +11,11 @@ import {
   setNativeChatReplyTarget
 } from '../reply/native-chat-reply-target'
 import { useNativeChatStructuredComposerSend } from '../submit/use-native-chat-structured-composer-send'
+import { nativeChatComposerDraftWriteSettled } from '../../drafts/native-chat-composer-draft-persistence'
+import {
+  createMemoryNativeChatComposerDraftStorage,
+  setNativeChatComposerDraftStorageForTests
+} from '../../drafts/native-chat-composer-draft-storage'
 import {
   openNativeChatEditDraft,
   readNativeChatComposerDraft,
@@ -255,6 +260,7 @@ it('restores a Normal cursor instead of a Visual range across history', () => {
 
 it.each([
   { name: 'accepted', accepted: true },
+  { name: 'accepted after a draft storage removal fails', accepted: true, refuseRemoval: true },
   { name: 'refused', accepted: false },
   { name: 'accepted with new text', accepted: true, newText: true },
   { name: 'refused with new text', accepted: false, newText: true },
@@ -262,13 +268,18 @@ it.each([
   { name: 'refused with original text', accepted: false, text: 'old' }
 ])(
   'settles a pending structured send and preserves unrelated Vim state ($name)',
-  async ({ accepted, newText, newImage, text = '' }) => {
+  async ({ accepted, newText, newImage, refuseRemoval, text = '' }) => {
     const { input, keys, mode } = composer('old', scope)
     keys('Escape', '0', ...(text ? ['y', 'y'] : ['d', 'd']))
     const image = { id: 'old', path: '/old.png' }
     const images = text ? [] : [image]
     const admission = Promise.withResolvers<boolean>()
     const started = Promise.withResolvers<void>()
+    const removal = Promise.withResolvers<void>()
+    if (refuseRemoval) {
+      const storage = createMemoryNativeChatComposerDraftStorage()
+      setNativeChatComposerDraftStorageForTests({ ...storage, remove: () => removal.promise })
+    }
     openNativeChatEditDraft(scope, { text: input.value, images })
     onTestFinished(clearNativeChatComposerDraftsForTests)
     const hook = renderHook(() => {
@@ -313,6 +324,12 @@ it.each([
     await started.promise
     expect(readNativeChatComposerDraft(scope)).toMatchObject({ text: '', images: [] })
     expect(mode()).toBe('NORMAL')
+
+    if (refuseRemoval) {
+      const settled = nativeChatComposerDraftWriteSettled(scope)
+      removal.reject(new DOMException('refused', 'QuotaExceededError'))
+      expect(await settled).toBe(false)
+    }
 
     const nextImage = { id: 'new', path: '/new.png' }
     if (newText) {

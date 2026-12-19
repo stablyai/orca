@@ -1,6 +1,11 @@
 import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
 import type { DraftSubmission } from '../../drafts/native-chat-composer-draft-memory'
 import {
+  sameNativeChatComposerDraftDocument,
+  sameNativeChatComposerDraftImages
+} from '../../drafts/native-chat-composer-draft-comparison'
+import {
+  readNativeChatComposerDraft,
   subscribeToNativeChatComposerDraft,
   updateNativeChatComposerDraft
 } from '../../drafts/native-chat-composer-draft-store'
@@ -58,8 +63,13 @@ export function trackNativeChatStructuredDraftHandoff(
         return
       }
       const stopObservingAppend = submission.stopObserving
+      const cleared = readNativeChatComposerDraft(draftScopeKey)
       const stopObservingEdits = subscribeToNativeChatComposerDraft(draftScopeKey, () => {
-        editedAfterClear = true
+        const current = readNativeChatComposerDraft(draftScopeKey)
+        editedAfterClear ||=
+          current.text !== cleared.text ||
+          !sameNativeChatComposerDraftDocument(current.document, cleared.document) ||
+          !sameNativeChatComposerDraftImages(current.images, cleared.images)
       })
       submission.stopObserving = () => {
         stopObservingAppend()
