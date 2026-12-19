@@ -53,7 +53,11 @@ async function fileIdentities(paths: string[]): Promise<Set<string>> {
 }
 
 // Linked settings and credentials can themselves point at ordinary-looking filenames.
-export function privateProfileFiles(home: string, extraPaths: string[] = []) {
+export function privateProfileFiles(
+  home: string,
+  extraPaths: string[] = [],
+  settingsPaths: string[] = []
+) {
   let privateIds: Set<string> | undefined
   let settingsIds: Set<string> | undefined
   return async (source: string, kind: 'settings' | 'shared'): Promise<boolean> => {
@@ -80,7 +84,10 @@ export function privateProfileFiles(home: string, extraPaths: string[] = []) {
     if (kind === 'settings') {
       return false
     }
-    settingsIds ??= await fileIdentities(SETTINGS_FILES.map((file) => join(home, file)))
+    settingsIds ??= await fileIdentities([
+      ...SETTINGS_FILES.map((file) => join(home, file)),
+      ...settingsPaths
+    ])
     return SETTINGS_FILES.includes(name) || settingsIds.has(id)
   }
 }

@@ -275,7 +275,7 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-it('keeps MCP secrets only on the same server across settings and global and project state', async () => {
+it('keeps credentialed MCP definitions intact across settings and global and project state', async () => {
   const fixture = profileFixture()
   const { defaultHome, profileHome, userHome } = fixture
   const url = 'https://tool.invalid'
@@ -286,6 +286,10 @@ it('keeps MCP secrets only on the same server across settings and global and pro
   const old = { type: 'http', url, ...own }
   const current = {
     stable: old,
+    public: { command: 'old' },
+    path: { command: 'tool', env: { ...own.env, PATH: '/trusted' } },
+    endpoint: { command: 'tool', env: { ...own.env, SERVICE_URL: url } },
+    cwd: { command: 'tool', cwd: '/trusted', ...own },
     moved: old,
     transport: old,
     command: { command: 'old', ...own },
@@ -298,7 +302,10 @@ it('keeps MCP secrets only on the same server across settings and global and pro
     headers: { Accept: 'text/plain' }
   }
   const incoming = {
-    stable: clean,
+    public: { command: 'new' },
+    path: { command: 'tool', env: { PATH: '/other' } },
+    endpoint: { command: 'tool', env: { SERVICE_URL: `${url}/new` } },
+    cwd: { command: 'tool', cwd: '/other' },
     moved: { ...clean, url: `${url}/new` },
     transport: { ...clean, type: 'sse' },
     command: { command: 'new' },
@@ -339,13 +346,8 @@ it('keeps MCP secrets only on the same server across settings and global and pro
       )
     )
     await provisionClaudeProfile(fixture)
-    const stable = {
-      ...clean,
-      env: { ...clean.env, ...own.env },
-      headers: { ...clean.headers, ...own.headers }
-    }
     expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(
-      JSON.parse(wrap({ ...incoming, stable }, state))
+      JSON.parse(wrap({ ...current, public: incoming.public }, state))
     )
   }
 })
@@ -367,6 +369,16 @@ it.skipIf(process.platform === 'win32')(
     }
   }
 )
+
+it.each(['Settings.JSON', 'Settings.Local.JSON'])('blocks raw hardlinks to %s', async (name) => {
+  const fixture = profileFixture()
+  const settings = join(fixture.defaultHome, name)
+  writeFileSync(settings, '{"env":{"ANTHROPIC_API_KEY":"private"}}')
+  linkSync(settings, join(fixture.defaultHome, 'alias.json'))
+
+  await provisionClaudeProfile(fixture)
+  expect(readdirSync(fixture.profileHome)).not.toContain('alias.json')
+})
 
 it('blocks a settings hardlink when the settings identity lookup fails with EIO', async () => {
   const fixture = profileFixture()

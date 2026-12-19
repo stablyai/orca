@@ -148,35 +148,12 @@ export function mergeSharedServers(
     return shared
   }
   const servers = { ...shared }
-  for (const [name, server] of Object.entries(shared)) {
+  for (const name of Object.keys(shared)) {
     const own = current[name]
-    if (!isRecord(own) || !isRecord(server)) {
-      continue
+    // A change anywhere in the definition can redirect managed credentials.
+    if (isRecord(own) && !isDeepStrictEqual(own, selectSharedSettings(own, true))) {
+      servers[name] = own
     }
-    if (typeof server.command !== 'string' && typeof server.url !== 'string') {
-      continue
-    }
-    if (
-      !['command', 'args', 'url', 'type'].every((key) => isDeepStrictEqual(own[key], server[key]))
-    ) {
-      continue
-    }
-    const merged = { ...server }
-    for (const key of ['env', 'headers'] as const) {
-      const values = own[key]
-      if (!isRecord(values)) {
-        continue
-      }
-      const isPrivate = key === 'headers' ? isPrivateHeader : isPrivateEnvEntry
-      const entries = Object.entries(values).filter(([name]) => isPrivate(name))
-      if (entries.length) {
-        merged[key] = {
-          ...(isRecord(server[key]) ? server[key] : {}),
-          ...Object.fromEntries(entries)
-        }
-      }
-    }
-    servers[name] = merged
   }
   return servers
 }

@@ -198,16 +198,17 @@ export async function provisionClaudeProfile(args: {
       warnClaudeProfile(report, 'profile', error)
     }
   }
-  const privatePaths = names
-    .filter((name) => {
-      const lower = name.toLowerCase()
-      return !SETTINGS_FILES.includes(lower) && isUnsharedFile(lower)
-    })
-    .map((name) => join(defaultHome, name))
-  const isPrivateFile = privateProfileFiles(defaultHome, [
-    join(args.userHome, '.claude.json'),
-    ...privatePaths
-  ])
+  const privatePaths = [join(args.userHome, '.claude.json')]
+  const settingsPaths: string[] = []
+  for (const name of names) {
+    const lower = name.toLowerCase()
+    if (SETTINGS_FILES.includes(lower)) {
+      settingsPaths.push(join(defaultHome, name))
+    } else if (isUnsharedFile(lower)) {
+      privatePaths.push(join(defaultHome, name))
+    }
+  }
+  const isPrivateFile = privateProfileFiles(defaultHome, privatePaths, settingsPaths)
   for (const name of names.filter(isSharedEntry)) {
     const source = join(defaultHome, name)
     const target = join(args.profileHome, name)
