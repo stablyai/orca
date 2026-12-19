@@ -64,6 +64,11 @@ export function createAgentsViewPreferenceActions(set: UISliceSet): Partial<UISl
     setActivityInboxStatusFilter: (v) => {
       set({ activityInboxStatusFilter: v })
       window.api.ui.set({ activityInboxStatusFilter: v }).catch(console.error)
+    },
+    activityInboxGroupByBot: false,
+    setActivityInboxGroupByBot: (v) => {
+      set({ activityInboxGroupByBot: v })
+      window.api.ui.set({ activityInboxGroupByBot: v }).catch(console.error)
     }
   }
 }
