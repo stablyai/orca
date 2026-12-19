@@ -4031,6 +4031,10 @@
     },
     "commandDock": {
       "liveInputHint": "入力したテキストは、選択中のターミナルに直接送信されます。",
+      "imeLearningRequest": "キーボードの学習を一時停止",
+      "imeLearningHint": "入力内容を学習しないようキーボードに求めます。対応はキーボードによります。",
+      "imeLearningCloseKeyboard": "切り替えるには、バーのキーボードボタンでキーボードを閉じてください。",
+      "imeLearningFinishComposition": "変換を確定してから、もう一度押してください。",
       "typeIntoTerminal": "ターミナルに入力",
       "liveInputLabel": "ターミナルへのリアルタイム入力"
     },

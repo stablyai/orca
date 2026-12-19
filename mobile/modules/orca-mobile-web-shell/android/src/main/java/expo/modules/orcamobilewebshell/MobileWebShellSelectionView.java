@@ -2,6 +2,7 @@ package expo.modules.orcamobilewebshell;
 
 import android.content.Context;
 import android.graphics.Rect;
+import android.os.Build;
 import android.text.InputType;
 import android.view.ActionMode;
 import android.view.Menu;
@@ -12,6 +13,15 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 
 final class MobileWebShellSelectionView extends WebView {
+  private static final int LIVE_INPUT_TYPE_MASK =
+      InputType.TYPE_MASK_CLASS | InputType.TYPE_MASK_VARIATION |
+      InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_CAP_WORDS |
+      InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT |
+      InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+  private static final int LIVE_INPUT_TYPE =
+      InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT |
+      InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+
   private int activeSelections;
   private int previousLayerType;
   private boolean editing;
@@ -25,8 +35,21 @@ final class MobileWebShellSelectionView extends WebView {
   public InputConnection onCreateInputConnection(EditorInfo info) {
     InputConnection connection = super.onCreateInputConnection(info);
     editing = hasFocus() && connection != null && info.inputType != InputType.TYPE_NULL;
+    if (editing && isLiveInputLearningSuppressionRequested(
+        Build.VERSION.SDK_INT, info.inputType, info.imeOptions)) {
+      info.inputType &= ~InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS;
+      info.imeOptions = (info.imeOptions & ~EditorInfo.IME_MASK_ACTION)
+          | EditorInfo.IME_ACTION_GO | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
+    }
     updateLayer();
     return connection;
+  }
+
+  // The reserved DOM attributes identify the editor in its own connection, including the first one.
+  static boolean isLiveInputLearningSuppressionRequested(int sdkVersion, int inputType, int imeOptions) {
+    return sdkVersion >= Build.VERSION_CODES.O
+        && (inputType & LIVE_INPUT_TYPE_MASK) == LIVE_INPUT_TYPE
+        && (imeOptions & EditorInfo.IME_MASK_ACTION) == EditorInfo.IME_ACTION_SEND;
   }
 
   @Override

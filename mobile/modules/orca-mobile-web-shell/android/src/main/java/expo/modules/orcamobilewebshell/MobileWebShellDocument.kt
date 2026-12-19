@@ -342,8 +342,8 @@ internal class MobileWebShellDocument(private val context: Context) {
     }
     val asset = current.generation.entries[path] ?: return null
     val stored = runCatching { asset.file.readBytes() }.getOrNull() ?: return null
-    val bytes = if (path == "/" && current.blockerInDocument) {
-      withMobileWebShellNetworkApiBlockerScript(stored)
+    val bytes = if (path == "/") {
+      withMobileWebShellDocumentPrelude(stored, current.blockerInDocument)
     } else {
       stored
     }
