@@ -35,6 +35,7 @@ const GROUPS = [
 ] as const satisfies readonly { status: WorkerStatus; title: string; tone: string }[]
 
 const workers = atom<Workers | null>(null)
+const here = atom<string | null>(null)
 let loading = false
 const focusError = atom<string | null>(null)
 const compactResult = atom<{ paneId: string; text: string; failed: boolean } | null>(null)
@@ -130,7 +131,16 @@ async function compact(target: ContextRow['target']): Promise<void> {
 }
 
 // Hidden component panels are closed, which ends the polling.
+async function loadHere(): Promise<void> {
+  try {
+    set(here, (await plugin.request('machine-labels', null)).here)
+  } catch {
+    set(here, null)
+  }
+}
+
 export function setup(): void {
+  void loadHere()
   void load()
   setInterval(() => void load(), POLL_MS)
 }
@@ -185,7 +195,7 @@ function WorkerRow({
         <Badge>{worker.role}</Badge>
       </Row>
       <Text muted size="sm" truncate>
-        {[worker.ticketId ?? 'No ticket', ...agent].filter(Boolean).join(' · ')}
+        {[read(here), worker.ticketId ?? 'No ticket', ...agent].filter(Boolean).join(' · ')}
       </Text>
       {idleMs === undefined ? null : (
         <Text size="sm" tone="warning" weight="semibold">{`Idle for ${duration(idleMs)}`}</Text>
