@@ -322,6 +322,21 @@ describe('TerminalUsageLimit.observeUsage (Claude weekly exhaustion)', () => {
     await flush()
     expect(reauthenticated.restarted).toHaveLength(1)
 
+    const oldSignOutReading = makeHarness({
+      claudeAccount: (id) =>
+        id === 'acc-b' ? { lastAuthenticatedAt: NOW, signedOutAt: NOW - 1_000 } : undefined,
+      observations: makeObservations({
+        'acc-a': makeClaudeReading(),
+        'acc-b': makeClaudeReading({
+          status: 'error',
+          usageMetadata: { signedOutAt: NOW - 5_000 }
+        })
+      })
+    })
+    oldSignOutReading.handler.observeUsage([claudeUpdate('acc-a', makeClaudeReading())])
+    await flush()
+    expect(oldSignOutReading.restarted).toHaveLength(1)
+
     const disabled = makeHarness({ switchingEnabled: false })
     disabled.handler.observeUsage([claudeUpdate('acc-a', makeClaudeReading())])
     await flush()

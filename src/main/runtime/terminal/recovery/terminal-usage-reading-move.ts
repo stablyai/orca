@@ -9,6 +9,7 @@ import type { RateLimitService } from '../../../rate-limits/service/rate-limit-s
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 import { isAgentPaneIdlePhase } from '../../session-lifecycle/projection/automatic-pane-move'
 import { isTerminalAccountSpent, type TerminalUsageLimitDeps } from './terminal-usage-limit-detect'
+import { usageRejectsLogin } from '../../../providers/accounts/next-account-resolution'
 
 export type ClaudeUsageObservations = ReturnType<RateLimitService['cachedAccountUsage']>
 
@@ -66,7 +67,12 @@ export function canSelectedClaudeAccountTakeWork(
       runtime: 'host',
       wslDistro: null
     })
-    if (reading && usageSignedOutAt(reading) !== undefined) {
+    if (
+      reading &&
+      (account === undefined
+        ? usageSignedOutAt(reading) !== undefined
+        : usageRejectsLogin(reading, account))
+    ) {
       return false
     }
   }
