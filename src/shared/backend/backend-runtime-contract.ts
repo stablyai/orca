@@ -237,15 +237,22 @@ export const JiraImageGrantSnapshotSchema = lazyZodSchema(() =>
     .object({
       reference: z.string().uuid(),
       siteId: z.string().min(1).max(256),
-      meta: z
-        .object({
-          id: z.string().min(1).max(256),
-          filename: z.string().max(1024),
-          mimeType: z.string().min(1).max(128),
-          size: z.number().nonnegative(),
-          contentUrl: z.string().max(4096).optional()
-        })
-        .strip(),
+      meta: z.union([
+        z.object({
+          kind: z.literal('avatar'),
+          id: z.string().max(4103),
+          url: z.string().max(4096)
+        }),
+        z
+          .object({
+            id: z.string().min(1).max(256),
+            filename: z.string().max(1024),
+            mimeType: z.string().min(1).max(128),
+            size: z.number().nonnegative(),
+            contentUrl: z.string().max(4096).optional()
+          })
+          .strip()
+      ]),
       expiresAt: z.number().finite()
     })
     .strip()

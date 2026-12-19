@@ -1,3 +1,4 @@
+import type { JiraMediaFormat } from '../../shared/jira/jira-attachment-image'
 import type {
   JiraCreateField,
   JiraCreateFieldAllowedValue,
@@ -21,6 +22,8 @@ import {
   type JiraPagedResponse,
   type JiraRecord
 } from './jira-record-pages'
+import { jiraAvatarImageSource } from './attachments/avatar-image-source'
+import { registerAttachmentImageGrant } from './attachments/image-grants'
 
 export const ISSUE_FIELDS = [
   'summary',
@@ -76,6 +79,20 @@ export function mapUser(value: unknown): JiraUser | undefined {
     email: typeof user.emailAddress === 'string' ? user.emailAddress : undefined,
     avatarUrl: avatarUrl(user.avatarUrls)
   }
+}
+
+export function mapUserWithAvatar(
+  value: unknown,
+  site: JiraSite,
+  mediaFormat?: JiraMediaFormat
+): JiraUser | undefined {
+  const user = mapUser(value)
+  if (mediaFormat !== 'reference' || !user?.avatarUrl) {
+    return user
+  }
+  const raw = asRecord(value)
+  const image = jiraAvatarImageSource(site, user.avatarUrl, asString(raw.key), asString(raw.name))
+  return image ? { ...user, avatarImageUrl: registerAttachmentImageGrant(site, image) } : user
 }
 
 export function mapProject(value: unknown, site?: JiraSite): JiraProject {
@@ -267,7 +284,8 @@ export function mapJiraIssue(
   site: JiraSite,
   raw: JiraRecord,
   adfOptions?: AdfToMarkdownOptions,
-  agileFields: JiraAgileFieldIds = {}
+  agileFields: JiraAgileFieldIds = {},
+  mediaFormat?: JiraMediaFormat
 ): JiraIssue {
   const fields = asRecord(raw.fields)
   const key = asString(raw.key)
@@ -283,7 +301,7 @@ export function mapJiraIssue(
     issueType: mapIssueType(fields.issuetype),
     status: mapStatus(fields.status),
     labels: asStringArray(fields.labels),
-    assignee: mapUser(fields.assignee),
+    assignee: mapUserWithAvatar(fields.assignee, site, mediaFormat),
     reporter: mapUser(fields.reporter),
     priority: mapPriority(fields.priority),
     parent: mapParent(fields.parent),

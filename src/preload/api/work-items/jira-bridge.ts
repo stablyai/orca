@@ -26,12 +26,18 @@ export const jiraApi = {
 
   testConnection: (args?: { siteId?: string }) => ipcRenderer.invoke('jira:testConnection', args),
 
-  searchIssues: (args: { jql: string; limit?: number; siteId?: string; requestId?: string }) =>
-    ipcRenderer.invoke('jira:searchIssues', args),
+  searchIssues: (args: {
+    mediaFormat?: JiraMediaFormat
+    jql: string
+    limit?: number
+    siteId?: string
+    requestId?: string
+  }) => ipcRenderer.invoke('jira:searchIssues', args),
   cancelSearchIssues: (args: { requestId: string }): Promise<void> =>
     ipcRenderer.invoke('jira:cancelSearchIssues', args),
 
   listIssues: (args?: {
+    mediaFormat?: JiraMediaFormat
     filter?: 'assigned' | 'reported' | 'all' | 'done'
     filters?: JiraIssueListFilters
     limit?: number
@@ -92,14 +98,19 @@ export const jiraApi = {
 
   listPriorities: (args?: { siteId?: string }) => ipcRenderer.invoke('jira:listPriorities', args),
 
-  listAssignableUsers: (args: { key: string; query?: string; siteId?: string }) =>
-    ipcRenderer.invoke('jira:listAssignableUsers', args),
+  listAssignableUsers: (args: {
+    mediaFormat?: JiraMediaFormat
+    key: string
+    query?: string
+    siteId?: string
+  }) => ipcRenderer.invoke('jira:listAssignableUsers', args),
   listAssignableUsersForProject: (args: {
+    mediaFormat?: JiraMediaFormat
     projectIdOrKey: string
     query?: string
     siteId?: string
   }) => ipcRenderer.invoke('jira:listAssignableUsersForProject', args),
-  searchUsers: (args?: { query?: string; siteId?: string }) =>
+  searchUsers: (args?: { mediaFormat?: JiraMediaFormat; query?: string; siteId?: string }) =>
     ipcRenderer.invoke('jira:searchUsers', args),
 
   listTransitions: (args: { key: string; siteId?: string; strict?: boolean }) =>

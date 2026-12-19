@@ -1,20 +1,39 @@
 import { randomUUID } from 'node:crypto'
 import { JIRA_IMAGE_SCHEME } from '../../../shared/jira/jira-attachment-image'
-import { attachmentImagesEpoch } from './image-cache'
-import type { JiraClientForSite } from '../authenticated-request'
+import { attachmentImagesEpoch, imageInvalidationVersion } from './image-cache'
+import type { JiraSite } from '../../../shared/jira/jira-types'
 import type { AttachmentMeta } from './meta'
+import type { JiraAvatarImageSource } from './avatar-image-source'
 
 const GRANT_TTL_MS = 30 * 60_000
 const MAX_GRANTS = 2048
-type ImageGrant = { siteId: string; meta: AttachmentMeta; epoch: number; expiresAt: number }
+export type JiraImageSource = (AttachmentMeta & { kind?: undefined }) | JiraAvatarImageSource
+type ImageGrant = { siteId: string; meta: JiraImageSource; epoch: number; expiresAt: number }
 export type AttachmentImageGrantSnapshot = {
   reference: string
   siteId: string
-  meta: AttachmentMeta
+  meta: JiraImageSource
   expiresAt: number
 }
-const grants = new Map<string, ImageGrant>()
-const references = new Map<string, string>()
+
+type GrantPool = {
+  grants: Map<string, ImageGrant>
+  references: Map<string, string>
+  nextExpiry: number
+  version: number
+}
+
+function createGrantPool(): GrantPool {
+  return {
+    grants: new Map<string, ImageGrant>(),
+    references: new Map<string, string>(),
+    nextExpiry: Infinity,
+    version: imageInvalidationVersion()
+  }
+}
+
+const attachments = createGrantPool()
+const avatars = createGrantPool()
 let grantListener: ((snapshot: AttachmentImageGrantSnapshot) => void) | null = null
 
 /** The desktop backend mirrors grants to main so image URLs survive a backend restart. */
@@ -24,91 +43,115 @@ export function setAttachmentImageGrantListener(
   grantListener = listener
 }
 
-function evictOldestGrants(): void {
-  while (grants.size >= MAX_GRANTS) {
-    const oldest = grants.keys().next().value
-    if (!oldest) {
-      break
+function poolFor(meta: JiraImageSource): GrantPool {
+  return meta.kind === 'avatar' ? avatars : attachments
+}
+
+function isGrantLive(grant: ImageGrant): boolean {
+  return grant.expiresAt > Date.now() && grant.epoch === attachmentImagesEpoch(grant.siteId)
+}
+
+function revokeGrant(reference: string, grant: ImageGrant): void {
+  const { grants, references } = poolFor(grant.meta)
+  grants.delete(reference)
+  const identity = `${grant.siteId}::${grant.meta.id}`
+  if (references.get(identity) === reference) {
+    references.delete(identity)
+  }
+}
+
+function makeRoom(pool: GrantPool): void {
+  const { grants } = pool
+  if (grants.size < MAX_GRANTS) {
+    return
+  }
+  // Restored grants may arrive out of expiry order, and a reconnect invalidates a whole site.
+  if (pool.version !== imageInvalidationVersion() || pool.nextExpiry <= Date.now()) {
+    pool.version = imageInvalidationVersion()
+    pool.nextExpiry = Infinity
+    for (const [reference, grant] of grants) {
+      if (!isGrantLive(grant)) {
+        revokeGrant(reference, grant)
+      } else {
+        pool.nextExpiry = Math.min(pool.nextExpiry, grant.expiresAt)
+      }
     }
-    const grant = grants.get(oldest)
-    grants.delete(oldest)
-    if (grant) {
-      references.delete(`${grant.siteId}::${grant.meta.id}`)
+  }
+  if (grants.size >= MAX_GRANTS) {
+    const oldest = grants.entries().next().value
+    if (oldest) {
+      revokeGrant(oldest[0], oldest[1])
     }
   }
 }
 
-function revokeExpired(): void {
-  for (const [reference, grant] of grants) {
-    if (grant.expiresAt <= Date.now() || grant.epoch !== attachmentImagesEpoch(grant.siteId)) {
-      grants.delete(reference)
-      references.delete(`${grant.siteId}::${grant.meta.id}`)
-    }
+export function registerAttachmentImageGrant(site: JiraSite, meta: JiraImageSource): string {
+  const pool = poolFor(meta)
+  const identity = `${site.id}::${meta.id}`
+  const existing = pool.references.get(identity)
+  const current = existing ? attachmentImageGrant(existing) : null
+  const reference = current && existing ? existing : randomUUID()
+  if (current) {
+    pool.grants.delete(reference)
+  } else {
+    makeRoom(pool)
   }
-}
-
-export function registerAttachmentImageGrant(
-  client: JiraClientForSite,
-  meta: AttachmentMeta
-): string {
-  revokeExpired()
-  const identity = `${client.site.id}::${meta.id}`
-  const existing = references.get(identity)
-  if (existing) {
-    const grant = grants.get(existing)
-    if (grant) {
-      grant.meta = meta
-      grant.expiresAt = Date.now() + GRANT_TTL_MS
-      grantListener?.({
-        reference: existing,
-        siteId: client.site.id,
-        meta,
-        expiresAt: grant.expiresAt
-      })
-      return `${JIRA_IMAGE_SCHEME}://attachment/${existing}`
-    }
-  }
-  evictOldestGrants()
-  const reference = randomUUID()
   const expiresAt = Date.now() + GRANT_TTL_MS
-  grants.set(reference, {
-    siteId: client.site.id,
+  const grant = current ?? {
+    siteId: site.id,
     meta,
-    epoch: attachmentImagesEpoch(client.site.id),
+    epoch: attachmentImagesEpoch(site.id),
     expiresAt
-  })
-  references.set(identity, reference)
-  grantListener?.({ reference, siteId: client.site.id, meta, expiresAt })
+  }
+  grant.meta = meta
+  grant.expiresAt = expiresAt
+  pool.nextExpiry = Math.min(pool.nextExpiry, expiresAt)
+  pool.grants.set(reference, grant)
+  pool.references.set(identity, reference)
+  grantListener?.({ reference, siteId: site.id, meta, expiresAt })
   return `${JIRA_IMAGE_SCHEME}://attachment/${reference}`
+}
+
+function findGrant(reference: string): ImageGrant | undefined {
+  return attachments.grants.get(reference) ?? avatars.grants.get(reference)
 }
 
 /** Restores a grant a previous backend incarnation minted; main sends it only to a fresh grant table. */
 export function restoreAttachmentImageGrant(snapshot: AttachmentImageGrantSnapshot): void {
-  revokeExpired()
   // A site cleared in this backend (disconnect or reconnect) revokes every earlier reference too.
   if (
     snapshot.expiresAt <= Date.now() ||
-    grants.has(snapshot.reference) ||
+    findGrant(snapshot.reference) ||
     attachmentImagesEpoch(snapshot.siteId) !== 0
   ) {
     return
   }
-  evictOldestGrants()
-  grants.set(snapshot.reference, {
+  const pool = poolFor(snapshot.meta)
+  makeRoom(pool)
+  const expiresAt = Math.min(snapshot.expiresAt, Date.now() + GRANT_TTL_MS)
+  pool.nextExpiry = Math.min(pool.nextExpiry, expiresAt)
+  pool.grants.set(snapshot.reference, {
     siteId: snapshot.siteId,
     meta: snapshot.meta,
     epoch: attachmentImagesEpoch(snapshot.siteId),
-    expiresAt: Math.min(snapshot.expiresAt, Date.now() + GRANT_TTL_MS)
+    expiresAt
   })
   const identity = `${snapshot.siteId}::${snapshot.meta.id}`
-  if (!references.has(identity)) {
-    references.set(identity, snapshot.reference)
+  if (!pool.references.has(identity)) {
+    pool.references.set(identity, snapshot.reference)
   }
 }
 
 export function attachmentImageGrant(reference: string): ImageGrant | null {
-  revokeExpired()
-  return grants.get(reference) ?? null
+  const grant = findGrant(reference)
+  if (!grant) {
+    return null
+  }
+  if (!isGrantLive(grant)) {
+    revokeGrant(reference, grant)
+    return null
+  }
+  return grant
 }
 
 export function isAttachmentImageGrantCurrent(reference: string, grant: ImageGrant): boolean {

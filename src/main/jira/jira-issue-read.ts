@@ -82,14 +82,14 @@ export async function getIssue(
       const prepared = mediaRequest
         ? await prepareMediaResolver(entry, mediaRequest, mediaFormat)
         : undefined
-      const mapped = mapJiraIssue(entry.site, issue, prepared?.options, agileFields)
+      const mapped = mapJiraIssue(entry.site, issue, prepared?.options, agileFields, mediaFormat)
       if (prepared) {
         flushMediaResolutionWarn(entry, prepared)
       }
       return mapped
     } catch (error) {
       console.warn('[jira] getIssue media load failed:', error)
-      return mapJiraIssue(entry.site, issue, undefined, agileFields)
+      return mapJiraIssue(entry.site, issue, undefined, agileFields, mediaFormat)
     }
   }
   return null

@@ -76,6 +76,7 @@ export type JiraUser = {
   displayName: string
   email?: string | null
   avatarUrl?: string
+  avatarImageUrl?: string
 }
 
 export type JiraPriority = {
