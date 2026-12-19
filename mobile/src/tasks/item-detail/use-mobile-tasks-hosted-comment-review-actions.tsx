@@ -9,6 +9,7 @@ import { useCallback } from 'react'
 import type { DetailComment, GitHubAssignableUser } from '../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { splitReviewerList } from './mobile-tasks-reviewer-linear'
+import { clearDraftIfUnchanged } from './task-draft-rows'
 import {
   githubIssueCommentWrite,
   gitlabIssueCommentWrite,
@@ -218,6 +219,7 @@ export function useMobileTasksHostedCommentReviewActions<
       if (!client || item.source.type !== 'pr') {
         return
       }
+      const sentDraft = itemReviewersDraft.trim()
       const reviewers = logins ?? splitReviewerList(itemReviewersDraft)
       if (reviewers.length === 0) {
         return
@@ -294,8 +296,8 @@ export function useMobileTasksHostedCommentReviewActions<
             ? { ...current, reviewRequests: nextReviewRequests }
             : current
         )
-        if (!logins) {
-          setItemReviewersDraft('')
+        if (!logins && isCurrent()) {
+          setItemReviewersDraft((current) => clearDraftIfUnchanged(current, sentDraft))
         }
       } catch (err) {
         if (!isCurrent()) {

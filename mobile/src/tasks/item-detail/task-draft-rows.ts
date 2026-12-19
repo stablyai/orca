@@ -42,3 +42,8 @@ export function deleteDraftIfUnchanged(
   delete next[key]
   return next
 }
+
+/** Clears a draft string only if it still holds the trimmed text that was sent. */
+export function clearDraftIfUnchanged(current: string, sentTrimmed: string): string {
+  return current.trim() === sentTrimmed ? '' : current
+}

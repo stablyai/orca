@@ -10,6 +10,7 @@ import {
   projectRowType,
   splitRepositorySlug
 } from '../item-detail/mobile-tasks-item-mapping'
+import { clearDraftIfUnchanged } from '../item-detail/task-draft-rows'
 import {
   githubProjectCommentUpdate,
   githubProjectCommentWrite,
@@ -244,7 +245,9 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
               translate('tasks.itemActions.addCommentFailed', 'Failed to add comment')
           )
         }
-        setProjectCommentDraft('')
+        if (isProjectRowOpen(row)) {
+          setProjectCommentDraft((current) => clearDraftIfUnchanged(current, body))
+        }
         if (result.comment) {
           patchOpenProjectRowDetail(row, (detail) => ({
             ...detail,

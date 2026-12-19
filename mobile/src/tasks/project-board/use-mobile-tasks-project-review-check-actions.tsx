@@ -6,6 +6,7 @@ import type { GitHubAssignableUser, GitHubDetailFile } from '../mobile-tasks-pro
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
 import { projectRowGitHubRepository } from '../item-detail/mobile-tasks-item-mapping'
 import { splitReviewerList } from '../item-detail/mobile-tasks-reviewer-linear'
+import { clearDraftIfUnchanged } from '../item-detail/task-draft-rows'
 import {
   githubPullRequestChecksRead,
   githubPullRequestChecksRerun,
@@ -35,6 +36,7 @@ export function useMobileTasksProjectReviewCheckActions(model: ProjectMetadataAc
       if (!client || projectMutating || row.itemType !== 'PULL_REQUEST' || !repo) {
         return
       }
+      const sentDraft = projectReviewersDraft.trim()
       const reviewers = logins ?? splitReviewerList(projectReviewersDraft)
       if (reviewers.length === 0 || !row.content.number) {
         return
@@ -86,7 +88,7 @@ export function useMobileTasksProjectReviewCheckActions(model: ProjectMetadataAc
           reviewRequests: nextReviewRequests
         }))
         if (!logins && isProjectRowOpen(row)) {
-          setProjectReviewersDraft('')
+          setProjectReviewersDraft((current) => clearDraftIfUnchanged(current, sentDraft))
         }
       } catch (err) {
         triggerError()
