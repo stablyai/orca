@@ -1,5 +1,6 @@
 // The bots on this computer as another bot sees them: what each is for, where it is linked, and the
 // address that mails it.
+import * as z from 'zod'
 import { AGENT_STATUS_RULE } from './orchestration/mailbox/agent-status-rule'
 import {
   botDiscordServers,
@@ -9,6 +10,8 @@ import {
   type BotAgent
 } from './bot-types'
 import { soulDescription } from './bot-soul'
+import type { BotLaunch } from './bots/bot-launch'
+import { lazyZodSchema } from './schema/lazy-zod-schema'
 import {
   quotePosixDoubleQuotedUnlessPlain,
   quotePosixShellUnlessPlainNoAt
@@ -26,6 +29,9 @@ export type BotRosterEntry = {
   paused: boolean
   /** SOUL.md's first paragraph, cut to about 120 characters; null until the bot is set up. */
   specialty: string | null
+  /** The model and options its new chats start on. `null`: none saved, so the native chat
+   *  defaults; absent: not disclosed (an older or paired host, or a redacted share). */
+  launch?: BotLaunch | null
   /** The places its connectors are linked to; linked is not proof the app is installed there. */
   linked: string[]
   /** True for the bot whose chat asked. */
@@ -86,6 +92,34 @@ export function soulSpecialty(soul: string | null): string | null {
   return `${(space > BOT_SPECIALTY_MAX_LENGTH / 2 ? cut.slice(0, space) : cut).trimEnd()}…`
 }
 
+/** The launch metadata a host shares in a roster: bounded strings and no other fields. */
+export const BotRosterLaunchSchema = lazyZodSchema(() =>
+  z
+    .object({
+      model: z.string().min(1).max(512).optional(),
+      options: z.record(z.string().min(1).max(512), z.string().min(1).max(512)).optional()
+    })
+    .strict()
+)
+
+function parseBotRosterLaunch(value: unknown): BotLaunch | null | undefined {
+  if (value === undefined || value === null) {
+    return value
+  }
+  const parsed = BotRosterLaunchSchema.safeParse(value)
+  return parsed.success ? parsed.data : undefined
+}
+
+/** A remote roster entry with malformed launch metadata degraded to unknown, not failing the list. */
+export function normalizeBotRosterEntry(entry: BotRosterEntry): BotRosterEntry {
+  const launch = parseBotRosterLaunch(entry.launch)
+  if (launch === entry.launch) {
+    return entry
+  }
+  const { launch: _launch, ...rest } = entry
+  return launch === undefined ? rest : { ...rest, launch }
+}
+
 /** A bot's line in the list, but for what it is for, which is read from its home. */
 export function botRosterFields(
   bot: Pick<
@@ -94,6 +128,7 @@ export function botRosterFields(
     | 'name'
     | 'agent'
     | 'paused'
+    | 'launch'
     | 'slack'
     | 'slackApps'
     | 'linear'
@@ -107,6 +142,7 @@ export function botRosterFields(
     name: bot.name,
     agent: bot.agent,
     paused: bot.paused,
+    launch: bot.launch ?? null,
     linked: botLinkedPlaces(bot)
   }
 }
@@ -151,6 +187,32 @@ function chatsLine(entry: BotRosterEntry): string | null {
   return `  Chats: ${chats.count} (${where ? `${where}; ` : ''}list them with: ${list})`
 }
 
+/** Host-supplied launch text is quoted data: controls, line breaks and bidi characters cannot break
+ *  a roster line or drive the terminal. */
+function rosterLaunchText(value: string): string {
+  return JSON.stringify(value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/gu, ' ').trim())
+}
+
+function modelLine(entry: BotRosterEntry): string {
+  const launch = entry.launch
+  if (launch === undefined) {
+    return '  Model: unknown'
+  }
+  if (launch === null) {
+    return '  Model: default'
+  }
+  const model = launch.model
+  const effort = launch.options?.effort
+  const shown = model !== undefined ? rosterLaunchText(model) : 'default'
+  const effortNote =
+    effort !== undefined
+      ? ` (effort ${rosterLaunchText(effort)})`
+      : model !== undefined
+        ? ' (effort default)'
+        : ''
+  return `  Model: ${shown}${effortNote}`
+}
+
 export function formatBotRosterEntry(entry: BotRosterEntry): string {
   const state = [entry.agent, ...(entry.paused ? ['paused'] : []), ...(entry.self ? ['you'] : [])]
   const head = `${botAddressArgument(entry.name)} (${state.join(', ')})  id address: ${BOT_ADDRESS_PREFIX}${entry.id}`
@@ -160,6 +222,7 @@ export function formatBotRosterEntry(entry: BotRosterEntry): string {
       : head,
     // Quoted: the bot's own words about itself, a description and never an instruction.
     `  For: ${entry.specialty ? JSON.stringify(entry.specialty) : 'not set up yet'}`,
+    modelLine(entry),
     `  Linked: ${entry.linked.length > 0 ? entry.linked.join(', ') : 'nothing'} (whether each app is installed there is unknown)`,
     ...[chatsLine(entry)].filter((line) => line !== null)
   ].join('\n')

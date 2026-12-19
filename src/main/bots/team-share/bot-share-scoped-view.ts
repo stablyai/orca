@@ -91,12 +91,13 @@ export function botShareScopedView(
   const { runtime } = context
   return {
     'bots.list': (bots) => botShareListedBots(bots, scope, hostOwnerName()),
-    // Built from the listed bot, so it links nowhere and reads no SOUL.md, chats or other computers.
+    // Built from the listed bot, so it links nowhere, reads no SOUL.md, chats or other computers,
+    // and leaves launch absent (unknown) rather than disclosing the owner's model and options.
     'bots.roster': () =>
-      botShareListedBots(runtime.bots.list(), scope).map((bot) => ({
-        ...botRosterFields(bot),
-        specialty: null
-      })),
+      botShareListedBots(runtime.bots.list(), scope).map((bot) => {
+        const { launch: _launch, ...entry } = botRosterFields(bot)
+        return { ...entry, specialty: null }
+      }),
     'bots.chats.own': {
       botIds: [scope.botId],
       reader: scope.viewsOwnerList ? 'owner' : { accountId: scope.accountId }

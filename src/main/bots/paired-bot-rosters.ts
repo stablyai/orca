@@ -2,7 +2,11 @@
 // server's own roster, read from it, with the `--on` that reaches it.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { BotRosterEntry, BotRosterServer } from '../../shared/bot-roster'
+import {
+  BotRosterLaunchSchema,
+  type BotRosterEntry,
+  type BotRosterServer
+} from '../../shared/bot-roster'
 import { BOT_AGENTS } from '../../shared/bot-types'
 import { withTimeoutResult } from '../../shared/concurrency/promise-timeout-fallback'
 import type { RuntimeOrchestrationEnvelope } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -17,6 +21,7 @@ const PairedRosterEntry = lazyZodSchema(() =>
     agent: z.enum(BOT_AGENTS),
     paused: z.boolean(),
     specialty: z.string().nullable(),
+    launch: BotRosterLaunchSchema.nullable().optional().catch(undefined),
     linked: z.array(z.string())
   })
 )
