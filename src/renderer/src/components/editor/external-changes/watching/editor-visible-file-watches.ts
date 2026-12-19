@@ -1,6 +1,6 @@
 import type {
   FileChangedPayload,
-  FileWatchSnapshot
+  FileWatchSnapshot as Snapshot
 } from '../../../../../../shared/file-watch/file-watch-types'
 import type {
   FsChangedPayload,
@@ -23,21 +23,23 @@ import type { VisibleFileWatchTarget } from './editor-visible-file-watch-targets
 
 export const VISIBLE_FILE_WATCH_DELAY_MS = 250
 
+type WatchTargets = ReadonlyMap<string, VisibleFileWatchTarget>
+type WatchSource = 'answer' | 'event'
+type ReconciledWatch = { snapshot: Snapshot; document: string; verified: boolean }
+
 type HeldFileWatch = {
   id: string
   target: VisibleFileWatchTarget
   unavailable: boolean
-  awaitingBaseline?: FileWatchSnapshot
+  awaitingBaseline?: Snapshot
 }
 
 let nextWatchOwner = 0
 
-function sameSnapshot(a: FileWatchSnapshot, b: FileWatchSnapshot): boolean {
-  if (a.state === 'bound' && b.state === 'bound') {
-    return a.identity === b.identity && a.stamp === b.stamp
-  }
-  return a.state === b.state
-}
+const sameSnapshot = (a: Snapshot, b: Snapshot): boolean =>
+  a.state === 'bound' && b.state === 'bound'
+    ? a.identity === b.identity && a.stamp === b.stamp
+    : a.state === b.state
 
 const documentKey = (worktreeId: string, filePath: string): string =>
   `${worktreeId}\0${normalizeRuntimePathForComparison(filePath)}`
@@ -51,9 +53,10 @@ const isTombstoned = (mutation?: string): boolean =>
  */
 export class VisibleFileWatches {
   private readonly held = new Map<string, HeldFileWatch>()
-  /** Per document whose watch has answered: the last snapshot seen. */
-  private readonly reconciled = new Map<string, { snapshot: FileWatchSnapshot; document: string }>()
-  private desired: ReadonlyMap<string, VisibleFileWatchTarget> = new Map()
+  /** Per document whose watch has answered: the last snapshot seen and whether it was verified. */
+  private readonly reconciled = new Map<string, ReconciledWatch>()
+  private desired: WatchTargets = new Map()
+  private openFiles: AppState['openFiles'] = []
   private flushTimer: ReturnType<typeof setTimeout> | null = null
   private prunedFor: AppState['openFiles'] | null = null
   private stopAwaitingBaselines: (() => void) | null = null
@@ -70,56 +73,37 @@ export class VisibleFileWatches {
     this.unsubscribe = window.api.fs.onFileChanged((payload) => this.onFileChanged(payload))
   }
 
-  sync(
-    targets: ReadonlyMap<string, VisibleFileWatchTarget>,
-    openFiles: AppState['openFiles']
-  ): void {
+  sync(targets: WatchTargets, openFiles: AppState['openFiles']): void {
     this.desired = targets
-    if (this.flushTimer !== null) {
-      clearTimeout(this.flushTimer)
-      this.flushTimer = null
-    }
-    if (targets.size > 0 || this.held.size > 0) {
+    this.openFiles = openFiles
+    this.clearTimer()
+    if (targets.size > 0 || this.held.size > 0 || this.reconciled.size > 0) {
       this.flushTimer = setTimeout(() => {
         this.flushTimer = null
         this.flush()
       }, VISIBLE_FILE_WATCH_DELAY_MS)
     }
-    // Why: a closed tab's next open reads fresh, so its last snapshot would only hide a change.
-    // Why per open-files change: a tab switch must not walk every open file.
-    if (this.prunedFor !== openFiles && this.reconciled.size > 0) {
-      this.prunedFor = openFiles
-      let hasUnwanted = false
-      for (const key of this.reconciled.keys()) {
-        if (!targets.has(key)) {
-          hasUnwanted = true
-          break
-        }
-      }
-      if (hasUnwanted) {
-        const open = new Set(openFiles.map((file) => documentKey(file.worktreeId, file.filePath)))
-        for (const [key, { document }] of this.reconciled) {
-          if (!targets.has(key) && !open.has(document)) {
-            this.reconciled.delete(key)
-          }
-        }
-      }
-    }
   }
 
   dispose(): void {
-    if (this.flushTimer !== null) {
-      clearTimeout(this.flushTimer)
-      this.flushTimer = null
-    }
+    this.clearTimer()
     this.stopAwaitingBaselines?.()
     this.stopAwaitingBaselines = null
     this.desired = new Map()
+    this.openFiles = []
+    this.prunedFor = null
     this.unsubscribe()
     for (const [key, held] of this.held) {
       this.release(key, held)
     }
     this.reconciled.clear()
+  }
+
+  private clearTimer(): void {
+    if (this.flushTimer !== null) {
+      clearTimeout(this.flushTimer)
+      this.flushTimer = null
+    }
   }
 
   private flush(): void {
@@ -133,6 +117,32 @@ export class VisibleFileWatches {
     for (const [key, held] of this.held) {
       if (!targets.has(key)) {
         this.release(key, held)
+      }
+    }
+    this.prune()
+  }
+
+  private prune(): void {
+    // Why: a closed tab's next open reads fresh, so its last snapshot would only hide a change.
+    // Why per open-files change: a tab switch must not walk every open file.
+    if (this.prunedFor === this.openFiles || this.reconciled.size === 0) {
+      return
+    }
+    this.prunedFor = this.openFiles
+    let hasUnwanted = false
+    for (const key of this.reconciled.keys()) {
+      if (!this.desired.has(key)) {
+        hasUnwanted = true
+        break
+      }
+    }
+    if (!hasUnwanted) {
+      return
+    }
+    const open = new Set(this.openFiles.map((file) => documentKey(file.worktreeId, file.filePath)))
+    for (const [key, { document }] of this.reconciled) {
+      if (!this.desired.has(key) && !open.has(document)) {
+        this.reconciled.delete(key)
       }
     }
   }
@@ -204,12 +214,17 @@ export class VisibleFileWatches {
     }
   }
 
+  private tabFor(key: string, held: HeldFileWatch) {
+    return openFileIndex(useAppStore.getState().openFiles).get(
+      (this.desired.get(key) ?? held.target).fileId
+    )
+  }
+
   private checkAwaitingBaselines(): void {
-    const filesById = openFileIndex(useAppStore.getState().openFiles)
-    let ready: [string, HeldFileWatch, FileWatchSnapshot][] | undefined
+    let ready: [string, HeldFileWatch, Snapshot][] | undefined
     for (const [key, held] of this.held) {
       const snapshot = held.awaitingBaseline
-      const file = snapshot ? filesById.get(held.target.fileId) : undefined
+      const file = snapshot ? this.tabFor(key, held) : undefined
       if (
         snapshot &&
         file &&
@@ -228,83 +243,61 @@ export class VisibleFileWatches {
     }
   }
 
-  private record(key: string, held: HeldFileWatch, snapshot: FileWatchSnapshot): void {
-    this.reconciled.set(key, {
-      snapshot,
-      document: documentKey(held.target.worktreeId, held.target.documentPath)
-    })
+  private record(key: string, held: HeldFileWatch, snapshot: Snapshot, verified: boolean): void {
+    const document = documentKey(held.target.worktreeId, held.target.documentPath)
+    this.reconciled.set(key, { snapshot, document, verified })
   }
 
-  private isClosedPendingRelease(key: string, held: HeldFileWatch): boolean {
-    return (
-      !this.desired.has(key) &&
-      !openFileIndex(useAppStore.getState().openFiles).has(held.target.fileId)
-    )
-  }
-
-  private settle(
-    key: string,
-    held: HeldFileWatch,
-    snapshot: FileWatchSnapshot,
-    source: 'answer' | 'event'
-  ): void {
-    // Why: a closed tab's watch awaits flush release and has nothing to reload or remember.
-    if (this.isClosedPendingRelease(key, held)) {
-      return
-    }
-    const previous = this.reconciled.get(key)?.snapshot
-    if (previous === undefined && snapshot.state === 'bound' && source === 'answer') {
+  private settle(key: string, held: HeldFileWatch, snapshot: Snapshot, source: WatchSource): void {
+    const previous = this.reconciled.get(key)
+    if (!previous?.verified && snapshot.state === 'bound' && source === 'answer') {
       void this.catchUp(key, held, snapshot)
       return
     }
     this.clearAwait(held)
-    this.record(key, held, snapshot)
-    if (previous === undefined || !sameSnapshot(previous, snapshot)) {
+    this.record(key, held, snapshot, true)
+    if (!previous || !sameSnapshot(previous.snapshot, snapshot)) {
       this.reconcileAs(held.target, snapshot.state === 'missing' ? 'delete' : 'update')
     }
   }
 
-  /** No snapshot was seen before this answer, so compare this one tab's disk text with its baseline. */
-  private async catchUp(
-    key: string,
-    held: HeldFileWatch,
-    snapshot: FileWatchSnapshot
-  ): Promise<void> {
-    if (this.held.get(key) !== held || this.reconciled.has(key)) {
+  /** No verified snapshot yet, so compare this tab's disk text with its baseline, or its last stat snapshot. */
+  private async catchUp(key: string, held: HeldFileWatch, snapshot: Snapshot): Promise<void> {
+    if (this.held.get(key) !== held || this.reconciled.get(key)?.verified) {
       return
     }
-    const { target } = held
-    const file = openFileIndex(useAppStore.getState().openFiles).get(target.fileId)
+    const file = this.tabFor(key, held)
     if (!file) {
       return
     }
+    const { target } = held
     // Why: a deleted or renamed mark is cleared only by the reconcile, even when the text is unchanged.
     if (isTombstoned(file.externalMutation)) {
-      this.record(key, held, snapshot)
+      this.record(key, held, snapshot, true)
       this.reconcileAs(target, 'update')
       return
     }
     const baseline = file.lastKnownDiskSignature
-    // Why: the panel's first read may still be in flight; verify once it stamps rather than trusting this snapshot.
+    // Why: the panel's first read may still be in flight; keep waiting for a stamp, and use the stat snapshot until one arrives.
     if (baseline === undefined) {
+      const previous = this.reconciled.get(key)
+      this.record(key, held, snapshot, false)
       held.awaitingBaseline = snapshot
       this.syncBaselineSubscription()
+      if (previous && !sameSnapshot(previous.snapshot, snapshot)) {
+        this.reconcileAs(target, 'update')
+      }
       return
     }
     const runtimeEnvironmentId = file.runtimeEnvironmentId?.trim() || target.runtimeEnvironmentId
     const disk = await readFileForEchoVerification(target, file, runtimeEnvironmentId).catch(
       () => null
     )
-    // Why: a failed read proves no change; a released watch, closed tab, or newer live-event snapshot wins.
-    if (
-      !disk ||
-      this.held.get(key) !== held ||
-      this.reconciled.has(key) ||
-      this.isClosedPendingRelease(key, held)
-    ) {
+    // Why: a failed read proves no change; a released watch or newer verified snapshot wins.
+    if (!disk || this.held.get(key) !== held || this.reconciled.get(key)?.verified) {
       return
     }
-    this.record(key, held, snapshot)
+    this.record(key, held, snapshot, true)
     if (disk.isBinary || getDiskBaselineSignature(disk.content) !== baseline) {
       this.reconcileAs(target, 'update')
     }
