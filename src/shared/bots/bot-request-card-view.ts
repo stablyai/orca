@@ -28,6 +28,8 @@ export type BotRequestCardView = {
   /** Sent: the bot's name opens the chat it went to. */
   sent: boolean
   dot: BotRequestCardDot | null
+  /** In a turn's tracker, where every bot's part says how it stands: a handoff ended unanswered too. */
+  trackedDot: BotRequestCardDot | null
   /** On the row's mark: failed when not sent, running while the asked bot works. */
   badge: 'running' | 'failed' | null
   /** The answer, which the card opens to show. */
@@ -84,6 +86,7 @@ export function botRequestCardView(
     line,
     sent,
     dot,
+    trackedDot: dot ?? (sent && reading.outcome === 'unanswered' ? 'interrupted' : null),
     badge: !sent ? 'failed' : dot === 'working' ? 'running' : null,
     answer,
     copyText: [card.subject, answer].filter(Boolean).join('\n\n')

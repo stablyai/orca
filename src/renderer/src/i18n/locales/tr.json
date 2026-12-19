@@ -24399,6 +24399,19 @@
         "botsOff": "Botlar kapalı.",
         "couldNotTake": "{{bot}} işi üstlenemedi."
       },
+      "botHandoffs": {
+        "sentTo_one": "{{count}} bota gönderildi",
+        "sentTo_other": "{{count}} bota gönderildi",
+        "asked_one": "{{count}} bota soruldu",
+        "asked_other": "{{count}} bota soruldu",
+        "handedTo_one": "{{count}} bota devredildi",
+        "handedTo_other": "{{count}} bota devredildi",
+        "progress": "{{done}}/{{total}} tamamlandı",
+        "working": "{{bot}} çalışıyor",
+        "permission": "{{bot}} için izin gerekiyor",
+        "interrupted": "{{bot}} bitiremedi",
+        "done": "{{bot}} tamamladı"
+      },
       "creationChatNotOpened": "Worktree'niz hazır ancak sohbet açılamadı. Sohbeti mesajınızla birlikte açmak için yeniden deneyin.",
       "slashCommandDescriptions": {
         "clearConversation": "Sohbeti temizle",

@@ -25221,6 +25221,19 @@
         "botsOff": "機器人已關閉。",
         "couldNotTake": "{{bot}} 無法接下這項請求。"
       },
+      "botHandoffs": {
+        "sentTo_one": "已傳送給 {{count}} 個 bot",
+        "sentTo_other": "已傳送給 {{count}} 個 bot",
+        "asked_one": "已詢問 {{count}} 個 bot",
+        "asked_other": "已詢問 {{count}} 個 bot",
+        "handedTo_one": "已交給 {{count}} 個 bot",
+        "handedTo_other": "已交給 {{count}} 個 bot",
+        "progress": "已完成 {{done}}/{{total}}",
+        "working": "{{bot}} 執行中",
+        "permission": "{{bot}} 需要權限",
+        "interrupted": "{{bot}} 未完成",
+        "done": "{{bot}} 已完成"
+      },
       "mcp": {
         "status": {
           "notStarted": "尚未啟動",

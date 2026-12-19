@@ -27,9 +27,9 @@ export function nativeChatSlotJournalPosition(
   if (slot.kind !== 'message' || !(slot.drawsMessage || slot.statusAbove)) {
     return undefined
   }
-  // Item notes are as new as the newest note in them, folded ones included.
+  // A grouped row is as new as its newest member, folded item notes included.
   let newest = slot.message.journalPosition
-  for (const note of slot.itemNotes ?? slot.updates ?? []) {
+  for (const note of slot.itemNotes ?? slot.updates ?? slot.handoffs ?? []) {
     const at = note.botItemNote?.position ?? note.journalPosition
     if (at && (!newest || compareAgentJournalPositions(at, newest) > 0)) {
       newest = at
