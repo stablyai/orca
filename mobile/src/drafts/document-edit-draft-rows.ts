@@ -1,6 +1,7 @@
+import { decodeDeviceStoreValue } from '../device-store/device-store-value-codec'
+import { readPageDeviceStore } from '../mobile-web-shell/bridge/page-storage/page-device-store'
 import {
   durableDraftRow,
-  fitsDeviceStore,
   keepDurableDraftRow,
   pageDraftRowBackend,
   releaseDurableDraftRow,
@@ -13,16 +14,16 @@ import {
 import {
   documentEditDraftSchema,
   loadOrphanedMarkdownDrafts,
-  MARKDOWN_DRAFT_INDEX_REFRESH_MS,
   markdownTabDraftKey,
   pruneMarkdownDraftIndex,
-  registerMarkdownDraftLocation,
   resetMarkdownDraftIndexForTests,
   sameDocumentEditDraft,
   sameWorkspaceDraftScope,
+  wrapMarkdownDraftBackend,
   type DocumentEditDraft,
   type MarkdownDraftIndexEntry,
   type MarkdownDraftLocation,
+  type MarkdownIndexedSlot,
   type PersistedMarkdownDraft
 } from './markdown-draft-index'
 
@@ -34,93 +35,17 @@ export type {
   PersistedMarkdownDraft
 } from './markdown-draft-index'
 
-type MarkdownIndexTarget = { scope: WorkspaceDraftScope; tabId: string }
-
-type Slot = {
-  draft: DocumentEditDraft | null
+type Slot = MarkdownIndexedSlot & {
   // Set by the first save; what the row held before then no longer applies.
   saved: boolean
   // The row's edits are on offer in an editor, waiting for Restore or Discard.
   offered: boolean
-  markdown?: MarkdownDraftLocation
-  // Set for clear-only paths (such as discard after restart) so clearing removes the index without enrolling empty metadata.
-  indexTarget?: MarkdownIndexTarget
-  indexedMeta: string | null
-  indexedAt: number | null
-  indexSeq: number
-  backend?: DurableDraftRowBackend
   row: DurableDraftRow
 }
 const slots = new Map<string, Slot>()
 
 export const fileEditDraftKey = (scope: WorkspaceDraftScope, path: string): string =>
   workspaceDraftRowKey('fileEdit', scope, path)
-
-const metaKeyOf = (loc: MarkdownDraftLocation) =>
-  `${loc.title}\0${loc.relativePath}\0${loc.filePath}`
-
-function enrollIndex(slot: Slot, md: MarkdownDraftLocation, refresh: boolean): void {
-  const meta = metaKeyOf(md)
-  const seq = ++slot.indexSeq
-  if (refresh) {
-    slot.indexedMeta = meta
-    slot.indexedAt = Date.now()
-  }
-  void registerMarkdownDraftLocation(md, refresh ? { refresh: true } : undefined)
-    .catch(() => null)
-    .then((refreshedAt) => {
-      if (slot.indexSeq !== seq) {
-        return
-      }
-      if (refreshedAt !== null && slot.draft !== null) {
-        slot.indexedMeta = meta
-        slot.indexedAt = refreshedAt
-      } else if (refresh && refreshedAt === null) {
-        slot.indexedMeta = null
-        slot.indexedAt = null
-      }
-    })
-}
-
-function wrapMarkdownBackend(slot: Slot, draft: DurableDraftRowBackend): DurableDraftRowBackend {
-  slot.backend = draft
-  return {
-    async read() {
-      const result = await draft.read()
-      if (result.ok && slot.markdown && documentEditDraftSchema.safeParse(result.value).success) {
-        enrollIndex(slot, slot.markdown, false)
-      }
-      return result
-    },
-    async write(value) {
-      // Write the draft row first and keep index maintenance off the draft-row queue so hide-flush is never delayed.
-      if (!(await draft.write(value))) {
-        return false
-      }
-      const md = slot.markdown
-      const target = md ?? slot.indexTarget
-      if (!target) {
-        return true
-      }
-      if (value === null || !fitsDeviceStore(value)) {
-        slot.indexSeq += 1
-        slot.indexedMeta = null
-        slot.indexedAt = null
-        void pruneMarkdownDraftIndex(target.scope, [target.tabId]).catch(() => false)
-        return true
-      }
-      if (
-        md &&
-        (slot.indexedMeta !== metaKeyOf(md) ||
-          slot.indexedAt === null ||
-          Date.now() - slot.indexedAt >= MARKDOWN_DRAFT_INDEX_REFRESH_MS)
-      ) {
-        enrollIndex(slot, md, true)
-      }
-      return true
-    }
-  }
-}
 
 function slotFor(key: string, markdown?: MarkdownDraftLocation): Slot {
   let slot = slots.get(key)
@@ -144,7 +69,7 @@ function slotFor(key: string, markdown?: MarkdownDraftLocation): Slot {
       row: durableDraftRow(key, {
         // The backend clears a draft past the store's cap, so it is encoded once per write.
         backend: () =>
-          wrapMarkdownBackend(created, pageDraftRowBackend(key, { clearOverCap: true })),
+          wrapMarkdownDraftBackend(created, pageDraftRowBackend(key, { clearOverCap: true })),
         snapshot: () => created.draft,
         restore: (value) => {
           const parsed = documentEditDraftSchema.safeParse(value)
@@ -218,6 +143,22 @@ export function dropMarkdownTabDraft(scope: WorkspaceDraftScope, tabId: string):
   }
 }
 
+async function readStoredDraftValue(
+  key: string,
+  fallback?: DurableDraftRowBackend
+): Promise<{ ok: true; value: unknown } | { ok: false }> {
+  const store = readPageDeviceStore()
+  if (!store?.available()) {
+    return (fallback ?? pageDraftRowBackend(key)).read()
+  }
+  const read = await store.read('draft', [key])
+  if (read.status !== 'ok') {
+    return { ok: false }
+  }
+  const raw = read.values[0] ?? null
+  return { ok: true, value: raw === null ? null : decodeDeviceStoreValue(raw) }
+}
+
 /** Only clear the offered version and confirm storage cleared it before removing the orphaned tab. */
 export async function discardMarkdownTabDraft(
   scope: WorkspaceDraftScope,
@@ -230,16 +171,14 @@ export async function discardMarkdownTabDraft(
     return false
   }
   const backend = existing?.backend ?? pageDraftRowBackend(key)
-  const stored = await backend.read()
-  if (!stored.ok) {
-    return false
-  }
-  const current = documentEditDraftSchema.safeParse(stored.value)
+  const stored = await readStoredDraftValue(key, existing?.backend)
+  const current = stored.ok ? documentEditDraftSchema.safeParse(stored.value) : null
   if (
-    expected &&
-    !existing?.saved &&
-    current.success &&
-    !sameDocumentEditDraft(current.data, expected)
+    !stored.ok ||
+    (expected &&
+      !existing?.saved &&
+      current?.success &&
+      !sameDocumentEditDraft(current.data, expected))
   ) {
     return false
   }
@@ -255,7 +194,6 @@ export async function discardMarkdownTabDraft(
     // Clear storage directly without allocating a Slot/Row when the tab was never opened on this page.
     return clearDirectly()
   }
-  liveSlot.indexTarget = { scope, tabId }
   await liveSlot.row.load()
   if (
     liveSlot.row.state() !== 'loaded' ||
@@ -271,11 +209,26 @@ export async function discardMarkdownTabDraft(
   liveSlot.offered = false
   saveDocumentEditDraft(key, null)
   await liveSlot.row.load()
-  const cleared = await (liveSlot.backend ?? backend).read()
+  const cleared = await readStoredDraftValue(key, liveSlot.backend ?? backend)
   if (!cleared.ok || cleared.value !== null) {
-    // Restore in-memory state when storage refused the clear (unless a newer edit already replaced it).
-    if (liveSlot.draft === null) {
-      Object.assign(liveSlot, prev)
+    const parsed = cleared.ok ? documentEditDraftSchema.safeParse(cleared.value) : null
+    const storedMatchesPrev =
+      prev.draft !== null &&
+      parsed?.success === true &&
+      sameDocumentEditDraft(parsed.data, prev.draft)
+    const activeSlot = slots.get(key)
+    if (activeSlot === liveSlot) {
+      if (liveSlot.draft === null && !liveSlot.offered) {
+        Object.assign(liveSlot, prev)
+        if (prev.draft !== null && !storedMatchesPrev) {
+          liveSlot.row.save(cleared.ok ? 'deferred' : 'immediate')
+        }
+      }
+    } else if (activeSlot === undefined && prev.draft !== null && !storedMatchesPrev) {
+      saveDocumentEditDraft(key, prev.draft, liveSlot.markdown)
+      if (!cleared.ok) {
+        slots.get(key)?.row.save('immediate')
+      }
     }
     return false
   }
@@ -305,10 +258,8 @@ export function loadOrphanedWorkspaceMarkdownDrafts(
       ),
     readInMemory: (tabId) => getDocumentEditDraftSnapshot(keyOf(tabId)),
     hasActiveInMemory: (tabId) => hasActiveDocumentEditDraft(keyOf(tabId)),
-    isClearedInMemory: (tabId) => {
-      const slot = slots.get(keyOf(tabId))
-      return slot !== undefined && slot.saved && slot.draft === null && !slot.offered
-    }
+    isClearedInMemory: (tabId) =>
+      Boolean(slots.get(keyOf(tabId))?.saved && !hasActiveDocumentEditDraft(keyOf(tabId)))
   })
 }
 

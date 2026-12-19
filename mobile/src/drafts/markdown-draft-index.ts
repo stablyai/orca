@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { decodeDeviceStoreValue } from '../device-store/device-store-value-codec'
 import { readPageDeviceStore } from '../mobile-web-shell/bridge/page-storage/page-device-store'
 import {
+  fitsDeviceStore,
   pageDraftRowBackend,
   workspaceDraftRowKey,
   type DurableDraftRowBackend,
@@ -239,6 +240,84 @@ export async function loadOrphanedMarkdownDrafts(
     void pruneMarkdownDraftIndex(scope, staleTabIds).catch(() => false)
   }
   return drafts.sort((a, b) => b.savedAt - a.savedAt)
+}
+
+export type MarkdownIndexedSlot = {
+  draft: DocumentEditDraft | null
+  markdown?: MarkdownDraftLocation
+  indexTarget?: { scope: WorkspaceDraftScope; tabId: string }
+  indexedMeta: string | null
+  indexedAt: number | null
+  indexSeq: number
+  backend?: DurableDraftRowBackend
+}
+
+const metaKeyOf = (loc: MarkdownDraftLocation) =>
+  `${loc.title}\0${loc.relativePath}\0${loc.filePath}`
+
+function enrollIndex(slot: MarkdownIndexedSlot, md: MarkdownDraftLocation, refresh: boolean): void {
+  const meta = metaKeyOf(md)
+  const seq = ++slot.indexSeq
+  if (refresh) {
+    slot.indexedMeta = meta
+    slot.indexedAt = Date.now()
+  }
+  void registerMarkdownDraftLocation(md, refresh ? { refresh: true } : undefined)
+    .catch(() => null)
+    .then((refreshedAt) => {
+      if (slot.indexSeq !== seq) {
+        return
+      }
+      if (refreshedAt !== null && slot.draft !== null) {
+        slot.indexedMeta = meta
+        slot.indexedAt = refreshedAt
+      } else if (refresh && refreshedAt === null) {
+        slot.indexedMeta = null
+        slot.indexedAt = null
+      }
+    })
+}
+
+export function wrapMarkdownDraftBackend(
+  slot: MarkdownIndexedSlot,
+  draft: DurableDraftRowBackend
+): DurableDraftRowBackend {
+  slot.backend = draft
+  return {
+    async read() {
+      const result = await draft.read()
+      if (result.ok && slot.markdown && documentEditDraftSchema.safeParse(result.value).success) {
+        enrollIndex(slot, slot.markdown, false)
+      }
+      return result
+    },
+    async write(value) {
+      if (!(await draft.write(value))) {
+        return false
+      }
+      const md = slot.markdown
+      const target = md ?? slot.indexTarget
+      if (!target) {
+        return true
+      }
+      if (value === null || !fitsDeviceStore(value)) {
+        slot.indexSeq += 1
+        slot.indexedMeta = null
+        slot.indexedAt = null
+        void pruneMarkdownDraftIndex(target.scope, [target.tabId]).catch(() => false)
+        return true
+      }
+      if (
+        md &&
+        (slot.indexedMeta !== metaKeyOf(md) ||
+          slot.indexedAt === null ||
+          Date.now() - slot.indexedAt >= MARKDOWN_DRAFT_INDEX_REFRESH_MS)
+      ) {
+        enrollIndex(slot, md, true)
+      }
+      return true
+    }
+  }
 }
 
 export function resetMarkdownDraftIndexForTests(): void {
