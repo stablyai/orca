@@ -75,24 +75,24 @@ async function resumedSources(
   if (!key || key === current.body.userItemId) {
     return null
   }
-  let opener = items.find((item) => item.itemId === key)
-  if (!opener && journal.canonicalItemIds) {
+  let start = items.findIndex((item) => item.itemId === key)
+  if (start === -1 && journal.canonicalItemIds) {
     const [alias] = await journal.canonicalItemIds([key])
-    opener = items.find((item) => item.itemId === alias?.canonicalItemId)
+    start = items.findIndex((item) => item.itemId === alias?.canonicalItemId)
   }
+  const opener = items[start]
   if (
     opener?.body.kind !== 'message' ||
     opener.body.role !== 'user' ||
-    opener.sequence > previous.sequence
+    start >= items.indexOf(previous)
   ) {
     return null
   }
   return botMemorySourcesOf(
     items
+      .slice(start + 1)
       .filter(
         (item) =>
-          item.sequence >= opener.sequence &&
-          item !== opener &&
           !(item.turnScope?.kind === 'turn' && item.turnScope.turnItemId === previous.itemId)
       )
       .map((item) => item.body)

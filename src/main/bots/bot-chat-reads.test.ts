@@ -49,7 +49,7 @@ const message = (role: 'user' | 'assistant' | 'reasoning', text: string): AgentJ
   blocks: [{ type: 'text', text }]
 })
 
-type ChatRow = [string, AgentJournalItemBody, AgentJournalRenderItem['turnScope']]
+type ChatRow = [string, AgentJournalItemBody, AgentJournalRenderItem['turnScope'], number?]
 
 function seedChat(database: Database, rows: ChatRow[]): void {
   migrateJournalDomainSchema(database)
@@ -58,8 +58,16 @@ function seedChat(database: Database, rows: ChatRow[]): void {
     VALUES('chat','workspace','epoch',?,1)`)
     .run(rows.length)
   runJournalTransaction(database, () => {
-    for (const [index, [itemId, body, turnScope]] of rows.entries()) {
-      const item = { itemId, revision: 1, sequence: index + 1, observedAt: 10, body, turnScope }
+    for (const [index, [itemId, body, turnScope, sequence = index + 1]] of rows.entries()) {
+      const item = {
+        itemId,
+        revision: 1,
+        sequence,
+        sequenceIndex: index,
+        observedAt: 10,
+        body,
+        turnScope
+      }
       writeJournalDomainCurrentItem(database, target, { item, hidden: false, ownerFence: 1 })
     }
   })
@@ -125,6 +133,7 @@ it('keeps a pending sender before a late result of the previous turn after a res
   })
   try {
     seedChat(chat, [
+      ['earlier', ask('Robin'), thread, 2],
       ['first', ask('Bob'), thread],
       ['t1', turn('t1', 'first'), thread],
       ['steer', ask('Ally'), prior],
