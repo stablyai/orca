@@ -154,3 +154,9 @@ export type PluginHostListEntry = {
     marketplace?: { reference: string; ref?: string; resolvedCommit: string }
   }
 }
+
+/** What `plugins.list` tells a phone: only plugins with a panel it may open, and only what its
+ *  Plugins screen draws (no paths, repository, capabilities or other panels). */
+export type PluginPhoneListEntry = Pick<PluginHostListEntry, 'pluginKey' | 'name' | 'status'> & {
+  panels: { id: string; title: string; mobile: true }[]
+}
