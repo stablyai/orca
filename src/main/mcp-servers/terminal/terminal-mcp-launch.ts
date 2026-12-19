@@ -62,6 +62,8 @@ export type TerminalMcpLaunchInput = {
   /** Set for a launch in a WSL distro. */
   wsl?: { distro: string | null }
   codexHome: string | null
+  /** Reads live permission before writing Orca's persistent Pi extension; false uses a launch file instead. */
+  isPiExtensionInstallAllowed?: () => boolean
 }
 
 type Deps = {
@@ -259,7 +261,10 @@ export async function withTerminalMcpServers(
         env: input.env,
         envToDelete: input.envToDelete,
         cwd: resolvedCwd.cwd,
-        ...(wslDelivery ? { wsl: wslDelivery } : {})
+        ...(wslDelivery ? { wsl: wslDelivery } : {}),
+        ...(input.isPiExtensionInstallAllowed
+          ? { isPiExtensionInstallAllowed: input.isPiExtensionInstallAllowed }
+          : {})
       },
       executable
     )

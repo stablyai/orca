@@ -134,7 +134,8 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     command: await withClaudeForkResumeFallback(input, openCodeLaunch.command, launchAgent, shell),
     env,
     shell,
-    connectionId
+    connectionId,
+    getSettings: input.getSettings
   })
   const pluginDir = !connectionId ? env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR : undefined
   const viewedCommand =
