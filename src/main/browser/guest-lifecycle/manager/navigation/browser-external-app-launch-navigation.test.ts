@@ -150,3 +150,20 @@ it('keeps the launch spent when Electron reports a renderer navigation with no i
 
   expect(noteBrowserStartedLoadCommitted).not.toHaveBeenCalled()
 })
+
+it.each(['will-navigate', 'will-redirect'] as const)(
+  'blocks uppercase FILE: URLs without requesting an external app launch on %s',
+  (eventName) => {
+    const preventDefault = vi.fn()
+    guest.emit(
+      eventName,
+      { preventDefault, initiator: TOP_FRAME },
+      'FILE:///etc/passwd',
+      false,
+      true
+    )
+
+    expect(preventDefault).toHaveBeenCalledTimes(1)
+    expect(requestBrowserExternalAppLaunch).not.toHaveBeenCalled()
+  }
+)

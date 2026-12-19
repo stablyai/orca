@@ -50,7 +50,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         return true
       }
       // Initial file previews are allowed; web navigations and redirects must not reach local files.
-      if (url.startsWith('file:')) {
+      if (/^file:/i.test(url.trimStart())) {
         event.preventDefault()
         return false
       }
