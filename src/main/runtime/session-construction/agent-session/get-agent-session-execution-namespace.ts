@@ -97,7 +97,8 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
   /** A saved restore replays the source pane as this host ran it; History and other user resumes keep current settings. */
   private savedRestoreRecipe(
     worktreeId: string,
-    request: Extract<RuntimeEnsureAgentSessionRequest, { kind: 'explicit' }>
+    request: Extract<RuntimeEnsureAgentSessionRequest, { kind: 'explicit' }>,
+    platform: NodeJS.Platform
   ): SleepingAgentLaunchConfig {
     // Why the source pane: a Wake opens a new tab, so `placement` names a pane that never ran it.
     const { tabId, leafId } = request.placement ?? {}
@@ -121,7 +122,8 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
             (row) => row.paneKey === sourcePaneKey
           )
         : undefined,
-      settings: this.store?.getSettings()
+      settings: this.store?.getSettings(),
+      platform
     })
   }
 
@@ -171,7 +173,15 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
     // Use the resolved PTY route, not display repo metadata that may belong to another host.
     const isRemote = Boolean(workspace.connectionId)
     const restored =
-      request.resumeOrigin === 'saved' ? this.savedRestoreRecipe(workspace.id, request) : undefined
+      request.resumeOrigin === 'saved'
+        ? this.savedRestoreRecipe(
+            workspace.id,
+            request,
+            isRemote
+              ? platform
+              : (localAgentHostPlatform(platform, launchRuntime.pty.shellOverride) ?? platform)
+          )
+        : undefined
     const startup = buildAgentResumeStartupPlan(
       resolveWslHostAgentResumeInputs({
         agent: request.agent,

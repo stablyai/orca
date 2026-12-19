@@ -29,6 +29,22 @@ export type ResumeLaunchRecipeOptions = {
   accountRestart?: boolean
 }
 
+/** Whether `name` is the same variable as a permission/account-home name on this host. Windows
+ *  upcasing folds some non-ASCII names (ſ -> S) onto the canonical spelling, so the comparison
+ *  must fold the same way `overlayEnvironmentVariables` will. */
+function envNameBlocked(
+  name: string,
+  target: string,
+  platform: NodeJS.Platform | null | undefined
+): boolean {
+  if (permissionEnvNameMatches(name, target, platform)) {
+    return true
+  }
+  return (
+    platform === 'win32' && name.toUpperCase().toLowerCase() === target.toUpperCase().toLowerCase()
+  )
+}
+
 /** Today's env for the agent, minus its permission-bearing entries: a restore never takes a bypass
  *  it did not launch with (#38998). Runtime config such as a proxy is not a permission, so it applies. */
 function configuredAgentEnv(
@@ -45,9 +61,8 @@ function configuredAgentEnv(
   const accountHome = accountRestart ? ACCOUNT_HOME_ENV[agent] : undefined
   const entries = Object.entries(configured).filter(
     ([name]) =>
-      !permissionNames.some((permissionName) =>
-        permissionEnvNameMatches(name, permissionName, platform)
-      ) && !(accountHome && permissionEnvNameMatches(name, accountHome, platform))
+      !permissionNames.some((permissionName) => envNameBlocked(name, permissionName, platform)) &&
+      !(accountHome && envNameBlocked(name, accountHome, platform))
   )
   return entries.length > 0 ? Object.fromEntries(entries) : null
 }
@@ -83,13 +98,25 @@ export function resolveResumeLaunchRecipe(
       }
   const platform = options?.platform ?? agentPermissionHostPlatform()
   const configured = configuredAgentEnv(agent, settings, platform, options?.accountRestart ?? false)
+  // Why strip the recorded home on a switch: it names the previous account, and a differently
+  // cased alias would survive alongside the selected account's pinned variable.
+  const accountHome = options?.accountRestart ? ACCOUNT_HOME_ENV[agent] : undefined
+  const baseEnv =
+    accountHome &&
+    Object.keys(recipe.agentEnv).some((name) => envNameBlocked(name, accountHome, platform))
+      ? Object.fromEntries(
+          Object.entries(recipe.agentEnv).filter(
+            ([name]) => !envNameBlocked(name, accountHome, platform)
+          )
+        )
+      : recipe.agentEnv
   if (!configured) {
-    return recipe
+    return baseEnv === recipe.agentEnv ? recipe : { ...recipe, agentEnv: baseEnv }
   }
   // Why overlay on Windows: both spellings of one variable must not reach the child.
   const agentEnv =
     platform === 'win32'
-      ? overlayEnvironmentVariables(recipe.agentEnv, configured, platform)
-      : { ...recipe.agentEnv, ...configured }
+      ? overlayEnvironmentVariables(baseEnv, configured, platform)
+      : { ...baseEnv, ...configured }
   return { ...recipe, agentEnv }
 }

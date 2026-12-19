@@ -21,6 +21,8 @@ export function resolveSavedRestoreLaunchRecipe(args: {
   record: SleepingAgentSessionRecord | undefined
   liveRow: AgentStatusIpcPayload | undefined
   settings?: ResumeLaunchEnvSettings | null
+  /** The execution host's platform; the paired server's own platform is only the fallback. */
+  platform?: NodeJS.Platform | null
 }): SleepingAgentLaunchConfig {
   const { agent } = args
   const sameSession = (session: AgentProviderSessionMetadata | null | undefined) =>
@@ -34,7 +36,10 @@ export function resolveSavedRestoreLaunchRecipe(args: {
       recorded.launchConfig,
       agent,
       recorded.providerSession,
-      args.settings
+      args.settings,
+      {
+        platform: args.platform
+      }
     )
   }
   const live =
@@ -45,6 +50,9 @@ export function resolveSavedRestoreLaunchRecipe(args: {
     undefined,
     agent,
     live ?? recorded?.providerSession,
-    args.settings
+    args.settings,
+    {
+      platform: args.platform
+    }
   )
 }

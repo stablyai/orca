@@ -88,3 +88,25 @@ it('replaces a recorded case variant instead of forwarding both aliases on Windo
   )
   expect(Object.entries(recipe.agentEnv)).toEqual([['HTTPS_PROXY', 'new']])
 })
+
+it('blocks permission aliases that Windows upcasing folds onto the canonical name', () => {
+  const recipe = resolveResumeLaunchRecipe(
+    undefined,
+    'goose',
+    null,
+    { agentDefaultEnv: { goose: { gooſe_mode: 'approve-all', HTTP_PROXY: 'p' } } },
+    { platform: 'win32' }
+  )
+  expect(recipe.agentEnv).toEqual({ HTTP_PROXY: 'p' })
+})
+
+it('strips a recorded CODEX_HOME on an account switch, but replays it otherwise', () => {
+  const recorded = { agentArgs: '', agentEnv: { CODEX_HOME: 'C:\\old-account', HTTP_PROXY: 'p' } }
+  expect(resolveResumeLaunchRecipe(recorded, 'codex', null, null).agentEnv).toEqual({
+    CODEX_HOME: 'C:\\old-account',
+    HTTP_PROXY: 'p'
+  })
+  expect(
+    resolveResumeLaunchRecipe(recorded, 'codex', null, null, { accountRestart: true }).agentEnv
+  ).toEqual({ HTTP_PROXY: 'p' })
+})
