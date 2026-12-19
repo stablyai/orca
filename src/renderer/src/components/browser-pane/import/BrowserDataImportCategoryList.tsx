@@ -50,7 +50,7 @@ export function BrowserDataImportCategoryList({
   const cookiesDetailId = `${idPrefix}-cookies-detail`
 
   return (
-    <div className="rounded-xl border border-border/80 bg-card/60 divide-y divide-border/60">
+    <div className="space-y-0.5 rounded-xl border border-border/80 bg-card/60 p-1">
       {BROWSER_IMPORT_CATEGORY_ORDER.map((category) => {
         const chromiumOnly = category === 'passwords' || category === 'extensions'
         const blockedByRemote = cookiesOnlyRemote && category !== 'cookies'
@@ -90,7 +90,7 @@ export function BrowserDataImportCategoryList({
                 </span>
                 {blockedByRemote ? (
                   <span className="block text-2xs text-muted-foreground">
-                    {t('browser.import.localProfilesOnly', 'Local profiles only')}
+                    {t('browser.import.localProfilesOnly', 'Not on remote hosts yet')}
                   </span>
                 ) : blockedByBrowser ? (
                   <span className="block text-2xs text-muted-foreground">
@@ -132,14 +132,14 @@ export function BrowserDataImportCategoryList({
         )
 
         const row = isRunningRow ? (
-          <div className="flex items-center justify-between gap-3 px-3.5 py-3 opacity-80">
+          <div className="flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 opacity-80">
             {rowContent}
           </div>
         ) : (
           <label
             htmlFor={switchId}
             className={cn(
-              'flex items-center justify-between gap-3 px-3.5 py-3 transition-colors',
+              'flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors',
               disabled ? 'cursor-default opacity-60' : 'cursor-pointer hover:bg-accent/40'
             )}
           >

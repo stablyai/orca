@@ -856,7 +856,6 @@
       "retry": "Yeniden dene",
       "done": "Bitti",
       "title": "Tarayıcınızdan içe aktar",
-      "subtitle": "Yerleşik tarayıcıya aktarılacak verileri seçin",
       "fromLabel": "Kaynak",
       "noBrowsers": "Bu cihazda desteklenen tarayıcı bulunamadı.",
       "detectingBrowsers": "Yüklü tarayıcılar aranıyor…",
@@ -889,12 +888,12 @@
       "actionShort": "İçe aktar",
       "completeSubtitle": "{{browser}} için özet",
       "completeSubtitleGeneric": "İçe aktarma sonuçlarını aşağıda inceleyin",
-      "localProfilesOnly": "Yalnızca yerel profiller",
       "status": {
         "success": "İçe aktarıldı",
         "warning": "Uyarılarla içe aktarıldı",
         "error": "İçe aktarılamadı"
       },
+      "localProfilesOnly": "Yalnızca yerel profiller",
       "cookiesHost": "{{host}} hedefine aktarılır",
       "sites": {
         "label": "Siteler",
@@ -905,7 +904,6 @@
         "loading": "Siteler okunuyor…",
         "empty": "{{browser}} içinde çerezi olan site yok",
         "noMatches": "Eşleşen site yok",
-        "ssoHint": "Google gibi başka bir site üzerinden oturum açan siteler o siteye de ihtiyaç duyar.",
         "count_one": "{{count}} site seçildi.",
         "count_other": "{{count}} site seçildi.",
         "truncated": "{{total}} siteden {{shown}} tanesi gösteriliyor. Daha fazlası için arayın.",

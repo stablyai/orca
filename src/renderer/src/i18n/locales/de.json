@@ -855,7 +855,6 @@
       "retry": "Erneut versuchen",
       "done": "Fertig",
       "title": "Aus dem Browser importieren",
-      "subtitle": "Daten für den Import in den integrierten Browser auswählen",
       "fromLabel": "Quelle",
       "noBrowsers": "Auf diesem Gerät wurden keine unterstützten Browser gefunden.",
       "detectingBrowsers": "Installierte Browser werden gesucht…",
@@ -888,12 +887,12 @@
       "actionShort": "Importieren",
       "completeSubtitle": "Zusammenfassung für {{browser}}",
       "completeSubtitleGeneric": "Die Importergebnisse stehen unten",
-      "localProfilesOnly": "Nur lokale Profile",
       "status": {
         "success": "Importiert",
         "warning": "Mit Warnungen importiert",
         "error": "Fehlgeschlagen"
       },
+      "localProfilesOnly": "Nur lokale Profile",
       "cookiesHost": "Wird in {{host}} importiert",
       "sites": {
         "label": "Websites",
@@ -904,7 +903,6 @@
         "loading": "Websites werden gelesen…",
         "empty": "Keine Websites mit Cookies in {{browser}}",
         "noMatches": "Keine passenden Websites",
-        "ssoHint": "Websites, die sich über eine andere Website wie Google anmelden, brauchen diese Website ebenfalls.",
         "count_one": "{{count}} Website ausgewählt.",
         "count_other": "{{count}} Websites ausgewählt.",
         "truncated": "{{shown}} von {{total}} Websites angezeigt. Suche, um weitere zu finden.",

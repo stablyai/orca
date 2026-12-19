@@ -26431,7 +26431,6 @@
       "retry": "重试",
       "done": "完成",
       "title": "从浏览器导入",
-      "subtitle": "选择要导入内置浏览器的数据",
       "fromLabel": "来源",
       "noBrowsers": "此设备上未找到受支持的浏览器",
       "detectingBrowsers": "正在查找已安装的浏览器…",
@@ -26461,12 +26460,12 @@
       "actionShort": "导入",
       "completeSubtitle": "{{browser}} 导入摘要",
       "completeSubtitleGeneric": "请查看下方的导入结果",
-      "localProfilesOnly": "仅适用于本地配置文件",
       "status": {
         "success": "已导入",
         "warning": "已导入，有警告",
         "error": "失败"
       },
+      "localProfilesOnly": "仅适用于本地配置文件",
       "cookiesHost": "导入到 {{host}}",
       "sites": {
         "label": "网站",
@@ -26477,7 +26476,6 @@
         "loading": "正在读取网站…",
         "empty": "{{browser}} 中没有带 Cookie 的网站",
         "noMatches": "没有匹配的网站",
-        "ssoHint": "通过其他网站（如 Google）登录的网站也需要导入该网站。",
         "count_other": "已选择 {{count}} 个网站。",
         "truncated": "显示 {{total}} 个网站中的 {{shown}} 个。搜索以查找更多。",
         "cap": "最多可选择 {{max}} 个网站。",

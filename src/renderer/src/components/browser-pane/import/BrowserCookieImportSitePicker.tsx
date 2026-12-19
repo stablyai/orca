@@ -114,7 +114,7 @@ export function BrowserCookieImportSitePicker({
   }
 
   return (
-    <div className="space-y-2 px-3.5 pb-3 pl-10">
+    <div className="space-y-2 px-2.5 pt-2 pb-2 pl-9">
       <div className="flex items-center justify-between gap-3">
         <span className="text-xs text-muted-foreground">
           {t('browser.import.sites.label', 'Sites')}
@@ -237,25 +237,17 @@ export function BrowserCookieImportSitePicker({
               </p>
             ) : null}
           </div>
-          <div className="space-y-0.5 text-2xs text-muted-foreground">
-            <p role="status">
-              {atCap
-                ? `${t('browser.import.sites.cap', 'You can choose up to {{max}} sites.', {
-                    max: MAX_COOKIE_IMPORT_SITES
-                  })} `
-                : null}
-              {t('browser.import.sites.count', '{{count}} sites chosen.', {
-                count: chosen.size,
-                defaultValue_one: '{{count}} site chosen.'
-              })}
-            </p>
-            <p>
-              {t(
-                'browser.import.sites.ssoHint',
-                'Sites that sign in through another site, like Google, need that site too.'
-              )}
-            </p>
-          </div>
+          <p role="status" className="text-2xs text-muted-foreground">
+            {atCap
+              ? `${t('browser.import.sites.cap', 'You can choose up to {{max}} sites.', {
+                  max: MAX_COOKIE_IMPORT_SITES
+                })} `
+              : null}
+            {t('browser.import.sites.count', '{{count}} sites chosen.', {
+              count: chosen.size,
+              defaultValue_one: '{{count}} site chosen.'
+            })}
+          </p>
         </>
       ) : null}
     </div>

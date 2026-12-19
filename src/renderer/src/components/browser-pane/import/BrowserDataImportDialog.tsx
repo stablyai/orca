@@ -70,6 +70,7 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps): React
         scrollable
         busy={phase === 'importing'}
         showCloseButton={phase !== 'importing'}
+        {...(phase === 'complete' && results ? {} : { 'aria-describedby': undefined })}
         onCloseAutoFocus={(event) => {
           const target = returnFocusRef?.current?.isConnected
             ? returnFocusRef.current
@@ -114,9 +115,6 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps): React
           <>
             <DialogHeader>
               <DialogTitle>{t('browser.import.title', 'Import from your browser')}</DialogTitle>
-              <DialogDescription>
-                {t('browser.import.subtitle', 'Choose data to bring over to the built-in browser')}
-              </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-3">
@@ -172,6 +170,7 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps): React
                 type="button"
                 variant="ghost-muted"
                 size="xs"
+                className="-ml-1.5"
                 disabled={phase === 'importing'}
                 onClick={() => void handleImportFile()}
               >

@@ -491,7 +491,6 @@
       "retry": "Réessayer",
       "done": "Terminé",
       "title": "Importer depuis votre navigateur",
-      "subtitle": "Choisissez les données à importer dans le navigateur intégré",
       "fromLabel": "Source",
       "noBrowsers": "Aucun navigateur compatible trouvé sur cet appareil.",
       "detectingBrowsers": "Recherche des navigateurs installés…",
@@ -530,12 +529,12 @@
       "actionShort": "Importer",
       "completeSubtitle": "Récapitulatif pour {{browser}}",
       "completeSubtitleGeneric": "Consultez les résultats de l’importation ci-dessous",
-      "localProfilesOnly": "Profils locaux uniquement",
       "status": {
         "success": "Importé",
         "warning": "Importé avec des avertissements",
         "error": "Échec"
       },
+      "localProfilesOnly": "Profils locaux uniquement",
       "cookiesHost": "Importés dans {{host}}",
       "sites": {
         "label": "Sites",
@@ -546,7 +545,6 @@
         "loading": "Lecture des sites…",
         "empty": "Aucun site avec des cookies dans {{browser}}",
         "noMatches": "Aucun site correspondant",
-        "ssoHint": "Les sites qui se connectent via un autre site, comme Google, ont aussi besoin de ce site.",
         "count_one": "{{count}} site choisi.",
         "count_other": "{{count}} sites choisis.",
         "count_many": "{{count}} sites choisis.",
