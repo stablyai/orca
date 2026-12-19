@@ -88,6 +88,48 @@ describe('checkAgentLaunchModelPreferences for the Grok effort ladder', () => {
   })
 })
 
+describe('checkAgentLaunchModelPreferences for the Antigravity effort ladder', () => {
+  it('accepts the levels agy advertises for an unlisted model and launches them unchanged', () => {
+    for (const effort of ['xhigh', 'max']) {
+      expect(
+        checkAgentLaunchModelPreferences({ agent: 'antigravity', model: 'gemini-helium', effort })
+      ).toEqual({ preferences: { model: 'gemini-helium', effort } })
+    }
+  })
+
+  it('keeps the launch-only levels off the picker menu for models Orca does not seed', () => {
+    const effort = getAgentSessionOptionLaunchCatalog('antigravity')?.unknownModelOptions?.find(
+      (option) => option.id === 'effort'
+    )
+    expect(
+      effort?.kind.type === 'select' && effort.kind.choices.map((choice) => choice.value)
+    ).toEqual(['low', 'medium', 'high'])
+  })
+
+  it('sends the requested effort argv for an unlisted model', () => {
+    expect(
+      resolveAgentSessionOptionLaunch(
+        'antigravity',
+        { model: 'gemini-helium', effort: 'xhigh' },
+        [],
+        false
+      )
+    ).toMatchObject({
+      args: ['--model', 'gemini-helium', '--effort', 'xhigh'],
+      appliedValues: { model: 'gemini-helium', effort: 'xhigh' }
+    })
+  })
+
+  it('still refuses an effort agy never advertises', () => {
+    const rejected = checkAgentLaunchModelPreferences({
+      agent: 'antigravity',
+      model: 'gemini-helium',
+      effort: 'ultra'
+    })
+    expect('refusal' in rejected && rejected.refusal.code).toBe('invalid_argument')
+  })
+})
+
 describe('checkAgentLaunchModelPreferences for OpenCode efforts', () => {
   it('accepts OpenCode variant efforts without leaking static picker options or argv claims', () => {
     for (const effort of ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'default']) {

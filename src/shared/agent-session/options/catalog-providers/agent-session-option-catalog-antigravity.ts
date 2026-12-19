@@ -123,6 +123,8 @@ export const ANTIGRAVITY_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
     midSession: { kind: 'agent-picker', command: '/model' }
   },
   unknownModelOptions: [ANTIGRAVITY_EFFORT],
+  // agy accepts every level at launch; the picker only offers the levels common models share.
+  unknownModelLaunchOnlyEfforts: ['xhigh', 'max'],
   composeModelValue: (modelId, values) => composeAntigravityLaunchModel(modelId, values.effort)
 }
 
