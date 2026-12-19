@@ -1516,7 +1516,7 @@
     "artifacts": {
       "teamDisabled": "Tu equipo desactivó el uso compartido de artefactos.",
       "hostReadFailed": "No se pudo cargar desde {{host}} la configuración de publicación de artefactos.",
-      "hostUnsupported": "La publicación de artefactos no está disponible en {{host}}."
+      "hostUnsupported": "{{host}} necesita una versión más reciente de Orca para publicar artefactos. Actualiza Orca en {{host}}."
     },
     "navigation": {
       "browse": "Explorar ajustes",
@@ -2041,7 +2041,7 @@
     },
     "shareSkills": {
       "hostReadFailed": "No se pudo cargar la configuración de publicación de habilidades desde {{host}}.",
-      "hostUnsupported": "La publicación de habilidades no está disponible en {{host}}."
+      "hostUnsupported": "{{host}} necesita una versión más reciente de Orca para compartir habilidades. Actualiza Orca en {{host}}."
     },
     "linkedAccounts": {
       "unlink": "Desvincular",
@@ -2405,6 +2405,10 @@
         "readFailed": "No se pudo leer la configuración: {{message}}",
         "readFileFallback": "No se pudo leer el archivo de configuración"
       }
+    },
+    "openIn": {
+      "labelRequired": "Introduce una etiqueta de menú para guardar esta aplicación.",
+      "commandRequired": "Introduce un comando de terminal para guardar esta aplicación."
     }
   },
   "menu": {
@@ -3293,24 +3297,24 @@
             "toast": {
               "undecryptableAppBound": "Orca no puede descifrar {{value0}} de las cookies de este navegador porque utilizan cifrado vinculado a la aplicación. Puede importar cookies de un archivo utilizando \"De archivo...\".",
               "undecryptableAppBoundMixed": "Orca no puede descifrar {{value0}} de las cookies de este navegador porque usan cifrado vinculado a la aplicación; {{value1}} más no se pudo descifrar por otra razón. Puede importar cookies de un archivo utilizando \"De archivo...\".",
-              "undecryptableKeyring_one": "No se han podido descifrar las {{value0}} cookies porque el llavero del sistema no estaba disponible. Desbloquee su llavero de inicio de sesión (o instale un proveedor del Servicio Secreto como gnome-keyring) e importe de nuevo.",
+              "undecryptableKeyring_one": "No se ha podido descifrar {{value0}} cookie porque el llavero del sistema no estaba disponible. Desbloquee su llavero de inicio de sesión (o instale un proveedor del Servicio Secreto como gnome-keyring) e importe de nuevo.",
               "undecryptableKeyring_other": "No se han podido descifrar las {{value0}} cookies porque el llavero del sistema no estaba disponible. Desbloquee su llavero de inicio de sesión (o instale un proveedor del Servicio Secreto como gnome-keyring) e importe de nuevo.",
               "undecryptableKeyring_many": "No se han podido descifrar las {{value0}} cookies porque el llavero del sistema no estaba disponible. Desbloquee su llavero de inicio de sesión (o instale un proveedor del Servicio Secreto como gnome-keyring) e importe de nuevo.",
-              "undecryptableKeyringMixed_one": "Las cookies {{value0}} no se pudieron descifrar porque el llavero del sistema no estaba disponible; {{value1}} more no se pudo descifrar por otro motivo. Desbloquee su llavero de inicio de sesión (o instale un proveedor del Servicio Secreto como gnome-keyring) e importe de nuevo.",
-              "undecryptableKeyringMixed_other": "Las cookies {{value0}} no se pudieron descifrar porque el llavero del sistema no estaba disponible; {{value1}} more no se pudo descifrar por otro motivo. Desbloquee su llavero de inicio de sesión (o instale un proveedor del Servicio Secreto como gnome-keyring) e importe de nuevo.",
-              "undecryptableKeyringMixed_many": "Las cookies {{value0}} no se pudieron descifrar porque el llavero del sistema no estaba disponible; {{value1}} more no se pudo descifrar por otro motivo. Desbloquee su llavero de inicio de sesión (o instale un proveedor del Servicio Secreto como gnome-keyring) e importe de nuevo.",
-              "undecryptableUnknown_one": "No se han podido descifrar las {{value0}} cookies y se han omitido. Cierre el navegador de origen por completo y vuelva a intentar la importación.",
+              "undecryptableKeyringMixed_one": "No se ha podido descifrar {{value0}} cookie porque el llavero del sistema no estaba disponible; otras {{value1}} no se pudieron descifrar por otro motivo. Desbloquee su llavero de inicio de sesión (o instale un proveedor del Servicio Secreto como gnome-keyring) e importe de nuevo.",
+              "undecryptableKeyringMixed_other": "No se han podido descifrar {{value0}} cookies porque el llavero del sistema no estaba disponible; otras {{value1}} no se pudieron descifrar por otro motivo. Desbloquee su llavero de inicio de sesión (o instale un proveedor del Servicio Secreto como gnome-keyring) e importe de nuevo.",
+              "undecryptableKeyringMixed_many": "No se han podido descifrar {{value0}} cookies porque el llavero del sistema no estaba disponible; otras {{value1}} no se pudieron descifrar por otro motivo. Desbloquee su llavero de inicio de sesión (o instale un proveedor del Servicio Secreto como gnome-keyring) e importe de nuevo.",
+              "undecryptableUnknown_one": "No se ha podido descifrar {{value0}} cookie y se ha omitido. Cierre el navegador de origen por completo y vuelva a intentar la importación.",
               "undecryptableUnknown_other": "No se han podido descifrar las {{value0}} cookies y se han omitido. Cierre el navegador de origen por completo y vuelva a intentar la importación.",
               "undecryptableUnknown_many": "No se han podido descifrar las {{value0}} cookies y se han omitido. Cierre el navegador de origen por completo y vuelva a intentar la importación.",
               "unrecognizedWarning": "La importación de cookies finalizó con una advertencia que esta versión de Orca no reconoce. Actualice Orca para ver los detalles, luego revise este perfil antes de confiar en sus cookies.",
-              "undecryptableUnrecognizedReason_one": "Las cookies {{value0}} no se pudieron descifrar y se omitieron por una razón que esta versión de Orca no reconoce. Actualiza Orca para ver los detalles y vuelve a intentar la importación.",
-              "undecryptableUnrecognizedReason_other": "Las cookies {{value0}} no se pudieron descifrar y se omitieron por una razón que esta versión de Orca no reconoce. Actualiza Orca para ver los detalles y vuelve a intentar la importación.",
-              "undecryptableUnrecognizedReason_many": "Las cookies {{value0}} no se pudieron descifrar y se omitieron por una razón que esta versión de Orca no reconoce. Actualiza Orca para ver los detalles y vuelve a intentar la importación.",
-              "cookiesSkipped_one": "Se omitieron {{value0}} cookies.",
+              "undecryptableUnrecognizedReason_one": "No se pudo descifrar {{value0}} cookie y se omitió por una razón que esta versión de Orca no reconoce. Actualiza Orca para ver los detalles y vuelve a intentar la importación.",
+              "undecryptableUnrecognizedReason_other": "No se pudieron descifrar {{value0}} cookies y se omitieron por una razón que esta versión de Orca no reconoce. Actualiza Orca para ver los detalles y vuelve a intentar la importación.",
+              "undecryptableUnrecognizedReason_many": "No se pudieron descifrar {{value0}} cookies y se omitieron por una razón que esta versión de Orca no reconoce. Actualiza Orca para ver los detalles y vuelve a intentar la importación.",
+              "cookiesSkipped_one": "Se omitió {{value0}} cookie.",
               "cookiesSkipped_other": "Se omitieron {{value0}} cookies.",
               "cookiesSkipped_many": "Se omitieron {{value0}} cookies.",
               "partitionSkippedCounts": "Cookies con particiones de sitio ilegibles: {{value0}}. Cookies relacionadas también omitidas: {{value1}}. Comprueba estos sitios en este perfil antes de volver a iniciar sesión.",
-              "partitionSkipped_one": "No se importaron {{value0}} cookies porque no se pudo leer su partición de sitio. Vuelve a iniciar sesión en esos sitios en Orca.",
+              "partitionSkipped_one": "No se importó {{value0}} cookie porque no se pudo leer su partición de sitio. Vuelve a iniciar sesión en ese sitio en Orca.",
               "partitionSkipped_other": "No se importaron {{value0}} cookies porque no se pudo leer su partición de sitio. Vuelve a iniciar sesión en esos sitios en Orca.",
               "partitionSkipped_many": "No se importaron {{value0}} cookies porque no se pudo leer su partición de sitio. Vuelve a iniciar sesión en esos sitios en Orca.",
               "locationClientHosted": "Guardado en este dispositivo para {{value0}}.",
@@ -3321,7 +3325,7 @@
               "secretToolMissing": "Orca no pudo leer {{count}} de las cookies cifradas de {{browser}} porque secret-tool no está instalado. Instala libsecret-tools (o el equivalente de tu distribución) y vuelve a importar.",
               "cookieKeyLocked": "Orca no pudo leer {{count}} de las cookies cifradas de {{browser}} porque el acceso al llavero del sistema estaba bloqueado o se denegó. Desbloquea tu llavero de inicio de sesión, permite el acceso si se te solicita y vuelve a importar.",
               "cookieKeyUnavailable": "Orca no pudo leer {{count}} de las cookies cifradas de {{browser}} porque no se pudo leer la clave de cifrado de cookies. Vuelve a intentar la importación, importa las cookies con “Desde archivo…” o inicia sesión directamente en Orca.",
-              "otherUndecryptableCookies_one": "Otras {{count}} cookies no se pudieron descifrar por otro motivo.",
+              "otherUndecryptableCookies_one": "{{count}} cookie más no se pudo descifrar por otro motivo.",
               "otherUndecryptableCookies_other": "Otras {{count}} cookies no se pudieron descifrar por otro motivo.",
               "otherUndecryptableCookies_many": "Otras {{count}} cookies no se pudieron descifrar por otro motivo."
             }
@@ -5692,8 +5696,7 @@
             "TerminalQuickCommandAppendEnterSwitch": {
               "e4e5fed3b3": "Alternar agregar Enter",
               "c936c2d6d2": "Enviar inmediatamente en lugar de solo insertar texto.",
-              "5fa607d807": "Agregar Enter",
-              "767e4be3e3": "Agregar Enter: ejecutar inmediatamente"
+              "5fa607d807": "Agregar Enter"
             },
             "TerminalQuickCommandDialog": {
               "925b8e0f6e": "Avanzado",
@@ -5718,7 +5721,6 @@
             },
             "TerminalQuickCommandDialogFooter": {
               "2e2b958dfc": "Guardar",
-              "8dff838dea": "Guardar ({{value0}})",
               "28370f16b9": "Cancelar"
             },
             "TerminalQuickCommandLabelField": {
@@ -6052,7 +6054,6 @@
             "liveCapDetail": "Ya hay suficientes agentes en ejecución en este host. Tu sesión está guardada.",
             "pressureDetail": "El host está bajo mucha carga. Tu sesión está guardada.",
             "deadlineDetail": "El host estaba ocupado restaurando otras terminales. Tu sesión está guardada.",
-            "title": "En suspensión — haz clic para reanudar",
             "resume": "Reanudar",
             "resumeAutomaticRestores": "Reanudar las restauraciones automáticas"
           },
@@ -18898,7 +18899,6 @@
           "skippedConflictsExcluded_many": "Se excluyeron {{count}} conflictos no resueltos de esta vista de diff.",
           "820ec01f24": "Los archivos en conflicto se revisan por separado",
           "fd8892b120": "No hay cambios para mostrar",
-          "eb5f40e49c": "Esta vista de diff excluye los conflictos sin resolver porque el pipeline normal de diff de dos vías no es seguro para conflictos.",
           "ec5053c7f5": "Lado a lado",
           "f786fd54e1": "En línea",
           "ea08dae15b": "Contraer todo",
@@ -21518,7 +21518,7 @@
           "2fc727c831": "Artefacto actualizado",
           "fbb5018602": "Este archivo está vacío.",
           "6112db5a1c": "Este artefacto es demasiado grande para compartirlo.",
-          "e2ed5acd8c": "Orca no pudo leer este archivo. Ábrelo desde un espacio de trabajo e inténtalo de nuevo.",
+          "e2ed5acd8c": "Orca no pudo leer este archivo. Comprueba que todavía existe y que puedes abrirlo, e inténtalo de nuevo.",
           "visualUnreadable": "No se pudo leer esta visualización para compartirla.",
           "6d475e9b25": "Solo los archivos HTML y Markdown locales se pueden compartir como artefactos.",
           "29a406be09": "Los artefactos deben contener texto."
@@ -26905,8 +26905,17 @@
       },
       "cookieWarning": {
         "undecryptable": "Cookies que no se pudieron descifrar: {{count}}. Prueba a cerrar el navegador o a importar un archivo de cookies.",
+        "undecryptable_one": "No se pudo descifrar {{count}} cookie. Prueba a cerrar el navegador o a importar un archivo de cookies.",
+        "undecryptable_many": "No se pudieron descifrar {{count}} cookies. Prueba a cerrar el navegador o a importar un archivo de cookies.",
+        "undecryptable_other": "No se pudieron descifrar {{count}} cookies. Prueba a cerrar el navegador o a importar un archivo de cookies.",
         "partitionSkipped": "Cookies con particiones de sitio ilegibles: {{count}}.",
-        "writeRejected": "Cookies que no se pudieron guardar en la sesión: {{count}}."
+        "partitionSkipped_one": "{{count}} cookie tenía una partición de sitio ilegible.",
+        "partitionSkipped_many": "{{count}} cookies tenían particiones de sitio ilegibles.",
+        "partitionSkipped_other": "{{count}} cookies tenían particiones de sitio ilegibles.",
+        "writeRejected": "Cookies que no se pudieron guardar en la sesión: {{count}}.",
+        "writeRejected_one": "No se pudo guardar {{count}} cookie en la sesión.",
+        "writeRejected_many": "No se pudieron guardar {{count}} cookies en la sesión.",
+        "writeRejected_other": "No se pudieron guardar {{count}} cookies en la sesión."
       },
       "actionShort": "Importar",
       "completeSubtitle": "Resumen de {{browser}}",
@@ -26940,9 +26949,21 @@
       "canceled": "Se canceló la importación.",
       "closeBrowserFirst": "Asegúrate de que {{browser}} esté completamente cerrado",
       "cookiesAppBound": "{{count}} cookies usan cifrado vinculado a la aplicación y no se pudieron descifrar.",
+      "cookiesAppBound_one": "{{count}} cookie usa cifrado vinculado a la aplicación y no se pudo descifrar.",
+      "cookiesAppBound_many": "{{count}} cookies usan cifrado vinculado a la aplicación y no se pudieron descifrar.",
+      "cookiesAppBound_other": "{{count}} cookies usan cifrado vinculado a la aplicación y no se pudieron descifrar.",
       "cookiesKeyringUnavailable": "{{count}} cookies no se pudieron descifrar porque el llavero del sistema no estaba disponible.",
+      "cookiesKeyringUnavailable_one": "{{count}} cookie no se pudo descifrar porque el llavero del sistema no estaba disponible.",
+      "cookiesKeyringUnavailable_many": "{{count}} cookies no se pudieron descifrar porque el llavero del sistema no estaba disponible.",
+      "cookiesKeyringUnavailable_other": "{{count}} cookies no se pudieron descifrar porque el llavero del sistema no estaba disponible.",
       "cookiesPartitionSkipped": "{{count}} cookies tenían particiones de sitio ilegibles y se omitieron.",
+      "cookiesPartitionSkipped_one": "{{count}} cookie tenía una partición de sitio ilegible y se omitió.",
+      "cookiesPartitionSkipped_many": "{{count}} cookies tenían particiones de sitio ilegibles y se omitieron.",
+      "cookiesPartitionSkipped_other": "{{count}} cookies tenían particiones de sitio ilegibles y se omitieron.",
       "cookiesUndecryptable": "{{count}} cookies no se pudieron descifrar. Asegúrate de que el navegador esté completamente cerrado.",
+      "cookiesUndecryptable_one": "{{count}} cookie no se pudo descifrar. Asegúrate de que el navegador esté completamente cerrado.",
+      "cookiesUndecryptable_many": "{{count}} cookies no se pudieron descifrar. Asegúrate de que el navegador esté completamente cerrado.",
+      "cookiesUndecryptable_other": "{{count}} cookies no se pudieron descifrar. Asegúrate de que el navegador esté completamente cerrado.",
       "extensions": {
         "cantImportFromBrowser": "No se pueden importar extensiones desde {{browser}}.",
         "couldNotReadList": "No se pudo leer la lista de extensiones de {{browser}}.",
@@ -26960,6 +26981,9 @@
       "passwordsFailed": "No se pudieron importar las contraseñas.",
       "passwordsFailedShort": "No se pudieron importar las contraseñas",
       "passwordsUndecryptableCsvHint": "No se pudieron descifrar {{count}} contraseñas guardadas. Exporta un archivo CSV desde {{browser}} para importarlas.",
+      "passwordsUndecryptableCsvHint_one": "No se pudo descifrar {{count}} contraseña guardada. Exporta un archivo CSV desde {{browser}} para importarla.",
+      "passwordsUndecryptableCsvHint_many": "No se pudieron descifrar {{count}} contraseñas guardadas. Exporta un archivo CSV desde {{browser}} para importarlas.",
+      "passwordsUndecryptableCsvHint_other": "No se pudieron descifrar {{count}} contraseñas guardadas. Exporta un archivo CSV desde {{browser}} para importarlas.",
       "passwordsUnsupportedBrowser": "No se pueden importar contraseñas directamente desde {{browser}}."
     },
     "passkey": {
@@ -28489,7 +28513,26 @@
       "body": "Las alertas de pestañas y notificaciones siguen funcionando.",
       "gotIt": "Entendido"
     },
-    "inputAriaLabel": "Entrada de terminal"
+    "inputAriaLabel": "Entrada de terminal",
+    "close": {
+      "queuedTitle": "¿Detener el trabajo en estas pestañas?",
+      "queuedWarning": "Desactivar las confirmaciones afecta a todas las solicitudes de cierre pendientes.",
+      "stopAll": "Detener todas las pestañas ({{total}})",
+      "chat": "Chat"
+    },
+    "find": {
+      "tooLong": "Acortar búsqueda",
+      "invalidRegex": "Expresión regular no válida"
+    },
+    "sleep": {
+      "title": "Terminal en reposo",
+      "resumeThis": "Reanudar esta terminal"
+    },
+    "quick": {
+      "runHere": "Ejecutar de inmediato en la terminal actual.",
+      "insertHere": "Insertar en la terminal actual y esperar a que presiones Enter.",
+      "newTabRun": "La barra de pestañas siempre ejecuta este comando en una terminal nueva."
+    }
   },
   "quickOpen": {
     "moreMatchesAvailable": "Puede haber más coincidencias disponibles. Refina tu búsqueda para acotar los resultados.",
@@ -29136,7 +29179,9 @@
       "copyTooLarge": "Las celdas seleccionadas son demasiado grandes para copiarlas de forma segura.",
       "pasteExceedsTable": "El contenido para pegar excede la tabla. Añade filas o columnas primero.",
       "pasteTooManyCells": "Selecciona menos celdas para pegar a la vez."
-    }
+    },
+    "sortedAscending": "{{column}} en orden ascendente",
+    "sortedDescending": "{{column}} en orden descendente"
   },
   "worktree": {
     "nestedRemoval": {
@@ -31031,6 +31076,13 @@
     "externalManagers": {
       "onThisComputer": "{{providerLabel}} en este equipo",
       "cliNotOnPath": "Se encontraron tareas de {{providerLabel}}, pero la CLI de {{provider}} no está en el PATH."
+    },
+    "editor": {
+      "replaceTitle": "¿Reemplazar este borrador?",
+      "discardTitle": "¿Descartar los cambios sin guardar?",
+      "replaceDetails": "Se reemplazarán el nombre, el prompt, la programación y el período de gracia de la automatización.",
+      "discardNamed": "Se perderán los cambios de «{{name}}».",
+      "discardDetails": "Si cierras el editor, se eliminará este borrador."
     }
   },
   "codeHost": {
@@ -31630,7 +31682,7 @@
         "failed": "{{agent}} no pudo crear una imagen. Vuelve a intentarlo.",
         "face": "Generar una imagen",
         "agent": "Generar con {{agent}}",
-        "needsAgent": "Requiere tener sesión iniciada en Codex o Grok."
+        "setupAgents": "Configura Codex, Grok o Antigravity para generar imágenes."
       }
     },
     "linear": {
@@ -32503,10 +32555,8 @@
       "wslSettingUp": "Configurando…",
       "wslSetup": {
         "waiting": "Esperando a {{distro}}…",
-        "starting": "Iniciando {{distro}}",
         "installing": "Instalando el servidor de Orca en ~/.orca-remote",
         "connecting": "Conectando",
-        "findingAgents": "Buscando agentes en {{distro}}",
         "installingHint": "La primera vez también descarga su runtime de Node para Linux.",
         "failedTitle": "No se pudo configurar {{distro}}",
         "details": "Detalles",
@@ -32515,7 +32565,9 @@
         "title": "Configurando {{distro}} como host",
         "subtitle": "La primera vez tarda alrededor de un minuto. Tus archivos de Windows y otras distribuciones no se tocan.",
         "cancel": "Cancelar",
-        "failedGeneric": "El servidor de Orca no se inició en la distribución. Los detalles indican qué lo detuvo."
+        "failedGeneric": "El servidor de Orca no se inició en la distribución. Los detalles indican qué lo detuvo.",
+        "startingDistro": "Iniciando la distro",
+        "checkingAgents": "Buscando agentes"
       },
       "wslNoAgent": {
         "field": "No hay ningún agente en {{distro}}",
@@ -32977,7 +33029,8 @@
         "needsYou": "Nada requiere tu atención.",
         "title": "Aún no hay elementos",
         "short": "Aún no hay elementos. Cuando {{bot}} se encargue de algo, aparecerá aquí.",
-        "person": "No hay elementos de {{name}}."
+        "person": "No hay elementos de {{name}}.",
+        "openHome": "Abrir Home Chat"
       },
       "field": {
         "chat": "Chat",
@@ -33146,7 +33199,6 @@
       "pausedMatches_other": "{{count}} coincidencias en pausa",
       "pausedMatches_many": "{{count}} coincidencias en pausa",
       "showPaused": "Mostrar bots en pausa",
-      "show": "Mostrar",
       "matchCount_one": "{{count}} coincidencia",
       "matchCount_other": "{{count}} coincidencias",
       "matchCount_many": "{{count}} coincidencias",
@@ -33207,7 +33259,6 @@
       "onHost": "en {{host}}",
       "title": "Chats",
       "search": "Buscar chats y trabajadores",
-      "empty": "Aquí aparecen los chats laterales, los hilos de Slack y Linear y las ejecuciones de automatizaciones, cada uno con los trabajadores que inicia.",
       "searchRetry": "Probar de nuevo",
       "showMoreWorkers_one": "Mostrar {{count}} trabajador más",
       "showMoreWorkers_other": "Mostrar {{count}} trabajadores más",
@@ -33238,7 +33289,8 @@
         "you": "Tú",
         "everyone": "Todos"
       },
-      "kindConnector": "Chat de {{source}}"
+      "kindConnector": "Chat de {{source}}",
+      "emptyHint": "Aquí verás los chats nuevos, las ejecuciones de automatizaciones y sus trabajadores."
     },
     "needs": {
       "access": "{{person}} pidió acceso",
@@ -33317,7 +33369,6 @@
       "scrollRight": "Desplazar a la derecha · {{amount}} ocultos",
       "title": "Bots",
       "newBot": "Nuevo bot",
-      "startFromScratch": "Empezar de cero",
       "emptyCardTitle": "Tu compañero de equipo con IA",
       "emptySkip": "Omitir",
       "expand": "Expandir Bots",
@@ -33325,7 +33376,9 @@
       "summary": "{{action}}, total de bots: {{total}}, requieren tu atención: {{attention}}, sin leer: {{unread}}, en actividad: {{working}}",
       "new": "Nuevo bot o grupo",
       "expandAll": "Expandir todos los bots",
-      "collapseAll": "Contraer todos los bots"
+      "collapseAll": "Contraer todos los bots",
+      "emptyCardDetail": "Asigna tareas o programa el trabajo.",
+      "skipHint": "Desactivar los bots en este equipo"
     },
     "errors": {
       "nameTaken": "Otro bot ya tiene ese nombre.",
@@ -34022,7 +34075,7 @@
       "startAConversationWithThisGroupMentionBots": "Inicia una conversación con este grupo. Menciona a los bots con @Nombre o @everyone.",
       "repliesValue": "Respuestas: {{value0}}",
       "repliesPrefix": "Respuestas:",
-      "whoAnswers": "Quién responde a tus mensajes",
+      "whoAnswers": "Quién responde por defecto",
       "peerAsked": "{{from}} preguntó a {{to}}",
       "peerTold": "{{from}} avisó a {{to}}",
       "peerFollowedUp": "{{bot}} hizo un seguimiento",
@@ -34099,7 +34152,8 @@
       "continuedInNextMessage": "Continuó con tu siguiente mensaje",
       "renameThreadNeedsHostUpdate": "Actualiza Orca en {{host}} para renombrar hilos.",
       "claimWindowFailed": "No se pudo añadir este grupo a esta ventana.",
-      "attachmentsHostUnreachable": "No se puede conectar con {{host}}. Comprueba que esté en línea y conectado e inténtalo de nuevo."
+      "attachmentsHostUnreachable": "No se puede conectar con {{host}}. Comprueba que esté en línea y conectado e inténtalo de nuevo.",
+      "needsTwo": "Crea al menos dos bots para formar un grupo."
     },
     "import": {
       "nudgeOne": "Hemos encontrado un bot en {{app}}.",
@@ -34129,7 +34183,6 @@
       "removePath": "Quitar {{name}}",
       "sendStep": "Envía este mensaje a tu bot antiguo",
       "copied": "Copiado",
-      "seeMessage": "Ver el mensaje",
       "addStep": "Agregar la carpeta que creó",
       "replyLabel": "Su respuesta",
       "rowDetail": "{{kind}} de {{app}}",
@@ -34138,7 +34191,8 @@
       "importing": "Importando…",
       "fromExport": "Desde una exportación",
       "back": "Atrás",
-      "chooseExport": "Elige una carpeta o suelta aquí los archivos exportados."
+      "chooseExport": "Elige una carpeta o suelta aquí los archivos exportados.",
+      "preview": "Vista previa"
     },
     "composio": {
       "connectedAs": "Conectada como {{label}}",
