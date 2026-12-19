@@ -10337,7 +10337,7 @@
           "62ab430f94": "Collez l'en-tête Cookie complet depuis DevTools → Réseau → toute requête opencode.ai, y compris __Host-console_session (par ex.",
           "37b4b4a3f7": "auth=…; __Host-console_session=…",
           "0335bd31d5": "Collez l'en-tête complet du cookie opencode.ai, y compris __Host-console_session, pour la récupération de la limite de débit.",
-          "codexLoginLinkPending": "Codex a ouvert ce lien de connexion dans votre navigateur. Copiez-le pour terminer la connexion ailleurs : une fenêtre privée ou un autre profil.",
+          "codexLoginLinkPending": "Ouvrez ce lien dans le navigateur ou le profil à utiliser pour vous connecter à Codex.",
           "codexLoginLinkCopied": "Copié",
           "codexLoginLinkCopy": "Copier le lien",
           "codexLoginLinkOpen": "Ouvrir",

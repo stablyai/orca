@@ -40,24 +40,17 @@ async function addLocalCodex(
   }
 }
 
-export function AddAccountMenu({
-  model,
-  provider,
-  reveal
-}: {
-  model: AccountsPaneSectionModel
-  provider: 'claude' | 'codex'
+export function useAddAccountMenu(
+  model: AccountsPaneSectionModel,
+  provider: 'claude' | 'codex',
   reveal: (id: string) => void
-}) {
-  const t = useTranslate()
+) {
   const { accountOwner, accountRuntime, runClaudeAccountAction, runCodexAccountAction } = model
   const target = { runtime: accountRuntime.runtime, wslDistro: accountRuntime.wslDistro }
   const action = provider === 'codex' ? model.codexAction : model.claudeAction
   const pending = action === 'adding'
-  const unavailable = model.wslCapabilitiesLoading || model.accountRuntimeUnavailable
   const addClaude = (receive?: ReceiveLink) => {
     const copyLink = Boolean(receive)
-    reveal('accounts-claude')
     void runClaudeAccountAction('adding', () =>
       trackAccountAddition('claude', accountOwner, () =>
         accountOwner.kind === 'environment'
@@ -71,7 +64,6 @@ export function AddAccountMenu({
     )
   }
   const addCodex = (receive?: ReceiveLink) => {
-    reveal('accounts-codex')
     void runCodexAccountAction('adding', () =>
       trackAccountAddition('codex', accountOwner, () =>
         accountOwner.kind === 'environment'
@@ -81,7 +73,21 @@ export function AddAccountMenu({
     )
   }
   const add = provider === 'claude' ? addClaude : addCodex
-  const menu = useSignInMenuCopy(pending, add)
+  const menu = useSignInMenuCopy(pending, add, () => reveal(`accounts-${provider}`))
+  return { ...menu, provider, action }
+}
+
+export function AddAccountMenu({
+  model,
+  menu
+}: {
+  model: AccountsPaneSectionModel
+  menu: ReturnType<typeof useAddAccountMenu>
+}) {
+  const t = useTranslate()
+  const { provider, pending, action } = menu
+  const { accountOwner, accountRuntime } = model
+  const unavailable = model.wslCapabilitiesLoading || model.accountRuntimeUnavailable
   if (pending && !menu.copying && !accountAdditionShownInPrompt(provider, accountOwner)) {
     return (
       <AccountRowActionButton
@@ -135,7 +141,7 @@ export function AddAccountMenu({
             : t('accounts.directory.signInClaude', 'Sign in with Claude')
         }
         pending={pending}
-        onSignIn={() => add()}
+        onSignIn={menu.onSignIn}
         onCopy={copy ? menu.onCopy : undefined}
       />
     </AddAccountDropdown>

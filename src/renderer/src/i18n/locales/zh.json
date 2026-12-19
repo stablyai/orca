@@ -9492,7 +9492,7 @@
           "62ab430f94": "请从浏览器开发者工具 → 网络 → 任意 opencode.ai 请求中粘贴完整的 Cookie 请求头，其中应包含 __Host-console_session（例如",
           "37b4b4a3f7": "auth=…; __Host-console_session=…",
           "0335bd31d5": "请粘贴完整的 opencode.ai Cookie 请求头（包括 __Host-console_session），以获取速率限制信息",
-          "codexLoginLinkPending": "Codex 已在浏览器中打开此登录链接，复制链接即可在其他位置（无痕窗口或其他浏览器配置文件）完成登录",
+          "codexLoginLinkPending": "请在要用于登录 Codex 的浏览器或个人资料中打开此链接。",
           "codexLoginLinkCopied": "已复制",
           "codexLoginLinkCopy": "复制链接",
           "codexLoginLinkOpen": "打开",

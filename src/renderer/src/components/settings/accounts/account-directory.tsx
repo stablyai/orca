@@ -7,7 +7,7 @@ import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { SettingsHostBadge, settingsHostSentenceName } from '../host-scope/SettingsHostBadge'
 import { useIsNarrowerThan } from '../../rail-page/use-is-narrower-than'
-import { AddAccountMenu } from './add-account-menu'
+import { AddAccountMenu, useAddAccountMenu } from './add-account-menu'
 import type { useAutomaticAccountSwitching } from './providers/AutomaticAccountSwitchingSetting'
 import { AccountSwitchingBehavior, ProviderSettings } from './account-switching-behavior'
 import { AccountQuery } from './account-filter'
@@ -90,6 +90,8 @@ export function AccountDirectory({
     }
     reveal(id)
   }
+  const codexMenu = useAddAccountMenu(model, 'codex', revealAddition)
+  const claudeMenu = useAddAccountMenu(model, 'claude', revealAddition)
   const controls = (id: string) => {
     const provider =
       id === 'accounts-codex'
@@ -105,7 +107,7 @@ export function AccountDirectory({
     return (
       <>
         {provider !== 'antigravity' && (
-          <AddAccountMenu provider={provider} model={model} reveal={revealAddition} />
+          <AddAccountMenu model={model} menu={provider === 'codex' ? codexMenu : claudeMenu} />
         )}
         <ProviderSettings provider={provider} model={model} />
       </>
@@ -175,7 +177,7 @@ export function AccountDirectory({
           />
         </>
       ) : (
-        <CodexLoginLinkNotice />
+        !codexMenu.copying && <CodexLoginLinkNotice />
       )}
       {!searchingSettings && (
         <div className="flex items-center gap-2">

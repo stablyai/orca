@@ -29,6 +29,7 @@ export function AntigravityAgyAccountRows({
   view = agyAccountView(state),
   showSetup = true,
   showCurrent = true,
+  deferSignInPanel = false,
   selectingId,
   error,
   busy,
@@ -44,6 +45,7 @@ export function AntigravityAgyAccountRows({
   view?: ReturnType<typeof agyAccountView>
   showSetup?: boolean
   showCurrent?: boolean
+  deferSignInPanel?: boolean
   selectingId?: string | null
   error: AntigravityAccountError | null
   busy: boolean
@@ -381,7 +383,7 @@ export function AntigravityAgyAccountRows({
   }
   return (
     <>
-      {signingIn ? (
+      {signingIn && !deferSignInPanel ? (
         <AntigravityChatSignInFlowPanel
           signIn={signIn}
           title={

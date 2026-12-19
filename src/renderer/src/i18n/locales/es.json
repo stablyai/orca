@@ -9719,7 +9719,7 @@
           "62ab430f94": "Pegue el encabezado completo de la cookie desde DevTools → Red → cualquier solicitud de opencode.ai, incluida __Host-console_session (p. ej.",
           "37b4b4a3f7": "autenticación=…; __Host-console_session=…",
           "0335bd31d5": "Pegue el encabezado completo de la cookie opencode.ai, incluido __Host-console_session, para recuperar el límite de velocidad.",
-          "codexLoginLinkPending": "Codex abrió este enlace de inicio de sesión en su navegador. Cópielo para terminar de iniciar sesión en otro lugar: una ventana privada u otro perfil.",
+          "codexLoginLinkPending": "Abre este enlace en el navegador o perfil que quieras usar para iniciar sesión en Codex.",
           "codexLoginLinkCopied": "Copiado",
           "codexLoginLinkCopy": "Copiar enlace",
           "codexLoginLinkOpen": "Abierto",

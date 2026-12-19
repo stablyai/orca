@@ -17,7 +17,7 @@ export function CodexLoginLinkNotice(): React.JSX.Element | null {
       <p className="text-xs text-muted-foreground">
         {t(
           'auto.components.settings.AccountsPane.codexLoginLinkPending',
-          'Codex opened this sign-in link in your browser. Copy it to finish signing in somewhere else — a private window, or another profile.'
+          'Open this link in the browser or profile you want to use to sign in to Codex.'
         )}
       </p>
       <div className="flex items-center gap-2">

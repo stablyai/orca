@@ -10563,7 +10563,7 @@
           "codexConfigSyncBlankSource": "{{value0}} boş olduğu için Codex hâlâ son senkronize ettiği ayarları kullanıyor. Senkronize edilen bir klasörün indirmesi tamamlanana kadar bu beklenen bir durumdur.",
           "codexConfigSyncManagedHomeUnavailable": "Orca, bu hesabın Codex dosyalarını şu anda okuyamadı, bu yüzden ayarlar senkronize olmuyor olabilir. Bu genellikle kendiliğinden düzelir, bir antivirüs veya yedekleme aracı dosyaları kısa süreliğine kilitliyor olabilir.",
           "codexConfigSyncUnreadableSource": "{{value0}} okunamadığı için Codex hâlâ son senkronize ettiği ayarları kullanıyor. O dosyanın izinlerini kontrol edin.",
-          "codexLoginLinkPending": "Codex bu giriş bağlantısını tarayıcınızda açtı. Başka bir yerde girişi tamamlamak için kopyalayın: gizli bir pencere veya başka bir profil.",
+          "codexLoginLinkPending": "Bu bağlantıyı Codex’te oturum açmak için kullanmak istediğiniz tarayıcıda veya profilde açın.",
           "codexLoginLinkCopied": "Kopyalandı",
           "codexLoginLinkCopy": "Bağlantıyı kopyala",
           "codexLoginLinkOpen": "Aç",

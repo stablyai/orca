@@ -9475,7 +9475,7 @@
           "62ab430f94": "브라우저의 DevTools → 네트워크 → __Host-console_session을 포함한 모든 opencode.ai 요청에서 전체 쿠키 헤더를 붙여넣습니다(예:",
           "37b4b4a3f7": "auth=…; __Host-console_session=…",
           "0335bd31d5": "속도 제한 가져오기를 위해 __Host-console_session을 포함한 전체 opencode.ai 쿠키 헤더를 붙여넣습니다.",
-          "codexLoginLinkPending": "Codex는 브라우저에서 이 로그인 링크를 열었습니다. 비공개 창이나 다른 프로필 등 다른 곳에서 로그인을 완료하려면 복사하세요.",
+          "codexLoginLinkPending": "Codex에 로그인할 브라우저나 프로필에서 이 링크를 여세요.",
           "codexLoginLinkCopied": "복사됨",
           "codexLoginLinkCopy": "링크 복사",
           "codexLoginLinkOpen": "열기",

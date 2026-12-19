@@ -8,14 +8,27 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 
 type ReceiveLink = (url: string) => void
 
-/** Only the menu that requested a copy stays open while its login is pending. */
-export function useSignInMenuCopy(pending: boolean, start: (receive: ReceiveLink) => void) {
+/** Expanding a provider can move the trigger or focus a form underneath the open menu. */
+export function useSignInMenuCopy(
+  pending: boolean,
+  start: (receive?: ReceiveLink) => void,
+  reveal: () => void
+) {
   const [requested, setRequested] = useState(false)
   return {
+    pending,
     copying: requested && pending,
+    onSignIn() {
+      setRequested(false)
+      reveal()
+      start()
+    },
     onOpenChange(open: boolean) {
       if (!open) {
         setRequested(false)
+        if (requested && pending) {
+          reveal()
+        }
       }
     },
     onCopy(receive: ReceiveLink) {

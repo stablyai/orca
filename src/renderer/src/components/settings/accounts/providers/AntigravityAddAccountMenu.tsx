@@ -6,29 +6,26 @@ import {
   antigravityChatAuthMethodHint
 } from '../../../provider-accounts/AntigravityChatAuthMethodItems'
 import type { AntigravityChatAuthMethod } from '../../../provider-accounts/use-antigravity-chat-auth'
-import { SignInMenuRow, useSignInMenuCopy } from '../sign-in/sign-in-menu-row'
+import { SignInMenuRow, type useSignInMenuCopy } from '../sign-in/sign-in-menu-row'
 import { AddAccountDropdown } from '../add-account-dropdown'
 
 /** The header `+`: Google sign-in, then other chat methods; open while any method is offered. */
 export function AntigravityAddAccountMenu({
   provider,
   googleBlocked,
-  pending = false,
+  menu,
   gateway,
   otherMethods,
-  onGoogle,
   onPick
 }: {
   provider: string
   googleBlocked: string | undefined
   gateway: boolean
   otherMethods: readonly AntigravityChatAuthMethod[]
-  pending?: boolean
-  onGoogle: (receive?: (url: string) => void) => void
+  menu: ReturnType<typeof useSignInMenuCopy>
   onPick: (method: Exclude<AntigravityChatAuthMethod, 'oauth-personal'>) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const menu = useSignInMenuCopy(pending, onGoogle)
   const blockedReason = menu.copying ? undefined : googleBlocked
   const googleLabel = gateway
     ? t('accounts.antigravity.gateway', 'Configured gateway')
@@ -49,14 +46,14 @@ export function AntigravityAddAccountMenu({
               {...blocked}
               label={googleLabel}
               hint={antigravityChatAuthMethodHint('oauth-personal', t, gateway)}
-              onSelect={() => onGoogle()}
+              onSelect={menu.onSignIn}
             />
           ) : (
             <SignInMenuRow
               {...blocked}
               label={googleLabel}
-              onSignIn={() => onGoogle()}
-              pending={pending}
+              onSignIn={menu.onSignIn}
+              pending={menu.pending}
               onCopy={menu.onCopy}
             />
           )

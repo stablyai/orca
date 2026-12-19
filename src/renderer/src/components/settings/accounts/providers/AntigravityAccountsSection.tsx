@@ -23,6 +23,7 @@ import type {
   AntigravityAccountTarget
 } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { antigravityAddDisabledReason } from './antigravity-add-disabled-reason'
+import { useSignInMenuCopy } from '../sign-in/sign-in-menu-row'
 import { AntigravityAddAccountMenu } from './AntigravityAddAccountMenu'
 import { Button } from '../../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
@@ -141,6 +142,11 @@ export function AntigravityAccountsSection({
   // A pick moves new chats between agy's own home and Orca's, which the description follows.
   const reread = () => void run('List', undefined, true)
   const chatAuth = useAntigravityChatAuth(owner, chatsHere, reread)
+  const menu = useSignInMenuCopy(
+    signIn.pending || signIn.signingIn,
+    (receive) => signIn.startForAccount(Boolean(state?.currentAccount), receive),
+    () => directory?.reveal(ACCOUNTS_SECTION_IDS.antigravity)
+  )
   const signInControls = chatsHere && agyInstalled === true ? signIn : undefined
 
   useEffect(() => {
@@ -313,11 +319,7 @@ export function AntigravityAccountsSection({
           })}
           gateway={chatAuth.gateway}
           otherMethods={chatsHere ? chatAuth.otherMethods : []}
-          pending={signIn.pending || signIn.signingIn}
-          onGoogle={(receive) => {
-            directory?.reveal(ACCOUNTS_SECTION_IDS.antigravity)
-            signIn.startForAccount(Boolean(state?.currentAccount), receive)
-          }}
+          menu={menu}
           onPick={(method) => {
             directory?.reveal(ACCOUNTS_SECTION_IDS.antigravity)
             chatAuth.edit(method)
@@ -375,6 +377,7 @@ export function AntigravityAccountsSection({
         state={state}
         view={view}
         showCurrent={showCurrent}
+        deferSignInPanel={menu.copying}
         selectingId={selectingId}
         showSetup={showSetup}
         error={error}

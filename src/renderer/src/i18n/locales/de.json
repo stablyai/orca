@@ -10557,7 +10557,7 @@
           "codexConfigSyncBlankSource": "Codex verwendet weiterhin die zuletzt synchronisierten Einstellungen, da {{value0}} leer ist. Das ist normal, solange der Download eines synchronisierten Ordners noch läuft.",
           "codexConfigSyncManagedHomeUnavailable": "Orca konnte die Codex-Dateien dieses Kontos gerade nicht lesen, daher werden die Einstellungen möglicherweise nicht synchronisiert. Dies behebt sich meist von selbst — ein Antiviren- oder Sicherungsprogramm sperrt die Dateien kurzzeitig.",
           "codexConfigSyncUnreadableSource": "Codex verwendet weiterhin die zuletzt synchronisierten Einstellungen, da {{value0}} nicht gelesen werden konnte. Die Berechtigungen dieser Datei prüfen.",
-          "codexLoginLinkPending": "Codex hat diesen Anmeldelink im Browser geöffnet. Den Link kopieren, um die Anmeldung anderswo abzuschließen — in einem privaten Fenster oder einem anderen Profil.",
+          "codexLoginLinkPending": "Öffne diesen Link in dem Browser oder Profil, mit dem du dich bei Codex anmelden möchtest.",
           "codexLoginLinkCopied": "Kopiert",
           "codexLoginLinkCopy": "Link kopieren",
           "codexLoginLinkOpen": "Öffnen",
