@@ -25,9 +25,11 @@ import { GIT_GRAPH_TAB_CAPABILITY } from '../../../../../shared/source-control/r
 import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import {
+  LOCAL_EXECUTION_HOST_ID,
   getSshTargetIdForExecutionHost,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { getOpenFileExecutionHostId } from '../../workspace/ownership/unified-tab-host-ownership'
 
 type ScopeState = WorktreeOperationRouteState &
   Pick<ReturnType<typeof useAppStore.getState>, 'repos' | 'worktreesByRepo'>
@@ -83,8 +85,11 @@ export function gitGraphScope(
     : null
 }
 
-export function gitGraphSupport(worktreeId: string): boolean | null {
-  const scope = gitGraphScope(worktreeId)
+export function gitGraphSupport(
+  worktreeId: string,
+  executionHostId?: ExecutionHostId
+): boolean | null {
+  const scope = gitGraphScope(worktreeId, useAppStore.getState(), executionHostId)
   if (!scope) {
     return null
   }
@@ -93,8 +98,11 @@ export function gitGraphSupport(worktreeId: string): boolean | null {
     : readCachedRuntimeEnvironmentCapability(scope.target.environmentId, GIT_GRAPH_TAB_CAPABILITY)
 }
 
-export async function probeGitGraphSupport(worktreeId: string): Promise<boolean | null> {
-  const scope = gitGraphScope(worktreeId)
+export async function probeGitGraphSupport(
+  worktreeId: string,
+  executionHostId?: ExecutionHostId
+): Promise<boolean | null> {
+  const scope = gitGraphScope(worktreeId, useAppStore.getState(), executionHostId)
   if (!scope) {
     return null
   }
@@ -103,8 +111,12 @@ export async function probeGitGraphSupport(worktreeId: string): Promise<boolean 
     : runtimeEnvironmentSupportsCapability(scope.target.environmentId, GIT_GRAPH_TAB_CAPABILITY)
 }
 
-export function gitGraphUpdateMessage(worktreeId: string, t: Translate = translate): string {
-  const scope = gitGraphScope(worktreeId)
+export function gitGraphUpdateMessage(
+  worktreeId: string,
+  t: Translate = translate,
+  executionHostId?: ExecutionHostId
+): string {
+  const scope = gitGraphScope(worktreeId, useAppStore.getState(), executionHostId)
   const state = useAppStore.getState()
   const environmentId =
     scope?.target.kind === 'environment' ? scope.target.environmentId : undefined
@@ -122,13 +134,14 @@ export async function openGitGraph(
   // Lazy so a split is created only when a new tab actually opens.
   resolveTargetGroupId?: () => string | undefined,
   /** The workspace showing the tab, e.g. a folder workspace whose repo card owns this worktree. */
-  placementWorkspaceId: string = worktreeId
+  placementWorkspaceId: string = worktreeId,
+  executionHostId?: ExecutionHostId
 ): Promise<void> {
-  const supported = await probeGitGraphSupport(worktreeId)
+  const supported = await probeGitGraphSupport(worktreeId, executionHostId)
   if (!supported) {
     return
   }
-  const scope = gitGraphScope(worktreeId)
+  const scope = gitGraphScope(worktreeId, useAppStore.getState(), executionHostId)
   if (!scope) {
     return
   }
@@ -137,6 +150,25 @@ export async function openGitGraph(
     (tab) => tab.contentType === 'git-graph'
   )
   const id = existing?.entityId ?? `${worktreeId}::git-graph`
+  const existingGraphFile =
+    state.openFiles.find((file) => file.id === id) ??
+    state.openFiles.find((file) => file.mode === 'git-graph' && file.worktreeId === worktreeId)
+  if (existingGraphFile) {
+    const existingRoute = existingGraphFile.operationProvenance?.generation.route
+    const existingHostId = getOpenFileExecutionHostId(existingGraphFile)
+    const existingRuntimeId =
+      (
+        existingRoute?.runtimeEnvironmentId ??
+        existingGraphFile.runtimeEnvironmentId ??
+        null
+      )?.trim() || null
+    const requestedHostId = scope.route.executionHostId ?? LOCAL_EXECUTION_HOST_ID
+    const requestedRuntimeId = scope.route.runtimeEnvironmentId?.trim() || null
+    // 图谱标签页按 worktreeId 单例复用，主机或 runtime 不一致时不能复用另一主机的图谱。
+    if (existingHostId !== requestedHostId || existingRuntimeId !== requestedRuntimeId) {
+      return
+    }
+  }
   const label = translate('gitGraph.title', 'Git Graph')
   if (state.openFiles.some((file) => file.id === id)) {
     const placementHasTab =

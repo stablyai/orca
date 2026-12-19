@@ -15,7 +15,9 @@ const changeScope: SourceControlChangeScope = {
   pickedBaseOid: null,
   pickedFromBranchPage: true
 }
-const gitHistoryState: GitHistoryPanelState = { status: 'loading' }
+function loadingHistory(): GitHistoryPanelState {
+  return { status: 'loading' }
+}
 
 afterEach(cleanup)
 
@@ -42,7 +44,7 @@ describe('useChangeScopeSync', () => {
         changeScope,
         setChangeScope,
         setCommitScopeFiles,
-        gitHistoryState,
+        gitHistoryState: loadingHistory(),
         statusHead: null,
         loadCommitFiles
       })
@@ -67,5 +69,44 @@ describe('useChangeScopeSync', () => {
       status: 'ready',
       entries
     })
+  })
+
+  it('lets the graph history own parent updates for graph-picked commits', () => {
+    const graphPicked: SourceControlChangeScope = {
+      ...changeScope,
+      pickedFromBranchPage: false,
+      pickedFromGraphPage: true
+    }
+    const setChangeScope = vi.fn()
+    const setCommitScopeFiles = vi.fn()
+    const loadCommitFiles = vi.fn(async () => [])
+    const { rerender } = renderHook(
+      ({ gitHistoryState }: { gitHistoryState: GitHistoryPanelState }) =>
+        useChangeScopeSync({
+          changeScope: graphPicked,
+          setChangeScope,
+          setCommitScopeFiles,
+          gitHistoryState,
+          statusHead: 'h1',
+          loadCommitFiles
+        }),
+      { initialProps: { gitHistoryState: loadingHistory() } }
+    )
+
+    rerender({
+      gitHistoryState: {
+        status: 'ready',
+        result: {
+          items: [{ ...commit, parentIds: ['branch-parent'] }],
+          hasIncomingChanges: false,
+          hasOutgoingChanges: false,
+          hasMore: false,
+          limit: 50
+        }
+      }
+    })
+
+    expect(setChangeScope).not.toHaveBeenCalled()
+    expect(loadCommitFiles).toHaveBeenCalledTimes(1)
   })
 })

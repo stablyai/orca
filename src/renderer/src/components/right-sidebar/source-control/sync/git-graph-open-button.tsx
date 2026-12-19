@@ -14,6 +14,7 @@ import {
 } from '@/lib/source-control/graph/git-graph-tab'
 import { toSourceControlRowOpenEvent, type SourceControlRowOpenEvent } from '../listing/split-open'
 import { useTranslate } from '@/i18n/use-translate'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 export type GitGraphSupport = {
   /** Whether this worktree's host can open Git Graph: null while the first probe runs or when disabled. */
@@ -22,13 +23,22 @@ export type GitGraphSupport = {
   recheck: () => void
 }
 
-export function useGitGraphSupport(worktreeId: string, enabled = true): GitGraphSupport {
+export function useGitGraphSupport(
+  worktreeId: string,
+  enabled = true,
+  executionHostId?: ExecutionHostId
+): GitGraphSupport {
   // Hidden section bodies stop these subscriptions; a primitive key keeps unrelated writes from rendering.
   const owner = useSourceControlState((state) =>
-    JSON.stringify([worktreeId, gitGraphScope(worktreeId, state)?.route])
+    JSON.stringify([
+      worktreeId,
+      executionHostId ?? null,
+      gitGraphScope(worktreeId, state, executionHostId)?.route
+    ])
   )
   const status = useAppStateValueWithHostStatuses((state, statuses) => {
-    const environmentId = gitGraphScope(worktreeId, state)?.route.runtimeEnvironmentId
+    const environmentId = gitGraphScope(worktreeId, state, executionHostId)?.route
+      .runtimeEnvironmentId
     return environmentId ? runtimeHostStatusEntry(statuses, environmentId) : undefined
   })
   const [probe, setProbe] = useState<{ owner: string; support: boolean | null }>()
@@ -39,8 +49,8 @@ export function useGitGraphSupport(worktreeId: string, enabled = true): GitGraph
       return
     }
     let current = true
-    setProbe({ owner, support: gitGraphSupport(worktreeId) })
-    void probeGitGraphSupport(worktreeId)
+    setProbe({ owner, support: gitGraphSupport(worktreeId, executionHostId) })
+    void probeGitGraphSupport(worktreeId, executionHostId)
       .then((value) => {
         if (current) {
           setProbe({ owner, support: value })
@@ -50,18 +60,20 @@ export function useGitGraphSupport(worktreeId: string, enabled = true): GitGraph
     return () => {
       current = false
     }
-  }, [enabled, worktreeId, owner, status, recheckCount])
+  }, [enabled, executionHostId, worktreeId, owner, status, recheckCount])
   return { support: enabled && probe?.owner === owner ? probe.support : null, recheck }
 }
 
 export function GitGraphOpenButton({
   worktreeId,
   support: { support, recheck },
+  executionHostId,
   onOpen
 }: {
   worktreeId: string
   /** From `useGitGraphSupport`, owned by the panel so the scope menu shares one probe. */
   support: GitGraphSupport
+  executionHostId?: ExecutionHostId
   onOpen?: (event: SourceControlRowOpenEvent) => void
 }) {
   const t = useTranslate()
@@ -98,6 +110,10 @@ export function GitGraphOpenButton({
               onOpen(toSourceControlRowOpenEvent(event))
               return
             }
+            if (executionHostId) {
+              void openGitGraph(worktreeId, undefined, undefined, executionHostId)
+              return
+            }
             void openGitGraph(worktreeId)
           }}
         >
@@ -106,7 +122,7 @@ export function GitGraphOpenButton({
         </Button>
       </TooltipTrigger>
       <TooltipContent>
-        {support === false ? gitGraphUpdateMessage(worktreeId, t) : label}
+        {support === false ? gitGraphUpdateMessage(worktreeId, t, executionHostId) : label}
       </TooltipContent>
     </Tooltip>
   )

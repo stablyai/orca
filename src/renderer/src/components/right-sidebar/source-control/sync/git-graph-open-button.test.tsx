@@ -2,11 +2,14 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 const mocks = vi.hoisted(() => ({
   support: true,
   openGitGraph: vi.fn(),
-  probes: 0
+  probes: 0,
+  supportHosts: [] as (string | undefined)[],
+  probeHosts: [] as (string | undefined)[]
 }))
 
 vi.mock('@/i18n/i18n', () => ({
@@ -18,9 +21,13 @@ vi.mock('../panel/worktree-scope', () => ({
 }))
 vi.mock('@/lib/source-control/graph/git-graph-tab', () => ({
   gitGraphScope: () => undefined,
-  gitGraphSupport: () => mocks.support,
-  probeGitGraphSupport: async () => {
+  gitGraphSupport: (_worktreeId: string, executionHostId?: string) => {
+    mocks.supportHosts.push(executionHostId)
+    return mocks.support
+  },
+  probeGitGraphSupport: async (_worktreeId: string, executionHostId?: string) => {
     mocks.probes += 1
+    mocks.probeHosts.push(executionHostId)
     return mocks.support
   },
   gitGraphUpdateMessage: () => 'Update Orca on build-box to open the Git Graph',
@@ -29,13 +36,21 @@ vi.mock('@/lib/source-control/graph/git-graph-tab', () => ({
 
 import { GitGraphOpenButton, useGitGraphSupport } from './git-graph-open-button'
 
-function PanelGraphButton({ buttonShown = true }: { buttonShown?: boolean }) {
-  const support = useGitGraphSupport('wt-1')
+function PanelGraphButton({
+  buttonShown = true,
+  executionHostId
+}: {
+  buttonShown?: boolean
+  executionHostId?: ExecutionHostId
+}) {
+  const support = useGitGraphSupport('wt-1', true, executionHostId)
   return buttonShown ? <GitGraphOpenButton worktreeId="wt-1" support={support} /> : null
 }
 
 afterEach(() => {
   mocks.probes = 0
+  mocks.supportHosts.length = 0
+  mocks.probeHosts.length = 0
   cleanup()
   vi.clearAllMocks()
 })
@@ -71,6 +86,18 @@ describe('GitGraphOpenButton', () => {
     const button = renderButton()
     await waitFor(() => expect(button.getAttribute('aria-disabled')).toBeNull())
     expect(mocks.probes).toBe(1)
+  })
+
+  it('probes the explicit panel host rather than the active workspace copy', async () => {
+    mocks.support = true
+    render(
+      <TooltipProvider>
+        <PanelGraphButton executionHostId="runtime:build-box" />
+      </TooltipProvider>
+    )
+
+    await waitFor(() => expect(mocks.probeHosts).toContain('runtime:build-box'))
+    expect(mocks.supportHosts).toContain('runtime:build-box')
   })
 
   it('rechecks support when the button returns while the host was unsupported', async () => {
