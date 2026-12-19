@@ -136,9 +136,10 @@ async function resolveTheme(
   slot: TerminalThemeSlot,
   pickedConfigDir: string | undefined,
   existingThemes: TerminalCustomTheme[],
-  claimedThemes: Map<string, TerminalCustomTheme>
+  claimedThemes: Map<string, TerminalCustomTheme>,
+  includeRoot?: string
 ): Promise<ResolvedTheme | null> {
-  const colors = await resolveGhosttyThemeColors(themeName, pickedConfigDir)
+  const colors = await resolveGhosttyThemeColors(themeName, pickedConfigDir, includeRoot)
   const builtIn = findBuiltInThemeName(themeName)
   if (colors === null) {
     return builtIn ? { selection: builtIn, name: builtIn } : null
@@ -192,7 +193,8 @@ async function resolveTheme(
 export async function importGhosttyTheme(
   rawValue: string,
   pickedConfigDir: string | undefined,
-  currentCustomThemes: unknown
+  currentCustomThemes: unknown,
+  includeRoot?: string
 ): Promise<GhosttyThemeImport> {
   const pair = parseGhosttyThemeValue(rawValue)
   if (pair === null) {
@@ -223,10 +225,13 @@ export async function importGhosttyTheme(
       slot,
       pickedConfigDir,
       existingThemes,
-      importedThemes
+      importedThemes,
+      includeRoot
     )
     if (resolved === null) {
-      unsupportedKeys.push(`theme (${themeName}: not found)`)
+      unsupportedKeys.push(
+        includeRoot ? 'theme (included theme not found)' : `theme (${themeName}: not found)`
+      )
       continue
     }
     if (resolved.custom) {
@@ -234,7 +239,11 @@ export async function importGhosttyTheme(
         !importedThemes.has(resolved.custom.id) &&
         !existingThemes.some((theme) => theme.id === resolved.custom?.id)
       if (isNew && existingThemes.length + newThemeCount >= MAX_TERMINAL_CUSTOM_THEMES) {
-        unsupportedKeys.push(`theme (${themeName}: custom terminal theme limit reached)`)
+        unsupportedKeys.push(
+          includeRoot
+            ? 'theme (custom terminal theme limit reached)'
+            : `theme (${themeName}: custom terminal theme limit reached)`
+        )
         continue
       }
       newThemeCount += isNew ? 1 : 0
@@ -265,5 +274,5 @@ export async function importGhosttyTheme(
       ...[...importedThemes.values()].filter((theme) => !existingIds.has(theme.id))
     ])
   }
-  return { diff, themeNames, unsupportedKeys }
+  return { diff, themeNames, unsupportedKeys: [...new Set(unsupportedKeys)] }
 }
