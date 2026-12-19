@@ -137,7 +137,7 @@ export function MobileSessionOtherWorkspaces({
               />
             }
           />
-          <SidebarRowText title={row.name} unread={row.needsYou > 0}>
+          <SidebarRowText title={row.name} unread={row.needsYou > 0} multiline>
             {row.needsYou > 0 ? (
               <SidebarRowAsk
                 row={{
