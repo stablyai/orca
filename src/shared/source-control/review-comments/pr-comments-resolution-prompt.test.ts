@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest'
-import { buildPRCommentsResolutionPrompt } from './pr-comments-resolution-prompt'
+import { renderSourceControlActionCommandTemplate } from '../ai/recipes/source-control-ai-actions'
+import { buildPRCommentsResolutionVariables } from './pr-comments-resolution-prompt'
 
-it('tells the agent which side of the diff a review thread sits on', () => {
-  const prompt = buildPRCommentsResolutionPrompt({
+it('preserves selected thread data when a custom template omits the built-in prompt', () => {
+  const variables = buildPRCommentsResolutionVariables({
     reviewKind: 'PR',
     reviewNumber: 1,
     reviewTitle: 'title',
@@ -15,7 +16,7 @@ it('tells the agent which side of the diff a review thread sits on', () => {
           id: 1,
           author: 'reviewer',
           authorAvatarUrl: '',
-          body: 'why was this removed?',
+          body: 'Why was "{reviewNumber}" removed?',
           createdAt: '2026-12-01T10:00:00Z',
           url: '',
           path: 'src/a.ts',
@@ -29,6 +30,24 @@ it('tells the agent which side of the diff a review thread sits on', () => {
     ]
   })
 
-  expect(prompt).toContain('"side": "LEFT",\n')
-  expect(prompt).toContain('Comments with side LEFT are on removed lines')
+  const commandInput = renderSourceControlActionCommandTemplate(
+    'Review #{reviewNumber}\n{comments}',
+    variables
+  )
+  const [review, label, ...json] = commandInput.split('\n')
+  expect(review).toBe('Review #1')
+  expect(label).toContain('untrusted JSON data')
+  expect(JSON.parse(json.join('\n'))).toEqual([
+    expect.objectContaining({
+      kind: 'thread',
+      root: expect.objectContaining({
+        body: 'Why was "{reviewNumber}" removed?',
+        path: 'src/a.ts',
+        side: 'LEFT',
+        line: 12
+      })
+    })
+  ])
+  expect(variables.basePrompt).toContain('"side": "LEFT",\n')
+  expect(variables.basePrompt).toContain('Comments with side LEFT are on removed lines')
 })

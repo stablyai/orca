@@ -20,6 +20,7 @@ import type { SourceControlAiWriteTarget } from '../../../../../../shared/source
 import { SourceControlAgentActionDialogForm } from './SourceControlAgentActionDialogForm'
 import { useSourceControlAgentActionDialog } from './useSourceControlAgentActionDialog'
 import { useTranslate } from '@/i18n/use-translate'
+import type { SourceControlActionTemplateVariables } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-action-variables'
 
 export type SourceControlAgentActionDialogProps = {
   open: boolean
@@ -30,6 +31,7 @@ export type SourceControlAgentActionDialogProps = {
   title: string
   description: string
   baseCommandInput: string
+  templateVariables?: SourceControlActionTemplateVariables
   savedCommandInputTemplate?: string | null
   savedAgentArgs?: string | null
   worktreeId?: string | null
@@ -142,7 +144,7 @@ function SourceControlAgentActionEditor(
         </DialogHeader>
         <SourceControlAgentActionDialogForm
           actionId={actionId}
-          baseCommandInput={baseCommandInput}
+          variablePreviews={{ ...props.templateVariables, basePrompt: baseCommandInput }}
           agentScopeNote={agentScopeNote}
           agentOptions={agentOptions}
           selectedAgent={selectedAgent}
