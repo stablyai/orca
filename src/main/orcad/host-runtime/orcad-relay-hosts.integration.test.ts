@@ -3,7 +3,7 @@
 import '../../runtime/rpc/dispatch/testing/unused-default-rpc-methods.test-fixture'
 import '../../../shared/remote-runtime/host-store/environment-store-worker-test-fixture'
 import { mkdtempSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
@@ -13,6 +13,7 @@ import {
   removeEnvironment
 } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { encodePairingOffer } from '../../../shared/remote-runtime/pairing/pairing'
+import { getEnvironmentStorePath } from '../../../shared/remote-runtime/host-store/runtime-environment-store-records'
 import { addWslHostEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -241,5 +242,28 @@ describe('a headless hub relays its phones to the servers it saved', () => {
       findRelayable: async () => ({ environment: namesake, reach: null })
     })
     expect(await hosts.resolve(goneId)).toBeNull()
+  })
+
+  it('preserves unreadable saved server IDs in configuredIds so startup cleanup never drops them', async () => {
+    const registry = makeTempDir('orcad-relay-registry-')
+    const storePath = getEnvironmentStorePath(registry)
+    await writeFile(
+      storePath,
+      JSON.stringify({
+        version: 1,
+        environments: [{ id: 'future-format-server', unsupportedField: true }]
+      }),
+      'utf8'
+    )
+    const hosts = createPairedServerRelayHosts({
+      userDataPath: registry,
+      listRelayable: async () => [],
+      findRelayable: async () => undefined
+    })
+    expect(await hosts.configuredIds?.()).toEqual(['future-format-server'])
+
+    // Corrupt registry cannot prove absence: configuredIds rejects rather than returning empty.
+    await writeFile(storePath, '{not-valid-json', 'utf8')
+    await expect(hosts.configuredIds?.()).rejects.toThrow()
   })
 })

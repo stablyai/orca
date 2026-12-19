@@ -49,15 +49,14 @@ export function createOrcadRelayHosts(userDataPath: string): {
         listener(environmentId)
       }
     },
-    added: (environment) => {
-      if (isRelayableServer(environment)) {
-        void activateStatusOwner(
-          environment.id,
-          () => getRuntimeEnvironmentStatusOwner(userDataPath, environment.id),
-          () => live
-        )
-      }
-    },
+    added: (environment) =>
+      isRelayableServer(environment)
+        ? activateStatusOwner(
+            environment.id,
+            () => getRuntimeEnvironmentStatusOwner(userDataPath, environment.id),
+            () => live
+          )
+        : true,
     // Its status owner and sockets would otherwise keep the removed pairing verified and connected.
     removed: retireRemoteRuntimeTransports
   })
@@ -128,11 +127,15 @@ export function watchSavedServers(deps: {
   readSavedIds: () => Promise<ReadonlySet<string> | null>
   onCatalogChanged: PairedServerRelayHosts['onCatalogChanged']
   retire: (environmentId: string) => void
-  added: (environment: KnownRuntimeEnvironment) => void
+  added: (environment: KnownRuntimeEnvironment) => Promise<boolean> | boolean | void
   removed: (environmentId: string) => void
 }): { noteResolved: (environmentId: string, revision?: number) => void; stop: () => void } {
   let seen = new Map<string, number | undefined>()
   let listed = new Map<string, number>()
+  // Track confirmed activations separately from listed revisions so a failed activation retries
+  // without re-retiring live links, while successful activations stay deduplicated.
+  const activated = new Map<string, number>()
+  const activating = new Map<string, number>()
   // Unlisted, but not yet proven deleted.
   const unlisted = new Set<string>()
   let stopped = false
@@ -140,6 +143,28 @@ export function watchSavedServers(deps: {
   let requested = false
   let retryMs = 0
   let retryTimer: ReturnType<typeof setTimeout> | undefined
+  const allSettled = (): boolean => {
+    if (unlisted.size > 0 || activating.size > 0) {
+      return false
+    }
+    for (const [id, revision] of listed) {
+      if (activated.get(id) !== revision) {
+        return false
+      }
+    }
+    return true
+  }
+  const scheduleRetry = (): void => {
+    if (stopped || retryTimer !== undefined) {
+      return
+    }
+    retryMs = Math.min(Math.max(FIRST_RETRY_MS, retryMs * 2), MAX_RETRY_MS)
+    retryTimer = setTimeout(() => {
+      retryTimer = undefined
+      request()
+    }, retryMs)
+    retryTimer.unref?.()
+  }
   const pass = async (): Promise<void> => {
     const before = new Map(seen)
     const saved = await deps.read()
@@ -151,6 +176,8 @@ export function watchSavedServers(deps: {
     )
     for (const [environmentId, revision] of before) {
       if (!next.has(environmentId) || next.get(environmentId) !== revision) {
+        activated.delete(environmentId)
+        activating.delete(environmentId)
         deps.retire(environmentId)
       }
       if (!next.has(environmentId)) {
@@ -160,15 +187,58 @@ export function watchSavedServers(deps: {
     // Servers resolved during the read are checked against the next read.
     const resolvedMeanwhile = [...seen].filter(([id, revision]) => before.get(id) !== revision)
     seen = new Map([...next, ...resolvedMeanwhile])
-    const previous = listed
     listed = next
+    let needsActivationRetry = false
     for (const environment of saved) {
+      const revision = next.get(environment.id)!
       unlisted.delete(environment.id)
-      if (previous.get(environment.id) !== next.get(environment.id)) {
-        deps.added(environment)
+      if (
+        activated.get(environment.id) === revision ||
+        activating.get(environment.id) === revision
+      ) {
+        continue
+      }
+      const result = deps.added(environment)
+      if (result && typeof result === 'object' && 'then' in result) {
+        activating.set(environment.id, revision)
+        void result.then(
+          (ok) => {
+            if (activating.get(environment.id) === revision) {
+              activating.delete(environment.id)
+            }
+            if (stopped || listed.get(environment.id) !== revision) {
+              return
+            }
+            if (ok === false) {
+              scheduleRetry()
+            } else {
+              activated.set(environment.id, revision)
+              if (allSettled()) {
+                retryMs = 0
+              }
+            }
+          },
+          () => {
+            if (activating.get(environment.id) === revision) {
+              activating.delete(environment.id)
+            }
+            if (!stopped && listed.get(environment.id) === revision) {
+              scheduleRetry()
+            }
+          }
+        )
+      } else if (result === false) {
+        needsActivationRetry = true
+      } else {
+        activated.set(environment.id, revision)
       }
     }
     await closeDeleted()
+    if (needsActivationRetry) {
+      scheduleRetry()
+    } else if (allSettled()) {
+      retryMs = 0
+    }
   }
   const closeDeleted = async (): Promise<void> => {
     if (unlisted.size === 0) {
@@ -199,13 +269,9 @@ export function watchSavedServers(deps: {
         requested = false
         try {
           await pass()
-          retryMs = 0
         } catch (error) {
           console.warn('[orcad] Could not read the saved servers for the phone relay:', error)
-          retryMs = Math.min(Math.max(FIRST_RETRY_MS, retryMs * 2), MAX_RETRY_MS)
-          clearTimeout(retryTimer)
-          retryTimer = setTimeout(request, retryMs)
-          retryTimer.unref?.()
+          scheduleRetry()
         }
       }
       running = false
@@ -226,6 +292,7 @@ export function watchSavedServers(deps: {
     stop: () => {
       stopped = true
       clearTimeout(retryTimer)
+      retryTimer = undefined
       stopWatch?.()
     }
   }
@@ -236,16 +303,18 @@ export async function activateStatusOwner(
   environmentId: string,
   owner: () => Promise<Pick<RuntimeHostStatusOwner, 'activate'>>,
   live: () => boolean
-): Promise<void> {
+): Promise<boolean> {
   if (isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
-    return
+    return true
   }
   try {
     const resolved = await owner()
     if (live() && !isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
       resolved.activate()
     }
+    return true
   } catch (error) {
     console.warn('[orcad] Could not watch a saved server for the phone relay:', error)
+    return !live()
   }
 }

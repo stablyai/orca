@@ -27,7 +27,7 @@ function start(
   let seeded = (): void => {}
   let listedIds: ReadonlySet<string> = new Set()
   const retire = vi.fn()
-  const added = vi.fn((environment: KnownRuntimeEnvironment) => environment.id)
+  const added = vi.fn((_environment: KnownRuntimeEnvironment) => {})
   const removed = vi.fn()
   const watch = watchSavedServers({
     read: async () => {
@@ -87,7 +87,7 @@ describe('headless saved-server watch', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(hub.retire.mock.calls).toEqual([['build-box'], ['gpu-box']])
     expect(hub.removed.mock.calls).toEqual([['gpu-box']])
-    expect(hub.added.mock.results.map((result) => result.value)).toEqual([
+    expect(hub.added.mock.calls.map(([environment]) => environment.id)).toEqual([
       'build-box',
       'gpu-box',
       'ci-box',
@@ -123,8 +123,38 @@ describe('headless saved-server watch', () => {
     expect(hub.added).not.toHaveBeenCalled()
     hub.seeded()
     await vi.advanceTimersByTimeAsync(0)
-    expect(hub.added.mock.results.map((result) => result.value)).toEqual(['build-box'])
+    expect(hub.added.mock.calls.map(([environment]) => environment.id)).toEqual(['build-box'])
     hub.watch.stop()
+  })
+
+  it('retries failed status-owner activation without retiring links, and deduplicates once active', async () => {
+    vi.useFakeTimers()
+    const retire = vi.fn()
+    const removed = vi.fn()
+    const outcomes = [false, true]
+    const added = vi.fn(async () => outcomes.shift() ?? true)
+    const watch = watchSavedServers({
+      read: async () => [saved('build-box', 1)],
+      readSavedIds: async () => new Set(['build-box']),
+      onCatalogChanged: () => () => {},
+      retire,
+      added,
+      removed
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(added).toHaveBeenCalledTimes(1)
+    expect(retire).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(added).toHaveBeenCalledTimes(2)
+    expect(retire).not.toHaveBeenCalled()
+
+    // Once active, further passes do not reactivate or schedule retries.
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(added).toHaveBeenCalledTimes(2)
+    expect(retire).not.toHaveBeenCalled()
+    expect(removed).not.toHaveBeenCalled()
+    watch.stop()
   })
 })
 
@@ -140,8 +170,16 @@ describe('headless status owner activation', () => {
     )
     live = false
     resolveOwner({ activate })
-    await pending
+    expect(await pending).toBe(true)
     expect(activate).not.toHaveBeenCalled()
+  })
+
+  it('reports failure while live so the watcher retries, and succeeds once stopped', async () => {
+    const failingOwner = async () => {
+      throw new Error('owner unavailable')
+    }
+    expect(await activateStatusOwner('build-box', failingOwner, () => true)).toBe(false)
+    expect(await activateStatusOwner('build-box', failingOwner, () => false)).toBe(true)
   })
 })
 

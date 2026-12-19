@@ -8,7 +8,7 @@ import {
   runtimeEnvironmentStatusFromSnapshot,
   type RuntimeEnvironmentStatus
 } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { RuntimeEnvironmentStoreError } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
 import type { MobileDesktopRelayHosts } from '../../../runtime/mobile-desktop-relay/mobile-desktop-relay-hosts'
 import {
   prepareManagedRuntimeRequest,
@@ -25,6 +25,7 @@ import { callRuntimeEnvironment } from '../requests/runtime-environment-transpor
 import { runtimeEnvironmentManualDisconnectCount } from '../connectivity/runtime-environment-manual-disconnect'
 import { onRuntimeEnvironmentStatusPublished } from '../status/runtime-environment-status-owner'
 import { watchRuntimeEnvironmentRegistry } from '../catalog/runtime-environment-preference'
+import { readSavedRuntimeEnvironmentIds } from '../catalog/runtime-environment-saved-ids'
 import { watchRuntimeEnvironmentChanges } from './watch-runtime-environment-changes'
 import { recipeVmServerState } from '../managed-orcad/runtime-environment-recipe-vm-wake'
 import { RECIPE_VM_PHONE_OPEN_HOLD_MS } from '../../../../shared/remote-runtime/recipe-vm-wake'
@@ -58,7 +59,8 @@ export type PairedServerRelayHosts = Pick<
 // A phone's open of a sleeping recipe VM is answered before the phone itself gives up.
 const PHONE_CALL_PREPARATION: ManagedRuntimeCallPreparation = {
   wslStart: 'never',
-  recipeVmHoldMs: RECIPE_VM_PHONE_OPEN_HOLD_MS
+  recipeVmHoldMs: RECIPE_VM_PHONE_OPEN_HOLD_MS,
+  exactId: true
 }
 // A paired client's poll (its catalog load, status sync): never a wake of an idle-stopped host.
 const PHONE_BACKGROUND_PREPARATION: ManagedRuntimeCallPreparation = {
@@ -146,23 +148,40 @@ export function createPairedServerRelayHosts(options: {
         statusByEnvironmentId
       }
     },
-    configuredIds: async () =>
-      (await listEnvironments(userDataPath)).map((environment) => environment.id),
+    // Raw saved IDs (including unreadable/overlay-hidden records); throw if unproven so startup
+    // cleanup never erases a durable delegated-phone reconciliation reminder.
+    configuredIds: async () => {
+      const savedIds = await readSavedRuntimeEnvironmentIds(userDataPath, {
+        requireStoreFile: false
+      })
+      if (!savedIds) {
+        throw new Error('Could not prove which saved servers are still configured')
+      }
+      return [...savedIds]
+    },
     resolve: async (environmentId, openingMethod, signal, openingBackground, audience) => {
       if (!(await findRelayable(environmentId))) {
         return null
       }
       const idleBefore = isIdleStopped(environmentId)
-      const prepared = await prepareManagedRuntimeRequest(
-        userDataPath,
-        environmentId,
-        {
-          ...(openingBackground ? PHONE_BACKGROUND_PREPARATION : PHONE_CALL_PREPARATION),
-          ...(audience === 'computer' ? { audience } : {})
-        },
-        openingMethod,
-        signal
-      )
+      let prepared: Awaited<ReturnType<typeof prepareManagedRuntimeRequest>>
+      try {
+        prepared = await prepareManagedRuntimeRequest(
+          userDataPath,
+          environmentId,
+          {
+            ...(openingBackground ? PHONE_BACKGROUND_PREPARATION : PHONE_CALL_PREPARATION),
+            ...(audience === 'computer' ? { audience } : {})
+          },
+          openingMethod,
+          signal
+        )
+      } catch (error) {
+        if (error instanceof RuntimeEnvironmentStoreError && error.code === 'invalid_argument') {
+          return null
+        }
+        throw error
+      }
       const { environment } = prepared
       // Preparation resolves by selector, which also matches names: a server removed meanwhile
       // must not be answered by another one named like its id.

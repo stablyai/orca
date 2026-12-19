@@ -46,6 +46,17 @@ export class EnvironmentStoreConflictError extends RuntimeEnvironmentStoreError 
   }
 }
 
+/** Rejects a name-matched record when the caller requires an exact saved environment ID. */
+export function assertExactEnvironmentId<T extends { id: string }>(
+  environment: T,
+  selector: string
+): T {
+  if (environment.id !== selector) {
+    throw new RuntimeEnvironmentStoreError('invalid_argument', `Unknown environment: ${selector}`)
+  }
+  return environment
+}
+
 /** An invalid-argument store error whose English message comes from the pairing failure table. */
 export function remoteServerPairingStoreError(
   errorCode: RemoteServerPairingFailureCode,

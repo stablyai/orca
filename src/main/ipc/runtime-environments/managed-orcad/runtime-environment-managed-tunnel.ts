@@ -1,4 +1,5 @@
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { assertExactEnvironmentId } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
 import {
   getOrcadSshDeployment,
   type KnownRuntimeEnvironment
@@ -38,13 +39,15 @@ import { prepareRecipeVm } from './runtime-environment-recipe-vm-wake'
  *  `recipeVmHoldMs` bounds how long an open of a sleeping recipe VM workspace is held.
  *  `background`: a poll, no use of an idle host. `wake`: the user's call, which may boot a WSL
  *  host Orca stopped idle (nothing else does). `audience`: who a refusal is worded for, when it
- *  is not a phone (a paired desktop/web client relayed to the host). */
+ *  is not a phone (a paired desktop/web client relayed to the host). `exactId`: refuse name-based
+ *  resolution before waking or preparing a server. */
 export type ManagedRuntimeCallPreparation = {
   wslStart?: 'never'
   audience?: RelayedClientAudience
   recipeVmHoldMs?: number
   background?: boolean
   wake?: boolean
+  exactId?: boolean
 }
 
 export async function resolveManagedRuntimeEnvironment(
@@ -67,7 +70,8 @@ export async function prepareManagedRuntimeRequest(
   method?: string,
   signal?: AbortSignal
 ): Promise<PreparedManagedRuntimeRequest> {
-  const environment = await resolveEnvironment(userDataPath, selector)
+  const raw = await resolveEnvironment(userDataPath, selector)
+  const environment = preparation?.exactId ? assertExactEnvironmentId(raw, selector) : raw
   // Enforce the WSL gate for calls, subscriptions and status probes.
   assertWslHostReachable(environment)
   const vm = await prepareRecipeVm(
@@ -91,7 +95,8 @@ export async function prepareManagedRuntimeRequest(
       await prepareNetworkServerForCall(userDataPath, environment)
       break
   }
-  const prepared = await resolveEnvironment(userDataPath, environment.id)
+  const after = await resolveEnvironment(userDataPath, environment.id)
+  const prepared = preparation?.exactId ? assertExactEnvironmentId(after, selector) : after
   return {
     environment: prepared,
     before: environment,
