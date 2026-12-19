@@ -32,6 +32,14 @@ import {
 import { childEnvironmentView } from './acp-structured-launch-skill-roots'
 import type { AcpKeptLaunch, AcpLaunchSpec } from './acp-launch-contract'
 
+export type AcpLaunchArgsInput = {
+  fullAccess: boolean
+  pluginDirs: readonly string[]
+  additionalDirs?: readonly string[]
+  model?: string
+  userArgs?: readonly string[]
+}
+
 export type AcpStructuredLaunch = StructuredAgentCommand &
   AcpVisualsLaunchFields &
   contract.AcpSessionStoreLaunchFields & {
@@ -191,6 +199,12 @@ export async function resolveAcpLaunchUserOverrides(
   kept: AcpKeptLaunch | undefined
   fullAccess: boolean
   allowUserOverrides: boolean
+  buildArgs: (
+    skill: { pluginDirs: readonly string[]; args?: readonly string[] } | null | undefined,
+    instructions: { args?: readonly string[] } | null | undefined,
+    additionalDirs?: readonly string[],
+    model?: string
+  ) => string[]
 }> {
   const { spec, env } = invocation
   const allowUserOverrides = !basis.readOnly && !basis.toolFree
@@ -212,7 +226,24 @@ export async function resolveAcpLaunchUserOverrides(
     (basis.permissionMode === 'full-access' ||
       (basis.permissionMode === 'own' &&
         (await spec.ownPermissionGrantsFullAccess?.(env)) === true))
-  return { userArgs, kept, fullAccess, allowUserOverrides }
+  const buildArgs = (
+    skill: { pluginDirs: readonly string[]; args?: readonly string[] } | null | undefined,
+    instructions: { args?: readonly string[] } | null | undefined,
+    additionalDirs?: readonly string[],
+    model?: string
+  ): string[] => [
+    ...spec.args({
+      fullAccess,
+      pluginDirs: skill?.pluginDirs ?? [],
+      additionalDirs,
+      model,
+      userArgs
+    }),
+    ...userArgs,
+    ...(skill?.args ?? []),
+    ...(instructions?.args ?? [])
+  ]
+  return { userArgs, kept, fullAccess, allowUserOverrides, buildArgs }
 }
 
 /** The environment a launch's process gets; see `AcpLaunchSpec.sharedToolProcess`. */

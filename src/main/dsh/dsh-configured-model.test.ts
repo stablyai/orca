@@ -165,4 +165,40 @@ describe('the model a new DSH chat starts on', () => {
       resolveDshHomeForEnv({ HOMEDRIVE: 'D:', HOMEPATH: '\\Users\\bob' }, undefined, 'win32')
     ).toBe('D:\\Users\\bob\\.dsh')
   })
+
+  it('reads configured defaults from custom --profile and --patch overlays in argv order', async () => {
+    const desktop = row('agent-default-model', 'deepseek-account', 'deepseek-flash')
+    const home = makeHome({
+      desktop,
+      global: row('agent-default-model', 'deepseek-official', 'deepseek-v4-flash')
+    })
+    const customProfilePath = join(home, 'profiles', 'custom', 'cordis.patch.yml')
+    mkdirSync(join(home, 'profiles', 'custom'), { recursive: true })
+    writeFileSync(customProfilePath, row('agent-default-model', 'custom', 'profile-model'))
+
+    const overlayPath = join(home, 'overlay.yml')
+    writeFileSync(overlayPath, row('agent-default-model', 'third-party', 'my-model'))
+
+    // Global patch overrides profile patch; --patch overlay overrides both.
+    expect(
+      await readDshConfiguredModel({ DSH_HOME: home }, process.platform, ['--profile', 'custom'])
+    ).toBe('["deepseek-official","deepseek-v4-flash"]')
+    expect(
+      await readDshConfiguredModel({ DSH_HOME: home }, process.platform, [
+        '--profile',
+        'custom',
+        '--patch',
+        overlayPath
+      ])
+    ).toBe('["third-party","my-model"]')
+
+    // A custom profile without its own default does not inherit Desktop's default.
+    const bareHome = makeHome({ desktop })
+    expect(
+      await readDshConfiguredModel({ DSH_HOME: bareHome }, process.platform, [
+        '--profile',
+        'custom'
+      ])
+    ).toBeUndefined()
+  })
 })
