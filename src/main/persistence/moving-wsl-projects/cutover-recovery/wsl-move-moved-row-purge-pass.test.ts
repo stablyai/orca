@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as WslHostGate from '../../../wsl/host-lifecycle/wsl-host-gate'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -7,13 +8,14 @@ import {
   seedRecordedWslMove
 } from '../../__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
 import { repo } from '../../__fixtures__/wsl-mover/wsl-mover-profile-rows'
+import { wslMoveOrchestratorStorePath } from '../orchestration/wsl-move-orchestrator-store'
 import {
   runWslMovedRowPurgePass,
   type WslMovedRowPurgeStore
 } from './wsl-move-moved-row-purge-pass'
 
 const GUID = '0f0e0d0c-0b0a-0908-0706-050403020100'
-const records: WslMoveOrchestratorRecord[] = []
+const OTHER_GUID = '1f0e0d0c-0b0a-0908-0706-050403020100'
 let registeredGuid: string | null = GUID
 
 vi.mock('../../../wsl/host-lifecycle/wsl-moved-row-purge-rollout', () => ({
@@ -41,9 +43,6 @@ vi.mock('../../../wsl/discovery/wsl-distro-registry-id', () => ({
   readWslDistroRegistrations: async () =>
     registeredGuid === null ? null : [{ id: registeredGuid, distro: 'Ubuntu', version: 2 }]
 }))
-vi.mock('../orchestration/wsl-move-orchestrator-store', () => ({
-  readWslMoveOrchestratorRecords: async () => records
-}))
 vi.mock('../../../ipc/repos/repos-changed-notification', () => ({ notifyReposChanged: vi.fn() }))
 
 const platform = process.platform
@@ -53,7 +52,6 @@ beforeEach(() => {
 })
 afterEach(() => {
   Object.defineProperty(process, 'platform', { value: platform })
-  records.splice(0)
   registeredGuid = GUID
   for (const cleanup of cleanups.splice(0)) {
     cleanup()
@@ -65,14 +63,28 @@ const localRow: Repo = {
   orcadRetained: { migrationId: 'move-1', environmentId: 'wsl:Ubuntu' }
 }
 
-async function purge(): Promise<string[]> {
-  const seeded = await seedRecordedWslMove()
+function record(state: WslMoveOrchestratorRecord['state']): WslMoveOrchestratorRecord {
+  return {
+    distro: 'Ubuntu',
+    state,
+    attempts: 0,
+    appVersion: '1',
+    updatedAt: 0
+  }
+}
+const sidecar = (state: WslMoveOrchestratorRecord['state']) =>
+  JSON.stringify({ version: 1, distros: { ubuntu: record(state) } })
+const SETTLED = sidecar({ kind: 'done', migrationId: 'move-1' })
+
+async function purge(sidecarText: string): Promise<string[]> {
+  const seeded = await seedRecordedWslMove(undefined, {}, GUID)
   cleanups.push(seeded.cleanup)
+  writeFileSync(wslMoveOrchestratorStorePath(seeded.userDataPath), sidecarText)
   const store: WslMovedRowPurgeStore = {
     getRepos: () => [localRow],
     getFolderWorkspaces: () => [],
     getSettings: () => ({ telemetry: { installId: 'install' } }),
-    // The host answered once, before its distro was replaced, and never since.
+    // The host answered once, on the GUID it had then, and never since.
     getHostRepoCatalogSnapshots: () => ({
       'wsl:Ubuntu': {
         repos: [repo('repo-1', '/home/dev/repo-1')],
@@ -91,31 +103,22 @@ async function purge(): Promise<string[]> {
   return refs.map((ref) => ref.id)
 }
 
-function settledRecord(): WslMoveOrchestratorRecord {
-  return {
-    distro: 'Ubuntu',
-    state: { kind: 'done', migrationId: 'move-1' },
-    acceptedDistro: { migrationId: 'move-1', distroGuid: GUID },
-    attempts: 0,
-    appVersion: '1',
-    updatedAt: 0
-  }
-}
-
 it("purges nothing while a distro's replacement is unsettled, however its saved catalog reads", async () => {
-  records.push(settledRecord())
-  expect(await purge()).toEqual(['repo-1'])
+  expect(await purge(SETTLED)).toEqual(['repo-1'])
 
-  records.splice(0, 1, { ...settledRecord(), state: { kind: 'distro-replaced' } })
-
-  expect(await purge()).toEqual([])
+  expect(await purge(sidecar({ kind: 'distro-replaced' }))).toEqual([])
 })
 
-it('purges nothing once the distro is registered under another GUID, or the registry is unreadable', async () => {
-  records.push(settledRecord())
-  registeredGuid = '1f0e0d0c-0b0a-0908-0706-050403020100'
-  expect(await purge()).toEqual([])
+it('purges nothing once the distro is registered under another GUID the orchestrator has not seen', async () => {
+  registeredGuid = OTHER_GUID
+  expect(await purge(SETTLED)).toEqual([])
 
   registeredGuid = null
-  expect(await purge()).toEqual([])
+  expect(await purge(SETTLED)).toEqual([])
+})
+
+it('purges nothing while the orchestrator state is unparseable', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+  expect(await purge('{')).toEqual([])
 })

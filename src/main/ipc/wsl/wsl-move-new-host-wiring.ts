@@ -48,7 +48,9 @@ export async function withoutRemovedWslMovedProjects(
   userDataPath: string
 ): Promise<WslMovedProject[]> {
   const records =
-    currentWslMoveOrchestrator()?.list() ?? (await readWslMoveOrchestratorRecords(userDataPath))
+    currentWslMoveOrchestrator()?.list() ??
+    (await readWslMoveOrchestratorRecords(userDataPath)) ??
+    []
   return filterRemovedWslMovedProjects(projects, records)
 }
 

@@ -77,7 +77,7 @@ it('purges a retained row its host lists after the grace, and only the local row
   expect(refs).toEqual([{ kind: 'repo', id: 'repo-1' }])
   expect(removeWslMovedRows(state, refs, (domains) => saved.push(domains))).toBe(1)
   expect(state.repos).toEqual([hostRow])
-  expect(saved).toHaveLength(1)
+  expect(saved).toEqual([['repos', 'folderWorkspaces', 'projects', 'projectHostSetups']])
 })
 
 it('keeps a row only the journal calls moved, when its host lists no such project', async () => {

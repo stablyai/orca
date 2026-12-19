@@ -273,18 +273,26 @@ export function createWslMoveOrchestratorStore(
   return { load, save }
 }
 
-/** The saved records, read without blocking, for a reader that may run before the orchestrator. */
+/**
+ * The saved records, read without blocking, for a reader that may run before the orchestrator;
+ * [] when there is no file, null when it can't be read, is corrupt, or is a newer build's.
+ */
 export async function readWslMoveOrchestratorRecords(
   userDataPath: string
-): Promise<WslMoveOrchestratorRecord[]> {
-  const text = await readFile(wslMoveOrchestratorStorePath(userDataPath), 'utf8').catch(() => null)
-  const read = text === null ? null : parseSidecar(text)
-  return read?.kind === 'readable'
+): Promise<WslMoveOrchestratorRecord[] | null> {
+  let text: string
+  try {
+    text = await readFile(wslMoveOrchestratorStorePath(userDataPath), 'utf8')
+  } catch (error) {
+    return errnoCodeOrUnknown(error) === 'ENOENT' ? [] : null
+  }
+  const read = parseSidecar(text)
+  return read.kind === 'readable'
     ? Object.values(read.distros).flatMap((value) => {
         const record = recordSchema.safeParse(value)
         return record.success ? [record.data] : []
       })
-    : []
+    : null
 }
 
 function parseSidecar(text: string): SidecarRead {
