@@ -287,6 +287,7 @@ function HostRemoveDialogBody({
                   type="button"
                   role="switch"
                   aria-checked={deleteWorkspaces}
+                  aria-label={deleteOptionLabel}
                   onClick={() => setDeleteWorkspaces((v) => !v)}
                   className="group mt-0.5 flex shrink-0 cursor-pointer items-center rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
                 >
