@@ -130,10 +130,7 @@ export function MobileClaudeAccountMoveSheet({
       <PickerModal
         visible={move !== null && loaded !== null}
         title={t('session.claudeAccountMove.title', 'Claude account')}
-        subtitle={t(
-          'session.claudeAccountMove.hint',
-          'Restarts this terminal and resumes its conversation on the chosen account.'
-        )}
+        subtitle={t('session.claudeAccountMove.hint', 'Restarts and resumes on that account.')}
         options={(loaded?.choices ?? []).map((choice) => ({
           value: choice.value,
           label: choice.label,

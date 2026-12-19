@@ -3021,7 +3021,7 @@
     "claudeAccountMove": {
       "action": "Claude account",
       "title": "Claude account",
-      "hint": "Restarts this terminal and resumes its conversation on the chosen account.",
+      "hint": "Restarts and resumes on that account.",
       "needsSignIn": "Sign in first",
       "moved": "Terminal moved to {{account}}",
       "working": "Claude is working in this terminal",

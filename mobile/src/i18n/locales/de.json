@@ -4070,7 +4070,7 @@
     "claudeAccountMove": {
       "action": "Claude-Konto",
       "title": "Claude-Konto",
-      "hint": "Startet dieses Terminal neu und setzt die Unterhaltung mit dem gewählten Konto fort.",
+      "hint": "Startet neu, weiter mit diesem Konto.",
       "needsSignIn": "Zuerst anmelden",
       "moved": "Terminal zu {{account}} verschoben",
       "working": "Claude arbeitet in diesem Terminal",

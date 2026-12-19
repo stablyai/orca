@@ -4181,7 +4181,7 @@
     "claudeAccountMove": {
       "action": "Compte Claude",
       "title": "Compte Claude",
-      "hint": "Redémarre ce terminal et reprend sa conversation sur le compte choisi.",
+      "hint": "Redémarre et reprend sur ce compte.",
       "needsSignIn": "Connectez-vous d’abord",
       "moved": "Terminal déplacé vers {{account}}",
       "working": "Claude travaille dans ce terminal",

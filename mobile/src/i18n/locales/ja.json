@@ -4064,7 +4064,7 @@
     "claudeAccountMove": {
       "action": "Claude アカウント",
       "title": "Claude アカウント",
-      "hint": "このターミナルを再起動し、選択したアカウントで会話を再開します。",
+      "hint": "再起動し、そのアカウントで再開。",
       "needsSignIn": "先にサインイン",
       "moved": "ターミナルを {{account}} に移動しました",
       "working": "このターミナルで Claude が作業中です",

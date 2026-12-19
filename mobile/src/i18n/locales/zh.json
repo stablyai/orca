@@ -4193,7 +4193,7 @@
     "claudeAccountMove": {
       "action": "Claude 账户",
       "title": "Claude 账户",
-      "hint": "重启此终端，并在所选账户上继续其对话。",
+      "hint": "重启并在该账户上继续。",
       "needsSignIn": "请先登录",
       "moved": "终端已移至 {{account}}",
       "working": "Claude 正在此终端中工作",

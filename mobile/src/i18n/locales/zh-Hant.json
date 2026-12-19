@@ -4188,7 +4188,7 @@
     "claudeAccountMove": {
       "action": "Claude 帳戶",
       "title": "Claude 帳戶",
-      "hint": "重新啟動此終端機，並在所選帳戶上繼續其對話。",
+      "hint": "重新啟動並在該帳戶上繼續。",
       "needsSignIn": "請先登入",
       "moved": "終端機已移至 {{account}}",
       "working": "Claude 正在此終端機中工作",

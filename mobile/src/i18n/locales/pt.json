@@ -4182,7 +4182,7 @@
     "claudeAccountMove": {
       "action": "Conta do Claude",
       "title": "Conta do Claude",
-      "hint": "Reinicia este terminal e retoma a conversa na conta escolhida.",
+      "hint": "Reinicia e retoma nessa conta.",
       "needsSignIn": "Entre primeiro",
       "moved": "Terminal movido para {{account}}",
       "working": "O Claude está trabalhando neste terminal",

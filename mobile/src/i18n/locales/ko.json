@@ -4070,7 +4070,7 @@
     "claudeAccountMove": {
       "action": "Claude 계정",
       "title": "Claude 계정",
-      "hint": "이 터미널을 다시 시작하고 선택한 계정에서 대화를 이어갑니다.",
+      "hint": "다시 시작해 그 계정에서 이어갑니다.",
       "needsSignIn": "먼저 로그인",
       "moved": "터미널을 {{account}}(으)로 옮겼습니다",
       "working": "이 터미널에서 Claude가 작업 중입니다",

@@ -4064,7 +4064,7 @@
     "claudeAccountMove": {
       "action": "Claude hesabı",
       "title": "Claude hesabı",
-      "hint": "Bu terminali yeniden başlatır ve konuşmasını seçilen hesapta sürdürür.",
+      "hint": "Yeniden başlatır, o hesapta sürdürür.",
       "needsSignIn": "Önce oturum açın",
       "moved": "Terminal {{account}} hesabına taşındı",
       "working": "Claude bu terminalde çalışıyor",
