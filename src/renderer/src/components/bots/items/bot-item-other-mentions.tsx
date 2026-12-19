@@ -1,7 +1,7 @@
 // `@` in a Needs you Other… field, as in the item's comment box: the comment pickers over a
 // plain textarea, scoped to the item's bot room, so a pick writes the same structured token
 // (`[Bot: <name>](bot:<id>)`) into the draft and the answer goes as the words typed.
-import { useCallback, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createContext, useCallback, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { ComposerAutocomplete } from '../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -25,6 +25,12 @@ export type BotItemOtherMentions = {
   composition: (composing: boolean) => void
 }
 
+/** The Other… field's picker and textarea ref, for the rows under BotItemOtherMentions. */
+export const BotItemOtherMentionsContext = createContext<{
+  mentions: BotItemOtherMentions
+  fieldRef: RefObject<HTMLTextAreaElement | null>
+} | null>(null)
+
 /** What an Other… field `@` reads: the picker's menu props and keys, over its own textarea. */
 export function BotItemOtherMentions({
   bot,
@@ -37,10 +43,7 @@ export function BotItemOtherMentions({
   scopeKey: string
   other: string
   setOther: (words: string) => void
-  children: (
-    mentions: BotItemOtherMentions,
-    fieldRef: RefObject<HTMLTextAreaElement | null>
-  ) => ReactNode
+  children: ReactNode
 }): React.JSX.Element {
   const fieldRef = useRef<HTMLTextAreaElement | null>(null)
   const composingRef = useRef(false)
@@ -133,7 +136,10 @@ export function BotItemOtherMentions({
 
   return (
     <NativeChatComposerRoomProvider mentions={mentions}>
-      {children(otherMentions, fieldRef)}
+      {/* oxlint-disable-next-line react/jsx-no-constructed-context-values -- Why: the picker's state rebuilds each keystroke and the rows read it fresh, as the comment box's editor does. */}
+      <BotItemOtherMentionsContext.Provider value={{ mentions: otherMentions, fieldRef }}>
+        {children}
+      </BotItemOtherMentionsContext.Provider>
     </NativeChatComposerRoomProvider>
   )
 }

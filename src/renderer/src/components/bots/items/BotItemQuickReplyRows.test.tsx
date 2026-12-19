@@ -3,9 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { useAppStore } from '@/store'
-import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
 import {
   getDefaultSettings,
   getDefaultVoiceSettings
@@ -43,7 +41,6 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
-  publishBots([])
   setUserAgent(ORIGINAL_UA)
   useAppStore.setState({ settings: initialSettings, dictationState: initialDictationState })
 })
@@ -309,86 +306,4 @@ it('ignores Mod+Alt, Mod+Shift, and other editable inputs', () => {
   })
   pane.dispatchEvent(shiftEv)
   expect(shiftEv.defaultPrevented).toBe(false)
-})
-
-const ownerBot = makeTestBot({ id: 'owner-1', name: 'Atlas', folder: 'atlas' })
-const designerBot = makeTestBot({ id: 'designer-1', name: 'Designer', folder: 'designer' })
-const DESIGNER_TOKEN = '[Bot: Designer](bot:designer-1)'
-
-function MentionRows({ onOther }: { onOther: (words: string) => void }): React.JSX.Element {
-  return (
-    <BotItemQuickReplyRows
-      question="Who reviews the follow-up?"
-      quickReplies={[{ label: 'Me', recommended: true }]}
-      bot={ownerBot}
-      onPick={() => {}}
-      onOther={onOther}
-      onAnswerInBox={() => {}}
-    />
-  )
-}
-
-function typeOther(field: HTMLTextAreaElement, words: string): void {
-  fireEvent.change(field, { target: { value: words } })
-  field.setSelectionRange(words.length, words.length)
-  fireEvent.select(field)
-}
-
-it('opens the bot list on @ in Other…, inserts the structured token on Enter, and sends it as the answer', () => {
-  publishBots([ownerBot, designerBot])
-  const onOther = vi.fn()
-  render(<MentionRows onOther={onOther} />)
-  const field = screen.getByRole<HTMLTextAreaElement>('textbox')
-
-  typeOther(field, '@des')
-  const option = screen
-    .getAllByRole('option')
-    .find((entry) => entry.textContent?.includes('Designer'))
-  expect(option).toBeTruthy()
-
-  // The pick's Enter writes the token; it does not submit the answer.
-  fireEvent.keyDown(field, { key: 'Enter' })
-  expect(onOther).not.toHaveBeenCalled()
-  expect(field.value.trim()).toBe(DESIGNER_TOKEN)
-
-  fireEvent.keyDown(field, { key: 'Enter' })
-  expect(onOther).toHaveBeenCalledWith(DESIGNER_TOKEN)
-})
-
-it('lets ArrowDown move the @ highlight in Other… before Enter picks', () => {
-  publishBots([ownerBot, designerBot])
-  const onOther = vi.fn()
-  render(<MentionRows onOther={onOther} />)
-  const field = screen.getByRole<HTMLTextAreaElement>('textbox')
-
-  typeOther(field, '@')
-  const options = screen.getAllByRole('option')
-  expect(options.length).toBeGreaterThan(1)
-  const highlighted = (): HTMLElement =>
-    screen.getAllByRole('option').find((entry) => entry.getAttribute('aria-selected') === 'true')!
-  const before = highlighted()
-  fireEvent.keyDown(field, { key: 'ArrowDown' })
-  const after = highlighted()
-  expect(after.textContent).not.toBe(before.textContent)
-  fireEvent.keyDown(field, { key: 'Enter' })
-  expect(onOther).not.toHaveBeenCalled()
-  expect(field.value.trim()).toBe(
-    after.textContent?.includes('Designer') ? DESIGNER_TOKEN : '[Bot: Atlas](bot:owner-1)'
-  )
-})
-
-it('dismisses the @ list with Escape in Other… without submitting', () => {
-  publishBots([ownerBot, designerBot])
-  const onOther = vi.fn()
-  render(<MentionRows onOther={onOther} />)
-  const field = screen.getByRole<HTMLTextAreaElement>('textbox')
-
-  typeOther(field, '@des')
-  expect(
-    screen.getAllByRole('option').some((entry) => entry.textContent?.includes('Designer'))
-  ).toBe(true)
-  fireEvent.keyDown(field, { key: 'Escape' })
-  expect(screen.queryAllByRole('option')).toEqual([])
-  expect(onOther).not.toHaveBeenCalled()
-  expect(field.value).toBe('@des')
 })

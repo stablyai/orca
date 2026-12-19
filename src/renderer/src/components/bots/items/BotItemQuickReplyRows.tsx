@@ -15,7 +15,7 @@ export { BOT_ITEM_OPEN_QUESTION_TEXT } from './BotItemQuickReplyRowsInner'
 
 export type BotItemQuickReplyRowsProps = Omit<
   BotItemQuickReplyRowsInnerProps,
-  'other' | 'setOther' | 'clearOtherOnSubmit' | 'fieldRef' | 'otherMentions'
+  'other' | 'setOther' | 'clearOtherOnSubmit'
 > & {
   /** The Other… field's words, when the caller keeps them across its own changes. */
   other?: string
@@ -48,13 +48,7 @@ export function BotItemQuickReplyRows(props: BotItemQuickReplyRowsProps): React.
         other={inner.other}
         setOther={inner.setOther}
       >
-        {(otherMentions, fieldRef) => (
-          <BotItemQuickReplyRowsInner
-            {...inner}
-            fieldRef={fieldRef}
-            otherMentions={otherMentions}
-          />
-        )}
+        <BotItemQuickReplyRowsInner {...inner} />
       </BotItemOtherMentions>
     </BotItemCommentRoom>
   )
