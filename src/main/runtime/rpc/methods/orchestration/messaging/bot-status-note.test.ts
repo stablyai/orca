@@ -170,6 +170,39 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(mail.runtime.notifyMessageArrived).toHaveBeenCalledTimes(2)
   })
 
+  it('allows a status after a worker ask to its bot was answered', async () => {
+    const { uid } = items.add(
+      {
+        ownerBotId: 'docs',
+        chatId: DOCS_CHAT,
+        source: { kind: 'thread', title: null },
+        title: 'Ship the fix',
+        status: 'working',
+        links: []
+      },
+      { kind: 'bot', botId: 'docs', chatId: DOCS_CHAT }
+    )
+    mail.bots[0]!.chatSessionId = RANGER_CHAT
+    const asked = await mail.sent(RANGER_THREAD, { to: 'bot:Docs', type: 'question', body: 'b' })
+    // The same message shape a worker's send stores.
+    mail.db.db
+      .prepare(
+        'UPDATE bot_requests SET record = json_patch(record, \'{"fromWorker":true}\') WHERE message_id = ?'
+      )
+      .run(asked.message.id)
+    await mail.reply(DOCS_CHAT, { id: asked.message.id, body: 'answer' })
+
+    const receipt = await mail.sent(DOCS_CHAT, {
+      to: 'bot:Ranger',
+      type: 'status',
+      subject: 'PR is ready',
+      body: 'done'
+    })
+    expect(receipt.recorded).toBeDefined()
+    expect(comments(uid)).toHaveLength(1)
+    expect(messageCount()).toEqual({ n: 2 })
+  })
+
   it('requires a reply to an accepted question from a sibling chat and wakes that asker once', async () => {
     const { uid } = addItem('Fix the install docs')
     const asked = await mail.sent(RANGER_CHAT, {
