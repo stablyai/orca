@@ -8,15 +8,13 @@ const ConversationHistory = lazyWithRetry(
 
 export function SidebarConversationsList({
   botsShown,
-  collapsed,
   onOpen
 }: {
   botsShown: boolean
-  collapsed: boolean
   onOpen: () => void
 }): React.JSX.Element {
   return (
-    <SidebarProjectsListSlot botsShown={botsShown} collapsed={collapsed}>
+    <SidebarProjectsListSlot botsShown={botsShown}>
       <Suspense fallback={<div className="min-h-0 flex-1" />}>
         <ConversationHistory conversationNavigation onSessionOpened={onOpen} />
       </Suspense>

@@ -180,7 +180,7 @@ export function SidebarHeaderActions({
             <div
               className={cn(
                 'flex shrink-0 items-center',
-                SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
+                !conversationNavigation && SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
                 addProjectOpen && 'can-hover:opacity-100'
               )}
             >

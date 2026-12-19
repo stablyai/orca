@@ -8,7 +8,7 @@ import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../shared/sidebar-list/s
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { Bell, ChevronDown, FolderTree, MessagesSquare, Activity } from 'lucide-react'
+import { Bell, ChevronsUpDown, FolderTree, MessagesSquare, Activity } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -96,9 +96,10 @@ const SidebarHeader = React.memo(function SidebarHeader({
   const acknowledgeIntro = React.useCallback(() => {
     void updateSettings?.({ agentsSidebarIntroShown: true })
   }, [updateSettings])
+  const sectionCollapsible = collapsible && sidebarBody !== 'conversations'
   const projectsCollapsed = useAppStoreKey(
     'collapsedGroups',
-    (collapsedGroups) => collapsible && collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
+    (collapsedGroups) => sectionCollapsible && collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
   )
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
   const sectionId = groupBy === 'repo' ? 'projects' : 'workspaces'
@@ -109,7 +110,7 @@ const SidebarHeader = React.memo(function SidebarHeader({
     agentsViewActive ? 'Turn off activity view' : 'View activity'
   )
 
-  const fold = collapsible
+  const fold = sectionCollapsible
     ? {
         collapsed: projectsCollapsed,
         label: projectsCollapsed
@@ -149,7 +150,7 @@ const SidebarHeader = React.memo(function SidebarHeader({
                 <span className="truncate font-semibold text-muted-foreground/80">
                   {sidebarTitle}
                 </span>
-                <ChevronDown aria-hidden="true" className="size-3 text-muted-foreground/80" />
+                <ChevronsUpDown aria-hidden="true" className="size-3 text-muted-foreground/80" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
@@ -186,7 +187,7 @@ const SidebarHeader = React.memo(function SidebarHeader({
         <SidebarHeaderActions
           onWorkspaceBoardMenuOpenChange={onWorkspaceBoardMenuOpenChange}
           conversationNavigation={sidebarBody === 'conversations'}
-          agentsViewActive={sidebarBody !== 'workspaces'}
+          agentsViewActive={agentsViewActive}
           inboxShowing={inboxShowing}
           activityOptionsTarget={activityOptionsTarget}
           projectScoped={projectScoped}

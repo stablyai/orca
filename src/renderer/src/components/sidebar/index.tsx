@@ -248,11 +248,7 @@ function Sidebar({
         </>
       )}
       {sidebarBody === 'conversations' && (
-        <SidebarConversationsList
-          botsShown={botsShown}
-          collapsed={projectsCollapsed}
-          onOpen={closeWorkspaceBoard}
-        />
+        <SidebarConversationsList botsShown={botsShown} onOpen={closeWorkspaceBoard} />
       )}
       <React.Suspense
         fallback={sidebarBody === 'agents' ? <div className="min-h-0 flex-1" /> : null}
