@@ -860,4 +860,45 @@ describe('Co-worker review regression invariants', () => {
       expect(cppKinds.get(field)).toBe('property')
     }
   })
+
+  it('lists Java, C#, PHP and Rust enum members as constants', async () => {
+    const java = await findAllDefinitionsInText(
+      'java',
+      'public enum Color { RED, GREEN(2); private int code; }'
+    )
+    const javaKinds = new Map(java.map((s) => [s.name, s.kind]))
+    expect(javaKinds.get('Color')).toBe('enum')
+    expect(javaKinds.get('RED')).toBe('constant')
+    expect(javaKinds.get('GREEN')).toBe('constant')
+
+    const cs = await findAllDefinitionsInText('csharp', 'public enum Color { Red, Green = 2 }')
+    const csKinds = new Map(cs.map((s) => [s.name, s.kind]))
+    expect(csKinds.get('Color')).toBe('enum')
+    expect(csKinds.get('Red')).toBe('constant')
+    expect(csKinds.get('Green')).toBe('constant')
+
+    const php = await findAllDefinitionsInText(
+      'php',
+      "<?php enum Suit: string { case Hearts = 'H'; case Spades = 'S'; }"
+    )
+    const phpKinds = new Map(php.map((s) => [s.name, s.kind]))
+    expect(phpKinds.get('Suit')).toBe('enum')
+    expect(phpKinds.get('Hearts')).toBe('constant')
+    expect(phpKinds.get('Spades')).toBe('constant')
+
+    const rust = await findAllDefinitionsInText('rust', 'pub enum Color { Red, Green(i32) }')
+    const rustKinds = new Map(rust.map((s) => [s.name, s.kind]))
+    expect(rustKinds.get('Color')).toBe('enum')
+    expect(rustKinds.get('Red')).toBe('constant')
+    expect(rustKinds.get('Green')).toBe('constant')
+
+    const manyFunctions = Array.from({ length: 501 }, (_, i) => `fn f${i}() {}`)
+    const crowded = await findAllDefinitionsInText(
+      'rust',
+      ['pub enum Big { Red, Green, Blue }', ...manyFunctions, ''].join('\n')
+    )
+    expect(crowded).toHaveLength(500)
+    expect(crowded.some((s) => s.name === 'f498')).toBe(true)
+    expect(crowded.some((s) => s.name === 'Red')).toBe(false)
+  })
 })

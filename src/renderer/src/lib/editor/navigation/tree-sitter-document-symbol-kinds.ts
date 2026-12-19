@@ -65,6 +65,16 @@ const CPP_MEMBER_WRAPPER_TYPES = new Set([
 ])
 const CPP_MEMBER_OWNER_TYPES = new Set(['class_specifier', 'struct_specifier', 'union_specifier'])
 
+/** Enum members: Java `RED`, C# `Red`, PHP `case Hearts`, Rust `Red`. */
+export function isEnumMemberDeclarator(decl: Node): boolean {
+  return (
+    decl.type === 'enum_constant' ||
+    decl.type === 'enum_member_declaration' ||
+    decl.type === 'enum_case' ||
+    decl.type === 'enum_variant'
+  )
+}
+
 export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindName {
   const parentType = declNode.type
   if (parentType === 'variable_declarator') {
@@ -131,6 +141,9 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
   }
   if (parentType === 'annotation_type_declaration' || /interface|trait/.test(parentType)) {
     return 'interface'
+  }
+  if (isEnumMemberDeclarator(declNode)) {
+    return 'constant'
   }
   if (/class/.test(parentType)) {
     return 'class'
