@@ -25,6 +25,17 @@ import {
 import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { createPairedServerRelayHosts } from '../../ipc/runtime-environments/mobile-relay/paired-server-relay-hosts'
 import { createOrcadRelayHosts } from './orcad-relay-hosts'
+import { prepareRecipeVm } from '../../ipc/runtime-environments/managed-orcad/runtime-environment-recipe-vm-wake'
+import type * as RecipeVmWake from '../../ipc/runtime-environments/managed-orcad/runtime-environment-recipe-vm-wake'
+
+// The real preparation, observed: a server's first preparation step, before any tunnel or wake.
+vi.mock(
+  '../../ipc/runtime-environments/managed-orcad/runtime-environment-recipe-vm-wake',
+  async (importOriginal) => {
+    const actual = await importOriginal<typeof RecipeVmWake>()
+    return { ...actual, prepareRecipeVm: vi.fn(actual.prepareRecipeVm) }
+  }
+)
 
 const hubData = mkdtempSync(join(tmpdir(), 'orcad-relay-hub-'))
 setAppEnvironment({
@@ -173,6 +184,12 @@ describe('a headless hub relays its phones to the servers it saved', () => {
       listRelayable: async () => [],
       findRelayable: async () => ({ environment: namesake, reach: null })
     })
-    expect(await hosts.resolve(goneId)).toBeNull()
+    const outcome = await hosts.resolve(goneId).then(
+      (host) => host,
+      (error: Error) => error.message
+    )
+    const prepared = vi.mocked(prepareRecipeVm).mock.calls.map(([, environment]) => environment.id)
+    expect(prepared).not.toContain(namesake.id)
+    expect(outcome).toBe(`Unknown environment: ${goneId}`)
   })
 })

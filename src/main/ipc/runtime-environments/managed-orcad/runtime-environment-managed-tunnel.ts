@@ -1,4 +1,5 @@
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { RuntimeEnvironmentStoreError } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
 import {
   getOrcadSshDeployment,
   type KnownRuntimeEnvironment
@@ -45,6 +46,8 @@ export type ManagedRuntimeCallPreparation = {
   recipeVmHoldMs?: number
   background?: boolean
   wake?: boolean
+  /** The selector is an exact saved id: a server merely named like it is never prepared. */
+  exactId?: true
 }
 
 export async function resolveManagedRuntimeEnvironment(
@@ -68,6 +71,9 @@ export async function prepareManagedRuntimeRequest(
   signal?: AbortSignal
 ): Promise<PreparedManagedRuntimeRequest> {
   const environment = await resolveEnvironment(userDataPath, selector)
+  if (preparation?.exactId && environment.id !== selector) {
+    throw new RuntimeEnvironmentStoreError('invalid_argument', `Unknown environment: ${selector}`)
+  }
   // Enforce the WSL gate for calls, subscriptions and status probes.
   assertWslHostReachable(environment)
   const vm = await prepareRecipeVm(

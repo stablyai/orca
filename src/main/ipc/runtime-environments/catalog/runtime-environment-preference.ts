@@ -134,9 +134,14 @@ export function watchRuntimeEnvironmentRegistry(
     }
   }
   shared.listeners.add(listener)
+  let closed = false
   const onSeeded = options?.onSeeded
   const seedListener = onSeeded
     ? (): void => {
+        // A subscriber that left before its queued call runs is not told.
+        if (closed) {
+          return
+        }
         try {
           onSeeded()
         } catch (error) {
@@ -149,7 +154,6 @@ export function watchRuntimeEnvironmentRegistry(
   } else if (seedListener) {
     shared.seedListeners.add(seedListener)
   }
-  let closed = false
   return () => {
     if (closed) {
       return

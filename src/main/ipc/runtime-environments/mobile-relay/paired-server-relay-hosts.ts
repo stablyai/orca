@@ -151,14 +151,15 @@ export function createPairedServerRelayHosts(options: {
         environmentId,
         {
           ...(openingBackground ? PHONE_BACKGROUND_PREPARATION : PHONE_CALL_PREPARATION),
-          ...(audience === 'computer' ? { audience } : {})
+          ...(audience === 'computer' ? { audience } : {}),
+          // Removed since the check above: refused as unknown, a namesake never prepared for it.
+          exactId: true
         },
         openingMethod,
         signal
       )
       const { environment } = prepared
-      // Preparation resolves by selector, which also matches names: a server removed meanwhile
-      // must not be answered by another one named like its id.
+      // A record refreshed during preparation must still be the requested server.
       if (prepared.before.id !== environmentId || environment.id !== environmentId) {
         return null
       }

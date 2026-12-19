@@ -41,4 +41,23 @@ describe('a shared deferred registry watch', () => {
     await vi.waitFor(() => expect(late).toHaveBeenCalledTimes(1))
     expect(first).toHaveBeenCalledTimes(1)
   })
+
+  it('does not tell a late subscriber that left in the same tick', async () => {
+    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-registry-watch-seed-'))
+    tempDirs.push(userDataPath)
+    const options = (onSeeded: () => void) => ({ deferInitialBind: true, onSeeded })
+    const seeded = vi.fn()
+    stops.push(
+      watchRuntimeEnvironmentRegistry(userDataPath, () => {}, 'Seed test', options(seeded))
+    )
+    await vi.waitFor(() => expect(seeded).toHaveBeenCalledTimes(1))
+    const left = vi.fn()
+    watchRuntimeEnvironmentRegistry(userDataPath, () => {}, 'Seed test', options(left))()
+    const stayed = vi.fn()
+    stops.push(
+      watchRuntimeEnvironmentRegistry(userDataPath, () => {}, 'Seed test', options(stayed))
+    )
+    await vi.waitFor(() => expect(stayed).toHaveBeenCalledTimes(1))
+    expect(left).not.toHaveBeenCalled()
+  })
 })
