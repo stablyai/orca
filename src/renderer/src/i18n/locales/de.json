@@ -3337,19 +3337,17 @@
       "bunAotRuntime": {
         "title": "Bun-AOT-Laufzeit",
         "description": "Eine native Laufzeit für schnelleren Start und geringeren Speicherverbrauch herunterladen.",
-        "copy": "Hintergrund-Hilfsprozesse in der nativen Bun-AOT-Laufzeit ausführen, um schneller und mit weniger Speicher zu starten. Zum Wechseln zurück zu Electron deaktivieren; dieser experimentelle Schalter wird nach dem Neustart ausgeblendet.",
+        "copy": "Bun AOT (~88 MB) herunterladen, um Hintergrund-Hilfsprozesse schneller und mit weniger Speicher zu starten. Zum Anwenden neu starten. Deaktivieren, um wieder Electron zu verwenden.",
         "active": "In dieser Sitzung aktiv.",
         "toggleLabel": "Bun-AOT-Laufzeit umschalten",
         "restartBanner": "Starte Orca neu, um die Laufzeitänderung anzuwenden.",
-        "restartDisableBanner": "Starte Orca neu, um zu Electron zurückzukehren. Dieser experimentelle Schalter wird nach dem Neustart ausgeblendet.",
-        "hiddenOnCloseBanner": "Dieses Experiment ist für neue Aktivierungen pausiert und dieser Schalter wird ausgeblendet, nachdem du die Einstellungen schließt.",
         "restarting": "Wird neu gestartet…",
         "restartNow": "Jetzt neu starten",
         "dialog": {
           "disableTitle": "Neu starten, um Standard-Laufzeit wiederherzustellen",
           "readyTitle": "Bun-AOT-Laufzeit bereit",
           "downloadTitle": "Bun-AOT-Laufzeit wird heruntergeladen",
-          "disableDesc": "Orca wechselt beim Neustart zurück zur Standard-Electron-Hilfslaufzeit. Dieses Experiment ist für neue Aktivierungen pausiert und der Schalter wird nach dem Neustart ausgeblendet.",
+          "disableDesc": "Orca wechselt beim Neustart zurück zur Standard-Electron-Hilfslaufzeit.",
           "readyDesc": "Starte Orca neu, um Hintergrund-Hilfsprozesse mit der kompilierten Bun-AOT-Laufzeit zu starten.",
           "downloadDesc": "Die native Bun-AOT-Hilfsdatei für dein System wird geladen. Du kannst jederzeit abbrechen, um bei der Standard-Laufzeit zu bleiben."
         },
@@ -23645,7 +23643,13 @@
           "triedSearchWeb": "Websuche versucht",
           "task": "Aufgabe",
           "scheduling": "Wird geplant",
-          "scheduled": "Geplant"
+          "scheduled": "Geplant",
+          "checkingSubagents": "Prüfe Unteragenten",
+          "checkedSubagents": "Unteragenten geprüft",
+          "stoppingSubagent": "Stoppe einen Unteragenten",
+          "stoppedSubagent": "Einen Unteragenten gestoppt",
+          "stoppingSubagents": "Stoppe alle Unteragenten",
+          "stoppedSubagents": "Alle Unteragenten gestoppt"
         },
         "runBrowserOne": "Browser verwendet",
         "runPlanOne": "Plan aktualisiert",
