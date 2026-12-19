@@ -68,8 +68,14 @@ export function useWorkspaceSections(args: {
   } = args
 
   const uniqueRepos = useMemo(
-    () => buildFilterRepos(filterCatalogRepos, displayWorktrees, t),
-    [filterCatalogRepos, displayWorktrees, t]
+    () =>
+      buildFilterRepos(
+        filterCatalogRepos,
+        displayWorktrees,
+        t,
+        projectCatalog.grouping ?? undefined
+      ),
+    [filterCatalogRepos, displayWorktrees, t, projectCatalog.grouping]
   )
 
   const repoById = useMemo(
