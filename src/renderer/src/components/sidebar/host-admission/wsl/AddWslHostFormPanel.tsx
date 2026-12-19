@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -58,6 +59,7 @@ export function AddWslHostFormPanel({
   onCancel: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const [listOpen, setListOpen] = useState(false)
   const autoMovesBridgeProjects = useAppStoreKey('wslMoveAutoMovesBridgeProjects')
   const optedIn = useWslHostsAcceptNewWork()
   const moveRecords = useWslMoveOrchestratorStatus((s) => s.records)
@@ -115,6 +117,8 @@ export function AddWslHostFormPanel({
           )}
         </div>
         <Select
+          open={listOpen}
+          onOpenChange={setListOpen}
           value={selectedDistro}
           // Radix resets its hidden native select to empty; ignore this non-user choice.
           onValueChange={(name) => name && onSelectDistro(name)}
@@ -133,21 +137,33 @@ export function AddWslHostFormPanel({
             />
           </SelectTrigger>
           <SelectContent>
-            {distros.map((distro) => (
-              <SelectItem key={distro.name} value={distro.name} disabled={!canAddWslDistro(distro)}>
-                <span className="flex min-w-0 flex-col">
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className="truncate">{distro.name}</span>
-                    <span className="text-muted-foreground">{wslDistroStateLabel(distro, t)}</span>
-                  </span>
-                  {distro.version === 1 ? (
-                    <span className="text-2xs text-muted-foreground">
-                      {wsl1DistroReason(distro.name, t)}
+            {distros.map((distro) => {
+              const addable = canAddWslDistro(distro)
+              return (
+                <SelectItem
+                  key={distro.name}
+                  value={distro.name}
+                  disabled={!addable}
+                  // A click on an unaddable row must close the list, or it stays over Add host and the next click picks another distro.
+                  className={addable ? undefined : 'data-[disabled]:pointer-events-auto'}
+                  onClick={addable ? undefined : () => setListOpen(false)}
+                >
+                  <span className="flex min-w-0 flex-col">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="truncate">{distro.name}</span>
+                      <span className="text-muted-foreground">
+                        {wslDistroStateLabel(distro, t)}
+                      </span>
                     </span>
-                  ) : null}
-                </span>
-              </SelectItem>
-            ))}
+                    {distro.version === 1 ? (
+                      <span className="text-2xs text-muted-foreground">
+                        {wsl1DistroReason(distro.name, t)}
+                      </span>
+                    ) : null}
+                  </span>
+                </SelectItem>
+              )
+            })}
           </SelectContent>
         </Select>
         {serverFilesMissing ? (
