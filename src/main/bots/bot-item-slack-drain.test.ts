@@ -36,7 +36,7 @@ const LIVE_LINK: Pick<ExternalConversationLink, 'source' | 'externalId' | 'bot' 
   bot: { kind: 'bot', botId: BOT.botId }
 }
 
-const remoteOf = (store: BotItemsStore): BotItemsRemote =>
+const remoteOf = (store: BotItemsStore, onCall?: (prop: string) => void): BotItemsRemote =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Proxy delegates every BotItemsRemote method directly to the real BotItemsStore instance in tests.
   new Proxy(
     {},
@@ -45,6 +45,7 @@ const remoteOf = (store: BotItemsStore): BotItemsRemote =>
         prop === 'then'
           ? undefined
           : async (...a: unknown[]) => {
+              onCall?.(String(prop))
               const fn = Reflect.get(store, prop)
               return typeof fn === 'function' ? fn.apply(store, a) : undefined
             }
@@ -578,36 +579,36 @@ describe('durable Slack item-ask drain and path sanitization', () => {
     ;[drain, reopened].forEach((x) => x.dispose())
   })
 
-  it('defers open intents while replyPending, ignores unrelated settles, posts all after settle, and never defers terminal intents', async () => {
+  it('defers open intents, skips deferred intents on unrelated nudges, never defers terminal intents, handles probe errors/races, and re-probes on hello', async () => {
     const { store } = openDb({ slackIntentsEnabled: true })
     const uid1 = addItem(store, 'First question', ORIGIN, 1000)
     const uid2 = addItem(store, 'Second question', ORIGIN, 1050)
     store.set(uid1, { status: 'needs_you', comment: 'Ship A?' }, BOT, 1100)
     store.set(uid2, { status: 'needs_you', comment: 'Ship B?' }, BOT, 1150)
-
+    const calls = { get: 0, events: 0, link: 0, probe: 0 }
     let pending = true
-    let probes = 0
     const { drain, clock, requests } = makeDrain(() => store, {
-      replyPending: () => {
-        probes += 1
-        return pending
-      }
+      existingStore: async () =>
+        remoteOf(store, (p) => {
+          if (p === 'get' || p === 'events') {
+            calls[p] += 1
+          }
+        }),
+      linkOfChat: async () => ((calls.link += 1), LIVE_LINK),
+      replyPending: () => ((calls.probe += 1), pending)
     })
-
     drain.nudge()
     await flush()
-    expect(requests).toEqual([])
-    expect(store.slackIntentsDirty()).toHaveLength(2)
-    expect(clock.active()).toBe(0)
-    const probesAfterDefer = probes
+    expect([requests.length, store.slackIntentsDirty().length, clock.active()]).toEqual([0, 2, 0])
 
-    // Unrelated externalId is an O(1) no-op and does not wake the drain.
+    // Unrelated settle and unrelated item-change nudge skip all deferred open intents (0 RPCs/probes).
+    calls.get = calls.events = calls.link = calls.probe = 0
     drain.onConversationSettled('T1:C1:9999.9:UBOT1')
+    drain.nudge()
     await flush()
-    expect(probes).toBe(probesAfterDefer)
-    expect(requests).toEqual([])
+    expect([calls, requests]).toEqual([{ get: 0, events: 0, link: 0, probe: 0 }, []])
 
-    // Terminal retirement is never blocked even while replyPending is true.
+    // Terminal retirement drains immediately while open intents stay deferred.
     const termUid = addItem(store, 'Retire immediately', ORIGIN, 1200)
     store.set(termUid, { status: 'needs_you', comment: 'Old?' }, BOT, 1250)
     const termCycle = store.get(termUid)!.questionEvent!
@@ -619,7 +620,7 @@ describe('durable Slack item-ask drain and path sanitization', () => {
       expect.objectContaining({ itemUid: termUid, cycle: termCycle, state: 'terminal' })
     ])
 
-    // Once the reply settles, waking the deferred thread posts both open cards.
+    // Settling the thread wakes and posts both open cards; onHello also clears deferred state.
     pending = false
     drain.onConversationSettled(THREAD_ID)
     await flush()
@@ -630,101 +631,48 @@ describe('durable Slack item-ask drain and path sanitization', () => {
         .sort()
     ).toEqual([uid1, uid2].sort())
     expect(store.slackIntentsDirty()).toEqual([])
-    ;[drain, store].forEach((x) => x.dispose())
-  })
 
-  it('does not post early when replyPending throws and still wakes when settle races mid-probe', async () => {
-    const { store } = openDb({ slackIntentsEnabled: true })
-    const uid = addItem(store, 'Probe error and race', ORIGIN, 1000)
-    store.set(uid, { status: 'needs_you', comment: 'Proceed?' }, BOT, 1100)
-
-    let phase: 'throw' | 'race' | 'ready' = 'throw'
-    let releaseRace: ((value: boolean) => void) | null = null
-    const { drain, clock, requests } = makeDrain(() => store, {
-      replyPending: () => {
-        if (phase === 'throw') {
-          return Promise.reject(new Error('sqlite busy'))
-        }
-        if (phase === 'race') {
-          return new Promise<boolean>((resolve) => {
-            releaseRace = resolve
-          })
-        }
-        return false
-      }
-    })
-
-    // A throwing probe does not jump ahead of the reply; it backs off and retries cleanly.
+    pending = true
+    const uid3 = addItem(store, 'Hello wake', ORIGIN, 1400)
+    store.set(uid3, { status: 'needs_you', comment: 'After hello?' }, BOT, 1450)
     drain.nudge()
     await flush()
-    expect(requests).toEqual([])
-    expect(clock.active()).toBe(1)
-
-    // Mid-probe settle race: reply settles while the probe is still awaiting a stale `true`.
-    phase = 'race'
-    await clock.advance(100)
-    expect(releaseRace).not.toBeNull()
-    phase = 'ready'
-    drain.onConversationSettled(THREAD_ID)
-    releaseRace!(true)
-    await flush()
-    expect(requests).toEqual([expect.objectContaining({ itemUid: uid, state: 'open' })])
-    expect(store.slackIntentsDirty()).toEqual([])
-    ;[drain, store].forEach((x) => x.dispose())
-  })
-
-  it('skips already-deferred open intents on unrelated nudges without store or probe RPCs, and re-probes on hello', async () => {
-    const { store } = openDb({ slackIntentsEnabled: true })
-    for (let k = 0; k < 20; k++) {
-      const uid = addItem(store, `Deferred ${k}`, ORIGIN, 1000 + k)
-      store.set(uid, { status: 'needs_you', comment: `Ask ${k}?` }, BOT, 2000 + k)
-    }
-
-    const calls = { get: 0, events: 0, link: 0, probe: 0 }
-    let pending = true
-    const trackedRemote: BotItemsRemote =
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Proxy counts store calls while delegating to the real BotItemsStore.
-      new Proxy(
-        {},
-        {
-          get: (_t, prop: string | symbol) =>
-            prop === 'then'
-              ? undefined
-              : async (...a: unknown[]) => {
-                  if (prop === 'get') {
-                    calls.get += 1
-                  } else if (prop === 'events') {
-                    calls.events += 1
-                  }
-                  const fn = Reflect.get(store, prop)
-                  return typeof fn === 'function' ? fn.apply(store, a) : undefined
-                }
-        }
-      ) as BotItemsRemote
-
-    const { drain, requests } = makeDrain(() => store, {
-      existingStore: async () => trackedRemote,
-      linkOfChat: async () => ((calls.link += 1), LIVE_LINK),
-      replyPending: () => ((calls.probe += 1), pending)
-    })
-
-    drain.nudge()
-    await flush(40)
-    expect(requests).toEqual([])
-
-    // Unrelated item-change nudge skips all 20 deferred open intents before any RPC or probe.
-    calls.get = calls.events = calls.link = calls.probe = 0
-    drain.nudge()
-    await flush(40)
-    expect(calls).toEqual({ get: 0, events: 0, link: 0, probe: 0 })
-    expect(requests).toEqual([])
-
-    // Reconnect (onHello) clears deferred state and posts once no longer pending.
     pending = false
     drain.onHello()
-    await flush(60)
-    expect(requests).toHaveLength(20)
-    expect(store.slackIntentsDirty()).toEqual([])
-    ;[drain, store].forEach((x) => x.dispose())
+    await flush()
+    expect(requests.at(-1)).toMatchObject({ itemUid: uid3, state: 'open' })
+
+    // Throwing probe backs off without posting early; mid-probe settle race still wakes and posts.
+    const uid4 = addItem(store, 'Probe error and race', ORIGIN, 1500)
+    store.set(uid4, { status: 'needs_you', comment: 'Proceed?' }, BOT, 1550)
+    let phase: 'throw' | 'race' | 'ready' = 'throw'
+    let releaseRace: ((v: boolean) => void) | null = null
+    const {
+      drain: d2,
+      clock: c2,
+      requests: r2
+    } = makeDrain(() => store, {
+      replyPending: () =>
+        phase === 'throw'
+          ? Promise.reject(new Error('sqlite busy'))
+          : phase === 'race'
+            ? new Promise<boolean>((r) => void (releaseRace = r))
+            : false
+    })
+    d2.nudge()
+    await flush()
+    expect([r2.length, c2.active()]).toEqual([0, 1])
+    phase = 'race'
+    await c2.advance(100)
+    expect(releaseRace).not.toBeNull()
+    phase = 'ready'
+    d2.onConversationSettled(THREAD_ID)
+    releaseRace!(true)
+    await flush()
+    expect([r2.map((r) => [r.itemUid, r.state]), store.slackIntentsDirty()]).toEqual([
+      [[uid4, 'open']],
+      []
+    ])
+    ;[drain, d2, store].forEach((x) => x.dispose())
   })
 })

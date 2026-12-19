@@ -89,9 +89,7 @@ it('tracks replyOrTurnEndPending and fires onRepliesSettled strictly after journ
       fillOutcomes: async () => false,
       sent: async () => {
         order.push('sent-start')
-        await new Promise<void>((resolve) => {
-          finishSent = resolve
-        })
+        await new Promise<void>((r) => void (finishSent = r))
         order.push('sent-end')
       }
     }),
@@ -106,17 +104,14 @@ it('tracks replyOrTurnEndPending and fires onRepliesSettled strictly after journ
   await events.drainReplies()
   expect(events.replyOrTurnEndPending(row.conversation)).toBe(true)
 
-  const head = events.next(1)!
-  events.accepted(head.stamp)
+  events.accepted(events.next(1)!.stamp)
   expect(events.replyOrTurnEndPending(row.conversation)).toBe(false)
   await Promise.resolve()
-  // Notified strictly after journal.sent commits, not before.
   expect(order).toEqual(['sent-start'])
   finishSent()
-  await new Promise((resolve) => setTimeout(resolve, 0))
+  await new Promise((r) => setTimeout(r, 0))
   expect(order).toEqual(['sent-start', 'sent-end', `settled:${row.conversation.externalId}`])
 
-  // Dropped Slack turn-ended also fires onRepliesSettled so deferred cards are never stranded.
   events.observe({
     kind: 'turn-ended',
     conversation: { source: 'slack', externalId: row.conversation.externalId },
@@ -127,17 +122,17 @@ it('tracks replyOrTurnEndPending and fires onRepliesSettled strictly after journ
     at: 100
   })
   expect(events.replyOrTurnEndPending(row.conversation)).toBe(true)
-  const endHead = events.next(1)!
-  events.refused(endHead.stamp, refusal(400, 'invalid_request'))
-  expect(events.replyOrTurnEndPending(row.conversation)).toBe(false)
-  expect(order.at(-1)).toBe(`settled:${row.conversation.externalId}`)
+  events.refused(events.next(1)!.stamp, refusal(400, 'invalid_request'))
+  expect([events.replyOrTurnEndPending(row.conversation), order.at(-1)]).toEqual([
+    false,
+    `settled:${row.conversation.externalId}`
+  ])
 
-  // Kill-switch /replies path also fires onRepliesSettled strictly after journal.sent commits.
   order.length = 0
   events.useCloudFeatures(new Set())
   events.resetLive()
   const drain = events.drainReplies()
-  await new Promise((resolve) => setTimeout(resolve, 0))
+  await new Promise((r) => setTimeout(r, 0))
   expect(order).toEqual(['sent-start'])
   finishSent()
   await drain

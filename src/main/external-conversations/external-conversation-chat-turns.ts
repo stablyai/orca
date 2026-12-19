@@ -85,13 +85,15 @@ export class ChatTurns {
     void (link?.source === 'slack' && this.deps.turnEndSettled?.(link.externalId))
 
   /** Whether the conversation hears of the chat's current turn: its start, prompts, end, snapshot. */
-  readonly hears = (link: ExternalConversationLink): boolean =>
-    this.prompts.adoptedTurn(link)
+  hears(link: ExternalConversationLink): boolean {
+    return this.prompts.adoptedTurn(link)
       ? this.deps.promptsAudience()
       : this.told.has(link.paneKey) || this.owns(link)
+  }
 
-  readonly shownPrompt = (linked: LinkedConversation, tellStart: boolean): ConnectorPrompt | null =>
-    this.prompts.shownPrompt(linked, tellStart)
+  shownPrompt(linked: LinkedConversation, tellStart: boolean): ConnectorPrompt | null {
+    return this.prompts.shownPrompt(linked, tellStart)
+  }
 
   /** Why `hears` holds, for a snapshot's trace. */
   heardBy(link: ExternalConversationLink): 'told' | 'delivery' | 'report' | 'none' {
@@ -104,11 +106,12 @@ export class ChatTurns {
     return this.deps.chatTurnDelivered(link.sessionId) ? 'delivery' : 'report'
   }
 
-  private readonly owns = (link: ExternalConversationLink): boolean =>
-    conversationOwnsTurn(link, {
+  private owns(link: ExternalConversationLink): boolean {
+    return conversationOwnsTurn(link, {
       delivered: this.deps.chatTurnDelivered,
       reported: this.deps.runningTurnReported
     })
+  }
 
   /** A watch's snapshot tells of a turn begun before it, which is that turn from then on. */
   adopt(paneKey: string): number | null {

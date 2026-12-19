@@ -131,7 +131,9 @@ export class ConnectorCloud {
   }
 
   /** Whether the cloud stopped the connection until this computer signs in to Orca again. */
-  readonly needsSignIn = (): boolean => connectorStopNeedsSignIn(this.clientStop)
+  needsSignIn(): boolean {
+    return connectorStopNeedsSignIn(this.clientStop)
+  }
 
   readonly omittedTriggers = () => previewTriggerOmissions(this.options, this.cloudFeatures())
 

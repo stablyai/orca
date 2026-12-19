@@ -47,23 +47,12 @@ it('probes unsent replies without turnStartedAt while excluding unclaimed usage-
   dir = mkdtempSync(join(tmpdir(), 'orca-reply-unsent-'))
   const db = new Database(join(dir, 'journal.db'))
   ensureJournalConnectorRepliesSchema(db)
-  const insert = db.prepare(`INSERT INTO journal_connector_replies
+  const ins = db.prepare(`INSERT INTO journal_connector_replies
     (account,delivery_id,source,external_id,session_id,epoch,message_id,queued,outcome,cut_kind,claim_message_id,sent_at,turn_started_at)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-  const add = (
-    ext: string,
-    id: string,
-    o: {
-      account?: string
-      outcome?: string
-      cutKind?: string
-      claim?: string
-      sentAt?: number
-      turnAt?: number
-    } = {}
-  ) =>
-    insert.run(
-      o.account ?? 'a',
+  const add = (ext: string, id: string, o: Record<string, string | number> = {}) =>
+    ins.run(
+      o.acct ?? 'a',
       id,
       'slack',
       ext,
@@ -71,58 +60,46 @@ it('probes unsent replies without turnStartedAt while excluding unclaimed usage-
       'e',
       `m-${id}`,
       0,
-      o.outcome ?? null,
-      o.cutKind ?? null,
+      o.out ?? null,
+      o.cut ?? null,
       o.claim ?? null,
-      o.sentAt ?? null,
-      o.turnAt ?? null
+      o.sent ?? null,
+      o.turn ?? null
     )
-  const conv = (externalId: string) => ({ source: 'slack', externalId })
+  const probe = (
+    ext: string,
+    s = 's1',
+    turn?: number,
+    o?: { account?: string; excludeDeliveryIds?: readonly string[] }
+  ) => hasUnsentJournalConnectorReply(db, s, { source: 'slack', externalId: ext }, turn, o)
 
   add('T1:C1:1', 'd-active')
-  add('T1:C1:2', 'd-filled', { outcome: 'answered', turnAt: 100 })
-  add('T1:C1:3', 'd-restart', { cutKind: 'restart' })
-  add('T1:C1:4', 'd-limit', { cutKind: 'usage_limit' })
-  add('T1:C1:7', 'd-limit-claimed', { cutKind: 'usage_limit', claim: 'm-cont' })
-  add('T1:C1:5', 'd-limit-filled', { outcome: 'failed', cutKind: 'usage_limit', turnAt: 200 })
-  add('T1:C1:6', 'd-sent', { outcome: 'answered', sentAt: 999, turnAt: 300 })
-  add('T1:C1:8', 'd-other', { account: 'other-acct', outcome: 'answered', turnAt: 400 })
+  add('T1:C1:2', 'd-filled', { out: 'answered', turn: 100 })
+  add('T1:C1:3', 'd-restart', { cut: 'restart' })
+  add('T1:C1:4', 'd-limit', { cut: 'usage_limit' })
+  add('T1:C1:7', 'd-limit-claimed', { cut: 'usage_limit', claim: 'm-cont' })
+  add('T1:C1:5', 'd-limit-filled', { out: 'failed', cut: 'usage_limit', turn: 200 })
+  add('T1:C1:6', 'd-sent', { out: 'answered', sent: 999, turn: 300 })
+  add('T1:C1:8', 'd-other', { acct: 'other-acct', out: 'answered', turn: 400 })
 
-  expect(hasUnsentJournalConnectorReply(db, 's1', conv('T1:C1:1'))).toBe(true)
-  expect(hasUnsentJournalConnectorReply(db, 's1', conv('T1:C1:2'))).toBe(true)
-  expect(hasUnsentJournalConnectorReply(db, 's1', conv('T1:C1:3'))).toBe(true)
-  expect(hasUnsentJournalConnectorReply(db, 's1', conv('T1:C1:4'))).toBe(false)
-  expect(hasUnsentJournalConnectorReply(db, 's1', conv('T1:C1:7'))).toBe(true)
-  expect(hasUnsentJournalConnectorReply(db, 's1', conv('T1:C1:5'))).toBe(true)
-  expect(hasUnsentJournalConnectorReply(db, 's1', conv('T1:C1:6'))).toBe(false)
-  expect(hasUnsentJournalConnectorReply(db, 's2', conv('T1:C1:1'))).toBe(false)
-  // Account scoping ignores another account's unsent rows; excludeDeliveryIds ignores refused rows.
-  expect(
-    hasUnsentJournalConnectorReply(db, 's1', conv('T1:C1:8'), undefined, { account: 'a' })
-  ).toBe(false)
-  expect(
-    hasUnsentJournalConnectorReply(db, 's1', conv('T1:C1:8'), undefined, { account: 'other-acct' })
-  ).toBe(true)
-  expect(
-    hasUnsentJournalConnectorReply(db, 's1', conv('T1:C1:2'), undefined, {
-      account: 'a',
-      excludeDeliveryIds: ['d-filled']
-    })
-  ).toBe(false)
-  expect(
-    hasUnsentJournalConnectorReply(db, 's1', conv('T1:C1:2'), undefined, {
-      account: 'a',
-      excludeDeliveryIds: ['d-unrelated']
-    })
-  ).toBe(true)
-  expect(
-    hasUnsentJournalConnectorReply(db, 's1', conv('T1:C1:2'), undefined, {
-      account: 'a',
-      excludeDeliveryIds: []
-    })
-  ).toBe(true)
-  // Existing turnStartedAt overload stays exact.
-  expect(hasUnsentJournalConnectorReply(db, 's1', conv('T1:C1:2'), 100)).toBe(true)
-  expect(hasUnsentJournalConnectorReply(db, 's1', conv('T1:C1:2'), 999)).toBe(false)
+  expect([
+    probe('T1:C1:1'),
+    probe('T1:C1:2'),
+    probe('T1:C1:3'),
+    probe('T1:C1:4'),
+    probe('T1:C1:7'),
+    probe('T1:C1:5'),
+    probe('T1:C1:6'),
+    probe('T1:C1:1', 's2')
+  ]).toEqual([true, true, true, false, true, true, false, false])
+  expect([
+    probe('T1:C1:8', 's1', undefined, { account: 'a' }),
+    probe('T1:C1:8', 's1', undefined, { account: 'other-acct' }),
+    probe('T1:C1:2', 's1', undefined, { account: 'a', excludeDeliveryIds: ['d-filled'] }),
+    probe('T1:C1:2', 's1', undefined, { account: 'a', excludeDeliveryIds: ['d-unrelated'] }),
+    probe('T1:C1:2', 's1', undefined, { account: 'a', excludeDeliveryIds: [] }),
+    probe('T1:C1:2', 's1', 100),
+    probe('T1:C1:2', 's1', 999)
+  ]).toEqual([false, true, false, true, true, true, false])
   db.close()
 })

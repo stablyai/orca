@@ -300,187 +300,103 @@ it('keeps turn dates only for chats still linked when a watch starts', () => {
   expect(dates.isEnded('gone', 1)).toBe(false)
 })
 
-it('keeps turnBusy true across async turn-end settling and notifies turnEndSettled on finish and close', async () => {
+it('keeps turnBusy across async settling, clear(), close, reset(), throws, idle observe, and adopted leave-line order', async () => {
   const settled: string[] = []
-  let resolveTurn!: (turn: EndedChatTurn) => void
   let row: Row = { state: 'working', stateStartedAt: SENT }
-  const chats = new ChatTurns({
-    setTimer: () => ({ cancel: () => {} }),
-    now: () => ENDED,
-    workerActivities: async () => null,
-    linkedFor: () => ({ link, workspace: { worktreeId: 'wt', sshHostId: null } }),
-    emit: () => {},
-    readHookRow: () => statusRow(row),
-    pendingPrompt: () => null,
-    chatTurnOrigin: () => 'local',
-    chatTurnDelivered: () => false,
-    chatTurnDelivery: () => undefined,
-    chatTurnWaiting: () => false,
-    runningTurnReported: () => true,
-    workLinks: async () => [],
-    promptsAudience: () => true,
-    turnOpener: () => openerItem('report-1'),
-    keepAdoptedTurn: () => {},
-    turnStartedAt: () => null,
-    turnEndSettled: (externalId) => settled.push(externalId)
-  })
-  chats.observe(paneKey)
-  expect(chats.turnBusy(paneKey)).toBe(true)
-
-  row = { state: 'done', stateStartedAt: ENDED }
-  chats.news({
-    kind: 'turn-ended',
-    sessionId,
-    outcome: 'success',
-    readTurn: () =>
-      new Promise<EndedChatTurn>((resolve) => {
-        resolveTurn = resolve
-      }),
-    at: ENDED
-  })
-  // startedAt was deleted, but async readTurn/emit is still settling so turnBusy remains true.
-  expect(chats.turnOf(paneKey)).toBeNull()
-  expect(chats.turnBusy(paneKey)).toBe(true)
-  expect(settled).toEqual([])
-
-  resolveTurn({ lastAssistantMessage: 'Worker finished.' })
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  expect(chats.turnBusy(paneKey)).toBe(false)
-  expect(settled).toEqual([link.externalId])
-
-  // Closing mid-turn also clears turnBusy and wakes turnEndSettled synchronously.
-  row = { state: 'working', stateStartedAt: ENDED + 100 }
-  chats.observe(paneKey)
-  expect(chats.turnBusy(paneKey)).toBe(true)
-  row = { state: 'done', stateStartedAt: ENDED + 200 }
-  chats.news({ kind: 'closed', sessionId })
-  expect(chats.turnBusy(paneKey)).toBe(false)
-  expect(settled).toEqual([link.externalId, link.externalId])
-})
-
-it('preserves settling turnBusy across clear(), clears on reset(), and releases cleanly on sync throw or async rejection', async () => {
-  const settled: string[] = []
   let throwKeep = false
-  let resolveTurn!: (turn: EndedChatTurn) => void
-  let rejectTurn!: (error: Error) => void
-  const row: Row = { state: 'done', stateStartedAt: ENDED }
+  const [noop, nil, yes, no] = [() => {}, () => null, () => true, () => false]
   const chats = new ChatTurns({
-    setTimer: () => ({ cancel: () => {} }),
+    setTimer: () => ({ cancel: noop }),
     now: () => ENDED,
     workerActivities: async () => null,
     linkedFor: () => ({
       link: throwKeep ? { ...link, adoptedTurn: { itemId: 'op-1', at: SENT } } : link,
       workspace: { worktreeId: 'wt', sshHostId: null }
     }),
-    emit: () => {},
+    emit: noop,
     readHookRow: () => statusRow(row),
-    pendingPrompt: () => null,
+    pendingPrompt: nil,
     chatTurnOrigin: () => 'local',
-    chatTurnDelivered: () => false,
+    chatTurnDelivered: no,
     chatTurnDelivery: () => undefined,
-    chatTurnWaiting: () => false,
-    runningTurnReported: () => true,
+    chatTurnWaiting: no,
+    runningTurnReported: yes,
     workLinks: async () => [],
-    promptsAudience: () => true,
+    promptsAudience: yes,
     turnOpener: () => openerItem('report-1'),
     keepAdoptedTurn: () => {
       if (throwKeep) {
         throw new Error('sync keep failure')
       }
     },
-    turnStartedAt: () => null,
-    turnEndSettled: (externalId) => settled.push(externalId)
+    turnStartedAt: nil,
+    turnEndSettled: (id) => settled.push(id)
   })
+  const endWith = (readTurn: () => Promise<EndedChatTurn>, at = ENDED) =>
+    chats.news({ kind: 'turn-ended', sessionId, outcome: 'success', readTurn, at })
+  const tick = () => new Promise((r) => setTimeout(r, 0))
+  chats.observe(paneKey)
+  expect(chats.turnBusy(paneKey)).toBe(true)
 
-  // Watch clear() keeps settling busy until the live in-flight end resolves.
-  chats.news({
-    kind: 'turn-ended',
-    sessionId,
-    outcome: 'success',
-    readTurn: () =>
-      new Promise<EndedChatTurn>((resolve) => {
-        resolveTurn = resolve
-      }),
-    at: ENDED
-  })
+  let resolveTurn!: (turn: EndedChatTurn) => void
+  row = { state: 'done', stateStartedAt: ENDED }
+  endWith(() => new Promise<EndedChatTurn>((r) => void (resolveTurn = r)))
+  expect([chats.turnOf(paneKey), chats.turnBusy(paneKey), settled]).toEqual([null, true, []])
   chats.clear()
   expect(chats.turnBusy(paneKey)).toBe(true)
-  resolveTurn({ lastAssistantMessage: 'Still live.' })
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  expect(chats.turnBusy(paneKey)).toBe(false)
-  expect(settled).toEqual([link.externalId])
+  resolveTurn({ lastAssistantMessage: 'Worker finished.' })
+  await tick()
+  expect([chats.turnBusy(paneKey), settled]).toEqual([false, [link.externalId]])
 
-  // Account reset() clears turnBusy immediately and suppresses stale notifications.
-  chats.news({
-    kind: 'turn-ended',
-    sessionId,
-    outcome: 'success',
-    readTurn: () =>
-      new Promise<EndedChatTurn>((resolve) => {
-        resolveTurn = resolve
-      }),
-    at: ENDED + 10
-  })
+  // Leaving working without an open turn still wakes turnEndSettled once turnBusy is false.
+  row = { state: 'working', stateStartedAt: SENT }
+  chats.observe(paneKey)
+  row = { state: 'done', stateStartedAt: ENDED + 50 }
+  chats.observe(paneKey)
+  expect(settled).toEqual([link.externalId, link.externalId])
+
+  row = { state: 'working', stateStartedAt: ENDED + 100 }
+  chats.observe(paneKey)
+  expect(chats.turnBusy(paneKey)).toBe(true)
+  row = { state: 'done', stateStartedAt: ENDED + 200 }
+  chats.news({ kind: 'closed', sessionId })
+  expect([chats.turnBusy(paneKey), settled.length]).toEqual([false, 3])
+
+  endWith(() => new Promise<EndedChatTurn>((r) => void (resolveTurn = r)), ENDED + 250)
   expect(chats.turnBusy(paneKey)).toBe(true)
   chats.reset()
   expect(chats.turnBusy(paneKey)).toBe(false)
   resolveTurn({ lastAssistantMessage: 'Old account.' })
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  expect(settled).toEqual([link.externalId])
+  await tick()
+  expect(settled.length).toBe(3)
 
-  // Sync throw releases refcount immediately instead of wedging turnBusy.
   throwKeep = true
-  expect(() =>
-    chats.news({
-      kind: 'turn-ended',
-      sessionId,
-      outcome: 'success',
-      readTurn: async () => ({}),
-      at: ENDED + 20
-    })
-  ).toThrow('sync keep failure')
+  expect(() => endWith(async () => ({}), ENDED + 300)).toThrow('sync keep failure')
   expect(chats.turnBusy(paneKey)).toBe(false)
   throwKeep = false
 
-  // Async rejection is caught cleanly and releases turnBusy.
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  chats.news({
-    kind: 'turn-ended',
-    sessionId,
-    outcome: 'success',
-    readTurn: () =>
-      new Promise<EndedChatTurn>((_resolve, reject) => {
-        rejectTurn = reject
-      }),
-    at: ENDED + 30
-  })
+  let rejectTurn!: (error: Error) => void
+  const warn = vi.spyOn(console, 'warn').mockImplementation(noop)
+  endWith(() => new Promise<EndedChatTurn>((_r, rej) => void (rejectTurn = rej)), ENDED + 350)
   expect(chats.turnBusy(paneKey)).toBe(true)
   rejectTurn(new Error('journal failed'))
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  expect(chats.turnBusy(paneKey)).toBe(false)
-  expect(warn).toHaveBeenCalled()
+  await tick()
+  expect([chats.turnBusy(paneKey), warn.mock.calls.length > 0]).toEqual([false, true])
   warn.mockRestore()
 
-  // TurnEndSettler finish() is idempotent and cannot underflow a sibling turn.
   const settler = new TurnEndSettler()
   let doneCalls = 0
-  const a = settler.begin(paneKey, () => {
-    doneCalls += 1
-  })
-  const b = settler.begin(paneKey, () => {
-    doneCalls += 1
-  })
+  const a = settler.begin(paneKey, () => void (doneCalls += 1))
+  const b = settler.begin(paneKey, () => void (doneCalls += 1))
   a.finish()
   a.finish()
   expect([settler.has(paneKey), doneCalls]).toEqual([true, 1])
   b.finish()
   expect([settler.has(paneKey), doneCalls]).toEqual([false, 2])
-})
 
-it('settles persisted-adopted leave lines without waiting on endAdoptedTurn workers check', async () => {
   const order: string[] = []
   let finishWorkers!: () => void
-  const settled = settleReadTurnEnd({
+  const settledAdopted = settleReadTurnEnd({
     end: {
       ended: {
         kind: 'turn-ended',
@@ -501,11 +417,8 @@ it('settles persisted-adopted leave lines without waiting on endAdoptedTurn work
       agent: 'claude',
       emit: () => order.push('emit'),
       turnFor: () => ({}),
-      workersChecked: () =>
-        new Promise<void>((resolve) => {
-          finishWorkers = resolve
-        }),
-      current: () => true,
+      workersChecked: () => new Promise<void>((r) => void (finishWorkers = r)),
+      current: yes,
       leave: { owed: false, settle: () => order.push('leave') }
     },
     linked: { link, workspace: { worktreeId: 'wt', sshHostId: null } },
@@ -515,15 +428,11 @@ it('settles persisted-adopted leave lines without waiting on endAdoptedTurn work
     persistedAdopted: { itemId: 'adopted-op', at: SENT },
     mirrored: null,
     links: async () => [],
-    deps: {
-      linkedFor: () => null,
-      promptsAudience: () => true
-    }
+    deps: { linkedFor: nil, promptsAudience: yes }
   })
-  await new Promise((resolve) => setImmediate(resolve))
-  // Leave line settled immediately while endAdoptedTurn is still awaiting workersChecked().
+  await new Promise((r) => setImmediate(r))
   expect(order).toEqual(['leave'])
   finishWorkers()
-  await settled
+  await settledAdopted
   expect(order).toEqual(['leave', 'emit'])
 })
