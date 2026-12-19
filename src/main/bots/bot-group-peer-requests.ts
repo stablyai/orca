@@ -15,6 +15,7 @@ import { requireStructuredHost } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import type { BotActingTurn } from './bot-request-asker'
 import { mailRoot, mailTurnRan, ownRequestMail, peerAskTurn, rootOf } from './bot-group-mail-root'
+import { isBotAnswer } from './bot-group-remote-answers'
 
 export { recordGroupWorker } from './bot-group-worker-binding'
 export { wokenTurnOperation } from './bot-group-turn-operation'
@@ -208,20 +209,21 @@ export function reserveGroupMailTurn(
     groups.changed(group.id)
     return
   }
-  const bot = groups.runtime.bots.list().find((bot) => bot.id === member.botId)
+  const bots = groups.runtime.bots.list()
+  const bot = bots.find((bot) => bot.id === member.botId)
   if (!bot || bot.paused) {
     throw new Error('This group bot is paused or unavailable.')
   }
   const botOf = (sessionId: string) =>
-    groups.runtime.bots
-      .list()
-      .find(
-        (entry) => entry.id === group.members.find((other) => other.sessionId === sessionId)?.botId
-      )
+    bots.find((bot) => bot.id === group.members.find((m) => m.sessionId === sessionId)?.botId)
   const requester = asker ? undefined : botOf(first.sourceSessionId)
   const told = mails.every((mail) => mail.type === 'status')
-  const answeredBy =
-    asker && first.targetSessionId !== member.sessionId ? botOf(first.targetSessionId) : undefined
+  // An unanswered notice shares the answer's thread and can arrive first in the same wake.
+  const answer = roots.find(({ targetSessionId }, index) => {
+    const row = mails[index]!
+    return targetSessionId !== member.sessionId && row.thread_id && isBotAnswer(row, row.thread_id)
+  })
+  const answeredBy = asker && answer ? botOf(answer.targetSessionId) : undefined
   groups.store.append({
     id,
     groupId: group.id,
