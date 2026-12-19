@@ -1,4 +1,7 @@
-import type { CoordinatorChatPermission } from '../worker-chat-permission'
+import {
+  dshWorkerPermissionWarning,
+  type CoordinatorChatPermission
+} from '../worker-chat-permission'
 import { workerSelection } from '../../../../../../../../shared/orchestration/workers/worker-settings'
 import {
   AGENT_PROMPT_EFFECT_TIMEOUT_MS,
@@ -248,11 +251,18 @@ async function workerPermissionWarning(
   parentMode: CoordinatorChatPermission['mode'] | undefined
 ): Promise<string | undefined> {
   const record = session?.host.deps.store.getRecord(session.identity.sessionId)
-  if (!session || record?.permissionMode !== 'ask') {
+  if (!session || !record) {
     return undefined
   }
-  if (record.provider === 'dsh' && parentMode === 'auto') {
-    return 'This DeepSeek Harness worker runs in Ask for approval. Auto Review is unavailable in DSH chats. Approval requests need a person.'
+  if (record.provider === 'dsh') {
+    const running = session.host.deps.adapter.runningPermissionMode?.(session.identity.sessionId)
+    const warning = dshWorkerPermissionWarning(parentMode, record.permissionMode, running)
+    if (warning) {
+      return warning
+    }
+  }
+  if (record.permissionMode !== 'ask') {
+    return undefined
   }
   const opened = await session.host.conversation(session.identity.sessionId).catch(() => null)
   if (!firstStartFellBackToAsk(opened)) {

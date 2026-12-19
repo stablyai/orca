@@ -2307,7 +2307,6 @@
         "permissionAuto": "Genehmigen lassen",
         "permissionFullAccess": "Vollzugriff",
         "permissionAskDescription": "Fragt vor Änderungen und Befehlen, die in den Einstellungen nicht erlaubt sind",
-        "permissionAskDshDescription": "Fragt bei eingeschränkten Aktionen nach. Auto Review ist in DSH-Chats nicht verfügbar.",
         "permissionAskSharedDescription": "Fragt vor Änderungen oder Befehlen, die nicht bereits erlaubt sind",
         "permissionAcceptEditsAntigravityDescription": "Genehmigt Dateiänderungen; fragt bei allem anderen nach",
         "permissionAcceptEditsDescription": "Genehmigt Dateiänderungen und Dateibefehle; fragt bei allem anderen nach",

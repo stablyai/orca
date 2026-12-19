@@ -85,3 +85,14 @@ export function workerChatPermissionMode(
   const chat = savedChatPermissionMode(support, parent.mode)
   return accessRank(capped) < accessRank(chat) ? capped : chat
 }
+
+export function dshWorkerPermissionWarning(
+  parentMode: AgentChatPermissionChoice | undefined,
+  saved: string | undefined,
+  running: AgentChatPermissionChoice | undefined
+): string | undefined {
+  if (parentMode === 'auto' && (running ?? saved) === 'ask') {
+    return 'This DeepSeek Harness worker runs in Ask for approval. Auto Review is unavailable in DSH chats. Approval requests need a person.'
+  }
+  return undefined
+}

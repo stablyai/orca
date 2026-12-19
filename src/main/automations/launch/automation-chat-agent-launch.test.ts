@@ -5,6 +5,7 @@ import {
   launchAutomationChatAgent,
   type AutomationChatLaunchRequest
 } from './automation-chat-agent-launch'
+import { AutomationRunLaunchError } from './automation-launch'
 import { createAutomationLaunchGate } from './automation-launch-gate'
 
 const launchAgentOnHost = vi.hoisted(() => vi.fn())
@@ -12,7 +13,10 @@ vi.mock('../../runtime/rpc/methods/agent-launch/agent-launch', () => ({ launchAg
 
 const DISABLED = 'Agent opencode is disabled. Choose an enabled agent.'
 
-function launch(overrides: Partial<AutomationChatLaunchRequest['automation']> = {}) {
+function launch(
+  overrides: Partial<AutomationChatLaunchRequest['automation']> = {},
+  gate = createAutomationLaunchGate(() => true)
+) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a refused launch reads only the run receipt store, which fails here.
   const runtime = {
     openAgentSessionRecordStore: () => Promise.reject(new Error('no store'))
@@ -32,7 +36,7 @@ function launch(overrides: Partial<AutomationChatLaunchRequest['automation']> = 
     runs: overrides.reuseSession
       ? [{ id: 'previous', automationId: 'auto-1', sessionKind: 'chat', chatSessionId: 'prior' }]
       : [],
-    gate: createAutomationLaunchGate(() => true)
+    gate
   } as unknown as AutomationChatLaunchRequest
   return launchAutomationChatAgent(runtime, request)
 }
@@ -41,15 +45,26 @@ describe('launchAutomationChatAgent', () => {
   it.each([false, true])(
     'refuses explicit DSH Auto before prompt delivery (reuse %s)',
     async (reuseSession) => {
-      await expect(
-        launch({
+      const gate = createAutomationLaunchGate(() => true)
+      const result = launch(
+        {
           agentId: 'dsh',
           reuseSession,
           ...(reuseSession
-            ? { launchSetup: { launchPreferences: { permissionMode: 'auto' } } }
+            ? {
+                launchPreferences: { permissionMode: 'ask' },
+                launchSetup: { launchPreferences: { permissionMode: 'auto' } }
+              }
             : { launchPreferences: { permissionMode: 'auto' } })
-        })
-      ).rejects.toThrow('Auto Review')
+        },
+        gate
+      )
+      await expect(result).rejects.toBeInstanceOf(AutomationRunLaunchError)
+      await expect(result).rejects.toMatchObject({
+        message: expect.stringContaining('Auto Review'),
+        target: undefined
+      })
+      expect(gate.accepted()).toBeNull()
     }
   )
 

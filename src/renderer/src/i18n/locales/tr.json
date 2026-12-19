@@ -23544,7 +23544,6 @@
         "permissions": "İzinler",
         "permissionAsk": "Onay iste",
         "permissionAskDescription": "Ayarlarınızın izin vermediği düzenleme ve komutlardan önce sorar",
-        "permissionAskDshDescription": "Kısıtlı işlemler için onayınızı ister. DSH sohbetlerinde otomatik inceleme kullanılamaz.",
         "permissionAskSharedDescription": "Önceden izin verilmemiş düzenleme veya komutlardan önce sorar",
         "permissionAcceptEdits": "Düzenlemeleri kabul et",
         "permissionAcceptEditsDescription": "Dosya düzenlemelerini ve dosya komutlarını onaylar; diğer işlemler için sorar",

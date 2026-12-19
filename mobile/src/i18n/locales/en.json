@@ -2040,7 +2040,6 @@
         "permissionAuto": "Approve for me",
         "permissionFullAccess": "Full access",
         "permissionAskDescription": "Asks before edits and commands your settings don't allow",
-        "permissionAskDshDescription": "Asks you to approve restricted actions. Auto Review is unavailable in DSH chats.",
         "permissionAskSharedDescription": "Asks before edits or commands it isn't already allowed to make",
         "permissionAcceptEditsAntigravityDescription": "Approves file edits; asks for the rest",
         "permissionAcceptEditsDescription": "Approves file edits and file commands; asks for the rest",

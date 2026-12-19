@@ -2283,7 +2283,6 @@
         "permissionAuto": "替我核准",
         "permissionFullAccess": "完整存取權",
         "permissionAskDescription": "在設定未允許的編輯和命令前詢問",
-        "permissionAskDshDescription": "受限操作需要你核准。DSH 聊天不支援自動審核。",
         "permissionAskSharedDescription": "在執行尚未獲準的編輯或命令前詢問",
         "permissionAcceptEditsAntigravityDescription": "允許編輯檔案；其餘操作會先詢問",
         "permissionAcceptEditsDescription": "核准檔案編輯和檔案命令；其餘操作會詢問",

@@ -2369,7 +2369,6 @@
         "permissionAuto": "Approuver pour moi",
         "permissionFullAccess": "Accès complet",
         "permissionAskDescription": "Demande avant les modifications et commandes que vos réglages n'autorisent pas",
-        "permissionAskDshDescription": "Demande votre accord pour les actions restreintes. Auto Review est indisponible dans les discussions DSH.",
         "permissionAskSharedDescription": "Demande avant les modifications ou commandes qui ne sont pas déjà autorisées",
         "permissionAcceptEditsAntigravityDescription": "Approuve les modifications de fichiers ; demande pour le reste",
         "permissionAcceptEditsDescription": "Approuve les modifications et commandes de fichiers ; demande pour le reste",
