@@ -34,6 +34,8 @@ export type AgentShowResult = {
   kind: AgentConversationKind
   /** Open places, each with the same title and last reply as its `list` row. */
   places: AgentConversationRow[]
+  /** Current post-`/clear` chat session ID when it differs from `orcaSessionId`. */
+  activeSessionId?: string
 }
 
 export type AgentReadTool = { name: string; state?: string }

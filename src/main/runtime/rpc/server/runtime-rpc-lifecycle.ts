@@ -80,7 +80,8 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
       endpoint: transportMeta.endpoint,
       kind: transportMeta.kind as 'unix' | 'named-pipe',
       keepaliveIntervalMs: this.keepaliveIntervalMs,
-      allowStreaming: isBrowserEngineSidecarLaunch()
+      allowStreaming: isBrowserEngineSidecarLaunch(),
+      allowJsonStreaming: true
     })
 
     // Always reply on unexpected throws so clients and dispatch controllers cannot be stranded.

@@ -222,6 +222,9 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
   if (command.startsWith('account ') && flag === 'agent') {
     return '--agent <id>           Account provider: claude, codex, opencode, devin, or antigravity'
   }
+  if (command === 'chat attach' && flag === 'session') {
+    return '--session <id>        Orca chat session id (from `orca agent list`)'
+  }
   if (command === 'chat rename' && flag === 'session') {
     return '--session <id>        Chat session id (defaults to the chat this runs in)'
   }

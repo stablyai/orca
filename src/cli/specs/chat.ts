@@ -3,6 +3,22 @@ import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-
 
 export const CHAT_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['chat', 'attach'],
+    summary: 'Attach an interactive terminal view to a live Orca Chat session',
+    usage: 'orca chat attach <session-id>',
+    allowedFlags: [...GLOBAL_FLAGS, 'session'],
+    positionalArgs: ['session'],
+    notes: [
+      'Streams live output, tool calls, and interactive approval/question prompts synced with Orca Desktop and Mobile.',
+      'Pass an Orca session ID from `orca agent list` (orca_session_id:... or bare id). Works locally and with --environment <host>.',
+      'Inside the session: Enter sends (queues while busy), `/now <msg>` or Alt+Enter steers immediately, Ctrl+J inserts a newline, Ctrl+C stops an active turn (or detaches when idle), and Ctrl+D detaches without stopping the chat.'
+    ],
+    examples: [
+      'orca chat attach orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595',
+      'orca chat attach orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --environment my-remote'
+    ]
+  },
+  {
     path: ['chat', 'rename'],
     summary: 'Rename a chat tab',
     usage: 'orca chat rename [--session <id>] --name <text> [--json]',
