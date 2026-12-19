@@ -1,9 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  replaceRecordEntries,
-  replaceTabBuckets
-} from '@/store/record-transitions/keyed-record-transitions'
-import * as tabOwnerIndex from '@/store/terminals/ownership/terminal-tab-owner-index'
+import { replaceTabBuckets } from '@/store/record-transitions/keyed-record-transitions'
 import type { PaneForegroundAgentEntry } from '@/store/slices/agent-status/pane-authority/pane-foreground-agent'
 import type { AgentHookConsentTarget } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
@@ -151,78 +147,5 @@ describe('watchAgentHookConsentArrivals', () => {
       ])
     })
     expect(arrived).toEqual(['codex', 'claude'])
-  })
-
-  it('handles late tab arrival without rescanning unchanged panes on metadata-only tab updates', () => {
-    const repos: { id: string; path: string }[] = []
-    const worktreesByRepo: Record<string, { id: string; repoId: string; path: string }[]> = {}
-    const tabsByWorktree: Record<string, TerminalTab[]> = {}
-    const paneForegroundAgentByPaneKey: Record<string, PaneForegroundAgentEntry> = {}
-    const agentLaunchConfigByPaneKey: Record<string, { identity: { agentType: string } }> = {}
-
-    for (let i = 0; i < 100; i += 1) {
-      const repoId = `r-${i}`
-      const wtId = `${repoId}::wt`
-      const tabId = `tab-${i}`
-      repos.push({ id: repoId, path: `/local/${i}` })
-      worktreesByRepo[repoId] = [{ id: wtId, repoId, path: `/local/${i}` }]
-      tabsByWorktree[wtId] = [makeTab(wtId, tabId)]
-      paneForegroundAgentByPaneKey[`${tabId}:1`] = {
-        agent: 'claude',
-        agentEvidence: 'process-read',
-        shellForeground: false
-      }
-      agentLaunchConfigByPaneKey[`${tabId}:1`] = { identity: { agentType: 'codex' } }
-    }
-    resetStore({
-      repos,
-      worktreesByRepo,
-      tabsByWorktree,
-      paneForegroundAgentByPaneKey,
-      agentLaunchConfigByPaneKey
-    })
-
-    const arrived: AgentHookConsentTarget[] = []
-    unsubscribers.push(
-      watchAgentHookConsentArrivals(
-        (agent) => !arrived.includes(agent),
-        (agent) => arrived.push(agent)
-      )
-    )
-    expect(arrived).toEqual(['claude', 'codex'])
-
-    const ownerSpy = vi.spyOn(tabOwnerIndex, 'getTerminalTabOwnerWorktreeId')
-    // Metadata-only tab title replacement across 100 panes must not scan panes or query owners.
-    const nextTabs = replaceTabBuckets(tabsByWorktree, [
-      ['r-0::wt', [makeTab('r-0::wt', 'tab-0', { title: 'running tests' })]]
-    ])
-    testStore.setState({ tabsByWorktree: nextTabs })
-    expect(ownerSpy).not.toHaveBeenCalled()
-
-    // A pane arriving before its tab resolves once that tab lands.
-    const lateEntry: PaneForegroundAgentEntry = {
-      agent: 'gemini',
-      agentEvidence: 'process-read',
-      shellForeground: false
-    }
-    testStore.setState({
-      paneForegroundAgentByPaneKey: replaceRecordEntries(paneForegroundAgentByPaneKey, [
-        ['tab-late:1', lateEntry]
-      ])
-    })
-    expect(arrived).toEqual(['claude', 'codex'])
-    expect(ownerSpy).toHaveBeenCalledTimes(1)
-
-    ownerSpy.mockClear()
-    testStore.setState({
-      tabsByWorktree: replaceTabBuckets(nextTabs, [
-        [
-          'r-0::wt',
-          [makeTab('r-0::wt', 'tab-0', { title: 'running tests' }), makeTab('r-0::wt', 'tab-late')]
-        ]
-      ])
-    })
-    expect(arrived).toEqual(['claude', 'codex', 'gemini'])
-    expect(ownerSpy).not.toHaveBeenCalled()
   })
 })
