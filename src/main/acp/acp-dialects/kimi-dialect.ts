@@ -4,7 +4,7 @@ import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-s
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import { acpPermissionPresentation } from '../requests/acp-timeline-requests'
-import type { AcpDialect, AcpRequestPresentation } from './acp-dialect'
+import type { AcpDialect, AcpDialectNotification, AcpRequestPresentation } from './acp-dialect'
 
 const SHELL_FAILURE = /^(?:([\s\S]*)\n)?Command failed with exit code: (-?\d+)\.$/u
 const SHELL_SILENT_SUCCESS = 'Command executed successfully.'
@@ -20,6 +20,34 @@ const emptyAnonymousThought = lazyZodSchema(() =>
     })
   })
 )
+
+// Kimi posts a background compaction's result as an anonymous message after /compact has replied.
+const compactionCompleted = lazyZodSchema(() =>
+  z.object({
+    sessionId: z.string(),
+    update: z.strictObject({
+      sessionUpdate: z.literal('agent_message_chunk'),
+      messageId: z.null().optional(),
+      content: z.strictObject({
+        type: z.literal('text'),
+        text: z.string().startsWith('Compaction completed.\n- Messages compacted: ')
+      }),
+      _meta: z.null().optional()
+    })
+  })
+)
+
+function kimiNotification(method: string, params: unknown): AcpDialectNotification | undefined {
+  if (method !== 'session/update') {
+    return undefined
+  }
+  if (emptyAnonymousThought.safeParse(params).success) {
+    return { disposition: 'ignore' }
+  }
+  return compactionCompleted.safeParse(params).success
+    ? { disposition: 'map', compactionReport: true }
+    : undefined
+}
 
 // Kimi's Bash result is one string: output, then a failure line on a non-zero exit.
 function shellResult(
@@ -95,10 +123,7 @@ export const KIMI_ACP_DIALECT: AcpDialect = {
   clientCapabilities: { elicitation: { form: {} } },
   normalizeToolUpdate,
   // Kimi can forward an empty reasoning field beside each answer delta.
-  notification: (method, params) =>
-    method === 'session/update' && emptyAnonymousThought.safeParse(params).success
-      ? { disposition: 'ignore' }
-      : undefined,
+  notification: kimiNotification,
   request: approvalRequest,
   // A background task's completion starts an internal turn that refuses prompts until it ends.
   promptBusy: (error) => error.code === -32600 && busyDataSchema.safeParse(error.data).success,

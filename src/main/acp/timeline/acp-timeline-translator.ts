@@ -224,17 +224,17 @@ export class AcpTimelineTranslator {
     }
     this.beforeUpdate?.(this.ownership.messages.ownedBySettledTurn(update) ? undefined : update)
     const opens =
-      (update !== undefined && isAcpSubstantiveUpdate(update, this.dialect)) ||
-      extension?.end !== undefined ||
-      extension?.started === true
+      !extension?.compactionReport &&
+      ((update !== undefined && isAcpSubstantiveUpdate(update, this.dialect)) ||
+        extension?.end !== undefined ||
+        extension?.started === true)
     const offeredTurn = extension?.turn ?? open() ?? this.agentTurns.mint(opens, at, update)
     const operation = this.ownership.operation()
     const owner = update
       ? this.ownership.messages.owner(offeredTurn, update, operation.settled)
       : { turn: offeredTurn }
     // Host command IDs cannot join provider-keyed turns, even when their late frames outlive `last`.
-    const settledCommand =
-      owner.turn?.startsWith('compact:') === true && this.prompts.current?.turn !== owner.turn
+    const settledCommand = this.prompts.settledCommand(owner.turn, extension?.compactionReport)
     const compacting = this.prompts.compacting(owner.turn) !== undefined
     const turn = compacting || settledCommand ? undefined : owner.turn
     const drop = this.ownership.messages.rejection(update, owner, this.options.sessionId, turn)

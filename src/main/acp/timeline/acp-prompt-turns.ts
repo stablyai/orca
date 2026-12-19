@@ -116,6 +116,12 @@ export class AcpPromptTurns {
       : undefined
   }
 
+  /** A /compact already over; a background compaction `report` no open turn claims joins it. */
+  settledCommand(turn: string | undefined, report?: true): boolean {
+    const command = turn ?? (report && this.last?.compaction ? this.last.turn : undefined)
+    return command?.startsWith('compact:') === true && this.current?.turn !== command
+  }
+
   /** True suppresses rendering the compaction's frame. */
   absorbCompaction(
     turn: string | undefined,
