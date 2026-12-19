@@ -81,6 +81,32 @@ export function filterRevisionsStillListed<T extends DiffCommentDeliverySnapshot
   return revisions.filter((revision) => listed.has(revision))
 }
 
+function keepReviewedCommit(current: DiffComment, requested: DiffComment): DiffComment {
+  if (current.reviewedCommit === requested.reviewedCommit) {
+    return requested
+  }
+  // Older clients can edit a note without carrying its immutable creation metadata.
+  const { reviewedCommit: _requestedCommit, ...body } = requested
+  return current.reviewedCommit ? { ...body, reviewedCommit: current.reviewedCommit } : body
+}
+
+function preserveReviewedCommits(
+  current: readonly DiffComment[] | undefined,
+  requested: DiffComment[]
+): DiffComment[] {
+  if (
+    !current?.length ||
+    (!current.some((c) => c.reviewedCommit) && !requested.some((c) => c.reviewedCommit))
+  ) {
+    return requested
+  }
+  const byId = new Map(current.map((note) => [note.id, note]))
+  return requested.map((note) => {
+    const existing = byId.get(note.id)
+    return existing ? keepReviewedCommit(existing, note) : note
+  })
+}
+
 // Why: a writer's list can predate another device's edits, so apply only what it changed since its base.
 export function mergeDiffCommentMutation(
   base: readonly DiffComment[],
@@ -98,7 +124,11 @@ export function mergeDiffCommentMutation(
     if (!after) {
       return []
     }
-    return [JSON.stringify(before) === JSON.stringify(after) ? comment : after]
+    return [
+      JSON.stringify(before) === JSON.stringify(after)
+        ? comment
+        : keepReviewedCommit(comment, after)
+    ]
   })
   const currentIds = new Set(current.map((comment) => comment.id))
   const added = requested.filter(
@@ -119,7 +149,7 @@ export function applyDiffCommentWrite(
   const merged = diffComments
     ? diffCommentsBase
       ? mergeDiffCommentMutation(diffCommentsBase, current ?? [], diffComments)
-      : diffComments
+      : preserveReviewedCommits(current, diffComments)
     : undefined
   if (deliveredDiffCommentSnapshots) {
     const expected = new Map(deliveredDiffCommentSnapshots.map((note) => [note.id, note]))

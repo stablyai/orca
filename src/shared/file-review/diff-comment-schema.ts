@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import type { ReviewedCommit } from './diff-comment-types'
 
 export const MobileDiffReviewSchema = lazyZodSchema(() =>
   z.object({
@@ -22,6 +23,22 @@ export const MobileDiffReviewSchema = lazyZodSchema(() =>
   })
 )
 
+const ReviewedCommitSchema = lazyZodSchema(() => {
+  const oid = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i)
+  return z.object({ commitOid: oid, parentOid: oid.nullable() })
+})
+
+export function parseReviewedCommit(value: unknown): ReviewedCommit | undefined {
+  const parsed = ReviewedCommitSchema.safeParse(value)
+  if (!parsed.success) {
+    return undefined
+  }
+  return {
+    commitOid: parsed.data.commitOid.toLowerCase(),
+    parentOid: parsed.data.parentOid?.toLowerCase() ?? null
+  }
+}
+
 export const DiffCommentSchema = lazyZodSchema(() =>
   z.object({
     id: z.string(),
@@ -39,6 +56,7 @@ export const DiffCommentSchema = lazyZodSchema(() =>
     scope: z.enum(['unstaged', 'staged', 'branch']).optional(),
     oldPath: z.string().optional(),
     diffIdentity: z.string().optional(),
+    reviewedCommit: ReviewedCommitSchema.optional(),
     side: z.literal('modified')
   })
 )

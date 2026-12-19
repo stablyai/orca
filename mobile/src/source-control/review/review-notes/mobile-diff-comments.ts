@@ -2,7 +2,10 @@ import type {
   DiffComment,
   DiffReviewScope
 } from '../../../../../src/shared/file-review/diff-comment-types'
-import { DiffCommentSchema } from '../../../../../src/shared/file-review/diff-comment-schema'
+import {
+  DiffCommentSchema,
+  parseReviewedCommit
+} from '../../../../../src/shared/file-review/diff-comment-schema'
 import {
   mobileDiffReviewCommentMatchesItem,
   type MobileDiffReviewQueueItem
@@ -46,6 +49,10 @@ export function normalizeMobileDiffComments(value: unknown, worktreeId: string):
     if (!id || !filePath || !body) {
       return []
     }
+    const reviewedCommit =
+      candidate.reviewedCommit === undefined
+        ? undefined
+        : parseReviewedCommit(candidate.reviewedCommit)
     return hostAcceptedNote({
       id,
       worktreeId: typeof candidate.worktreeId === 'string' ? candidate.worktreeId : worktreeId,
@@ -61,6 +68,7 @@ export function normalizeMobileDiffComments(value: unknown, worktreeId: string):
       scope: normalizeScope(candidate.scope),
       oldPath: typeof candidate.oldPath === 'string' ? candidate.oldPath : undefined,
       diffIdentity: typeof candidate.diffIdentity === 'string' ? candidate.diffIdentity : undefined,
+      ...(reviewedCommit ? { reviewedCommit } : {}),
       side: 'modified'
     })
   })
