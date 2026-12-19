@@ -1,4 +1,8 @@
 import * as z from 'zod'
+import {
+  canonicalExecutionHostId,
+  parseRoutableExecutionHostId
+} from '../../execution-host/execution-host'
 import { browserTabClientHostSchema } from '../../browser/client-hosting/browser-tab-client-host'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
@@ -266,7 +270,20 @@ function buildWorkspaceLayoutApplySchema() {
       ApplyDefaultTabsCommand
     ]),
     /** Force save-first durability on the server (used by paired-server ownership-port commits). */
-    durable: z.boolean().optional()
+    durable: z.boolean().optional(),
+    /** Execution host of `command.workspace` when routing pure-client split commands via desktop main. */
+    workspaceHostId: z
+      .string()
+      .transform((value, ctx) => {
+        const hostId = canonicalExecutionHostId(value)
+        const parsed = hostId ? parseRoutableExecutionHostId(hostId) : null
+        if (!hostId || parsed?.kind !== 'runtime') {
+          ctx.addIssue({ code: 'custom', message: 'Invalid host id' })
+          return z.NEVER
+        }
+        return hostId
+      })
+      .optional()
   })
 }
 

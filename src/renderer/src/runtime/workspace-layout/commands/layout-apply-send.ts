@@ -21,6 +21,7 @@ import {
   LOCAL_LAYOUT_APPLY_ORIGIN,
   type LayoutApplyOrigin
 } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { SplitRatioIntent } from '../../../../../shared/workspace-layout/tab-groups/split-ratio-intents'
@@ -265,7 +266,8 @@ export function sendLayoutApply(
     answer,
     onReplied,
     server ? undefined : handlers.call,
-    server?.route.environmentId
+    server?.route.environmentId,
+    server?.viaDesktopMain ? toRuntimeExecutionHostId(server.route.environmentId) : undefined
   )
   return true
 }

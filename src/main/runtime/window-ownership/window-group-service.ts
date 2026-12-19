@@ -1,14 +1,13 @@
 // The stage 2 entry points of the ownership service: tab windows and the commands that touch split workspaces.
 
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   isTabWindowClaims,
   MAIN_WINDOW_KEY,
-  workspaceIdentityOf
-} from '../../../shared/window-ownership/window-claims'
-import type {
-  GroupWindowClaim,
-  WindowClaim,
-  WorkspaceIdentity
+  workspaceIdentityOf,
+  type GroupWindowClaim,
+  type WindowClaim,
+  type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import { movesAcrossGroupOwners } from '../../../shared/workspace-layout/client-views/workspace-layout-cross-owner-moves'
 import type {
@@ -62,7 +61,8 @@ import { executeClaimMutationReconcile } from './window-ownership-transfer'
 
 export class WindowGroupOwnership {
   /** Set by the runtime: a layout command's workspace key → its identity. */
-  resolveLayoutWorkspace: (workspaceKey: string) => WorkspaceIdentity | null = () => null
+  resolveLayoutWorkspace: (key: string, hostHint?: ExecutionHostId) => WorkspaceIdentity | null =
+    () => null
   private lastSplitBroadcast = ''
 
   constructor(
@@ -236,12 +236,13 @@ export class WindowGroupOwnership {
    */
   routeLayoutCommand(
     command: GroupLayoutCommand,
-    visibility?: LayoutClientVisibility
+    visibility?: LayoutClientVisibility,
+    hostHint?: ExecutionHostId
   ): Promise<LayoutApplyReply> | null {
     if (this.state.appliedGroups.size === 0) {
       return null
     }
-    const ws = this.resolveLayoutWorkspace(command.workspace)
+    const ws = this.resolveLayoutWorkspace(command.workspace, hostHint)
     const layout = ws && this.state.appliedGroups.has(ws) ? this.read(ws) : undefined
     if (!ws || !layout) {
       return null
@@ -253,8 +254,7 @@ export class WindowGroupOwnership {
         ? fileTabElsewhere(layout, command, (visibility ?? this.ownerVisibility(ws, layout)).tab)
         : undefined
     if (elsewhere) {
-      const owner = this.ownerOfTab(ws, elsewhere)
-      this.ports().windows.focusWindow(owner, 'focus')
+      this.ports().windows.focusWindow(this.ownerOfTab(ws, elsewhere), 'focus')
       return Promise.resolve({ ok: true, result: { tabId: elsewhere } })
     }
     const levels = ownershipLevelsOf(this.state)
@@ -262,7 +262,7 @@ export class WindowGroupOwnership {
       { workspaces: { [command.workspace]: layout } },
       command,
       (workspaceKey, groupId) =>
-        ownerOfGroup(levels, this.resolveLayoutWorkspace(workspaceKey) ?? ws, groupId)
+        ownerOfGroup(levels, this.resolveLayoutWorkspace(workspaceKey, hostHint) ?? ws, groupId)
     )
     const anchor = splitAnchorOf(command)
     return crosses || (anchor !== undefined && this.state.appliedGroups.get(ws)?.has(anchor))

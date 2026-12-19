@@ -4,6 +4,7 @@ import {
   afterLayoutFrame,
   layoutFramePositionKey
 } from '@/runtime/workspace-layout/frames/layout-frame-position'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from './layout-apply-send'
@@ -16,12 +17,14 @@ export function callLayoutApply(
   answer: (reply: LayoutApplyReply | null) => void,
   replied?: () => void,
   call?: () => Promise<LayoutApplyReply>,
-  positionKey?: string
+  positionKey?: string,
+  workspaceHostId?: ExecutionHostId
 ): void {
   void (
     call?.() ??
     callRuntimeRpc<LayoutApplyReply>(target, 'layout.apply', {
-      command: { ...command, workspace: worktreeId }
+      command: { ...command, workspace: worktreeId },
+      ...(workspaceHostId ? { workspaceHostId } : {})
     })
   )
     .then(

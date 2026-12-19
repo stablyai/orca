@@ -31,7 +31,10 @@ import { RuntimeSplitWorkspaces } from './runtime-split-workspace-layout'
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { BrowserOwnerWindowTarget } from '../browser/commands/browser-command-contracts'
 import { resolveBrowserTargetOwnerWindowKey } from './browser-target-window-owner'
-import { applyPureClientRemoteLayoutCommand } from './runtime-pure-client-layout-command'
+import {
+  applyPureClientRemoteLayoutCommand,
+  guardPureClientHostCommand
+} from './runtime-pure-client-layout-command'
 import type {
   RuntimeLayoutApplyRun,
   WindowLayoutCommand
@@ -57,7 +60,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     sessionHostOf: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
     readPartition: (hostId) => this.getOwnershipLayoutStream().readPartition(hostId),
     remoteLayouts: () => this.remoteServerLayouts,
-    resolveWorkspace: (key) => this.resolveWorkspaceIdentity(key),
+    resolveWorkspace: (key, hostHint) => this.resolveWorkspaceIdentity(key, hostHint),
     apply: (command, run) => this.applySplitWorkspaceCommand(command, run)
   })
   private ownStoreInstallationId: string | undefined
@@ -91,7 +94,8 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     this.remoteServerLayouts.partitions.onExclusionChanged((hostId) =>
       this.getOwnershipLayoutStream().invalidatePartitionExclusion(hostId)
     )
-    this.windowOwnership.groups.resolveLayoutWorkspace = (key) => this.resolveWorkspaceIdentity(key)
+    this.windowOwnership.groups.resolveLayoutWorkspace = (key, hostHint) =>
+      this.resolveWorkspaceIdentity(key, hostHint)
     this.windowOwnership.setPorts({
       layout: {
         publishOwnerChange: (workspaces) => {
@@ -224,11 +228,13 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     run?: RuntimeLayoutApplyRun
   ): Promise<LayoutApplyReply> {
     return (
+      guardPureClientHostCommand(this.remoteServerLayouts, command, run?.workspaceHostId) ??
       this.splitWorkspaces.route(command, run) ??
       applyPureClientRemoteLayoutCommand(
         this.remoteServerLayouts,
-        (key) => this.resolveWorkspaceIdentity(key),
-        command
+        (key) => this.resolveWorkspaceIdentity(key, run?.workspaceHostId),
+        command,
+        run
       ) ??
       this.applyRoutedLayoutCommand(command, this.splitWorkspaces.withOwnerPlacement(command, run))
     )

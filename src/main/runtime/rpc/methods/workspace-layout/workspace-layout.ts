@@ -245,6 +245,12 @@ export const LAYOUT_APPLY_METHODS = [
     share: 'not-shared',
     params: LayoutApplyParams,
     handler: async (params, { runtime, clientCapabilities, pairedDeviceId, windowKey }) => {
+      if (
+        params.workspaceHostId !== undefined &&
+        (pairedDeviceId != null || windowKey === undefined)
+      ) {
+        return { ok: false, code: 'host_not_owned' }
+      }
       const hidesGraph = !readsGitGraph(clientCapabilities)
       const hidesPr = pairedDeviceId != null
       const visibility: LayoutClientVisibility | undefined =
@@ -259,7 +265,8 @@ export const LAYOUT_APPLY_METHODS = [
         withCallerClientHost(params.command, pairedDeviceId),
         windowKey,
         visibility,
-        params.durable === true
+        params.durable === true,
+        params.workspaceHostId
       )
     }
   }),
