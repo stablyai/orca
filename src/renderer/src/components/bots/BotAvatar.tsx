@@ -5,6 +5,12 @@ import { cn } from '@/lib/class-names'
 import { BotAvatarTileFrame } from './BotAvatarTileFrame'
 import type { Bot } from '../../../../shared/bot-types'
 import { readBotUploadSrc, useBotAvatarLook } from './bot-avatar-image'
+import {
+  botPictureOverlaySrc,
+  botPictureSourceKey,
+  type BotPictureFailedRead,
+  type BotPictureFreshRead
+} from './bot-picture-overlay-src'
 import type { BotOnHost } from '@/lib/bot-hosts'
 import { botFallback } from '../../../../shared/bots/bot-avatar-fallback'
 import { parseBotAvatar, type BotMascotId } from '../../../../shared/bot-avatar'
@@ -56,6 +62,7 @@ function BotMascotAvatar({
       overlay={
         <div className="flex justify-center">
           <DressedBotMascotTile
+            key={`${bot.hostId}:${bot.id}:${id}:${bot.avatarColor ?? ''}:${bot.avatarOutfit ?? ''}`}
             id={id}
             color={bot.avatarColor}
             outfit={wornBotOutfit(bot.avatarOutfit)}
@@ -165,24 +172,28 @@ function BotPictureOverlay({
   const parsed = parseBotAvatar(bot.avatar)
   const version = parsed?.kind === 'upload' ? parsed.version : null
   const { hostId, id } = bot
-  const [freshSrc, setFreshSrc] = useState<string | null>(null)
-  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  // Keyed by bot and upload version: a bot or version change while mounted clears the old read at
+  // once (the selector ignores it) and reads the new source fresh.
+  const key = botPictureSourceKey(hostId, id, version)
+  const [fresh, setFresh] = useState<BotPictureFreshRead | null>(null)
+  const [failed, setFailed] = useState<BotPictureFailedRead | null>(null)
   useEffect(() => {
+    setFresh(null)
+    setFailed(null)
     if (!version) {
       return
     }
     let live = true
     void readBotUploadSrc({ hostId, id }, version).then((src) => {
-      if (live && src) {
-        setFreshSrc(src)
+      if (live) {
+        setFresh({ key, src: src ?? null })
       }
     })
     return () => {
       live = false
     }
-  }, [hostId, id, version])
-  const src = freshSrc ?? shownSrc
-  const showSrc = src && src !== failedSrc ? src : null
+  }, [hostId, id, version, key])
+  const showSrc = botPictureOverlaySrc({ key, fresh, shownSrc, failed })
   if (showSrc) {
     return (
       <div className="flex justify-center">
@@ -190,7 +201,7 @@ function BotPictureOverlay({
           src={showSrc}
           alt={bot.name}
           draggable={false}
-          onError={() => setFailedSrc(showSrc)}
+          onError={() => setFailed({ key, src: showSrc })}
           className="max-h-[65vh] w-auto max-w-full object-contain"
         />
       </div>
