@@ -12,11 +12,24 @@ export function getRepoBackedTaskEmptyState(
   args: {
     provider: RepoBackedTaskEmptyStateProvider
     selectedRepoCount: number
+    folderOnlyProjectCount?: number
     gitlabView?: 'issues' | 'mrs' | 'todos'
   },
   t: Translate = translate
 ): RepoBackedTaskEmptyState {
   if (args.selectedRepoCount === 0) {
+    if ((args.folderOnlyProjectCount ?? 0) > 0) {
+      return {
+        title: t(
+          'auto.components.taskPageEmptyState.folderProjectsNoTaskSourceTitle',
+          'Folder projects have no task source'
+        ),
+        description: t(
+          'auto.components.taskPageEmptyState.folderProjectsNoTaskSourceDescription',
+          'Add nested Git repositories as projects or convert the folder to a Multi-Repo Project to see their tasks here.'
+        )
+      }
+    }
     return {
       title: t(
         'auto.components.taskPageEmptyState.noProjectSourcesTitle',
