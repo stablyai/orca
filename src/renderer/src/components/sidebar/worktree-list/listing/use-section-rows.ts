@@ -104,7 +104,7 @@ function createSidebarHostOptionsSelector() {
 }
 
 export function useSidebarSectionRows(args: SectionRowsArgs) {
-  const { repos, worktrees, repoMap, defaultHostId } = args
+  const { repos, worktrees, repoMap, defaultHostId, workspaceHostScope } = args
   const lineageParentIdentities = useAppStoreWithHostStatuses(selectSidebarLineageParentIdentities)
   const workspaceHostOrder = useAppStoreKey('workspaceHostOrder')
   const { setWorkspaceHostOrder } = getAppStoreState()
@@ -142,8 +142,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
   )
   const hostLabelById = selectHostLabels(hostOptions)
 
-  const hostScopedGroups =
-    args.workspaceHostScope !== 'all' || args.visibleWorkspaceHostIds !== null
+  const hostScopedGroups = workspaceHostScope !== 'all' || args.visibleWorkspaceHostIds !== null
   // Same-id registrations on two hosts: each row and project header needs its own host's.
   const repoOfWorktree = useMemo(() => createHostScopedRepoOf(repos, repoMap), [repos, repoMap])
   // PR cache and workspace statuses only affect grouping in their respective modes.
@@ -153,6 +152,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
   const rowPlan = useMemo(
     () =>
       planSidebarRows({
+        hostGroupCatalog: hostScopedGroups ? args.hostGroupCatalog : undefined,
         groupBy: args.groupBy,
         sortBy: args.sortBy,
         worktrees,
@@ -198,6 +198,8 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       lineageParentIdentities,
       args.worktreeMap,
       args.projectGrouping,
+      args.hostGroupCatalog,
+      hostScopedGroups,
       args.visibleProjectGroupsForRows,
       args.visibleFolderWorkspacesForRows,
       placeholderRepoIds,

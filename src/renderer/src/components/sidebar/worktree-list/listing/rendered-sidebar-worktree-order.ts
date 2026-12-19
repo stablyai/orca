@@ -173,7 +173,9 @@ export function computeRenderedSidebarRows(
   ) {
     return []
   }
+  const hostScoped = visibleHostIdSet !== null
   const plan = planSidebarRows({
+    hostGroupCatalog: hostScoped ? allProjectGroups : undefined,
     groupBy: state.groupBy,
     sortBy: state.sortBy,
     worktrees: [...visibleWorktrees],
@@ -211,7 +213,6 @@ export function computeRenderedSidebarRows(
   })
 
   // Build the host registry only when sections may affect order; zero/one-host cases still safely no-op.
-  const hostScoped = visibleHostIdSet !== null
   // Same collapse flow as the mounted list, so shortcuts never target a row it hides.
   return hostScoped
     ? renderSidebarFeedRows(

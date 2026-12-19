@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { getFolderWorkspaceStatusRequestDependencies } from '@/store/folder-workspaces/folder-path-status'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
@@ -6,17 +6,11 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import { useFolderWorkspacePathStatusCacheExpiryTick } from '@/lib/workspace/paths/folder-workspace-path-status-cache-expiry'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { AppState } from '@/store/types'
-import { getFolderPathStatusRouteOptionsForRows } from './folder-path-status-routing'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { folderPathStatusRequestForRow, type RoutedRequest } from './folder-path-status-routing'
 import { recomputeOn } from '@/lib/recompute-on'
 
-type FolderPathStatusRequest = Parameters<AppState['fetchFolderWorkspacePathStatus']>[0]
-
-type RoutedRequest = {
-  request: FolderPathStatusRequest
-  options: { runtimeEnvironmentId: string | null }
-}
 const EMPTY_DEPENDENCIES: readonly string[] = []
 
 function createFolderPathStatusDependenciesSelector(requests: ReadonlyMap<string, RoutedRequest>) {
@@ -107,47 +101,25 @@ export function useFolderWorkspacePathStatusRows(args: {
   const folderPathStatusCacheExpiryTick = useFolderWorkspacePathStatusCacheExpiryTick(
     folderWorkspacePathStatuses
   )
-  const projectGroupByIdForFolderPathStatus = useMemo(
-    () => new Map(projectGroups.map((group) => [group.id, group])),
-    [projectGroups]
-  )
-  const folderWorkspaceByIdForFolderPathStatus = useMemo(
-    () => new Map(folderWorkspaces.map((workspace) => [workspace.id, workspace])),
-    [folderWorkspaces]
-  )
-  const getFolderPathStatusRouteOptions = useCallback(
-    (request: FolderPathStatusRequest) =>
-      getFolderPathStatusRouteOptionsForRows({
-        request,
-        projectGroupsById: projectGroupByIdForFolderPathStatus,
-        folderWorkspacesById: folderWorkspaceByIdForFolderPathStatus
-      }),
-    [folderWorkspaceByIdForFolderPathStatus, projectGroupByIdForFolderPathStatus]
-  )
+  const groupsById = useMemo(() => Map.groupBy(projectGroups, (group) => group.id), [projectGroups])
   const requests = useMemo(() => {
     const requests = new Map<string, RoutedRequest>()
-    // Why: a request whose group row has not landed has no owner to ask, so it waits.
-    const addRequest = (request: FolderPathStatusRequest): void => {
-      const options = getFolderPathStatusRouteOptions(request)
-      if (options) {
-        requests.set(getFolderWorkspacePathStatusCacheKey(request, options), { request, options })
+    const addRequest = (row: ProjectGroup | FolderWorkspace): void => {
+      const route = folderPathStatusRequestForRow(row, groupsById)
+      if (route) {
+        requests.set(getFolderWorkspacePathStatusCacheKey(route.request, route.options), route)
       }
     }
     for (const group of projectGroups) {
       if (group.parentPath) {
-        addRequest({ scope: 'project-group' as const, projectGroupId: group.id })
+        addRequest(group)
       }
     }
     for (const workspace of folderWorkspaces) {
-      addRequest({ scope: 'folder-workspace' as const, folderWorkspaceId: workspace.id })
+      addRequest(workspace)
     }
     return requests
-  }, [
-    folderWorkspaces,
-    getFolderPathStatusRouteOptions,
-    getFolderWorkspacePathStatusCacheKey,
-    projectGroups
-  ])
+  }, [folderWorkspaces, groupsById, getFolderWorkspacePathStatusCacheKey, projectGroups])
   const selectDependencies = useMemo(
     () => createFolderPathStatusDependenciesSelector(requests),
     [requests]
@@ -157,37 +129,24 @@ export function useFolderWorkspacePathStatusRows(args: {
     for (const { request, options } of requests.values()) {
       void fetchFolderWorkspacePathStatus(request, { force: true, ...options })
     }
-  }, [
-    fetchFolderWorkspacePathStatus,
-    folderPathStatusRepoMembershipKey,
-    dependencies,
-    requests,
-    folderWorkspaces,
-    getFolderPathStatusRouteOptions,
-    getFolderWorkspacePathStatusCacheKey,
-    projectGroups
-  ])
+  }, [fetchFolderWorkspacePathStatus, folderPathStatusRepoMembershipKey, dependencies, requests])
   // Why: status writes and expiry ticks renew the getter so an expired negative status can't keep
   // folder workspaces disabled while a refresh is in flight.
   const getCachedFolderWorkspacePathStatus = useMemo(
     () =>
       recomputeOn(
         [folderWorkspacePathStatuses, folderPathStatusCacheExpiryTick],
-        () => (request: FolderPathStatusRequest) => {
-          const options = getFolderPathStatusRouteOptions(request)
-          if (!options) {
-            return null
-          }
-          return getFreshFolderWorkspacePathStatus(request, options)
+        () => (row: ProjectGroup | FolderWorkspace) => {
+          const route = folderPathStatusRequestForRow(row, groupsById)
+          return route ? getFreshFolderWorkspacePathStatus(route.request, route.options) : null
         }
       ),
     [
       folderWorkspacePathStatuses,
       folderPathStatusCacheExpiryTick,
-      getFolderPathStatusRouteOptions,
+      groupsById,
       getFreshFolderWorkspacePathStatus
     ]
   )
-
   return getCachedFolderWorkspacePathStatus
 }

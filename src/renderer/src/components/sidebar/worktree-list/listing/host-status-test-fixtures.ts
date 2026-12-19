@@ -129,6 +129,7 @@ export function sectionArgs(): Parameters<typeof useSidebarSectionRows>[0] {
     effectiveCollapsedGroups: new Set(),
     projectGrouping: { projects: [], projectHostSetups: [] },
     visibleReposForRows: [repo],
+    hostGroupCatalog: [],
     visibleProjectGroupsForRows: [],
     visibleFolderWorkspacesForRows: [],
     importedWorktreesByRepo: new Map(),

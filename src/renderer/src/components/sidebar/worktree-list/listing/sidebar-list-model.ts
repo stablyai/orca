@@ -1,3 +1,8 @@
+import {
+  getProjectGroupHeaderKey,
+  isProjectSectionGroupKey
+} from '../../../../../../shared/sidebar-list/sections/group-keys'
+import type { SidebarOccurrenceSection } from '../../../../../../shared/sidebar-list/sections/sidebar-row-plan-sections'
 import type { AppState } from '@/store/types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
@@ -52,6 +57,7 @@ export type SidebarListModel = {
 }
 
 export type SectionRowsArgs = {
+  hostGroupCatalog: readonly ProjectGroup[]
   agentSendTargetWorktreeId?: string | null
   groupBy: WorktreeGroupBy
   sortBy: SortBy
@@ -77,4 +83,19 @@ export type SectionRowsArgs = {
   visibleWorkspaceHostIds: readonly ExecutionHostId[] | null
   workspaceHostScope: AppState['workspaceHostScope']
   ignoreHiddenProjects?: boolean
+}
+
+export function getVisibleProjectSections(
+  sections: readonly SidebarOccurrenceSection[],
+  projectGroups: readonly ProjectGroup[]
+) {
+  const visibleProjectRepoIdsBySection = new Map<string, ReadonlySet<string>>()
+  for (const { key, group } of sections) {
+    visibleProjectRepoIdsBySection.set(group.hostPlacement?.projectKey ?? key, group.repoIds)
+  }
+  const projectSectionCount = new Set([
+    ...[...visibleProjectRepoIdsBySection.keys()].filter(isProjectSectionGroupKey),
+    ...projectGroups.map(({ id }) => getProjectGroupHeaderKey(id))
+  ]).size
+  return { visibleProjectRepoIdsBySection, projectSectionCount }
 }

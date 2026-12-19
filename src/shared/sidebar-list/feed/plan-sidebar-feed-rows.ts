@@ -1,5 +1,4 @@
 import {
-  ALL_EXECUTION_HOSTS_SCOPE,
   normalizeExecutionHostOrder,
   type ExecutionHostId,
   type ExecutionHostScope
@@ -249,7 +248,9 @@ export function planSidebarFeedRows(
         filterRepoIds: view.filters.filterRepoIds,
         hiddenProjects
       })
+  const hostScoped = !projectWindowScope && visibleHostIdSet !== null
   const plan = planSidebarRows({
+    hostGroupCatalog: hostScoped ? projectGroups : undefined,
     groupBy,
     sortBy: view.sortBy,
     worktrees: visibleWorktrees,
@@ -297,10 +298,7 @@ export function planSidebarFeedRows(
       hostOptions,
       normalizeExecutionHostOrder(view.workspaceHostOrder ?? domains.desktop?.workspaceHostOrder)
     ),
-    hostScoped: projectWindowScope
-      ? false
-      : view.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE ||
-        view.visibleWorkspaceHostIds !== null,
+    hostScoped,
     ...(projectWindowScope ? { projectWindowScope } : {})
   }
 }

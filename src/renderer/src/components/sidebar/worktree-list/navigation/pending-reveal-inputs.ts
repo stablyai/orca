@@ -87,6 +87,7 @@ export function expandGroupsForWorktreeReveal(
     args.folderWorkspaces,
     args.projectGroups,
     {
+      occurrencePlan: args.occurrencePlan,
       groupBy: args.groupBy,
       pinnedDisplayPolicy: args.pinnedDisplayPolicy,
       workspaceStatuses: args.workspaceStatuses,

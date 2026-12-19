@@ -1,3 +1,4 @@
+import type { HostProjectGroups } from '../hosts/host-project-groups'
 import type { OccurrenceSectionPath } from '../lineage/worktree-occurrence-plan'
 import type { RenderableFolderWorkspace } from '../folders/folder-workspace-lanes'
 import type { ProjectGroup } from '../../project/groups/project-group-types'
@@ -15,7 +16,7 @@ export function appendProjectGroupSections(
   ctx: SectionAppendContext,
   args: {
     orderedGroups: OrderedGroupEntry[]
-    projectGroups: readonly ProjectGroup[]
+    groupIndex: HostProjectGroups
     folderWorkspaces: readonly RenderableFolderWorkspace[]
     hideEmptyGroups: boolean
     projectOrderBy: ProjectOrderBy
@@ -26,13 +27,14 @@ export function appendProjectGroupSections(
   // Folder membership is already resolved above grouping; only count here (#15362).
   const folderCountByGroupId = new Map<string, number>()
   for (const pair of args.folderWorkspaces) {
-    const groupId = pair.folderWorkspace.projectGroupId
+    const groupId = pair.placementGroupId ?? pair.projectGroup.id
     folderCountByGroupId.set(groupId, (folderCountByGroupId.get(groupId) ?? 0) + 1)
   }
   walkProjectGroupTree(
     {
       entries: args.orderedGroups,
-      projectGroups: args.projectGroups,
+      projectGroups: args.groupIndex.groups,
+      repoGroupId: args.groupIndex.repoGroupId,
       folderCountByGroupId,
       hideEmptyGroups: args.hideEmptyGroups,
       projectOrderBy: args.projectOrderBy,
@@ -47,7 +49,7 @@ export function appendProjectGroupSections(
           label: projectGroup.name,
           count,
           icon: { kind: 'project' },
-          projectGroup,
+          projectGroup: args.groupIndex.source(projectGroup),
           projectGroupDepth: depth
         })
         if (collapsedGroups.has(key)) {
