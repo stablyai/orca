@@ -6,15 +6,15 @@ import { switchBrowserHostClientProfile } from '../profiles/browser-host-client-
 import { randomUUID } from 'node:crypto'
 import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import type { BrowserHostCommandResultParams } from '../commands/browser-host-command-state'
-import { requireBrowserHostCommandResultLedger } from './browser-host-lease-records'
-import type {
-  BrowserHostCommandResultIdentity,
-  BrowserHostLease,
-  BrowserHostLeaseHandle,
-  BrowserHostLeaseIdentity,
-  BrowserHostLeaseState,
-  BrowserTunnelLeaseHandle,
-  LeaseSelection
+import {
+  requireBrowserHostCommandResultLedger,
+  type BrowserHostCommandResultIdentity,
+  type BrowserHostLease,
+  type BrowserHostLeaseHandle,
+  type BrowserHostLeaseIdentity,
+  type BrowserHostLeaseState,
+  type BrowserTunnelLeaseHandle,
+  type LeaseSelection
 } from './browser-host-lease-records'
 import { BrowserHostGenerationCounter } from './browser-host-generation-counter'
 import {
@@ -50,7 +50,10 @@ import {
   type BrowserHostLeaseAttachInput
 } from './browser-host-lease-attachment'
 import { BrowserHostTunnelRegistry } from './browser-host-tunnel-registry'
-import { requireBrowserHostLeaseState } from './browser-host-lease-state-resolution'
+import {
+  requireBrowserHostLeaseState,
+  requireBrowserHostLeaseStateByGeneration as requireByGen
+} from './browser-host-lease-state-resolution'
 import {
   requireBrowserClientPageConnection,
   type BrowserClientPageConnectionInput
@@ -65,7 +68,7 @@ export class BrowserHostLeaseRegistry {
   readonly authorityRuntimeId: string
   readonly authorityEpoch: string
   private readonly generations = new BrowserHostGenerationCounter()
-  private readonly leasesByClientId = new Map<string, BrowserHostLeaseState>()
+  private readonly leasesByKey = new Map<string, BrowserHostLeaseState>()
   private readonly tunnels = new BrowserHostTunnelRegistry()
   private readonly pageGrants = new Map<string, BrowserClientPageExecutionHostGrant>()
   private readonly pagePlacements: BrowserHostPagePlacementRegistry
@@ -83,7 +86,7 @@ export class BrowserHostLeaseRegistry {
       this.pagePlacements,
       this.pageGrants,
       {
-        leases: this.leasesByClientId,
+        leases: this.leasesByKey,
         tunnels: this.tunnels,
         reconnectGraceMs: options.reconnectGraceMs,
         initializationChanged: options.onClientPageInitializationChanged,
@@ -99,7 +102,7 @@ export class BrowserHostLeaseRegistry {
     return attachBrowserHostLease(input, {
       authorityRuntimeId: this.authorityRuntimeId,
       authorityEpoch: this.authorityEpoch,
-      leasesByClientId: this.leasesByClientId,
+      leasesByKey: this.leasesByKey,
       reconnects: this.controllers.reconnects,
       generations: this.generations,
       observeInventory: this.controllers.observeInventory(onReconciled),
@@ -115,7 +118,7 @@ export class BrowserHostLeaseRegistry {
   }
 
   select(...selection: LeaseSelection): BrowserHostLease {
-    return selectActiveBrowserHostLease(this.leasesByClientId, ...selection)
+    return selectActiveBrowserHostLease(this.leasesByKey, ...selection)
   }
 
   requireLease(identity: BrowserHostLeaseIdentity): BrowserHostLease {
@@ -126,13 +129,13 @@ export class BrowserHostLeaseRegistry {
     return requireBrowserClientPageConnection(input, {
       authorityRuntimeId: this.authorityRuntimeId,
       authorityEpoch: this.authorityEpoch,
-      leasesByClientId: this.leasesByClientId,
+      leasesByKey: this.leasesByKey,
       pagePlacements: this.pagePlacements
     })
   }
 
   private requireLeaseState(identity: BrowserHostLeaseIdentity): BrowserHostLeaseState {
-    return requireBrowserHostLeaseState(this.authorityEpoch, this.leasesByClientId, identity)
+    return requireBrowserHostLeaseState(this.authorityEpoch, this.leasesByKey, identity)
   }
 
   grantExecutionHost(identity: BrowserHostLeaseIdentity, executionHostKey: string) {
@@ -175,7 +178,7 @@ export class BrowserHostLeaseRegistry {
 
   createClientPage(options: BrowserHostClientPageCreateOptions) {
     return createBrowserHostClientPage(options, {
-      selectLease: (clientId, capabilities) => this.select(clientId, capabilities),
+      selectLease: (id, caps, ofDevice) => this.select(id, caps, { ofDevice }),
       requireLeaseState: (lease) => this.requireLeaseState(lease),
       pagePlacements: this.pagePlacements,
       executionHostGrants: this.pageGrants,
@@ -184,10 +187,10 @@ export class BrowserHostLeaseRegistry {
   }
 
   admitClientPageInitialization(
-    identity: BrowserHostLeaseIdentity,
+    id: BrowserHostLeaseIdentity,
     input: BrowserHostPageInitializationInput
   ) {
-    return this.controllers.initializations.admit(this.requireLeaseState(identity), input)
+    return this.controllers.initializations.admit(this.requireLeaseState(id), input)
   }
 
   get clientPageInitializations() {
@@ -195,18 +198,14 @@ export class BrowserHostLeaseRegistry {
   }
 
   claimLegacyClientPageRecovery(
-    identity: BrowserHostLeaseIdentity,
+    id: BrowserHostLeaseIdentity,
     input: BrowserHostLegacyPageRecoveryInput
   ) {
-    const state = this.requireLeaseState(identity)
-    return this.controllers.initializations.claimLegacyRecovery(state, input)
+    return this.controllers.initializations.claimLegacyRecovery(this.requireLeaseState(id), input)
   }
 
-  cancelClientPageInitialization(
-    browserPageId: string,
-    expected: RuntimeBrowserClientPlacement
-  ): boolean {
-    return this.controllers.initializations.cancel(browserPageId, expected)
+  cancelClientPageInitialization(id: string, expected: RuntimeBrowserClientPlacement): boolean {
+    return this.controllers.initializations.cancel(id, expected)
   }
 
   switchClientPageProfile(
@@ -217,7 +216,7 @@ export class BrowserHostLeaseRegistry {
     return switchBrowserHostClientProfile(authority, profile, {
       onLateCommit,
       registry: this,
-      state: (clientId) => this.requireLeaseState(this.select(clientId, [])),
+      state: (placement) => requireByGen(this.authorityEpoch, this.leasesByKey, placement),
       placements: this.pagePlacements,
       grants: this.pageGrants,
       onCommitted: this.options.onClientPageReleased
@@ -225,7 +224,7 @@ export class BrowserHostLeaseRegistry {
   }
 
   requireClientPage(authority: BrowserClientPageAuthority): RuntimeBrowserClientPlacement {
-    return requireLiveBrowserClientPage(this.pagePlacements, this.leasesByClientId, authority)
+    return requireLiveBrowserClientPage(this.pagePlacements, this.leasesByKey, authority)
   }
 
   adoptClientPages(
@@ -242,10 +241,10 @@ export class BrowserHostLeaseRegistry {
   }
 
   retireUnpublishedClientPage(
-    identity: BrowserHostLeaseIdentity,
+    id: BrowserHostLeaseIdentity,
     input: BrowserHostPageInitializationInput
-  ): void {
-    this.controllers.initializations.retireUnpublished(this.requireLeaseState(identity), input)
+  ) {
+    this.controllers.initializations.retireUnpublished(this.requireLeaseState(id), input)
   }
 
   attachCommandDelivery(
@@ -263,7 +262,7 @@ export class BrowserHostLeaseRegistry {
     command: BrowserClientHostCommandEvent['command']
   ): ReturnType<typeof issueBrowserHostClientPageCommand> {
     this.requireClientPage(authority)
-    return issueBrowserHostClientPageCommand(authority, command, this.leasesByClientId)
+    return issueBrowserHostClientPageCommand(authority, command, this.leasesByKey)
   }
 
   settleClientPageCommand(
@@ -301,7 +300,7 @@ export class BrowserHostLeaseRegistry {
   completePageRetirement(retirement: BrowserPageRetirement): boolean {
     return completeBrowserHostPageRetirement(retirement, {
       pagePlacements: this.pagePlacements,
-      leasesByClientId: this.leasesByClientId,
+      leasesByKey: this.leasesByKey,
       executionHostGrants: this.pageGrants,
       onClientPageReleased: this.options.onClientPageReleased
     })
@@ -316,7 +315,7 @@ export class BrowserHostLeaseRegistry {
 
   private fenceLease(state: BrowserHostLeaseState, reason: BrowserHostFenceReason): void {
     dispatchBrowserHostLeaseFence(state, reason, {
-      leasesByClientId: this.leasesByClientId,
+      leasesByKey: this.leasesByKey,
       pagePlacements: this.pagePlacements,
       retireInitializations: (fenced) => this.controllers.initializations.retireAuthority(fenced),
       clearReconnect: (fenced) => this.controllers.reconnects.clear(fenced),
