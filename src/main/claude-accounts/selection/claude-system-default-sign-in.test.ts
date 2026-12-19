@@ -277,6 +277,16 @@ describe('ClaudeAccountService.signInSystemDefault', () => {
     ).not.toBeNull()
     agentModelCatalogStore.clearAgentUnavailable('claude', 'notSignedIn', 'managed')
     expect(refreshForClaudeAccountChange).toHaveBeenCalledTimes(1)
+
+    settings = {
+      ...settings,
+      activeClaudeManagedAccountId: 'saved-1',
+      activeClaudeManagedAccountIdsByRuntime: { host: 'saved-1', wsl: {} }
+    }
+    await expect(service.signInSystemDefault({ runtime: 'host' })).rejects.toThrow(
+      'Select System default before signing in to it.'
+    )
+    expect(runLogin).toHaveBeenCalledTimes(1)
   })
 
   it('preserves host notSignedIn state after WSL sign-in and scopes copy-link waits by request ID', async () => {

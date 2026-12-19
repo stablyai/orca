@@ -299,7 +299,7 @@ function ClaudeAccounts({
                 onSelect={systemClaudeNeedsSignIn ? undefined : selectSystemDefault}
                 selectDisabled={isSystemBusy}
                 actions={
-                  shownLaneBlocked ? undefined : (
+                  shownLaneBlocked || !summary.systemActive ? undefined : (
                     <>
                       {systemClaudeNeedsSignIn ? (
                         offersSystemSignInLink ? (
@@ -318,7 +318,7 @@ function ClaudeAccounts({
                       ) : null}
                       <AccountRowMoreMenu
                         reapply={
-                          summary.systemActive && !systemClaudeNeedsSignIn
+                          !systemClaudeNeedsSignIn
                             ? { disabled: isSystemBusy, onSelect: selectSystemDefault }
                             : undefined
                         }

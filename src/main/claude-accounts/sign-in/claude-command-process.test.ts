@@ -129,5 +129,20 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
     )
     expect(managedCmd).toContain("CLAUDE_CONFIG_DIR='/home/dev/.orca/profile'")
     expect(managedCmd).not.toContain(' CLAUDE_CONFIG_DIR;')
+
+    const { resolveWslSystemDefaultConfigDir } = await import('./claude-command-env')
+    expect(resolveWslSystemDefaultConfigDir('Ubuntu', '/home/dev', '')).toEqual({
+      linuxPath: '/home/dev/.claude',
+      envConfigDir: null
+    })
+    expect(
+      resolveWslSystemDefaultConfigDir('Ubuntu', '/home/dev', '/home/dev/claude-work ')
+    ).toEqual({
+      linuxPath: '/home/dev/claude-work ',
+      envConfigDir: '/home/dev/claude-work '
+    })
+    expect(() => resolveWslSystemDefaultConfigDir('Ubuntu', '/home/dev', null)).toThrow(
+      'could not read the shell environment'
+    )
   })
 })

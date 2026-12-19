@@ -24,6 +24,7 @@ import {
   readClaudeFolderLoginAsync,
   type ClaudeFolderLogin
 } from '../../sign-in/claude-account-folder'
+import { resolveWslSystemDefaultConfigDir } from '../../sign-in/claude-command-env'
 import { wslClaudeProfile, wslClaudeProfilePointer } from './claude-profile-wsl-paths'
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
 import {
@@ -192,27 +193,9 @@ export class ClaudeWslProfileRouter {
     distro: string
   ): Promise<{ linuxPath: string; envConfigDir: string | null }> {
     const { home } = await this.resolve(distro)
-    const fallback = posix.join(home, '.claude')
     const captured = buildWslCapturedLoginShellCommand('printf "%s" "${CLAUDE_CONFIG_DIR:-}"')
-    const stdout = await runGuest(
-      distro,
-      { script: captured.command, loginPath: 'none' },
-      10_000
-    ).catch(() => null)
-    const raw = stdout !== null ? captured.readStdout(stdout)?.trim() : null
-    if (!raw || raw.includes('\n') || raw.includes('\r')) {
-      return { linuxPath: fallback, envConfigDir: null }
-    }
-    const resolved = raw.startsWith('~/')
-      ? posix.join(home, raw.slice(2))
-      : raw === '~'
-        ? home
-        : raw.startsWith('/')
-          ? posix.normalize(raw)
-          : null
-    return resolved
-      ? { linuxPath: resolved, envConfigDir: raw }
-      : { linuxPath: fallback, envConfigDir: null }
+    const stdout = await runGuest(distro, { script: captured.command, loginPath: 'none' }, 15_000)
+    return resolveWslSystemDefaultConfigDir(distro, home, captured.readStdout(stdout))
   }
 
   private serializePointer<T>(fn: () => Promise<T>): Promise<T> {

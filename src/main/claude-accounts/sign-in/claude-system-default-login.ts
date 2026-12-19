@@ -10,9 +10,11 @@ import type { ClaudeRuntimeAuthService } from '../runtime-auth-service'
 import type {
   ClaudeAccountRuntime,
   ClaudeAccountSelection,
+  ClaudeAccountStore,
   ClaudeAccountUsage
 } from '../selection/claude-account-selection'
 import {
+  getSelectedClaudeAccountIdForTarget,
   normalizeClaudeAccountSelectionTarget,
   type ClaudeAccountSelectionTarget
 } from '../selection/runtime-selection'
@@ -29,7 +31,11 @@ export function systemDefaultLinkRequestId(
   copyLink: boolean,
   linkRequestId?: string
 ): string | undefined {
-  return copyLink ? (linkRequestId ?? randomUUID()) : undefined
+  if (!copyLink) {
+    return undefined
+  }
+  const trimmed = linkRequestId?.trim()
+  return trimmed ? trimmed : randomUUID()
 }
 
 export function claudePastedCodeRequest(accountId?: string | null): ClaudeAnySignInRequest {
@@ -65,9 +71,10 @@ async function resolveSystemDefaultSignInConfig(
   }
 }
 
-/** Re-authenticates the host or WSL System default login, then clears stale auth and usage state. */
+/** Re-authenticates the active host or WSL System default login, then clears stale auth and usage state. */
 export async function runClaudeSystemDefaultSignIn(
   deps: {
+    store: ClaudeAccountStore
     runtimeAuth: ClaudeSystemDefaultLoginRuntime
     rateLimits: ClaudeAccountUsage
     selection: ClaudeAccountSelection
@@ -83,6 +90,9 @@ export async function runClaudeSystemDefaultSignIn(
     normalized.runtime === 'wsl'
       ? { runtime: 'wsl', wslDistro: normalized.wslDistro }
       : { runtime: 'host' }
+  if (getSelectedClaudeAccountIdForTarget(deps.store.getSettings(), effectiveTarget) !== null) {
+    throw new Error('Select System default before signing in to it.')
+  }
   const folder = await resolveSystemDefaultSignInConfig(deps.runtimeAuth, effectiveTarget)
   await login(folder)
   invalidateClaudeLoginRenewalChecks()
