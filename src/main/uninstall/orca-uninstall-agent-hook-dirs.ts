@@ -1,5 +1,8 @@
+import type { Stats } from 'node:fs'
 import { lstat, readdir, realpath, rm, rmdir } from 'node:fs/promises'
 import { dirname, join, relative, sep } from 'node:path'
+
+type PathIdentity = { dev: number; ino: number }
 
 function isMissing(error: unknown): boolean {
   return (
@@ -13,9 +16,16 @@ function refusal(path: string): Error {
   return new Error(`Refusing to remove agent-hook dirs through a redirected path: ${path}`)
 }
 
-/** True when target exists validated: no component below root is a link (covers Windows junctions) and it resolves under root. */
-async function assertPathNotRedirected(root: string, target: string): Promise<boolean> {
+/**
+ * Identities of the validated components when the target exists (null when absent): no component
+ * below root is a link (covers Windows junctions) and it resolves under root.
+ */
+async function assertPathNotRedirected(
+  root: string,
+  target: string
+): Promise<Map<string, PathIdentity> | null> {
   const rel = relative(root, target)
+  const identities = new Map<string, PathIdentity>()
   let current = root
   for (const part of rel.split(sep)) {
     current = join(current, part)
@@ -24,13 +34,14 @@ async function assertPathNotRedirected(root: string, target: string): Promise<bo
       stats = await lstat(current)
     } catch (error) {
       if (isMissing(error)) {
-        return false
+        return null
       }
       throw error
     }
     if (stats.isSymbolicLink()) {
       throw refusal(current)
     }
+    identities.set(current, { dev: stats.dev, ino: stats.ino })
   }
   const [realRoot, realTarget] = await Promise.all([realpath(root), realpath(target)])
   const expected = join(realRoot, rel)
@@ -41,11 +52,14 @@ async function assertPathNotRedirected(root: string, target: string): Promise<bo
   if (!contained) {
     throw refusal(target)
   }
-  return true
+  return identities
 }
 
 /** Recursive rm must not traverse a linked entry into files outside the owned dir. */
-async function assertTreeNotRedirected(dir: string): Promise<void> {
+async function assertTreeNotRedirected(
+  dir: string,
+  identities: Map<string, PathIdentity>
+): Promise<void> {
   if (!(await lstat(dir)).isDirectory()) {
     return
   }
@@ -54,8 +68,26 @@ async function assertTreeNotRedirected(dir: string): Promise<void> {
     if (entry.isSymbolicLink()) {
       throw refusal(path)
     }
+    const stats = await lstat(path)
+    identities.set(path, { dev: stats.dev, ino: stats.ino })
     if (entry.isDirectory()) {
-      await assertTreeNotRedirected(path)
+      await assertTreeNotRedirected(path, identities)
+    }
+  }
+}
+
+// Node has no handle-relative deletion on Windows, so re-verify the validated identities
+// immediately before rm; a same-user writer can still swap paths during rm itself.
+async function assertIdentitiesUnchanged(identities: Map<string, PathIdentity>): Promise<void> {
+  for (const [path, identity] of identities) {
+    let stats: Stats
+    try {
+      stats = await lstat(path)
+    } catch {
+      throw refusal(path)
+    }
+    if (stats.isSymbolicLink() || stats.dev !== identity.dev || stats.ino !== identity.ino) {
+      throw refusal(path)
     }
   }
 }
@@ -88,21 +120,25 @@ export async function removeOrcaOwnedAgentHookDirs(input: {
       : [])
   ]
   // Validate every target before deleting any, so a refusal leaves all of them intact.
-  const existing: string[] = []
+  const existing: { path: string; identities: Map<string, PathIdentity> }[] = []
   for (const target of targets) {
-    if (await assertPathNotRedirected(target.root, target.path)) {
-      await assertTreeNotRedirected(target.path)
-      existing.push(target.path)
+    const identities = await assertPathNotRedirected(target.root, target.path)
+    if (identities) {
+      await assertTreeNotRedirected(target.path, identities)
+      existing.push({ path: target.path, identities })
     }
   }
-  for (const path of existing) {
+  for (const { path, identities } of existing) {
+    await assertIdentitiesUnchanged(identities)
     await rm(path, { recursive: true, force: true })
   }
   const orcaDir = join(input.homeDir, '.orca')
   const orcaStats = await lstat(orcaDir).catch(() => null)
+  const orcaIdentity = existing[0]?.identities.get(orcaDir)
   if (
     orcaStats !== null &&
     !orcaStats.isSymbolicLink() &&
+    (!orcaIdentity || (orcaStats.dev === orcaIdentity.dev && orcaStats.ino === orcaIdentity.ino)) &&
     (await readdir(orcaDir).catch(() => ['?'])).length === 0
   ) {
     await rmdir(orcaDir)
