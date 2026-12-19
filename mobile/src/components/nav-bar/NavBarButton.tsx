@@ -79,7 +79,7 @@ export function NavBarButton({
       >
         <Icon
           size={iconSize}
-          color={active ? colors.bgBase : (iconColor ?? colors.textPrimary)}
+          color={iconColor ?? colors.textPrimary}
           strokeWidth={(ICON_STROKE * LUCIDE_BOX) / iconSize}
         />
       </View>

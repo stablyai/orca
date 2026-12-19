@@ -30,7 +30,7 @@ export function RailBotItemPage({
   showToast: (message: string) => void
   onBack: () => void
   setSheet: (sheet: BotItemSheet) => void
-  onOpenChat: (item: BotItem) => void
+  onOpenChat: (item: BotItem, chatId?: string) => void
   onOpenWorker: (worker: BotChatTreeWorker) => void
   onClose: () => void
   onCommentBoxHeight: (height: number) => void
@@ -38,6 +38,8 @@ export function RailBotItemPage({
   const t = useMobileTranslation()
   const router = useRouteHandoff()
   const mounted = useRef(true)
+  const shownUidRef = useRef(shown.uid)
+  shownUidRef.current = shown.uid
   useEffect(
     () => () => {
       mounted.current = false
@@ -52,6 +54,7 @@ export function RailBotItemPage({
         client={target.client}
         hostKey={target.hostKey}
         hostId={target.pairedHostId}
+        executionHost={target.executionHost}
         bot={target.bot}
         showToast={showToast}
         reads={reads}
@@ -61,7 +64,8 @@ export function RailBotItemPage({
         setSheet={setSheet}
         onOpenChat={onOpenChat}
         onOpenWorker={onOpenWorker}
-        onOpenFile={(path) =>
+        onOpenFile={(path) => {
+          const requestUid = shown.uid
           openBotItemFile({
             path,
             router,
@@ -72,9 +76,9 @@ export function RailBotItemPage({
             t,
             toast: showToast,
             onRequestClose: onClose,
-            current: () => mounted.current
+            current: () => mounted.current && shownUidRef.current === requestUid
           })
-        }
+        }}
         onCommentBoxHeight={onCommentBoxHeight}
       />
     </TargetHostGatesProvider>

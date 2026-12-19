@@ -237,7 +237,15 @@ export function MobileSessionSidebar({
       </ScrollView>
       <SidebarFade height={pillBottom + PILL_HEIGHT + spacing.xl} />
       <Pressable
-        style={[styles.pillAnchor, { bottom: pillBottom }]}
+        style={[
+          styles.pillAnchor,
+          {
+            bottom: pillBottom,
+            right:
+              spacing.lg +
+              (typeof sidePadding?.paddingRight === 'number' ? sidePadding.paddingRight : 0)
+          }
+        ]}
         disabled={createDisabled}
         onPress={() => {
           // The New tab sheet covers everything; the new tab opens onto the session, not the sidebar.

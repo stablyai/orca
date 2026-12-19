@@ -268,7 +268,7 @@ export function useRailBotItems({
   // A shown computer with no client never loaded. An empty list would claim it has no items.
   const unavailable = shownTargets.some((target) => {
     const report = reports.get(target.key)
-    return target.client == null && report?.items.read == null
+    return (target.client == null || !target.online) && report?.items.read == null
   })
   // A null client never produces a read. An offline computer keeps a client that can sit
   // in reconnect without a timeout, so it must not hold the sheet on the spinner.

@@ -146,10 +146,16 @@ export class UsageHistoryRecorder {
     if (this.saveTimer) {
       clearTimeout(this.saveTimer)
       this.saveTimer = null
-      await this.save()
-      return
+      this.dirty = true
     }
-    await this.saving
+    while (this.saving || this.dirty) {
+      if (this.saving) {
+        await this.saving
+      } else {
+        this.dirty = false
+        await this.save()
+      }
+    }
   }
 
   /** A version 1 file kept no accounts: its series belong to whichever login is read first. */

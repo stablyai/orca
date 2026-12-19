@@ -333,7 +333,7 @@ export function RailBotItemsSheet({
     sheet === null ? null : 'item' in sheet ? sheet.item.uid : (sheet.items[0]?.uid ?? null)
   // A sheet item stays on its owner. Another target's client would move or snooze it on the wrong host.
   const sheetTarget = sheetItemUid
-    ? (ownerOf.get(sheetItemUid) ?? null)
+    ? rememberedRailTarget(sheetItemUid, ownerOf, targets, targetKeyByUid.current)
     : (itemTarget ?? targets[0] ?? null)
 
   const pageNode =
@@ -357,8 +357,12 @@ export function RailBotItemsSheet({
         showToast={showToast}
         onBack={pager.close}
         setSheet={setSheet}
-        onOpenChat={(chatItem) =>
-          openers.openChat(itemTarget, chatItem.chat.id, chatItem.chat.kind === 'home')
+        onOpenChat={(chatItem, chatId) =>
+          openers.openChat(
+            itemTarget,
+            chatId ?? chatItem.chat.id,
+            !chatId && chatItem.chat.kind === 'home'
+          )
         }
         onClose={onClose}
         onCommentBoxHeight={setBoxHeight}

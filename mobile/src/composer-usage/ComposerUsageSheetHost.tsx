@@ -39,7 +39,10 @@ export function ComposerUsageSheetHost({ children }: { children: ReactNode }): R
     setShown(next)
     setRequest(next)
   }, [])
-  const close = useCallback(() => setRequest(null), [])
+  const close = useCallback(() => {
+    setShown((prev) => (prev && liveSnapshot ? { ...prev, snapshot: liveSnapshot } : prev))
+    setRequest(null)
+  }, [liveSnapshot])
   const active = request ?? shown
   return (
     <ComposerUsageSheetContext.Provider value={open}>

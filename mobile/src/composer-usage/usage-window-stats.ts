@@ -125,7 +125,8 @@ export function buildUsageChartModel(
     return null
   }
   const minSpanMs = windowMs > 0 ? Math.min(windowMs, MIN_CHART_SPAN_MS) : MIN_CHART_SPAN_MS
-  const startsAt = Math.max(windowStart ?? first.at, Math.min(first.at, now - minSpanMs))
+  const desiredStart = Math.min(first.at, now - minSpanMs)
+  const startsAt = windowStart !== null ? Math.max(windowStart, desiredStart) : desiredStart
   const endsAt = now
   if (endsAt <= startsAt) {
     return null
