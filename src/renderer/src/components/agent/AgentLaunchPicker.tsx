@@ -344,7 +344,7 @@ export const AgentLaunchPicker = memo(
             }}
             className={
               isSwitcher && tabbed
-                ? 'flex w-[min(26rem,var(--radix-dropdown-menu-content-available-width))] flex-col overflow-hidden'
+                ? 'flex w-(--radix-dropdown-menu-trigger-width) min-w-[min(26rem,var(--radix-dropdown-menu-content-available-width))] max-w-(--radix-dropdown-menu-content-available-width) flex-col overflow-hidden'
                 : tabbed
                   ? // Why 34rem: rail, models and the docked effort column side by side; narrow windows cap it.
                     `w-(--radix-dropdown-menu-trigger-width) max-w-(--radix-dropdown-menu-content-available-width) min-w-[min(34rem,var(--radix-dropdown-menu-content-available-width))] flex flex-col ${inline ? '' : 'overflow-hidden'}`
