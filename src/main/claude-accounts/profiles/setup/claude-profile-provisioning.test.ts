@@ -271,7 +271,10 @@ it('keeps MCP secrets only on the same server across settings and global and pro
   const fixture = profileFixture()
   const { defaultHome, profileHome, userHome } = fixture
   const url = 'https://tool.invalid'
-  const own = { env: { ANTHROPIC_API_KEY: 'own' }, headers: { Authorization: 'own' } }
+  const own = {
+    env: { ANTHROPIC_API_KEY: 'own' },
+    headers: { Authorization: 'own', 'Ocp-Apim-Subscription-Key': 'own', 'X-Auth': 'own' }
+  }
   const old = { type: 'http', url, ...own }
   const current = {
     stable: old,
@@ -301,6 +304,10 @@ it('keeps MCP secrets only on the same server across settings and global and pro
     const target = join(profileHome, file)
     writeFileSync(source, wrap(current, state))
     await provisionClaudeProfile(fixture)
+    expect(JSON.parse(readFileSync(target, 'utf8')).mcpServers.stable).toEqual({
+      type: 'http',
+      url
+    })
     writeFileSync(target, wrap(current, state))
     writeFileSync(
       source,
@@ -314,6 +321,8 @@ it('keeps MCP secrets only on the same server across settings and global and pro
               ...clean.headers,
               authorization: 'other',
               'X-Api-Key': 'other',
+              'Ocp-Apim-Subscription-Key': 'other',
+              'X-Auth': 'other',
               Cookie: 'other'
             }
           }
@@ -332,3 +341,21 @@ it('keeps MCP secrets only on the same server across settings and global and pro
     )
   }
 })
+
+it.skipIf(process.platform === 'win32')(
+  'syncs preferences and both settings files despite a looping backup link',
+  async () => {
+    const fixture = profileFixture()
+    const { defaultHome, profileHome } = fixture
+    symlinkSync('old.json.bak', join(defaultHome, 'old.json.bak'))
+    const files = ['prefs.json', 'settings.json', 'settings.local.json']
+    for (const file of files) {
+      writeFileSync(join(defaultHome, file), '{"theme":"dark"}')
+    }
+    await provisionClaudeProfile(fixture)
+    expect(readdirSync(profileHome).sort()).toEqual(files)
+    for (const file of files) {
+      expect(JSON.parse(readFileSync(join(profileHome, file), 'utf8'))).toEqual({ theme: 'dark' })
+    }
+  }
+)

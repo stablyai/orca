@@ -72,8 +72,18 @@ export function isPrivateSetting(key: string): boolean {
   return PRIVATE_SETTINGS_KEYS.has(key.toLowerCase()) || isPrivateEnvEntry(key)
 }
 
+const SHARED_HEADERS = new Set([
+  'accept',
+  'accept-encoding',
+  'accept-language',
+  'content-type',
+  'user-agent',
+  'cache-control',
+  'pragma'
+])
+
 function isPrivateHeader(name: string): boolean {
-  return /authorization|api[-_]?key|auth[-_]?key|token|cookie|secret|password|bearer/i.test(name)
+  return !SHARED_HEADERS.has(name.toLowerCase())
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

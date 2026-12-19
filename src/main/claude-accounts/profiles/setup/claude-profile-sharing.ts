@@ -31,26 +31,39 @@ function fileIdentity(path: string): string | undefined {
   return stat.ino === 0n ? realpathSync(path) : `${stat.dev}:${stat.ino}`
 }
 
+function fileIdentities(paths: string[]): Set<string> {
+  const ids = new Set<string>()
+  for (const path of paths) {
+    try {
+      const id = fileIdentity(path)
+      if (id) {
+        ids.add(id)
+      }
+    } catch {
+      // A broken link must not prevent checking the remaining private files.
+    }
+  }
+  return ids
+}
+
 // Linked settings and credentials can themselves point at ordinary-looking filenames.
 export function privateProfileFiles(home: string, extraPaths: string[] = []) {
-  let privateIds: Set<string | undefined> | undefined
-  let settingsIds: Set<string | undefined> | undefined
+  let privateIds: Set<string> | undefined
+  let settingsIds: Set<string> | undefined
   return (source: string, kind: 'settings' | 'shared'): boolean => {
     const id = fileIdentity(source)
     if (!id) {
       return false
     }
     const name = basename(realpathSync(source)).toLowerCase()
-    privateIds ??= new Set(
-      [...PRIVATE_FILES.map((file) => join(home, file)), ...extraPaths].map(fileIdentity)
-    )
+    privateIds ??= fileIdentities([...PRIVATE_FILES.map((file) => join(home, file)), ...extraPaths])
     if (PRIVATE_FILES.includes(name) || privateIds.has(id)) {
       return true
     }
     if (kind === 'settings') {
       return false
     }
-    settingsIds ??= new Set(SETTINGS_FILES.map((file) => fileIdentity(join(home, file))))
+    settingsIds ??= fileIdentities(SETTINGS_FILES.map((file) => join(home, file)))
     return SETTINGS_FILES.includes(name) || settingsIds.has(id)
   }
 }

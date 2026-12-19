@@ -56,7 +56,7 @@ function mergeSettings(
   digests: Record<string, string>,
   current: ClaudeProfileRead<Record<string, unknown>>,
   lastSync: ClaudeProfileRead<Record<string, unknown>>,
-  previousEnv: string[]
+  legacy: { env: string[]; mcpServers?: string }
 ): Record<string, unknown> {
   if (current.kind !== 'present') {
     return { ...defaults }
@@ -102,7 +102,8 @@ function mergeSettings(
   for (const key of new Set([...Object.keys(digests), ...Object.keys(last)])) {
     if (
       last[key] === digests[key] ||
-      (key === 'env' && typeof last[key] === 'string' && previousEnv.includes(last[key]))
+      (key === 'env' && typeof last[key] === 'string' && legacy.env.includes(last[key])) ||
+      (key === 'mcpServers' && legacy.mcpServers !== undefined && last[key] === legacy.mcpServers)
     ) {
       continue
     }
@@ -134,8 +135,12 @@ export function syncClaudeProfileSettings(
   if (input.kind === 'absent' && basename(source) === 'settings.local.json') {
     return 'absent'
   }
-  const defaults = input.kind === 'present' ? selectSharedSettings(input.value) : {}
-  const previousEnv = input.kind === 'present' ? legacyEnvDigests(input.value.env) : []
+  const personal = input.kind === 'present' ? input.value : {}
+  const defaults = selectSharedSettings(personal)
+  const legacy = {
+    env: legacyEnvDigests(personal.env),
+    mcpServers: isPlainRecord(personal.mcpServers) ? digestValue(personal.mcpServers) : undefined
+  }
   const lastSync = readClaudeProfileObject(record)
   const digests = digestSettings(defaults)
   let outcome: ClaudeProfileSurfaceOutcome | undefined
@@ -160,7 +165,7 @@ export function syncClaudeProfileSettings(
       outcome = 'synced'
       continue
     }
-    const settings = mergeSettings(defaults, digests, current, lastSync, previousEnv)
+    const settings = mergeSettings(defaults, digests, current, lastSync, legacy)
     const unchanged =
       current.kind === 'present'
         ? JSON.stringify(settings) === read

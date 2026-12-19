@@ -19,6 +19,8 @@ vi.mock('../claude-profile-paths', async (original) => {
 })
 import { syncClaudeProfileSettings } from './claude-profile-settings'
 
+const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
+
 let dir = ''
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'claude-profile-settings-'))
@@ -141,8 +143,6 @@ it('migrates the previous filtered env digest without resetting profile edits', 
   const source = join(dir, 'settings.json')
   const target = join(dir, 'account.json')
   const record = join(dir, 'sync.json')
-  const digest = (value: unknown) =>
-    createHash('sha256').update(JSON.stringify(value)).digest('hex')
   const previous = { ANTHROPIC_BASE_URL: 'other', COLOR: 'default' }
   const account = { env: { COLOR: 'custom', EXTRA: 'profile' } }
   writeFileSync(source, JSON.stringify({ env: { ANTHROPIC_API_KEY: 'other', ...previous } }))
@@ -151,4 +151,26 @@ it('migrates the previous filtered env digest without resetting profile edits', 
   expect(syncClaudeProfileSettings(source, target, record)).toBe('unchanged')
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(account)
   expect(JSON.parse(readFileSync(record, 'utf8'))).toEqual({ env: digest({ COLOR: 'default' }) })
+})
+
+it('migrates the raw MCP digest without replacing profile edits or profile-only servers', () => {
+  const source = join(dir, 'settings.json')
+  const target = join(dir, 'account.json')
+  const record = join(dir, 'sync.json')
+  const url = 'https://tool.invalid'
+  const raw = { tool: { url, headers: { Authorization: 'personal', Accept: 'text/plain' } } }
+  const account = {
+    mcpServers: {
+      tool: { url, headers: { Authorization: 'own', Accept: 'application/json' } },
+      extra: { command: 'local' }
+    }
+  }
+  writeFileSync(source, JSON.stringify({ mcpServers: raw }))
+  writeFileSync(target, JSON.stringify(account))
+  writeFileSync(record, JSON.stringify({ mcpServers: digest(raw) }))
+  expect(syncClaudeProfileSettings(source, target, record)).toBe('unchanged')
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(account)
+  expect(JSON.parse(readFileSync(record, 'utf8'))).toEqual({
+    mcpServers: digest({ tool: { url, headers: { Accept: 'text/plain' } } })
+  })
 })
