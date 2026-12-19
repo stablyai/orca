@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type WheelEvent } from 'react'
 import {
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -174,6 +175,12 @@ export function MobileSessionSidebar({
     },
     [syncScrolled]
   )
+  // React Native Web forwards wheel events without starting a native drag.
+  const onWheel = (event: WheelEvent) => {
+    if (!event.ctrlKey && event.deltaY !== 0) {
+      manuallyScrolled.current = true
+    }
+  }
   const finishScroll = () => {
     if (!scrolling.current) {
       return
@@ -204,6 +211,7 @@ export function MobileSessionSidebar({
       </ScrollView>
       <ScrollView
         ref={scrollRef}
+        {...(Platform.OS === 'web' ? { onWheel } : {})}
         onLayout={(event) => {
           const height = event.nativeEvent.layout.height
           const previous = frame.current.height
