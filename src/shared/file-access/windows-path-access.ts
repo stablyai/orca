@@ -72,7 +72,7 @@ export function classifyRejectedWindowsPath(windowsPath: string): WindowsPathRej
 }
 
 export function stripWin32LongPathPrefix(path: string): string {
-  if (/^\\\\\?\\UNC\\/i.test(path)) {
+  if (/^[\\/]{2}[?.][\\/]UNC[\\/]/i.test(path)) {
     return `\\\\${path.slice('\\\\?\\UNC\\'.length)}`
   }
   return /^\\\\\?\\[A-Za-z]:/.test(path) ? path.slice('\\\\?\\'.length) : path
