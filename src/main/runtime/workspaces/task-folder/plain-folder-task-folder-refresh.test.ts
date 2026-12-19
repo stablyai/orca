@@ -261,14 +261,14 @@ describe('plain-folder TaskFolder base refresh', () => {
   it('starts the task at the fresh remote commit without updating a checked-out base', async () => {
     const project = await fixture()
     const checkedOut = await staleClone(project, 'checked-out')
+    const readme = path.join(checkedOut.folder, 'README.md')
+    const sourceBefore = await fs.readFile(readme)
 
     const heads = await createTask(project, [checkedOut], true, 'fresh-task')
     expect(Object.fromEntries(heads)).toEqual({ 'checked-out': checkedOut.remote })
     expect(git(checkedOut.folder, 'symbolic-ref', 'HEAD')).toBe(`refs/heads/${checkedOut.branch}`)
     expect(git(checkedOut.folder, 'status', '--porcelain')).toBe('')
-    expect(await fs.readFile(path.join(checkedOut.folder, 'README.md'), 'utf8')).toBe(
-      'Original content\n'
-    )
+    expect(await fs.readFile(readme)).toEqual(sourceBefore)
     expect(ref(checkedOut, checkedOut.branch)).toBe(checkedOut.initial)
   })
 

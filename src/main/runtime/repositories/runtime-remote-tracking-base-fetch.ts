@@ -34,6 +34,10 @@ export function runRemoteTrackingBaseFetch(
           ...GIT_FETCH_SKIP_AUTO_MAINTENANCE_CONFIG_ARGS,
           'fetch',
           '--no-tags',
+          '--no-prune',
+          '--no-prune-tags',
+          // An empty refmap tells Git to ignore configured mappings and use the explicit destination.
+          '--refmap=',
           // A failed on-demand submodule fetch exits non-zero after the base ref already moved.
           '--no-recurse-submodules',
           base.remote,
