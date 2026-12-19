@@ -1,15 +1,58 @@
-const NOT_YET = { ok: false, error: 'Not available yet' }
+import { isEngineError } from './engine.mjs'
+
+// Mirrors the engine's MACHINE_OFFLINE_AFTER_MS: three missed heartbeats.
+const OFFLINE_AFTER_MS = 90_000
+
+function machineRow(machine, claims, now) {
+  const silent = !machine.lastSeenAt || now - Date.parse(machine.lastSeenAt) > OFFLINE_AFTER_MS
+  const blocked = machine.runAgents ? machine.blockedReason : 'Run agents is off'
+  const offline = machine.lastSeenAt ? 'No recent heartbeat' : 'Never connected'
+  return {
+    id: machine.id,
+    name: machine.name,
+    status: silent ? 'offline' : blocked ? 'not-claiming' : 'online',
+    reason: silent ? offline : blocked || null,
+    runAgents: machine.runAgents,
+    // One live claim per running agent.
+    agentCount: claims.filter((claim) => claim.machineId === machine.id).length
+  }
+}
+
+const describe = (error) => (isEngineError(error) ? error.message : 'The engine is unreachable')
 
 /**
- * Q-153 machines screen stub: fill in here, without touching the router.
  * @param {import('orca/worker').OrcaWorker} orca
  * @param {ReturnType<typeof import('./engine.mjs').createEngineSource>} engine
  */
 export function registerMachines(orca, engine) {
-  orca.panels.handle('machines', async () => ({
-    configured: await engine.configured(),
-    machines: [],
-    error: null
-  }))
-  orca.panels.handle('machine-run-agents', async () => NOT_YET)
+  orca.panels.handle('machines', async () => {
+    try {
+      const client = await engine.client()
+      if (!client) {
+        return { configured: false, machines: [], error: null }
+      }
+      const [machines, claims] = await Promise.all([client.machines.list(), client.claims.list()])
+      const now = Date.now()
+      return {
+        configured: true,
+        machines: machines.map((machine) => machineRow(machine, claims, now)),
+        error: null
+      }
+    } catch (error) {
+      return { configured: true, machines: [], error: describe(error) }
+    }
+  })
+
+  orca.panels.handle('machine-run-agents', async ({ machineId, runAgents }) => {
+    try {
+      const client = await engine.client()
+      if (!client) {
+        return { ok: false, error: 'The engine is not configured' }
+      }
+      await client.machines.setRunAgents(String(machineId), runAgents === true)
+      return { ok: true, error: null }
+    } catch (error) {
+      return { ok: false, error: describe(error) }
+    }
+  })
 }
