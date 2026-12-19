@@ -145,7 +145,7 @@ describe('web runtimeEnvironments relayed paired servers', () => {
     expect(mocks.updateEnvironmentFromResponse).not.toHaveBeenCalled()
   })
 
-  it('forwards relayed subscriptions with executionHost for live bot/chat updates', async () => {
+  it('forwards relayed subscriptions with executionHost for layout.subscribe and live bot/chat updates', async () => {
     mocks.clientSubscribe.mockResolvedValue({
       unsubscribe: vi.fn(),
       sendBinary: vi.fn()
@@ -154,16 +154,75 @@ describe('web runtimeEnvironments relayed paired servers', () => {
     await api.subscribe(
       {
         selector: relayedSelector,
-        method: 'nativeChat.subscribe',
+        method: 'layout.subscribe',
+        params: {}
+      },
+      { onResponse: vi.fn() }
+    )
+    expect(mocks.clientSubscribe).toHaveBeenCalledWith(
+      'layout.subscribe',
+      {},
+      expect.any(Object),
+      expect.objectContaining({ executionHost: 'runtime:env-mac' })
+    )
+
+    await api.subscribe(
+      {
+        selector: relayedSelector,
+        method: 'agentSession.subscribe',
         params: { sessionId: 'sess-1' }
       },
       { onResponse: vi.fn() }
     )
     expect(mocks.clientSubscribe).toHaveBeenCalledWith(
-      'nativeChat.subscribe',
+      'agentSession.subscribe',
       { sessionId: 'sess-1' },
       expect.any(Object),
       expect.objectContaining({ executionHost: 'runtime:env-mac' })
     )
+  })
+
+  it('routes agentSession.history and agentSession.send calls to the relayed host via executionHost', async () => {
+    mocks.clientCall
+      .mockResolvedValueOnce({
+        id: '3',
+        ok: true,
+        result: { messages: [{ id: 'm1', role: 'assistant', text: 'Hello from mac-studio' }] },
+        _meta: { runtimeId: 'rt-mac' }
+      })
+      .mockResolvedValueOnce({
+        id: '4',
+        ok: true,
+        result: { accepted: true },
+        _meta: { runtimeId: 'rt-mac' }
+      })
+    const api = createRuntimeEnvironmentsApi()
+
+    const history = await api.call({
+      selector: relayedSelector,
+      method: 'agentSession.history',
+      params: { sessionId: 'sess-1' }
+    })
+    expect(history.ok).toBe(true)
+    expect(mocks.clientCall).toHaveBeenNthCalledWith(
+      1,
+      'agentSession.history',
+      { sessionId: 'sess-1' },
+      expect.objectContaining({ executionHost: 'runtime:env-mac' })
+    )
+
+    const send = await api.call({
+      selector: relayedSelector,
+      method: 'agentSession.send',
+      params: { sessionId: 'sess-1', text: 'Ping relayed bot' }
+    })
+    expect(send.ok).toBe(true)
+    expect(mocks.clientCall).toHaveBeenNthCalledWith(
+      2,
+      'agentSession.send',
+      { sessionId: 'sess-1', text: 'Ping relayed bot' },
+      expect.objectContaining({ executionHost: 'runtime:env-mac' })
+    )
+    expect(mocks.updateEnvironmentFromResponse).not.toHaveBeenCalled()
   })
 })
