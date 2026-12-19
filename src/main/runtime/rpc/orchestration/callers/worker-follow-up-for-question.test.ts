@@ -362,6 +362,32 @@ describe('orchestration send --for <question>', () => {
     vi.restoreAllMocks()
   })
 
+  it('refuses to record an answer after releasing the asking worker', () => {
+    const { dispatchId, taskId, handle } = setupWorker(SESSION_Y, 'running')
+    const { question } = h.db.createQuestion({
+      runId,
+      dispatchId,
+      askerHandle: handle,
+      question: 'May I continue?'
+    })
+    h.db.settleWorkerReport({ taskId, dispatchId, outcome: 'succeeded', result: 'Done' })
+    const release = h.db.requestWorkerTerminalRelease(dispatchId)
+    if (release.disposition !== 'requested') {
+      throw new Error('Expected the terminal to be ready for release')
+    }
+    h.db.settleWorkerTerminalRelease(release.resource.id, dispatchId)
+
+    expect(() =>
+      h.db.answerQuestion({
+        runId,
+        messageId: question.message_id,
+        consumerGeneration: h.db.getRun(runId)!.consumer_generation,
+        body: 'Continue.'
+      })
+    ).toThrow(expect.objectContaining({ code: 'dispatch_inactive' }))
+    expect(h.db.getQuestion(question.message_id)?.answer_message_id).toBeNull()
+  })
+
   it('holds the question across 2 finished-worker follow-ups with --for and delivers one answer once they finish', async () => {
     const w1 = setupWorker(SESSION_Y, 'finished')
     const w2 = setupWorker(SESSION_W2, 'finished')
