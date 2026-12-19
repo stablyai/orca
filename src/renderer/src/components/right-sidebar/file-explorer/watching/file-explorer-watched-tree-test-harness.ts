@@ -58,8 +58,8 @@ export function useWatchedTree(
   const storeExpanded = useAppStoreEntry('expandedDirs', worktreeId)
   const expanded = heldExpansion ?? storeExpanded ?? NO_EXPANDED
   const effectiveExpanded = useMemo(
-    () => getExplorerEffectiveExpanded(expanded, displayRootPath ?? null),
-    [displayRootPath, expanded]
+    () => getExplorerEffectiveExpanded(expanded, displayRootPath ?? null, worktreePath),
+    [displayRootPath, expanded, worktreePath]
   )
   const tree = useFileExplorerTree(worktreePath, effectiveExpanded, worktreeId)
   const { loadDir, refreshDir, refreshTree, isDirLoadOutstanding } = tree
