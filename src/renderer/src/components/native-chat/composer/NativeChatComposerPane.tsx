@@ -20,6 +20,7 @@ import { useNativeChatSteerChordPreview } from './controls/use-native-chat-steer
 import { useNativeChatComposerHandle } from './editor/use-native-chat-composer-handle'
 import { useNativeChatFileDrops } from '../attachments/intake/use-native-chat-file-drops'
 import { useNativeChatComposerKeyDown } from './editor/use-native-chat-composer-keydown'
+import { useNativeChatPlanModeKey } from './editor/use-native-chat-plan-mode-key'
 import { useNativeChatSendLifecycle } from '../session/terminal/send/use-native-chat-send-lifecycle'
 import { useNativeChatComposerSessionOptions } from './controls/use-native-chat-composer-session-options'
 import * as Dictation from './editor/use-native-chat-dictation'
@@ -341,6 +342,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         ? chooseEditItem
         : goalMode.interceptPick(orcaCommands.interceptPick(dispatchPickerCommand)),
       dismissPicker: picker.dismiss,
+      planModeKey: useNativeChatPlanModeKey(sessionOptions, !editSession && !launchPrompt),
       interrupt: editSession?.cancel ?? (escapeStops ? interrupt : undefined),
       send: sendDraft,
       hasAttachments: imageAttachments.length > 0,

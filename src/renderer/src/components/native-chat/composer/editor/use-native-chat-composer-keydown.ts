@@ -40,6 +40,8 @@ export type UseNativeChatComposerKeyDownArgs = {
   completePickerItem: (item: NativeChatPickerItem) => void
   dispatchPickerCommand: (item: Extract<NativeChatPickerItem, { kind: 'command' }>) => void
   dismissPicker: (triggerKey: string) => void
+  /** The toggle-plan-mode key, after list outdent; true when it took the key. */
+  planModeKey?: (event: KeyboardEvent<HTMLElement>) => boolean
   /** Unset while Escape may not stop the turn; the Stop button still does. */
   interrupt: (() => void) | undefined
   send: (intent?: NativeChatComposerSendIntent) => void
@@ -70,6 +72,7 @@ export function useNativeChatComposerKeyDown({
   completePickerItem,
   dispatchPickerCommand,
   dismissPicker,
+  planModeKey,
   interrupt,
   send,
   steerHead,
@@ -163,6 +166,9 @@ export function useNativeChatComposerKeyDown({
         event.preventDefault()
         return
       }
+      if (autocomplete.mode === 'none' && planModeKey?.(event)) {
+        return
+      }
       const modified = event.key === 'Enter' && (isMacPlatform() ? event.metaKey : event.ctrlKey)
       // Why before Shift+Enter: that adds a newline, and this chord leaves the draft alone.
       if (modified && event.shiftKey) {
@@ -226,6 +232,7 @@ export function useNativeChatComposerKeyDown({
       completePickerItem,
       dismissPicker,
       dispatchPickerCommand,
+      planModeKey,
       draft,
       hasAttachments,
       inputRef,
