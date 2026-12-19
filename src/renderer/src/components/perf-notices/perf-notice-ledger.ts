@@ -10,8 +10,8 @@ const DAY = 24 * 60 * MINUTE
 const WEEK = 7 * DAY
 const LAUNCH_QUIET_MS = 10 * MINUTE
 
-/** Disk breaks work now: it skips the launch quiet period, and repeats and snoozes by the day. */
-const URGENT: ReadonlySet<PerfNoticeId> = new Set(['disk-almost-full'])
+/** Disk and memory pressure break work now: they skip the launch quiet period, and repeat and snooze by the day. */
+const URGENT: ReadonlySet<PerfNoticeId> = new Set(['disk-almost-full', 'memory-pressure'])
 
 /** One-shot suggestions never repeat once shown. */
 const ONCE_ONLY: ReadonlySet<PerfNoticeId> = new Set(['orca-chat-history'])

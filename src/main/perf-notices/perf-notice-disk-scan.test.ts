@@ -64,15 +64,16 @@ it('keeps one native read pending when a volume misses the watchdog deadline', a
 
   const bounded = readPerfNoticeSignals(store)
   await vi.advanceTimersByTimeAsync(15_000)
-  await expect(bounded).resolves.toEqual({ disk: null })
+  await expect(bounded).resolves.toEqual({ disk: null, memory: null })
 
   paths.splice(0, paths.length, fullWorkspace)
-  await expect(readPerfNoticeSignals(store)).resolves.toEqual({ disk: null })
+  await expect(readPerfNoticeSignals(store)).resolves.toEqual({ disk: null, memory: null })
 
   settleVolume(HEALTHY)
   await vi.advanceTimersByTimeAsync(0)
   await expect(readPerfNoticeSignals(store)).resolves.toEqual({
-    disk: { freeBytes: GB, totalBytes: 500 * GB }
+    disk: { freeBytes: GB, totalBytes: 500 * GB },
+    memory: null
   })
 })
 
@@ -93,8 +94,9 @@ it('discards an in-flight reading from a volume removed from the workspace catal
   await vi.advanceTimersByTimeAsync(0)
   paths.pop()
   finishRemovedVolume(FULL)
-  await expect(oldResult).resolves.toEqual({ disk: null })
+  await expect(oldResult).resolves.toEqual({ disk: null, memory: null })
   await expect(readPerfNoticeSignals(store)).resolves.toEqual({
-    disk: { freeBytes: 200 * GB, totalBytes: 500 * GB }
+    disk: { freeBytes: 200 * GB, totalBytes: 500 * GB },
+    memory: null
   })
 })

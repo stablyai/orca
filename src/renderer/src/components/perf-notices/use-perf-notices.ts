@@ -14,7 +14,10 @@ import {
   type PerfNoticeId
 } from '../../../../shared/perf-notices/perf-notice-settings'
 import { canShowPerfNotice } from './perf-notice-ledger'
-import { isDiskAlmostFull } from '../../../../shared/diagnostics/perf-notice-signals'
+import {
+  isDiskAlmostFull,
+  isMemoryUnderPressure
+} from '../../../../shared/diagnostics/perf-notice-signals'
 import {
   ORCA_CHAT_HISTORY_NOTICE_BYTES,
   type OrcaChatHistoryDiskUsage
@@ -66,13 +69,20 @@ async function nextNotice(
   tracking: NoticeTracking
 ): Promise<PerfNotice | null> {
   // Why: a notice that can't show (off, snoozed, capped) never pays for its reading.
-  if (mayShow('disk-almost-full', now)) {
+  if (mayShow('disk-almost-full', now) || mayShow('memory-pressure', now)) {
     const signals = await window.api.memory.readPerfNoticeSignals()
     if (blocked()) {
       return null
     }
-    if (signals?.disk && isDiskAlmostFull(signals.disk)) {
+    if (mayShow('disk-almost-full', now) && signals?.disk && isDiskAlmostFull(signals.disk)) {
       return { id: 'disk-almost-full', freeBytes: signals.disk.freeBytes }
+    }
+    if (
+      mayShow('memory-pressure', now) &&
+      signals?.memory &&
+      isMemoryUnderPressure(signals.memory)
+    ) {
+      return { id: 'memory-pressure' }
     }
   }
   if (
@@ -226,7 +236,7 @@ function startPerfNoticeLoop(): () => void {
   }
 }
 
-/** Disk and hidden-tab toasts for this machine. */
+/** Disk, memory and hidden-tab toasts for this machine. */
 export function usePerfNotices(): void {
   // Why: a paired web client's disk and tabs live on the host, not on this machine.
   useEffect(() => (isPairedWebClientWindow() ? undefined : startPerfNoticeLoop()), [])

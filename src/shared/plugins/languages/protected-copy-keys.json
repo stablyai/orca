@@ -2108,6 +2108,8 @@
     "perfNotices.hiddenTabs.descriptionOneHour",
     "perfNotices.hiddenTabs.title",
     "perfNotices.hiddenTabs.turnOnMemorySaver",
+    "perfNotices.memory.description",
+    "perfNotices.memory.title",
     "perfNotices.orcaChatHistory.automatic",
     "perfNotices.orcaChatHistory.changeSetting",
     "perfNotices.orcaChatHistory.confirmDescription",
