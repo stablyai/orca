@@ -363,10 +363,22 @@ jobs:
         env:
           ORCA_REUSE_PREPARED_WINDOWS_SECURITY: ${{ !inputs.disable_cache && runner.os == 'Windows' && steps.dependencies.outcome == 'success' }}
       - wait: bun-orcad
+      # Fresh security builds use a private gyp directory while tests read the staged server.
+      - name: Build the Windows security addons for the desktop template
+        id: windows-security
+        background: true
+        if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/native-build/windows/build-windows-security-addon.mjs', 'config/scripts/build-windows-security-addon.mjs') != ''
+        shell: bash
+        run: |
+          node "$(if [ -f config/scripts/native-build/windows/build-windows-security-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-security-addon.mjs; else printf %s config/scripts/build-windows-security-addon.mjs; fi)" --arch=x64
+          node "$(if [ -f config/scripts/native-build/windows/build-windows-security-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-security-addon.mjs; else printf %s config/scripts/build-windows-security-addon.mjs; fi)" --arch=arm64
+          node -e "require('./.build/windows-security/x64/windows-security.node').currentUserSid()"
       - run: pnpm test:node-server --artifact ${{ runner.os == 'Linux' && '--cross-runtime' || '' }}
         env:
           ORCA_BUN_ORCAD_SLOT: ${{ steps.bun-orcad.outputs.slot }}
           BUN_EXECUTABLE: ${{ steps.bun-orcad.outputs.executable }}
+      # Keep MSBuild invocations sequential on four-core Windows runners.
+      - wait: windows-security
       - name: Save cached Bun orcad for the cross-runtime tests
         if: >-
           success() && !inputs.disable_cache && runner.os == 'Linux' &&
@@ -388,7 +400,7 @@ jobs:
         if: inputs.build_template && matrix.os == 'windows-2022'
         shell: bash
         run: |
-          node "$(if [ -f config/scripts/native-build/windows/build-windows-process-tree-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-process-tree-addon.mjs; else printf %s config/scripts/build-windows-process-tree-addon.mjs; fi)" --arch=x64 ${{ !inputs.disable_cache && '--reuse-prepared-runtime' || '' }}
+          node "$(if [ -f config/scripts/native-build/windows/build-windows-process-tree-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-process-tree-addon.mjs; else printf %s config/scripts/build-windows-process-tree-addon.mjs; fi)" --arch=x64
           node "$(if [ -f config/scripts/native-build/windows/build-windows-process-tree-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-process-tree-addon.mjs; else printf %s config/scripts/build-windows-process-tree-addon.mjs; fi)" --arch=arm64
           node -e "
           const { assertWindowsProcessTreeCreationTime } = require(require('node:fs').existsSync('./config/scripts/native-build/windows/windows-process-tree-creation-time.cjs') ? './config/scripts/native-build/windows/windows-process-tree-creation-time.cjs' : './config/scripts/windows-process-tree-creation-time.cjs')
@@ -419,19 +431,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           overwrite: true
-      # orcad's data-root privacy check fails closed without it, so every Windows slot needs one.
-      # Run sequentially after windows-process-tree: concurrent MSBuild on 4-core Windows thrashed (+45s).
-      - name: Build the Windows security addons for the desktop template
-        if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/native-build/windows/build-windows-security-addon.mjs', 'config/scripts/build-windows-security-addon.mjs') != ''
-        shell: bash
-        env:
-          DISABLE_CACHE: ${{ inputs.disable_cache }}
-        run: |
-          if [[ "$DISABLE_CACHE" == true ]] || ! cmp -s .build/windows-security/x64/windows-security.node out/orcad/windows-security.node; then
-            node "$(if [ -f config/scripts/native-build/windows/build-windows-security-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-security-addon.mjs; else printf %s config/scripts/build-windows-security-addon.mjs; fi)" --arch=x64
-          fi
-          node "$(if [ -f config/scripts/native-build/windows/build-windows-security-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-security-addon.mjs; else printf %s config/scripts/build-windows-security-addon.mjs; fi)" --arch=arm64
-          node -e "require('./.build/windows-security/x64/windows-security.node').currentUserSid()"
       - name: Keep the Windows security addons for the desktop template
         if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/native-build/windows/build-windows-security-addon.mjs', 'config/scripts/build-windows-security-addon.mjs') != ''
         uses: actions/upload-artifact@v7
@@ -633,6 +632,16 @@ jobs:
           name: orcad-mobile-web-bundle
           path: out/mobile-web
       - run: pnpm build:orcad
+      # Fresh security builds use a private gyp directory while tests read the staged server.
+      - name: Build the Windows security addons for the desktop template
+        id: windows-security
+        background: true
+        if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/native-build/windows/build-windows-security-addon.mjs', 'config/scripts/build-windows-security-addon.mjs') != ''
+        shell: bash
+        run: |
+          node "$(if [ -f config/scripts/native-build/windows/build-windows-security-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-security-addon.mjs; else printf %s config/scripts/build-windows-security-addon.mjs; fi)" --arch=x64
+          node "$(if [ -f config/scripts/native-build/windows/build-windows-security-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-security-addon.mjs; else printf %s config/scripts/build-windows-security-addon.mjs; fi)" --arch=arm64
+          node -e "require('./.build/windows-security/x64/windows-security.node').currentUserSid()"
       - run: pnpm test:node-server --artifact
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         if: inputs.build_template && inputs.standalone_bun
