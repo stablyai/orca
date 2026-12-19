@@ -112,7 +112,7 @@ export class AcpPromptTurns {
         if (this.current?.turn !== turn) {
           return []
         }
-        failures.seal(turn)
+        failures.sealQuota(turn)
         return finish()
       })
     ) {

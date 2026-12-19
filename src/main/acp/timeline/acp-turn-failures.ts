@@ -34,7 +34,7 @@ export type AcpFailedPromptHold = (turn: string, expire: () => ProviderTimelineE
 
 /** Deduplicate failure rows by turn, accepting later reasons when earlier reports lacked one. */
 export class AcpTurnFailures {
-  private readonly rows = new BoundedMap<string, AcpTurnFailureEvidence & { sealed?: true }>({
+  private readonly rows = new BoundedMap<string, AcpTurnFailureEvidence & { quotaFinal?: true }>({
     maxEntries: 128
   })
   readonly provisional: AcpProvisionalFailureNotices
@@ -179,10 +179,10 @@ export class AcpTurnFailures {
 
   row(turn: string, report: AcpTurnFailureReport): ProviderTimelineEvent[] {
     const previous = this.rows.peek(turn)
-    if (previous?.sealed) {
+    const evidence = mergeAcpTurnFailureEvidence(previous, report)
+    if (previous?.quotaFinal && evidence.usageLimited) {
       return []
     }
-    const evidence = mergeAcpTurnFailureEvidence(previous, report)
     // A later wait can fill an unknown reset, but moving a confirmed one would invalidate Cancel.
     if (this.dialect.usageLimitReset && previous?.usageLimit?.resetsAt !== undefined) {
       evidence.usageLimit = previous.usageLimit
@@ -190,11 +190,11 @@ export class AcpTurnFailures {
     return this.write(turn, evidence, { thread: this.sessionId, turn }, report.stopReason)
   }
 
-  /** The coordinator can now act on this failure. A late reply must not schedule another run. */
-  seal(turn: string): void {
+  /** After reporting a worker failure, allow better diagnostics but no new quota continuations. */
+  sealQuota(turn: string): void {
     const current = this.rows.peek(turn)
     if (current) {
-      current.sealed = true
+      current.quotaFinal = true
     }
   }
 
@@ -233,7 +233,7 @@ export class AcpTurnFailures {
     ) {
       return []
     }
-    this.rows.set(turn, evidence)
+    this.rows.set(turn, written?.quotaFinal ? { ...evidence, quotaFinal: true } : evidence)
     const failure = authenticationRequired
       ? agentSessionFailureFact('notSignedIn', {
           detail: diagnostic,
