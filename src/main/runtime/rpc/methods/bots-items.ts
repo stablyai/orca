@@ -9,6 +9,8 @@ import {
   parseBotItemEventId,
   type BotItemStatus
 } from '../../../../shared/bots/bot-items'
+import { botItemStaleDays } from '../../../../shared/bots/bot-item-groups'
+import { readBotItemListPage } from '../../../bots/bot-item-list-page'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   BotItemsList,
@@ -71,24 +73,27 @@ const LIST = defineMethod({
     const limit = pageSize(params.limit, BOT_ITEM_LIMITS.listPage, BOT_ITEM_LIMITS.listPageMax)
     const cursor = parseCursor(params.cursor)
     const link = params.link !== undefined ? parseItemLink(params.link) : undefined
-    const page = await runtime.botItems.store().list({
-      botId: bot.id,
-      statuses,
-      ...botItemListScope(itemsAccess(context), params.everyone === true),
-      ...(chatId !== undefined ? { chatIds: [chatId] } : {}),
-      ...(link ? { link } : {}),
-      limit: limit + 1,
-      ...(cursor ? { cursor } : {})
-    })
-    const rows = page.items.slice(0, limit)
-    const last = rows.at(-1)
-    const more = page.items.length > limit && last
+    const page = await readBotItemListPage(
+      runtime.botItems,
+      {
+        botId: bot.id,
+        statuses,
+        ...botItemListScope(itemsAccess(context), params.everyone === true),
+        ...(chatId !== undefined ? { chatIds: [chatId] } : {}),
+        ...(link ? { link } : {}),
+        limit,
+        ...(cursor ? { cursor } : {})
+      },
+      params.stale ? botItemStaleDays(bot.itemsStale) : undefined
+    )
     return {
       botId: bot.id,
       botName: bot.name,
-      items: botItemsForClient(await runtime.botItems.views(rows), context),
+      // Older hosts silently ignore unknown filters; let the CLI distinguish that from no matches.
+      ...(params.stale ? { stale: true } : {}),
+      items: botItemsForClient(page.items, context),
       counts: botItemCountsForClient(page.counts, context),
-      ...(more ? { nextCursor: `${last.lastActivityAt}:${last.number}` } : {})
+      ...(page.nextCursor ? { nextCursor: page.nextCursor } : {})
     }
   }
 })

@@ -138,6 +138,7 @@ export const BotItemsList = lazyZodSchema(() =>
     link: OptionalString,
     /** Every person's items, not only those of whom the calling chat is for. */
     everyone: OptionalBoolean,
+    stale: OptionalBoolean,
     limit: OptionalPositiveInt,
     cursor: OptionalString
   })
