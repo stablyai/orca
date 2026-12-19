@@ -1,4 +1,5 @@
 import { Check } from 'lucide-react'
+import { nativeChatProseProps } from '@/components/native-chat/native-chat-prose-direction'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatQuestionText } from './NativeChatQuestionText'
@@ -79,8 +80,11 @@ export function NativeChatQuestionOption({
         >
           {selected ? <Check className="size-3.5" strokeWidth={3} /> : badge}
         </span>
-        <span className="min-w-0">
-          <span className="block break-words text-sm font-medium">
+        <span className="min-w-0 flex-1">
+          <span
+            {...nativeChatProseProps(shown)}
+            className="block break-words text-start text-sm font-medium [unicode-bidi:plaintext]"
+          >
             {recommended ? <span className="sr-only">{label}</span> : null}
             <span aria-hidden={recommended || undefined}>{shown}</span>
             {recommended ? (
@@ -94,7 +98,10 @@ export function NativeChatQuestionOption({
             ) : null}
           </span>
           {description ? (
-            <span className="mt-px block whitespace-pre-wrap break-words text-[length:calc(var(--text-sm)*13/14)] leading-snug text-muted-foreground">
+            <span
+              {...nativeChatProseProps(description)}
+              className="mt-px block whitespace-pre-wrap break-words text-start text-[length:calc(var(--text-sm)*13/14)] leading-snug text-muted-foreground [unicode-bidi:plaintext]"
+            >
               {description}
             </span>
           ) : null}

@@ -24,6 +24,8 @@ import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
 import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButton'
 import { NativeChatAttachButton } from './NativeChatAttachButton'
 import { NativeChatDictationButton } from './NativeChatDictationButton'
+import { NativeChatTextDirectionPicker } from './NativeChatTextDirectionPicker'
+import { useNativeChatTextDirection } from './native-chat-text-direction-preference'
 import { NativeChatContextUsageRing } from '../../usage/NativeChatContextUsageRing'
 import type { NativeChatContextUsageSummary } from '../../../../../../shared/native-chat/native-chat-context-usage-summary'
 import type { NativeChatOptionPickerRequest } from '../../session/options/controls/native-chat-option-picker-request'
@@ -113,6 +115,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   launchPrompt = false
 }: NativeChatComposerActionsProps): React.JSX.Element {
   const t = useTranslate()
+  const [textDirection, setTextDirection] = useNativeChatTextDirection()
   useUiLanguageRevision()
   const saveReason =
     editSession && sendDisabled && saveReasonId ? editSession.saveBlockedReason : undefined
@@ -220,10 +223,18 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       onHoldEnd={onDictationHoldEnd}
     />
   )
+  const direction = (
+    <NativeChatTextDirectionPicker
+      value={textDirection}
+      onChange={setTextDirection}
+      focusComposer={focusComposer}
+    />
+  )
   if (launchPrompt) {
     return (
       <div className="flex w-full items-center justify-between text-muted-foreground">
         {attach}
+        {direction}
         {dictation}
       </div>
     )
@@ -231,6 +242,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
 
   const left: NativeChatComposerControl[] = [
     { id: 'attach', priority: 6, content: attach },
+    ...(direction ? [{ id: 'text-direction', priority: 2, content: direction }] : []),
     ...(roomReplies ? [{ id: 'room-replies', priority: 6, content: roomReplies }] : []),
     {
       id: 'permissions',
