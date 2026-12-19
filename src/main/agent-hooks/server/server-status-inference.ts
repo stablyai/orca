@@ -301,6 +301,7 @@ export abstract class AgentHookServerStatusInference extends AgentHookServerQues
               : payload.claudeTaskWakeupPending
             : undefined,
         ...(workingMode ? { workingMode } : {}),
+        ...(local?.passiveWaitReason ? { passiveWaitReason: local.passiveWaitReason } : {}),
         prompt: payload.prompt,
         agentType,
         ...(payload.model ? { model: payload.model } : {}),

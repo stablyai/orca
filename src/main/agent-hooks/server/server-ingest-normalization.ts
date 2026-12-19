@@ -27,6 +27,7 @@ import type { EnrichedAgentHookEventPayload, NormalizedLocalHook } from './serve
 import type { AgentHookServerTmuxStatus } from './server-tmux-status'
 import { AgentHookServerHookRowFiling } from './server-hook-row-filing'
 import { getClaudeObservedConfigDirs } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import type { ClaudeBackgroundCommands } from '../../../shared/agent-hook-listener/providers/claude/background-tasks/claude-background-task-inventory'
 
 import {
   ServerHookTranscriptPrefetch,
@@ -108,7 +109,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
 
   protected setClaudeBackgroundEvidence(
     paneKey: string,
-    runningTasks: readonly string[] | undefined,
+    runningTasks: ClaudeBackgroundCommands | undefined,
     hasActiveCron: boolean
   ): void {
     if (runningTasks) {

@@ -10,6 +10,7 @@ import {
 } from '../agent-status/transport/agent-status-legacy-adapter'
 import type { AgentStatusLegacyIngressCaller } from '../agent-status/transport/agent-status-legacy-ingress-manifest'
 import type { ClaudeLaunchedBackgroundTasks } from './providers/claude/background-tasks/claude-owed-task-notifications'
+import type { ClaudeBackgroundCommands } from './providers/claude/background-tasks/claude-background-task-inventory'
 import type { ClaudeSubagentRoster } from './providers/claude/lifecycle/claude-subagent-roster'
 import type { ClaudeToolRequest } from './claude-tool-request-identity'
 import type { CodexSubagentRoster } from './providers/codex/codex-subagent-roster'
@@ -67,9 +68,8 @@ export type HookListenerState = {
   claudeOpenToolUsesByPaneKey: Map<string, ClaudeToolRequest[]>
   /** One-normalization provenance marker for a status backed only by restored child state. */
   claudeUnconfirmedRestoredStatusPaneKeys: Set<string>
-  /** Panes whose latest authoritative Claude task inventory still has running non-agent work. */
   /** Panes whose main agent has running non-agent background tasks, with what each runs. */
-  claudeRunningNonAgentTasksByPaneKey: Map<string, readonly string[]>
+  claudeRunningNonAgentTasksByPaneKey: Map<string, ClaudeBackgroundCommands>
   /** Panes whose latest authoritative Claude cron inventory still has a scheduled job. */
   claudeActiveSessionCronPaneKeys: Set<string>
   /** Background tasks each pane's main agent launched, and which of them still owe it a notification. */

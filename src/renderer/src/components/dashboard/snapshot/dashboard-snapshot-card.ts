@@ -103,6 +103,7 @@ export function buildDashboardSnapshotCard(args: {
     dotState,
     verdict: agentVerdictDisplayMark(row.entry) ?? undefined,
     ...(workingMode ? { workingMode } : {}),
+    passiveWaitReason: bucket === 'working' ? row.entry.passiveWaitReason : undefined,
     task: isTitleDerived ? '' : rowTask(row),
     repoId: workspace.projectId,
     worktreeId,

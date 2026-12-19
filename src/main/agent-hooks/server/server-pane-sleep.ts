@@ -157,6 +157,7 @@ export abstract class AgentHookServerPaneSleep extends AgentHookServerAuthorityF
       subagents: _subagents,
       claudeTaskWakeupPending: _wakeup,
       workingMode: _workingMode,
+      passiveWaitReason: _passiveWaitReason,
       ...payload
     } = previous.payload
     // Sleep cut an unfinished turn short; that reads Interrupted, never a completion.
