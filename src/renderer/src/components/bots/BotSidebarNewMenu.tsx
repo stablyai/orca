@@ -1,13 +1,5 @@
 import React from 'react'
-import {
-  Bot as BotIcon,
-  Download,
-  FolderPlus,
-  LayoutTemplate,
-  Link2,
-  Plus,
-  Users
-} from 'lucide-react'
+import { Bot as BotIcon, Download, LayoutTemplate, Link2, Plus, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -29,8 +21,7 @@ export function BotSidebarNewMenu({
   hideNewGroupWhenUnavailable = false,
   onNewBot,
   onImport,
-  onNewGroup,
-  onNewFolder
+  onNewGroup
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -39,17 +30,12 @@ export function BotSidebarNewMenu({
   onNewBot: () => void
   onImport: () => void
   onNewGroup: () => void
-  onNewFolder?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const newBotLabel = t('bots.section.newBot', 'New bot')
-  const groupLabel = onNewFolder
-    ? t('bots.folders.newChat', 'New group chat')
-    : t('bots.groups.newGroup', 'New group')
+  const groupLabel = t('bots.groups.newGroup', 'New group')
   const groupReasonId = React.useId()
-  const newLabel = onNewFolder
-    ? t('bots.folders.createMenu', 'New bot, group chat or folder')
-    : t('bots.section.new', 'New bot or group')
+  const newLabel = t('bots.section.new', 'New bot or group')
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <Tooltip>
@@ -60,7 +46,6 @@ export function BotSidebarNewMenu({
               variant="ghost"
               size="icon-xs"
               className="shrink-0 @max-[11rem]/bots-sidebar:-mr-1"
-              data-bot-new-menu=""
               aria-label={newLabel}
             >
               <Plus className="size-3" />
@@ -99,12 +84,6 @@ export function BotSidebarNewMenu({
               </DropdownMenuLabel>
             ) : null}
           </>
-        )}
-        {onNewFolder && (
-          <DropdownMenuItem onSelect={onNewFolder}>
-            <FolderPlus />
-            {t('bots.folders.new', 'New folder')}
-          </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => openBotTemplates()}>

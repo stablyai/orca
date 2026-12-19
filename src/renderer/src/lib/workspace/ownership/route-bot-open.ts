@@ -38,8 +38,7 @@ export function runFromOwnerRouting<T>(fn: () => T): T {
 export function routeBotOpen(
   bot: RoutableBotHome,
   target: BotOpenTarget,
-  onResult?: (ok: boolean) => void,
-  reviewId?: string
+  onResult?: (ok: boolean) => void
 ): boolean {
   if (ownerRoutingDepth > 0) {
     return false
@@ -66,18 +65,15 @@ export function routeBotOpen(
       reason: target.kind === 'web' ? 'delivery_failed' : reason
     })
     // Keep the sender's link error visible.
-    if (!reviewId && target.kind !== 'file' && target.kind !== 'web') {
+    if (target.kind !== 'file' && target.kind !== 'web') {
       routeWorkspaceSelectionToOwner(homeWorkspaceKey, bot.hostId)
     }
     onResult?.(false)
   }
-  void openBot({
-    hostId: bot.hostId,
-    homeWorkspaceKey,
-    botId: bot.id,
-    target,
-    ...(reviewId ? { reviewId } : {})
-  }).then((result) => (result?.ok ? onResult?.(true) : fail('owner_rejected')), fail)
+  void openBot({ hostId: bot.hostId, homeWorkspaceKey, botId: bot.id, target }).then(
+    (result) => (result?.ok ? onResult?.(true) : fail('owner_rejected')),
+    fail
+  )
   return true
 }
 

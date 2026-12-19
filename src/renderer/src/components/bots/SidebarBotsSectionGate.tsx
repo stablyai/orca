@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { LoadingMarker } from '@/components/sidebar/SidebarLoadingStatus'
 import { useBots } from '@/lib/bot-catalog'
@@ -9,7 +9,6 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import type { SidebarBotsSectionProps } from './SidebarBotsSection'
-import { hasBotFolderPreference, subscribeBotFolders } from './bot-folder-preference'
 import { SidebarBotsEmptySection } from './SidebarBotsEmptySection'
 
 // Set while this profile lists anything in Bots, so a later launch loads the full section at once.
@@ -49,7 +48,7 @@ const CreationDialog = lazyWithPreload(
   { reloadKey: 'lazy-bot-dialogs' }
 )
 
-if (readListedHint() || hasBotFolderPreference()) {
+if (readListedHint()) {
   Full.preload()
 }
 
@@ -89,15 +88,13 @@ export function SidebarBotsSectionGate({
   const botCount = useBots().length
   const groupCount = useBotGroups().length
   const requestCount = useSharedBotRequests().length
-  const hasFolders = useSyncExternalStore(subscribeBotFolders, hasBotFolderPreference, () => false)
-  const listed = botCount > 0 || groupCount > 0 || requestCount > 0 || hasFolders
+  const listed = botCount > 0 || groupCount > 0 || requestCount > 0
   const knownEmpty = useKnownNoBot(!listed) && !listed
   const collapsed = useAppStoreKey('collapsedGroups', (groups) => groups.has(BOTS_GROUP_KEY))
   // Sticky: the full section owns its dialogs and menus, so it never unmounts back to the light one.
   const [startedEmpty] = useState(
     () => !Full.isLoaded() && !readListedHint() && !listed && !collapsed
   )
-  const [startWithFolder, setStartWithFolder] = useState(false)
   const [full, setFull] = useState(!startedEmpty)
   const [creation, setCreation] = useState<'new' | 'import' | null>(null)
   const [newMenuOpen, setNewMenuOpen] = useState(false)
@@ -233,11 +230,6 @@ export function SidebarBotsSectionGate({
       newMenuOpen={newMenuOpen}
       onNewMenuOpenChange={setNewMenuOpen}
       onToggleFold={toggleFold}
-      onNewFolder={() => {
-        setNewMenuOpen(false)
-        setStartWithFolder(true)
-        setFull(true)
-      }}
       onNewBot={() => setCreation('new')}
       onImport={() => setCreation('import')}
       onIntent={preloadOnIntent}
@@ -248,7 +240,6 @@ export function SidebarBotsSectionGate({
       {full ? (
         <Full.WithFallback
           {...props}
-          startWithFolder={startWithFolder}
           sidebarOpen={sidebarOpen}
           recoveryEnabled={sidebarOpen}
           // The light section stays up while the full one loads, so a first bot never blanks the header.

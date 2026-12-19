@@ -124,7 +124,6 @@ export function BotRow({
   return (
     <>
       <BotSidebarRow
-        entryKey={purposeKey}
         avatar={<BotAvatar bot={bot} className="size-8 rounded-md text-sm" />}
         name={bot.name}
         nameMark={shareLine ? <BotShareMark line={shareLine} /> : null}

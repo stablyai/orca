@@ -1,4 +1,3 @@
-import { MoveToBotFolder } from './BotFolderMenu'
 import React, { useMemo } from 'react'
 import {
   AppWindow,
@@ -276,7 +275,6 @@ export function BotBatchContextMenuContent({
         </>
       ) : null}
 
-      <MoveToBotFolder keys={entries.map((e) => e.id)} />
       {pausableBots.length === 0 && resumableBots.length === 0 ? (
         <ContextMenuItem disabled>
           <Pause className="size-3.5" />

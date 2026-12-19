@@ -58,7 +58,7 @@ export type StructuredSessionOpenAdapterDeps = {
   signal?: AbortSignal
 }
 
-export const defaultDeps: StructuredSessionOpenAdapterDeps = {
+const defaultDeps: StructuredSessionOpenAdapterDeps = {
   activate: activateStructuredAgentSessionById,
   tabs: (target, owner) => {
     const tab = findStructuredAgentSessionTab(useAppStore.getState().unifiedTabsByWorktree, {

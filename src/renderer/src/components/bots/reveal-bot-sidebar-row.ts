@@ -1,4 +1,3 @@
-import { unfoldBotFolder } from './bot-folder-storage'
 import { useAppStore } from '@/store'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { readBotsEnabled } from '@/lib/bot-catalog'
@@ -74,16 +73,12 @@ export function revealBotSidebarRow({
   if (!isCurrent()) {
     return cancel
   }
-  const unfolding =
-    !getList()?.hasAttribute('data-bot-window-chat-list') &&
-    unfoldBotFolder(sidebarKey, () => !cancelled && isCurrent())
   const store = useAppStore.getState()
   if (store.collapsedGroups.has(BOTS_GROUP_KEY)) {
     store.toggleCollapsedGroup(BOTS_GROUP_KEY)
   }
   let retries = defer ? 1 : 0
-  let sought = false
-  let seekDeadline: number | null = unfolding ? performance.now() + READY_DEADLINE_MS : null
+  let seekDeadline: number | null = null
   const step = (): void => {
     frame = null
     if (cancelled || !isCurrent()) {
@@ -92,8 +87,7 @@ export function revealBotSidebarRow({
     const found = findListedRow(sidebarKey, getList)
     if (!found) {
       const list = getList()
-      if (!sought && list && botSidebarVirtualScrollers.get(list)?.(sidebarKey)) {
-        sought = true
+      if (seekDeadline === null && list && botSidebarVirtualScrollers.get(list)?.(sidebarKey)) {
         seekDeadline = performance.now() + READY_DEADLINE_MS
       }
       if (seekDeadline === null ? retries-- > 0 : performance.now() < seekDeadline) {
