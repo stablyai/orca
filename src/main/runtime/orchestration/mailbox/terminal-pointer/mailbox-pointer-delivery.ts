@@ -43,6 +43,10 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       this.deps.wakeSleepingRecipient?.(handle, reservedTypes)
       // Skip ownership resolution, and the reconciliation it schedules, for a terminal deliver() would refuse.
       if (!terminal || !isMailboxTerminalTakingInput(terminal)) {
+        // An idle agent produces no next edge, so a closed gate needs a bounded re-probe.
+        if (terminal) {
+          this.deps.armInputProbe?.(terminal.ptyId, handle, reservedTypes)
+        }
         return
       }
       const mailboxHandle = this.deps.mailboxOwner.resolve(terminal, handle)
@@ -65,12 +69,8 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     const db = this.deps.getDb()
     const mailboxHandle = options.mailboxHandle
     const isOwnDirectMailbox = mailboxHandle === terminal.handle
-    if (
-      !db ||
-      (!isOwnDirectMailbox &&
-        !mailboxHandle.startsWith('run:') &&
-        !mailboxHandle.startsWith('dispatch:'))
-    ) {
+    const owned = isOwnDirectMailbox || /^(?:run:|dispatch:)/.test(mailboxHandle)
+    if (!db || !owned) {
       return
     }
     const { ptyId } = terminal

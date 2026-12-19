@@ -41,6 +41,8 @@ export type PointerDeliveryDependencies<TWaiter extends OrchestrationMessageWait
   resolveSubmitTarget: (ptyId: string) => OrchestrationMailboxPointerSubmitTarget | null
   isLeafPtyProvenAbsent: (ptyId: string) => Promise<boolean>
   redriveMailbox: (mailboxHandle: string, reservedTypes?: ReadonlySet<string>) => void
+  /** Mail arrived while this terminal was not taking input: retry eligibility on a bounded schedule. */
+  armInputProbe?: (ptyId: string, handle: string, reservedTypes?: ReadonlySet<string>) => void
 } & OrchestrationPointerPty
 
 /** How delivery writes a pointer into its PTY and times the Enter after it. */

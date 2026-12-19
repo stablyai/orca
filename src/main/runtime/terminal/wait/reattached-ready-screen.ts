@@ -1,12 +1,43 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import type { RestoredAgentStatus } from '../../../agent-hooks/server/restored-agent-status'
+import {
+  hookLeadTurnState,
+  hookRestoredLeadTurnState,
+  type HookTurnState
+} from '../../../../shared/agent-status/lifecycle/hook-lead-turn-state'
 import {
   evaluateAgentStateRules,
   readsTrustedScreen
 } from '../../agent-state-rules/agent-state-rules-engine'
 import type { RuledScreen } from './screen-input-veto'
+import { detectTerminalWaitBlockedReason } from './terminal-wait-detection'
 import { TUI_IDLE_QUIESCENCE_MS } from './terminal-idle-policy'
+
+type ReattachedAgentReport = RestoredAgentStatus | null
+
+/** The turn a reattached agent's restored report settles. A session-boundary done that kept a
+ *  completed turn is its rest; an agent with no trusted-screen rules has no other way back. */
+export function reattachedReportTurn(
+  agent: TerminalAgent | null,
+  report: ReattachedAgentReport,
+  retainedText: string
+): HookTurnState | null {
+  if (!agent || !report) {
+    return null
+  }
+  const turn = hookLeadTurnState(report)
+  // A trusted screen decides for itself; an agent without one needs the restored report.
+  const restored =
+    turn ??
+    (isTuiAgent(agent) && readsTrustedScreen(agent) ? null : hookRestoredLeadTurnState(report))
+  // Why: a Codex turn that ends in its plan menu still reports done, and the menu owns the
+  // keyboard, so a restored idle would let delivery pick a choice. The menu is a blocked anchor.
+  return restored === 'done' && detectTerminalWaitBlockedReason(retainedText) !== null
+    ? null
+    : restored
+}
 
 /** Long enough for a renderer's resize repaint and a redraw-interrupted quiet window. */
 const RECHECK_WINDOW_MS = 60_000
