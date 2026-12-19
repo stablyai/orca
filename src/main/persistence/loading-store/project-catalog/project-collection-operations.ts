@@ -36,6 +36,7 @@ import {
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import { dropOrcadTerminalRestoreHintsForWorktrees } from '../../migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { keepsWslMovedFolderSessions } from '../../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import {
   applyWslMoveRetainedMarks,
   type WslMoveRetainedMark
@@ -211,8 +212,10 @@ export class ProjectCollectionOperations {
   }
 
   removeFolderWorkspace(id: string): boolean {
-    const removed = getFolderWorkspaceOperations(this).removeFolderWorkspace(id)
-    if (removed) {
+    const operations = getFolderWorkspaceOperations(this)
+    const keepSessions = keepsWslMovedFolderSessions(operations.getFolderWorkspace(id))
+    const removed = operations.removeFolderWorkspace(id)
+    if (removed && !keepSessions) {
       const workspaceKey = folderWorkspaceKey(id)
       dropOrcadTerminalRestoreHintsForWorktrees(
         this[projectCollectionOperationsContext].runtime.orcadTerminalRestoreHints,

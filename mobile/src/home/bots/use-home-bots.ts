@@ -6,6 +6,7 @@ import {
   type QueryState
 } from '@tanstack/react-query'
 import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from '../../host-screen/catalog/host-list-queries'
+import { useDirectPairingInstallations } from '../../host-descriptors/direct-pairing-installations'
 import { useKeptByKey } from '../../hooks/use-kept-by-key'
 import { hostObserverOptions } from '../../query/host-query'
 import { hostConnectionEpoch } from '../../query/host-status-query'
@@ -200,10 +201,28 @@ export function useHomeBots(args: {
       }),
     [rawReads, fresh, relayedTargets, relayedGroupResults]
   )
+  const pairings = useDirectPairingInstallations()
+  const hostsWithInstallations = useMemo(() => {
+    const runtimesByInstall = new Map<string, Set<string>>()
+    for (const host of hosts) {
+      const pairing = pairings.get(host.id)
+      if (pairing?.runtimeId) {
+        const set = runtimesByInstall.get(pairing.installationId) ?? new Set<string>()
+        set.add(pairing.runtimeId)
+        runtimesByInstall.set(pairing.installationId, set)
+      }
+    }
+    return hosts.map((host) => {
+      const installationId = pairings.get(host.id)?.installationId
+      return installationId && (runtimesByInstall.get(installationId)?.size ?? 0) <= 1
+        ? { ...host, installationId }
+        : host
+    })
+  }, [hosts, pairings])
   const bots = useMemo(
     () =>
       homeBotRows({
-        hosts,
+        hosts: hostsWithInstallations,
         hostStates,
         unreachableHosts,
         botsByHost: reads,
@@ -216,7 +235,7 @@ export function useHomeBots(args: {
         t
       }),
     [
-      hosts,
+      hostsWithInstallations,
       hostStates,
       unreachableHosts,
       reads,

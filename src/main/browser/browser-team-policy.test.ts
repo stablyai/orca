@@ -42,9 +42,18 @@ describe('browser team policy controls', () => {
       [ORCA_CLOUD_TEAM_POLICY_FLAGS.browserCookieImport]: false
     }
     expect(isTeamBrowserCookieImportBlocked()).toBe(true)
-    expect(() =>
-      assertTeamAllowsBrowserRpc('browser.profileImportFromBrowser', HUMAN_CALLER)
-    ).toThrow(/Cookie import is turned off by your team/)
+    for (const method of [
+      'browser.profileImportFromBrowser',
+      'browser.profileImportSitesFromBrowser',
+      'browser.profileListSourceSites',
+      'browser.profileCookieRefreshSource',
+      'browser.profileRefreshCookies'
+    ]) {
+      expect(() => assertTeamAllowsBrowserRpc(method, HUMAN_CALLER)).toThrow(
+        /Cookie import is turned off by your team/
+      )
+    }
+    expect(() => assertTeamAllowsBrowserRpc('browser.profileList', HUMAN_CALLER)).not.toThrow()
   })
 
   it('blocks password import flag when browser.passwordImport is false', () => {

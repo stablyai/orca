@@ -145,6 +145,6 @@ export function readSharedBotPendingBot(open = readSharedBotPendingOpen()): Bot 
 
 export function useSharedBotPendingBot(): Bot | null {
   const open = useSharedBotPendingOpen()
-  const read = () => readSharedBotPendingBot(open)
+  const read = (): Bot | null => readSharedBotPendingBot(open)
   return useSyncExternalStore(subscribeToBotChanges, read, read)
 }

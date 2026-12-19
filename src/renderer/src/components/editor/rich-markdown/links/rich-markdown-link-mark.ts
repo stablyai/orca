@@ -4,6 +4,7 @@ import {
   findProseUrlEnd,
   splitAtProseUrlTerminators
 } from '../../../../../../shared/text/prose-url-boundary'
+import { encodeMarkdownLinkDestination } from '../../markdown/source-scanning/markdown-link-destination'
 
 function isFileUri(href: unknown): href is string {
   return typeof href === 'string' && /^file:/i.test(href.trim())
@@ -30,6 +31,15 @@ function findBetweenProseTerminators(find: PasteRuleFinder): PasteRuleFinder {
 }
 
 export const RichMarkdownLink = Link.extend({
+  renderMarkdown: (node, helpers, context) =>
+    Link.config.renderMarkdown?.(
+      {
+        ...node,
+        attrs: { ...node.attrs, href: encodeMarkdownLinkDestination(node.attrs?.href ?? '') }
+      },
+      helpers,
+      context
+    ) ?? '',
   addOptions() {
     const parent = this.parent!()
     return {

@@ -1,9 +1,4 @@
-import {
-  automaticAccountSwitchAttemptSchema,
-  automaticAccountSwitchContinuedSchema,
-  automaticAccountSwitchLimitReachedSchema,
-  automaticAccountSwitchingSettingChangedSchema
-} from './schemas/telemetry-automatic-account-switch-event-schemas'
+import { automaticAccountSwitchEventSchemas } from './schemas/telemetry-automatic-account-switch-event-schemas'
 import { agentShareFailedSchema } from './schemas/telemetry-agent-share-event-schemas'
 import { codexHistoryMoveStatusSchema } from './schemas/telemetry-codex-history-move-event-schemas'
 import { codexHistoryCopiesCleanupSchema } from './schemas/telemetry-codex-history-copies-event-schemas'
@@ -28,6 +23,7 @@ import {
   agentErrorSchema,
   agentPromptSentSchema,
   agentStartedSchema,
+  activityBarPositionChangedSchema,
   appOpenedSchema,
   appStarredOrcaSchema,
   featureInteractionUsageBucketReachedSchema,
@@ -170,6 +166,7 @@ export const eventSchemas = {
   agent_dashboard_enabled: agentDashboardEnabledSchema,
   agent_dashboard_opened: agentDashboardOpenedSchema,
   app_opened: appOpenedSchema,
+  activity_bar_position_changed: activityBarPositionChangedSchema,
   app_starred_orca: appStarredOrcaSchema,
   star_nag_outcome: starNagOutcomeEventSchema,
   feature_interaction_usage_bucket_reached: featureInteractionUsageBucketReachedSchema,
@@ -314,10 +311,7 @@ export const eventSchemas = {
   codex_history_move_status: codexHistoryMoveStatusSchema,
   codex_history_copies_cleanup: codexHistoryCopiesCleanupSchema,
 
-  automatic_account_switch_attempt: automaticAccountSwitchAttemptSchema,
-  automatic_account_switch_continued: automaticAccountSwitchContinuedSchema,
-  automatic_account_switch_limit_reached: automaticAccountSwitchLimitReachedSchema,
-  automatic_account_switching_setting_changed: automaticAccountSwitchingSettingChangedSchema,
+  ...automaticAccountSwitchEventSchemas,
 
   ...browserExtensionsEventSchemas
 } as const

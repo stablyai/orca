@@ -188,3 +188,10 @@ export const automaticAccountSwitchingSettingChangedSchema = lazyZodSchema(() =>
 export type AutomaticAccountSwitchingSettingChangedProps = z.infer<
   typeof automaticAccountSwitchingSettingChangedSchema
 >
+
+export const automaticAccountSwitchEventSchemas = {
+  automatic_account_switch_attempt: automaticAccountSwitchAttemptSchema,
+  automatic_account_switch_continued: automaticAccountSwitchContinuedSchema,
+  automatic_account_switch_limit_reached: automaticAccountSwitchLimitReachedSchema,
+  automatic_account_switching_setting_changed: automaticAccountSwitchingSettingChangedSchema
+} as const
