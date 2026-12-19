@@ -31,6 +31,15 @@ const body = (value: string): AgentJournalItemBody => ({
 })
 const identity = { provider: 'claude', sessionId: THREAD, uuid: 'streamed-reply' } as const
 
+const expectedReply = (text: string) => ({
+  kind: 'message',
+  role: 'assistant',
+  text,
+  id: agentJournalItemKey(identity),
+  createdAt: expect.any(Number),
+  authorType: 'bot'
+})
+
 /** A running turn whose reply is saved with `saved` and streams on from the returned setter. */
 async function streamingReply(
   saved: string,
@@ -86,10 +95,11 @@ it('reads a working reply between saves with no viewer attached, without flushin
   stream(text)
   expect(chat.host.collaboratorsForTests().subscribers.subscriberCount(SESSION)).toBe(0)
   expect(await chat.host.reads.agentReadPage(SESSION, 1)).toEqual({
-    entries: [{ kind: 'message', role: 'assistant', text }],
+    entries: [expectedReply(text)],
     limited: true,
     state: 'working'
   })
+  expect(chat.host.collaboratorsForTests().subscribers.subscriberCount(SESSION)).toBe(0)
   expect((await chat.journal().reads.item(agentJournalItemKey(identity)))?.body).toEqual(
     body('The saved opening.')
   )
@@ -98,9 +108,7 @@ it('reads a working reply between saves with no viewer attached, without flushin
   expect(await events.written!()).toEqual({ ok: true })
   live?.dispose()
   live = undefined
-  expect((await chat.host.reads.agentReadPage(SESSION, 1)).entries).toEqual([
-    { kind: 'message', role: 'assistant', text }
-  ])
+  expect((await chat.host.reads.agentReadPage(SESSION, 1)).entries).toEqual([expectedReply(text)])
 })
 
 it('reads live growth when the history window is nearly full of earlier output', async () => {
@@ -109,7 +117,5 @@ it('reads live growth when the history window is nearly full of earlier output',
   const { chat, stream } = await streamingReply('Opening.', 'o'.repeat(1800 * 1024))
   const text = `Opening. ${'n'.repeat(200 * 1024)}`
   stream(text)
-  expect((await chat.host.reads.agentReadPage(SESSION, 1)).entries).toEqual([
-    { kind: 'message', role: 'assistant', text }
-  ])
+  expect((await chat.host.reads.agentReadPage(SESSION, 1)).entries).toEqual([expectedReply(text)])
 })
