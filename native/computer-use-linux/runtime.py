@@ -540,12 +540,14 @@ def reject_blocked_app(app):
 
 
 def action_labels(node):
+    # GTK reports a critical error if asked for NActions on a non-Action object.
+    if attempt(lambda: node.get_action_iface() is None, False):
+        return []
     labels = []
     count = int(attempt(node.get_n_actions, 0) or 0)
     for index in range(count):
         label = str(attempt(lambda i=index: node.get_action_name(i), "") or "")
-        description = str(attempt(lambda i=index: node.get_action_description(i), "") or "")
-        value = label or description
+        value = label or str(attempt(lambda i=index: node.get_action_description(i), "") or "")
         if value and value not in labels:
             labels.append(value)
     return labels
@@ -609,8 +611,8 @@ def is_text_node(node):
     return bool(result) if result is not None else text_iface(node) is not None
 
 
-def string_value(node):
-    if is_secure_node(node):
+def string_value(node, **attributes):
+    if is_secure_node(node, **attributes):
         return "[redacted]"
     if is_text_node(node):
         iface = text_iface(node)
@@ -626,17 +628,20 @@ def string_value(node):
     return ""
 
 
-def is_secure_node(node):
-    role = role_of(node).lower()
-    label = " ".join([role, name_of(node).lower(), accessible_id(node).lower()])
+def sensitive_label(role, name, automation_id):
+    label = " ".join([role or "", name or "", automation_id or ""]).lower()
     sensitive_terms = ("password", "passcode", "secret", "one-time code", "verification code")
-    if any(term in label for term in sensitive_terms) or re.search(r"(^|[^a-z0-9])pin([^a-z0-9]|$)", label):
+    return any(term in label for term in sensitive_terms) or bool(re.search(r"(^|[^a-z0-9])pin([^a-z0-9]|$)", label))
+
+
+def is_secure_node(node, *, role=None, name=None, automation_id=None, state_set=None):
+    # Earlier metadata can require redaction, but only a fresh check can allow a value read.
+    protected = getattr(Atspi.StateType, "PROTECTED", None)
+    if sensitive_label(role, name, automation_id) or (protected is not None and state_set_contains(state_set, protected)):
         return True
-    state_set = attempt(node.get_state_set)
-    protected_state = getattr(Atspi.StateType, "PROTECTED", None)
-    if state_set is not None and protected_state is not None and attempt(lambda: state_set.contains(protected_state), False):
+    if sensitive_label(role_of(node), name_of(node), accessible_id(node)):
         return True
-    return False
+    return protected is not None and state_set_contains(attempt(node.get_state_set), protected)
 
 
 def accessible_id(node):
@@ -654,15 +659,17 @@ def is_disabled(state_set):
 def record(node, index, path):
     role = role_of(node)
     state_set = attempt(node.get_state_set)
+    automation_id = accessible_id(node)
+    name = name_of(node)
     return {
         "index": index,
         "runtimeId": path,
-        "automationId": accessible_id(node),
-        "name": name_of(node),
+        "automationId": automation_id,
+        "name": name,
         "controlType": role,
         "localizedControlType": role,
         "className": str(attempt(node.get_toolkit_name, "") or ""),
-        "value": string_value(node),
+        "value": string_value(node, role=role, name=name, automation_id=automation_id, state_set=state_set),
         "isSelected": state_set_contains(state_set, Atspi.StateType.SELECTED),
         "isDisabled": is_disabled(state_set),
         "nativeWindowHandle": 0,
@@ -687,13 +694,16 @@ def render_accessibility_tree(root, root_path, compact_browser_tabs=False, geome
                 return
             role = role_of(candidate).lower()
             if role in {"label", "static", "static text", "text", "link"}:
-                for raw in (name_of(candidate), string_value(candidate)):
+                name = name_of(candidate)
+                for raw in (name, string_value(candidate, role=role, name=name)):
                     value = " ".join(str(raw or "").split())
                     if value and value not in seen:
                         seen.add(value)
                         values.append(value[:80])
                         if len(values) >= limit:
                             return
+            if depth == max_depth:
+                return
             for _, child in children(candidate):
                 collect(child, depth + 1)
                 if len(values) >= limit:
@@ -1430,21 +1440,27 @@ def first_descendant(root, predicate, max_nodes=MAX_NODES, max_depth=MAX_DEPTH):
     return None
 
 
-def focused_summary(window):
-    node = first_descendant(window, lambda candidate: has_state(candidate, Atspi.StateType.FOCUSED))
+def focus_and_selection(window):
+    summary = None
+
+    def focused_text(candidate):
+        nonlocal summary
+        if not has_state(candidate, Atspi.StateType.FOCUSED):
+            return False
+        # A focused container can precede the focused text node in the same walk.
+        if summary is None:
+            summary = (role_of(candidate) + " " + name_of(candidate)).strip()
+        return is_text_node(candidate)
+
+    node = first_descendant(window, focused_text)
     if node is None:
-        return None
-    return (role_of(node) + " " + name_of(node)).strip()
-
-
-def selected_text(window):
-    node = first_descendant(window, lambda candidate: has_state(candidate, Atspi.StateType.FOCUSED) and is_text_node(candidate))
-    iface = text_iface(node) if node is not None else None
+        return summary, None
+    iface = text_iface(node)
     selections = attempt(lambda: Atspi.Text.get_text_selections(iface), [])
     if not selections:
-        return None
+        return summary, None
     selection = selections[0]
-    return Atspi.Text.get_text(iface, selection.start_offset, selection.end_offset)
+    return summary, attempt(lambda: Atspi.Text.get_text(iface, selection.start_offset, selection.end_offset))
 
 
 def app_json(app):
@@ -1493,8 +1509,7 @@ def make_snapshot(query, screenshot_request, window_id=None, window_index=None, 
         compact_browser_tabs=is_browser_app(query, app),
         geometry_nodes=geometry_nodes,
     )
-    focused = focused_summary(window)
-    selection = selected_text(window)
+    focused, selection = focus_and_selection(window)
     app_info = app_json(app)
     window_title = name_of(window)
     screenshot = capture_png(bounds, screenshot_request, app, window) if screenshot_request is not None else None
