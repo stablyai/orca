@@ -11,6 +11,7 @@ import type {
   ZcodePlanCredentialsApi
 } from './api/agent-accounts/agent-account-api'
 import type { HooksApi } from './api/agent-hooks/agent-hook-api'
+import type { AgentHookConsentApi } from './api/agent-hooks/agent-hook-consent-api'
 import type { SkillsApi } from './api/skills/agent-skill-api'
 import type { AgentAwakeApi, AgentStatusApi } from './api/agent-status/agent-status-api'
 import type {
@@ -172,6 +173,7 @@ export type PreloadApi = {
   browserPasswords: BrowserPasswordsApi
   emulator: EmulatorApi
   hooks: HooksApi
+  agentHookConsent?: AgentHookConsentApi
   ephemeralVm: EphemeralVmApi
   cache: WorkspaceSessionApi['cache']
   session: WorkspaceSessionApi['session']

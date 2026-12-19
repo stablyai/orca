@@ -27,10 +27,12 @@ import { pendingAgentHookBirthProof } from './agent-hook-birth-proof'
 import {
   detectSiblingPresence,
   executeConsentAction,
+  hasInvalidStoredConsent,
   isConsentQuestionOpen,
   listUndecidedEnabledTargets,
   planConsentAnswer,
   readConsentState,
+  resolveConsentDeps,
   type ConsentExecutionDeps
 } from './agent-hook-consent-execution'
 import { resolveAgentHookConsentDisplayPath } from './agent-hook-consent-offer'
@@ -54,18 +56,21 @@ const stale = (snapshot: AgentHookConsentSnapshot): AgentHookConsentAnswerResult
 
 export class AgentHookConsentService {
   private readonly active: boolean
+  private readonly deps: ConsentExecutionDeps
   private readonly queue = new Map<string, Promise<void>>()
   private readonly dismissed = new Set<AgentHookConsentTarget>()
   private readonly liveOffers = new Set<AgentHookConsentTarget>()
   private revCache: { key: string; rev: string } | null = null
+  private reportedInvalid: { prompt: unknown; consent: unknown } | null = null
   private generation = 0
   private uncertain = false
 
   constructor(
     private readonly store: AgentHookConsentStore,
-    private readonly opts: AgentHookConsentServiceOptions = {}
+    opts: AgentHookConsentServiceOptions = {}
   ) {
     this.active = opts.active ?? AGENT_HOOK_CONSENT_ACTIVE
+    this.deps = resolveConsentDeps(() => this.store.getSettings(), this.active, opts)
   }
 
   private snapshot(s: GlobalSettings) {
@@ -96,13 +101,31 @@ export class AgentHookConsentService {
           this.uncertain = false
           this.revCache = null
         } catch (error) {
-          this.opts.onError?.('consent_read', error, ctx, agent)
+          this.deps.onError?.('consent_read', error, ctx, agent)
           return err('consent_read', 'unavailable')
         }
       }
-      const s = this.store.getSettings()
+      let s: GlobalSettings
+      try {
+        s = this.store.getSettings()
+      } catch (error) {
+        this.deps.onError?.('consent_read', error, ctx, agent)
+        return err('consent_read', 'read_failed')
+      }
       if (!isAgentHookConsentProfile(s, this.active)) {
         return { status: 'inactive' as const }
+      }
+      if (hasInvalidStoredConsent(s)) {
+        if (
+          !this.reportedInvalid ||
+          !Object.is(this.reportedInvalid.prompt, s.agentHookPrompt) ||
+          !Object.is(this.reportedInvalid.consent, s.agentHookConsent)
+        ) {
+          this.reportedInvalid = { prompt: s.agentHookPrompt, consent: s.agentHookConsent }
+          this.deps.onError?.('consent_read', new SyntaxError('invalid_consent_data'), ctx, agent)
+        }
+      } else {
+        this.reportedInvalid = null
       }
       const { snapshot, persistedKey } = this.snapshot(s)
       return run(s, snapshot, persistedKey)
@@ -140,7 +163,7 @@ export class AgentHookConsentService {
             return { status: 'detect' as const, s, rev: snapshot.revision, siblings }
           }
           const configPath = await resolveAgentHookConsentDisplayPath(agent, s).catch((error) => {
-            this.opts.onError?.('consent_read', error, ctx, agent)
+            this.deps.onError?.('consent_read', error, ctx, agent)
             return null
           })
           if (configPath === null) {
@@ -166,7 +189,7 @@ export class AgentHookConsentService {
       }
       detected = {
         rev: step.rev,
-        found: await detectSiblingPresence(step.siblings, step.s, this.opts, ctx, agent)
+        found: await detectSiblingPresence(step.siblings, step.s, this.deps, ctx, agent)
       }
     }
   }
@@ -220,7 +243,7 @@ export class AgentHookConsentService {
             ) {
               this.uncertain = true
             }
-            this.opts.onError?.('consent_write', error, req.context, req.agent)
+            this.deps.onError?.('consent_write', error, req.context, req.agent)
             return err('consent_write', 'write_failed')
           }
           if (!accepted) {
@@ -239,7 +262,7 @@ export class AgentHookConsentService {
           next,
           this.active,
           observed,
-          this.opts
+          this.deps
         )
         return {
           status: 'answered' as const,
