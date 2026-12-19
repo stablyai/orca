@@ -1,6 +1,9 @@
 // A sign-in's access token: refreshed silently (never a browser, never a registration), once per
 // credential at a time, and committed only over the revision it started from.
-import type { OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js'
+import type {
+  AuthorizationServerMetadata,
+  OAuthTokens
+} from '@modelcontextprotocol/sdk/shared/auth.js'
 import type { BotToolSignInStatus } from '../../../shared/bot-tool-sign-in'
 import { connectionFailure } from '../../network/connection-failure'
 import { isRetryableDownloadError } from '../../network/transient-download-error'
@@ -27,13 +30,15 @@ const refreshes = new Map<string, Promise<void>>()
 
 async function refreshWithRetry(
   resource: string,
-  work: (fetchFn: OAuthFetch) => Promise<OAuthTokens | undefined>
+  issuer: string,
+  work: (fetchFn: OAuthFetch, metadata: AuthorizationServerMetadata) => Promise<OAuthTokens>
 ): Promise<OAuthTokens | undefined> {
   const { InvalidClientError, InvalidGrantError, UnauthorizedClientError } =
     await import('@modelcontextprotocol/sdk/server/auth/errors.js')
   const backoffs = [500, 1500]
   for (let attempt = 0; ; attempt += 1) {
     const send = fetchFor(resource, AbortSignal.timeout(TOKEN_DEADLINE_MS))
+    let discovering = true
     let retryable = false
     let reason = 'invalid token response'
     const fetchFn: OAuthFetch = async (url, init) => {
@@ -41,8 +46,8 @@ async function refreshWithRetry(
         const response = await send(url, init)
         const transient =
           response.status >= 500 || response.status === 408 || response.status === 429
-        // Discovery can swallow a transport failure and fall back to a missing endpoint.
-        if (!retryable || response.ok || transient) {
+        // Discovery fallbacks do not clear an outage until their metadata is trusted.
+        if (!discovering || !retryable || transient) {
           retryable = transient
           reason = `HTTP ${response.status}`
         }
@@ -65,14 +70,17 @@ async function refreshWithRetry(
       }
     }
     try {
-      const tokens = await work(fetchFn)
-      if (tokens) {
-        return tokens
+      const metadata = await issuerMetadata(issuer, fetchFn)
+      if (!metadata) {
+        if (!retryable) {
+          reason = 'missing or untrusted issuer metadata'
+        }
+        throw new Error('OAuth issuer metadata unavailable')
       }
-      if (!retryable) {
-        reason = 'missing or untrusted issuer metadata'
-      }
-      throw new Error('OAuth issuer metadata unavailable')
+      discovering = false
+      retryable = false
+      reason = 'invalid token response'
+      return await work(fetchFn, metadata)
     } catch (error) {
       const refused =
         error instanceof InvalidClientError ||
@@ -153,12 +161,7 @@ async function refreshOnce(key: BotToolOAuthKey): Promise<void> {
     import('@modelcontextprotocol/sdk/server/auth/errors.js')
   ])
   try {
-    tokens = await refreshWithRetry(entry.url, async (fetchFn) => {
-      const metadata = await issuerMetadata(issuer, fetchFn)
-      if (!metadata) {
-        // No metadata naming this issuer: its endpoints can't be trusted with the refresh token.
-        return undefined
-      }
+    tokens = await refreshWithRetry(entry.url, issuer, async (fetchFn, metadata) => {
       return refreshAuthorization(issuer, {
         metadata,
         clientInformation: client,
