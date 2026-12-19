@@ -4,6 +4,7 @@ import type {
   JiraIssueFilter,
   JiraIssueListFilters,
   JiraProject,
+  JiraIssueSuggestions,
   JiraSiteSelection
 } from '../../shared/jira/jira-types'
 import { buildJiraPresetJql, searchJiraPreset } from '../../shared/jira/jira-preset-jql'
@@ -16,6 +17,7 @@ import { ISSUE_LIST_FIELDS, mapJiraIssue, type JiraAgileFieldIds } from './jira-
 import { agileFieldIdList, getAgileFieldIds } from './jira-agile-fields'
 import type { JiraSearchResponse } from './jira-record-pages'
 import { readFirstCloudProjectPage, readProjectsForClient } from './jira-project-queries'
+import { readIssueSuggestionJql } from './jira-issue-picker'
 import {
   requireStrictJiraSite,
   shouldSurfaceSiteFailure,
@@ -29,7 +31,9 @@ const PROJECTS_PER_QUERY = 100
 const BOUNDED_RETRY_SKIP_MS = 5 * 60_000
 // Site id -> when to stop skipping the unbounded-JQL retry; set when its projects did not fit one query.
 const sitesSkippingBoundedRetry = new Map<string, number>()
-type JiraIssueQuery = { filter: JiraIssueFilter; filters?: JiraIssueListFilters } | { jql: string }
+type JiraIssueQuery =
+  | { filter: JiraIssueFilter; filters?: JiraIssueListFilters }
+  | { jql: string; suggestions?: JiraIssueSuggestions }
 
 function clampLimit(limit: number | undefined, fallback = 30): number {
   return Math.min(Math.max(1, Number.isFinite(limit) ? Number(limit) : fallback), 100)
@@ -47,6 +51,17 @@ async function readIssuesForClient(
   signal: AbortSignal
 ): Promise<JiraIssue[]> {
   if ('jql' in query) {
+    if (query.suggestions) {
+      const jql = await readIssueSuggestionJql(entry, query.suggestions, signal)
+      if (jql) {
+        const issues = await searchIssuesForClient(entry, jql, limit, agileFields, signal, {
+          requireIssues: true
+        })
+        if (issues.length > 0) {
+          return issues
+        }
+      }
+    }
     try {
       return await searchIssuesForClient(entry, query.jql, limit, agileFields, signal)
     } catch (error) {
@@ -88,7 +103,7 @@ async function readIssuesForClient(
         limit,
         agileFields,
         signal,
-        true
+        { collectPages: true }
       ))
     )
   }
@@ -131,7 +146,9 @@ async function searchBoundedToVisibleProjects(
     return null
   }
   const boundedJql = restrictJiraQueryToProjectIds(jql, projectIds)
-  return searchIssuesForClient(entry, boundedJql, limit, agileFields, signal, true)
+  return searchIssuesForClient(entry, boundedJql, limit, agileFields, signal, {
+    collectPages: true
+  })
 }
 
 async function searchIssuesForClient(
@@ -140,7 +157,10 @@ async function searchIssuesForClient(
   limit: number,
   agileFields: JiraAgileFieldIds,
   signal?: AbortSignal,
-  collectPages = false
+  {
+    collectPages = false,
+    requireIssues = false
+  }: { collectPages?: boolean; requireIssues?: boolean } = {}
 ): Promise<JiraIssue[]> {
   // Server/DC only has the classic /search resource; /search/jql is Cloud-only.
   const searchPath =
@@ -161,7 +181,7 @@ async function searchIssuesForClient(
       }),
       signal
     })
-    if (collectPages && !Array.isArray(result.issues)) {
+    if ((collectPages || requireIssues) && !Array.isArray(result?.issues)) {
       throw new Error('Jira returned an invalid issue page.')
     }
     issues.push(
@@ -202,9 +222,10 @@ export async function searchIssues(
   limit = 30,
   siteId?: JiraSiteSelection | null,
   signal?: AbortSignal,
-  strict = false
+  strict = false,
+  suggestions?: JiraIssueSuggestions
 ): Promise<JiraIssue[]> {
-  return runIssueSearch({ jql: jql.trim() }, limit, siteId, signal, strict)
+  return runIssueSearch({ jql: jql.trim(), suggestions }, limit, siteId, signal, strict)
 }
 
 async function runIssueSearch(
@@ -259,7 +280,13 @@ async function runIssueSearch(
   if (recordedFailures.length === entries.length) {
     throw (recordedFailures.find((failure) => !failure.auth) ?? recordedFailures[0]).error
   }
-  return entries.length === 1
-    ? results.flat().slice(0, safeLimit)
-    : sortAndLimitIssues(results.flat(), safeLimit)
+  if (entries.length === 1) {
+    return results.flat().slice(0, safeLimit)
+  }
+  const issues = sortByUpdatedAtDescending(results.flat())
+  if ('jql' in query && query.suggestions) {
+    const suffix = `-${query.suggestions.query.trim()}`
+    issues.sort((a, b) => Number(b.key.endsWith(suffix)) - Number(a.key.endsWith(suffix)))
+  }
+  return issues.slice(0, safeLimit)
 }
