@@ -56,6 +56,8 @@ export type AgyCredentialPresenceOptions = {
   requireConfirmedCredentials?: boolean
   /** Reports the active credential slot (and whether file storage bypassed the keyring) once readable. */
   onSlot?: (slot: AntigravityCredentialSlot, keyringBypassed: boolean) => void
+  /** Allow the extended macOS osascript teardown window for read-only usage checks without retiring stranded logins. */
+  allowDelayedMacOSUnlock?: boolean
   signal?: AbortSignal
 }
 
@@ -180,6 +182,7 @@ export async function agyCredentialPresence(
     env: envInput = process.env,
     trustKeyringFallbackMarker = true,
     requireConfirmedCredentials = false,
+    allowDelayedMacOSUnlock = false,
     signal
   } = options
   if (signal?.aborted) {
@@ -234,13 +237,13 @@ export async function agyCredentialPresence(
   if (process.platform === 'darwin') {
     const macPresence = await readAntigravityMacOSCredentialPresence(
       macosCredentialTargetForSlot(slot),
-      { signal }
+      { signal, ...(allowDelayedMacOSUnlock ? { allowDelayedUnlock: true } : {}) }
     )
     // When the keychain item exists in a locked keychain, agy checks it before the file store and would prompt.
     if (macPresence !== 'absent') {
       // With the item there, a login agy left in a slot is not the only copy and mustn't come
       // back after a sign-out. Not waited for: it changes nothing about this answer.
-      if (macPresence === 'present') {
+      if (macPresence === 'present' && !allowDelayedMacOSUnlock) {
         void strandedLoginPublished(homePath, 'present', env)
       }
       return macPresence

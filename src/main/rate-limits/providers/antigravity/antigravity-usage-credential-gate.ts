@@ -226,6 +226,7 @@ export async function checkHostAntigravityUsageCredentials(options: {
         env,
         trustKeyringFallbackMarker: false,
         requireConfirmedCredentials: true,
+        allowDelayedMacOSUnlock: true,
         onSlot,
         signal
       }))

@@ -79,57 +79,101 @@ it('reports a locked macOS keychain as locked even when the item attribute looku
     modifiedAtMs: Date.UTC(2026, 10, 27, 23, 54, 48)
   })
 
-  // Unlocked keychain: reports present and inspects the exact keychain returned by security(1).
+  // Unlocked keychain: default callers use the strict 3s probe and inspect the exact keychain returned by security(1).
   answer({ code: 0, stdout: attributes('20261127235448') })
   answer({ code: 0, stdout: 'unlocked\n' })
   expect(await readAntigravityMacOSCredentialPresence()).toBe('present')
   expect(vi.mocked(runProcess).mock.calls.at(-1)?.[0]).toMatchObject({
     program: '/usr/bin/osascript',
-    timeoutMs: 8000,
+    timeoutMs: 3000,
     args: expect.arrayContaining(['/Users/someone/Library/Keychains/login.keychain-db'])
   })
 
-  // Teardown stall after osascript already printed its verdict preserves it after rechecking the verified keychain.
-  answer({ code: 0, stdout: attributes('20261127235448') })
-  answer({ code: null, timedOut: true, stdout: 'unlocked\n' })
-  answer({ code: 0, stdout: attributes('20261127235448') })
-  expect(await readAntigravityMacOSCredentialPresence()).toBe('present')
-  expect(vi.mocked(runProcess).mock.calls.at(-1)?.[0]).toMatchObject({
-    program: '/usr/bin/security',
-    args: expect.arrayContaining(['/Users/someone/Library/Keychains/login.keychain-db'])
-  })
-  // If agy moved the login into a slot and deleted the keychain item during the teardown stall, report absent.
-  answer({ code: 0, stdout: attributes('20261127235448') })
-  answer({ code: null, timedOut: true, stdout: 'unlocked\n' })
-  answer({ code: 44 })
-  expect(await readAntigravityMacOSCredentialPresence()).toBe('absent')
-  // A cancellation queued after the delayed probe resolves returns timeout instead of calling security again.
+  // Default callers reject a slow clean exit without rechecking attributes.
   vi.mocked(runProcess).mockClear()
-  const abortAfterProbe = new AbortController()
-  answer({ code: 0, stdout: attributes('20261127235448') })
-  vi.mocked(runProcess).mockImplementationOnce(async () => {
-    abortAfterProbe.abort()
-    vi.spyOn(abortAfterProbe.signal, 'aborted', 'get').mockReturnValueOnce(false)
-    return { signal: null, stderr: '', stdout: 'unlocked\n', timedOut: true, code: null }
-  })
-  expect(
-    await readAntigravityMacOSCredentialPresenceDetail(undefined, {
-      signal: abortAfterProbe.signal
+  const defaultSlowSpy = vi.spyOn(Date, 'now').mockReturnValueOnce(1_000).mockReturnValueOnce(4_500)
+  try {
+    answer({ code: 0, stdout: attributes('20261127235448') })
+    answer({ code: 0, stdout: 'unlocked\n' })
+    expect(await readAntigravityMacOSCredentialPresenceDetail()).toEqual({
+      presence: 'timeout',
+      modifiedAtMs: Date.UTC(2026, 10, 27, 23, 54, 48)
     })
-  ).toEqual({
-    presence: 'timeout',
-    modifiedAtMs: Date.UTC(2026, 10, 27, 23, 54, 48)
-  })
-  expect(runProcess).toHaveBeenCalledTimes(2)
-  // Same recheck when osascript exits cleanly after exceeding the old 3s deadline.
-  const nowSpy = vi.spyOn(Date, 'now').mockReturnValueOnce(1_000).mockReturnValueOnce(4_500)
+    expect(runProcess).toHaveBeenCalledTimes(2)
+  } finally {
+    defaultSlowSpy.mockRestore()
+  }
+
+  // A killed/timed-out probe never trusts `unlocked` stdout, even when delayed unlock is enabled.
+  answer({ code: 0, stdout: attributes('20261127235448') })
+  answer({ code: null, timedOut: true, stdout: 'unlocked\n' })
+  expect(await readAntigravityMacOSCredentialPresence()).toBe('timeout')
+  answer({ code: 0, stdout: attributes('20261127235448') })
+  answer({ code: null, timedOut: true, stdout: 'unlocked\n' })
+  expect(
+    await readAntigravityMacOSCredentialPresence(undefined, { allowDelayedUnlock: true })
+  ).toBe('timeout')
+
+  // Opt-in callers (read-only usage refresh) allow the 8s teardown window and recheck attributes on slow clean exit.
+  const slowPresentSpy = vi.spyOn(Date, 'now').mockReturnValueOnce(1_000).mockReturnValueOnce(4_500)
+  try {
+    answer({ code: 0, stdout: attributes('20261127235448') })
+    answer({ code: 0, stdout: 'unlocked\n' })
+    answer({ code: 0, stdout: attributes('20261127235448') })
+    expect(
+      await readAntigravityMacOSCredentialPresence(undefined, { allowDelayedUnlock: true })
+    ).toBe('present')
+    expect(vi.mocked(runProcess).mock.calls.at(-2)?.[0]).toMatchObject({
+      program: '/usr/bin/osascript',
+      timeoutMs: 8000
+    })
+    expect(vi.mocked(runProcess).mock.calls.at(-1)?.[0]).toMatchObject({
+      program: '/usr/bin/security',
+      args: expect.arrayContaining(['/Users/someone/Library/Keychains/login.keychain-db'])
+    })
+  } finally {
+    slowPresentSpy.mockRestore()
+  }
+
+  // A deleted item during the slow exit reports timeout (never delayed `absent` that could trigger recovery unlink).
+  const slowAbsentSpy = vi.spyOn(Date, 'now').mockReturnValueOnce(1_000).mockReturnValueOnce(4_500)
   try {
     answer({ code: 0, stdout: attributes('20261127235448') })
     answer({ code: 0, stdout: 'unlocked\n' })
     answer({ code: 44 })
-    expect(await readAntigravityMacOSCredentialPresence()).toBe('absent')
+    expect(
+      await readAntigravityMacOSCredentialPresenceDetail(undefined, { allowDelayedUnlock: true })
+    ).toEqual({
+      presence: 'timeout',
+      modifiedAtMs: Date.UTC(2026, 10, 27, 23, 54, 48)
+    })
   } finally {
-    nowSpy.mockRestore()
+    slowAbsentSpy.mockRestore()
+  }
+
+  // A cancellation queued after the delayed probe resolves returns timeout instead of calling security again.
+  vi.mocked(runProcess).mockClear()
+  const abortAfterProbe = new AbortController()
+  const abortSlowSpy = vi.spyOn(Date, 'now').mockReturnValueOnce(1_000).mockReturnValueOnce(4_500)
+  try {
+    answer({ code: 0, stdout: attributes('20261127235448') })
+    vi.mocked(runProcess).mockImplementationOnce(async () => {
+      abortAfterProbe.abort()
+      vi.spyOn(abortAfterProbe.signal, 'aborted', 'get').mockReturnValueOnce(false)
+      return { signal: null, stderr: '', stdout: 'unlocked\n', timedOut: false, code: 0 }
+    })
+    expect(
+      await readAntigravityMacOSCredentialPresenceDetail(undefined, {
+        signal: abortAfterProbe.signal,
+        allowDelayedUnlock: true
+      })
+    ).toEqual({
+      presence: 'timeout',
+      modifiedAtMs: Date.UTC(2026, 10, 27, 23, 54, 48)
+    })
+    expect(runProcess).toHaveBeenCalledTimes(2)
+  } finally {
+    abortSlowSpy.mockRestore()
   }
   answer({ code: 0, stdout: attributes('20261127235448') })
   answer({ code: null, timedOut: true, stdout: 'locked\n' })

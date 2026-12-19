@@ -15,7 +15,7 @@ import {
   antigravityKeyringAccountForSlot,
   type AntigravityCredentialSlot
 } from './native-credential-slot'
-import { readMacOSKeychainLock } from './macos-keychain-lock-probe'
+import { KEYCHAIN_LOCK_CHECK_TIMEOUT_MS, readMacOSKeychainLock } from './macos-keychain-lock-probe'
 
 function requireMacOS(): void {
   if (process.platform !== 'darwin') {
@@ -235,10 +235,11 @@ async function readKeychainAttributePresence(
  *  along with the item's `mdat` timestamp when attributes were read. */
 export async function readAntigravityMacOSCredentialPresenceDetail(
   target = nativeTarget,
-  options?: { signal?: AbortSignal }
+  options?: { signal?: AbortSignal; allowDelayedUnlock?: boolean }
 ): Promise<AntigravityMacOSCredentialPresenceDetail> {
   requireMacOS()
   const signal = options?.signal
+  const allowDelayedUnlock = options?.allowDelayedUnlock === true
   const first = await readKeychainAttributePresence(target, signal)
   if (first.presence !== 'present') {
     return { presence: first.presence, modifiedAtMs: first.modifiedAtMs }
@@ -248,6 +249,7 @@ export async function readAntigravityMacOSCredentialPresenceDetail(
     keychainPath: first.keychainPath ?? target.keychainPath,
     signal,
     strict: Boolean(strictProbeRunner.getStore()),
+    timeoutMs: allowDelayedUnlock ? KEYCHAIN_LOCK_CHECK_TIMEOUT_MS : ATTRIBUTE_READ_WAIT_MS,
     delayedThresholdMs: ATTRIBUTE_READ_WAIT_MS
   })
   if (lock.state !== 'unlocked') {
@@ -256,22 +258,24 @@ export async function readAntigravityMacOSCredentialPresenceDetail(
   if (!lock.delayed) {
     return { presence: 'present', modifiedAtMs: first.modifiedAtMs }
   }
-  if (signal?.aborted) {
+  if (!allowDelayedUnlock || signal?.aborted) {
     return { presence: 'timeout', modifiedAtMs: first.modifiedAtMs }
   }
-  // Re-check the verified keychain after a slow or teardown-stalled probe so a deleted item cannot retire stranded-login recovery.
+  // Re-check the verified keychain after a slow probe; never report delayed `absent` or start recovery transfer.
   const recheck = await readKeychainAttributePresence(
     { ...target, keychainPath: first.keychainPath ?? target.keychainPath },
     signal
   )
-  return { presence: recheck.presence, modifiedAtMs: recheck.modifiedAtMs }
+  return recheck.presence === 'present'
+    ? { presence: 'present', modifiedAtMs: recheck.modifiedAtMs }
+    : { presence: 'timeout', modifiedAtMs: first.modifiedAtMs }
 }
 
 /** Whether agy's keychain item exists and its keychain is unlocked, without raising any dialog.
  *  `timeout`: a check didn't answer in time, which says nothing about the lock. */
 export async function readAntigravityMacOSCredentialPresence(
   target = nativeTarget,
-  options?: { signal?: AbortSignal }
+  options?: { signal?: AbortSignal; allowDelayedUnlock?: boolean }
 ): Promise<'present' | 'absent' | 'locked' | 'timeout'> {
   return (await readAntigravityMacOSCredentialPresenceDetail(target, options)).presence
 }

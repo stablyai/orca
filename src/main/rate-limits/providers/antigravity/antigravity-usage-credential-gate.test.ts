@@ -272,10 +272,13 @@ it.skipIf(process.platform === 'win32')(
 
 it('reports a macOS keychain probe timeout without claiming the keyring is locked', async () => {
   vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
-  vi.spyOn(macOSCredentials, 'readAntigravityMacOSCredentialPresence').mockResolvedValue('timeout')
+  const macSpy = vi
+    .spyOn(macOSCredentials, 'readAntigravityMacOSCredentialPresence')
+    .mockResolvedValue('timeout')
   const home = await mkdtemp(path.join(tmpdir(), 'agy-macos-probe-timeout-'))
   try {
     expect(await agyCredentialPresence(home)).toBe('timeout')
+    expect(macSpy).toHaveBeenLastCalledWith(expect.anything(), { signal: undefined })
 
     const spawned: string[][] = []
     const limits = await fetchAntigravityRateLimits({
@@ -289,6 +292,10 @@ it('reports a macOS keychain probe timeout without claiming the keyring is locke
       }
     })
 
+    expect(macSpy).toHaveBeenLastCalledWith(expect.anything(), {
+      signal: undefined,
+      allowDelayedUnlock: true
+    })
     expect(spawned).toEqual([])
     expect(limits.status).toBe('error')
     expect(limits.usageMetadata?.failureKind).toBe('keychain-unavailable')

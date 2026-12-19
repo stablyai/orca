@@ -2,7 +2,7 @@ import { runProcess } from '@orca/process-host'
 import { runProcessSpecOnPosixWorkerStrict } from '../git/command-runner/process-capture/strict-posix-worker-run'
 
 // osascript JXA teardown can stall ~5.5s on macOS hosts with mounted SMB/NFS volumes (#74116).
-const KEYCHAIN_LOCK_CHECK_TIMEOUT_MS = 8_000
+export const KEYCHAIN_LOCK_CHECK_TIMEOUT_MS = 8_000
 
 // SecKeychainGetStatus reads kSecUnlockStateStatus (bit 0) without ever showing an unlock dialog.
 const KEYCHAIN_LOCK_CHECK_JXA =
@@ -17,9 +17,10 @@ export async function readMacOSKeychainLock(options: {
   keychainPath?: string
   signal?: AbortSignal
   strict?: boolean
+  timeoutMs: number
   delayedThresholdMs: number
 }): Promise<MacOSKeychainLockResult> {
-  const { keychainPath, signal, strict = false, delayedThresholdMs } = options
+  const { keychainPath, signal, strict = false, timeoutMs, delayedThresholdMs } = options
   const startedAt = Date.now()
   try {
     const result = await (strict ? runProcessSpecOnPosixWorkerStrict : runProcess)({
@@ -31,7 +32,7 @@ export async function readMacOSKeychainLock(options: {
         KEYCHAIN_LOCK_CHECK_JXA,
         ...(keychainPath ? ['--', keychainPath] : [])
       ],
-      timeoutMs: KEYCHAIN_LOCK_CHECK_TIMEOUT_MS,
+      timeoutMs,
       maxOutputBytes: 4 * 1024,
       signal
     })
@@ -41,7 +42,7 @@ export async function readMacOSKeychainLock(options: {
     const output = result.stdout.trim()
     if (result.timedOut || result.signal) {
       return {
-        state: output === 'unlocked' || output === 'locked' ? output : 'timeout',
+        state: output === 'locked' ? 'locked' : 'timeout',
         delayed: true
       }
     }
