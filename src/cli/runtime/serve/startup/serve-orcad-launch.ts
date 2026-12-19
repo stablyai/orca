@@ -43,7 +43,10 @@ import {
   ORCA_SERVE_SUPERVISOR_IPC_ENV,
   ORCAD_SUPERVISOR_IPC_VERSION
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
-import { ORCA_SERVE_SUPERVISED_ENV } from '../../../../shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
+import {
+  ORCA_SERVE_SUPERVISED_ENV,
+  withPid1EphemeralDaemonEnv
+} from '../../../../shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
 
 /** A first run may download and verify the pinned Node; bound it well past that. */
 const SELECTION_TIMEOUT_MS = 10 * 60_000
@@ -128,7 +131,7 @@ export function orcadServeProcessSpec(
   appImagePath?: string,
   supervisor?: OrcadSupervisorOwnership
 ): ProcessSpec {
-  const env: NodeJS.ProcessEnv = {
+  const env: NodeJS.ProcessEnv = withPid1EphemeralDaemonEnv({
     ...baseEnv,
     // The desktop's profile: its instance lock makes the two refuse each other.
     ORCA_USER_DATA: userDataPath,
@@ -145,7 +148,7 @@ export function orcadServeProcessSpec(
           [ORCA_SERVE_CANDIDATE_TXN_ENV]: supervisor.candidateTransactionId ?? ''
         }
       : {})
-  }
+  })
   const inherited: ProcessSpec['stdio'] =
     args.recipeJson === true ? ['ignore', 'pipe', 'inherit'] : 'inherit'
   // Preserve stripped BUN_OPTIONS / parent execArgv CA policy as a boolean skip signal without replaying flags.

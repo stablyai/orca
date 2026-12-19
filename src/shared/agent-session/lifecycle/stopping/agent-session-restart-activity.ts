@@ -37,7 +37,8 @@ export function restartActivityOnlyWaitsOnPerson(
 ): boolean {
   return (
     restartActivityWaitsOnPerson(activity) &&
-    activity?.claudeQuestionInterrupted !== true &&
+    (activity?.claudeQuestionInterrupted !== true ||
+      activity.prompts.some((prompt) => prompt.kind === 'approval')) &&
     !activity?.tasks.some((task) => task.kind !== 'agent')
   )
 }

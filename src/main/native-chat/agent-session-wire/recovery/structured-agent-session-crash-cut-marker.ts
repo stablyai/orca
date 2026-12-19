@@ -52,16 +52,20 @@ function cancelledPrompts(
   items: readonly AgentJournalRenderItem[],
   turnItemId: string
 ): AgentSessionRestartPrompt[] {
-  return items
-    .filter((item) => inTurn(item, turnItemId))
-    .flatMap(({ body }): AgentSessionRestartPrompt[] =>
-      body.kind === 'approval' && body.resolution.state === 'cancelled'
-        ? [{ kind: 'approval', label: label(body.displayName ?? body.title) }]
-        : body.kind === 'question' && body.resolution.state === 'cancelled'
-          ? [{ kind: 'question', label: label(body.question) }]
-          : []
-    )
-    .slice(0, AGENT_SESSION_RESTART_ACTIVITY_MAX_PROMPTS)
+  return (
+    items
+      .filter((item) => inTurn(item, turnItemId))
+      .flatMap(({ body }): AgentSessionRestartPrompt[] =>
+        body.kind === 'approval' && body.resolution.state === 'cancelled'
+          ? [{ kind: 'approval', label: label(body.displayName ?? body.title) }]
+          : body.kind === 'question' && body.resolution.state === 'cancelled'
+            ? [{ kind: 'question', label: label(body.question) }]
+            : []
+      )
+      // Approvals first so the display cap never drops a manual approval wait behind questions.
+      .sort((a, b) => Number(a.kind !== 'approval') - Number(b.kind !== 'approval'))
+      .slice(0, AGENT_SESSION_RESTART_ACTIVITY_MAX_PROMPTS)
+  )
 }
 
 /** Live work the settlement marked lost in the cut turn, including a task the turn left running. */

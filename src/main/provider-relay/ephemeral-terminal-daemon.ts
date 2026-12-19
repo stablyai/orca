@@ -1,5 +1,6 @@
-/** Set to 1 when the terminal daemon dies with the server (a container); 0 forces the relay back on. */
-export const ORCA_EPHEMERAL_DAEMON_ENV = 'ORCA_EPHEMERAL_DAEMON'
+import { ORCA_EPHEMERAL_DAEMON_ENV } from '../../shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
+
+export { ORCA_EPHEMERAL_DAEMON_ENV }
 
 /**
  * A daemon that cannot outlive the server cannot keep chats across its restart, so quit must stop
