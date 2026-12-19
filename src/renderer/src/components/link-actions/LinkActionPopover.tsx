@@ -7,6 +7,7 @@ import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { BROWSER_TERMINAL_LINK_ACTIONS_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
 import type { LinkAction, LinkActionRequest } from './link-action-request'
 import { appStoreActions } from '@/store/actions'
@@ -171,6 +172,7 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
           side="top"
           sideOffset={6}
           collisionPadding={8}
+          scrollable={isFilePath}
           className="w-max min-w-52 max-w-[min(21rem,calc(100vw-1rem))] p-1"
           data-link-action-popover
           data-terminal-link-action-popover
@@ -180,7 +182,12 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
         >
           <div className="mb-0.5 flex items-center gap-1 overflow-hidden border-b border-border px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
             <span
-              className="line-clamp-2 min-w-0 flex-1 break-all"
+              className={cn(
+                'min-w-0 flex-1',
+                isFilePath
+                  ? 'scrollbar-sleek max-h-[6lh] overflow-y-auto wrap-anywhere'
+                  : 'line-clamp-2 break-all'
+              )}
               data-terminal-link-destination
               title={request.destination}
             >
