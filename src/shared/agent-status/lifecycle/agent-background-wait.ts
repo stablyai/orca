@@ -7,13 +7,14 @@ import {
   normalizeOptionalField
 } from '../contracts/agent-status-field-normalization'
 import { redactString } from '../../observability/redactor'
-import { agentMainAgentVerdict } from './agent-main-agent-verdict'
+import { agentMainAgentVerdict, agentTurnEndedUncleanly } from './agent-main-agent-verdict'
 
 /** The lead agent ended its turn while background tasks it started still run: when, and what they run. */
 export type AgentBackgroundWait = { since: number; commands: string[] }
 
-/** Exact from the row: the lead's turn is over (not cancelled or failed), and only its named background tasks keep
- *  the row working. A session cron alone names no task, so it is no wait. */
+/** Exact from the row: the lead's turn ended cleanly (not cancelled, failed, superseded, cut off,
+ *  or unconfirmed), and only its named background tasks keep the row working. A session cron alone
+ *  names no task, so it is no wait. */
 export function agentBackgroundWait(
   row: Pick<AgentStatusPayload, 'state' | 'workingMode' | 'mainAgent' | 'backgroundCommands'>
 ): AgentBackgroundWait | null {
@@ -22,8 +23,7 @@ export function agentBackgroundWait(
     row.state !== 'working' ||
     row.workingMode !== 'monitoring' ||
     lead?.state !== 'done' ||
-    lead.outcome === 'cancellation' ||
-    lead.outcome === 'failure' ||
+    agentTurnEndedUncleanly(row) ||
     !row.backgroundCommands?.length
   ) {
     return null
