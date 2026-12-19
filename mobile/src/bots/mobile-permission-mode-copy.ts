@@ -23,6 +23,12 @@ export function mobilePermissionModeDescription(
 ): string {
   switch (mode) {
     case 'ask':
+      if (agent === 'dsh') {
+        return t(
+          'components.native-chat.composer.permissionAskDshDescription',
+          'Asks you to approve restricted actions. Auto Review is unavailable in DSH chats.'
+        )
+      }
       return agent === 'claude'
         ? t(
             'components.native-chat.composer.permissionAskDescription',

@@ -24554,6 +24554,7 @@
         "permissions": "Permissões",
         "permissionAsk": "Pedir aprovação",
         "permissionAskDescription": "Pede aprovação antes de edições e comandos que suas configurações não permitem",
+        "permissionAskDshDescription": "Pede aprovação para ações restritas. O Auto Review não está disponível nos chats do DSH.",
         "permissionAskSharedDescription": "Pede aprovação antes de edições ou comandos que ainda não tem permissão para realizar",
         "permissionAcceptEdits": "Aceitar edições",
         "permissionAcceptEditsDescription": "Aprova edições e comandos de arquivo; pede aprovação para o restante",

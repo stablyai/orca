@@ -2277,6 +2277,7 @@
         "permissionAuto": "Benim yerime onayla",
         "permissionFullAccess": "Tam erişim",
         "permissionAskDescription": "Ayarlarınızın izin vermediği düzenleme ve komutlardan önce sorar",
+        "permissionAskDshDescription": "Kısıtlı işlemler için onayınızı ister. DSH sohbetlerinde otomatik inceleme kullanılamaz.",
         "permissionAskSharedDescription": "Önceden izin verilmemiş düzenleme veya komutlardan önce sorar",
         "permissionAcceptEditsAntigravityDescription": "Dosya düzenlemelerini onaylar; diğer işlemler için sorar",
         "permissionAcceptEditsDescription": "Dosya düzenlemelerini ve dosya komutlarını onaylar; diğer işlemler için sorar",

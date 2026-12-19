@@ -2369,6 +2369,7 @@
         "permissionAuto": "Aprobar por mí",
         "permissionFullAccess": "Acceso total",
         "permissionAskDescription": "Pregunta antes de ediciones y comandos que tu configuración no permite",
+        "permissionAskDshDescription": "Pide aprobación para acciones restringidas. Auto Review no está disponible en los chats de DSH.",
         "permissionAskSharedDescription": "Pregunta antes de ediciones o comandos que aún no tiene permitidos",
         "permissionAcceptEditsAntigravityDescription": "Aprueba ediciones de archivos; pregunta por lo demás",
         "permissionAcceptEditsDescription": "Aprueba ediciones y comandos de archivos; pregunta por lo demás",

@@ -40,6 +40,10 @@ const ANTIGRAVITY_DESCRIPTIONS: Partial<Record<AgentChatPermissionMode, string>>
 }
 
 const AGENT_DESCRIPTIONS = new Map<string, Partial<Record<AgentChatPermissionMode, string>>>([
+  [
+    'dsh',
+    { ask: 'Asks you to approve restricted actions. Auto Review is unavailable in DSH chats.' }
+  ],
   ['codex', CODEX_DESCRIPTIONS],
   ['claude', {}],
   ['antigravity', ANTIGRAVITY_DESCRIPTIONS]

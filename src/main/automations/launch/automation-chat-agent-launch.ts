@@ -1,3 +1,4 @@
+import { agentChatPermissionModes } from '../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { automationCanonicalLaunchSetup } from '../../../shared/automations/launch/automation-canonical-launch-setup'
 import { automationLaunchInputs } from '../../../shared/automations/launch/automation-launch-choices'
 import type { Automation } from '../../../shared/automations/automation-definition'
@@ -60,6 +61,16 @@ async function launchChat(
   request: AutomationChatLaunchRequest
 ): Promise<AutomationChatAgentLaunch> {
   const { automation, run, target, gate } = request
+  const setup = automationCanonicalLaunchSetup(automation)
+  if (
+    automation.agentId === 'dsh' &&
+    setup.launchPreferences?.permissionMode === 'auto' &&
+    !agentChatPermissionModes(automation.agentId)?.modes.includes('auto')
+  ) {
+    throw new AutomationRunLaunchError(
+      'DeepSeek Harness chats do not support Auto Review. Choose Ask for approval and start a new chat.'
+    )
+  }
   let published: AutomationChatAgentLaunch | undefined
   if (automation.reuseSession && automation.workspaceId) {
     const reused = await reuseAutomationChat(runtime, request)
@@ -67,10 +78,7 @@ async function launchChat(
       return reused
     }
   }
-  const views = automationLaunchInputs(
-    automation.agentId,
-    automationCanonicalLaunchSetup(automation)
-  )
+  const views = automationLaunchInputs(automation.agentId, setup)
   const operationId = automationRunOperationId(run, 'fresh-launch')
   gate.check()
   try {

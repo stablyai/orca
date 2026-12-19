@@ -2303,6 +2303,7 @@
         "permissionAuto": "替我批准",
         "permissionFullAccess": "完全访问",
         "permissionAskDescription": "在设置未允许的编辑和命令前询问",
+        "permissionAskDshDescription": "受限操作需要你批准。DSH 聊天不支持自动审核。",
         "permissionAskSharedDescription": "在执行尚未获准的编辑或命令前询问",
         "permissionAcceptEditsAntigravityDescription": "批准文件编辑，其余操作会询问",
         "permissionAcceptEditsDescription": "批准文件编辑和文件命令，其余操作会询问",

@@ -1,3 +1,4 @@
+import type { CoordinatorChatPermission } from '../worker-chat-permission'
 import { workerSelection } from '../../../../../../../../shared/orchestration/workers/worker-settings'
 import {
   AGENT_PROMPT_EFFECT_TIMEOUT_MS,
@@ -46,6 +47,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   dispatchId: string
   dispatchDepth: number
   structuredSession: StructuredSession
+  parentMode?: CoordinatorChatPermission['mode']
   terminalHandle: string
   coordinatorHandle: string
   devMode: boolean | undefined
@@ -98,7 +100,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
       })
   const warning = joinWorkerStartWarnings(
     args.terminalRevealWarning,
-    await workerPermissionWarning(structuredSession)
+    await workerPermissionWarning(structuredSession, args.parentMode)
   )
   effects.push({
     kind: 'dispatch_input',
@@ -240,11 +242,17 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   }
 }
 
-/** A worker whose agent turned its first-start Auto down on this account runs in Ask. */
-async function workerPermissionWarning(session: StructuredSession): Promise<string | undefined> {
+/** Report Auto resolving to Ask at worker creation or at first start. */
+async function workerPermissionWarning(
+  session: StructuredSession,
+  parentMode: CoordinatorChatPermission['mode'] | undefined
+): Promise<string | undefined> {
   const record = session?.host.deps.store.getRecord(session.identity.sessionId)
   if (!session || record?.permissionMode !== 'ask') {
     return undefined
+  }
+  if (record.provider === 'dsh' && parentMode === 'auto') {
+    return 'This DeepSeek Harness worker runs in Ask for approval. Auto Review is unavailable in DSH chats. Approval requests need a person.'
   }
   const opened = await session.host.conversation(session.identity.sessionId).catch(() => null)
   if (!firstStartFellBackToAsk(opened)) {

@@ -24328,6 +24328,7 @@
         "permissions": "Разрешения",
         "permissionAsk": "Запрашивать разрешение",
         "permissionAskDescription": "Спрашивает перед правками и командами, которые не разрешены настройками",
+        "permissionAskDshDescription": "Запрашивает разрешение на ограниченные действия. Автопроверка в чатах DSH недоступна.",
         "permissionAskSharedDescription": "Спрашивает перед правками и командами, на которые ещё нет разрешения",
         "permissionAcceptEdits": "Разрешать правки",
         "permissionAcceptEditsDescription": "Разрешает правки и команды для работы с файлами; для остального спрашивает",

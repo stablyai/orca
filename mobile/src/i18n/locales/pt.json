@@ -2336,6 +2336,7 @@
         "permissionAuto": "Aprovar por mim",
         "permissionFullAccess": "Acesso total",
         "permissionAskDescription": "Pede aprovação antes de edições e comandos que suas configurações não permitem",
+        "permissionAskDshDescription": "Pede aprovação para ações restritas. O Auto Review não está disponível nos chats do DSH.",
         "permissionAskSharedDescription": "Pede aprovação antes de edições ou comandos que ainda não tem permissão para realizar",
         "permissionAcceptEditsAntigravityDescription": "Aprova edições de arquivo; pede aprovação para o restante",
         "permissionAcceptEditsDescription": "Aprova edições e comandos de arquivo; pede aprovação para o restante",
