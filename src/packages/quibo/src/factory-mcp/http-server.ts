@@ -2,7 +2,8 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { networkInterfaces } from 'node:os'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import { createReadMcpServer, type AuditEntry } from './mcp-tools'
+import type { ActionTools } from './action-tools'
+import { createFactoryMcpServer, type AuditEntry } from './mcp-tools'
 import type { ReadTools } from './read-tools'
 
 /** 32 random bytes in base64url. */
@@ -80,6 +81,8 @@ export type FactoryMcpServerOptions = {
   tools: ReadTools
   /** Grants the read scope. Required on loopback too. */
   token: string
+  /** Grants the act scope, which includes read. Off unless given. */
+  act?: { token: string; tools: ActionTools }
   /** `127.0.0.1`, `tailscale`, or this machine's Tailscale address. */
   host: string
   port: number
@@ -93,21 +96,26 @@ export type FactoryMcpServer = { address: string; port: number; close: () => Pro
 export async function startFactoryMcpServer(
   options: FactoryMcpServerOptions
 ): Promise<FactoryMcpServer> {
-  const { tools, token, port, rateLimit = DEFAULT_RATE_LIMIT, audit = () => {} } = options
+  const { tools, token, act, port, rateLimit = DEFAULT_RATE_LIMIT, audit = () => {} } = options
   const address = resolveBindAddress(options.host)
-  if (token.length < MIN_TOKEN_LENGTH) {
-    throw new Error(`The token must have at least ${MIN_TOKEN_LENGTH} characters`)
+  if ([token, act?.token].some((value) => value !== undefined && value.length < MIN_TOKEN_LENGTH)) {
+    throw new Error(`A token must have at least ${MIN_TOKEN_LENGTH} characters`)
+  }
+  if (act?.token === token) {
+    throw new Error('The act token must differ from the read token')
   }
   const expected = digest(`Bearer ${token}`)
+  const expectedAct = act && digest(`Bearer ${act.token}`)
+  const secrets = act ? [token, act.token] : [token]
   // Separate counters, so bad tokens cannot lock out the owner of the good one.
   const allowed = createRateLimit(rateLimit)
   const allowedUnauthorized = createRateLimit(rateLimit)
   let hosts: string[] = []
 
-  const reject = (res: ServerResponse, status: number) => {
+  const reject = (res: ServerResponse, status: number, scope: AuditEntry['scope'] = 'read') => {
     audit({
       time: new Date().toISOString(),
-      scope: 'read',
+      scope,
       tool: null,
       project: null,
       outcome: status === 429 ? 'rate-limited' : 'rejected'
@@ -120,34 +128,38 @@ export async function startFactoryMcpServer(
     if (req.headers.origin !== undefined || !hosts.includes(req.headers.host ?? '')) {
       return reject(res, 403)
     }
-    if (!timingSafeEqual(digest(req.headers.authorization ?? ''), expected)) {
+    const given = digest(req.headers.authorization ?? '')
+    const isRead = timingSafeEqual(given, expected)
+    const isAct = expectedAct !== undefined && timingSafeEqual(given, expectedAct)
+    if (!isRead && !isAct) {
       return reject(res, allowedUnauthorized() ? 401 : 429)
     }
+    const scope = isAct ? 'act' : 'read'
     if (!allowed()) {
-      return reject(res, 429)
+      return reject(res, 429, scope)
     }
     if (req.url !== '/mcp') {
-      return reject(res, 404)
+      return reject(res, 404, scope)
     }
     // Stateless: no sessions, so no server-initiated stream to GET or DELETE.
     if (req.method !== 'POST') {
-      return reject(res, 405)
+      return reject(res, 405, scope)
     }
     const raw = await readBody(req)
     if (raw === undefined) {
-      return reject(res, 413)
+      return reject(res, 413, scope)
     }
     let body: unknown
     try {
       body = JSON.parse(raw)
     } catch {
-      return reject(res, 400)
+      return reject(res, 400, scope)
     }
     // One message per request keeps the rate limit meaningful.
     if (Array.isArray(body)) {
-      return reject(res, 400)
+      return reject(res, 400, scope)
     }
-    const mcp = createReadMcpServer(tools, audit, token)
+    const mcp = createFactoryMcpServer(tools, audit, secrets, isAct ? act?.tools : undefined)
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true

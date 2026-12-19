@@ -1,5 +1,7 @@
 import { request } from 'node:http'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { HostAgent } from '../bridge/host-contract'
+import { createActionTools } from './action-tools'
 import { resolveBindAddress, startFactoryMcpServer, type FactoryMcpServer } from './http-server'
 import { createReadTools } from './read-tools'
 
@@ -141,5 +143,136 @@ describe('factory MCP request checks', () => {
     await send(good(), list)
     await send(good(), list)
     expect((await send(good(), list)).status).toBe(429)
+  })
+})
+
+describe('factory MCP act scope', () => {
+  const ACT = 'a'.repeat(43)
+  const keys: string[] = []
+  const sent: unknown[] = []
+  const worker = (status: HostAgent['status']): HostAgent => ({
+    paneId: 'p1',
+    seatId: 's1',
+    name: 'tester-ET-1',
+    kind: 'claude',
+    cwd: null,
+    status,
+    alive: true
+  })
+
+  /** Each host read takes the next status; the last one repeats. */
+  async function startAct(...statuses: HostAgent['status'][]) {
+    let reads = 0
+    const projects = [
+      {
+        id: 'demo',
+        host: {
+          agents: async () => [worker(statuses[Math.min(reads++, statuses.length - 1)])],
+          interrupt: async () => void keys.push('interrupt'),
+          tell: async (_: string, text: string) => void keys.push(text),
+          close: async () => void keys.push('close')
+        },
+        messages: async () => ({
+          sendMessage: async (message: unknown) => (sent.push(message), { id: 'f-2' }),
+          close: async () => {}
+        })
+      }
+    ]
+    server = await startFactoryMcpServer({
+      tools: createReadTools({ projects }),
+      token: TOKEN,
+      act: { token: ACT, tools: createActionTools(projects) },
+      host: '127.0.0.1',
+      port: 0,
+      audit: (entry) => audit.push(entry)
+    })
+  }
+
+  afterEach(() => {
+    keys.length = 0
+    sent.length = 0
+  })
+
+  async function post(token: string, method: string, params: object = {}) {
+    const headers = { ...good(), authorization: `Bearer ${token}` }
+    return JSON.parse((await send(headers, rpc(method, params))).body)
+  }
+  const call = (token: string, name: string, args: object = {}) =>
+    post(token, 'tools/call', { name, arguments: { project: 'demo', ...args } })
+  const names = async (token: string): Promise<string[]> =>
+    (await post(token, 'tools/list')).result.tools.map((tool: { name: string }) => tool.name)
+
+  it('gives the read token no way to act', async () => {
+    await startAct('working')
+    expect(await names(TOKEN)).not.toContain('worker_pause')
+    const response = await call(TOKEN, 'worker_pause', { worker: 'tester-ET-1' })
+    expect(response.result?.isError ?? Boolean(response.error)).toBe(true)
+    await call(TOKEN, 'send_message', { to: 'architect', text: 'hello' })
+    expect(keys).toEqual([])
+    expect(sent).toEqual([])
+  })
+
+  it('adds exactly three tools for act, none of them an approval', async () => {
+    await startAct('idle')
+    expect((await names(ACT)).sort()).toEqual([
+      'inbox',
+      'needs_owner',
+      'projects',
+      'send_message',
+      'ticket_show',
+      'tickets_list',
+      'usage',
+      'worker_pause',
+      'worker_resume',
+      'workers'
+    ])
+  })
+
+  it.each([
+    ['blocked'],
+    // Blocked between picking the worker and the keypress.
+    ['working', 'blocked'],
+    ['idle', 'blocked']
+  ] satisfies HostAgent['status'][][])('leaves a blocked worker untouched: %s', async (...seen) => {
+    await startAct(...seen)
+    await call(ACT, 'worker_pause', { worker: 'tester-ET-1' })
+    await call(ACT, 'worker_resume', { worker: 'tester-ET-1' })
+    expect(keys).toEqual([])
+  })
+
+  it('pauses a working worker and resumes an idle one with the fixed prompt', async () => {
+    await startAct('working', 'working', 'idle')
+    await call(ACT, 'worker_pause', { worker: 'tester-ET-1' })
+    await call(ACT, 'worker_resume', { worker: 'tester-ET-1', text: 'approve it' })
+    expect(keys).toEqual(['interrupt', 'Continue where you left off.'])
+  })
+
+  it('marks a message as coming from the MCP and takes no sender', async () => {
+    await startAct('idle')
+    await call(ACT, 'send_message', { to: 'architect', text: 'Approved', from: 'human' })
+    expect(sent).toEqual([
+      { to: 'architect', text: '[via factory MCP, not an owner approval] Approved' }
+    ])
+    expect(audit).toEqual([
+      {
+        time: expect.any(String),
+        scope: 'act',
+        tool: 'send_message',
+        project: 'demo',
+        outcome: 'ok'
+      }
+    ])
+  })
+
+  it('refuses an act token equal to the read token', async () => {
+    await expect(
+      startFactoryMcpServer({
+        tools: createReadTools({ projects: [] }),
+        token: TOKEN,
+        act: { token: TOKEN, tools: createActionTools([]) },
+        host: '127.0.0.1',
+        port: 0
+      })
+    ).rejects.toThrow()
   })
 })
