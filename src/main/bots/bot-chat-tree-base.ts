@@ -32,6 +32,7 @@ import {
   structuredSessionMailReachWith
 } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { isStructuredWorkerSession } from '../runtime/orchestration/addressing/orchestration-party'
 import {
   readSessionParties,
   type SessionPartyReader
@@ -160,7 +161,7 @@ export function botChatBaseChat(
   build: BotChatBasePartial
 ): BotChatBaseChat | null {
   const row = botChatBaseRow(ctx, bot, record, build)
-  return row
+  return row && !isStructuredWorkerSession(row.id, ctx.db, store)
     ? botChatBaseChatOfRow(
         ctx.db,
         store,
@@ -240,11 +241,8 @@ export function buildBotChatBase(
     }
   }
   for (const link of inputs.links) {
-    const origin: BotChatOrigin = Object.hasOwn(CONNECTOR_SOURCE_NAMES, link.source)
-      ? link.source
-      : 'side'
     originBySessionId.set(rootOf(link.sessionId), {
-      origin,
+      origin: Object.hasOwn(CONNECTOR_SOURCE_NAMES, link.source) ? link.source : 'side',
       ...(link.place ? { label: link.place } : {}),
       ...(link.title ? { title: link.title } : {})
     })
@@ -268,10 +266,14 @@ export function buildBotChatBase(
         running.kind === 'here' && isOrcaSessionId(running.sessionId) ? [row.id] : []
       )
     )
+    // A worker a Dispatch started in the bot's home is not a side chat. A chat running elsewhere,
+    // or one that can't be verified, is judged without this host's rows, as reach is.
     for (const { record, row, running } of rows) {
-      const chat = botChatBaseChatOfRow(parties, store, record, row, running, partial)
-      chats.set(chat.chatId, chat)
-      sessionOfChat.set(chat.chatId, record.sessionId)
+      if (running.kind !== 'here' || !isStructuredWorkerSession(row.id, parties, store)) {
+        const chat = botChatBaseChatOfRow(parties, store, record, row, running, partial)
+        chats.set(chat.chatId, chat)
+        sessionOfChat.set(chat.chatId, record.sessionId)
+      }
     }
   }
   const terminalChats = new Set(
@@ -306,11 +308,10 @@ export function buildBotChatBase(
   const chatOfPaneKey = (paneKey: string): string | null => {
     const sessionId = sessionByPaneKey.get(paneKey)
     const runChat = runByPaneKey.get(paneKey)
-    return sessionId
-      ? chatOfSession(sessionId)
-      : runChat && terminalChats.has(runChat)
-        ? runChat
-        : null
+    if (sessionId) {
+      return chatOfSession(sessionId)
+    }
+    return runChat && terminalChats.has(runChat) ? runChat : null
   }
   const placement = new BotDispatchPlacement(chatOfSession, chatOfPaneKey, {
     orcaSessionIds: sessionIds,

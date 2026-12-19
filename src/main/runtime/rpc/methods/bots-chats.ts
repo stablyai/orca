@@ -26,6 +26,7 @@ import {
   readAgentSessionRecordStore,
   type AgentSessionRecordReader
 } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
+import { isStructuredWorkerSession } from '../../orchestration/addressing/orchestration-party'
 import { readSessionParties } from '../../orchestration/addressing/session-party-reader'
 import { ensurePersistedStructuredAgentSessionHostUnlessRefused } from '../../agent-session/installation/structured-agent-session-host-refusal'
 import { createStructuredSessionReachContext } from '../../orchestration/mailbox/routing/structured-session-mail-address'
@@ -298,7 +299,13 @@ export function listBotChats(
     rows.flatMap(({ row, sessionId }) => (running(sessionId).kind === 'here' ? [row.id] : []))
   )
   const context = { ...createStructuredSessionReachContext(store, parties), running }
+  // A worker a Dispatch started in the bot's home is not the bot's chat. A chat running elsewhere,
+  // or one that can't be verified, is judged without this host's rows, as reach is.
   return rows
+    .filter(
+      ({ row, sessionId }) =>
+        running(sessionId).kind !== 'here' || !isStructuredWorkerSession(row.id, parties, store)
+    )
     .map(({ row, sessionId }): BotChatRow => {
       const recipient = { sessionId, address: formatOrcaSessionAddress(sessionId) }
       // The delivery check itself, so a picker lists exactly the chats mail would reach.

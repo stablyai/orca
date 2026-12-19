@@ -83,7 +83,13 @@ describe('bots.chats at fleet scale', () => {
     setStructuredAgentSessionHost({
       deps: { store: hostStore }
     } as unknown as StructuredAgentSessionHost)
-    const store = conversationRecordReader(hostStore)
+    const store = {
+      ...conversationRecordReader(hostStore),
+      // A record this build cannot read (170) is still listed from its observation fields, but a
+      // read cannot verify it: it lists as unverifiable, not as a closed chat.
+      getRecord: (sessionId: string) =>
+        hostStore.isSessionUnreadable(sessionId) ? null : hostStore.getConversation(sessionId)
+    }
     const db = new OrchestrationDb(join(root, 'orchestration.db'))
     // A worker a Dispatch recorded whose identity this host no longer has.
     const worker = testOrcaSessionId(id(107))
@@ -113,6 +119,7 @@ describe('bots.chats at fleet scale', () => {
       expect(new Set(rows.map((row) => row.reason))).toEqual(
         new Set([undefined, 'ended', 'unverifiable'])
       )
+      expect(rows.some((row) => row.id === id(107))).toBe(false)
       expect(rows.find((row) => row.self)?.id).toBe(id(65))
       expect(rows.some((row) => row.id === id(170))).toBe(true)
 
