@@ -53,10 +53,16 @@ export type BotTurnGiven = BotTurnSkills & {
   scannedThrough: number | null
   /** Monotonic counter bumped on launch, handover/plan, and turnEnded entry so stale ends never mark idle. */
   turnEpoch: number
+  /** Monotonic counter bumped when a fresh conversation or rewind replaces the prior context. */
+  conversationEpoch: number
   /** Highest completedAt observed across settled turns; null until a turn with a finite completedAt settles. */
   lastTurnCompletedAt: number | null
   /** True while a turn may be in flight (from launch/handover/plan/turnEnded entry until endBotTurnMemory settles). */
   turnActive: boolean
+  /** True after a turn had an unrecorded tool failure; nudges the next direct owner turn once. */
+  lessonCapturePending: boolean
+  /** Monotonic revision bumped whenever `lessonCapturePending` transitions, so an accepted send only consumes its own reminder. */
+  lessonCaptureRevision: number
   /** Orca's Tools and Rules: the host's now, and what the agent holds. */
   orcaRules: BotTurnRules
 }
@@ -116,8 +122,11 @@ export function launchedBotTurnGiven(launch: {
     receiptAtStart: null,
     scannedThrough: null,
     turnEpoch: (prior?.turnEpoch ?? 0) + 1,
+    conversationEpoch: kept ? kept.conversationEpoch : (prior?.conversationEpoch ?? 0) + 1,
     lastTurnCompletedAt: resumed ? (prior?.lastTurnCompletedAt ?? null) : null,
     turnActive: true,
+    lessonCapturePending: kept?.lessonCapturePending ?? false,
+    lessonCaptureRevision: kept?.lessonCaptureRevision ?? 0,
     skillsNow: null,
     skills: fingerprint(null),
     skillProjects: launch.skillProjects,
@@ -136,6 +145,8 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
     idleItems: null,
     personTurns: null,
     firstRunRulesGiven: false,
+    lessonCapturePending: false,
+    lessonCaptureRevision: entry.lessonCaptureRevision + 1,
     lastHad: {
       soul: entry.soul ?? entry.lastHad.soul,
       memory: entry.memory ?? entry.lastHad.memory
@@ -145,7 +156,33 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
 
 /** A rewind in place (Codex) drops the record's rules receipt (`held` null) without a relaunch. */
 export function rewoundBotTurnFiles(entry: BotTurnGiven, held: Held): Partial<BotTurnGiven> {
-  return held === null && entry.orcaRules.recorded !== null ? clearedBotTurnFiles(entry) : {}
+  if (held !== null) {
+    return {}
+  }
+  const epoch = { conversationEpoch: entry.conversationEpoch + 1 }
+  return entry.orcaRules.recorded !== null
+    ? { ...clearedBotTurnFiles(entry), ...epoch }
+    : {
+        lessonCapturePending: false,
+        lessonCaptureRevision: entry.lessonCaptureRevision + 1,
+        ...epoch
+      }
+}
+
+/** Snapshot recorded when a turn starts so turn-end bookkeeping can attribute own edits. */
+export function botTurnStartFields(
+  entry: BotTurnGiven,
+  memory: string | null,
+  topics: BotMemoryTopics,
+  topicsKey: string,
+  version: number
+): Partial<BotTurnGiven> {
+  return {
+    memoryAtStart: fingerprint(memory),
+    receiptAtStart: { memory, topics, version },
+    topicsAtStart: topicsKey,
+    ...(entry.topics ? {} : { topics })
+  }
 }
 
 /** SOUL.md, MEMORY.md and memory/ as a turn of any kind sends them: each that differs from what the
