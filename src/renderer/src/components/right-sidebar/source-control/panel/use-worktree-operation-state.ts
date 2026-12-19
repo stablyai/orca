@@ -43,6 +43,7 @@ export function useSourceControlWorktreeOperationState({
   const isAbortingOperation = useStore(operationView, (s) => s.isAbortingOperation)
   const isContinuingRebase = useStore(operationView, (s) => s.isContinuingRebase)
   const rebaseAutoStash = useStore(operationView, (s) => s.rebaseAutoStash)
+  const rebaseRun = useStore(operationView, (s) => s.rebaseRun)
   const rebaseStop = useStore(operationView, (s) => s.rebaseStop)
   const rebaseStopInspectFailure = useStore(operationView, (s) => s.rebaseStopInspectFailure)
   const orcaRebase = useStore(operationView, (s) => s.orcaRebase)
@@ -76,6 +77,9 @@ export function useSourceControlWorktreeOperationState({
       ...(observedConflictOperation !== conflictOperation
         ? { rebaseStop: null, rebaseStopInspectFailure: null }
         : {}),
+      ...(rebaseRun && !rebaseRun.running && conflictOperation !== 'rebase'
+        ? { rebaseRun: null }
+        : {}),
       ...(remoteActionError &&
       remoteActionErrorSettledByConflictOperation(
         remoteActionError,
@@ -85,7 +89,7 @@ export function useSourceControlWorktreeOperationState({
         ? { remoteActionError: null }
         : {})
     })
-  }, [conflictOperation, operationStore])
+  }, [conflictOperation, operationStore, rebaseRun])
 
   return {
     activeRemoteActionSequence,
@@ -102,6 +106,7 @@ export function useSourceControlWorktreeOperationState({
     operationView,
     recordBranchSwitchOutcome,
     rebaseAutoStash,
+    rebaseRun,
     rebaseStop,
     rebaseStopInspectFailure,
     orcaRebase,

@@ -24,8 +24,12 @@ import type { PullRequestGenerationContext } from '@/store/slices/hosted-review/
 import { refreshGitStatusForWorktree } from './git-status-refresh'
 
 export type SourceControlStatusRefresh = {
-  refreshActiveGitStatus: (signal?: AbortSignal) => Promise<void>
-  refreshActiveGitStatusAfterMutation: () => Promise<void>
+  refreshActiveGitStatus: (
+    signal?: AbortSignal,
+    onStatusAccepted?: (() => void) | null
+  ) => Promise<void>
+  /** onStatusRead runs once status is stored, before any upstream comparison, or the read gives up. */
+  refreshActiveGitStatusAfterMutation: (onStatusRead?: (() => void) | null) => Promise<void>
   refreshGitStatusAfterPullRequestGeneration: (
     context: PullRequestGenerationContext
   ) => Promise<void>
@@ -63,7 +67,7 @@ export function useSourceControlStatusRefresh({
     })
   )
   const refreshActiveGitStatus = useCallback(
-    async (signal?: AbortSignal): Promise<void> => {
+    async (signal?: AbortSignal, onStatusAccepted?: (() => void) | null): Promise<void> => {
       if (!activeWorktreeId || !worktreePath || isFolder || !activeRepoTarget) {
         return
       }
@@ -80,18 +84,26 @@ export function useSourceControlStatusRefresh({
         connectionId: copy.connectionId,
         pushTarget: activePushTarget,
         deps: useAppStore.getState(),
-        request: { admissionTier: 'interactive', ...(signal ? { signal } : {}) }
+        request: {
+          admissionTier: 'interactive',
+          ...(signal ? { signal } : {}),
+          ...(onStatusAccepted ? { onStatusAccepted } : {})
+        }
       })
     },
     [activeCopyHostId, activeRepoTarget, activeWorktreeId, activePushTarget, isFolder, worktreePath]
   )
-  const refreshActiveGitStatusAfterMutation = useCallback(async (): Promise<void> => {
-    try {
-      await refreshActiveGitStatus()
-    } catch (error) {
-      console.warn('[SourceControl] post-mutation git status refresh failed', error)
-    }
-  }, [refreshActiveGitStatus])
+  const refreshActiveGitStatusAfterMutation = useCallback(
+    async (onStatusRead?: (() => void) | null): Promise<void> => {
+      try {
+        await refreshActiveGitStatus(undefined, onStatusRead)
+      } catch (error) {
+        console.warn('[SourceControl] post-mutation git status refresh failed', error)
+      }
+      onStatusRead?.()
+    },
+    [refreshActiveGitStatus]
+  )
 
   // Offer huge-folder ignores once per desktop worktree; the probe/write is local and managed repos can lack connectionId.
   useEffect(() => {

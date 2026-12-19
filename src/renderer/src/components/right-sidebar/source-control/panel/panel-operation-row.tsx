@@ -11,7 +11,7 @@ import {
 } from './rebase-operation-row'
 import type { SourceControlPanelModel } from './use-panel-model'
 
-/** The panel's paused rebase, merge, cherry-pick or revert, drawn in place of the HEAD row. */
+/** The panel's running rebase, or paused operation, drawn in place of the HEAD row. */
 export function SourceControlOperationRow({
   model,
   worktreeId
@@ -26,9 +26,6 @@ export function SourceControlOperationRow({
   const ai: OperationRowAi = model.sourceControlAiActionsVisible
     ? { busy: recoveryBusy, onPress: () => void model.handleResolveConflictsWithAI() }
     : null
-  if (operation === 'unknown') {
-    return null
-  }
   const identity = model.gitIdentityDisplay
   // A rebase always detaches HEAD, so its sha moves into the tooltip instead of a pill.
   const detachedNote = identity?.kind === 'detached' ? identity.sourceControlLabel : null
@@ -67,11 +64,13 @@ export function SourceControlOperationRow({
     operation === 'rebase' ? (model.rebaseStop?.token ?? null) : null,
     runIdentity ?? null
   ])
-  if (operation === 'rebase') {
-    return model.baseRebaseState.kind === 'rebase_paused' ? (
+  const running = model.rebaseRun?.running === true
+  const paused = model.baseRebaseState.kind === 'rebase_paused' ? model.baseRebaseState : null
+  if (running || operation === 'rebase') {
+    return running || paused ? (
       <RebaseOperationRow
-        paused={model.baseRebaseState}
-        branch={model.rebaseStop?.branch ?? headBranch}
+        paused={running ? null : paused}
+        branch={model.rebaseStop?.branch ?? headBranch ?? model.rebaseRun?.branch ?? null}
         notes={[detachedNote]}
         ai={ai}
         abortTargetKey={abortTargetKey}
@@ -88,6 +87,9 @@ export function SourceControlOperationRow({
         }}
       />
     ) : null
+  }
+  if (operation === 'unknown') {
+    return null
   }
   if (operation === 'merge') {
     return (
