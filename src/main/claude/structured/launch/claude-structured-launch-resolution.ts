@@ -19,6 +19,7 @@ import {
   claudeProviderHandleLeafUuid
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { ClaudeStructuredAuthPolicy } from '../../../claude-accounts/runtime-auth/claude-structured-auth-policy'
+import { applyClaudeLaunchPreparation } from '../../../claude-accounts/runtime-auth/environment'
 import {
   claudeChildEnvAsync,
   resolveClaudeChildEnvSources,
@@ -113,6 +114,10 @@ export async function resolveClaudeStructuredInvocation(
   deps.signal?.throwIfAborted()
   // Preserve proxy credentials alongside ANTHROPIC_BASE_URL for every account.
   const env = await claudeChildEnvAsync(sources, decorateEnv, options)
+  // A saved account's login is outranked by an inherited OAuth token unless the token is removed.
+  if (auth.account === 'managed') {
+    applyClaudeLaunchPreparation(env, { provenance: 'profile:', envPatch: {} })
+  }
   assertStructuredAgentResolutionCurrent(deps.operation)
   deps.signal?.throwIfAborted()
   return { command: sources.command, prefixArgs: sources.prefixArgs, env, account: auth.account }
