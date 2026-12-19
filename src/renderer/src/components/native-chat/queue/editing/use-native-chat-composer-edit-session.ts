@@ -3,11 +3,11 @@ import type {
   NativeChatSendClassification,
   SlashCommandSuggestion
 } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
-import { buildNativeChatPickerItems } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { localizeSlashCommandDescription } from '../../composer/pickers/native-chat-slash-command-descriptions'
 import {
   nativeChatCatalogConversationCommands,
-  nativeChatConversationButtonsDisabled
+  nativeChatConversationButtonsDisabled,
+  runNativeChatConversationCommand
 } from '../../composer/controls/native-chat-conversation-actions'
 import { captureNativeChatEditDraftDestination } from '../../drafts/native-chat-composer-draft-memory'
 import { useNativeChatPickerCommandDispatch } from '../../composer/pickers/use-native-chat-picker-command-dispatch'
@@ -199,14 +199,7 @@ export function useNativeChatComposerEditSession({
   )
   // The mouse buttons dispatch the catalog's clear/compact exactly as Enter on a pick does.
   const runConversationCommand = useCallback(
-    (name: string) => {
-      const item = buildNativeChatPickerItems(agentCommands, [], '', '/').find(
-        (entry) => entry.kind === 'command' && entry.name === name
-      )
-      if (item?.kind === 'command') {
-        dispatchPickerCommand(item)
-      }
-    },
+    (name: string) => runNativeChatConversationCommand(agentCommands, name, dispatchPickerCommand),
     [agentCommands, dispatchPickerCommand]
   )
   const conversationLabel = (name: string): string | undefined =>
