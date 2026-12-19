@@ -23440,6 +23440,7 @@
       },
       "composer": {
         "planMode": "Planla",
+        "modePending": "Sohbet modu değiştiriliyor…",
         "send": "Gönder",
         "alternateSteerHint": "Yönlendirmek için {{shortcut}}",
         "alternateInterruptHint": "Kesip göndermek için {{shortcut}}",
@@ -23515,6 +23516,7 @@
         "sentNotConfirmed": "Ajana gönderildi, onaylanmadı",
         "setWhenSessionStarts": "Oturum başladığında ayarlanır.",
         "availableAfterSessionStarts": "Oturum başladıktan sonra kullanılabilir.",
+        "optionUpdateDelayed": "Seçeneğin güncellenmesi beklenenden uzun sürüyor",
         "optionUpdateFailed": "Seçenek güncellenemedi",
         "optionValue": {
           "none": "Yok",
@@ -23568,6 +23570,7 @@
           "xhigh": "Çok yüksek"
         },
         "imageUnavailable": "Önizleme kullanılamıyor",
+        "enterPlanMode": "Plan moduna geç",
         "exitPlanMode": "Plan modundan çık",
         "moreControls": "Diğer sohbet kontrolleri",
         "permissionAppliesNextMessage": "{{saved}} sonraki mesajınızda geçerli olur; şu anda {{active}} kullanılıyor",

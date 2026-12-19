@@ -260,7 +260,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       optimisticSendOutcome,
       terminalTabId
     })
-    const { goalMode, ...submission } = useNativeChatComposerSubmit({
+    const { goalMode, planMode, ...submission } = useNativeChatComposerSubmit({
       agent,
       textareaRef,
       structuredTransport,
@@ -284,6 +284,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       messageDelivery: submission.messageDelivery,
       imageAttachments,
       pastedTextSaving: attachments.pastedTextSaving,
+      modePending: submission.modePending && !editSession,
       disabled,
       structuredTransport,
       editSession,
@@ -402,7 +403,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             onPaste={handlePasteEvent}
             pickerListboxId={picker.listboxId}
             onChoosePickerItem={goalMode.interceptPick(orcaCommands.interceptPick(completeItem))}
-            goalMode={goalMode}
             onRetrySkills={picker.retrySkills}
             onChooseMentionFile={mentions.chooseMention}
             onRemoveImageAttachment={attachments.removeImageAttachment}
@@ -414,8 +414,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             sessionOptionsSnapshot={sessionOptions.snapshot}
             sessionOptionsPickerRequest={structuredTransport?.optionPickerRequest ?? null}
             harnessSwitch={structuredTransport?.harnessSwitch ?? null}
-            {...{ agent, launchPrompt, workspaceFooter, imageAttachments, contextUsage }}
-            {...fieldOverrides}
+            {...{ agent, launchPrompt, workspaceFooter, imageAttachments, goalMode, contextUsage }}
+            {...{ planMode: editSession ? null : planMode, ...fieldOverrides }}
           />
         </NativeChatComposerRoomProvider>
       </div>

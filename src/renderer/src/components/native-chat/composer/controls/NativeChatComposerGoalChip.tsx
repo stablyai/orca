@@ -7,10 +7,12 @@ export function NativeChatComposerGoalChip(props: { onExit: () => void }): React
   // Not "Clear goal": that is the banner's action on the provider's goal, and this only leaves the mode.
   return (
     <NativeChatComposerModeChip
-      icon={Goal}
+      actionLabel={t('components.native-chat.goal.exitMode', 'Exit goal mode')}
+      onClick={props.onExit}
+      active
       label={t('components.native-chat.goal.chip', 'Goal')}
-      exitLabel={t('components.native-chat.goal.exitMode', 'Exit goal mode')}
-      onExit={props.onExit}
-    />
+    >
+      <Goal aria-hidden />
+    </NativeChatComposerModeChip>
   )
 }

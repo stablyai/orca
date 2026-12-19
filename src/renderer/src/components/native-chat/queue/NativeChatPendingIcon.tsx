@@ -7,10 +7,12 @@ const PENDING_SPINNER_DELAY_MS = 200
 /** Reuse the icon’s size for the delayed spinner so pending actions cannot resize the button. */
 export function NativeChatPendingIcon({
   pending,
+  delayMs = PENDING_SPINNER_DELAY_MS,
   className,
   children
 }: {
   pending: boolean
+  delayMs?: number
   /** The icon's size classes, given to the spinner too. */
   className: string
   children: ReactNode
@@ -21,8 +23,8 @@ export function NativeChatPendingIcon({
       setShowSpinner(false)
       return
     }
-    const timer = setTimeout(() => setShowSpinner(true), PENDING_SPINNER_DELAY_MS)
+    const timer = setTimeout(() => setShowSpinner(true), delayMs)
     return () => clearTimeout(timer)
-  }, [pending])
+  }, [delayMs, pending])
   return showSpinner ? <LoadingSpinner className={className} /> : <>{children}</>
 }

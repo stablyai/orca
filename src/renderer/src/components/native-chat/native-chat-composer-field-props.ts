@@ -11,6 +11,7 @@ import type {
   SessionOptionsSurface
 } from '../../../../shared/native-chat/input/native-chat-session-options'
 import type { NativeChatComposerGoalMode } from './composer/submit/use-native-chat-composer-submit'
+import type { NativeChatPlanModeControl } from './composer/controls/NativeChatComposerPlanChip'
 import type { NativeChatFollowUpBehavior } from '../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { NativeChatSteerChordPreview } from '../../../../shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
 import type { NativeChatImageRuntimeContext } from './media/images/native-chat-image-runtime-context'
@@ -88,6 +89,7 @@ export type NativeChatComposerFieldProps = {
   onStop?: () => void
   sessionOptionsSurface: SessionOptionsSurface | null
   sessionOptionsSnapshot: SessionOptionDescriptor[]
+  planMode?: NativeChatPlanModeControl
   contextUsage?: NativeChatContextUsageSummary | null
   sessionOptionsPickerRequest?: NativeChatOptionPickerRequest | null
   harnessSwitch?: NativeChatHarnessSwitchControl | null
