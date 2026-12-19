@@ -36,14 +36,17 @@ export type OwnerUsageState =
 export type OwnerUsageFailureReason = OwnerAccountsFailure | 'unsupported-owner'
 
 type UsageProviderKey = {
-  [K in keyof RateLimitState]-?: RateLimitState[K] extends ProviderRateLimits | null ? K : never
+  [K in keyof RateLimitState]-?: RateLimitState[K] extends ProviderRateLimits | null
+    ? [NonNullable<RateLimitState[K]>] extends [never]
+      ? never
+      : K
+    : never
 }[keyof RateLimitState]
 
 // Why a Record: a new provider is a compile error here, not a silent leak of local numbers.
 const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider']> = {
   claude: 'claude',
   codex: 'codex',
-  gemini: 'gemini',
   opencodeGo: 'opencode-go',
   kimi: 'kimi',
   minimax: 'minimax',
@@ -107,6 +110,7 @@ function adoptRemoteRateLimits(remote: RateLimitState): RateLimitState {
   return {
     ...remote,
     ...mapProviders((key) => partial[key] ?? null),
+    gemini: null,
     minimaxCookieConfigured: partial.minimaxCookieConfigured === true,
     minimaxApiKeyConfigured: partial.minimaxApiKeyConfigured === true,
     opencodeGoApiKeyConfigured: partial.opencodeGoApiKeyConfigured === true,

@@ -5,7 +5,6 @@ export const StatusBarItem = lazyZodSchema(() =>
   z.enum([
     'claude',
     'codex',
-    'gemini',
     'antigravity',
     'opencode-go',
     'kimi',
@@ -23,6 +22,15 @@ export const StatusBarItem = lazyZodSchema(() =>
   ])
 )
 
+// Older clients still list the retired Gemini CLI usage item; drop it instead of rejecting their list.
+export const StatusBarItems = lazyZodSchema(() =>
+  z
+    .array(z.union([StatusBarItem, z.literal('gemini')]))
+    .transform((items) =>
+      items.filter((item): item is z.infer<typeof StatusBarItem> => item !== 'gemini')
+    )
+)
+
 const StatusBarUsageFormat = lazyZodSchema(() =>
   z.object({
     template: z.string(),
@@ -30,7 +38,6 @@ const StatusBarUsageFormat = lazyZodSchema(() =>
       .object({
         claude: z.string().optional(),
         codex: z.string().optional(),
-        gemini: z.string().optional(),
         'opencode-go': z.string().optional(),
         kimi: z.string().optional(),
         minimax: z.string().optional(),
@@ -49,7 +56,7 @@ const StatusBarUsageFormat = lazyZodSchema(() =>
 const OptionalBoolean = lazyZodSchema(() => z.boolean().optional())
 
 export const ClientUiStatusBarFields = {
-  statusBarItems: lazyZodSchema(() => z.array(StatusBarItem).optional()),
+  statusBarItems: lazyZodSchema(() => StatusBarItems.optional()),
   _portsStatusBarDefaultAdded: OptionalBoolean,
   _kimiStatusBarDefaultAdded: OptionalBoolean,
   _minimaxStatusBarDefaultAdded: OptionalBoolean,

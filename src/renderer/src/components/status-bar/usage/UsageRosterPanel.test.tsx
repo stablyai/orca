@@ -93,7 +93,7 @@ it('sorts readings worst-first and places error and placeholder chips at the end
     reading('cursor', 0),
     reading('copilot', 1),
     {
-      provider: 'gemini',
+      provider: 'kimi',
       status: 'error',
       session: null,
       weekly: null,
@@ -113,7 +113,7 @@ it('sorts readings worst-first and places error and placeholder chips at the end
     'copilot',
     'cursor',
     'opencode-go',
-    'gemini'
+    'kimi'
   ])
 })
 
