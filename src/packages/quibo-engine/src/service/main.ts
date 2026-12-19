@@ -6,6 +6,7 @@ import { servicePaths } from './paths'
 import { runService } from './run-service'
 
 const USAGE = 'usage: quibo-engine-service [run|install|uninstall|status] [--env-file <path>]'
+const STOP_GRACE_MS = 10_000
 
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
@@ -30,6 +31,8 @@ async function main(): Promise<void> {
     })
     console.log(`Engine listening on ${service.url}, machine ${service.machineId}`)
     const shutdown = () => {
+      // Why: stop() waits for live agent runs; recovery re-queues them after the next start.
+      setTimeout(() => process.exit(0), STOP_GRACE_MS)
       service.stop().then(
         () => process.exit(0),
         () => process.exit(1)
