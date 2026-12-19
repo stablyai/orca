@@ -62,6 +62,7 @@ export function NativeChatTranscriptViewport({
             {...scrollerProps}
             // Measurement finds this named scroll root independently of utility classes.
             data-native-chat-scroll
+            data-middle-click-autoscroll-wheel-gesture=""
             aria-label={label ?? t('components.native-chat.transcriptLabel', 'Conversation')}
             // Browser anchoring would add unattributed movement beside the follow policy's anchor.
             className="scrollbar-sleek scrollbar-sleek-contained relative h-full overflow-x-hidden overflow-y-auto [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] focus-visible:outline-none"

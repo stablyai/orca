@@ -1,11 +1,10 @@
 import { useEffect } from 'react'
 import { BROWSER_ANNOTATE_SURFACE_ATTRIBUTE } from '@/components/browser-pane/annotate/palette/annotate-esc-ownership'
 import { findEditablePrimarySelectionPasteTarget } from '@/lib/clipboard/primary-selection/primary-selection-paste'
-
-const DEAD_ZONE_PX = 8
-const SPEED_PX_PER_SECOND_PER_PX = 10
-const MAX_SPEED_PX_PER_SECOND = 3200
-const MAX_FRAME_MS = 32
+import {
+  getMiddleClickAutoscrollScrollPosition,
+  MIDDLE_CLICK_AUTOSCROLL_DEAD_ZONE_PX
+} from './middle-click-autoscroll-model'
 
 const BROWSER_PAGE_SURFACE_SELECTOR = `webview, [data-browser-page-viewport-id], [data-browser-page-mouse-history], [data-browser-page-scroller], [${BROWSER_ANNOTATE_SURFACE_ATTRIBUTE}]`
 
@@ -13,54 +12,9 @@ const BROWSER_PAGE_SURFACE_SELECTOR = `webview, [data-browser-page-viewport-id],
 const INTERACTIVE_SELECTOR =
   'a[href], button, input, textarea, select, summary, [role="tab"], [role="button"], [role="menuitem"], [role="option"]'
 
-export type MiddleClickAutoscrollPosition = {
-  scrollLeft: number
-  scrollTop: number
-}
-
-/** Chrome-style speed: nothing inside the dead zone, then proportional to distance past it, capped. */
-export function getMiddleClickAutoscrollScrollPosition(args: {
-  anchorX: number
-  anchorY: number
-  pointerX: number
-  pointerY: number
-  scrollLeft: number
-  scrollTop: number
-  maxScrollLeft: number
-  maxScrollTop: number
-  elapsedMs: number
-}): MiddleClickAutoscrollPosition | null {
-  const elapsedMs = Math.max(0, Math.min(MAX_FRAME_MS, args.elapsedMs))
-  if (elapsedMs <= 0) {
-    return null
-  }
-  const scrollLeft = stepAxis(
-    args.pointerX - args.anchorX,
-    args.scrollLeft,
-    Math.max(0, args.maxScrollLeft),
-    elapsedMs
-  )
-  const scrollTop = stepAxis(
-    args.pointerY - args.anchorY,
-    args.scrollTop,
-    Math.max(0, args.maxScrollTop),
-    elapsedMs
-  )
-  if (scrollLeft === args.scrollLeft && scrollTop === args.scrollTop) {
-    return null
-  }
-  return { scrollLeft, scrollTop }
-}
-
-function stepAxis(offset: number, current: number, max: number, elapsedMs: number): number {
-  const distance = Math.abs(offset) - DEAD_ZONE_PX
-  if (distance <= 0 || max <= 0) {
-    return current
-  }
-  const speed = Math.min(MAX_SPEED_PX_PER_SECOND, distance * SPEED_PX_PER_SECOND_PER_PX)
-  const delta = Math.sign(offset) * speed * (elapsedMs / 1000)
-  return Math.max(0, Math.min(max, current + delta))
-}
+// Opt-in scrollers (native chat transcript) take one synthetic wheel per direction so their
+// reader-input guards detach/attach follow-end like a real wheel gesture (see onFrame).
+const WHEEL_GESTURE_ATTRIBUTE = 'data-middle-click-autoscroll-wheel-gesture'
 
 function isScrollableElement(element: HTMLElement): boolean {
   const maxScrollLeft = element.scrollWidth - element.clientWidth
@@ -93,10 +47,15 @@ export function findMiddleClickAutoscrollScroller(target: EventTarget | null): H
   if (!(target instanceof Element)) {
     return null
   }
+  // Browser guests are separate WebContents/streamed frames with no host DOM scroller: local
+  // <webview> guests take native input and streamed pages forward middle presses to the guest
+  // (use-remote-browser-page-input.ts), and neither exposes synchronous guest link/scroll
+  // state to this host listener, so claiming here could double-scroll or swallow guest links.
   if (target.closest(BROWSER_PAGE_SURFACE_SELECTOR) !== null) {
     return null
   }
-  // The terminal owns middle-click for primary-selection paste, links and TUI mouse reports.
+  // Terminal panes begin owner-aware autoscroll from their own middle-click handler
+  // (resolveTerminalMiddleClickOwner); generic capture must not claim their surface first.
   if (target.closest('.xterm') !== null) {
     return null
   }
@@ -127,106 +86,158 @@ export function findMiddleClickAutoscrollScroller(target: EventTarget | null): H
 
 type AutoscrollSession = {
   scroller: HTMLElement
+  ownerWindow: Window
   anchorX: number
   anchorY: number
   pointerX: number
   pointerY: number
+  lastWheelDirection: number
   indicator: HTMLElement
   arrows: { up: HTMLElement; down: HTMLElement; left: HTMLElement; right: HTMLElement }
+}
+
+let session: AutoscrollSession | null = null
+let frameId: number | null = null
+let lastFrameTime: number | null = null
+// A cancelling middle-click must not fall through to link/tab/paste follow-ups of that gesture.
+let suppressMiddleFollowup = false
+
+export function cancelMiddleClickAutoscroll(): void {
+  session?.ownerWindow.cancelAnimationFrame(frameId ?? 0)
+  frameId = null
+  lastFrameTime = null
+  session?.indicator.remove()
+  session = null
+}
+
+function createIndicator(ownerDocument: Document, anchorX: number, anchorY: number) {
+  const indicator = ownerDocument.createElement('div')
+  indicator.dataset.middleClickAutoscrollIndicator = ''
+  indicator.setAttribute('aria-hidden', 'true')
+  indicator.style.cssText = `position:fixed;left:${anchorX}px;top:${anchorY}px;width:40px;height:40px;transform:translate(-50%,-50%);border-radius:9999px;border:1px solid var(--border);background:var(--popover);color:var(--popover-foreground);box-shadow:var(--shadow-floating);pointer-events:none;z-index:9999`
+  const makeArrow = (label: string, css: string): HTMLElement => {
+    const arrow = ownerDocument.createElement('span')
+    arrow.textContent = label
+    arrow.style.cssText = `position:absolute;font-size:9px;line-height:1;opacity:.25;${css}`
+    indicator.appendChild(arrow)
+    return arrow
+  }
+  const arrows = {
+    up: makeArrow('▲', 'top:3px;left:50%;transform:translateX(-50%)'),
+    down: makeArrow('▼', 'bottom:3px;left:50%;transform:translateX(-50%)'),
+    left: makeArrow('◀', 'left:4px;top:50%;transform:translateY(-50%)'),
+    right: makeArrow('▶', 'right:4px;top:50%;transform:translateY(-50%)')
+  }
+  const dot = ownerDocument.createElement('span')
+  dot.style.cssText =
+    'position:absolute;left:50%;top:50%;width:4px;height:4px;border-radius:9999px;background:currentColor;transform:translate(-50%,-50%)'
+  indicator.appendChild(dot)
+  ownerDocument.body.appendChild(indicator)
+  return { indicator, arrows }
+}
+
+function updateArrows(): void {
+  if (!session) {
+    return
+  }
+  const dy = session.pointerY - session.anchorY
+  const dx = session.pointerX - session.anchorX
+  session.arrows.up.style.opacity = dy < -MIDDLE_CLICK_AUTOSCROLL_DEAD_ZONE_PX ? '1' : '0.25'
+  session.arrows.down.style.opacity = dy > MIDDLE_CLICK_AUTOSCROLL_DEAD_ZONE_PX ? '1' : '0.25'
+  session.arrows.left.style.opacity = dx < -MIDDLE_CLICK_AUTOSCROLL_DEAD_ZONE_PX ? '1' : '0.25'
+  session.arrows.right.style.opacity = dx > MIDDLE_CLICK_AUTOSCROLL_DEAD_ZONE_PX ? '1' : '0.25'
+}
+
+function onFrame(timestamp: number): void {
+  frameId = null
+  if (!session) {
+    return
+  }
+  if (!session.scroller.isConnected) {
+    cancelMiddleClickAutoscroll()
+    return
+  }
+  const elapsedMs = lastFrameTime === null ? 0 : timestamp - lastFrameTime
+  lastFrameTime = timestamp
+  const scroller = session.scroller
+  const next = getMiddleClickAutoscrollScrollPosition({
+    anchorX: session.anchorX,
+    anchorY: session.anchorY,
+    pointerX: session.pointerX,
+    pointerY: session.pointerY,
+    scrollLeft: scroller.scrollLeft,
+    scrollTop: scroller.scrollTop,
+    maxScrollLeft: scroller.scrollWidth - scroller.clientWidth,
+    maxScrollTop: scroller.scrollHeight - scroller.clientHeight,
+    elapsedMs
+  })
+  if (next) {
+    const direction = Math.sign(next.scrollTop - scroller.scrollTop)
+    if (
+      direction !== 0 &&
+      direction !== session.lastWheelDirection &&
+      scroller.hasAttribute(WHEEL_GESTURE_ATTRIBUTE)
+    ) {
+      session.lastWheelDirection = direction
+      scroller.dispatchEvent(
+        new WheelEvent('wheel', {
+          deltaY: direction < 0 ? -100 : 100,
+          bubbles: true,
+          cancelable: true
+        })
+      )
+    }
+    scroller.scrollTop = next.scrollTop
+    scroller.scrollLeft = next.scrollLeft
+    updateArrows()
+  }
+  frameId = session.ownerWindow.requestAnimationFrame(onFrame)
+}
+
+/** Begin (or replace) a session; surface-specific owners call this after their own checks. */
+export function beginMiddleClickAutoscroll(args: {
+  scroller: HTMLElement
+  clientX: number
+  clientY: number
+}): boolean {
+  const ownerWindow = args.scroller.ownerDocument.defaultView
+  if (!ownerWindow || !args.scroller.isConnected) {
+    return false
+  }
+  cancelMiddleClickAutoscroll()
+  const { indicator, arrows } = createIndicator(
+    args.scroller.ownerDocument,
+    args.clientX,
+    args.clientY
+  )
+  session = {
+    scroller: args.scroller,
+    ownerWindow,
+    anchorX: args.clientX,
+    anchorY: args.clientY,
+    pointerX: args.clientX,
+    pointerY: args.clientY,
+    lastWheelDirection: 0,
+    indicator,
+    arrows
+  }
+  lastFrameTime = null
+  frameId = ownerWindow.requestAnimationFrame(onFrame)
+  return true
 }
 
 /** Chrome-style autoscroll on DOM scrollers; the initiating release does not cancel, matching Chrome. */
 export function installMiddleClickAutoscroll(targetWindow: Window): () => void {
   const targetDocument = targetWindow.document
-  let session: AutoscrollSession | null = null
-  let frameId: number | null = null
-  let lastFrameTime: number | null = null
-  // A cancelling middle-click must not fall through to link/tab/paste follow-ups of that gesture.
-  let suppressMiddleFollowup = false
-
-  const cancel = (): void => {
-    targetWindow.cancelAnimationFrame(frameId ?? 0)
-    frameId = null
-    lastFrameTime = null
-    session?.indicator.remove()
-    session = null
-  }
-
-  const createIndicator = (anchorX: number, anchorY: number) => {
-    const indicator = targetDocument.createElement('div')
-    indicator.dataset.middleClickAutoscrollIndicator = ''
-    indicator.setAttribute('aria-hidden', 'true')
-    indicator.style.cssText = `position:fixed;left:${anchorX}px;top:${anchorY}px;width:40px;height:40px;transform:translate(-50%,-50%);border-radius:9999px;border:1px solid var(--border);background:var(--popover);color:var(--popover-foreground);box-shadow:var(--shadow-floating);pointer-events:none;z-index:9999`
-    const makeArrow = (label: string, css: string): HTMLElement => {
-      const arrow = targetDocument.createElement('span')
-      arrow.textContent = label
-      arrow.style.cssText = `position:absolute;font-size:9px;line-height:1;opacity:.25;${css}`
-      indicator.appendChild(arrow)
-      return arrow
-    }
-    const arrows = {
-      up: makeArrow('▲', 'top:3px;left:50%;transform:translateX(-50%)'),
-      down: makeArrow('▼', 'bottom:3px;left:50%;transform:translateX(-50%)'),
-      left: makeArrow('◀', 'left:4px;top:50%;transform:translateY(-50%)'),
-      right: makeArrow('▶', 'right:4px;top:50%;transform:translateY(-50%)')
-    }
-    const dot = targetDocument.createElement('span')
-    dot.style.cssText =
-      'position:absolute;left:50%;top:50%;width:4px;height:4px;border-radius:9999px;background:currentColor;transform:translate(-50%,-50%)'
-    indicator.appendChild(dot)
-    targetDocument.body.appendChild(indicator)
-    return { indicator, arrows }
-  }
-
-  const updateArrows = (): void => {
-    if (!session) {
-      return
-    }
-    const dy = session.pointerY - session.anchorY
-    const dx = session.pointerX - session.anchorX
-    session.arrows.up.style.opacity = dy < -DEAD_ZONE_PX ? '1' : '0.25'
-    session.arrows.down.style.opacity = dy > DEAD_ZONE_PX ? '1' : '0.25'
-    session.arrows.left.style.opacity = dx < -DEAD_ZONE_PX ? '1' : '0.25'
-    session.arrows.right.style.opacity = dx > DEAD_ZONE_PX ? '1' : '0.25'
-  }
-
-  const onFrame = (timestamp: number): void => {
-    frameId = null
-    if (!session) {
-      return
-    }
-    if (!session.scroller.isConnected) {
-      cancel()
-      return
-    }
-    const elapsedMs = lastFrameTime === null ? 0 : timestamp - lastFrameTime
-    lastFrameTime = timestamp
-    const scroller = session.scroller
-    const next = getMiddleClickAutoscrollScrollPosition({
-      anchorX: session.anchorX,
-      anchorY: session.anchorY,
-      pointerX: session.pointerX,
-      pointerY: session.pointerY,
-      scrollLeft: scroller.scrollLeft,
-      scrollTop: scroller.scrollTop,
-      maxScrollLeft: scroller.scrollWidth - scroller.clientWidth,
-      maxScrollTop: scroller.scrollHeight - scroller.clientHeight,
-      elapsedMs
-    })
-    if (next) {
-      scroller.scrollTop = next.scrollTop
-      scroller.scrollLeft = next.scrollLeft
-      updateArrows()
-    }
-    frameId = targetWindow.requestAnimationFrame(onFrame)
-  }
 
   const onMouseDown = (event: MouseEvent): void => {
     if (session) {
       const wasMiddleButton = event.button === 1
-      cancel()
+      cancelMiddleClickAutoscroll()
       if (wasMiddleButton) {
+        // Consume the cancelling press so pane handlers (e.g. terminal) cannot restart on it.
         event.preventDefault()
+        event.stopPropagation()
         suppressMiddleFollowup = true
       }
       return
@@ -240,18 +251,7 @@ export function installMiddleClickAutoscroll(targetWindow: Window): () => void {
       return
     }
     event.preventDefault()
-    const { indicator, arrows } = createIndicator(event.clientX, event.clientY)
-    session = {
-      scroller,
-      anchorX: event.clientX,
-      anchorY: event.clientY,
-      pointerX: event.clientX,
-      pointerY: event.clientY,
-      indicator,
-      arrows
-    }
-    lastFrameTime = null
-    frameId = targetWindow.requestAnimationFrame(onFrame)
+    beginMiddleClickAutoscroll({ scroller, clientX: event.clientX, clientY: event.clientY })
   }
 
   const onMouseMove = (event: MouseEvent): void => {
@@ -291,19 +291,19 @@ export function installMiddleClickAutoscroll(targetWindow: Window): () => void {
 
   const onKeyDown = (event: KeyboardEvent): void => {
     if (session && event.key === 'Escape') {
-      cancel()
+      cancelMiddleClickAutoscroll()
       event.preventDefault()
       event.stopPropagation()
     }
   }
 
   const onBlur = (): void => {
-    cancel()
+    cancelMiddleClickAutoscroll()
   }
 
   const onVisibilityChange = (): void => {
     if (targetDocument.hidden) {
-      cancel()
+      cancelMiddleClickAutoscroll()
     }
   }
 
@@ -315,7 +315,7 @@ export function installMiddleClickAutoscroll(targetWindow: Window): () => void {
   targetWindow.addEventListener('blur', onBlur)
   targetDocument.addEventListener('visibilitychange', onVisibilityChange)
   return () => {
-    cancel()
+    cancelMiddleClickAutoscroll()
     targetWindow.removeEventListener('mousedown', onMouseDown, { capture: true })
     targetWindow.removeEventListener('mousemove', onMouseMove)
     targetWindow.removeEventListener('mouseup', onMouseUp, { capture: true })

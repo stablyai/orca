@@ -86,6 +86,20 @@ it('detaches follow-end on an unmarked upward scroll with unchanged extent, and 
   ).toBe(true)
 })
 
+// Why: middle-click autoscroll has no wheel event of its own, so it reports one synthetic wheel
+// gesture on its first directional frame; an upward wheel from the end must detach exactly like
+// a real wheel, even while streaming rows change the extent between scroll events.
+it('detaches follow-end on an upward wheel gesture from the end, but not downward or at the top', () => {
+  expect(readerGestureLeavesEnd({ kind: 'wheel', deltaY: -100, zoom: false }, atEnd)).toBe(true)
+  expect(readerGestureLeavesEnd({ kind: 'wheel', deltaY: 100, zoom: false }, atEnd)).toBe(false)
+  expect(
+    readerGestureLeavesEnd(
+      { kind: 'wheel', deltaY: -100, zoom: false },
+      { scrollTop: 0, scrollHeight: 3000, clientHeight: 500 }
+    )
+  ).toBe(false)
+})
+
 it('keeps following on a scrollbar-box press at the end and detaches only once away from the end', () => {
   expect(readerGestureLeavesEnd({ kind: 'scrollbar-press' }, atEnd)).toBe(false)
   expect(

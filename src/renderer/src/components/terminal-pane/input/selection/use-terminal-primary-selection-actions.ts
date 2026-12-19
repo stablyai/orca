@@ -11,8 +11,9 @@ import { pasteTextIntoTerminalPane } from '../paste/terminal-pane-paste-dispatch
 import { formatTerminalPasteExecutionError } from '../paste/terminal-paste-errors'
 import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
 import type { TerminalPaneContextController } from '../../controller/use-terminal-pane-context-actions'
-import { isTerminalMiddleClickActivation } from '../../links/gestures/terminal-link-activation'
 import { isTerminalLinkAtMouseEvent } from '../../links/http/terminal-url-link-hit-testing'
+import { beginMiddleClickAutoscroll } from '@/hooks/app-commands/middle-click-autoscroll'
+import { resolveTerminalMiddleClickOwner } from './terminal-middle-click-owner'
 
 function terminalForcesSelectionForClick(event: React.MouseEvent): boolean {
   return navigator.userAgent.includes('Mac') ? event.altKey : event.shiftKey
@@ -64,29 +65,51 @@ export function useTerminalPrimarySelectionActions({
   )
   const handlePrimarySelectionMiddleMouseDown = useCallback(
     (event: React.MouseEvent<HTMLDivElement>): void => {
-      if (event.button !== 1 || !isPrimarySelectionEnabled()) {
+      if (event.button !== 1) {
         return
       }
       const targetPane = findTerminalPaneForMiddleClick(event.target)
       if (!targetPane) {
         return
       }
+      const terminal = targetPane.terminal
+      const owner = resolveTerminalMiddleClickOwner({
+        primaryPasteEnabled: isPrimarySelectionEnabled(),
+        mouseTrackingMode: terminal.modes.mouseTrackingMode,
+        forceSelection: terminalForcesSelectionForClick(event),
+        modified: event.altKey || event.shiftKey || event.metaKey || event.ctrlKey,
+        hasSelection: terminal.hasSelection(),
+        linkAtPoint: isTerminalLinkAtMouseEvent(terminal, event.nativeEvent),
+        middleClickBehavior: settingsRef.current?.terminalUrlMiddleClickBehavior ?? 'open'
+      })
+      if (owner === 'autoscroll') {
+        const viewport =
+          terminal.element?.querySelector<HTMLElement>('.xterm-viewport') ??
+          targetPane.container.querySelector<HTMLElement>('.xterm-viewport')
+        if (
+          viewport &&
+          beginMiddleClickAutoscroll({
+            scroller: viewport,
+            clientX: event.clientX,
+            clientY: event.clientY
+          })
+        ) {
+          event.preventDefault()
+          event.stopPropagation()
+        }
+        return
+      }
+      if (!isPrimarySelectionEnabled()) {
+        return
+      }
       event.preventDefault()
-      if (
-        settingsRef.current?.terminalUrlMiddleClickBehavior !== 'none' &&
-        isTerminalMiddleClickActivation(event.nativeEvent) &&
-        !targetPane.terminal.hasSelection() &&
-        isTerminalLinkAtMouseEvent(targetPane.terminal, event.nativeEvent)
-      ) {
+      if (owner === 'link') {
         // Why: the link opens on mouseup and its preventDefault blocks Chromium's paste, so nothing pastes here.
         return
       }
       // Arm suppression for Chromium’s mouseup paste whenever Orca may paste; forward tracking-mode reports unless the selection modifier makes Orca the sole paste owner.
       armPrimarySelectionNativePasteSuppression()
-      if (
-        targetPane.terminal.modes.mouseTrackingMode !== 'none' &&
-        !terminalForcesSelectionForClick(event)
-      ) {
+      if (owner === 'tui') {
         return
       }
       const clickedPane = targetPane
