@@ -9,8 +9,16 @@ import type { AgentSessionSlashCommand } from '../agent-session-wire'
 
 const COMPACT_INSTRUCTIONS_HINT = '[instructions]'
 
-/** Structured chats where `/new` aliases host `clear` rather than being parsed by the agent runtime. */
-export const NEW_COMMAND_AGENTS: ReadonlySet<AgentType> = new Set(['codex', 'antigravity'])
+/**
+ * Structured chats where `/new` aliases host `clear` rather than being parsed by the agent runtime.
+ * Pi reads no leading slash of its own: its RPC `get_commands` reports extensions, prompt templates and
+ * skills only, so a typed `/new` would reach the model as prose instead of starting a new chat.
+ */
+export const NEW_COMMAND_AGENTS: ReadonlySet<AgentType> = new Set([
+  'codex',
+  'antigravity',
+  'pi'
+])
 
 export const CONVERSATION_COMMANDS: readonly SlashCommandSuggestion[] = [
   { name: 'clear', description: 'Clear conversation context' },
