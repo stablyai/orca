@@ -1,9 +1,23 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { PLUGIN_COMMAND_ALIAS_ACTION_IDS } from '../contributions/plugin-command-actions'
 import { parseWorkspaceKey } from '../../workspace/identity/workspace-scope'
 import { spec, WORKER_ONLY } from './plugin-host-method-spec'
+import {
+  PLUGIN_HOST_ID_MAX_LENGTH,
+  PLUGIN_HOST_TEXT_MAX_LENGTH,
+  pluginTerminalIdSchema,
+  pluginWorkspaceIdSchema
+} from './plugin-host-api-common-schemas'
+import { PLUGIN_AGENT_ACTIONS_API } from './plugin-host-api-agent-methods'
+
+export {
+  PLUGIN_HOST_ID_MAX_LENGTH,
+  PLUGIN_HOST_TEXT_MAX_LENGTH,
+  pluginTerminalIdSchema,
+  pluginWorkspaceIdSchema
+} from './plugin-host-api-common-schemas'
+export { pluginAgentSchema } from './plugin-host-api-agent-methods'
 
 /**
  * Orca state and actions a full-access worker cannot reach from Node: its workspaces, terminals
@@ -18,13 +32,9 @@ export const PLUGIN_HOST_API_1_7_SINCE = '1.4.259'
 export const PLUGIN_WORKSPACE_LIST_LIMIT = 500
 export const PLUGIN_PROJECT_LIST_LIMIT = 500
 export const PLUGIN_TERMINAL_READ_MAX_LINES = 2000
-export const PLUGIN_HOST_ID_MAX_LENGTH = 1024
 const ID_MAX = PLUGIN_HOST_ID_MAX_LENGTH
-export const PLUGIN_HOST_TEXT_MAX_LENGTH = 4096
 const TEXT_MAX = PLUGIN_HOST_TEXT_MAX_LENGTH
 
-export const pluginWorkspaceIdSchema = lazyZodSchema(() => z.string().min(1).max(ID_MAX))
-export const pluginTerminalIdSchema = lazyZodSchema(() => z.string().min(1).max(ID_MAX))
 const workspaceId = pluginWorkspaceIdSchema
 const terminalId = pluginTerminalIdSchema
 
@@ -204,26 +214,6 @@ const terminalReadResult = lazyZodSchema(() =>
   })
 )
 
-/** An agent Orca knows: `claude`, `codex`, `antigravity`, ... */
-export const pluginAgentSchema = lazyZodSchema(() =>
-  z.string().min(1).max(64).refine(isTuiAgent, 'unknown agent')
-)
-
-const agentLaunchParams = lazyZodSchema(() =>
-  z.strictObject({
-    workspaceId,
-    agent: pluginAgentSchema,
-    /** Sent to the agent as its first message. */
-    prompt: z.string().min(1).max(TEXT_MAX).optional()
-  })
-)
-const agentLaunchResult = lazyZodSchema(() =>
-  z.object({
-    /** The agent's terminal, as `terminal.read` and `terminal.sendText` take it. */
-    terminalId
-  })
-)
-
 /** A `/`-separated path inside the workspace: not absolute, no `..`, no drive letter. */
 export function isPluginWorkspaceRelativePath(path: string): boolean {
   const segments = path.split(/[\\/]/)
@@ -321,17 +311,7 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
     params: terminalReadParams,
     result: terminalReadResult
   }),
-  'agent.launch': spec({
-    summary:
-      "Starts an agent's CLI in a new terminal of a workspace, in the background, and returns as soon as it starts; a `prompt` is sent once the agent is ready.",
-    since: 3,
-    scope: 'any-workspace',
-    capability: 'agent:launch',
-    mutation: true,
-    surfaces: WORKER_ONLY,
-    params: agentLaunchParams,
-    result: agentLaunchResult
-  }),
+  ...PLUGIN_AGENT_ACTIONS_API,
   'editor.open': spec({
     summary:
       "Opens a file of a workspace in an editor tab of Orca's window; desktop app only. `workspace.open` shows the workspace.",
