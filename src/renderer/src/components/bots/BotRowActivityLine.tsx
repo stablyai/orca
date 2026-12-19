@@ -30,7 +30,10 @@ import { selectBotRowLine, type BotRowLine, type BotRowPlace } from './bot-row-a
 import { botRowLineText, botRowReplyingAt } from '../../../../shared/bots/bot-row-line'
 import { countLiveBotWorkspaces } from '../../../../shared/bots/bot-sidebar-workspaces'
 import { useBotStatusWorkerWorkspaces, useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
+import { useBotGroups } from '@/lib/bot-group-list'
 import { useBotOthersWorkScope, useBotOwnChats } from '@/lib/bot-own-work'
+import { botGroupMemberChats } from '../../../../shared/bots/bot-group-status'
+import type { BotRowLineChat } from '../../../../shared/bots/bot-row-line'
 import {
   isWorkspaceOwnedByThisWindow,
   useWindowOwnershipSnapshot
@@ -46,6 +49,7 @@ import { useBotUsageLimitStops } from './use-bot-usage-limit-stops'
 
 const NO_LINKS: NonNullable<FolderWorkspace['externalConversations']> = []
 const NO_ENTRIES: AgentStatusEntry[] = []
+const NO_CHATS: readonly BotRowLineChat[] = []
 
 /** What the bot row's second line says, if anything. `needsYou`, where the caller reads the bot's
  *  Needs you count, is the count the line falls back to. */
@@ -58,7 +62,27 @@ export function useBotRowLine(
   const skipHostReads = options?.skipHostReads === true
   const t = useTranslate()
   const links = home.externalConversations ?? NO_LINKS
-  const chats = useBotOwnChats(bot.paused || skipHostReads ? null : bot)
+  const ownChats = useBotOwnChats(bot.paused || skipHostReads ? null : bot)
+  // Other people's chats and workers in the Home are theirs, not this reader's work.
+  const others = useBotOthersWorkScope(skipHostReads ? null : bot)
+  const groups = useBotGroups(!bot.paused && !skipHostReads)
+  const chats = useMemo(() => {
+    if (bot.paused || skipHostReads) {
+      return ownChats
+    }
+    const groupChats = botGroupMemberChats(
+      bot.id,
+      groups.filter((group) => group.hostId === bot.hostId)
+    )
+    if (groupChats.length === 0) {
+      return ownChats
+    }
+    const seen = new Set((ownChats ?? NO_CHATS).map((chat) => chat.paneKey))
+    const extra = groupChats.filter(
+      (chat) => !seen.has(chat.paneKey) && !others.hasPane(chat.paneKey)
+    )
+    return extra.length === 0 ? ownChats : [...(ownChats ?? NO_CHATS), ...extra]
+  }, [bot.paused, skipHostReads, bot.id, bot.hostId, groups, ownChats, others])
   const paneKeys = useMemo(
     () =>
       bot.paused
@@ -93,8 +117,6 @@ export function useBotRowLine(
     homeWorkspaceId,
     !bot.paused && !ownedHere
   )
-  // Other people's chats and workers in the Home are theirs, not this reader's work.
-  const others = useBotOthersWorkScope(skipHostReads ? null : bot)
   const entries = useMemo(() => {
     const seen = new Set(ownEntries.map((entry) => entry.paneKey))
     const merged: AgentStatusEntry[] = [...ownEntries]

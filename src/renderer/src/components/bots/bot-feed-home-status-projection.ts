@@ -8,7 +8,6 @@ import {
 } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { agentMainAgentVerdict } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
-import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import type { BotOthersWorkScope } from '../../../../shared/bots/bot-others-work'
 import {
   applyAgentPaneActivityFlags,
@@ -47,11 +46,7 @@ export function botHomeFeedAgentStatusEntries(
 ): readonly AgentStatusEntry[] {
   const entries: AgentStatusEntry[] = []
   for (const summary of snapshot.values()) {
-    if (
-      summary.workspaceId !== homeWorkspaceId ||
-      !isStructuredAgentId(summary.agent) ||
-      isBotGroupMemberSession(summary.sessionId)
-    ) {
+    if (summary.workspaceId !== homeWorkspaceId || !isStructuredAgentId(summary.agent)) {
       continue
     }
     entries.push(agentStatusEntryFromSessionSummary(summary))

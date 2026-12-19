@@ -2,7 +2,8 @@ import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views
 import { useMemo, useState } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useBotGroups } from '@/lib/bot-group-list'
 import type { AppState } from '@/store/types'
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import {
@@ -32,6 +33,7 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import type { Worktree } from '../../../../shared/worktree/types'
 import {
   rankWorktreeStatus,
+  type AgentPaneActivityFlags,
   type WorktreeStatus
 } from '../../../../shared/worktree/row-display/worktree-status-rollup'
 import {
@@ -39,7 +41,11 @@ import {
   botPreviewSignal,
   type BotPreviewSignal
 } from '../../../../shared/bots/bot-collapsed-preview'
-import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
+import {
+  botGroupMemberActivityFlags,
+  botGroupStatus
+} from '../../../../shared/bots/bot-group-status'
+import { rankBotHomeStatus } from '../../../../shared/bots/bot-row-status'
 import {
   arrangeBotSidebarEntries,
   withoutPoppedOutBots,
@@ -62,6 +68,37 @@ export type BotHomeWorkersEntry = {
   /** Those workers' statuses, which its attention reads. */
   workerStatuses: WorktreeStatus[]
 }
+
+const NO_GROUP_MEMBER_FLAGS: ReadonlyMap<string, AgentPaneActivityFlags> = new Map()
+const createBotGroupMemberFlagsSelector = () =>
+  createAgentStatusEpochSelector(
+    (
+      state: Pick<AppState, 'agentStatusByPaneKey' | 'agentStatusEpoch'>,
+      botKeys: string,
+      groups: readonly BotGroup[]
+    ) => {
+      const now = Date.now()
+      const flagsByBot = new Map<string, AgentPaneActivityFlags>()
+      for (const entry of botKeys.split('\n')) {
+        if (!entry) {
+          continue
+        }
+        const split = entry.indexOf('\0')
+        const hostId = entry.slice(0, split)
+        const botId = entry.slice(split + 1)
+        const flags = botGroupMemberActivityFlags(
+          botId,
+          groups.filter((group) => group.hostId === hostId),
+          state.agentStatusByPaneKey,
+          now
+        )
+        if (flags) {
+          flagsByBot.set(entry, flags)
+        }
+      }
+      return flagsByBot
+    }
+  )
 
 /** Each home's own status and its workers' (their root workspaces), in `homes` order; a bot's
  *  workers' statuses are its viewer's own work alone, a group's all of them. */
@@ -105,25 +142,37 @@ export function useBotHomeWorkers(
     () => statusWorkersByHome.flatMap((workers) => workers.map((worker) => worker.id)),
     [statusWorkersByHome]
   )
+  const groups = useBotGroups()
+  const botKeys = homes.map(({ bot }) => (bot ? `${bot.hostId}\0${bot.id}` : '')).join('\n')
+  const hasGroupBots = groups.length > 0 && homes.some(({ bot }) => bot !== null)
+  const [selectGroupMemberFlags] = useState(createBotGroupMemberFlagsSelector)
+  const groupMemberFlags = useAppStoreFieldsWhen(
+    hasGroupBots,
+    ['agentStatusByPaneKey', 'agentStatusEpoch'],
+    useShallow((s) => selectGroupMemberFlags(s, botKeys, groups)),
+    NO_GROUP_MEMBER_FLAGS
+  )
   const own = useWorktreeActivityStatuses(homeIds)
   const ownershipSnapshot = useWindowOwnershipSnapshot()
   const feedFlags = useUnownedBotHomeFeedActivityFlags(homes, ownershipSnapshot)
   const workerStatuses = useBotWorkerWorkspaceStatuses(workerIds)
   return useMemo(
     () =>
-      homes.map(({ home }, index) => {
+      homes.map(({ home, bot }, index) => {
         const homeKey = folderWorkspaceKey(home.id)
         const localStatus = own.get(homeKey) ?? 'inactive'
         const flags = feedFlags.get(homeKey)
+        const withFeed = flags ? rankWorktreeStatus(localStatus, flags) : localStatus
+        const memberFlags = bot ? groupMemberFlags.get(`${bot.hostId}\0${bot.id}`) : undefined
         return {
-          own: flags ? rankWorktreeStatus(localStatus, flags) : localStatus,
+          own: memberFlags ? rankBotHomeStatus(withFeed, memberFlags) : withFeed,
           workers: statusWorkersByHome[index]!,
           workerStatuses: statusWorkersByHome[index]!.map(
             (worker) => workerStatuses.get(worker.id) ?? 'inactive'
           )
         }
       }),
-    [homes, statusWorkersByHome, own, feedFlags, workerStatuses]
+    [homes, statusWorkersByHome, own, feedFlags, groupMemberFlags, workerStatuses]
   )
 }
 

@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { Circle, House, Laptop, Loader2, Pause, Server, Unplug } from 'lucide-react'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { Button } from '@/components/ui/button'
@@ -5,7 +6,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useBotHomeStatus } from './use-bot-home-status'
+import { useBotGroups } from '@/lib/bot-group-list'
 import { useBotOthersWorkScope } from '@/lib/bot-own-work'
+import { useNow } from '@/lib/window-activity/use-now'
 import { useWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/useWorktreeAgentRows'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostDown } from '@/lib/bot-host-views'
@@ -13,8 +16,11 @@ import { useBotPairedServerAsk } from '@/lib/bot-catalog'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { isAgentStatusFresh } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import { formatAgentToolPreview } from '../../../../shared/agent-status/presentation/agent-row-tool-preview'
 import { getAgentRowPrimaryText } from '../../../../shared/agent-status/presentation/agent-row-primary-text'
+import { botGroupMemberChats } from '../../../../shared/bots/bot-group-status'
 import { foldBotStatus } from '../../../../shared/bots/bot-row-status'
 import type { Bot } from '../../../../shared/bot-types'
 import {
@@ -74,9 +80,46 @@ export function BotHoverDetails({
   const current = useWorktreeAgentRows(workspaceId).find(
     (row) => row.state === 'working' && !others.hasPane(row.paneKey)
   )
+  const groups = useBotGroups(!windowKey)
+  const groupPaneKeys = useMemo(
+    () =>
+      windowKey
+        ? []
+        : botGroupMemberChats(
+            bot.id,
+            groups.filter((group) => group.hostId === bot.hostId)
+          ).map((chat) => chat.paneKey),
+    [windowKey, bot.id, bot.hostId, groups]
+  )
+  const groupNow = useNow(60_000, !windowKey && !current && groupPaneKeys.length > 0)
+  const groupCurrent = useAppStoreKeyWhen(
+    !windowKey && !current && groupPaneKeys.length > 0,
+    'agentStatusByPaneKey',
+    (agentStatusByPaneKey) => {
+      for (const paneKey of groupPaneKeys) {
+        if (others.hasPane(paneKey)) {
+          continue
+        }
+        const entry = agentStatusByPaneKey.get(paneKey)
+        if (
+          entry &&
+          !entry.sessionBoundary &&
+          entry.state === 'working' &&
+          isAgentStatusFresh(entry, groupNow)
+        ) {
+          return entry
+        }
+      }
+      return undefined
+    },
+    undefined
+  )
   const action = current
     ? formatAgentToolPreview(current.entry, current.state) || getAgentRowPrimaryText(current.entry)
-    : ''
+    : groupCurrent
+      ? formatAgentToolPreview(groupCurrent, groupCurrent.state) ||
+        getAgentRowPrimaryText(groupCurrent)
+      : ''
   const liveStatus = status === 'permission' ? status : action ? 'working' : status
   const homeLabel = windowKey
     ? t('sidebar.windowMenu.showWindow', 'Show Window')

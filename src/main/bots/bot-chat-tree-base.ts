@@ -11,6 +11,7 @@ import type { Bot } from '../../shared/bot-types'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import type { BotChatOrigin, BotChatTreeChat } from '../../shared/bots/bot-chat-tree'
 import { HOME_CHAT_TITLE } from '../../shared/bots/bot-chat-tree-model'
+import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botHomeRoots, botHomes, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import {
   CONNECTOR_SOURCE_NAMES,
@@ -229,14 +230,35 @@ export function buildBotChatBase(
     string,
     { origin: BotChatOrigin; label?: string; title?: string }
   >()
+  const terminalChats = new Set<string>()
+  const runByPaneKey = new Map<string, string>()
+  const runSessionIds: string[] = []
+  const runPaneKeys: string[] = []
   for (const run of inputs.runs) {
     const automation = inputs.automationById.get(run.automationId)
-    if (run.chatSessionId && automation) {
-      originBySessionId.set(rootOf(run.chatSessionId), {
-        origin: 'automation',
-        label: automation.name,
-        title: automation.name
-      })
+    if (run.terminalPaneKey) {
+      runPaneKeys.push(run.terminalPaneKey)
+    }
+    if (!run.chatSessionId) {
+      const runChat = terminalRunChatId(run.id)
+      if (automation) {
+        terminalChats.add(runChat)
+        if (run.terminalPaneKey) {
+          runByPaneKey.set(run.terminalPaneKey, runChat)
+        }
+      }
+      continue
+    }
+    runSessionIds.push(run.chatSessionId)
+    const rootId = rootOf(run.chatSessionId)
+    // Group member sessions keep their side origin so bots.chats.own does not drop them.
+    if (
+      automation &&
+      !isBotGroupMemberSession(run.chatSessionId) &&
+      !isBotGroupMemberSession(rootId)
+    ) {
+      const { name } = automation
+      originBySessionId.set(rootId, { origin: 'automation', label: name, title: name })
     }
   }
   for (const link of inputs.links) {
@@ -274,13 +296,6 @@ export function buildBotChatBase(
       sessionOfChat.set(chat.chatId, record.sessionId)
     }
   }
-  const terminalChats = new Set(
-    inputs.runs.flatMap((run) =>
-      !run.chatSessionId && inputs.automationById.has(run.automationId)
-        ? [terminalRunChatId(run.id)]
-        : []
-    )
-  )
   const chatOfSession = (sessionId: string): string | null => {
     const id = rootOf(sessionId)
     return chats.has(id) || terminalChats.has(id) ? id : null
@@ -288,36 +303,18 @@ export function buildBotChatBase(
   const sessionIds = [
     ...new Set([
       ...homeRecords.map((record) => record.sessionId),
-      ...inputs.runs.flatMap((run) => (run.chatSessionId ? [run.chatSessionId] : [])),
+      ...runSessionIds,
       ...inputs.links.map((link) => link.sessionId)
     ])
   ]
-  const sessionByPaneKey = new Map(
-    sessionIds.map((sessionId) => [chatPaneKey(sessionId), sessionId])
-  )
-  // A terminal run's workers go under its own row.
-  const runByPaneKey = new Map(
-    inputs.runs.flatMap((run) =>
-      run.terminalPaneKey && !run.chatSessionId
-        ? [[run.terminalPaneKey, terminalRunChatId(run.id)] as const]
-        : []
-    )
-  )
+  const sessionByPaneKey = new Map(sessionIds.map((id) => [chatPaneKey(id), id]))
   const chatOfPaneKey = (paneKey: string): string | null => {
     const sessionId = sessionByPaneKey.get(paneKey)
-    const runChat = runByPaneKey.get(paneKey)
-    return sessionId
-      ? chatOfSession(sessionId)
-      : runChat && terminalChats.has(runChat)
-        ? runChat
-        : null
+    return sessionId ? chatOfSession(sessionId) : (runByPaneKey.get(paneKey) ?? null)
   }
   const placement = new BotDispatchPlacement(chatOfSession, chatOfPaneKey, {
     orcaSessionIds: sessionIds,
-    paneKeys: [
-      ...sessionByPaneKey.keys(),
-      ...inputs.runs.flatMap((run) => (run.terminalPaneKey ? [run.terminalPaneKey] : []))
-    ]
+    paneKeys: [...sessionByPaneKey.keys(), ...runPaneKeys]
   }).walk(ctx.db)
   return {
     inputsKey: botChatInputsKey(inputs),
