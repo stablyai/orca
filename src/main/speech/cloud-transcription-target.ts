@@ -25,6 +25,8 @@ export type CloudTranscriptionTarget = {
   apiKey: string
   /** Names the service in errors. */
   label: string
+  /** Opt-in periodic partial previews while dictating (for self-hosted or local servers). */
+  livePreview?: boolean
   /** Only built-in OpenAI gpt-transcribe targets accept `keywords[]`; compatible servers keep their existing form. */
   supportsKeywords?: boolean
 }
@@ -54,7 +56,13 @@ export async function resolveCloudTranscriptionTarget(
       throw new Error('The OpenAI-compatible speech provider is not set up')
     }
     const url = openAiCompatibleTranscriptionUrl(provider.baseUrl)
-    return { url, model: provider.model, apiKey: provider.apiKey, label: new URL(url).host }
+    return {
+      url,
+      model: provider.model,
+      apiKey: provider.apiKey,
+      label: new URL(url).host,
+      ...(provider.livePreview ? { livePreview: true } : {})
+    }
   }
   // Settings load already moves retired ids; this catches a caller still holding one.
   const model = OPENAI_TRANSCRIPTION_MODEL_BY_ID[replaceRetiredSpeechModelId(modelId)]
