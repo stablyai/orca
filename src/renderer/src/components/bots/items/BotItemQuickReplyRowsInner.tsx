@@ -1,6 +1,6 @@
 // The open question's rows themselves: picks, checkboxes and the Other… field, with `@` in
 // Other… when the shell hands it the comment box's picker. See BotItemQuickReplyRows.
-import { useRef, useState, type RefObject } from 'react'
+import { useContext, useRef, useState } from 'react'
 import { Check, Star } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
@@ -14,7 +14,7 @@ import { botItemPicksText, type BotItemQuickReply } from '../../../../../shared/
 import { NativeChatDictationButton } from '../../native-chat/composer/controls/NativeChatDictationButton'
 import { NativeChatComposerMenus } from '../../native-chat/composer/pickers/NativeChatComposerMenus'
 import { BOT_ITEM_CHOICES_ATTRIBUTE } from './bot-item-comment-typing'
-import type { BotItemOtherMentions } from './bot-item-other-mentions'
+import { BotItemOtherMentionsContext } from './bot-item-other-mentions'
 import { useQuickReplyPaneKeys } from './bot-item-quick-reply-nav'
 import { useBotItemOtherDictation } from './use-bot-item-other-dictation'
 
@@ -69,8 +69,6 @@ export type BotItemQuickReplyRowsInnerProps = {
   other: string
   setOther: (words: string) => void
   clearOtherOnSubmit: boolean
-  fieldRef?: RefObject<HTMLTextAreaElement | null>
-  otherMentions?: BotItemOtherMentions
 }
 export function BotItemQuickReplyRowsInner({
   question,
@@ -86,10 +84,10 @@ export function BotItemQuickReplyRowsInner({
   other,
   setOther,
   clearOtherOnSubmit,
-  rowsRef,
-  fieldRef: heldField,
-  otherMentions
+  rowsRef
 }: BotItemQuickReplyRowsInnerProps): React.JSX.Element {
+  const heldMentions = useContext(BotItemOtherMentionsContext)
+  const otherMentions = heldMentions?.mentions
   const t = useTranslate()
   const [ownChecked, setOwnChecked] = useState<ReadonlySet<string>>(EMPTY_CHECKS)
   const checked = heldChecks ?? ownChecked
@@ -99,7 +97,7 @@ export function BotItemQuickReplyRowsInner({
   const optionButtons = useRef<(HTMLButtonElement | null)[]>([])
   const otherRow = useRef<HTMLDivElement | null>(null)
   const ownField = useRef<HTMLTextAreaElement | null>(null)
-  const field = heldField ?? ownField
+  const field = heldMentions?.fieldRef ?? ownField
   const isMac = getShortcutPlatform() === 'darwin'
   const replies = orderedReplies(quickReplies)
   const recommended = replies.find((reply) => reply.recommended) ?? null
