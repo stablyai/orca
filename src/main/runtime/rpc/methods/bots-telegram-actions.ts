@@ -146,7 +146,9 @@ export const BOT_TELEGRAM_ACTION_METHODS = [
     share: 'not-shared',
     params: BotTelegramDelete,
     handler: ({ ref }, context) =>
-      atPlace(context, { target: ref }, (host, place) => deleteTelegramMessage(host, place))
+      atPlace(context, { target: ref }, (host, place, stillAllowed) =>
+        deleteTelegramMessage(host, place, stillAllowed)
+      )
   }),
   defineMethod({
     name: 'bots.telegram.pin',

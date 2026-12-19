@@ -11,14 +11,17 @@ export type TelegramAttempt = {
   what: string
   /** Refs this command already posted. */
   posted?: readonly string[]
+  /** What went wrong with those, though they were posted. */
+  note?: string
 }
 
 const UNREACHED_PERSON = /chat not found|can'?t initiate conversation/i
 
 /** `error` as the refusal to throw, with what was already posted; an unexpected one is passed through. */
 export function telegramActionFailure(error: unknown, attempt: TelegramAttempt): unknown {
-  const { at, kind, what, posted = [] } = attempt
-  const already = posted.length > 0 ? ` Already posted: ${posted.join(', ')}.` : ''
+  const { at, kind, what, posted = [], note } = attempt
+  const already =
+    posted.length > 0 ? ` Already posted: ${posted.join(', ')}.${note ? ` ${note}` : ''}` : ''
   if (error instanceof ConnectorActError && already) {
     return new ConnectorActError(error.code, error.message + already)
   }

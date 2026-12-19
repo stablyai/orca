@@ -478,6 +478,23 @@ describe('orca telegram RPCs', () => {
     expect(calls().map(({ method }) => method)).toEqual(['sendPhoto'])
   })
 
+  it('deletes nothing once its chat is taken away while it looks up the post', async () => {
+    const ref = `telegram:${SCOUT}/${SAM}:1000`
+    expect(await result('bots.telegram.post', { target: '@sam', text: 'hi' })).toMatchObject({
+      ref
+    })
+    const { posted } = host.stateStore
+    const has = posted.has.bind(posted)
+    vi.spyOn(posted, 'has').mockImplementationOnce(async (...message) => {
+      bot = { ...bot, members: [] }
+      return has(...message)
+    })
+    expect(await refusal('bots.telegram.delete', { ref })).toMatchObject({
+      code: 'connector_refused'
+    })
+    expect(calls().map(({ method }) => method)).toEqual(['sendMessage'])
+  })
+
   it('posts nothing when a table would take thousands of messages', async () => {
     const table = `| id | ${'h'.repeat(9_000)} |\n| --- | --- |\n${'| 1 | x |\n'.repeat(500)}`
     expect(await refusal('bots.telegram.post', { text: table })).toMatchObject({
@@ -548,9 +565,18 @@ describe('orca telegram RPCs', () => {
     const ledger = join(dir, 'posted-messages.json')
     await mkdir(ledger)
     const ref = `telegram:${SCOUT}/${OWNER}:1000`
-    expect(await result('bots.telegram.post', { text: 'draft' })).toMatchObject({
-      ref,
-      note: expect.any(String)
+    const posted = await result('bots.telegram.post', { text: 'draft' })
+    expect(posted).toMatchObject({ ref, note: expect.any(String) })
+
+    // A later part that fails must not hide it.
+    const report = join(dir, 'report.txt')
+    await writeFile(report, 'all good')
+    const files = [{ path: report, name: 'report.txt' }]
+    const fault = { status: 400, errorCode: 400, description: 'Bad Request: no' }
+    fake.injectNextError(SCOUT_TOKEN, 'sendDocument', fault)
+    expect(await refusal('bots.telegram.post', { text: 'draft', files })).toMatchObject({
+      code: 'connector_refused',
+      message: expect.stringContaining(Object(posted).note)
     })
     await rm(ledger, { recursive: true })
     expect(await result('bots.telegram.post', { text: 'saved' })).not.toHaveProperty('note')

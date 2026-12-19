@@ -28,7 +28,7 @@ import { sendAsPhotoOrDocument } from './telegram-outbound-files'
 import { recordPost, requireOwnPost } from './telegram-own-posts'
 
 type Words = { html: string; plainFallback: string }
-/** Throws once the owner has taken the chat or the link away; asked before every request that posts or edits. */
+/** Throws once the owner has taken the chat or the link away; asked before every post, edit or delete request. */
 export type StillAllowed = () => void
 
 const invalid = (message: string) => new ConnectorActError('connector_invalid_request', message)
@@ -105,7 +105,8 @@ export async function postTelegramText(
       posted: [
         ...sent.map(({ ref }) => ref),
         ...sentFiles.map(({ name, ref }) => `${name} (${ref})`)
-      ]
+      ],
+      note
     })
   // Only the first message is the reply; the rest follow it, in the topic it landed in.
   let next = place
@@ -244,10 +245,14 @@ export async function editTelegramMessage(
 
 export async function deleteTelegramMessage(
   host: TelegramActionHost,
-  target: TelegramPlace
+  target: TelegramPlace,
+  stillAllowed: StillAllowed
 ): Promise<TelegramRefView> {
   const place = await requireOwnPost(host, target, 'delete')
-  return actOnMessage(place, 'the delete', ({ client }, address) => client.deleteMessage(address))
+  return actOnMessage(place, 'the delete', ({ client }, address) => {
+    stillAllowed()
+    return client.deleteMessage(address)
+  })
 }
 
 export function reactInTelegram(

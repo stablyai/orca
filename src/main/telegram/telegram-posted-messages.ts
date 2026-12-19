@@ -1,6 +1,6 @@
 // What `orca telegram` posted: a bot edits and deletes only that, as Telegram would let it delete other
 // people's messages in a DM. Kept apart from state.json, which an older Orca rewrites without it.
-import { readFile } from 'node:fs/promises'
+import { readFile, rename } from 'node:fs/promises'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { writeAtomicStateFile } from './telegram-state-file'
@@ -29,6 +29,8 @@ type PostedByBot = z.infer<typeof PostedMessagesFile>['bots']
 
 export class TelegramPostedMessages {
   private bots: PostedByBot | null = null
+  /** The last save failed, so the file may still hold what was dropped here. */
+  private unsaved = false
   private queue: Promise<unknown> = Promise.resolve()
 
   constructor(private readonly filePath: string) {}
@@ -51,7 +53,7 @@ export class TelegramPostedMessages {
 
   purge(telegramBotId: string): Promise<void> {
     return this.serialized(async (bots) => {
-      if (telegramBotId in bots) {
+      if (telegramBotId in bots || this.unsaved) {
         delete bots[telegramBotId]
         await this.save(bots)
       }
@@ -82,10 +84,15 @@ export class TelegramPostedMessages {
     try {
       return PostedMessagesFile.parse(JSON.parse(raw)).bots
     } catch {
+      // Set aside like state.json, not overwritten: a newer Orca may have written it.
+      await rename(this.filePath, `${this.filePath}.unreadable.bak`)
       return {}
     }
   }
 
-  private save = (bots: PostedByBot): Promise<void> =>
-    writeAtomicStateFile(this.filePath, JSON.stringify({ version: 1, bots }))
+  private async save(bots: PostedByBot): Promise<void> {
+    this.unsaved = true
+    await writeAtomicStateFile(this.filePath, JSON.stringify({ version: 1, bots }))
+    this.unsaved = false
+  }
 }

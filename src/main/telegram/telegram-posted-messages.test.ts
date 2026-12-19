@@ -49,6 +49,32 @@ it('outlives an older Orca that rewrites state.json, and goes with a disconnect'
   expect(await new TelegramPostedMessages(file).has(SCOUT, 5001, 10)).toBe(false)
 })
 
+it('purges again after a purge it could not save', async () => {
+  const posted = new TelegramPostedMessages(file)
+  await posted.record(SCOUT, 5001, 10)
+  const saved = await readFile(file, 'utf8')
+  await rm(file)
+  await mkdir(join(file, 'blocked'), { recursive: true })
+  await expect(posted.purge(SCOUT.telegramBotId)).rejects.toThrow()
+  expect(await posted.has(SCOUT, 5001, 10)).toBe(false)
+
+  await rm(file, { recursive: true })
+  await writeFile(file, saved)
+  await posted.purge(SCOUT.telegramBotId)
+  expect(await new TelegramPostedMessages(file).has(SCOUT, 5001, 10)).toBe(false)
+})
+
+it.each(['{ not json', '{"version":2,"bots":{"888002":{"posts":[]}}}'])(
+  'sets a file it cannot read aside instead of overwriting it: %s',
+  async (unreadable) => {
+    await writeFile(file, unreadable)
+    const posted = new TelegramPostedMessages(file)
+    await posted.record(SCOUT, 5001, 10)
+    expect(await posted.has(SCOUT, 5001, 10)).toBe(true)
+    expect(await readFile(`${file}.unreadable.bak`, 'utf8')).toBe(unreadable)
+  }
+)
+
 it('keeps the newest 2,000, and still knows a post it could not save', async () => {
   const messages = Array.from({ length: 2_000 }, (_, i) => `5001:${i + 1}`)
   const { telegramBotId, ...owner } = SCOUT

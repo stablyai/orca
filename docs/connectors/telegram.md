@@ -84,7 +84,7 @@ orca telegram post telegram:7001/4242:118 --text 'Here is the log.' --file build
 ### Limits
 
 - `edit` and `delete` work only on messages the bot posted with `orca telegram` (the last 2,000 per Telegram bot). Telegram deletes a message only within 48 hours.
-- Disconnecting the bot clears that list, so edit or delete any posts you need to first. The posts themselves stay in Telegram.
+- Disconnecting the bot, or replacing it with another, clears that list, so edit or delete any posts you need to first. The posts themselves stay in Telegram.
 - A text over 4,096 characters posts as several messages, up to 20. An edit must fit in one, and a caption takes up to 1,024 characters.
 - Files go up to 50 MB. PNG, JPEG and WebP images up to 10 MB show as photos, unless Telegram refuses one as a photo.
 - A bot has one reaction per message, from Telegram's own set of emoji.
