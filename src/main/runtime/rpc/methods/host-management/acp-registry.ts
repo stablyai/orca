@@ -1,0 +1,67 @@
+// The ACP Registry catalog and custom ACP agent checks, run on the host whose agents they are.
+
+import {
+  AcpRegistryAgentParams,
+  CustomAcpAgentCheckParams,
+  CustomAcpAgentSignInParams
+} from '../../../../../shared/rpc-contract/host-management/acp-registry-params'
+import {
+  installAcpRegistryAgent,
+  listAcpRegistryCatalog,
+  removeAcpRegistryAgent
+} from '../../../../acp/registry/acp-registry-agent-installs'
+import {
+  checkCustomAcpAgent,
+  lastCustomAcpAgentHealth
+} from '../../../../acp/custom/custom-acp-agent-health'
+import { defineMethod } from '../../core'
+
+export const ACP_REGISTRY_METHODS = [
+  defineMethod({
+    name: 'acpRegistry.list',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: null,
+    handler: async (_params, { runtime }) => listAcpRegistryCatalog(runtime.requireStore())
+  }),
+  defineMethod({
+    name: 'acpRegistry.install',
+    permission: 'host-admin',
+    share: 'not-shared',
+    params: AcpRegistryAgentParams,
+    handler: async ({ id }, { runtime }) => installAcpRegistryAgent(id, runtime.requireStore())
+  }),
+  defineMethod({
+    name: 'acpRegistry.remove',
+    permission: 'host-admin',
+    share: 'not-shared',
+    params: AcpRegistryAgentParams,
+    handler: async ({ id }, { runtime }) => {
+      await removeAcpRegistryAgent(id, runtime.requireStore())
+      return { ok: true }
+    }
+  }),
+  defineMethod({
+    name: 'customAcpAgent.health',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: CustomAcpAgentCheckParams,
+    handler: async ({ agent }) => ({ health: lastCustomAcpAgentHealth(agent) })
+  }),
+  defineMethod({
+    name: 'customAcpAgent.check',
+    permission: 'host-admin',
+    share: 'not-shared',
+    params: CustomAcpAgentCheckParams,
+    handler: async ({ agent }, { runtime }) =>
+      checkCustomAcpAgent(agent, runtime.requireStore().getSettings())
+  }),
+  defineMethod({
+    name: 'customAcpAgent.signIn',
+    permission: 'host-admin',
+    share: 'not-shared',
+    params: CustomAcpAgentSignInParams,
+    handler: async ({ agent, methodId }, { runtime }) =>
+      checkCustomAcpAgent(agent, runtime.requireStore().getSettings(), methodId)
+  })
+] as const

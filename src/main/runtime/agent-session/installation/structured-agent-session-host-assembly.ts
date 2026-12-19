@@ -35,7 +35,7 @@ import {
 import { installProviderRelayDurability } from '../../../provider-relay/app-provider-relays'
 import { installProviderRelayRecords } from '../../../provider-relay/provider-relay-placed-records'
 import type { StructuredAgentAdapterContext } from './structured-agent-runtime-registration-types'
-import { STRUCTURED_AGENT_RUNTIME_REGISTRATIONS } from './structured-agent-runtime-registrations'
+import { createStructuredAgentRuntimeAdapters } from './custom-acp-late-registrations'
 import { createStructuredAgentSessionLifecycleDelivery } from '../lifecycle/structured-agent-session-lifecycle-delivery'
 import { createStructuredAgentSessionDispatchFollowUps } from '../lifecycle/structured-agent-session-dispatch-followups'
 import type { CatalogOwner } from '../model-catalog/structured-agent-model-catalog-wiring'
@@ -58,7 +58,7 @@ export async function installOnJournal(
     // An agent that publishes an observed exit only after its own close work drains it here.
     drainObservedExits: async () => {
       await Promise.all(
-        registrations.map(({ adapter }) => adapter.drainObservedExits?.() ?? Promise.resolve())
+        runtimeAdapters.all().map((adapter) => adapter.drainObservedExits?.() ?? Promise.resolve())
       )
     }
   })
@@ -74,12 +74,11 @@ export async function installOnJournal(
     }),
     host: () => host
   }
-  const registrations = STRUCTURED_AGENT_RUNTIME_REGISTRATIONS.map(
-    ({ definition, createAdapter }) => ({ definition, adapter: createAdapter(context) })
-  )
-  const agents = new StructuredAgentRegistry(registrations)
+  const runtimeAdapters = createStructuredAgentRuntimeAdapters(context)
+  const agents = new StructuredAgentRegistry(runtimeAdapters.registrations, runtimeAdapters.late)
   const adapter = new StructuredAgentSessionAdapterRouter(agents, async () => {
-    await Promise.all(registrations.map((registration) => registration.adapter.closeAll()))
+    runtimeAdapters.closing()
+    await Promise.all(runtimeAdapters.all().map((adapter) => adapter.closeAll()))
   })
   const providerNaming = createStructuredAgentSessionProviderNaming({
     adapter,
@@ -260,7 +259,7 @@ export async function installOnJournal(
     bindHostChatFileCleanup(installedHost, chatFileCleanup)
     stopChatFileSweep = chatFileCleanup.start()
     stopCommands = bindAtRestCommandContexts(
-      registrations.map(({ adapter }) => adapter.atRestCommands)
+      runtimeAdapters.registrations.map(({ adapter }) => adapter.atRestCommands)
     )
     detachCatalog = catalogOwner.attach({ store, host })
     void host.deps.modelCatalog?.prewarm()
@@ -284,7 +283,7 @@ export async function installOnJournal(
     journalDatabase,
     waitForRecovery: lifecycle.drain,
     drainPendingWrites: createPendingWritesDrainer(
-      registrations.map(({ adapter }) => adapter),
+      runtimeAdapters.registrations.map(({ adapter }) => adapter),
       store,
       deps.logger
     ),

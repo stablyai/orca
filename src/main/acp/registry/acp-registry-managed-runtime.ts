@@ -70,28 +70,28 @@ async function archiveSha256(
   return listed && /^[a-f0-9]{64}$/.test(listed) ? listed : null
 }
 
-async function fetchRegistryPin(
-  managed: AcpRegistryManagedAgent,
+/** Where `target`'s command sits in its release, when Orca can unpack and run it; null otherwise. */
+export function acpRegistryTargetMember(target: AcpRegistryBinaryTarget): string | null {
+  return archiveFormat(target.archive) ? releaseMember(target.cmd) : null
+}
+
+/** This host's release of `registryId`, unless `accepts` turns its version or command down. */
+export async function acpRegistryReleasePin(
+  registryId: string,
+  label: string,
+  accepts: (version: string, member: string) => boolean,
   signal?: AbortSignal
 ): Promise<ManagedRuntimePin | null> {
   const key = acpRegistryTarget()
-  const listing = key ? await acpRegistryAgent(managed.registryId, signal) : null
+  const listing = key ? await acpRegistryAgent(registryId, signal) : null
   const target = key ? listing?.distribution.binary?.[key] : undefined
   if (!listing || !target) {
     return null
   }
-  const { label } = managed
   const { version } = listing
-  const minimum = agentCliMinimumVersion(version, managed.minimumVersions)
   const member = releaseMember(target.cmd)
   const format = archiveFormat(target.archive)
-  // Launches find Orca's copy at a fixed path, so a moved command waits for an Orca update.
-  if (
-    (minimum !== null && compareAppVersions(version, minimum) < 0) ||
-    !member ||
-    member !== managed.command(process.platform) ||
-    !format
-  ) {
+  if (!member || !format || !accepts(version, member)) {
     console.warn(`[acp-registry] ${label} ${version} for ${key} is not one Orca can run`)
     return null
   }
@@ -111,6 +111,25 @@ async function fetchRegistryPin(
     format,
     executables: [member]
   }
+}
+
+function fetchRegistryPin(
+  managed: AcpRegistryManagedAgent,
+  signal?: AbortSignal
+): Promise<ManagedRuntimePin | null> {
+  return acpRegistryReleasePin(
+    managed.registryId,
+    managed.label,
+    (version, member) => {
+      const minimum = agentCliMinimumVersion(version, managed.minimumVersions)
+      // Launches find Orca's copy at a fixed path, so a moved command waits for an Orca update.
+      return (
+        (minimum === null || compareAppVersions(version, minimum) >= 0) &&
+        member === managed.command(process.platform)
+      )
+    },
+    signal
+  )
 }
 
 /** Answers its version on the release line the registry lists (e.g. `2026.11.17-f532c45` for `2026.11.17`). */

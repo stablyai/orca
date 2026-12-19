@@ -28,11 +28,18 @@ import {
   withoutWindowsDriveMountDirs
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { STRUCTURED_CHILD_ENV_TO_DELETE } from '../../runtime/agent-session/environment/structured-session-child-env'
+import { isBuiltinAcpAgent } from './acp-agent-id'
 import type {
   AcpHostBackendInput,
   AcpHostBackendSettings,
   AcpLaunchSpec
 } from './acp-launch-contract'
+
+// Custom ACP agents have no Command setting to override their launch.
+const hasBuiltinCommandSetting = (
+  settings: StructuredAgentCommandSettings,
+  agent: AcpLaunchSpec['agent']
+): boolean => isBuiltinAcpAgent(agent) && hasExplicitTuiLaunchCommand(settings, agent)
 
 const withCommandSettingArgs = (spec: AcpLaunchSpec, resolved: StructuredAgentCommand) =>
   spec.commandSettingArgs
@@ -69,7 +76,7 @@ export function resolveAcpLaunchCommand(
       )
     )
   const { managedRuntime } = spec
-  if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, spec.agent)) {
+  if (!managedRuntime || hasBuiltinCommandSetting(settings, spec.agent)) {
     return resolve(pathEnv)
   }
   const pin = managedRuntime.pin()
@@ -113,7 +120,7 @@ export async function resolveAcpLaunchCommandAsync(
       )
     )
   const { managedRuntime } = spec
-  if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, spec.agent)) {
+  if (!managedRuntime || hasBuiltinCommandSetting(settings, spec.agent)) {
     return resolve(pathEnv)
   }
   const pin = managedRuntime.pin()
@@ -254,7 +261,7 @@ export async function acpHostBackendInput(
   let commandResolutionError: Error | undefined
   const explicitCommand =
     !backend.spec.ignoreAgentCommandSetting &&
-    hasExplicitTuiLaunchCommand(settings, backend.spec.agent)
+    hasBuiltinCommandSetting(settings, backend.spec.agent)
   if (explicitCommand) {
     try {
       const resolved = await resolveAcpLaunchCommandAsync(backend.spec, env, {

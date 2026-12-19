@@ -10,6 +10,7 @@ import {
   type AgentCliVersionCheck,
   type AgentCliVersionReader
 } from '../../agent-launch/preflight/agent-cli-version-probe'
+import { isBuiltinAcpAgent } from './acp-agent-id'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import { resolveAcpPermissionModeSpec } from './acp-launch-permission-modes'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
@@ -96,7 +97,8 @@ export async function resolveAcpVersionedSpec(
           context.wantVersion || spec.permissionModeConfig?.minimumVersion !== undefined,
           read
         )
-  if (checked.status === 'tooOld') {
+  // Custom agents set no minimum, so only a built-in is ever too old.
+  if (checked.status === 'tooOld' && isBuiltinAcpAgent(spec.agent)) {
     throw AgentCliInstallationError.tooOld(spec.agent, checked)
   }
   const launchedVersion = invocation.version ?? checked.version
