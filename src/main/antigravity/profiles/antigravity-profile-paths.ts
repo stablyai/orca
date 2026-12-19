@@ -1,0 +1,202 @@
+import { constants, type BigIntStats } from 'node:fs'
+import * as fs from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
+import {
+  isDescendantOrEqualExact as within,
+  isENOENT
+} from '../../filesystem/local-file-io/filesystem-path-containment'
+import {
+  LOCAL_READ_OPEN_FLAGS,
+  readLocalFileBounded
+} from '../../filesystem/local-file-io/local-regular-file-read'
+import { lstatIfPresent } from '../../filesystem/merged-directory-link'
+
+export const ANTIGRAVITY_PROFILES_DIR_NAME = 'antigravity-profiles'
+export const ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME = 'antigravity-cli'
+export const ANTIGRAVITY_HOST_POINTER_FILE = 'selected-host'
+const ACCOUNT_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/
+const MAX_HOST_POINTER_BYTES = 4096
+
+export class AntigravityProfilePathError extends Error {}
+const fail = (message: string): never => {
+  throw new AntigravityProfilePathError(message)
+}
+export const isValidAntigravityAccountId = (id: string): boolean =>
+  ACCOUNT_ID_RE.test(id) && !/^(?:selected-host|con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(id)
+export const antigravityProfilesRoot = (userDataDir: string): string =>
+  userDataDir && isAbsolute(userDataDir)
+    ? join(resolve(userDataDir), ANTIGRAVITY_PROFILES_DIR_NAME)
+    : fail('Profiles root requires an absolute path')
+export const antigravityProfileDir = (userDataDir: string, accountId: string): string =>
+  isValidAntigravityAccountId(accountId)
+    ? join(antigravityProfilesRoot(userDataDir), accountId)
+    : fail(`Invalid account ID: ${accountId}`)
+export const antigravityProfileAppDataDir = (profileDir: string): string =>
+  join(profileDir, ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME)
+export const antigravityHostPointerPath = (userDataDir: string): string =>
+  join(antigravityProfilesRoot(userDataDir), ANTIGRAVITY_HOST_POINTER_FILE)
+
+function assertPrivate(info: BigIntStats, directory: boolean) {
+  if (directory ? !info.isDirectory() : !info.isFile() || info.nlink !== 1n) {
+    fail('Unexpected profile entry')
+  }
+  if (
+    process.platform !== 'win32' &&
+    (Number(info.uid) !== process.getuid?.() || (info.mode & 0o077n) !== 0n)
+  ) {
+    fail('Profile entry is not private')
+  }
+}
+
+async function readPointer(pointer: string, entry: BigIntStats) {
+  assertPrivate(entry, false)
+  const handle = await fs.open(pointer, LOCAL_READ_OPEN_FLAGS | (constants.O_NOFOLLOW ?? 0))
+  try {
+    const info = await handle.stat({ bigint: true })
+    assertPrivate(info, false)
+    if (
+      entry.size !== info.size ||
+      entry.dev !== info.dev ||
+      entry.ino !== info.ino ||
+      info.size > BigInt(MAX_HOST_POINTER_BYTES)
+    ) {
+      fail('Changed or oversized host pointer')
+    }
+    const bytes = await readLocalFileBounded(handle, MAX_HOST_POINTER_BYTES, Number(info.size))
+    if (bytes.length !== Number(info.size)) {
+      fail('Incomplete host pointer')
+    }
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
+  } finally {
+    await handle.close()
+  }
+}
+
+// Only missing components may be projected. A dangling link has an entry but no real path.
+async function canonicalPath(target: string): Promise<string> {
+  let cursor = resolve(target)
+  while (true) {
+    try {
+      await fs.lstat(cursor)
+      break
+    } catch (error) {
+      if (!isENOENT(error) || dirname(cursor) === cursor) {
+        throw error
+      }
+      cursor = dirname(cursor)
+    }
+  }
+  const path = join(await fs.realpath(cursor), relative(cursor, target))
+  return process.platform === 'linux' ? path : path.normalize('NFC').toLowerCase()
+}
+
+async function profileContext(userDataDir: string, userHome?: string) {
+  const root = antigravityProfilesRoot(userDataDir)
+  const base = await lstatIfPresent(resolve(userDataDir))
+  if (base && !base.isDirectory()) {
+    fail('Invalid user data directory')
+  }
+  const canonical = await canonicalPath(root).catch(() => fail('Unresolvable profiles root'))
+  for (const home of new Set([homedir(), userHome ?? homedir()])) {
+    const external = await canonicalPath(join(home, '.gemini')).catch(() =>
+      fail('Unresolvable ~/.gemini')
+    )
+    if (within(external, canonical) || within(canonical, external)) {
+      fail('Managed profiles must not overlap ~/.gemini')
+    }
+  }
+  const entry = await lstatIfPresent(root)
+  if (entry) {
+    assertPrivate(entry, true)
+  }
+  return { root, pointer: antigravityHostPointerPath(userDataDir) }
+}
+
+async function privateDirectory(path: string, create: boolean) {
+  const entry = await lstatIfPresent(path)
+  if (create && !entry) {
+    await fs.mkdir(path, { recursive: true, mode: 0o700 })
+  }
+  if (!entry && !create) {
+    fail('Missing profile directory')
+  }
+  assertPrivate(entry ?? (await fs.lstat(path, { bigint: true })), true)
+}
+
+async function validateProfile(root: string, profileDir: string, create = false) {
+  const accountId = basename(profileDir)
+  if (
+    !isValidAntigravityAccountId(accountId) ||
+    join(root, accountId) !== profileDir ||
+    Buffer.byteLength(profileDir) > MAX_HOST_POINTER_BYTES
+  ) {
+    fail('Invalid managed profile path')
+  }
+  await privateDirectory(profileDir, create)
+  if (process.platform !== 'linux' && !(await fs.readdir(root)).includes(accountId)) {
+    fail('Aliased profile name')
+  }
+  await privateDirectory(antigravityProfileAppDataDir(profileDir), create)
+  return accountId
+}
+
+export async function ensureAntigravityProfileDir(
+  userDataDir: string,
+  accountId: string,
+  options?: { userHome?: string }
+) {
+  const profileDir = antigravityProfileDir(userDataDir, accountId)
+  const { root } = await profileContext(userDataDir, options?.userHome)
+  await privateDirectory(root, true)
+  await validateProfile(root, profileDir, true)
+  return { profileDir, appDataDir: antigravityProfileAppDataDir(profileDir) }
+}
+
+export async function writeAntigravityHostPointer(
+  userDataDir: string,
+  profileDir: string | null,
+  options?: { userHome?: string }
+) {
+  const { root, pointer } = await profileContext(userDataDir, options?.userHome)
+  if (profileDir !== null) {
+    await validateProfile(root, profileDir)
+  }
+  const existing = await lstatIfPresent(pointer)
+  if (existing) {
+    assertPrivate(existing, false)
+  }
+  await privateDirectory(root, true)
+  await writeFileDurable(durableWriteTempPath(pointer), pointer, profileDir ?? '', 0o600)
+  return pointer
+}
+
+export type AntigravityHostPointer =
+  | { kind: 'system-default' }
+  | { kind: 'managed'; accountId: string; profileDir: string }
+  | { kind: 'invalid'; reason: string }
+
+export async function readAntigravityHostPointer(
+  userDataDir: string,
+  options?: { userHome?: string }
+): Promise<AntigravityHostPointer> {
+  try {
+    const { root, pointer } = await profileContext(userDataDir, options?.userHome)
+    const entry = await lstatIfPresent(pointer)
+    const profileDir = entry ? await readPointer(pointer, entry) : ''
+    if (profileDir === '') {
+      return { kind: 'system-default' }
+    }
+    const accountId = await validateProfile(root, profileDir)
+    return { kind: 'managed', accountId, profileDir }
+  } catch (error) {
+    return {
+      kind: 'invalid',
+      reason:
+        error instanceof AntigravityProfilePathError
+          ? error.message
+          : 'Unreadable or stale host pointer'
+    }
+  }
+}

@@ -1,0 +1,133 @@
+import { runProcess } from '@orca/process-host'
+import { mkdtemp, open, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { probeAgyIsolationCapability } from './agy-isolation-capability'
+
+vi.mock('@orca/process-host', () => ({ runProcess: vi.fn() }))
+
+const help = 'Usage: agy acp [flags]\n  --app-data-dir path\n  --gemini-dir path\n'
+const output = (stdout: string, stderr = '') => ({
+  stdout,
+  stderr,
+  code: 0,
+  signal: null,
+  timedOut: false
+})
+let dir: string
+let command: string
+const runner = vi.mocked(runProcess)
+
+async function writeBinary(file: string) {
+  const handle = await open(process.execPath, 'r')
+  try {
+    const { buffer } = await handle.read(Buffer.alloc(4), 0, 4, 0)
+    await writeFile(file, buffer, { mode: 0o700 })
+  } finally {
+    await handle.close()
+  }
+}
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'agy-bin-'))
+  command = join(dir, process.platform === 'win32' ? 'agy.exe' : 'agy')
+  await writeBinary(command)
+})
+afterEach(async () => {
+  runner.mockReset()
+  await rm(dir, { recursive: true, force: true })
+})
+
+it('accepts stderr ACP help in a disposable private home and invalidates on same-size replacement', async () => {
+  let version = '1.5.16'
+  const homes = new Set<string>()
+  runner.mockImplementation(async ({ args, cwd, env }) => {
+    if (
+      !cwd ||
+      env?.HOME !== cwd ||
+      env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE !== '1' ||
+      env.AGY_CLI_DISABLE_AUTO_UPDATE !== 'true'
+    ) {
+      throw new Error('unsafe probe')
+    }
+    if (process.platform !== 'win32' && ((await stat(cwd)).mode & 0o777) !== 0o700) {
+      throw new Error('exposed directory')
+    }
+    homes.add(cwd)
+    if (
+      args?.join('|') ===
+      ['--gemini_dir', cwd, '--app_data_dir', 'antigravity-cli', '--version'].join('|')
+    ) {
+      return output(version)
+    }
+    if (
+      args?.join('|') ===
+      ['acp', '--gemini-dir', cwd, '--app-data-dir', 'antigravity-cli', '--help'].join('|')
+    ) {
+      return output('', help)
+    }
+    throw new Error('unexpected arguments')
+  })
+  const probe = () => probeAgyIsolationCapability({ command: 'agy', pathEnv: dir })
+  const result = await probe()
+  expect(result).toEqual({
+    status: 'supported',
+    binaryPath: await realpath(command),
+    version: '1.5.16',
+    supportsUnified: false
+  })
+  version = '1.5.30'
+  expect(await probe()).toEqual(result)
+  const next = join(dir, 'replacement')
+  await writeBinary(next)
+  await rename(next, command)
+  expect(await probe()).toMatchObject({
+    status: 'supported',
+    version: '1.5.30',
+    supportsUnified: true
+  })
+  expect(homes.size).toBe(2)
+  for (const path of homes) {
+    await expect(stat(path)).rejects.toMatchObject({ code: 'ENOENT' })
+  }
+})
+
+it.each([
+  ['1.5.15', help, 'unsupported-version'],
+  ['1.5.16-rc.1', help, 'unsupported-version'],
+  ['1.6.1', '--gemini-dir\n--app-data-dir-extra', 'unsupported-flag'],
+  ['1.6.1', '--app-data-dir', 'unsupported-flag'],
+  ['1.6.1\n1.6.2', help, 'probe-failed'],
+  ['1.6.1', `${help}agy 1.5.22`, 'probe-failed']
+])('rejects incompatible output %s / %s', async (version, flags, status) => {
+  runner.mockResolvedValueOnce(output(version)).mockResolvedValueOnce(output('', flags))
+  expect(await probeAgyIsolationCapability({ command })).toMatchObject({ status })
+})
+
+it('refuses wrappers even when they can print valid help and version', async () => {
+  await writeFile(command, '#!/bin/sh\nexec agy --version\n')
+  runner.mockResolvedValueOnce(output('1.6.1')).mockResolvedValueOnce(output('', help))
+  expect(await probeAgyIsolationCapability({ command })).toEqual({ status: 'unsupported-wrapper' })
+})
+
+it.each(['aborted', 'timeout'])('discards a %s probe and removes its directory', async (status) => {
+  const controller = new AbortController()
+  let home = ''
+  runner.mockImplementationOnce(async ({ cwd }) => {
+    home = cwd!
+    if (status === 'aborted') {
+      controller.abort()
+    }
+    return { ...output('1.6.1'), timedOut: status === 'timeout' }
+  })
+  expect(await probeAgyIsolationCapability({ command, signal: controller.signal })).toEqual({
+    status
+  })
+  expect(home).not.toBe('')
+  await expect(stat(home)).rejects.toMatchObject({ code: 'ENOENT' })
+  runner.mockResolvedValueOnce(output('1.5.15'))
+  expect(await probeAgyIsolationCapability({ command })).toMatchObject({
+    status: 'unsupported-version'
+  })
+})
