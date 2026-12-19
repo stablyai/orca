@@ -160,6 +160,13 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       cmd: 'reasonix',
       searchAliases: ['deepseek'],
       homepageUrl: 'https://github.com/esengine/DeepSeek-Reasonix'
+    },
+    {
+      id: 'ouro',
+      label: translate('auto.lib.agent.catalog.ouro_label', 'Ouro'),
+      // Why: seeds the full-command override, so it must be the launch command, not `ouro`.
+      cmd: 'ouro chat',
+      homepageUrl: 'https://ouroboros.bot'
     }
   ]
 }
