@@ -8,12 +8,12 @@ import {
   refreshedInPlaceLogin,
   resolveCachedLoginAccount,
   sameVerifiedLogin,
-  verifiedAntigravityLogin
+  verifiedAntigravityLogin,
+  type AntigravityLoginResolver
 } from './native-account-state'
 import type {
   AntigravityAccountStore,
   AntigravityAccountVault,
-  StoredAntigravityAccount,
   VerifiedAntigravityLogin
 } from './native-account-store'
 
@@ -55,10 +55,7 @@ export class AntigravityLoginReader {
   constructor(
     private readonly backend: LoginBackend,
     private readonly store: AntigravityAccountStore,
-    private readonly matches: (
-      account: StoredAntigravityAccount,
-      current: AntigravityNativeCredential
-    ) => boolean,
+    private readonly resolveLogin: AntigravityLoginResolver,
     private readonly accountSwitchingEnabled = () => false,
     private readonly withVaultWrite = <T>(operation: () => Promise<T>) => operation(),
     // While Orca's sign-in runs, agy may rewrite its login in place under the same `cdat`.
@@ -350,6 +347,6 @@ export class AntigravityLoginReader {
 
   /** Which account `current` is, as far as the saved ones tell. */
   view(vault: AntigravityAccountVault, current: AntigravityNativeCredential): AntigravityLoginView {
-    return antigravityLoginView(vault, current, this.matches, this.accountSwitchingEnabled())
+    return antigravityLoginView(vault, current, this.resolveLogin, this.accountSwitchingEnabled())
   }
 }

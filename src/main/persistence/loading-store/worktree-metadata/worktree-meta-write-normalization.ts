@@ -7,6 +7,10 @@ import { normalizeWorkspaceLinkedItem } from '../../../../shared/workspace-attac
 import { isWorkspaceLinkedItemSourceContextMatch } from '../../../../shared/workspace-attachments/workspace-linked-item-source-context'
 import { DEFAULT_WORKSPACE_STATUS_ID } from '../../../../shared/workspace/status/workspace-statuses'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type {
+  MobileDiffReviewMutation,
+  MobileDiffReviewState
+} from '../../../../shared/file-review/diff-comment-types'
 import { WORKTREE_META_PERSISTED_DEFAULTS } from '../../../../shared/worktree/metadata/meta-persisted-defaults'
 import { normalizeGitHubPRSuppressionUpdate } from '../../../../shared/worktree/hosted-review/github-pr-suppression'
 import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-attachments/workspace-attachment-mutation'
@@ -24,6 +28,7 @@ export type WorktreeMetaCreateMutation = {
 export type WorktreeMetaUpdateInput = Partial<WorktreeMeta> &
   WorkspaceAttachmentMutation &
   DiffCommentBaseMutation &
+  MobileDiffReviewMutation &
   WorktreeMetaCreateMutation
 
 type WorktreeMetaIdentity = {
@@ -53,12 +58,20 @@ export function mergeWorktreeMetaForWrite(
   const {
     diffCommentsBase: _diffCommentsBase,
     deliveredDiffCommentSnapshots,
+    mobileDiffReviewFileKey,
     replaceExisting,
     ...metaUpdates
   } = updates
   const base = replaceExisting ? undefined : existing
   if (metaUpdates.diffComments !== undefined || deliveredDiffCommentSnapshots !== undefined) {
     metaUpdates.diffComments = applyDiffCommentWrite(base?.diffComments, updates)
+  }
+  if (mobileDiffReviewFileKey !== undefined && metaUpdates.mobileDiffReview) {
+    metaUpdates.mobileDiffReview = mergeMobileDiffReviewFile(
+      base?.mobileDiffReview,
+      metaUpdates.mobileDiffReview,
+      mobileDiffReviewFileKey
+    )
   }
   const normalizedUpdates = normalizeWorkspaceAttachmentUpdate(base, metaUpdates)
   const updated = {
@@ -97,6 +110,20 @@ export function mergeWorktreeMetaForWrite(
     : null
   updated.instanceId ||= randomUUID()
   return updated
+}
+
+function mergeMobileDiffReviewFile(
+  current: MobileDiffReviewState | undefined,
+  requested: MobileDiffReviewState,
+  key: string
+): MobileDiffReviewState {
+  const file = requested.files[key]
+  return {
+    version: 1,
+    updatedAt: requested.updatedAt,
+    completedAt: file.reviewedAt === undefined ? undefined : requested.completedAt,
+    files: { ...current?.files, [key]: file }
+  }
 }
 
 let identityStampDefaults: WorktreeMeta | undefined

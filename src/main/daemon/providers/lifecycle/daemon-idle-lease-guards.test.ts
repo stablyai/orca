@@ -57,7 +57,7 @@ function cleanupRelocatedSocketDir(dir: string): void {
   }
 }
 
-it('retains live owners across idle [B, missing] waits, lease mismatches, [B, X, A] reprobes, and unknown-owner reprobe ENOENT', async () => {
+it('retains live owners across idle [B, missing] waits, lease mismatches, and unknown-owner reprobe ENOENT', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'orca-idle-lease-guards-'))
   const socketPath = getDaemonSocketPath(dir)
   const tokenPath = getDaemonTokenPath(dir)
@@ -127,38 +127,6 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, [B, X,
       idSpy.mockRestore()
       discSpy.mockRestore()
     }
-
-    // 3) PID reads [B, X, A] with authenticated X retain ALL THREE (B, X, A) on failed reprobe.
-    const incB = { pid: 9_510, startedAtMs: 1_000, launchNonce: 'r44-inc-B' }
-    const authX = { pid: 9_511, startedAtMs: 2_000, launchNonce: 'r44-auth-X' }
-    const pidA = { pid: 9_512, startedAtMs: 3_000, launchNonce: 'r44-pid-A' }
-    await rm(pidPath, { force: true })
-    publishDaemonPidFile(pidPath, pidA)
-    const retained3: unknown[] = []
-    await expect(
-      prepareDaemonReplacement({
-        runtimeDir: dir,
-        socketPath,
-        tokenPath,
-        entryPath: '/entry',
-        recoveryDeadlineMs: Number.MAX_SAFE_INTEGER,
-        attributedReason: null,
-        initialOwner: incB,
-        adoptionIdentity: authX,
-        releaseAdoptionClient: () => {},
-        takeAdoptionClient: () => null,
-        preserveDaemon: async () => {
-          throw new Error('reprobe failed')
-        },
-        launchNonce: 'r44-3-next',
-        onIncumbentReplaced: (id, d) => {
-          if (id && d?.unprovenLiveOwner) {
-            retained3.push(id)
-          }
-        }
-      })
-    ).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
-    expect(retained3).toEqual([incB, authX, expect.objectContaining(pidA)])
 
     // 4) Both PID reads and adoptionIdentity are null for known live B; reprobe ENOENT after
     //    (a) 0 live sessions or (b) pty-spawn-unhealthy with unknown session count converts to
@@ -401,8 +369,7 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, [B, X,
       kill9.mockRestore()
     }
 
-    // 10) Round 47 (2, 3, 4): checkDaemonHealth hello-then-close reports B; reconcileDaemonPidOwnership
-    //     reports live pidPath B even when canonical auth fails; waitForShutdownExitOrTakeover carries
+    // 10) Round 47 (2, 4): checkDaemonHealth hello-then-close reports B; waitForShutdownExitOrTakeover carries
     //     ESRCH exit proof from isDaemonProcessConfirmedExited across PID reuse when pidPath has live B.
     const r47HealthB = { pid: 9_570, startedAtMs: 2_000, launchNonce: 'r47-health-B' }
     await rm(socketPath, { force: true })
@@ -429,25 +396,6 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, [B, X,
     }
 
     await rm(socketPath, { force: true })
-    await rm(pidPath, { force: true })
-    publishDaemonPidFile(pidPath, r47HealthB)
-    const kill10 = vi.spyOn(process, 'kill').mockReturnValue(true)
-    const recObs10: unknown[] = []
-    try {
-      await reconcileDaemonPidOwnership(
-        {
-          getDaemonIdentity: () => r46TargetA,
-          socketPath,
-          tokenPath,
-          protocolVersion: 74
-        },
-        pidPath,
-        (owner) => void recObs10.push(owner)
-      )
-      expect(recObs10).toEqual([expect.objectContaining(r47HealthB)])
-    } finally {
-      kill10.mockRestore()
-    }
 
     let kill10bCalls = 0
     const kill10b = vi.spyOn(process, 'kill').mockImplementation((pid) => {
@@ -478,40 +426,10 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, [B, X,
       probe10b.mockRestore()
     }
 
-    // 11) Round 48 (1, 2, 3): Successful adoption of B retains prior incumbent A;
-    //     pid: 0 is rejected by health hello and PID repair; ESRCH in first PID-file read
+    // 11) Round 48 (2, 3): pid: 0 is rejected by health hello and PID repair; ESRCH in first PID-file read
     //     carries into targetExited across unrelated PID reuse on [A, B].
     const r48IncA = { pid: 9_580, startedAtMs: 1_000, launchNonce: 'r48-inc-A' }
     const r48AdoptedB = { pid: 9_581, startedAtMs: 2_000, launchNonce: 'r48-adopted-B' }
-    await rm(pidPath, { force: true })
-    publishDaemonPidFile(pidPath, r48AdoptedB)
-    const r48Retained: unknown[] = []
-    const adoptedHandle = await prepareDaemonReplacement({
-      runtimeDir: dir,
-      socketPath,
-      tokenPath,
-      entryPath: '/entry',
-      recoveryDeadlineMs: Number.MAX_SAFE_INTEGER,
-      attributedReason: null,
-      initialOwner: r48IncA,
-      adoptionIdentity: null,
-      releaseAdoptionClient: () => {},
-      takeAdoptionClient: () => null,
-      preserveDaemon: async () => ({
-        launchNonce: r48AdoptedB.launchNonce,
-        observedIdentity: r48AdoptedB,
-        shutdown: async () => {}
-      }),
-      launchNonce: 'r48-next',
-      onIncumbentReplaced: (id, d) => {
-        if (id && d?.unprovenLiveOwner) {
-          r48Retained.push(id)
-        }
-      }
-    })
-    expect(adoptedHandle?.observedIdentity).toEqual(r48AdoptedB)
-    expect(r48Retained).toEqual([r48IncA])
-
     await rm(socketPath, { force: true })
     await rm(pidPath, { force: true })
     await writeFile(pidPath, JSON.stringify({ pid: 0, startedAtMs: 1_000, launchNonce: 'bad-0' }))

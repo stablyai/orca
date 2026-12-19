@@ -157,33 +157,19 @@ export class RuntimeGitHubRepositoryQueryCommands {
   async listRepoLabels(
     repoSelector: string,
     ownerRepo?: GitHubOwnerRepo,
-    expectedGhAccount?: GhAccountBinding | null
+    expectedGhAccount?: GhAccountBinding | null,
+    includeColors?: boolean
   ): Promise<Awaited<ReturnType<typeof listLabels>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    if (expectedGhAccount !== undefined) {
-      return listLabels(
-        repo.path,
-        repo.issueSourcePreference,
-        getRepoRoutingConnectionId(repo),
-        this.deps.getLocalGitArgs(repo)[0] ?? {},
-        ownerRepo,
-        expectedGhAccount
-      )
-    }
-    return ownerRepo
-      ? listLabels(
-          repo.path,
-          repo.issueSourcePreference,
-          getRepoRoutingConnectionId(repo),
-          this.deps.getLocalGitArgs(repo)[0] ?? {},
-          ownerRepo
-        )
-      : listLabels(
-          repo.path,
-          repo.issueSourcePreference,
-          getRepoRoutingConnectionId(repo),
-          ...this.deps.getLocalGitArgs(repo)
-        )
+    return listLabels(
+      repo.path,
+      repo.issueSourcePreference,
+      getRepoRoutingConnectionId(repo),
+      this.deps.getLocalGitArgs(repo)[0] ?? {},
+      ownerRepo,
+      expectedGhAccount,
+      includeColors === true
+    )
   }
 
   async listRepoAssignableUsers(
