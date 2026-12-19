@@ -53,8 +53,8 @@ export function pendingAutomationSetupReview(
     return null
   }
   const content = skipped.content ?? null
-  // Why: hosts only skip for a stored hash, so with none the skipped content has since been trusted.
-  return !automation.setupTrustHash || content?.contentHash === automation.setupTrustHash
+  // An unpinned run can skip because the host lacks committed setup trust.
+  return automation.setupTrustHash && content?.contentHash === automation.setupTrustHash
     ? null
     : { content }
 }

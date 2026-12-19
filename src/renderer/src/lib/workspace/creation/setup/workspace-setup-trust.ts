@@ -24,9 +24,12 @@ export async function confirmWorkspaceSetupDecision<T extends SetupDecision | un
   createSource?: SetupHooksCreateSource,
   context: 'workspace' | 'vm' = 'workspace'
 ): Promise<
-  | ({ setupDecision: T | 'skip' | 'run'; trustDecision: 'run' | 'skip' } & ApprovedSetupHashes)
+  | ({ setupDecision: T | 'skip' | 'run'; trustDecision?: 'run' | 'skip' } & ApprovedSetupHashes)
   | 'cancelled'
 > {
+  if (decision === 'skip') {
+    return isCancelled() || signal?.aborted ? 'cancelled' : { setupDecision: decision }
+  }
   const trust = await settleComposerSubmit(
     ensureHooksApproved(
       stateOrGetter,

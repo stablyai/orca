@@ -68,7 +68,7 @@ export function isDesktopHookRepoTrusted(
   scriptKind?: OrcaHookTrustKind,
   hostId?: ExecutionHostId
 ): boolean {
-  return context === 'vm'
+  return context === 'vm' || scriptKind === 'setup'
     ? canUseRepoWideTrust(state.trustedOrcaHooks, state.repos, repoId)
     : isOrcaHookRepoTrusted(state.trustedOrcaHooks, state.repos, repoId, {
         sharedFolderArchive: sharedArchiveFolder(state, repoId, scriptKind, hostId) !== null
@@ -218,11 +218,11 @@ export async function confirmScriptContent(
   const existingHashes = approvedOrcaHookContentHashes(trustedOrcaHooks, repoId, scriptKind)
   const existingHash = trustedOrcaHooks[repoId]?.[scriptKind]?.contentHash
   const sharedFolder = sharedArchiveFolder(state, repoId, scriptKind, resolvedHostId)
-  // A folder archive's or paired host's hash-scoped approval still covers its exact content.
+  // Setup includes command tabs and must match the content the host will run.
   if (
     !scriptContent ||
     (skippedSetupReview !== 'settings' &&
-      (versionOnly || sharedFolder !== null || pairedHost) &&
+      (scriptKind === 'setup' || versionOnly || sharedFolder !== null || pairedHost) &&
       isOrcaHookContentApproved(trustedOrcaHooks, repoId, scriptKind, contentHash))
   ) {
     return approvedWithHashes(existingHashes)
