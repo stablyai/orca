@@ -204,17 +204,28 @@ describe('buildLayoutFrameStorePatch: a pending open main already replaced', () 
 
   // A paired server answers c's open after the frame where d's preview replaced c's tab.
   it.each([
-    ['drops a clean record', false, ['/d']],
-    ['keeps a dirty record', true, ['/c', '/d']]
-  ])('%s whose drawn tab the frame removes', (_case, isDirty, expected) => {
+    { case: 'drops a clean record', expected: ['/d'] },
+    { case: 'keeps a dirty record', isDirty: true, expected: ['/c', '/d'] },
+    // isDirty lags a debounced edit; the draft is the unsaved text.
+    { case: 'keeps a record holding a draft', draft: 'x', expected: ['/c', '/d'] },
+    {
+      case: 'keeps a record another pending open still needs',
+      otherOpen: true,
+      expected: ['/c', '/d']
+    }
+  ])('$case whose drawn tab the frame removes', ({ isDirty, draft, otherOpen, expected }) => {
     settles.push(
       beginPendingTab('intent-c', 'w', '/c', { kind: 'open', wrapsTab: true }),
       beginPendingTab('tab-c', 'w', '/c', { kind: 'open', groupId: 'g' }),
       beginPendingTab('tab-d', 'w', '/d', { kind: 'open', groupId: 'g' })
     )
+    if (otherOpen) {
+      settles.push(beginPendingTab('tab-c2', 'w', '/c', { kind: 'open', groupId: 'g' }))
+    }
     const state = {
       ...storeState({}),
-      openFiles: [file('/c', isDirty), file('/d', false)],
+      openFiles: [file('/c', isDirty === true), file('/d', false)],
+      editorDrafts: Object.fromEntries(draft ? [['/c', draft]] : []),
       unifiedTabsByWorktree: { w: [editorTab('tab-c', '/c')] }
     }
     const built = {
