@@ -55,12 +55,13 @@ export async function confirmWorkspaceSetupDecision<T extends SetupDecision | un
   const { decision: trustDecision, approvedContentHash, approvedContentHashes } = trust.value
   const state = typeof stateOrGetter === 'function' ? stateOrGetter() : stateOrGetter
   if (
-    trust.value.skipReason === 'inspection-failed' &&
+    (trust.value.projectSetupApproved || trust.value.skipReason === 'inspection-failed') &&
     context === 'workspace' &&
     !isWebClientLocation() &&
     (!ownerHostId || ownerHostId === 'local') &&
     state.repos.some((repo) => repo.id === repoId && getRepoExecutionHostId(repo) === 'local') &&
-    isOrcaHookRepoTrusted(state.trustedOrcaHooks, state.repos, repoId)
+    (trust.value.projectSetupApproved ||
+      isOrcaHookRepoTrusted(state.trustedOrcaHooks, state.repos, repoId))
   ) {
     // Send no approval. The bundled host checks committed trust against the created workspace.
     const hashes = approvedOrcaHookContentHashes(state.trustedOrcaHooks, repoId, 'setup')

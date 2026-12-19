@@ -117,14 +117,6 @@ export async function confirmAutomationSaveSetup(
   const trust = args.prompt
     ? await approveAutomationSetup(args.repoId, args.hostId, args.baseBranch)
     : null
-  if (trust?.skipReason === 'inspection-failed') {
-    throw new Error(
-      translate(
-        'components.newWorkspace.setupCheckFailed',
-        'Could not check setup configuration. Try again.'
-      )
-    )
-  }
   const reviewTrust = trust
     ? null
     : await reconfirmSkippedSetup(
@@ -135,12 +127,22 @@ export async function confirmAutomationSaveSetup(
         args.baseBranch
       )
   const approval = trust ?? reviewTrust
-  // A saved pin survives revocation of project trust. Preserve the existing authority.
-  const keepUnpinned = trust?.projectSetupApproved && !args.automation?.setupTrustHash
-  return {
-    trust: approval,
-    setupTrustHash: keepUnpinned ? undefined : automationSetupPin(approval)
+  if (approval?.skipReason === 'inspection-failed') {
+    throw new Error(
+      translate(
+        'components.newWorkspace.setupCheckFailed',
+        'Could not check setup configuration. Try again.'
+      )
+    )
   }
+  // Project approval is revocable and cannot grant or replace a durable automation pin.
+  if (approval?.projectSetupApproved) {
+    return {
+      trust,
+      setupTrustHash: context.local.targetEdited ? undefined : args.automation?.setupTrustHash
+    }
+  }
+  return { trust: approval, setupTrustHash: automationSetupPin(approval) }
 }
 
 function automationSetupPin(approval: HookTrustApproval | null) {
@@ -178,5 +180,7 @@ async function reconfirmSkippedSetup(
         'automation'
       )
     : await approveAutomationSetup(repoId, hostId, baseBranch)
-  return approval.decision === 'run' ? approval : null
+  return approval.decision === 'run' || approval.skipReason === 'inspection-failed'
+    ? approval
+    : null
 }

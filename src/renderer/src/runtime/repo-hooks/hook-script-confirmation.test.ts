@@ -1,3 +1,4 @@
+import { makeAutomation } from '../../components/automations/automations-page-fixtures'
 import { useAppStore } from '@/store/index'
 import { confirmAutomationSaveSetup } from '../../components/automations/authoring/automation-setup-review'
 import { describe, expect, it, vi } from 'vitest'
@@ -37,7 +38,7 @@ describe('desktop setup trust', () => {
     expect(isDesktopHookRepoTrusted(state, 'r1', 'workspace', 'setup')).toBe(false)
   })
 
-  it('pins an exact previous setup approval instead of authorizing later changes', async () => {
+  it('recognizes an exact previous setup approval as revocable project trust', async () => {
     const hash = 'd1c14b5d0a82d735762af44c27b4d28cccd066c56c44226696e267023cde858c'
     const state = stateWith('git', {
       r1: { setup: { ...setupApproved.r1.setup, previousContentHashes: [hash] } }
@@ -46,6 +47,7 @@ describe('desktop setup trust', () => {
     expect(await confirmScriptContent(state, 'r1', 'setup', 'echo fixture')).toEqual({
       decision: 'run',
       approvedContentHash: hash,
+      projectSetupApproved: true,
       approvedContentHashes: ['h', hash]
     })
   })
@@ -93,6 +95,25 @@ it('does not turn revocable desktop approval into a permanent automation pin', a
     )
     expect(result.trust?.approvedContentHash).toBe(contentHash)
     expect(result.setupTrustHash).toBeUndefined()
+    const edited = await confirmAutomationSaveSetup(
+      { local: { editingRowKey: 'a-1', targetEdited: false }, list: { visibleRows: [] } },
+      {
+        prompt: true,
+        repoId: 'r1',
+        hostId: 'local',
+        baseBranch: 'changed',
+        setupDecision: 'run',
+        automation: makeAutomation({
+          projectId: 'r1',
+          setupDecision: 'run',
+          setupTrustHash: 'original'
+        })
+      }
+    )
+    expect(edited.setupTrustHash).toBe('original')
+    expect(await confirmWorkspaceSetupDecision(state, 'r1', 'run', 'local', () => false)).toEqual({
+      setupDecision: 'run'
+    })
   } finally {
     snapshot.mockRestore()
     vi.unstubAllGlobals()

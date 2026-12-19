@@ -215,16 +215,18 @@ export async function confirmScriptContent(
     ...(hashes.length > 0 ? { approvedContentHashes: hashes } : {})
   })
   const existingHashes = approvedOrcaHookContentHashes(trustedOrcaHooks, repoId, scriptKind)
-  const existingHash = trustedOrcaHooks[repoId]?.[scriptKind]?.contentHash
   const sharedFolder = sharedArchiveFolder(state, repoId, scriptKind, resolvedHostId)
   // Setup includes command tabs and must match the content the host will run.
   if (
     !scriptContent ||
     (skippedSetupReview !== 'settings' &&
-      (scriptKind === 'setup' || versionOnly || sharedFolder !== null || pairedHost) &&
+      (versionOnly ||
+        pairedHost ||
+        sharedFolder !== null ||
+        (scriptKind === 'setup' && skippedSetupReview !== 'automation')) &&
       existingHashes.includes(contentHash))
   ) {
-    if (context === 'automation' && !pairedHost && !versionOnly && scriptContent) {
+    if (scriptKind === 'setup' && !pairedHost && !versionOnly && scriptContent) {
       return { ...approvedWithHashes(existingHashes), projectSetupApproved: true }
     }
     return approvedWithHashes(existingHashes)
@@ -236,7 +238,7 @@ export async function confirmScriptContent(
     context === 'vm' || scriptKind === 'vmRecipe'
       ? null
       : hookExecutionHostLabel(state, repo, resolvedHostId)
-  const previouslyApproved = versionOnly && Boolean(existingHash)
+  const previouslyApproved = versionOnly && existingHashes.length > 0
 
   let cancelledByAbort = false
   const { decision, persistence } = await new Promise<ModalDecisionResolution>((resolve) => {
