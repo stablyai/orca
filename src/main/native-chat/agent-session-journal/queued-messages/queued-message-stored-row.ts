@@ -62,15 +62,15 @@ export function readStoredQueuedMessageRow(row: unknown): QueuedMessageRow | nul
 }
 
 /** Invalid execution options must not discard the card. */
-function storedOptions(json: string | null): Pick<QueuedMessageRow, 'options'> {
+function storedOptions(json: string | null): Pick<QueuedMessageRow, 'options' | 'optionsInvalid'> {
   if (json === null) {
     return {}
   }
   try {
     const options = readAgentSessionExecutionOptions(JSON.parse(json))
-    return options ? { options } : {}
+    return options ? { options } : { optionsInvalid: true }
   } catch {
-    return {}
+    return { optionsInvalid: true }
   }
 }
 

@@ -137,6 +137,7 @@ export function applyJournalDomainQueueCommand(
         consumedAs: null,
         queuedAt: cursor,
         ...(options ? { options } : {}),
+        ...(input.options !== undefined && options === null ? { optionsInvalid: true } : {}),
         ...(options && input.optionsAgent ? { optionsAgent: input.optionsAgent } : {}),
         ...(input.targetSelection ? { targetSelection: input.targetSelection } : {}),
         ...(input.steerIntoTurnItemId ? { steerIntoTurnItemId: input.steerIntoTurnItemId } : {}),

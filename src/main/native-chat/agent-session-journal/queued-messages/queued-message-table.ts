@@ -50,6 +50,8 @@ export type QueuedMessageRow = {
    *  it. Null on cards from builds before it was recorded, which read as queued before any Stop. */
   queuedAt: AgentJournalCursor | null
   options?: AgentSessionExecutionOptions
+  /** The journal has options this build cannot interpret; queue batches must hold them. */
+  optionsInvalid?: true
   /** Agent whose execution options were saved in `options`; absent on legacy cards. */
   optionsAgent?: string
   targetSelection?: StructuredAgentSessionTargetSelection

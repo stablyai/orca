@@ -179,6 +179,7 @@ type QueueBatchRow = {
   holdReason: string | null
   queuedAt: AgentJournalCursor | null
   options?: AgentSessionExecutionOptions
+  optionsInvalid?: true
   optionsAgent?: string
   unattended?: boolean
   recovers?: string
@@ -208,19 +209,25 @@ function batchCardOptions(
   currentAgent: string | undefined,
   cardAgent: string | undefined,
   switchedAtFence: number | undefined
-) {
+): { options: ReturnType<typeof readAgentSessionExecutionOptions>; invalid: boolean } {
   if (picksApply && cardAgent !== currentAgent) {
     // Once a run moves away from the chat's current agent, pre-switch card.options are stale.
-    return card.targetSelection
-      ? readAgentSessionExecutionOptions(card.targetSelection.options)
-      : null
+    const raw = card.targetSelection?.options
+    const options = readAgentSessionExecutionOptions(raw)
+    return { options, invalid: raw !== undefined && options === null }
   }
-  return readAgentSessionExecutionOptions(
-    queuedCardTurnOptions(card, picksApply, {
-      ...(cardAgent ? { provider: cardAgent } : {}),
-      ...(switchedAtFence !== undefined ? { providerSwitchedAtFence: switchedAtFence } : {})
-    })
-  )
+  const raw = queuedCardTurnOptions(card, picksApply, {
+    ...(cardAgent ? { provider: cardAgent } : {}),
+    ...(switchedAtFence !== undefined ? { providerSwitchedAtFence: switchedAtFence } : {})
+  })
+  const staleOptions =
+    (card.optionsAgent !== undefined && card.optionsAgent !== cardAgent) ||
+    (switchedAtFence !== undefined && card.optionsAgent === undefined)
+  if (card.optionsInvalid && !staleOptions) {
+    return { options: null, invalid: true }
+  }
+  const options = readAgentSessionExecutionOptions(raw)
+  return { options, invalid: raw !== undefined && options === null }
 }
 
 export function queueBatchCompatibility<TCard extends QueueBatchRow>(
@@ -257,7 +264,16 @@ export function queueBatchCompatibility<TCard extends QueueBatchRow>(
     }
     const target = picksApply ? card.targetSelection : undefined
     const cardAgent = target?.agent ?? activeAgent
-    const cardOptions = batchCardOptions(card, picksApply, currentAgent, cardAgent, switchedAtFence)
+    const { options: cardOptions, invalid } = batchCardOptions(
+      card,
+      picksApply,
+      currentAgent,
+      cardAgent,
+      switchedAtFence
+    )
+    if (invalid) {
+      return { block: 'settings' }
+    }
     const last = runs.at(-1)
     const sameRunAgent = last !== undefined && (!picksApply || cardAgent === activeAgent)
     if (!sameRunAgent) {

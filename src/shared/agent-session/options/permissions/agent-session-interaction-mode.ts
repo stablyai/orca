@@ -28,7 +28,7 @@ export function isOpenCodeMode(value: unknown): value is `opencode:${string}` {
     typeof value === 'string' &&
     value.startsWith('opencode:') &&
     value.length > 'opencode:'.length &&
-    value.length <= 256
+    value.length <= 512
   )
 }
 

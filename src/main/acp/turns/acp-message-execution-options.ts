@@ -15,11 +15,18 @@ import type { AcpStructuredSession } from '../session/acp-structured-session-con
 import type { AcpListedChatModel } from '../acp-dialects/acp-dialect'
 import { acpEffortOption } from '../options/acp-select-choices'
 import {
+  assertAcpConfirmedExecutionOptions,
   assertAcpConfirmedModel,
+  assertAcpConfirmedOpenCodeMode,
   modelConfirmationRejected,
   withRequiredAcpModel
 } from './acp-model-confirmation'
-export { acpTurnModelGuard, assertAcpConfirmedModel } from './acp-model-confirmation'
+export {
+  acpTurnModelGuard,
+  assertAcpConfirmedExecutionOptions,
+  assertAcpConfirmedModel,
+  assertAcpConfirmedOpenCodeMode
+} from './acp-model-confirmation'
 import {
   acpAuthenticationRequired,
   acpPromptErrorDetail,
@@ -68,6 +75,17 @@ export async function applyAcpMessageOptions(
   ).applied
 }
 
+export function assertAcpDispatchOptions(
+  session: AcpStructuredSession,
+  prepared: { confirmedModel?: string; confirmedInteractionMode?: string }
+): void {
+  assertAcpConfirmedExecutionOptions(
+    session,
+    prepared.confirmedModel,
+    prepared.confirmedInteractionMode
+  )
+}
+
 export async function prepareAcpMessageOptions(
   session: AcpStructuredSession,
   requested: AgentSessionExecutionOptions | undefined,
@@ -81,7 +99,7 @@ export async function prepareAcpMessageOptions(
   modelCommand?: (value: string) => Promise<void>,
   /** Claims a single host-managed child recycle when a degraded process rejects a model as unknown. */
   claimStaleModelRecycle?: () => boolean
-): Promise<{ applied: boolean; confirmedModel?: string }> {
+): Promise<{ applied: boolean; confirmedModel?: string; confirmedInteractionMode?: string }> {
   if (session.turns?.steerCancel.is('recycling')) {
     return { applied: true }
   }
@@ -193,7 +211,12 @@ export async function prepareAcpMessageOptions(
     }
   }
   assertAcpConfirmedModel(session, options.model)
-  return { applied: true, ...(options.model ? { confirmedModel: options.model } : {}) }
+  assertAcpConfirmedOpenCodeMode(session, options.interactionMode)
+  return {
+    applied: true,
+    ...(options.model ? { confirmedModel: options.model } : {}),
+    ...(options.interactionMode ? { confirmedInteractionMode: options.interactionMode } : {})
+  }
 }
 
 function sessionIdleForModelRecycle(session: AcpStructuredSession): boolean {
