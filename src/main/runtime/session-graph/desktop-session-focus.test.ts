@@ -4,7 +4,7 @@ import { OrcaRuntimeService } from '../orca-runtime'
 
 const WORKSPACE = 'folder:project-work'
 describe('desktop session focus publication', () => {
-  it('uses only the current authoritative renderer publication, including metadata-only chat changes', async () => {
+  it('uses only the current renderer publication, including metadata-only chat changes', async () => {
     const runtime = new OrcaRuntimeService()
     expect(runtime.readActiveSessionId(WORKSPACE)).toBeUndefined()
     const seen: (string | null | undefined)[] = []
@@ -67,6 +67,35 @@ describe('desktop session focus publication', () => {
     runtime.markGraphUnavailable(1)
     expect(seen).toEqual(['codex_A', undefined, 'codex_A', undefined, 'claude_B', undefined])
     stop()
+  })
+
+  it("keeps the main window's chat while a pop-out publishes, takes authority, or main reinstalls", async () => {
+    const runtime = new OrcaRuntimeService()
+    const main = (generation: string, id: string) =>
+      runtime.syncWindowGraph(1, {
+        tabs: [],
+        leaves: [],
+        rendererGeneration: generation,
+        activeSessionIdsByWorkspace: { [WORKSPACE]: id }
+      })
+    const popOut = { tabs: [], leaves: [], rendererGeneration: 'renderer:pop-out' }
+    runtime.attachWindow(1)
+    await main('renderer:main', 'codex_A')
+    runtime.attachWindow(2)
+    await runtime.syncWindowGraph(2, popOut)
+    expect(runtime.readActiveSessionId(WORKSPACE)).toBe('codex_A')
+
+    await runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
+    expect(runtime.readActiveSessionId(WORKSPACE)).toBe('codex_A')
+
+    runtime.markGraphReloadFailed(1, 'renderer-process-gone')
+    expect(runtime.readActiveSessionId(WORKSPACE)).toBeUndefined()
+    await main('renderer:main-recovered', 'claude_B')
+    await runtime.syncWindowGraph(2, popOut)
+    expect(runtime.readActiveSessionId(WORKSPACE)).toBe('claude_B')
+
+    runtime.markGraphUnavailable(2)
+    expect(runtime.readActiveSessionId(WORKSPACE)).toBe('claude_B')
   })
 
   it('does not expose headless focus intentions or malformed identities as desktop selection', async () => {

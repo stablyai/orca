@@ -47,6 +47,7 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
 
   private dropSecondaryOrPromote(windowId: number, remaining: AttachedWindowPublisher): void {
     const isPromotion = windowId === this.authoritativeWindowId
+    this.desktopSessionFocus.notify()
     const affectedViews = this.windowPublishers.evictClosedWindow(
       windowId,
       remaining.windowId,
@@ -90,7 +91,7 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
       return null
     }
     if (publisher && this.windowPublishers.hasOtherReadyDesktop(windowId)) {
-      return this.windowPublishers.beginSecondaryReload(publisher)
+      return this.afterFocusChange(this.windowPublishers.beginSecondaryReload(publisher))
     }
     if (windowId !== this.authoritativeWindowId) {
       return null
@@ -136,7 +137,7 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
   markRendererReloadCancelled(windowId: number, fence: RuntimeRendererReloadFence): boolean {
     const publisher = this.windowPublishers.get(windowId)
     if (publisher && publisher.status === 'reloading' && this.graphStatus === 'ready') {
-      return this.windowPublishers.cancelSecondaryReload(publisher, fence)
+      return this.afterFocusChange(this.windowPublishers.cancelSecondaryReload(publisher, fence))
     }
     if (
       windowId !== this.authoritativeWindowId ||

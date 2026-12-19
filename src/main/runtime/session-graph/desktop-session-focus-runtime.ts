@@ -6,15 +6,21 @@ export abstract class OrcaRuntimeWithDesktopSessionFocus extends OrcaRuntimeWith
   protected readonly desktopSessionFocus = new DesktopSessionFocus()
 
   readActiveSessionId(worktreeId: string): string | null | undefined {
-    return this.desktopSessionFocus.read(worktreeId, {
-      ready: this.graphStatus === 'ready',
-      windowId: this.authoritativeWindowId,
-      generation: this.rendererGeneration
-    })
+    return this.desktopSessionFocus.read(worktreeId, this.isReadyFocusPublisher)
   }
+
+  /** The publishing window itself, not the authoritative one: authority can move to a pop-out. */
+  private readonly isReadyFocusPublisher = (windowId: number, generation: string): boolean =>
+    this.graphStatus === 'ready' && this.windowPublishers.isCurrentPublisher(windowId, generation)
 
   onActiveSessionChanged(listener: () => void): () => void {
     return this.desktopSessionFocus.subscribe(listener)
+  }
+
+  /** Notifies once the step that produced `result` changed which window is ready. */
+  protected afterFocusChange<T>(result: T): T {
+    this.desktopSessionFocus.notify()
+    return result
   }
 
   protected commitRendererFocus(
