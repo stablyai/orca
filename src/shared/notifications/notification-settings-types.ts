@@ -18,6 +18,9 @@ export type NotificationSettings = {
   /** An agent finished its turn; permission and question prompts use agentNeedsInput. */
   agentTaskComplete: boolean
   agentNeedsInput: boolean
+  /** The same two alerts for bot chats, which the agent switches do not cover. */
+  botTaskComplete: boolean
+  botNeedsInput: boolean
   terminalBell: boolean
   suppressWhenFocused: boolean
   customSoundId:
@@ -46,7 +49,12 @@ export type NotificationSettings = {
 /** The switches a host applies to its own phone pushes; sounds and per-source mutes stay with each client. */
 export type HostNotificationSettings = Pick<
   NotificationSettings,
-  'enabled' | 'agentTaskComplete' | 'agentNeedsInput' | 'terminalBell'
+  | 'enabled'
+  | 'agentTaskComplete'
+  | 'agentNeedsInput'
+  | 'botTaskComplete'
+  | 'botNeedsInput'
+  | 'terminalBell'
 >
 
 export function usesCustomNotificationSound(soundId: string | null | undefined): boolean {

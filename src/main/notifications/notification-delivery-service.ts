@@ -143,7 +143,8 @@ export function createNotificationDeliveryService(
       const desktopAllowed = isNotificationSourceEnabled(
         settings,
         request.source,
-        request.agentState
+        request.agentState,
+        isBotSession
       )
 
       let notificationOptions: ReturnType<typeof buildNotificationOptions> | undefined

@@ -7,7 +7,8 @@ type SourceGateSettings = HostNotificationSettings
 export function isNotificationSourceEnabled(
   settings: SourceGateSettings,
   source: string,
-  agentState: string | undefined
+  agentState: string | undefined,
+  isBotSession = false
 ): boolean {
   if (!settings.enabled) {
     return false
@@ -18,9 +19,10 @@ export function isNotificationSourceEnabled(
   if (source !== 'agent-task-complete') {
     return true
   }
-  return isAgentNeedsInputAlert(source, agentState)
-    ? settings.agentNeedsInput
-    : settings.agentTaskComplete
+  if (isAgentNeedsInputAlert(source, agentState)) {
+    return isBotSession ? settings.botNeedsInput : settings.agentNeedsInput
+  }
+  return isBotSession ? settings.botTaskComplete : settings.agentTaskComplete
 }
 
 export function alertsOnViewedPrompts(

@@ -59,6 +59,8 @@ export function buildCompletedOnboardingNotificationSettings(
     enabled: true,
     agentTaskComplete: true,
     agentNeedsInput: true,
+    botTaskComplete: true,
+    botNeedsInput: true,
     terminalBell: true
   }
 }

@@ -210,8 +210,22 @@ export type RuntimeClientSettingsUpdate = Pick<
 export function projectHostNotificationSettings(
   settings: NotificationSettings = getDefaultNotificationSettings()
 ): RuntimeClientSettings['hostNotifications'] {
-  const { enabled, agentTaskComplete, agentNeedsInput, terminalBell } = settings
-  return { enabled, agentTaskComplete, agentNeedsInput, terminalBell }
+  const {
+    enabled,
+    agentTaskComplete,
+    agentNeedsInput,
+    botTaskComplete,
+    botNeedsInput,
+    terminalBell
+  } = settings
+  return {
+    enabled,
+    agentTaskComplete,
+    agentNeedsInput,
+    botTaskComplete,
+    botNeedsInput,
+    terminalBell
+  }
 }
 
 export function runtimeClientSettingsUpdateMovesWorktreeRoots(

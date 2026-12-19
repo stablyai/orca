@@ -1097,6 +1097,14 @@
           "badge": "insignia",
           "unread": "no leído"
         }
+      },
+      "botTaskComplete": {
+        "label": "Tarea del bot completada",
+        "description": "Un bot termina una respuesta o tarea en su chat."
+      },
+      "botNeedsInput": {
+        "label": "El bot necesita tu respuesta",
+        "description": "Un bot pide permiso o tiene una pregunta."
       }
     },
     "bots": {

@@ -232,7 +232,8 @@ export function createStructuredAttentionMobileDelivery(
       const desktopAllowed = isNotificationSourceEnabled(
         settings,
         'agent-task-complete',
-        news.agentState
+        news.agentState,
+        isBotSession
       )
       deps.dispatch({
         type: 'notification',
