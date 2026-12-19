@@ -42,7 +42,9 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   'orca:terminalPredictiveEchoMode',
   'orca:terminalPredictiveEchoStyle',
   /** Per-page browser view mode choices from other pages, so mounted pages merge current choices. */
-  'orca:browserViewModes'
+  'orca:browserViewModes',
+  /** Per-terminal Desktop width choices from other pages, so mounted pages merge current choices. */
+  'orca:terminalDisplayModes'
 ] as const
 
 export const PAGE_STORAGE_EXACT_KEYS = [
@@ -78,6 +80,8 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   'orca:terminalPredictiveEchoStyle',
   /** Explicit per-page Desktop site / Mobile view choices in the browser pane. */
   'orca:browserViewModes',
+  /** Explicit per-terminal Desktop width choices on mobile. */
+  'orca:terminalDisplayModes',
   /** Recently `@`-mentioned bots on this device, shared by chat and item comment boxes. */
   'orca:nativeChat:recentMentions'
 ] as const
@@ -99,6 +103,7 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:terminalPredictiveEchoMode',
   'orca:terminalPredictiveEchoStyle',
   'orca:browserViewModes',
+  'orca:terminalDisplayModes',
   'orca:nativeChat:recentMentions',
   CLOSED_BOT_GROUP_THREADS_PREFIX
 ] as const

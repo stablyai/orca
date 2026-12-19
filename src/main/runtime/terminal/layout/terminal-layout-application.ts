@@ -172,17 +172,32 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
   }
 
   setMobileDisplayMode(ptyId: string, mode: 'auto' | 'desktop'): void {
-    if (mode === this.getDefaultMobileDisplayMode(ptyId)) {
-      this.mobileDisplayModes.delete(ptyId)
+    const paneKey = this.paneOfPty(this.ptysById.get(ptyId)).paneKey
+    if (mode === 'desktop') {
+      // Keep explicit desktop pins distinct from passive headless defaults and Restore holds.
+      this.mobileDisplayModes.set(ptyId, 'desktop')
+      if (paneKey) {
+        this.pinnedDesktopDisplayModePaneKeys.add(paneKey)
+      }
     } else {
-      this.mobileDisplayModes.set(ptyId, mode)
+      if (this.getDefaultMobileDisplayMode(ptyId) === 'auto') {
+        this.mobileDisplayModes.delete(ptyId)
+      } else {
+        this.mobileDisplayModes.set(ptyId, 'auto')
+      }
+      if (paneKey) {
+        this.pinnedDesktopDisplayModePaneKeys.delete(paneKey)
+      }
     }
   }
 
   protected holdMobileDisplayModeForDesktopRestore(ptyId: string): void {
+    if (this.mobileDisplayModes.get(ptyId) === 'desktop') {
+      return
+    }
     if (this.getDefaultMobileDisplayMode(ptyId) === 'desktop') {
       this.mobileDisplayModes.delete(ptyId)
-    } else if (this.mobileDisplayModes.get(ptyId) !== 'desktop') {
+    } else {
       this.mobileDisplayModes.set(ptyId, 'desktop-restore-hold')
     }
   }
@@ -214,6 +229,7 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
   protected resetMobileDisplayModeForFreshViewer(ptyId: string): void {
     if (
       this.getDefaultMobileDisplayMode(ptyId) === 'desktop' &&
+      this.mobileDisplayModes.get(ptyId) !== 'desktop' &&
       !this.mobileSubscribers.get(ptyId)?.size &&
       !this.pendingSoftLeavers.has(ptyId) &&
       !this.terminalFitOverrides.has(ptyId)

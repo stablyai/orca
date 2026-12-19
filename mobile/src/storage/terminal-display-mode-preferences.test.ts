@@ -1,0 +1,127 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createInMemoryAsyncStorage } from '../test-support/in-memory-async-storage'
+
+const memory = vi.hoisted(
+  (): { current: ReturnType<typeof createInMemoryAsyncStorage> | null } => ({ current: null })
+)
+
+vi.mock('@react-native-async-storage/async-storage', async () => {
+  const { createInMemoryAsyncStorage: create } =
+    await import('../test-support/in-memory-async-storage')
+  memory.current = create()
+  return { default: memory.current }
+})
+
+import {
+  TERMINAL_DISPLAY_MODES_STORAGE_KEY,
+  clearTerminalDisplayModePreferences,
+  ensureTerminalDisplayModesLoaded,
+  isTerminalDesktopWidthSaved,
+  saveTerminalDisplayModeChoice
+} from './terminal-display-mode-preferences'
+import { restoreSavedTerminalDesktopWidth } from '../terminal/session/streaming/terminal-display-mode-restore'
+
+describe('terminal display mode preferences', () => {
+  beforeEach(async () => {
+    clearTerminalDisplayModePreferences()
+    await memory.current!.removeItem(TERMINAL_DISPLAY_MODES_STORAGE_KEY)
+  })
+
+  it('persists Desktop width per host, worktree, and tab and clears it on auto', async () => {
+    await saveTerminalDisplayModeChoice('h1', 'wt1', 'tab1', 'desktop')
+    await saveTerminalDisplayModeChoice('h1', 'wt1', 'tab2', 'desktop')
+
+    expect(isTerminalDesktopWidthSaved('h1', 'wt1', 'tab1')).toBe(true)
+    expect(isTerminalDesktopWidthSaved('h1', 'wt1', 'tab2')).toBe(true)
+    expect(isTerminalDesktopWidthSaved('h2', 'wt1', 'tab1')).toBe(false)
+    expect(isTerminalDesktopWidthSaved('h1', 'wt2', 'tab1')).toBe(false)
+    expect(isTerminalDesktopWidthSaved('h1', 'wt1', 'tab3')).toBe(false)
+
+    await saveTerminalDisplayModeChoice('h1', 'wt1', 'tab1', 'auto')
+    expect(isTerminalDesktopWidthSaved('h1', 'wt1', 'tab1')).toBe(false)
+    expect(isTerminalDesktopWidthSaved('h1', 'wt1', 'tab2')).toBe(true)
+
+    clearTerminalDisplayModePreferences()
+    await ensureTerminalDisplayModesLoaded()
+    expect(isTerminalDesktopWidthSaved('h1', 'wt1', 'tab1')).toBe(false)
+    expect(isTerminalDesktopWidthSaved('h1', 'wt1', 'tab2')).toBe(true)
+  })
+
+  it('merges concurrent sibling updates without dropping another tab', async () => {
+    await memory.current!.setItem(
+      TERMINAL_DISPLAY_MODES_STORAGE_KEY,
+      JSON.stringify(['h1\0wt1\0tab-a'])
+    )
+    await Promise.all([
+      saveTerminalDisplayModeChoice('h1', 'wt1', 'tab-b', 'desktop'),
+      saveTerminalDisplayModeChoice('h1', 'wt1', 'tab-c', 'desktop')
+    ])
+
+    const stored = JSON.parse(
+      (await memory.current!.getItem(TERMINAL_DISPLAY_MODES_STORAGE_KEY)) ?? '[]'
+    )
+    expect(stored).toEqual(['h1\0wt1\0tab-a', 'h1\0wt1\0tab-b', 'h1\0wt1\0tab-c'])
+  })
+
+  it('re-applies saved Desktop width only when the host is not already in desktop mode and stream is current', async () => {
+    await saveTerminalDisplayModeChoice('h1', 'wt1', 'tab1', 'desktop')
+    clearTerminalDisplayModePreferences()
+
+    const sendRequest = vi.fn(async () => ({ ok: true as const, result: { mode: 'desktop' } }))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restoreSavedTerminalDesktopWidth only calls sendRequest on client.
+    const client = { sendRequest } as unknown as Parameters<
+      typeof restoreSavedTerminalDesktopWidth
+    >[0]['client']
+
+    // Already desktop: no request.
+    restoreSavedTerminalDesktopWidth({
+      client,
+      handle: 'term-1',
+      hostId: 'h1',
+      worktreeId: 'wt1',
+      tabId: 'tab1',
+      displayMode: 'desktop',
+      isCurrent: () => true,
+      restoredRef: { current: false }
+    })
+    await Promise.resolve()
+    expect(sendRequest).not.toHaveBeenCalled()
+
+    // Unmounted/stale stream: no request.
+    restoreSavedTerminalDesktopWidth({
+      client,
+      handle: 'term-1',
+      hostId: 'h1',
+      worktreeId: 'wt1',
+      tabId: 'tab1',
+      displayMode: 'auto',
+      isCurrent: () => false,
+      restoredRef: { current: false }
+    })
+    await ensureTerminalDisplayModesLoaded()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(sendRequest).not.toHaveBeenCalled()
+
+    // Saved desktop + host reports auto + stream current: restores desktop once.
+    const restoredRef = { current: false }
+    restoreSavedTerminalDesktopWidth({
+      client,
+      handle: 'term-1',
+      hostId: 'h1',
+      worktreeId: 'wt1',
+      tabId: 'tab1',
+      displayMode: 'auto',
+      deviceToken: 'dev-1',
+      isCurrent: () => true,
+      restoredRef
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(restoredRef.current).toBe(true)
+    expect(sendRequest).toHaveBeenCalledTimes(1)
+    expect(sendRequest).toHaveBeenCalledWith('terminal.setDisplayMode', {
+      terminal: 'term-1',
+      mode: 'desktop',
+      client: { id: 'dev-1', type: 'mobile' }
+    })
+  })
+})
