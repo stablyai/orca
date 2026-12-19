@@ -83,10 +83,11 @@ export function parseRuntimeHostSnapshot(value: unknown): MemorySnapshot | null 
   const agentProcesses = parseUsage(value.agentProcesses)
   const browserProcesses = parseUsage(value.browserProcesses)
   const totalPrivateMemory = finiteNumber(value.totalPrivateMemory)
+  const daemonMemory = finiteNumber(value.daemonMemory)
   return {
     app,
     worktrees,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: totalMemory is validated above and is the only host field the popover reads.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: totalMemory is validated above; other host fields are re-validated by their readers.
     host: { ...(value.host as HostMemory), totalMemory },
     processMemoryMetric:
       value.processMemoryMetric === 'working-set' || value.processMemoryMetric === 'footprint'
@@ -97,6 +98,7 @@ export function parseRuntimeHostSnapshot(value: unknown): MemorySnapshot | null 
     collectedAt: finiteNumber(value.collectedAt) ?? 0,
     ...(unattributed > 0 ? { unattributedTerminalCount: Math.floor(unattributed) } : {}),
     ...(agentProcesses ? { agentProcesses } : {}),
+    ...(daemonMemory !== null ? { daemonMemory } : {}),
     ...(browserProcesses ? { browserProcesses } : {}),
     ...(value.processCommitMetric === 'private-bytes' && totalPrivateMemory !== null
       ? { processCommitMetric: 'private-bytes' as const, totalPrivateMemory }
