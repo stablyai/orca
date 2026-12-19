@@ -7,12 +7,20 @@ After the helper acknowledges publication, the main process discards that source
 and cache. Ordinary UI copies and terminal copies share a bounded queue, preserving
 request order even when validation yields.
 
+The same helper also backs the PRIMARY selection on native Wayland, where Electron's
+`clipboard.selection` is a no-op. `--write-primary` publishes selected text from
+stdin as a detached owner (the same lifecycle as the regular clipboard owner);
+`--read-primary` synchronously prints the current PRIMARY selection to stdout for
+middle-click paste. Both use the data-control protocols or the GTK/Xwayland path
+described below.
+
 The helper prefers `ext_data_control_v1`, then `zwlr_data_control_v1`. These
 protocols publish without an input serial. It loads the host's
 `libwayland-client.so.0` dynamically. GNOME/Mutter does not expose these protocols;
-on that desktop the helper loads host GTK 3 and publishes through Xwayland's
-clipboard bridge. GTK handles selection conversion and large incremental transfers.
-No `wl-copy`, `xclip`, or other clipboard command is required at runtime.
+on that desktop the helper loads host GTK 3 and uses Xwayland's clipboard bridge
+for both CLIPBOARD and PRIMARY. GTK handles selection conversion and large
+incremental transfers. No `wl-copy`, `xclip`, or other clipboard command is
+required at runtime.
 
 ## Upstream issue and removal
 
@@ -38,8 +46,8 @@ Neither path requests window focus or displays a window. If neither data control
 nor the Xwayland/GTK path is available, the copy rejects without retrying through
 Electron or changing the existing clipboard. X11, macOS and Windows use their
 existing backend, including explicit `--ozone-platform=x11` launches in a Wayland
-session. PRIMARY, images, browser-native copy commands and file copies keep their
-existing paths; this helper accepts text for the regular clipboard only.
+session. Images, browser-native copy commands and file copies keep their
+existing paths; this helper accepts text for CLIPBOARD and PRIMARY only.
 
 The helper accepts up to 16 MiB of UTF-8 on stdin, publishes, and detaches after
 an owner-startup acknowledgement. The owner serves subsequent paste requests and
@@ -71,15 +79,17 @@ Development uses `.build/<arch>/`.
 On an executable target architecture, the build runs `protocol_test.py` against
 an isolated fake compositor and `x11_test.py` against its own Xvfb server. Coverage
 includes both data-control protocols, byte preservation, unsupported desktops,
-owner cancellation, bounded stalled receivers, repeated copies, empty text,
-Unicode, CRLF and 16 MiB incremental transfers. Cross-built slices still need a
-runtime test on their target architecture. The X server and clipboard tools in
-the build image are test dependencies only.
+PRIMARY read/write, owner cancellation, bounded stalled receivers, repeated copies,
+empty text, Unicode, CRLF and 16 MiB incremental transfers. Cross-built slices still
+need a runtime test on their target architecture. The X server and clipboard tools
+in the build image are test dependencies only.
 
 Exit codes: 64 invalid arguments, 65 oversized/input failure, 69 unavailable
 library/display, 70 publication/protocol failure, 71 owner startup failure, and
 78 unsupported compositor. `--probe` checks data-control support only and writes
-nothing; it does not probe the GTK fallback.
+nothing; it does not probe the GTK fallback. `--read-primary` writes raw UTF-8
+text (or nothing when no PRIMARY selection exists) to stdout; `--write-primary`
+reads stdin and hands the selection to a detached owner like a regular copy.
 
 OSC 52 received from local, folder or SSH terminals uses the publisher on the
 **desktop client**, never on the terminal's execution host. This does not fix

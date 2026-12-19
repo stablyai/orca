@@ -1,6 +1,5 @@
-import { app, clipboard } from 'electron'
-import { join } from 'node:path'
-import { runProcess } from '@orca/process-host'
+import { clipboard } from 'electron'
+import type { ProcessResult, ProcessSpec } from '@orca/process-host/process-spec'
 import {
   assertClipboardTextWriteWithinLimitWithYield,
   CLIPBOARD_TEXT_WRITE_MAX_BYTES,
@@ -9,11 +8,10 @@ import {
 import { CLIPBOARD_IMAGE_MAX_BASE64_CHARS } from '../../../shared/clipboard/clipboard-image'
 import { isCurrentLinuxWaylandSession } from '../../startup/linux-display/current-linux-wayland-session'
 import { writeClipboardTextAndVerify } from './clipboard-text-write-verify'
-import { stageClipboardPublisher } from './clipboard-publisher-executable'
-import { envWithoutAppImageRuntime } from '../../pty/shell-startup/appimage-terminal-env'
-import { isLegacyAppImageRuntimeIdentity } from '../../updater/linux-package/linux-update-package-type'
+import { runWaylandClipboardHelper } from './wayland-clipboard-helper'
 
 const WAYLAND_CLIPBOARD_WRITE_FAILED_ERROR = 'Wayland clipboard write failed'
+const WAYLAND_PRIMARY_SELECTION_WRITE_FAILED_ERROR = 'Wayland primary selection write failed'
 const MAX_PENDING_CLIPBOARD_WRITES = 32
 const MAX_PENDING_CLIPBOARD_OPERATION_BYTES = CLIPBOARD_IMAGE_MAX_BASE64_CHARS * 2
 
@@ -25,12 +23,14 @@ export class ClipboardPublisherBusyError extends Error {
 
 export type ClipboardTextWriteKind = 'terminal' | 'ordinary'
 
+type ClipboardTextWriteTarget = 'clipboard' | 'primary'
+
 type ClipboardTextPublisherDeps = {
   isWayland: () => boolean
-  helperPath: () => string | Promise<string>
-  run: typeof runProcess
+  run: (spec: Omit<ProcessSpec, 'program' | 'env'>) => Promise<ProcessResult>
   clearCache: () => void
   write: (text: string, kind: ClipboardTextWriteKind) => void | Promise<void>
+  writePrimary: (text: string) => void | Promise<void>
   validate: (text: string) => Promise<string>
 }
 
@@ -67,7 +67,11 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
       }
     })
   }
-  function publishText(text: unknown, kind: ClipboardTextWriteKind = 'terminal'): Promise<void> {
+  function publishTextTo(
+    text: unknown,
+    kind: ClipboardTextWriteKind,
+    target: ClipboardTextWriteTarget
+  ): Promise<void> {
     if (typeof text !== 'string') {
       return Promise.reject(new Error('Clipboard text must be a string'))
     }
@@ -88,70 +92,51 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
       try {
         const safeText = await deps.validate(text)
         if (!wayland) {
-          await deps.write(safeText, kind)
+          await (target === 'primary' ? deps.writePrimary(safeText) : deps.write(safeText, kind))
           return
         }
         const result = await deps.run({
-          program: await deps.helperPath(),
+          ...(target === 'primary' ? { args: ['--write-primary'] } : {}),
           input: safeText,
           timeoutMs: 2000,
           stdio: ['pipe', 'ignore', 'ignore']
         })
         if (result.code !== 0 || result.timedOut) {
-          throw new Error(WAYLAND_CLIPBOARD_WRITE_FAILED_ERROR)
+          throw new Error(
+            target === 'primary'
+              ? WAYLAND_PRIMARY_SELECTION_WRITE_FAILED_ERROR
+              : WAYLAND_CLIPBOARD_WRITE_FAILED_ERROR
+          )
         }
         // Discard any rejected Chromium source after the helper has established the actual owner.
-        deps.clearCache()
+        if (target === 'clipboard') {
+          deps.clearCache()
+        }
       } finally {
         count -= 1
         queuedCodeUnits -= text.length
       }
     })
   }
-  return { publish, publishText }
-}
-
-let stagedPublisher: Promise<string> | undefined
-
-function publisherPath(): string | Promise<string> {
-  const source = app.isPackaged
-    ? join(process.resourcesPath, 'bin', 'orca-wayland-clipboard')
-    : join(
-        app.getAppPath(),
-        'native',
-        'wayland-clipboard',
-        '.build',
-        process.arch,
-        'orca-wayland-clipboard'
-      )
-  if (
-    !app.isPackaged ||
-    !isLegacyAppImageRuntimeIdentity({
-      appImagePath: process.env.APPIMAGE,
-      appDirPath: process.env.APPDIR,
-      execPath: process.execPath,
-      resourcesPath: process.resourcesPath
-    })
-  ) {
-    return source
+  function publishText(text: unknown, kind: ClipboardTextWriteKind = 'terminal'): Promise<void> {
+    return publishTextTo(text, kind, 'clipboard')
   }
-  // A detached owner must not execute pages from an AppImage mount after Orca exits.
-  stagedPublisher ??= stageClipboardPublisher(source, app.getPath('userData')).catch(
-    (error: unknown) => {
-      stagedPublisher = undefined
-      throw error
-    }
-  )
-  return stagedPublisher
+  function publishPrimaryText(text: unknown): Promise<void> {
+    return publishTextTo(text, 'terminal', 'primary')
+  }
+  return { publish, publishText, publishPrimaryText }
 }
 
-export const { publish: publishClipboardOperation, publishText: publishClipboardText } =
-  createClipboardPublisher({
-    isWayland: isCurrentLinuxWaylandSession,
-    helperPath: publisherPath,
-    run: (spec) => runProcess({ ...spec, env: envWithoutAppImageRuntime(process.env) }),
-    clearCache: () => clipboard.clear(),
-    write: (text, kind) =>
-      kind === 'terminal' ? writeClipboardTextAndVerify(text) : clipboard.writeText(text),
-    validate: assertClipboardTextWriteWithinLimitWithYield
-  })
+export const {
+  publish: publishClipboardOperation,
+  publishText: publishClipboardText,
+  publishPrimaryText: publishPrimarySelectionText
+} = createClipboardPublisher({
+  isWayland: isCurrentLinuxWaylandSession,
+  run: runWaylandClipboardHelper,
+  clearCache: () => clipboard.clear(),
+  write: (text, kind) =>
+    kind === 'terminal' ? writeClipboardTextAndVerify(text) : clipboard.writeText(text),
+  writePrimary: (text) => clipboard.selection.writeText(text),
+  validate: assertClipboardTextWriteWithinLimitWithYield
+})

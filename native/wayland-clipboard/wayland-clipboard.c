@@ -16,7 +16,15 @@
 
 #define MAX_TEXT_BYTES (16 * 1024 * 1024)
 #define MAX_TRANSFERS 8
+#define MAX_OFFERS 8
 #define TRANSFER_TIMEOUT_MS 2000
+#define OFFER_MIME_COUNT 3
+
+enum { SELECTION_CLIPBOARD = 0, SELECTION_PRIMARY = 1 };
+
+static const char *const PREFERRED_MIMES[OFFER_MIME_COUNT] = {
+    "text/plain;charset=utf-8", "text/plain", "UTF8_STRING"
+};
 
 // Load the desktop's Wayland library without introducing a build-time target-library dependency.
 static struct {
@@ -69,6 +77,8 @@ static const struct wl_message offer_methods[] = {
 static const struct wl_message offer_events[] = { { "offer", "s", NULL } };
 
 static uint32_t ext_manager_name, wlr_manager_name, seat_name;
+static uint32_t wlr_manager_version;
+static uint32_t manager_bind_version;
 static bool stopped, source_cancelled, device_lost;
 static unsigned char *text;
 static size_t text_length;
@@ -78,17 +88,45 @@ static struct {
     int64_t deadline;
 } transfers[MAX_TRANSFERS];
 
+struct read_offer {
+    struct wl_proxy *proxy;
+    bool mimes[OFFER_MIME_COUNT];
+};
+
+static struct read_offer read_offers[MAX_OFFERS];
+static struct read_offer *read_primary_offer;
+static bool read_requested, read_no_selection, read_failed;
+static int read_pipe_fd = -1, read_pipe_write_fd = -1;
+static bool read_need_flush;
+static unsigned char *read_buffer;
+static size_t read_length;
+static int64_t read_deadline;
+
 static int64_t now_ms(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
+static int write_all(int fd, const unsigned char *data, size_t length) {
+    size_t offset = 0;
+    while (offset < length) {
+        ssize_t count = write(fd, data + offset, length - offset);
+        if (count < 0 && errno == EINTR) continue;
+        if (count < 0) return -1;
+        offset += (size_t)count;
+    }
+    return 0;
+}
+
 static void registry_global(void *data, struct wl_registry *registry, uint32_t name,
                             const char *interface, uint32_t version) {
-    (void)data; (void)registry; (void)version;
+    (void)data; (void)registry;
     if (strcmp(interface, "ext_data_control_manager_v1") == 0) ext_manager_name = name;
-    if (strcmp(interface, "zwlr_data_control_manager_v1") == 0) wlr_manager_name = name;
+    if (strcmp(interface, "zwlr_data_control_manager_v1") == 0) {
+        wlr_manager_name = name;
+        wlr_manager_version = version;
+    }
     if (!seat_name && strcmp(interface, "wl_seat") == 0) seat_name = name;
 }
 
@@ -111,12 +149,93 @@ static void device_offer(void *data, struct wl_proxy *device, struct wl_proxy *o
     api.listen(offer, listener, NULL);
 }
 
-static void device_selection(void *data, struct wl_proxy *device, struct wl_proxy *offer) {
+static void destroy_offer(void *data, struct wl_proxy *device, struct wl_proxy *offer) {
     (void)data; (void)device;
     if (offer) {
         api.marshal(offer, 1, NULL);
         api.destroy(offer);
     }
+}
+
+static void read_offer_mime(void *data, struct wl_proxy *offer, const char *mime) {
+    (void)offer;
+    struct read_offer *state = data;
+    for (int i = 0; i < OFFER_MIME_COUNT; i++) {
+        if (strcmp(PREFERRED_MIMES[i], mime) == 0) state->mimes[i] = true;
+    }
+}
+
+static void read_device_offer(void *data, struct wl_proxy *device, struct wl_proxy *offer) {
+    (void)data; (void)device;
+    for (int i = 0; i < MAX_OFFERS; i++) {
+        if (read_offers[i].proxy) continue;
+        read_offers[i].proxy = offer;
+        memset(read_offers[i].mimes, 0, sizeof(read_offers[i].mimes));
+        static void (*listener[])(void) = { (void (*)(void))read_offer_mime };
+        api.listen(offer, listener, &read_offers[i]);
+        return;
+    }
+}
+
+static void read_device_selection(void *data, struct wl_proxy *device, struct wl_proxy *offer) {
+    (void)data; (void)device; (void)offer;
+}
+
+static void request_primary_read(void) {
+    if (!read_primary_offer || read_requested || read_failed) return;
+    int mime_index = -1;
+    for (int i = 0; i < OFFER_MIME_COUNT; i++) {
+        if (read_primary_offer->mimes[i]) {
+            mime_index = i;
+            break;
+        }
+    }
+    // The protocol promises every offer MIME event arrives before primary_selection.
+    if (mime_index < 0) {
+        read_no_selection = true;
+        return;
+    }
+    int fds[2];
+    if (pipe(fds) < 0) {
+        read_failed = true;
+        return;
+    }
+    int flags = fcntl(fds[0], F_GETFL);
+    if (flags == -1 || fcntl(fds[0], F_SETFL, flags | O_NONBLOCK) == -1) {
+        close(fds[0]);
+        close(fds[1]);
+        read_failed = true;
+        return;
+    }
+    union wl_argument args[] = {
+        { .s = PREFERRED_MIMES[mime_index] }, { .h = fds[1] }
+    };
+    api.marshal(read_primary_offer->proxy, 0, args);
+    read_pipe_fd = fds[0];
+    read_pipe_write_fd = fds[1];
+    read_need_flush = true;
+    read_requested = true;
+}
+
+static void read_device_primary_selection(void *data, struct wl_proxy *device,
+                                          struct wl_proxy *offer) {
+    (void)data; (void)device;
+    if (read_requested || read_no_selection || read_failed) return;
+    if (!offer) {
+        read_no_selection = true;
+        return;
+    }
+    for (int i = 0; i < MAX_OFFERS; i++) {
+        if (read_offers[i].proxy == offer) {
+            read_primary_offer = &read_offers[i];
+            break;
+        }
+    }
+    if (!read_primary_offer) {
+        read_no_selection = true;
+        return;
+    }
+    request_primary_read();
 }
 
 static void finished(void *data, struct wl_proxy *object) {
@@ -167,17 +286,18 @@ static int load_wayland(void) {
 }
 
 static struct wl_proxy *bind(struct wl_proxy *registry, uint32_t name,
-                             const struct wl_interface *interface) {
+                             const struct wl_interface *interface, uint32_t version) {
     union wl_argument args[] = { { .u = name }, { .s = interface->name },
-                                { .u = 1 }, { .n = 0 } };
-    return api.construct(registry, 0, args, interface, 1);
+                                { .u = version }, { .n = 0 } };
+    return api.construct(registry, 0, args, interface, version);
 }
 
 static void configure_protocol(void) {
     bool ext = ext_manager_name != 0;
+    manager_bind_version = ext ? 1 : (wlr_manager_version >= 2 ? 2 : 1);
     manager_interface = (struct wl_interface){
         ext ? "ext_data_control_manager_v1" : "zwlr_data_control_manager_v1",
-        1, 3, manager_methods, 0, NULL
+        ext ? 1 : 2, 3, manager_methods, 0, NULL
     };
     source_interface = (struct wl_interface){
         ext ? "ext_data_control_source_v1" : "zwlr_data_control_source_v1",
@@ -185,7 +305,7 @@ static void configure_protocol(void) {
     };
     device_interface = (struct wl_interface){
         ext ? "ext_data_control_device_v1" : "zwlr_data_control_device_v1",
-        1, ext ? 3 : 2, device_methods, ext ? 4 : 3, device_events
+        ext ? 1 : 2, 3, device_methods, 4, device_events
     };
     offer_interface = (struct wl_interface){
         ext ? "ext_data_control_offer_v1" : "zwlr_data_control_offer_v1",
@@ -264,14 +384,115 @@ static int serve(struct wl_display *display) {
     return 0;
 }
 
+static int flush_read_request(struct wl_display *display) {
+    if (!read_need_flush) return 0;
+    int result = api.flush(display);
+    if (result < 0) {
+        if (errno == EAGAIN) return 0;
+        return -1;
+    }
+    close(read_pipe_write_fd);
+    read_pipe_write_fd = -1;
+    read_need_flush = false;
+    return 0;
+}
+
+// Return 0 for "need more", 1 for EOF, -1 for a read error, -2 when the selection is too large.
+static int drain_read_pipe(void) {
+    for (;;) {
+        if (read_length > MAX_TEXT_BYTES) return -2;
+        size_t room = MAX_TEXT_BYTES + 1 - read_length;
+        ssize_t count = read(read_pipe_fd, read_buffer + read_length, room);
+        if (count > 0) {
+            read_length += (size_t)count;
+            if (read_length > MAX_TEXT_BYTES) return -2;
+            read_deadline = now_ms() + TRANSFER_TIMEOUT_MS;
+            continue;
+        }
+        if (count == 0) return 1;
+        if (errno == EINTR) continue;
+        if (errno == EAGAIN || errno == EWOULDBLOCK) return 0;
+        return -1;
+    }
+}
+
+static int fetch_wayland_primary(struct wl_display *display, struct wl_proxy *registry) {
+    struct wl_proxy *seat = bind(registry, seat_name, api.seat_interface, 1);
+    struct wl_proxy *manager = bind(
+        registry, ext_manager_name ? ext_manager_name : wlr_manager_name,
+        &manager_interface, manager_bind_version);
+    if (!seat || !manager) return 70;
+    static void (*seat_listener[])(void) = { (void (*)(void))seat_capabilities };
+    api.listen(seat, seat_listener, NULL);
+    union wl_argument device_args[] = { { .n = 0 }, { .o = (struct wl_object *)seat } };
+    struct wl_proxy *device = api.construct(
+        manager, 1, device_args, &device_interface, manager_bind_version);
+    if (!device) return 70;
+    static void (*device_listener[])(void) = {
+        (void (*)(void))read_device_offer,
+        (void (*)(void))read_device_selection,
+        (void (*)(void))finished,
+        (void (*)(void))read_device_primary_selection
+    };
+    api.listen(device, device_listener, NULL);
+    if (api.roundtrip(display) < 0 || device_lost) return 70;
+    if (read_failed) return 70;
+    if (!read_requested) return 0;
+    if (flush_read_request(display) < 0) return 70;
+    read_buffer = malloc(MAX_TEXT_BYTES + 1);
+    if (!read_buffer) return 71;
+    read_deadline = now_ms() + TRANSFER_TIMEOUT_MS;
+    for (;;) {
+        while (api.prepare_read(display) != 0) {
+            if (api.dispatch_pending(display) < 0 || device_lost) return 70;
+        }
+        if (flush_read_request(display) < 0) {
+            api.cancel_read(display);
+            return 70;
+        }
+        struct pollfd fds[2] = {
+            { api.get_fd(display), POLLIN, 0 },
+            { read_pipe_fd, POLLIN, 0 }
+        };
+        if (read_need_flush) fds[0].events |= POLLOUT;
+        int64_t remaining = read_deadline - now_ms();
+        if (remaining <= 0) {
+            api.cancel_read(display);
+            return 70;
+        }
+        int ready = poll(fds, 2, (int)remaining);
+        if (ready > 0 && (fds[0].revents & POLLIN)) {
+            if (api.read_events(display) < 0) return 70;
+        } else {
+            api.cancel_read(display);
+        }
+        if (ready < 0 && errno == EINTR) continue;
+        if (ready < 0) return 70;
+        if (fds[0].revents & (POLLERR | POLLHUP | POLLNVAL)) return 70;
+        if (api.dispatch_pending(display) < 0 || device_lost) return 70;
+        if (read_need_flush && (fds[0].revents & POLLOUT)) {
+            if (flush_read_request(display) < 0) return 70;
+        }
+        if (fds[1].revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL)) {
+            int drained = drain_read_pipe();
+            if (drained == -2) return 65;
+            if (drained < 0) return 70;
+            if (drained > 0) return 0;
+        }
+    }
+}
+
 int main(int argc, char **argv) {
     bool probe = argc == 2 && strcmp(argv[1], "--probe") == 0;
-    if (argc != 1 && !probe) return 64;
+    bool read_primary = argc == 2 && strcmp(argv[1], "--read-primary") == 0;
+    bool write_primary = argc == 2 && strcmp(argv[1], "--write-primary") == 0;
+    if (argc > 2 || (argc == 2 && !probe && !read_primary && !write_primary)) return 64;
+    int target = write_primary ? SELECTION_PRIMARY : SELECTION_CLIPBOARD;
     for (int i = 0; i < MAX_TRANSFERS; i++) transfers[i].fd = -1;
     signal(SIGPIPE, SIG_IGN);
-    if (load_wayland() < 0) return 69;
+    if (load_wayland() < 0) return read_primary ? read_x11_selection(1, MAX_TEXT_BYTES) : 69;
     struct wl_display *display = api.connect(NULL);
-    if (!display) return 69;
+    if (!display) return read_primary ? read_x11_selection(1, MAX_TEXT_BYTES) : 69;
     union wl_argument new_id[] = { { .n = 0 } };
     struct wl_proxy *registry = api.construct((struct wl_proxy *)display, 1, new_id,
                                                api.registry_interface, 1);
@@ -281,39 +502,57 @@ int main(int argc, char **argv) {
     };
     api.listen(registry, registry_listener, NULL);
     if (api.roundtrip(display) < 0) return 70;
-    if (!seat_name || (!ext_manager_name && !wlr_manager_name)) {
+    bool have_data_control = seat_name && (ext_manager_name || wlr_manager_name);
+    bool primary_supported = ext_manager_name || (wlr_manager_name && wlr_manager_version >= 2);
+    if (probe) {
+        if (have_data_control) return 0;
         api.disconnect(display);
-        if (probe) return 78;
-        if (read_text() < 0) return 65;
-        return publish_x11_clipboard(text, text_length);
+        return 78;
     }
-    if (probe) return 0;
+    if (read_primary) {
+        if (!have_data_control || !primary_supported) {
+            api.disconnect(display);
+            return read_x11_selection(1, MAX_TEXT_BYTES);
+        }
+        configure_protocol();
+        int result = fetch_wayland_primary(display, registry);
+        api.disconnect(display);
+        if (result != 0) return result;
+        if (read_length > 0 && write_all(STDOUT_FILENO, read_buffer, read_length) < 0) return 70;
+        return 0;
+    }
+    if (!have_data_control || (target == SELECTION_PRIMARY && !primary_supported)) {
+        api.disconnect(display);
+        if (read_text() < 0) return 65;
+        return publish_x11_selection(text, text_length, target == SELECTION_PRIMARY);
+    }
     configure_protocol();
-    struct wl_proxy *seat = bind(registry, seat_name, api.seat_interface);
-    struct wl_proxy *manager = bind(registry, ext_manager_name ? ext_manager_name : wlr_manager_name,
-                                     &manager_interface);
+    struct wl_proxy *seat = bind(registry, seat_name, api.seat_interface, 1);
+    struct wl_proxy *manager = bind(
+        registry, ext_manager_name ? ext_manager_name : wlr_manager_name,
+        &manager_interface, manager_bind_version);
     if (!seat || !manager) return 70;
     static void (*seat_listener[])(void) = { (void (*)(void))seat_capabilities };
     api.listen(seat, seat_listener, NULL);
     union wl_argument device_args[] = { { .n = 0 }, { .o = (struct wl_object *)seat } };
-    struct wl_proxy *device = api.construct(manager, 1, device_args, &device_interface, 1);
+    struct wl_proxy *device = api.construct(
+        manager, 1, device_args, &device_interface, manager_bind_version);
     struct wl_proxy *source = api.construct(manager, 0, new_id, &source_interface, 1);
     if (!device || !source) return 70;
     static void (*device_listener[])(void) = {
-        (void (*)(void))device_offer, (void (*)(void))device_selection,
-        (void (*)(void))finished, (void (*)(void))device_selection
+        (void (*)(void))device_offer, (void (*)(void))destroy_offer,
+        (void (*)(void))finished, (void (*)(void))destroy_offer
     };
     static void (*source_listener[])(void) = { (void (*)(void))source_send, (void (*)(void))cancelled };
     api.listen(device, device_listener, NULL);
     api.listen(source, source_listener, NULL);
     if (read_text() < 0) return 65;
-    for (const char **mime = (const char *[]){ "text/plain;charset=utf-8", "text/plain", "UTF8_STRING", NULL };
-         *mime; mime++) {
-        union wl_argument args[] = { { .s = *mime } };
+    for (int i = 0; i < OFFER_MIME_COUNT; i++) {
+        union wl_argument args[] = { { .s = PREFERRED_MIMES[i] } };
         api.marshal(source, 0, args);
     }
     union wl_argument selection[] = { { .o = (struct wl_object *)source } };
-    api.marshal(device, 0, selection);
+    api.marshal(device, target == SELECTION_PRIMARY ? 2 : 0, selection);
     if (api.roundtrip(display) < 0 || device_lost) return 70;
     // An immediate external replacement is a completed copy, not a failed publication.
     if (source_cancelled) return 0;

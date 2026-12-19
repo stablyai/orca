@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 
-int publish_x11_clipboard(const unsigned char *text, size_t length);
+int publish_x11_selection(const unsigned char *text, size_t length, int primary);
+int read_x11_selection(int primary, size_t max_length);
 
 #endif
