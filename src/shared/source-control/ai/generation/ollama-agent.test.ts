@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isOllamaHeadlessOneShotCommand } from '../../agent-status/process/ollama-headless-command'
+import { cleanGeneratedText } from './commit-message-agent-output'
 import { getCommitMessageAgentSpec } from './commit-message-agent-spec'
 import { parseOllamaModels } from './commit-message-model-parsers'
 
@@ -42,10 +43,23 @@ describe('Ollama local agent provider', () => {
     // Interactive `ollama run <model>` stays interactive; management and inline-prompt forms are headless.
     expect(isOllamaHeadlessOneShotCommand(['ollama', 'run', 'llama3.2'])).toBe(false)
     expect(isOllamaHeadlessOneShotCommand(['ollama', 'run', '--verbose', 'llama3.2'])).toBe(false)
+    expect(isOllamaHeadlessOneShotCommand(['ollama', 'run', '--think', 'qwen3'])).toBe(false)
+    expect(isOllamaHeadlessOneShotCommand(['ollama', 'run', '--think', 'qwen3', 'summarize'])).toBe(
+      true
+    )
+    expect(isOllamaHeadlessOneShotCommand(['ollama', 'run', 'llama3.2', '--help'])).toBe(true)
     expect(isOllamaHeadlessOneShotCommand(['ollama', 'run', 'llama3.2', 'summarize'])).toBe(true)
     expect(isOllamaHeadlessOneShotCommand(['ollama', 'list'])).toBe(true)
     expect(isOllamaHeadlessOneShotCommand(['ollama', 'pull', 'llama3.2'])).toBe(true)
     expect(isOllamaHeadlessOneShotCommand(['ollama', 'serve'])).toBe(true)
     expect(isOllamaHeadlessOneShotCommand(['ollama'])).toBe(true)
+
+    // Ollama thinking-model envelope is stripped cleanly in both prose and git modes.
+    const thinkingReply =
+      'Thinking...\nLet me check the diff.\n...done thinking.\n{"decision":"approve","reason":"ok"}'
+    expect(cleanGeneratedText(thinkingReply, 'prose')).toBe('{"decision":"approve","reason":"ok"}')
+    expect(cleanGeneratedText('Thinking...\nDrafting\n...done thinking.\nfeat: add ollama')).toBe(
+      'feat: add ollama'
+    )
   })
 })

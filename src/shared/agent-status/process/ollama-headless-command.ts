@@ -16,7 +16,7 @@ const OLLAMA_NON_INTERACTIVE_SUBCOMMANDS = new Set([
   'help'
 ])
 
-const OLLAMA_RUN_VALUE_FLAGS = new Set(['--format', '--keepalive', '--think', '--dimensions'])
+const OLLAMA_RUN_VALUE_FLAGS = new Set(['--format', '--keepalive', '--dimensions'])
 
 // Ollama subcommands other than interactive `ollama run <model>` (without inline prompt) are non-interactive.
 export function isOllamaHeadlessOneShotCommand(tokens: readonly string[]): boolean {
@@ -39,7 +39,11 @@ export function isOllamaHeadlessOneShotCommand(tokens: readonly string[]): boole
         positional += args.length - i - 1
         break
       }
-      if (OLLAMA_RUN_VALUE_FLAGS.has(token.toLowerCase())) {
+      const lower = token.toLowerCase()
+      if (lower === '-h' || lower === '--help') {
+        return true
+      }
+      if (OLLAMA_RUN_VALUE_FLAGS.has(lower)) {
         i += 1
         continue
       }

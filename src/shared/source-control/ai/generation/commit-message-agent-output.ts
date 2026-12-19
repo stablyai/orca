@@ -41,8 +41,10 @@ export function cleanGeneratedText(raw: string, shape: 'git' | 'prose'): string 
     text = text.slice(0, tokensUsageIndex).trimEnd()
   }
 
+  text = stripLeadingReasoningBlock(text)
+
   if (shape === 'prose') {
-    return stripLeadingReasoningBlock(text)
+    return text
   }
 
   // Discard CLI progress preambles before the actual answer.
@@ -67,10 +69,11 @@ export function cleanGeneratedText(raw: string, shape: 'git' | 'prose'): string 
   return text
 }
 
-// DeepSeek-R1/Qwen3/Kimi K2 reasoning uses <think>; Kimi-VL-Thinking uses ◁think▷.
+// DeepSeek-R1/Qwen3/Kimi K2 use <think>; Kimi-VL uses ◁think▷; Ollama CLI uses Thinking.../...done thinking.
 const REASONING_TAGS = [
   { open: '<think>', close: '</think>' },
-  { open: '◁think▷', close: '◁/think▷' }
+  { open: '◁think▷', close: '◁/think▷' },
+  { open: 'Thinking...\n', close: '\n...done thinking.' }
 ] as const
 
 function stripLeadingReasoningBlock(text: string): string {
