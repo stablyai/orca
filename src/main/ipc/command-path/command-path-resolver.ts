@@ -60,23 +60,28 @@ type LocalCommandSelection = {
 
 const localCommandSelections = new Map<string, LocalCommandSelection>()
 
+/** A bare command resolves relative, empty or driveless (`\tools`) PATH entries against the child's cwd. */
+export function commandPathNeedsCwd(env: NodeJS.ProcessEnv, platform = process.platform): boolean {
+  const isWin = platform === 'win32'
+  const pathApi = isWin ? path.win32 : path.posix
+  return (readEnvCaseInsensitive(env, 'PATH') ?? '')
+    .split(isWin ? ';' : ':')
+    .map((dir) => (isWin ? stripWindowsPathQuotes(dir) : dir))
+    .some((dir) => !pathApi.isAbsolute(dir) || (isWin && pathApi.parse(dir).root.length === 1))
+}
+
 function selectionScope(options: ResolveCommandOptions): string {
   const platform = options.platform ?? process.platform
   const env = options.env ?? process.env
   const isWin = platform === 'win32'
-  const pathValue = readEnvCaseInsensitive(env, 'PATH') ?? ''
-  const pathApi = isWin ? path.win32 : path.posix
-  const needsCwd = pathValue
-    .split(isWin ? ';' : ':')
-    .some((dir) => !pathApi.isAbsolute(isWin ? stripWindowsPathQuotes(dir) : dir))
   return JSON.stringify([
     platform,
-    pathValue,
+    readEnvCaseInsensitive(env, 'PATH') ?? '',
     isWin ? readEnvCaseInsensitive(env, 'PATHEXT') : null,
     env.HOME,
     env.USERPROFILE,
     homedir(),
-    needsCwd ? (options.cwd ?? process.cwd()) : null
+    commandPathNeedsCwd(env, platform) ? (options.cwd ?? process.cwd()) : null
   ])
 }
 
