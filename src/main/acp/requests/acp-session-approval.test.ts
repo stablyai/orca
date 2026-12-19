@@ -177,6 +177,9 @@ describe('safeExecuteCommandPrefix & acpSessionAllowKey', () => {
       'git diff --output /tmp/pwn src/a.ts',
       'git diff --output=/tmp/pwn src/a.ts',
       'git diff --outpu[t] /tmp/result a',
+      'git diff @opts -- a',
+      'git\u000bstatus --short',
+      'git\u00a0status --short',
       'git diff -o/tmp/pwn src/a.ts',
       'git diff --no-index /etc/passwd /dev/null',
       'git grep -Osh pattern',
@@ -241,6 +244,37 @@ describe('safeExecuteCommandPrefix & acpSessionAllowKey', () => {
       acpSessionAllowKey(mcpRequest('MCP Tool', { name: 'call_mcp_tool', rawInput: {} }))
     ).toBeNull()
     expect(acpSessionAllowKey(mcpRequest('Generic Tool Title', { rawInput: {} }))).toBeNull()
+
+    // Antigravity non-default_fallback auto-review escalations fail closed and never alias standard grants.
+    const fallbackReq: RequestPermissionRequest = {
+      ...executeRequest('git status --short', '/repo'),
+      _meta: {
+        antigravity: {
+          autoReview: {
+            mode: 'auto',
+            decision: 'escalated',
+            trigger: { type: 'default_fallback' }
+          }
+        }
+      }
+    }
+    const policyReq: RequestPermissionRequest = {
+      ...executeRequest('git status --short', '/repo'),
+      _meta: {
+        antigravity: {
+          autoReview: {
+            mode: 'auto',
+            decision: 'escalated',
+            trigger: { type: 'policy' }
+          }
+        }
+      }
+    }
+    const standardKey = acpSessionAllowKey(executeRequest('git status --short', '/repo'))
+    const fallbackKey = acpSessionAllowKey(fallbackReq)
+    expect(fallbackKey).not.toBeNull()
+    expect(fallbackKey).not.toBe(standardKey)
+    expect(acpSessionAllowKey(policyReq)).toBeNull()
 
     // Blank warning metadata and missing cwd fail closed.
     expect(

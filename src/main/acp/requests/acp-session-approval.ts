@@ -6,6 +6,7 @@ import type { RequestPermissionRequest } from '../generated/acp-protocol.generat
 import {
   COMMAND_INPUT_KEYS,
   CWD_INPUT_KEYS,
+  isAntigravityAutoReviewEscalation,
   readConsistentStringField
 } from './acp-antigravity-worker-orchestration-approval'
 
@@ -16,7 +17,7 @@ const MCP_SERVER_KEYS = ['ServerName', 'server_name', 'serverName'] as const
 const MCP_TOOL_KEYS = ['ToolName', 'tool_name', 'toolName'] as const
 const BYPASS_SANDBOX_KEYS = ['BypassSandbox', 'bypass_sandbox', 'bypassSandbox'] as const
 
-const SHELL_UNSAFE_CHARS = /[\0\r\n;|&<>`$(){}*?!%^~\\'"=[\]]/
+const SHELL_UNSAFE_CHARS = /[\0\r\n;|&<>`$(){}*?!%^~\\'"=@[\]]/
 const SAFE_EXECUTABLE_TOKEN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const SAFE_SUBCOMMAND_TOKEN = /^[a-z][a-z0-9-]*$/
 
@@ -26,100 +27,46 @@ const SAFE_SUBCOMMAND_TOKEN = /^[a-z][a-z0-9-]*$/
 const ALLOWED_PREFIX_SUBCOMMANDS: ReadonlyMap<string, readonly (readonly string[])[]> = new Map([
   [
     'git',
-    [
-      ['status'],
-      ['diff'],
-      ['log'],
-      ['show'],
-      ['rev-parse'],
-      ['rev-list'],
-      ['ls-files'],
-      ['ls-tree'],
-      ['blame'],
-      ['grep'],
-      ['describe'],
-      ['merge-base'],
-      ['shortlog'],
-      ['check-ignore']
-    ]
+    'status diff log show rev-parse rev-list ls-files ls-tree blame grep describe merge-base shortlog check-ignore'
+      .split(' ')
+      .map((sub) => [sub])
   ],
   [
     'gh',
     [
-      ['pr', 'view'],
-      ['pr', 'list'],
-      ['pr', 'checks'],
-      ['pr', 'diff'],
-      ['pr', 'status'],
-      ['issue', 'view'],
-      ['issue', 'list'],
-      ['issue', 'status'],
-      ['run', 'view'],
-      ['run', 'list'],
-      ['release', 'view'],
-      ['release', 'list'],
-      ['repo', 'view'],
-      ['repo', 'list'],
-      ['workflow', 'list'],
-      ['workflow', 'view'],
-      ['search', 'issues'],
-      ['search', 'prs'],
-      ['search', 'code'],
-      ['search', 'repos'],
-      ['search', 'commits']
-    ]
+      'pr view',
+      'pr list',
+      'pr checks',
+      'pr diff',
+      'pr status',
+      'issue view',
+      'issue list',
+      'issue status',
+      'run view',
+      'run list',
+      'release view',
+      'release list',
+      'repo view',
+      'repo list',
+      'workflow list',
+      'workflow view',
+      'search issues',
+      'search prs',
+      'search code',
+      'search repos',
+      'search commits'
+    ].map((entry) => entry.split(' '))
   ],
-  ['go', [['test'], ['vet'], ['list'], ['doc'], ['version']]]
+  ['go', 'test vet list doc version'.split(' ').map((sub) => [sub])]
 ])
 
 // Canonical flag names (leading dashes and Go's `test.` prefix stripped) that can write files,
 // override config/cwd, mutate state, or execute helper programs stay exact-match only.
-const RESTRICTED_PREFIX_FLAG_NAMES = new Set([
-  'c',
-  'd',
-  'e',
-  'f',
-  'o',
-  'u',
-  'w',
-  'x',
-  'exec',
-  'toolexec',
-  'vettool',
-  'overlay',
-  'cpuprofile',
-  'memprofile',
-  'coverprofile',
-  'blockprofile',
-  'mutexprofile',
-  'trace',
-  'outputdir',
-  'config',
-  'dir',
-  'prefix',
-  'eval',
-  'output',
-  'output-file',
-  'outputfile',
-  'ext-diff',
-  'textconv',
-  'no-index',
-  'open-files-in-pager',
-  'upload-pack',
-  'receive-pack',
-  'script-shell',
-  'userconfig',
-  'globalconfig',
-  'manifest-path',
-  'target-dir',
-  'fix',
-  'write',
-  'update',
-  'delete',
-  'force',
-  'method',
-  'web'
-])
+const RESTRICTED_PREFIX_FLAG_NAMES = new Set(
+  'c d e f o u w x exec toolexec vettool overlay cpuprofile memprofile coverprofile blockprofile mutexprofile trace outputdir config dir prefix eval output output-file outputfile ext-diff textconv no-index open-files-in-pager upload-pack receive-pack script-shell userconfig globalconfig manifest-path target-dir fix write update delete force method web'.split(
+    ' '
+  )
+)
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -146,12 +93,37 @@ function readConsistentBooleanField(
   return found
 }
 
+function hasNonPosixSpaceOrControl(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index)
+    if ((code < 0x20 && code !== 0x09) || code === 0x7f || code === 0xfeff) {
+      return true
+    }
+    if (code > 0x7f && /\s/.test(value[index]!)) {
+      return true
+    }
+  }
+  return false
+}
+
+// Fail closed on non-default_fallback Antigravity auto-review escalations (e.g. policy/hook/ask).
+function hasBlockedAutoReviewEscalation(request: RequestPermissionRequest): boolean {
+  const meta = request._meta
+  if (!isRecord(meta) || !isRecord(meta.antigravity) || meta.antigravity.autoReview === undefined) {
+    return false
+  }
+  return !isAntigravityAutoReviewEscalation(request)
+}
+
 /** Extracts a safe `[executable, subcommand, ...]` prefix for simple single commands, or null. */
 export function safeExecuteCommandPrefix(command: string): readonly string[] | null {
-  if (!command || SHELL_UNSAFE_CHARS.test(command)) {
+  if (!command || SHELL_UNSAFE_CHARS.test(command) || hasNonPosixSpaceOrControl(command)) {
     return null
   }
-  const tokens = command.trim().split(/\s+/).filter(Boolean)
+  const tokens = command
+    .trim()
+    .split(/[ \t]+/)
+    .filter(Boolean)
   if (tokens.length < 2) {
     return null
   }
@@ -205,9 +177,16 @@ export function acpSessionAllowKey(
   const hasCollidingId = request.options.some(
     (option) => option.optionId === ACP_SESSION_ALLOW_OPTION_ID
   )
-  if (hasSecurityWarning || !hasAllowOnce || hasAllowAlways || hasCollidingId) {
+  if (
+    hasSecurityWarning ||
+    hasBlockedAutoReviewEscalation(request) ||
+    !hasAllowOnce ||
+    hasAllowAlways ||
+    hasCollidingId
+  ) {
     return null
   }
+  const reviewGround = isAntigravityAutoReviewEscalation(request) ? 'auto-fallback' : 'standard'
   const { toolCall } = request
   if (toolCall.kind === 'execute') {
     if (!isRecord(toolCall.rawInput)) {
@@ -222,8 +201,20 @@ export function acpSessionAllowKey(
     }
     const prefix = safeExecuteCommandPrefix(command)
     return prefix
-      ? JSON.stringify(['execute-prefix', prefix, effectiveCwd, bypassSandbox ?? false])
-      : JSON.stringify(['execute-exact', command, effectiveCwd, bypassSandbox ?? false])
+      ? JSON.stringify([
+          'execute-prefix',
+          reviewGround,
+          prefix,
+          effectiveCwd,
+          bypassSandbox ?? false
+        ])
+      : JSON.stringify([
+          'execute-exact',
+          reviewGround,
+          command,
+          effectiveCwd,
+          bypassSandbox ?? false
+        ])
   }
   const kind = toolCall.kind ?? ''
   const name = typeof toolCall.name === 'string' ? toolCall.name.trim() : ''
@@ -243,13 +234,13 @@ export function acpSessionAllowKey(
     toolName = parsedTool ?? ''
   }
   if (serverName && toolName) {
-    return JSON.stringify(['mcp', kind, serverName, toolName])
+    return JSON.stringify(['mcp', reviewGround, kind, serverName, toolName])
   }
   // Fail closed when the generic MCP wrapper omits server/tool identity or the tool has no name.
   if (name === 'call_mcp_tool' || !name) {
     return null
   }
-  return JSON.stringify(['tool', kind, name, title, serverName, toolName])
+  return JSON.stringify(['tool', reviewGround, kind, name, title, serverName, toolName])
 }
 
 /** Adds Orca's session-scoped approval option and maps it back to the agent's allow_once option. */
