@@ -177,4 +177,208 @@ describe('AiVaultScannerServiceClient request deadlines', () => {
       }
     }
   )
+
+  it('isolates conversationRead on its own lane and caps its queue without starving interactive reads', async () => {
+    vi.useFakeTimers()
+    const children: FakeChild[] = []
+    const client = startClient(children)
+    const CONVERSATION_READ: AiVaultServiceRequestBody = {
+      type: 'request',
+      operation: 'conversationRead',
+      request: {
+        id: '12345678-1234-4234-8234-123456789abc',
+        source: {
+          kind: 'transcript',
+          agent: 'cursor',
+          sessionId: 'session',
+          filePath: '/sessions/session.jsonl'
+        },
+        request: {
+          reference: 'orca-conversation://reference/12345678-1234-4234-8234-123456789abc?host=local'
+        }
+      }
+    }
+    try {
+      const slowRead = await sendSlowRequest(client, children, CONVERSATION_READ)
+      // An interactive request is dispatched immediately while conversationRead is still in flight.
+      const promptPromise = client.request<{ prompt: string | null }>(FIRST_PROMPT)
+      await vi.advanceTimersByTimeAsync(0)
+      const promptSent = children[0]!.sent.find(
+        (message): message is { type: 'request'; id: number; operation: string } =>
+          typeof message === 'object' &&
+          message !== null &&
+          'type' in message &&
+          message.type === 'request' &&
+          'operation' in message &&
+          message.operation === 'firstPrompt'
+      )
+      expect(promptSent).toBeDefined()
+      children[0]!.emit('message', {
+        type: 'result',
+        id: promptSent!.id,
+        operation: 'firstPrompt',
+        value: { prompt: 'hello' }
+      })
+      await expect(promptPromise).resolves.toEqual({ prompt: 'hello' })
+
+      // Filling the conversationRead reservation (4 total) rejects a 5th conversationRead
+      // while leaving shared admission open for unrelated operations.
+      const queuedReads = [
+        client.request(CONVERSATION_READ).catch(() => 'settled'),
+        client.request(CONVERSATION_READ).catch(() => 'settled'),
+        client.request(CONVERSATION_READ).catch(() => 'settled')
+      ]
+      await expect(client.request(CONVERSATION_READ)).rejects.toThrow(
+        'Too many conversation reference reads'
+      )
+      const secondPrompt = client.request<{ prompt: string | null }>(FIRST_PROMPT)
+      await vi.advanceTimersByTimeAsync(0)
+      const secondPromptSent = children[0]!.sent.findLast(
+        (message): message is { type: 'request'; id: number; operation: string } =>
+          typeof message === 'object' &&
+          message !== null &&
+          'type' in message &&
+          message.type === 'request' &&
+          'operation' in message &&
+          message.operation === 'firstPrompt'
+      )
+      children[0]!.emit('message', {
+        type: 'result',
+        id: secondPromptSent!.id,
+        operation: 'firstPrompt',
+        value: { prompt: 'still-admitted' }
+      })
+      await expect(secondPrompt).resolves.toEqual({ prompt: 'still-admitted' })
+
+      client.dispose()
+      await slowRead.outcome
+      await Promise.all(queuedReads)
+    } finally {
+      client.dispose()
+    }
+  })
+
+  it('keeps conversationRead admission separate from the 16-slot general pool', async () => {
+    vi.useFakeTimers()
+    const children: FakeChild[] = []
+    const client = startClient(children)
+    const CONVERSATION_READ: AiVaultServiceRequestBody = {
+      type: 'request',
+      operation: 'conversationRead',
+      request: {
+        id: '12345678-1234-4234-8234-123456789abd',
+        source: {
+          kind: 'transcript',
+          agent: 'claude',
+          sessionId: 'session',
+          filePath: '/sessions/session.jsonl'
+        },
+        request: {
+          reference: 'orca-conversation://reference/12345678-1234-4234-8234-123456789abd?host=local'
+        }
+      }
+    }
+    try {
+      const pending: Promise<unknown>[] = []
+      for (let i = 0; i < 12; i++) {
+        pending.push(client.request(FIRST_PROMPT).catch(() => 'settled'))
+      }
+      for (let i = 0; i < 4; i++) {
+        pending.push(client.request(CONVERSATION_READ).catch(() => 'settled'))
+      }
+      await vi.advanceTimersByTimeAsync(0)
+      await expect(client.request(CONVERSATION_READ)).rejects.toThrow(
+        'Too many conversation reference reads'
+      )
+      // 4 conversationRead slots must not eat into the 16-slot general pool.
+      for (let i = 0; i < 4; i++) {
+        pending.push(client.request(FIRST_PROMPT).catch(() => 'settled'))
+      }
+      await expect(client.request(FIRST_PROMPT)).rejects.toThrow('AI Vault service queue is full.')
+      client.dispose()
+      await Promise.all(pending)
+    } finally {
+      client.dispose()
+    }
+  })
+
+  it('cancels an in-flight conversationRead without retiring the shared child or failing unrelated work', async () => {
+    vi.useFakeTimers()
+    const children: FakeChild[] = []
+    const client = startClient(children)
+    const CONVERSATION_READ: AiVaultServiceRequestBody = {
+      type: 'request',
+      operation: 'conversationRead',
+      request: {
+        id: '12345678-1234-4234-8234-123456789abe',
+        source: {
+          kind: 'transcript',
+          agent: 'claude',
+          sessionId: 'session',
+          filePath: '/sessions/session.jsonl'
+        },
+        request: {
+          reference: 'orca-conversation://reference/12345678-1234-4234-8234-123456789abe?host=local'
+        }
+      }
+    }
+    try {
+      const controller = new AbortController()
+      const readOutcome = client.request(CONVERSATION_READ, controller.signal).then(
+        () => 'resolved',
+        (error: Error) => error.message
+      )
+      const titlesPromise = client.request<{ titles: unknown[] }>(TITLES)
+      await vi.advanceTimersByTimeAsync(0)
+
+      const readSent = children[0]!.sent.find(
+        (message): message is { type: 'request'; id: number; operation: string } =>
+          typeof message === 'object' &&
+          message !== null &&
+          'type' in message &&
+          message.type === 'request' &&
+          'operation' in message &&
+          message.operation === 'conversationRead'
+      )
+      const titlesSent = children[0]!.sent.find(
+        (message): message is { type: 'request'; id: number; operation: string } =>
+          typeof message === 'object' &&
+          message !== null &&
+          'type' in message &&
+          message.type === 'request' &&
+          'operation' in message &&
+          message.operation === 'titles'
+      )
+      expect(readSent).toBeDefined()
+      expect(titlesSent).toBeDefined()
+
+      controller.abort()
+      await expect(readOutcome).resolves.toMatch(/cancel/i)
+      expect(children[0]!.sent).toContainEqual({ type: 'cancel', id: readSent!.id })
+
+      // Child acknowledges cancellation within the 2s grace window.
+      await vi.advanceTimersByTimeAsync(100)
+      children[0]!.emit('message', {
+        type: 'error',
+        id: readSent!.id,
+        message: 'AI Vault scan cancelled.',
+        retryable: true
+      })
+      await vi.advanceTimersByTimeAsync(2_000)
+
+      expect(children).toHaveLength(1)
+      expect(children[0]!.sent).not.toContainEqual({ type: 'shutdown' })
+      expect(children[0]!.killed).toBe(false)
+
+      children[0]!.emit('message', {
+        type: 'result',
+        id: titlesSent!.id,
+        operation: 'titles',
+        value: { titles: [] }
+      })
+      await expect(titlesPromise).resolves.toEqual({ titles: [] })
+    } finally {
+      client.dispose()
+    }
+  })
 })

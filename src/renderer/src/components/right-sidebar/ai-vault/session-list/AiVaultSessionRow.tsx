@@ -1,11 +1,17 @@
 import {
+  copyConversationReference,
+  referenceConversationInFocusedChat
+} from '@/components/native-chat/conversation-reference-insertion'
+import {
   orcaChatGroupDeleteReason,
   useOrcaChatDeleteHostReason
 } from '@/lib/agent-session/chat-deletion/orca-chat-delete'
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
 import { isAntigravityReferenceSession } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { writeConversationReferenceDrag } from '@/lib/conversation-reference-drag'
+import { aiVaultConversationReference } from '@/lib/ai-vault-conversation-reference'
 import type { AiVaultSubagentResumeActions } from './AiVaultSessionSubagents'
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import type React from 'react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { cn } from '@/lib/class-names'
@@ -140,15 +146,35 @@ export function VaultSessionRow({
           'The transcript source is unavailable.'
         )
   const requestDelete = (): void => onRequestDelete?.(session)
-  const draggable = !resumeDisabled && !onPick
+  const referenceable =
+    session.messageCount > 0 ||
+    session.previewMessages.length > 0 ||
+    Boolean(session.structuredSession)
+  const draggable = !onPick && (!resumeDisabled || referenceable)
+  const referenceActions = referenceable
+    ? {
+        onReferenceConversation: (): void =>
+          void referenceConversationInFocusedChat(aiVaultConversationReference(session, title)),
+        onCopyReference: (): void =>
+          void copyConversationReference(aiVaultConversationReference(session, title))
+      }
+    : {}
   const detailsTooltip = detailsExpanded
     ? t('auto.components.right.sidebar.AiVaultSessionRow.hideDetails', 'Hide Details')
     : t('auto.components.right.sidebar.AiVaultSessionRow.showDetails', 'Show Details')
+  const pressedActionsRef = useRef(false)
   const startResumeDrag = useCallback(
     (event: React.DragEvent<HTMLElement>): void => {
       event.stopPropagation()
-      if (!draggable) {
+      if (!draggable || pressedActionsRef.current) {
         event.preventDefault()
+        return
+      }
+      if (resumeDisabled) {
+        writeConversationReferenceDrag(
+          event.dataTransfer,
+          aiVaultConversationReference(session, title)
+        )
         return
       }
       const providerTitle = session.title.trim()
@@ -177,7 +203,7 @@ export function VaultSessionRow({
       })
       window.dispatchEvent(new Event(AI_VAULT_SESSION_DRAG_START_EVENT))
     },
-    [draggable, realHomeResumeStartup, session, resumeStartup, title]
+    [draggable, resumeDisabled, realHomeResumeStartup, session, resumeStartup, title]
   )
 
   const body = (
@@ -199,27 +225,46 @@ export function VaultSessionRow({
         }
       }}
     >
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1">
+      <div
+        className={cn(
+          'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1',
+          draggable && 'cursor-grab active:cursor-grabbing'
+        )}
+        data-ai-vault-session-drag-handle={draggable ? 'true' : undefined}
+        draggable={draggable}
+        onPointerDownCapture={(event) => {
+          pressedActionsRef.current =
+            event.target instanceof Element &&
+            event.target.closest('[data-ai-vault-session-actions]') !== null
+        }}
+        onDragStart={startResumeDrag}
+        onDragEnd={() => {
+          window.dispatchEvent(new Event(AI_VAULT_SESSION_DRAG_END_EVENT))
+        }}
+      >
         <div
           className={cn(
             'min-w-0 text-[13px] font-medium leading-5 text-foreground',
-            // Only the title drags; previews/details retain normal text selection.
-            draggable && 'cursor-grab active:cursor-grabbing',
             detailsExpanded ? 'line-clamp-2 [overflow-wrap:anywhere]' : 'line-clamp-1'
           )}
-          draggable={draggable}
           title={
-            !draggable
-              ? undefined
-              : t(
-                  'auto.components.right.sidebar.AiVaultSessionRow.dragToResume',
-                  'Drag to resume in a new tab'
-                )
+            draggable
+              ? [
+                  t(
+                    'components.native-chat.conversationReference.drag',
+                    'Drag into a message to reference this conversation'
+                  ),
+                  ...(!resumeDisabled
+                    ? [
+                        t(
+                          'auto.components.right.sidebar.AiVaultSessionRow.dragToResume',
+                          'Drag to resume in a new tab'
+                        )
+                      ]
+                    : [])
+                ].join(' · ')
+              : undefined
           }
-          onDragStart={startResumeDrag}
-          onDragEnd={() => {
-            window.dispatchEvent(new Event(AI_VAULT_SESSION_DRAG_END_EVENT))
-          }}
         >
           {forked ? <ForkMarkedName name={title} /> : title}
         </div>
@@ -241,6 +286,7 @@ export function VaultSessionRow({
           onResumeInNewChat={onResumeInNewChat}
           onResumeInNewCli={onResumeInNewCli}
           onCopyResume={onCopyResume}
+          {...referenceActions}
           onCopyId={onCopyId}
           onCopyPath={onCopyPath}
           onOpenLog={onOpenLog}
@@ -321,6 +367,7 @@ export function VaultSessionRow({
           onResumeInNewChat={onResumeInNewChat}
           onResumeInNewCli={onResumeInNewCli}
           onCopyResume={onCopyResume}
+          {...referenceActions}
           onCopyId={onCopyId}
           onCopyPath={onCopyPath}
           onOpenLog={onOpenLog}

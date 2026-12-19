@@ -13,6 +13,8 @@ import type {
   OpenCodeNativeChatReadValue,
   OpenCodeSqliteCaptureValue,
   OpenCodeSqliteListValue,
+  OpenCodeSqliteReferencePageRequest,
+  OpenCodeSqliteReferencePageValue,
   OpenCodeSqliteWorkerRequest,
   OpenCodeSqliteWorkerResponse,
   OpenCodeStoredSessionIdsRequest,
@@ -183,6 +185,34 @@ export class OpenCodeSqliteWorkerClient {
         args.agent
       )
       return parseOpenCodeSqliteCaptureValue(value)
+    } catch (err) {
+      throw sessionReadFailure(err)
+    }
+  }
+
+  /** Collect one paginated conversation-reference slice inside the worker/WSL boundary. */
+  async readReferencePage(
+    args: Omit<OpenCodeSqliteReferencePageRequest, 'id' | 'kind'> & { signal?: AbortSignal }
+  ): Promise<OpenCodeSqliteReferencePageValue> {
+    try {
+      const value = await this.dispatch(
+        (id) => ({
+          id,
+          kind: 'reference-page',
+          dbPath: args.dbPath,
+          sessionId: args.sessionId,
+          platform: args.platform,
+          ...(args.agent ? { agent: args.agent } : {}),
+          referenceId: args.referenceId,
+          version: args.version,
+          request: args.request
+        }),
+        CAPTURE_TIMEOUT_MS,
+        args.signal,
+        args.agent
+      )
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This build's bundled reader constructs the private reference-page value.
+      return value as OpenCodeSqliteReferencePageValue
     } catch (err) {
       throw sessionReadFailure(err)
     }

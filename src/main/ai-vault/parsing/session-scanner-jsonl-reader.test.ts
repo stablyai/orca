@@ -1,7 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { createReadStream } from 'node:fs'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { isAiVaultScanCancelledError } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { consumeCompleteJsonlLines } from './session-scanner-jsonl-reader'
+import { consumeCompleteJsonlLines, readStreamingSessionFile } from './session-scanner-jsonl-reader'
 import { MAX_SESSION_TRANSCRIPT_RECORD_BYTES } from '../transcripts/session-transcript-record-budget'
 
 type ChunkSource = {
@@ -176,4 +180,40 @@ it('stops between chunks on cancel and releases the stream', async () => {
   await expect(read).rejects.toSatisfy(isAiVaultScanCancelledError)
   expect(lines).toEqual(['{"a":1}'])
   expect(source.closed).toBe(true)
+})
+
+it('destroys supplied streams and suppresses AbortError when signal is already aborted', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-jsonl-abort-'))
+  const filePath = join(dir, 'session.jsonl')
+  await writeFile(filePath, '{"a":1}\n', 'utf-8')
+  const controller = new AbortController()
+  controller.abort()
+
+  const stream = createReadStream(filePath, { signal: controller.signal })
+  const extraStream = new Readable({ read() {} })
+  const read = vi.fn(async () => 'done')
+  const unhandled: unknown[] = []
+  const onUncaught = (error: unknown): void => {
+    unhandled.push(error)
+  }
+  process.on('uncaughtException', onUncaught)
+
+  try {
+    await expect(
+      readStreamingSessionFile({
+        stream,
+        extraStream,
+        signal: controller.signal,
+        read
+      })
+    ).rejects.toSatisfy(isAiVaultScanCancelledError)
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(read).not.toHaveBeenCalled()
+    expect(stream.destroyed).toBe(true)
+    expect(extraStream.destroyed).toBe(true)
+    expect(unhandled).toEqual([])
+  } finally {
+    process.off('uncaughtException', onUncaught)
+    await rm(dir, { recursive: true, force: true })
+  }
 })

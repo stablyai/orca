@@ -21,6 +21,8 @@ export type TranscriptMessageSink = {
   /** A later duplicate JSON array replaces every message emitted from the earlier array. */
   drain?: () => Promise<void>
   reset?: () => void
+  /** Return true once the consumer has everything it needs and parsing can stop early. */
+  shouldStop?: () => boolean
   /** Discard the read for consumers while allowing a bounded preview to be returned. */
   markIncomplete?: () => void
 }

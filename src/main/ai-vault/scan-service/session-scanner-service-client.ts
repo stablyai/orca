@@ -58,15 +58,13 @@ export class AiVaultScannerServiceClient {
     if (body.operation === 'searchReconcile' || body.operation === 'searchClear') {
       this.sessionSearch.markUnsettled()
     }
-    if (this.queue.length + this.active.size >= state.AI_VAULT_SERVICE_MAX_CALLS) {
-      return Promise.reject(new Error('AI Vault service queue is full.'))
-    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callers choose T as the result value of the operation they send.
     return lifecycle.buildAiVaultServicePendingRequest({
       id: this.nextId++,
       body,
       signal,
       scanListener,
+      active: this.active,
       queue: this.queue,
       onCancel: (aborted) =>
         state.cancelAiVaultServiceCall(aborted, {

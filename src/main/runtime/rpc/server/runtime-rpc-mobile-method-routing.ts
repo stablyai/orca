@@ -236,6 +236,8 @@ export const EXECUTION_HOST_METHODS = [
   'markdown.readTab',
   'markdown.saveTab',
   'nativeChat.readSession',
+  'conversation.createReference',
+  'conversation.read',
   'nativeChat.subscribe',
   'nativeChat.unsubscribe',
   // Sender cards resolve on the host that owns the orchestration records.

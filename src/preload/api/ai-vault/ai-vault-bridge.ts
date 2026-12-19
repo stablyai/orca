@@ -150,6 +150,9 @@ async function searchStatusViaIpc(
 }
 
 export const aiVaultApi = {
+  createConversationReference: (request) =>
+    ipcRenderer.invoke('conversation:createReference', request),
+  readConversationReference: (request) => ipcRenderer.invoke('conversation:read', request),
   searchSessions: (request: AiVaultSearchRequest, executionHostScope?: ExecutionHostScope) =>
     searchSessionsViaIpc(request, executionHostScope),
   searchStatus: (executionHostScope?: ExecutionHostId) => searchStatusViaIpc(executionHostScope),

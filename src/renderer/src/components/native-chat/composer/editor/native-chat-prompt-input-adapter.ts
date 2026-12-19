@@ -118,6 +118,17 @@ export function createNativeChatPromptInput({
           closeHistory(tr.setMeta(attachmentOrder, points.toReversed())).setTime(0)
         )
         return true
+      },
+      text(value) {
+        if (!active()) {
+          return false
+        }
+        const { tr } = editor.state
+        const at = inlinePosition(point.position)
+        const content = editor.schema.nodeFromJSON(promptTextContent(value)).firstChild!.content
+        tr.insert(at, content)
+        editor.view.dispatch(closeHistory(tr.setMeta(attachmentOrder, [point])).setTime(0))
+        return true
       }
     }
     return insertion

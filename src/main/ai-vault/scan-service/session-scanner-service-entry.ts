@@ -1,8 +1,8 @@
+import { readConversationTranscript } from '../conversation-transcript-reader'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { setActiveSink } from '../../observability/tracer'
 import { stripInternalCompileCacheEnv } from '../../worker-threads/worker-compile-cache-env'
 import { requestSessionSearchRoots } from './session-scanner-service-root-request'
-import { isAiVaultTitleAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
 import { runScanReportingProgress } from './session-scanner-service-partial-stream'
 import { readAiVaultFirstUserPrompt } from '../prompts/session-first-user-prompt-read'
 import {
@@ -16,9 +16,14 @@ import {
   SessionScannerIdleMemoryTrim
 } from './session-scanner-service-result-stream'
 import {
+  aiVaultServiceAdmissionMessage,
+  createAiVaultServiceLanes
+} from './session-scanner-service-admission'
+import {
   AI_VAULT_SERVICE_PROTOCOL_VERSION,
   aiVaultServiceLane,
   cacheServiceTitle,
+  cacheServiceSessionTitles,
   isAiVaultServiceRequest,
   type AiVaultServiceChildMessage,
   type AiVaultServiceParentMessage,
@@ -59,6 +64,7 @@ setActiveSink({
 const controllers = new Map<number, AbortController>()
 const cancelled = new Set<number>()
 const pending = new Set<number>()
+const pendingConversationReads = new Set<number>()
 const titleIndex = new Map<string, CachedAiVaultSessionTitle>()
 let titleIndexGeneration = 0
 const invalidatedPaths = new Set<string>()
@@ -80,8 +86,7 @@ const sessionSearch = new SessionScannerServiceSearch(
 )
 let initialized = false
 let shuttingDown = false
-let cacheLane = Promise.resolve()
-let interactiveLane = Promise.resolve()
+const lanes = createAiVaultServiceLanes()
 
 function send(message: AiVaultServiceChildMessage): void {
   process.send?.(message)
@@ -127,16 +132,7 @@ function cacheSessionTitles(sessions: readonly AiVaultSession[], generation: num
   if (generation !== titleIndexGeneration) {
     return
   }
-  for (const session of sessions) {
-    if (isAiVaultTitleAgent(session.agent) && session.title.trim()) {
-      cacheServiceTitle(titleIndex, {
-        agent: session.agent,
-        sessionId: session.sessionId,
-        title: session.title.trim(),
-        ...(session.titleKind ? { kind: session.titleKind } : { transcriptPath: session.filePath })
-      })
-    }
-  }
+  cacheServiceSessionTitles(titleIndex, sessions)
 }
 
 async function computeRequest(
@@ -145,6 +141,12 @@ async function computeRequest(
 ): Promise<AiVaultServiceResultValue> {
   if (sessionSearch.handles(request)) {
     return await sessionSearch.execute(request, signal)
+  }
+  if (request.operation === 'conversationRead') {
+    return {
+      operation: 'conversationRead',
+      value: await readConversationTranscript(request.request, signal)
+    }
   }
   if (request.operation === 'titles') {
     if (request.wslOpenCodeReaders) {
@@ -198,32 +200,29 @@ async function handleRequest(request: AiVaultServiceRequest): Promise<void> {
     })
   } finally {
     pending.delete(request.id)
+    pendingConversationReads.delete(request.id)
     cancelled.delete(request.id)
   }
 }
 
 function queueRequest(request: AiVaultServiceRequest): void {
-  if (pending.size >= 16) {
-    send({
-      type: 'error',
-      id: request.id,
-      message: 'AI Vault service queue is full.',
-      retryable: true
-    })
+  const lane = aiVaultServiceLane(request.operation)
+  const rejected = aiVaultServiceAdmissionMessage(lane, pending.size, pendingConversationReads.size)
+  if (rejected) {
+    send({ type: 'error', id: request.id, message: rejected, retryable: true })
     return
   }
   idleTrim.clear()
   pending.add(request.id)
+  if (lane === 'conversationRead') {
+    pendingConversationReads.add(request.id)
+  }
   // Why: search deadlines and cancellation start at admission, independent of the interactive lane.
   if (sessionSearch.handles(request)) {
     void handleRequest(request)
     return
   }
-  if (aiVaultServiceLane(request.operation) === 'interactive') {
-    interactiveLane = interactiveLane.then(() => handleRequest(request))
-    return
-  }
-  cacheLane = cacheLane.then(() => handleRequest(request))
+  lanes[lane] = lanes[lane].then(() => handleRequest(request))
 }
 
 async function shutdown(): Promise<void> {
@@ -236,7 +235,7 @@ async function shutdown(): Promise<void> {
     controller.abort()
   }
   await sessionSearch.close()
-  await Promise.allSettled([cacheLane, interactiveLane])
+  await Promise.allSettled(Object.values(lanes))
   await Promise.all([flushSessionParseCachePersist(), closeOpenCodeWslReaders()])
   if (process.connected) {
     process.disconnect?.()

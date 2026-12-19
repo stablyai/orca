@@ -4,7 +4,10 @@ import {
   isZstdTranscriptPath,
   zstdTranscriptStream
 } from '../../../native-chat/transcript-streaming/transcript-zstd-decompression'
-import { createInterface } from 'node:readline'
+import {
+  consumeStreamingSessionLines,
+  readStreamingSessionFile
+} from '../../parsing/session-scanner-jsonl-reader'
 import type {
   AiVaultSession,
   AiVaultSessionTitleKind
@@ -51,27 +54,30 @@ export async function parseCodexSessionFile(
   platform: NodeJS.Platform = process.platform,
   codexHome: string | null = null,
   executionHostId?: ExecutionHostId,
-  messages?: TranscriptMessageSink
+  messages?: TranscriptMessageSink,
+  signal?: AbortSignal
 ): Promise<AiVaultSession | null> {
   // readline decodes UTF-8 across chunk boundaries, so both streams stay binary.
-  const raw = openTranscriptReadStream(file.path, {}, 'scan')
+  const raw = openTranscriptReadStream(file.path, {}, 'scan', signal)
   const input = isZstdTranscriptPath(file.path) ? zstdTranscriptStream(raw) : raw
-  const lines = createInterface({ input, crlfDelay: Infinity })
-  try {
-    return await parseCodexSessionLines({
-      file,
-      lines,
-      platform,
-      codexHome,
-      executionHostId,
-      messages,
-      titleReader: (sessionId) => readCodexSessionIndexTitle(file.path, codexHome, sessionId)
-    })
-  } finally {
-    // readline.close() leaves its input open; an abandoned zstd decoder would keep inflating.
-    lines.close()
-    input.destroy()
-  }
+  const titleReader = (sessionId: string) =>
+    readCodexSessionIndexTitle(file.path, codexHome, sessionId)
+  return readStreamingSessionFile({
+    stream: input,
+    extraStream: raw,
+    signal,
+    read: (lines) =>
+      parseCodexSessionLines({
+        file,
+        lines,
+        platform,
+        codexHome,
+        executionHostId,
+        messages,
+        signal,
+        titleReader
+      })
+  })
 }
 export type CodexSessionParseState = {
   accumulator: SessionAccumulator
@@ -288,17 +294,22 @@ async function parseCodexSessionLines(args: {
   executionHostPlatform?: NodeJS.Platform | null
   titleReader?: (sessionId: string) => Promise<string | null>
   messages?: TranscriptMessageSink
+  signal?: AbortSignal
 }): Promise<AiVaultSession | null> {
   const state = createCodexParseState(args.file, args.messages)
-  for await (const line of args.lines) {
-    consumeCodexRecordLine(state, line)
-    if (state.nonUserOrigin) {
-      return null
-    }
+  await consumeStreamingSessionLines({
+    lines: args.lines,
+    onLine: (line) => consumeCodexRecordLine(state, line),
+    shouldStop: () => state.nonUserOrigin !== null || args.messages?.shouldStop?.() === true,
+    signal: args.signal
+  })
+  if (state.nonUserOrigin) {
+    return null
   }
   return finalizeCodexParseState(state, args.platform, {
     codexHome: args.codexHome,
     titleReader: args.titleReader,
+    signal: args.signal,
     executionHostId: args.executionHostId,
     executionHostPlatform: args.executionHostPlatform
   })

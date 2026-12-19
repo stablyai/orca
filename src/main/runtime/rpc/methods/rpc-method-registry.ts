@@ -1,3 +1,4 @@
+import { CONVERSATION_METHODS } from './conversation'
 import { EAGER_CORE_RPC_METHODS, EAGER_SERVICE_RPC_METHODS } from './eager-rpc-method-registry'
 import { DESKTOP_WINDOW_METHODS } from './host-management/desktop-window'
 import { AGENT_HOOK_METHODS } from './agent-hooks/agent-hooks'
@@ -108,6 +109,7 @@ const CORE_RPC_METHODS = [
   ...CONNECTOR_METHODS,
   ...CONNECTOR_SLACK_MIRROR_METHODS,
   ...AI_VAULT_METHODS,
+  ...CONVERSATION_METHODS,
   ...MANAGED_RUNTIME_INSTALL_METHODS,
   ...AGENT_CLI_UPDATE_METHODS,
   ...PAIRED_SERVER_ASKS_METHODS,

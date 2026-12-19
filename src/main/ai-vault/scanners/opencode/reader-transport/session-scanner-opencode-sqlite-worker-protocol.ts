@@ -8,6 +8,10 @@ import type {
 } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import type { SqliteSessionAgent } from '../../../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import type {
+  ConversationReferencePage,
+  ConversationReferenceRead
+} from '../../../../../shared/conversation-reference'
 import type { SessionFileCandidate } from '../../../session-scanner-types'
 import type { TranscriptMessage } from '../../../transcripts/session-transcript-consumers'
 
@@ -42,6 +46,19 @@ export type OpenCodeSqliteCaptureRequest = {
   sessionId: string
   platform: NodeJS.Platform
   agent?: SqliteReaderAgent
+}
+
+// Reference reads paginate inside the worker/WSL reader so full-text payloads stay well under the 32 MiB frame cap.
+export type OpenCodeSqliteReferencePageRequest = {
+  id: number
+  kind: 'reference-page'
+  dbPath: string
+  sessionId: string
+  platform: NodeJS.Platform
+  agent?: SqliteReaderAgent
+  referenceId: string
+  version: string
+  request: ConversationReferenceRead
 }
 
 export type OpenCodeNativeChatReadRequest = {
@@ -103,6 +120,7 @@ export type OpenCodeSqliteWorkerRequest = (
   | OpenCodeSqliteListRequest
   | OpenCodeSqliteParseRequest
   | OpenCodeSqliteCaptureRequest
+  | OpenCodeSqliteReferencePageRequest
   | OpenCodeNativeChatReadRequest
   | OpenCodeForkCoverageRequest
   | OpenCodeStoredSessionIdsRequest
@@ -120,6 +138,11 @@ export type OpenCodeSqliteCaptureValue = {
   session: AiVaultSession | null
   messages: TranscriptMessage[]
   incomplete?: true
+}
+
+export type OpenCodeSqliteReferencePageValue = {
+  session: AiVaultSession | null
+  page: Omit<ConversationReferencePage, 'reference'>
 }
 
 export type OpenCodeSqliteWorkerResponse =

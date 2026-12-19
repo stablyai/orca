@@ -236,6 +236,10 @@ export async function registerCoreHandlers(
     }
     registerLazyAiVaultHandlers({
       ensureStructuredSessionOwnership,
+      assertStructuredSessionAccess: async (sessionId) => {
+        const { assertBotGroupSessionAccess } = await import('../../bots/bot-group-session-access')
+        assertBotGroupSessionAccess(runtime, sessionId)
+      },
       getAdditionalCodexHomePaths: lifecycleOptions.getAdditionalAiVaultCodexHomePaths,
       getFolderWorkspacePathsById: () => folderWorkspacePathsFromList(store.getFolderWorkspaces()),
       prepareSessionResume: lifecycleOptions.prepareAiVaultSessionResume

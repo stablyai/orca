@@ -1,3 +1,6 @@
+import type { AiVaultServiceClientOptions } from './session-scanner-service-client-state'
+import type { ConversationTranscriptRead } from '../conversation-transcript-reader'
+import type { ConversationReferencePage } from '../../../shared/conversation-reference'
 import { localSessionSearchScanRoots } from '../discovery/ai-vault-scan-roots'
 import type { SessionSearchHostScope } from '../../ai-vault-search/session-search-service'
 import { fork, spawn, type ChildProcess } from 'node:child_process'
@@ -136,17 +139,18 @@ export function setAiVaultServiceIdleTimeoutMs(timeoutMs: number): void {
   idleTimeoutMs = timeoutMs
 }
 
+const scannerOptions: AiVaultServiceClientOptions = {
+  processFactory: spawnAiVaultServiceProcess,
+  resolveSessionSearchRoots: localSessionSearchScanRoots,
+  init: () => ({
+    sessionParseCache: getSessionParseCachePersistenceOptions(),
+    sessionSearch: sessionSearchServiceInit()
+  }),
+  onStderr: (text) => console.error('[ai-vault-service]', text.trimEnd())
+}
+
 function getSharedClient(): AiVaultScannerServiceClient {
-  sharedClient ??= new AiVaultScannerServiceClient({
-    processFactory: spawnAiVaultServiceProcess,
-    resolveSessionSearchRoots: localSessionSearchScanRoots,
-    init: () => ({
-      sessionParseCache: getSessionParseCachePersistenceOptions(),
-      sessionSearch: sessionSearchServiceInit()
-    }),
-    onStderr: (text) => console.error('[ai-vault-service]', text.trimEnd()),
-    idleTimeoutMs
-  })
+  sharedClient ??= new AiVaultScannerServiceClient({ ...scannerOptions, idleTimeoutMs })
   return sharedClient
 }
 
@@ -197,6 +201,16 @@ export function readAiVaultFirstUserPromptInService(
   signal?: AbortSignal
 ): Promise<ReadAiVaultFirstUserPromptResult> {
   return getSharedClient().request({ type: 'request', operation: 'firstPrompt', request }, signal)
+}
+
+export function readConversationTranscriptInService(
+  request: ConversationTranscriptRead,
+  signal?: AbortSignal
+): Promise<Omit<ConversationReferencePage, 'reference'>> {
+  return getSharedClient().request(
+    { type: 'request', operation: 'conversationRead', request },
+    signal
+  )
 }
 
 export function searchSessionsInService(

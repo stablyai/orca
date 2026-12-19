@@ -1,3 +1,6 @@
+import { isAiVaultTitleAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
+import type { ConversationReferencePage } from '../../../shared/conversation-reference'
+import type { ConversationTranscriptRead } from '../conversation-transcript-reader'
 import type {
   AiVaultListResult,
   AiVaultSession,
@@ -29,12 +32,13 @@ export const AI_VAULT_SERVICE_SESSIONS_PAGE_SIZE = 200
 
 export type AiVaultServiceScanOptions = Omit<AiVaultScanOptions, 'signal' | 'onSessionFound'>
 
-export type AiVaultServiceLane = 'cache' | 'interactive'
+export type AiVaultServiceLane = 'cache' | 'interactive' | 'conversationRead'
 export type AiVaultServiceOperation =
   | 'scan'
   | 'titles'
   | 'subagents'
   | 'firstPrompt'
+  | 'conversationRead'
   | 'searchSessions'
   | 'searchStatus'
   | 'searchReconcile'
@@ -45,6 +49,7 @@ const AI_VAULT_SERVICE_OPERATIONS: ReadonlySet<string> = new Set<AiVaultServiceO
   'titles',
   'subagents',
   'firstPrompt',
+  'conversationRead',
   'searchSessions',
   'searchStatus',
   'searchReconcile',
@@ -74,6 +79,7 @@ export type AiVaultServiceInit = {
 }
 
 export type AiVaultServiceRequestBody =
+  | { type: 'request'; operation: 'conversationRead'; request: ConversationTranscriptRead }
   | { type: 'request'; operation: 'scan'; options: AiVaultServiceScanOptions }
   | {
       type: 'request'
@@ -121,6 +127,7 @@ export type AiVaultServiceParentMessage =
   | { type: 'wslDistroNote'; kind: 'stopped' | 'woken'; distro: string; shellExit?: boolean }
 
 export type AiVaultServiceResultValue =
+  | { operation: 'conversationRead'; value: Omit<ConversationReferencePage, 'reference'> }
   | {
       operation: 'scan'
       // Throttled progress may omit the final work tally.
@@ -159,9 +166,15 @@ export type AiVaultServiceChildMessage =
   // Reports whether background search indexing has settled so the parent can retire an idle child.
   | { type: 'searchState'; idle: boolean; status: AiVaultSearchStatus; epoch: number }
 
-/** Keep interactive requests from queueing behind scans and title reads. */
+/** Isolate conversation reference reads and keep interactive requests off the scan/title cache lane. */
 export function aiVaultServiceLane(operation: AiVaultServiceOperation): AiVaultServiceLane {
-  return operation === 'scan' || operation === 'titles' ? 'cache' : 'interactive'
+  if (operation === 'scan' || operation === 'titles') {
+    return 'cache'
+  }
+  if (operation === 'conversationRead') {
+    return 'conversationRead'
+  }
+  return 'interactive'
 }
 
 export function isAiVaultServiceRequest(value: unknown): value is AiVaultServiceRequest {
@@ -247,5 +260,21 @@ export function cacheServiceTitle(
       break
     }
     titleIndex.delete(oldest)
+  }
+}
+
+export function cacheServiceSessionTitles(
+  titleIndex: Map<string, CachedAiVaultSessionTitle>,
+  sessions: readonly AiVaultSession[]
+): void {
+  for (const session of sessions) {
+    if (isAiVaultTitleAgent(session.agent) && session.title.trim()) {
+      cacheServiceTitle(titleIndex, {
+        agent: session.agent,
+        sessionId: session.sessionId,
+        title: session.title.trim(),
+        ...(session.titleKind ? { kind: session.titleKind } : { transcriptPath: session.filePath })
+      })
+    }
   }
 }

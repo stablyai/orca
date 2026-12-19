@@ -96,14 +96,15 @@ export async function parseAgentSessionFile(
     case 'codebuddy':
       return parseCodebuddySessionFile(candidate.file, platform, messages)
     case 'claude':
-      return parseClaudeSessionFile(candidate.file, platform, messages)
+      return parseClaudeSessionFile(candidate.file, platform, messages, signal)
     case 'codex':
       return parseCodexSessionFile(
         candidate.file,
         platform,
         candidate.codexHome,
         undefined,
-        messages
+        messages,
+        signal
       )
     case 'gemini':
       return parseGeminiSessionFile(candidate.file, platform, messages, signal)
@@ -116,11 +117,11 @@ export async function parseAgentSessionFile(
         onSkippedRecords
       )
     case 'copilot':
-      return parseCopilotSessionFile(candidate.file, platform, messages)
+      return parseCopilotSessionFile(candidate.file, platform, messages, signal)
     case 'cursor':
       return isCursorAcpSessionStorePath(candidate.file.path)
         ? parseCursorAcpSessionFile(candidate.file, platform, signal)
-        : parseCursorSessionFile(candidate.file, platform, messages)
+        : parseCursorSessionFile(candidate.file, platform, messages, signal)
     case 'opencode': {
       // Synthetic db#id paths identify SQLite sessions; real paths retain the legacy JSON parser.
       const sqliteCandidate = splitOpenCodeSqliteCandidate(candidate.file.path)

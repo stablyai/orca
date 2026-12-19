@@ -23,6 +23,7 @@ export type AttachmentInsertion = {
   reserve: () => AttachmentInsertion
   insert: (paths: string[], placements?: AttachmentInsertion[]) => boolean
   image: (id: string) => boolean
+  text?: (value: string) => boolean
 }
 
 /** Text coordinates keep transport, attachments, and picker logic independent of the editor. */

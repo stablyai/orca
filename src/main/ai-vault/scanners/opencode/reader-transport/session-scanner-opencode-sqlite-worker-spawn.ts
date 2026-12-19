@@ -9,7 +9,8 @@ import { openCodeTranscriptPageLimit } from '../../../../../shared/agent-session
 import type { SessionFileCandidate } from '../../../session-scanner-types'
 import type {
   OpenCodeNativeChatReadRequest,
-  OpenCodeSqliteCaptureValue
+  OpenCodeSqliteCaptureValue,
+  OpenCodeSqliteReferencePageValue
 } from './session-scanner-opencode-sqlite-worker-protocol'
 import type { OpenCodeSqliteWorkerClient } from './session-scanner-opencode-sqlite-worker-client'
 import { getNativeOpenCodeSqliteClient } from './session-scanner-opencode-sqlite-shared-client'
@@ -167,53 +168,62 @@ async function listCandidatesForHost(
   return candidates.flat().sort((a, b) => b.file.mtimeMs - a.file.mtimeMs)
 }
 
-export async function parseForHost(
-  args: Parameters<OpenCodeSqliteWorkerClient['parse']>[0]
-): Promise<AiVault.AiVaultSession | null> {
+async function runSingleSessionForHost<
+  TArgs extends {
+    dbPath: string
+    sessionId: string
+    platform: NodeJS.Platform
+    agent?: Parameters<OpenCodeSqliteWorkerClient['parse']>[0]['agent']
+    signal?: AbortSignal
+  },
+  TResult
+>(
+  args: TArgs,
+  run: (client: OpenCodeSqliteWorkerClient, callArgs: TArgs) => Promise<TResult>,
+  mapWsl: (result: TResult, path: string) => TResult
+): Promise<TResult> {
   const wsl = openCodeWslPath(args.dbPath)
   if (!wsl) {
-    return (await getNativeOpenCodeSqliteClient()).parse(args)
+    return run(await getNativeOpenCodeSqliteClient(), args)
   }
-  const session = await runOpenCodeSqliteScanRequest(
+  const result = await runOpenCodeSqliteScanRequest(
     args.signal,
-    async (signal) => {
-      const client = await openCodeWslClient(wsl.distro, args.dbPath, signal)
-      return client.parse({
+    async (signal) =>
+      run(await openCodeWslClient(wsl.distro, args.dbPath, signal), {
         ...args,
         signal,
         dbPath: wsl.linuxPath,
         platform: 'linux'
-      })
-    },
+      }),
     args.agent
   )
-  return mapOpenCodeWslSession(session, wslResultPath(args))
+  return mapWsl(result, wslResultPath(args))
 }
 
-export async function captureForHost(
+export function parseForHost(
+  args: Parameters<OpenCodeSqliteWorkerClient['parse']>[0]
+): Promise<AiVault.AiVaultSession | null> {
+  return runSingleSessionForHost(args, (client, next) => client.parse(next), mapOpenCodeWslSession)
+}
+
+export function captureForHost(
   args: Parameters<OpenCodeSqliteWorkerClient['capture']>[0]
 ): Promise<OpenCodeSqliteCaptureValue> {
-  const wsl = openCodeWslPath(args.dbPath)
-  if (!wsl) {
-    return (await getNativeOpenCodeSqliteClient()).capture(args)
-  }
-  const capture = await runOpenCodeSqliteScanRequest(
-    args.signal,
-    async (signal) => {
-      const client = await openCodeWslClient(wsl.distro, args.dbPath, signal)
-      return client.capture({
-        ...args,
-        signal,
-        dbPath: wsl.linuxPath,
-        platform: 'linux'
-      })
-    },
-    args.agent
+  return runSingleSessionForHost(
+    args,
+    (client, next) => client.capture(next),
+    (capture, path) => ({ ...capture, session: mapOpenCodeWslSession(capture.session, path) })
   )
-  return {
-    ...capture,
-    session: mapOpenCodeWslSession(capture.session, wslResultPath(args))
-  }
+}
+
+export function readReferencePageForHost(
+  args: Parameters<OpenCodeSqliteWorkerClient['readReferencePage']>[0]
+): Promise<OpenCodeSqliteReferencePageValue> {
+  return runSingleSessionForHost(
+    args,
+    (client, next) => client.readReferencePage(next),
+    (result, path) => ({ ...result, session: mapOpenCodeWslSession(result.session, path) })
+  )
 }
 
 function wslResultPath(args: Parameters<OpenCodeSqliteWorkerClient['parse']>[0]): string {

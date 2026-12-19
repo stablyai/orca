@@ -1,4 +1,9 @@
 // @vitest-environment happy-dom
+import {
+  conversationReferenceToken,
+  conversationReferenceUri,
+  withConversationReferenceInstructions
+} from '../../../../../../../shared/conversation-reference'
 import type { JSONContent } from '@tiptap/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { FILE_REFERENCE_NODE } from '../../../composer/editor/native-chat-prompt-document-text'
@@ -82,4 +87,29 @@ describe('returnMessageToComposer file chip restoration', () => {
       { type: FILE_REFERENCE_NODE, attrs: { token: '@/tmp/inline.pdf', path: '/tmp/inline.pdf' } }
     ])
   })
+})
+
+it('returns a conversation reference without exposing its agent reading instructions in the draft', () => {
+  const prompt = conversationReferenceToken({
+    uri: conversationReferenceUri('12345678-1234-4234-8234-123456789abc'),
+    title: 'Earlier work',
+    agent: 'codex'
+  })
+  expect(
+    returnMessageToComposer('agent-session:reference', 'msg-reference', [
+      { type: 'text', text: withConversationReferenceInstructions(prompt) }
+    ])
+  ).toBe(true)
+  expect(readNativeChatComposerDraft('agent-session:reference').text).toBe(prompt)
+})
+
+it('preserves user-authored <orca-conversation-references> blocks on hand-back', () => {
+  const userText =
+    'Please explain:\n\n<orca-conversation-references>\nmy custom example\n</orca-conversation-references>'
+  expect(
+    returnMessageToComposer('agent-session:user-tag', 'msg-user-tag', [
+      { type: 'text', text: userText }
+    ])
+  ).toBe(true)
+  expect(readNativeChatComposerDraft('agent-session:user-tag').text).toBe(userText)
 })

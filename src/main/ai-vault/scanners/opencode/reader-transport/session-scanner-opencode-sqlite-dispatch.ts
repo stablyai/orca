@@ -40,7 +40,9 @@ import type {
   OpenCodeSqliteWorkerResponse
 } from './session-scanner-opencode-sqlite-worker-protocol'
 
+import { collectConversationReferencePage } from '../../../conversation-reference-page'
 import { withFullFirstUserPromptCapture } from '../../../prompts/session-scanner-first-user-prompt-capture'
+import { withFullTranscriptText } from '../../../transcripts/session-transcript-message-content'
 
 const historyReaders = {
   opencode: {
@@ -118,9 +120,42 @@ export async function handleOpenCodeSqliteRequest(
       })
       return { id: request.id, ok: true, value: { candidates, issues } }
     }
+    if (request.kind === 'reference-page') {
+      const page = collectConversationReferencePage(
+        request.referenceId,
+        request.version,
+        request.request
+      )
+      const capture = await withFullTranscriptText(async () =>
+        reader.capture({
+          dbPath: request.dbPath,
+          sessionId: request.sessionId,
+          platform: request.platform,
+          agent
+        })
+      )
+      if ('incomplete' in capture && capture.incomplete) {
+        throw new Error(
+          'This conversation is too large to read completely from the source database.'
+        )
+      }
+      for (const message of capture.messages) {
+        page.push(message)
+        if (page.done()) {
+          break
+        }
+      }
+      return {
+        id: request.id,
+        ok: true,
+        value: {
+          session: capture.session,
+          page: page.finish()
+        }
+      }
+    }
     if (request.kind === 'capture') {
-      const value = await reader.capture({ ...request, agent })
-      return { id: request.id, ok: true, value }
+      return { id: request.id, ok: true, value: await reader.capture({ ...request, agent }) }
     }
     if (request.kind !== 'parse') {
       throw new Error('Unsupported OpenCode SQLite request')

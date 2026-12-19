@@ -1,3 +1,5 @@
+import { useComposedRefs } from 'radix-ui/internal'
+import { useConversationReferenceDrop } from '../../use-conversation-reference-drop'
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
 import { notifyNativeChatComposerState } from '../focus/native-chat-composer-mount'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
@@ -49,17 +51,11 @@ export function NativeChatComposerField({
   attachmentEnvironmentId,
   terminalHost,
   sendButtonDisabled,
-  sendBlockedReason,
   sendPending = false,
-  isWorking,
   hasDraft = false,
-  alternateSend,
   isStopping = false,
   afterStop,
-  attachDisabled,
-  dictationDisabled,
   isDictating,
-  isDictationHoldMode,
   imeEnterGesture,
   onDraftChange,
   onTextareaSelect,
@@ -78,24 +74,26 @@ export function NativeChatComposerField({
   onDictationHoldEnd,
   onSend,
   steerPreview = null,
-  steerInterrupts,
   onSteerPreview,
   onStop,
-  sessionOptionsSurface,
-  sessionOptionsSnapshot,
-  contextUsage,
-  sessionOptionsPickerRequest,
-  harnessSwitch,
   goalMode,
   agent,
   launchPrompt,
   workspaceFooter,
-  sideChat
+  sideChat,
+  ...actionProps
 }: NativeChatComposerFieldProps): React.JSX.Element {
   const t = useTranslate()
   // Save is disabled and so never focused: the box names why too, so Enter doing nothing is explained.
   const saveReasonId = useId()
   const saveReason = editSession && sendButtonDisabled ? editSession.saveBlockedReason : undefined
+  const conversationDrop = useConversationReferenceDrop({
+    scope: draftScopeKey,
+    input: textareaRef,
+    disabled,
+    composing: imeEnterGesture.isComposing,
+    targetEnvironmentId: attachmentEnvironmentId
+  })
   const draftNotSaved = useNativeChatComposerDraftUnsaved(draftScopeKey)
   const glowing = useNativeChatComposerGlow(draftScopeKey)
   const optionCount =
@@ -142,6 +140,10 @@ export function NativeChatComposerField({
     placeholderHint == null &&
     suggestion == null
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (conversationDrop.pending && event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault()
+      return
+    }
     if (
       !imeEnterGesture.ownsKeyDown(event) &&
       !acceptNativeChatPromptSuggestion(
@@ -222,6 +224,7 @@ export function NativeChatComposerField({
   // A queued-message edit sits inside its queue row, so it skips the dock's strip, gutter and column.
   const docked = !launch && !editSession
   const card = useRef<HTMLDivElement>(null)
+  const cardRef = useComposedRefs<HTMLDivElement>(card, conversationDrop.ref)
   const joined = useNativeChatDockJoinedCard('composer')
   const joinedCard = docked ? joined : null
 
@@ -261,11 +264,16 @@ export function NativeChatComposerField({
           />
           {joinedCard}
           <div
-            ref={card}
+            ref={cardRef}
+            data-conversation-reference-drop="true"
+            onDragOver={conversationDrop.onDragOver}
+            onDragLeave={conversationDrop.onDragLeave}
+            onDrop={conversationDrop.onDrop}
             data-native-chat-dock-pinned={launch ? undefined : ''}
             className={cn(
               // Use a constant container border so focus changes cannot flash it.
               'group/composer border p-1.5 shadow-xs',
+              conversationDrop.hover && 'ring-2 ring-inset ring-ring',
               // Inside the queue card, no rounder than the card around it.
               editSession ? 'rounded-lg' : 'rounded-xl',
               // A joined card above makes the two one shape.
@@ -389,34 +397,23 @@ export function NativeChatComposerField({
               )}
             >
               <NativeChatComposerActions
+                {...actionProps}
                 editSession={editSession}
-                attachDisabled={attachDisabled}
-                dictationDisabled={dictationDisabled}
-                sendDisabled={sendButtonDisabled}
+                sendDisabled={sendButtonDisabled || conversationDrop.pending}
                 saveReasonId={saveReasonId}
-                sendBlockedReason={sendBlockedReason}
                 sendPending={sendPending}
                 draftNotSaved={draftNotSaved}
-                isWorking={isWorking}
                 hasDraft={hasDraft}
-                alternateSend={alternateSend}
                 isStopping={isStopping}
                 isDictating={isDictating}
-                isDictationHoldMode={isDictationHoldMode}
                 onAttach={attach}
                 onDictationToggle={dictationToggle}
                 onDictationHoldStart={dictationHoldStart}
                 onDictationHoldEnd={dictationHoldEnd}
                 onSend={send}
                 steerPreview={steerPreview}
-                steerInterrupts={steerInterrupts}
                 onSteerPreview={runSteerPreview}
                 onStop={onStop ? stop : undefined}
-                sessionOptionsSurface={sessionOptionsSurface}
-                sessionOptionsSnapshot={sessionOptionsSnapshot}
-                contextUsage={contextUsage}
-                sessionOptionsPickerRequest={sessionOptionsPickerRequest}
-                harnessSwitch={harnessSwitch}
                 focusComposer={focusComposer}
                 onExitGoalMode={goalMode?.active ? exitGoalMode : undefined}
                 launchPrompt={launch}
