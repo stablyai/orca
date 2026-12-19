@@ -453,7 +453,11 @@ describe('Rust, PHP (PSR-4), and Go same-package direct resolution', () => {
       '/repo/src/V1/Models/User.php': `<?php\nclass User {}\n`,
       '/repo/src/V2/Models/User.php': `<?php\nclass User {}\n`,
       '/repo/src/Traits/HasRoles.php': `<?php\ntrait HasRoles {}\n`,
-      '/repo/src/Models/User.php': `<?php\nclass User {}\n`
+      '/repo/src/Models/User.php': `<?php\nclass User {}\n`,
+      '/repo/src/Renderer.php': `<?php\nfunction render_view() {}\n`,
+      '/repo/src/Old/Renderer.php': `<?php\nfunction render_view() {}\n`,
+      '/repo/src/Old/StaticRenderer.php': `<?php\nfunction render_view() {}\n`,
+      '/repo/src/Old/HashRenderer.php': `<?php\nfunction render_view() {}\n`
     }
     const resolveIn = (
       sourceText: string,
@@ -507,6 +511,31 @@ describe('Rust, PHP (PSR-4), and Go same-package direct resolution', () => {
         'resources/views/users.blade.php'
       )
       expect(targets.map((t) => t.relativePath)).toEqual(['src/Models/User.php'])
+    })
+
+    it('resolves a group use item preceded by an inline comment', async () => {
+      const targets = await resolveIn(
+        `<?php\nuse App\\Models\\{/* legacy */ User, User as AccountUser};\n$u = new User();\n`,
+        'new User',
+        'User'
+      )
+      expect(targets.map((t) => t.relativePath)).toEqual(['src/Models/User.php'])
+    })
+
+    it('ignores require_once paths inside comments', async () => {
+      const source = [
+        '<?php',
+        `// Old bootstrap: require_once __DIR__ . '/Old/Renderer.php';`,
+        '/*',
+        `require_once __DIR__ . '/Old/StaticRenderer.php';`,
+        '*/',
+        `# require_once __DIR__ . '/Old/HashRenderer.php';`,
+        `require_once __DIR__ . '/Renderer.php';`,
+        'render_view();',
+        ''
+      ].join('\n')
+      const targets = await resolveIn(source, 'render_view()', 'render_view')
+      expect(targets.map((t) => t.relativePath)).toEqual(['src/Renderer.php'])
     })
   })
 
