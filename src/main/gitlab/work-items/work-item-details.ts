@@ -159,6 +159,7 @@ async function fetchMRDetails(
     ],
     glabRepoExecOptions(repoPath, connectionId, localGitOptions)
   ).then((res): GitLabRawMR => JSON.parse(res.stdout))
+  let commentsFailed = false
   const commentsRequest = fetchDiscussionComments(
     repoPath,
     projectRef,
@@ -168,10 +169,14 @@ async function fetchMRDetails(
     localGitOptions,
     // Checks polling never reads viewerDidAuthor, so it skips the viewer lookup with the other review details.
     options.markViewerComments ?? options.includeReviewDetails !== false
-  )
+  ).catch((error: unknown) => {
+    commentsFailed = true
+    throw error
+  })
   const pipelineJobsRequest = mrRequest.then((mrRaw) => {
     const pipelineId = (mrRaw.head_pipeline ?? mrRaw.pipeline)?.id
-    return typeof pipelineId === 'number'
+    // A failed discussions read already fails the details, so don't start jobs nobody will read.
+    return typeof pipelineId === 'number' && !commentsFailed
       ? fetchPipelineJobs(repoPath, projectRef, pipelineId, connectionId, localGitOptions).catch(
           (error: unknown) => {
             // A partial job list must fail the read so Checks and the dialog keep what they showed.
