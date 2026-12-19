@@ -40,7 +40,6 @@ import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/s
 import { WorktreeRowsChanges } from '../client/events/worktree-rows-change-events'
 import { readTerminalAgentWorkspaceLabels } from '../push/notifications/terminal-agent-workspace-labels'
 import { isOwnerFiled } from '../terminal/records/pty-audience'
-import { isOwnerWorkPane } from '../../bots/team-share/work-person'
 import {
   TerminalAgentPhonePush,
   type TerminalAgentWorkspaceLabels
@@ -52,7 +51,6 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
   readonly agentTransitions = new AgentTransitionDetector({
     resolveTabWorktreeId: (tabId) => this.tabs.get(tabId)?.worktreeId,
     subscribeToPtyExit: (ptyId, listener) => this.subscribeToPtyExit(ptyId, listener),
-    isOwnerWorkPane: (paneKey, worktreeId) => isOwnerWorkPane(this, paneKey, worktreeId),
     now: Date.now
   })
   protected readonly terminalUsageLimit = new TerminalUsageLimit({
@@ -221,8 +219,10 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     this.servedOrcaProfileId = args[2]?.servedOrcaProfileId ?? null
     this.automation.botChat = (bot, id) => botChatTakingMail(this, bot, id)
     // Subscribe before phone push and worker turn-stops so in-flight switches register synchronously.
-    this.agentTransitions.subscribe((c) => this.terminalUsageLimit.observe(c))
-    this.agentTransitions.subscribeHostLists((c) => this.terminalAgentPhonePush.observe(c))
+    this.agentTransitions.subscribe((change) => this.terminalUsageLimit.observe(change))
+    this.agentTransitions.subscribeHostLists((change) =>
+      this.terminalAgentPhonePush.observe(change)
+    )
     followAgentPhasesForBots(this.agentTransitions, this.botChangeNotices, {
       hasBots: () => this.bots.list().length > 0,
       botOfWorkspace: (worktreeId) => this.botOfWorkspace(worktreeId),
@@ -262,9 +262,11 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
         return botId ? { botIds: [botId], kinds: ['workers'] } : null
       }
     )
-    this.agentTransitions.subscribe((c) => this.terminalWorkerApprovals.observePaneChange(c))
-    this.agentTransitions.subscribe((c) => this.terminalWorkerTurnStops.observe(c))
-    this.agentTransitions.subscribe((c) => this.workerAutoReleaseActivity.observePane(c))
+    this.agentTransitions.subscribe((change) =>
+      this.terminalWorkerApprovals.observePaneChange(change)
+    )
+    this.agentTransitions.subscribe((change) => this.terminalWorkerTurnStops.observe(change))
+    this.agentTransitions.subscribe((change) => this.workerAutoReleaseActivity.observePane(change))
     const saveMovedWorkerSessions = watchMovedWorkerResumeSessions(
       this,
       () => this._orchestrationDb

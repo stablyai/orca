@@ -47,10 +47,11 @@ export function notifyBotCouldNotFinish(
   notice: BotOwnerNotice,
   sessionId?: string
 ): void {
-  const isOwner = deps.isOwnerAutomation
-    ? deps.isOwnerAutomation(automation.bot)
-    : !automation.bot?.home
-  if (bot.paused || !bot.notifications.couldNotFinish || !isOwner) {
+  if (
+    bot.paused ||
+    !bot.notifications.couldNotFinish ||
+    deps.isOwnerAutomation?.(automation.bot) === false
+  ) {
     return
   }
   // The Home Chat opens on tap; with none yet, the bot's home does.

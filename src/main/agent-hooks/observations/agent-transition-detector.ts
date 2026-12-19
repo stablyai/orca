@@ -82,14 +82,15 @@ export class AgentTransitionDetector {
   /** In subscription order; `true` for a host-lists-only listener. */
   private readonly listeners = new Map<(change: AgentPaneChange) => void, boolean>()
   private readonly freshnessListeners = new Set<(paneKey: string) => void>()
+  private readonly paneHostList = new Map<string, boolean>()
   private store: AgentTransitionStore | null = null
+  isOwnerWorkPane?: (paneKey: string, worktreeId: string | null | undefined) => boolean
 
   constructor(
     private readonly deps: {
       resolveTabWorktreeId: (tabId: string) => string | undefined
       subscribeToPtyExit: (ptyId: string, listener: () => void) => () => void
       now: () => number
-      isOwnerWorkPane?: (paneKey: string, worktreeId: string | null | undefined) => boolean
     }
   ) {}
 
@@ -229,6 +230,10 @@ export class AgentTransitionDetector {
       this.track(paneKey, workspace, observed)
       return
     }
+    const prev = this.panes.get(paneKey)
+    if (!prev || prev.phase !== observed || !sameAgentPaneWorkspace(prev.workspace, workspace)) {
+      this.paneHostList.delete(paneKey)
+    }
     this.emit({ kind: 'observed', paneKey, workspace, phase: observed, at: now })
     this.advance(paneKey, row ? workspace : null, observed, now, (from, to) =>
       row ? hookRowTransition(from, to, row) : null
@@ -303,13 +308,9 @@ export class AgentTransitionDetector {
     return latest
   }
 
-  /** Whether a pane belongs to the owner's host lists, using this detector's configured gate. */
-  isHostListPane(paneKey: string, worktreeId: string | null | undefined): boolean {
-    return (
-      isHostListAgentPane(paneKey, worktreeId) &&
-      (this.deps.isOwnerWorkPane?.(paneKey, worktreeId) ?? true)
-    )
-  }
+  isHostListPane = (paneKey: string, worktreeId: string | null | undefined): boolean =>
+    isHostListAgentPane(paneKey, worktreeId) &&
+    (this.isOwnerWorkPane?.(paneKey, worktreeId) ?? true)
 
   /** Whether `row` belongs to the owner's host lists, using the same rule as `subscribeHostLists`. */
   isHostListRow(
@@ -320,8 +321,13 @@ export class AgentTransitionDetector {
   }
 
   private emit(change: AgentPaneChange): void {
-    // Only the owner's panes reach host lists (sidebar, alerts, badge); unplaced or teammate panes do not.
-    const hostList = this.isHostListPane(change.paneKey, change.workspace?.worktreeId)
+    // Unchanged renewals reuse cached ownership so heartbeats do zero ownership DB reads.
+    const cached = change.kind === 'seeded' ? undefined : this.paneHostList.get(change.paneKey)
+    const hostList = cached ?? this.isHostListPane(change.paneKey, change.workspace?.worktreeId)
+    this.paneHostList.set(change.paneKey, hostList)
+    if (change.kind === 'moved' && change.to === 'rest') {
+      this.paneHostList.delete(change.paneKey)
+    }
     for (const [listener, hostListsOnly] of this.listeners) {
       if (hostListsOnly && !hostList) {
         continue

@@ -29,18 +29,18 @@ const isUnknown = (asker: BotRequestAsker) => asker.kind === 'unknown'
 
 /** `root` is the conversation's /clear root, which its record is keyed by. */
 export function readBotConversationActsFor(
-  sources: Partial<BotConversationActsForSources>,
+  sources: BotConversationActsForSources,
   root: string,
-  db = sources.getExistingOrchestrationDb?.() ?? null
+  db = sources.getExistingOrchestrationDb()
 ): BotConversationActsFor | undefined {
   return readBotConversationActsForMany(sources, [root], db).get(root)
 }
 
 /** Many roots' records in one database read; one without a record is absent. */
 export function readBotConversationActsForMany(
-  sources: Partial<BotConversationActsForSources>,
+  sources: BotConversationActsForSources,
   roots: readonly string[],
-  db = sources.getExistingOrchestrationDb?.() ?? null
+  db = sources.getExistingOrchestrationDb()
 ): Map<string, BotConversationActsFor> {
   const recorded =
     db?.listBotConversationActsFor(roots) ?? new Map<string, BotConversationActsFor>()
@@ -51,7 +51,7 @@ export function readBotConversationActsForMany(
 }
 
 function withoutLegacyRunUnknown(
-  sources: Partial<BotConversationActsForSources>,
+  sources: BotConversationActsForSources,
   root: string,
   recorded: BotConversationActsFor
 ): BotConversationActsFor {
@@ -70,13 +70,10 @@ function withoutLegacyRunUnknown(
     : recorded
 }
 
-function legacyRunAutomationExists(
-  sources: Partial<BotConversationActsForSources>,
-  root: string
-): boolean {
+function legacyRunAutomationExists(sources: BotConversationActsForSources, root: string): boolean {
   try {
-    const run = sources.listAutomationRuns?.().find((entry) => entry.chatSessionId === root)
-    return run !== undefined && sources.showAutomation?.(run.automationId) !== undefined
+    const run = sources.listAutomationRuns().find((entry) => entry.chatSessionId === root)
+    return run !== undefined && sources.showAutomation(run.automationId) !== undefined
   } catch {
     return false
   }

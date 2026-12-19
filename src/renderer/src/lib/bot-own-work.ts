@@ -141,21 +141,6 @@ function hostOthersPaneKeys(values?: Readonly<Record<string, BotOwnWork>>): Read
   return keys
 }
 
-function collectOthersPaneKeys(
-  all: ReadonlyMap<ExecutionHostId, Readonly<Record<string, BotOwnWork>>>,
-  hostId?: ExecutionHostId
-): ReadonlySet<string> {
-  if (hostId !== undefined || all.size <= 1) {
-    return hostOthersPaneKeys(hostId !== undefined ? all.get(hostId) : all.values().next().value)
-  }
-  const combined = new Set([...all.values()].flatMap((v) => [...hostOthersPaneKeys(v)]))
-  return combined.size > 0 ? combined : EMPTY_PANE_KEYS
-}
-
-export const readBotOthersWorkPaneKeys = (hostId?: ExecutionHostId): ReadonlySet<string> =>
-  collectOthersPaneKeys(ownWork.snapshot(), hostId)
-export const observeBotOwnWork = ownWork.observe
-
 export function useAllBotOthersWorkPaneKeys(): ReadonlySet<string> {
   const hasBots = useSyncExternalStore(
     subscribeToBotChanges,
@@ -163,5 +148,14 @@ export function useAllBotOthersWorkPaneKeys(): ReadonlySet<string> {
     () => false
   )
   const all = ownWork.useAll(hasBots)
-  return useMemo(() => (hasBots ? collectOthersPaneKeys(all) : EMPTY_PANE_KEYS), [hasBots, all])
+  return useMemo(() => {
+    if (!hasBots || all.size === 0) {
+      return EMPTY_PANE_KEYS
+    }
+    if (all.size === 1) {
+      return hostOthersPaneKeys(all.values().next().value)
+    }
+    const combined = new Set([...all.values()].flatMap((v) => [...hostOthersPaneKeys(v)]))
+    return combined.size > 0 ? combined : EMPTY_PANE_KEYS
+  }, [hasBots, all])
 }

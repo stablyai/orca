@@ -1,11 +1,13 @@
 // A shared agent's owner hears only their own work (plus non-teammate connector threads and legacy
-// unstamped data): teammate chats, linked Slack teammate chats, teammate workers, teammate-scoped
-// items, and teammate-homed automations must not trigger host unread/Dock flags, turn-completion
-// streams, phone pushes, phone icon badges, owner window hooks, or OwnerNotices.
+// unstamped data): teammate chats, linked Slack teammate chats, live teammate workers, teammate
+// items, and teammate-homed automations must not trigger host unread flags, turn-completion
+// streams, phone pushes, phone icon badges, or OwnerNotices. Non-sharing users do zero DB reads,
+// unchanged status renewals do zero ownership DB reads, and settled teammate terminals reused by
+// the owner notify normally without hiding status from the owner window.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../shared/bots/bot-acts-for'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
@@ -50,11 +52,25 @@ import {
   isOwnerWork,
   isOwnerWorkPane,
   isOwnerWorkSession,
-  workPersonOfAutomation
+  workPersonOfAutomation,
+  type WorkPersonSources
 } from './work-person'
 
 const NOW = 1_750_000_000_000
-const BOT = makeTestBot({ id: 'bot-shared-1', folderWorkspaceId: 'folder-shared-1' })
+const BOT = makeTestBot({
+  id: 'bot-shared-1',
+  folderWorkspaceId: 'folder-shared-1',
+  shares: [
+    {
+      kind: 'account',
+      shareId: 'share-1',
+      accountId: 'acct-teammate-1',
+      email: 'teammate@example.com',
+      addedAt: NOW,
+      acceptedAt: NOW
+    }
+  ]
+})
 const HOME = folderWorkspaceKey(BOT.folderWorkspaceId)
 const SHARED_WORKTREE = 'repo-shared::/tmp/shared-worktree'
 
@@ -100,7 +116,8 @@ let db: OrchestrationDb
 let itemsStore: BotItemsStore
 let previousHost: StructuredAgentSessionHost | null = null
 
-const sources = {
+const sources: WorkPersonSources = {
+  bots: { list: () => [BOT] },
   getOrchestrationDb: () => db,
   getExistingOrchestrationDb: () => db,
   listAutomationRuns: () => [],
@@ -114,7 +131,7 @@ function recordWorkerDispatch(
   paneKey: string,
   starter: string | undefined,
   structuredSessionId?: string
-): void {
+): string {
   const task = db.createTask({ runId: 'run_legacy_local', spec: 'task' })
   const dispatch = db.createDispatchContext({
     taskId: task.id,
@@ -134,6 +151,7 @@ function recordWorkerDispatch(
       ownership: 'owned'
     })
   }
+  return dispatch.id
 }
 
 function statusRow(
@@ -180,7 +198,7 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true })
 })
 
-it('suppresses host isUnread / Dock badge and mobile Needs-you badge for teammate chats and workers while preserving owner, legacy, and non-teammate Slack threads', async () => {
+it('suppresses host isUnread and mobile Needs-you badge for teammate chats and workers while preserving owner, legacy, and non-teammate Slack threads', async () => {
   const folder = {
     id: BOT.folderWorkspaceId,
     name: BOT.name,
@@ -197,9 +215,9 @@ it('suppresses host isUnread / Dock badge and mobile Needs-you badge for teammat
   const detector = new AgentTransitionDetector({
     resolveTabWorktreeId: () => undefined,
     subscribeToPtyExit: () => () => {},
-    isOwnerWorkPane: (paneKey, worktreeId) => isOwnerWorkPane(sources, paneKey, worktreeId),
     now: () => NOW
   })
+  detector.isOwnerWorkPane = (paneKey, worktreeId) => isOwnerWorkPane(sources, paneKey, worktreeId)
   const sortStamps = new SortStampsProducer({
     store: () =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SortStampsProducer only reads/updates this folder record.
@@ -236,7 +254,6 @@ it('suppresses host isUnread / Dock badge and mobile Needs-you badge for teammat
     onMutation?.({ before, after: row })
   }
 
-  // Teammate Orca chat, linked Slack teammate chat, and teammate structured worker stay silent.
   for (const sessionId of [TEAMMATE_CHAT, SLACK_TEAMMATE_CHAT, TEAMMATE_STRUCTURED_WORKER]) {
     const paneKey = chatPaneKey(sessionId)
     emitRow(statusRow(paneKey, 'working', HOME, NOW))
@@ -244,7 +261,6 @@ it('suppresses host isUnread / Dock badge and mobile Needs-you badge for teammat
     emitRow(statusRow(paneKey, 'done', HOME, NOW + 20))
     expect(folder.isUnread).toBe(false)
   }
-  // Teammate chat in blocked state is excluded from mobile app icon Needs-you badge.
   emitRow(statusRow(chatPaneKey(TEAMMATE_CHAT), 'blocked', HOME, NOW + 30))
   expect(
     (
@@ -259,7 +275,6 @@ it('suppresses host isUnread / Dock badge and mobile Needs-you badge for teammat
     ).count
   ).toBe(0)
 
-  // Owner chat, legacy unstamped chat, and non-teammate Slack thread all mark unread + badge.
   for (const [index, sessionId] of [OWNER_CHAT, LEGACY_CHAT, SLACK_GUEST_CHAT].entries()) {
     folder.isUnread = false
     const paneKey = chatPaneKey(sessionId)
@@ -281,6 +296,86 @@ it('suppresses host isUnread / Dock badge and mobile Needs-you badge for teammat
       )
     ).count
   ).toBe(1)
+})
+
+it('does zero ownership DB reads when no agent has an account share and skips ownership re-checks on unchanged status renewals', () => {
+  const unsharedBot = makeTestBot({ id: 'bot-solo', folderWorkspaceId: 'folder-solo', shares: [] })
+  const getExistingDb = vi.fn(() => db)
+  const soloSources: WorkPersonSources = {
+    ...sources,
+    bots: { list: () => [unsharedBot] },
+    getExistingOrchestrationDb: getExistingDb
+  }
+  const rowsByPane = new Map<string, AgentStatusIpcPayload[]>()
+  let onMutation:
+    | ((m: { before: AgentStatusIpcPayload | null; after: AgentStatusIpcPayload | null }) => void)
+    | null = null
+  const soloDetector = new AgentTransitionDetector({
+    resolveTabWorktreeId: () => undefined,
+    subscribeToPtyExit: () => () => {},
+    now: () => NOW
+  })
+  soloDetector.isOwnerWorkPane = (paneKey, worktreeId) =>
+    isOwnerWorkPane(soloSources, paneKey, worktreeId)
+  soloDetector.attach({
+    getStatusSnapshot: () => [...rowsByPane.values()].flat(),
+    getStatusSnapshotForPane: (paneKey) => rowsByPane.get(paneKey) ?? [],
+    subscribeStatusRowMutations: (listener) => {
+      onMutation = listener
+      return () => {
+        onMutation = null
+      }
+    }
+  })
+  const emitSolo = (row: AgentStatusIpcPayload) => {
+    const before = rowsByPane.get(row.paneKey)?.at(-1) ?? null
+    rowsByPane.set(row.paneKey, [row])
+    onMutation?.({ before, after: row })
+  }
+  const paneKey = chatPaneKey(TEAMMATE_CHAT)
+  for (let i = 0; i < 20; i += 1) {
+    emitSolo(statusRow(paneKey, 'working', HOME, NOW + i))
+  }
+  emitSolo(statusRow(paneKey, 'done', HOME, NOW + 100))
+  expect(isOwnerWorkSession(soloSources, TEAMMATE_CHAT)).toBe(true)
+  expect(isOwnerWorkPane(soloSources, paneKey, HOME)).toBe(true)
+  expect(getExistingDb).not.toHaveBeenCalled()
+
+  // With a shared agent, 20 unchanged renewals of a working pane evaluate ownership only once.
+  const ownerCheck = vi.fn((pane: string, worktreeId: string | null | undefined) =>
+    isOwnerWorkPane(sources, pane, worktreeId)
+  )
+  const sharedRows = new Map<string, AgentStatusIpcPayload[]>()
+  let onSharedMutation:
+    | ((m: { before: AgentStatusIpcPayload | null; after: AgentStatusIpcPayload | null }) => void)
+    | null = null
+  const sharedDetector = new AgentTransitionDetector({
+    resolveTabWorktreeId: () => undefined,
+    subscribeToPtyExit: () => () => {},
+    now: () => NOW
+  })
+  sharedDetector.isOwnerWorkPane = ownerCheck
+  sharedDetector.attach({
+    getStatusSnapshot: () => [...sharedRows.values()].flat(),
+    getStatusSnapshotForPane: (pane) => sharedRows.get(pane) ?? [],
+    subscribeStatusRowMutations: (listener) => {
+      onSharedMutation = listener
+      return () => {
+        onSharedMutation = null
+      }
+    }
+  })
+  const emitShared = (row: AgentStatusIpcPayload) => {
+    const before = sharedRows.get(row.paneKey)?.at(-1) ?? null
+    sharedRows.set(row.paneKey, [row])
+    onSharedMutation?.({ before, after: row })
+  }
+  for (let i = 0; i < 20; i += 1) {
+    emitShared(statusRow(paneKey, 'working', HOME, NOW + i))
+  }
+  expect(ownerCheck).toHaveBeenCalledTimes(1)
+  emitShared(statusRow(paneKey, 'done', HOME, NOW + 100))
+  expect(ownerCheck).toHaveBeenCalledTimes(2)
 })
 
 it('filters agentSession.subscribeTurnCompletions and structured mobile pushes by work-person ownership', async () => {
@@ -321,7 +416,7 @@ it('filters agentSession.subscribeTurnCompletions and structured mobile pushes b
       }
     }
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only sessionAgent and subscribeTurnCompletions are read by the stream method.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only deps.store, sessionAgent, and subscribeTurnCompletions are read by the stream method.
   setStructuredAgentSessionHost(fakeHost as unknown as StructuredAgentSessionHost)
 
   const streamMethod = STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS.find(
@@ -406,11 +501,15 @@ it('filters agentSession.subscribeTurnCompletions and structured mobile pushes b
   ])
 })
 
-it('blocks teammate terminal workers in shared worktrees from ownerWindowShowsAgentPane while keeping owner and legacy workers', () => {
+it('gates alerts on a live teammate terminal worker without hiding its window status and restores alerts once settled for owner reuse', () => {
   const teammatePane = makePaneKey('tab-worker-mate', '11111111-1111-4111-8111-111111111111')
   const ownerPane = makePaneKey('tab-worker-owner', '22222222-2222-4222-8222-222222222222')
   const legacyPane = makePaneKey('tab-worker-legacy', '33333333-3333-4333-8333-333333333333')
-  recordWorkerDispatch('term-mate-1', teammatePane, 'account:acct-teammate-1')
+  const teammateDispatchId = recordWorkerDispatch(
+    'term-mate-1',
+    teammatePane,
+    'account:acct-teammate-1'
+  )
   recordWorkerDispatch('term-owner-1', ownerPane, 'owner')
   recordWorkerDispatch('term-legacy-1', legacyPane, undefined)
 
@@ -426,15 +525,17 @@ it('blocks teammate terminal workers in shared worktrees from ownerWindowShowsAg
             ? 'term-legacy-1'
             : null
   }
+  // Status remains visible to the owner's window; alerts are suppressed while the teammate dispatch is live.
   expect(
     ownerWindowShowsAgentPane(runtime, { paneKey: teammatePane, worktreeId: SHARED_WORKTREE })
-  ).toBe(false)
-  expect(
-    ownerWindowShowsAgentPane(runtime, { paneKey: ownerPane, worktreeId: SHARED_WORKTREE })
   ).toBe(true)
-  expect(
-    ownerWindowShowsAgentPane(runtime, { paneKey: legacyPane, worktreeId: SHARED_WORKTREE })
-  ).toBe(true)
+  expect(isOwnerWorkPane(runtime, teammatePane, SHARED_WORKTREE)).toBe(false)
+  expect(isOwnerWorkPane(runtime, ownerPane, SHARED_WORKTREE)).toBe(true)
+  expect(isOwnerWorkPane(runtime, legacyPane, SHARED_WORKTREE)).toBe(true)
+
+  // Once the teammate's dispatch settles, an owner reusing that terminal gets alerts again.
+  db.completeDispatch(teammateDispatchId)
+  expect(isOwnerWorkPane(runtime, teammatePane, SHARED_WORKTREE)).toBe(true)
 })
 
 it('suppresses OwnerNotice for teammate-stamped items and teammate-homed automations while firing for owner, legacy, and Slack guest items', () => {
@@ -501,7 +602,6 @@ it('suppresses OwnerNotice for teammate-stamped items and teammate-homed automat
   ask('Legacy unstamped item')
   expect(notices).toHaveLength(2)
 
-  // Could-not-finish alerts for teammate-homed and teammate-chat automations are suppressed.
   notices.length = 0
   const baseTarget = { botId: BOT.id, runsIn: 'chat' as const, resultsTo: 'chat' as const }
   const refusal = botRunRefusalAlerts(deps, () => [BOT])
@@ -525,7 +625,6 @@ it('suppresses OwnerNotice for teammate-stamped items and teammate-homed automat
   )
   expect(notices).toEqual([])
 
-  // Owner and non-teammate Slack guest automations still alert.
   refusal({ name: 'Owner job', bot: baseTarget }, BOT_FOLDER_MISSING)
   notLaunched({
     name: 'Slack guest job',

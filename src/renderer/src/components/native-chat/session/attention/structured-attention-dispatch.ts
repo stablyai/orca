@@ -61,7 +61,7 @@ import { readStructuredPrompt, type StructuredPromptReads } from './structured-p
 import { alertsOnViewedPrompts } from '../../../../../../shared/notifications/notification-source-gate'
 import { readBotBackgroundSessionTabs } from '../../../bots/bot-background-sessions'
 import { isBotBackgroundChatNews } from '../../../bots/bot-background-chat-news'
-import { readBotOthersWorkPaneKeys, readBotOwnChats } from '@/lib/bot-own-work'
+import { readBotOwnChats } from '@/lib/bot-own-work'
 import { ownBotHost } from '@/lib/bot-hosts'
 import type { StructuredTab } from '../status/structured-agent-session-tabs'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -131,13 +131,12 @@ function dispatchStructuredAttention(
     isBotGroupMemberSession(sessionId) ||
     findBotByWorkspace(bots, tab.worktreeId, botHostId) !== null
   if (
-    readBotOthersWorkPaneKeys(botHostId).has(paneKey) ||
-    (isBotSession &&
-      edge.type === 'completion' &&
-      news.agentState === 'done' &&
-      news.outcome === 'success' &&
-      rawLastAssistantMessage &&
-      isQuietBotResult(rawLastAssistantMessage))
+    isBotSession &&
+    edge.type === 'completion' &&
+    news.agentState === 'done' &&
+    news.outcome === 'success' &&
+    rawLastAssistantMessage &&
+    isQuietBotResult(rawLastAssistantMessage)
   ) {
     return
   }

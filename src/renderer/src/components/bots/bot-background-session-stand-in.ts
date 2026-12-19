@@ -66,16 +66,13 @@ function groupHomesBySession(groups: readonly BotGroup[]): Map<string, string> {
   return homes
 }
 
-const EMPTY_OTHERS_PANES: ReadonlySet<string> = new Set()
-
-/** Where a bot session with no tab stands in; null when it has a tab, belongs to another person,
- *  its target home is owned by another window, its tab is popped out to a tab window, or it is no bot's. */
+/** Where a bot session with no tab stands in; null when it has a tab, its target home is owned
+ *  by another window, its tab is popped out to a tab window, or it is no bot's. */
 export function botSessionStandIn(
   bots: readonly Bot[],
   groups: readonly BotGroup[],
   unifiedTabsByWorktree: Record<string, Tab[]>,
-  ownership: BotStandInOwnership = currentBotStandInOwnership(),
-  othersPaneKeys: ReadonlySet<string> = EMPTY_OTHERS_PANES
+  ownership: BotStandInOwnership = currentBotStandInOwnership()
 ): (summary: AgentSessionStatusSummary) => string | null {
   const executionHostId = ownBotHost().hostId
   const homes = new Set<string>(bots.map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)))
@@ -111,11 +108,7 @@ export function botSessionStandIn(
     return splitSessionsElsewhere.has(sessionId)
   }
   return ({ sessionId, workspaceId, agent }) => {
-    if (
-      !homes.has(workspaceId) ||
-      !isStructuredAgentId(agent) ||
-      othersPaneKeys.has(chatPaneKey(sessionId))
-    ) {
+    if (!homes.has(workspaceId) || !isStructuredAgentId(agent)) {
       return null
     }
     const isGroupMember = isBotGroupMemberSession(sessionId)
