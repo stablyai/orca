@@ -102,11 +102,14 @@ it('reads the list when the live bridges died in a stall and their exits are sti
   expect(mocks.openChannel).toHaveBeenCalledTimes(1)
 })
 
-// A bridge script exits 0 on its own (orcad closed the socket): no read per pane close.
+// A bridge script exits 0 on its own (orcad closed the socket), and a pane close may SIGKILL its
+// wsl.exe after the grace: neither costs a read per close.
 it.each([
-  ['killed under it (wsl.exe exits 1), reads the list', 1, 'refused'],
-  ['ended by its own script (exit 0), still trusts the other', 0, 'opened']
-] as const)('one of several live bridges %s', async (_case, code, outcome) => {
+  ['killed under it (wsl.exe exits 1), reads the list', 1, false, 'refused'],
+  ['ended by its own script (exit 0), still trusts the other', 0, false, 'opened'],
+  ['closed by the desktop, then killed (exit 1), still trusts the other', 1, true, 'opened'],
+  ['closed by the desktop, then killed by signal, still trusts the other', null, true, 'opened']
+] as const)('one of several live bridges %s', async (_case, code, closed, outcome) => {
   const activity = new WslOrcadBridgeActivity()
   mocks.list.mockResolvedValue(['Ubuntu'])
   await listenWslOrcadStdioBridge(
@@ -129,6 +132,9 @@ it.each([
   await dial()
   const killed = await mocks.openChannel.mock.results[0].value
   // The first bridge's exit lands; on a terminate the other's is still on its way.
+  if (closed) {
+    killed.close()
+  }
   setImmediate(() => killed.emit('exit', code, null))
   mocks.list.mockResolvedValue([])
   const dialed = await dial().then(
