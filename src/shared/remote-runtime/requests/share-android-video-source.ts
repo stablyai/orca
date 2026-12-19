@@ -1,4 +1,4 @@
-import { pairedSimulatorInput } from '../../emulator/paired-simulator-input'
+import { pairedSimulatorInput, pairedSimulatorText } from '../../emulator/paired-simulator-input'
 import { MAX_CLIENT_CHANNEL_PAYLOAD_BYTES } from '../protocol/runtime-binary-channel'
 import { AndroidApkUploadParams } from '../../rpc-contract/emulator/emulator-params'
 import type { AndroidApkPart } from '../../emulator/android-apk-transfer'
@@ -15,7 +15,8 @@ export async function shareAndroidVideoSource(
   signal: AbortSignal,
   ready: () => void,
   upload: (id: string, part: AndroidApkPart) => Promise<unknown>,
-  simulatorControlUrl?: string
+  simulatorControlUrl?: string,
+  typeSimulator?: (text: string) => Promise<void>
 ) {
   const url = new URL(streamUrl)
   if (
@@ -80,10 +81,18 @@ export async function shareAndroidVideoSource(
   let installing: Promise<unknown> | undefined
   let startingUpload: Promise<unknown> | undefined
   let failure: Error | undefined
+  let simulatorQueue = Promise.resolve()
+  let pending = 0
   async function receive(bytes: Uint8Array) {
     const message = Buffer.from(bytes).toString()
     const parsed = JSON.parse(message)
     if (simulatorControlUrl) {
+      stop.signal.throwIfAborted()
+      if (typeSimulator && parsed.simulatorText !== undefined) {
+        const { simulatorText } = pairedSimulatorText.parse(parsed)
+        await typeSimulator(simulatorText)
+        return
+      }
       if (typeof parsed.simulatorInput !== 'string' || parsed.simulatorInput.length > 2048) {
         throw new Error('Unexpected simulator control message.')
       }
@@ -186,7 +195,22 @@ export async function shareAndroidVideoSource(
           }
         },
         onBinary: (bytes) => {
-          void receive(bytes).catch(cancel)
+          if (!simulatorControlUrl) {
+            void receive(bytes).catch(cancel)
+            return
+          }
+          // Keep HID frames behind committed text on the owner's simulator.
+          if (pending >= 256 || bytes.length > 8192) {
+            cancel()
+            return
+          }
+          pending++
+          simulatorQueue = simulatorQueue
+            .then(() => receive(bytes))
+            .catch(cancel)
+            .finally(() => {
+              pending--
+            })
         },
         onClose: cancel,
         onError: cancel

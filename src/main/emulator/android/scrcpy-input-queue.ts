@@ -24,7 +24,7 @@ export const SCRCPY_PASTE_SETTLE_MS = 200
 // A burst of pastes must not push taps and keys behind seconds of settle waits.
 const MAX_QUEUED_PASTES = 4
 
-type Queued = { done: (ok: boolean) => void } & (
+type Queued = { signal?: AbortSignal; done: (ok: boolean) => void } & (
   | { kind: 'text'; text: string; paste: boolean }
   | { kind: 'action'; send: () => boolean }
   | { kind: 'wait'; ms: number }
@@ -62,6 +62,10 @@ class ScrcpyInputQueue {
     this.draining = true
     try {
       for (let item = this.queued.shift(); item; item = this.queued.shift()) {
+        if (item.signal?.aborted) {
+          item.done(false)
+          continue
+        }
         if (item.kind === 'action') {
           item.done(runSafely(item.send))
           continue
@@ -77,6 +81,10 @@ class ScrcpyInputQueue {
           continue
         }
         await sleep(this.nextPasteAt - Date.now())
+        if (item.signal?.aborted) {
+          item.done(false)
+          continue
+        }
         // Typed text that arrived meanwhile joins this paste, so characters keep their order.
         const batch = [item]
         let bytes = Buffer.byteLength(item.text, 'utf8')
@@ -84,6 +92,7 @@ class ScrcpyInputQueue {
           const nextBytes = Buffer.byteLength(next.text, 'utf8')
           // A trailing newline is an Enter press, and one paste has a size limit.
           if (
+            next.signal !== item.signal ||
             batch.at(-1)?.text.endsWith('\n') ||
             bytes + nextBytes > SCRCPY_CLIPBOARD_TEXT_MAX_BYTES
           ) {
@@ -162,7 +171,7 @@ function queueFor(control: ScrcpyControlTarget): ScrcpyInputQueue {
 export function sendScrcpyText(
   control: ScrcpyControlTarget,
   text: string,
-  options: { paste?: boolean } = {}
+  options: { paste?: boolean; signal?: AbortSignal } = {}
 ): Promise<boolean> {
   const paste = options.paste === true
   if (
@@ -174,7 +183,13 @@ export function sendScrcpyText(
     )
   }
   return new Promise((done, reject) => {
-    const queued = queueFor(control).enqueue({ kind: 'text', text, paste, done })
+    const queued = queueFor(control).enqueue({
+      kind: 'text',
+      text,
+      paste,
+      done,
+      signal: options.signal
+    })
     if (!queued) {
       reject(new EmulatorError('emulator_error', 'Too many pastes are waiting for this device.'))
     }
@@ -188,7 +203,8 @@ export function sendScrcpyText(
 export function sendScrcpyHidKey(
   control: ScrcpyControlTarget,
   key: { usage: number; shift: boolean },
-  fallback: () => Promise<boolean>
+  fallback: () => Promise<boolean>,
+  signal?: AbortSignal
 ): Promise<boolean> {
   if (!control.uhidKeyboard) {
     return fallback()
@@ -199,21 +215,26 @@ export function sendScrcpyHidKey(
     queue.enqueue({ kind: 'action', send: () => createScrcpyUhidKeyboard(control), done: () => {} })
     queue.enqueue({ kind: 'wait', ms: SCRCPY_UHID_KEYBOARD_READY_MS, done: () => {} })
   }
-  return sendScrcpyInOrder(control, () => pressScrcpyUhidKey(control, key.usage, key.shift))
+  return sendScrcpyInOrder(control, () => pressScrcpyUhidKey(control, key.usage, key.shift), signal)
 }
 
 export function sendScrcpyKey(
   control: ScrcpyControlTarget,
   name: string,
-  modifiers: { shift?: boolean } = {}
+  modifiers: { shift?: boolean; signal?: AbortSignal } = {}
 ): Promise<boolean> {
-  return sendScrcpyInOrder(control, () => sendScrcpyButton(control, name, modifiers))
+  return sendScrcpyInOrder(
+    control,
+    () => sendScrcpyButton(control, name, modifiers),
+    modifiers.signal
+  )
 }
 
 /** Runs `send` after the input queued before it; when nothing is queued it runs at once. */
 export function sendScrcpyInOrder(
   control: ScrcpyControlTarget,
-  send: () => boolean
+  send: () => boolean,
+  signal?: AbortSignal
 ): Promise<boolean> {
-  return new Promise((done) => queueFor(control).enqueue({ kind: 'action', send, done }))
+  return new Promise((done) => queueFor(control).enqueue({ kind: 'action', send, done, signal }))
 }

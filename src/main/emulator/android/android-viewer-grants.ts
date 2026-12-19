@@ -12,13 +12,13 @@ type Grant = {
   path: string
   close: Set<() => void>
   videos: number
-  viewing?: AbortController
   timer?: NodeJS.Timeout
   unsubscribe: () => void
 }
 
 /** One listener and encoder per device, with independently revocable video and input paths. */
 export class AndroidViewerGrants {
+  private readonly viewing = new Map<string, AbortController>()
   private readonly grants = new Map<string, Grant>()
 
   issue(access: AndroidViewerAccess): string {
@@ -59,17 +59,16 @@ export class AndroidViewerGrants {
     clearTimeout(grant.timer)
     grant.close.add(close)
     if (video) {
-      grant.viewing ??= new AbortController()
+      if (!this.viewing.has(grant.access.peer)) {
+        this.viewing.set(grant.access.peer, new AbortController())
+      }
       grant.videos++
     }
     return () => {
       if (grant.close.delete(close)) {
         if (video) {
           grant.videos--
-          if (!grant.videos) {
-            grant.viewing?.abort()
-            grant.viewing = undefined
-          }
+          this.endViewingIfIdle(grant.access.peer)
         }
         this.expireIdle(grant)
       }
@@ -79,10 +78,18 @@ export class AndroidViewerGrants {
   active(peer: string): AbortSignal | undefined {
     for (const grant of this.grants.values()) {
       if (grant.access.peer === peer && grant.videos > 0 && grant.access.allowed()) {
-        return grant.viewing?.signal
+        return this.viewing.get(peer)?.signal
       }
     }
     return undefined
+  }
+
+  private endViewingIfIdle(peer: string) {
+    if (!this.active(peer)) {
+      const controller = this.viewing.get(peer)
+      this.viewing.delete(peer)
+      controller?.abort()
+    }
   }
 
   private expireIdle(grant: Grant) {
@@ -96,7 +103,7 @@ export class AndroidViewerGrants {
     this.grants.delete(grant.path)
     clearTimeout(grant.timer)
     grant.unsubscribe()
-    grant.viewing?.abort()
+    this.endViewingIfIdle(grant.access.peer)
     for (const close of grant.close) {
       close()
     }

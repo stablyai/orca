@@ -199,7 +199,18 @@ export async function registerCoreHandlers(
           if (!url || !info.wsUrl) {
             throw new Error('The simulator did not provide a video and control connection.')
           }
-          return { device: info.deviceUdid, url, wsUrl: info.wsUrl }
+          return {
+            device: info.deviceUdid,
+            url,
+            wsUrl: info.wsUrl,
+            typeSimulator: async (text: string) => {
+              const bridge = runtime.getEmulatorBridge()
+              if (!bridge || bridge.getIosVideoStreamUrl(info.deviceUdid) !== url) {
+                throw new Error('The shared simulator session ended.')
+              }
+              await bridge.type(text, { device: info.deviceUdid })
+            }
+          }
         }
         const { scrcpyVideoRegistry } = await import('../../emulator/scrcpy-video-registry')
         return {

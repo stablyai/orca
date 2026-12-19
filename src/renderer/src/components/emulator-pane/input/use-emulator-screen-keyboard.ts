@@ -34,8 +34,9 @@ type UseEmulatorScreenKeyboardArgs = {
   canInteract: boolean
   /** Set for Android panes, which have no serve-sim socket for HID frames. */
   scrcpyKeyboard: ScrcpyKeyboard | null
+  sendSimulatorText: (text: string) => boolean
   sendKeyboardFrames: (frames: ServeSimKeyboardFrame[]) => boolean
-  /** A relayed simulator only accepts input over its own HID socket. */
+  /** A relayed simulator only accepts input over its own control socket. */
   worktreeId: string | null
 }
 
@@ -43,14 +44,14 @@ export function useEmulatorScreenKeyboard({
   cancelKeyboardFrames,
   canInteract,
   scrcpyKeyboard,
+  sendSimulatorText,
   sendKeyboardFrames,
   worktreeId
 }: UseEmulatorScreenKeyboardArgs) {
   const captureActiveRef = useRef(false)
   const pasteRequestIdRef = useRef(0)
-  // Relays forward physical keys using the owner's simulator layout, without changing it.
-  const physicalKeysRef = useRef(worktreeId === null)
-  const printableAsTextRef = useRef(false)
+  const physicalKeysRef = useRef(false)
+  const printableAsTextRef = useRef(worktreeId === null)
   const layoutSyncIdRef = useRef(0)
   const [keyboardCaptureActive, setKeyboardCaptureActive] = useState(false)
 
@@ -64,12 +65,16 @@ export function useEmulatorScreenKeyboard({
         captureActiveRef.current && sendKeyboardFrames(frames)
           ? (frames.length - 1) * KEYBOARD_FRAME_DELAY_MS
           : null,
-      typeText: async (text) =>
-        worktreeId === null
-          ? showSharedSimulatorTextUnavailable()
-          : typeEmulatorText(worktreeId, text)
+      typeText: async (text) => {
+        if (worktreeId !== null) {
+          return typeEmulatorText(worktreeId, text)
+        }
+        if (!sendSimulatorText(text)) {
+          showSharedSimulatorTextUnavailable()
+        }
+      }
     }),
-    [sendKeyboardFrames, worktreeId]
+    [sendKeyboardFrames, sendSimulatorText, worktreeId]
   )
   const { physicalDeadKeyRef, keyboardProxyRef, ...keyboardProxyHandlers } =
     useEmulatorKeyboardProxy({
@@ -81,7 +86,12 @@ export function useEmulatorScreenKeyboard({
     })
 
   const syncKeyboardLayout = useCallback((): void => {
-    if (scrcpyKeyboard || worktreeId === null) {
+    if (worktreeId === null) {
+      physicalKeysRef.current = false
+      printableAsTextRef.current = true
+      return
+    }
+    if (scrcpyKeyboard) {
       return
     }
     const syncId = ++layoutSyncIdRef.current

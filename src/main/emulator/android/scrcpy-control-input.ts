@@ -31,7 +31,8 @@ export function sendScrcpyTouch(
   control: ScrcpyControlTarget,
   phase: ScrcpyTouchPhase,
   x: number,
-  y: number
+  y: number,
+  pointerId?: bigint
 ): boolean {
   const size = control.videoSize()
   if (!size) {
@@ -40,6 +41,7 @@ export function sendScrcpyTouch(
   const pixel = normalizedToDevicePixels(x, y, size)
   return control.sendControl(
     encodeInjectTouchEvent({
+      pointerId,
       action: TOUCH_ACTION[phase],
       x: pixel.x,
       y: pixel.y,

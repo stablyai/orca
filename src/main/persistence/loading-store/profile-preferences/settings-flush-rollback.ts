@@ -1,3 +1,4 @@
+import type { StoreRuntimeState } from '../store-runtime-state'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { chatHistoryDeletionUpdates } from '../../../../shared/settings/workspace-chat-history-settings'
 import { retireAtRestCommandSettings } from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
@@ -33,7 +34,7 @@ export function recordSwitchWrites(writes: SwitchWrites, updates: Partial<Global
 
 /** Restores the keys a failed flush wrote unless a later write already replaced them. */
 export function createSettingsFlushRollback(
-  runtime: { state: { settings: GlobalSettings } },
+  runtime: Pick<StoreRuntimeState, 'state' | 'settingsChangeListeners'>,
   switchWrites: SwitchWrites,
   previous: GlobalSettings,
   next: GlobalSettings,
@@ -88,5 +89,22 @@ export function createSettingsFlushRollback(
     )
     runtime.state.settings = restoredSettings
     retireAtRestCommandSettings(updateKeys)
+    // Close grants opened against a tentative device audience.
+    const audience = Object.fromEntries(
+      Object.entries(restoredUpdates).filter(([key]) =>
+        ['androidProjectDevices', 'autoShareProjectEmulators', 'mobileEmulatorEnabled'].includes(
+          key
+        )
+      )
+    )
+    if (Object.keys(audience).length) {
+      for (const listener of runtime.settingsChangeListeners) {
+        try {
+          listener(audience, restoredSettings, undefined)
+        } catch (error) {
+          console.error('[preferences] Device audience rollback listener failed:', error)
+        }
+      }
+    }
   }
 }

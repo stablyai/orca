@@ -6,6 +6,9 @@ import {
 } from './emulator-keyboard-frame'
 import { encodeServeSimTouchFrame, SERVE_SIM_TOUCH_MESSAGE_TAG } from './emulator-touch-frame'
 
+export const pairedSimulatorText = lazyZodSchema(() =>
+  z.object({ simulatorText: z.string().min(1).max(1024) })
+)
 const touch = lazyZodSchema(() =>
   z.object({
     type: z.enum(['begin', 'move', 'end']),

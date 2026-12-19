@@ -1,5 +1,8 @@
 import type { AndroidViewerGrants } from './android-viewer-grants'
-import { pairedSimulatorInput } from '../../../shared/emulator/paired-simulator-input'
+import {
+  pairedSimulatorInput,
+  pairedSimulatorText
+} from '../../../shared/emulator/paired-simulator-input'
 import { startRemoteRuntimeSocketLiveness } from '../../../shared/remote-runtime/remote-runtime-socket-liveness'
 import { WebSocketServer } from 'ws'
 import type { Server } from 'node:http'
@@ -33,6 +36,7 @@ export function servePairedAndroidControl(
   readScreenOn?: () => boolean | null | Promise<boolean | null>,
   grants?: AndroidViewerGrants
 ) {
+  let nextPointer = 0n
   const sockets = new WebSocketServer({
     noServer: true,
     maxPayload: 512 * 1024,
@@ -71,10 +75,16 @@ export function servePairedAndroidControl(
       socket.destroy()
       return
     }
+    const lifetime = new AbortController()
+    const { signal } = lifetime
+    socket.once('close', () => lifetime.abort())
     if (req.url !== path) {
       const release =
         req.url.endsWith('/control.scrcpy') &&
-        grants?.watch(req.url.slice(0, -'/control.scrcpy'.length), false, () => socket.destroy())
+        grants?.watch(req.url.slice(0, -'/control.scrcpy'.length), false, () => {
+          lifetime.abort()
+          socket.destroy()
+        })
       if (!release) {
         socket.destroy()
         return
@@ -84,6 +94,7 @@ export function servePairedAndroidControl(
     sockets.handleUpgrade(req, socket, head, (ws) => {
       clearTimeout(timer)
       void pollScreen()
+      const pointer = nextPointer++
       let held: Extract<z.infer<typeof input>, { type: string }> | undefined
       const simulatorReleases = new Map<number, Uint8Array>()
       const forwardSimulator = (bytes: Uint8Array) =>
@@ -99,6 +110,7 @@ export function servePairedAndroidControl(
       ws.once('close', monitor.stop)
       ws.on('error', () => ws.terminate())
       ws.on('close', () => {
+        lifetime.abort()
         for (const release of simulatorReleases.values()) {
           forwardSimulator(release)
         }
@@ -106,7 +118,9 @@ export function servePairedAndroidControl(
         if (point && relayInput) {
           relayInput(JSON.stringify({ ...point, type: 'end' }))
         } else if (point && control) {
-          void sendScrcpyInOrder(control, () => sendScrcpyTouch(control, 'end', point.x, point.y))
+          void sendScrcpyInOrder(control, () =>
+            sendScrcpyTouch(control, 'end', point.x, point.y, pointer)
+          )
         }
       })
       ws.on('message', (data, binary) => {
@@ -114,7 +128,11 @@ export function servePairedAndroidControl(
           return
         }
         try {
-          if (binary && relayInput && path.endsWith('/control.simulator')) {
+          if (relayInput && path.endsWith('/control.simulator')) {
+            if (!binary) {
+              relayInput(JSON.stringify(pairedSimulatorText.parse(JSON.parse(data.toString()))))
+              return
+            }
             if (!Buffer.isBuffer(data)) {
               ws.close(1003)
               return
@@ -138,18 +156,25 @@ export function servePairedAndroidControl(
             return
           }
           if ('type' in message) {
-            held = message.type === 'end' ? undefined : message
-            void sendScrcpyInOrder(control, () =>
-              sendScrcpyTouch(control, message.type, message.x, message.y)
+            void sendScrcpyInOrder(
+              control,
+              () => {
+                const sent = sendScrcpyTouch(control, message.type, message.x, message.y, pointer)
+                if (sent) {
+                  held = message.type === 'end' ? undefined : message
+                }
+                return sent
+              },
+              signal
             )
           } else {
             const send = () =>
               'text' in message
-                ? sendScrcpyText(control, message.text, { paste: message.paste === true })
-                : sendScrcpyKey(control, message.key, { shift: message.shift })
-            void (message.hid ? sendScrcpyHidKey(control, message.hid, send) : send()).catch(() =>
-              ws.terminate()
-            )
+                ? sendScrcpyText(control, message.text, { signal, paste: message.paste === true })
+                : sendScrcpyKey(control, message.key, { signal, shift: message.shift })
+            void (
+              message.hid ? sendScrcpyHidKey(control, message.hid, send, signal) : send()
+            ).catch(() => ws.terminate())
           }
         } catch {
           ws.close(1007)

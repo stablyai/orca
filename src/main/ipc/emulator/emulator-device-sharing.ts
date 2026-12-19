@@ -17,7 +17,12 @@ type DeviceShare = { environment: string | null; stop: AbortController; finished
 export type ResolveEmulatorShareSource = (
   device: string,
   backend: 'ios' | 'android'
-) => Promise<{ url: string; wsUrl?: string; device: string }>
+) => Promise<{
+  url: string
+  wsUrl?: string
+  device: string
+  typeSimulator?: (text: string) => Promise<void>
+}>
 export function registerDeviceSharing(
   ipc: IpcHandleRegistrar,
   resolveSource: ResolveEmulatorShareSource
@@ -121,7 +126,8 @@ export function registerDeviceSharing(
             }
           },
           (id, part) => receiveAndroidApk(source.device, shareId, id, part),
-          source.wsUrl
+          source.wsUrl,
+          'typeSimulator' in source ? source.typeSimulator : undefined
         )
           .then(() => reject(new Error('The device share ended.')), reject)
           .finally(cleanup)

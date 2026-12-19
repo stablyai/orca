@@ -7,34 +7,11 @@ import {
   encodeServeSimTouchFrame,
   type ServeSimTouchFrame
 } from '../../../../../shared/emulator/emulator-touch-frame'
-import { RotateOrientation } from '../../../../../shared/rpc-contract/emulator/emulator-params'
+import { decodeServeSimOrientation } from './decode-serve-sim-orientation'
 import type { EmulatorStreamOrientation } from '../frame/emulator-device-frame-layout'
 
 const RECONNECT_DELAY_MS = 750
 export const KEYBOARD_FRAME_DELAY_MS = 4
-const SERVE_SIM_CONFIG_MESSAGE_TAG = 130
-
-// serve-sim pushes {width, height, orientation} on connect and on every rotate, fold or resize.
-function decodeServeSimOrientation(data: unknown): EmulatorStreamOrientation | undefined {
-  if (!(data instanceof ArrayBuffer)) {
-    return undefined
-  }
-  const bytes = new Uint8Array(data)
-  if (bytes[0] !== SERVE_SIM_CONFIG_MESSAGE_TAG) {
-    return undefined
-  }
-  try {
-    const config: unknown = JSON.parse(new TextDecoder().decode(bytes.subarray(1)))
-    const orientation =
-      typeof config === 'object' && config !== null && 'orientation' in config
-        ? RotateOrientation.safeParse(config.orientation)
-        : undefined
-    return orientation?.success ? orientation.data : undefined
-  } catch {
-    return undefined
-  }
-}
-
 // Android keycode names (see android-input-mapping.ts) for the named keys; others type as text.
 export const ANDROID_KEY_BUTTONS: Readonly<Record<string, string>> = {
   Enter: 'enter',
@@ -67,6 +44,7 @@ export type EmulatorControlStream = {
   /** Android keys and text for main's scrcpy control socket; null for serve-sim sessions. */
   scrcpyKeyboard: ScrcpyKeyboard | null
   reportedOrientation: EmulatorStreamOrientation | null
+  sendSimulatorText: (text: string) => boolean
   sendKeyboardFrames: (frames: ServeSimKeyboardFrame[]) => boolean
   sendTouch: (touch: ServeSimTouchFrame) => boolean
 }
@@ -262,6 +240,18 @@ export function useEmulatorControlStream(
     [getOpenSocket, remoteAndroid, scrcpyDeviceId]
   )
 
+  const sendSimulatorText = useCallback(
+    (text: string) => {
+      const ws = getOpenSocket()
+      if (!ws || text.length > 1024) {
+        return false
+      }
+      ws.send(JSON.stringify({ simulatorText: text }))
+      return true
+    },
+    [getOpenSocket]
+  )
+
   const sendKeyboardFrames = useCallback(
     (frames: ServeSimKeyboardFrame[]): boolean => {
       if (frames.length === 0 || !getOpenSocket()) {
@@ -332,6 +322,7 @@ export function useEmulatorControlStream(
     reportedOrientation,
     screenOn,
     scrcpyKeyboard,
+    sendSimulatorText,
     sendKeyboardFrames,
     sendTouch
   }

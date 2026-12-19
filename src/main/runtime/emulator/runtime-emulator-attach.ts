@@ -258,6 +258,9 @@ export class RuntimeEmulatorAttach {
       if (worktreeId) {
         const reusable = await bridge.getReusableActiveForWorktree(worktreeId, device)
         assertCurrent()
+        if (access && !access.allowed()) {
+          throw new Error('Android viewer access was withdrawn.')
+        }
         if (reusable) {
           remember()
           notify(worktreeId, reusable, params.focus)
