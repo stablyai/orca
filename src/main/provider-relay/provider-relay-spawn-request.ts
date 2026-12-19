@@ -1,3 +1,4 @@
+import { accessSync, constants, realpathSync, statSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
@@ -10,7 +11,12 @@ import {
   type ProviderProcessLaunch
 } from '../provider-process/provider-process-launch'
 import { processEnvWithoutAgentSession } from '../../shared/agent-launch/startup/parent-agent-session-env'
-import { resolveProviderExecPath } from '../provider-process/provider-exec-path'
+import {
+  packagedLinuxProviderExecPath,
+  resolveProviderExecPath
+} from '../provider-process/provider-exec-path'
+import { resolveAppImageGenerationDaemonLaunch } from '../daemon/executable-host/linux/daemon-appimage-generation-launch'
+import { getDaemonEntryPath } from '../daemon/launch/daemon-launch-paths'
 import { inspectMacProcessCodeIdentity } from '../daemon/executable-host/macos/daemon-mac-code-identity'
 import type { ProviderRelayLaunch } from './provider-relay-launch'
 import {
@@ -79,14 +85,57 @@ export function providerRelaySpawnSpec(
   }
   return {
     command: launch.command,
-    args: launch.args,
+    ...relayResources(launch.args),
     cwd: launch.cwd,
     env,
-    ownerExecutable: resolveProviderExecPath(),
     appVersion,
     ...(identity.entryPath ? { entryPath: identity.entryPath } : {}),
     ...(exclusive ? { exclusive } : {})
   }
+}
+
+function usableGenerationFile(file: string, mode: number): boolean {
+  try {
+    accessSync(file, mode)
+    return statSync(file).isFile() && realpathSync(file) === file
+  } catch {
+    return false
+  }
+}
+
+// A relay can outlive the window's FUSE mount, even when its daemon is from another release.
+function relayResources(args: string[]) {
+  const result = { args, ownerExecutable: resolveProviderExecPath() }
+  if (process.platform !== 'linux' || !process.env.APPIMAGE || !getAppEnvironment().isPackaged()) {
+    return result
+  }
+  const generation = resolveAppImageGenerationDaemonLaunch({
+    entryPath: getDaemonEntryPath(),
+    appVersion: getAppEnvironment().getVersion()
+  })
+  if (!generation || !('launch' in generation)) {
+    return result
+  }
+  const resources = join(generation.launch.generationRoot, 'resources')
+  const owner = packagedLinuxProviderExecPath(resources)
+  if (usableGenerationFile(owner, constants.X_OK)) {
+    result.ownerExecutable = owner
+  }
+  const mounted = join(process.resourcesPath, 'native-chat-visuals')
+  const plugin = join(resources, 'native-chat-visuals')
+  if (
+    (args.includes(mounted) || args.includes(`--plugin-dir=${mounted}`)) &&
+    usableGenerationFile(join(plugin, '.claude-plugin/plugin.json'), constants.R_OK) &&
+    usableGenerationFile(join(plugin, 'skills/orca-chat-visuals/SKILL.md'), constants.R_OK)
+  ) {
+    result.args = args.map((arg, i) => {
+      if (arg === mounted && args[i - 1] === '--plugin-dir') {
+        return plugin
+      }
+      return arg === `--plugin-dir=${mounted}` ? `--plugin-dir=${plugin}` : arg
+    })
+  }
+  return result
 }
 
 /**
