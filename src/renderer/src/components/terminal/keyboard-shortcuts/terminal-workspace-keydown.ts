@@ -1,3 +1,6 @@
+import { SPLIT_FOCUS_SHORTCUTS } from '../../../../../shared/keybindings/definitions'
+import { textFieldClaimsSplitFocus } from '@/lib/keyboard/text-field-shortcut-policy'
+import { focusWorkspaceSplit } from '@/lib/keyboard/focus-workspace-split'
 import { reopenClosedWorkspaceTab } from '../tab-lifecycle/reopen-closed-workspace-tab'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
@@ -108,17 +111,33 @@ export function handleTerminalWorkspaceKeyDown(
     }
   }
 
+  const workspaceId = floatingWorkspaceFocused ? FLOATING_TERMINAL_WORKTREE_ID : activeWorktreeId
   if (!event.repeat && matchTabShortcut('tab.reopenClosed')) {
     event.preventDefault()
     notifyTerminalCapture('tab.reopenClosed')
     try {
-      reopenClosedWorkspaceTab(
-        floatingWorkspaceFocused ? FLOATING_TERMINAL_WORKTREE_ID : activeWorktreeId
-      )
+      reopenClosedWorkspaceTab(workspaceId)
     } catch (error) {
       showClientCreationActionError(error)
     }
     return
+  }
+  // Claim held repeats, and chords under a modal, without switching, or a terminal receives the shortcut’s byte fallback.
+  const claimTabSwitch = (): boolean => {
+    event.preventDefault()
+    event.stopPropagation()
+    event.stopImmediatePropagation()
+    return !event.repeat && !(modalCoversWorkspace ??= isModalBackdropShown())
+  }
+  if (workspaceId) {
+    for (const [action, side] of SPLIT_FOCUS_SHORTCUTS) {
+      if (matchTabShortcut(action)) {
+        if (!textFieldClaimsSplitFocus(event, action, shortcutPlatform) && claimTabSwitch()) {
+          focusWorkspaceSplit(workspaceId, side)
+        }
+        return
+      }
+    }
   }
   if (!activeWorktreeId) {
     return
@@ -216,13 +235,6 @@ export function handleTerminalWorkspaceKeyDown(
     })
   ) {
     return
-  }
-  // Claim held repeats, and chords under a modal, without switching, or a terminal receives the shortcut’s byte fallback.
-  const claimTabSwitch = (): boolean => {
-    event.preventDefault()
-    event.stopPropagation()
-    event.stopImmediatePropagation()
-    return !event.repeat && !(modalCoversWorkspace ??= isModalBackdropShown())
   }
   if (matchShortcut('tab.previousRecent')) {
     if (claimTabSwitch()) {

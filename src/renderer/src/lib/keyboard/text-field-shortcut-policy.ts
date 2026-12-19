@@ -1,4 +1,7 @@
-import { keybindingRunsInTextField } from '../../../../shared/keybindings/matching'
+import {
+  keybindingMatchesAction,
+  keybindingRunsInTextField
+} from '../../../../shared/keybindings/matching'
 import type { KeybindingActionId } from '../../../../shared/keybindings/types'
 import {
   isEditableTarget,
@@ -98,4 +101,25 @@ export function textFieldClaimsActionKey(
     return true
   }
   return !actionId || !keybindingRunsInTextField(actionId, event, platform)
+}
+
+export function textFieldClaimsSplitFocus(
+  event: KeyboardEvent,
+  action: KeybindingActionId,
+  platform: NodeJS.Platform
+): boolean {
+  if (textInputOwnsComposition(event)) {
+    return true
+  }
+  const target = event.target
+  const monacoInput =
+    target instanceof Element &&
+    target.matches('.monaco-editor :is(.inputarea, .native-edit-context)')
+  if (!monacoInput && !isEditableTarget(target)) {
+    return false
+  }
+  // Keep custom editing keys with the field. The default arrows still leave the workspace editor and composer.
+  const workspaceInput =
+    monacoInput || (isNativeChatPromptTarget(target) && isNativeChatPaneTarget(target))
+  return !workspaceInput || !keybindingMatchesAction(action, event, platform)
 }

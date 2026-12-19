@@ -79,6 +79,10 @@ const STATIC_TITLE_COPY = {
   'tab.reopenClosed': () => translate('keybindings.title.tabReopenClosed', 'Reopen closed tab'),
   'tab.moveLeft': () => translate('keybindings.title.tabMoveLeft', 'Move active tab left'),
   'tab.moveRight': () => translate('keybindings.title.tabMoveRight', 'Move active tab right'),
+  'tab.focusSplitLeft': () => translate('keybindings.title.tabFocusSplitLeft', 'Focus left'),
+  'tab.focusSplitRight': () => translate('keybindings.title.tabFocusSplitRight', 'Focus right'),
+  'tab.focusSplitUp': () => translate('keybindings.title.tabFocusSplitUp', 'Focus above'),
+  'tab.focusSplitDown': () => translate('keybindings.title.tabFocusSplitDown', 'Focus below'),
   'tab.nextSameType': () => translate('keybindings.title.tabNextSameType', 'Next tab (same type)'),
   'tab.previousSameType': () =>
     translate('keybindings.title.tabPreviousSameType', 'Previous tab (same type)'),

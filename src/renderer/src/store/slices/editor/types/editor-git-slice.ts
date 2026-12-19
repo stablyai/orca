@@ -134,6 +134,7 @@ export type EditorGitSlice = {
   /** Clear `pending` once a surface used it, unless a newer link already replaced it. */
   consumePendingMarkdownAnchor: (pending: PendingMarkdownAnchor) => void
   pendingEditorFocusRequest: PendingEditorFocusRequest | null
+  requestEditorFocus: (fileId: string, worktreeId: string, viewStateId: string) => void
   consumeEditorFocusRequest: (token: number) => void
 
   hydrateEditorSession: (
