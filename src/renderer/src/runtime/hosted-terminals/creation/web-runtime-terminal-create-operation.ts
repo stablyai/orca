@@ -92,6 +92,18 @@ export async function createWebRuntimeSessionTerminalResult(
           ? args.launchConfig?.agentArgs
           : undefined
     if (agent) {
+      let dispatchedId: string | undefined
+      const callAgentCreate = (
+        operationId: string | undefined,
+        request: Parameters<typeof callEnvironment>[0]
+      ) => {
+        // A lost reply may hide an accepted create. Only its same-ID replay survives cancellation.
+        if ((!operationId || operationId !== dispatchedId) && args.isCancelled?.()) {
+          throw new DOMException('Agent launch cancelled', 'AbortError')
+        }
+        dispatchedId = operationId
+        return callEnvironment(request)
+      }
       // Paired panes retain the default keyboard advertisement, including on Windows clients.
       const keyboardProtocol = buildDefaultTerminalOptions().vtExtensions?.kittyKeyboard
       const terminalOptions = createAgentSessionTerminalOptions(
@@ -142,7 +154,7 @@ export async function createWebRuntimeSessionTerminalResult(
               await createAgentSessionCreateOperation().run(async (clientOperationId) =>
                 readCreatedAgentTerminalIdentity(
                   unwrapRuntimeRpcResult(
-                    await callEnvironment({
+                    await callAgentCreate(clientOperationId, {
                       method: 'terminal.createAgentSession',
                       params: withAgentSessionCreateOperationId(
                         {
@@ -178,7 +190,7 @@ export async function createWebRuntimeSessionTerminalResult(
           : {}),
         legacy: async () => {
           const legacyAgentLaunch = await args.legacyAgentLaunch?.()
-          const response = await callEnvironment({
+          const response = await callAgentCreate(undefined, {
             method: 'session.tabs.createTerminal',
             params: buildLegacyAgentCreateTerminalParams(
               args,

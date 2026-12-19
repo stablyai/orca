@@ -115,6 +115,7 @@ export async function launchAgentInWebHostTab(args: {
     launch = {
       worktreeId,
       environmentId,
+      isCancelled: args.isCancelled,
       ...(args.trustWorktreeId ? { trustWorktreeId: args.trustWorktreeId } : {}),
       targetGroupId: groupId,
       activate: args.activate !== false,

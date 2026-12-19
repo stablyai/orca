@@ -24510,7 +24510,12 @@
       "modeLatestStatus": "最新状态（推荐）",
       "modeFullTranscript": "完整记录",
       "modeFullCost": "速度较慢，并会消耗更多套餐额度或 API 额度",
-      "startSessionSentence": "开始会话"
+      "startSessionSentence": "开始会话",
+      "originalDirectory": "原工作目录",
+      "destination": "目标工作区",
+      "searchWorkspaces": "搜索工作区…",
+      "noWorkspaces": "没有匹配的工作区。",
+      "workspaceUnavailable": "此工作区已不可用，请选择其他目标工作区。"
     },
     "terminalPane": {
       "TerminalContextMenu": {

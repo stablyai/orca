@@ -1,4 +1,6 @@
 import { useCallback } from 'react'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -9,6 +11,7 @@ import { recomputeOn } from '@/lib/recompute-on'
 import {
   resolveAiVaultHistorySessionResumeState,
   resolveAiVaultSessionResumeActions,
+  selectAiVaultResumeTargetState,
   type AiVaultSessionResumeTargetState
 } from './ai-vault-session-resume'
 import type { AiVaultResumeInChatEligibility } from './ai-vault-session-resume-in-chat'
@@ -18,6 +21,21 @@ import {
   useAiVaultSessionWorktreeResolver
 } from '../session-list/ai-vault-session-worktree'
 import { withAiVaultCurrentWorktreeStatus } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
+
+export function useAiVaultResumeTargetState() {
+  return useAppStoreFields(
+    [
+      'projects',
+      'settings',
+      'folderWorkspaces',
+      'projectGroups',
+      'repos',
+      'detectedWorktreesByRepo',
+      'worktreesByRepo'
+    ],
+    useShallow(selectAiVaultResumeTargetState)
+  )
+}
 
 export function useAiVaultPanelSessionResume(args: {
   sessions: readonly AiVaultSession[]

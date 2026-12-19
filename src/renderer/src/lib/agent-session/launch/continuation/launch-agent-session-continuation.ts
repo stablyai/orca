@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { ensureDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
+import { settleAgentTabLaunch } from '../new-tab/launch-agent-in-new-tab-host-agents'
 
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { useAppStore } from '@/store/index'
@@ -25,7 +26,11 @@ import { translate } from '@/i18n/i18n'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { workspaceNavigationToastAction } from '@/lib/workspace/activation/workspace-navigation-toast-action'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import { botOfHomeWorkspace } from '../../../../../../shared/bots/bot-homes'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { callBotRpc } from '@/lib/bot-hosts'
@@ -36,6 +41,7 @@ type LaunchAgentSessionContinuationArgs = {
   worktreeId: string
   groupId?: string | null
   initialCwd?: string | null
+  validateDestination?: (hostId: ExecutionHostId | undefined) => boolean
   launchChoice?: AgentLaunchChoice
   launchSource: LaunchSource
   signal?: AbortSignal
@@ -117,6 +123,7 @@ export async function launchAgentSessionContinuation({
   worktreeId,
   groupId,
   initialCwd,
+  validateDestination,
   launchChoice,
   launchSource,
   signal,
@@ -194,7 +201,22 @@ export async function launchAgentSessionContinuation({
   const workspace = state.getKnownWorktreeById(worktreeId, executionHostId)
   const workspaceName =
     (workspace && resolveWorktreeDisplayName(workspace)) || initialCwd || worktreeId
-  const result = launchAgentInNewTabWithOutcome({ ...delivery, agentSessionLaunchPlan: plan })
+  const canOpen = validateDestination
+    ? () => !signal?.aborted && validateDestination(executionHostId)
+    : undefined
+  const result = launchAgentInNewTabWithOutcome({
+    ...delivery,
+    agentSessionLaunchPlan: plan,
+    beforeSurfaceOpen: canOpen
+      ? () =>
+          canOpen() &&
+          activateAndRevealWorkspace(worktreeId, {
+            executionHostId,
+            providesInitialSurface: true
+          }) !== false
+      : undefined,
+    canOpenAfterAdmission: canOpen
+  })
   if (!result || 'refused' in result) {
     return false
   }
@@ -216,8 +238,11 @@ export async function launchAgentSessionContinuation({
   }
   // A launch still waiting on its host has opened nothing yet: the handoff counts once a chat or
   // terminal exists, so a declined or cancelled one leaves the dialog open to retry.
-  if (result.surface.kind === 'host-published' && result.structuredSettlement) {
-    const settled = await result.structuredSettlement
+  if (
+    result.surface.kind === 'host-published' &&
+    (result.structuredSettlement || validateDestination)
+  ) {
+    const settled = await settleAgentTabLaunch(result)
     if (settled.kind === 'cancelled' || settled.kind === 'failed') {
       return false
     }

@@ -61,6 +61,8 @@ export type LaunchAgentInNewTabArgs = LaunchAgentInNewTabRequest & {
   beforeSurfaceOpen?: (
     surface: { kind: 'local-terminal' } | { kind: 'host-published' }
   ) => boolean | void
+  /** Recheck a delayed launch without repeating the workspace reveal. */
+  canOpenAfterAdmission?: () => boolean
   /** Opens instead of this agent's terminal when the host declines its structured chat. */
   onStructuredHostDeclined?: () => StructuredLaunchTerminal
 }

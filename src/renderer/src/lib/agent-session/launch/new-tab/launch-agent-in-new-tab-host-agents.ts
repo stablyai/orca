@@ -161,9 +161,18 @@ export function launchTerminalOnHost(
   if (args.beforeSurfaceOpen?.({ kind: 'host-published' }) === false) {
     return null
   }
+  const { canOpenAfterAdmission } = args
+  // Host preparation can outlive a chosen workspace. Once invalid, don't retry or notify twice.
+  let cancelled = false
   const delivery = launchAgentInWebHostTab({
     agent: args.agent,
     worktreeId: args.worktreeId,
+    isCancelled: canOpenAfterAdmission
+      ? () => {
+          cancelled ||= !canOpenAfterAdmission()
+          return cancelled
+        }
+      : undefined,
     environmentId,
     workspaceExecutionHostId: args.workspaceExecutionHostId,
     groupId: args.groupId,
