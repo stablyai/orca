@@ -26457,8 +26457,11 @@
       },
       "cookieWarning": {
         "undecryptable": "쿠키 {{count}}개를 복호화할 수 없었습니다. 브라우저를 닫거나 쿠키 파일을 가져와 보세요.",
+        "undecryptable_other": "쿠키 {{count}}개를 복호화할 수 없었습니다. 브라우저를 닫거나 쿠키 파일을 가져와 보세요.",
         "partitionSkipped": "쿠키 {{count}}개의 사이트 파티션을 읽을 수 없었습니다.",
-        "writeRejected": "쿠키 {{count}}개를 세션에 저장할 수 없었습니다."
+        "partitionSkipped_other": "쿠키 {{count}}개의 사이트 파티션을 읽을 수 없었습니다.",
+        "writeRejected": "쿠키 {{count}}개를 세션에 저장할 수 없었습니다.",
+        "writeRejected_other": "쿠키 {{count}}개를 세션에 저장할 수 없었습니다."
       },
       "actionShort": "가져오기",
       "completeSubtitle": "{{browser}} 가져오기 요약",
@@ -26490,9 +26493,13 @@
       "canceled": "가져오기가 취소되었습니다.",
       "closeBrowserFirst": "{{browser}}이(가) 완전히 종료되었는지 확인하세요",
       "cookiesAppBound": "쿠키 {{count}}개가 앱 바인딩 암호화를 사용하므로 복호화할 수 없습니다.",
+      "cookiesAppBound_other": "쿠키 {{count}}개가 앱 바인딩 암호화를 사용하므로 복호화할 수 없습니다.",
       "cookiesKeyringUnavailable": "시스템 키링을 사용할 수 없어 쿠키 {{count}}개를 복호화할 수 없습니다.",
+      "cookiesKeyringUnavailable_other": "시스템 키링을 사용할 수 없어 쿠키 {{count}}개를 복호화할 수 없습니다.",
       "cookiesPartitionSkipped": "쿠키 {{count}}개에 읽을 수 없는 사이트 파티션이 있어 건너뛰었습니다.",
+      "cookiesPartitionSkipped_other": "쿠키 {{count}}개에 읽을 수 없는 사이트 파티션이 있어 건너뛰었습니다.",
       "cookiesUndecryptable": "쿠키 {{count}}개를 복호화할 수 없습니다. 브라우저가 완전히 종료되었는지 확인하세요.",
+      "cookiesUndecryptable_other": "쿠키 {{count}}개를 복호화할 수 없습니다. 브라우저가 완전히 종료되었는지 확인하세요.",
       "extensions": {
         "cantImportFromBrowser": "{{browser}}에서 확장 프로그램을 가져올 수 없습니다.",
         "couldNotReadList": "{{browser}}의 확장 프로그램 목록을 읽을 수 없습니다.",
@@ -26510,6 +26517,7 @@
       "passwordsFailed": "비밀번호를 가져오지 못했습니다.",
       "passwordsFailedShort": "비밀번호를 가져오지 못했습니다",
       "passwordsUndecryptableCsvHint": "저장된 비밀번호 {{count}}개를 복호화할 수 없습니다. {{browser}}에서 CSV로 내보낸 뒤 가져오세요.",
+      "passwordsUndecryptableCsvHint_other": "저장된 비밀번호 {{count}}개를 복호화할 수 없습니다. {{browser}}에서 CSV로 내보낸 뒤 가져오세요.",
       "passwordsUnsupportedBrowser": "{{browser}}에서 비밀번호를 직접 가져올 수 없습니다."
     },
     "passkey": {

@@ -876,8 +876,14 @@
       },
       "cookieWarning": {
         "undecryptable": "Cookies, die nicht entschlüsselt werden konnten: {{count}}. Den Browser schließen oder eine Cookie-Datei importieren.",
+        "undecryptable_one": "{{count}} Cookie konnte nicht entschlüsselt werden. Den Browser schließen oder eine Cookie-Datei importieren.",
+        "undecryptable_other": "{{count}} Cookies konnten nicht entschlüsselt werden. Den Browser schließen oder eine Cookie-Datei importieren.",
         "partitionSkipped": "Cookies mit unlesbaren Website-Partitionen: {{count}}.",
-        "writeRejected": "Cookies, die nicht in die Sitzung geschrieben werden konnten: {{count}}."
+        "partitionSkipped_one": "{{count}} Cookie hatte eine unlesbare Website-Partition.",
+        "partitionSkipped_other": "{{count}} Cookies hatten unlesbare Website-Partitionen.",
+        "writeRejected": "Cookies, die nicht in die Sitzung geschrieben werden konnten: {{count}}.",
+        "writeRejected_one": "{{count}} Cookie konnte nicht in die Sitzung geschrieben werden.",
+        "writeRejected_other": "{{count}} Cookies konnten nicht in die Sitzung geschrieben werden."
       },
       "actionShort": "Importieren",
       "completeSubtitle": "Zusammenfassung für {{browser}}",
@@ -909,9 +915,17 @@
       "canceled": "Import wurde abgebrochen.",
       "closeBrowserFirst": "Stelle sicher, dass {{browser}} vollständig geschlossen ist",
       "cookiesAppBound": "{{count}} Cookies verwenden App-gebundene Verschlüsselung und konnten nicht entschlüsselt werden.",
+      "cookiesAppBound_one": "{{count}} Cookie verwendet App-gebundene Verschlüsselung und konnte nicht entschlüsselt werden.",
+      "cookiesAppBound_other": "{{count}} Cookies verwenden App-gebundene Verschlüsselung und konnten nicht entschlüsselt werden.",
       "cookiesKeyringUnavailable": "{{count}} Cookies konnten nicht entschlüsselt werden, da der System-Schlüsselbund nicht verfügbar war.",
+      "cookiesKeyringUnavailable_one": "{{count}} Cookie konnte nicht entschlüsselt werden, da der System-Schlüsselbund nicht verfügbar war.",
+      "cookiesKeyringUnavailable_other": "{{count}} Cookies konnten nicht entschlüsselt werden, da der System-Schlüsselbund nicht verfügbar war.",
       "cookiesPartitionSkipped": "{{count}} Cookies hatten unlesbare Website-Partitionen und wurden übersprungen.",
+      "cookiesPartitionSkipped_one": "{{count}} Cookie hatte eine unlesbare Website-Partition und wurde übersprungen.",
+      "cookiesPartitionSkipped_other": "{{count}} Cookies hatten unlesbare Website-Partitionen und wurden übersprungen.",
       "cookiesUndecryptable": "{{count}} Cookies konnten nicht entschlüsselt werden. Stelle sicher, dass der Browser vollständig geschlossen ist.",
+      "cookiesUndecryptable_one": "{{count}} Cookie konnte nicht entschlüsselt werden. Stelle sicher, dass der Browser vollständig geschlossen ist.",
+      "cookiesUndecryptable_other": "{{count}} Cookies konnten nicht entschlüsselt werden. Stelle sicher, dass der Browser vollständig geschlossen ist.",
       "extensions": {
         "cantImportFromBrowser": "Erweiterungen können nicht aus {{browser}} importiert werden.",
         "couldNotReadList": "Die Erweiterungsliste von {{browser}} konnte nicht gelesen werden.",
@@ -929,6 +943,8 @@
       "passwordsFailed": "Passwörter konnten nicht importiert werden.",
       "passwordsFailedShort": "Passwörter konnten nicht importiert werden",
       "passwordsUndecryptableCsvHint": "{{count}} gespeicherte Passwörter konnten nicht entschlüsselt werden. Exportiere eine CSV-Datei aus {{browser}}, um sie zu importieren.",
+      "passwordsUndecryptableCsvHint_one": "{{count}} gespeichertes Passwort konnte nicht entschlüsselt werden. Exportiere eine CSV-Datei aus {{browser}}, um es zu importieren.",
+      "passwordsUndecryptableCsvHint_other": "{{count}} gespeicherte Passwörter konnten nicht entschlüsselt werden. Exportiere eine CSV-Datei aus {{browser}}, um sie zu importieren.",
       "passwordsUnsupportedBrowser": "Passwörter können nicht direkt aus {{browser}} importiert werden."
     },
     "passkey": {
