@@ -1,3 +1,4 @@
+import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { constants, type BigIntStats } from 'node:fs'
 import * as fs from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -182,10 +183,12 @@ export async function ensureAntigravityProfileDir(
   options?: { userHome?: string }
 ) {
   const profileDir = antigravityProfileDir(userDataDir, accountId)
-  const { root } = await profileContext(userDataDir, options?.userHome)
-  await privateDirectory(root, true)
-  await validateProfile(root, profileDir, true)
-  return { profileDir, appDataDir: antigravityProfileAppDataDir(profileDir) }
+  return withAntigravityProfileLock(profileDir, async () => {
+    const { root } = await profileContext(userDataDir, options?.userHome)
+    await privateDirectory(root, true)
+    await validateProfile(root, profileDir, true)
+    return { profileDir, appDataDir: antigravityProfileAppDataDir(profileDir) }
+  })
 }
 
 export async function writeAntigravityHostPointer(
@@ -240,21 +243,38 @@ export async function readAntigravityHostPointer(
   }
 }
 
-export async function reserveAntigravityProfile(userDataDir: string, id: string, userHome: string) {
-  const profileDir = antigravityProfileDir(userDataDir, id)
+const queues = new Map<string, Promise<void>>()
+export function withAntigravityProfileLock<T>(dir: string, operation: () => Promise<T>) {
+  return runKeyedSerializedOperation(queues, dir, operation)
+}
+
+export async function profileDirectoryIdentity(dir: string) {
+  const entry = await fs.lstat(dir, { bigint: true })
+  assertPrivate(entry, true)
+  return [entry.dev, entry.ino, entry.birthtimeNs].join(':')
+}
+
+export async function reserveAntigravityProfile(userDataDir: string, userHome: string) {
   const { root } = await profileContext(userDataDir, userHome)
   await privateDirectory(root, true)
-  await fs.mkdir(profileDir, { mode: 0o700 })
-  const created = await fs.lstat(profileDir, { bigint: true })
-  assertPrivate(created, true)
-  const assertReserved = async () => {
+  const parent = await profileDirectoryIdentity(root)
+  const dir = await fs.mkdtemp(join(root, '.login-'))
+  const created = await profileDirectoryIdentity(dir)
+  const app = antigravityProfileAppDataDir(dir)
+  await fs.mkdir(app, { mode: 0o700 })
+  const cli = await profileDirectoryIdentity(app)
+  const assertReserved = async (path = dir) => {
     await profileContext(userDataDir, userHome)
-    const current = await fs.lstat(profileDir, { bigint: true })
-    if (current.dev !== created.dev || current.ino !== created.ino) {
+    if (
+      (await profileDirectoryIdentity(root)) !== parent ||
+      (await profileDirectoryIdentity(path)) !== created ||
+      (await profileDirectoryIdentity(antigravityProfileAppDataDir(path))) !== cli
+    ) {
       fail('Sign-in directory was replaced')
     }
   }
-  return { dir: profileDir, assertReserved }
+  await assertReserved()
+  return { dir, assertReserved }
 }
 
 export async function requireAntigravityProfile(userDataDir: string, id: string, userHome: string) {
