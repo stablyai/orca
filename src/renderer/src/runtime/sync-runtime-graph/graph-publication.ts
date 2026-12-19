@@ -77,6 +77,7 @@ export async function syncRuntimeGraph(): Promise<void> {
   const senderWhole = state.agentSenderPublicationsByHost?.local?.['*']
   const senderBase = senderWhole && deliveredAgentSenderRevision(senderWhole)
   const orchestrationBase = appliedOrchestrationRevision(state)
+  graphState.publishedChatFolders = isMainWindow() ? activeChatFoldersByWorkspace(state) : {}
   const graph: RuntimeRendererSyncWindowGraph = {
     tabs: [],
     leaves: [],
@@ -89,7 +90,7 @@ export async function syncRuntimeGraph(): Promise<void> {
             tabGroups: state.groupsByWorktree,
             activeGroupIdByWorktree: state.activeGroupIdByWorktree
           }),
-          activeSessionFoldersByWorkspace: activeChatFoldersByWorkspace(state)
+          activeSessionFoldersByWorkspace: graphState.publishedChatFolders
         }
       : {}),
     mobileSessionTabs: publication.changed,
@@ -220,6 +221,7 @@ export async function syncRuntimeGraph(): Promise<void> {
       scheduleTrailingGraphSync()
     }
   } catch (error) {
+    graphState.publishedChatFolders = {}
     console.error('[runtime] Failed to sync renderer graph:', error)
   }
 }

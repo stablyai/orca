@@ -89,6 +89,10 @@ function noMainListedWorkspacesMemo(): MainListedWorkspacesMemo | null {
   return null
 }
 
+function noPublishedChatFolders(): Readonly<Record<string, string>> {
+  return {}
+}
+
 export const graphState = {
   syncScheduled: false,
   syncInFlight: false,
@@ -124,6 +128,8 @@ export const graphState = {
   publishedTerminalGroupGridSizesKey: '',
   /** Last sidebar Project catalog main accepted, so the graph carries it only when it changed. */
   publishedProjectSectionCatalog: noPublishedProjectSectionCatalog(),
+  /** Selected chats' folders in the last graph built; empty again when that graph was refused. */
+  publishedChatFolders: noPublishedChatFolders(),
   /** Each main-owned workspace's view as main last accepted it, as JSON (layout-owner builds). */
   publishedWindowViews: new Map<string, string>(),
   /** The store slices the last view report read; null forces the next one. */
