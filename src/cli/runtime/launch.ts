@@ -21,6 +21,7 @@ import {
   superviseForegroundServe
 } from './serve/updates/serve-update-supervisor'
 import { RuntimeClientError } from './connection/types'
+import { launchInLinuxDesktopSession } from './app-launch/linux-desktop-session-launch'
 import { BACKGROUND_OPEN_ARG } from '../../shared/app-lifecycle/launch/background-open-argv'
 import {
   getExecutableAppArgs,
@@ -85,7 +86,7 @@ export function launchOrcaApp(): void {
       appLaunchEnv(),
       userDataPath
     )
-    spawnDetached(overrideExecutable, pinned.args, {
+    spawnDesktopApp(overrideExecutable, pinned.args, {
       ...getExecutableSpawnOptions(overrideExecutable),
       env: pinned.env
     })
@@ -109,7 +110,7 @@ export function launchOrcaApp(): void {
       appLaunchEnv(),
       userDataPath
     )
-    spawnDetached(process.execPath, pinned.args, { env: pinned.env })
+    spawnDesktopApp(process.execPath, pinned.args, { env: pinned.env })
     return
   }
 
@@ -132,6 +133,21 @@ export function getMacOpenArgs(appBundlePath: string, userDataPath: string): str
     `--user-data-dir=${userDataPath}`,
     BACKGROUND_OPEN_ARG
   ]
+}
+
+function spawnDesktopApp(
+  command: string,
+  args: string[],
+  options: SpawnOptions & { env: NodeJS.ProcessEnv }
+): void {
+  const sessionLaunch = launchInLinuxDesktopSession(command, args, options.env)
+  if (sessionLaunch.kind === 'launched') {
+    return
+  }
+  spawnDetached(command, args, {
+    ...options,
+    ...(sessionLaunch.kind === 'spawn-with-env' ? { env: sessionLaunch.env } : {})
+  })
 }
 
 function spawnDetached(command: string, args: string[], options: SpawnOptions): void {
