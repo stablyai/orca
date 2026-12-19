@@ -1,9 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
 import type Database from '../../../sqlite/sync-database'
-import {
-  AgentSessionRefusalError,
-  refuseUnclassified
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AttachmentEvidence } from '../../agent-session-attachments/agent-session-attachment-evidence'
 import {
@@ -130,29 +126,13 @@ export function checkAttachmentRetry(
   target: JournalDomainSubmissionTarget,
   row: JournalDomainQueueRow,
   stateDirectory: string,
-  expected?: AttachmentSnapshot
+  expected: AttachmentSnapshot
 ) {
-  if (expected && !isDeepStrictEqual(expected, snapshot(db, target, row))) {
+  if (!isDeepStrictEqual(expected, snapshot(db, target, row))) {
     refuseAttachmentRetry()
   }
-  if (!expected) {
-    const source = row.card.consumedAs ?? row.card.messageId
-    const prior = readJournalDomainSubmissionAttempt(db, target, source, false)
-    if (
-      row.writerTarget ||
-      !prior ||
-      prior.submission.payloadFingerprint !== row.card.fingerprint
-    ) {
-      throw new AgentSessionRefusalError(
-        refuseUnclassified(
-          'agent_session_operation_invalid',
-          'Review the current queued message before retrying.'
-        )
-      )
-    }
-  }
   if (
-    (!expected?.evidence || !row.attachmentEvidence) &&
+    (!expected.evidence || !row.attachmentEvidence) &&
     agentSessionAttachmentReferences(agentSessionAttachmentStoreRoot(stateDirectory), row.card.body)
       .size
   ) {

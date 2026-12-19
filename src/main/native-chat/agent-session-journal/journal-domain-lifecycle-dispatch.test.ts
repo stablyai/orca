@@ -13,6 +13,7 @@ import { ensureAgentSessionAttachmentClaimTables } from '../agent-session-attach
 import Database from '../../sqlite/sync-database'
 import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
+import { readAttachmentCheck } from './queued-messages/journal-attachment-check'
 import { applyJournalDomainGenerationSettlement } from './journal-domain-generation-settlement'
 import { journalDomainQueueRow } from './journal-domain-queue-rows'
 import { applyJournalDomainControlCommand } from './journal-domain-control-command'
@@ -83,11 +84,18 @@ function returnedWriterCard() {
                 consume: {
                   messageId: 'direct',
                   expect: 'returned' as const,
+                  attachmentCheck: readAttachmentCheck(
+                    db,
+                    target,
+                    { mode: 'edit', messageId: 'direct' },
+                    null
+                  )!.expected,
                   botRetry: true as const
                 }
               })
         },
         {
+          ...(id === 'direct' ? { writerTarget: 'original-destination' } : {}),
           identity: {
             ...target,
             workspaceId: 'workspace',

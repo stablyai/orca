@@ -15,7 +15,7 @@ import {
 } from '../../agent-session-journal/queued-messages/queued-message-pause'
 import { structuredQueuePauses } from './structured-agent-session-queued-pause'
 import type { StructuredQueueGateInput } from './structured-agent-session-queued-gate'
-import { hasWriterOwner, localWriterCards } from './structured-agent-session-writer-ownership'
+import { localWriterCards } from './structured-agent-session-writer-ownership'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionCurrentWorkHost } from '../observations/structured-agent-session-host-current-work'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
@@ -245,10 +245,7 @@ export async function readQueuePublication(
         : null
     const nextQueuedMessageId = input.selected?.messageId ?? null
     const record = input.record
-    const writerList =
-      memo.localWriterList && hasWriterOwner(journal, input, record)
-        ? localWriterCards(journal, memo.localWriterList)
-        : undefined
+    const writerList = localWriterCards(journal, input, record, memo.localWriterList)
     const batchBlock = !record
       ? 'unavailable'
       : writerList || memo.hasWriterRetry || isBotGroupMemberSession(record.sessionId)

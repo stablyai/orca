@@ -90,7 +90,7 @@ function owedDispatchedCards(
 export type JournalQueueReadCard = QueuedMessageRow & {
   rowRevision?: number
   retryRevision?: string
-  missingWriterTarget?: true
+  missingWriterTarget?: 'ordinary' | 'unknown'
 }
 
 /** Membership outlives automatic eligibility until the card's handoff completes. */
@@ -100,16 +100,18 @@ export function readJournalDomainQueueList(
 ): JournalQueueReadCard[] {
   let queueRevision: number | undefined
   return [
-    ...readJournalDomainLiveQueueRows(db, target).map(({ card, revision, writerTarget }) => {
-      const row: JournalQueueReadCard = { ...card, rowRevision: revision }
-      if (writerTarget && card.state === 'returned') {
-        queueRevision ??= readJournalDomainQueueHead(db, target).queueRevision
-        row.retryRevision = writerRetryRevision(target, card, revision, queueRevision)
-      } else if (isWriterConflictCard(card)) {
-        row.missingWriterTarget = true
+    ...readJournalDomainLiveQueueRows(db, target).map(
+      ({ card, revision, writerTarget, nonBotAtAdmission }) => {
+        const row: JournalQueueReadCard = { ...card, rowRevision: revision }
+        if (writerTarget && card.state === 'returned') {
+          queueRevision ??= readJournalDomainQueueHead(db, target).queueRevision
+          row.retryRevision = writerRetryRevision(target, card, revision, queueRevision)
+        } else if (isWriterConflictCard(card)) {
+          row.missingWriterTarget = nonBotAtAdmission === true ? 'ordinary' : 'unknown'
+        }
+        return row
       }
-      return row
-    }),
+    ),
     ...owedDispatchedCards(db, target, isQueuedAgentJournalSubmission)
   ].sort(compareQueuedRows)
 }

@@ -1,4 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import {
+  EMPTY_STRUCTURED_AGENT_SESSION,
+  reduceStructuredAgentSession
+} from '../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
@@ -107,7 +111,10 @@ async function dividers(current: QueuedMessageTestRig) {
     : []
 }
 
-async function writerRefusal(isBotHome: () => boolean) {
+async function writerRefusal(
+  isBotHome: () => boolean,
+  onBotHomesChanged?: (listener: () => void) => () => void
+) {
   const current = (rig = await createQueuedMessageTestRig({
     restartable: true,
     probeOwner: async () => ({ outcome: 'pid-absent' }),
@@ -119,6 +126,7 @@ async function writerRefusal(isBotHome: () => boolean) {
     },
     hostDeps: {
       isBotHome,
+      onBotHomesChanged,
       isProviderSwitchReleased: () => true,
       resolveSwitchAccountHome: async () => ({
         variable: 'CLAUDE_CONFIG_DIR',
@@ -151,13 +159,109 @@ async function writerRefusal(isBotHome: () => boolean) {
   return { current, id, published }
 }
 
-it('keeps a returned card without its original destination blocked only while this is a local Bot queue', async () => {
+it.each(['single', 'first', 'last'] as const)(
+  'does not admit an unbound legacy conflict after Bot ownership is lost (%s)',
+  async (order) => {
+    let botHome = true
+    const current = (rig = await createQueuedMessageTestRig({
+      restartable: true,
+      location: {
+        executionHostId: 'local',
+        workspaceId: 'folder:bot',
+        workspaceKind: 'folder',
+        wslDistro: null
+      },
+      hostDeps: { isBotHome: () => botHome }
+    }))
+    const running = await current.workingSend()
+    const journal = current.journal()
+    const id = hostTestOperationId()
+    // A pre-upgrade queue row has neither an original destination nor an ordinary-chat witness.
+    await journal.queuedMessages.insert({
+      messageId: id,
+      body: hostTestMessage('old draft'),
+      unattended: false,
+      deliveryMode: 'queue'
+    })
+    await journal.markQueueReopen(runtimeFence(current), 'close')
+    await current.settleAccepted(running, 'first-turn')
+    await current.host.serialize(SESSION, () =>
+      current.host
+        .collaboratorsForTests()
+        .lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
+    )
+    vi.spyOn(current.adapter, 'open').mockRejectedValueOnce(
+      new AgentSessionAcquisitionRefusal('busy', 'conversationOpenElsewhere')
+    )
+    expect(await current.resume()).toMatchObject({ ok: true, value: { resumed: true } })
+    await eventually(async () =>
+      expect(await card(current, id)).toMatchObject({
+        state: 'returned',
+        returnedRejection: { kind: 'conversationOpenElsewhere' }
+      })
+    )
+    const other = hostTestOperationId()
+    if (order !== 'single') {
+      await current.host.serialize(SESSION, async () => {
+        const { options, optionsAgent } = (await card(current, id))!
+        await journal.queuedMessages.insert({
+          messageId: other,
+          body: hostTestMessage('ordinary'),
+          deliveryMode: 'queue',
+          unattended: false,
+          options,
+          optionsAgent
+        })
+        if (order === 'last') {
+          await journal.queuedMessages.move({ messageId: other, beforeMessageId: id })
+        }
+        await journal.markQueueReopen(runtimeFence(current), 'close')
+      })
+    }
+    const page = async () => {
+      const response = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+      if (!response.ok) {
+        throw new Error('Missing queue')
+      }
+      return response.page.queuedMessages ?? []
+    }
+    const before = await page()
+    expect(before.find((c) => c.messageId === id)?.writerRetryBlocked).toBe('missingDestination')
+    const op = hostTestOperationId()
+    const priorCalls = current.dispatch.mock.calls.length
+    botHome = false
+    const answer =
+      order === 'single'
+        ? await current.sendNow(id, op)
+        : await batchRequest(
+            current,
+            {
+              revision: before[0]!.batchRevision!,
+              messageIds: order === 'first' ? [id, other] : [other, id]
+            },
+            op
+          )()
+    expect(answer).toMatchObject({
+      ok: false,
+      refusal: { code: 'agent_session_operation_invalid' }
+    })
+    expect(await current.submission(op)).toBeUndefined()
+    expect(current.dispatch).toHaveBeenCalledTimes(priorCalls)
+    expect(await page()).toEqual(before)
+    if (order !== 'single') {
+      expect(before[0]?.batchBlock).toBe('separate')
+    }
+  }
+)
+
+it('preserves a confirmed ordinary draft when a workspace temporarily becomes a Bot home', async () => {
   let botHome = false
   const { current, id, published } = await writerRefusal(() => botHome)
 
   const ordinary = await published()
   expect(ordinary).toMatchObject({ state: 'returned', messageId: id })
   expect(ordinary).not.toHaveProperty('writerRetryBlocked')
+  expect(ordinary).not.toHaveProperty('nonBotAtAdmission')
   botHome = true
   const protectedCard = await published()
   expect(protectedCard).toMatchObject({ writerRetryBlocked: 'missingDestination' })
@@ -168,6 +272,61 @@ it('keeps a returned card without its original destination blocked only while th
   expect(await current.submission(op)).toBeUndefined()
   botHome = false
   expect(await published()).toEqual(ordinary)
+  const send = hostTestOperationId()
+  expect(await current.sendNow(id, send)).toMatchObject({ ok: true })
+  await eventually(async () => expect((await current.submission(send))?.handedOverAt).toBeDefined())
+})
+
+it('refreshes a subscribed writer card on Bot loss and restoration without any queue mutation', async () => {
+  let botHome = true
+  const listeners = new Set<() => void>()
+  const { current, id } = await writerRefusal(
+    () => botHome,
+    (listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    }
+  )
+  let state = EMPTY_STRUCTURED_AGENT_SESSION
+  const visible = () => state.queuedMessages?.find((card) => card.messageId === id)
+  const stop = await current.host.subscribe({
+    id: 'visible-queue',
+    sessionId: SESSION,
+    emit: (event) => {
+      state = reduceStructuredAgentSession(state, { type: 'event', event })
+    }
+  })
+  try {
+    await eventually(() => expect(visible()?.retryRevision).toBeDefined())
+    const original = visible()!.retryRevision!
+    const revision = current.journal().queuedMessages.revision()
+    const press = (expectedRetryRevision: string) => {
+      const fields = { messageId: id, expectedRetryRevision }
+      return current.host.queuedMessageSend(QUEUED_RIG_CALLER, {
+        ...fields,
+        envelope: current.envelope(fields, 'agentSession.queuedMessageSend', hostTestOperationId())
+      })
+    }
+    botHome = false
+    listeners.forEach((changed) => changed())
+    await eventually(() => expect(visible()?.writerRetryBlocked).toBe('destinationUnavailable'))
+    expect(visible()).not.toHaveProperty('retryRevision')
+    botHome = true
+    listeners.forEach((changed) => changed())
+    await eventually(() => expect(visible()?.retryRevision).toBeDefined())
+    const restored = visible()!.retryRevision!
+    expect(restored).not.toEqual(original)
+    expect(visible()).not.toHaveProperty('writerRetryBlocked')
+    expect(current.journal().queuedMessages.revision()).toBe(revision)
+    expect(await press(original)).toMatchObject({ ok: false })
+    expect(current.dispatch).not.toHaveBeenCalled()
+    expect(await press(restored)).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(1))
+  } finally {
+    stop()
+  }
 })
 
 it('keeps edited writer drafts bound after Bot ownership is lost and restored', async () => {
@@ -321,12 +480,22 @@ it('does not consume a bound writer card as an ordinary journal submission', asy
   expect(await current.drafts()).toEqual([{ messageId: id, state: 'returned' }])
 })
 
-it.each(['host', 'provider', 'already enqueued'] as const)(
+it.each(['host', 'permission', 'provider', 'already enqueued'] as const)(
   'requires host proof of no enqueue before retrying a prepared handover (%s)',
   async (source) => {
     let botHome = true
     let enqueues = 0
     const { current, id, published } = await writerRefusal(() => botHome)
+    let changed = false
+    if (source === 'permission') {
+      const read = current.store.getRecord.bind(current.store)
+      vi.spyOn(current.store, 'getRecord').mockImplementation((key) => {
+        const record = read(key)
+        return changed && key === SESSION && record
+          ? { ...record, permissionMode: record.permissionMode === 'ask' ? 'auto' : 'ask' }
+          : record
+      })
+    }
     current.dispatch.mockImplementationOnce(async ({ admitFreshInput, signal }) => {
       const enqueue = () => {
         enqueues++
@@ -336,7 +505,11 @@ it.each(['host', 'provider', 'already enqueued'] as const)(
         await admitFreshInput!(enqueue, signal, 'steer')
       }
       if (source !== 'provider') {
-        botHome = false
+        if (source === 'permission') {
+          changed = true
+        } else {
+          botHome = false
+        }
         await admitFreshInput!(enqueue, signal, 'steer')
         throw new Error('detached retry reached the provider')
       }
@@ -363,10 +536,11 @@ it.each(['host', 'provider', 'already enqueued'] as const)(
     if (!botHome) {
       expect(await published()).toMatchObject({ writerRetryBlocked: 'destinationUnavailable' })
     }
+    changed = false
     botHome = true
     const fresh = await retryRequest(current, id)
     const result = await current.host.queuedMessageSend(QUEUED_RIG_CALLER, fresh)
-    if (source === 'host') {
+    if (source === 'host' || source === 'permission') {
       expect(result).toMatchObject({ ok: true })
       await eventually(async () =>
         expect(

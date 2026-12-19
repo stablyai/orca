@@ -27,8 +27,12 @@ export function readJournalDomainQueueRow(
   includeFingerprint = true
 ): JournalDomainQueueRow {
   // Private evidence must never ride on a card returned to a subscriber.
-  const { attachmentEvidence, writerTarget, ...parsed }: QueuedMessageRow & WriterRetryFacts =
-    JSON.parse(String(row.payload_json))
+  const {
+    attachmentEvidence,
+    writerTarget,
+    nonBotAtAdmission,
+    ...parsed
+  }: QueuedMessageRow & WriterRetryFacts = JSON.parse(String(row.payload_json))
   const card = hydrateJournalQueueCardOwner(parsed, row.item_owner_json)
   return {
     card: {
@@ -41,6 +45,7 @@ export function readJournalDomainQueueRow(
     },
     revision: Number(row.revision),
     ...(attachmentEvidence && { attachmentEvidence }),
+    ...(nonBotAtAdmission === true && !writerTarget ? { nonBotAtAdmission: true as const } : {}),
     ...(writerTarget && { writerTarget })
   }
 }
@@ -66,7 +71,7 @@ function commandTurnItemId(card: QueuedMessageRow): string | null {
 
 function payloadAndOwner(
   card: QueuedMessageRow,
-  { attachmentEvidence, writerTarget }: WriterRetryFacts = {}
+  { attachmentEvidence, writerTarget, nonBotAtAdmission }: WriterRetryFacts = {}
 ): { payload: string; ownerJson: string | null } {
   const extracted = extractJournalQueueCardOwner(card)
   const {
@@ -77,7 +82,7 @@ function payloadAndOwner(
     ...rest
   } = extracted.card
   return {
-    payload: JSON.stringify({ ...rest, attachmentEvidence, writerTarget }),
+    payload: JSON.stringify({ ...rest, attachmentEvidence, writerTarget, nonBotAtAdmission }),
     ownerJson: extracted.ownerJson
   }
 }

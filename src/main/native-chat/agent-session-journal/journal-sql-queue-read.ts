@@ -67,7 +67,12 @@ export type JournalSqlQueueRead = { facts: JournalSqlQueueFacts } & (
 export type JournalSqlQueueReadResult =
   | { kind: 'eligible-input-card'; card: QueuedMessageRow | null; work?: JournalSqlWorkResult }
   | { kind: 'list'; cards: JournalQueueReadCard[] }
-  | { kind: 'get'; card: QueuedMessageRow | null; hasWriterTarget: boolean }
+  | {
+      kind: 'get'
+      card: QueuedMessageRow | null
+      hasWriterTarget: boolean
+      nonBotAtAdmission: boolean
+    }
   | {
       kind: 'attachment-check'
       check: ReturnType<typeof readAttachmentCheck>
@@ -161,7 +166,8 @@ export function readJournalSqlQueue(
       return {
         kind: 'get',
         card: row?.card ?? null,
-        hasWriterTarget: !!row?.writerTarget
+        hasWriterTarget: !!row?.writerTarget,
+        nonBotAtAdmission: row?.nonBotAtAdmission === true
       }
     }
     case 'revision': {

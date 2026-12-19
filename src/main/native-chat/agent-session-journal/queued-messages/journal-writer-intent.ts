@@ -54,7 +54,19 @@ export function refuseAttachmentRetry(): never {
 /** Host only. No account identifier, home path or attachment proof goes on the public card. */
 export type WriterRetryFacts = {
   writerTarget?: string
+  /** Only an affirmative original classification can exempt an unbound draft. */
+  nonBotAtAdmission?: true
   attachmentEvidence?: AttachmentEvidence
+}
+
+export function needsWriterProtection(
+  row: WriterRetryFacts & { card: QueuedMessageRow },
+  botHome: boolean | undefined
+): boolean {
+  return (
+    (botHome === true || !!row.writerTarget || row.nonBotAtAdmission !== true) &&
+    isWriterConflictCard(row.card)
+  )
 }
 
 export function writerTarget(key: AttachmentScope): string {

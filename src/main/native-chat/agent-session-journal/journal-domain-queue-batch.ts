@@ -37,7 +37,7 @@ import {
   queuedMessagePublishedBytesRefusal
 } from './queued-messages/queued-message-published-bytes'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
-import { isWriterConflictCard } from './queued-messages/journal-writer-intent'
+import { needsWriterProtection } from './queued-messages/journal-writer-intent'
 
 /** Older hosts can return one card. Keep the complete prompt available to their settlement path. */
 export function retainQueueBatchFallback(
@@ -158,11 +158,7 @@ export function admitJournalQueueBatch(
   ) {
     refuseBatch('changed')
   }
-  if (
-    rows.some(
-      ({ card, writerTarget }) => (authority.botHome || writerTarget) && isWriterConflictCard(card)
-    )
-  ) {
+  if (rows.some((row) => needsWriterProtection(row, authority.botHome))) {
     refuseBatch('separate')
   }
   if (journalDomainHeldMessageIds(db, target, savedAt).length) {
@@ -233,7 +229,7 @@ export function admitJournalQueueBatch(
         changedIds.push(row.card.messageId)
       }
       const id = `${clientMessageId}:split:${offset + 1}`
-      insertJournalDomainQueueRow(db, target, {
+      const combined: QueuedMessageRow = {
         messageId: id,
         body,
         position: first.card.position,
@@ -249,7 +245,13 @@ export function admitJournalQueueBatch(
             }
           : {}),
         ...(run.targetSelection ? { targetSelection: run.targetSelection } : {})
-      })
+      }
+      insertJournalDomainQueueRow(
+        db,
+        target,
+        combined,
+        run.rows.every((row) => row.nonBotAtAdmission) ? { nonBotAtAdmission: true } : undefined
+      )
       changedIds.push(id)
     }
     const hold = queueSplitHold(

@@ -197,7 +197,7 @@ export async function prepareQueuedSendDispatch(args: {
   row: QueuedMessageRow
   work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
   journal: SqlAgentSessionJournal
-  hasWriterTarget: boolean
+  origin: { hasWriterTarget: boolean; nonBotAtAdmission: boolean }
 }): Promise<
   | { kind: 'refused'; refusal: AgentSessionWireRefusal }
   | { kind: 'wait'; card: QueuedMessageRow; interruptTurnId: string | null }
@@ -218,11 +218,12 @@ export async function prepareQueuedSendDispatch(args: {
       : row
   const picksOtherAgent = queuedCardPicksOtherAgent(record, retargeted, picksApply)
   const writer = returned && isWriterConflictCard(row)
-  const bound = writer && args.hasWriterTarget
+  const bound = writer && args.origin.hasWriterTarget
   const botRetry = bound
     ? hasWriterOwner(journal, context.deps, context.deps.store.getRecord(sessionId))
     : returned && isLocalBotQueue(context.deps, record)
-  if (bound && !botRetry) {
+  const ordinary = args.origin.nonBotAtAdmission && !botRetry
+  if (writer && !(bound ? botRetry : ordinary)) {
     refuseWriterDestination()
   }
   if (writer && botRetry) {

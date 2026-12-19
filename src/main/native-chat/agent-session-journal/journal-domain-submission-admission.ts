@@ -189,6 +189,8 @@ export function applyJournalDomainSubmission(
     claimJournalConnectorReplies(db, target, input.clientMessageId, input.body)
   }
   const payload = JSON.stringify(submission)
+  // A retry inherits its own admission facts, never the workspace's current classification.
+  const proof = batch ? undefined : (selected ?? facts)
   advanceJournalDomainSubmissionRevision(db, target, input.clientMessageId, payload)
   db.prepare(`INSERT INTO journal_submission_attempts(session_id,epoch,message_id,attempt_sequence,attempt_index,current,
     item_id,ordinal,candidate,admitted_personal,payload_json,
@@ -212,10 +214,9 @@ export function applyJournalDomainSubmission(
     familyId ?? null,
     JSON.stringify({
       admission: {
-        writerTarget: batch ? undefined : (selected?.writerTarget ?? facts.writerTarget),
-        attachmentEvidence: batch
-          ? undefined
-          : (selected?.attachmentEvidence ?? facts.attachmentEvidence),
+        writerTarget: proof?.writerTarget,
+        nonBotAtAdmission: proof?.nonBotAtAdmission,
+        attachmentEvidence: proof?.attachmentEvidence,
         sourcePlacement: journalDomainSourcePlacement({ ...item, turnScope: { kind: 'thread' } }),
         providerHandle: agentSessionJournalProviderHandle(facts.identity),
         fence: input.fence,

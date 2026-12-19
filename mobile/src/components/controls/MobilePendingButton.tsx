@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import {
   ActivityIndicator,
   Platform,
@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type GestureResponderEvent,
   type Insets,
   type StyleProp,
   type TextStyle,
@@ -73,6 +74,12 @@ export function MobilePendingButton({
   contentStyle?: StyleProp<ViewStyle>
 }): React.JSX.Element {
   const off = disabled || pending
+  // The screen may already have other touches when this button acquires its first one.
+  const buttonTouches = useRef<Set<GestureResponderEvent['nativeEvent']['identifier']> | null>(null)
+  const endPress = () => {
+    buttonTouches.current = null
+    onPressEnd?.()
+  }
   return (
     <Pressable
       accessibilityRole="button"
@@ -87,22 +94,25 @@ export function MobilePendingButton({
       onTouchStart={
         Platform.OS !== 'web' && onPressStart
           ? (event) => {
-              if (event.nativeEvent.touches.length === 1) {
+              const touches = (buttonTouches.current ??= new Set())
+              if (touches.size === 0) {
                 onPressStart()
               }
+              touches.add(event.nativeEvent.identifier)
             }
           : undefined
       }
       onTouchEnd={
-        Platform.OS !== 'web' && onPressEnd
+        Platform.OS !== 'web' && (onPressStart || onPressEnd)
           ? (event) => {
-              if (event.nativeEvent.touches.length === 0) {
-                onPressEnd()
+              const touches = buttonTouches.current
+              if (touches?.delete(event.nativeEvent.identifier) && touches.size === 0) {
+                endPress()
               }
             }
           : undefined
       }
-      onTouchCancel={onPressEnd}
+      onTouchCancel={onPressStart || onPressEnd ? endPress : undefined}
       onPointerDown={Platform.OS === 'web' ? onPressStart : undefined}
       onPointerCancel={Platform.OS === 'web' ? onPressEnd : undefined}
       onPressIn={

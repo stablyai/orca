@@ -10,6 +10,7 @@ import { structuredAgentSessionCommandTurn } from '../../../shared/agent-session
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
+import { readAttachmentCheck } from './queued-messages/journal-attachment-check'
 import { nextJournalDomainQueueCard } from './journal-domain-submission-consume'
 import { applyJournalDomainDispatch } from './journal-domain-dispatch'
 import {
@@ -115,19 +116,24 @@ function fixture() {
     )
   const command = (operation: JournalDomainCommandTurnOperation) =>
     transaction(() => applyJournalDomainCommandTurn(db, target, operation, now + 30))
-  const seed = (id: string, body = message(id)) =>
-    insertJournalDomainQueueRow(db, target, {
-      messageId: id,
-      body,
-      position: 3,
-      fingerprint: agentSessionSendBodyFingerprint('chat', body),
-      state: 'waiting',
-      holdReason: null,
-      returnedReason: null,
-      returnedRejection: null,
-      consumedAs: null,
-      queuedAt: { epoch: 'epoch', sequence: 1 }
-    })
+  const seed = (id: string, body = message(id), writerTarget?: string) =>
+    insertJournalDomainQueueRow(
+      db,
+      target,
+      {
+        messageId: id,
+        body,
+        position: 3,
+        fingerprint: agentSessionSendBodyFingerprint('chat', body),
+        state: 'waiting',
+        holdReason: null,
+        returnedReason: null,
+        returnedRejection: null,
+        consumedAs: null,
+        queuedAt: { epoch: 'epoch', sequence: 1 }
+      },
+      { writerTarget }
+    )
   return {
     identity: facts.identity,
     get db() {
@@ -241,9 +247,44 @@ it('requeues a proven-unrun linked attempt but never requeues an uncertain hando
   })
 })
 
+it.each([false, true])(
+  'rejects a legacy conflict without original provenance inside the writer (Bot home: %s)',
+  (botHome) => {
+    const f = fixture()
+    f.seed('legacy')
+    const input = { body: message('legacy') }
+    f.admit('initial', input, { messageId: 'legacy', expect: 'waiting' })
+    f.dispatch({
+      clientMessageId: 'initial',
+      fence: 1,
+      state: 'rejected',
+      ...agentSessionFailureWords({ kind: 'conversationOpenElsewhere' }, { surface: 'rejection' })
+    })
+    const snapshot = readAttachmentCheck(
+      f.db,
+      target,
+      { mode: 'edit', messageId: 'legacy' },
+      null
+    )!.expected
+    expect(() =>
+      f.admit('retry', input, {
+        messageId: 'legacy',
+        expect: 'returned',
+        ...(botHome ? { botRetry: true as const, attachmentCheck: snapshot } : {})
+      })
+    ).toThrow(
+      expect.objectContaining({
+        refusal: expect.objectContaining({ code: 'agent_session_operation_invalid' })
+      })
+    )
+    expect(f.attempt('retry')).toBeNull()
+    expect(f.card('legacy')?.state).toBe('returned')
+  }
+)
+
 it('keeps a writer retry out of automatic delivery across crashes on either side of handover', () => {
   const f = fixture()
-  f.seed('draft')
+  f.seed('draft', message('draft'), 'original-destination')
   const input = { body: message('draft') }
   f.admit('first', input, { messageId: 'draft', expect: 'waiting' })
   f.dispatch({
@@ -253,7 +294,17 @@ it('keeps a writer retry out of automatic delivery across crashes on either side
     ...agentSessionFailureWords({ kind: 'conversationOpenElsewhere' }, { surface: 'rejection' })
   })
   const retry = (id: string) =>
-    f.admit(id, input, { messageId: 'draft', expect: 'returned', botRetry: true })
+    f.admit(id, input, {
+      messageId: 'draft',
+      expect: 'returned',
+      botRetry: true,
+      attachmentCheck: readAttachmentCheck(
+        f.db,
+        target,
+        { mode: 'edit', messageId: 'draft' },
+        null
+      )!.expected
+    })
   expect(() =>
     f.admit(
       'unrelated-lease',

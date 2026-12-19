@@ -79,6 +79,7 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
     return {
       owedItemAttachmentUploads: (stateDirectory: string, root: string) =>
         this.botItems.owedCommentAttachmentUploads(stateDirectory, root),
+      onBotHomesChanged: (listener: () => void) => this.onBotsWritten(listener),
       ...wire({
         store,
         botsAtInstall: this.store?.getBots?.() ?? [],

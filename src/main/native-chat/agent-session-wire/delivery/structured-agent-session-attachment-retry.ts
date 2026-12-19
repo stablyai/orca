@@ -213,7 +213,7 @@ export function attachmentHandover(
   }
   let guarded: boolean | undefined
   let verified: ReturnType<typeof writerScope> = null
-  let ownerLost = false
+  let scopeBlocked = false
   let enqueued = false
   function notAdmitted(
     kind: 'attachmentInvalid' | 'accountSwitchInProgress' = 'attachmentInvalid'
@@ -224,17 +224,20 @@ export function attachmentHandover(
       ...agentSessionFailureWords(fact, { surface: 'rejection' })
     })
   }
+  const rejectScope = (): never => {
+    scopeBlocked = true
+    notAdmitted('accountSwitchInProgress')
+  }
   const current = () => {
     const record = deps.record(journal.identity.sessionId)
     if (!hasWriterOwner(journal, deps, record)) {
-      ownerLost = true
-      notAdmitted('accountSwitchInProgress')
+      rejectScope()
     }
     return writerScope(journal, messageId, record)
   }
   const assertCurrent = () => {
     if (verified && !isDeepStrictEqual(verified, current())) {
-      notAdmitted('accountSwitchInProgress')
+      rejectScope()
     }
   }
   const verify = async (signal?: AbortSignal) => {
@@ -261,7 +264,7 @@ export function attachmentHandover(
     guarded = true
     const key = current()
     if (!key || !check.expected.writerTarget || writerTarget(key) !== check.expected.writerTarget) {
-      notAdmitted('accountSwitchInProgress')
+      return rejectScope()
     }
     if (
       check.expected.fingerprint !== send.payloadFingerprint ||
@@ -290,6 +293,7 @@ export function attachmentHandover(
     markEnqueued: () => {
       enqueued = true
     },
-    ownerBlockedBeforeEnqueue: () => ownerLost && !enqueued
+    // Preserve the existing private proof only for the host's own destination refusal.
+    ownerBlockedBeforeEnqueue: () => scopeBlocked && !enqueued
   }
 }

@@ -117,7 +117,7 @@ export async function sendQueuedStructuredAgentMessage(
       if (hold === 'prompt') {
         return invalid('Answer the pending request before sending this message.')
       }
-      const { card: row, hasWriterTarget } = await ctx.journal.queuedMessages.getForSend(messageId)
+      const { card: row, ...origin } = await ctx.journal.queuedMessages.getForSend(messageId)
       if (!row || (expectedRetryRevision && row.state !== 'returned')) {
         return invalid('This queued message is no longer available. Review the latest queue.')
       }
@@ -138,7 +138,7 @@ export async function sendQueuedStructuredAgentMessage(
       const prepared = await queuedPick.prepareQueuedSendDispatch({
         context,
         caller,
-        hasWriterTarget,
+        origin,
         sessionId: ctx.sessionId,
         record,
         row,

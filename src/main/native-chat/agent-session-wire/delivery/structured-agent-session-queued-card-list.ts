@@ -37,8 +37,9 @@ export function publishedQueueCardList(
     const returnedRejection = row.state === 'returned' ? row.returnedRejection : null
     const retryRevision =
       row.retryRevision && isWriterConflictCard(row) ? row.retryRevision : undefined
-    hasWriterRetry ||= retryRevision !== undefined
-    if (row.missingWriterTarget) {
+    const unbound = row.missingWriterTarget === 'unknown'
+    hasWriterRetry ||= retryRevision !== undefined || unbound
+    if (row.missingWriterTarget === 'ordinary') {
       missing.push(published.length)
     }
     published.push({
@@ -57,6 +58,7 @@ export function publishedQueueCardList(
       ...(row.state === 'returned' ? { returnedReason: row.returnedReason } : {}),
       ...(returnedRejection ? { returnedRejection } : {}),
       ...(retryRevision ? { retryRevision } : {}),
+      ...(unbound ? { writerRetryBlocked: 'missingDestination' as const } : {}),
       ...(steers ? { steers: true as const } : {}),
       ...(publishTargetAgent && row.targetSelection
         ? { targetAgent: row.targetSelection.agent }
