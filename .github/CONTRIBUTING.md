@@ -37,6 +37,8 @@ Put project-owned types in `.ts` files. `.d.ts` is reserved for ambient shims (e
 
 ## Checks Before Opening a PR
 
+`pnpm test` includes the cross-version wire tests. Follow the [Git setup below](#cross-version-wire-tests) before running the full suite.
+
 Run the same checks CI runs, after the `mobile/` install above:
 
 ```bash
@@ -61,6 +63,21 @@ pnpm test --changed=origin/main --maxWorkers=2      # also commits since the mer
 ```
 
 Affected tests follow Vitest's static import graph, so run suites explicitly for dynamic imports, fixtures, or subprocess inputs. Local affected tests do not replace CI. If a file passes alone but fails after others, add `// @orca-isolated-worker` to it.
+
+### Cross-Version Wire Tests
+
+The cross-version wire tests load source from older Orca releases. If your clone is shallow, fetch its history from the remote you cloned, usually `origin`.
+
+```bash
+git fetch --unshallow origin
+```
+
+Fetch Orca's upstream tags before running the tests.
+
+```bash
+git fetch --tags https://github.com/stablyai/orca.git
+pnpm test tests/e2e/cross-version-wire
+```
 
 ## Pull Requests
 
