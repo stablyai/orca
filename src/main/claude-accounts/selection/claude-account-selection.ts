@@ -1,3 +1,4 @@
+import { saveClaudeConfigDir } from './claude-account-config-dir'
 import type {
   ClaudeManagedAccount,
   ClaudeManagedAccountSummary,
@@ -93,6 +94,15 @@ export class ClaudeAccountSelection {
     (patch) => this.saveSettings(patch),
     (outcome) => this.selectionApplied(outcome)
   )
+
+  /** null accountId addresses System default; a null dir restores the default folder. */
+  saveConfigDir(accountId: string | null, dir: string | null, notifyChanged: () => void) {
+    return saveClaudeConfigDir(this.store, () => this.list(), accountId, dir, {
+      rateLimits: this.rateLimits,
+      refreshSystemDefaultUsage: () => this.refreshUsage(undefined, { runtime: 'host' }),
+      notifyChanged
+    })
+  }
 
   list(mode?: 'folders'): ClaudeRateLimitAccountsState {
     if (!mode) {

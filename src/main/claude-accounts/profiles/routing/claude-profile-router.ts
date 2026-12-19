@@ -78,10 +78,6 @@ export class ClaudeProfileRouter {
     }
   ) {
     this.homesCache = new ClaudeProfileHomesCache(args.dataRoot)
-    this.configDirs = new ClaudeConfigDirRoutes(args, () => ({
-      env: this.env,
-      ready: this.envReady
-    }))
     this.pointerPath = join(args.dataRoot, 'claude-profiles', 'selected-host')
     this.env = args.env ?? process.env
     // Dock launches lack CLAUDE_CONFIG_DIR exported by shell startup files.
@@ -98,6 +94,7 @@ export class ClaudeProfileRouter {
             console.warn('[claude-profile] Could not update the Claude account pointer:', error)
           }
         })
+    this.configDirs = new ClaudeConfigDirRoutes(args, () => this.env, this.envReady)
   }
 
   get userHome(): string {

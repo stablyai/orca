@@ -1,4 +1,3 @@
-import { saveClaudeConfigDir } from './selection/claude-account-config-dir'
 import type {
   ClaudeAccountSignIn,
   ClaudeRateLimitAccountsState,
@@ -194,11 +193,9 @@ export class ClaudeAccountService {
 
   /** Outside the mutation queue like rename: it writes no state a queued account change reads. */
   readonly setAccountConfigDir = (accountId: string | null, dir: string | null) =>
-    saveClaudeConfigDir(this.store, () => this.selection.list(), accountId, dir, {
-      rateLimits: this.rateLimits,
-      refreshSystemDefaultUsage: () => this.selection.refreshUsage(undefined, { runtime: 'host' }),
-      notifyChanged: () => this.renameListeners.forEach((listener) => listener())
-    })
+    this.selection.saveConfigDir(accountId, dir, () =>
+      this.renameListeners.forEach((listener) => listener())
+    )
 
   // Outside the mutation queue: a pending sign-in can hold it for minutes, and this
   // synchronous write touches no state a queued account change reads.

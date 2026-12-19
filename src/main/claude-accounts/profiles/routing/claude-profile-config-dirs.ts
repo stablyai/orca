@@ -44,14 +44,15 @@ function contains(parent: string, child: string): boolean {
 
 /** The config folders chosen in Settings, layered over the user's CLAUDE_CONFIG_DIR. */
 export class ClaudeConfigDirRoutes {
-  /** `live` is read on every call: the login-shell env replaces the launch env once resolved. */
+  /** `env` is read on every call: the login-shell env replaces the launch env once resolved. */
   constructor(
     private readonly settings: {
       getSettings: () => { claudeConfigDirs?: ClaudeConfigDirs }
       dataRoot: string
       userHome?: string
     },
-    private readonly live: () => { env: NodeJS.ProcessEnv; ready: Promise<unknown> }
+    private readonly env: () => NodeJS.ProcessEnv,
+    private readonly envReady: Promise<unknown>
   ) {}
 
   private readonly setupSources = new Map<string, string>()
@@ -66,12 +67,12 @@ export class ClaudeConfigDirRoutes {
       dirs: this.settings.getSettings().claudeConfigDirs,
       dataRoot: this.settings.dataRoot,
       userHome: this.settings.userHome ?? homedir(),
-      env: this.live().env
+      env: this.env()
     }
   }
 
   async ready(): Promise<void> {
-    await this.live().ready
+    await this.envReady
   }
 
   /**
