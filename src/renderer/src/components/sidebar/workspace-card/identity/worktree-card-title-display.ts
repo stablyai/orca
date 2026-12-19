@@ -8,6 +8,8 @@ type WorktreeCardTitleDisplayInput = {
   jiraIssueTitle?: string | null
   issueTitle?: string | null
   reviewTitle?: string | null
+  /** Replaces a bare-branch title where nothing else names the project, e.g. its name. */
+  branchTitleFallback?: string | null
 }
 
 function normalizeComparableTitle(value: string | null | undefined): string | null {
@@ -45,7 +47,8 @@ export function getWorktreeCardTitleDisplay({
   linearIssueTitle,
   jiraIssueTitle,
   issueTitle,
-  reviewTitle
+  reviewTitle,
+  branchTitleFallback
 }: WorktreeCardTitleDisplayInput): string {
   const normalizedStoredDisplayName = normalizeComparableTitle(storedDisplayName)
   const normalizedBranchName = normalizeComparableTitle(branchName)
@@ -70,6 +73,17 @@ export function getWorktreeCardTitleDisplay({
     normalizeTitle(jiraIssueTitle) ??
     normalizeTitle(issueTitle) ??
     normalizeTitle(reviewTitle) ??
+    normalizeComparableTitle(branchTitleFallback) ??
     (normalizedStoredDisplayName ? visibleStoredDisplayName : '')
   )
+}
+
+/** Classic cards keep the stored name unless a project fallback applies; linked titles still outrank that fallback. */
+export function getWorktreeCardVisibleTitle({
+  newCardStyle,
+  ...input
+}: WorktreeCardTitleDisplayInput & { newCardStyle: boolean }): string {
+  return newCardStyle || normalizeComparableTitle(input.branchTitleFallback)
+    ? getWorktreeCardTitleDisplay(input)
+    : coerceWorktreeCardVisibleTitle(input.storedDisplayName)
 }

@@ -169,3 +169,74 @@ export const compactFolderRepoChip = defineFixture({
     </div>
   )
 })
+
+const pinnedRepos = [
+  { ...makeRepo(), id: 'repo-pinned-orca', displayName: 'orca', badgeColor: '#6366f1' },
+  { ...makeRepo(), id: 'repo-pinned-docs', displayName: 'docs', badgeColor: '#f97316' },
+  { ...makeRepo(), id: 'repo-pinned-api', displayName: 'api', badgeColor: '#14b8a6' }
+]
+
+const pinnedCard = (
+  repoIndex: number,
+  id: string,
+  displayName: string,
+  branch: string,
+  isMainWorktree: boolean
+) => ({
+  repo: pinnedRepos[repoIndex],
+  worktree: makeWorktree(id, displayName, {
+    repoId: pinnedRepos[repoIndex].id,
+    branch: `refs/heads/${branch}`,
+    isMainWorktree,
+    isPinned: true
+  })
+})
+
+// Primary checkouts are named after their branch; the pinned chip names the project by icon only.
+const pinnedCards = [
+  pinnedCard(0, 'pinned-orca-main', 'main', 'main', true),
+  pinnedCard(1, 'pinned-docs-main', 'main', 'main', true),
+  pinnedCard(2, 'pinned-api-main', 'API server', 'main', true),
+  pinnedCard(0, 'pinned-orca-fix', 'fix-login', 'fix-login', false)
+]
+
+function pinnedPrimaryFixture(style: 'classic' | 'compact' | 'v2') {
+  return defineFixture({
+    width: 320,
+    store: {
+      settings: {
+        ...getDefaultSettings('/home/fixture'),
+        experimentalNewWorktreeCardStyle: style === 'v2',
+        experimentalWorktreeCardV2: style === 'v2',
+        compactWorktreeCards: style === 'compact'
+      },
+      repos: pinnedRepos,
+      worktreesByRepo: Object.fromEntries(
+        pinnedRepos.map((repo) => [
+          repo.id,
+          pinnedCards.filter((card) => card.repo.id === repo.id).map((card) => card.worktree)
+        ])
+      ),
+      worktreeCardProperties: ['status', 'branch']
+    },
+    render: () => (
+      <div className="flex flex-col gap-2 bg-worktree-sidebar p-2 text-worktree-sidebar-foreground">
+        <div className="px-2 text-xs font-semibold text-muted-foreground">Pinned</div>
+        {pinnedCards.map((card) => (
+          <WorktreeCard
+            key={card.worktree.id}
+            worktree={card.worktree}
+            repo={card.repo}
+            isActive={false}
+            inPinnedSection
+            nativeDragEnabled={false}
+          />
+        ))}
+      </div>
+    )
+  })
+}
+
+export const pinnedPrimaryCheckouts = pinnedPrimaryFixture('v2')
+export const pinnedPrimaryCheckoutsClassic = pinnedPrimaryFixture('classic')
+export const pinnedPrimaryCheckoutsCompact = pinnedPrimaryFixture('compact')
