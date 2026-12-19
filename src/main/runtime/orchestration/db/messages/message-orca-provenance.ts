@@ -37,7 +37,7 @@ export function callerMailProvenance(msg: {
   const reserved = (key: string) =>
     key === 'workerSettings' ||
     key.startsWith('workerSettings.') ||
-    (!orcaAuthored && key === 'botRequest')
+    (!orcaAuthored && (key === 'botRequest' || key === 'passive'))
   if (!msg.workerSettings && !Object.keys(parsed).some(reserved)) {
     return payload
   }

@@ -1,6 +1,7 @@
 import { scheduleMailRecheck, type MailDatabaseOwner } from './structured-mail-recheck'
 import type { MessageRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { undeliveredInboxQuery } from '../../db/messages/undelivered-inbox-query'
 
 /** How long FYI-only mail waits before it starts an idle chat, so a burst lands in one turn. */
 export const STRUCTURED_MAIL_COALESCE_MS = 2_000
@@ -139,5 +140,211 @@ export class StructuredMailBurstWait {
       waiting.cancel()
       this.waiting.delete(mailboxHandle)
     }
+  }
+}
+
+/** True only when Orca explicitly wrote reserved `passive: true` into the message's JSON payload. */
+export function isPassive(message: Pick<MessageRow, 'payload'>): boolean {
+  if (!message.payload) {
+    return false
+  }
+  try {
+    const parsed: unknown = JSON.parse(message.payload)
+    return (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      !Array.isArray(parsed) &&
+      'passive' in parsed &&
+      parsed.passive === true
+    )
+  } catch {
+    return false
+  }
+}
+
+/** Whether a non-dispatch batch consists solely of explicitly marked passive mail. */
+export function isPassiveBatch(
+  mailboxHandle: string,
+  batch: readonly Pick<MessageRow, 'payload'>[]
+): boolean {
+  return !mailboxHandle.startsWith('dispatch:') && batch.length > 0 && batch.every(isPassive)
+}
+
+/** Whether this mailbox has any deliverable unread waking mail, filtered in SQL with `LIMIT 1`
+ *  using the same eligibility rules as selection. */
+export function hasWakingUnread(
+  db: OrchestrationDb,
+  mailboxHandle: string,
+  excludeTypes: readonly string[] = []
+): boolean {
+  const held = db.getOutstandingMailboxDelivery?.(mailboxHandle)?.messageIds
+  const query = undeliveredInboxQuery(mailboxHandle, undefined, {
+    ...(held?.length ? { excludeIds: held } : {}),
+    ...(excludeTypes.length ? { excludeTypes } : {}),
+    excludePassive: true,
+    limit: 1
+  })
+  return Boolean(db.db.prepare(`SELECT 1 ${query.sql}`).get(...query.params))
+}
+
+/** Per mailbox: passive-only mail parked until waking mail arrives or the chat starts a turn that
+ *  can take it mid-turn. */
+export class StructuredMailPassiveWait {
+  private readonly waiting = new Map<string, string>()
+
+  constructor(
+    private readonly deps: {
+      /** A queued card can join a genuinely running steerable turn now; false when idle, held,
+       *  queue-only, or unreadable. */
+      canJoinTurn: (sessionId: string) => Promise<boolean>
+    }
+  ) {}
+
+  /** A park still holds: checked before a pass reads the mailbox's mail via a `LIMIT 1` SQL check
+   *  for waking mail. Waking mail, an owner change, or a joinable turn ends the park. */
+  async holding(
+    db: OrchestrationDb,
+    mailboxHandle: string,
+    sessionId: string,
+    excludeTypes: readonly string[] = []
+  ): Promise<boolean> {
+    if (this.waiting.get(mailboxHandle) !== sessionId) {
+      return false
+    }
+    if (hasWakingUnread(db, mailboxHandle, excludeTypes)) {
+      this.waiting.delete(mailboxHandle)
+      return false
+    }
+    if (await this.deps.canJoinTurn(sessionId).catch(() => false)) {
+      this.waiting.delete(mailboxHandle)
+      return false
+    }
+    return this.waiting.get(mailboxHandle) === sessionId
+  }
+
+  /** Passive-only mail parks unless a steerable turn can join; waking mail takes parked mail with it. */
+  async waits(
+    db: OrchestrationDb,
+    mailboxHandle: string,
+    sessionId: string,
+    batch: readonly Pick<MessageRow, 'payload'>[],
+    excludeTypes: readonly string[] = []
+  ): Promise<'park' | 'join' | 'send'> {
+    if (!isPassiveBatch(mailboxHandle, batch)) {
+      this.end(mailboxHandle)
+      return 'send'
+    }
+    if (await this.deps.canJoinTurn(sessionId).catch(() => false)) {
+      this.end(mailboxHandle)
+      return 'join'
+    }
+    if (hasWakingUnread(db, mailboxHandle, excludeTypes)) {
+      this.end(mailboxHandle)
+      return 'send'
+    }
+    this.waiting.set(mailboxHandle, sessionId)
+    return 'park'
+  }
+
+  /** Message types excluded from selection by live typed waiters or an arrival's reserved set. */
+  static excludedTypes(
+    deps: {
+      getMessageWaiters: (
+        handle: string
+      ) => ReadonlySet<{ typeFilter: readonly string[] | undefined }> | undefined
+    },
+    { mailboxHandle, reservedTypes }: { mailboxHandle: string; reservedTypes?: ReadonlySet<string> }
+  ): string[] {
+    const types = new Set(reservedTypes)
+    deps
+      .getMessageWaiters(mailboxHandle)
+      ?.forEach((w) => w.typeFilter?.forEach((t) => types.add(t)))
+    return [...types]
+  }
+
+  end(mailboxHandle: string): void {
+    this.waiting.delete(mailboxHandle)
+  }
+
+  forgetSession(sessionId: string): void {
+    for (const [mailboxHandle, owner] of this.waiting) {
+      if (owner === sessionId) {
+        this.waiting.delete(mailboxHandle)
+      }
+    }
+  }
+}
+
+/** Coordinates passive-only parking ahead of the 2s unmarked-FYI burst wait. */
+export class StructuredMailDeliveryWaits {
+  private readonly passive: StructuredMailPassiveWait
+  private readonly burst: StructuredMailBurstWait
+
+  constructor(deps: {
+    getDb?: MailDatabaseOwner
+    idle: (sessionId: string) => Promise<boolean>
+    canJoinTurn: (sessionId: string) => Promise<boolean>
+    redrive: (mailboxHandle: string) => void
+  }) {
+    this.passive = new StructuredMailPassiveWait({ canJoinTurn: deps.canJoinTurn })
+    this.burst = new StructuredMailBurstWait(deps)
+  }
+
+  async holding(
+    db: OrchestrationDb,
+    mailbox: string,
+    sid: string,
+    exclude: readonly string[] = []
+  ) {
+    return (
+      (await this.passive.holding(db, mailbox, sid, exclude)) ||
+      (await this.burst.holding(db, mailbox, sid))
+    )
+  }
+
+  async waits(
+    db: OrchestrationDb,
+    mailbox: string,
+    sid: string,
+    batch: readonly (CoalesceFields & Pick<MessageRow, 'payload'>)[],
+    idle: boolean | undefined,
+    exclude: readonly string[] = []
+  ): Promise<'park' | 'join' | 'send'> {
+    const mode = await this.passive.waits(db, mailbox, sid, batch, exclude)
+    if (mode !== 'send') {
+      if (mode === 'park') {
+        this.burst.end(mailbox)
+      }
+      return mode
+    }
+    return (await this.burst.waits(db, mailbox, sid, batch, idle)) ? 'park' : 'send'
+  }
+
+  end(mailbox: string): void {
+    this.passive.end(mailbox)
+    this.burst.end(mailbox)
+  }
+
+  forgetSession(sid: string): void {
+    this.passive.forgetSession(sid)
+  }
+
+  static forPointerHost(
+    deps: {
+      getDb: MailDatabaseOwner
+      host: {
+        idle?: (sid: string) => Promise<boolean>
+        canJoinTurn?: (sid: string) => Promise<boolean>
+      }
+    },
+    redrive: (mailbox: string) => void
+  ): StructuredMailDeliveryWaits {
+    return new StructuredMailDeliveryWaits({
+      getDb: deps.getDb,
+      idle: (id) => deps.host.idle?.(id) ?? Promise.resolve(false),
+      canJoinTurn: async (id) =>
+        deps.host.canJoinTurn?.(id) ?? (deps.host.idle ? !(await deps.host.idle(id)) : true),
+      redrive
+    })
   }
 }

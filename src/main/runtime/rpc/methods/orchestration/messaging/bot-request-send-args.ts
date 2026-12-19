@@ -34,4 +34,17 @@ export type SendBotRequestArgs = ActingMail & {
   chatPicked?: boolean
   /** Fall back to Home Chat at admission if the addressed chat is confirmed closed. */
   homeOnceClosed?: true
+  /** True only when the local `orchestration.send` RPC caller explicitly passed `--type status`. */
+  explicitStatus?: boolean
 }
+
+export type SendToBotOptions = Pick<
+  SendBotRequestArgs,
+  | 'senderSnapshot'
+  | 'pairedSender'
+  | 'images'
+  | 'onAdmitted'
+  | 'chatPicked'
+  | 'homeOnceClosed'
+  | 'explicitStatus'
+>

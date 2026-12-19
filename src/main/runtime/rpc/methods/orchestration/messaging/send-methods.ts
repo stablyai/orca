@@ -17,7 +17,7 @@ import {
 import { replayAcceptedSend } from './send-replay'
 import { sendRemoteMessage } from '../../../../orchestration/legacy-remote/send-remote'
 import { withPeerMailSend } from './peer-mail-send'
-import { routeBotMail } from './bot-chat-address'
+import { routeLocalSendBotMail } from './bot-chat-address'
 import { prepareSessionRecipient } from './session-recipient'
 import { sendRecipientRefusal } from './legacy-attachment-recipient-refusal'
 import { sendPointToPointMessage } from './send-point-to-point'
@@ -136,7 +136,7 @@ export const ORCHESTRATION_SEND_METHODS = [
       // `--to dispatch:<id> --item <n>`: new work for that item, which only a follow-up can take.
       const { forItem, params: forParams } = splitForItem(to, params)
       params = forParams
-      const botRoute = await routeBotMail(context, { params, from, to, sender, routing })
+      const botRoute = await routeLocalSendBotMail(context, { params, from, to, sender, routing })
       if ('receipt' in botRoute) {
         return botRoute.receipt
       }

@@ -21,10 +21,11 @@ export async function failureHeldChat(
 export function heldChatSentNext(
   record: BotRequestRecord,
   held: HeldChat | null | undefined,
-  questionLinked: boolean
+  questionLinked: boolean,
+  passive = false
 ): string {
   if (!held) {
-    return botRequestSentNext(record, questionLinked)
+    return botRequestSentNext(record, questionLinked, passive)
   }
   const bot = record.toBotName
   const chat = held.home ? 'Home chat' : `chat ${held.chat}`
