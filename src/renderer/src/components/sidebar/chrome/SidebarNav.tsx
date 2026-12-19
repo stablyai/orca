@@ -40,6 +40,13 @@ export function shouldShowArtifactsButton(
   return settings?.showArtifactsButton === true
 }
 
+/** The Bots page lives on the app rail only; Customize turns its button on. */
+export function shouldShowBotsButton(
+  settings: Partial<Pick<GlobalSettings, 'showBotsButton'>> | null | undefined
+): boolean {
+  return settings?.showBotsButton === true
+}
+
 export function shouldShowSkillsButton(
   settings: Partial<Pick<GlobalSettings, 'showSkillsButton'>> | null | undefined
 ): boolean {

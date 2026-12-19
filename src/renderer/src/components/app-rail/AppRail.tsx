@@ -1,15 +1,7 @@
 import { appStoreActions } from '@/store/actions'
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import {
-  Blocks,
-  BookOpen,
-  CalendarClock,
-  Files,
-  Layers,
-  List,
-  PanelLeftDashed,
-  Smartphone
-} from 'lucide-react'
+import { Layers, PanelLeftDashed } from 'lucide-react'
+import { appRailDestinationIcon as destinationIcon } from './app-rail-destination-icon'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
@@ -26,6 +18,7 @@ import {
   selectRevealCurrentShown
 } from './app-rail-list-state'
 import { ActivityRailButton } from './ActivityRailButton'
+import { AppRailDestinationButton } from './AppRailDestinationButton'
 import { RevealCurrentRailButton } from './RevealCurrentRailButton'
 import { WorkspaceBoardRailButton } from './WorkspaceBoardRailButton'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
@@ -245,32 +238,12 @@ export function AppRail({
         return t('auto.components.sidebar.SidebarNav.artifacts', 'Artifacts')
       case 'skills':
         return t('auto.components.sidebar.SidebarNav.skills', 'Skills')
+      case 'bots':
+        return t('components.botView.title', 'Bots')
       case 'plugins':
         return t('auto.components.settings.PluginsSettingsSection.title', 'Plugins')
       case 'mobile':
         return t('auto.components.sidebar.SidebarNav.1b5c41caee', 'Orca Mobile')
-    }
-  }
-  const destinationIcon = (
-    id: AppRailDestinationId,
-    size: number,
-    strokeWidth?: number,
-    className?: string
-  ): React.ReactNode => {
-    const props = { size, strokeWidth, className, 'aria-hidden': true }
-    switch (id) {
-      case 'tasks':
-        return <List {...props} />
-      case 'automations':
-        return <CalendarClock {...props} />
-      case 'artifacts':
-        return <Files {...props} />
-      case 'skills':
-        return <BookOpen {...props} />
-      case 'plugins':
-        return <Blocks {...props} />
-      case 'mobile':
-        return <Smartphone {...props} />
     }
   }
   const shownDestinationSet = new Set<AppRailDestinationId>(shownDestinations)
@@ -387,16 +360,15 @@ export function AppRail({
             />
           ) : null}
           {railDestinations.map((id) => (
-            <RailItem key={id} tooltip={destinationLabel(id)}>
-              <AppRailButton
-                itemId={id}
-                icon={destinationIcon(id, APP_RAIL_ICON_SIZE, APP_RAIL_ICON_STROKE_WIDTH)}
-                label={destinationLabel(id)}
-                active={destinationActive(id)}
-                tabStop={tabStopItem === id}
-                onClick={() => activateRailDestination(id)}
-              />
-            </RailItem>
+            <AppRailDestinationButton
+              key={id}
+              id={id}
+              label={destinationLabel(id)}
+              icon={destinationIcon(id, APP_RAIL_ICON_SIZE, APP_RAIL_ICON_STROKE_WIDTH)}
+              active={destinationActive(id)}
+              tabStop={tabStopItem === id}
+              onClick={() => activateRailDestination(id)}
+            />
           ))}
           {partition.more ? (
             <AppRailMoreMenu

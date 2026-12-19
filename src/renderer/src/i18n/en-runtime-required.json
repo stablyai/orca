@@ -2331,6 +2331,18 @@
     }
   },
   "components": {
+    "botView": {
+      "botCount_one": "{{count}} bot",
+      "botCount_other": "{{count}} bots",
+      "items_one": "{{count}} item needs you",
+      "items_other": "{{count}} items need you",
+      "needCount_one": "{{count}} needs you",
+      "needCount_other": "{{count}} need you",
+      "railNeedsYou_one": "{{count}} bot needs you",
+      "railNeedsYou_other": "{{count}} bots need you",
+      "waitingTotal_one": "{{count}} waiting on you",
+      "waitingTotal_other": "{{count}} waiting on you"
+    },
     "native-chat": {
       "agentMessage": {
         "foldedCount_one": "{{count}} messages",
