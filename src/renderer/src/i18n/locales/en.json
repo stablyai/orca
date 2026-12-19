@@ -25446,6 +25446,11 @@
         "closeFailed": "Couldn’t add the marked image.",
         "closeTooLarge": "Too large to draw notes on.",
         "goneNotAdded": "Notes on {{name}} weren’t added.",
+        "backToChat": "Back to chat",
+        "saveAndReturn": "Save & return to chat",
+        "unsavedChanges": "Unsaved changes",
+        "draftOnly": "Notes go to your draft. Nothing is sent.",
+        "savedToDraft": "Video notes saved to draft",
         "closeAdds": "Added to your message when you close",
         "closeAndAdd": "Close and add notes to message",
         "captureFailed": "Couldn’t capture this frame. Pin again to retry.",
@@ -28838,6 +28843,9 @@
     "updateFailed": "Failed to update project field"
   },
   "mediaPreview": {
+    "frameLimit": "Up to 8 frames. Remove notes from a frame to mark another.",
+    "notesCount": "Notes ({{count}})",
+    "tabNotes": "Notes stay in this tab until you close it.",
     "unavailable": "Unable to play this media file. The file may be unavailable or use an unsupported codec."
   },
   "workspace": {

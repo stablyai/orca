@@ -26680,6 +26680,11 @@
         "closeFailed": "Imagem não adicionada.",
         "closeTooLarge": "Grande demais para notas.",
         "goneNotAdded": "As notas sobre {{name}} não foram adicionadas.",
+        "backToChat": "Voltar ao chat",
+        "saveAndReturn": "Salvar e voltar ao chat",
+        "unsavedChanges": "Alterações não salvas",
+        "draftOnly": "As notas vão para o rascunho. Nada será enviado.",
+        "savedToDraft": "Notas do vídeo salvas no rascunho",
         "closeAdds": "Adicionadas à sua mensagem ao fechar",
         "closeAndAdd": "Fechar e adicionar as notas à mensagem",
         "openInEditor": "Abrir no editor",
@@ -29322,6 +29327,9 @@
     "updateFailed": "Falha ao atualizar campo do projeto"
   },
   "mediaPreview": {
+    "frameLimit": "Até 8 quadros. Remova as notas de um quadro para marcar outro.",
+    "notesCount": "Notas ({{count}})",
+    "tabNotes": "As notas ficam nesta aba até você fechá-la.",
     "unavailable": "Não foi possível reproduzir este arquivo de mídia. O arquivo pode estar indisponível ou usar um codec incompatível."
   },
   "workspace": {

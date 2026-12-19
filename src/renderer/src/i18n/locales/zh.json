@@ -24160,6 +24160,11 @@
         "closeFailed": "无法添加标注后的图片。",
         "closeTooLarge": "图片太大，无法绘制备注。",
         "goneNotAdded": "{{name}} 的备注未添加。",
+        "backToChat": "返回对话",
+        "saveAndReturn": "保存并返回对话",
+        "unsavedChanges": "有未保存的更改",
+        "draftOnly": "批注将添加到草稿，不会自动发送。",
+        "savedToDraft": "视频批注已保存到草稿",
         "closeAdds": "关闭时会添加到你的消息",
         "closeAndAdd": "关闭并将备注添加到消息",
         "openInEditor": "在编辑器中打开",
@@ -28628,6 +28633,9 @@
     }
   },
   "mediaPreview": {
+    "frameLimit": "最多可标记 8 帧。请删除某一帧的所有批注，再标记其他帧。",
+    "notesCount": "批注 ({{count}})",
+    "tabNotes": "关闭此标签页后，批注将被清除。",
     "unavailable": "无法播放此媒体文件，文件可能不可用或使用了不支持的编解码器"
   },
   "projectBoard": {
