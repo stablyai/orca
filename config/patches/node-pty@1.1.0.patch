@@ -709,7 +709,7 @@ index c53e086b4968d6fb0bf601ace3a813809433fedb..7b5d219c2188df0eaaf9ff7b2aff7ef8
  
  interface IConptyProcess {
 diff --git a/src/unix/pty.cc b/src/unix/pty.cc
-index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..4b0c4d6fbd7e437d08e50661777885c742bc0629 100644
+index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..89cd6f9c96d5f70eb6c9955270b062ef3b90d56d 100644
 --- a/src/unix/pty.cc
 +++ b/src/unix/pty.cc
 @@ -23,8 +23,11 @@
@@ -764,17 +764,20 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..4b0c4d6fbd7e437d08e50661777885c7
  /* Some platforms name VWERASE and VDISCARD differently */
  #if !defined(VWERASE) && defined(VWERSE)
  #define VWERASE	VWERSE
-@@ -67,6 +103,9 @@
+@@ -67,6 +103,12 @@
  #include <sys/event.h>
  #include <sys/sysctl.h>
  #include <termios.h>
 +#include <vis.h>
 +#include <xlocale.h>
 +#include <algorithm>
++#include <dispatch/dispatch.h>
++#include <memory>
++#include <mutex>
  #endif
  
  /* NSIG - macro for highest signal + 1, should be defined */
-@@ -167,6 +206,7 @@ void SetupExitCallback(Napi::Env env, Napi::Function cb, pid_t pid) {
+@@ -167,6 +209,7 @@ void SetupExitCallback(Napi::Env env, Napi::Function cb, pid_t pid) {
          }
        }
      }
@@ -782,7 +785,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..4b0c4d6fbd7e437d08e50661777885c7
  #else
      while (true) {
        errno = 0;
-@@ -228,6 +268,9 @@ Napi::Value PtyGetProc(const Napi::CallbackInfo& info);
+@@ -228,6 +271,9 @@ Napi::Value PtyGetProc(const Napi::CallbackInfo& info);
  static int
  pty_nonblock(int);
  
@@ -792,7 +795,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..4b0c4d6fbd7e437d08e50661777885c7
  #if defined(__APPLE__)
  static char *
  pty_getproc(int);
-@@ -237,13 +280,23 @@ pty_getproc(int, char *);
+@@ -237,13 +283,23 @@ pty_getproc(int, char *);
  #endif
  
  #if defined(__APPLE__) || defined(__OpenBSD__)
@@ -817,7 +820,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..4b0c4d6fbd7e437d08e50661777885c7
  #endif
  
  struct DelBuf {
-@@ -345,8 +398,8 @@ Napi::Value PtyFork(const Napi::CallbackInfo& info) {
+@@ -345,8 +401,8 @@ Napi::Value PtyFork(const Napi::CallbackInfo& info) {
    term->c_cc[VSTATUS] = 20;
    #endif
  
@@ -828,7 +831,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..4b0c4d6fbd7e437d08e50661777885c7
  
    // helperPath
    std::string helper_path = info[9].As<Napi::String>();
-@@ -367,14 +420,18 @@ Napi::Value PtyFork(const Napi::CallbackInfo& info) {
+@@ -367,14 +423,18 @@ Napi::Value PtyFork(const Napi::CallbackInfo& info) {
      argv[i + 3] = strdup(arg.c_str());
    }
  
@@ -851,7 +854,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..4b0c4d6fbd7e437d08e50661777885c7
  #else
    int argc = argv_.Length();
    int argl = argc + 2;
-@@ -445,6 +502,9 @@ Napi::Value PtyFork(const Napi::CallbackInfo& info) {
+@@ -445,6 +505,9 @@ Napi::Value PtyFork(const Napi::CallbackInfo& info) {
        if (pty_nonblock(master) == -1) {
          throw Napi::Error::New(napiEnv, "Could not set master fd to nonblocking.");
        }
@@ -861,7 +864,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..4b0c4d6fbd7e437d08e50661777885c7
    }
  #endif
  
-@@ -504,11 +564,11 @@ Napi::Value PtyResize(const Napi::CallbackInfo& info) {
+@@ -504,11 +567,11 @@ Napi::Value PtyResize(const Napi::CallbackInfo& info) {
    Napi::Env env(info.Env());
    Napi::HandleScope scope(env);
  
@@ -876,7 +879,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..4b0c4d6fbd7e437d08e50661777885c7
    }
  
    int fd = info[0].As<Napi::Number>().Int32Value();
-@@ -516,8 +576,8 @@ Napi::Value PtyResize(const Napi::CallbackInfo& info) {
+@@ -516,8 +579,8 @@ Napi::Value PtyResize(const Napi::CallbackInfo& info) {
    struct winsize winp;
    winp.ws_col = info[1].As<Napi::Number>().Int32Value();
    winp.ws_row = info[2].As<Napi::Number>().Int32Value();
@@ -887,7 +890,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..4b0c4d6fbd7e437d08e50661777885c7
  
    if (ioctl(fd, TIOCSWINSZ, &winp) == -1) {
      switch (errno) {
-@@ -586,6 +646,23 @@ pty_nonblock(int fd) {
+@@ -586,6 +649,23 @@ pty_nonblock(int fd) {
    return fcntl(fd, F_SETFL, flags | O_NONBLOCK);
  }
  
@@ -911,7 +914,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..4b0c4d6fbd7e437d08e50661777885c7
  /**
   * pty_getproc
   * Taken from tmux.
-@@ -684,15 +761,73 @@ pty_getproc(int fd, char *tty) {
+@@ -684,15 +764,73 @@ pty_getproc(int fd, char *tty) {
  #endif
  
  #if defined(__APPLE__)
@@ -987,7 +990,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..4b0c4d6fbd7e437d08e50661777885c7
  
    for (; count < 3; count++) {
      low_fds[count] = posix_openpt(O_RDWR);
-@@ -706,81 +841,496 @@ pty_posix_spawn(char** argv, char** env,
+@@ -706,81 +844,527 @@ pty_posix_spawn(char** argv, char** env,
                POSIX_SPAWN_SETSID;
    *master = posix_openpt(O_RDWR);
    if (*master == -1) {
@@ -1403,15 +1406,64 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..4b0c4d6fbd7e437d08e50661777885c7
 +  return query;
 +}
 +
-+class OrcaProcessTableWorker : public Napi::AsyncWorker {
++// Keep lookups on stuck mounts from exhausting the daemon's libuv pool.
++class OrcaProcessRead {
++ public:
++  explicit OrcaProcessRead(Napi::Env env) : deferred_(Napi::Promise::Deferred::New(env)) {}
++  virtual ~OrcaProcessRead() = default;
++
++  static Napi::Promise Queue(Napi::Env env, std::shared_ptr<OrcaProcessRead> read) {
++    // A worker can exit mid-read. Serialize finalization with posting the result, never with the syscall.
++    read->reply_ = Reply::New(env, "OrcaProcessRead", 0, 1, read.get(),
++        [read](Napi::Env, void*, OrcaProcessRead*) { read->Finish(false); });
++    dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
++      try {
++        read->Execute();
++      } catch (const std::exception& error) {
++        read->SetError(error.what());
++      }
++      read->Finish(true);
++    });
++    return read->deferred_.Promise();
++  }
++
++ protected:
++  virtual void Execute() = 0;
++  virtual void Resolve(Napi::Env) = 0;
++  void SetError(const char* error) { error_ = error; }
++  Napi::Promise::Deferred deferred_;
++
++ private:
++  void Finish(bool deliver) {
++    std::lock_guard<std::mutex> lock(mutex_);
++    if (!replyPending_) return;
++    replyPending_ = false;
++    // napi_closing already consumes the thread reference.
++    if (!deliver || reply_.NonBlockingCall() != napi_closing) reply_.Release();
++  }
++
++  static void Complete(Napi::Env env, Napi::Function, OrcaProcessRead* read, void*) {
++    if (env == nullptr) return;
++    if (read->error_.empty()) {
++      read->Resolve(env);
++    } else {
++      read->deferred_.Reject(Napi::Error::New(env, read->error_).Value());
++    }
++  }
++
++  using Reply = Napi::TypedThreadSafeFunction<OrcaProcessRead, void, Complete>;
++  Reply reply_;
++  bool replyPending_ = true;
++  std::mutex mutex_;
++  std::string error_;
++};
++
++class OrcaProcessTableWorker : public OrcaProcessRead {
 + public:
 +  OrcaProcessTableWorker(Napi::Env env, orca_process_query query)
-+      : Napi::AsyncWorker(env),
-+        deferred_(Napi::Promise::Deferred::New(env)),
++      : OrcaProcessRead(env),
 +        query_(std::move(query)),
 +        status_(-1) {}
-+
-+  Napi::Promise Promise() { return deferred_.Promise(); }
 +
 +  void Execute() override {
 +    status_ = orca_gather_process_table(query_, &rows_);
@@ -1420,39 +1472,29 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..4b0c4d6fbd7e437d08e50661777885c7
 +    }
 +  }
 +
-+  void OnOK() override {
-+    Napi::Env env = Env();
++  void Resolve(Napi::Env env) override {
 +    // ps exits 1 without output when -t names no terminal.
 +    deferred_.Resolve(status_ == 1 ? env.Null()
 +                                   : Napi::Value(orca_process_rows_to_js(env, query_.include_command, rows_)));
 +  }
 +
-+  void OnError(const Napi::Error& error) override {
-+    deferred_.Reject(error.Value());
-+  }
-+
 + private:
-+  Napi::Promise::Deferred deferred_;
 +  orca_process_query query_;
 +  int status_;
 +  std::vector<orca_process_row> rows_;
 +};
 +
 +Napi::Value OrcaProcessTableAsync(const Napi::CallbackInfo& info) {
-+  OrcaProcessTableWorker* worker = new OrcaProcessTableWorker(info.Env(), orca_read_process_query(info));
-+  Napi::Promise promise = worker->Promise();
-+  worker->Queue();
-+  return promise;
++  return OrcaProcessRead::Queue(info.Env(),
++      std::make_shared<OrcaProcessTableWorker>(info.Env(), orca_read_process_query(info)));
 +}
 +
 +// PROC_PIDVNODEPATHINFO stats the cwd vnode and proc_pidpath may ask the filesystem for a path, so either can block
-+// on a dead network mount: both run on a worker thread and JS bounds how many may be outstanding.
-+class OrcaProcessPathWorker : public Napi::AsyncWorker {
++// on a dead network mount. JS bounds how many may be outstanding.
++class OrcaProcessPathWorker : public OrcaProcessRead {
 + public:
 +  OrcaProcessPathWorker(Napi::Env env, pid_t pid, bool cwd)
-+      : Napi::AsyncWorker(env), deferred_(Napi::Promise::Deferred::New(env)), pid_(pid), cwd_(cwd), found_(false) {}
-+
-+  Napi::Promise Promise() { return deferred_.Promise(); }
++      : OrcaProcessRead(env), pid_(pid), cwd_(cwd), found_(false) {}
 +
 +  void Execute() override {
 +    if (cwd_) {
@@ -1472,17 +1514,11 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..4b0c4d6fbd7e437d08e50661777885c7
 +    }
 +  }
 +
-+  void OnOK() override {
-+    Napi::Env env = Env();
++  void Resolve(Napi::Env env) override {
 +    deferred_.Resolve(found_ ? Napi::Value(Napi::String::New(env, path_)) : env.Null());
 +  }
 +
-+  void OnError(const Napi::Error& error) override {
-+    deferred_.Reject(error.Value());
-+  }
-+
 + private:
-+  Napi::Promise::Deferred deferred_;
 +  pid_t pid_;
 +  bool cwd_;
 +  bool found_;
@@ -1495,10 +1531,8 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..4b0c4d6fbd7e437d08e50661777885c7
 +  if (info.Length() < 1 || !info[0].IsNumber()) {
 +    throw Napi::TypeError::New(env, cwd ? "Usage: readProcessCwd(pid)" : "Usage: readProcessPath(pid)");
 +  }
-+  OrcaProcessPathWorker* worker = new OrcaProcessPathWorker(env, info[0].As<Napi::Number>().Int32Value(), cwd);
-+  Napi::Promise promise = worker->Promise();
-+  worker->Queue();
-+  return promise;
++  return OrcaProcessRead::Queue(env,
++      std::make_shared<OrcaProcessPathWorker>(env, info[0].As<Napi::Number>().Int32Value(), cwd));
 +}
 +
 +Napi::Value OrcaReadProcessCwd(const Napi::CallbackInfo& info) {
@@ -1510,7 +1544,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..4b0c4d6fbd7e437d08e50661777885c7
  }
  #endif
  
-@@ -788,11 +1338,201 @@ done:
+@@ -788,11 +1372,201 @@ done:
   * Init
   */
  

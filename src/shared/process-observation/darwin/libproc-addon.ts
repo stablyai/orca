@@ -1,3 +1,4 @@
+import { PrioritySemaphore } from '../../concurrency/priority-semaphore'
 import { isBunStandaloneRuntime } from '../../runtime/bun-compiled-executable'
 import { installSiblingRequire } from '../../runtime/install-sibling-require'
 import {
@@ -43,7 +44,7 @@ export type LibprocQuery = {
 }
 
 export type LibprocAddon = {
-  /** Reads on a libuv worker thread; argv for a whole table costs ~20ms of syscalls. */
+  /** Reads off the event loop; argv for a whole table costs ~20ms of syscalls. */
   readProcessTable: (query: LibprocQuery) => Promise<LibprocProcessRow[] | null>
   /** PROC_PIDVNODEPATHINFO and proc_pidpath can block on a dead network mount, so both run on a worker thread.
    * Absent from a #35987 pty.node, which still reads the table: cwd and path then come from lsof. */
@@ -67,6 +68,23 @@ function isLibprocAddon(native: unknown): native is LibprocAddon {
   )
 }
 
+// Match the previous four active workers. Eight simultaneous argv scans contend in the kernel.
+function boundTableScans(addon: LibprocAddon): LibprocAddon {
+  const slots = new PrioritySemaphore(4)
+  return {
+    readProcessCwd: addon.readProcessCwd,
+    readProcessPath: addon.readProcessPath,
+    async readProcessTable(query) {
+      const release = await slots.acquire(0)
+      try {
+        return await addon.readProcessTable(query)
+      } finally {
+        release()
+      }
+    }
+  }
+}
+
 /** The in-process reader, or null where ps/lsof must still run (non-macOS, an unpatched or unloadable node-pty).
  * Vitest keeps the subprocess path so ps fixtures stay authoritative. */
 export function loadLibprocAddon(): LibprocAddon | null {
@@ -87,7 +105,7 @@ export function loadLibprocAddon(): LibprocAddon | null {
         : null
     // An older pty.node exports positional processTable() instead; it must not match. Its synchronous processCwd and
     // processPath are never called: they can block the event loop on a dead mount.
-    cachedAddon = isLibprocAddon(native) ? native : null
+    cachedAddon = isLibprocAddon(native) ? boundTableScans(native) : null
     if (cachedAddon && !hasAsyncPathReads(cachedAddon)) {
       console.warn('[process-table] node-pty lacks the async cwd/path reader; using lsof for those')
     }
@@ -101,7 +119,7 @@ export function loadLibprocAddon(): LibprocAddon | null {
   return cachedAddon
 }
 
-// A lookup stuck on a dead mount pins its worker thread in the kernel; cap them so the rest of the libuv pool stays free.
+// Bound the number of workers a dead mount can pin in the kernel.
 const MAX_OUTSTANDING_PATH_READS = 2
 // Path lookups take microseconds; past this the mount is wedged and lsof -b answers instead. lsof can block in the same
 // PROC_PIDVNODEPATHINFO, but in a child process (one per pid), not on this process's thread pool.
