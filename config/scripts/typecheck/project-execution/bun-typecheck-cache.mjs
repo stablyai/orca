@@ -1,5 +1,15 @@
 import { runProcessSync } from '@orca/process-host'
-import { constants, copyFileSync, existsSync, lstatSync, mkdirSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import {
+  constants,
+  copyFileSync,
+  existsSync,
+  linkSync,
+  lstatSync,
+  mkdirSync,
+  unlinkSync,
+  utimesSync
+} from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { readPinnedBunVersion } from '../../tool-invocation/pinned-bun-executable.mjs'
 
@@ -35,8 +45,14 @@ function seedFromPrimaryWorktree(root, cacheFile) {
     }
     const source = join(primary, relative(root, cacheFile))
     if (lstatSync(source).isFile()) {
-      // Each worktree must be able to update its copy independently.
-      copyFileSync(source, cacheFile, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE)
+      // Publish a complete, independent copy only if another check hasn't won the race.
+      const staging = `${cacheFile}.${randomUUID()}`
+      copyFileSync(source, staging, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE)
+      try {
+        linkSync(staging, cacheFile)
+      } finally {
+        unlinkSync(staging)
+      }
     }
   } catch {
     // A missing or unavailable seed just costs a cold check.
@@ -48,6 +64,9 @@ export function bunIncrementalArgs(config, root, threads, cwd = root) {
   const project = relative(root, resolve(root, config)).replaceAll(/[\\/]/g, '-')
   const stem = join(directory, `${project}-${threads}`)
   mkdirSync(directory, { recursive: true })
+  // Unchanged checks leave build info untouched. Keep the directory out of idle reclamation.
+  const now = new Date()
+  utimesSync(directory, now, now)
   // Bun inserts .bun-check before the build info extension.
   seedFromPrimaryWorktree(root, `${stem}.bun-check.tsbuildinfo`)
   return ['--incremental', '--tsBuildInfoFile', relative(cwd, `${stem}.tsbuildinfo`)]
