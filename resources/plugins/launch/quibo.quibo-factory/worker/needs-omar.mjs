@@ -59,7 +59,7 @@ export function buildQueue({ tickets, messages, agents, names, rules, column }) 
 }
 
 /** @param {import('orca/worker').OrcaWorker} orca */
-export function registerNeedsOmar(orca) {
+function createQueueReader(orca) {
   async function setting(key) {
     return String((await orca.settings.get(key)) ?? '').trim()
   }
@@ -78,8 +78,7 @@ export function registerNeedsOmar(orca) {
     }
   }
 
-  orca.panels.handle('needs-omar', async () => {
-    const sample = await sampleMode(orca)
+  return async (sample) => {
     const { agents, warning } = await blockedAgents(sample)
     const names = await humanNames(orca)
     const rules = createStatusRules({
@@ -106,11 +105,20 @@ export function registerNeedsOmar(orca) {
       const safe = error instanceof PgReaderError || error instanceof MissingDsnError
       failed = `Tickets and escalations are not listed. ${safe ? error.message : 'Cannot connect to the database.'}`
     }
-    const items = buildQueue({ tickets, messages, agents, names, rules, column })
     return {
-      items: items.slice(0, MAX_ITEMS),
-      total: items.length,
-      warnings: [failed, warning].filter(Boolean)
+      items: buildQueue({ tickets, messages, agents, names, rules, column }),
+      warnings: [failed, warning].filter(Boolean),
+      failed: { factory: failed !== null, agents: warning !== null }
     }
+  }
+}
+
+/** @param {import('orca/worker').OrcaWorker} orca */
+export function registerNeedsOmar(orca) {
+  const readQueue = createQueueReader(orca)
+  orca.panels.handle('needs-omar', async () => {
+    const { items, warnings } = await readQueue(await sampleMode(orca))
+    return { items: items.slice(0, MAX_ITEMS), total: items.length, warnings }
   })
+  return readQueue
 }
