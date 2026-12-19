@@ -1,5 +1,6 @@
 // Share query ranking between create-menu actions and agent launch options.
 
+import { foldDottedI } from '../../../../../shared/palette-match/normalized-text'
 import { composeQuickOpenText } from '../../../../../shared/quick-open/quick-open-path-search'
 
 export type QueryTokenMatch = {
@@ -8,9 +9,7 @@ export type QueryTokenMatch = {
 }
 
 export function normalizeMatchQuery(value: string): string {
-  const lower = composeQuickOpenText(foldMatchQueryWhitespace(value).toLowerCase())
-  // Turkish İ lowercases to i + U+0307; drop the dot so it matches plain i in labels.
-  return lower.includes('\u0307') ? lower.replace(/i\u0307/g, 'i') : lower
+  return foldDottedI(composeQuickOpenText(foldMatchQueryWhitespace(value).toLowerCase()))
 }
 
 // Keep whitespace folding linear for large pasted queries.

@@ -1,4 +1,6 @@
 import {
+  foldDottedI,
+  LOWERCASE_DOTTED_I,
   mapNormalizedRange,
   mergeMatchRanges,
   normalizePaletteText,
@@ -60,23 +62,32 @@ function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): Mat
     return coverFoldedTokens(text, tokens)
   }
   const plain = coverTokens(lowered, tokens, null)
-  if (
-    plain ||
-    !tokens.some((token) => NON_ASCII.test(token.text)) ||
-    !MAY_CHANGE_UNDER_NFC.test(text)
-  ) {
-    return plain
+  if (plain) {
+    // Why: a range ending inside a decomposed İ splits its grapheme; folded ranges cover it whole.
+    if (!plain.some((range) => lowered.startsWith(LOWERCASE_DOTTED_I, range.end - 1))) {
+      return plain
+    }
+    return coverFoldedTokens(text, tokens) ?? plain
   }
-  // Non-ASCII query tokens are composed, so decomposed (NFD) text may still match once composed.
-  // Why: a whole-string NFC + includes prefilter is cheap; per-character folding only runs on a hit.
-  const composed = text.normalize('NFC')
-  if (composed === text) {
+  // On a miss, ASCII tokens can only gain a match from a dropped İ dot; others also from NFD composing.
+  const composed =
+    !tokens.some((token) => NON_ASCII.test(token.text)) || !MAY_CHANGE_UNDER_NFC.test(text)
+      ? text
+      : text.normalize('NFC')
+  if (composed === text && !hasLowercaseDottedI(lowered)) {
     return null
   }
-  const composedLower = composed.toLowerCase()
+  // Why: a whole-string NFC + includes prefilter is cheap; per-character folding only runs on a hit.
+  const composedLower = foldDottedI(composed.toLowerCase())
   return tokens.every((token) => composedLower.includes(token.text))
     ? coverFoldedTokens(text, tokens)
     : null
+}
+
+// Why: the dot is rare, so a one-character scan rejects most text before the two-character search.
+function hasLowercaseDottedI(lowered: string): boolean {
+  const dot = lowered.indexOf('\u0307', 1)
+  return dot !== -1 && lowered.includes(LOWERCASE_DOTTED_I, dot - 1)
 }
 
 export function matchWorkspaceTabAgentSnippet(
