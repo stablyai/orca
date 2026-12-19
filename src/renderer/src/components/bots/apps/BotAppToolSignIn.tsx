@@ -45,7 +45,7 @@ export function ToolSignInFailed({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const signIn = useBotToolSignIn(bot, phase.name)
+  const signIn = useBotToolSignIn(bot, phase.name, phase.id)
   const failure = phase.owned ? signIn.failure : undefined
   const unsupported = failure === 'unsupported'
   const title = unsupported
@@ -85,7 +85,7 @@ export function ToolSignInFailed({
               <Button
                 size="sm"
                 onClick={() =>
-                  void removeBotTool(bot, phase.name).then(onClose, (error: unknown) =>
+                  void removeBotTool(bot, phase.name, phase.id).then(onClose, (error: unknown) =>
                     onError(botToolErrorMessage(error))
                   )
                 }
@@ -126,9 +126,9 @@ export function ToolSignIn({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { active, outcome } = useBotToolSignIn(bot, phase.name)
+  const { active, outcome } = useBotToolSignIn(bot, phase.name, phase.id)
   // A sign-in the bot's host runs for this device: its page is open here; its address comes back by paste.
-  const host = useBotToolHostSignIn(bot, phase.name)
+  const host = useBotToolHostSignIn(bot, phase.name, phase.id)
   const hosted = active ? host : null
   const hostedUrl = hosted?.paste ? hosted.url : null
   const regularUrl = hosted?.regularBrowser ? hosted.url : null
@@ -168,7 +168,7 @@ export function ToolSignIn({
               { app: title }
             )}
           />
-          <BotToolFinishSignIn bot={bot} name={phase.name} />
+          <BotToolFinishSignIn bot={bot} name={phase.name} toolId={phase.id} />
         </div>
       </>
     )
@@ -246,7 +246,7 @@ export function ToolSignIn({
         }
         footer={
           hostedUrl ? (
-            <BotToolFinishSignIn bot={bot} name={phase.name} />
+            <BotToolFinishSignIn bot={bot} name={phase.name} toolId={phase.id} />
           ) : phase.owned ? null : (
             <Button variant="link" size="inlineText" onClick={() => onPaste(true)}>
               {t('bots.apps.paste.remoteSignIn', 'Remote sign-in')}

@@ -1,4 +1,10 @@
 import { createHash } from 'node:crypto'
+import {
+  botToolNamingFingerprint,
+  dropBotToolNaming,
+  finishBotToolNamingInTransaction,
+  takeBotToolNaming
+} from './bot-tool-naming-flag'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -26,6 +32,7 @@ import {
 } from './bot-tool-oauth-tokens'
 import { settleBotToolRevocations, signOutBotTool } from './bot-tool-oauth-revoke'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
+import { claimBotToolSignIn, completeFlowSignIn } from './bot-tool-sign-in-flows'
 import { OAuthFetchRefused, secureOAuthFetch } from './secure-oauth-fetch'
 
 type Hit = { method: string; path: string; body: URLSearchParams | Record<string, unknown> | null }
@@ -514,6 +521,74 @@ describe('Orca signing in to a bot’s app', () => {
     expect(botToolSignInState({ folder, credentialId: 'cred-0002' })).toEqual({
       state: 'signed-out'
     })
+  })
+
+  it('keeps a new tool’s naming flag through its first sign-in, and runs that flow’s follow-up after', async () => {
+    const folder = tempDir('bot-home-')
+    const named = { folder, credentialId: 'cred-0003' }
+    const added = { name: 'app', url: app.url, credential: named.credentialId }
+    const namedEntry = botToolNamingFingerprint(added)
+    await changeBotToolServers(
+      folder,
+      (servers) => [...servers, added],
+      undefined,
+      undefined,
+      new Map([
+        [
+          named.credentialId,
+          { url: app.url, signIn: true as const, nameFromServer: 'app', namedEntry }
+        ]
+      ])
+    )
+    const seen: (number | undefined)[] = []
+    const flow = claimBotToolSignIn(named, (signedIn) =>
+      seen.push(readBotToolOAuth(signedIn.folder, signedIn.credentialId)?.grant)
+    )
+    const attempt = await beginBotToolSignIn(named, { redirectUri: REDIRECT })
+    const query = new URLSearchParams({
+      code: app.approve(attempt.authorizationUrl),
+      state: attempt.state,
+      iss: app.base
+    })
+    expect(await completeFlowSignIn(flow, attempt, query)).toBeNull()
+    // The grant bump ends the signed-out credential, which must not drop the follow-up.
+    expect(seen).toEqual([1])
+    expect(readBotToolOAuth(folder, named.credentialId)?.record).toMatchObject({
+      nameFromServer: 'app',
+      namedEntry,
+      tokens: { access_token: expect.any(String) }
+    })
+    // The rename compares the entry as read back against the one fingerprinted at add.
+    const [stored] = await readBotToolServers(folder)
+    expect(botToolNamingFingerprint(stored)).toBe(namedEntry)
+    expect(botToolNamingFingerprint({ ...stored, url: `${app.url}/edited` })).not.toBe(namedEntry)
+  })
+
+  it('lets an edit in any Orca end a rename already taken from the mark', async () => {
+    const folder = tempDir('bot-home-')
+    const key = { folder, credentialId: 'cred-0004' }
+    const add = async (credentialId: string) =>
+      changeBotToolServers(
+        folder,
+        (servers) => [...servers, { name: credentialId, url: app.url, credential: credentialId }],
+        undefined,
+        undefined,
+        new Map([[credentialId, { url: app.url, signIn: true as const, nameFromServer: 'app' }]])
+      )
+    await add(key.credentialId)
+    const taken = await takeBotToolNaming(key)
+    expect(taken?.generated).toBe('app')
+    // The mark is spent: a second sign-in takes nothing.
+    expect(await takeBotToolNaming(key)).toBeNull()
+    await dropBotToolNaming(key)
+    expect(await finishBotToolNamingInTransaction(key, taken!.token)).toBe(false)
+
+    const kept = { folder, credentialId: 'cred-0005' }
+    await add(kept.credentialId)
+    const untouched = await takeBotToolNaming(kept)
+    expect(await finishBotToolNamingInTransaction(kept, untouched!.token)).toBe(true)
+    // Once finished, the token is spent too.
+    expect(await finishBotToolNamingInTransaction(kept, untouched!.token)).toBe(false)
   })
 
   it('adds neither the tool nor its sign-in when the sign-in can’t be stored', async () => {

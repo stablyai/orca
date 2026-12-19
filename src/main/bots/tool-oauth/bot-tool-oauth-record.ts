@@ -35,7 +35,13 @@ export const BotToolOAuthRecordSchema = lazyZodSchema(() =>
     /** Why the app refused the stored sign-in, so the row asks for a new one. */
     lost: z.enum(['grant', 'client']).optional(),
     /** Why the last sign-in couldn't start; cleared by the next sign-in or a sign-out. */
-    problem: z.enum(['unsupported', 'unreachable']).optional()
+    problem: z.enum(['unsupported', 'unreachable']).optional(),
+    /** The name Orca made up at add; the first sign-in may rename a tool still under it. */
+    nameFromServer: z.string().max(64).optional(),
+    /** The tool's entry as added (`botToolNamingFingerprint`): an edit since stops the rename. */
+    namedEntry: z.string().max(64).optional(),
+    /** A rename taken from the mark and still under way; an edit in any Orca clears it, ending that rename. */
+    namingToken: z.string().max(64).optional()
   })
 )
 export type BotToolOAuthRecord = z.infer<typeof BotToolOAuthRecordSchema>

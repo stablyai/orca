@@ -50,17 +50,22 @@ const messageOf = (error: unknown) =>
 export function useBotToolPhoneSignIn(args: {
   client: RpcClient | null
   botId: string
-  tool: Pick<PhoneOwnTool, 'name' | 'signIn'>
+  tool: Pick<PhoneOwnTool, 'name' | 'signIn' | 'id'>
   hostName: string
   onSignedIn: () => void
 }): BotToolPhoneSignIn {
   const { botId } = args
   const name = args.tool.name
+  const latest = useRef(args.tool)
+  useEffect(() => {
+    latest.current = args.tool
+  })
   // A tool its agent's CLI signs in to has no Orca-owned attempt.
   const signsIn = args.tool.signIn !== undefined
+  // Not keyed by name: a rename mid sign-in must not end the flow it follows.
   const owned = useMemo(
-    () => (signsIn ? botOwnedSignInOps(botId, name) : null),
-    [signsIn, botId, name]
+    () => (signsIn ? botOwnedSignInOps(botId, () => latest.current) : null),
+    [signsIn, botId]
   )
   return usePhoneToolSignIn({ ...args, owned, held: { botId, name } })
 }

@@ -107,6 +107,7 @@
 4 src/main/bots/tool-oauth/bot-tool-oauth-sign-in.ts
 14 src/main/bots/tool-oauth/bot-tool-oauth-tokens.ts # +2: loseGrant, the existing lost-grant commit shared with the refused-fresh-token path (failure only)
 3 src/main/bots/tool-oauth/bot-tool-owned-sign-in.ts # +1 botOwnTool now reads the credential store in its own file; it always did, through botToolSignInState
+1 src/main/bots/tool-oauth/bot-tool-server-name.ts # changeBotToolServers: one tools-file rename per tool, once after its first sign-in; every tools-file writer shares this sync store read until it has an async writer
 3 src/main/bots/tool-oauth/bot-tool-sign-in-attempts.ts
 7 src/main/bots/tool-oauth/bot-tool-sign-in-flows.ts
 2 src/main/bots/tool-relay/bot-tool-relay.ts

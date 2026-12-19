@@ -25,6 +25,8 @@ import {
 
 type PastedServer = { server: BotToolServer; namedByPaste: boolean }
 
+export const URL_PASTE = /^https?:|^[a-z][a-z0-9+.-]*:\/\//i
+
 /** Throws in the reader's words (English for main and the CLI) when the paste is no server. */
 export function parseBotToolPaste(
   source: string,
@@ -48,7 +50,7 @@ function readPastedServer(
       )
     )
   }
-  if (/^https?:|^[a-z][a-z0-9+.-]*:\/\//i.test(text)) {
+  if (URL_PASTE.test(text)) {
     const result = BotToolServerSchema.safeParse({ name: botToolNameFrom(text), url: text })
     if (!result.success) {
       throw new Error(

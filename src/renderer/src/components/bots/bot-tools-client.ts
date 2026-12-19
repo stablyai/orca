@@ -4,6 +4,8 @@ import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { botErrorMessage, botFailureMessage } from './bot-presentation'
 import { changed, subscribe } from './bot-tools-revision'
+import { botHostTakes } from './bot-host-capability'
+import { BOTS_TOOLS_SERVER_NAME_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import type {
   BotOwnTool,
   BotTools,
@@ -83,25 +85,34 @@ export async function addBotTool(bot: BotRef, source: string, name?: string): Pr
 export function readBotToolContext(bot: BotRef): Promise<BotToolContext> {
   return callBotRpc(bot, 'bots.tools.context', { botId: bot.id })
 }
-export function readBotToolDetails(bot: BotRef, name: string): Promise<BotToolDetails> {
-  return callBotRpc(bot, 'bots.tools.details', { botId: bot.id, name })
+export function readBotToolDetails(
+  bot: BotRef,
+  name: string,
+  id?: string
+): Promise<BotToolDetails> {
+  return callBotRpc(bot, 'bots.tools.details', { botId: bot.id, name, ...(id ? { id } : {}) })
 }
 export async function saveBotTool(
   bot: BotRef,
   config: BotToolInput,
-  edit?: { name: string; version: string }
+  /** `id`: only from a host that lists ids, which takes it. */
+  edit?: { name: string; version: string; id?: string },
+  generatedName = false
 ): Promise<BotOwnTool> {
+  // Only a host that takes the field gets it; an older one's strict add would refuse the call.
+  const generated =
+    !edit && generatedName && botHostTakes(bot, BOTS_TOOLS_SERVER_NAME_RUNTIME_CAPABILITY)
   const { tool } = await callBotRpc<{ tool: BotOwnTool }>(
     bot,
     edit ? 'bots.tools.update' : 'bots.tools.add',
-    { botId: bot.id, config, ...edit }
+    { botId: bot.id, config, ...edit, ...(generated ? { generatedName: true } : {}) }
   )
   changed()
   return tool
 }
 
-export async function removeBotTool(bot: BotRef, name: string): Promise<void> {
-  await callBotRpc(bot, 'bots.tools.remove', { botId: bot.id, name })
+export async function removeBotTool(bot: BotRef, name: string, id?: string): Promise<void> {
+  await callBotRpc(bot, 'bots.tools.remove', { botId: bot.id, name, ...(id ? { id } : {}) })
   changed()
 }
 
@@ -118,16 +129,18 @@ export async function connectBotTool(
   bot: BotRef,
   name: string,
   owned = false,
-  destination?: ConnectorBrowser
+  destination?: ConnectorBrowser,
+  /** The tool's opaque id: Orca's sign-in starts on that tool, never one at its old name. */
+  id?: string
 ): Promise<string | null> {
-  const key = startedKey(bot, name)
+  const key = startedKey(bot, name, id)
   cliLoopbacks.cancel(key)
   begin(key)
   const start = newestStart.get(key)
   // The web client has no Orca browser and signs in by pasting; a desktop opens a server bot's
   // page in that server's own session, or in the regular browser with paste.
   if (owned && isPairedWebClientWindow()) {
-    return signInOnHost(bot, name, 'paste')
+    return signInOnHost(bot, name, 'paste', undefined, id)
   }
   if (owned) {
     const target =
@@ -137,7 +150,7 @@ export async function connectBotTool(
         pairedFallback: true
       })[0]
     const mode = bot.hostId !== LOCAL_EXECUTION_HOST_ID && target === 'regular' ? 'paste' : 'routed'
-    return signInOnHost(bot, name, mode, target)
+    return signInOnHost(bot, name, mode, target, id)
   }
   const answer = await callBotRpc<ConnectAnswer>(bot, 'bots.tools.connect', {
     botId: bot.id,
@@ -175,7 +188,7 @@ export async function connectBotTool(
         answer.authorizationUrl,
         SIGN_IN_WATCH_MS,
         (address) =>
-          finishBotToolSignIn(bot, name, address).then(
+          finishBotToolSignIn(bot, name, address, id).then(
             () => ({ ok: true }),
             (err) => (clear(), { ok: false, line: botToolErrorMessage(err) })
           ),
@@ -209,9 +222,10 @@ export async function connectBotTool(
 export async function finishBotToolSignIn(
   bot: BotRef,
   name: string,
-  address: string
+  address: string,
+  id?: string
 ): Promise<void> {
-  const key = startedKey(bot, name)
+  const key = startedKey(bot, name, id)
   if (hostAttempts.has(key)) {
     await finishOnHost(key, address)
     return
@@ -236,13 +250,13 @@ const watches = new Map<string, Watch>()
 const cliLoopbacks = createKeyedOwnedLoopbacks()
 
 /** Whether a remote agent-CLI sign-in currently has a desktop loopback catcher armed. */
-export const useBotToolCliLoopbackRelayed = (bot: BotRef, name: string): boolean =>
-  useSyncExternalStore(subscribe, () => cliLoopbacks.has(startedKey(bot, name)))
+export const useBotToolCliLoopbackRelayed = (bot: BotRef, name: string, id?: string): boolean =>
+  useSyncExternalStore(subscribe, () => cliLoopbacks.has(startedKey(bot, name, id)))
 
 // One loop per sign-in, however many rows and cards show it, asking the host how it went (read from
 // memory there, so no server starts); it stops when the sign-in ends or the last of them goes away.
-function watchSignIn(bot: BotRef, name: string): () => void {
-  const key = startedKey(bot, name)
+function watchSignIn(bot: BotRef, name: string, toolId?: string): () => void {
+  const key = startedKey(bot, name, toolId)
   const shared = watches.get(key)
   const watch = shared ?? { users: 0, timer: null }
   watch.users += 1
@@ -292,18 +306,18 @@ export type BotToolSignInView = {
 }
 
 /** The tool's sign-in from this window, read as snapshots so every change re-renders; while it runs, waits for it to end. */
-export function useBotToolSignIn(bot: BotRef, name: string): BotToolSignInView {
-  const key = startedKey(bot, name)
+export function useBotToolSignIn(bot: BotRef, name: string, toolId?: string): BotToolSignInView {
+  const key = startedKey(bot, name, toolId)
   const active = useSyncExternalStore(subscribe, () => started.has(key))
-  const outcome = useSyncExternalStore(subscribe, () => botToolSignInOutcome(bot, name))
-  const failure = useSyncExternalStore(subscribe, () => botToolSignInFailure(bot, name))
+  const outcome = useSyncExternalStore(subscribe, () => botToolSignInOutcome(bot, name, toolId))
+  const failure = useSyncExternalStore(subscribe, () => botToolSignInFailure(bot, name, toolId))
   const hostName = useSyncExternalStore(subscribe, () => botToolHostName(bot.hostId))
   // The host's own sign-in is followed from where it started, not by these rows.
   const hosted = useSyncExternalStore(subscribe, () => hostAttempts.has(key))
   const { hostId, id } = bot
   useEffect(
-    () => (active && !hosted ? watchSignIn({ hostId, id }, name) : undefined),
-    [active, hosted, hostId, id, name]
+    () => (active && !hosted ? watchSignIn({ hostId, id }, name, toolId) : undefined),
+    [active, hosted, hostId, id, name, toolId]
   )
   useEffect(() => (active ? holdHostSignIn(key) : undefined), [active, key])
   return { active, outcome, failure, hostName }

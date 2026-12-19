@@ -63,9 +63,10 @@ export async function signInOnHost(
   bot: BotRef,
   name: string,
   mode: 'routed' | 'paste',
-  destination?: ConnectorBrowser
+  destination?: ConnectorBrowser,
+  id?: string
 ): Promise<string | null> {
-  const key = startedKey(bot, name)
+  const key = startedKey(bot, name, id)
   if (!started.has(key)) {
     begin(key)
   }
@@ -90,6 +91,7 @@ export async function signInOnHost(
     const view = await callBotRpc<BotToolSignInAttemptView>(bot, 'bots.tools.signIn.start', {
       botId: bot.id,
       name,
+      ...(id ? { id } : {}),
       mode,
       ...(loopback ? { callerLoopbackPort: loopback.port } : {})
     })

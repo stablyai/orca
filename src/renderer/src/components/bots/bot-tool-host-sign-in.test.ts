@@ -492,3 +492,21 @@ it('cancels a stale remote agent-CLI loopback instead of replacing a newer start
     })
   })
 })
+
+it('keeps a renamed tool’s sign-in when a successor under its old name starts one', async () => {
+  let flows = 0
+  rpc.mockImplementation(async (_bot, method) =>
+    method === 'bots.tools.signIn.start'
+      ? waitingView(`flow-${++flows}`)
+      : method === 'bots.tools.signIn.wait'
+        ? new Promise(() => {})
+        : { ...waitingView(), state: 'failed', code: 'cancelled' }
+  )
+
+  await connectBotTool(localBot, 'vercel', true, 'local', 'tool-a')
+  await connectBotTool(localBot, 'vercel', true, 'local', 'tool-b')
+
+  expect(hostAttempts.get(startedKey(localBot, 'vercel', 'tool-a'))?.view.flowId).toBe('flow-1')
+  expect(hostAttempts.get(startedKey(localBot, 'vercel', 'tool-b'))?.view.flowId).toBe('flow-2')
+  expect(rpc).not.toHaveBeenCalledWith(localBot, 'bots.tools.signIn.cancel', expect.anything())
+})

@@ -99,13 +99,13 @@ export async function startBotToolSignInAttempt(
   owner: string,
   key: BotToolOAuthKey,
   mode: BotToolSignInMode,
-  options?: { callerLoopbackPort?: number }
+  options?: { callerLoopbackPort?: number; afterSignIn?: (key: BotToolOAuthKey) => void }
 ): Promise<BotToolSignInAttemptView> {
   const entry = readBotToolOAuth(key.folder, key.credentialId)
   if (!entry) {
     throw new BotToolSignInError('no-tool')
   }
-  const flow = claimBotToolSignIn(key)
+  const flow = claimBotToolSignIn(key, options?.afterSignIn)
   let pending: Pending | null = null
   let attempt: BotToolSignInAttempt
   const pasteUri =

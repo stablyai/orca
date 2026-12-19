@@ -10,7 +10,7 @@ import {
   botToolsRevision,
   type BotLaunchedTools
 } from './bot-tools-revision'
-import { botToolsPath } from './bot-tools-path'
+import { botOwnToolId, botToolsPath } from './bot-tools-path'
 import { botToolEntryExtras, type BotToolEntry } from './bot-tool-entry-extras'
 import {
   botToolEntries,
@@ -32,7 +32,9 @@ import { readBotToolCredentialsReader } from './bot-tool-credentials-async'
 import { knownLostBotToolLogins, type BotToolLostLoginFix } from './tool-oauth/bot-tool-lost-login'
 
 /** A credential saved with a tools change: saved or sourced headers, or a new Orca sign-in. */
-export type BotToolNewCredential = BotToolCredential | { url: string; signIn: true }
+export type BotToolNewCredential =
+  | BotToolCredential
+  | { url: string; signIn: true; nameFromServer?: string; namedEntry?: string }
 import { revokeBotToolSignIns } from './tool-oauth/bot-tool-oauth-revoke'
 import { botToolSignInStatusOf } from './tool-oauth/bot-tool-oauth-tokens'
 
@@ -61,13 +63,15 @@ function writeServers(
     /** Runs once the file is written, before the dropped values are cleaned up. */
     committed?: () => void
   } = {}
-): void {
+): readonly Record<string, unknown>[] {
   const added = new Map<string, BotToolCredential>()
   // New sign-ins start signed out, created with the file write and rolled back with it.
-  const signIns = new Map<string, string>()
+  const signIns = new Map<string, { url: string; mark?: Record<string, string> }>()
   for (const [id, credential] of credentials) {
     if ('signIn' in credential) {
-      signIns.set(id, credential.url)
+      const { url, nameFromServer, namedEntry } = credential
+      const mark = nameFromServer ? { nameFromServer, ...(namedEntry ? { namedEntry } : {}) } : {}
+      signIns.set(id, { url, mark })
     } else {
       added.set(id, credential)
     }
@@ -94,7 +98,7 @@ function writeServers(
     if (signIn && signIn.url !== server.url) {
       // A new address is another app to sign in to: the old sign-in goes, and a new one starts out.
       const id = newBotToolCredentialId()
-      signIns.set(id, server.url)
+      signIns.set(id, { url: server.url })
       return { ...unknown, ...rest, credential: id }
     }
     if (headers && Object.keys(headers).length > 0) {
@@ -118,7 +122,7 @@ function writeServers(
   const text = `${JSON.stringify({ ...file, servers: stored }, null, 2)}\n`
   // A change that changes nothing (a switch already where it's set) writes nothing.
   if (text === snapshot.text && added.size === 0 && signIns.size === 0 && removed.size === 0) {
-    return
+    return stored
   }
   const replaced = new Map(
     [...added.keys()].flatMap((id) => {
@@ -143,9 +147,15 @@ function writeServers(
   changeBotToolCredentials(folder, added)
   let written: boolean
   try {
-    for (const [id, url] of signIns) {
+    for (const [id, { url, mark }] of signIns) {
       const entry = commitBotToolOAuth(folder, id, (current) =>
-        current ? undefined : { url, grant: 0, record: { resource: url } }
+        current
+          ? undefined
+          : {
+              url,
+              grant: 0,
+              record: { resource: url, ...mark }
+            }
       )
       if (!entry) {
         throw new Error('The bot’s tool credentials changed in another Orca. Try again.')
@@ -169,6 +179,7 @@ function writeServers(
   }
   committed?.()
   revokeBotToolSignIns(changeBotToolCredentials(folder, new Map(), removed))
+  return stored
 }
 
 /** The file as it stands; header values an older Orca left inline move to the credential store first. */
@@ -211,6 +222,10 @@ export function changeBotToolServers(
 type BotToolChange = { server: BotToolServer; extras?: Record<string, unknown> }
 
 type ChangeOptions = {
+  /** Runs in the write's transaction after the change, before anything is written; throwing ends it. */
+  beforeWrite?: () => Promise<void>
+  /** Given the servers as the write stored them, once it succeeds. */
+  stored?: (servers: readonly Record<string, unknown>[]) => void
   expectedVersion?: string
   rename?: { from: string; to: string }
   credentials?: ReadonlyMap<string, BotToolNewCredential>
@@ -231,25 +246,21 @@ export function changeBotToolEntries(
 function changeSnapshot(
   folder: string,
   change: (snapshot: BotToolsSnapshot) => BotToolChange[],
-  { expectedVersion, rename, credentials, topLevel, replaceSignInWithHeaders }: ChangeOptions
+  options: ChangeOptions
 ): Promise<void> {
+  const { expectedVersion, topLevel } = options
   return botToolCredentialsTransaction(folder, async () => {
     const snapshot = await readMigratedSnapshot(folder)
     if (expectedVersion !== undefined && expectedVersion !== snapshot.version) {
       throw stale()
     }
     const entries = change(snapshot)
-    const file = topLevel
-      ? { ...topLevel(snapshot.file), servers: snapshot.file.servers }
-      : undefined
+    await options.beforeWrite?.()
+    const file = topLevel && { ...topLevel(snapshot.file), servers: snapshot.file.servers }
     await mkdir(dirname(botToolsPath(folder)), { recursive: true })
-    writeServers(folder, snapshot, entries, {
-      rename,
-      credentials,
-      file,
-      replaceSignInWithHeaders,
-      committed: () => advanceBotToolsEpoch(folder)
-    })
+    const committed = () => advanceBotToolsEpoch(folder)
+    const stored = writeServers(folder, snapshot, entries, { ...options, file, committed })
+    options.stored?.(stored)
   })
 }
 
@@ -325,13 +336,15 @@ function ownTool(
           ? ({ state: 'lost' } as const)
           : null))
     : null
+  const id = credential && botOwnToolId(credential)
   return {
     name: server.name,
     detail: botToolDetail(server),
     // A tool with saved values or Orca's own sign-in goes through Orca's relay; its CLI never signs in.
     remote: 'url' in server && !server.credential,
     ...(signIn ? { signIn } : {}),
-    ...(fix === 'key' ? { keyMissing: true as const } : {})
+    ...(fix === 'key' ? { keyMissing: true as const } : {}),
+    ...(id ? { id } : {})
   }
 }
 

@@ -237,7 +237,11 @@ describe("a bot's sealed tool credentials", () => {
     const mixedId = 'url' in mixedLinear ? mixedLinear.credential! : ''
 
     expect(await ask(mixedFolder, mixedId)).toEqual(await ask(cleanFolder, cleanId))
-    expect(botOwnTools([mixedLinear], mixedFolder)).toEqual(botOwnTools([cleanLinear], cleanFolder))
+    // The opaque id follows each folder's own credential id; everything shown must match.
+    const [mixedTool] = botOwnTools([mixedLinear], mixedFolder)
+    const [cleanTool] = botOwnTools([cleanLinear], cleanFolder)
+    expect({ ...mixedTool, id: undefined }).toEqual({ ...cleanTool, id: undefined })
+    expect(botOwnTools([mixedLinear], mixedFolder)[0]?.id).toBe(mixedTool?.id)
     expect(JSON.parse(readFileSync(mixedPath, 'utf8')).olderLayout).toEqual(v1Payload)
     expect(await ask(mixedFolder, 'cred-context7')).toEqual({ kind: 'lost' })
 

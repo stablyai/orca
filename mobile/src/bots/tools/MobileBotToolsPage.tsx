@@ -9,6 +9,7 @@ import {
 } from '../../../../src/shared/bots/bot-tool-labels'
 import { botToolSignInFace } from '../../../../src/shared/bots/bot-tool-sign-in-face'
 import { COMPOSIO_SESSION_MCP_URL } from '../../../../src/shared/composio/composio-apps'
+import { BOTS_TOOLS_SERVER_NAME_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../../src/shared/mcp-servers/mcp-servers'
 import {
   botToolProblemOwnWords,
@@ -25,10 +26,11 @@ import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { useRouteRelaysCapability } from '../../worktree/execution-hosts/workspace-server-context'
 import { botAgentLabel } from '../mobile-bot-sheet-copy'
 import { MobileBotSettingsOffline } from '../MobileBotSettingsOffline'
-import { botToolsListRead, type PhoneOwnTool } from './bot-tool-operations'
+import { botToolsListRead, openedOwnTool, type PhoneOwnTool } from './bot-tool-operations'
 import {
   botToolAppName,
   botToolSignInActionLabel,
@@ -103,7 +105,7 @@ export function MobileBotToolsRow(props: {
   )
 }
 
-type Opened = { name: string; signIn: boolean; editing?: boolean }
+type Opened = { name: string; signIn: boolean; editing?: boolean; id?: string }
 
 export function MobileBotToolsPage(props: {
   client: RpcClient | null
@@ -118,6 +120,8 @@ export function MobileBotToolsPage(props: {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const mcpServersRelayed = useRouteRelaysCapability(MCP_SERVERS_RUNTIME_CAPABILITY)
+  // An older host's strict update refuses an id, so only one that takes ids gets it.
+  const toolIds = useOptionalRouteCapability(BOTS_TOOLS_SERVER_NAME_RUNTIME_CAPABILITY)
   const banner = <MobileBotSettingsOffline hostName={props.hostName} client={props.client} />
   const page = useBotToolsPage(props.client, props.bot.id, 'all', props.reads)
   const [opened, setOpened] = useState<Opened | null>(null)
@@ -131,7 +135,7 @@ export function MobileBotToolsPage(props: {
     // Composio's own server is drawn as its apps, under Connectors.
     (tool) => !COMPOSIO_SESSION_MCP_URL.test(tool.detail)
   )
-  const tool = opened ? own.find((entry) => entry.name === opened.name) : undefined
+  const tool = opened ? openedOwnTool(own, opened) : undefined
   // The host refuses an owner's own server's name too; a plugin's doesn't clash.
   const inheritedNames = (page.tools?.inherited ?? [])
     .filter((entry) => !entry.plugin)
@@ -149,14 +153,15 @@ export function MobileBotToolsPage(props: {
           client={props.client}
           bot={props.bot}
           name={tool.name}
+          id={toolIds ? tool.id : undefined}
           taken={takenBesides(tool.name)}
           hostName={props.hostName}
           online={props.online}
           banner={banner}
-          onCancel={() => setOpened({ name: tool.name, signIn: false })}
+          onCancel={() => setOpened({ name: tool.name, id: tool.id, signIn: false })}
           onSaved={async (saved) => {
             await page.reread(true)
-            setOpened({ name: saved.name, signIn: false })
+            setOpened({ name: saved.name, id: saved.id, signIn: false })
           }}
         />
       )
@@ -176,7 +181,7 @@ export function MobileBotToolsPage(props: {
           onBack={() => setOpened(null)}
           onChanged={(recheck) => void page.reread(recheck)}
           onCheckAgain={page.checkAgain}
-          onEdit={() => setOpened({ name: tool.name, signIn: false, editing: true })}
+          onEdit={() => setOpened({ name: tool.name, id: tool.id, signIn: false, editing: true })}
           showToast={props.showToast}
         />
       )
@@ -195,7 +200,7 @@ export function MobileBotToolsPage(props: {
             // Read first, so the new tool's page opens straight from Add.
             await page.reread(true)
             setAdding(false)
-            setOpened({ name: added.name, signIn: false })
+            setOpened({ name: added.name, id: added.id, signIn: false })
           }}
         />
       )
@@ -243,7 +248,7 @@ export function MobileBotToolsPage(props: {
                 problem={page.problems?.[entry.name]}
                 hostName={props.hostName}
                 disabled={!props.online}
-                onOpen={(signIn) => setOpened({ name: entry.name, signIn })}
+                onOpen={(signIn) => setOpened({ name: entry.name, id: entry.id, signIn })}
               />
             ))}
             {props.online ? (

@@ -2,11 +2,13 @@
 // reads it as the desktop's Add a tool does (bots.tools.add with its source).
 import { useState, type ReactNode } from 'react'
 import { botToolNameFrom, freeBotToolName } from '../../../../src/shared/bot-tools'
+import { BOTS_TOOLS_SERVER_NAME_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
 import { ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { TextField } from '../../components/composer-input/TextField'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
+import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botAgentLabel } from '../mobile-bot-sheet-copy'
@@ -30,6 +32,7 @@ export function MobileBotAddToolPage(props: {
   const [source, setSource] = useState(props.preset?.source ?? '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const namesFromServer = useOptionalRouteCapability(BOTS_TOOLS_SERVER_NAME_RUNTIME_CAPABILITY)
   useBackClaim(() => {
     if (!saving) {
       props.onCancel()
@@ -47,10 +50,12 @@ export function MobileBotAddToolPage(props: {
     }
     setSaving(true)
     setError(null)
+    // A made-up name may become the server's own, where the host takes the field.
+    const generatedName = !props.preset && url && namesFromServer
     void botToolAdd
       .request(
         props.client,
-        { botId: props.bot.id, source: typed, name },
+        { botId: props.bot.id, source: typed, name, ...(generatedName ? { generatedName } : {}) },
         { failWhenDisconnected: true }
       )
       .then((response) => props.onAdded(botToolAdd.interpret(response).tool))

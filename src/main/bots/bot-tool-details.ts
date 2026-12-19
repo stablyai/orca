@@ -8,15 +8,26 @@ import {
   type BotToolServer
 } from '../../shared/bot-tools'
 import { readBotToolsSnapshot } from './bot-tools-file'
+import { isRequestedBotTool } from './bot-tools-path'
 import {
   botToolCredentialHeaderNames,
   readBotToolCredential,
   readBotToolOAuth
 } from './bot-tool-credentials'
 
-export async function readBotToolDetails(folder: string, name: string): Promise<BotToolDetails> {
+const credentialOf = (server: BotToolServer): string | undefined =>
+  'url' in server ? server.credential : undefined
+
+/** By `id` when given, in the same snapshot as its version; else by `name`. */
+export async function readBotToolDetails(
+  folder: string,
+  name: string,
+  id?: string
+): Promise<BotToolDetails> {
   const { servers, version } = await readBotToolsSnapshot(folder)
-  const server = servers.find((entry) => entry.name === name)
+  const server = servers.find((entry) =>
+    isRequestedBotTool({ name: entry.name, credential: credentialOf(entry) }, name, id)
+  )
   if (!server) {
     throw new BotFailureError('toolGone')
   }

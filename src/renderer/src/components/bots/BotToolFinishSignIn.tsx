@@ -14,21 +14,24 @@ import { SignInAddressPaste } from './SignInAddressPaste'
 export function BotToolFinishSignIn({
   bot,
   name,
+  toolId,
   openAgain = false
 }: {
   bot: BotRef
   name: string
+  /** The host's id for the tool: its sign-in from this window is kept under it. */
+  toolId?: string
   /** Offers the host's page again here, for a row with no room for the button. */
   openAgain?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const host = useBotToolHostSignIn(bot, name)
+  const host = useBotToolHostSignIn(bot, name, toolId)
   const hosted = host?.paste === true
   const url = openAgain && hosted ? host.url : null
   return (
     <>
       <SignInAddressPaste
-        memoryKey={`bot-tool:${bot.id}:${name}`}
+        memoryKey={toolId ? `bot-tool:${bot.id}:#${toolId}` : `bot-tool:${bot.id}:${name}`}
         hint={
           hosted
             ? t(
@@ -40,7 +43,7 @@ export function BotToolFinishSignIn({
                 'Signed in on another computer? Paste the address its browser ended on.'
               )
         }
-        onFinish={(address) => finishBotToolSignIn(bot, name, address)}
+        onFinish={(address) => finishBotToolSignIn(bot, name, address, toolId)}
         describeError={botToolErrorMessage}
       />
       {url ? (

@@ -22,7 +22,7 @@ import { botAgentLabel } from '../mobile-bot-sheet-copy'
 import {
   botToolContextRead,
   botToolDetailsRead,
-  botToolUpdate,
+  updateOwnBotTool,
   type PhoneOwnTool
 } from './bot-tool-operations'
 import type { ToolsBot } from './bot-tool-words'
@@ -39,6 +39,8 @@ export function MobileBotEditToolPage(props: {
   client: RpcClient | null
   bot: ToolsBot
   name: string
+  /** The host's stable id, only from a host that takes it: reads and saves this tool even after a rename. */
+  id?: string
   /** The bot's other tool names, so a rename stays free. */
   taken: ReadonlySet<string>
   hostName: string
@@ -49,7 +51,7 @@ export function MobileBotEditToolPage(props: {
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const { client, bot, name } = props
+  const { client, bot, name, id } = props
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [draft, setDraft] = useState<BotToolDraft | null>(null)
   const [sub, setSub] = useState<Sub | null>(null)
@@ -74,7 +76,7 @@ export function MobileBotEditToolPage(props: {
     setReadError(null)
     void Promise.all([
       botToolContextRead.request(client, { botId: bot.id }),
-      botToolDetailsRead.request(client, { botId: bot.id, name })
+      botToolDetailsRead.request(client, { botId: bot.id, name, ...(id ? { id } : {}) })
     ])
       .then(([contextResponse, detailsResponse]) => {
         const context = botToolContextRead.interpret(contextResponse)
@@ -92,7 +94,7 @@ export function MobileBotEditToolPage(props: {
     return () => {
       live = false
     }
-  }, [client, bot.id, name, needsRead])
+  }, [client, bot.id, name, id, needsRead])
   const invalid =
     draft && loaded ? botToolDraftError(draft, loaded.platform, t, loaded.saved) : null
   const save = () => {
@@ -101,13 +103,14 @@ export function MobileBotEditToolPage(props: {
     }
     setSaving(true)
     setError(null)
-    void botToolUpdate
-      .request(
-        client,
-        { botId: bot.id, name, version: loaded.saved.version, config: botToolDraftInput(draft) },
-        { failWhenDisconnected: true }
-      )
-      .then((response) => props.onSaved(botToolUpdate.interpret(response).tool))
+    void updateOwnBotTool(client, {
+      botId: bot.id,
+      name,
+      id,
+      version: loaded.saved.version,
+      config: botToolDraftInput(draft)
+    })
+      .then(props.onSaved)
       .catch((caught: unknown) => {
         setSaving(false)
         setError(caught instanceof Error ? caught.message : String(caught))

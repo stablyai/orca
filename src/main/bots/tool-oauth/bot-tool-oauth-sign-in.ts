@@ -284,7 +284,14 @@ function makeAttempt(
             return undefined
           }
           seen.replaced = current.record
-          return { url: current.url, grant: current.grant + 1, record }
+          const { nameFromServer, namedEntry } = current.record
+          return {
+            url: current.url,
+            grant: current.grant + 1,
+            record: nameFromServer
+              ? { ...record, nameFromServer, ...(namedEntry ? { namedEntry } : {}) }
+              : record
+          }
         })
       )
       if (!committed) {

@@ -43,7 +43,8 @@ export type ConnectorPage =
   /** The desktop's Fix key: a new key for the one Composio refuses. */
   | { kind: 'composio-key' }
   /** An app the bot has as a tool; `signIn` opens on its sign-in, `editing` on its Edit page. */
-  | { kind: 'tool'; name: string; signIn: boolean; editing?: boolean }
+  /** `id`: the host's stable handle, which outlives a rename by the tool's first sign-in. */
+  | { kind: 'tool'; name: string; signIn: boolean; editing?: boolean; id?: string }
   /** Add by URL; `preset`: a listed app's address and name, to add as they are or change first. */
   | { kind: 'add-tool'; preset?: { source: string; name: string }; from: ConnectorPage }
 

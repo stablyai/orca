@@ -34,6 +34,8 @@ export type BotToolSignInFlow = {
   progress: BotToolSignInProgress
   /** The code exchange is running: the commit it makes ends the old sign-in, not this attempt. */
   completing: boolean
+  /** Runs once this flow's tokens are stored, after it reports done. */
+  afterSignIn?: (key: BotToolOAuthKey) => void
 }
 
 // The latest Connect per bot and tool, kept after it ends so a row can show how it went.
@@ -51,13 +53,17 @@ onBotToolCredentialEnded((ended) => {
 })
 
 /** The tool's one open sign-in, from this computer or any device: the newest start ends the last. */
-export function claimBotToolSignIn(key: BotToolOAuthKey): BotToolSignInFlow {
+export function claimBotToolSignIn(
+  key: BotToolOAuthKey,
+  afterSignIn?: (key: BotToolOAuthKey) => void
+): BotToolSignInFlow {
   const id = flowKey(key)
   flows.get(id)?.controller.abort(new BotToolSignInError('superseded'))
   const flow: BotToolSignInFlow = {
     controller: new AbortController(),
     progress: { state: 'idle' },
-    completing: false
+    completing: false,
+    ...(afterSignIn ? { afterSignIn } : {})
   }
   flows.set(id, flow)
   return flow
@@ -108,6 +114,11 @@ export async function completeFlowSignIn(
   try {
     await attempt.completeFromCallback(query)
     flow.progress = { state: 'done' }
+    try {
+      flow.afterSignIn?.(attempt.key)
+    } catch {
+      // Never fails a sign-in that is already stored.
+    }
     return null
   } catch (error) {
     const { signal } = flow.controller
@@ -280,7 +291,8 @@ export async function serveFlowSignIn(
  * once the browser is open. Throws `BotToolSignInError`.
  */
 export async function connectBotToolSignIn(
-  key: BotToolOAuthKey
+  key: BotToolOAuthKey,
+  afterSignIn?: (key: BotToolOAuthKey) => void
 ): Promise<{ attemptId: string; authorizationOrigin: string }> {
   const open = getBotToolSignInBrowser()
   if (!open) {
@@ -290,7 +302,7 @@ export async function connectBotToolSignIn(
   if (!entry) {
     throw new BotToolSignInError('no-tool')
   }
-  const flow = claimBotToolSignIn(key)
+  const flow = claimBotToolSignIn(key, afterSignIn)
   const attempt = await serveFlowSignIn(key, flow, entry, (begun, query) =>
     completeFlowSignIn(flow, begun, query)
   )
