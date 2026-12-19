@@ -155,7 +155,7 @@ export function explicitKey(
 }
 
 async function lookedUpKey(
-  runtime: LifecycleRuntime,
+  runtime: Pick<LifecycleRuntime, 'listRepos' | 'showManagedWorktree'>,
   selector: string,
   hostId?: string,
   list?: PtyList
@@ -176,6 +176,18 @@ async function lookedUpKey(
   )
 }
 
+/** Resolve a terminal command's queue key, synchronously when explicit or via worktree lookup. */
+export function resolveTerminalWorkspaceKey(
+  runtime: Pick<LifecycleRuntime, 'listRepos' | 'showManagedWorktree'>,
+  selector: string,
+  list: PtyList = 'host'
+): string | Promise<string> {
+  return (
+    explicitKey(runtime.listRepos(), selector, undefined, list) ??
+    lookedUpKey(runtime, selector, undefined, list)
+  )
+}
+
 /** `list`: whose terminals the command takes; a teammate's own list queues apart from the host's. */
 export function queueTerminalWorkspaceCommand<T>(
   runtime: LifecycleRuntime,
@@ -187,10 +199,10 @@ export function queueTerminalWorkspaceCommand<T>(
   if (!queue) {
     return command.run()
   }
-  const key = explicitKey(runtime.listRepos(), selector, undefined, list)
-  return key
+  const key = resolveTerminalWorkspaceKey(runtime, selector, list)
+  return typeof key === 'string'
     ? queue.submit(key, command)
-    : queue.submitResolving(() => lookedUpKey(runtime, selector, undefined, list), command)
+    : queue.submitResolving(() => key, command)
 }
 
 function submitResolvedCheckoutDelete<T>(
@@ -207,15 +219,8 @@ function submitResolvedCheckoutDelete<T>(
   const parsedHostId = parseExecutionHostId(hostId)?.id
   let target: RuntimeWorktreeRemovalTarget | undefined
   let pendingResolve: Promise<RuntimeWorktreeRemovalTarget> | undefined
-  const resolveTarget = (): Promise<RuntimeWorktreeRemovalTarget> => {
-    if (!pendingResolve) {
-      pendingResolve = resolve().then((resolved) => {
-        target = resolved
-        return resolved
-      })
-    }
-    return pendingResolve
-  }
+  const resolveTarget = (): Promise<RuntimeWorktreeRemovalTarget> =>
+    (pendingResolve ??= resolve().then((resolved) => (target = resolved)))
   const command: LifecycleCommand<T> = {
     kind: 'delete',
     run: async () => {

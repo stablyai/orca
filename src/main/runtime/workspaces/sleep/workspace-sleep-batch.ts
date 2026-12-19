@@ -28,35 +28,47 @@ export async function sleepWorkspaces(
       const chatsSettled = releases[index]
       // From the request, not the run: an open while this sleep waits its turn still keeps the VM up.
       const reopened = deps.watchReopen(target.worktreeId)
-      if (queue.paused(target)) {
+      const submitting = queue.submit(target, {
+        kind: 'sleep',
+        onPausedWait: chatsSettled,
+        run: async () => {
+          // Loaded on its turn, off startup; the queue already holds this sleep's place.
+          const { sleepWorkspace } = await import('./workspace-sleep-execution').catch(
+            (error: unknown) => {
+              load.failure ??= { error }
+              throw error
+            }
+          )
+          return sleepWorkspace(
+            deps,
+            target,
+            request.markChatsAsleep === true,
+            {
+              chatsSettled,
+              batchChatsSettled
+            },
+            reopened,
+            request.projectMovePauseId,
+            admit
+          )
+        },
+        outcome: (attempt) => (attempt.unverifiable ? 'unverifiable' : 'settled')
+      })
+      const paused = queue.paused(target)
+      if (paused === true) {
         chatsSettled()
+      } else if (paused !== false) {
+        void paused.then(
+          (isPaused) => {
+            if (isPaused) {
+              chatsSettled()
+            }
+          },
+          () => {}
+        )
       }
       try {
-        const { unverifiable: _unverifiable, ...outcome } = await queue.submit(target, {
-          kind: 'sleep',
-          run: async () => {
-            // Loaded on its turn, off startup; the queue already holds this sleep's place.
-            const { sleepWorkspace } = await import('./workspace-sleep-execution').catch(
-              (error: unknown) => {
-                load.failure ??= { error }
-                throw error
-              }
-            )
-            return sleepWorkspace(
-              deps,
-              target,
-              request.markChatsAsleep === true,
-              {
-                chatsSettled,
-                batchChatsSettled
-              },
-              reopened,
-              request.projectMovePauseId,
-              admit
-            )
-          },
-          outcome: (attempt) => (attempt.unverifiable ? 'unverifiable' : 'settled')
-        })
+        const { unverifiable: _unverifiable, ...outcome } = await submitting
         return outcome
       } catch (error) {
         chatsSettled()

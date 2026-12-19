@@ -314,6 +314,157 @@ describe('WorkspaceLifecycleQueue', () => {
     expect(queue.pausedKeys().includes(KEY)).toBe(false)
   })
 
+  it('notifies onPausedWait once per parked command when paused before or after admission', async () => {
+    const { queue, retry } = manualRetryQueue()
+    let reachable = false
+    const hold = deferred()
+    let parkedAfter = 0
+    let parkedBefore = 0
+
+    const head = queue.submit(KEY, {
+      kind: 'sleep',
+      run: () => hold.promise,
+      outcome: () => 'unverifiable',
+      observe: async () => {
+        if (!reachable) {
+          throw new Error('lost')
+        }
+      }
+    })
+    const queuedBeforePause = queue.submit(KEY, {
+      kind: 'sleep',
+      onPausedWait: () => {
+        parkedAfter += 1
+      },
+      run: async () => 'after'
+    })
+
+    hold.resolve()
+    await head
+    await flush()
+    expect(parkedAfter).toBe(1)
+
+    // Retry while still unreachable: onPausedWait does not fire a second time.
+    retry()
+    await flush()
+    expect(parkedAfter).toBe(1)
+
+    const queuedWhilePaused = queue.submit(KEY, {
+      kind: 'sleep',
+      onPausedWait: () => {
+        parkedBefore += 1
+      },
+      run: async () => 'before'
+    })
+    await flush()
+    expect(parkedBefore).toBe(1)
+
+    reachable = true
+    retry()
+    expect(await Promise.all([queuedBeforePause, queuedWhilePaused])).toEqual(['after', 'before'])
+  })
+
+  it('notifies all queued waiters on pause transition and isolates throwing onPausedWait hooks', async () => {
+    const { queue, retry } = manualRetryQueue()
+    let reachable = false
+    const hold = deferred()
+    let firstNotified = 0
+    let secondNotified = 0
+
+    const head = queue.submit(KEY, {
+      kind: 'sleep',
+      run: () => hold.promise,
+      outcome: () => 'unverifiable',
+      observe: async () => {
+        if (!reachable) {
+          throw new Error('lost')
+        }
+      }
+    })
+    const first = queue.submit(KEY, {
+      kind: 'wake',
+      onPausedWait: () => {
+        firstNotified += 1
+        throw new Error('boom_on_transition')
+      },
+      run: async () => 'first'
+    })
+    const second = queue.submit(KEY, {
+      kind: 'sleep',
+      onPausedWait: () => {
+        secondNotified += 1
+      },
+      run: async () => 'second'
+    })
+
+    hold.resolve()
+    await head
+    await flush()
+    expect(firstNotified).toBe(1)
+    expect(secondNotified).toBe(1)
+
+    // Throwing at admission while already paused must not throw synchronously or break drain.
+    const third = queue.submit(KEY, {
+      kind: 'sleep',
+      onPausedWait: () => {
+        throw new Error('boom_at_admission')
+      },
+      run: async () => 'third'
+    })
+    await flush()
+
+    reachable = true
+    retry()
+    expect(await Promise.all([first, second, third])).toEqual(['first', 'second', 'third'])
+  })
+
+  it('contains rejected onPausedWait promises at pause transition and admission', async () => {
+    const queue = new WorkspaceLifecycleQueue()
+    const hold = deferred()
+    const observation = deferred()
+    const notified: string[] = []
+    const unhandled: unknown[] = []
+    const recordUnhandled = (reason: unknown) => unhandled.push(reason)
+    process.on('unhandledRejection', recordUnhandled)
+    try {
+      const head = queue.submit(KEY, {
+        kind: 'sleep',
+        run: () => hold.promise,
+        outcome: () => 'unverifiable',
+        observe: () => observation.promise
+      })
+      const queuedBeforePause = queue.submit(KEY, {
+        kind: 'wake',
+        onPausedWait: async () => {
+          notified.push('transition')
+          throw new Error('pause transition notification rejected')
+        },
+        run: async () => 'woken'
+      })
+      hold.resolve()
+      await head
+      expect(notified).toEqual(['transition'])
+
+      const queuedWhilePaused = queue.submit(KEY, {
+        kind: 'sleep',
+        onPausedWait: async () => {
+          notified.push('admission')
+          throw new Error('paused admission notification rejected')
+        },
+        run: async () => 'slept'
+      })
+      expect(notified).toEqual(['transition', 'admission'])
+
+      await flush()
+      observation.resolve()
+      expect(await Promise.all([queuedBeforePause, queuedWhilePaused])).toEqual(['woken', 'slept'])
+      expect(unhandled).toEqual([])
+    } finally {
+      observation.resolve()
+      process.off('unhandledRejection', recordUnhandled)
+    }
+  })
+
   it('starts commands in arrival order even when an earlier one is still looking up its workspace', async () => {
     const queue = new WorkspaceLifecycleQueue()
     const log: string[] = []

@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
 import { workspaceLifecycleKey } from '../lifecycle/workspace-lifecycle-commands'
-import type { WorkspaceSleepTarget } from '../../../../shared/workspace/lifecycle/workspace-sleep'
+import type {
+  WorkspaceSleepNotice,
+  WorkspaceSleepTarget
+} from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
 import type { WorkspaceSleepRuntime } from './workspace-sleep-runtime'
 
@@ -34,7 +37,12 @@ const target = (worktreeId: string): WorkspaceSleepTarget => ({
 async function coordinator(opts: { ownsVm?: boolean } = {}) {
   const { WorkspaceSleepCoordinator } = await import('./workspace-sleep-runtime')
   const log: string[] = []
-  const lifecycle = new WorkspaceLifecycleQueue()
+  const notices: WorkspaceSleepNotice[] = []
+  const retries: (() => void)[] = []
+  const lifecycle = new WorkspaceLifecycleQueue(
+    () => new Promise<void>((resolve) => retries.push(resolve))
+  )
+  const retry = () => retries.splice(0).forEach((resolve) => resolve())
   const lookup = deferred()
   const stopped = { stopped: 0, stoppedPtyIds: [], livePtyIds: [], postStopVerified: true }
   const platform: WorkspaceSleepPlatform = {
@@ -65,7 +73,9 @@ async function coordinator(opts: { ownsVm?: boolean } = {}) {
       return { ...stopped, postStopVerified: true }
     },
     ensureStructuredAgentSessionHost: () => Promise.reject(new Error('no chat host')),
-    notifyWorkspaceSleep: () => {},
+    notifyWorkspaceSleep: (notice) => {
+      notices.push(notice)
+    },
     wakeRecordsForWorktree: () => [],
     resumeSleptWorkspaceAgents: async (worktreeId) => {
       log.push(`wake ${worktreeId}`)
@@ -83,7 +93,16 @@ async function coordinator(opts: { ownsVm?: boolean } = {}) {
     })
     return hold.resolve
   }
-  return { sleeps, log, lifecycle, platform, resolveLookups: lookup.resolve, holdQueue }
+  return {
+    sleeps,
+    log,
+    notices,
+    lifecycle,
+    platform,
+    resolveLookups: lookup.resolve,
+    holdQueue,
+    retry
+  }
 }
 
 describe('WorkspaceSleepCoordinator admission', () => {
@@ -204,5 +223,142 @@ describe('WorkspaceSleepCoordinator admission', () => {
     // Vitest may report a rejected mocked load under its own message.
     expect(String(rejection)).toMatch(/chunk_load_failed|mocking a module/)
     expect(lifecycle.hints()).toEqual({})
+  })
+
+  it('unblocks healthy batch siblings when a target queue pauses after admission, then resumes cleanly', async () => {
+    const { sleeps, log, notices, lifecycle, retry } = await coordinator({ ownsVm: true })
+    const hold = deferred()
+    let reachable = false
+    const preceding = lifecycle.submit(workspaceLifecycleKey('local', B), {
+      kind: 'sleep',
+      run: () => hold.promise,
+      outcome: () => 'unverifiable',
+      observe: async () => {
+        if (!reachable) {
+          throw new Error('terminal_liveness_unavailable')
+        }
+      }
+    })
+
+    const batch = sleeps.sleep({ targets: [target(A), target(B)] })
+    load.resolve()
+    hold.resolve()
+    await preceding
+
+    const settled = await Promise.race([
+      vi
+        .waitFor(() => {
+          expect(log).toContain(`suspend ${A}`)
+          expect(notices).toContainEqual(
+            expect.objectContaining({ worktreeId: A, phase: 'ended', slept: true })
+          )
+        })
+        .then(() => 'unblocked' as const),
+      new Promise<'timed_out'>((resolve) => setTimeout(() => resolve('timed_out'), 150))
+    ])
+    expect(settled).toBe('unblocked')
+    expect(log).not.toContain(`stop ${B}`)
+
+    reachable = true
+    retry()
+    const outcomes = await batch
+    expect(log).toEqual([`stop ${A}`, `suspend ${A}`, `stop ${B}`, `suspend ${B}`])
+    expect(outcomes.map((o) => ({ worktreeId: o.worktreeId, failure: o.failure }))).toEqual([
+      { worktreeId: A, failure: undefined },
+      { worktreeId: B, failure: undefined }
+    ])
+  })
+
+  it('recognizes a paused folder workspace key and unblocks healthy batch siblings', async () => {
+    const folderId = 'folder:00000000-0000-0000-0000-000000000001'
+    const { sleeps, log, notices, lifecycle, resolveLookups, retry } = await coordinator({
+      ownsVm: true
+    })
+    let reachable = false
+    await lifecycle.submit(workspaceLifecycleKey('local', folderId), {
+      kind: 'sleep',
+      run: async () => {},
+      outcome: () => 'unverifiable',
+      observe: async () => {
+        if (!reachable) {
+          throw new Error('terminal_liveness_unavailable')
+        }
+      }
+    })
+    expect(lifecycle.pausedKeys()).toEqual([workspaceLifecycleKey('local', folderId)])
+
+    resolveLookups()
+    const batch = sleeps.sleep({ targets: [target(folderId), target(A)] })
+    load.resolve()
+
+    const settled = await Promise.race([
+      vi
+        .waitFor(() => {
+          expect(log).toContain(`suspend ${A}`)
+          expect(notices).toContainEqual(
+            expect.objectContaining({ worktreeId: A, phase: 'ended', slept: true })
+          )
+        })
+        .then(() => 'unblocked' as const),
+      new Promise<'timed_out'>((resolve) => setTimeout(() => resolve('timed_out'), 150))
+    ])
+    expect(settled).toBe('unblocked')
+    expect(log).not.toContain(`stop ${folderId}`)
+
+    reachable = true
+    retry()
+    const outcomes = await batch
+    expect(log).toEqual([`stop ${A}`, `suspend ${A}`, `stop ${folderId}`, `suspend ${folderId}`])
+    expect(outcomes.map((o) => ({ worktreeId: o.worktreeId, failure: o.failure }))).toEqual([
+      { worktreeId: folderId, failure: undefined },
+      { worktreeId: A, failure: undefined }
+    ])
+  })
+
+  it('unblocks healthy batch siblings when the target sleep is the second waiter behind a pausing head', async () => {
+    const { sleeps, log, notices, lifecycle, retry } = await coordinator({ ownsVm: true })
+    const hold = deferred()
+    let reachable = false
+    const preceding = lifecycle.submit(workspaceLifecycleKey('local', B), {
+      kind: 'sleep',
+      run: () => hold.promise,
+      outcome: () => 'unverifiable',
+      observe: async () => {
+        if (!reachable) {
+          throw new Error('terminal_liveness_unavailable')
+        }
+      }
+    })
+    const earlierWake = sleeps.wake(B)
+    const batch = sleeps.sleep({ targets: [target(A), target(B)] })
+
+    load.resolve()
+    hold.resolve()
+    await preceding
+
+    const settled = await Promise.race([
+      vi
+        .waitFor(() => {
+          expect(log).toContain(`suspend ${A}`)
+          expect(notices).toContainEqual(
+            expect.objectContaining({ worktreeId: A, phase: 'ended', slept: true })
+          )
+        })
+        .then(() => 'unblocked' as const),
+      new Promise<'timed_out'>((resolve) => setTimeout(() => resolve('timed_out'), 150))
+    ])
+    expect(settled).toBe('unblocked')
+    expect(log).not.toContain(`wake ${B}`)
+    expect(log).not.toContain(`stop ${B}`)
+
+    reachable = true
+    retry()
+    await earlierWake
+    const outcomes = await batch
+    expect(log).toEqual([`stop ${A}`, `suspend ${A}`, `wake ${B}`, `stop ${B}`, `suspend ${B}`])
+    expect(outcomes.map((o) => ({ worktreeId: o.worktreeId, failure: o.failure }))).toEqual([
+      { worktreeId: A, failure: undefined },
+      { worktreeId: B, failure: undefined }
+    ])
   })
 })

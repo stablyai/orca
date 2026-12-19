@@ -26,6 +26,7 @@ type Entry = {
   command: LifecycleCommand<unknown> | null
   reply: Promise<unknown> | null
   settle: (attempt: LifecycleAttempt) => void
+  notifiedPaused?: boolean
 }
 
 type Pause = { kind: WorkspaceLifecycleKind; observe: (() => Promise<void>) | null }
@@ -48,13 +49,11 @@ const LOOKUP_ORDER_WAIT_MS = 500
 
 function signal(): Signal {
   let notify!: () => void
-  const promise = new Promise<void>((resolve) => (notify = resolve))
-  return { promise, notify }
+  return { promise: new Promise<void>((resolve) => (notify = resolve)), notify }
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms).unref?.())
-}
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms).unref?.())
 
 /** Serialize commands per host/workspace without merging. Delete cancels queued work and awaits running work; unconfirmed outcomes pause until owner observation, never replay. Pending state is lost on restart. */
 export class WorkspaceLifecycleQueue {
@@ -101,16 +100,15 @@ export class WorkspaceLifecycleQueue {
   ): Promise<T> {
     const seq = this.nextSeq++
     this.resolving.set(seq, this.now())
-    let key: string | null
     try {
-      key = await resolveKey()
+      const key = await resolveKey()
+      return key === null ? command.run() : this.enqueue(key, command, seq)
     } finally {
       this.resolving.delete(seq)
       const resolved = this.resolved
       this.resolved = signal()
       resolved.notify()
     }
-    return key === null ? command.run() : this.enqueue(key, command, seq)
   }
 
   openCreate(
@@ -178,12 +176,12 @@ export class WorkspaceLifecycleQueue {
       settle = (result) => (result.threw ? reject(result.error) : resolve(result.value))
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: widened only to be stored; run's result is handed back to this command's own caller.
-    const stored = boundToSubmitter(command) as LifecycleCommand<unknown>
+    const commandStored = boundToSubmitter(command) as LifecycleCommand<unknown>
     const entry: Entry = {
       kind: command.kind,
       seq,
       state: 'queued',
-      command: stored,
+      command: commandStored,
       reply,
       settle
     }
@@ -194,6 +192,7 @@ export class WorkspaceLifecycleQueue {
     if (command.delete?.force) {
       queue.wake?.()
     }
+    this.notifyPaused(queue, entry)
     void this.drain(key)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settled only with this command's run result.
     return reply as Promise<T>
@@ -241,9 +240,8 @@ export class WorkspaceLifecycleQueue {
   private cancelQueued(queue: WorkspaceQueue): void {
     const cancelled = queue.entries.filter((entry) => entry.state === 'queued')
     queue.entries = queue.entries.filter((entry) => entry.state !== 'queued')
-    for (const entry of cancelled) {
-      entry.settle({ outcome: 'settled', error: new Error(WORKSPACE_DELETED_ERROR), threw: true })
-    }
+    const error = new Error(WORKSPACE_DELETED_ERROR)
+    cancelled.forEach((entry) => entry.settle({ outcome: 'settled', error, threw: true }))
   }
 
   private async drain(key: string): Promise<void> {
@@ -264,6 +262,7 @@ export class WorkspaceLifecycleQueue {
           continue
         }
         if (queue.paused && !head.command.delete?.force) {
+          this.notifyPaused(queue, head)
           await this.awaitOwner(queue, queue.paused)
           continue
         }
@@ -272,6 +271,15 @@ export class WorkspaceLifecycleQueue {
     } finally {
       queue.draining = false
       this.forgetIfIdle(key, queue)
+    }
+  }
+
+  private notifyPaused(queue: WorkspaceQueue, entry: Entry): void {
+    if (queue.paused && !entry.command?.delete?.force && !entry.notifiedPaused) {
+      entry.notifiedPaused = true
+      try {
+        void Promise.resolve(entry.command?.onPausedWait?.()).catch(() => {})
+      } catch {}
     }
   }
 
@@ -287,6 +295,7 @@ export class WorkspaceLifecycleQueue {
     queue.entries.splice(queue.entries.indexOf(head), 1)
     if (result.outcome === 'unverifiable') {
       queue.paused = { kind: head.kind, observe: command.observe ?? null }
+      queue.entries.forEach((queued) => this.notifyPaused(queue, queued))
     } else if (head.kind === 'delete' && !result.threw) {
       // Deleted: nothing is left to observe.
       queue.paused = null
@@ -310,13 +319,11 @@ export class WorkspaceLifecycleQueue {
     }
     const woken = new Promise<'woken'>((resolve) => (queue.wake = () => resolve('woken')))
     try {
-      const answered = await Promise.race([
-        paused.observe().then(
-          () => true,
-          () => false
-        ),
-        woken
-      ])
+      const observed = paused.observe().then(
+        () => true,
+        () => false
+      )
+      const answered = await Promise.race([observed, woken])
       if (answered === true) {
         await new Promise<void>((done) => this.membership(done))
         if (queue.paused === paused) {
@@ -332,13 +339,8 @@ export class WorkspaceLifecycleQueue {
   }
 
   private forgetIfIdle(key: string, queue: WorkspaceQueue): void {
-    if (
-      queue.entries.length === 0 &&
-      !queue.paused &&
-      queue.settling === 0 &&
-      !queue.draining &&
-      this.queues.get(key) === queue
-    ) {
+    const idle = !queue.entries.length && !queue.paused && !queue.settling && !queue.draining
+    if (idle && this.queues.get(key) === queue) {
       this.queues.delete(key)
     }
   }

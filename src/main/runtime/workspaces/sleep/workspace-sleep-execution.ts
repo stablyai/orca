@@ -53,7 +53,7 @@ export type WorkspaceSleepQueue = {
     command: LifecycleCommand<WorkspaceSleepAttempt>
   ) => Promise<WorkspaceSleepAttempt>
   /** Waits behind a pause: it will not stop its chats while this batch waits to suspend VMs. */
-  paused: (target: WorkspaceSleepTarget) => boolean
+  paused: (target: WorkspaceSleepTarget) => boolean | Promise<boolean>
 }
 
 const CHAT_STOP_TIMEOUT_MS = 120_000
