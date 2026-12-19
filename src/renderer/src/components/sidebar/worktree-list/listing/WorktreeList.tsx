@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { selectHighlightedSidebarWorkspaceId } from '@/components/sidebar/highlighted-sidebar-workspace'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { useShallow } from '@/store/shallow'
 import {
@@ -32,7 +33,6 @@ import type { WorktreeListProps } from './WorktreeListGate'
 import { SidebarWorktreeListDialogs } from '../rows/ProjectGroupDialogs'
 import { SidebarWorktreeListEmptyState } from './EmptyState'
 import { useWorktreeViewportPending, WorktreeViewport } from '../viewport/WorktreeViewport'
-import { selectSidebarCycleOrigin } from '../navigation/sidebar-keyboard-cycle-state'
 import { markSidebarWorktreeActiveImmediately } from '../rows/option-dom'
 import { EMPTY_PROJECT_GROUPS } from '../viewport/viewport-props'
 import { NOOP_WORKSPACE_BOARD_DRAG_PREVIEW_CALLBACK } from '../drag/drop-commit-context'
@@ -210,8 +210,8 @@ const WorktreeList = React.memo(function WorktreeList({
   )
   const { allProjectsCollapsed, handleToggleAllProjects, recordSectionToggleScrollAnchorRef } =
     useToggleAllProjects(projectCollapseKeys, effectiveCollapsedGroups)
-  // Full-page Tasks/Activity views have no selected worktree card; the shortcut starts from the same one.
-  const activeCardWorktreeId = useAppStore(selectSidebarCycleOrigin)
+  // Full-page Tasks/Activity views and the open dashboard drawer show no selected worktree card.
+  const activeCardWorktreeId = useAppStore(selectHighlightedSidebarWorkspaceId)
   const selection = useSidebarWorktreeSelection({
     sectionRows: markedSectionRows,
     pinnedDisplayPolicy,
