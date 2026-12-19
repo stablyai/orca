@@ -12,6 +12,9 @@ takes the session id herdr reports (install the herdr agent integration) and rea
 from the end of that Claude Code or Codex transcript on the same machine, so the figure is as of the
 last response. Claude transcripts do not state the window size, so only Codex rows show a percent.
 **Compact** types `/compact` into that row's pane, only when clicked and only while it is idle or done.
+A worker idle or done for over 20 minutes (last transcript write, or time watched without one) shows how
+long. **Close idle workers** lists them and, once confirmed, closes each pane only if a fresh read still
+finds it idle. The Architect is never closed. A background task running under an idle session is not seen.
 The Projects panel (`src/projects-panel.tsx`, `worker/projects.mjs`) switches between hubs (folders with a
 `workspace.json`) without a restart: the selected hub's Postgres DSN then feeds the Kanban, Inbox and
 Workers panels, and only a choice of "Plugin settings" goes back to the env file or Keychain. Before any

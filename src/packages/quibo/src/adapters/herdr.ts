@@ -279,6 +279,9 @@ export function createHerdrAdapter(options: HerdrAdapterOptions = {}): HostAdapt
     },
     focus: async (target) => {
       await run(['agent', 'focus', requireArgument('target', target)])
+    },
+    close: async (paneId) => {
+      await run(['pane', 'close', requireArgument('pane id', paneId)])
     }
   }
 }

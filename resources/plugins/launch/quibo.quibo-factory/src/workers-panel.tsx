@@ -12,7 +12,14 @@ import {
   Stack,
   Text
 } from 'orca'
-import type { Architect, ContextRow, Worker, Workers, WorkerStatus } from './workers-protocol'
+import type {
+  Architect,
+  ContextRow,
+  IdleWorker,
+  Worker,
+  Workers,
+  WorkerStatus
+} from './workers-protocol'
 
 const POLL_MS = 2000
 
@@ -42,11 +49,38 @@ async function load(): Promise<void> {
       max: 0,
       architect: null,
       context: {},
+      idle: [],
       error: 'The plugin worker did not answer'
     })
   } finally {
     loading = false
   }
+}
+
+// The confirmed snapshot: a worker that turns idle later is not closed by this click.
+const confirming = atom<IdleWorker[] | null>(null)
+const closing = atom(false)
+const closeReport = atom<{ text: string; failed: boolean } | null>(null)
+
+const duration = (ms: number) => {
+  const minutes = Math.floor(ms / 60_000)
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`
+}
+
+async function closeIdle(confirmed: IdleWorker[]): Promise<void> {
+  set(confirming, null)
+  set(closing, true)
+  try {
+    const targets = confirmed.map((worker) => worker.target)
+    const { closed, skipped, error } = await plugin.request('closeIdle', targets)
+    const kept = skipped.map((entry) => `${entry.name}: ${entry.reason}`)
+    const text = error ?? [`Closed ${closed.length}`, ...kept].join(' · ')
+    set(closeReport, { text, failed: error !== null || kept.length > 0 })
+  } catch {
+    set(closeReport, { text: 'The plugin worker did not answer', failed: true })
+  }
+  set(closing, false)
+  await load()
 }
 
 async function focusArchitect(): Promise<void> {
@@ -101,11 +135,13 @@ function ContextMeter({ row }: { row: ContextRow }) {
 function WorkerRow({
   worker,
   tone,
-  context
+  context,
+  idleMs
 }: {
   worker: Worker
   tone: (typeof GROUPS)[number]['tone']
   context: ContextRow | undefined
+  idleMs: number | undefined
 }) {
   const agent = [worker.runtime, worker.provider, worker.model ?? 'model unknown']
   return (
@@ -120,7 +156,49 @@ function WorkerRow({
       <Text muted size="sm" truncate>
         {[worker.ticketId ?? 'No ticket', ...agent].filter(Boolean).join(' · ')}
       </Text>
+      {idleMs === undefined ? null : (
+        <Text size="sm" tone="warning" weight="semibold">{`Idle for ${duration(idleMs)}`}</Text>
+      )}
       {context ? <ContextMeter row={context} /> : null}
+    </Stack>
+  )
+}
+
+function IdleActions({ idle }: { idle: IdleWorker[] }) {
+  const confirmed = read(confirming)
+  const report = read(closeReport)
+  const busy = read(closing)
+  return (
+    <Stack gap="xs">
+      {confirmed ? (
+        <Card
+          title={`Close ${confirmed.length} idle workers?`}
+          description="Their panes and anything still running in them end."
+        >
+          <Stack gap="xs">
+            {confirmed.map(({ target, idleMs }) => (
+              <Text key={target.paneId} size="sm">{`${target.name} · ${duration(idleMs)}`}</Text>
+            ))}
+            <Row gap="xs">
+              <Button tone="danger" onPress={() => void closeIdle(confirmed)}>Confirm close</Button>
+              <Button onPress={() => set(confirming, null)}>Cancel</Button>
+            </Row>
+          </Stack>
+        </Card>
+      ) : idle.length > 0 ? (
+        <Button
+          disabled={busy}
+          onPress={() => {
+            set(closeReport, null)
+            set(confirming, idle)
+          }}
+        >{`Close idle workers (${idle.length})`}</Button>
+      ) : null}
+      {report ? (
+        <Text size="sm" tone={report.failed ? 'danger' : 'neutral'}>
+          {report.text}
+        </Text>
+      ) : null}
     </Stack>
   )
 }
@@ -171,6 +249,7 @@ export default function Panel() {
         <Heading>Workers</Heading>
         {list ? <Badge>{`${list.total}/${current!.max}`}</Badge> : null}
       </Row>
+      {current ? <IdleActions idle={current.idle} /> : null}
       {current?.architect ? (
         <ArchitectCard
           architect={current.architect}
@@ -191,6 +270,7 @@ export default function Panel() {
                   worker={worker}
                   tone={group.tone}
                   context={current!.context[worker.paneId]}
+                  idleMs={current!.idle.find((w) => w.target.paneId === worker.paneId)?.idleMs}
                 />
               ))}
             </Stack>
