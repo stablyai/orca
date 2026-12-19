@@ -21,6 +21,7 @@ import { scanWslMoveCutovers } from './wsl-move-cutover-journal'
 import { wslMovedDistroVerdict } from '../quiescence/wsl-move-moved-distro-check'
 import { planWslMovedRowPurge, type WslMovedRowPurgeHost } from './wsl-move-moved-row-purge'
 import type { WslMoveRowRef } from './wsl-move-retained-source'
+import { noteWslMovedRowPurgeOutcome } from './wsl-moved-row-purge-outcome'
 
 export type WslMovedRowPurgeStore = Pick<
   Store,
@@ -43,16 +44,21 @@ export async function runWslMovedRowPurgePass(
   options: WslMovedRowPurgePassOptions
 ): Promise<WslMoveRowRef[]> {
   const { store } = options
-  if (
-    process.platform !== 'win32' ||
-    !wslMovedRowPurgeOn(store.getSettings().telemetry?.installId) ||
-    !canProveRepoIdsNotWslMoved()
-  ) {
+  if (process.platform !== 'win32') {
+    return []
+  }
+  if (!wslMovedRowPurgeOn(store.getSettings().telemetry?.installId)) {
+    noteWslMovedRowPurgeOutcome('off')
+    return []
+  }
+  if (!canProveRepoIdsNotWslMoved()) {
+    noteWslMovedRowPurgeOutcome('unprovable')
     return []
   }
   try {
     return await purgeWslMovedRows(options)
   } catch (error) {
+    noteWslMovedRowPurgeOutcome('failed')
     // The retention pass already landed; a failed flush leaves removed rows to the next save.
     console.warn('[wsl-move] Purging moved project rows failed:', error)
     return []
@@ -66,6 +72,7 @@ async function purgeWslMovedRows({
   now
 }: WslMovedRowPurgePassOptions): Promise<WslMoveRowRef[]> {
   if (![...store.getRepos(), ...store.getFolderWorkspaces()].some((row) => row.orcadRetained)) {
+    noteWslMovedRowPurgeOutcome('nothing_retained')
     return []
   }
   // Durably first: the record must name every project whose row leaves before any row does.
@@ -79,6 +86,7 @@ async function purgeWslMovedRows({
   // yet keeps its old distroId on the environment and its stale stamp.
   const registrations = records && (await readWslDistroRegistrations())
   if (!records || !registrations) {
+    noteWslMovedRowPurgeOutcome(records ? 'registry_unreadable' : 'state_unreadable')
     warnPurgeBlockedOnce(
       records ? 'the WSL distro registry is unreadable' : 'the WSL move state file is unreadable'
     )
@@ -126,6 +134,7 @@ async function purgeWslMovedRows({
     now: now().getTime()
   })
   if (refs.length === 0 || store.purgeWslMovedRows(refs) === 0) {
+    noteWslMovedRowPurgeOutcome('none')
     return []
   }
   try {
@@ -138,6 +147,7 @@ async function purgeWslMovedRows({
     const { notifyReposChanged } = await import('../../../ipc/repos/repos-changed-notification')
     notifyReposChanged(null)
   }
+  noteWslMovedRowPurgeOutcome('purged')
   console.info(`[wsl-move] Purged ${refs.length} moved project row(s) their hosts now hold.`)
   return refs
 }

@@ -74,7 +74,29 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
       bridge_projects_move_in_progress: countBucketSchema.optional(),
       bridge_projects_move_parked: countBucketSchema.optional(),
       bridge_projects_move_declined: countBucketSchema.optional(),
-      bridge_projects_move_failed: countBucketSchema.optional()
+      bridge_projects_move_failed: countBucketSchema.optional(),
+      /**
+       * What finished moves left here, for retiring the mover. Retained local rows (kept for
+       * downgrade until the purge), moves whose journal isn't `retained` yet (omitted while the
+       * journal is unreadable), the moved-chat record's health, and this run's last purge pass
+       * (omitted before one ran). All optional, so older builds' payloads still validate.
+       */
+      moved_rows_retained: countBucketSchema.optional(),
+      move_journal_readable: z.boolean().optional(),
+      move_journals_unfinished: countBucketSchema.optional(),
+      moved_chat_record: z.enum(['ok', 'missing', 'damaged', 'version', 'entry', 'io']).optional(),
+      moved_row_purge: z
+        .enum([
+          'off',
+          'unprovable',
+          'nothing_retained',
+          'state_unreadable',
+          'registry_unreadable',
+          'none',
+          'purged',
+          'failed'
+        ])
+        .optional()
     })
     .strict()
 )
