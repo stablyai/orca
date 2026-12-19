@@ -92,7 +92,16 @@ export function pluginRuntimeDelegate(
       const activeSessionId = context
         ? runtime.readActiveSessionId?.(context.worktreeId)
         : undefined
-      return context && activeSessionId !== undefined ? { ...context, activeSessionId } : context
+      const activeSessionFolder = context
+        ? runtime.readActiveSessionFolder?.(context.worktreeId)
+        : undefined
+      return context
+        ? {
+            ...context,
+            ...(activeSessionId !== undefined ? { activeSessionId } : {}),
+            ...(activeSessionFolder !== undefined ? { activeSessionFolder } : {})
+          }
+        : null
     },
     listTerminals: (...args) => runtime.listTerminals(...args),
     sendTerminal: (...args) => runtime.sendTerminal(...args),

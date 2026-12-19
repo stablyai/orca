@@ -71,8 +71,8 @@ HTML panels and custom editors get these CSS variables from Orca's active theme 
 
 ## Methods
 
-- `workspace.readContext` (capability `workspace:read`; worker, panel, editor; since 1.0): Id, branch, name and terminal ids of the focused workspace, or null when none is focused. `activeSessionId` (host API 1.11) is the selected native Orca chat id: null for a known non-chat selection, omitted when unavailable; never a provider resume id.
-  `(params?: {}) => { workspaceId?: string; activeSessionId?: string | null; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null`
+- `workspace.readContext` (capability `workspace:read`; worker, panel, editor; since 1.0): Id, branch, name and terminal ids of the focused workspace, or null when none is focused. `activeSessionId` (host API 1.11) is the selected native Orca chat id: null for a known non-chat selection, omitted when unavailable; never a provider resume id. `activeSessionFolder` (host API 1.11) is the folder that chat runs in, relative to the workspace: an empty string at its root, omitted when unresolved or outside it.
+  `(params?: {}) => { workspaceId?: string; activeSessionId?: string | null; activeSessionFolder?: string; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null`
 - `terminal.sendText` (capability `terminal:send`; worker; since 1.0): Types text into one terminal named by id, optionally pressing Enter.
   `(params: { terminalId: string; text: string; enter?: boolean }) => { accepted: boolean }`
 - `notifications.show` (capability `notifications:show`; worker, panel, editor; since 1.0): Shows a desktop notification.

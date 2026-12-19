@@ -196,6 +196,8 @@ export type RuntimeSyncWindowGraph = {
   viewByWorkspace?: Record<string, WindowWorkspaceView>
   /** Complete native-chat focus map from the main desktop window; missing entries are unknown. */
   activeSessionIdsByWorkspace?: Record<string, string | null>
+  /** Absolute launch folders of the selected native chats, in the workspace host's path syntax. */
+  activeSessionFoldersByWorkspace?: Record<string, string>
   /** The sender publication this window last applied; main answers "unchanged" while it holds. */
   agentSenderBase?: AgentSenderRevision
   /** The orchestration revision this window last applied; main omits an unchanged projection. */

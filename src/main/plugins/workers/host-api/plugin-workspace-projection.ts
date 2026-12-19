@@ -23,6 +23,7 @@ import {
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { RuntimeTerminalSummary } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { relativePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
 
 /** One terminal of a workspace, as main's runtime lists it. */
 export type PluginWorkspaceTerminal = {
@@ -74,6 +75,8 @@ type Context = {
   worktreeId: string
   identityKey?: string
   activeSessionId?: string | null
+  activeSessionFolder?: string
+  path: string
   branch: string
   displayName: string
 }
@@ -139,9 +142,14 @@ export function projectPluginWorkspaceContext(
     id: context.worktreeId,
     identityKey: context.identityKey
   })
+  const activeSessionFolder =
+    context.activeSessionId && context.activeSessionFolder
+      ? relativePathInsideRoot(context.path, context.activeSessionFolder)
+      : null
   return {
     ...(workspaceId ? { workspaceId } : {}),
     ...(context.activeSessionId !== undefined ? { activeSessionId: context.activeSessionId } : {}),
+    ...(activeSessionFolder !== null ? { activeSessionFolder } : {}),
     branch: sliceAtCodeUnitLimit(
       shortPluginBranchName(context.branch),
       PLUGIN_WORKSPACE_LABEL_MAX_LENGTH

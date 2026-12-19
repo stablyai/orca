@@ -25,6 +25,9 @@ export const pluginWorkspaceContextSchema = lazyZodSchema(() =>
         .regex(/^[A-Za-z0-9_-]+$/)
         .nullable()
         .optional(),
+      /** Chat launch folder relative to the workspace (host API 1.11); empty at the workspace root.
+       *  Absent when the chat or launch folder is unresolved or outside the workspace. */
+      activeSessionFolder: z.string().optional(),
       branch: z.string().max(PLUGIN_WORKSPACE_LABEL_MAX_LENGTH),
       displayName: z.string().max(PLUGIN_WORKSPACE_LABEL_MAX_LENGTH),
       /** Terminals of the focused workspace, so callers can address a specific

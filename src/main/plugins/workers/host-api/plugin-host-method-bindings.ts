@@ -49,6 +49,8 @@ export type PluginWorktreeContext = {
   /** Host-qualified identity key, which `workspace.list` ids carry; absent without one. */
   identityKey?: string
   activeSessionId?: string | null
+  activeSessionFolder?: string
+  path: string
   branch: string
   displayName: string
 }

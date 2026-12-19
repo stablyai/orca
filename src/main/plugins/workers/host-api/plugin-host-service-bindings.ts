@@ -25,11 +25,13 @@ export type PluginRuntimeDelegate = {
     worktreeId: string
     identityKey?: string
     activeSessionId?: string | null
+    activeSessionFolder?: string
     path: string
     branch: string
     displayName: string
   } | null>
   readActiveSessionId?(worktreeId: string): string | null | undefined
+  readActiveSessionFolder?(worktreeId: string): string | undefined
   onActiveSessionChanged?(listener: () => void): () => void
   listTerminals(
     worktreeSelector?: string,
@@ -95,6 +97,10 @@ export function bindPluginHostServices(input: {
         ...(context.activeSessionId !== undefined
           ? { activeSessionId: context.activeSessionId }
           : {}),
+        ...(context.activeSessionFolder !== undefined
+          ? { activeSessionFolder: context.activeSessionFolder }
+          : {}),
+        path: context.path,
         branch: context.branch,
         displayName: context.displayName
       }
