@@ -8,6 +8,7 @@ type CardStyleSettings = Pick<
   | 'worktreeCardStyleInSettings'
   | 'worktreeCardDetailsRow'
   | 'compactWorktreeCards'
+  | 'compactWorktreeCardHover'
 >
 
 /** Mirror card preferences and remember whether this host accepts newer card-style fields. */
@@ -21,6 +22,8 @@ export function read(
       typeof host.worktreeCardDetailsRow === 'boolean' ? environmentId : null
     webRuntimeState.worktreeCardV2RuntimeEnvironmentId =
       typeof host.experimentalWorktreeCardV2 === 'boolean' ? environmentId : null
+    webRuntimeState.compactWorktreeCardHoverRuntimeEnvironmentId =
+      typeof host.compactWorktreeCardHover === 'boolean' ? environmentId : null
   }
   return {
     ...(environmentStillActive && typeof host.worktreeCardDetailsRow === 'boolean'
@@ -28,6 +31,9 @@ export function read(
       : {}),
     ...(typeof host.compactWorktreeCards === 'boolean'
       ? { compactWorktreeCards: host.compactWorktreeCards }
+      : {}),
+    ...(environmentStillActive && typeof host.compactWorktreeCardHover === 'boolean'
+      ? { compactWorktreeCardHover: host.compactWorktreeCardHover }
       : {}),
     ...(environmentStillActive && typeof host.experimentalNewWorktreeCardStyle === 'boolean'
       ? { experimentalNewWorktreeCardStyle: host.experimentalNewWorktreeCardStyle }
@@ -57,6 +63,10 @@ export function updates(patch: CardStyleSettings, environmentId: string): CardSt
       : {}),
     ...(typeof patch.compactWorktreeCards === 'boolean'
       ? { compactWorktreeCards: patch.compactWorktreeCards }
+      : {}),
+    ...(typeof patch.compactWorktreeCardHover === 'boolean' &&
+    webRuntimeState.compactWorktreeCardHoverRuntimeEnvironmentId === environmentId
+      ? { compactWorktreeCardHover: patch.compactWorktreeCardHover }
       : {}),
     ...(typeof patch.experimentalNewWorktreeCardStyle === 'boolean'
       ? { experimentalNewWorktreeCardStyle: patch.experimentalNewWorktreeCardStyle }

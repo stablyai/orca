@@ -9,4 +9,6 @@ export type WorktreeCardDisplaySettings = {
   experimentalWorktreeCardV2?: boolean
   /** Main-owned cohort flag: existing profiles keep the Card style switcher; new profiles stay on Minimal (v2). */
   worktreeCardStyleInSettings?: boolean
+  /** Compact worktree cards open the properties hover card on pointer rest; unset keeps it on. */
+  compactWorktreeCardHover?: boolean
 }

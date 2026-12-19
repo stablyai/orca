@@ -155,7 +155,8 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
       detailsRow: card.newCardStyleV2 ? true : card.settings?.worktreeCardDetailsRow !== false,
       projectBadge: card.settings?.worktreeCardProjectBadge !== false,
       projectName: card.settings?.worktreeCardProjectName !== false,
-      agentRows: card.agentActivityDisplayMode === 'compact' ? 'compact' : 'full'
+      agentRows: card.agentActivityDisplayMode === 'compact' ? 'compact' : 'full',
+      compactHover: card.compactCardHover
     },
     env: { projectGroups: card.hasProjectGroups }
   }
