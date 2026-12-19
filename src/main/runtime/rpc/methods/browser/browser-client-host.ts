@@ -98,7 +98,11 @@ export const BROWSER_CLIENT_HOST_METHODS = [
         handle.disconnect()
         resolveDisconnected()
       }
-      const subscriptionId = `browser-client-host:${params.browserHostClientId}`
+      const subscriptionId = JSON.stringify([
+        'browser-client-host',
+        connectionId,
+        params.browserHostClientId
+      ])
       const initializationLifetime = new AbortController()
       const initializationSignal = signal
         ? AbortSignal.any([signal, initializationLifetime.signal])

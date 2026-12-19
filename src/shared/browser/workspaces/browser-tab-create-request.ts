@@ -8,6 +8,9 @@ export type BrowserTabCreateRequest = {
   browserPageId?: string
   sessionProfileId?: string | null
   sessionPartition?: string
+  /** Main registry's configured default profile when sessionProfileId is omitted; avoids async Settings race. */
+  hostDefaultProfileId?: string | null
+  hostDefaultPartition?: string
   activate?: boolean
   fallbackWorktreeId?: string
   /** Opens a paired server's This-device tab beside this client-hosted page in its route session. */
@@ -16,6 +19,8 @@ export type BrowserTabCreateRequest = {
   splitFromTabId?: string
   /** Layout owner: an existing tab the page joins; a new tab when the window has no such tab. */
   browserTabId?: string
+  /** Layout owner: the group the new tab lands in, when live on this window. */
+  targetGroupId?: string
   /** Layout owner: the tab-bar entry the new tab follows in its group. */
   afterTabId?: string
 }

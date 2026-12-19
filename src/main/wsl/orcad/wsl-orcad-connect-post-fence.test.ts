@@ -33,6 +33,8 @@ import { WslOrcadConnectionManager } from './wsl-orcad-connection'
 import type { WslOrcadConnectionStatus } from './wsl-orcad-connection-status'
 import type { WslOrcadLaunch } from './wsl-orcad-launch-contract'
 import { recoverWslOrcad } from './wsl-orcad-liveness-recovery'
+import { readWslDefaultUserBesidePin } from './wsl-orcad-account-facts'
+import { withWslHostLinuxUser } from './wsl-orcad-host-user'
 import { liveWslOrcadPairingRepairDeps } from './wsl-orcad-pairing-repair'
 import { WslOrcadReconnectBackoff } from './wsl-orcad-reconnect-backoff'
 
@@ -770,3 +772,30 @@ async function killDuringArm(
   await supervisor.dispose()
   return { ...run, published }
 }
+
+// Review (F22): the deploy's default-user read ran its own wsl.exe outside every background gate.
+describe("a no-boot connect's default-user read", () => {
+  it('starts no wsl.exe once the running list omits the distro', async () => {
+    _resetWslBackgroundStopFencesForTests()
+    runningNow.state = 'stopped'
+    const target = {
+      kind: 'wsl',
+      id: 'wsl:PinnedDistro',
+      distro: 'PinnedDistro',
+      label: 'P'
+    } as const
+    const fence = openWslConnectStopFence('PinnedDistro')
+    holdBackgroundStopFence('PinnedDistro', fence)
+    try {
+      repairSpawns.guest.length = 0
+      const other = await withWslHostLinuxUser('PinnedDistro', 'pinned', () =>
+        readWslDefaultUserBesidePin(target, new AbortController().signal)
+      )
+      expect(other).toBeNull()
+      expect(repairSpawns.guest).toEqual([])
+    } finally {
+      runningNow.state = 'running'
+      fence.dispose()
+    }
+  })
+})
