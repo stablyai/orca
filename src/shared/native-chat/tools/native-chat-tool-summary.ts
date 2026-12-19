@@ -276,16 +276,6 @@ export function summarizeToolRun(blocks: readonly NativeChatBlock[]): string {
     .join('  ·  ')
 }
 
-export function countToolCalls(blocks: readonly NativeChatBlock[]): number {
-  let count = 0
-  blocks.forEach((block) => {
-    if (isToolCallBlock(block)) {
-      count += 1
-    }
-  })
-  return count
-}
-
 export function formatToolInputPreview(input: unknown): string {
   if (input === null || input === undefined) {
     return ''
