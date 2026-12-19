@@ -85,7 +85,14 @@ jobs:
         continue-on-error: true
 
       - uses: ./.github/actions/install-mobile-dependencies
-      - run: pnpm run build:mobile-web
+      - name: Build mobile web bundle
+        run: node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs
+
+      # Verification reads the bundle and rebuilds into separate scratch directories.
+      - name: Verify mobile web bundle
+        id: verify-mobile
+        background: true
+        run: node config/scripts/build/mobile-web-app/verify-mobile-web-app-bundle.mjs
 
       - wait: windows-desktop
 
@@ -96,6 +103,8 @@ jobs:
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
           ELECTRON_BUILDER_COMPRESSION_LEVEL: '1'
         run: pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never
+
+      - wait: verify-mobile
 
       # The win32-x64 template the harness drops into the install, which is where serve looks.
       - uses: ./.github/actions/prepare-orcad-prebuilds
