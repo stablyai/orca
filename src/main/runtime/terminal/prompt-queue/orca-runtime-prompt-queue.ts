@@ -188,6 +188,7 @@ export abstract class OrcaRuntimeWithTerminalPromptQueue extends OrcaRuntimeWith
         return { kind: 'approval' }
       case 'overlay':
       case 'feedback-survey':
+      case 'open-subagent':
         return { kind: 'menu' }
       case 'draft':
         return { kind: 'draft' }
