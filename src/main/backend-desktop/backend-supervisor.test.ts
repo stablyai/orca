@@ -633,24 +633,34 @@ describe('stopBackendUtilityChild explicit stop and kill escalation', () => {
     })
     const closeOwnerWatch = vi.fn()
     const control = { close: vi.fn() }
+    const processKillSpy = vi.spyOn(process, 'kill').mockImplementation(() => true)
 
-    const stopPromise = stopBackendUtilityChild({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeChild implements UtilityProcess methods exercised by stopBackendUtilityChild.
-      child: child as unknown as Electron.UtilityProcess,
-      control,
-      closeOwnerWatch,
-      exited,
-      isCurrentChild: () => true,
-      deadlineMs: 5_000
-    })
+    try {
+      const stopPromise = stopBackendUtilityChild({
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeChild implements UtilityProcess methods exercised by stopBackendUtilityChild.
+        child: child as unknown as Electron.UtilityProcess,
+        control,
+        closeOwnerWatch,
+        exited,
+        isCurrentChild: () => true,
+        deadlineMs: 5_000
+      })
 
-    expect(child.postMessage).toHaveBeenCalledWith({ type: 'stop' })
-    expect(closeOwnerWatch).toHaveBeenCalledTimes(1)
-    expect(control.close).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(4_999)
-    expect(child.kill).not.toHaveBeenCalled()
-    await vi.advanceTimersByTimeAsync(1)
-    await stopPromise
-    expect(child.kill).toHaveBeenCalledTimes(1)
+      expect(child.postMessage).toHaveBeenCalledWith({ type: 'stop' })
+      expect(closeOwnerWatch).toHaveBeenCalledTimes(1)
+      expect(control.close).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(4_999)
+      expect(child.kill).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      await stopPromise
+      expect(child.kill).toHaveBeenCalledTimes(1)
+      if (process.platform !== 'win32') {
+        expect(processKillSpy).toHaveBeenCalledWith(child.pid, 'SIGKILL')
+      } else {
+        expect(processKillSpy).not.toHaveBeenCalled()
+      }
+    } finally {
+      processKillSpy.mockRestore()
+    }
   })
 })

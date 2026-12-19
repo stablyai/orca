@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 
@@ -101,5 +102,56 @@ describe('createDetachedNativeSettingsProjection.applySettings', () => {
     projection.applySettings(afterUnsub)
     expect(projection.getSettings()).toBe(afterUnsub)
     expect(received).toHaveLength(1)
+  })
+
+  it('performs 0 backend RPCs and 0 disk/store reads across N=10 and 10N=100 settings:get-sync calls', () => {
+    const projection = createDetachedNativeSettingsProjection('/home/test')
+    const pushed = { ...projection.getSettings(), terminalHiddenDeliveryGate: false }
+    projection.applySettings(pushed)
+
+    const getSettingsSpy = vi.spyOn(projection, 'getSettings')
+    const coreWriteSpy = vi.spyOn(projection, 'requestCoreWrite')
+    const settingsChangedSpy = vi.fn()
+    const unsubscribe = projection.onSettingsChanged(settingsChangedSpy)
+    const readFileSyncSpy = vi.spyOn(fs, 'readFileSync')
+    const openSyncSpy = vi.spyOn(fs, 'openSync')
+    const statSyncSpy = vi.spyOn(fs, 'statSync')
+    const existsSyncSpy = vi.spyOn(fs, 'existsSync')
+    const dispose = registerSettingsGetSyncHandler(() => projection.getSettings())
+
+    try {
+      const measure = (n: number) => {
+        const beforeReads = getSettingsSpy.mock.calls.length
+        const beforeDisk =
+          readFileSyncSpy.mock.calls.length +
+          openSyncSpy.mock.calls.length +
+          statSyncSpy.mock.calls.length +
+          existsSyncSpy.mock.calls.length
+        const beforeRpcs = coreWriteSpy.mock.calls.length + settingsChangedSpy.mock.calls.length
+
+        for (let i = 0; i < n; i++) {
+          expect(invokeSettingsGetSync().returnValue).toBe(pushed)
+        }
+
+        return {
+          inMemoryReads: getSettingsSpy.mock.calls.length - beforeReads,
+          diskOrStoreReads:
+            readFileSyncSpy.mock.calls.length +
+            openSyncSpy.mock.calls.length +
+            statSyncSpy.mock.calls.length +
+            existsSyncSpy.mock.calls.length -
+            beforeDisk,
+          backendRpcs:
+            coreWriteSpy.mock.calls.length + settingsChangedSpy.mock.calls.length - beforeRpcs
+        }
+      }
+
+      expect(measure(10)).toEqual({ inMemoryReads: 10, diskOrStoreReads: 0, backendRpcs: 0 })
+      expect(measure(100)).toEqual({ inMemoryReads: 100, diskOrStoreReads: 0, backendRpcs: 0 })
+    } finally {
+      dispose()
+      unsubscribe()
+      vi.restoreAllMocks()
+    }
   })
 })

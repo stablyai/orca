@@ -2,11 +2,11 @@ import {
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
 } from '../../../shared/backend/backend-runtime-contract'
-import {
-  SHUTDOWN_CHECKPOINT_FLUSH_DEADLINE_MS,
-  type RendererShutdownCapture,
-  type RendererShutdownCheckpointService,
-  type ShutdownCheckpointResult
+import { SHUTDOWN_CHECKPOINT_FLUSH_DEADLINE_MS } from '../../core-desktop/renderer-shutdown-checkpoint-constants'
+import type {
+  RendererShutdownCapture,
+  RendererShutdownCheckpointService,
+  ShutdownCheckpointResult
 } from '../../core-desktop/renderer-shutdown-checkpoint-service'
 import type { WindowWriteAttribution } from '../../observability/window-write-attribution'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
