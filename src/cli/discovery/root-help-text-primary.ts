@@ -13,6 +13,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '',
   'Agent Discovery:',
   '  agent-context             Print the machine-readable command schema for agents',
+  '  completion                Print a shell completion script for bash, zsh, fish, or PowerShell',
   '',
   'References:',
   "  reference list            List a workspace's linked reviews and issues",

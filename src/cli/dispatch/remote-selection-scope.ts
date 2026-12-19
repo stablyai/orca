@@ -27,6 +27,7 @@ export function ignoresRemoteSelection(
     commandPath[0] === 'vm' ||
     commandPath[0] === 'window' ||
     commandPath[0] === 'agent-context' ||
+    commandPath[0] === 'completion' ||
     commandPath[0] === 'profile' ||
     // Authoring works on local files; the handler refuses explicit remote flags.
     (commandPath[0] === 'plugin' &&
