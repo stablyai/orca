@@ -182,6 +182,67 @@ describe('mobile crash reports', () => {
     expect(store.record({ ...page, pageBuildId: 'build-b' })).not.toBeNull()
   })
 
+  it('offers only the held fault that failed, not one its page recovered from', () => {
+    let clock = Date.parse('2026-12-19T12:00:00Z')
+    let text: string | null = null
+    let id = 0
+    const store = createMobileCrashStore({
+      file: { read: () => text, write: (next) => (text = next) },
+      environment: () => ({
+        appVersion: '0.0.40',
+        appBuild: '212',
+        platform: 'android',
+        osRelease: '35',
+        device: 'Pixel 8'
+      }),
+      newId: () => `report-${++id}`,
+      now: () => new Date(clock)
+    })
+    const fault = (message: string, route = 'tasks') => ({
+      source: 'mobile-page' as const,
+      processType: 'webview',
+      reason: 'page-fault' as const,
+      pageBuildId: 'build-a',
+      desktopVersion: '1.4.297',
+      details: {
+        error_name: 'TypeError',
+        error_message: message,
+        error_stack: 'at Rv (a.js:1:2)',
+        route
+      }
+    })
+    const failing = store.record(fault('failing'), { hold: true })
+    clock += 30_000
+    store.record(fault('recovered'), { hold: true })
+    // The failing fault's repeat on the reload wins even in the same millisecond as another,
+    // and the offer describes that latest occurrence.
+    expect(store.record(fault('failing', 'session'), { hold: true })).toBeNull()
+    store.settleHeld(true)
+    expect(store.pending().map((report) => report.id)).toEqual([failing!.id])
+    expect(store.pending()[0]!.details.route).toBe('session')
+    store.dismiss(failing!.id)
+
+    // A fault already asked about failing again offers nothing, not a recovered hold.
+    store.record(fault('recovered-2'), { hold: true })
+    expect(store.record(fault('failing'), { hold: true })).toBeNull()
+    store.settleHeld(true)
+    expect(store.pending()).toEqual([])
+    // The recovered one is forgotten, so it is new if it returns.
+    expect(store.record(fault('recovered'), { hold: true })).not.toBeNull()
+
+    // A hold pushed out by newer reports was never offered, so its fault counts as new.
+    for (const n of [1, 2, 3, 4, 5]) {
+      store.record(fault(`other ${n}`))
+    }
+    expect(store.record(fault('recovered'), { hold: true })).not.toBeNull()
+
+    // A hold gives way before an unsent report, even as the newest.
+    const unsent = store.pending().map((report) => report.id)
+    expect(unsent).toHaveLength(5)
+    store.record(fault('one more hold'), { hold: true })
+    expect(store.pending().map((report) => report.id)).toEqual(unsent)
+  })
+
   it('keeps a fatal crash for the next launch', () => {
     const store = memoryStore()
     // A listener is told only of crashes the app survives; the process is dying here.
@@ -201,11 +262,13 @@ describe('mobile crash reports', () => {
 
     // iOS reports each fatal's own abort as a native crash in a later period, repeats included: once each.
     expect(store.record({ ...fatalInput })).toBeNull()
-    const period = { from: NOW + 60_000, to: NOW + 60_000 }
-    // A diagnostic for a period that ended before the errors is some other crash.
+    // The window the caller draws around the native record must hold the error's own time.
+    const window = { from: NOW - 60_000, to: NOW + 5_000 }
     expect(store.takeNativeEcho({ from: NOW - 3_600_000, to: NOW - 1_800_000 })).toBe(false)
-    expect(store.takeNativeEcho(period)).toBe(true)
-    expect(store.takeNativeEcho(period)).toBe(true)
-    expect(store.takeNativeEcho(period)).toBe(false)
+    // A native record from another build is another crash.
+    expect(store.takeNativeEcho({ ...window, build: '0.0.39 211' })).toBe(false)
+    expect(store.takeNativeEcho({ ...window, build: '0.0.40 212' })).toBe(true)
+    expect(store.takeNativeEcho({ ...window, build: '212' })).toBe(true)
+    expect(store.takeNativeEcho(window)).toBe(false)
   })
 })

@@ -12,7 +12,7 @@ import {
   type MobileCrashReportInput,
   type MobileCrashReport
 } from './mobile-crash-report'
-import { createMobileCrashStore, isRecord } from './mobile-crash-store'
+import { createMobileCrashStore, isRecord, MAX_MOBILE_CRASH_REPORTS } from './mobile-crash-store'
 
 function environment(): MobileCrashEnvironment {
   const platform = Platform.OS === 'ios' ? 'ios' : 'android'
@@ -133,8 +133,13 @@ export function recordPageCrash(
         source: 'mobile-page',
         processType: 'webview-page',
         reason: 'page-fault',
-        ...(page.desktopVersion ? { desktopVersion: page.desktopVersion } : {}),
-        ...(page.pageBuildId ? { pageBuildId: page.pageBuildId } : {}),
+        // The desktop's word, written into a line-based report: one short line or nothing.
+        ...(page.desktopVersion && /^[\w.+-]{1,64}$/.test(page.desktopVersion)
+          ? { desktopVersion: page.desktopVersion }
+          : {}),
+        ...(page.pageBuildId && /^[\w.+-]{1,128}$/.test(page.pageBuildId)
+          ? { pageBuildId: page.pageBuildId }
+          : {}),
         details: {
           error_name: crashErrorName(error.category),
           error_message: crashMessageLine(error.message, error.category),
@@ -177,41 +182,78 @@ function crashedBuild(entry: Record<string, unknown>): MobileCrashReportInput['c
     : undefined
 }
 
-/** Saves what native code recorded about crashes outside JS; at launch, and on iOS whenever the app comes forward. */
+// iOS reports the abort that ends a fatal JS error in a diagnostic whose period ends after the error:
+// a day's reporting period at most, or the moment of the next launch.
+const IOS_ECHO_LEAD_MS = 24 * 60 * 60 * 1000
+const IOS_ECHO_LAG_MS = 5 * 60 * 1000
+// Android's Java handler runs right after the JS one, in the same dying process.
+const JAVA_ECHO_LEAD_MS = 10 * 1000
+const JAVA_ECHO_LAG_MS = 5 * 1000
+
+// The native record of a fatal JS error whose report the JS handler already saved, with JS frames.
+function isSavedJsFatal(entry: Record<string, unknown>, build: string | undefined): boolean {
+  if (entry.jsError === true && typeof entry.at === 'number') {
+    return mobileCrashStore.takeNativeEcho({
+      from: entry.at - JAVA_ECHO_LEAD_MS,
+      to: entry.at + JAVA_ECHO_LAG_MS,
+      ...(build ? { build } : {})
+    })
+  }
+  // On iOS the fatal ends in an abort (signal 6) that MetricKit reports for a period, not a moment.
+  return (
+    Platform.OS === 'ios' &&
+    /\bsignal 6\b/.test(text(entry.name) ?? '') &&
+    typeof entry.from === 'number' &&
+    typeof entry.to === 'number' &&
+    mobileCrashStore.takeNativeEcho({
+      from: entry.from - IOS_ECHO_LEAD_MS,
+      to: entry.to + IOS_ECHO_LAG_MS,
+      // The build number alone: MetricKit's version string is not known to match the app's own.
+      ...(build ? { build: build.slice(build.indexOf(' ') + 1) } : {})
+    })
+  )
+}
+
+/**
+ * Saves what native code recorded about crashes outside JS; at launch, and on iOS whenever the app
+ * comes forward. An entry is acknowledged only once its report is saved, so a failed save or a full
+ * store leaves it with native code for the next time.
+ */
 export function importNativeCrashes(): void {
   try {
-    const entries: unknown = JSON.parse(OrcaCrashCapture?.takeNativeCrashes() ?? '[]')
+    const entries: unknown = JSON.parse(OrcaCrashCapture?.pendingNativeCrashes() ?? '[]')
     if (!Array.isArray(entries)) {
       return
     }
-    for (const entry of entries.slice(0, 5).filter(isRecord)) {
-      // iOS reports the abort (signal 6) that ends a fatal JS error; the JS report already has its frames.
-      if (
-        Platform.OS === 'ios' &&
-        /\bsignal 6\b/.test(text(entry.name) ?? '') &&
-        typeof entry.from === 'number' &&
-        typeof entry.to === 'number' &&
-        mobileCrashStore.takeNativeEcho({ from: entry.from, to: entry.to })
-      ) {
+    for (const entry of entries.filter(isRecord)) {
+      const ack = text(entry.ack)
+      if (!ack) {
         continue
       }
       const build = crashedBuild(entry)
-      mobileCrashStore.record({
-        source: 'mobile-native',
-        processType: Platform.OS,
-        reason: entry.kind === 'anr' ? 'not-responding' : 'native-crash',
-        ...(build ? { crashedBuild: build } : {}),
-        details: {
-          error_name: text(entry.name) ?? 'unknown',
-          error_message:
-            entry.kind === 'anr'
-              ? // Android's own wording, around the app's component name: nothing in it is a network location.
-                text(entry.message)?.split(/\r?\n/, 1)[0]
-              : crashMessageLine(entry.message, text(entry.name)),
-          native_stack: text(entry.stack),
-          thread: text(entry.thread)
+      if (!isSavedJsFatal(entry, build && `${build.appVersion} ${build.appBuild}`)) {
+        // A backlog must not push out reports the user has yet to answer.
+        if (mobileCrashStore.pending().length >= MAX_MOBILE_CRASH_REPORTS) {
+          return
         }
-      })
+        mobileCrashStore.record({
+          source: 'mobile-native',
+          processType: Platform.OS,
+          reason: entry.kind === 'anr' ? 'not-responding' : 'native-crash',
+          ...(build ? { crashedBuild: build } : {}),
+          details: {
+            error_name: text(entry.name) ?? 'unknown',
+            error_message:
+              entry.kind === 'anr'
+                ? // Android's own wording, around the app's component name: nothing in it is a network location.
+                  text(entry.message)?.split(/\r?\n/, 1)[0]
+                : crashMessageLine(entry.message, text(entry.name)),
+            native_stack: text(entry.stack),
+            thread: text(entry.thread)
+          }
+        })
+      }
+      OrcaCrashCapture?.acknowledgeNativeCrashes(ack)
     }
   } catch (failure) {
     console.warn('[crash-report] could not read native crashes', failure)

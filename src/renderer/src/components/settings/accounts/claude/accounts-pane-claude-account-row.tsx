@@ -204,6 +204,7 @@ export function renderClaudeAccountRow(
 
   return (
     <AccountCard
+      accountId={account.id}
       key={account.id}
       title={
         isEditing ? (

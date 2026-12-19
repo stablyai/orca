@@ -8,19 +8,28 @@ import {
   type MobileCrashReportInput
 } from './mobile-crash-report'
 
-const MAX_REPORTS = 5
+/** How many reports are kept; an importer with a backlog leaves the unsent ones their place. */
+export const MAX_MOBILE_CRASH_REPORTS = 5
+const MAX_REPORTS = MAX_MOBILE_CRASH_REPORTS
 const MAX_SEEN = 64
-// iOS reports the abort that ends a fatal JS error as a native crash, in a diagnostic that covers a
-// period ending after the error: a day's reporting period at most, or the moment of the next launch.
-const NATIVE_ECHO_LEAD_MS = 24 * 60 * 60 * 1000
-const NATIVE_ECHO_LAG_MS = 5 * 60 * 1000
+// A fatal JS error whose own native record (iOS's abort, Android's JavascriptException) has not been
+// read yet; `build` is "version build", null in a file written before it was kept.
+type NativeEchoMarker = { at: number; build: string | null }
+
+function echoMarker(value: unknown): NativeEchoMarker | null {
+  if (typeof value === 'number') {
+    return { at: value, build: null }
+  }
+  return isRecord(value) && typeof value.at === 'number'
+    ? { at: value.at, build: typeof value.build === 'string' ? value.build : null }
+    : null
+}
 
 type CrashFile = {
   reports: MobileCrashReport[]
   /** Crashes already asked about, as "build signature", oldest first. */
   seen: string[]
-  /** When each fatal JS error was saved whose native echo has not arrived yet. */
-  awaitingNativeEcho: number[]
+  awaitingNativeEcho: NativeEchoMarker[]
 }
 
 /** Synchronous on purpose: a fatal error ends the process as soon as its handler returns. */
@@ -35,17 +44,18 @@ export type MobileCrashStore = {
   /** Newest first, without the held ones. */
   pending: () => MobileCrashReport[]
   /**
-   * Ends every hold. With `offer`, the reports saved in the last two minutes are offered: what they
-   * describe did not recover. The rest are forgotten, so the same crash is recorded afresh next time.
+   * Ends every hold. With `offer`, the hold of the last held fault recorded (a repeat included) is
+   * offered if under two minutes old: it is the fault that just failed. The rest recovered and are
+   * forgotten, so they are recorded afresh.
    */
   settleHeld: (offer: boolean) => void
   dismiss: (id: string) => void
   markSent: (id: string) => void
   /**
-   * True once per fatal JS error saved up to a day before the period ended: the native crash that
-   * period reports is that error's own abort.
+   * True once per fatal JS error saved between `from` and `to` by the same build (when both sides
+   * know theirs): the native record being read is that error's own, and its report already exists.
    */
-  takeNativeEcho: (period: { from: number; to: number }) => boolean
+  takeNativeEcho: (match: { from: number; to: number; build?: string }) => boolean
   /** Called with each report recorded while the app keeps running. */
   subscribe: (listener: (report: MobileCrashReport) => void) => () => void
 }
@@ -71,6 +81,24 @@ function isStoredReport(value: unknown): value is MobileCrashReport {
   )
 }
 
+/** At most MAX_REPORTS, newest first; a hold, never yet offered, gives way before an unsent report. */
+function keepWithinCap(reports: MobileCrashReport[]): MobileCrashReport[] {
+  const kept = [...reports]
+  const rank = (report: MobileCrashReport): number =>
+    report.status !== 'pending' ? 0 : report.held ? 1 : 2
+  while (kept.length > MAX_REPORTS) {
+    // The oldest of the lowest rank goes, a new hold included.
+    let drop = kept.length - 1
+    for (let index = kept.length - 1; index >= 0; index--) {
+      if (rank(kept[index]!) < rank(kept[drop]!)) {
+        drop = index
+      }
+    }
+    kept.splice(drop, 1)
+  }
+  return kept
+}
+
 export function createMobileCrashStore(deps: {
   file: MobileCrashStoreFile
   environment: () => MobileCrashEnvironment
@@ -78,6 +106,8 @@ export function createMobileCrashStore(deps: {
   now?: () => Date
 }): MobileCrashStore {
   const listeners = new Set<(report: MobileCrashReport) => void>()
+  // The last held fault this launch, repeat or not: the one a page failure is about.
+  let lastHeldKey: string | null = null
 
   function read(): CrashFile {
     try {
@@ -90,7 +120,8 @@ export function createMobileCrashStore(deps: {
           .filter((key): key is string => typeof key === 'string')
           .slice(-MAX_SEEN),
         awaitingNativeEcho: list(file.awaitingNativeEcho)
-          .filter((at): at is number => typeof at === 'number')
+          .map(echoMarker)
+          .filter((marker) => marker !== null)
           .slice(-MAX_REPORTS)
       }
     } catch {
@@ -134,26 +165,43 @@ export function createMobileCrashStore(deps: {
       }
       const file = read()
       const seenKey = seenKeyOf(report)
+      if (options?.hold) {
+        lastHeldKey = seenKey
+      }
       // Even a repeat ends in an abort that iOS will report.
       const awaitingNativeEcho =
         report.reason === 'fatal-js-error'
-          ? [...file.awaitingNativeEcho, Date.parse(report.createdAt)].slice(-MAX_REPORTS)
+          ? [
+              ...file.awaitingNativeEcho,
+              { at: Date.parse(report.createdAt), build: `${report.appVersion} ${report.appBuild}` }
+            ].slice(-MAX_REPORTS)
           : file.awaitingNativeEcho
       if (seenKey !== null && file.seen.includes(seenKey)) {
         // A fault repeating while its report is on hold is the one being decided on now.
         const onHold = file.reports.find((saved) => saved.held && seenKeyOf(saved) === seenKey)
-        if (onHold) {
-          onHold.createdAt = report.createdAt
-        }
+        // The latest occurrence is the one a failure would offer: its details, the hold's id.
+        const reports = onHold
+          ? [{ ...report, id: onHold.id }, ...file.reports.filter((saved) => saved !== onHold)]
+          : file.reports
         if (onHold || awaitingNativeEcho !== file.awaitingNativeEcho) {
-          deps.file.write(JSON.stringify({ ...file, awaitingNativeEcho } satisfies CrashFile))
+          deps.file.write(
+            JSON.stringify({ ...file, reports, awaitingNativeEcho } satisfies CrashFile)
+          )
         }
         return null
       }
+      const kept = keepWithinCap([report, ...file.reports])
+      // A held report pushed out was never offered; its fault must count as new if it returns.
+      const evictedHeldKeys = [report, ...file.reports]
+        .filter((saved) => saved.held && !kept.includes(saved))
+        .map(seenKeyOf)
+      const seen = [...file.seen, ...(seenKey === null ? [] : [seenKey])].filter(
+        (key) => !evictedHeldKeys.includes(key)
+      )
       deps.file.write(
         JSON.stringify({
-          reports: [report, ...file.reports].slice(0, MAX_REPORTS),
-          seen: (seenKey === null ? file.seen : [...file.seen, seenKey]).slice(-MAX_SEEN),
+          reports: kept,
+          seen: seen.slice(-MAX_SEEN),
           awaitingNativeEcho
         } satisfies CrashFile)
       )
@@ -170,12 +218,13 @@ export function createMobileCrashStore(deps: {
       const file = read()
       const now = (deps.now?.() ?? new Date()).getTime()
       const held = file.reports.filter((report) => report.held)
-      const offered = held.filter(
-        (report) => offer && now - Date.parse(report.createdAt) < HELD_OFFER_WINDOW_MS
-      )
       if (held.length === 0) {
         return
       }
+      // Only the fault that just failed is offered; every other hold is one its page recovered from.
+      const failed = held.find((report) => seenKeyOf(report) === lastHeldKey)
+      const offered =
+        offer && failed && now - Date.parse(failed.createdAt) < HELD_OFFER_WINDOW_MS ? [failed] : []
       const forgotten = held.filter((report) => !offered.includes(report))
       const forgottenKeys = forgotten.map(seenKeyOf)
       for (const report of offered) {
@@ -196,11 +245,18 @@ export function createMobileCrashStore(deps: {
     },
     dismiss: (id) => setStatus(id, 'dismissed'),
     markSent: (id) => setStatus(id, 'sent'),
-    takeNativeEcho(period) {
+    takeNativeEcho(match) {
       try {
         const file = read()
         const echo = file.awaitingNativeEcho.findIndex(
-          (at) => at >= period.from - NATIVE_ECHO_LEAD_MS && at <= period.to + NATIVE_ECHO_LAG_MS
+          ({ at, build }) =>
+            at >= match.from &&
+            at <= match.to &&
+            (build === null ||
+              match.build === undefined ||
+              build === match.build ||
+              // A caller sure only of the build number passes that alone.
+              build.endsWith(` ${match.build}`))
         )
         if (echo === -1) {
           return false
@@ -208,7 +264,7 @@ export function createMobileCrashStore(deps: {
         deps.file.write(
           JSON.stringify({
             ...file,
-            awaitingNativeEcho: file.awaitingNativeEcho.filter((_at, index) => index !== echo)
+            awaitingNativeEcho: file.awaitingNativeEcho.filter((_marker, index) => index !== echo)
           })
         )
         return true
