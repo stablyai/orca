@@ -15,7 +15,7 @@ import {
   isUnresolvedOwnerHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { PreviewLink, PreviewLinkBinding, type PreviewAnchor } from './PreviewLink'
 import { NativeChatGitHubPeekBody, githubPeekTarget } from './NativeChatGitHubLinkPeek'
 import { NativeChatWebPeekBody } from './NativeChatWebLinkPeek'
@@ -103,6 +103,22 @@ export function NativeChatLinkPeek({
   )
 }
 
+function visibleFilePath(path: string): ReactNode {
+  const parts: ReactNode[] = []
+  let start = 0
+  for (const match of path.matchAll(/[\p{Bidi_Control}\p{Cc}]/gu)) {
+    const codePoint = `U+${match[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`
+    parts.push(
+      path.slice(start, match.index),
+      <span key={match.index} className="rounded-sm bg-muted px-1 font-semibold">
+        {codePoint}
+      </span>
+    )
+    start = match.index + 1
+  }
+  return start === 0 ? path : [...parts, path.slice(start)]
+}
+
 function FileDestinationBody({
   opener,
   filePath
@@ -112,14 +128,34 @@ function FileDestinationBody({
 }) {
   const { worktreeId, worktreePath, runtimeEnvironmentId } = opener
   const t = useTranslate()
-  const host = useAppStore((state) => {
-    const context = getTerminalFileContext(worktreeId, worktreePath, runtimeEnvironmentId)
-    const id =
-      terminalFileSourceHost(state, context) ?? getConnectionExecutionHostId(context.connectionId)
-    return context.sourceHostResolved && !isUnresolvedOwnerHostId(id)
-      ? selectExecutionHostDisplayLabel(state, id, { sshEnvironmentId: runtimeEnvironmentId, t })
-      : null
-  })
+  const host = useAppStoreFields(
+    [
+      'settings',
+      'runtimeEnvironments',
+      'runtimeStatusByEnvironmentId',
+      'sshTargetLabels',
+      'removedSshTargetLabels',
+      'sshStateByEnvironment',
+      'repos',
+      'worktreesByRepo',
+      'detectedWorktreesByRepo',
+      'folderWorkspaces',
+      'projectGroups',
+      'restoredRuntimeHostIdByWorkspaceSessionKey',
+      'activeWorktreeId',
+      'activeWorkspaceExecutionHostId',
+      'runtimeEnvironmentCatalogHydrated',
+      'removedRuntimeEnvironmentIds'
+    ],
+    (state) => {
+      const context = getTerminalFileContext(worktreeId, worktreePath, runtimeEnvironmentId)
+      const id =
+        terminalFileSourceHost(state, context) ?? getConnectionExecutionHostId(context.connectionId)
+      return context.sourceHostResolved && !isUnresolvedOwnerHostId(id)
+        ? selectExecutionHostDisplayLabel(state, id, { sshEnvironmentId: runtimeEnvironmentId, t })
+        : null
+    }
+  )
   const path = mapTerminalFilePath(
     filePath,
     worktreePath,
@@ -128,8 +164,8 @@ function FileDestinationBody({
   return (
     <div className="flex flex-col gap-1.5" role="status">
       {host ? <span className="text-xs text-muted-foreground">{host}</span> : null}
-      <code dir="ltr" className="text-xs [overflow-wrap:anywhere]">
-        {path}
+      <code dir="ltr" className="text-xs whitespace-break-spaces [overflow-wrap:anywhere]">
+        {visibleFilePath(path)}
       </code>
     </div>
   )

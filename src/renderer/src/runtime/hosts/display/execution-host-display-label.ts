@@ -23,7 +23,15 @@ import type { SharedBotHostView } from '../../../../../shared/bots/shared-bot-ho
 
 /** Prefer the user rename, then published machine/SSH label, then raw host ID. */
 export function selectExecutionHostDisplayLabel(
-  state: AppState,
+  state: Pick<
+    AppState,
+    | 'settings'
+    | 'runtimeEnvironments'
+    | 'runtimeStatusByEnvironmentId'
+    | 'sshTargetLabels'
+    | 'removedSshTargetLabels'
+    | 'sshStateByEnvironment'
+  >,
   hostId: ExecutionHostId,
   // SSH labels are published per runtime environment when the target is reached through one.
   options: {
