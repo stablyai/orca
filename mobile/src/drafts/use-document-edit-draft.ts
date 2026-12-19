@@ -7,6 +7,7 @@ import {
   saveDocumentEditDraft,
   type DocumentEditDraft
 } from './document-edit-draft-rows'
+import type { MarkdownDraftLocation } from './markdown-draft-recovery'
 
 export type DocumentEditDraftOffer = {
   content: string
@@ -28,12 +29,14 @@ type DraftState = {
  */
 export function useDocumentEditDraft({
   draftKey,
+  markdown,
   base,
   editable,
   live,
   onRestore
 }: {
   draftKey: string | null
+  markdown?: MarkdownDraftLocation
   base: string | null
   editable: boolean
   live: string
@@ -60,7 +63,7 @@ export function useDocumentEditDraft({
       return
     }
     let active = true
-    void loadDocumentEditDraft(draftKey).then((stored) => {
+    void loadDocumentEditDraft(draftKey, markdown).then((stored) => {
       if (!active || stored === undefined) {
         return
       }
@@ -81,7 +84,7 @@ export function useDocumentEditDraft({
     return () => {
       active = false
     }
-  }, [canDecide, draftKey, live])
+  }, [canDecide, draftKey, live, markdown])
 
   // A document left clean lets its row go once nothing is pending.
   useEffect(() => (draftKey ? () => releaseDocumentEditDraft(draftKey) : undefined), [draftKey])

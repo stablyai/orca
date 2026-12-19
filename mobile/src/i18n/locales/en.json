@@ -2964,6 +2964,12 @@
       "preparingMic": "Preparing microphone",
       "uploading": "Uploading…"
     },
+    "markdownRecovery": {
+      "title": "Recover note edits",
+      "notice": "Unsaved note edits are available",
+      "discardTitle": "Discard saved edits?",
+      "discardFailed": "Couldn't discard the saved edits"
+    },
     "markdownReader": {
       "readOnly": "Read only",
       "changedOnDesktop": "Changed on desktop",
