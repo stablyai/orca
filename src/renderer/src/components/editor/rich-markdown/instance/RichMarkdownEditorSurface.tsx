@@ -1,4 +1,5 @@
 import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
+import { useEffect, useRef } from 'react'
 import type React from 'react'
 import 'katex/dist/katex.min.css'
 import '@/assets/rich-markdown-editor.css'
@@ -30,6 +31,7 @@ import type { RichMarkdownAnnotationTarget } from '../review/rich-markdown-revie
 import type { RichMarkdownReviewNotePosition } from '../review/rich-markdown-review-note-layout'
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
 import { focusRichMarkdownEditorFromSearch } from '../search/rich-markdown-search-focus'
+import { observeElementResize } from '@/lib/dom/shared-resize-observer'
 
 function shouldFocusEmptyEditorFromSurfaceClick(
   event: React.MouseEvent<HTMLDivElement>,
@@ -42,7 +44,9 @@ function shouldFocusEmptyEditorFromSurfaceClick(
   if (!(target instanceof Element)) {
     return false
   }
-  return !target.closest('.rich-markdown-editor-shell button, .rich-markdown-editor-shell input')
+  return !target.closest(
+    '.rich-markdown-editor-shell button, .rich-markdown-editor-shell input, .rich-markdown-editor-header'
+  )
 }
 
 type RichMarkdownEditorSurfaceProps = {
@@ -201,6 +205,16 @@ export function RichMarkdownEditorSurface({
   onCloseTableOfContents
 }: RichMarkdownEditorSurfaceProps): React.JSX.Element {
   const wrapCode = useRichMarkdownCodeWrap(editor)
+  const headerRef = useRef<HTMLDivElement>(null)
+  const hasHeader = Boolean(headerSlot)
+  useEffect(() => {
+    const header = headerRef.current
+    if (!header) {
+      return
+    }
+    // Why: showing or hiding front matter moves the body, so review cards must resync.
+    return observeElementResize(header, onReviewNoteContentResize)
+  }, [hasHeader, onReviewNoteContentResize])
   return (
     <div className="rich-markdown-editor-layout" data-wrap-code={wrapCode}>
       <RichMarkdownTableOfContentsCollapse
@@ -228,7 +242,6 @@ export function RichMarkdownEditorSurface({
           onToggleLink={onToggleLink}
           onImagePick={onImagePick}
         />
-        {headerSlot}
         <div className="relative min-h-0 flex-1">
           <div
             ref={scrollContainerCallbackRef}
@@ -244,6 +257,11 @@ export function RichMarkdownEditorSurface({
               editor?.commands.focus('start')
             }}
           >
+            {headerSlot ? (
+              <div ref={headerRef} className="rich-markdown-editor-header">
+                {headerSlot}
+              </div>
+            ) : null}
             <EditorContent editor={editor} />
             <RichMarkdownTableControls editor={editor} scrollContainerRef={scrollContainerRef} />
             {reviewRailVisible && notePositions.length > 0 ? (

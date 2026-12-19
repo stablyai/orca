@@ -159,12 +159,9 @@ export function EditorMarkdownFileSurface({
               markdownReviewContent={currentContent}
               pendingAnchor={pendingAnchor}
               onPendingAnchorSettled={settlePendingAnchor}
-              // Place frontmatter below the toolbar to keep formatting controls at the top.
+              // Front matter sits at the top of the scrolled note, below the pinned toolbar.
               headerSlot={
-                <Collapse
-                  open={Boolean(frontMatter && showMarkdownFrontmatter)}
-                  className="shrink-0"
-                >
+                <Collapse open={Boolean(frontMatter && showMarkdownFrontmatter)}>
                   {frontMatter ? (
                     <FrontMatterBanner inner={markdownFrontMatterInner(frontMatter)} />
                   ) : null}
@@ -221,7 +218,7 @@ function FrontMatterBanner({ inner }: { inner: string }): React.JSX.Element {
           {t('auto.components.editor.EditorContent.56dba34e1a', '(edit in source mode)')}
         </span>
       </div>
-      <pre className="max-h-32 overflow-auto whitespace-pre-wrap text-xs text-muted-foreground font-mono scrollbar-editor">
+      <pre className="whitespace-pre-wrap break-words text-xs text-muted-foreground font-mono">
         {inner}
       </pre>
     </div>

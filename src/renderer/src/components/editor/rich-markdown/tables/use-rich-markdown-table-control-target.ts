@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import type { Editor } from '@tiptap/react'
 import { isInTable, selectionCell } from '@tiptap/pm/tables'
+import { observeElementResize } from '@/lib/dom/shared-resize-observer'
 
 export type ActiveTableCell = { cell: HTMLTableCellElement; table: HTMLTableElement }
 export type TableAxis = 'column' | 'row'
@@ -145,10 +146,14 @@ export function useRichMarkdownTableControlTarget(
     const observer = new ResizeObserver(update)
     observer.observe(table)
     observer.observe(scrollContainer)
+    // Why: the front matter header scrolls above the table, so its height moves the table without resizing it.
+    const header = scrollContainer.querySelector(':scope > .rich-markdown-editor-header')
+    const stopObservingHeader = header ? observeElementResize(header, update) : null
     scrollContainer.addEventListener('scroll', update, { passive: true })
     window.addEventListener('resize', update)
     return () => {
       observer.disconnect()
+      stopObservingHeader?.()
       scrollContainer.removeEventListener('scroll', update)
       window.removeEventListener('resize', update)
       if (layoutFrame !== null) {
