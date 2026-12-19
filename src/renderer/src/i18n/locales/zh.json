@@ -24705,6 +24705,7 @@
       "accountUnavailable": "该账户无法在此电脑上运行终端。",
       "signInFirst": "请先登录该账户。",
       "busy": "另一个重启或终端正在使用此对话。请稍后重试，或先停止那个终端中的 Claude。",
+      "otherProgram": "此终端中正在运行其他程序。请先退出它，然后重试。",
       "restartFailed": "终端无法重启。请重新启动以继续对话。",
       "historyElsewhere": "此对话保存在 Orca 未管理的 Claude 文件夹中，因此其他账户无法继续该对话。",
       "historyUnreachable": "该账户无法访问此对话的历史记录，因此无法继续该对话。",
