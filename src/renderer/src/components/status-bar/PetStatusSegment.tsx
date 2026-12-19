@@ -3,6 +3,7 @@ import { Check, PackageOpen, Trash2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -35,6 +36,7 @@ function PetStatusSegmentInner(): React.JSX.Element {
   const removeCustomPet = appStoreActions.removeCustomPet
   const petSize = useAppStoreKey('petSize')
   const setPetSize = appStoreActions.setPetSize
+  const petPerchOnComposer = useAppStoreKey('petPerchOnComposer')
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
 
@@ -155,6 +157,13 @@ function PetStatusSegmentInner(): React.JSX.Element {
             ? t('auto.components.status.bar.PetStatusSegment.1fbc51cc77', 'Hide pet')
             : t('auto.components.status.bar.PetStatusSegment.6d0a8cd179', 'Show pet')}
         </DropdownMenuItem>
+        <DropdownMenuCheckboxItem
+          checked={petPerchOnComposer}
+          onSelect={(event) => event.preventDefault()}
+          onCheckedChange={(checked) => appStoreActions.setPetPerchOnComposer(checked)}
+        >
+          {t('auto.components.status.bar.PetStatusSegment.perchOnChatBox', 'Perch on chat box')}
+        </DropdownMenuCheckboxItem>
         {/* Resize in place for oversized imports; stop pointer propagation so Radix keeps the menu open during dragging. */}
         <div
           className="px-2 py-1.5"

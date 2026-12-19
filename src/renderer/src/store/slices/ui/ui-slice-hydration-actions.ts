@@ -170,6 +170,7 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
             max: PET_SIZE_MAX,
             fallback: PET_SIZE_DEFAULT
           }),
+          petPerchOnComposer: ui.petPerchOnComposer === true,
           customPets,
           // Why: fall back to default when the persisted id is unknown (e.g. custom pet removed elsewhere) so the overlay renders.
           petId: ((): string => {
