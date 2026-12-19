@@ -87,10 +87,10 @@ export async function buildOrcaUninstallPlan(host: OrcaUninstallHost): Promise<O
   const pluginAgents: OrcaUninstallAgentEntry[] = (
     await findPluginHookFiles({ homeDir: host.homeDir, launchSettings: host.launchSettings })
   ).map((entry) => ({
-    ...entry,
+    agent: entry.agent,
     paths: entry.paths.map((path) => describeOrcaUninstallPath(path, host)),
     state: 'present',
-    detail: null
+    detail: entry.error ?? null
   }))
   const cli = await host.getCliStatus().catch(() => null)
   const scripts = join(host.homeDir, '.orca', 'agent-hooks')

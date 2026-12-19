@@ -34,9 +34,14 @@ import {
 /** OpenCode and Pi load Orca's status code as plugin files, outside the hook registry. */
 export type { PluginHookAgent }
 
-export type PluginHookFiles = { agent: PluginHookAgent; paths: string[] }
+export type PluginHookFiles = {
+  agent: PluginHookAgent
+  paths: string[]
+  /** First per-candidate discovery error; that candidate stays listed and unremoved. Absent when clean. */
+  error?: string | null
+}
 
-export type PluginHookRemoval = PluginHookFiles & { error: string | null }
+export type PluginHookRemoval = Omit<PluginHookFiles, 'error'> & { error: string | null }
 
 // Every generated OpenCode plugin reads Orca's hook endpoint variables.
 const OPENCODE_MARKER = 'ORCA_AGENT_HOOK_'
@@ -70,9 +75,37 @@ async function hasMarker(path: string, marker: string): Promise<boolean> {
   return contents.includes(marker)
 }
 
-async function withMarker(paths: string[], marker: string): Promise<string[]> {
-  const marked = await Promise.all(paths.map((path) => hasMarker(path, marker)))
-  return paths.filter((_, index) => marked[index])
+const AGENT_MARKERS: Record<PluginHookAgent, string> = {
+  opencode: OPENCODE_MARKER,
+  pi: PI_MARKER,
+  omp: PI_MARKER,
+  'prime-agent': PI_MARKER
+}
+
+// One bad candidate (unreadable, a directory) is listed with the error, never aborting the rest.
+async function discoverMarked(
+  paths: string[],
+  marker: string
+): Promise<{ paths: string[]; error: string | null }> {
+  const probed = await Promise.all(
+    paths.map(async (path) => {
+      try {
+        return { path, marked: await hasMarker(path, marker), error: null as string | null }
+      } catch (error) {
+        return {
+          path,
+          marked: false,
+          error: error instanceof Error ? error.message : String(error)
+        }
+      }
+    })
+  )
+  return {
+    paths: probed
+      .filter((probe) => probe.marked || probe.error !== null)
+      .map((probe) => probe.path),
+    error: probed.find((probe) => probe.error !== null)?.error ?? null
+  }
 }
 
 function openCodeCandidates(configDir: string): string[] {
@@ -95,19 +128,20 @@ export async function findPluginHookFiles(
     locations
   )
   const entries = await Promise.all([
-    withMarker(openCodeConfigDirs.flatMap(openCodeCandidates), OPENCODE_MARKER).then(
-      (paths): PluginHookFiles => ({
+    discoverMarked(openCodeConfigDirs.flatMap(openCodeCandidates), OPENCODE_MARKER).then(
+      ({ paths, error }): PluginHookFiles => ({
         agent: 'opencode',
-        paths
+        paths,
+        ...(error ? { error } : {})
       })
     ),
-    ...piAgentDirs.map(async ({ agent, extensionDirs }): Promise<PluginHookFiles> => ({
-      agent,
-      paths: await withMarker(
+    ...piAgentDirs.map(async ({ agent, extensionDirs }): Promise<PluginHookFiles> => {
+      const { paths, error } = await discoverMarked(
         extensionDirs.flatMap((dir) => PI_EXTENSION_FILES.map((file) => join(dir, file))),
         PI_MARKER
       )
-    }))
+      return { agent, paths, ...(error ? { error } : {}) }
+    })
   ])
   return entries.filter((entry) => entry.paths.length > 0)
 }
@@ -184,9 +218,18 @@ async function unregisterOpenCodeTuiEntry(tuiEntry: string): Promise<void> {
     const { bom, text } = splitByteOrderMark(raw)
     const errors: ParseError[] = []
     const tree = parseTree(text, errors, { allowTrailingComma: true })
+    // A malformed config cannot prove the entry is gone, so the plugin must stay for a retry.
+    if (errors.length > 0) {
+      throw new Error(
+        `Could not parse ${configPath}: ${errors.map((e) => `offset ${e.offset} length ${e.length}`).join(', ')}`
+      )
+    }
     const list = findActiveJsonNode(tree, ['plugin'])
-    if (errors.length || list?.type !== 'array') {
+    if (list === undefined) {
       continue
+    }
+    if (list.type !== 'array') {
+      throw new Error(`Expected a plugin list in ${configPath}`)
     }
     const items = list.children ?? []
     const matches = await Promise.all(
@@ -233,14 +276,19 @@ export async function removePluginHookFiles(
   )
   return Promise.all(
     found.map(async (entry) => {
-      try {
-        for (const path of entry.paths) {
+      let error: string | null = entry.error ?? null
+      for (const path of entry.paths) {
+        try {
+          // Re-probe: a candidate that could not be read at discovery is never unlinked blind.
+          if (!(await hasMarker(path, AGENT_MARKERS[entry.agent]))) {
+            continue
+          }
           await removeFile(path)
+        } catch (caught) {
+          error ??= caught instanceof Error ? caught.message : String(caught)
         }
-        return { ...entry, error: null }
-      } catch (error) {
-        return { ...entry, error: error instanceof Error ? error.message : String(error) }
       }
+      return { ...entry, error }
     })
   )
 }

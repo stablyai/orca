@@ -141,7 +141,7 @@ describe('removePluginHookFiles', () => {
   })
 
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-    'treats an unreadable plugin file as an error, not as absent',
+    'reports an unreadable plugin file as an error and leaves it in place',
     async () => {
       const dir = mkdtempSync(join(tmpdir(), 'orca-opencode-hook-files-'))
       dirs.push(dir)
@@ -150,15 +150,64 @@ describe('removePluginHookFiles', () => {
       writeFileSync(entry, 'process.env.ORCA_AGENT_HOOK_PORT\n')
       chmodSync(entry, 0o000)
       try {
-        await expect(
-          removePluginHookFiles({ homeDir: dir, openCodeConfigDir: dir, agents: ['opencode'] })
-        ).rejects.toThrow()
+        const [removal] = await removeOpenCodePlugin(dir)
+
+        expect(removal.agent).toBe('opencode')
+        expect(removal.error).toMatch(/EACCES|permission denied/i)
         expect(existsSync(entry)).toBe(true)
       } finally {
         chmodSync(entry, 0o644)
       }
     }
   )
+
+  it('isolates a directory candidate from other agents in discovery and removal', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-opencode-hook-files-'))
+    dirs.push(dir)
+    const candidateDir = join(dir, 'plugins', 'orca-opencode-status.js')
+    mkdirSync(candidateDir, { recursive: true })
+    const piEntry = join(dir, '.pi', 'agent', 'extensions', 'orca-titlebar-spinner.ts')
+    mkdirSync(join(dir, '.pi', 'agent', 'extensions'), { recursive: true })
+    writeFileSync(piEntry, '// @orca-managed-pi-extension\n')
+
+    const found = await findPluginHookFiles({ homeDir: dir, openCodeConfigDir: dir })
+    const foundOpenCode = found.find((entry) => entry.agent === 'opencode')
+    const foundPi = found.find((entry) => entry.agent === 'pi')
+    expect(foundOpenCode?.error).not.toBeNull()
+    expect(foundPi?.error).toBeUndefined()
+    expect(foundPi?.paths).toEqual([piEntry])
+
+    const removals = await removePluginHookFiles({ homeDir: dir, openCodeConfigDir: dir })
+    const openCode = removals.find((entry) => entry.agent === 'opencode')
+    const pi = removals.find((entry) => entry.agent === 'pi')
+    expect(openCode?.error).not.toBeNull()
+    expect(existsSync(candidateDir)).toBe(true)
+    expect(pi?.error).toBeNull()
+    expect(existsSync(piEntry)).toBe(false)
+  })
+
+  it('keeps tui.js and reports an error when tui.jsonc is malformed', async () => {
+    const { dir, entry } = seedTuiPlugin()
+    writeFileSync(join(dir, 'tui.jsonc'), '{ "plugin": [')
+
+    const [removal] = await removeOpenCodePlugin(dir)
+
+    expect(removal.error).toMatch(/Could not parse/)
+    expect(existsSync(entry)).toBe(true)
+  })
+
+  it('keeps tui.js and reports an error when the plugin entry is not a list', async () => {
+    const { dir, entry } = seedTuiPlugin()
+    const configPath = join(dir, 'tui.jsonc')
+    const original = '{"plugin": "orca-opencode-status-tui"}\n'
+    writeFileSync(configPath, original)
+
+    const [removal] = await removeOpenCodePlugin(dir)
+
+    expect(removal.error).toMatch(/plugin list/)
+    expect(readFileSync(configPath, 'utf8')).toBe(original)
+    expect(existsSync(entry)).toBe(true)
+  })
 
   it.skipIf(process.platform === 'win32')(
     'updates a dotfile-managed tui.jsonc through its symlink and keeps its mode',

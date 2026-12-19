@@ -231,6 +231,29 @@ describe('Orca-owned agent-hook dir removal', () => {
       expect(existsSync(runtimeDir)).toBe(true)
     })
 
+    it('refuses when userData itself is a symlink to an outside profile', async () => {
+      const root = mkdtempSync(join(tmpdir(), 'orca-agent-hook-dirs-'))
+      roots.push(root)
+      const homeDir = join(root, 'home')
+      const userDataPath = join(root, 'userData')
+      const scriptDir = join(homeDir, '.orca', 'agent-hooks')
+      mkdirSync(scriptDir, { recursive: true })
+      writeFileSync(join(scriptDir, 'codex-hook.cmd'), 'hook')
+      const outsideProfile = join(root, 'outside-profile')
+      const outsideRuntimeDir = join(outsideProfile, 'agent-hooks')
+      mkdirSync(outsideRuntimeDir, { recursive: true })
+      const sentinel = join(outsideRuntimeDir, 'sentinel.txt')
+      writeFileSync(sentinel, 'not orca')
+      symlinkSync(outsideProfile, userDataPath, 'dir')
+
+      await expect(removeOrcaOwnedAgentHookDirs({ homeDir, userDataPath })).rejects.toThrow(
+        'redirected'
+      )
+
+      expect(existsSync(sentinel)).toBe(true)
+      expect(existsSync(join(scriptDir, 'codex-hook.cmd'))).toBe(true)
+    })
+
     it('refuses when an entry inside agent-hooks is a symlink', async () => {
       const { root, homeDir, userDataPath, scriptDir, runtimeDir } = setup()
       const outside = join(root, 'outside.txt')

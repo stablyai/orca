@@ -1,5 +1,5 @@
 import { lstat, readdir, realpath, rm, rmdir } from 'node:fs/promises'
-import { join, relative, sep } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 
 function isMissing(error: unknown): boolean {
   return (
@@ -74,10 +74,17 @@ export async function removeOrcaOwnedAgentHookDirs(input: {
   if (input.userDataPath !== undefined && !input.userDataPath.trim()) {
     throw new Error('Refusing to remove agent-hook runtime files without a userData directory')
   }
+  // The trusted base is the parent of each root, so a redirected app segment itself (a linked
+  // userData profile, say) is checked; redirection above the base (OS profile moves) is not.
   const targets = [
     { root: input.homeDir, path: join(input.homeDir, '.orca', 'agent-hooks') },
     ...(input.userDataPath
-      ? [{ root: input.userDataPath, path: join(input.userDataPath, 'agent-hooks') }]
+      ? [
+          {
+            root: dirname(input.userDataPath),
+            path: join(input.userDataPath, 'agent-hooks')
+          }
+        ]
       : [])
   ]
   // Validate every target before deleting any, so a refusal leaves all of them intact.
