@@ -14,8 +14,8 @@ import type { AgentHookConsentInstallRow } from '../../../../shared/agent-hook-l
 export const formatAgentProductName = (agent: AgentHookConsentTarget): string =>
   agent === 'claude' ? 'Claude Code' : formatAgentTypeLabel(agent)
 
-// Why: a refusal to parse the file whose install just failed unwritten proves no hooks are there;
-// any other cleanup error can't prove absence.
+// Why: if this agent's install just failed on the same file with no Orca hooks present, Orca wrote
+// nothing there, so a cleanup error on that file is not a leftover; any other error can't prove absence.
 export const isCleanRefusal = (
   row: AgentHookConsentInstallRow,
   failed: readonly AgentHookConsentInstallRow[]
