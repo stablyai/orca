@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import { startsInChatLineage } from '../../../rpc/methods/orchestration/worker/start/worker-chat-lineage'
 import { forwardedChatLineage, serverStartOptions } from './remote-owned-start'
 
@@ -49,6 +50,28 @@ describe('a chat-lineage start on a paired server', () => {
     expect(await forwardedChatLineage(takes, db, params, elsewhere, server)).toEqual({})
     expect(serverStartOptions(params)).not.toHaveProperty('chatLineage')
     expect(serverStartOptions(params)).toMatchObject({ spec: 'work' })
+  })
+
+  it('forwards a supported model without forwarding its local inheritance marker', () => {
+    const options = serverStartOptions({
+      from: 'term_coord',
+      spec: 'work',
+      on: 'server',
+      agent: 'codex',
+      model: 'gpt-5.2-codex',
+      effort: 'high',
+      inheritedLaunchPreferences: true
+    })
+    expect(options).toMatchObject({ agent: 'codex', model: 'gpt-5.2-codex', effort: 'high' })
+    expect(options).not.toHaveProperty('inheritedLaunchPreferences')
+
+    const fromOlderPeer = WorkerStartParams.parse({
+      ...options,
+      from: 'term_coord',
+      inheritedLaunchPreferences: true
+    })
+    expect(fromOlderPeer).toMatchObject({ agent: 'codex', model: 'gpt-5.2-codex', effort: 'high' })
+    expect(fromOlderPeer).not.toHaveProperty('inheritedLaunchPreferences')
   })
 
   it('is honoured on the server only from the paired Orca coordinating the Run', () => {
