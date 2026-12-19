@@ -207,10 +207,14 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
   }
 
   private async loadStatusHookOwner(): Promise<void> {
-    // Hydration strips foreign-namespace processes, so this host's namespace must be known first.
-    await primeHostLinuxPidNamespace()
     const token = this.token
     const statusHookGeneration = this.statusHookGeneration
+    // Hydration strips foreign-namespace processes, so this host's namespace must be known first.
+    await primeHostLinuxPidNamespace()
+    // A stop() during that await cleared the token and paths; this load must not mark state loaded.
+    if (this.token !== token || this.statusHookGeneration !== statusHookGeneration) {
+      return
+    }
     if (!this.ownerStateInitialized) {
       // Hydrate before binding so the first live hook sees restored ownership.
       if (this.lastStatusFilePath) {
