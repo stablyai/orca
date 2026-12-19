@@ -31,6 +31,7 @@ import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership
 import { getAgentPaneExecutionHost } from '../agent-status/pane-authority/agent-pane-execution-host'
 import { isExecutionHostForWorktree } from '@/lib/workspace/ownership/qualified-worktree-execution-owner'
 import { isTabOnScreen } from '@/attention/agent-auto-ack-targets'
+import { shouldSuppressAcknowledgedBell } from '@/attention/acknowledged-bell-turn'
 import { isWorkspaceNotificationMutedBySidebarFilters } from '@/attention/hidden-workspace-notification-mute'
 import {
   executionHostIdForNotificationOwner,
@@ -148,6 +149,14 @@ export const createWorkspaceAttentionSlice: StateCreator<
               )
             }),
           () => canonicalOrchestrationForRow(state, paneKey)
+        )
+      ) {
+        return
+      }
+      if (
+        shouldSuppressAcknowledgedBell(
+          state.agentStatusByPaneKey.get(paneKey),
+          state.acknowledgedAgentsByPaneKey[paneKey]
         )
       ) {
         return
