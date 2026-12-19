@@ -12,9 +12,7 @@ const lineNumber = (value) => {
   return value
 }
 
-/** Plain-text send_message body giving the receiving agent the exact file and lines. */
-export function diffCommentMessage(input) {
-  const ticketId = required(input?.ticketId, 'Ticket').trim()
+function parseComment(input) {
   // A newline in a path could forge another header line.
   const filePath = required(input?.filePath, 'File path').replace(/\p{Cc}+/gu, ' ')
   const endLine = lineNumber(input?.endLine)
@@ -22,39 +20,70 @@ export function diffCommentMessage(input) {
   const instruction = required(input?.instruction, 'Instruction').trim()
   const firstLine = lineNumber(input?.hunk?.firstLine)
   const lines = Array.isArray(input?.hunk?.lines) ? input.hunk.lines.map(String) : []
+  return { filePath, startLine, endLine, instruction, firstLine, lines }
+}
 
-  const render = (count) => {
-    const numbered = lines.slice(0, count).map((line, index) => {
-      const number = firstLine + index
-      const mark = number >= startLine && number <= endLine ? '>' : ' '
-      return `${mark} ${number} | ${line}`
-    })
-    if (count < lines.length) {
-      numbered.push('(hunk truncated)')
-    }
-    const hunk = numbered.join('\n')
-    // The fence outgrows any backtick run inside, so the code cannot close it early.
-    const longest = Math.max(2, ...(hunk.match(/`+/g) ?? []).map((run) => run.length))
-    const fence = '`'.repeat(longest + 1)
-    return [
-      `Diff comment for ticket ${ticketId}`,
-      `File: ${filePath}`,
-      `Lines: ${startLine === endLine ? endLine : `${startLine}-${endLine}`}`,
-      '',
-      `${fence}\n${hunk}\n${fence}`,
-      '',
-      'Instruction:',
-      instruction
-    ].join('\n')
+function renderComment(comment, maxLines) {
+  const { filePath, startLine, endLine, instruction, firstLine, lines } = comment
+  const numbered = lines.slice(0, maxLines).map((line, index) => {
+    const number = firstLine + index
+    const mark = number >= startLine && number <= endLine ? '>' : ' '
+    return `${mark} ${number} | ${line}`
+  })
+  if (maxLines < lines.length) {
+    numbered.push('(hunk truncated)')
   }
+  const hunk = numbered.join('\n')
+  // The fence outgrows any backtick run inside, so the code cannot close it early.
+  const longest = Math.max(2, ...(hunk.match(/`+/g) ?? []).map((run) => run.length))
+  const fence = '`'.repeat(longest + 1)
+  return [
+    `File: ${filePath}`,
+    `Lines: ${startLine === endLine ? endLine : `${startLine}-${endLine}`}`,
+    '',
+    `${fence}\n${hunk}\n${fence}`,
+    '',
+    'Instruction:',
+    instruction
+  ].join('\n')
+}
 
-  for (let count = lines.length; count >= 0; count -= 1) {
-    const message = render(count)
+/** Shortens code context until the message fits; instructions are never cut. */
+function fitMessage(comments, render) {
+  for (let max = Math.max(...comments.map((c) => c.lines.length)); max >= 0; max -= 1) {
+    const message = render(max)
     if (message.length <= MESSAGE_MAX_LENGTH) {
       return message
     }
   }
   throw new SendRefused(`Message is longer than ${MESSAGE_MAX_LENGTH} characters`)
+}
+
+/** Plain-text send_message body giving the receiving agent the exact file and lines. */
+export function diffCommentMessage(input) {
+  const ticketId = required(input?.ticketId, 'Ticket').trim()
+  const comment = parseComment(input)
+  return fitMessage(
+    [comment],
+    (max) => `Diff comment for ticket ${ticketId}\n${renderComment(comment, max)}`
+  )
+}
+
+/** One message carrying every queued comment, so the agent reads the review as a whole. */
+export function diffBundleMessage(input) {
+  const ticketId = required(input?.ticketId, 'Ticket').trim()
+  if (!Array.isArray(input?.comments) || input.comments.length === 0) {
+    throw new SendRefused('The review bundle is empty')
+  }
+  const comments = input.comments.map(parseComment)
+  const total = comments.length
+  const title = `Review bundle for ticket ${ticketId} (${total} ${total === 1 ? 'comment' : 'comments'})`
+  return fitMessage(comments, (max) =>
+    [
+      title,
+      ...comments.map((comment, i) => `[${i + 1}/${total}]\n${renderComment(comment, max)}`)
+    ].join('\n\n')
+  )
 }
 
 /** Live agents that can take a comment on the one ticket this workspace belongs to. */
@@ -108,13 +137,13 @@ export function registerDiffComment(orca, session, readTickets) {
         return none
       }
     }
-    if (args?.op !== 'send') {
+    if (args?.op !== 'send' && args?.op !== 'send-bundle') {
       // Run from the command palette: there is no comment to send.
       return { error: 'Add a note on a diff line and choose a factory agent.' }
     }
     try {
       const to = required(args.to, 'Recipient').trim()
-      const text = diffCommentMessage(args)
+      const text = args.op === 'send' ? diffCommentMessage(args) : diffBundleMessage(args)
       await withMessages(orca, session, (client) =>
         client.sendMessage({ to, text, ticket: args.ticketId.trim() })
       )

@@ -175,7 +175,7 @@ export function useDiffCommentDraftZone({
           },
           onSubmit: async (body, target) => {
             const createComment =
-              factoryCreateComment(editor, filePath, target) ??
+              factoryCreateComment(editor, worktreeId, filePath, target) ??
               (captureCreateComment ? entry.createComment : onCreateCommentRef.current)
             if (!createComment) {
               return false

@@ -5,6 +5,7 @@ import { useAppStore } from '@/store'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { selectMarkdownDocumentWorktreePath } from '../editor/markdown/documents/markdown-document-worktree-path-selector'
+import { useReviewBundleStore } from './review-bundle-store'
 
 const PLUGIN_COMMAND = { pluginKey: 'quibo.quibo-factory', commandId: 'send-diff-comment' }
 const HUNK_CONTEXT_LINES = 2
@@ -50,7 +51,7 @@ async function loadFactoryTargets(worktreeId: string): Promise<FactoryTargets | 
   }
 }
 
-function buildDiffHunk(lines: string[], startLine: number, endLine: number) {
+export function buildDiffHunk(lines: string[], startLine: number, endLine: number) {
   const firstLine = Math.max(1, startLine - HUNK_CONTEXT_LINES)
   const lastLine = Math.min(lines.length, endLine + HUNK_CONTEXT_LINES)
   return {
@@ -59,25 +60,12 @@ function buildDiffHunk(lines: string[], startLine: number, endLine: number) {
   }
 }
 
-async function sendDiffCommentToAgent(args: {
-  to: string
-  ticketId: string
-  filePath: string
-  startLine: number
-  endLine: number
-  fileLines: string[]
-  instruction: string
-}): Promise<boolean> {
-  const { fileLines, ...message } = args
+async function dispatchToAgent(to: string, args: Record<string, unknown>): Promise<boolean> {
   let failure: string | null = null
   try {
     const result = await window.api.plugins.invokeCommand({
       ...PLUGIN_COMMAND,
-      args: {
-        op: 'send',
-        ...message,
-        hunk: buildDiffHunk(fileLines, message.startLine, message.endLine)
-      }
+      args: { ...args, to }
     })
     if (typeof result === 'object' && result !== null && 'error' in result) {
       failure = typeof result.error === 'string' ? result.error : null
@@ -93,34 +81,63 @@ async function sendDiffCommentToAgent(args: {
     return false
   }
   toast.success(
-    translate('auto.components.diff.comments.factorySent', 'Sent to {{value0}}', {
-      value0: message.to
-    })
+    translate('auto.components.diff.comments.factorySent', 'Sent to {{value0}}', { value0: to })
   )
   return true
+}
+
+/** Sends every queued comment as one message; the queue survives a failed send. */
+export async function sendReviewBundle(worktreeId: string): Promise<void> {
+  const { bundles, sending, setSending, remove } = useReviewBundleStore.getState()
+  const bundle = bundles[worktreeId]
+  if (!bundle || sending[worktreeId]) {
+    return
+  }
+  setSending(worktreeId, true)
+  const sent = await dispatchToAgent(bundle.to, {
+    op: 'send-bundle',
+    ticketId: bundle.ticketId,
+    comments: bundle.comments
+  })
+  if (sent) {
+    remove(
+      worktreeId,
+      bundle.comments.map((comment) => comment.id)
+    )
+  }
+  setSending(worktreeId, false)
 }
 
 export function factoryTargetLoader(worktreeId?: string, filePath?: string) {
   return worktreeId && filePath ? () => loadFactoryTargets(worktreeId) : undefined
 }
 
+export type FactoryDraftTarget = { name: string; ticketId: string; queue?: boolean }
+
 /** A factory send replaces the local note; false restores the draft like a failed save. */
 export function factoryCreateComment(
   editor: monacoEditor.ICodeEditor,
+  worktreeId: string | undefined,
   filePath: string | undefined,
-  target: { name: string; ticketId: string } | undefined
+  target: FactoryDraftTarget | undefined
 ) {
-  if (!target || !filePath) {
+  if (!target || !worktreeId || !filePath) {
     return undefined
   }
-  return (args: { lineNumber: number; startLine?: number; body: string }): Promise<boolean> =>
-    sendDiffCommentToAgent({
-      to: target.name,
-      ticketId: target.ticketId,
+  return (args: { lineNumber: number; startLine?: number; body: string }): Promise<boolean> => {
+    const startLine = args.startLine ?? args.lineNumber
+    const comment = {
       filePath,
-      startLine: args.startLine ?? args.lineNumber,
+      startLine,
       endLine: args.lineNumber,
-      fileLines: editor.getModel()?.getLinesContent() ?? [],
+      // Captured now so a later edit cannot shift what the reviewer pointed at.
+      hunk: buildDiffHunk(editor.getModel()?.getLinesContent() ?? [], startLine, args.lineNumber),
       instruction: args.body
-    })
+    }
+    if (target.queue) {
+      useReviewBundleStore.getState().add(worktreeId, target, comment)
+      return Promise.resolve(true)
+    }
+    return dispatchToAgent(target.name, { op: 'send', ticketId: target.ticketId, ...comment })
+  }
 }

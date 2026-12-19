@@ -20586,7 +20586,8 @@
             "sendingToFactoryAgent": "Sending...",
             "factoryTarget": "Send to",
             "factoryTargetNote": "Note",
-            "factoryTargetArchitect": "Architect"
+            "factoryTargetArchitect": "Architect",
+            "addToReview": "Add to Review"
           },
           "useDiffCommentDecorator": {
             "995fa28b50": "This note"
@@ -20598,7 +20599,13 @@
           "restoreDraft": "Restore",
           "discardDraft": "Discard",
           "factorySendFailed": "Could not send to the agent",
-          "factorySent": "Sent to {{value0}}"
+          "factorySent": "Sent to {{value0}}",
+          "ReviewBundle": {
+            "send": "Send Review Bundle ({{value0}})",
+            "show": "Show queued comments",
+            "recipient": "To {{value0}}",
+            "remove": "Remove from review"
+          }
         }
       },
       "dictation": {
