@@ -29,7 +29,11 @@ export function mergeDetectedWorktreesForHost(
   let stamped: DetectedWorktree[] | null = null
   for (let index = 0; index < refreshed.worktrees.length; index++) {
     const worktree = refreshed.worktrees[index]
-    const next = withRepoHostOwnership(worktree, hostId, listing.setup)
+    const owned = withRepoHostOwnership(worktree, hostId, listing.setup)
+    const next =
+      owned.listingSource === refreshed.source
+        ? owned
+        : { ...owned, listingSource: refreshed.source }
     if (next !== worktree) {
       stamped ??= [...refreshed.worktrees]
       stamped[index] = next

@@ -7,6 +7,8 @@ export type PinnedTabCloseConfirmRequest = {
   tabLabel: string
   /** Set when the prompt warns about unsent browser notes instead of a pin. */
   unsentNotes?: true
+  /** Hide "Don't ask again for pinned tabs" when confirmation is required by worktree chat auto-pin. */
+  hideDontAskAgain?: true
   onConfirm: () => void
   onCancel?: () => void
 }
