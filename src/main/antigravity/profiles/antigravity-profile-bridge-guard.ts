@@ -64,66 +64,94 @@ const inodeKey = (info: Pick<BigIntStats, 'dev' | 'ino'>): string | null =>
 
 type MissingOrError = { status: 'absent' } | { status: 'error'; error: unknown }
 export type ExternalSourceIssue = MissingOrError | { status: 'rejected'; reason: string }
+export type ExcludedCredentialInodes = { inodes: ReadonlySet<string>; complete: boolean }
 type OkGeminiRoot = {
   status: 'ok'
   realPath: string
   userPath: string
-  excludedInodes: ReadonlySet<string>
+  excludedInodes: ExcludedCredentialInodes
 }
 export type ExternalGeminiRoot = MissingOrError | OkGeminiRoot
 export type ValidatedExternalSource =
   | ExternalSourceIssue
   | { status: 'ok'; kind: 'file' | 'dir'; realPath: string; info: BigIntStats }
 
-async function recordInode(filePath: string, out: Set<string>) {
-  const info = await fs.lstat(filePath, { bigint: true }).catch(() => null)
-  const key = info?.isFile() ? inodeKey(info) : null
-  if (key) {
-    out.add(key)
+async function recordInode(filePath: string, out: Set<string>): Promise<boolean> {
+  try {
+    const info = await fs.lstat(filePath, { bigint: true })
+    if (!info.isFile()) {
+      return true
+    }
+    const key = inodeKey(info)
+    return key ? (out.add(key), true) : false
+  } catch (error) {
+    return isDefinitiveAbsence(error)
   }
 }
 
-async function scanCredentialDir(dirPath: string, out: Set<string>, matchAll: boolean) {
-  const dirInfo = await fs.lstat(dirPath).catch(() => null)
-  if (!dirInfo || dirInfo.isSymbolicLink() || !dirInfo.isDirectory()) {
-    return
+async function scanCredentialDir(
+  dirPath: string,
+  out: Set<string>,
+  matchAll: boolean
+): Promise<boolean> {
+  const dirInfo = await fs
+    .lstat(dirPath)
+    .catch(nullIfAbsent)
+    .catch(() => 'err' as const)
+  if (dirInfo === 'err' || dirInfo?.isSymbolicLink()) {
+    return false
   }
-  const handle = await fs.opendir(dirPath, { bufferSize: 32 }).catch(() => null)
-  if (!handle) {
-    return
+  const handle = dirInfo?.isDirectory()
+    ? await fs
+        .opendir(dirPath, { bufferSize: 32 })
+        .catch(nullIfAbsent)
+        .catch(() => 'err' as const)
+    : null
+  if (handle === 'err' || !handle) {
+    return handle !== 'err'
   }
+  let complete = true
   try {
-    for (let i = 0; i < MAX_CREDENTIAL_ENTRIES; i += 1) {
+    for (let count = 0; ; count += 1) {
       const entry = await handle.read()
-      if (!entry) {
+      if (!entry || count >= MAX_CREDENTIAL_ENTRIES) {
+        complete &&= !entry
         break
       }
       if (matchAll || isCredentialSegment(entry.name.toLowerCase())) {
-        await recordInode(join(dirPath, entry.name), out)
+        complete = (await recordInode(join(dirPath, entry.name), out)) && complete
       }
     }
-  } catch {
-    // Best-effort collection ignores absent or unreadable credential dirs.
+  } catch (error) {
+    complete &&= isDefinitiveAbsence(error)
   } finally {
     await handle.close().catch(() => undefined)
   }
+  return complete
 }
 
-/** Collects `(dev, ino)` identities of known external credential and recovery files. */
+/** Collects `(dev, ino)` identities of known external credential and recovery files with completeness tracking. */
 export async function collectExcludedCredentialInodes(
   realGeminiRoot: string
-): Promise<Set<string>> {
-  const out = new Set<string>()
+): Promise<ExcludedCredentialInodes> {
+  const inodes = new Set<string>()
   const appDir = join(realGeminiRoot, APP)
   const stageDir = join(appDir, STAGE_DIR)
-  await recordInode(join(realGeminiRoot, slots.ANTIGRAVITY_DESKTOP_UNIFIED_SESSION_FILE), out)
+  let complete = await recordInode(
+    join(realGeminiRoot, slots.ANTIGRAVITY_DESKTOP_UNIFIED_SESSION_FILE),
+    inodes
+  )
   for (const name of KNOWN_CREDENTIAL_FILES) {
-    await recordInode(join(appDir, name), out)
+    complete = (await recordInode(join(appDir, name), inodes)) && complete
   }
-  await scanCredentialDir(appDir, out, false)
-  await scanCredentialDir(stageDir, out, true)
-  await scanCredentialDir(join(stageDir, 'archive'), out, true)
-  return out
+  for (const [dir, matchAll] of [
+    [appDir, false],
+    [stageDir, true],
+    [join(stageDir, 'archive'), true]
+  ] as const) {
+    complete = (await scanCredentialDir(dir, inodes, matchAll)) && complete
+  }
+  return { inodes, complete }
 }
 
 export async function resolveExternalGeminiRoot(userGemini: string): Promise<ExternalGeminiRoot> {
@@ -153,18 +181,12 @@ function hasExcludedLogicalSegment(root: OkGeminiRoot, candidatePath: string): b
   return false
 }
 
-export async function hasExcludedCredentialInode(
-  root: OkGeminiRoot,
-  info: BigIntStats
-): Promise<boolean> {
+export function hasExcludedCredentialInode(root: OkGeminiRoot, info: BigIntStats): boolean {
   const key = inodeKey(info)
   if (!key) {
-    return false
+    return info.nlink > 1n
   }
-  if (root.excludedInodes.has(key)) {
-    return true
-  }
-  return info.nlink > 1n && (await collectExcludedCredentialInodes(root.realPath)).has(key)
+  return root.excludedInodes.inodes.has(key) || (info.nlink > 1n && !root.excludedInodes.complete)
 }
 
 /** Resolves an external `~/.gemini` source and rejects escapes, excluded aliases, broken links, and credential inodes. */
@@ -205,7 +227,7 @@ export async function validateExternalSource(
     if (kind === 'dir' && realSource === join(geminiRoot.realPath, APP)) {
       return reject(`Targets app data root: ${sourcePath}`)
     }
-    if (kind === 'file' && (await hasExcludedCredentialInode(geminiRoot, info))) {
+    if (kind === 'file' && hasExcludedCredentialInode(geminiRoot, info)) {
       return reject(`Excluded credential inode: ${sourcePath}`)
     }
     return { status: 'ok', kind, realPath: realSource, info }

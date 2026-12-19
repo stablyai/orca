@@ -30,6 +30,8 @@ export type ScannedMirrorEntry = {
   relPath: string
   srcPath: string
   realPath: string
+  dev: bigint
+  ino: bigint
   bytes?: Buffer
 }
 export type ScannedMirrorDir = {
@@ -65,6 +67,11 @@ export async function scanMirrorDirBounded(
     out.complete = false
     out.warnings.push(bridge.errorMessage(error))
   }
+  const chargeConsumed = (bytes: number): boolean => {
+    budget.bytes = Math.min(cap.maxBytes, budget.bytes + bytes)
+    budget.exhausted ||= budget.bytes >= cap.maxBytes
+    return budget.exhausted
+  }
   const root = await bridge.validateExternalSource(geminiRoot, srcRoot, 'dir')
   if (root.status !== 'ok') {
     out.status = root.status
@@ -77,6 +84,13 @@ export async function scanMirrorDirBounded(
     return out
   }
   out.status = 'ok'
+  const scanRoot: bridge.ExternalGeminiRoot =
+    geminiRoot.status === 'ok'
+      ? {
+          ...geminiRoot,
+          excludedInodes: await bridge.collectExcludedCredentialInodes(geminiRoot.realPath)
+        }
+      : geminiRoot
   const ancestors = new Set<string>()
   const walk = async (relDir: string, srcDir: string, realDir: string, depth: number) => {
     if (budget.exhausted || depth > cap.maxDepth || budget.visitedDirs >= cap.maxDirs) {
@@ -117,7 +131,7 @@ export async function scanMirrorDirBounded(
           out.rejected.add(relPath)
           continue
         }
-        const check = await bridge.validateExternalSource(geminiRoot, srcPath, 'any')
+        const check = await bridge.validateExternalSource(scanRoot, srcPath, 'any')
         if (check.status !== 'ok') {
           if (check.status === 'rejected') {
             out.rejected.add(relPath)
@@ -134,27 +148,32 @@ export async function scanMirrorDirBounded(
           await walk(relPath, srcPath, check.realPath, depth + 1)
           continue
         }
+        if (mode === 'link') {
+          if (budget.files >= cap.maxFiles) {
+            budget.exhausted = true
+            break
+          }
+          budget.files += 1
+          const { dev, ino } = check.info
+          out.files.push({ relPath, srcPath, realPath: check.realPath, dev, ino })
+          continue
+        }
         const remaining = cap.maxBytes - budget.bytes
-        if (mode === 'copy' && check.info.size > BigInt(cap.maxFileBytes)) {
+        if (check.info.size > BigInt(cap.maxFileBytes)) {
           out.skipped.add(relPath)
           continue
         }
-        if (
-          budget.files >= cap.maxFiles ||
-          (mode === 'copy' && check.info.size > BigInt(remaining))
-        ) {
+        const readLimit = remaining === 1 ? 0 : Math.min(cap.maxFileBytes, remaining - 1)
+        if (budget.files >= cap.maxFiles || remaining <= 0 || check.info.size > BigInt(readLimit)) {
           budget.exhausted = true
           break
         }
-        if (mode === 'link') {
-          budget.files += 1
-          out.files.push({ relPath, srcPath, realPath: check.realPath })
-          continue
-        }
-        const readLimit = Math.min(cap.maxFileBytes, remaining)
-        const read = await bridge.readBoundedRegularOutcome(check.realPath, readLimit, geminiRoot)
+        const read = await bridge.readBoundedRegularOutcome(check.realPath, readLimit, scanRoot)
         if (read.status === 'error') {
           recordErr(read.error, relPath)
+          if (chargeConsumed(read.bytesConsumed)) {
+            break
+          }
         } else if (read.status === 'absent') {
           out.skipped.add(relPath)
           out.complete = false
@@ -162,27 +181,24 @@ export async function scanMirrorDirBounded(
           out.rejected.add(relPath)
           out.warnings.push(read.reason)
           out.complete = false
-        } else if (read.status === 'inconsistent') {
-          budget.bytes = Math.min(cap.maxBytes, budget.bytes + read.bytesConsumed)
+        } else if (read.status === 'inconsistent' || read.status === 'oversize') {
           out.skipped.add(relPath)
           out.complete = false
-          out.warnings.push(read.reason)
-          if (budget.bytes >= cap.maxBytes) {
-            budget.exhausted = true
-            break
+          if (read.status === 'inconsistent') {
+            out.warnings.push(read.reason)
           }
-        } else if (read.status === 'oversize') {
-          budget.bytes = Math.min(cap.maxBytes, budget.bytes + read.bytesConsumed)
-          out.skipped.add(relPath)
-          out.complete = false
-          if (budget.bytes >= cap.maxBytes || readLimit < cap.maxFileBytes) {
+          if (
+            chargeConsumed(read.bytesConsumed) ||
+            (read.status === 'oversize' && readLimit < cap.maxFileBytes)
+          ) {
             budget.exhausted = true
             break
           }
         } else if (budget.bytes + read.bytes.length <= cap.maxBytes) {
           budget.files += 1
           budget.bytes += read.bytes.length
-          out.files.push({ relPath, srcPath, realPath: check.realPath, bytes: read.bytes })
+          const { dev, ino, bytes } = read
+          out.files.push({ relPath, srcPath, realPath: check.realPath, dev, ino, bytes })
         } else {
           budget.bytes = cap.maxBytes
           budget.exhausted = true

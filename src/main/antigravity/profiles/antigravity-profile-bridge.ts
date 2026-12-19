@@ -14,32 +14,37 @@ import {
   hasExcludedCredentialInode,
   validateExternalSource,
   type ExternalGeminiRoot,
-  type ExternalSourceIssue,
   type ValidatedExternalSource
 } from './antigravity-profile-bridge-guard'
 import * as paths from './antigravity-profile-paths'
 
 export * from './antigravity-profile-bridge-guard'
 
+export type ExternalObjectIdentity = { dev: bigint; ino: bigint }
 export type BoundedReadOutcome =
-  | ExternalSourceIssue
+  | { status: 'absent' }
+  | { status: 'rejected'; reason: string }
+  | { status: 'error'; error: unknown; bytesConsumed: number }
   | { status: 'oversize'; bytesConsumed: number }
   | { status: 'inconsistent'; bytesConsumed: number; reason: string }
-  | { status: 'ok'; realPath: string; bytes: Buffer }
+  | { status: 'ok'; realPath: string; dev: bigint; ino: bigint; bytes: Buffer }
 export type LinkSyncOutcome =
   | { status: 'linked'; realPath: string }
-  | { status: 'preserved' }
+  | { status: 'preserved'; reason?: string }
   | { status: 'absent'; detached: boolean }
   | { status: 'rejected'; reason: string; detached: boolean }
   | { status: 'error'; error: unknown }
-export type EnsurePosixFileLinkInput = {
+export type HistoryLinkOptions = {
+  expectedRealPath?: string
+  expectedIdentity?: ExternalObjectIdentity
+  ownedByBridge?: boolean
+}
+export type EnsurePosixFileLinkInput = HistoryLinkOptions & {
   profileDir: string
   targetPath: string
   sourcePath: string
   geminiRoot: ExternalGeminiRoot
   platform: NodeJS.Platform
-  expectedRealPath?: string
-  owned?: boolean
 }
 export type HistoryLinkContext = {
   dir: string
@@ -69,30 +74,53 @@ const isStableRead = (before: BigIntStats, after: BigIntStats, readLen: number):
   after.dev === before.dev &&
   after.ino === before.ino
 
-const isManagedTargetLink = (
-  rawDest: string | null,
-  sourcePath: string,
-  geminiRoot: ExternalGeminiRoot,
-  platform: NodeJS.Platform,
-  expectedRealPath?: string,
-  owned?: boolean
-): boolean =>
-  rawDest !== null &&
-  (isSameLink(rawDest, resolve(sourcePath), platform) ||
+type LiveValidated = Extract<ValidatedExternalSource, { status: 'ok' }>
+type SyncLinkInput = EnsurePosixFileLinkInput & { kind: 'file' | 'dir'; realProfile?: string }
+const matchesIdentity = (
+  info: Pick<BigIntStats, 'dev' | 'ino'>,
+  expected?: ExternalObjectIdentity
+): boolean => !expected || (info.dev === expected.dev && info.ino === expected.ino)
+
+async function isOwnedBridgeLink(input: SyncLinkInput, rawDest: string | null): Promise<boolean> {
+  if (input.ownedByBridge === true || rawDest === null) {
+    return input.ownedByBridge === true
+  }
+  const { targetPath, sourcePath, geminiRoot, platform, expectedRealPath } = input
+  if (
+    isSameLink(rawDest, resolve(sourcePath), platform) ||
     (expectedRealPath !== undefined && isSameLink(rawDest, expectedRealPath, platform)) ||
-    (owned === true && isInsideGeminiRoot(rawDest, geminiRoot)))
+    isInsideGeminiRoot(rawDest, geminiRoot)
+  ) {
+    return true
+  }
+  const resolved = await fs.realpath(targetPath).catch(() => null)
+  return resolved !== null && isInsideGeminiRoot(resolved, geminiRoot)
+}
 
 async function matchesLiveLink(
   link: string,
-  [dest, realExpected]: [string, string],
+  dest: string,
+  expected: LiveValidated,
   plat: NodeJS.Platform,
   raw?: string | null
-) {
-  const [r, real] = [raw ?? (await readLink(link)), await fs.realpath(link).catch(() => null)]
+): Promise<boolean> {
+  const r = raw ?? (await readLink(link).catch(() => null))
+  if (
+    r === null ||
+    (!isSameLink(r, resolve(dest), plat) && !isSameLink(r, expected.realPath, plat))
+  ) {
+    return false
+  }
+  const [real, stat] = await Promise.all([
+    fs.realpath(link).catch(() => null),
+    fs.stat(link, { bigint: true }).catch(() => null)
+  ])
   return (
     real !== null &&
-    isSameLink(real, realExpected, plat) &&
-    (isSameLink(r, resolve(dest), plat) || isSameLink(r, realExpected, plat))
+    stat !== null &&
+    isSameLink(real, expected.realPath, plat) &&
+    (expected.kind === 'dir' ? stat.isDirectory() : stat.isFile()) &&
+    matchesIdentity(stat, expected.info)
   )
 }
 
@@ -109,6 +137,7 @@ export async function readBoundedRegularOutcome(
   geminiRoot?: ExternalGeminiRoot
 ): Promise<BoundedReadOutcome> {
   let handle: fs.FileHandle | null = null
+  let consumedOnError = 0
   try {
     const pre = await fs.lstat(realPath)
     if (pre.isSymbolicLink() || !pre.isFile()) {
@@ -119,13 +148,15 @@ export async function readBoundedRegularOutcome(
     if (!before.isFile()) {
       return { status: 'rejected', reason: `Not a regular file: ${realPath}` }
     }
-    if (geminiRoot?.status === 'ok' && (await hasExcludedCredentialInode(geminiRoot, before))) {
+    if (geminiRoot?.status === 'ok' && hasExcludedCredentialInode(geminiRoot, before)) {
       return { status: 'rejected', reason: `Excluded credential inode: ${realPath}` }
     }
     if (before.size > BigInt(limit)) {
       return { status: 'oversize', bytesConsumed: 0 }
     }
+    consumedOnError = limit + 1
     const bytes = await readLocalFileBounded(handle, limit, Number(before.size))
+    consumedOnError = bytes.length
     if (!isStableRead(before, await handle.stat({ bigint: true }), bytes.length)) {
       return {
         status: 'inconsistent',
@@ -133,12 +164,14 @@ export async function readBoundedRegularOutcome(
         reason: `File changed during read: ${realPath}`
       }
     }
-    return { status: 'ok', realPath, bytes }
+    return { status: 'ok', realPath, dev: before.dev, ino: before.ino, bytes }
   } catch (error) {
     if (isSizeExceeded(error)) {
-      return { status: 'oversize', bytesConsumed: limit }
+      return { status: 'oversize', bytesConsumed: consumedOnError }
     }
-    return isDefinitiveAbsence(error) ? { status: 'absent' } : { status: 'error', error }
+    return isDefinitiveAbsence(error)
+      ? { status: 'absent' }
+      : { status: 'error', error, bytesConsumed: consumedOnError }
   } finally {
     await handle?.close().catch(() => undefined)
   }
@@ -150,113 +183,93 @@ export const readExternalSourceFile = async (
   limit = ANTIGRAVITY_SETTINGS_MAX_BYTES
 ): Promise<BoundedReadOutcome> => {
   const checked = await validateExternalSource(geminiRoot, sourcePath, 'file')
-  return checked.status === 'ok'
-    ? readBoundedRegularOutcome(checked.realPath, limit, geminiRoot)
-    : checked
+  if (checked.status === 'ok') {
+    return readBoundedRegularOutcome(checked.realPath, limit, geminiRoot)
+  }
+  return checked.status === 'error' ? { ...checked, bytesConsumed: 0 } : checked
 }
 
-/** Revalidates live source before creating or reusing a POSIX file symlink; detaches stale/unsafe managed links. */
-export async function ensurePosixFileLink(
-  input: EnsurePosixFileLinkInput
-): Promise<LinkSyncOutcome> {
-  const { profileDir, targetPath, sourcePath, geminiRoot, platform, expectedRealPath, owned } =
-    input
+async function syncExternalLink(input: SyncLinkInput): Promise<LinkSyncOutcome> {
+  const { profileDir, targetPath, sourcePath, geminiRoot, platform, kind, realProfile } = input
   await paths.assertContainedNonSymlinkPath(profileDir, dirname(targetPath))
-  const live = await validateExternalSource(geminiRoot, sourcePath, 'file')
-  if (live.status === 'error') {
-    return live
-  }
-  const effective =
-    live.status === 'ok' &&
-    expectedRealPath &&
-    !isSameLink(live.realPath, expectedRealPath, platform)
-      ? reject(`Source changed since scan: ${sourcePath}`)
-      : live
-  const existing = await lstatIfPresent(targetPath)
-  const isLink = Boolean(existing?.isSymbolicLink())
-  const rawDest = isLink ? await readLink(targetPath).catch(() => null) : null
-  if (effective.status !== 'ok') {
-    let detached = false
-    if (
-      isLink &&
-      isManagedTargetLink(rawDest, sourcePath, geminiRoot, platform, expectedRealPath, owned)
-    ) {
-      await fs.unlink(targetPath)
-      detached = true
-    }
-    return effective.status === 'rejected'
-      ? { status: 'rejected', reason: effective.reason, detached }
-      : { status: 'absent', detached }
-  }
-  if (existing && !isLink) {
-    return { status: 'preserved' }
-  }
-  if (isLink) {
-    if (await matchesLiveLink(targetPath, [sourcePath, effective.realPath], platform, rawDest)) {
-      return { status: 'linked', realPath: effective.realPath }
-    }
-    await fs.unlink(targetPath)
-  }
-  await paths.mkdirPrivate(dirname(targetPath))
-  await fs.symlink(sourcePath, targetPath, 'file')
-  return { status: 'linked', realPath: effective.realPath }
-}
-
-/** Revalidates live history dir before linking; detaches unsafe/stale managed links and preserves nonempty dirs. */
-export async function ensureHistoryDirLink(
-  ctx: HistoryLinkContext,
-  link: string,
-  dest: string,
-  expectedRealPath?: string
-): Promise<LinkSyncOutcome> {
-  await paths.assertContainedNonSymlinkPath(ctx.dir, dirname(link))
-  const live = await validateExternalSource(ctx.geminiRoot, dest, 'dir')
+  const live = await validateExternalSource(geminiRoot, sourcePath, kind)
   if (live.status === 'error') {
     return live
   }
   const effective =
     live.status !== 'ok'
       ? live
-      : expectedRealPath && !isSameLink(live.realPath, expectedRealPath, ctx.platform)
-        ? reject(`Source changed since scan: ${dest}`)
-        : isDescendantOrEqualExact(live.realPath, ctx.realProfile)
-          ? reject(`Targets profile directory: ${dest}`)
+      : (input.expectedRealPath && !isSameLink(live.realPath, input.expectedRealPath, platform)) ||
+          !matchesIdentity(live.info, input.expectedIdentity)
+        ? reject(`Source changed since scan: ${sourcePath}`)
+        : realProfile && isDescendantOrEqualExact(live.realPath, realProfile)
+          ? reject(`Targets profile directory: ${sourcePath}`)
           : live
-  const existing = await lstatIfPresent(link)
+  const existing = await lstatIfPresent(targetPath)
   const isLink = Boolean(existing?.isSymbolicLink())
-  const rawDest = isLink ? await readLink(link).catch(() => null) : null
+  const rawDest = isLink ? await readLink(targetPath).catch(() => null) : null
+  const removeLink = kind === 'dir' ? removeDirectoryLink : (p: string) => fs.unlink(p)
   if (effective.status !== 'ok') {
-    let detached = false
-    if (
-      isLink &&
-      isManagedTargetLink(rawDest, dest, ctx.geminiRoot, ctx.platform, expectedRealPath)
-    ) {
-      await removeDirectoryLink(link)
-      detached = true
+    const detached = isLink && (await isOwnedBridgeLink(input, rawDest))
+    if (detached) {
+      await removeLink(targetPath)
     }
     return effective.status === 'rejected'
       ? { status: 'rejected', reason: effective.reason, detached }
       : { status: 'absent', detached }
   }
   if (isLink) {
-    if (await matchesLiveLink(link, [dest, effective.realPath], ctx.platform, rawDest)) {
+    if (await matchesLiveLink(targetPath, sourcePath, effective, platform, rawDest)) {
       return { status: 'linked', realPath: effective.realPath }
     }
-    await removeDirectoryLink(link)
-  } else if (existing) {
-    if (!existing.isDirectory()) {
-      return { status: 'preserved' }
+    if (!(await isOwnedBridgeLink(input, rawDest))) {
+      return { status: 'preserved', reason: `Preserved unowned symlink: ${targetPath}` }
     }
-    const ok = await fs.rmdir(link).then(
-      () => true,
-      (e: unknown) =>
-        isNonEmptyDirError(e) ? false : isDefinitiveAbsence(e) ? true : Promise.reject(e)
-    )
-    if (!ok) {
+    await removeLink(targetPath)
+    if (rawDest !== null && isSameLink(rawDest, resolve(sourcePath), platform)) {
+      return { status: 'rejected', reason: `Link target changed: ${sourcePath}`, detached: true }
+    }
+  } else if (existing) {
+    const emptyDirRemoved =
+      kind === 'dir' &&
+      existing.isDirectory() &&
+      (await fs.rmdir(targetPath).then(
+        () => true,
+        (e: unknown) =>
+          isNonEmptyDirError(e) ? false : isDefinitiveAbsence(e) ? true : Promise.reject(e)
+      ))
+    if (!emptyDirRemoved) {
       return { status: 'preserved' }
     }
   }
-  await paths.mkdirPrivate(dirname(link))
-  await fs.symlink(dest, link, ctx.platform === 'win32' ? 'junction' : 'dir')
+  await paths.mkdirPrivate(dirname(targetPath))
+  const linkType = kind === 'file' ? 'file' : platform === 'win32' ? 'junction' : 'dir'
+  await fs.symlink(sourcePath, targetPath, linkType)
+  if (!(await matchesLiveLink(targetPath, sourcePath, effective, platform))) {
+    await removeLink(targetPath).catch(() => undefined)
+    return { status: 'rejected', reason: `Link target changed: ${sourcePath}`, detached: true }
+  }
   return { status: 'linked', realPath: effective.realPath }
 }
+
+/** Revalidates live source before creating or reusing a POSIX file symlink; preserves unowned links. */
+export const ensurePosixFileLink = (input: EnsurePosixFileLinkInput): Promise<LinkSyncOutcome> =>
+  syncExternalLink({ ...input, kind: 'file' })
+
+/** Revalidates live history dir before linking; preserves unowned links and nonempty dirs. */
+export const ensureHistoryDirLink = (
+  ctx: HistoryLinkContext,
+  link: string,
+  dest: string,
+  expected?: string | HistoryLinkOptions
+): Promise<LinkSyncOutcome> =>
+  syncExternalLink({
+    profileDir: ctx.dir,
+    realProfile: ctx.realProfile,
+    targetPath: link,
+    sourcePath: dest,
+    geminiRoot: ctx.geminiRoot,
+    platform: ctx.platform,
+    kind: 'dir',
+    ...(typeof expected === 'string' ? { expectedRealPath: expected } : expected)
+  })

@@ -1,18 +1,4 @@
 import * as fsPromises from 'node:fs/promises'
-import {
-  appendFile,
-  chmod,
-  link,
-  lstat,
-  mkdir,
-  mkdtemp,
-  readFile,
-  realpath,
-  rm,
-  symlink,
-  truncate,
-  writeFile
-} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -23,11 +9,15 @@ import {
   readExternalSourceFile,
   resolveExternalGeminiRoot,
   validateExternalSource,
-  validateExternalTarget
+  validateExternalTarget,
+  type ExternalGeminiRoot,
+  type HistoryLinkOptions
 } from './antigravity-profile-bridge'
 import { ensureAntigravityProfileDir } from './antigravity-profile-paths'
 import { scanMirrorDirBounded, type MirrorBudget } from './antigravity-profile-scan'
 
+const { chmod, link, lstat, mkdir, mkdtemp, readFile, readlink, realpath, rm, symlink, writeFile } =
+  fsPromises
 const dirs: string[] = []
 const makeTemp = async () => {
   const dir = await mkdtemp(join(tmpdir(), 'agy-bridge-scan-'))
@@ -42,6 +32,21 @@ const emptyBudget = (): MirrorBudget => ({
   exhausted: false
 })
 const expectAbsent = (p: string) => expect(lstat(p)).rejects.toMatchObject({ code: 'ENOENT' })
+const linkPosix = (
+  profileDir: string,
+  name: string,
+  sourcePath: string,
+  geminiRoot: ExternalGeminiRoot,
+  opts?: HistoryLinkOptions
+) =>
+  ensurePosixFileLink({
+    profileDir,
+    targetPath: join(profileDir, name),
+    sourcePath,
+    geminiRoot,
+    platform: 'linux',
+    ...opts
+  })
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -112,16 +117,15 @@ describe('antigravity-profile-bridge and scan', () => {
         'skills/ok.md',
         'skills/user-hardlink.md'
       ])
-      for (const blocked of [
+      const blocked = [
         'skills/held-alias.md',
         'skills/wsl-alias.md',
         'skills/journal-alias.md',
         'skills/hard-held.md',
         'skills/hard-v2.md',
         'skills/late-hard.md'
-      ]) {
-        expect(scanned.rejected.has(blocked)).toBe(true)
-      }
+      ]
+      expect(blocked.every((p) => scanned.rejected.has(p))).toBe(true)
     }
   )
 
@@ -130,44 +134,44 @@ describe('antigravity-profile-bridge and scan', () => {
     async () => {
       const root = await makeTemp()
       const [userDataDir, userHome] = [join(root, 'user-data'), join(root, 'home')]
-      const extGemini = join(userHome, '.gemini')
-      const extApp = join(extGemini, 'antigravity-cli')
-      const outsideDir = join(root, 'outside')
-      await mkdir(join(extApp, 'brain'), { recursive: true })
-      await mkdir(join(extApp, 'conversations'), { recursive: true })
-      await mkdir(outsideDir, { recursive: true })
-      await writeFile(join(extGemini, 'GEMINI.md'), '# rules')
-      await writeFile(join(extGemini, 'other.md'), '# other')
-      await writeFile(join(extApp, 'antigravity-oauth-token'), credential('secret'), {
-        mode: 0o600
-      })
-      await writeFile(join(outsideDir, 'secret.txt'), 'untouched')
+      const [extGemini, extApp, outsideDir] = [
+        join(userHome, '.gemini'),
+        join(userHome, '.gemini', 'antigravity-cli'),
+        join(root, 'outside')
+      ]
+      await Promise.all([
+        mkdir(join(extApp, 'brain'), { recursive: true }),
+        mkdir(join(extApp, 'conversations'), { recursive: true }),
+        mkdir(outsideDir, { recursive: true })
+      ])
+      await Promise.all([
+        writeFile(join(extGemini, 'GEMINI.md'), '# rules'),
+        writeFile(join(extGemini, 'other.md'), '# other'),
+        writeFile(join(extApp, 'antigravity-oauth-token'), credential('secret'), { mode: 0o600 }),
+        writeFile(join(outsideDir, 'secret.txt'), 'untouched')
+      ])
 
       const geminiRoot = await resolveExternalGeminiRoot(extGemini)
       const p1 = await ensureAntigravityProfileDir(userDataDir, 'acct-1', { userHome })
       const p2 = await ensureAntigravityProfileDir(userDataDir, 'acct-2', { userHome })
 
-      const initialFile = await validateExternalSource(
-        geminiRoot,
-        join(extGemini, 'GEMINI.md'),
-        'file'
-      )
-      const initialBrain = await validateExternalSource(geminiRoot, join(extApp, 'brain'), 'dir')
+      const extGeminiMd = join(extGemini, 'GEMINI.md')
+      const extBrain = join(extApp, 'brain')
+      const initialFile = await validateExternalSource(geminiRoot, extGeminiMd, 'file')
+      const initialBrain = await validateExternalSource(geminiRoot, extBrain, 'dir')
       expect(initialFile.status).toBe('ok')
       expect(initialBrain.status).toBe('ok')
       if (initialFile.status !== 'ok' || initialBrain.status !== 'ok') {
         return
       }
 
-      const link1 = await ensurePosixFileLink({
-        profileDir: p1.profileDir,
-        targetPath: join(p1.profileDir, 'GEMINI.md'),
-        sourcePath: join(extGemini, 'GEMINI.md'),
-        geminiRoot,
-        platform: 'linux',
-        expectedRealPath: initialFile.realPath
-      })
-      expect(link1.status).toBe('linked')
+      expect(
+        (
+          await linkPosix(p1.profileDir, 'GEMINI.md', extGeminiMd, geminiRoot, {
+            expectedRealPath: initialFile.realPath
+          })
+        ).status
+      ).toBe('linked')
 
       const histCtx1 = {
         dir: p1.profileDir,
@@ -186,79 +190,59 @@ describe('antigravity-profile-bridge and scan', () => {
           await ensureHistoryDirLink(
             histCtx1,
             join(p1.appDataDir, 'brain'),
-            join(extApp, 'brain'),
+            extBrain,
             initialBrain.realPath
           )
         ).status
       ).toBe('linked')
 
       // Swap external GEMINI.md to point outside ~/.gemini after initial scan.
-      await rm(join(extGemini, 'GEMINI.md'))
-      await symlink(join(outsideDir, 'secret.txt'), join(extGemini, 'GEMINI.md'))
+      await rm(extGeminiMd)
+      await symlink(join(outsideDir, 'secret.txt'), extGeminiMd)
 
-      // Unseen-link target validator must reject the retargeted profile link.
+      // Unseen-link target validator rejects retargeted profile link; fresh profile rejects without linking.
       expect(
         (await validateExternalTarget(geminiRoot, join(p1.profileDir, 'GEMINI.md'), 'file')).status
       ).toBe('rejected')
-
-      // Reusing prior scan result on fresh profile must reject and never create link.
-      const freshEscape = await ensurePosixFileLink({
-        profileDir: p2.profileDir,
-        targetPath: join(p2.profileDir, 'GEMINI.md'),
-        sourcePath: join(extGemini, 'GEMINI.md'),
-        geminiRoot,
-        platform: 'linux',
-        expectedRealPath: initialFile.realPath
-      })
-      expect(freshEscape).toMatchObject({ status: 'rejected', detached: false })
+      expect(
+        await linkPosix(p2.profileDir, 'GEMINI.md', extGeminiMd, geminiRoot, {
+          expectedRealPath: initialFile.realPath
+        })
+      ).toMatchObject({ status: 'rejected', detached: false })
       await expectAbsent(join(p2.profileDir, 'GEMINI.md'))
 
-      // Existing managed link on p1 must be detached without touching outside referent.
-      const detachedEscape = await ensurePosixFileLink({
-        profileDir: p1.profileDir,
-        targetPath: join(p1.profileDir, 'GEMINI.md'),
-        sourcePath: join(extGemini, 'GEMINI.md'),
-        geminiRoot,
-        platform: 'linux',
-        expectedRealPath: initialFile.realPath
-      })
-      expect(detachedEscape).toMatchObject({ status: 'rejected', detached: true })
+      // Existing managed link on p1 detaches without touching outside referent.
+      expect(
+        await linkPosix(p1.profileDir, 'GEMINI.md', extGeminiMd, geminiRoot, {
+          expectedRealPath: initialFile.realPath
+        })
+      ).toMatchObject({ status: 'rejected', detached: true })
       await expectAbsent(join(p1.profileDir, 'GEMINI.md'))
       expect(await readFile(join(outsideDir, 'secret.txt'), 'utf8')).toBe('untouched')
 
-      // Swapping GEMINI.md to another file inside ~/.gemini fails expectedRealPath identity check.
-      await rm(join(extGemini, 'GEMINI.md'))
-      await symlink(join(extGemini, 'other.md'), join(extGemini, 'GEMINI.md'))
-      const swappedIdentity = await ensurePosixFileLink({
-        profileDir: p2.profileDir,
-        targetPath: join(p2.profileDir, 'GEMINI.md'),
-        sourcePath: join(extGemini, 'GEMINI.md'),
-        geminiRoot,
-        platform: 'linux',
-        expectedRealPath: initialFile.realPath
+      // Swapping GEMINI.md to another file fails expectedRealPath; changing kind (file -> dir) rejects.
+      await rm(extGeminiMd)
+      await symlink(join(extGemini, 'other.md'), extGeminiMd)
+      expect(
+        await linkPosix(p2.profileDir, 'GEMINI.md', extGeminiMd, geminiRoot, {
+          expectedRealPath: initialFile.realPath
+        })
+      ).toMatchObject({ status: 'rejected', detached: false })
+      await rm(extGeminiMd)
+      await mkdir(extGeminiMd)
+      expect(await linkPosix(p2.profileDir, 'GEMINI.md', extGeminiMd, geminiRoot)).toMatchObject({
+        status: 'rejected',
+        detached: false
       })
-      expect(swappedIdentity).toMatchObject({ status: 'rejected', detached: false })
-
-      // Changing kind (file -> dir) rejects instead of linking.
-      await rm(join(extGemini, 'GEMINI.md'))
-      await mkdir(join(extGemini, 'GEMINI.md'))
-      const kindChanged = await ensurePosixFileLink({
-        profileDir: p2.profileDir,
-        targetPath: join(p2.profileDir, 'GEMINI.md'),
-        sourcePath: join(extGemini, 'GEMINI.md'),
-        geminiRoot,
-        platform: 'linux'
-      })
-      expect(kindChanged).toMatchObject({ status: 'rejected', detached: false })
 
       // History dir replaced with outside symlink rejects on p2 and detaches on p1.
-      await rm(join(extApp, 'brain'), { recursive: true, force: true })
-      await symlink(outsideDir, join(extApp, 'brain'), 'dir')
+      await rm(extBrain, { recursive: true, force: true })
+      await symlink(outsideDir, extBrain, 'dir')
       expect(
         await ensureHistoryDirLink(
           histCtx2,
           join(p2.appDataDir, 'brain'),
-          join(extApp, 'brain'),
+          extBrain,
           initialBrain.realPath
         )
       ).toMatchObject({ status: 'rejected', detached: false })
@@ -266,7 +250,7 @@ describe('antigravity-profile-bridge and scan', () => {
         await ensureHistoryDirLink(
           histCtx1,
           join(p1.appDataDir, 'brain'),
-          join(extApp, 'brain'),
+          extBrain,
           initialBrain.realPath
         )
       ).toMatchObject({ status: 'rejected', detached: true })
@@ -296,17 +280,169 @@ describe('antigravity-profile-bridge and scan', () => {
         ).status
       ).toBe('linked')
 
-      // Preserves a user's personal symlink pointing outside ~/.gemini when external source is absent.
+      // Preserves a personal symlink outside ~/.gemini when external source is absent or present.
+      const extAgents = join(extGemini, 'AGENTS.md')
       await symlink(join(outsideDir, 'secret.txt'), join(p2.profileDir, 'AGENTS.md'))
-      const personal = await ensurePosixFileLink({
-        profileDir: p2.profileDir,
-        targetPath: join(p2.profileDir, 'AGENTS.md'),
-        sourcePath: join(extGemini, 'AGENTS.md'),
-        geminiRoot,
-        platform: 'linux'
+      expect(await linkPosix(p2.profileDir, 'AGENTS.md', extAgents, geminiRoot)).toMatchObject({
+        status: 'absent',
+        detached: false
       })
-      expect(personal).toMatchObject({ status: 'absent', detached: false })
       expect((await lstat(join(p2.profileDir, 'AGENTS.md'))).isSymbolicLink()).toBe(true)
+
+      await writeFile(extAgents, '# external agents')
+      expect((await linkPosix(p2.profileDir, 'AGENTS.md', extAgents, geminiRoot)).status).toBe(
+        'preserved'
+      )
+      expect(await readlink(join(p2.profileDir, 'AGENTS.md'))).toBe(join(outsideDir, 'secret.txt'))
+
+      await rm(extBrain, { recursive: true, force: true })
+      await mkdir(extBrain, { recursive: true })
+      await rm(join(p2.appDataDir, 'brain'), { recursive: true, force: true })
+      await symlink(outsideDir, join(p2.appDataDir, 'brain'), 'dir')
+      expect(
+        (await ensureHistoryDirLink(histCtx2, join(p2.appDataDir, 'brain'), extBrain)).status
+      ).toBe('preserved')
+      expect(await readlink(join(p2.appDataDir, 'brain'))).toBe(outsideDir)
+
+      // Replacing a file or directory at the same path fails expectedIdentity (dev, ino) verification.
+      const freshFile = await validateExternalSource(geminiRoot, extAgents, 'file')
+      const freshBrain = await validateExternalSource(geminiRoot, extBrain, 'dir')
+      if (freshFile.status !== 'ok' || freshBrain.status !== 'ok') {
+        throw new Error('Expected valid external sources')
+      }
+      await rm(extAgents)
+      await writeFile(extAgents, '# replaced at same path')
+      expect(
+        await linkPosix(p1.profileDir, 'AGENTS.md', extAgents, geminiRoot, {
+          expectedRealPath: freshFile.realPath,
+          expectedIdentity: { dev: freshFile.info.dev, ino: freshFile.info.ino }
+        })
+      ).toMatchObject({ status: 'rejected', detached: false })
+      await expectAbsent(join(p1.profileDir, 'AGENTS.md'))
+
+      await rm(extBrain, { recursive: true, force: true })
+      await mkdir(extBrain, { recursive: true })
+      expect(
+        await ensureHistoryDirLink(histCtx1, join(p1.appDataDir, 'brain'), extBrain, {
+          expectedRealPath: freshBrain.realPath,
+          expectedIdentity: { dev: freshBrain.info.dev, ino: freshBrain.info.ino }
+        })
+      ).toMatchObject({ status: 'rejected', detached: false })
+      await expectAbsent(join(p1.appDataDir, 'brain'))
+
+      // Redirecting a source as the symlink is published fails post-create verification and detaches it.
+      const realSymlink = fsPromises.symlink
+      vi.spyOn(fsPromises, 'symlink').mockImplementation(async (target, path, type) => {
+        await realSymlink(target, path, type)
+        if (String(path).endsWith('AGENTS.md')) {
+          await rm(extAgents)
+          await realSymlink(join(outsideDir, 'secret.txt'), extAgents)
+        } else if (String(path).endsWith('brain')) {
+          await rm(extBrain, { recursive: true, force: true })
+          await realSymlink(outsideDir, extBrain, 'dir')
+        }
+      })
+      expect(await linkPosix(p1.profileDir, 'AGENTS.md', extAgents, geminiRoot)).toMatchObject({
+        status: 'rejected',
+        detached: true
+      })
+      await expectAbsent(join(p1.profileDir, 'AGENTS.md'))
+      expect(
+        await ensureHistoryDirLink(histCtx1, join(p1.appDataDir, 'brain'), extBrain)
+      ).toMatchObject({ status: 'rejected', detached: true })
+      vi.restoreAllMocks()
+      await expectAbsent(join(p1.appDataDir, 'brain'))
+    }
+  )
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'fails closed on multi-link files when credential stage enumeration is unreadable or truncated, without rescanning per file',
+    async () => {
+      const root = await makeTemp()
+      const extGemini = join(root, 'home', '.gemini')
+      const stageDir = join(extGemini, 'antigravity-cli', '.orca-credential-switch')
+      const skillsDir = join(extGemini, 'skills')
+      await mkdir(stageDir, { recursive: true })
+      await mkdir(skillsDir, { recursive: true })
+
+      const heldPath = join(stageDir, 'antigravity-oauth-token.deadbeef.held')
+      await writeFile(heldPath, credential('secret-held'), { mode: 0o600 })
+      await link(heldPath, join(skillsDir, 'hard-held.md'))
+      await writeFile(join(skillsDir, 'ok.md'), 'normal')
+      await link(join(skillsDir, 'ok.md'), join(skillsDir, 'normal-hard-1.md'))
+      await link(join(skillsDir, 'ok.md'), join(skillsDir, 'normal-hard-2.md'))
+
+      // Unreadable (execute-only) stage dir: lookup works, listing fails with EACCES -> reject multi-link.
+      await chmod(stageDir, 0o111)
+      try {
+        const unreadableRoot = await resolveExternalGeminiRoot(extGemini)
+        expect(
+          (await validateExternalSource(unreadableRoot, join(skillsDir, 'hard-held.md'), 'file'))
+            .status
+        ).toBe('rejected')
+        const scan = await scanMirrorDirBounded(
+          { geminiRoot: unreadableRoot, budget: emptyBudget(), platform: 'linux' },
+          'skills',
+          skillsDir,
+          'copy'
+        )
+        expect(scan.rejected.has('skills/hard-held.md')).toBe(true)
+        expect(scan.files).toEqual([])
+      } finally {
+        await chmod(stageDir, 0o700)
+      }
+
+      // Truncated stage dir (>256 entries) rejects hard-linked alias while accepting single-link files.
+      await writeFile(join(skillsDir, 'single.md'), 'solo')
+      for (let i = 0; i < 260; i += 1) {
+        await writeFile(join(stageDir, `e-${String(i).padStart(3, '0')}.tmp`), 'x')
+      }
+      let tailEntry = ''
+      for await (const e of await fsPromises.opendir(stageDir)) {
+        tailEntry = e.name
+      }
+      await link(join(stageDir, tailEntry), join(skillsDir, 'tail-hard.md'))
+      const truncScan = await scanMirrorDirBounded(
+        {
+          geminiRoot: await resolveExternalGeminiRoot(extGemini),
+          budget: emptyBudget(),
+          platform: 'linux'
+        },
+        'skills',
+        skillsDir,
+        'copy'
+      )
+      expect(truncScan.rejected.has('skills/tail-hard.md')).toBe(true)
+      expect(truncScan.files.map((f) => f.relPath)).toEqual(['skills/single.md'])
+
+      // Clean stage dir: scanning multiple normal hard links does not rescan stageDir per file.
+      await rm(stageDir, { recursive: true, force: true })
+      await mkdir(stageDir, { recursive: true })
+      await rm(join(skillsDir, 'hard-held.md'))
+      await rm(join(skillsDir, 'tail-hard.md'))
+      const cleanRoot = await resolveExternalGeminiRoot(extGemini)
+      let stageOpens = 0
+      const realOpendir = fsPromises.opendir
+      vi.spyOn(fsPromises, 'opendir').mockImplementation(async (p, opts) => {
+        if (String(p) === stageDir) {
+          stageOpens += 1
+        }
+        return realOpendir(p, opts)
+      })
+      const cleanScan = await scanMirrorDirBounded(
+        { geminiRoot: cleanRoot, budget: emptyBudget(), platform: 'linux' },
+        'skills',
+        skillsDir,
+        'copy'
+      )
+      vi.restoreAllMocks()
+      expect(cleanScan.files.map((f) => f.relPath).sort()).toEqual([
+        'skills/normal-hard-1.md',
+        'skills/normal-hard-2.md',
+        'skills/ok.md',
+        'skills/single.md'
+      ])
+      expect(stageOpens).toBeLessThanOrEqual(1)
     }
   )
 
@@ -404,29 +540,37 @@ describe('antigravity-profile-bridge and scan', () => {
     expect(raceScan.skipped.has('race-dir/vanish.md')).toBe(true)
     expect(raceScan.files.map((f) => f.relPath)).toEqual(['race-dir/stay.md'])
 
-    // Mid-read growth: growing past maxFileBytes charges maxFileBytes conservatively against maxBytes.
+    const realOpen = fsPromises.open
+    const spyOpenFor = (
+      names: string[],
+      patch: (handle: fsPromises.FileHandle, pathStr: string) => void
+    ) =>
+      vi.spyOn(fsPromises, 'open').mockImplementation(async (p, flags, mode) => {
+        const handle = await realOpen(p, flags, mode)
+        if (names.some((n) => String(p).endsWith(n))) {
+          patch(handle, String(p))
+        }
+        return handle
+      })
+
+    // Mid-read growth: actual bytes returned by reads stay <= maxBytes across growing files.
     const growDir = join(extGemini, 'grow-dir')
     await mkdir(growDir, { recursive: true })
     const growNames = ['g1.md', 'g2.md', 'g3.md']
-    for (const name of growNames) {
-      await writeFile(join(growDir, name), 'a'.repeat(16))
-    }
-    const realOpen = fsPromises.open
-    vi.spyOn(fsPromises, 'open').mockImplementation(async (p, flags, mode) => {
-      const handle = await realOpen(p, flags, mode)
-      const pathStr = String(p)
-      if (growNames.some((n) => pathStr.endsWith(n))) {
-        const origRead = handle.read.bind(handle)
-        let grew = false
-        handle.read = (async (...args: Parameters<typeof handle.read>) => {
-          if (!grew) {
-            grew = true
-            await appendFile(pathStr, 'b'.repeat(40))
-          }
-          return origRead(...args)
-        }) as typeof handle.read
-      }
-      return handle
+    await Promise.all(growNames.map((n) => writeFile(join(growDir, n), 'a'.repeat(16))))
+    let growActualBytes = 0
+    spyOpenFor(growNames, (handle, pathStr) => {
+      const origRead = handle.read.bind(handle)
+      let grew = false
+      handle.read = (async (...args: Parameters<typeof handle.read>) => {
+        if (!grew) {
+          grew = true
+          await fsPromises.appendFile(pathStr, 'b'.repeat(40))
+        }
+        const res = await origRead(...args)
+        growActualBytes += res.bytesRead
+        return res
+      }) as typeof handle.read
     })
     const growBudget = emptyBudget()
     const growScan = await scanMirrorDirBounded(
@@ -441,6 +585,7 @@ describe('antigravity-profile-bridge and scan', () => {
       'copy'
     )
     vi.restoreAllMocks()
+    expect(growActualBytes).toBeLessThanOrEqual(64)
     expect(growBudget.bytes).toBe(64)
     expect(growBudget.exhausted).toBe(true)
     expect(growScan.complete).toBe(false)
@@ -450,29 +595,63 @@ describe('antigravity-profile-bridge and scan', () => {
     )
     expect(finalSizes.filter((s) => s === 16)).toHaveLength(1)
 
+    // Post-read fstat error charges consumed bytes and caps total bytes read <= maxBytes.
+    const statErrDir = join(extGemini, 'stat-err-dir')
+    await mkdir(statErrDir, { recursive: true })
+    const statNames = ['s1.md', 's2.md', 's3.md']
+    await Promise.all(statNames.map((n) => writeFile(join(statErrDir, n), 'z'.repeat(20))))
+    let statErrBytes = 0
+    spyOpenFor(statNames, (handle) => {
+      const origRead = handle.read.bind(handle)
+      handle.read = (async (...args: Parameters<typeof handle.read>) => {
+        const res = await origRead(...args)
+        statErrBytes += res.bytesRead
+        return res
+      }) as typeof handle.read
+      const origStat = handle.stat.bind(handle)
+      let n = 0
+      handle.stat = (async (...args: Parameters<typeof handle.stat>) =>
+        ++n === 2
+          ? Promise.reject(Object.assign(new Error('post-read EIO'), { code: 'EIO' }))
+          : origStat(...args)) as typeof handle.stat
+    })
+    const statErrBudget = emptyBudget()
+    const statErrScan = await scanMirrorDirBounded(
+      {
+        geminiRoot,
+        budget: statErrBudget,
+        platform: 'win32',
+        limits: { maxFileBytes: 32, maxBytes: 48 }
+      },
+      'stat-err-dir',
+      statErrDir,
+      'copy'
+    )
+    vi.restoreAllMocks()
+    expect(statErrBytes).toBeLessThanOrEqual(48)
+    expect(statErrBudget.bytes).toBeGreaterThanOrEqual(statErrBytes)
+    expect(statErrBudget.exhausted).toBe(true)
+    expect(statErrScan.complete).toBe(false)
+    expect(statErrScan.files).toEqual([])
+
     // Mid-read truncation + restore: stability check rejects empty/inconsistent read.
     const truncDir = join(extGemini, 'trunc-dir')
     await mkdir(truncDir, { recursive: true })
     const hooksPath = join(truncDir, 'hooks.json')
     await writeFile(hooksPath, '{"hooks":["ok"]}')
-    vi.spyOn(fsPromises, 'open').mockImplementation(async (p, flags, mode) => {
-      const handle = await realOpen(p, flags, mode)
-      const pathStr = String(p)
-      if (pathStr.endsWith('hooks.json')) {
-        const origRead = handle.read.bind(handle)
-        let truncated = false
-        handle.read = (async (...args: Parameters<typeof handle.read>) => {
-          if (!truncated) {
-            truncated = true
-            await truncate(pathStr, 0)
-            const res = await origRead(...args)
-            await writeFile(pathStr, '{"hooks":["ok"]}')
-            return res
-          }
-          return origRead(...args)
-        }) as typeof handle.read
-      }
-      return handle
+    spyOpenFor(['hooks.json'], (handle, pathStr) => {
+      const origRead = handle.read.bind(handle)
+      let truncated = false
+      handle.read = (async (...args: Parameters<typeof handle.read>) => {
+        if (!truncated) {
+          truncated = true
+          await fsPromises.truncate(pathStr, 0)
+          const res = await origRead(...args)
+          await writeFile(pathStr, '{"hooks":["ok"]}')
+          return res
+        }
+        return origRead(...args)
+      }) as typeof handle.read
     })
     const directRead = await readExternalSourceFile(geminiRoot, hooksPath)
     expect(directRead.status).toBe('inconsistent')
@@ -501,29 +680,16 @@ describe('antigravity-profile-bridge and scan', () => {
       const okRoot = await resolveExternalGeminiRoot(extGemini)
       const p = await ensureAntigravityProfileDir(userDataDir, 'err-acct', { userHome })
       expect(
-        (
-          await ensurePosixFileLink({
-            profileDir: p.profileDir,
-            targetPath: join(p.profileDir, 'GEMINI.md'),
-            sourcePath: join(extGemini, 'GEMINI.md'),
-            geminiRoot: okRoot,
-            platform: 'linux'
-          })
-        ).status
+        (await linkPosix(p.profileDir, 'GEMINI.md', join(extGemini, 'GEMINI.md'), okRoot)).status
       ).toBe('linked')
 
       await chmod(userHome, 0o000)
       try {
         const errRoot = await resolveExternalGeminiRoot(extGemini)
         expect(errRoot.status).toBe('error')
-        const preserved = await ensurePosixFileLink({
-          profileDir: p.profileDir,
-          targetPath: join(p.profileDir, 'GEMINI.md'),
-          sourcePath: join(extGemini, 'GEMINI.md'),
-          geminiRoot: errRoot,
-          platform: 'linux'
-        })
-        expect(preserved.status).toBe('error')
+        expect(
+          (await linkPosix(p.profileDir, 'GEMINI.md', join(extGemini, 'GEMINI.md'), errRoot)).status
+        ).toBe('error')
         expect((await lstat(join(p.profileDir, 'GEMINI.md'))).isSymbolicLink()).toBe(true)
       } finally {
         await chmod(userHome, 0o700)
