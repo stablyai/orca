@@ -154,20 +154,28 @@ export function FileExplorerRow({
           data-compact-tail={compactSegment?.last || undefined}
           title={compactSegment ? node.relativePath : undefined}
           data-selected={isSelected ? 'true' : undefined}
+          data-drop-target={isDropTarget ? 'true' : undefined}
+          data-flashing={isFlashing ? 'true' : undefined}
           className={cn(
-            'flex h-[26px] items-center gap-1 rounded-sm py-1 text-left text-xs transition-colors',
-            compactSegment ? 'min-w-0 hover:underline' : 'w-full px-2',
+            'relative isolate flex h-[26px] items-center gap-1 rounded-sm py-1 text-left text-xs transition-colors before:pointer-events-none before:absolute before:inset-y-0 before:-z-10 before:rounded-sm before:content-[""] before:transition-colors',
+            compactSegment
+              ? 'min-w-0 hover:underline before:inset-x-0'
+              : 'w-full px-2 before:inset-x-1.5',
             compactSegment && !compactSegment.first && 'gap-0.5 pl-0.5',
             compactSegment?.last && 'grow',
-            isDropTarget && 'bg-border',
-            !isSelected && 'hover:bg-accent hover:text-foreground',
+            !isSelected && 'hover:before:bg-accent hover:text-foreground',
             isSelected && 'text-accent-foreground',
-            isFlashing && 'bg-amber-400/20 ring-1 ring-inset ring-amber-400/70'
+            isDropTarget &&
+              node.isDirectory &&
+              'before:outline-1 before:-outline-offset-1 before:outline-ring'
           )}
           style={
             compactSegment
               ? undefined
-              : { paddingLeft: fileExplorerIndent(node.depth - displayDepthOffset) }
+              : {
+                  paddingLeft: fileExplorerIndent(node.depth - displayDepthOffset),
+                  paddingRight: 'calc(var(--card-gutter) + 0.5rem)'
+                }
           }
           ref={setRowDragNode}
           // The OS-drop owner reads the target folder here at drop time.
@@ -276,7 +284,7 @@ export function FileExplorerRow({
           ) : null}
           {compactSegment && !compactSegment.last ? null : nodeStatus ? (
             <span
-              className="ml-auto shrink-0 text-[10px] font-semibold tracking-wide mr-2"
+              className="ml-auto shrink-0 text-[10px] font-semibold tracking-wide"
               style={{ color: statusColor ?? undefined }}
             >
               {STATUS_LABELS[nodeStatus]}
@@ -287,7 +295,7 @@ export function FileExplorerRow({
                 'auto.components.right.sidebar.FileExplorerRow.e26010014a',
                 'Ignored by .gitignore'
               )}
-              className="ml-auto size-3 shrink-0 mr-2"
+              className="ml-auto size-3 shrink-0"
               style={{ color: 'var(--git-decoration-ignored)' }}
             />
           ) : null}
