@@ -10436,7 +10436,7 @@
     "repos": "Dépôts",
     "conflict": "Conflit",
     "new": "Non suivi",
-    "both": "Partiellement dans l’index",
+    "both": "Partiellement indexé",
     "staged": "Dans l’index",
     "modified": "Hors de l’index",
     "noDiff": "Aucun aperçu du texte disponible",

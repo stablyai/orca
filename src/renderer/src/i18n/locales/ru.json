@@ -29515,7 +29515,7 @@
       "personalOrganization": "Личная",
       "signedInAsOther": "Вместо этого выполнен вход как {{value0}}. Войдите снова, чтобы использовать эту учётную запись",
       "signedInAsOtherInfo": "Требует внимания · Вместо этого выполнен вход как {{value0}}",
-      "signedInAsOtherShort": "Вместо этого выполнен вход как {{value0}}"
+      "signedInAsOtherShort": "Вход выполнен как {{value0}}"
     },
     "codex": {
       "usageSignInLabel": "Вход не выполнен",
