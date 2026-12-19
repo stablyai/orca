@@ -1,17 +1,22 @@
 // Move… on a bridge card never fails silently: a refusal or a thrown WSL error ends in a toast.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({
-  toastError: vi.fn(),
-  runWslDistroAsHost: vi.fn(),
-  openWslMoveDialogFor: vi.fn()
-}))
+const mocks = vi.hoisted(() => {
+  const state: {
+    runtimeEnvironments: unknown[]
+    settings: Record<string, unknown>
+    updateSettingsOrThrow: (updates: unknown) => Promise<void>
+  } = { runtimeEnvironments: [], settings: {}, updateSettingsOrThrow: vi.fn(async () => {}) }
+  return {
+    toastError: vi.fn(),
+    runWslDistroAsHost: vi.fn(),
+    openWslMoveDialogFor: vi.fn(),
+    state
+  }
+})
 
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
-vi.mock('@/store', () => {
-  const state = { runtimeEnvironments: [], settings: {}, updateSettingsOrThrow: async () => {} }
-  return { useAppStore: { getState: () => state } }
-})
+vi.mock('@/store', () => ({ useAppStore: { getState: () => mocks.state } }))
 vi.mock('../sidebar/project-admission/host-selection/wsl-host-offer-actions', () => ({
   runWslDistroAsHost: mocks.runWslDistroAsHost
 }))
@@ -27,6 +32,8 @@ const RAW =
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.state.runtimeEnvironments = []
+  mocks.state.settings = {}
 })
 
 describe('moveWslBridgeDistro', () => {
@@ -77,6 +84,17 @@ describe('moveWslBridgeDistro', () => {
     await moveWslBridgeDistro('Ubuntu')
     expect(mocks.openWslMoveDialogFor).toHaveBeenCalledWith('Ubuntu', undefined)
     expect(mocks.toastError).not.toHaveBeenCalled()
+  })
+
+  it('turns WSL hosts on before moving to a saved host', async () => {
+    mocks.state.runtimeEnvironments = [
+      { name: 'Ubuntu', orcadDeployment: { kind: 'wsl', distro: 'Ubuntu' } }
+    ]
+    mocks.state.settings = { experimentalWslHosts: false }
+    await moveWslBridgeDistro('Ubuntu')
+    expect(mocks.state.updateSettingsOrThrow).toHaveBeenCalledWith({ experimentalWslHosts: true })
+    expect(mocks.runWslDistroAsHost).not.toHaveBeenCalled()
+    expect(mocks.openWslMoveDialogFor).toHaveBeenCalledWith('Ubuntu', undefined)
   })
 })
 

@@ -37,7 +37,7 @@ export type WslBridgeRemovalNoticeInput = Pick<
 > & {
   /** The user's WSL hosts switch. */
   settingOn: boolean
-  /** Main's bridge offline state; with the switch off, the offline indicator offers Restart instead. */
+  /** Main's bridge offline state; with the switch off, the offline indicator offers Move instead. */
   bridgeOffline: boolean
   /** The switch on and not serve-only, so Move… can run. */
   acceptsNewWork: boolean

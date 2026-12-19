@@ -192,37 +192,27 @@ export function wslBridgeOfflineFolderGroupRows(
 }
 
 /**
+ * `none`: moves are paused (serve-only, a closed gate or a block), so only Remove is offered.
  * `convert`: WSL 1 can't run a host, so the conversion command comes first, then Move.
- * `restart`: the WSL hosts switch went off mid-run; offline lasts until relaunch, which lifts it
- * (even on WSL 1, so it comes first).
- * `move`: the existing move to the distro's host. `drivePath`: a Windows drive seen through WSL
- * reopens at its drive path (D1c), on WSL 1 too; `noDrivePath` when it has none Orca can open.
- * `none`: moves are paused (serve-only or a block), so only Remove is offered.
+ * `move`: the existing move to the distro's host; with the WSL hosts switch off, the click turns it on.
+ * `drivePath`: a Windows drive seen through WSL reopens at its drive path (D1c), on WSL 1 too;
+ * `noDrivePath` when it has none Orca can open.
+ * `gateAccepts`: main accepts new WSL work, whatever the user's switch says.
  */
-export type WslBridgeOfflineNextStep =
-  | 'convert'
-  | 'restart'
-  | 'move'
-  | 'drivePath'
-  | 'noDrivePath'
-  | 'none'
+export type WslBridgeOfflineNextStep = 'convert' | 'move' | 'drivePath' | 'noDrivePath' | 'none'
 
 export function wslBridgeOfflineNextStep(args: {
   distro: string
   drive: boolean
   registry: WslBridgeDistroRegistry
-  settingOn: boolean
-  acceptsNewWork: boolean
+  gateAccepts: boolean
 }): WslBridgeOfflineNextStep {
-  if (!args.settingOn) {
-    return 'restart'
-  }
   // Main refuses D1c under the same pause as moves.
+  if (!args.gateAccepts) {
+    return 'none'
+  }
   if (args.drive) {
-    return args.acceptsNewWork ? 'drivePath' : 'none'
+    return 'drivePath'
   }
-  if (args.registry?.wsl1.has(wslMoveOrchestratorDistroKey(args.distro))) {
-    return 'convert'
-  }
-  return args.acceptsNewWork ? 'move' : 'none'
+  return args.registry?.wsl1.has(wslMoveOrchestratorDistroKey(args.distro)) ? 'convert' : 'move'
 }

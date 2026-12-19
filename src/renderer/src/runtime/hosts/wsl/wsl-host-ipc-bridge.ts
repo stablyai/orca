@@ -9,6 +9,7 @@ import { workspaceOwnerHostId } from '../../../lib/workspace/ownership/workspace
 import type { AppState } from '../../../store/types'
 import { useAppStore } from '../../../store/index'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 
 /**
  * The WSL hosts with visible work: the active workspace's, and those of workspaces focused earlier
@@ -51,6 +52,9 @@ export function registerWslHostIpcBridge(unsubs: (() => void)[]): void {
   const api = window.api.runtimeEnvironments?.wslHosts
   // An older preload, or a partial test bridge, lacks the WSL host namespace.
   if (typeof api?.onStatusChanged !== 'function') {
+    // Offline is unconditional on Windows; a window with no WSL host surface (a block or a closed
+    // gate) can't ask main, and offers Remove only.
+    useAppStore.getState().setWslBridgeOffline(api === undefined && isWindowsDesktopClient())
     return
   }
   const apply = (status: WslHostStatus): void => useAppStore.getState().applyWslHostStatus(status)

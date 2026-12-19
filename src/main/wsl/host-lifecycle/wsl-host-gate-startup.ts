@@ -2,16 +2,12 @@ import { readWslHostDeployments } from '../../../shared/remote-runtime/host-stor
 import { isWslHostsInternalGateOpen } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import {
   wslHostsPolicyAutoMove,
-  wslHostsPolicyBridgeOfflineRollout,
   wslHostsPolicyDecidesAutoMove,
   wslHostsPolicyMovedProjects,
   wslHostsPolicyState,
   type WslHostsPolicy
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
-import {
-  WSL_BRIDGE_OFFLINE_DEFAULT_ROLLOUT_PERCENT,
-  WSL_MOVED_ROW_PURGE_DEFAULT_ROLLOUT_PERCENT
-} from '../../../shared/wsl-move/wsl-move-rollout-stage'
+import { WSL_MOVED_ROW_PURGE_DEFAULT_ROLLOUT_PERCENT } from '../../../shared/wsl-move/wsl-move-rollout-stage'
 import { listWslMoveCutovers } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
 import { configureWslHostsGate } from './wsl-host-gate'
 import {
@@ -21,7 +17,6 @@ import {
 import { noteWslMoveAutoMoveAtLaunch, noteWslMoveAutoMoveLive } from './wsl-move-auto-move-policy'
 import { wslMoveAutoMoveQaOverride } from './wsl-move-auto-move-qa-override'
 import { noteWslBridgeOfflineAtLaunch } from './wsl-bridge-offline-rollout'
-import { wslBridgeOfflineQaOverride } from './wsl-bridge-offline-qa-override'
 import { noteWslMovedRowPurgeAtLaunch } from './wsl-moved-row-purge-rollout'
 
 /** A version a release carries: one with a channel, never a dev placeholder such as 0.0.0-dev. */
@@ -60,29 +55,19 @@ export async function configureWslHostsGateFromDisk(
   let autoMove: ReturnType<typeof wslHostsPolicyAutoMove> = false
   let fromCode = false
   let blocked = false
-  let bridgeOffline = 0
   try {
     const policy = readPolicy()
     blocked = wslHostsPolicyState(policy) === 'block'
     const decides = wslHostsPolicyDecidesAutoMove(policy)
     autoMove = gateOpen && (decides || codeRollout) && wslHostsPolicyAutoMove(policy)
     fromCode = gateOpen && codeRollout && !decides
-    // A policy that names it (or blocks) decides it; else the code's rollout, on a released build.
-    const bridgeRollout =
-      wslHostsPolicyBridgeOfflineRollout(policy) ??
-      (codeRollout ? WSL_BRIDGE_OFFLINE_DEFAULT_ROLLOUT_PERCENT : 0)
-    bridgeOffline = gateOpen ? bridgeRollout : 0
   } catch {
     // Defensive only: readCachedWslHostsPolicy reads a missing, unreadable or malformed cache as
     // no policy, so the code's rollout applies to it; nothing here is expected to throw.
   }
   noteWslMoveAutoMoveAtLaunch(autoMove, fromCode)
-  // The bridge's end state, which can only turn off mid-run: the install's answer waits for the
-  // store (see wsl-bridge-offline-rollout). A prerelease QA override stands in for it, but, as Stage 2's QA,
-  // never past a closed gate or a block: a block is the fast way to bring the bridge back.
-  const qaOffline =
-    gateOpen && !blocked ? wslBridgeOfflineQaOverride(process.env, appVersion) : null
-  noteWslBridgeOfflineAtLaunch(qaOffline === null ? { percent: bridgeOffline } : { qa: qaOffline })
+  // Unconditional: a closed gate, a block or a dev build still leaves the bridge offline.
+  noteWslBridgeOfflineAtLaunch()
   // Released builds only, as Stage 2's code rollout; a block or a closed gate keeps every row.
   noteWslMovedRowPurgeAtLaunch(
     gateOpen && !blocked && codeRollout ? WSL_MOVED_ROW_PURGE_DEFAULT_ROLLOUT_PERCENT : 0
