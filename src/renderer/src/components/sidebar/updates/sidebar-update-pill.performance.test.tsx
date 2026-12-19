@@ -83,15 +83,17 @@ describe('sidebar update pill performance', () => {
       let selRenders = 0
       const Sub = () => {
         selRenders++
-        const show = useAppStore((s) =>
-          Boolean(
-            model.classifyAppKind(
-              s.updateStatus,
-              s.dismissedUpdateVersion,
-              s.updateUserInitiatedCycle,
-              false
+        const show = useAppStore(
+          (s) =>
+            !s.updateCardVisible &&
+            Boolean(
+              model.classifyAppKind(
+                s.updateStatus,
+                s.dismissedUpdateVersion,
+                s.updateUserInitiatedCycle,
+                false
+              )
             )
-          )
         )
         return show ? <div /> : null
       }

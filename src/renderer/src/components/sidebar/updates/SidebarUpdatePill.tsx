@@ -20,6 +20,7 @@ export function SidebarUpdatePill() {
   const updateStatus = useAppStoreKey('updateStatus')
   const dismissedUpdateVersion = useAppStoreKey('dismissedUpdateVersion')
   const updateUserInitiatedCycle = useAppStoreKey('updateUserInitiatedCycle')
+  const updateCardVisible = useAppStoreKey('updateCardVisible')
   const localCliBusy = useAppStoreKey('agentCliUpdates', (agentCliUpdates) => {
     const runs = agentCliUpdates.get('')?.runs
     return runs
@@ -29,7 +30,7 @@ export function SidebarUpdatePill() {
   const [open, setOpen] = useState(false)
 
   const v = model.deriveSidebarUpdatePillView(
-    { updateStatus, dismissedUpdateVersion, updateUserInitiatedCycle },
+    { updateStatus, dismissedUpdateVersion, updateUserInitiatedCycle, updateCardVisible },
     { t, localCliBusy }
   )
   if (!v) {

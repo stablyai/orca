@@ -263,6 +263,8 @@ export type UISlicePersistence = {
   // Ephemeral disclosure state; setUpdateStatus initializes it when the phase or error actionability changes.
   updateCardCollapsed: boolean
   setUpdateCardCollapsed: (collapsed: boolean) => void
+  updateCardVisible: boolean
+  setUpdateCardVisible: (visible: boolean) => void
   updateReassuranceSeen: boolean
   markUpdateReassuranceSeen: () => void
   seenMacosUpdateRequirement: string | null
