@@ -50,9 +50,19 @@ type FramesStore = {
   subscribe: (listener: (state: AppState, previous: AppState) => void) => () => void
 }
 
+// Ignore active host selection so a host twin cannot let a paired server overwrite the primary bare-key bucket.
+function ownedServerEnvironmentId(state: AppState, key: string): string | null {
+  return mirroredRuntimeEnvironmentIdForWorkspace(
+    state.activeWorkspaceExecutionHostId
+      ? { ...state, activeWorkspaceExecutionHostId: null }
+      : state,
+    key
+  )
+}
+
 /** Every workspace this window mirrors from this server, visited or not: its frames are the only source of its tabs. */
 function serverDraws(environmentId: string): (state: AppState) => (key: string) => boolean {
-  return (state) => (key) => mirroredRuntimeEnvironmentIdForWorkspace(state, key) === environmentId
+  return (state) => (key) => ownedServerEnvironmentId(state, key) === environmentId
 }
 
 function openServerFrames(
@@ -64,7 +74,7 @@ function openServerFrames(
 ): ServerLayoutStreamHandle {
   const translator = createServerLayoutFrameTranslator(environmentId)
   const owns = (key: string): boolean =>
-    mirroredRuntimeEnvironmentIdForWorkspace(store.getState(), key) === environmentId
+    ownedServerEnvironmentId(store.getState(), key) === environmentId
   let gated = inherited
   /** From the stream's snapshot until it stops: only then do its frames draw. */
   let live = false

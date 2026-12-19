@@ -78,7 +78,12 @@ describe('session tab frames from a workspace’s non-owner', () => {
   })
   afterEach(() => {
     vi.restoreAllMocks()
-    useAppStore.setState({ repos: [], worktreesByRepo: {} })
+    useAppStore.setState({
+      repos: [],
+      worktreesByRepo: {},
+      activeWorktreeId: null,
+      activeWorkspaceExecutionHostId: null
+    })
   })
 
   it("keeps the WSL host's rows when its paired machine publishes a partial copy", () => {
@@ -148,5 +153,73 @@ describe('session tab frames from a workspace’s non-owner', () => {
         WSL_WT
       )
     ).toEqual(['unknown-owner'])
+  })
+
+  it('keeps local workspace tabs when a paired server publishes the same worktree id', () => {
+    const localRepo = 'shared-repo'
+    const localWt = `${localRepo}::/Users/alice/repo`
+    // Seed a real row before local ownership is known, then mark the workspace local.
+    useAppStore.setState({ repos: [], worktreesByRepo: {} })
+    const localState = {
+      ...makeState(),
+      ...applyFreshWebSessionTabsSnapshots(
+        makeState(),
+        [frame(localWt, [browserTab('local-page')], 1)],
+        MACHINE,
+        NOW
+      )
+    }
+    expect(pagesOf(localState, localWt)).toEqual(['local-page'])
+    resetWebSessionTabsSyncTestState()
+    useAppStore.setState({
+      repos: [],
+      worktreesByRepo: {
+        [localRepo]: [makeWorktree({ id: localWt, repoId: localRepo, hostId: 'local' })]
+      }
+    })
+
+    for (const copy of [
+      frame(localWt, [browserTab('remote-copy')], 1),
+      Object.assign(frame(localWt, [], 2), { removed: true })
+    ]) {
+      expect(applyFreshWebSessionTabsSnapshots(localState, [copy], MACHINE, NOW)).toBe(localState)
+    }
+    expect(pagesOf(localState, localWt)).toEqual(['local-page'])
+  })
+
+  it('blocks paired server frames for a local/remote host twin regardless of active host selection', () => {
+    const twinRepo = 'twin-repo'
+    const twinWt = `${twinRepo}::/Users/alice/repo`
+    const twinWorktrees = [
+      makeWorktree({ id: twinWt, repoId: twinRepo, hostId: 'local' }),
+      makeWorktree({
+        id: twinWt,
+        repoId: twinRepo,
+        hostId: toRuntimeExecutionHostId(MACHINE)
+      })
+    ]
+    const baseState = makeState()
+    for (const selection of [
+      { activeWorktreeId: null, activeWorkspaceExecutionHostId: null },
+      { activeWorktreeId: twinWt, activeWorkspaceExecutionHostId: 'local' as const },
+      {
+        activeWorktreeId: twinWt,
+        activeWorkspaceExecutionHostId: toRuntimeExecutionHostId(MACHINE)
+      }
+    ]) {
+      useAppStore.setState({
+        repos: [],
+        worktreesByRepo: { [twinRepo]: twinWorktrees },
+        ...selection
+      })
+      expect(
+        applyFreshWebSessionTabsSnapshots(
+          baseState,
+          [frame(twinWt, [browserTab('remote-twin-tab')], 1)],
+          MACHINE,
+          NOW
+        )
+      ).toBe(baseState)
+    }
   })
 })
