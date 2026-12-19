@@ -1839,9 +1839,8 @@ body[data-modal-overlay-open]
 }
 
 /* App-rail shell (AppWorkspaceShell [data-shell-card]): rail, header row, list, right sidebar and status bar share
-   the frame color; the workspace content sits inside it as a rounded card flush at the top edge. */
+   the frame color; the workspace content sits inside it as a rounded card flush at the top and right edges. */
 .app-shell-frame[data-shell-card] {
-  padding-right: var(--shell-card-inset);
   background-color: var(--shell-frame);
 }
 
@@ -1850,10 +1849,10 @@ body[data-modal-overlay-open]
   position: relative;
   border: 1px solid var(--sidebar-border);
   border-top: none;
-  border-radius: var(--shell-card-radius);
-  /* Without a top border, match the inner radii so Chromium skips full-card clip masks. */
+  border-right: none;
+  border-radius: var(--shell-card-radius) 0 0 var(--shell-card-radius);
+  /* Without a top border, match the inner radius so Chromium skips full-card clip masks. */
   border-top-left-radius: var(--shell-card-radius) calc(var(--shell-card-radius) - 1px);
-  border-top-right-radius: var(--shell-card-radius) calc(var(--shell-card-radius) - 1px);
   background-color: var(--background);
   background-clip: padding-box;
 }
@@ -1861,18 +1860,11 @@ body[data-modal-overlay-open]
 /* Non-workspace pages sit below a 36px .titlebar, so keep the top hairline visible there. */
 [data-shell-card] .titlebar + * > [data-workspace-shell-content] {
   border-top: 1px solid var(--sidebar-border);
-  border-radius: var(--shell-card-radius);
+  border-radius: var(--shell-card-radius) 0 0 var(--shell-card-radius);
 }
 
 [data-shell-card] [data-workspace-shell-content][data-shell-card-inset-left] {
   margin-left: var(--shell-card-inset);
-}
-
-/* Connected directly to the open right sidebar's 1px left seam: no gap, right border, or right corner radius. */
-[data-shell-card] [data-workspace-shell-content][data-shell-card-right-connected] {
-  border-right: none;
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
 }
 
 /* Docked rail + collapsed sidebar: keep the top 36px header row (traffic lights, left controls, top tab strips) on the
@@ -1889,15 +1881,9 @@ body[data-modal-overlay-open]
   content: '';
   position: absolute;
   inset: var(--app-header-height) 0 0;
-  border-radius: var(--shell-card-radius);
+  border-radius: var(--shell-card-radius) 0 0 var(--shell-card-radius);
   background-color: var(--background);
   pointer-events: none;
-}
-
-[data-shell-card]
-  [data-workspace-shell-content][data-shell-card-below-header][data-shell-card-right-connected]::before {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
 }
 
 [data-shell-card] [data-workspace-shell-content][data-shell-card-below-header]::after {
@@ -1906,15 +1892,9 @@ body[data-modal-overlay-open]
   inset: var(--app-header-height) 0 0;
   z-index: 15;
   border: 1px solid var(--sidebar-border);
-  border-radius: var(--shell-card-radius);
-  pointer-events: none;
-}
-
-[data-shell-card]
-  [data-workspace-shell-content][data-shell-card-below-header][data-shell-card-right-connected]::after {
   border-right: none;
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
+  border-radius: var(--shell-card-radius) 0 0 var(--shell-card-radius);
+  pointer-events: none;
 }
 
 [data-shell-card]
@@ -1928,43 +1908,16 @@ body[data-modal-overlay-open]
 }
 
 [data-shell-card]
-  [data-workspace-shell-content][data-shell-card-below-header]:not(
-    [data-shell-card-right-connected]
-  )
-  :is(
-    [data-tab-group-body-id],
-    [data-retained-pane-host],
-    [data-bot-paused-banner]
-  )[data-edge-top][data-edge-right] {
-  border-top-right-radius: var(--shell-card-radius);
-}
-
-[data-shell-card]
   [data-workspace-shell-content][data-shell-card-below-header]
   :is([data-tab-group-body-id], [data-retained-pane-host])[data-edge-bottom][data-edge-left] {
   border-bottom-left-radius: var(--shell-card-radius);
 }
 
 [data-shell-card]
-  [data-workspace-shell-content][data-shell-card-below-header]:not(
-    [data-shell-card-right-connected]
-  )
-  :is([data-tab-group-body-id], [data-retained-pane-host])[data-edge-bottom][data-edge-right] {
-  border-bottom-right-radius: var(--shell-card-radius);
-}
-
-[data-shell-card]
   [data-workspace-shell-content][data-shell-card-below-header]
   :is([data-creation-surface] > .pane-card-slot, [data-teammate-split-body]) {
   overflow: hidden;
-  border-radius: var(--shell-card-radius);
-}
-
-[data-shell-card]
-  [data-workspace-shell-content][data-shell-card-below-header][data-shell-card-right-connected]
-  :is([data-creation-surface] > .pane-card-slot, [data-teammate-split-body]) {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
+  border-radius: var(--shell-card-radius) 0 0 var(--shell-card-radius);
 }
 
 /* When a top banner (e.g. TeammateViewingRow) sits in the 36px header row, the pane overlay starts below the strip. */
@@ -2059,11 +2012,6 @@ body[data-modal-overlay-open]
   background-color: transparent;
 }
 
-/* The open sidebar reaches the window's right edge instead of sitting inside the frame's right inset. */
-[data-shell-card] [data-right-sidebar-open] {
-  margin-right: calc(-1 * var(--shell-card-inset));
-}
-
 /* Settings: the nav sidebar sits on the frame and the page body is the floating rounded card, so unframe the
    outer wrapper around the sidebar and give [data-settings-card] the matching hairline border and radius. */
 [data-shell-card] [data-workspace-shell-content][data-shell-card-settings] {
@@ -2084,7 +2032,8 @@ body[data-modal-overlay-open]
 [data-shell-card] [data-settings-card] {
   overflow: hidden;
   border: 1px solid var(--sidebar-border);
-  border-radius: var(--shell-card-radius);
+  border-right: none;
+  border-radius: var(--shell-card-radius) 0 0 var(--shell-card-radius);
   background-color: var(--background);
 }
 
@@ -2107,11 +2056,10 @@ body[data-modal-overlay-open]
 }
 
 /* Window material and theme backgrounds show through the seams and translucent bodies, so the frame and the
-   terminal workbench card paint nothing there; opaque pages keep their card fill. The chrome that otherwise
-   borrows the frame's fill paints it itself, and the inset shadow fills the frame's right padding. */
+   terminal workbench card paint nothing there; opaque pages keep their card fill, and chrome that borrows the
+   frame's fill paints it itself. */
 :root:is([data-window-material], [data-theme-background]) .app-shell-frame[data-shell-card] {
   background-color: transparent;
-  box-shadow: inset calc(-1 * var(--shell-card-inset)) 0 0 var(--shell-frame);
 }
 
 :root:is([data-window-material], [data-theme-background])

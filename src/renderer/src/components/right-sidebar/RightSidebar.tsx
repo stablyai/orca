@@ -331,7 +331,7 @@ function RightSidebarInner(): React.JSX.Element {
     >
       <div
         ref={containerRef}
-        // main.css [data-shell-card] lets the open panel reach the window's right edge.
+        // Used by main.css [data-shell-card] for the open panel's left seam and by search-shortcut focus checks.
         data-right-sidebar-open={rightSidebarOpen ? '' : undefined}
         className={cn(
           'relative flex-shrink-0 flex flex-row',
