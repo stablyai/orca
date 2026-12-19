@@ -5,18 +5,18 @@ import { createStyleCaches, edgeFromNode, walkForwardInRange } from './selection
 import { firstCandidateFromStart } from './selection-range-traversal'
 
 // Only a renderer-owned preview can supply clipboard text. Keep it out of copied HTML.
-const commandInputs = new WeakMap<Element, unknown>()
+const commandPreviews = new WeakMap<Element, { input: unknown; rowLabel?: string }>()
 const PREVIEW = 'data-native-chat-command-preview'
 
-export function nativeChatCommandPreviewRef(input: unknown) {
+export function nativeChatCommandPreviewRef(input: unknown, rowLabel?: string) {
   return (preview: HTMLElement | null) => {
     if (!preview) {
       return
     }
     preview.setAttribute(PREVIEW, '')
-    commandInputs.set(preview, input)
+    commandPreviews.set(preview, { input, rowLabel })
     return () => {
-      commandInputs.delete(preview)
+      commandPreviews.delete(preview)
       preview.removeAttribute(PREVIEW)
     }
   }
@@ -29,19 +29,21 @@ export function selectedCommandSources(range: Range) {
   if (!container) {
     return sources
   }
-  const previews = commandInputs.has(container)
+  const previews = commandPreviews.has(container)
     ? [container]
     : container.querySelectorAll(`[${PREVIEW}]`)
   const caches = createStyleCaches()
   for (const preview of previews) {
     const node = preview.firstChild
-    if (!(node instanceof Text) || !range.intersectsNode(node)) {
+    const source = commandPreviews.get(preview)
+    if (!source || !(node instanceof Text) || !range.intersectsNode(node)) {
       continue
     }
     const edge = edgeFromNode(node, range, caches, 'start', false, false)
-    const input = commandInputs.get(preview)
+    const { input, rowLabel } = source
     const raw = nativeChatToolInputText(input, 'command') || nativeChatToolInputText(input, 'cmd')
-    if (!edge || !raw || summarizeToolInput(raw) !== node.data) {
+    // Member rows summarize an already unwrapped command, while headers summarize the raw input.
+    if (!edge || !raw || (rowLabel ?? summarizeToolInput(raw)) !== node.data) {
       continue
     }
     const button = preview.closest('button')

@@ -161,7 +161,11 @@ export function NativeChatToolLine({
             />
           ) : (label?.target ?? resultPreview) ? (
             <span
-              ref={isCall && label?.command ? nativeChatCommandPreviewRef(block.input) : undefined}
+              ref={
+                isCall && label?.fullCommand
+                  ? nativeChatCommandPreviewRef(block.input, label.target)
+                  : undefined
+              }
               className={TARGET_CLASS}
               title={label?.title ?? resultPreview}
             >

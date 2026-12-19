@@ -108,9 +108,12 @@ describe('nativeChatSelectionText and copyNativeChatSelection', () => {
     `
     document.body.append(root)
     const [first, second] = root.querySelectorAll<HTMLElement>('button span')
-    nativeChatCommandPreviewRef({ command: 'echo  first' })(first)
+    nativeChatCommandPreviewRef({ command: `sh -lc "sh -lc 'echo  first'"` }, 'echo first')(first)
     nativeChatCommandPreviewRef({ command: 'echo hello' })(second)
     const selection = document.getSelection()!
+    selection.selectAllChildren(root)
+    expect(nativeChatSelectionText(selection, root)).toBe("sh -lc 'echo  first'\necho hello\n$x$")
+
     selection.setBaseAndExtent(firstText(first), 5, root, root.childNodes.length)
     const copy = makeCopyEvent()
     copyNativeChatSelection(copy.event, root)
