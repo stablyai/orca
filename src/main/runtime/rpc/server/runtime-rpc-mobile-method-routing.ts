@@ -1,4 +1,7 @@
-import { MOBILE_AGENT_SESSION_RPC_METHODS } from './runtime-rpc-mobile-agent-session-methods'
+import {
+  MOBILE_AGENT_PROMPT_RPC_METHODS,
+  MOBILE_AGENT_SESSION_RPC_METHODS
+} from './runtime-rpc-mobile-agent-session-methods'
 import { PAIRED_DESKTOP_METHODS } from './runtime-rpc-mobile-paired-desktop-methods'
 import { MOBILE_BOT_RPC_METHODS } from './runtime-rpc-mobile-bot-methods'
 import { MOBILE_HOST_UPDATE_RPC_METHODS } from './runtime-rpc-mobile-host-update-methods'
@@ -285,6 +288,7 @@ export const EXECUTION_HOST_METHODS = [
   'session.tabs.unsubscribe',
   'session.tabs.unsubscribeAll',
   ...MOBILE_AGENT_SESSION_RPC_METHODS,
+  ...MOBILE_AGENT_PROMPT_RPC_METHODS,
   'terminal.ackOutput',
   'terminal.adoptOrphans',
   'terminal.agentStatus',
@@ -323,8 +327,7 @@ export const EXECUTION_HOST_METHODS = [
   'worktree.rm',
   'worktree.runApprovedSetup',
   'worktree.set',
-  'worktree.show',
-  'worktree.sleep'
+  ...(['worktree.show', 'worktree.sleep'] as const)
 ] as const
 
 export const MOBILE_RPC_METHOD_ROUTES: ReadonlyMap<string, MobileRpcMethodRoute> = new Map([
