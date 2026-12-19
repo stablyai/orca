@@ -1,5 +1,4 @@
 import { pickAgentAccountPins } from '../../../../../../../../shared/agent-accounts/agent-account-pin'
-import type { AgentAccountPinUpdates } from '../../../../../../../../shared/agent-accounts/agent-account-pin'
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 /** Create PTY worktrees agent-first; structured workers create sessions afterwards without startup agents. Setup/default tabs/lineage stay identical. */
 
@@ -15,12 +14,17 @@ import {
 } from '../../../../../../../workspace-hooks/effective-hook-config'
 import { joinWorkerStartWarnings } from '../launch/worker-launch-preferences'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
-import type { WorkspaceKey } from '../../../../../../../../shared/workspace/identity/workspace-scope'
+import { wasCreatedWorktreeSetupSkipped } from '../../../../../../../workspace-hooks/created-worktree-setup-trust'
 import {
   folderWorkspaceKey,
-  parseWorkspaceKey
+  parseWorkspaceKey,
+  type WorkspaceKey
 } from '../../../../../../../../shared/workspace/identity/workspace-scope'
-import type { WorkerEffect, WorkerSetupReceipt } from './worker-placement-topology'
+import type {
+  WorkerEffect,
+  WorkerSetupReceipt,
+  WorkerWorktreeCreationParams
+} from './worker-placement-topology'
 import type { CrossStoreParentRef } from '../../../../../../../../shared/worktree/lineage-types'
 import type { WorkspaceBotOwner } from '../../../../../../../../shared/worktree/types'
 import { bindWorkerTerminal } from '../../../../../../orchestration/db/worker-terminal/worker-bound-terminals'
@@ -142,14 +146,7 @@ export async function createWorkerWorktree(args: {
   target: WorkerWorktreeCreationTarget
   /** Recorded on the new workspace's lineage, so it reads as this worker's. */
   orchestrationContext?: { taskId: string; orchestrationRunId: string }
-  params: AgentAccountPinUpdates & {
-    name?: string
-    baseBranch?: string
-    displayName?: string
-    comment?: string
-    setup?: 'run' | 'skip' | 'inherit'
-    from: string
-  }
+  params: WorkerWorktreeCreationParams
   agent: TuiAgent
   /** Structured creation skips startup agent and TUI trust presets: no PTY menu can consume its first paste. Setup/default tabs still run, matching renderer chat creates. */
   withAgentTerminal: boolean
@@ -252,7 +249,7 @@ export async function createWorkerWorktree(args: {
     effects,
     residualResources: effects
   })
-  const effectiveDecision = created.setupTrustMismatch ? 'skip' : setupLaunch.decision
+  const effectiveDecision = wasCreatedWorktreeSetupSkipped(created) ? 'skip' : setupLaunch.decision
   const setupReceipt = {
     requested: params.setup ?? 'inherit',
     effective: effectiveDecision,

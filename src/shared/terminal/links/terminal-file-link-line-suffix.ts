@@ -162,11 +162,11 @@ function withoutPathSuffix(link: ParsedTerminalFileLink, length: number): Parsed
 // `path(l)func()`. The path scanner may keep `(line`, `(line-line` or pdb's `(line)func(` or `(line)func()-`, so
 // read from the paren and require the anchor these tools print.
 // Cadence Xcelium prints `(path,l|c):`.
-// Catch2 built with MSVC prints `path(l)` alone above each failing test; a line ending anchors it only after
-// an extension, as `Photos(3)` can be a folder.
+// Catch2 built with MSVC prints `path(l)` alone above each failing test, and Qt Test on Linux and macOS prints
+// `Loc: [path(l)]`; a line ending anchors them only after an extension, as `Photos(3)` can be a folder.
 const PAREN_LINE_SWALLOWED_REGEX = /\(\d+(?:-\d+)?(?:\)[A-Za-z_]\w*\((?:\)-?)?)?$/
 const PAREN_LINE_SUFFIX_REGEX =
-  /:?\((\d+)(?:-\d+)?(?:, ?(\d+)(?:-\d+|,\d+,\d+)?)?\)(?: ?:| (?=[A-Z][a-z]+:)|-\(\d+,\d+\)|(?=(?:[A-Za-z_]\w*|<\w+>)\(\))|(?<=\.[A-Za-z][\w+]*\(\d+\))(?=\s*$))|,(\d+)\|(\d+)\):/my
+  /:?\((\d+)(?:-\d+)?(?:, ?(\d+)(?:-\d+|,\d+,\d+)?)?\)(?: ?:| (?=[A-Z][a-z]+:)|-\(\d+,\d+\)|(?=(?:[A-Za-z_]\w*|<\w+>)\(\))|(?<=\.[A-Za-z][\w+]*\(\d+\))(?=\]?\s*$))|,(\d+)\|(\d+)\):/my
 
 function withEnclosedLineSuffix(
   link: ParsedTerminalFileLink,
