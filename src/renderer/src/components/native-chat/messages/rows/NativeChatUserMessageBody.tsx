@@ -45,6 +45,7 @@ export function NativeChatUserMessageBody({
             slackMentions={drawnMarkdown !== undefined}
             className="text-sm"
             renderCodeBlock={NativeChatCodeBlock}
+            linkifyFilePaths
           />
         )}
       />
