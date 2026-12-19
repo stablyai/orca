@@ -14,7 +14,7 @@ import { pluginDataDir } from '../storage/plugin-storage-store'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 
 export class PluginAppThemeRulesStore {
-  private readonly rules = new Map<string, PluginAppThemeRules | null | undefined>()
+  private readonly rules = new Map<string, PluginAppThemeRules | null>()
   private readonly queues = new Map<string, Promise<void>>()
 
   constructor(
@@ -118,7 +118,7 @@ export class PluginAppThemeRulesStore {
         this.rules.set(pluginKey, null)
         return
       }
-      this.rules.set(pluginKey, undefined)
+      // Why no entry: the next reconcile retries, so a passing read error does not drop saved rules.
       this.options.warn(pluginKey, error instanceof Error ? error.message : String(error))
     }
   }

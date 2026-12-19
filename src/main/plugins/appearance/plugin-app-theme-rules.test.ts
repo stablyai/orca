@@ -149,6 +149,31 @@ it('persists a clear even when a previous load could not read the file', async (
   }
 })
 
+it('reloads saved rules on the next reconcile after a failed read', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'orca-app-theme-retry-'))
+  const { plugin, theme, newService } = rulesFixture(folder)
+  try {
+    const config = { anchor: 'anchor', rules: [] }
+    await newService().setAppThemeRules(plugin.pluginKey, config, UNSCOPED_PLUGIN_HOST_CALL)
+    const file = join(folder, plugin.pluginKey, 'app-theme-rules.json')
+    const parked = join(folder, 'parked.json')
+    renameSync(file, parked)
+    mkdirSync(file)
+    const warnings: string[] = []
+    const service = newService({ warn: (_key, message) => warnings.push(message) })
+    await service.reconcile([plugin])
+    expect(warnings).toHaveLength(1)
+    expect(service.overlayAppThemes([theme])[0]?.contextRules).toBeUndefined()
+
+    rmSync(file, { recursive: true })
+    renameSync(parked, file)
+    await service.reconcile([plugin])
+    expect(service.overlayAppThemes([theme])[0]?.contextRules).toEqual(config)
+  } finally {
+    rmSync(folder, { force: true, recursive: true })
+  }
+})
+
 it('keeps the anchor rules on the runtime registration that replaces its declared theme', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'orca-app-theme-overlay-'))
   const { plugin, theme, newService } = rulesFixture(folder)

@@ -15,10 +15,11 @@ export const dashboardApi = {
   publishAppTheme: (selection: DashboardAppTheme | null): Promise<void> =>
     ipcRenderer.invoke('dashboard:publishAppTheme', selection),
   onAppTheme: (callback: (selection: DashboardAppTheme | null) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, selection: DashboardAppTheme | null) =>
-      callback(selection)
-    ipcRenderer.on('dashboard:appTheme', listener)
-    return () => ipcRenderer.removeListener('dashboard:appTheme', listener)
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      selection: DashboardAppTheme | null
+    ): void => callback(selection)
+    return subscribeToIpc('dashboard:appTheme', listener)
   },
   getPopoutOpen: (): Promise<boolean> => ipcRenderer.invoke('dashboard:getPopoutOpen'),
   onPopoutOpenChanged: (callback: (open: boolean) => void): (() => void) => {
