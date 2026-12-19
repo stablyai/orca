@@ -2400,7 +2400,10 @@
         "title": "Beceriler",
         "listedTitle": "{{agent}} bu becerileri doğrudan yükleyemiyor.",
         "listedBody": "{{bot}}, talimatlarında beceri listesini alır ve gerektiğinde ilgili beceriyi okur. Beceriler / menüsünde görünmez.",
-        "remoteSsh": "Beceriler SSH üzerinden {{host}} cihazında. {{bot}} bu bilgisayarda çalıştığı için onları henüz yükleyemiyor."
+        "remoteSsh": "Beceriler SSH üzerinden {{host}} cihazında. {{bot}} bu bilgisayarda çalıştığı için onları henüz yükleyemiyor.",
+        "searchList": "Beceri ara",
+        "noSkillsMatch": "Eşleşen beceri yok",
+        "showLess": "Daha az göster"
       },
       "fileChangedOnDisk": "{{file}} diskte değişti.",
       "pictureCurrent": "Mevcut görsel",
@@ -23627,7 +23630,8 @@
         "uploadMissing": "{{name}} bulunamıyor",
         "uploadUnreadable": "{{name}} okunamıyor",
         "uploadOldHost": "{{host}} dosya alamıyor. O ana bilgisayardaki Orca'yı güncelleyin.",
-        "uploadMoreNotAttached": "{{count}} dosya daha eklenemedi"
+        "uploadMoreNotAttached": "{{count}} dosya daha eklenemedi",
+        "searchBotChats": "Sohbetlerde ara"
       },
       "tool": {
         "exitCode": "çıkış {{value0}}",
@@ -31419,7 +31423,11 @@
       "agentAsked": "{{bot}}, {{agent}} ajanını istedi.",
       "agentAskedUnavailable": "{{bot}}, bu bilgisayarın çalıştıramadığı {{agent}} ajanını istedi.",
       "offerUnavailable": "{{host}} üzerinde bu teklif kabul edilemiyor. Oradaki adını, ajanını ve hesabını kontrol edin.",
-      "staysBehind": "Öneriyi yapan ana makinede kal"
+      "staysBehind": "Öneriyi yapan ana makinede kal",
+      "noProjectsOnHost": "Bu ana makinede proje yok",
+      "addOrStandalone": "Bir proje ekleyin veya bu botu bağımsız bırakın.",
+      "templateBack": "Geri",
+      "useName": "{{name}} adını kullan"
     },
     "apps": {
       "paste": {
@@ -31895,7 +31903,8 @@
         "titleMany": "{{count}} öğe neyi bekliyor?",
         "placeholder": "Beklenen",
         "keep": "İptal",
-        "confirm": "Bekliyor olarak işaretle"
+        "confirm": "Bekliyor olarak işaretle",
+        "title": "Bu öğe neyi bekliyor?"
       },
       "chatDeletedFallback": "Orijinal sohbet silindi. Ana Sohbet açılır.",
       "assignee": {
@@ -33628,7 +33637,8 @@
         "failed": "{{agent}} görsel oluşturamadı. Yeniden deneyin.",
         "face": "Görsel oluştur",
         "agent": "{{agent}} ile oluştur",
-        "setupAgents": "Görsel oluşturmak için Codex, Grok veya Antigravity’yi kurun."
+        "setupAgents": "Görsel oluşturmak için Codex, Grok veya Antigravity’yi kurun.",
+        "signInForPicture": "Görsel oluşturmak için oturum açın"
       }
     },
     "linear": {
@@ -33900,7 +33910,10 @@
       "notSignedInOnHost": "{{agent}}, {{host}} üzerinde oturum açmamış.",
       "notSignedInOnBotComputer": "{{agent}}, bu botu çalıştıran bilgisayarda oturum açmamış.",
       "notSignedInOnWindows": "{{agent}}, Windows'ta oturum açmamış. WSL içinde mi oturum açtınız? Bunun yerine botu WSL ana makinenizde oluşturun.",
-      "notSignedInHere": "{{agent}} bu bilgisayarda oturum açmamış."
+      "notSignedInHere": "{{agent}} bu bilgisayarda oturum açmamış.",
+      "copied": "Kopyalandı",
+      "copyFailed": "Kopyalanamadı",
+      "copyDetails": "Ayrıntıları kopyala"
     },
     "lookSteps": {
       "slackThread": "bir Slack yazışması",
@@ -34668,7 +34681,9 @@
       "deleteDescription": "Klasörleri ruhu ve belleğiyle birlikte diskte kalır: {{names}}.",
       "deleteConfirm_one": "{{count}} botu sil",
       "deleteConfirm_other": "{{count}} botu sil",
-      "andMore": "{{names}} ve {{count}} tane daha"
+      "andMore": "{{names}} ve {{count}} tane daha",
+      "muteCount": "Bildirimleri sessize al ({{count}})",
+      "unmuteCount": "Bildirimlerin sesini aç ({{count}})"
     },
     "sideChats": "Yan sohbetler",
     "imessage": {

@@ -2622,7 +2622,10 @@
         "ownNone": "Noch keine eigenen Skills.",
         "ownShort": "Eigene Skills",
         "showMore": "{{count}} weitere anzeigen",
-        "notLoaded": "Kein Agent lädt ihn"
+        "notLoaded": "Kein Agent lädt ihn",
+        "searchList": "Skills suchen",
+        "noSkillsMatch": "Keine passenden Skills",
+        "showLess": "Weniger anzeigen"
       },
       "memoryAlreadySaved": "Diese Erinnerung ist bereits gespeichert.",
       "memoryNoFact": "Gib zuerst ein paar Wörter ein.",
@@ -23620,7 +23623,8 @@
         "sendTemporarilyBlocked": "Senden ist gerade nicht möglich – warte, bis der laufende Vorgang abgeschlossen ist",
         "uploadNotSent": "Nicht gesendet: {{host}} ist nicht erreichbar.",
         "uploadHostUnreachable": "{{host}} ist nicht erreichbar.",
-        "uploadIncomplete": "{{name}} wurde nicht vollständig hochgeladen. {{reason}}"
+        "uploadIncomplete": "{{name}} wurde nicht vollständig hochgeladen. {{reason}}",
+        "searchBotChats": "Chats durchsuchen"
       },
       "tool": {
         "exitCode": "Rückgabecode {{value0}}",
@@ -30960,7 +30964,8 @@
         "failed": "{{agent}} konnte kein Bild erzeugen. Versuche es erneut.",
         "face": "Bild generieren",
         "agent": "Mit {{agent}} generieren",
-        "setupAgents": "Richte Codex, Grok oder Antigravity ein, um Bilder zu erstellen."
+        "setupAgents": "Richte Codex, Grok oder Antigravity ein, um Bilder zu erstellen.",
+        "signInForPicture": "Anmelden, um ein Bild zu generieren"
       }
     },
     "linear": {
@@ -31863,7 +31868,11 @@
       "manageProjects": "Projekte verwalten",
       "agentAsked": "{{bot}} hat {{agent}} angefordert.",
       "offerUnavailable": "Angebot auf {{host}} kann nicht angenommen werden. Prüfe dort Name, Agent und Konto.",
-      "staysBehind": "Auf dem vorschlagenden Host bleiben"
+      "staysBehind": "Auf dem vorschlagenden Host bleiben",
+      "noProjectsOnHost": "Keine Projekte auf diesem Host",
+      "addOrStandalone": "Füge ein Projekt hinzu oder nutze den Bot ohne Projekt.",
+      "templateBack": "Zurück",
+      "useName": "{{name}} verwenden"
     },
     "apps": {
       "close": "Schließen",
@@ -32339,7 +32348,8 @@
         "titleMany": "Worauf warten {{count}} Elemente?",
         "placeholder": "Wartet auf",
         "keep": "Abbrechen",
-        "confirm": "Auf „Wartet“ setzen"
+        "confirm": "Auf „Wartet“ setzen",
+        "title": "Worauf wartet dieses Element?"
       },
       "chatDeletedFallback": "Der ursprüngliche Chat wurde gelöscht. Öffnet den Home-Chat.",
       "assignee": {
@@ -33184,7 +33194,10 @@
       "notSignedInOnHost": "{{agent}} ist auf {{host}} nicht angemeldet.",
       "notSignedInOnBotComputer": "{{agent}} ist auf dem Computer, auf dem dieser Bot läuft, nicht angemeldet.",
       "notSignedInOnWindows": "{{agent}} ist unter Windows nicht angemeldet. In WSL angemeldet? Erstelle den Bot stattdessen auf deinem WSL-Host.",
-      "notSignedInHere": "{{agent}} ist auf diesem Computer nicht angemeldet."
+      "notSignedInHere": "{{agent}} ist auf diesem Computer nicht angemeldet.",
+      "copied": "Kopiert",
+      "copyFailed": "Kopieren fehlgeschlagen",
+      "copyDetails": "Details kopieren"
     },
     "lookSteps": {
       "slackThread": "Ein Slack-Thread",
@@ -34730,7 +34743,9 @@
       "deleteDescription": "Ihre Ordner bleiben auf der Festplatte erhalten, samt Seele und Gedächtnis: {{names}}.",
       "deleteConfirm_one": "{{count}} Bot löschen",
       "deleteConfirm_other": "{{count}} Bots löschen",
-      "andMore": "{{names}} und {{count}} weitere"
+      "andMore": "{{names}} und {{count}} weitere",
+      "muteCount": "Benachrichtigungen stummschalten ({{count}})",
+      "unmuteCount": "Stummschaltung aufheben ({{count}})"
     },
     "sideChats": "Neben-Chats",
     "imessage": {

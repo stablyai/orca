@@ -1565,7 +1565,10 @@
         "ownShort": "自身のスキル",
         "showMore": "さらに {{count}} 個を表示",
         "notLoaded": "どの Agent も読み込みません",
-        "count_one": "{{count}} 個のスキル"
+        "count_one": "{{count}} 個のスキル",
+        "searchList": "スキルを検索",
+        "noSkillsMatch": "一致するスキルはありません",
+        "showLess": "表示を減らす"
       },
       "memoryAlreadySaved": "その内容はすでにメモリーにあります。",
       "memoryNoFact": "まず言葉を入力してください。",
@@ -22426,7 +22429,8 @@
         "sendTemporarilyBlocked": "現在は送信できません。現在の処理が終わるまでお待ちください",
         "uploadNotSent": "送信されませんでした: {{host}} に接続できません。",
         "uploadHostUnreachable": "{{host}} に接続できません。",
-        "uploadIncomplete": "{{name}} のアップロードが完了しませんでした。{{reason}}"
+        "uploadIncomplete": "{{name}} のアップロードが完了しませんでした。{{reason}}",
+        "searchBotChats": "チャットを検索"
       },
       "tool": {
         "result": "結果",
@@ -31145,7 +31149,8 @@
         "failed": "{{agent}} が画像を作成できませんでした。もう一度お試しください。",
         "face": "画像を生成",
         "agent": "{{agent}} で生成",
-        "setupAgents": "画像を生成するには、Codex、Grok、Antigravity のいずれかを設定してください。"
+        "setupAgents": "画像を生成するには、Codex、Grok、Antigravity のいずれかを設定してください。",
+        "signInForPicture": "画像を生成するにはサインインしてください"
       }
     },
     "linear": {
@@ -32048,7 +32053,11 @@
       "agentAsked": "{{bot}} が {{agent}} を指定しました。",
       "agentAskedUnavailable": "{{bot}} が {{agent}} を指定しましたが、このコンピューターでは実行できません。",
       "offerUnavailable": "{{host}} で提案を承認できません。そちらで名前、Agent、アカウントを確認してください。",
-      "staysBehind": "提案元のホストに残す"
+      "staysBehind": "提案元のホストに残す",
+      "noProjectsOnHost": "このホストにプロジェクトはありません",
+      "addOrStandalone": "プロジェクトを追加するか、このボットを単独で使ってください。",
+      "templateBack": "戻る",
+      "useName": "{{name}} を使用"
     },
     "googleSetup": {
       "receipt": {
@@ -32629,7 +32638,8 @@
         "titleMany": "{{count}} 個の項目は何を待っていますか？",
         "placeholder": "待機対象",
         "keep": "キャンセル",
-        "confirm": "「待機中」に設定"
+        "confirm": "「待機中」に設定",
+        "title": "この項目は何を待っていますか？"
       },
       "chatDeletedFallback": "元のチャットは削除されました。ホームチャットを開きます。",
       "assignee": {
@@ -33463,7 +33473,10 @@
       "notSignedInOnHost": "{{host}} で {{agent}} にサインインしていません。",
       "notSignedInOnBotComputer": "このボットを実行しているコンピューターで {{agent}} にサインインしていません。",
       "notSignedInOnWindows": "Windows で {{agent}} にサインインしていません。WSL 内でサインインしている場合は、WSL ホスト上にボットを作成してください。",
-      "notSignedInHere": "このコンピューターで {{agent}} にサインインしていません。"
+      "notSignedInHere": "このコンピューターで {{agent}} にサインインしていません。",
+      "copied": "コピーしました",
+      "copyFailed": "コピーできませんでした",
+      "copyDetails": "詳細をコピー"
     },
     "lookSteps": {
       "slackThread": "Slack のスレッド",
@@ -34904,7 +34917,9 @@
       "deleteDescription": "フォルダーはソウルとメモリーとともにディスクに残ります：{{names}}。",
       "deleteConfirm_one": "{{count}} 件のボットを削除",
       "deleteConfirm_other": "{{count}} 件のボットを削除",
-      "andMore": "{{names}} 他 {{count}} 件"
+      "andMore": "{{names}} 他 {{count}} 件",
+      "muteCount": "通知をミュート（{{count}} 件）",
+      "unmuteCount": "通知のミュートを解除（{{count}} 件）"
     },
     "sideChats": "サイドチャット",
     "imessage": {

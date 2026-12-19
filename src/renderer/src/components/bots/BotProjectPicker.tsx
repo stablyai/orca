@@ -235,7 +235,21 @@ export function BotProjectPicker({
           </PopoverTrigger>
         )}
 
-        <PopoverContent align="start" tone="panel" className="w-72">
+        <PopoverContent
+          align="start"
+          tone="panel"
+          className="w-72 max-w-(--radix-popover-content-available-width) max-h-(--radix-popover-content-available-height) scrollbar-sleek overflow-y-auto"
+        >
+          {availableProjects.length === 0 ? (
+            <div className="p-3 space-y-1 text-xs wrap-anywhere">
+              <p className="font-medium">
+                {t('bots.new.noProjectsOnHost', 'No projects on this host')}
+              </p>
+              <p className="text-muted-foreground">
+                {t('bots.new.addOrStandalone', 'Add a project or leave this bot standalone.')}
+              </p>
+            </div>
+          ) : null}
           <Command>
             {availableProjects.length > 0 ? (
               <CommandInput

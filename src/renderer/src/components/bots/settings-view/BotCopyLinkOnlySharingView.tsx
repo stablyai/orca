@@ -55,7 +55,11 @@ export function BotCopyLinkOnlySharingView({
             detail={t('bots.share.description', 'Anyone with the link can make a copy.')}
             wrapDetail
             wrapEnd="button"
-            end={shareButton(t('bots.share.shareBot', 'Share bot…'))}
+            end={
+              <Button size="sm" onClick={onShare}>
+                {t('bots.share.shareBot', 'Share bot…')}
+              </Button>
+            }
           />
         </SettingsInsetGroup>
         {read.kind === 'offline' ? (
@@ -81,7 +85,7 @@ export function BotCopyLinkOnlySharingView({
         <div
           data-inset-row=""
           data-row-icon=""
-          className="flex min-w-0 flex-wrap items-start gap-2.5 py-2 pr-2.5 pl-3 text-[13px]"
+          className="flex min-w-0 flex-wrap items-start gap-2 px-3 py-2.5 text-[13px]"
         >
           <Link2 className="mt-px size-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1">
@@ -99,7 +103,6 @@ export function BotCopyLinkOnlySharingView({
           </span>
           <div className="flex basis-full flex-wrap gap-1.5 @max-[320px]/settings-view:flex-col">
             <Button
-              variant="outline"
               size="sm"
               onClick={() => void copyLinkText(link.url, t('bots.share.linkCopied', 'Link copied'))}
             >

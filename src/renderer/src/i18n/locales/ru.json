@@ -2401,7 +2401,10 @@
         "own": "Собственные навыки {{bot}}",
         "ownNone": "Собственных навыков пока нет.",
         "ownShort": "Собственные навыки",
-        "showMore": "Показать ещё {{count}}"
+        "showMore": "Показать ещё {{count}}",
+        "searchList": "Поиск навыков",
+        "noSkillsMatch": "Нет подходящих навыков",
+        "showLess": "Свернуть"
       },
       "memoryAlreadySaved": "Это уже есть в памяти.",
       "memoryNoFact": "Сначала введите несколько слов.",
@@ -24402,7 +24405,8 @@
         "sendTemporarilyBlocked": "Отправка временно недоступна. Дождитесь завершения текущего действия.",
         "uploadNotSent": "Не отправлено: нет связи с {{host}}.",
         "uploadHostUnreachable": "Нет связи с {{host}}.",
-        "uploadIncomplete": "Файл {{name}} не загрузился до конца. {{reason}}"
+        "uploadIncomplete": "Файл {{name}} не загрузился до конца. {{reason}}",
+        "searchBotChats": "Поиск по чатам"
       },
       "tool": {
         "exitCode": "код {{value0}}",
@@ -32648,7 +32652,11 @@
       "noProjectsMatch": "Нет подходящих проектов",
       "projectStandalone": "Без проекта",
       "addProject": "Добавить проект…",
-      "manageProjects": "Управлять проектами"
+      "manageProjects": "Управлять проектами",
+      "noProjectsOnHost": "На этом хосте нет проектов",
+      "addOrStandalone": "Добавьте проект или оставьте бота без проекта.",
+      "templateBack": "Назад",
+      "useName": "Использовать {{name}}"
     },
     "apps": {
       "close": "Закрыть",
@@ -33130,7 +33138,8 @@
         "titleMany": "Чего ждут элементы ({{count}})?",
         "placeholder": "Чего ждёт",
         "keep": "Отмена",
-        "confirm": "Отметить ожидание"
+        "confirm": "Отметить ожидание",
+        "title": "Чего ждёт этот элемент?"
       },
       "assignee": {
         "paused": "Приостановлено",
@@ -34115,7 +34124,8 @@
         "failed": "{{agent}} не смог создать изображение. Повторите попытку.",
         "face": "Создать картинку",
         "agent": "Создать с помощью {{agent}}",
-        "setupAgents": "Настройте Codex, Grok или Antigravity для создания изображений."
+        "setupAgents": "Настройте Codex, Grok или Antigravity для создания изображений.",
+        "signInForPicture": "Войдите, чтобы создать картинку"
       }
     },
     "linear": {
@@ -34826,7 +34836,10 @@
       "notSignedInOnHost": "Вход в {{agent}} на сервере {{host}} не выполнен.",
       "notSignedInOnBotComputer": "Вход в {{agent}} на компьютере, где работает этот бот, не выполнен.",
       "notSignedInOnWindows": "Вход в {{agent}} в Windows не выполнен. Если вы вошли в WSL, создайте бота на сервере WSL.",
-      "notSignedInHere": "Вход в {{agent}} на этом компьютере не выполнен."
+      "notSignedInHere": "Вход в {{agent}} на этом компьютере не выполнен.",
+      "copied": "Скопировано",
+      "copyFailed": "Не удалось скопировать",
+      "copyDetails": "Копировать подробности"
     },
     "lookSteps": {
       "slackThread": "обсуждение в Slack",
@@ -35569,7 +35582,9 @@
       "deleteConfirm_few": "Удалить {{count}} бота",
       "deleteConfirm_many": "Удалить {{count}} ботов",
       "deleteConfirm_other": "Удалить {{count}} ботов",
-      "andMore": "{{names}} и ещё {{count}}"
+      "andMore": "{{names}} и ещё {{count}}",
+      "muteCount": "Отключить уведомления для {{count}}",
+      "unmuteCount": "Включить уведомления для {{count}}"
     },
     "discord": {
       "errors": {

@@ -1933,7 +1933,10 @@
         "ownNone": "Aucune skill propre pour l’instant.",
         "ownShort": "Skills propres",
         "showMore": "Afficher {{count}} de plus",
-        "notLoaded": "Aucun agent ne la charge"
+        "notLoaded": "Aucun agent ne la charge",
+        "searchList": "Rechercher des skills",
+        "noSkillsMatch": "Aucune skill correspondante",
+        "showLess": "Afficher moins"
       },
       "memoryAlreadySaved": "Ce fait est déjà en mémoire.",
       "memoryNoFact": "Ajoutez d’abord quelques mots.",
@@ -23324,7 +23327,8 @@
         "sendTemporarilyBlocked": "Envoi impossible pour le moment — attendez la fin de l’action en cours",
         "uploadNotSent": "Non envoyé : impossible de joindre {{host}}.",
         "uploadHostUnreachable": "Impossible de joindre {{host}}.",
-        "uploadIncomplete": "Le téléversement de {{name}} n’a pas abouti. {{reason}}"
+        "uploadIncomplete": "Le téléversement de {{name}} n’a pas abouti. {{reason}}",
+        "searchBotChats": "Rechercher un chat"
       },
       "tool": {
         "result": "Résultat",
@@ -32364,7 +32368,11 @@
       "agentAsked": "{{bot}} a demandé {{agent}}.",
       "agentAskedUnavailable": "{{bot}} a demandé {{agent}}, que cet ordinateur ne peut pas exécuter.",
       "offerUnavailable": "Impossible d’accepter l’offre sur {{host}}. Vérifiez son nom, son agent et son compte sur cet hôte.",
-      "staysBehind": "Rester sur l’hôte proposant"
+      "staysBehind": "Rester sur l’hôte proposant",
+      "noProjectsOnHost": "Aucun projet sur cet hôte",
+      "addOrStandalone": "Ajoutez un projet ou laissez ce bot autonome.",
+      "templateBack": "Retour",
+      "useName": "Utiliser {{name}}"
     },
     "googleSetup": {
       "otherAccount": "Changer de compte",
@@ -32949,7 +32957,8 @@
         "titleMany": "Qu’attendent ces {{count}} éléments ?",
         "placeholder": "Motif de l’attente",
         "keep": "Annuler",
-        "confirm": "Marquer comme en attente"
+        "confirm": "Marquer comme en attente",
+        "title": "Qu’attend cet élément ?"
       },
       "assignee": {
         "you": "Vous",
@@ -33580,7 +33589,10 @@
       "notSignedInOnHost": "{{agent}} n’est pas connecté sur {{host}}.",
       "notSignedInOnBotComputer": "{{agent}} n’est pas connecté sur l’ordinateur qui exécute ce bot.",
       "notSignedInOnWindows": "{{agent}} n’est pas connecté sous Windows. Connecté dans WSL ? Créez plutôt le bot sur votre hôte WSL.",
-      "notSignedInHere": "{{agent}} n’est pas connecté sur cet ordinateur."
+      "notSignedInHere": "{{agent}} n’est pas connecté sur cet ordinateur.",
+      "copied": "Copié",
+      "copyFailed": "Échec de la copie",
+      "copyDetails": "Copier les détails"
     },
     "lookSteps": {
       "slackThread": "un fil Slack",
@@ -34416,7 +34428,8 @@
         "failed": "{{agent}} n’a pas pu créer d’image. Réessayez.",
         "face": "Générer une image",
         "agent": "Générer avec {{agent}}",
-        "setupAgents": "Configurez Codex, Grok ou Antigravity pour générer des images."
+        "setupAgents": "Configurez Codex, Grok ou Antigravity pour générer des images.",
+        "signInForPicture": "Connectez-vous pour générer une image"
       }
     },
     "linear": {
@@ -35480,7 +35493,9 @@
       "deleteConfirm_one": "Supprimer {{count}} bot",
       "deleteConfirm_many": "Supprimer {{count}} bots",
       "deleteConfirm_other": "Supprimer {{count}} bots",
-      "andMore": "{{names}} et {{count}} de plus"
+      "andMore": "{{names}} et {{count}} de plus",
+      "muteCount": "Couper les notifications ({{count}})",
+      "unmuteCount": "Réactiver les notifications ({{count}})"
     },
     "sideChats": "Chats annexes",
     "imessage": {
