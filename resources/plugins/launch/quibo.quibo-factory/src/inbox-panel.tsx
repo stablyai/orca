@@ -24,6 +24,7 @@ import { NeedsOmarQueue } from './needs-omar-queue'
 import { SampleNotice } from './sample-notice'
 import { groupThreads } from './thread-grouping'
 import { OutageBanner, watchOutage } from './outage-banner'
+import { Outbox, watchOutbox } from './outbox-view'
 
 const ALL = 'all'
 
@@ -63,6 +64,7 @@ async function load(): Promise<void> {
 
 export function setup(): void {
   watchOutage(load)
+    watchOutbox(load)
   watchRouter()
   void load()
   startLiveReload(load, () => plugin.request('messages-revision', null), 5_000)
@@ -104,6 +106,7 @@ export default function InboxPanel() {
       </Row>
       <OutageBanner />
       <BudgetBanner budget={spend} />
+      <Outbox />
       <SampleNotice sample={current?.sample} error={current?.error} reload={load} />
       <Switch label="Needs Omar only" checked={onlyQueue} onChange={(on) => set(queueOnly, on)} />
       {needs ? (

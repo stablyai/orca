@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
+import { agentPathsSchema } from '../agent-definitions/reader'
 
 export const HUB_FILE = 'workspace.json'
 export const HUB_LOCAL_FILE = 'workspace.local.json'
@@ -28,7 +29,11 @@ const mcpEndpoint = z.discriminatedUnion('transport', [
     args: z.array(z.string()).default([]),
     env: z.record(z.string(), z.string()).default({})
   }),
-  z.strictObject({ transport: z.literal('http'), url: z.url({ protocol: /^https?$/ }) })
+  z.strictObject({
+    transport: z.literal('http'),
+    url: z.url({ protocol: /^https?$/ }),
+    token: secretRef.optional()
+  })
 ])
 
 const heartbeat = z.strictObject({
@@ -45,6 +50,8 @@ const hubSchema = z.looseObject({
   postgres: z.strictObject({ dsn: secretRef }).optional(),
   mcp: mcpEndpoint.optional(),
   heartbeats: z.array(heartbeat).optional(),
+  // Another tool may use this key, so an unknown shape falls back to the default paths.
+  agents: agentPathsSchema.optional().catch(undefined),
   host: z.looseObject({ adapter: z.enum(['herdr', 'orca']) }).optional()
 })
 
@@ -104,7 +111,7 @@ export function parseHubConfig(root: string, base: unknown, local: unknown = {})
   if (!parsed.success) {
     throw new HubConfigError(`Invalid hub config in ${root}:\n${z.prettifyError(parsed.error)}`)
   }
-  const { engine, repos, postgres, heartbeats } = parsed.data
+  const { engine, repos, postgres, mcp, heartbeats } = parsed.data
   return {
     ...parsed.data,
     root,
@@ -116,6 +123,10 @@ export function parseHubConfig(root: string, base: unknown, local: unknown = {})
       ])
     ),
     postgres: postgres && { dsn: resolveSecretPaths(root, postgres.dsn) },
+    mcp:
+      mcp?.transport === 'http' && mcp.token
+        ? { ...mcp, token: resolveSecretPaths(root, mcp.token) }
+        : mcp,
     heartbeats: heartbeats?.map((beat) => ({
       ...beat,
       files: beat.files.map((file) => resolveHubPath(root, file))

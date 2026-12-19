@@ -61,6 +61,13 @@
         "ui": "components"
       },
       {
+        "id": "agents",
+        "title": "Agents",
+        "icon": "bot",
+        "entry": "src/agents-panel.tsx",
+        "ui": "components"
+      },
+      {
         "id": "panels",
         "title": "Panels",
         "icon": "blocks",
@@ -271,6 +278,7 @@
     },
     { "kind": "workspace:read" },
     { "kind": "workspace:write" },
-    { "kind": "notifications:show" }
+    { "kind": "notifications:show" },
+    { "kind": "factory-workers:chat" }
   ]
 }

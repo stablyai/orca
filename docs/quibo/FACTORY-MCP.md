@@ -1,6 +1,20 @@
 # Factory MCP over HTTP (Q-129) and code mode (Q-130)
 
-Status: design, nothing implemented.
+Status: phase 1 read tools, phase 2 actions and the standalone server are implemented
+(`src/packages/quibo/src/factory-mcp`). The actions are not yet verified against a live herdr or engine.
+Quibo's MCP client takes an optional `token` ref from the hub config.
+
+```sh
+pnpm --filter @quibo/core build
+node src/packages/quibo/dist/factory-mcp/main.js --hub <hub-dir> --token-env QUIBO_FACTORY_TOKEN
+```
+
+The token needs at least 43 characters (`openssl rand -base64 32`). Add `--host tailscale` to serve
+the tailnet; `--help` text is printed when a required argument is missing.
+
+The actions are off unless the server gets a second, different token: `--act-token-env`,
+`--act-token-env-file` with `--act-token-key`, or `--act-token-keychain`. `send_message` also needs
+the project's HTTP `mcp` endpoint; the engine takes the sender from that connection.
 
 An MCP server, owned by Quibo, that lets an agent or a phone on the tailnet see the state of a
 factory and do a few safe things. It serves any project the hub knows; no tool or type is specific to
@@ -52,9 +66,9 @@ Network:
 Token:
 
 - Bearer token, at least 256 random bits, compared in constant time.
-- Referenced as a secret ref (keychain, env or env file), never stored in `workspace.json`. The hub's
-  HTTP `mcp` endpoint and Quibo's MCP client need an optional `token` ref; today the client sends no
-  headers.
+- Referenced as a secret ref (keychain, env or env file), never stored in `workspace.json`. Quibo's
+  client sends it from the hub's HTTP `mcp` endpoint, for example
+  `"token": { "envFile": "secrets.env", "key": "MCP_TOKEN" }`, and never follows redirects with it.
 - Two scopes, `read` and `act`, each with its own token. `act` includes `read`.
 
 Approvals stay blocked:
@@ -62,10 +76,11 @@ Approvals stay blocked:
 - No approval tool exists, so no token can approve. This is an allowlist, not a filter.
 - The server sets the message sender from the token; callers cannot choose it. Messages are marked as
   coming from the MCP, so no agent can mistake one for the owner's approval. The engine must not
-  accept a message as an approval.
+  accept a message as an approval; this server cannot enforce that.
 - Pause and resume reuse the existing worker actions, which only touch named workers and re-check
   status first. A blocked worker is never interrupted or resumed, because a keypress there can answer
-  its prompt. The host check and the keypress are not atomic; Phase 2 must test that window.
+  its prompt. The status is read again immediately before the keypress, but the two are not atomic: a
+  prompt that opens between them can still receive it.
 
 No secrets shown:
 

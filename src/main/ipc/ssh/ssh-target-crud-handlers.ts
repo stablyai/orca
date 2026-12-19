@@ -11,6 +11,7 @@ import {
   listUserSshConfigHostSummaries,
   resolveUserSshConfigHost
 } from '../../ssh/config/ssh-config-host-picker'
+import { listTailscalePeers } from '../../network/tailscale-peers'
 import {
   getManagedOrcadClaimEnvironmentIds,
   getManagedOrcadFenceEnvironmentId
@@ -258,6 +259,8 @@ export function registerSshTargetCrudHandlers(handle: RegisterSshRequest): void 
       }
     )
   })
+
+  handle('ssh:listTailscalePeers', () => listTailscalePeers())
 
   handle('ssh:resolveConfigHost', (args: { alias: string }) => {
     return resolveUserSshConfigHost(args.alias)

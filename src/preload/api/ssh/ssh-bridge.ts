@@ -1,3 +1,4 @@
+import type { TailscalePeer } from '../../../shared/network/tailscale-status'
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type {
@@ -44,6 +45,8 @@ export const sshApi = {
 
   listConfigHosts: (args?: SshConfigHostListArgs): Promise<SshConfigHostListResult> =>
     ipcRenderer.invoke('ssh:listConfigHosts', args),
+
+  listTailscalePeers: (): Promise<TailscalePeer[]> => ipcRenderer.invoke('ssh:listTailscalePeers'),
 
   resolveConfigHost: (args: { alias: string }): Promise<SshConfigHostResolution | null> =>
     ipcRenderer.invoke('ssh:resolveConfigHost', args),

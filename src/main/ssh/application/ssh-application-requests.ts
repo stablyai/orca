@@ -9,6 +9,7 @@ export const SSH_APPLICATION_REQUESTS = [
   'ssh:importConfig',
   'ssh:listConfigHosts',
   'ssh:resolveConfigHost',
+  'ssh:listTailscalePeers',
   'ssh:connect',
   'ssh:disconnect',
   'ssh:getState',
