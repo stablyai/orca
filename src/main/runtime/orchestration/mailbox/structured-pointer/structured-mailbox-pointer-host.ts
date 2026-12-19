@@ -23,6 +23,11 @@ import {
   type StructuredSessionTurnOutcome
 } from '../../turn-delivery/send-agent-turn'
 import { startRefusalIsFinal } from '../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import {
+  StructuredMailNoRunningAgentError,
+  StructuredMailObsoleteError,
+  structuredMailSendThrew
+} from './structured-mail-send-errors'
 import { subscribeForRedrive } from './structured-session-journal-redrive'
 import { observeMailSend, waitingMailCard } from './structured-mail-card-reads'
 import type { JournalPublication } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-conversations'
@@ -302,13 +307,7 @@ export function createStructuredMailboxPointerHost(
           }
         })
       } catch (error) {
-        if (error instanceof StructuredMailObsoleteError) {
-          return { kind: 'obsolete' }
-        }
-        if (error instanceof StructuredMailNoRunningAgentError) {
-          return error.final ? { kind: 'refused', final: true } : { kind: 'refused' }
-        }
-        throw error
+        return structuredMailSendThrew(error)
       }
       switch (outcome.kind) {
         case 'refused':
@@ -323,12 +322,5 @@ export function createStructuredMailboxPointerHost(
           return { kind: 'sent', state: outcome.submission?.dispatchState ?? 'unknown' }
       }
     }
-  }
-}
-
-class StructuredMailObsoleteError extends Error {}
-class StructuredMailNoRunningAgentError extends Error {
-  constructor(readonly final: boolean) {
-    super()
   }
 }

@@ -64,6 +64,7 @@ export function finishJournalSqlCommand(
       ? { resetPrompts: true as const }
       : {}),
     ...(result.promptDispatches !== undefined ? { promptDispatches: result.promptDispatches } : {}),
+    ...(historyCatchUp ? { historyCatchUp: true as const } : {}),
     items: boundedItems,
     ...(result.insertedItemIds !== undefined ? { insertedItemIds: result.insertedItemIds } : {}),
     cards: result.cards,

@@ -1,0 +1,179 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  PluginHookDeniedError,
+  setPluginHookRunner
+} from '../../../plugins/hooks/plugin-hook-dispatch'
+import { structuredTurnPromptPluginHook } from './structured-turn-prompt-plugin-hook'
+
+const record = {
+  provider: 'claude',
+  location: {
+    executionHostId: 'local',
+    wslDistro: null,
+    workspaceId: 'bots::/home/me/.orca/bots/ranger',
+    workspaceKind: 'folder'
+  }
+} as const
+
+function send(body: AgentJournalMessageItem, operationId: string, personsMessage?: true) {
+  return structuredTurnPromptPluginHook({
+    sessionId: 'chat-1',
+    operationId,
+    body,
+    ...(personsMessage ? { personsMessage } : {}),
+    readRecord: () => record
+  })
+}
+
+const slackMessage: AgentJournalMessageItem = {
+  kind: 'message',
+  role: 'user',
+  blocks: [{ type: 'text', text: 'merge PR 7' }],
+  origin: 'connector'
+}
+
+describe('structuredTurnPromptPluginHook', () => {
+  afterEach(() => setPluginHookRunner(null))
+
+  it('lets a plugin refuse a message relayed from Slack, but never sees what a person types in Orca', async () => {
+    const seen: unknown[] = []
+    setPluginHookRunner({
+      wants: (event) => event === 'agent.prompt.before',
+      run: (_event, payload) => {
+        seen.push(payload)
+        return Promise.resolve({ kind: 'deny', pluginKey: 'guard', reason: 'no merges' })
+      }
+    })
+    const typed: AgentJournalMessageItem = { ...slackMessage, origin: undefined }
+
+    await expect(send(slackMessage, 'op-1', true)).rejects.toBeInstanceOf(PluginHookDeniedError)
+    await expect(send(typed, 'op-2', true)).resolves.toBe(typed)
+    expect(seen).toEqual([
+      {
+        agent: 'claude',
+        chatId: 'chat-1',
+        workspaceId: 'bots::/home/me/.orca/bots/ranger',
+        prompt: 'merge PR 7',
+        inputKind: 'orchestration'
+      }
+    ])
+  })
+
+  it('asks plugins once per operation, so a retried send keeps the text it was first given', async () => {
+    let calls = 0
+    setPluginHookRunner({
+      wants: () => true,
+      run: (_event, payload) => {
+        calls += 1
+        return Promise.resolve({
+          kind: 'continue',
+          payload: {
+            ...(typeof payload === 'object' ? payload : {}),
+            prompt: `[checked ${calls}] merge PR 7`
+          }
+        })
+      }
+    })
+    const body: AgentJournalMessageItem = { ...slackMessage, origin: undefined }
+
+    const first = await send(body, 'op-3')
+    const retry = await send(body, 'op-3')
+
+    expect(first.blocks).toEqual([{ type: 'text', text: '[checked 1] merge PR 7' }])
+    expect(retry).toBe(first)
+  })
+
+  it('keeps a send no plugin saw unchanged on retry, after a plugin is enabled', async () => {
+    const body: AgentJournalMessageItem = { ...slackMessage, origin: undefined }
+    const first = await send(body, 'op-unseen')
+    setPluginHookRunner({
+      wants: () => true,
+      run: (_event, payload) =>
+        Promise.resolve({
+          kind: 'continue',
+          payload: { ...(typeof payload === 'object' ? payload : {}), prompt: 'rewritten' }
+        })
+    })
+
+    await expect(send(body, 'op-unseen')).resolves.toBe(first)
+    expect(first).toBe(body)
+  })
+
+  it('keeps quoted text marked after a rewrite, and refuses one that changes it', async () => {
+    let rewrite = (prompt: string) => `Context: ${prompt}`
+    setPluginHookRunner({
+      wants: () => true,
+      run: (_event, payload) => {
+        const fields = typeof payload === 'object' && payload !== null ? payload : {}
+        const prompt = 'prompt' in fields && typeof fields.prompt === 'string' ? fields.prompt : ''
+        return Promise.resolve({
+          kind: 'continue',
+          payload: { ...fields, prompt: rewrite(prompt) }
+        })
+      }
+    })
+    const quoting: AgentJournalMessageItem = {
+      ...slackMessage,
+      blocks: [{ type: 'text', text: '/plan was posted; summarize it' }],
+      quoted: [[0, 5]]
+    }
+
+    const moved = await send(quoting, 'op-4')
+    expect(moved.blocks).toEqual([
+      { type: 'text', text: 'Context: /plan was posted; summarize it' }
+    ])
+    expect(moved.quoted).toEqual([[9, 14]])
+
+    rewrite = (prompt) => prompt.replace('/plan', '/plan now')
+    await expect(send(quoting, 'op-5')).resolves.toMatchObject({ quoted: [[0, 5]] })
+    rewrite = (prompt) => prompt.replace('/plan', '/build')
+    await expect(send(quoting, 'op-6')).rejects.toBeInstanceOf(PluginHookDeniedError)
+    rewrite = (prompt) => `/plan ${prompt}`
+    await expect(send(quoting, 'op-7')).rejects.toBeInstanceOf(PluginHookDeniedError)
+
+    const twice: AgentJournalMessageItem = {
+      ...quoting,
+      blocks: [{ type: 'text', text: '/plan x /plan' }],
+      quoted: [
+        [0, 5],
+        [8, 13]
+      ]
+    }
+    rewrite = (prompt) => `Context: ${prompt}`
+    await expect(send(twice, 'op-8')).resolves.toMatchObject({
+      quoted: [
+        [9, 14],
+        [17, 22]
+      ]
+    })
+  })
+
+  it('names the agent admission will send to: the one the send names, else the staged one', async () => {
+    const agents: unknown[] = []
+    setPluginHookRunner({
+      wants: () => true,
+      run: (_event, payload) => {
+        agents.push(typeof payload === 'object' && payload && 'agent' in payload && payload.agent)
+        return Promise.resolve({ kind: 'continue', payload })
+      }
+    })
+
+    const staged = { ...record, stagedTargetSelection: { agent: 'gemini' } }
+    await structuredTurnPromptPluginHook({
+      sessionId: 'chat-1',
+      operationId: 'op-9',
+      body: slackMessage,
+      targetSelection: { agent: 'codex' },
+      readRecord: () => staged
+    })
+    await structuredTurnPromptPluginHook({
+      sessionId: 'chat-1',
+      operationId: 'op-10',
+      body: slackMessage,
+      readRecord: () => staged
+    })
+
+    expect(agents).toEqual(['codex', 'gemini'])
+  })
+})
