@@ -35295,6 +35295,66 @@ function createPanelRunner(config2, options = {}) {
   };
 }
 
+// src/packages/quibo/src/panels/scheduler.ts
+var MAX_CONCURRENT_FETCHES = 2;
+function createFetchScheduler({ now = Date.now } = {}) {
+  const jobs = /* @__PURE__ */ new Map();
+  let running = 0;
+  function job(root, name) {
+    const id = JSON.stringify([root, name]);
+    const found = jobs.get(id) ?? { running: false };
+    jobs.set(id, found);
+    return found;
+  }
+  function start(hub, name, allowCost) {
+    const state = job(hub.root, name);
+    if (state.running || running >= MAX_CONCURRENT_FETCHES) {
+      return false;
+    }
+    running += 1;
+    state.running = true;
+    state.startedAt = now();
+    void (async () => {
+      try {
+        await hub.fetch(name, { allowCost });
+        delete state.error;
+        state.at = now();
+      } catch (error62) {
+        state.error = error62 instanceof Error ? error62.message : String(error62);
+      } finally {
+        running -= 1;
+        state.running = false;
+      }
+    })();
+    return true;
+  }
+  return {
+    /** A panel with a cost is never due: only `request` may spend. */
+    tick(hub, panels, selected) {
+      const due = panels.flatMap((panel) => {
+        const seconds2 = panel.name === selected ? panel.refreshSeconds : panel.backgroundSeconds;
+        if (panel.cost || panel.error || seconds2 === void 0) {
+          return [];
+        }
+        const { startedAt = -Infinity } = job(hub.root, panel.name);
+        return now() - startedAt >= seconds2 * 1e3 ? [{ name: panel.name, startedAt }] : [];
+      });
+      due.sort(
+        (a, b) => Number(b.name === selected) - Number(a.name === selected) || (a.startedAt === b.startedAt ? 0 : a.startedAt < b.startedAt ? -1 : 1)
+      );
+      for (const { name } of due) {
+        start(hub, name, false);
+      }
+    },
+    /** A fetch the user asked for; false when it is already running or both slots are taken. */
+    request: (hub, name) => start(hub, name, true),
+    status(root, name) {
+      const { running: busy, at, error: error62 } = job(root, name);
+      return { running: busy, ...at === void 0 ? {} : { at }, ...error62 ? { error: error62 } : {} };
+    }
+  };
+}
+
 // src/packages/quibo/src/bridge/host-contract.ts
 var HOST_AGENT_STATUSES = ["idle", "working", "blocked", "done", "unknown"];
 
@@ -41199,6 +41259,7 @@ export {
   McpToolError,
   PgReaderError,
   connectMessagesClient,
+  createFetchScheduler,
   createFixtureReader,
   createPanelRunner,
   createPgFeed,

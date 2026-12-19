@@ -14,6 +14,7 @@ export type PanelSummary = {
   name: string
   label: string
   pollSeconds: number
+  cost?: string
   actions?: PanelAction[]
   error?: string
 }
@@ -37,6 +38,7 @@ export type PanelContent = {
   rows: PanelRows | null
   data: { sections: PanelSection[]; truncated: boolean } | null
   error?: string
+  fetch?: { running: boolean; at?: number; error?: string }
 }
 
 declare module 'orca' {
@@ -44,6 +46,7 @@ declare module 'orca' {
   interface PluginRequests {
     panels: { input: null; output: PanelList }
     'panel-content': { input: { name: string }; output: PanelContent }
+    'panel-fetch': { input: { name: string }; output: { started: boolean } }
     'panel-audit': { input: null; output: PanelAuditEntry[] }
     'panel-run': {
       input: { name: string; action: string; row: string }
