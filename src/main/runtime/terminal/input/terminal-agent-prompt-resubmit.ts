@@ -2,6 +2,7 @@ import { OrcaRuntimeWithTitlelessPaneAgentIdentity } from '../wait/titleless-pan
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 import {
   AGENT_PROMPT_SUBMIT,
+  getWindowsKeyRecordPasteBurstMs,
   isHeldAgentPromptDraft,
   openCodeCollapsesPaste
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
@@ -60,8 +61,11 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
   ): Promise<number> {
     const agent = this.getPtyAgent(ptyId)
     const retriesAfterSend = agent === 'opencode' || agent === 'opencode2' || agent === 'omp'
-    // Why: a busy Pi, OMP or OpenCode steers or queues the send, with no new turn edge to end the wait on.
-    if ((retriesAfterSend || agent === 'pi') && held.baseline.status === 'working') {
+    // Why: a busy Pi, Vibe, OMP or OpenCode steers or queues the send, with no new turn edge to end the wait on.
+    if (
+      (retriesAfterSend || agent === 'pi' || agent === 'mistral-vibe') &&
+      held.baseline.status === 'working'
+    ) {
       return Promise.resolve(0)
     }
     if (!retriesAfterSend) {
@@ -157,7 +161,8 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     const retryDelayMs = agent ? TUI_AGENT_CONFIG[agent]?.submitRetryDelayMs : undefined
     const prompt = held.prompt
     const openCode = agent === 'opencode' || agent === 'opencode2'
-    const copilot = agent === 'copilot'
+    // Why two gone reads: Copilot and Vibe repaint between retries, so one mid-repaint frame is not proof the send landed.
+    const repaintsBetweenRetries = agent === 'copilot' || agent === 'mistral-vibe'
     const gated = held.heldBudgetMs > 0 && prompt !== undefined
     // Why: the draft reader knows dsh's launchpad and chat composer; its first-run guide covers them once ready.
     const readsDshDraft = agent === 'dsh'
@@ -177,6 +182,14 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     let resubmits = 0
     let gatedResubmits = 0
     let consecutiveGoneReads = 0
+    let sawHeldDraft = false
+    // Why: a Windows paste burst leaves Vibe's composer blank until it ends, so only a chip seen once can prove the send landed.
+    const goneNeedsHeldChip = agent === 'mistral-vibe'
+    // Why bounded: a brief whose first Enter landed never paints a chip, so let the burst window be the proof it is gone.
+    const noChipSettledAt =
+      goneNeedsHeldChip && this.getPtyWriteHostPlatform(ptyId) === 'win32'
+        ? retryStartedAt + getWindowsKeyRecordPasteBurstMs(prompt ?? '')
+        : 0
     try {
       do {
         const inExtendedWait = !blind && Date.now() >= initialDeadline
@@ -212,13 +225,18 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
             readsDshDraft ||
             openCode ||
             agent === 'pi' ||
-            ((gatedResubmits > 0 || copilot) && ++consecutiveGoneReads >= 2)
+            ((gatedResubmits > 0 || repaintsBetweenRetries) &&
+              (!goneNeedsHeldChip || sawHeldDraft || Date.now() >= noChipSettledAt) &&
+              ++consecutiveGoneReads >= 2)
           ) {
             return resubmits
           }
           continue
         }
         consecutiveGoneReads = 0
+        if (!blind) {
+          sawHeldDraft = true
+        }
         await options.beforeWrite?.(ptyId)
         // Recheck after yielding: read the screen before the synchronous deadline/turn checks to avoid stale writes.
         if (!blind) {
