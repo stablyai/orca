@@ -220,10 +220,14 @@ jobs:
           ORCA_DIAGNOSTICS_TOKEN_URL: https://orca.dev/diagnostics/token
           ORCA_POSTHOG_WRITE_KEY: ${{ secrets.ORCA_POSTHOG_WRITE_KEY }}
 
-      # Run Bun AOT build and file-watcher fault gate before waiting on parent release-cut so they overlap the ~5m wait.
+      # Keep the standalone runtime outside the app tree while the signed package builds.
       - name: Build Bun AOT runtime asset (macOS ${{ matrix.arch }})
         if: ${{ !inputs.qualification_only }}
+        id: bun-aot
+        background: true
         uses: ./.github/actions/build-bun-aot-runtime-asset
+        with:
+          out-dir: ${{ runner.temp }}/bun-aot-runtime
 
       - name: Gate runtime file-watcher process isolation
         env:
@@ -363,6 +367,8 @@ jobs:
           fi
           node .workflow-tools/config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs stage "$MAC_ARCH" "$mac_version" dist .build/mac-manifests
 
+      - wait: bun-aot
+
       - name: Abort if the parent release-cut run was cancelled before upload
         if: ${{ !inputs.qualification_only }}
         env:
@@ -399,7 +405,7 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          assets=(.build/bun-aot-runtime/orca-runtime-*)
+          assets=("$RUNNER_TEMP"/bun-aot-runtime/orca-runtime-*)
           if (( ${#assets[@]} > 0 )); then
             gh release upload "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
           fi
