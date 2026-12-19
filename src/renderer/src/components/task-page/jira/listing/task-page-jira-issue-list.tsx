@@ -16,6 +16,7 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import { jiraListColumnVisibility, type JiraListColumn } from './jira-list-columns'
 import { JiraIssueCell, JiraPriorityText, unassignedLabel } from './task-page-jira-issue-cells'
 import type { JiraIssue, JiraProjectStatusOrder } from '../../../../../../shared/jira/jira-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 export type TaskPageJiraIssueSection = {
@@ -36,6 +37,7 @@ type TaskPageJiraIssueListProps = {
   showSiteContext: boolean
   statusDirection?: 'asc' | 'desc'
   statusOrder: JiraProjectStatusOrder | null
+  target: RuntimeClientTarget | null
 }
 
 function statusColumnRanks(order: JiraProjectStatusOrder | null): Map<string, number> {
@@ -106,7 +108,8 @@ function JiraIssueRow({
   onStartWorkspace,
   selected,
   showSiteContext,
-  hasReachableBot
+  hasReachableBot,
+  target
 }: {
   getStatusTone: (categoryKey: string) => string
   issue: JiraIssue
@@ -115,6 +118,7 @@ function JiraIssueRow({
   selected: boolean
   showSiteContext: boolean
   hasReachableBot: boolean
+  target: RuntimeClientTarget | null
   columns: readonly JiraListColumn[]
   getIssueWorkspaces?: (issue: JiraIssue) => readonly Worktree[]
   onOpenWorkspace?: (workspace: Worktree) => void
@@ -134,6 +138,7 @@ function JiraIssueRow({
     // create invalid nested buttons; role + keyboard handling preserves access.
     <JiraIssueRowCopyMenu
       issue={issue}
+      target={target}
       otherPrompt={otherPrompt}
       onOtherPromptChange={setOtherPrompt}
     >
@@ -218,6 +223,7 @@ function JiraIssueRow({
         <div className="flex shrink-0 items-center justify-end gap-1">
           <JiraIssueRowCopyMenu
             issue={issue}
+            target={target}
             otherPrompt={otherPrompt}
             onOtherPromptChange={setOtherPrompt}
           />
@@ -298,7 +304,8 @@ export function TaskPageJiraIssueList({
   selectedIssue,
   showSiteContext,
   statusDirection = 'asc',
-  statusOrder
+  statusOrder,
+  target
 }: TaskPageJiraIssueListProps): React.JSX.Element {
   const hasReachableBot = useHasReachableBot(useBotsEnabled())
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set())
@@ -358,6 +365,7 @@ export function TaskPageJiraIssueList({
                   selected={isSelectedIssue(issue, selectedIssue)}
                   showSiteContext={showSiteContext}
                   hasReachableBot={hasReachableBot}
+                  target={target}
                 />
               ))}
             </CollapsibleContent>
