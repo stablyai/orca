@@ -10274,6 +10274,7 @@
       "computerUnpaired": "Orca is no longer paired with {{computer}}, so your message to {{bot}} wasn’t sent.",
       "botGone": "{{bot}} is no longer on {{computer}}, so your message wasn’t sent.",
       "tooOld": "Your message to {{bot}} waited more than a day, so it wasn’t sent.",
+      "withdrawn": "Your message to {{bot}} was removed from its queue, so it wasn’t sent.",
       "maybeSentTitle": "Message may have been sent",
       "maybeSent": "Orca didn’t hear back from {{computer}} about your message to {{bot}}. Check the chat before you send it again.",
       "noAnswerTitle": "No answer yet",

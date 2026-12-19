@@ -51,7 +51,7 @@ const sendParams = z.object({
   envelope: z.object({ clientOperationId: z.string() }),
   body: z.object({ blocks: z.tuple([z.object({ text: z.string() })]) })
 })
-type Heard = 'taken' | 'lost' | 'receipt-unread'
+type Heard = 'taken' | 'lost' | 'receipt-unread' | 'withdrawn'
 type Received = { text: string; operation: string }
 
 function queue(botId: string, text: string): void {
@@ -102,6 +102,10 @@ function computer(answer: (text: string) => Heard | Promise<Heard> = () => 'take
     if (heard === 'receipt-unread') {
       const refusal = { code: 'agent_session_operation_unknown', message: 'outcome unknown' }
       return ok({ ok: false, refusal })
+    }
+    if (heard === 'withdrawn') {
+      const queued = { messageId: operation, position: 0, state: 'withdrawn' }
+      return ok({ ok: true, replayed: true, value: { clientMessageId: operation, queued } })
     }
     const submission = { dispatchState: 'accepted', reason: null }
     return ok({ ok: true, replayed: false, value: { clientMessageId: operation, submission } })
@@ -226,4 +230,32 @@ it('should keep the message when the computer cannot say whether it took it', as
   expect(finished).toEqual([])
   await vi.advanceTimersByTimeAsync(60_000)
   expect(finished).toEqual(['hello: delivered'])
+})
+
+it('should say a message was withdrawn when it left the queue after a lost answer', async () => {
+  const host = computer(() => (host.received.length > 1 ? 'withdrawn' : 'lost'))
+  const finished = run(host)
+  queue('ada', 'hello')
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(finished).toEqual(['hello: withdrawn'])
+})
+
+it('should not send when stopped while the Home Chat is opening', async () => {
+  const opened = Promise.withResolvers<void>()
+  const host = computer()
+  const sendRequest = host.client.sendRequest
+  host.client.sendRequest = async (method: string, params?: unknown) => {
+    if (method === 'bots.chat.open') {
+      await opened.promise
+    }
+    return sendRequest(method, params)
+  }
+  run(host)
+  queue('ada', 'hello')
+  await vi.advanceTimersByTimeAsync(0)
+  stop()
+  opened.resolve()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(host.received).toEqual([])
+  expect(saved.sends).toHaveLength(1)
 })

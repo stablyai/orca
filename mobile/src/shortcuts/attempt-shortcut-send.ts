@@ -78,5 +78,5 @@ export async function attemptShortcutSend(
   }
   app.openHome(send)
   const client = app.client(place)
-  return client ? deliverShortcutSend(client, send) : { kind: 'waiting' }
+  return client ? deliverShortcutSend(client, send, signal) : { kind: 'waiting' }
 }

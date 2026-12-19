@@ -47,10 +47,13 @@ async function nextShortcutBots(): Promise<ShortcutBot[] | null> {
   )
   const saved = savedBots()
   // A computer not read since launch keeps its saved bots until it is unpaired.
-  const kept = saved.filter(
-    (bot) =>
-      names.has(bot.pairedHostId) && !listedKeys.has(`${bot.pairedHostId}\n${bot.executionHostId}`)
-  )
+  const kept = saved.flatMap((bot) => {
+    const computerName = names.get(bot.pairedHostId)
+    return computerName === undefined ||
+      listedKeys.has(`${bot.pairedHostId}\n${bot.executionHostId}`)
+      ? []
+      : [{ ...bot, computerName }]
+  })
   const next = [...fresh, ...kept]
   return JSON.stringify(next) === JSON.stringify(saved) ? null : next
 }

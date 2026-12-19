@@ -85,10 +85,8 @@ export function startShortcutSendRunner(app: ShortcutSendRunnerApp): () => void 
       if (outcome.kind !== 'waiting') {
         // Even if stopped: what a computer has taken is done with.
         finishShortcutSend(send.id)
-        app.finished(
-          send,
-          send.triedSessionId && outcome.kind !== 'delivered' ? { kind: 'maybe-sent' } : outcome
-        )
+        const known = outcome.kind === 'delivered' || outcome.kind === 'withdrawn'
+        app.finished(send, send.triedSessionId && !known ? { kind: 'maybe-sent' } : outcome)
       } else if (!stopping.signal.aborted) {
         lane.waiting = outcome
         app.waiting(queueOf(botId), outcome.reason)

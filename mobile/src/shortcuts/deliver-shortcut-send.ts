@@ -31,6 +31,8 @@ export type ShortcutDelivery =
   | { kind: 'waiting'; reason?: string }
   /** Not taken, and trying again under the same id wouldn't help. */
   | { kind: 'refused'; reason: string }
+  /** An earlier try queued it, and it was taken back out before the bot got it. */
+  | { kind: 'withdrawn' }
   /** It may already be in the chat, and trying again wouldn't tell. */
   | { kind: 'maybe-sent' }
 
@@ -45,7 +47,8 @@ function isFinalRefusal(failure: AgentSessionWriteFailure): boolean {
 /** Sent from the app, not the chat's page: that is the computer's web document and can't see the queue. */
 export async function deliverShortcutSend(
   client: RpcClient,
-  send: ShortcutSend
+  send: ShortcutSend,
+  signal: AbortSignal
 ): Promise<ShortcutDelivery> {
   const body = structuredAgentSessionSendBody(send.text, [])
   if (structuredAgentSessionBlocksTooLarge(body.blocks)) {
@@ -66,6 +69,9 @@ export async function deliverShortcutSend(
       return { kind: 'maybe-sent' }
     }
     const capabilities = readProbedHostCapabilities(await readHostStatusReply(client, options))
+    if (signal.aborted) {
+      return { kind: 'waiting' }
+    }
     // One id for every try, so a computer that has the message answers without taking it twice.
     const clientOperationId = createStructuredAgentSessionOperationId(() => send.id, send.createdAt)
     noteShortcutSendTried(send.id, sessionId)
@@ -88,6 +94,9 @@ export async function deliverShortcutSend(
     })
     const { outcome, error } = mobileStructuredSendDelivery(result)
     if (result.status === 'accepted') {
+      if (outcome === 'rejected') {
+        return { kind: 'withdrawn' }
+      }
       // Queued by an earlier try and since picked up, which the composer's rule calls unknown.
       const pickedUp =
         agentSessionSendSubmission(result.value)?.queuedMessageId === clientOperationId
