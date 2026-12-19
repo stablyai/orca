@@ -284,8 +284,12 @@ it('reuses the decoded gallery URL past expiry until stepping to another entry',
   // The captured images outlive their virtualized rows.
   rerender(<Chat messages={[]} loaded={['first', 'second']} />)
   expireOriginals()
-  // The shown image stays readable while its file is read again.
+  // The shown image stays readable while its file is read again, but offers no copy of old bytes.
   expect(resolveObjectURL(url)).toBeDefined()
+  expect(copySrc()).toBeNull()
+  expect(screen.getByRole('button', { name: 'Copy image' }).getAttribute('aria-disabled')).toBe(
+    'true'
+  )
   await act(async () => reread.resolve(PNG))
   expect([...blobUrlCache.values()]).toEqual([url])
   expect(copySrc()).toBe(url)

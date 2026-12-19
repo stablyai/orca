@@ -60,7 +60,9 @@ export function NativeChatImageGalleryDialog({
     undefined,
     image.validatedSrc
   )
-  const src = image.source.kind === 'url' ? image.source.url : (read.src ?? null)
+  // While a local file is read again, its old bytes are only kept for notes already on it.
+  const current = !local || read.status === 'ready'
+  const src = image.source.kind === 'url' ? image.source.url : current ? (read.src ?? null) : null
   const readFailed = local !== null && read.status === 'failed'
 
   // Pin the next image before the previous one lets go: releasing can prune and revoke it.
@@ -103,11 +105,12 @@ export function NativeChatImageGalleryDialog({
       src={src}
       validatedSrc={image.validatedSrc}
       validatedPreviewSrc={image.validatedSrc}
+      refreshingSrc={local && read.status === 'loading' ? read.src : undefined}
       imageKey={entry.key}
       imageFailed={readFailed}
-      onRetryImage={readFailed && read.cacheKey ? read.retry : undefined}
-      // A changed local file can fail its check after the set was captured: the set skips it. An
-      // image already shown in the chat that will not decode here stays, named as unavailable.
+      onRetryImage={local && read.cacheKey ? read.retry : undefined}
+      // An image the chat has not shown yet that fails here is skipped. One it already showed (it
+      // has a checked copy) stays, named as unavailable, with Retry for a local file.
       onImageRejected={readFailed || image.validatedSrc ? undefined : onBlocked}
       title={image.title}
       source={notes?.source ?? {}}

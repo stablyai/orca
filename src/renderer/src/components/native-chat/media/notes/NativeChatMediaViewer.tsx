@@ -398,7 +398,8 @@ function ViewerBody({
           onAnnotate={() => (annotating ? finishAnnotating() : startAnnotatingNow())}
           onShowNotes={() => setPanelHidden(false)}
           onOpenInEditor={onOpenInEditor ? () => void close(onOpenInEditor) : undefined}
-          fileMenu={fileMenu}
+          // A file action closes the viewer: with notes in progress, Close asks first instead.
+          fileMenu={hasNotes ? null : fileMenu}
           zoomLockedReason={still.zoomLockedReason}
           transport={isVideo && loaded ? <NativeChatVideoTransport video={video} /> : null}
           notice={isVideo ? video.notice(annotating, scale) : notice}
