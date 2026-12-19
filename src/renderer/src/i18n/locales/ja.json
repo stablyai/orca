@@ -1044,6 +1044,10 @@
       }
     },
     "windowMaterial": {
+      "liquidGlass": "リキッドグラス",
+      "glassOpacity": "ガラスの不透明度",
+      "glassHint": "サイドバー、タブ、チャットの背後のデスクトップをぼかします。ターミナルの不透明度は別に設定できます。",
+      "glassOpacityHint": "値を下げるほどデスクトップが透けて見えます。",
       "description": "半透明のターミナルの背後に表示されるものです。再起動が必要です。",
       "off": "不透明",
       "translucent": "半透明",

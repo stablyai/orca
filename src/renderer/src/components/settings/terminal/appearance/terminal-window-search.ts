@@ -1,6 +1,17 @@
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from '../../search/settings-search-keywords'
+import { searchKeywords, translateSearchKeyword } from '../../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+
+export function glassSearchTerms() {
+  return !isWebClientLocation() && getRendererAppPlatform() === 'darwin'
+    ? [
+        { key: 'settings.windowMaterial.liquidGlass', fallback: 'Liquid glass' },
+        { key: 'settings.windowMaterial.glassOpacity', fallback: 'Glass opacity' }
+      ]
+    : []
+}
 
 export const getTerminalWindowSearchEntries = createLocalizedCatalog(() => [
   {
@@ -40,7 +51,8 @@ export const getTerminalWindowSearchEntries = createLocalizedCatalog(() => [
         'transparency'
       ),
       ...translateSearchKeyword('auto.components.settings.terminal.search.6c2f9f05c8', 'vibrancy'),
-      ...translateSearchKeyword('settings.windowMaterial.keywords.acrylic', 'acrylic')
+      ...translateSearchKeyword('settings.windowMaterial.keywords.acrylic', 'acrylic'),
+      ...searchKeywords(glassSearchTerms())
     ]
   },
   {

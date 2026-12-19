@@ -6,6 +6,9 @@ const WINDOW_MATERIAL_ARGUMENT_PREFIX = '--orca-window-material='
 export type WindowMaterialSettings = {
   /** Main-window backdrop shown through translucent terminals; creation-time, so changes need a restart. */
   windowMaterial?: WindowMaterial
+  /** Extend macOS blur to the window frame and chats, independently of terminal opacity. */
+  interfaceGlass?: boolean
+  interfaceGlassOpacity?: number
   /** Legacy switch, read only when `windowMaterial` is unset (see windowMaterialPreference). */
   windowBackgroundBlur?: boolean
   /** Drops modal/backdrop blur and the window material for remote or GPU-less sessions (#20936). */
@@ -13,6 +16,21 @@ export type WindowMaterialSettings = {
 }
 
 type WindowMaterialInputs = WindowMaterialSettings & { terminalBackgroundOpacity?: number }
+
+export function usesInterfaceGlass(
+  settings: WindowMaterialSettings,
+  platform: NodeJS.Platform
+): boolean {
+  return (
+    platform === 'darwin' && settings.windowMaterial === 'blur' && settings.interfaceGlass === true
+  )
+}
+
+export function interfaceGlassOpacity(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.max(10, Math.min(95, Math.round(value)))
+    : 35
+}
 
 function isWindowMaterial(value: unknown): value is WindowMaterial {
   return value === 'off' || value === 'translucent' || value === 'blur'
@@ -72,6 +90,9 @@ export function resolveWindowMaterial(
 ): WindowMaterial {
   if (!settings || settings.reduceVisualEffects === true || prefersReducedTransparency) {
     return 'off'
+  }
+  if (usesInterfaceGlass(settings, host.platform)) {
+    return 'blur'
   }
   const opacity = settings.terminalBackgroundOpacity
   if (opacity === undefined || !(opacity < 1)) {
