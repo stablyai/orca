@@ -24,3 +24,10 @@ it('keeps live work visible on a bot row when another chat recently failed', () 
   expect(foldBotStatus(failedOnly, false)).toBe('active')
   expect(foldBotStatus(failedOnly, true)).toBe('inactive')
 })
+
+it('keeps a handoff working until the last worker finishes, with permission still first', () => {
+  expect(foldBotStatus('done', false, true)).toBe('working')
+  expect(foldBotStatus('permission', false, true)).toBe('permission')
+  expect(foldBotStatus('done', false, false)).toBe('active')
+  expect(foldBotStatus('done', true, true)).toBe('inactive')
+})

@@ -7,11 +7,15 @@ import {
 /** A bot row shows four states: working, needs you, available (green), or paused (grey). */
 export type BotRowStatus = Extract<WorktreeStatus, 'working' | 'permission' | 'active' | 'inactive'>
 
-export function foldBotStatus(status: WorktreeStatus, paused: boolean): BotRowStatus {
+export function foldBotStatus(
+  status: WorktreeStatus,
+  paused: boolean,
+  workingElsewhere = false
+): BotRowStatus {
   if (status === 'permission') {
     return 'permission'
   }
-  if (status === 'working' || status === 'monitoring') {
+  if (status === 'working' || status === 'monitoring' || (!paused && workingElsewhere)) {
     return 'working'
   }
   return paused ? 'inactive' : 'active'

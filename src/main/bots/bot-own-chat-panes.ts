@@ -39,6 +39,8 @@ export type BotOwnWork = {
   chats: Record<string, BotRowLineChat[]>
   /** Agent id to its work that is someone else's; an agent with none is absent. */
   othersWork: Record<string, BotOthersWork>
+  /** The reader's live worker chats, including those running in an existing project. */
+  workerPaneKeys?: Record<string, string[]>
 }
 
 type Built = { bot: Bot; inputs: BotChatInputs; build: BotChatBaseBuild }
@@ -104,9 +106,11 @@ export async function readBotOwnWork(
       chats[bot.id] = own
     }
   }
-  const othersWork =
-    ownership && people ? readOthersWork(bots, built, live, workers, people, ownership.reader) : {}
-  return { chats, othersWork }
+  const scopes =
+    ownership && people
+      ? readWorkScopes(bots, built, live, workers, people, ownership.reader)
+      : { othersWork: {} }
+  return { chats, ...scopes }
 }
 
 async function ownSideChats(
@@ -158,20 +162,21 @@ async function ownSideChats(
   }))
 }
 
-/** Every agent's work that is not the reader's (`isWorkOf`): its open chats, its live Dispatches
+/** Separate the reader's live worker panes from other people's open chats, live Dispatches
  *  (their worker chats' panes too), the worker workspaces only others work in, and automations homed
  *  with others. A live Dispatch is its Run's, else (a paired server's own, with no row here) its
  *  chat's; a workspace with no live Dispatch is the Run that made it; work with no stamp is the owner's. */
-function readOthersWork(
+function readWorkScopes(
   bots: readonly Bot[],
   built: readonly Built[],
   live: readonly { bot: Bot; dispatch: BotChatTreeDispatch }[],
   workers: ReadonlyMap<string, readonly AgentWorkerWorkspace[]>,
   people: ReturnType<typeof readWorkPeople>,
   reader: BotHomeOf
-): Record<string, BotOthersWork> {
+): Pick<BotOwnWork, 'othersWork' | 'workerPaneKeys'> {
   const theirs = (person: WorkPerson | undefined) => !isWorkOf(person ?? 'owner', reader)
-  const byBot: Record<string, BotOthersWork> = {}
+  const othersWork: Record<string, BotOthersWork> = {}
+  const workerPaneKeys: Record<string, string[]> = {}
   for (const bot of bots) {
     const entry = built.find((candidate) => candidate.bot === bot)
     const others: BotOthersWork = {
@@ -189,6 +194,7 @@ function readOthersWork(
     }
     // A workspace a live Dispatch of the reader's works in is theirs, whoever else works there too.
     const ownLive = new Set<string>()
+    const ownPanes = new Set<string>()
     const othersLive = new Map<string, BotOthersWorkspace>()
     for (const { dispatch } of live.filter((entry) => entry.bot === bot)) {
       const person =
@@ -202,6 +208,9 @@ function readOthersWork(
         : null
       const id = workspace ? othersWorkspaceId(workspace) : null
       if (!theirs(person)) {
+        if (dispatch.workerSessionId) {
+          ownPanes.add(chatPaneKey(dispatch.workerSessionId))
+        }
         if (id) {
           ownLive.add(id)
         }
@@ -241,10 +250,13 @@ function readOthersWork(
       }
     }
     if (Object.values(others).some((list) => list.length > 0)) {
-      byBot[bot.id] = others
+      othersWork[bot.id] = others
+    }
+    if (ownPanes.size > 0) {
+      workerPaneKeys[bot.id] = [...ownPanes]
     }
   }
-  return byBot
+  return { othersWork, workerPaneKeys }
 }
 
 function othersWorkspaceId(workspace: BotOthersWorkspace): string {

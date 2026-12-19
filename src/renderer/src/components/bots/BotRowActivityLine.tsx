@@ -1,5 +1,7 @@
 import React, { useMemo } from 'react'
-import { useShallow } from '@/store/shallow'
+import { shallow, useShallow } from '@/store/shallow'
+import { useAppStoreWithHostStatusesWhen } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { isWorktreeHostDisconnected } from '@/lib/workspace/ownership/worktree-host-disconnected'
 import { botTarget } from '@/lib/bot-hosts'
 import { buildWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-agent-rows'
 import { selectLiveAgentStatusEntriesForWorktree } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
@@ -17,7 +19,6 @@ import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { stripInlineMarkdownForToc } from '@/components/editor/markdown/navigation/markdown-toc-text'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { Bot } from '../../../../shared/bot-types'
@@ -28,6 +29,7 @@ import { formatWaitTime } from './bot-wait-copy'
 import { CONNECTOR_SOURCE_ICONS } from '../native-chat/NativeChatConnectorAskerTag'
 import { selectBotRowLine, type BotRowLine, type BotRowPlace } from './bot-row-activity-line'
 import { botRowLineText, botRowReplyingAt } from '../../../../shared/bots/bot-row-line'
+import { foldBotStatus, type BotRowStatus } from '../../../../shared/bots/bot-row-status'
 import { countLiveBotWorkspaces } from '../../../../shared/bots/bot-sidebar-workspaces'
 import { useBotStatusWorkerWorkspaces, useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
 import { useBotOthersWorkScope, useBotOwnChats } from '@/lib/bot-own-work'
@@ -47,6 +49,46 @@ import { useBotUsageLimitStops } from './use-bot-usage-limit-stops'
 const NO_LINKS: NonNullable<FolderWorkspace['externalConversations']> = []
 const NO_ENTRIES: AgentStatusEntry[] = []
 
+/** Live Home sessions plus dispatched panes in projects the bot did not create. */
+function useBotRunEntries(
+  homeId: string | null,
+  paneKeys: readonly string[] | undefined,
+  workerIds: readonly string[]
+): AgentStatusEntry[] {
+  const counted = useMemo(
+    () => (paneKeys?.length ? new Set(workerIds) : null),
+    [paneKeys, workerIds]
+  )
+  return useAppStoreWithHostStatusesWhen(
+    homeId !== null,
+    (state, statuses) => {
+      if (homeId === null) {
+        return NO_ENTRIES
+      }
+      const home = selectLiveAgentStatusEntriesForWorktree(state, homeId)
+      if (!paneKeys || !counted) {
+        return home
+      }
+      // Dedicated workspaces already count. In shared projects only the dispatched pane is ours.
+      const entries: AgentStatusEntry[] = []
+      for (const paneKey of paneKeys) {
+        const entry = state.agentStatusByPaneKey.get(paneKey)
+        if (
+          entry?.worktreeId &&
+          entry.state !== 'done' &&
+          !counted.has(entry.worktreeId) &&
+          !isWorktreeHostDisconnected(state, statuses, entry.worktreeId)
+        ) {
+          entries.push(entry)
+        }
+      }
+      return entries.length ? home.concat(entries) : home
+    },
+    NO_ENTRIES,
+    shallow
+  )
+}
+
 /** What the bot row's second line says, if anything. `needsYou`, where the caller reads the bot's
  *  Needs you count, is the count the line falls back to. */
 export function useBotRowLine(
@@ -54,11 +96,22 @@ export function useBotRowLine(
   home: FolderWorkspace,
   needsYou?: number,
   options?: { readonly skipHostReads?: boolean }
-): { line: BotRowLine | null; limit: BotRowLimit | null; now: number; needsYou: boolean } {
+): {
+  line: BotRowLine | null
+  limit: BotRowLimit | null
+  now: number
+  needsYou: boolean
+  status: BotRowStatus
+} {
   const skipHostReads = options?.skipHostReads === true
   const t = useTranslate()
   const links = home.externalConversations ?? NO_LINKS
-  const chats = useBotOwnChats(bot.paused || skipHostReads ? null : bot)
+  const { chats, workerPaneKeys } = useBotOwnChats(bot.paused || skipHostReads ? null : bot) ?? {}
+  const statusWorkers = useBotStatusWorkerWorkspaces(skipHostReads ? null : bot, home)
+  const workerIds = useMemo(
+    () => (bot.paused ? [] : statusWorkers.map((worktree) => worktree.id)),
+    [bot.paused, statusWorkers]
+  )
   const paneKeys = useMemo(
     () =>
       bot.paused
@@ -83,9 +136,10 @@ export function useBotRowLine(
   const homeWorkspaceId = folderWorkspaceKey(home.id)
   const ownershipSnapshot = useWindowOwnershipSnapshot()
   const ownedHere = isWorkspaceOwnedByThisWindow(homeWorkspaceId, bot.hostId, ownershipSnapshot)
-  // The rest of its home's open sessions (runs, Look around), which count only as needing you or working.
-  const homeEntries = useAppStore((state) =>
-    bot.paused ? NO_ENTRIES : selectLiveAgentStatusEntriesForWorktree(state, homeWorkspaceId)
+  const runEntries = useBotRunEntries(
+    bot.paused ? null : homeWorkspaceId,
+    workerPaneKeys,
+    workerIds
   )
   // When another window owns the home, stand-ins are fenced there; read live chat rows from the feed.
   const feedEntries = useBotHomeFeedAgentStatusEntries(
@@ -96,22 +150,18 @@ export function useBotRowLine(
   // Other people's chats and workers in the Home are theirs, not this reader's work.
   const others = useBotOthersWorkScope(skipHostReads ? null : bot)
   const entries = useMemo(() => {
-    const seen = new Set(ownEntries.map((entry) => entry.paneKey))
-    const merged: AgentStatusEntry[] = [...ownEntries]
-    for (const entry of homeEntries) {
-      if (!seen.has(entry.paneKey) && !others.hasPane(entry.paneKey)) {
-        seen.add(entry.paneKey)
-        merged.push(entry)
-      }
-    }
-    for (const entry of feedEntries) {
-      if (!seen.has(entry.paneKey) && !others.hasPane(entry.paneKey)) {
-        seen.add(entry.paneKey)
-        merged.push(entry)
+    const seen = new Set<string>()
+    const merged: AgentStatusEntry[] = []
+    for (const source of [ownEntries, runEntries, feedEntries]) {
+      for (const entry of source) {
+        if (!seen.has(entry.paneKey) && !others.hasPane(entry.paneKey)) {
+          seen.add(entry.paneKey)
+          merged.push(entry)
+        }
       }
     }
     return merged
-  }, [ownEntries, homeEntries, feedEntries, others])
+  }, [ownEntries, runEntries, feedEntries, others])
   const sessionIds = useMemo(
     () =>
       bot.paused
@@ -122,11 +172,6 @@ export function useBotRowLine(
   const startingSessionIds = useStructuredAgentSessionsStarting(sessionIds, botTarget(bot))
   const waits = useBotWaits(bot)
   const pairedServerAsk = useBotPairedServerAsk(bot)
-  const statusWorkers = useBotStatusWorkerWorkspaces(skipHostReads ? null : bot, home)
-  const workerIds = useMemo(
-    () => (bot.paused ? [] : statusWorkers.map((worktree) => worktree.id)),
-    [bot.paused, statusWorkers]
-  )
   const workerStatuses = useLiveWorkspaceStatuses(workerIds)
   const stopWorkspaces = useMemo(
     () => (bot.paused ? [] : [folderWorkspaceKey(home.id), ...workerIds]),
@@ -137,25 +182,22 @@ export function useBotRowLine(
   const now = useNow(60_000)
   const rows = useMemo(() => buildWorktreeAgentRows({ tabs: [], entries, now }), [entries, now])
   // Its home's own status also reads terminal pane titles, which `rows` (built without tabs) misses.
-  const homeStatus = useBotHomeStatus(bot, folderWorkspaceKey(home.id), { skipHostReads })
+  const homeStatus = useBotHomeStatus(bot, homeWorkspaceId, { skipHostReads })
   // The panel, tab badge or toggle's count when one is mounted for the bot; else the rows' own asks
   // plus the items its host's list counted. Neither starts a read.
   const published = usePublishedBotNeedsYou(bot)
   const listedItems = useListedBotItemsNeedingOwner(bot)
-  // Any of its own rows or workers working or waiting: the line is theirs, not the stop's.
-  const busy = useMemo(
+  // The row keeps one working mark even when the bot has handed off to a worker and its tree is open.
+  const workingElsewhere = useMemo(
     () =>
-      homeStatus === 'working' ||
-      homeStatus === 'permission' ||
       workers.working > 0 ||
-      workers.permission > 0 ||
-      rows.some(
-        (row) =>
-          row.rowSource !== 'subagent' &&
-          (row.state === 'working' || row.state === 'blocked' || row.state === 'waiting')
-      ),
-    [homeStatus, rows, workers]
+      rows.some((row) => row.rowSource !== 'subagent' && row.state === 'working'),
+    [rows, workers.working]
   )
+  const status =
+    pairedServerAsk && !bot.paused
+      ? 'permission'
+      : foldBotStatus(homeStatus, bot.paused, !skipHostReads && workingElsewhere)
   const hasNeedsYou = useMemo(
     () =>
       !bot.paused &&
@@ -185,8 +227,9 @@ export function useBotRowLine(
     },
     t
   )
+  const busy = status === 'working' || status === 'permission' || hasNeedsYou
   const limit = botRowLimit(stop, line, busy, bot.chatSessionId, t)
-  return { line, limit, now, needsYou: hasNeedsYou }
+  return { line, limit, now, needsYou: hasNeedsYou, status }
 }
 
 /** How long ago the line's activity was, shown on the row's first line. */

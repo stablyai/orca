@@ -37,6 +37,7 @@ function ownsAnyBotOnHost(hostId: ExecutionHostId): boolean {
 export type BotOwnWork = {
   /** Its own side chats; undefined when it has none. */
   chats?: readonly BotRowLineChat[]
+  workerPaneKeys?: readonly string[]
   /** Its work that is someone else's; undefined when none, and from an older host. */
   others?: BotOthersWork
 }
@@ -44,6 +45,7 @@ export type BotOwnWork = {
 type Answer = {
   chats: Record<string, BotRowLineChat[]>
   othersWork?: Record<string, BotOthersWork>
+  workerPaneKeys?: Record<string, string[]>
 }
 
 const sameJson = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
@@ -53,20 +55,34 @@ const ownWork = createBotHostPerBotRead<BotOwnWork, Answer>({
   // A chat's record (created, renamed, ended), a thread link turning it into a thread, or a worker.
   kinds: ['chats', 'threads', 'bot', 'workers'],
   pick: (answer) => {
-    const ids = new Set([...Object.keys(answer.chats), ...Object.keys(answer.othersWork ?? {})])
+    const ids = new Set([
+      ...Object.keys(answer.chats),
+      ...Object.keys(answer.othersWork ?? {}),
+      ...Object.keys(answer.workerPaneKeys ?? {})
+    ])
     return Object.fromEntries(
-      [...ids].map((id) => [id, { chats: answer.chats[id], others: answer.othersWork?.[id] }])
+      [...ids].map((id) => [
+        id,
+        {
+          chats: answer.chats[id],
+          others: answer.othersWork?.[id],
+          workerPaneKeys: answer.workerPaneKeys?.[id]
+        }
+      ])
     )
   },
-  same: (a, b) => sameJson(a.chats, b.chats) && sameJson(a.others, b.others),
+  same: (a, b) =>
+    sameJson(a.chats, b.chats) &&
+    sameJson(a.others, b.others) &&
+    sameJson(a.workerPaneKeys, b.workerPaneKeys),
   scoped: { maxIds: BOT_CHATS_OWN_MAX_IDS },
   shouldReadBot: isBotOwnedByThisWindow,
   shouldReadHost: ownsAnyBotOnHost
 })
 
-/** Undefined until read, and from a host without the method. */
-export function useBotOwnChats(bot: BotRef | null): readonly BotRowLineChat[] | undefined {
-  return ownWork.useValue(bot)?.chats
+/** Side chats and worker chat panes, undefined until read or on a host without the method. */
+export function useBotOwnChats(bot: BotRef | null): BotOwnWork | undefined {
+  return ownWork.useValue(bot)
 }
 
 /** The bot's side chats (a host lists only bots that have some); undefined while not known for
