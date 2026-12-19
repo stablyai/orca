@@ -14,9 +14,15 @@ import {
 import { isCodexAppServerHandshakeExitUnprovenError } from '../../app-server/codex-app-server-handshake-exit-proof'
 import { CodexAcquisitionWindow } from '../acquisition/codex-structured-acquisition-window'
 import { snapshotCodexCliFreshness } from '../launch/codex-launched-cli-freshness'
+import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type { deliverCodexServerRequest } from '../session-lifecycle/codex-structured-provider-events'
+import type { CodexStructuredSessionTeardown } from '../session-lifecycle/codex-structured-session-teardown'
+import type { CodexStructuredNotificationRetry } from '../session-lifecycle/codex-structured-notification-retry'
 import type {
   CodexAcquisitionAttempt,
-  CodexAcquisitionRegistry
+  CodexAcquisitionRegistry,
+  CodexSession,
+  CodexStructuredSessionAdapterDeps
 } from '../session-lifecycle/codex-structured-session-state'
 
 export function createCodexAcquisitionAttempt(): CodexAcquisitionAttempt {
@@ -32,6 +38,27 @@ export function createCodexAcquisitionAttempt(): CodexAcquisitionAttempt {
     finished,
     finish
   }
+}
+
+export type CodexAcquireSessionInput = {
+  input: StructuredAgentSessionAcquireInput
+  deps: CodexStructuredSessionAdapterDeps
+  sessions: Map<string, CodexSession>
+  acquisitions: CodexAcquisitionRegistry
+  notificationRetries: CodexStructuredNotificationRetry
+  deliver: (
+    acquisition: CodexAcquisitionAttempt['window'],
+    sessionId: string,
+    event: () => unknown,
+    retainedBytes?: number
+  ) => void
+  handleServerRequest: (
+    sessionId: string,
+    request: Parameters<typeof deliverCodexServerRequest>[2]
+  ) => void
+  handleUnhandledFrame: (sessionId: string, kind: string, payload: unknown) => void
+  forceCloseUnexpected: CodexStructuredSessionTeardown['forceCloseUnexpected']
+  onCommandsInvalidated?: (sessionId: string) => void
 }
 
 export async function stopSupersededCodexAcquisition(input: {

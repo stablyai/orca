@@ -8,6 +8,7 @@ import type {
 import type { CodexSharedServerFrame } from './codex-shared-server-frames'
 import type { CodexSharedServerRouter } from './codex-shared-server-router'
 import type { CodexSharedServerLease } from './codex-shared-server-lease'
+import type { CodexForcedSkillsListOptions } from './codex-shared-server-skills-list'
 import { registerPooledProviderRelayChat } from '../../../provider-relay/app-provider-relays'
 
 /** A release's outcome: whether the chat's turns are proven over (else it stays on the server for
@@ -55,6 +56,13 @@ export type CodexSharedLeaseHost = {
   /** After the server exited: whether its commands were proven gone, once reaped. */
   workloadVerdict: () => DescendantTreeVerdict
   afterReap: () => Promise<void>
+  /** Coalesces single-folder forced skills/list RPCs across leases sharing this server. */
+  requestForcedSkillsList?: (
+    cwd: string,
+    run: (timeoutMs: number | null) => Promise<unknown>,
+    options?: CodexForcedSkillsListOptions
+  ) => Promise<unknown>
+  onSkillsChanged?: (listener: () => void) => () => void
   readonly spec?: { readonly launchAccount?: CodexLaunchAccountBinding }
   /** Present when the daemon runs the server, so it can outlive this app. */
   readonly relay?: CodexSharedLeaseRelay
@@ -144,13 +152,64 @@ export function dispatchCodexLeaseFrame(
   }
 }
 
-/** The chat left stopping nothing of its run. What it never saw is dropped (Codex has it), and its
- *  unanswered requests wait for the thread's next chat. */
-export function endCodexLeaseQuietly(lease: CodexSharedServerLease): void {
+const leaseSkillsChangedUnsubs = new WeakMap<CodexSharedServerLease, Set<() => void>>()
+
+/** Forwards shared server skills/changed immediately while this lease stays active. */
+export function subscribeCodexLeaseSkillsChanged(
+  lease: CodexSharedServerLease,
+  active: () => boolean,
+  listener: () => void
+): () => void {
+  if (!active() || !lease.host.onSkillsChanged) {
+    return () => undefined
+  }
+  let unsubs = leaseSkillsChangedUnsubs.get(lease)
+  if (!unsubs) {
+    unsubs = new Set()
+    leaseSkillsChangedUnsubs.set(lease, unsubs)
+  }
+  const unsubscribe = (): void => {
+    unsubs.delete(unsubscribe)
+    rawStop()
+  }
+  const rawStop = lease.host.onSkillsChanged(() => {
+    if (!active()) {
+      unsubscribe()
+      return
+    }
+    listener()
+  })
+  unsubs.add(unsubscribe)
+  return unsubscribe
+}
+
+export function clearCodexLeaseSkillsChanged(lease: CodexSharedServerLease): void {
+  const unsubs = leaseSkillsChangedUnsubs.get(lease)
+  if (!unsubs) {
+    return
+  }
+  for (const stop of Array.from(unsubs)) {
+    stop()
+  }
+  unsubs.clear()
+}
+
+export function teardownCodexLease(lease: CodexSharedServerLease, dropQueue: boolean): void {
+  clearCodexLeaseSkillsChanged(lease)
   lease.unregister()
-  lease.queue.take()
+  if (dropQueue) {
+    lease.queue.drop()
+  } else {
+    lease.queue.take()
+  }
   for (const giveUp of lease.outstanding) {
     giveUp(new Error('codex app-server connection closed'))
   }
+}
+
+/** The chat left stopping nothing of its run. What it never saw is dropped (Codex has it), and its
+ *  unanswered requests wait for the thread's next chat. */
+export function endCodexLeaseQuietly(lease: CodexSharedServerLease): void {
+  teardownCodexLease(lease, false)
   lease.host.relay?.leftQuietly(lease)
 }

@@ -1,8 +1,12 @@
 import './structured-agent-session-adapter'
+import type { StructuredAgentSessionAtRestCommands } from '../options/structured-agent-session-at-rest-commands'
 import { AgentSessionAcquisitionRootExitObservedError } from '../acquisition/structured-agent-session-acquisition-errors'
 import { stopAgentSessionProviderRoot } from '../termination/structured-agent-session-provider-exit-proof'
 import type { StructuredAgentSessionAcquisitionReceipt } from '../startup/structured-agent-session-startup-attempt-contract'
-import type { StructuredAgentRegistration } from './structured-agent-registry'
+import type {
+  StructuredAgentRegistration,
+  StructuredAgentRegistry
+} from './structured-agent-registry'
 import type {
   StructuredAgentSessionAcquireInput,
   StructuredAgentSessionAdapter
@@ -155,6 +159,36 @@ export function routeInterruptTurn(
     adapter?.interruptTurn?.(input) ??
     Promise.resolve({ cancelled: false, refusal: { turnNotRunning: true } })
   )
+}
+
+export function fanOutAdapterSubscription<T>(
+  items: readonly T[],
+  subscribe: (item: T) => (() => void) | undefined
+): () => void {
+  const stops = items.flatMap((item) => {
+    const stop = subscribe(item)
+    return stop ? [stop] : []
+  })
+  return () => stops.forEach((stop) => stop())
+}
+
+export function routedAtRestCommands(
+  agents: () => StructuredAgentRegistry,
+  adapters: () => StructuredAgentSessionAdapter[]
+): StructuredAgentSessionAtRestCommands {
+  return {
+    read: (record) => agents().registration(record.provider)?.adapter.atRestCommands?.read(record),
+    snapshot: (record) =>
+      agents().registration(record.provider)?.adapter.atRestCommands?.snapshot?.(record) ?? {
+        commandsPending: false
+      },
+    settled: async (record, budgetMs, independent) => {
+      const source = agents().registration(record.provider)?.adapter.atRestCommands
+      return source?.settled ? source.settled(record, budgetMs, independent) : source?.read(record)
+    },
+    onChange: (listener) =>
+      fanOutAdapterSubscription(adapters(), (adapter) => adapter.atRestCommands?.onChange(listener))
+  }
 }
 
 export function acknowledgeSessionRouteRelease(

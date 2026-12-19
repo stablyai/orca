@@ -9,6 +9,7 @@ import {
   codexTurnId
 } from './codex-shared-server-frames'
 import type { CodexSharedLeaseHost } from './codex-shared-lease-host'
+import { coalescibleForcedSkillsListCwd } from './codex-shared-server-skills-list'
 
 const OPENS_THREAD = new Set(['thread/start', 'thread/resume', 'thread/fork'])
 const CARRIES_HISTORY = new Set(['thread/resume', 'thread/read', 'thread/turns/list'])
@@ -100,60 +101,78 @@ export async function sendCodexLeaseRequest(
   }
   const turnThreadId =
     method === 'turn/start' && typeof params?.threadId === 'string' ? params.threadId : null
+  const forcedSkillsCwd =
+    host.requestForcedSkillsList && !options.onRequestId
+      ? coalescibleForcedSkillsListCwd(method, params)
+      : null
   const callerTimed = opensThread || turnThreadId !== null
+  const giveUpTimeoutMs =
+    callerTimed || forcedSkillsCwd !== null
+      ? options.timeoutMs === undefined
+        ? DEFAULT_CODEX_REQUEST_TIMEOUT_MS
+        : options.timeoutMs
+      : null
   let callerGone = false
   const via =
     (METADATA_READS.has(method) &&
       host.relay?.metadataReads(() => owner.open && !owner.handedOff)) ||
     host.connection
-  const sent = via.request(
-    method,
-    opensThread ? withLeaseTag(params, owner.id, owner.chatEnv) : params,
-    {
-      onRequestId: options.onRequestId,
-      // Opens stay untimed at the transport; turn/starts keep a 120 s ceiling so heard-but-unanswered
-      // starts cannot retain dispatcher waiters or lease closures indefinitely.
-      timeoutMs: opensThread
-        ? null
-        : turnThreadId !== null
-          ? typeof options.timeoutMs === 'number' && options.timeoutMs > CODEX_SHARED_SERVER_HUNG_MS
-            ? options.timeoutMs
-            : CODEX_SHARED_SERVER_HUNG_MS
-          : options.timeoutMs === undefined
-            ? DEFAULT_CODEX_REQUEST_TIMEOUT_MS
-            : options.timeoutMs,
-      // Claimed before the reply's continuation, so frames Codex sent first reach this chat first.
-      onReply: (result) => {
-        const threadId = opensThread ? codexOpenedThreadId(result) : null
-        if (threadId) {
-          if (owner.open && !callerGone) {
-            owner.claim(threadId, true)
-            if (method === 'thread/resume') {
-              owner.resumedThreads.add(threadId)
+  const sent =
+    forcedSkillsCwd !== null && host.requestForcedSkillsList
+      ? host.requestForcedSkillsList(
+          forcedSkillsCwd,
+          (remaining) =>
+            via.request(method, params, {
+              timeoutMs:
+                remaining === null ? null : Math.max(remaining, DEFAULT_CODEX_REQUEST_TIMEOUT_MS)
+            }),
+          { timeoutMs: giveUpTimeoutMs, isActive: () => !callerGone && owner.open }
+        )
+      : via.request(method, opensThread ? withLeaseTag(params, owner.id, owner.chatEnv) : params, {
+          onRequestId: options.onRequestId,
+          // Opens stay untimed at the transport; turn/starts keep a 120 s ceiling so heard-but-unanswered
+          // starts cannot retain dispatcher waiters or lease closures indefinitely.
+          timeoutMs: opensThread
+            ? null
+            : turnThreadId !== null
+              ? typeof options.timeoutMs === 'number' &&
+                options.timeoutMs > CODEX_SHARED_SERVER_HUNG_MS
+                ? options.timeoutMs
+                : CODEX_SHARED_SERVER_HUNG_MS
+              : options.timeoutMs === undefined
+                ? DEFAULT_CODEX_REQUEST_TIMEOUT_MS
+                : options.timeoutMs,
+          // Claimed before the reply's continuation, so frames Codex sent first reach this chat first.
+          onReply: (result) => {
+            const threadId = opensThread ? codexOpenedThreadId(result) : null
+            if (threadId) {
+              if (owner.open && !callerGone) {
+                owner.claim(threadId, true)
+                if (method === 'thread/resume') {
+                  owner.resumedThreads.add(threadId)
+                }
+              } else {
+                owner.abandon(threadId)
+              }
             }
-          } else {
-            owner.abandon(threadId)
-          }
-        }
-        if (CARRIES_HISTORY.has(method) && owner.open && !callerGone) {
-          // A helper another chat already holds stays with it, with its liveness and cleanup; one
-          // this chat holds already has nothing waiting (a long history names it many times).
-          for (const child of new Set(codexChildThreadIdsInHistory(result))) {
-            if (owner.open && !owner.threads.has(child) && !owner.heldByOther(child)) {
-              owner.claim(child, false, true)
+            if (CARRIES_HISTORY.has(method) && owner.open && !callerGone) {
+              // A helper another chat already holds stays with it, with its liveness and cleanup; one
+              // this chat holds already has nothing waiting (a long history names it many times).
+              for (const child of new Set(codexChildThreadIdsInHistory(result))) {
+                if (owner.open && !owner.threads.has(child) && !owner.heldByOther(child)) {
+                  owner.claim(child, false, true)
+                }
+              }
+            }
+            const turnId = turnThreadId ? codexTurnId(result) : null
+            if (turnThreadId && turnId) {
+              host.noteTurnStarted(turnThreadId, turnId)
+            }
+            if (!callerGone) {
+              options.onReply?.(result)
             }
           }
-        }
-        const turnId = turnThreadId ? codexTurnId(result) : null
-        if (turnThreadId && turnId) {
-          host.noteTurnStarted(turnThreadId, turnId)
-        }
-        if (!callerGone) {
-          options.onReply?.(result)
-        }
-      }
-    }
-  )
+        })
   if (callerTimed) {
     host.watchUnanswered(method, turnThreadId, sent)
   }
@@ -169,11 +188,6 @@ export async function sendCodexLeaseRequest(
     }
     sent.then(settle, settle)
   }
-  const giveUpTimeoutMs = callerTimed
-    ? options.timeoutMs === undefined
-      ? DEFAULT_CODEX_REQUEST_TIMEOUT_MS
-      : options.timeoutMs
-    : null
   return await new Promise<unknown>((resolve, reject) => {
     let timer: ReturnType<typeof setTimeout> | undefined
     const giveUp = (error: Error): void => {
@@ -203,6 +217,9 @@ export async function sendCodexLeaseRequest(
         if (opensThread && !owner.open) {
           reject(new Error(`codex app-server connection is closed (${method})`))
           return
+        }
+        if (forcedSkillsCwd !== null && !callerGone) {
+          options.onReply?.(result)
         }
         resolve(result)
       },

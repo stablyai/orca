@@ -10,10 +10,13 @@ import type { CodexSharedServerFrame } from './codex-shared-server-frames'
 import { CodexSharedLeaseQueue } from './codex-shared-lease-queue'
 import { sendCodexLeaseRequest } from './codex-shared-server-lease-requests'
 import {
+  clearCodexLeaseSkillsChanged,
   dispatchCodexLeaseFrame,
   endCodexLeaseQuietly,
   codexSharedLeaseRelayView,
   registerCodexSharedLeaseChat,
+  subscribeCodexLeaseSkillsChanged,
+  teardownCodexLease,
   type CodexLeaseRelease,
   type CodexSharedLeaseHost
 } from './codex-shared-lease-host'
@@ -233,9 +236,17 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     this.dispatch(frame)
   }
 
+  onSkillsChanged = (listener: () => void): (() => void) =>
+    subscribeCodexLeaseSkillsChanged(
+      this,
+      () => this.state !== 'ended' && !this.shedding && !this.handedOff,
+      listener
+    )
+
   /** Too far behind: drops its queue and ends it alone; it reopens its thread on its next send. */
   shed(): void {
     this.shedding = true
+    clearCodexLeaseSkillsChanged(this)
     this.queue.drop()
     this.fail(new Error('codex chat fell too far behind its shared app-server'), true)
   }
@@ -365,12 +376,8 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
       return
     }
     this.state = 'ended'
-    this.unregister()
-    this.queue.drop()
     this.workload = typeof workload === 'function' ? workload : () => workload
-    for (const giveUp of this.outstanding) {
-      giveUp(new Error('codex app-server connection closed'))
-    }
+    teardownCodexLease(this, true)
     this.handlers.onExit?.(error, { expected })
   }
 }

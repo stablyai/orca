@@ -10,7 +10,8 @@ import type { CodexTurnOpenWaits } from './codex-structured-turn-open-wait'
 
 export type CodexTurnHost = {
   account?: AgentSessionAccountKind
-  skillReport?: Pick<CodexSkillReport, 'hasSkillPath'>
+  skillReport?: Pick<CodexSkillReport, 'hasSkillPath'> &
+    Partial<Pick<CodexSkillReport, 'isPending' | 'ensureFresh' | 'currentGeneration'>>
   connection: Pick<CodexAppServerConnection, 'request'>
   threadId: string
   permissions?: CodexSession['permissions']
@@ -28,6 +29,12 @@ export type CodexTurnHost = {
   turnOpenWaits: Pick<CodexTurnOpenWaits, 'wait'>
 }
 
+/** One picked-skill refresh budget shared by preparation, steer, and turn/start admission. */
+export type CodexDispatchSkillRefresh = {
+  needsRefresh: (body?: AgentJournalMessageItem) => boolean
+  refresh: () => Promise<void>
+}
+
 export type CodexTurnInput = {
   clientMessageId: string
   body: AgentJournalMessageItem
@@ -39,4 +46,5 @@ export type CodexTurnInput = {
   admitFreshInput?: StructuredAgentSessionAdmitFreshInput
   /** The chat's MCP App context, taken for this turn; it leads the input Codex reads. */
   mcpAppContext?: string
+  skillRefresh?: CodexDispatchSkillRefresh
 }

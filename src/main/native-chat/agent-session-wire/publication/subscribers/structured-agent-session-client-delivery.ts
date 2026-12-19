@@ -5,7 +5,10 @@ import { StructuredAgentSessionJournalObservers } from '../../observations/struc
 import type { StructuredAgentSessionConversations } from '../../host/structured-agent-session-conversations'
 import { StructuredAgentSessionSavedStatus } from '../../observations/structured-agent-session-saved-status'
 import { createStructuredAgentSessionHostRequestFailures } from '../../observations/structured-agent-session-host-request-failures'
-import { createStructuredAgentSessionCommandReads } from '../../options/structured-agent-session-command-reads'
+import {
+  createStructuredAgentSessionCommandReads,
+  watchCommandInvalidations
+} from '../../options/structured-agent-session-command-reads'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AgentSessionRefusalError } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentChildWorkEvidence } from '../../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
@@ -49,7 +52,10 @@ export class StructuredAgentSessionClientDelivery {
   private readonly turnCompletionFeed
   readonly requestFailures
   private readonly sendSettlement
-  private readonly commandReads = createStructuredAgentSessionCommandReads(() => this.deps())
+  private readonly commandReads = createStructuredAgentSessionCommandReads(
+    () => this.deps(),
+    (sessionId) => this.subscribers.republishCommands((id) => id === sessionId)
+  )
   private readonly journalObservers = new StructuredAgentSessionJournalObservers(
     (sessionId, error) =>
       this.deps().logger.warn('observing a journal publication failed', {
@@ -132,17 +138,11 @@ export class StructuredAgentSessionClientDelivery {
   }
 
   watchAtRestCommands(adapter: StructuredAgentSessionHostDeps['adapter']): void {
-    this.stopAtRestCommandUpdates =
-      adapter.atRestCommands?.onChange((change) =>
-        this.subscribers.republishCommands(
-          change
-            ? (id) => {
-                const r = this.deps().store.getRecord(id)
-                return r != null && change.retired(r)
-              }
-            : undefined
-        )
-      ) ?? (() => undefined)
+    this.stopAtRestCommandUpdates = watchCommandInvalidations(
+      adapter,
+      () => this.deps().store,
+      (retired) => this.subscribers.republishCommands(retired)
+    )
   }
 
   readCommands = this.commandReads.read

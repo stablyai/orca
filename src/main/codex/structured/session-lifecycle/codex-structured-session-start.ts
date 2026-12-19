@@ -33,7 +33,7 @@ import {
   restoredCodexSessionOptions,
   reportedCodexSessionOptions
 } from '../catalog/codex-structured-session-options'
-import { CodexSkillReport } from '../catalog/codex-structured-skill-report'
+import { startCodexSkillReport } from '../catalog/codex-structured-skill-report'
 import { codexMessageInputOptions } from '../../../../shared/agent-session/options/codex-message-compiler'
 import { codexAcquireCatalogAccess } from '../catalog/codex-structured-acquire-catalog'
 import {
@@ -68,6 +68,7 @@ type CodexOpenContext = {
   subagentExecutions: CodexSubagentExecutions
   setPrimaryThreadId: (threadId: string) => void
   forceCloseUnexpected: CodexStructuredSessionTeardown['forceCloseUnexpected']
+  onCommandsInvalidated?: (sessionId: string) => void
   unbindReadingControl?: () => void
 }
 
@@ -280,16 +281,13 @@ export async function openCodexStructuredSession(
   if (keptTurns.length > 0 || kept.spawns.length > 0) {
     resolveCodexSubagentEfforts(sessions, sessionId, session, deps)
   }
-  session.skillReport = new CodexSkillReport({
-    connection,
-    cwd: launch.cwd,
-    sessionId,
-    isCurrent: () => sessions.get(sessionId) === session && !session.ended,
-    publish: () => input.events?.publish(),
-    ...(deps.requestTimeoutMs !== undefined ? { timeoutMs: deps.requestTimeoutMs } : {}),
-    ...(deps.logger ? { logger: deps.logger } : {})
-  })
-  session.skillReport.refresh()
+  const isCurrent = () => sessions.get(sessionId) === session && !session.ended
+  session.skillReport = startCodexSkillReport(
+    { connection, cwd: launch.cwd, sessionId, isCurrent },
+    () => input.events?.publish({ activity: false }),
+    deps,
+    start.onCommandsInvalidated
+  )
   const suffix = extractCodexDatedPlainRolloutSuffix(opened.thread?.path, opened.threadId)
   return {
     link: codexProviderHandleLink({

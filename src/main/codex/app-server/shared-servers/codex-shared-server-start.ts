@@ -6,6 +6,7 @@ import {
 } from '../../../provider-process/provider-executable-missing'
 import { initializeCodexAppServerConnection } from '../codex-app-server-handshake'
 import { isCodexRelayReplay } from '../codex-app-server-relay'
+import { CODEX_SKILLS_CHANGED_METHOD } from '../../structured/catalog/codex-skill-list'
 import {
   providerRelayQuitting,
   type KeptProviderRelay
@@ -65,6 +66,9 @@ export async function startCodexSharedServer(
         }
       }
       server.turns.observe(method, params)
+      if (method === CODEX_SKILLS_CHANGED_METHOD) {
+        server.skillsList.noteChanged()
+      }
       if (method === 'thread/closed' && !isCodexRelayReplay(server.physicalConnection?.relay)) {
         const threadId = codexFrameThreadId(params)
         if (threadId) {
@@ -93,6 +97,7 @@ export async function startCodexSharedServer(
     onClose: (error) => {
       // Unusable from here even before its exit is proven; new chats must not pick it.
       server.draining = true
+      server.skillsList.clear()
       server.unanswered.dispose()
       for (const lease of server.leases) {
         lease.serverClosing(error)
