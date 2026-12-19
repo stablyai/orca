@@ -8,6 +8,7 @@ import {
   PI_RPC_MAX_PENDING_DIALOGS,
   PiRpcDialogCallbacks
 } from './rpc-dialog-callbacks'
+import { PiPromptSuggestions } from './rpc-prompt-suggestion'
 
 function harness(send?: (frame: JsonlRpcRecord) => Promise<void>) {
   const transitions: unknown[] = []
@@ -38,7 +39,8 @@ function harness(send?: (frame: JsonlRpcRecord) => Promise<void>) {
     },
     () => {},
     null,
-    () => {}
+    () => {},
+    new PiPromptSuggestions(undefined, undefined)
   )
   return { transitions, sent, dialogs }
 }

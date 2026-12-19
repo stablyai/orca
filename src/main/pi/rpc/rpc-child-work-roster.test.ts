@@ -21,6 +21,7 @@ import {
 } from '../managed-extensions/agent-status/agent-status-subagent-roster-source'
 import { createAgentStatusExtensionHarness } from '../managed-extensions/agent-status/agent-status-extension-test-harness'
 import { PiRpcDialogCallbacks } from './rpc-dialog-callbacks'
+import { PiPromptSuggestions } from './rpc-prompt-suggestion'
 
 function statusFrame(statusKey: string, statusText?: unknown): JsonlRpcRecord {
   return {
@@ -65,7 +66,8 @@ function createHarness() {
       delivered.push(evidence)
       openChildWork.observe(sessionId, evidence)
       reconcileAgentChildWorkEvidence({ store, admission, parent, evidence, provider: 'pi' })
-    }
+    },
+    new PiPromptSuggestions(undefined, undefined)
   )
   const runningViews = () => {
     const children = store.getChildren(parent)

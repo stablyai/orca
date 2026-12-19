@@ -67,6 +67,7 @@ export type PiRpcLaunchPartDeps = {
   resolveFullAccess?: () => boolean
   ensureBackgroundWorkBridge?: () => Promise<PiBackgroundWorkLaunch | null>
   managedExtensionsEnabled?: () => boolean
+  promptSuggestions?: () => boolean
   logger?: StructuredAgentSessionLogger
   /** Where a chat's standing instructions are written for Pi to read. */
   dataDirectory: string
@@ -260,6 +261,7 @@ export function piRpcLaunchPart(
         ...(instructionsFile ? { instructionsFile } : {}),
         ...(skillDirs.length > 0 ? { skillDirs } : {}),
         ...(tools ? { tools } : {}),
+        ...(deps.promptSuggestions?.() ? { promptSuggestionWidget: true } : {}),
         ...(botServers
           ? {
               botTools: {
