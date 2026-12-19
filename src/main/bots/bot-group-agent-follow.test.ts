@@ -3,6 +3,7 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   hostTestOperationId,
+  HOST_TEST_NOW,
   HOST_TEST_LOCATION
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import {
@@ -97,7 +98,7 @@ async function existingMember() {
     if (sync) {
       await syncBotLaunchOptions(groups.runtime, botId, saved, initial, {
         via: 'settings',
-        at: Date.now()
+        at: HOST_TEST_NOW
       })
     }
   }
