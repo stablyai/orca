@@ -57,8 +57,11 @@ export class SessionSearchPostings {
        ORDER BY messages_fts.rowid DESC`
     )
     const values = window.after === null ? [expression] : [expression, window.after]
+    const point = this.db.prepare(
+      'SELECT rowid FROM messages_fts WHERE messages_fts MATCH ? AND rowid IN (SELECT ?)'
+    )
     const matchesConversation =
-      this.scope === 'conversation' ? this.conversationMatcher(expression) : null
+      this.scope === 'conversation' ? this.conversationMatcher(expression, point) : null
     for (const posting of statement.iterate(...values)) {
       if (!this.examinePosting()) {
         return
@@ -84,11 +87,11 @@ export class SessionSearchPostings {
   }
 
   // Eligible IDs arrive in descending order. Share a bounded FTS seek only for nearby IDs.
-  private conversationMatcher(expression: string): (id: number) => boolean {
+  private conversationMatcher(
+    expression: string,
+    point: ReturnType<SyncDatabase['prepare']>
+  ): (id: number) => boolean {
     const match = scopedExpression(this.scope, expression)
-    const point = this.db.prepare(
-      'SELECT rowid FROM messages_fts WHERE messages_fts MATCH ? AND rowid IN (SELECT ?)'
-    )
     let range: ReturnType<SyncDatabase['prepare']> | undefined
     let lower = Infinity
     let width = 1
