@@ -1,8 +1,5 @@
-import {
-  isSafeUnicodeWindowsBatchHookPath,
-  WINDOWS_CMD_SAFE_PATH,
-  wrapWindowsHookCommand
-} from './windows-hook-command'
+import { WINDOWS_CMD_SAFE_PATH } from './windows-hook-command'
+import { wrapWindowsGuardedBatchHookCommand } from './windows-guarded-cmd-hook-command'
 
 // UNC paths cannot be started consistently by all Windows hook hosts.
 const WINDOWS_DRIVE_LETTER_PATH = /^[A-Za-z]:\\/
@@ -16,15 +13,14 @@ export function wrapWindowsDirectCmdHookCommand(scriptPath: string): string | nu
   return scriptPath.replaceAll('\\', '/')
 }
 
-/** Cmd-safe paths avoid per-event PowerShell startup; other paths use the encoded launcher. */
-export function wrapWindowsBatchHookCommand(scriptPath: string): string {
-  return (
-    wrapWindowsDirectCmdHookCommand(scriptPath) ??
-    wrapWindowsHookCommand(
-      scriptPath,
-      {},
-      // Guarded Unicode .cmd paths skip loading the policy cmdlet (#26382).
-      { useProcessPolicyEnvironment: isSafeUnicodeWindowsBatchHookPath(scriptPath) }
-    )
-  )
+/** Routes batch hook callers through the shared pane-and-target Windows guard. */
+export function wrapWindowsBatchHookCommand(
+  scriptPath: string,
+  options: { fallbackStdout?: string; stdinMayStayOpen?: boolean } = {}
+): string {
+  return wrapWindowsGuardedBatchHookCommand(scriptPath, {
+    quoting: 'quoted',
+    fallbackStdout: options.fallbackStdout,
+    stdinMayStayOpen: options.stdinMayStayOpen
+  })
 }

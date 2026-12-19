@@ -72,14 +72,7 @@ export function getInstalledManagedEventHookForms(
     ]
   }
   // An installed exec form proves its CLI accepted it, whatever the probe now reports.
-  return exePath
-    ? [
-        form(null),
-        form(exePath, { execForm: true }),
-        form(exePath, { execForm: true, unguarded: true }),
-        form(exePath)
-      ]
-    : [form(null)]
+  return exePath ? [form(null), form(exePath, { execForm: true }), form(exePath)] : [form(null)]
 }
 
 /** The POSIX managed entry, local or remote; PreToolUse outlasts the script's wait for Orca. */

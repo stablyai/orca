@@ -35,10 +35,13 @@ function buildPosixBranch(
   return `if ${paneGuard}${homeGuard}[ -f ${posixScript} ] && [ -r ${posixScript} ] && [ -x ${posixScript} ]; then ${parentCapture}/bin/sh ${posixScript}; else ${missingScriptFallback}; fi`
 }
 
-// Claude echoes this command after /compact and the event is rare, so it stays short and unguarded.
+// Claude echoes this command after /compact; keep it short while still gating on pane presence.
 export function wrapRuntimeHomePosixHookCommand(scriptBaseName: string): string {
   assertManagedScriptBaseName(scriptBaseName)
-  return buildPosixBranch(scriptBaseName, POSIX_HOOK_STDIN_DRAIN_COMMAND, { requireHome: true })
+  return buildPosixBranch(scriptBaseName, POSIX_HOOK_STDIN_DRAIN_COMMAND, {
+    requireHome: true,
+    requirePane: true
+  })
 }
 
 export function usesPosixExecHookDrain(scriptBaseName: string): boolean {
@@ -73,11 +76,13 @@ export function wrapRuntimeHomeHookCommand(
   const powershell = '"${SYSTEMROOT-}/System32/WindowsPowerShell/v1.0/powershell.exe"'
   const powershellFallback = options.neutralJsonWhenMissing ? "; Write-Output '{}'" : ''
   const powershellCommand = `$homePath = $env:HOME -replace '^/([A-Za-z])/', '$1:/'; $scriptPath = Join-Path $homePath '.orca\\agent-hooks\\${scriptBaseName}.cmd'; if (Test-Path -LiteralPath $scriptPath -PathType Leaf) { & $scriptPath; exit $LASTEXITCODE }${powershellFallback}; ${WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD}; [Console]::In.ReadToEnd() | Out-Null; exit 0`
-  const encodedCommand = encodeWindowsPowerShellHookCommand(powershellCommand)
+  const encodedCommand = encodeWindowsPowerShellHookCommand(powershellCommand, {
+    paneGuardFallback: options.neutralJsonWhenMissing ? '{}' : null
+  })
   // Match native launcher switches to preserve AV compatibility across both entry paths.
   const powershellInvocation = `${powershell} ${WINDOWS_POWERSHELL_HOOK_SWITCHES} -EncodedCommand ${encodedCommand}`
   const encodedWindowsBranch = `if [ -f ${powershell} ]; then ${powershellInvocation}; else ${windowsMissingScriptFallback}; fi`
-  const windowsBranch = `if [ -f ${windowsScript} ]; then case "\${HOME-}" in ${WINDOWS_GIT_BASH_RUNTIME_HOME_UNSAFE}) ${encodedWindowsBranch} ;; *) ${windowsScript} ;; esac; else ${windowsMissingScriptFallback}; fi`
+  const windowsBranch = `if ${POSIX_ORCA_PANE_GUARD} && [ -f ${windowsScript} ]; then case "\${HOME-}" in ${WINDOWS_GIT_BASH_RUNTIME_HOME_UNSAFE}) ${encodedWindowsBranch} ;; *) ${windowsScript} ;; esac; else ${windowsMissingScriptFallback}; fi`
   const posixBranch = buildPosixBranch(scriptBaseName, posixMissingScriptFallback, {
     requirePane: true
   })

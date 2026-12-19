@@ -6,6 +6,7 @@ import { runProcessSync } from '@orca/process-host'
 import {
   buildWindowsGuardedCmdHookCommand,
   parseWindowsGuardedCmdHookCommand,
+  parseWindowsGuardedCmdHookCommandDetails,
   shouldRepairOrphanedWindowsHookCommand,
   wrapWindowsGuardedBatchHookCommand
 } from './windows-guarded-cmd-hook-command'
@@ -21,13 +22,15 @@ function decodeEncodedPowerShell(command: string): string {
 }
 
 describe('Windows guarded cmd.exe batch hook command', () => {
-  it('wraps cmd-safe drive paths with an existence guard and round-trips through ownership parsing', () => {
+  it('wraps cmd-safe drive paths with pane and existence guards across unquoted, quoted, and argv forms', () => {
     const preToolPath = 'C:\\Users\\Alice_1\\.orca\\agent-hooks\\antigravity-pre-tool-use.cmd'
     const stopPath = 'D:\\Users\\RUN~1\\.orca\\agent-hooks\\antigravity-stop.cmd'
+    const copilotPath = 'C:\\Users\\Alice_1\\.orca\\agent-hooks\\copilot-hook.cmd'
+    const jcodePath = 'C:\\Users\\Alice_1\\.orca\\agent-hooks\\jcode-hook.cmd'
 
     const silent = buildWindowsGuardedCmdHookCommand(preToolPath, { env: ENV })
     expect(silent).toBe(
-      `C:\\Windows\\System32\\cmd.exe /d /v:off /c if exist ${preToolPath} (call ${preToolPath} 2^>nul ^|^| exit /b 0)`
+      `C:\\Windows\\System32\\cmd.exe /d /v:off /c (if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) ^& if exist ${preToolPath} (call ${preToolPath} 2^>nul ^|^| exit /b 0)`
     )
     expect(parseWindowsGuardedCmdHookCommand(silent!)).toBe(preToolPath)
     expect(shouldRepairOrphanedWindowsHookCommand(silent!)).toBe(false)
@@ -38,19 +41,67 @@ describe('Windows guarded cmd.exe batch hook command', () => {
       env: ENV
     })
     expect(withFallback).toBe(
-      `C:\\Windows\\System32\\cmd.exe /d /v:off /c if exist ${stopPath} (call ${stopPath} 2^>nul ^|^| exit /b 0) else (echo {})`
+      `C:\\Windows\\System32\\cmd.exe /d /v:off /c (if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE (echo {}^& exit 0)) ^& if exist ${stopPath} (call ${stopPath} 2^>nul ^|^| exit /b 0) else (echo {})`
     )
     expect(parseWindowsGuardedCmdHookCommand(withFallback!)).toBe(stopPath)
     expect(shouldRepairOrphanedWindowsHookCommand(withFallback!)).toBe(false)
     expect(createManagedCommandMatcher('antigravity-stop.cmd')(withFallback!)).toBe(true)
 
-    // agy's Go `cmd /c` launchers turn the quotes of the #56312 form into \" that cmd.exe cannot
-    // run, so that form stays owned (replaced, never duplicated) but is always repaired.
+    // Quoted PowerShell/cmd form with fixed event argument (Copilot) and exact {} fallback.
+    const quotedWithArg = buildWindowsGuardedCmdHookCommand(copilotPath, {
+      quoting: 'quoted',
+      args: ['SessionStart'],
+      fallbackStdout: '{}',
+      env: ENV
+    })
+    expect(quotedWithArg).toBe(
+      `C:\\Windows\\System32\\cmd.exe /d /v:off /c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE (echo {}& exit 0)) & if exist ${copilotPath} (call ${copilotPath} SessionStart 2>nul || exit /b 0) else (echo {})"`
+    )
+    expect(parseWindowsGuardedCmdHookCommandDetails(quotedWithArg!)).toEqual({
+      scriptPath: copilotPath,
+      args: ['SessionStart'],
+      quoting: 'quoted',
+      hasPaneGuard: true
+    })
+    expect(createManagedCommandMatcher('copilot-hook.cmd')(quotedWithArg!)).toBe(true)
+
+    // Non-`{}` exact replies (e.g. Cursor beforeSubmitPrompt) refuse cmd fast path unless allowJsonObjectFallback is set.
+    expect(
+      buildWindowsGuardedCmdHookCommand(stopPath, {
+        fallbackStdout: '{"continue":true}',
+        env: ENV
+      })
+    ).toBeNull()
+    expect(
+      buildWindowsGuardedCmdHookCommand(stopPath, {
+        fallbackStdout: '{"decision":""}',
+        allowJsonObjectFallback: true,
+        env: ENV
+      })
+    ).toBe(withFallback)
+
+    // Argv-tokenized form for JCode (forward-slash exe + single-quoted /c argument).
+    const argvCmd = buildWindowsGuardedCmdHookCommand(jcodePath, { quoting: 'argv', env: ENV })
+    expect(argvCmd).toBe(
+      `C:/Windows/System32/cmd.exe /d /v:off /c '(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) & if exist ${jcodePath} (call ${jcodePath} 2>nul || exit /b 0)'`
+    )
+    expect(parseWindowsGuardedCmdHookCommandDetails(argvCmd!)).toEqual({
+      scriptPath: jcodePath,
+      args: [],
+      quoting: 'argv',
+      hasPaneGuard: true
+    })
+    expect(createManagedCommandMatcher('jcode-hook.cmd')(argvCmd!)).toBe(true)
+
+    // Legacy #56312 quoted and #65488 pre-pane caret forms stay owned but are always repaired.
     const legacyQuoted = `C:\\Windows\\System32\\cmd.exe /d /v:off /c "if exist ${stopPath} (call ${stopPath} 2>nul || exit /b 0) else (echo {})"`
+    const legacyCaret = `C:\\Windows\\System32\\cmd.exe /d /v:off /c if exist ${stopPath} (call ${stopPath} 2^>nul ^|^| exit /b 0) else (echo {})`
     expect(withFallback).not.toContain('"')
-    expect(parseWindowsGuardedCmdHookCommand(legacyQuoted)).toBe(stopPath)
-    expect(createManagedCommandMatcher('antigravity-stop.cmd')(legacyQuoted)).toBe(true)
-    expect(shouldRepairOrphanedWindowsHookCommand(legacyQuoted)).toBe(true)
+    for (const legacy of [legacyQuoted, legacyCaret]) {
+      expect(parseWindowsGuardedCmdHookCommand(legacy)).toBe(stopPath)
+      expect(createManagedCommandMatcher('antigravity-stop.cmd')(legacy)).toBe(true)
+      expect(shouldRepairOrphanedWindowsHookCommand(legacy)).toBe(true)
+    }
 
     // Nonstandard spaced/unsafe SystemRoot refuses cmd fast path rather than hardcoding C:\Windows.
     expect(
@@ -176,22 +227,41 @@ describe('Windows guarded cmd.exe batch hook command', () => {
         `C:\\Tools\\cmd.exe /d /v:off /c "if exist ${path} (call ${path} 2>nul || exit /b 0)"`
       ]
     ]
-    // Each tampered case must be rejected in both the legacy quoted and the current caret form.
+    // Each tampered case must be rejected in legacy quoted, legacy caret, and pane-guarded forms.
     const toCaretForm = (legacy: string) =>
       legacy.replace(' /c "', ' /c ').replace(/"$/, '').replace('2>nul || ', '2^>nul ^|^| ')
+    const toPaneCaretForm = (legacy: string) => {
+      const hasFallback = legacy.includes('else (echo {})')
+      const pane = hasFallback
+        ? '(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE (echo {}^& exit 0)) ^& '
+        : '(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) ^& '
+      return toCaretForm(legacy).replace(' /c if exist ', ` /c ${pane}if exist `)
+    }
     expect(
-      toCaretForm(
+      toPaneCaretForm(
         `C:\\Windows\\System32\\cmd.exe /d /v:off /c "if exist ${path} (call ${path} 2>nul || exit /b 0)"`
       )
     ).toBe(valid)
     for (const [matches, legacy] of tampered) {
       expect(matches(legacy), legacy).toBe(false)
       expect(matches(toCaretForm(legacy)), toCaretForm(legacy)).toBe(false)
+      expect(matches(toPaneCaretForm(legacy)), toPaneCaretForm(legacy)).toBe(false)
     }
+    // Mismatched fallback between the no-pane exit and missing-file else clause must be rejected.
+    expect(
+      matchesStop(
+        `C:\\Windows\\System32\\cmd.exe /d /v:off /c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE (echo {}& exit 0)) & if exist ${path} (call ${path} 2>nul || exit /b 0)"`
+      )
+    ).toBe(false)
+    expect(
+      matchesStop(
+        `C:\\Windows\\System32\\cmd.exe /d /v:off /c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) & if exist ${path} (call ${path} 2>nul || exit /b 0) else (echo {})"`
+      )
+    ).toBe(false)
   })
 
   it.skipIf(process.platform !== 'win32')(
-    'exits 0 with expected fallback when missing and executes the wrapper when present under real cmd.exe',
+    'exits 0 outside Orca and when missing, and runs the target once with ORCA_PANE_KEY or ORCA_AGENT_PANE under real Windows shells',
     () => {
       const dir = mkdtempSync(join(tmpdir(), 'orca-guarded-cmd-'))
       try {
@@ -204,66 +274,135 @@ describe('Windows guarded cmd.exe batch hook command', () => {
         })
         const stopCmd = wrapWindowsGuardedBatchHookCommand(stopPath, {
           fallbackStdout: '{"decision":""}',
+          allowJsonObjectFallback: true,
           stdinMayStayOpen: true
         })
+        const quotedStopCmd = wrapWindowsGuardedBatchHookCommand(stopPath, {
+          quoting: 'quoted',
+          fallbackStdout: '{}'
+        })
 
+        const baseEnv = Object.fromEntries(
+          Object.entries(process.env).filter(
+            ([k]) => k.toUpperCase() !== 'ORCA_PANE_KEY' && k.toUpperCase() !== 'ORCA_AGENT_PANE'
+          )
+        )
         const cmdExe = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe')
-        const launchers = [
+        const psExe = join(
+          process.env.SystemRoot ?? 'C:\\Windows',
+          'System32',
+          'WindowsPowerShell',
+          'v1.0',
+          'powershell.exe'
+        )
+        const unquotedLaunchers = [
           // agy hooks: SysProcAttr.CmdLine = `cmd /s /c "<command>"`.
-          (command: string) =>
+          (command: string, env: NodeJS.ProcessEnv) =>
             runProcessSync({
               program: cmdExe,
               args: ['/s', '/c', `"${command}"`],
+              env,
               windowsVerbatimArguments: true,
               timeoutMs: 5000
             }),
           // agy statusline and pre-1.5.8 hooks: Go exec.Command("cmd", "/c", command) escaping.
-          (command: string) =>
-            runProcessSync({ program: cmdExe, args: ['/c', command], timeoutMs: 5000 }),
-          // agy run_command tool (cortex escapeOuterCmd), not hooks: `cmd /d /s /c "<command>"`.
-          (command: string) =>
+          (command: string, env: NodeJS.ProcessEnv) =>
+            runProcessSync({ program: cmdExe, args: ['/c', command], env, timeoutMs: 5000 }),
+          // agy run_command tool / Node shell:true: `cmd /d /s /c "<command>"`.
+          (command: string, env: NodeJS.ProcessEnv) =>
             runProcessSync({
               program: cmdExe,
               args: ['/d', '/s', '/c', `"${command}"`],
+              env,
               windowsVerbatimArguments: true,
               timeoutMs: 5000
             })
         ]
 
-        for (const runViaCmd of launchers) {
-          rmSync(hooksDir, { recursive: true, force: true })
-          // Missing scripts must fail open with exit 0 and no stderr.
-          const missingPreTool = runViaCmd(preToolCmd)
-          expect(missingPreTool).toMatchObject({ code: 0, stdout: '', stderr: '', timedOut: false })
+        const paneEnvs = [
+          { ...baseEnv, ORCA_PANE_KEY: 'tab-1:leaf-1' },
+          { ...baseEnv, ORCA_AGENT_PANE: 'tab-1:leaf-1' }
+        ]
 
-          const missingStop = runViaCmd(stopCmd)
-          expect(missingStop.code).toBe(0)
-          expect(missingStop.stderr).toBe('')
-          expect(missingStop.timedOut).toBe(false)
-          expect(JSON.parse(missingStop.stdout.trim())).toEqual(
+        for (const runViaCmd of unquotedLaunchers) {
+          // Present scripts must NOT execute outside Orca (no pane env).
+          mkdirSync(hooksDir, { recursive: true })
+          writeFileSync(preToolPath, '@echo off\r\necho SHOULD_NOT_RUN\r\nexit /b 9\r\n')
+          writeFileSync(stopPath, '@echo off\r\necho {"decision":"RAN"}\r\nexit /b 0\r\n')
+
+          const outsidePreTool = runViaCmd(preToolCmd, baseEnv)
+          expect(outsidePreTool).toMatchObject({ code: 0, stdout: '', stderr: '', timedOut: false })
+          const outsideStop = runViaCmd(stopCmd, baseEnv)
+          expect(outsideStop).toMatchObject({ code: 0, stderr: '', timedOut: false })
+          expect(JSON.parse(outsideStop.stdout.trim())).toEqual(
             preToolCmd.includes('-EncodedCommand') ? { decision: '' } : {}
           )
 
-          // Present scripts execute and return their output.
-          mkdirSync(hooksDir, { recursive: true })
-          writeFileSync(preToolPath, '@echo off\r\nexit /b 0\r\n')
-          writeFileSync(stopPath, '@echo off\r\necho {"decision":""}\r\nexit /b 0\r\n')
+          for (const paneEnv of paneEnvs) {
+            rmSync(hooksDir, { recursive: true, force: true })
+            // Missing scripts must fail open with exit 0 and no stderr.
+            const missingPreTool = runViaCmd(preToolCmd, paneEnv)
+            expect(missingPreTool).toMatchObject({
+              code: 0,
+              stdout: '',
+              stderr: '',
+              timedOut: false
+            })
 
-          const presentPreTool = runViaCmd(preToolCmd)
-          expect(presentPreTool).toMatchObject({ code: 0, stdout: '', stderr: '', timedOut: false })
+            const missingStop = runViaCmd(stopCmd, paneEnv)
+            expect(missingStop.code).toBe(0)
+            expect(missingStop.stderr).toBe('')
+            expect(missingStop.timedOut).toBe(false)
+            expect(JSON.parse(missingStop.stdout.trim())).toEqual(
+              preToolCmd.includes('-EncodedCommand') ? { decision: '' } : {}
+            )
 
-          const presentStop = runViaCmd(stopCmd)
-          expect(presentStop.code).toBe(0)
-          expect(presentStop.stderr).toBe('')
-          expect(presentStop.stdout.trim()).toBe('{"decision":""}')
+            // Present scripts execute and return their output.
+            mkdirSync(hooksDir, { recursive: true })
+            writeFileSync(preToolPath, '@echo off\r\nexit /b 0\r\n')
+            writeFileSync(stopPath, '@echo off\r\necho {"decision":""}\r\nexit /b 0\r\n')
 
-          // A failing script fails open only if the carets reach the inner cmd.exe as 2>nul and ||.
-          if (!preToolCmd.includes('-EncodedCommand')) {
-            writeFileSync(preToolPath, '@echo off\r\necho boom 1>&2\r\nexit /b 1\r\n')
-            const failingPreTool = runViaCmd(preToolCmd)
-            expect(failingPreTool).toMatchObject({ code: 0, stderr: '', timedOut: false })
+            const presentPreTool = runViaCmd(preToolCmd, paneEnv)
+            expect(presentPreTool).toMatchObject({
+              code: 0,
+              stdout: '',
+              stderr: '',
+              timedOut: false
+            })
+
+            const presentStop = runViaCmd(stopCmd, paneEnv)
+            expect(presentStop.code).toBe(0)
+            expect(presentStop.stderr).toBe('')
+            expect(presentStop.stdout.trim()).toBe('{"decision":""}')
+
+            // A failing script fails open only if the carets reach the inner cmd.exe as 2>nul and ||.
+            if (!preToolCmd.includes('-EncodedCommand')) {
+              writeFileSync(preToolPath, '@echo off\r\necho boom 1>&2\r\nexit /b 1\r\n')
+              const failingPreTool = runViaCmd(preToolCmd, paneEnv)
+              expect(failingPreTool).toMatchObject({ code: 0, stderr: '', timedOut: false })
+            }
           }
         }
+
+        // Quoted form runs under PowerShell 5.1 as well as cmd /d /s /c.
+        mkdirSync(hooksDir, { recursive: true })
+        writeFileSync(stopPath, '@echo off\r\necho {"ran":true}\r\nexit /b 0\r\n')
+        const psOutside = runProcessSync({
+          program: psExe,
+          args: ['-NoProfile', '-Command', quotedStopCmd],
+          env: baseEnv,
+          timeoutMs: 10000
+        })
+        expect(psOutside).toMatchObject({ code: 0, stderr: '', timedOut: false })
+        expect(JSON.parse(psOutside.stdout.trim())).toEqual({})
+        const psInside = runProcessSync({
+          program: psExe,
+          args: ['-NoProfile', '-Command', quotedStopCmd],
+          env: paneEnvs[1],
+          timeoutMs: 10000
+        })
+        expect(psInside).toMatchObject({ code: 0, stderr: '', timedOut: false })
+        expect(JSON.parse(psInside.stdout.trim())).toEqual({ ran: true })
       } finally {
         rmSync(dir, { recursive: true, force: true })
       }

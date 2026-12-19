@@ -1,12 +1,7 @@
 import { dirname, join, win32 } from 'node:path'
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
-import {
-  buildWindowsHookPowerShellCommand,
-  isSafeUnicodeWindowsBatchHookPath
-} from '../agent-hooks/installation/commands/windows-hook-command'
-import { wrapWindowsDirectCmdHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
-import { wrapWindowsPowerShellEncodedCommand } from '../agent-hooks/installation/commands/windows-powershell-hook-launcher'
+import { wrapWindowsGuardedBatchHookCommand } from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
 import {
   createManagedCommandMatcher,
   removeManagedCommands,
@@ -124,21 +119,13 @@ export function getPosixManagedCommand(scriptPath: string, eventName: CursorEven
 
 export function getWindowsManagedCommand(scriptPath: string, eventName: CursorEvent): string {
   const response = getCursorHookResponse(eventName)
-  const entryPath = response === '{}' ? scriptPath : getWindowsPromptWrapperScriptPath(scriptPath)
-  const direct = wrapWindowsDirectCmdHookCommand(entryPath)
-  if (direct) {
-    return direct
-  }
-  const command = buildWindowsHookPowerShellCommand(
-    scriptPath,
-    { [CURSOR_HOOK_RESPONSE_ENV]: response },
-    { fallbackStdout: response }
-  )
-  // PowerShell 5.1 defaults to the ANSI code page when translating hook stdin.
-  return wrapWindowsPowerShellEncodedCommand(
-    `[Console]::InputEncoding = New-Object System.Text.UTF8Encoding; $OutputEncoding = [Console]::InputEncoding; ${command}`,
-    { useProcessPolicyEnvironment: isSafeUnicodeWindowsBatchHookPath(scriptPath) }
-  )
+  // Quoted non-{} replies (beforeSubmitPrompt's {"continue":true}) use the UTF-8 encoded guard.
+  return wrapWindowsGuardedBatchHookCommand(scriptPath, {
+    quoting: 'quoted',
+    fallbackStdout: response,
+    hookEnv: { [CURSOR_HOOK_RESPONSE_ENV]: response },
+    utf8: true
+  })
 }
 
 export function getManagedCommand(scriptPath: string, eventName: CursorEvent): string {

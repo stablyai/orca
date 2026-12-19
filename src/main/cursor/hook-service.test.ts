@@ -42,15 +42,20 @@ function buildLegacyPowerShellHook(scriptPath: string, response: string): string
 }
 
 describe('Cursor Windows hook command routing', () => {
-  it('registers direct forward-slash .cmd paths for cmd-safe profiles without PowerShell', () => {
+  it('registers guarded cmd.exe commands for {} events on cmd-safe profiles and exact UTF-8 PowerShell for beforeSubmitPrompt', () => {
     const core = 'C:\\Users\\dev\\.orca\\agent-hooks\\cursor-hook.cmd'
-    expect(getWindowsManagedCommand(core, 'beforeSubmitPrompt')).toBe(
-      `C:/Users/dev/.orca/agent-hooks/${CURSOR_WINDOWS_PROMPT_WRAPPER_FILE_NAME}`
+    const promptDecoded = decodePowerShellEncodedCommand(
+      getWindowsManagedCommand(core, 'beforeSubmitPrompt')
     )
+    expect(promptDecoded).toContain(
+      `if (-not ($env:ORCA_PANE_KEY -or $env:ORCA_AGENT_PANE)) { Write-Output '{"continue":true}'; exit 0 };`
+    )
+    expect(promptDecoded).toContain(`Write-Output '{"continue":true}';`)
     for (const event of CURSOR_EVENTS.filter((candidate) => candidate !== 'beforeSubmitPrompt')) {
-      expect(getWindowsManagedCommand(core, event)).toBe(
-        'C:/Users/dev/.orca/agent-hooks/cursor-hook.cmd'
-      )
+      const cmd = getWindowsManagedCommand(core, event)
+      expect(cmd).toContain('if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE')
+      expect(cmd).toContain(`if exist ${core}`)
+      expect(cmd).not.toContain('-EncodedCommand')
     }
   })
 
