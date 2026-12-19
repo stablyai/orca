@@ -68,6 +68,7 @@ export function ChatBehaviorSetting({
     entries.backgroundCompaction,
     entries.claudeArtifactTool,
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
+    entries.gentleSteer,
     entries.scrollToLatestOnSend,
     entries.markNewMessages,
     entries.linkPreviews,
@@ -232,6 +233,24 @@ export function ChatBehaviorSetting({
           />
         </SearchableSetting>
       ) : null}
+      <SearchableSetting
+        {...entries.gentleSteer}
+        id={entries.gentleSteer.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <NativeChatHostSwitchSetting
+          settings={settings}
+          hostScope={hostScope}
+          settingKey="nativeChatGentleSteer"
+          label={entries.gentleSteer.title}
+          description={entries.gentleSteer.description}
+          ariaLabel={t(
+            'components.settings.nativeChat.gentleSteerToggleLabel',
+            'Toggle letting Claude finish its current step'
+          )}
+        />
+      </SearchableSetting>
       <SearchableSetting
         {...entries.scrollToLatestOnSend}
         id={entries.scrollToLatestOnSend.targetSectionId}
