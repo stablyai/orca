@@ -1,6 +1,6 @@
 # Install, upgrade, and roll back Quibo locally
 
-Build Quibo from source and install it on macOS (Apple Silicon) or Linux (Ubuntu 24.04+ or Debian 13+).
+Build Quibo from source and install it on macOS (Apple Silicon or Intel) or Linux (Ubuntu 24.04+ or Debian 13+).
 
 The first run downloads tools and dependencies and can take well over 5 minutes. Later rebuilds are faster. The build time has not been measured.
 
@@ -49,11 +49,7 @@ pnpm -C mobile install --frozen-lockfile
 
 **macOS**
 
-```sh
-pnpm build:unpack
-```
-
-The app is at `dist/mac-arm64/Quibo.app`. This builds for your Mac's processor only. Do not use `pnpm build:mac` here: it builds two processor types and needs extra setup.
+Nothing else to build here. [`scripts/build-local-mac.sh`](../../scripts/build-local-mac.sh) builds and installs in [step 3](#3-back-up-then-install). It does not install the `mobile` dependencies, so run the second command above first.
 
 **Linux**
 
@@ -83,13 +79,21 @@ ditto ~/Library/Application\ Support/orca "$B/profile"
 ditto ~/.orca "$B/dot-orca"
 
 # Keep the old app (skip on first install)
-mv /Applications/Quibo.app "$B/Quibo.app"
+mv ~/Applications/Quibo.app "$B/Quibo.app"
 
-# Install the new one
-ditto dist/mac-arm64/Quibo.app /Applications/Quibo.app
+# Build and install the new one
+scripts/build-local-mac.sh
 ```
 
-Do not copy a new app on top of the old one. Move the old one away first, as above.
+Move the old app away before you run the script: it replaces `~/Applications/Quibo.app` without keeping a copy, and it does not back up your data. If your old app is in `/Applications`, move that one instead: `mv /Applications/Quibo.app "$B/Quibo.app"`.
+
+The script:
+
+- stops if the Quibo in `~/Applications` is running
+- installs the root dependencies and builds for your Mac's processor only
+- ad-hoc signs the app and installs it to `~/Applications/Quibo.app`
+
+The app version includes the commit it was built from. To preview without building or installing, run `scripts/build-local-mac.sh --dry-run`.
 
 **Linux**
 
@@ -109,15 +113,15 @@ If `dist/` holds more than one `.deb`, delete the old ones and build again, so t
 
 ## 4. Open an unsigned app on macOS
 
-Your local build is not signed with an Apple Developer ID or notarized. An app built on your own Mac usually opens normally. If macOS blocks it (for example, after you copied it from another computer):
+Your local build is ad-hoc signed, not signed with an Apple Developer ID or notarized. An app built on your own Mac usually opens normally. If macOS blocks it (for example, after you copied it from another computer):
 
 1. Try to open Quibo once, then close the warning.
 2. Open **System Settings > Privacy & Security**, scroll down, and click **Open Anyway**.
 
-If macOS says the app is "damaged", remove the download flag. Only do this for a build you made yourself or fully trust:
+If macOS says the app is "damaged" (for example, after you moved it from another Mac), clear its extended attributes. Only do this for a build you made yourself or fully trust:
 
 ```sh
-xattr -dr com.apple.quarantine /Applications/Quibo.app
+xattr -cr ~/Applications/Quibo.app
 ```
 
 ## Upgrade
@@ -144,8 +148,8 @@ Restoring data replaces everything changed since that backup. Skip the data line
 The backup folder holds the app that was installed _before_ that upgrade.
 
 ```sh
-mv /Applications/Quibo.app "$B/Quibo-replaced.app"
-ditto "$B/Quibo.app" /Applications/Quibo.app
+mv ~/Applications/Quibo.app "$B/Quibo-replaced.app"
+ditto "$B/Quibo.app" ~/Applications/Quibo.app
 
 # Restore data (the current data is kept, not deleted)
 mv ~/Library/Application\ Support/orca "$B/profile-replaced"
@@ -171,4 +175,4 @@ mv ~/.orca "$B/dot-orca-replaced"
 cp -a "$B/dot-orca" ~/.orca
 ```
 
-No backup of the old app? Build it again from the old commit (`git switch --detach <commit>`, then steps 2 and 3).
+No backup of the old app? Build it again from the old commit (`git switch --detach <commit>`, then steps 2 and 3). If that commit has no `scripts/build-local-mac.sh`, follow this guide as it was at that commit.
