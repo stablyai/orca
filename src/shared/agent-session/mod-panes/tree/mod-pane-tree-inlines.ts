@@ -30,11 +30,12 @@ export function readWireNode(value: unknown, client: string | null = null): Wire
 
 /** Only http(s) addresses are opened; anything else (javascript:, file:, data:) draws as text. */
 export function modPaneLinkHref(value: unknown): string | null {
-  if (typeof value !== 'string' || value.length > 2048 || !URL.canParse(value)) {
-    return null
-  }
-  const { protocol } = new URL(value)
-  return protocol === 'https:' || protocol === 'http:' ? value : null
+  // A pattern, not `URL`: the phone app shares this, and older iPhones have no `URL.canParse`.
+  return typeof value === 'string' &&
+    value.length <= 2048 &&
+    /^https?:\/\/[^\s/?#]\S*$/i.test(value)
+    ? value
+    : null
 }
 
 /** What a pane's Markdown keeps of an address: an http(s) link, and no file, relative or image
