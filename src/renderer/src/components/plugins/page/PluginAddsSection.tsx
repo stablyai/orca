@@ -52,7 +52,12 @@ import {
   isPluginContributionLive,
   pluginCommandUnavailableReason
 } from './plugin-contribution-action-availability'
-import { shadowedKeybindingTitles } from '../presentation/plugin-keybinding-conflicts'
+import {
+  effectivePluginShortcutKeys,
+  shadowedKeybindingTitles
+} from '../presentation/plugin-keybinding-conflicts'
+import { pluginCommandKeybindingActionId } from '../../../../../shared/plugins/contributions/plugin-command-actions'
+import type { PluginKeybindingActionId } from '../../../../../shared/keybindings/types'
 import type { PluginContributionSummaryItem } from '../../../../../shared/plugins/contributions/plugin-contribution-summary'
 import {
   describePluginContributions,
@@ -113,6 +118,8 @@ type AddsCommand = {
   id: string
   title: string
   keybindings: readonly { key: string; when: string }[]
+  /** The command's keybinding action, when the plugin key is known; a saved override replaces the declared keys at dispatch. */
+  actionId?: PluginKeybindingActionId
   replaces?: string
   replacedBy?: string
   /** Set once the plugin is on, so the row can run it exactly as the palette would. */
@@ -133,14 +140,23 @@ function CommandRow({
   const workspaceBoardAvailable = useWorkspaceBoardAvailable()
   const platform = getShortcutPlatform()
   const binding = command.keybindings[0]
-  const shadowed = binding
-    ? shadowedKeybindingTitles(
-        binding.key,
-        platform,
-        overrides,
-        boardAwareInactiveActionIds(floatingWorkspaceShortcutsActive, workspaceBoardAvailable)
-      )
+  // Why effective keys: a saved override for this command is what dispatch runs.
+  const effectiveKeys = binding
+    ? effectivePluginShortcutKeys({ key: binding.key, actionId: command.actionId }, overrides)
     : []
+  const effectiveBinding = effectiveKeys[0]
+  const shadowed = [
+    ...new Set(
+      effectiveKeys.flatMap((key) =>
+        shadowedKeybindingTitles(
+          key,
+          platform,
+          overrides,
+          boardAwareInactiveActionIds(floatingWorkspaceShortcutsActive, workspaceBoardAvailable)
+        )
+      )
+    )
+  ]
   // An alias of an inactive floating action, or of a board this profile lacks, cannot run: no Run control.
   const runnable =
     command.live !== undefined &&
@@ -188,9 +204,11 @@ function CommandRow({
         )
       }
       trailing={
-        binding || runnable ? (
+        effectiveBinding || runnable ? (
           <span className="flex items-center gap-2">
-            {binding ? <ShortcutKeyCombo keys={formatKeybinding(binding.key, platform)} /> : null}
+            {effectiveBinding ? (
+              <ShortcutKeyCombo keys={formatKeybinding(effectiveBinding, platform)} />
+            ) : null}
             {runnable && command.live ? (
               <PluginContributionActionCommand
                 command={command.live}
@@ -323,6 +341,7 @@ export function PluginAddsSection({
   const previewCommands = preview?.manifest.contributes.commands.map((command) => ({
     id: command.id,
     title: command.title,
+    actionId: pluginCommandKeybindingActionId(preview.pluginKey, command.id),
     replaces: command.replaces,
     keybindings: preview.manifest.contributes.keybindings
       .filter((binding) => binding.command === command.id)
@@ -330,12 +349,17 @@ export function PluginAddsSection({
   }))
   const rowAction = useContributionRowActions(plugin)
   const events = usePluginWorkerEvents(plugin)
+  const installedPluginKey = plugin?.pluginKey
   const commands: AddsCommand[] =
-    plugin?.commands.map((command) =>
-      isPluginContributionLive(plugin)
-        ? { ...command, live: { ...command, pluginKey: plugin.pluginKey, pluginName: plugin.name } }
-        : command
-    ) ??
+    plugin?.commands.map((command) => ({
+      ...command,
+      ...(installedPluginKey
+        ? { actionId: pluginCommandKeybindingActionId(installedPluginKey, command.id) }
+        : {}),
+      ...(isPluginContributionLive(plugin)
+        ? { live: { ...command, pluginKey: plugin.pluginKey, pluginName: plugin.name } }
+        : {})
+    })) ??
     (summary
       ? summary
           .filter((item) => item.kind === 'commands')

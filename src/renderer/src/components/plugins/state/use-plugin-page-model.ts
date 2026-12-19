@@ -22,9 +22,16 @@ import type { PluginPagePreview } from './use-plugin-catalog'
 import { useInstalledPluginManifest } from './use-plugin-contribution-source'
 import type { PluginFileMatch } from '../../../../../shared/plugins/contributions/plugin-file-match'
 import { pluginPreviewCatalogRevision } from './plugin-preview-cache'
+import { pluginCommandKeybindingActionId } from '../../../../../shared/plugins/contributions/plugin-command-actions'
+import type { PluginKeybindingActionId } from '../../../../../shared/keybindings/types'
 
 /** A shortcut a plugin binds, by the key as written and the command it runs. */
-export type PluginPageShortcut = { key: string; command: string }
+export type PluginPageShortcut = {
+  key: string
+  command: string
+  /** The command's keybinding action, when the command id is known; a saved override replaces `key` at dispatch. */
+  actionId?: PluginKeybindingActionId
+}
 /** A command that runs in place of a built-in action (`replaces`), named before consent. */
 export type PluginPageReplacement = { command: string; action: string }
 
@@ -184,13 +191,18 @@ export function usePluginPageModel({
   let shortcuts: PluginPageShortcut[] | null
   if (plugin) {
     shortcuts = plugin.commands.flatMap((command) =>
-      command.keybindings.map((binding) => ({ key: binding.key, command: command.title }))
+      command.keybindings.map((binding) => ({
+        key: binding.key,
+        command: command.title,
+        actionId: pluginCommandKeybindingActionId(plugin.pluginKey, command.id)
+      }))
     )
   } else if (shownPreview) {
     const { commands, keybindings } = shownPreview.manifest.contributes
     shortcuts = keybindings.map((binding) => ({
       key: binding.key,
-      command: commands.find((command) => command.id === binding.command)?.title ?? binding.command
+      command: commands.find((command) => command.id === binding.command)?.title ?? binding.command,
+      actionId: pluginCommandKeybindingActionId(shownPreview.pluginKey, binding.command)
     }))
   } else {
     shortcuts =

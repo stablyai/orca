@@ -5,13 +5,10 @@ import { useAppStore } from '@/store'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
+import { textFieldClaimsActionKey } from '@/lib/keyboard/text-field-shortcut-policy'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
-import {
-  shortcutProducesText,
-  textInputOwnsComposition
-} from '../../../../shared/keybindings/text-input-shortcut-policy'
+import { textInputOwnsComposition } from '../../../../shared/keybindings/text-input-shortcut-policy'
 
 export function useBotGroupNewThreadShortcut(
   root: RefObject<HTMLDivElement | null>,
@@ -40,10 +37,10 @@ export function useBotGroupNewThreadShortcut(
       if (!keybindingMatchesAction('botGroup.newThread', event, platform, keybindings)) {
         return
       }
-      // AltGr and Option chords that type a character stay with the composer.
+      // The prompt keeps composition, text-producing and editing keys, as with global shortcuts.
       if (
         textInputOwnsComposition(event) ||
-        (shortcutProducesText(event, platform) && isEditableTarget(target))
+        textFieldClaimsActionKey(event, 'botGroup.newThread')
       ) {
         return
       }

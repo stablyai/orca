@@ -31,6 +31,7 @@ function Room({
   return (
     <>
       <div data-testid="room" ref={root}>
+        <div data-testid="prompt" data-native-chat-prompt-editor="true" contentEditable />
         <input data-testid="input" />
         <button data-testid="button" type="button">
           New thread
@@ -145,6 +146,28 @@ describe('useBotGroupNewThreadShortcut', () => {
 
     press(screen.getByTestId('room'), { altKey: true })
     expect(onNewThread).toHaveBeenCalledOnce()
+  })
+
+  it('leaves a composer editing chord bound to New thread with the prompt, but fires it outside', () => {
+    const onNewThread = vi.fn()
+    shortcutState.store.keybindings = { 'botGroup.newThread': ['Mod+A'] }
+    const view = render(<Room onNewThread={onNewThread} />)
+
+    const selectAll = press(screen.getByTestId('prompt'), {
+      key: 'a',
+      code: 'KeyA',
+      metaKey: true
+    })
+    expect(onNewThread).not.toHaveBeenCalled()
+    expect(selectAll.defaultPrevented).toBe(false)
+
+    press(screen.getByTestId('button'), { key: 'a', code: 'KeyA', metaKey: true })
+    expect(onNewThread).toHaveBeenCalledOnce()
+
+    shortcutState.store.keybindings = {}
+    view.rerender(<Room onNewThread={onNewThread} />)
+    press(screen.getByTestId('prompt'), MAC_DEFAULT)
+    expect(onNewThread).toHaveBeenCalledTimes(2)
   })
 
   it('swallows held repeats without starting another thread and respects unbinding', () => {
