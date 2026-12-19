@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { AGENT_HOOK_CONSENT_ACTIVE } from '../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { AGENT_HOOK_CONSENT_ACTIVE } from '../shared/agent-hook-listener/configuration/agent-hook-consent-switch'
 import { HIDDEN_WINDOW_FRAME_PUMP_STOP_CHANNEL } from '../shared/app-lifecycle/windows/hidden-window-frame-pump'
 import { installHiddenWindowFramePump } from './renderer/hidden-window-frame-pump'
 import type { PreloadApi } from './api-types'

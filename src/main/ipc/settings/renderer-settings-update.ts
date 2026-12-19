@@ -1,4 +1,4 @@
-import { AGENT_HOOK_CONSENT_ACTIVE } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { AGENT_HOOK_CONSENT_ACTIVE } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent-switch'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import {
   NEW_TAB_MENU_LAYOUT_SETTING,
@@ -11,7 +11,7 @@ type LegacyTerminalScrollbackSettingsUpdate = Partial<GlobalSettings> & {
 
 export function sanitizeRendererSettingsUpdate(
   args: Partial<GlobalSettings>,
-  agentHookConsentActive = AGENT_HOOK_CONSENT_ACTIVE
+  agentHookConsentActive?: boolean
 ): Partial<GlobalSettings> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This legacy field is removed before the typed update is returned.
   const { terminalScrollbackBytes: _legacyScrollbackBytes, ...sanitizedArgs } =
@@ -23,10 +23,13 @@ export function sanitizeRendererSettingsUpdate(
   delete sanitizedArgs.pluginConsents
   delete sanitizedArgs.disabledPlugins
   delete sanitizedArgs.pluginExternalHostGrants
-  if (agentHookConsentActive) {
-    delete sanitizedArgs.agentHookAdmission
-    delete sanitizedArgs.agentHookConsent
-    delete sanitizedArgs.agentHookPrompt
+  // oxlint-disable-next-line unicorn/no-typeof-undefined -- undeclared outside electron-vite builds; a bare read throws.
+  if (typeof ORCA_AGENT_HOOK_CONSENT_ACTIVE === 'undefined' || ORCA_AGENT_HOOK_CONSENT_ACTIVE) {
+    if (agentHookConsentActive ?? AGENT_HOOK_CONSENT_ACTIVE) {
+      delete sanitizedArgs.agentHookAdmission
+      delete sanitizedArgs.agentHookConsent
+      delete sanitizedArgs.agentHookPrompt
+    }
   }
   // Main-owned: frozen rollout cohorts and one-shot stamps are written only on load.
   delete sanitizedArgs.floatingWorkspaceInSettings

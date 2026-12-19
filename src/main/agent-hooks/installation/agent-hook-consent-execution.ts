@@ -31,7 +31,7 @@ import { shortenHomePath } from './agent-hook-consent-offer'
 import {
   recordAgentHookConsentError,
   recordAgentHookConsentInstallOutcome
-} from './install-telemetry'
+} from './agent-hook-consent-telemetry'
 import { detectLocalTuiAgentCliPresence } from './local-agent-cli-presence'
 import { installManagedAgentHooks, removeManagedAgentHooks } from './managed-agent-hook-controls'
 

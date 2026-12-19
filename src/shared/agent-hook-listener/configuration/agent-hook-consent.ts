@@ -1,3 +1,4 @@
+import { AGENT_HOOK_CONSENT_ACTIVE } from './agent-hook-consent-switch'
 import {
   AGENT_HOOK_TARGETS,
   isAgentHookTarget,
@@ -44,8 +45,7 @@ export type AgentHookConsentDecision = 'granted' | 'declined'
 /** Per-agent answer to "Install hooks for <agent>?"; a missing agent has not been asked. */
 export type AgentHookConsent = Partial<Record<AgentHookConsentTarget, AgentHookConsentDecision>>
 
-// Keep the consent surfaces off until all execution hosts can enforce admission.
-export const AGENT_HOOK_CONSENT_ACTIVE = false
+export { AGENT_HOOK_CONSENT_ACTIVE }
 
 /** Version 1 came from builds that still installed by default, so it proves nothing. */
 export type AgentHookAdmission =
@@ -210,7 +210,9 @@ export function parseAgentHookConsent(value: unknown): AgentHookConsent {
   return consent
 }
 
-export function isAgentHookInstallFailure(status: AgentHookInstallStatus): boolean {
+export function isAgentHookInstallFailure(
+  status: Pick<AgentHookInstallStatus, 'state' | 'managedHooksPresent' | 'failureKind'>
+): boolean {
   return (
     Boolean(status.failureKind) ||
     status.state === 'error' ||

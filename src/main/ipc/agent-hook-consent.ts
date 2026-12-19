@@ -20,7 +20,7 @@ import {
   getAgentHookConsentService,
   type AgentHookConsentStore
 } from '../agent-hooks/installation/agent-hook-consent-service'
-import { recordAgentHookConsentError } from '../agent-hooks/installation/install-telemetry'
+import { recordAgentHookConsentError } from '../agent-hooks/installation/agent-hook-consent-telemetry'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 
 export type RegisterAgentHookConsentHandlersOptions = {
@@ -86,7 +86,8 @@ export function registerAgentHookConsentHandlers(
   ipc.handle(
     'agentHookConsent:read',
     async (_event, ...args: unknown[]): Promise<AgentHookConsentReadResult> => {
-      if (args.length > 1 || !agentHookConsentReadRequestSchema.safeParse(args[0]).success) {
+      const parsed = args.length === 1 ? agentHookConsentReadRequestSchema.safeParse(args[0]) : null
+      if (!parsed?.success) {
         reportIpc(null, { reason: 'invalid_data' })
         return ipcError('invalid_request')
       }

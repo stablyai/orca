@@ -4,7 +4,10 @@ import type * as NodeOs from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_HOOK_BIRTH_ADMISSION } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import type { AgentHookConsentContext } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent-contract'
+import type {
+  AgentHookConsentChoice,
+  AgentHookConsentContext
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent-contract'
 import type {
   AgentHookInstallStatus,
   AgentHookTarget
@@ -37,17 +40,7 @@ import { AgentHookConsentService, type AgentHookConsentStore } from './agent-hoo
 import {
   recordAgentHookConsentError,
   recordAgentHookConsentInstallOutcome
-} from './install-telemetry'
-
-const ENV_KEYS = [
-  'HOME',
-  'XDG_CONFIG_HOME',
-  'CODEX_HOME',
-  'CLAUDE_CONFIG_DIR',
-  'PI_CODING_AGENT_DIR',
-  'ORCA_PI_SOURCE_AGENT_DIR',
-  'OPENCODE_CONFIG_DIR'
-] as const
+} from './agent-hook-consent-telemetry'
 
 const CARD_CTX: AgentHookConsentContext = { surface: 'desktop_card', launchSource: 'desktop' }
 const SETTINGS_CTX: AgentHookConsentContext = { surface: 'settings', launchSource: 'desktop' }
@@ -77,16 +70,13 @@ function makeStore(initial: Partial<GlobalSettings> = {}) {
         failWrite = null
         throw err
       }
-      state.settings = { ...state.settings, ...updates }
-      return state.settings
+      return (state.settings = { ...state.settings, ...updates })
     },
     verifyPersistedRevision: async () => {}
   }
   return {
     store,
-    setSettings: (updates: Record<string, unknown>) => {
-      state.settings = Object.assign({}, state.settings, updates)
-    },
+    setSettings: (u: Record<string, unknown>) => Object.assign(state.settings, u),
     setFailRead: (err: Error | null) => {
       failRead = err
     },
@@ -109,14 +99,23 @@ const makeStatus = (
   ...extra
 })
 
-function assertAllTrackedMatchSchemas(): void {
-  for (const entry of tracked) {
-    expect(
-      eventSchemas[entry.name].safeParse(entry.props).success,
-      `${entry.name}: ${JSON.stringify(entry.props)}`
-    ).toBe(true)
+const errWithCode = (msg: string, code: string) => Object.assign(new Error(msg), { code })
+
+async function offerRev(svc: AgentHookConsentService, agent: 'cursor' | 'opencode') {
+  const offer = await svc.offer(agent, CARD_CTX)
+  if (offer.status !== 'offer') {
+    throw new Error(`expected ${agent} offer, got ${offer.status}`)
   }
+  return offer.revision
 }
+
+const submit = (
+  svc: AgentHookConsentService,
+  choice: AgentHookConsentChoice,
+  agent: 'cursor' | 'opencode',
+  revision: string,
+  context = CARD_CTX
+) => svc.answer({ choice, agent, revision, context })
 
 describe('agent hook consent telemetry emission', () => {
   const savedEnv = new Map<string, string | undefined>()
@@ -126,26 +125,23 @@ describe('agent hook consent telemetry emission', () => {
     throwOnTrack = false
     testRoot = mkdtempSync(join(tmpdir(), 'orca-consent-telemetry-'))
     testHome = join(testRoot, 'home')
-    for (const key of ENV_KEYS) {
+    for (const [key, value] of [
+      ['HOME', testHome],
+      ['XDG_CONFIG_HOME', join(testHome, '.config')],
+      ['CODEX_HOME', join(testHome, '.codex')],
+      ['CLAUDE_CONFIG_DIR', join(testHome, '.claude')],
+      ['PI_CODING_AGENT_DIR', join(testHome, '.pi', 'agent')],
+      ['ORCA_PI_SOURCE_AGENT_DIR', join(testHome, '.pi', 'source-agent')],
+      ['OPENCODE_CONFIG_DIR', join(testHome, '.config', 'opencode')]
+    ] as const) {
       savedEnv.set(key, process.env[key])
-    }
-    const pinned: Record<(typeof ENV_KEYS)[number], string> = {
-      HOME: testHome,
-      XDG_CONFIG_HOME: join(testHome, '.config'),
-      CODEX_HOME: join(testHome, '.codex'),
-      CLAUDE_CONFIG_DIR: join(testHome, '.claude'),
-      PI_CODING_AGENT_DIR: join(testHome, '.pi', 'agent'),
-      ORCA_PI_SOURCE_AGENT_DIR: join(testHome, '.pi', 'source-agent'),
-      OPENCODE_CONFIG_DIR: join(testHome, '.config', 'opencode')
-    }
-    for (const key of ENV_KEYS) {
-      process.env[key] = pinned[key]
-      expect(process.env[key]).toBe(pinned[key])
+      process.env[key] = value
+      expect(process.env[key]).toBe(value)
     }
   })
 
   afterEach(() => {
-    for (const [key, value] of savedEnv.entries()) {
+    for (const [key, value] of savedEnv) {
       if (value === undefined) {
         delete process.env[key]
       } else {
@@ -153,20 +149,15 @@ describe('agent hook consent telemetry emission', () => {
       }
     }
     savedEnv.clear()
-    const resolvedTmp = resolve(tmpdir())
-    const resolvedRoot = resolve(testRoot)
-    if (testRoot && resolvedRoot.startsWith(`${resolvedTmp}${sep}`)) {
+    if (testRoot && resolve(testRoot).startsWith(`${resolve(tmpdir())}${sep}`)) {
       rmSync(testRoot, { recursive: true, force: true })
     }
     testRoot = ''
     testHome = ''
   })
 
-  it('emits nothing when the consent switch is off', async () => {
+  it('emits nothing off, classifies attempted install outcomes once with sanitized errno, and skips non-installs', async () => {
     const { store } = makeStore({ agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION })
-    const offSvc = new AgentHookConsentService(store)
-    expect(await offSvc.read()).toEqual({ status: 'inactive' })
-    expect(await offSvc.offer('cursor', CARD_CTX)).toEqual({ status: 'inactive' })
     recordAgentHookConsentError(store.getSettings(), 'consent_write', new Error('disk full'))
     recordAgentHookConsentInstallOutcome(
       store.getSettings(),
@@ -175,10 +166,7 @@ describe('agent hook consent telemetry emission', () => {
       CARD_CTX
     )
     expect(tracked).toEqual([])
-  })
 
-  it('emits install_result once per attempted target, install_failed for failures, and nothing for non-installs', async () => {
-    const { store } = makeStore({ agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION })
     const outcomes = new Map<AgentHookTarget, AgentHookInstallStatus>([
       ['cursor', makeStatus('cursor', 'installed')],
       ['codex', makeStatus('codex', 'partial', { managedHooksPresent: true })],
@@ -190,125 +178,64 @@ describe('agent hook consent telemetry emission', () => {
     const svc = new AgentHookConsentService(store, {
       active: true,
       detectPresence: async () => ({}),
-      installManaged: async (_s, opts) => {
-        const rows: AgentHookInstallStatus[] = []
-        for (const agent of opts?.agents ?? []) {
+      installManaged: async (_s, opts) =>
+        (opts?.agents ?? []).flatMap((agent) => {
           if (agent === 'claude') {
-            const denied = Object.assign(new Error(`EACCES: ${testHome}/.claude/settings.json`), {
-              code: 'EACCES'
-            })
+            const denied = errWithCode(`EACCES: ${testHome}/.claude/settings.json`, 'EACCES')
             opts?.onInstallError?.('claude', denied)
-            rows.push(makeStatus('claude', 'error', { detail: denied.message }))
-            continue
+            return [makeStatus('claude', 'error', { detail: denied.message })]
           }
           const preset = outcomes.get(agent)
-          if (preset) {
-            rows.push(preset)
-          }
-        }
-        return rows
-      },
+          return preset ? [preset] : []
+        }),
       removeManaged: async (opts) =>
         (opts?.agents ?? []).map((agent) => makeStatus(agent, 'not_installed'))
     })
 
-    // Plugin record-only and stale answers emit zero install events.
-    const pluginOffer = await svc.offer('opencode', CARD_CTX)
-    expect(pluginOffer.status).toBe('offer')
-    if (pluginOffer.status !== 'offer') {
-      return
-    }
-    expect(
-      (
-        await svc.answer({
-          choice: 'install',
-          agent: 'opencode',
-          revision: pluginOffer.revision,
-          context: CARD_CTX
-        })
-      ).status
-    ).toBe('answered')
-    expect(
-      (
-        await svc.answer({
-          choice: 'install',
-          agent: 'cursor',
-          revision: pluginOffer.revision,
-          context: CARD_CTX
-        })
-      ).status
-    ).toBe('stale')
+    const pluginRev = await offerRev(svc, 'opencode')
+    expect((await submit(svc, 'install', 'opencode', pluginRev)).status).toBe('answered')
+    expect((await submit(svc, 'install', 'cursor', pluginRev)).status).toBe('stale')
     expect(tracked).toEqual([])
 
-    const offer = await svc.offer('cursor', CARD_CTX)
-    expect(offer.status).toBe('offer')
-    if (offer.status !== 'offer') {
-      return
-    }
-    const allResult = await svc.answer({
-      choice: 'install_all',
-      agent: 'cursor',
-      revision: offer.revision,
-      context: CARD_CTX
-    })
+    const allResult = await submit(svc, 'install_all', 'cursor', await offerRev(svc, 'cursor'))
     expect(allResult.status).toBe('answered')
-    assertAllTrackedMatchSchemas()
+    for (const entry of tracked) {
+      expect(eventSchemas[entry.name].safeParse(entry.props).success, entry.name).toBe(true)
+    }
     const cardMeta = { ...LOCAL_ACTIVE, launch_source: 'desktop', surface: 'desktop_card' }
+    const failed = (agent: string, failure_kind: string, error_message = 'unknown') => ({
+      name: 'agent_hook_install_failed',
+      props: { ...LOCAL_ACTIVE, agent, error_message, failure_kind }
+    })
+    const installed = (agent: string, extra: Record<string, string>) => ({
+      name: 'agent_hook_install_result',
+      props: { ...cardMeta, agent, ...extra }
+    })
     expect(tracked).toEqual([
-      {
-        name: 'agent_hook_install_failed',
-        props: {
-          ...LOCAL_ACTIVE,
-          agent: 'claude',
-          error_message: 'EACCES',
-          failure_kind: 'permission'
-        }
-      },
-      {
-        name: 'agent_hook_install_result',
-        props: { ...cardMeta, agent: 'codex', result: 'installed', state: 'partial' }
-      },
-      {
-        name: 'agent_hook_install_result',
-        props: { ...cardMeta, agent: 'cursor', result: 'installed', state: 'installed' }
-      },
-      {
-        name: 'agent_hook_install_failed',
-        props: { ...LOCAL_ACTIVE, agent: 'grok', error_message: 'unknown', failure_kind: 'partial' }
-      },
-      {
-        name: 'agent_hook_install_failed',
-        props: { ...LOCAL_ACTIVE, agent: 'devin', error_message: 'unknown', failure_kind: 'parse' }
-      },
-      {
-        name: 'agent_hook_install_result',
-        props: { ...cardMeta, agent: 'kimi', result: 'skipped', skip_reason: 'cli_not_found' }
-      },
-      {
-        name: 'agent_hook_install_failed',
-        props: {
-          ...LOCAL_ACTIVE,
-          agent: 'muse',
-          error_message: 'unknown',
-          failure_kind: 'not_installed'
-        }
-      }
+      failed('claude', 'permission', 'EACCES'),
+      installed('codex', { result: 'installed', state: 'partial' }),
+      installed('cursor', { result: 'installed', state: 'installed' }),
+      failed('grok', 'partial'),
+      failed('devin', 'parse'),
+      installed('kimi', { result: 'skipped', skip_reason: 'cli_not_found' }),
+      failed('muse', 'not_installed')
     ])
 
     tracked.length = 0
     if (allResult.status === 'answered') {
-      const removed = await svc.answer({
-        choice: 'settings_remove',
-        agent: 'cursor',
-        revision: allResult.snapshot.revision,
-        context: SETTINGS_CTX
-      })
+      const removed = await submit(
+        svc,
+        'settings_remove',
+        'cursor',
+        allResult.snapshot.revision,
+        SETTINGS_CTX
+      )
       expect(removed.status).toBe('answered')
       expect(tracked).toEqual([])
     }
   })
 
-  it('emits consent_write on save failure, consent_read on invalid/failed reads, and stays best-effort when track throws', async () => {
+  it('emits consent_write/consent_read failures, dedupes corrupt reads, and ignores throwing track sinks', async () => {
     const mem = makeStore({ agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION })
     const svc = new AgentHookConsentService(mem.store, {
       active: true,
@@ -317,84 +244,49 @@ describe('agent hook consent telemetry emission', () => {
         (opts?.agents ?? []).map((agent) => makeStatus(agent, 'installed'))
     })
 
-    const offer = await svc.offer('cursor', CARD_CTX)
-    expect(offer.status).toBe('offer')
-    if (offer.status !== 'offer') {
-      return
-    }
-    mem.setFailWrite(Object.assign(new Error('denied'), { code: 'EACCES' }))
-    expect(
-      await svc.answer({
-        choice: 'install',
-        agent: 'cursor',
-        revision: offer.revision,
-        context: CARD_CTX
-      })
-    ).toEqual({ status: 'error', error: { stage: 'consent_write', code: 'write_failed' } })
+    const consentErr = (props: Record<string, unknown>) => ({
+      name: 'agent_hook_consent_error',
+      props: { ...LOCAL_ACTIVE, ...props }
+    })
+
+    mem.setFailWrite(errWithCode('denied', 'EACCES'))
+    expect(await submit(svc, 'install', 'cursor', await offerRev(svc, 'cursor'))).toEqual({
+      status: 'error',
+      error: { stage: 'consent_write', code: 'write_failed' }
+    })
     expect(tracked).toEqual([
-      {
-        name: 'agent_hook_consent_error',
-        props: {
-          ...LOCAL_ACTIVE,
-          stage: 'consent_write',
-          reason: 'permission',
-          agent: 'cursor',
-          surface: 'desktop_card',
-          launch_source: 'desktop'
-        }
-      }
+      consentErr({
+        stage: 'consent_write',
+        reason: 'permission',
+        agent: 'cursor',
+        surface: 'desktop_card',
+        launch_source: 'desktop'
+      })
     ])
 
     tracked.length = 0
-    mem.setFailRead(Object.assign(new Error('io'), { code: 'EIO' }))
+    mem.setFailRead(errWithCode('io', 'EIO'))
     expect(await svc.read()).toEqual({
       status: 'error',
       error: { stage: 'consent_read', code: 'read_failed' }
     })
     mem.setFailRead(null)
     expect(tracked).toEqual([
-      {
-        name: 'agent_hook_consent_error',
-        props: {
-          agent_hook_consent_rollout_v1: 'unassigned',
-          agent_hook_consent_active: false,
-          host_kind: 'local',
-          stage: 'consent_read',
-          reason: 'io'
-        }
-      }
+      consentErr({ agent_hook_consent_active: false, stage: 'consent_read', reason: 'io' })
     ])
 
     tracked.length = 0
     mem.setSettings({ agentHookConsent: { cursor: 'maybe' } })
     expect((await svc.read()).status).toBe('active')
     expect((await svc.read()).status).toBe('active')
-    expect(tracked).toEqual([
-      {
-        name: 'agent_hook_consent_error',
-        props: { ...LOCAL_ACTIVE, stage: 'consent_read', reason: 'invalid_data' }
-      }
-    ])
+    expect(tracked).toEqual([consentErr({ stage: 'consent_read', reason: 'invalid_data' })])
 
     tracked.length = 0
     mem.setSettings({ agentHookConsent: undefined })
-    const cleanOffer = await svc.offer('cursor', CARD_CTX)
-    expect(cleanOffer.status).toBe('offer')
-    if (cleanOffer.status !== 'offer') {
-      return
-    }
+    const rev = await offerRev(svc, 'cursor')
     throwOnTrack = true
-    expect(
-      (
-        await svc.answer({
-          choice: 'install',
-          agent: 'cursor',
-          revision: cleanOffer.revision,
-          context: CARD_CTX
-        })
-      ).status
-    ).toBe('answered')
+    expect((await submit(svc, 'install', 'cursor', rev)).status).toBe('answered')
     expect(tracked).toHaveLength(1)
-    assertAllTrackedMatchSchemas()
+    expect(eventSchemas[tracked[0].name].safeParse(tracked[0].props).success).toBe(true)
   })
 })

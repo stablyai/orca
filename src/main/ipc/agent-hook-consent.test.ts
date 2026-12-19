@@ -32,10 +32,7 @@ import {
   type AgentHookConsentStore
 } from '../agent-hooks/installation/agent-hook-consent-service'
 import { registerAgentHookConsentHandlers } from './agent-hook-consent'
-import {
-  AGENT_HOOK_CONSENT_IPC_CHANNELS,
-  registerLazyAgentHookConsentHandlers
-} from './register-core-handlers/lazy-rare-ipc-handlers'
+import { registerLazyAgentHookConsentHandlers } from './register-core-handlers/lazy-rare-ipc-handlers'
 import { sanitizeRendererSettingsUpdate } from './settings/renderer-settings-update'
 
 const ENV_KEYS = [
@@ -86,7 +83,7 @@ function makeStore(initial: Partial<GlobalSettings> = {}): AgentHookConsentStore
   }
 }
 
-describe('agentHookConsent lazy IPC boundary and settings stripping', () => {
+describe('agentHookConsent IPC security boundary and settings stripping', () => {
   const savedEnv = new Map<string, string | undefined>()
 
   beforeEach(() => {
@@ -129,13 +126,11 @@ describe('agentHookConsent lazy IPC boundary and settings stripping', () => {
     testHome = ''
   })
 
-  it('registers nothing and strips nothing when the switch is off', () => {
+  it('registers nothing and strips nothing when off, and strips consent keys when active', () => {
     const store = makeStore({ agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION })
     const { map, registrar } = createRegistrar()
-    const loadModule = vi.fn()
-    registerLazyAgentHookConsentHandlers(store, { registrar, loadModule })
+    registerLazyAgentHookConsentHandlers(store, { registrar })
     expect([...map.keys()]).toEqual([])
-    expect(loadModule).not.toHaveBeenCalled()
 
     const patch: Partial<GlobalSettings> = {
       theme: 'dark',
@@ -156,20 +151,8 @@ describe('agentHookConsent lazy IPC boundary and settings stripping', () => {
     expect('agentHookConsent' in stripped).toBe(false)
   })
 
-  it('lazily loads on first invoke, validates untrusted renderer input, and classifies IPC failures once', async () => {
+  it('rejects untrusted renderer payloads and classifies IPC failures once without double-reporting', async () => {
     const store = makeStore({ agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION })
-    const lazy = createRegistrar()
-    const loadSpy = vi.fn(async () => ({ registerAgentHookConsentHandlers }))
-    registerLazyAgentHookConsentHandlers(store, {
-      active: true,
-      registrar: lazy.registrar,
-      loadModule: loadSpy
-    })
-    expect([...lazy.map.keys()].sort()).toEqual([...AGENT_HOOK_CONSENT_IPC_CHANNELS].sort())
-    expect(loadSpy).not.toHaveBeenCalled()
-    expect(await lazy.invoke('agentHookConsent:read', {})).toMatchObject({ status: 'active' })
-    expect(loadSpy).toHaveBeenCalledTimes(1)
-
     const failingLazy = createRegistrar()
     registerLazyAgentHookConsentHandlers(store, {
       active: true,
@@ -189,6 +172,7 @@ describe('agentHookConsent lazy IPC boundary and settings stripping', () => {
       active: true,
       detectPresence: async () => ({})
     })
+    const spyRead = vi.spyOn(service, 'read')
     const spyOffer = vi.spyOn(service, 'offer')
     const spyAnswer = vi.spyOn(service, 'answer')
     registerAgentHookConsentHandlers(store, direct.registrar, { active: true, service })
@@ -196,6 +180,8 @@ describe('agentHookConsent lazy IPC boundary and settings stripping', () => {
     const cardCtx = { surface: 'desktop_card', launchSource: 'desktop' }
     const settingsCtx = { surface: 'settings', launchSource: 'desktop' }
     const invalidCases: [string, unknown[]][] = [
+      ['agentHookConsent:read', []],
+      ['agentHookConsent:read', [undefined]],
       ['agentHookConsent:read', [{ settings: {} }]],
       ['agentHookConsent:read', [{}, 'extra']],
       ['agentHookConsent:offer', [{ agent: 'cursor', configPath: '/etc/passwd' }]],
@@ -233,6 +219,7 @@ describe('agentHookConsent lazy IPC boundary and settings stripping', () => {
         error: { stage: 'ipc', code: 'invalid_request' }
       })
     }
+    expect(spyRead).not.toHaveBeenCalled()
     expect(spyOffer).not.toHaveBeenCalled()
     expect(spyAnswer).not.toHaveBeenCalled()
     expect(tracked).toHaveLength(invalidCases.length)

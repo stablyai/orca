@@ -55,7 +55,7 @@ const buildRendererContextSchema = () =>
 
 export const agentHookConsentContextSchema = lazyZodSchema(buildContextSchema)
 
-export const agentHookConsentReadRequestSchema = lazyZodSchema(() => z.strictObject({}).optional())
+export const agentHookConsentReadRequestSchema = lazyZodSchema(() => z.strictObject({}))
 
 export const agentHookConsentOfferRequestSchema = lazyZodSchema(() =>
   z.strictObject({
