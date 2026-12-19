@@ -126,15 +126,12 @@ it('reports missing files (including missing at launch, missing HTML, or missing
   const v255 = buildAsar({ 'package.json': '{"version":"1.4.255"}' })
   const missingBoth = await launchFromBundle(null)
   expect(await missingBoth.inspectInstalledBundleForRecovery()).toEqual(missing)
-
   const missingHtml = await launchFromBundle(v255, { indexHtml: false, unpackedVersion: '1.4.255' })
   expect(await missingHtml.inspectInstalledBundleForRecovery()).toEqual(missing)
-
   const intact = await launchFromBundle(v255, { unpackedVersion: '1.4.255' })
   expect(
     await intact.inspectInstalledBundleForRecovery({ execPath: join(intact.dir, 'missing.exe') })
   ).toEqual(missing)
-
   // Immediate ENOENT on app.asar short-circuits without waiting on hung sibling stats.
   const enoent = Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
   expect(
@@ -147,28 +144,27 @@ it('reports missing files (including missing at launch, missing HTML, or missing
 
 it('classifies same-version rename, split disk versions, permanent mismatch, and coherent files', async () => {
   const mismatch = { status: 'incomplete', reason: 'version-mismatch' }
-  const v255 = buildAsar({ 'package.json': '{"version":"1.4.255"}' })
+  const asar = (v: string, extra?: string) =>
+    buildAsar({ ...(extra ? { extra } : {}), 'package.json': JSON.stringify({ version: v }) })
+  const swap = (dir: string, buf: Buffer) => {
+    const staged = join(dir, 'app.asar.next')
+    writeFileSync(staged, buf)
+    renameSync(staged, appState.appPath)
+  }
+  const [v255, v256] = [asar('1.4.255'), asar('1.4.256')]
   const sameVer = await launchFromBundle(v255, { unpackedVersion: '1.4.255' })
   expect(await sameVer.inspectInstalledBundleForRecovery()).toEqual({ status: 'ok' })
-  const rebuilt = join(sameVer.dir, 'app.asar.rebuilt')
-  writeFileSync(rebuilt, buildAsar({ README: 'rebuilt', 'package.json': '{"version":"1.4.255"}' }))
-  renameSync(rebuilt, appState.appPath)
+  swap(sameVer.dir, asar('1.4.255', 'rebuilt'))
   expect(await sameVer.inspectInstalledBundleForRecovery()).toEqual({ status: 'replaced' })
-
   const split = await launchFromBundle(v255, { unpackedVersion: '1.4.256' })
   expect(await split.inspectInstalledBundleForRecovery()).toEqual(mismatch)
-  const partial = join(split.dir, 'app.asar.partial')
-  writeFileSync(partial, buildAsar({ extra: '123', 'package.json': '{"version":"1.4.255"}' }))
-  renameSync(partial, appState.appPath)
+  swap(split.dir, asar('1.4.255', '123'))
   expect(await split.inspectInstalledBundleForRecovery()).toEqual(mismatch)
-
-  const v256 = buildAsar({ 'package.json': '{"version":"1.4.256"}' })
   const stale = await launchFromBundle(v256, {
     runningVersion: '1.4.255',
     unpackedVersion: '1.4.256'
   })
   expect(await stale.inspectInstalledBundleForRecovery()).toEqual({ status: 'stale' })
-
   // Missing optional CLI stamp alone or coherent matching files without a launch sample stay ok.
   const noStamp = await launchFromBundle(v256, { runningVersion: '1.4.255' })
   expect(await noStamp.inspectInstalledBundleForRecovery()).toEqual({ status: 'ok' })
