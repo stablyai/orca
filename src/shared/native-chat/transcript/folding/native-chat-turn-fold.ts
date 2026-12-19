@@ -26,17 +26,18 @@ import {
   isToolCallBlock,
   isSubagentGroupBlock,
   type NativeChatBlock,
-  type NativeChatMessage,
-  type NativeChatRole
+  type NativeChatMessage
 } from '../../native-chat-types'
 import { isNativeChatOrcaCard } from '../../native-chat-orca-card'
 
 /** Each surface supplies its own row-content results so folding sees exactly the prose it renders. */
 export type NativeChatTurnFoldRow = {
   goalCheckAnswer?: boolean
+  beforeDelivery?: boolean
+  toolRun?: boolean
   /** The turn this row belongs to; undefined before the first user message. */
   turnKey: string | undefined
-  role: NativeChatRole
+  role: NativeChatMessage['role']
   /** Whether the row draws prose — the only thing that can be an answer. */
   rendersProse: boolean
   /** Invisible rows cannot justify a disclosure: they hide nothing. */
@@ -61,7 +62,7 @@ export type NativeChatTurnFoldRow = {
   failedHook: boolean
 }
 
-const rowFacts = new WeakMap<NativeChatMessage, NativeChatTurnFoldRow>()
+const rowFacts = new WeakMap<NativeChatMessage, Omit<NativeChatTurnFoldRow, 'turnKey'>>()
 
 /** Hosts store a failed hook as a red row carrying the hook's frame; the turn itself completed. */
 function isFailedHookBlock(block: NativeChatBlock): boolean {
@@ -87,7 +88,7 @@ export function nativeChatTurnFoldRow(
 ): NativeChatTurnFoldRow {
   let facts = rowFacts.get(message)
   if (!facts) {
-    facts = deriveTurnFoldRow(message, undefined, false)
+    facts = deriveTurnFoldRow(message)
     rowFacts.set(message, facts)
   }
   const botReply = botAnswer && facts.replyEnd !== undefined ? message : undefined
@@ -104,19 +105,12 @@ export function nativeChatTurnFoldRow(
   }
 }
 
-function deriveTurnFoldRow(
-  message: NativeChatMessage,
-  turnKey: string | undefined,
-  hasReceipt: boolean
-): NativeChatTurnFoldRow {
+function deriveTurnFoldRow(message: NativeChatMessage): Omit<NativeChatTurnFoldRow, 'turnKey'> {
   const content = deriveNativeChatRowContent(message.blocks)
   const facts = {
-    goalCheckAnswer: message.goalCheckAnswer === true,
-    turnKey,
     role: message.role,
     rendersProse: nativeChatRowRendersProse(message) && !message.blocks.some(isImageOperation),
-    draws:
-      hasReceipt || isNativeChatOrcaCard(message) || nativeChatRowRendersContent(message.blocks),
+    draws: isNativeChatOrcaCard(message) || nativeChatRowRendersContent(message.blocks),
     // Use raw roster blocks: empty rosters render no block, making their plain-text twin the sole spawn record.
     // An MCP App is the call's result the person works in, so it stays out too.
     outlivesTurn:
@@ -175,7 +169,13 @@ function deriveTurnFoldRow(
     content.hasText &&
     !facts.outlivesTurn &&
     !facts.explainsTurn
-  return { ...facts, replyEnd: speaks ? (content.tools.length > 0 ? 'work' : 'words') : undefined }
+  return {
+    ...facts,
+    goalCheckAnswer: message.goalCheckAnswer === true,
+    beforeDelivery: message.beforeDelivery && speaks && !isQuietBotResult(content.markdown),
+    toolRun: message.role === 'assistant' && !content.hasText && content.tools.length > 0,
+    replyEnd: speaks ? (content.tools.length > 0 ? 'work' : 'words') : undefined
+  }
 }
 
 export type NativeChatTurnFold = {
@@ -224,6 +224,7 @@ export function nativeChatTurnAnswerRows(
   const previousDrawn = new Map<string, number>()
   const lastThought = new Map<string, number>()
   const beforeMarker = new Map<number, number>()
+  const nextTool = new Map<number, number>()
   const retainReply = (index: number) => {
     answers.add(index)
     const report = reportBeforeMarker(rows, beforeMarker, index)
@@ -234,7 +235,7 @@ export function nativeChatTurnAnswerRows(
   // Later piece -> earlier piece of one reply split by thinking; the pieces show or fold together.
   const splitFrom = new Map<number, number>()
   for (const [index, row] of rows.entries()) {
-    if (row.goalCheckAnswer) {
+    if (row.goalCheckAnswer || row.beforeDelivery) {
       answers.add(index)
     }
     if (row.turnKey === undefined) {
@@ -256,6 +257,10 @@ export function nativeChatTurnAnswerRows(
       // Durable task/roster cards outlive the turn and do not stand as post-reply work.
       if (previous !== undefined && row.quietMarker && latest.has(row.turnKey)) {
         beforeMarker.set(index, previous)
+      }
+      const afterDelivery = row.toolRun && answer !== undefined && rows[answer].beforeDelivery
+      if (afterDelivery && previous !== undefined) {
+        nextTool.set(previous, index)
       }
       // Back-to-back replies within a turn all stay visible; a reply that work follows folds.
       if (previous !== undefined && rows[previous]?.replyEnd === 'words' && row.replyEnd) {
@@ -281,6 +286,10 @@ export function nativeChatTurnAnswerRows(
   }
   for (const index of latest.values()) {
     retainReply(index)
+    // Without another reply, keep the tool summary even when reasoning splits a run.
+    for (let run = nextTool.get(index); run !== undefined; run = nextTool.get(run)) {
+      answers.add(run)
+    }
   }
   for (const answer of answers) {
     const piece = splitFrom.get(answer)

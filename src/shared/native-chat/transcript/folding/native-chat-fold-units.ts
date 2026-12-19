@@ -46,10 +46,10 @@ export function buildNativeChatFoldUnit(
   ) {
     return before
   }
-  // A detached result moves blocks out of its run and can drop an emptied head, so those units re-fold.
+  // Detached results and hidden deliveries can split the unit into separate runs.
   const substituted =
     before &&
-    !before.rows.some((row) => row.unpairedToolResults) &&
+    !before.rows.some((row) => row.unpairedToolResults || row.beforeDelivery) &&
     (substituteProse(before, sources, kinds) ?? substituteTool(before, sources, kinds))
   if (substituted) {
     return { sources, rows: finish(substituted), orphans: before!.orphans }

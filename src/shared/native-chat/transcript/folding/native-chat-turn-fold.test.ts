@@ -9,7 +9,11 @@ import {
   CLAUDE_UNCHECKED_RESULT,
   claudeResultStatusRow
 } from '../notices/claude-unchecked-actions-result.test-fixture'
-import { isWordlessProviderFrameBlock } from '../notices/native-chat-provider-frame-summary'
+import { stripNoiseMessages } from '../messages/native-chat-noise'
+import {
+  isWordlessProviderFrameBlock,
+  isWordlessProviderFrameMessage
+} from '../notices/native-chat-provider-frame-summary'
 import { nativeChatTurnFold, nativeChatTurnFoldRow } from './native-chat-turn-fold'
 
 function foldedRows(turn: readonly [NativeChatMessage['role'], NativeChatBlock[]][]): number[] {
@@ -164,12 +168,15 @@ describe('nativeChatTurnFold', () => {
     expect(visibleIds).toEqual(['m0', 'm3', 'm4', 'm7'])
   })
 
-  it('keeps an earlier reply directly before a reply boundary separate from a following wakeup tool call', () => {
+  it.each([
+    ['system', replyBoundary],
+    ['user', text('<cross-session-message>Check again.</cross-session-message>')]
+  ] as const)('keeps replies separate across a %s boundary', (sender, boundary) => {
     const raw: NativeChatMessage[] = (
       [
         ['user', [text('Check the build and report back.')]],
         ['assistant', [text('Started the check; will follow up.')]],
-        ['system', [replyBoundary]],
+        [sender, [boundary]],
         ['assistant', [call]],
         ['assistant', [text('Build succeeded.')]]
       ] as const
@@ -181,7 +188,7 @@ describe('nativeChatTurnFold', () => {
       source: 'transcript'
     }))
 
-    const afterToolFold = foldToolMessages(raw)
+    const afterToolFold = stripNoiseMessages(foldToolMessages(raw))
     expect(afterToolFold.find((row) => row.id === 'm1')?.blocks).toEqual([
       text('Started the check; will follow up.')
     ])
@@ -192,7 +199,7 @@ describe('nativeChatTurnFold', () => {
       expandedTurnKeys: new Set()
     })
     const visibleIds = afterToolFold
-      .filter((row, index) => !fold.foldedRows.has(index) && row.id !== 'm2')
+      .filter((row, index) => !fold.foldedRows.has(index) && !isWordlessProviderFrameMessage(row))
       .map((row) => row.id)
     expect(visibleIds).toEqual(['m0', 'm1', 'm4'])
   })

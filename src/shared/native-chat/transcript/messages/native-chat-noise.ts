@@ -1,4 +1,7 @@
-import { isKnownHarnessInjectedUserTurnText } from '../../../agent-session/journal/harness-injected-user-turns'
+import {
+  isHarnessDeliveryText,
+  isKnownHarnessInjectedUserTurnText
+} from '../../../agent-session/journal/harness-injected-user-turns'
 import { isTextBlock, type NativeChatMessage } from '../../native-chat-types'
 import { isNativeChatOrcaCard } from '../../native-chat-orca-card'
 import { isNativeChatProviderTurnStart } from '../turns/native-chat-provider-turn-start'
@@ -23,6 +26,15 @@ export function isNoiseMessage(message: NativeChatMessage): boolean {
     return false
   }
   return isKnownHarnessInjectedUserTurnText(messageText(message))
+}
+
+export function isHiddenDelivery(message: NativeChatMessage): boolean {
+  return (
+    message.role === 'user' &&
+    !message.restartContinuation &&
+    message.blocks.every(isTextBlock) &&
+    isHarnessDeliveryText(messageText(message))
+  )
 }
 
 export function stripNoiseMessages(messages: readonly NativeChatMessage[]): NativeChatMessage[] {
