@@ -92,16 +92,23 @@ export function estimateNativeChatTextLines(
     return 0
   }
   let lines = 0
-  let lineStart = 0
+  let width = 0
   const length = Math.min(markdown.length, Math.ceil(maxLines * Math.max(1, charsPerLine)))
   for (let index = 0; index <= length; index += 1) {
-    if (index === length || markdown.charCodeAt(index) === 10) {
-      const length = index - lineStart
-      lines += Math.max(PROSE_MIN_LINES, Math.ceil(length / charsPerLine))
-      lineStart = index + 1
+    const code = index === length ? 10 : markdown.charCodeAt(index)
+    if (code === 10) {
+      lines += Math.max(PROSE_MIN_LINES, Math.ceil(width / charsPerLine))
+      width = 0
       if (lines >= maxLines) {
         return maxLines
       }
+    } else {
+      // Hangul, CJK, Kana, and fullwidth glyphs average ~1.5 Latin characters in the chat font.
+      const wide =
+        (code >= 0x3000 && code <= 0x9fff) ||
+        (code >= 0xac00 && code <= 0xd7a3) ||
+        (code >= 0xff01 && code <= 0xff60)
+      width += wide ? 1.5 : 1
     }
   }
   return lines
