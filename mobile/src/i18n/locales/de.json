@@ -548,7 +548,13 @@
       "scheduling": "Wird geplant",
       "scheduled": "Geplant",
       "opensDetails": "Öffnet Details",
-      "loadedSkill": "Skill „{{value0}}“ geladen"
+      "loadedSkill": "Skill „{{value0}}“ geladen",
+      "checkingSubagents": "Prüfe Unteragenten",
+      "checkedSubagents": "Unteragenten geprüft",
+      "stoppingSubagent": "Stoppe einen Unteragenten",
+      "stoppedSubagent": "Einen Unteragenten gestoppt",
+      "stoppingSubagents": "Stoppe alle Unteragenten",
+      "stoppedSubagents": "Alle Unteragenten gestoppt"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Ganze Nachricht erneut laden",
@@ -3105,7 +3111,15 @@
       "filterPausedLabel": "Pausierte Bots anzeigen",
       "clearSearchAndFilters": "Suche und Filter zurücksetzen",
       "newGroupOn": "Neue Gruppe auf",
-      "new": "Neuer Bot oder neue Gruppe"
+      "new": "Neuer Bot oder neue Gruppe",
+      "loading": "Bots werden geladen…",
+      "unavailable": "Bots nicht verfügbar",
+      "checkComputers": "Prüfe im Feed die Verbindung zu deinen Computern.",
+      "openFeed": "Feed öffnen",
+      "pairTitle": "Bots auf deinem Smartphone",
+      "firstBody": "Wähle eine Vorlage oder beschreibe, was dein Bot tun soll.",
+      "discoveryFailed": "Die Server auf {{host}} konnten nicht geladen werden.",
+      "readFailed": "Die Bots auf {{host}} konnten nicht geladen werden."
     },
     "computers": {
       "pairComputer": "Computer koppeln"
@@ -3185,7 +3199,6 @@
       "versions": "{{installed}} → {{latest}}",
       "addsModels": "{{versions}} · neu: {{models}}",
       "update": "Aktualisieren",
-      "commandCopied": "Befehl kopiert",
       "commandNotCopied": "Befehl konnte nicht kopiert werden",
       "title": "Updates",
       "updateAll": "Alle aktualisieren",
@@ -7324,10 +7337,7 @@
       "itemMissing": "Dieses Element ist nicht auf diesem Computer."
     },
     "activity": {
-      "loading": "Aktivität wird geladen…",
-      "unavailable": "Aktivität ist auf diesem Host nicht verfügbar.",
-      "readFailedTitle": "Aktivität konnte nicht geladen werden",
-      "unavailableTitle": "Aktivität nicht verfügbar"
+      "loading": "Aktivität wird geladen…"
     },
     "settings": {
       "remove": "Entfernen",
@@ -7365,7 +7375,6 @@
       "orcaAccount": "Orca-Konto",
       "folder": "Ordner",
       "copyPath": "Pfad kopieren",
-      "pathCopied": "Pfad kopiert",
       "withAccess": "{{service}}: {{people}} mit Zugriff",
       "requests_one": "{{count}} Anfrage",
       "requests_other": "{{count}} Anfragen",
@@ -7974,7 +7983,8 @@
         "planning": "Planung & Dokumente",
         "ops": "Betrieb",
         "personal": "Persönlicher Assistent"
-      }
+      },
+      "exampleReply": "Beispielantwort"
     },
     "tidyUp": {
       "nowRunning": "Räumt bereits auf.",
@@ -8625,7 +8635,8 @@
       "title": "Name und Bild",
       "mascot": "Maskottchen",
       "choosePhoto": "Aus Fotos auswählen",
-      "slackToo": "Ändert auch das Bild deines Bots in Slack."
+      "slackToo": "Ändert auch das Bild deines Bots in Slack.",
+      "profile": "Bot-Profil"
     },
     "agentSwitch": {
       "title": "{{name}} zu {{agent}} wechseln?",
@@ -8877,13 +8888,11 @@
       "showFewer": "Weniger anzeigen",
       "title": "Chats",
       "search": "Chats und Worker durchsuchen",
-      "noMatch": "Keine passenden Chats oder Worker gefunden.",
       "empty": "Nebenchats, Slack- und Linear-Threads sowie Automatisierungsläufe erscheinen hier, jeweils mit den Workern, die sie starten.",
       "newTag": "Neu",
       "olderStep": "8 weitere anzeigen · {{count}} ältere",
       "older": "Ältere anzeigen: {{count}}",
       "terminalRunDesktopOnly": "Terminallauf · auf dem Computer unter „Automatisierungen“ öffnen",
-      "searchFailed": "Die Chats dieses Bots konnten nicht durchsucht werden.",
       "searchRetry": "Erneut versuchen",
       "handedOverInline": "übergeben",
       "fromClosedChatInline": "aus geschlossenem Chat",
@@ -8904,7 +8913,15 @@
       "open": "Öffnen",
       "delete": "Chat löschen",
       "noMessages": "Noch keine Nachrichten",
-      "kindConnector": "{{source}}-Chat"
+      "kindConnector": "{{source}}-Chat",
+      "noResults": "Versuche es mit einem anderen Chat- oder Worker-Namen.",
+      "searchFailedTitle": "Chats konnten nicht durchsucht werden",
+      "searching": "Chats und Worker werden durchsucht…",
+      "loading": "Chats werden geladen…",
+      "none": "Noch keine Chats",
+      "noneBody": "Hier erscheinen deine Unterhaltungen mit {{bot}}.",
+      "refreshFailed": "Chats konnten nicht aktualisiert werden",
+      "lastRead": "Die zuletzt verfügbaren Chats werden angezeigt."
     },
     "panel": {
       "needYou_one": "{{count}} braucht dich",
@@ -9135,7 +9152,6 @@
         "originAnonymous": "Aus einem geteilten Link",
         "back": "Zurück",
         "continue": "Weiter",
-        "linkPlaceholder": "https://app.orca.dev/bots/share/…",
         "link": "Link",
         "paste": "Einfügen",
         "have": "Du hast diesen Bot bereits",
@@ -9143,7 +9159,8 @@
         "open": "Öffnen",
         "stopped": "Dieser Link funktioniert nicht mehr",
         "stoppedDetail": "Bitte die Person, die ihn geteilt hat, um einen neuen.",
-        "sharedBot": "Geteilter Bot"
+        "sharedBot": "Geteilter Bot",
+        "invalidLink": "Füge einen gültigen Bot-Link ein."
       },
       "binaryFile": "Kein Text, daher nicht angezeigt.",
       "linkCopied": "Link kopiert",
@@ -9349,7 +9366,11 @@
       "checking": "Wird geprüft…",
       "longerPurposeNeedsNewerOrca": "Der Zweck hat mehr als 200 Zeichen. Kürze ihn oder aktualisiere für längere.",
       "agentAsked": "{{bot}} hat {{agent}} angefordert.",
-      "agentAskedUnavailableOn": "{{bot}} hat {{agent}} angefordert, aber {{computer}} kann diesen Agenten nicht ausführen."
+      "agentAskedUnavailableOn": "{{bot}} hat {{agent}} angefordert, aber {{computer}} kann diesen Agenten nicht ausführen.",
+      "unreachable": "{{host}} ist nicht erreichbar.",
+      "template": "Vorlage",
+      "removeTemplate": "Vorlage entfernen",
+      "changeTemplate": "Vorlage „{{name}}“ ändern"
     },
     "chat": {
       "nothingToReport": "Nichts zu melden",
@@ -9644,7 +9665,6 @@
         "install": "Orca ist in {{workspace}} noch nicht installiert. Ein Linear-Admin installiert es einmal für alle.",
         "copyForAdmin": "Admin-Link kopieren",
         "installing": "Warten auf die Installation…",
-        "copied": "Link kopiert.",
         "connectTitle": "Linear verbinden",
         "close": "Schließen",
         "tryIt": "In jedem Linear-Issue ausprobieren",
@@ -10189,14 +10209,11 @@
   },
   "activity": {
     "access": {
-      "title": "{{person}} möchte {{bot}} eine Frage stellen",
-      "state": "Zugriffsanfrage"
+      "title": "{{person}} möchte {{bot}} eine Frage stellen"
     },
     "options": {
+      "localClear": "Hier entfernt. Die Synchronisierung mit anderen Geräten wurde nicht bestätigt.",
       "clearRead": "Gelesene entfernen"
-    },
-    "sections": {
-      "updates": "Updates"
     },
     "empty": {
       "itemsFailed": "Einige Bot-Einträge konnten nicht geladen werden",
@@ -10209,8 +10226,7 @@
       "body": "Hier siehst du Agenten, die deine Aufmerksamkeit brauchen, abgeschlossene Durchgänge und Anfragen von Bots."
     },
     "filter": {
-      "unread": "Ungelesen",
-      "all": "Alle"
+      "unread": "Ungelesen"
     }
   },
   "homeSessions": {

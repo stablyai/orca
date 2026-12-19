@@ -29,7 +29,7 @@ import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls
 import { layout, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { MobileBotChatsTab } from './MobileBotActivityTab'
+import { MobileBotChatsTab } from './MobileBotChatsTab'
 import { MobileBotSettingsTab } from './MobileBotSettingsTab'
 import { useNavBarScrollDivider } from '../components/nav-bar/NavBar'
 import { SheetPageScroll } from '../components/nav-bar/sheet-page-scroll'
@@ -275,17 +275,12 @@ export function MobileBotPanel(props: {
       <MobileBotChatsTab
         bot={bot}
         hostKey={props.hostKey}
-        activity={props.routeBot.activity}
+        client={props.client}
         tree={tree}
         // Its worker opens through the page, whose toast says when it can't be found.
         treeActions={{ ...props.treeActions, openWorker, ...(deleteChat ? { deleteChat } : {}) }}
-        upNextActions={upNext}
-        loading={props.routeBot.activityLoading}
-        error={props.routeBot.activityError ?? null}
-        onRetry={props.routeBot.refresh}
         online={props.online}
         hostName={props.hostName}
-        withoutUpNext
         scrollProps={scrollDivider.scrollProps}
       />
     )

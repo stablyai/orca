@@ -61,6 +61,8 @@ export type GitHubWorkItem = {
   changedFiles?: number
   /** Issue-only; older hosts omit it. */
   commentCount?: number
+  /** Issue-only; open blocking dependencies, omitted when none or the host lacks the summary. */
+  openBlockerCount?: number
   reviewDecision?: PRReviewDecision | null
   reviewRequests?: GitHubAssignableUser[]
   latestReviews?: GitHubPRReviewSummary[]

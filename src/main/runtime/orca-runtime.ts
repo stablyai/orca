@@ -60,7 +60,6 @@ import type { Bot, BotAgent } from '../../shared/bot-types'
 import type { PeerServerAnswerStatus } from './orchestration/federation/peer-mail/peer-mail-relay'
 import { LazyPeerMailRelay } from './orchestration/federation/peer-mail/lazy-peer-mail-relay'
 import { watchPairedServerAskListening } from './orchestration/federation/paired-server-asks/paired-server-ask-listening'
-import { publishEveryonesActivityMarkChanges } from './client/activity-marks/teammate-activity-marks'
 import { createBotHomeTabGuard } from './window-ownership/window-bot-home-tab-lock'
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
@@ -208,7 +207,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     withBotHosts((bots) => bots.publishBotViewChanges(this.store, this))
     publishNativeChatPreferenceChanges(this.store, (event) => this.emitClientEvent(event))
     publishSettingsChanges(this.store, (event) => this.emitClientEvent(event))
-    publishEveryonesActivityMarkChanges(this.store, (event) => this.emitClientEvent(event))
+    this.wireActivityMarkChanges()
     announceAgentCliUpdatesFinished((event) => this.emitClientEvent(event))
     withBotHosts((bots) => {
       this.botSessions = bots.botSessionHooks(this)

@@ -548,7 +548,13 @@
       "scheduling": "正在安排",
       "scheduled": "已安排",
       "opensDetails": "打开详情",
-      "loadedSkill": "已加载 {{value0}} 技能"
+      "loadedSkill": "已加载 {{value0}} 技能",
+      "checkingSubagents": "正在查看子智能体",
+      "checkedSubagents": "已查看子智能体",
+      "stoppingSubagent": "正在停止一个子智能体",
+      "stoppedSubagent": "已停止一个子智能体",
+      "stoppingSubagents": "正在停止所有子智能体",
+      "stoppedSubagents": "已停止所有子智能体"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "重试加载完整消息",
@@ -3101,7 +3107,15 @@
       "filterPausedLabel": "显示已暂停的 bots",
       "clearSearchAndFilters": "清除搜索和筛选",
       "newGroupOn": "在哪台电脑上新建群组",
-      "new": "新建 bot 或群组"
+      "new": "新建 bot 或群组",
+      "loading": "正在加载 bots…",
+      "unavailable": "Bots 不可用",
+      "checkComputers": "请在“动态”中检查电脑的连接状态。",
+      "openFeed": "打开动态",
+      "pairTitle": "在手机上使用 bot",
+      "firstBody": "选择模板，或描述你希望 bot 做什么。",
+      "discoveryFailed": "无法加载 {{host}} 上的服务器。",
+      "readFailed": "无法加载 {{host}} 上的 bots。"
     },
     "computers": {
       "pairComputer": "配对电脑"
@@ -3181,7 +3195,6 @@
       "versions": "{{installed}} → {{latest}}",
       "addsModels": "{{versions}} · 新增 {{models}}",
       "update": "更新",
-      "commandCopied": "命令已复制",
       "commandNotCopied": "无法复制命令",
       "title": "更新",
       "updateAll": "全部更新",
@@ -3293,12 +3306,12 @@
       "deleteConfirmMessage": "要删除“{{name}}”（{{branch}}）吗？",
       "deleteDestroysEnvironment": "这也会销毁 Orca 为其创建的环境“{{environment}}”，包括其中未提交的更改和正在运行的终端",
       "deleteKeepsEnvironment": "Orca 为其创建的环境“{{environment}}”会继续运行：其配方没有销毁步骤",
-      "pin": "固定",
+      "pin": "置顶",
       "removeHost": "移除主机",
       "removeHostMessage": "要移除“{{name}}”吗？之后可重新配对",
       "deleteFailed": "无法删除“{{name}}”",
       "sleep": "休眠",
-      "unpin": "取消固定",
+      "unpin": "取消置顶",
       "rename": "重命名",
       "markRead": "标记为已读",
       "markUnread": "标记为未读",
@@ -3612,8 +3625,8 @@
       "mergedHint": "此PR已合并",
       "mergedLabel": "已合并",
       "methodMerge": "创建合并提交",
-      "methodRebase": "变基合并",
-      "methodSquash": "压缩合并",
+      "methodRebase": "变基并合并",
+      "methodSquash": "压缩并合并",
       "queueStackMessage": "GitHub 会将此拉取请求及其下面的每个拉取请求添加到合并队列中",
       "queueThrough_one": "将 #{{number}} 及下方 PR 入队 · 共 {{count}} 个",
       "queueThrough_other": "将 #{{number}} 及下方 PR 入队 · 共 {{count}} 个",
@@ -6640,7 +6653,7 @@
       "done": "已完成",
       "inProgress": "进行中",
       "inReview": "评审中",
-      "pinned": "已固定"
+      "pinned": "置顶"
     },
     "workspaceStatus": {
       "todo": "待办",
@@ -7236,10 +7249,7 @@
       "itemMissing": "该事项不在此电脑上。"
     },
     "activity": {
-      "loading": "正在加载活动…",
-      "unavailable": "此主机上无法查看活动",
-      "readFailedTitle": "无法加载活动",
-      "unavailableTitle": "活动不可用"
+      "loading": "正在加载活动…"
     },
     "automations": {
       "couldNotFinish": "无法完成",
@@ -7289,7 +7299,6 @@
       "orcaAccount": "Orca 账户",
       "folder": "文件夹",
       "copyPath": "复制路径",
-      "pathCopied": "路径已复制",
       "withAccess": "{{service}} {{people}} 人有访问权限",
       "requests_one": "{{count}} 个请求",
       "requests_other": "{{count}} 个请求",
@@ -7394,7 +7403,11 @@
       "checking": "检查中…",
       "longerPurposeNeedsNewerOrca": "用途超过 200 个字符。请缩短，或更新以支持更长的内容。",
       "agentAsked": "{{bot}} 要求使用 {{agent}}。",
-      "agentAskedUnavailableOn": "{{bot}} 要求使用 {{agent}}，但 {{computer}} 无法运行它。"
+      "agentAskedUnavailableOn": "{{bot}} 要求使用 {{agent}}，但 {{computer}} 无法运行它。",
+      "unreachable": "无法连接到 {{host}}。",
+      "template": "模板",
+      "removeTemplate": "移除模板",
+      "changeTemplate": "更换“{{name}}”模板"
     },
     "connectorOffer": {
       "connected": "已连接",
@@ -7934,7 +7947,8 @@
             "action": "准备笔记"
           }
         }
-      }
+      },
+      "exampleReply": "回复示例"
     },
     "tidyUp": {
       "nowRunning": "已在整理中",
@@ -8656,7 +8670,8 @@
       "title": "名称和头像",
       "mascot": "吉祥物",
       "choosePhoto": "从照片中选择",
-      "slackToo": "也会更改你的 bot 在 Slack 中的头像"
+      "slackToo": "也会更改你的 bot 在 Slack 中的头像",
+      "profile": "Bot 资料"
     },
     "agentSwitch": {
       "title": "将 {{name}} 切换到 {{agent}}？",
@@ -9198,7 +9213,6 @@
         "originAnonymous": "来自分享链接",
         "back": "返回",
         "continue": "继续",
-        "linkPlaceholder": "https://app.orca.dev/bots/share/…",
         "link": "链接",
         "paste": "粘贴",
         "have": "你已拥有此 bot",
@@ -9206,7 +9220,8 @@
         "open": "打开",
         "stopped": "此链接已失效",
         "stoppedDetail": "请向分享者索取新链接",
-        "sharedBot": "分享的 bot"
+        "sharedBot": "分享的 bot",
+        "invalidLink": "请粘贴有效的 bot 链接。"
       },
       "binaryFile": "不是文本文件，因此不显示",
       "linkCopied": "链接已复制",
@@ -9466,7 +9481,6 @@
         "install": "Orca 尚未安装到 {{workspace}}。Linear 管理员只需为所有人安装一次",
         "copyForAdmin": "复制链接发给管理员",
         "installing": "正在等待安装…",
-        "copied": "已复制链接",
         "connectTitle": "连接 Linear",
         "close": "关闭",
         "tryIt": "在任意 Linear 议题上试试",
@@ -9722,13 +9736,11 @@
       "showFewer": "收起",
       "title": "聊天",
       "search": "搜索聊天和工作者",
-      "noMatch": "没有匹配的聊天或工作者",
       "empty": "支线聊天、Slack 和 Linear 话题以及自动化运行都会显示在这里，并附带各自启动的工作者",
       "newTag": "新",
       "olderStep": "再显示 8 个 · 还有 {{count}} 个更早的",
       "older": "显示 {{count}} 个更早的",
       "terminalRunDesktopOnly": "终端运行 · 请在电脑上的“自动化”中打开",
-      "searchFailed": "无法搜索此 bot 的聊天",
       "searchRetry": "重试",
       "handedOverInline": "已移交",
       "fromClosedChatInline": "来自已关闭的聊天",
@@ -9749,7 +9761,15 @@
       "open": "打开",
       "delete": "删除聊天",
       "noMessages": "暂无消息",
-      "kindConnector": "{{source}} 聊天"
+      "kindConnector": "{{source}} 聊天",
+      "noResults": "请尝试其他聊天或工作者名称。",
+      "searchFailedTitle": "无法搜索聊天",
+      "searching": "正在搜索聊天和工作者…",
+      "loading": "正在加载聊天…",
+      "none": "还没有聊天",
+      "noneBody": "你与 {{bot}} 的对话会显示在这里。",
+      "refreshFailed": "无法刷新聊天",
+      "lastRead": "当前显示上次加载的聊天。"
     },
     "row": {
       "replyingIn": "正在 {{place}} 中回复",
@@ -10163,14 +10183,11 @@
   },
   "activity": {
     "access": {
-      "title": "{{person}} 想向 {{bot}} 提问",
-      "state": "访问申请"
+      "title": "{{person}} 想向 {{bot}} 提问"
     },
     "options": {
+      "localClear": "已在此设备上清除，尚未确认是否已同步到其他设备。",
       "clearRead": "清除已读"
-    },
-    "sections": {
-      "updates": "最新动态"
     },
     "empty": {
       "itemsFailed": "部分 bot 事项加载失败",
@@ -10183,8 +10200,7 @@
       "body": "需要你的智能体、已完成的轮次和 bot 发来的请求会显示在这里。"
     },
     "filter": {
-      "unread": "未读",
-      "all": "全部"
+      "unread": "未读"
     }
   },
   "homeSessions": {
