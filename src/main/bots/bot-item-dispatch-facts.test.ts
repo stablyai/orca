@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { AgentSessionRecordReader } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { dispatchStarterBotId, linksOutsideLinkedChains } from './bot-item-dispatch-facts'
+import {
+  dispatchAssigneeBotId,
+  dispatchStarterBotId,
+  linksOutsideLinkedChains
+} from './bot-item-dispatch-facts'
 
 // Whether a session is an agent's own chat is orchestration's own answer; here, by name.
 vi.mock('./bot-own-chat', () => ({
@@ -12,7 +16,9 @@ vi.mock('./bot-own-chat', () => ({
 const HOMES: Record<string, string> = {
   'a-chat': 'folder:home-a',
   'b-chat': 'folder:home-b',
-  'worker-in-b-home': 'folder:home-b'
+  'worker-in-b-home': 'folder:home-b',
+  'worker-parent': 'folder:elsewhere',
+  'worker-nested': 'folder:another-place'
 }
 
 describe('dispatchStarterBotId', () => {
@@ -21,11 +27,24 @@ describe('dispatchStarterBotId', () => {
     { id: 'a', folderWorkspaceId: 'home-a' },
     { id: 'b', folderWorkspaceId: 'home-b' }
   ] as Bot[]
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the dispatch's creator is read.
+  const dispatches: Record<string, { creator_orca_session_id: string }> = {
+    'ctx-worker': { creator_orca_session_id: 'worker-parent' },
+    'ctx-parent': { creator_orca_session_id: 'a-chat' }
+  }
+  const assigneeDispatches: Record<string, string> = {
+    'worker-nested': 'ctx-worker',
+    'worker-parent': 'ctx-parent'
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the dispatch creator and id are read.
   const db = {
-    getDispatchContextById: (id: string) => ({ creator_orca_session_id: id.slice(4) })
+    getDispatchContextById: (id: string) =>
+      dispatches[id] ?? { creator_orca_session_id: id.slice(4) },
+    getDispatchContextForAssigneeSession: (sessionId: string) => {
+      const id = assigneeDispatches[sessionId]
+      return id ? { id } : undefined
+    }
   } as unknown as OrchestrationDb
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only getRecord's session and home are read.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the session id and home are read.
   const records = {
     getRecord: (sessionId: string) =>
       HOMES[sessionId] ? { sessionId, location: { workspaceId: HOMES[sessionId] } } : null
@@ -42,6 +61,10 @@ describe('dispatchStarterBotId', () => {
     expect(starter('worker-in-b-home')).toBeNull()
     expect(starter('gone-chat')).toBeNull()
     expect(starter('a-chat', null)).toBeNull()
+  })
+
+  it('finds a bot through nested workers in other folders', () => {
+    expect(dispatchAssigneeBotId(db, 'worker-nested', bots, records)).toBe('a')
   })
 })
 

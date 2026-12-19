@@ -82,6 +82,28 @@ const session = (provider: string, workspaceId: string) => ({
 })
 
 describe('the MCP servers a chat launches with', () => {
+  it("keeps a bot's relay rooted at home when its worker starts elsewhere", async () => {
+    const botFolder = tempDir('bot-home-')
+    const workerFolder = tempDir('worker-cwd-')
+    await writeBotToolServers(botFolder, [linear])
+    const grants: { owner: string; folders: unknown }[] = []
+    const botRelay = {
+      grant: async (owner: string, folders: unknown) => {
+        grants.push({ owner, folders })
+        return { origin: 'http://127.0.0.1:4100', token: 'the-token' }
+      }
+    }
+
+    await sessionMcpLaunchTools(
+      { id: 'scout', hostMcpServers: false },
+      session('claude', 'folder:worker'),
+      workerFolder,
+      { relay: botRelay, botFolder }
+    )
+
+    expect(grants).toEqual([{ owner: 'scout', folders: { bot: botFolder } }])
+  })
+
   it('gives each session the servers on for its agent and workspace, and a bot its own first', async () => {
     const hostFolder = await hostList()
     const names = async (provider: string, workspaceId: string) =>
@@ -122,10 +144,11 @@ describe('the MCP servers a chat launches with', () => {
       sessionMcpLaunchTools(
         { id: 'scout', hostMcpServers },
         session('claude', 'folder:h'),
-        botFolder,
+        tempDir('worker-cwd-'),
         {
           relay,
-          hostFolder
+          hostFolder,
+          botFolder
         }
       )
     // The bot can write its own home: a key it puts in its tools file opts in nothing.

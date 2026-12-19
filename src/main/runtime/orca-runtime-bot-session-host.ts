@@ -25,6 +25,7 @@ import {
 import type { BotWorkspacePlace } from '../../shared/bots/bot-spawned-agent-mute'
 import { listeningClients } from './orchestration/federation/client-asks/client-ask-listeners'
 import { OrcaRuntimeWithBots } from './orca-runtime-bots'
+import { dispatchAssigneeBotId } from '../bots/bot-item-dispatch-facts'
 
 /** The bot side of the structured chat host and phone attention, layered on the bots it reads. */
 export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots {
@@ -95,6 +96,12 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         unansweredQuestionNote: (...args) => this.botSessions.unansweredQuestionNote(...args),
         botChats: (bot, sessionId) => this.botSessions.chatsOf(bot, sessionId),
         pairedBotRosters: this.pairedBotRosters.read,
+        workerBotId: (sessionId) =>
+          dispatchAssigneeBotId(
+            this.botWorkRuntime.getOrchestrationDb(),
+            sessionId,
+            this.bots.list()
+          ),
         clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
         scrubToolSecrets: (bot, agent) => this.scrubBotToolSecrets(bot, agent)
       }),

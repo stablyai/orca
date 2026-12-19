@@ -78,9 +78,36 @@ export function dispatchStarterBotId(
   bots: readonly Bot[],
   records: AgentSessionRecordReader | null = readAgentSessionRecordStore()
 ): string | null {
-  const creator = db.getDispatchContextById(dispatchId)?.creator_orca_session_id
-  const record = creator ? records?.getRecord(creator) : null
-  return record && records && isBotOwnChat(record, db, records)
-    ? (botOfHomeWorkspace(bots, record.location.workspaceId)?.id ?? null)
-    : null
+  const seen = new Set<string>()
+  let current = dispatchId
+  while (!seen.has(current)) {
+    seen.add(current)
+    const creator = db.getDispatchContextById(current)?.creator_orca_session_id
+    const record = creator ? records?.getRecord(creator) : null
+    if (!creator || !record || !records) {
+      return null
+    }
+    if (isBotOwnChat(record, db, records)) {
+      return botOfHomeWorkspace(bots, record.location.workspaceId)?.id ?? null
+    }
+    current = db.getDispatchContextForAssigneeSession(creator)?.id ?? ''
+    if (!current) {
+      return null
+    }
+  }
+  return null
+}
+
+/** The bot chat, if any, whose Dispatch ancestry created this worker session. */
+export function dispatchAssigneeBotId(
+  db: OrchestrationDb | null,
+  sessionId: string,
+  bots: readonly Bot[],
+  records: AgentSessionRecordReader | null = readAgentSessionRecordStore()
+): string | null {
+  if (!db) {
+    return null
+  }
+  const dispatch = db.getDispatchContextForAssigneeSession(sessionId)
+  return dispatch ? dispatchStarterBotId(db, dispatch.id, bots, records) : null
 }
