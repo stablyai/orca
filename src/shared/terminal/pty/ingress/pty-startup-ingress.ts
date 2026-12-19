@@ -38,7 +38,8 @@ export class PtyStartupIngress {
   private readonly kittyModes = new TerminalKittyKeyboardModeTracker()
   private readonly torn = new PtyIngressTornHolds(
     (kind) => this.enqueue({ kind }),
-    (span) => this.emit(span, false)
+    (span) => this.emit(span, false),
+    () => !this.askerWait.waiting && this.colorQueries.canFinishTitleOrColorQuery
   )
   private rawHighWater = 0
   private deadlineTimer: ReturnType<typeof setTimeout> | null = null
@@ -59,6 +60,7 @@ export class PtyStartupIngress {
       this.ownerBackend,
       options.write,
       Date.now() + (options.intent?.deadlineMs ?? DEFAULT_STARTUP_WINDOW_MS),
+      () => this.rawHighWater,
       options.fencedWrite,
       options.readForegroundGroup
     )
@@ -193,7 +195,7 @@ export class PtyStartupIngress {
     let input = combinePtyIngressSourceSpans(this.torn.echo.take(), span)
 
     while (this.delivery.hasExpectedEcho && input.data.length > 0) {
-      const match = this.delivery.matchEcho(input.data)
+      const match = this.delivery.matchEcho(input.data, this.torn.forwardedBel(input))
       if (match.kind !== 'complete') {
         // Echoes follow/coalesce with real shell output; emit the prefix now and retain only the candidate tail across reads.
         if (match.kind === 'partial') {
@@ -201,19 +203,9 @@ export class PtyStartupIngress {
           if (match.offset > 0) {
             this.processQuerySpan(slicePtyIngressSourceSpan(input, 0, match.offset))
           }
-          // Keep a query ahead of echo only while the combined candidate stays viable, including partial terminators.
-          // BEL-led readline echoes can complete real queries; disproven candidates must release before the echo (#12112).
-          // ConPTY’s ESC-stripped echo may remain query-shaped, but leaking it is preferable to withholding ESC and timing out.
-          if (this.torn.query.span) {
-            const resolved = combinePtyIngressSourceSpans(this.torn.query.span, tail)
-            if (parsePtyStartupQuery(resolved.data, 0, this.scope).kind !== 'none') {
-              this.processQuerySpan(tail)
-              return
-            }
-            // Unlike ordinary ConPTY barrier release, combined candidate+tail is now disproven as a query; release it unconditionally.
-            this.torn.releaseQuery()
+          if (!this.torn.holdEchoUnlessQuery(tail, this.scope, this.delivery)) {
+            this.processQuerySpan(tail)
           }
-          this.torn.echo.hold(tail)
           return
         }
         break
@@ -333,7 +325,12 @@ export class PtyStartupIngress {
   }
 
   /** `seen`: the owner already recorded these bytes' colour SETs while answering them in order. */
-  private emit(span: PtyIngressSourceSpan, transformed: boolean, data = span.data, seen = false) {
+  private emit(raw: PtyIngressSourceSpan, transformed: boolean, data?: string, seen = false) {
+    const span = this.torn.unseen(raw)
+    if (!span.data) {
+      return
+    }
+    data ??= span.data
     if (this.scope.kitty) {
       this.kittyModes.scan(data)
     }
