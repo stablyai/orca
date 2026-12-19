@@ -1,5 +1,5 @@
 import { useFieldError } from '@/components/ui/field-error'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Eye, EyeOff, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -111,6 +111,7 @@ function BrowserPasswordEntryForm({
   )
   const usernameError = useFieldError(error === 'duplicate' && failureText('duplicate'))
   const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
   const set = (field: keyof BrowserPasswordEntryInput) => (value: string) => {
     setError(null)
     setDraft((current) => ({ ...current, [field]: value }))
@@ -118,23 +119,33 @@ function BrowserPasswordEntryForm({
   const canSave = !saving && draft.password !== '' && (start.mode === 'edit' || !!draft.site.trim())
 
   const save = async (): Promise<void> => {
+    if (savingRef.current) {
+      return
+    }
+    savingRef.current = true
     setSaving(true)
     const api = window.api.browserPasswords
-    const result =
-      start.mode === 'edit'
-        ? await api.updateEntry({
-            browserProfileId,
-            entryId: start.entryId,
-            username: draft.username,
-            password: draft.password,
-            note: draft.note
-          })
-        : await api.addEntry({ browserProfileId, ...draft })
-    setSaving(false)
-    if (result.ok) {
-      onDone(true)
-    } else {
-      setError(result.reason)
+    try {
+      const result =
+        start.mode === 'edit'
+          ? await api.updateEntry({
+              browserProfileId,
+              entryId: start.entryId,
+              username: draft.username,
+              password: draft.password,
+              note: draft.note
+            })
+          : await api.addEntry({ browserProfileId, ...draft })
+      if (result.ok) {
+        onDone(true)
+      } else {
+        setError(result.reason)
+      }
+    } catch {
+      setError('unavailable')
+    } finally {
+      savingRef.current = false
+      setSaving(false)
     }
   }
 
