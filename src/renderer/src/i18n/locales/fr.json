@@ -10360,11 +10360,9 @@
           "62ab430f94": "Collez l'en-tête Cookie complet depuis DevTools → Réseau → toute requête opencode.ai, y compris __Host-console_session (par ex.",
           "37b4b4a3f7": "auth=…; __Host-console_session=…",
           "0335bd31d5": "Collez l'en-tête complet du cookie opencode.ai, y compris __Host-console_session, pour la récupération de la limite de débit.",
-          "codexLoginLinkPending": "Codex a ouvert ce lien de connexion dans votre navigateur. Copiez-le pour terminer la connexion ailleurs : une fenêtre privée ou un autre profil.",
-          "codexLoginLinkCopied": "Copié",
+          "codexLoginLinkPending": "Ouvrez ce lien dans le navigateur ou le profil à utiliser pour vous connecter à Codex.",
           "codexLoginLinkCopy": "Copier le lien",
           "codexLoginLinkOpen": "Ouvrir",
-          "codexLoginLinkCopyFailed": "Impossible de copier le lien.",
           "7c5d8a4e1b": "La clé API MiniMax n'a pas été enregistrée.",
           "4d2c7b9e83": "Clé API MiniMax enregistrée.",
           "f8a4b9d210": "Point de terminaison MiniMax",
@@ -28518,7 +28516,6 @@
       "chatCopySignInLink": "Copier le lien de connexion",
       "chatFinishInBrowser": "Terminez dans votre navigateur, puis collez le code.",
       "chatOtherWindow": "Une connexion est en cours dans une autre fenêtre.",
-      "chatPageDidntOpen": "La page ne s'est pas ouverte ?",
       "chatPasteCode": "Collez le code",
       "chatPasteCodeLabel": "Le code que Google affiche après la connexion, ou l'adresse de cette page",
       "launchesUse": "Les nouveaux lancements d'agy utilisent ce compte",
@@ -28679,13 +28676,11 @@
       "signInAgain": "Se reconnecter"
     },
     "hostSignIn": {
-      "copied": "Copié",
       "continue": "Continuer",
       "copyLink": "Copier le lien",
       "open": "Ouvrir",
       "copyCode": "Copier le code",
       "cancel": "Annuler",
-      "copyFailed": "Impossible de copier",
       "pasteCodeHelp": "Une fois connecté, la page affiche un code. Collez-le ici.",
       "starting": "Démarrage de la connexion sur {{host}}…",
       "waiting": "Ouvrez cette page sur cet appareil et connectez-vous. Le compte est enregistré sur {{host}}.",
@@ -28761,7 +28756,6 @@
       "oldAgy": "Mettez à jour agy pour lire l'utilisation de ce compte",
       "notReadInactive": "Se met à jour lorsque ce compte est actif"
     },
-    "remoteScopeAccountsAddHere": "Les comptes sont enregistrés sur {{value0}}. Terminez la connexion avec le navigateur de cet appareil.",
     "directory": {
       "active": "Actif",
       "addProvider": "Ajouter un compte {{provider}}",
@@ -28793,7 +28787,10 @@
       "signInClaude": "Se connecter avec Claude",
       "signInCodex": "Se connecter avec Codex",
       "switch": "Basculer",
-      "usageOnly": "Utilisation uniquement"
+      "usageOnly": "Utilisation uniquement",
+      "openBrowser": "Ouvrir le navigateur",
+      "approveAccess": "Orca ajoute le compte une fois l’accès autorisé.",
+      "googleCode": "Saisissez le code fourni par Google"
     }
   },
   "osDocumentOpen": {

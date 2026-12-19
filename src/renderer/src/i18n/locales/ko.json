@@ -9474,11 +9474,9 @@
           "62ab430f94": "브라우저의 DevTools → 네트워크 → __Host-console_session을 포함한 모든 opencode.ai 요청에서 전체 쿠키 헤더를 붙여넣습니다(예:",
           "37b4b4a3f7": "auth=…; __Host-console_session=…",
           "0335bd31d5": "속도 제한 가져오기를 위해 __Host-console_session을 포함한 전체 opencode.ai 쿠키 헤더를 붙여넣습니다.",
-          "codexLoginLinkPending": "Codex는 브라우저에서 이 로그인 링크를 열었습니다. 비공개 창이나 다른 프로필 등 다른 곳에서 로그인을 완료하려면 복사하세요.",
-          "codexLoginLinkCopied": "복사됨",
+          "codexLoginLinkPending": "Codex에 로그인할 브라우저나 프로필에서 이 링크를 여세요.",
           "codexLoginLinkCopy": "링크 복사",
           "codexLoginLinkOpen": "열기",
-          "codexLoginLinkCopyFailed": "링크를 복사할 수 없습니다.",
           "7c5d8a4e1b": "MiniMax API 키가 저장되지 않았습니다.",
           "4d2c7b9e83": "MiniMax API 키가 저장되었습니다.",
           "f8a4b9d210": "MiniMax 엔드포인트",
@@ -28002,7 +28000,6 @@
       "chatCopySignInLink": "로그인 링크 복사",
       "chatFinishInBrowser": "브라우저에서 마친 뒤 코드를 붙여넣으세요.",
       "chatOtherWindow": "다른 창에서 로그인이 진행 중입니다.",
-      "chatPageDidntOpen": "페이지가 열리지 않았나요?",
       "chatPasteCode": "코드를 붙여넣으세요",
       "chatPasteCodeLabel": "로그인 후 Google이 보여 주는 코드 또는 그 페이지의 주소",
       "launchesUse": "새로 실행하는 agy는 이 계정을 사용합니다",
@@ -28156,13 +28153,11 @@
       "signInAgain": "다시 로그인"
     },
     "hostSignIn": {
-      "copied": "복사됨",
       "continue": "계속",
       "copyLink": "링크 복사",
       "open": "열기",
       "copyCode": "코드 복사",
       "cancel": "취소",
-      "copyFailed": "복사할 수 없습니다.",
       "pasteCodeHelp": "로그인하면 페이지에 코드가 표시됩니다. 여기에 붙여넣으세요.",
       "starting": "{{host}}에서 로그인을 시작합니다…",
       "verifying": "{{host}}에서 로그인을 완료하는 중…",
@@ -28240,7 +28235,6 @@
       "oldAgy": "이 계정의 사용량을 읽으려면 agy를 업데이트하세요",
       "notReadInactive": "이 계정이 활성화되면 업데이트됩니다"
     },
-    "remoteScopeAccountsAddHere": "계정은 {{value0}}에 저장됩니다. 이 기기의 브라우저에서 로그인을 완료하세요.",
     "directory": {
       "active": "활성",
       "addProvider": "{{provider}} 계정 추가",
@@ -28272,7 +28266,10 @@
       "signInClaude": "Claude로 로그인",
       "signInCodex": "Codex로 로그인",
       "switch": "전환",
-      "usageOnly": "사용량만"
+      "usageOnly": "사용량만",
+      "openBrowser": "브라우저 열기",
+      "approveAccess": "액세스를 허용하면 Orca에 계정이 추가됩니다.",
+      "googleCode": "Google에서 받은 코드 입력"
     }
   },
   "osDocumentOpen": {

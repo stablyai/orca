@@ -10572,11 +10572,9 @@
           "codexConfigSyncBlankSource": "由於 {{value0}} 為空，Codex 仍在使用上次同步的設定。同步資料夾完成下載前出現這種情況是正常的。",
           "codexConfigSyncManagedHomeUnavailable": "Orca 剛才無法讀取此帳戶的 Codex 檔案，因此設定可能無法同步。這種情況通常會自行恢復——防毒軟體或備份工具可能只是短暫鎖定了這些檔案。",
           "codexConfigSyncUnreadableSource": "由於無法讀取 {{value0}}，Codex 仍在使用上次同步的設定。請檢查該檔案的權限。",
-          "codexLoginLinkPending": "Codex 在你的瀏覽器中開啟了此登入連結。複製它以在其他地方（私人視窗或其他設定檔）完成登入。",
-          "codexLoginLinkCopied": "已複製",
+          "codexLoginLinkPending": "請在要用來登入 Codex 的瀏覽器或設定檔中開啟此連結。",
           "codexLoginLinkCopy": "複製連結",
           "codexLoginLinkOpen": "開啟",
-          "codexLoginLinkCopyFailed": "無法複製連結。",
           "7c5d8a4e1b": "MiniMax API 金鑰未儲存。",
           "4d2c7b9e83": "MiniMax API 金鑰已儲存。",
           "f8a4b9d210": "MiniMax 端點",
@@ -28237,7 +28235,6 @@
       "chatCopySignInLink": "複製登入連結",
       "chatFinishInBrowser": "請在瀏覽器中完成，然後貼上代碼。",
       "chatOtherWindow": "另一個視窗正在進行登入。",
-      "chatPageDidntOpen": "頁面沒有開啟？",
       "chatPasteCode": "貼上代碼",
       "chatPasteCodeLabel": "登入後 Google 顯示的代碼，或該頁面的網址",
       "launchesUse": "新啟動的 agy 將使用此帳戶",
@@ -28403,8 +28400,6 @@
       "cancel": "取消"
     },
     "hostSignIn": {
-      "copied": "已複製",
-      "copyFailed": "無法複製",
       "pasteCodeHelp": "登入後，頁面會顯示一組代碼。請在此貼上。",
       "continue": "繼續",
       "starting": "正在 {{host}} 上啟動登入…",
@@ -28487,7 +28482,6 @@
       "oldAgy": "請更新 agy 以讀取此帳號的用量",
       "notReadInactive": "此帳號處於使用中狀態時更新"
     },
-    "remoteScopeAccountsAddHere": "帳戶儲存在 {{value0}} 上。請使用此裝置的瀏覽器完成登入。",
     "directory": {
       "active": "使用中",
       "addProvider": "新增 {{provider}} 帳戶",
@@ -28519,7 +28513,10 @@
       "signInClaude": "使用 Claude 登入",
       "signInCodex": "使用 Codex 登入",
       "switch": "切換",
-      "usageOnly": "僅用量"
+      "usageOnly": "僅用量",
+      "openBrowser": "開啟瀏覽器",
+      "approveAccess": "授權後，Orca 會自動新增此帳戶。",
+      "googleCode": "輸入 Google 提供的代碼"
     }
   },
   "fileSearch": {

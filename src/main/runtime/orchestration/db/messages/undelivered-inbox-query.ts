@@ -2,15 +2,10 @@ import type { MessageType } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { runOwnsDirectMessageSql } from '../runs/run-coordinator-mail-routing'
 
-/** Exact SQL mirror of `isPassive` in `structured-mail-coalesce.ts`. */
-export const PASSIVE_MAIL_SQL =
-  "(type = 'status' AND priority = 'normal' AND (thread_id IS NULL OR thread_id = '') AND (reply_to IS NULL OR reply_to = '') AND substr(from_handle, 1, 5) <> 'orca:')"
-
 export type UndeliveredInboxOptions = {
   excludeTypes?: readonly string[]
   excludeIds?: readonly string[]
   excludeRunOwnedDirect?: boolean
-  excludePassive?: boolean
   newestFirst?: boolean
   limit?: number
 }
@@ -30,8 +25,7 @@ export function undeliveredInboxQuery(
       SELECT 1 FROM structured_mail_sends
       WHERE mailbox_handle = messages.to_handle AND message_id = messages.id
     ))`,
-    ...(options?.excludeRunOwnedDirect ? [`NOT ${runOwnsDirectMessageSql('messages')}`] : []),
-    ...(options?.excludePassive ? [`NOT ${PASSIVE_MAIL_SQL}`] : [])
+    ...(options?.excludeRunOwnedDirect ? [`NOT ${runOwnsDirectMessageSql('messages')}`] : [])
   ]
   const params: (string | number)[] = [toHandle]
   if (types?.length) {

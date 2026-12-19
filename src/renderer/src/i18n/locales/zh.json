@@ -4386,11 +4386,11 @@
         "closeTitle": "关闭 PR #{{number}}？",
         "mergeLabel": "创建合并提交",
         "mergeTitle": "创建合并提交以合并 PR #{{number}}？",
-        "rebaseLabel": "变基合并",
-        "rebaseTitle": "变基合并 PR #{{number}}？",
+        "rebaseLabel": "变基并合并",
+        "rebaseTitle": "变基并合并 PR #{{number}}？",
         "reopenTitle": "重新打开 PR #{{number}}？",
-        "squashLabel": "压缩合并",
-        "squashTitle": "压缩合并 PR #{{number}}？"
+        "squashLabel": "压缩并合并",
+        "squashTitle": "压缩并合并 PR #{{number}}？"
       },
       "PullRequestPage": {
         "2560588245": "请求评审人失败",
@@ -5534,7 +5534,7 @@
             "uncommittedChanges": "未提交的更改",
             "mainWorkspaceBlocker": "主工作区",
             "folderProjectBlocker": "文件夹项目",
-            "pinnedBlocker": "已固定",
+            "pinnedBlocker": "已置顶",
             "activeWorkspaceBlocker": "活动工作区",
             "runningTerminalBlocker": "正在运行的终端进程",
             "terminalLivenessUnknownBlocker": "终端状态未知",
@@ -8290,7 +8290,7 @@
           "75ad429b5d": "连接"
         },
         "WorkspaceKanbanCard": {
-          "cefae8983e": "已固定"
+          "cefae8983e": "已置顶"
         },
         "WorkspaceKanbanDrawerHeader": {
           "f369f5c5a3": "关闭",
@@ -8300,8 +8300,8 @@
           "selectedCount_one": "已选择 {{count}} 项"
         },
         "WorkspaceKanbanPinDropTarget": {
-          "c30151c5ee": "拖放到此处即可固定，无需更改状态",
-          "8fae2d0862": "已固定"
+          "c30151c5ee": "拖放到此处即可置顶，无需更改状态",
+          "8fae2d0862": "置顶"
         },
         "WorkspaceKanbanSettingsMenu": {
           "79eb990aa4": "添加状态",
@@ -8431,8 +8431,8 @@
           "56cde9e8e6": "将状态移至",
           "f50603c6b2": "标记为未读",
           "8dacff1fe0": "标记为已读",
-          "3baa7d6507": "固定",
-          "697d0f6e1b": "取消固定",
+          "3baa7d6507": "置顶",
+          "697d0f6e1b": "取消置顶",
           "250de158fd": "移除工作区",
           "changeParentWorkspace": "更改父工作树...",
           "setParentWorkspace": "设置父工作树...",
@@ -8775,7 +8775,7 @@
           "list": {
             "groups": {
               "0ed04075b8": "全部",
-              "4aeefc5996": "已固定",
+              "4aeefc5996": "置顶",
               "682ed5d551": "已关闭",
               "7c2f009786": "进行中",
               "6798dc7c94": "评审中",
@@ -9491,11 +9491,9 @@
           "62ab430f94": "请从浏览器开发者工具 → 网络 → 任意 opencode.ai 请求中粘贴完整的 Cookie 请求头，其中应包含 __Host-console_session（例如",
           "37b4b4a3f7": "auth=…; __Host-console_session=…",
           "0335bd31d5": "请粘贴完整的 opencode.ai Cookie 请求头（包括 __Host-console_session），以获取速率限制信息",
-          "codexLoginLinkPending": "Codex 已在浏览器中打开此登录链接，复制链接即可在其他位置（无痕窗口或其他浏览器配置文件）完成登录",
-          "codexLoginLinkCopied": "已复制",
+          "codexLoginLinkPending": "请在要用于登录 Codex 的浏览器或个人资料中打开此链接。",
           "codexLoginLinkCopy": "复制链接",
           "codexLoginLinkOpen": "打开",
-          "codexLoginLinkCopyFailed": "无法复制链接",
           "opencodeGo": {
             "apiKey": {
               "description": "可选的覆盖设置。Orca 优先检查 /connect 保存的密钥，其次检查 OPENCODE_API_KEY。",
@@ -9611,8 +9609,8 @@
           "gitIgnoredGlossary": "与 .gitignore 匹配的文件",
           "statusBarDescription": "选择要显示的指示器。",
           "showPinnedWorktreesInGroups": {
-            "title": "在原列表中保留已固定的工作树",
-            "description": "在“全部”“项目”“状态”和“PR”中也显示“已固定”的工作树。"
+            "title": "在原列表中保留已置顶的工作树",
+            "description": "在“全部”“项目”“状态”和“PR”中也显示“置顶”的工作树。"
           },
           "e0f9902e18": "显示任务按钮",
           "7e958ee950": "显示 Git 忽略的文件",
@@ -11713,9 +11711,9 @@
             },
             "4d5b9427b5": "关闭窗口后让 Orca 继续在托盘中运行。在未检测到托盘的 Linux 上，Orca 会最小化。",
             "showPinnedWorktreesInGroups": {
-              "title": "在原列表中保留已固定的工作树",
-              "description": "在“全部”“项目”“状态”和“PR”中也显示“已固定”的工作树。",
-              "pinned": "已固定",
+              "title": "在原列表中保留已置顶的工作树",
+              "description": "在“全部”“项目”“状态”和“PR”中也显示“置顶”的工作树。",
+              "pinned": "置顶",
               "worktree": "工作树",
               "workspace": "工作区",
               "all": "全部",
@@ -17872,7 +17870,7 @@
           },
           "WorktreeListSlide": {
             "357a519567": "活跃",
-            "79a24ff530": "已固定",
+            "79a24ff530": "置顶",
             "22971156df": "仓库",
             "17f9e0d226": "最近",
             "0e3e809a4b": "筛选",
@@ -18171,7 +18169,7 @@
             "8ed213397c": "执行中",
             "d340c052fb": "核实",
             "9a097cae12": "1 待定",
-            "2f37142229": "压缩合并",
+            "2f37142229": "压缩并合并",
             "0aab7ab84a": "添加本地诊断错误跟踪",
             "dfe313e0c9": "打开",
             "6e3f5223c5": "资源管理器",
@@ -25100,7 +25098,7 @@
           "keepIgnoredFiles": "保留含有被忽略文件的工作区",
           "keepIgnoredFilesDescription": "不保护已完成的 bot 工作区、node_modules 或构建产物。已删除的 .env 和本地配置文件无法恢复。",
           "alwaysKeptLabel": "始终保留",
-          "alwaysKeptList": "已固定的工作区、正在运行的智能体或终端、编辑器中未保存的更改、未提交的更改、未推送的提交"
+          "alwaysKeptList": "已置顶的工作区、正在运行的智能体或终端、编辑器中未保存的更改、未提交的更改、未推送的提交"
         },
         "activity": {
           "loadFailed": "无法加载活动记录：{{error}}",
@@ -25148,7 +25146,7 @@
           "botWorkspace": "bot 工作区"
         },
         "keep": {
-          "pinned": "已固定",
+          "pinned": "已置顶",
           "noRuleMatched": "没有匹配的规则",
           "recentlyActive": "过去一小时内使用过",
           "activeWorkspace": "当前已打开",
@@ -25240,17 +25238,17 @@
         "disableIgnoredFiles": {
           "title": "关闭被忽略文件保护？",
           "description": "对于使用这些清理规则的项目，被忽略的文件将不再阻止自动清理。.env 和本地配置这类文件可能会被删除，且无法恢复",
-          "matches_other": "如果不固定，关闭保护几秒后将额外删除 {{count}} 个工作区",
+          "matches_other": "如果不置顶，关闭保护几秒后将额外删除 {{count}} 个工作区",
           "noMatches": "当前没有额外匹配的工作区，此设置会影响使用这些规则的项目今后的清理",
           "turnOff": "关闭保护",
-          "matches_one": "取消固定后，关闭保护的几秒内还将删除 {{count}} 个工作区。"
+          "matches_one": "如果不置顶，关闭保护的几秒内还将删除 {{count}} 个工作区。"
         },
         "pinAndKeep": {
           "keptWithFolder": "随文件夹保留",
-          "pinned": "已固定",
-          "short": "固定并保留",
-          "description": "确认后会固定所选工作区，已固定的工作区在取消固定前不会被自动清理",
-          "named": "固定并保留 {{name}}"
+          "pinned": "已置顶",
+          "short": "置顶并保留",
+          "description": "确认后会置顶所选工作区，已置顶的工作区在取消置顶前不会被自动清理",
+          "named": "置顶并保留 {{name}}"
         },
         "chatHistory": {
           "title": "聊天记录"
@@ -27980,7 +27978,6 @@
       "chatCopySignInLink": "复制登录链接",
       "chatFinishInBrowser": "在浏览器中完成登录，然后粘贴授权码",
       "chatOtherWindow": "正在另一个窗口中登录",
-      "chatPageDidntOpen": "页面没有打开？",
       "chatPasteCode": "粘贴授权码",
       "chatPasteCodeLabel": "登录后 Google 显示的授权码，或该页面的地址",
       "description": "聊天和 agy 共用 Google 账户。聊天也可使用 Gemini API 密钥或 gcloud。",
@@ -28139,13 +28136,11 @@
       "signInAgain": "重新登录"
     },
     "hostSignIn": {
-      "copied": "已复制",
       "continue": "继续",
       "copyLink": "复制链接",
       "open": "打开",
       "copyCode": "复制代码",
       "cancel": "取消",
-      "copyFailed": "无法复制",
       "verifying": "正在 {{host}} 上完成登录...",
       "starting": "开始在 {{host}} 上登录...",
       "pasteCodeHelp": "登录后，页面会显示一段代码。请将其粘贴到此处",
@@ -28221,7 +28216,6 @@
       "oldAgy": "请更新 agy 以读取此账号的用量",
       "notReadInactive": "此账号处于活跃状态时更新"
     },
-    "remoteScopeAccountsAddHere": "账户保存在 {{value0}} 上。请使用此设备的浏览器完成登录。",
     "directory": {
       "active": "当前使用",
       "addProvider": "添加 {{provider}} 账户",
@@ -28253,7 +28247,10 @@
       "signInClaude": "使用 Claude 登录",
       "signInCodex": "使用 Codex 登录",
       "switch": "切换",
-      "usageOnly": "仅用量"
+      "usageOnly": "仅用量",
+      "openBrowser": "打开浏览器",
+      "approveAccess": "授权后，Orca 会自动添加此账户。",
+      "googleCode": "输入 Google 提供的代码"
     }
   },
   "osDocumentOpen": {

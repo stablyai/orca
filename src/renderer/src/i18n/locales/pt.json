@@ -7479,11 +7479,9 @@
           "codexConfigSyncBlankSource": "O Codex ainda está usando as configurações da última sincronização porque {{value0}} está vazio. Isso é esperado enquanto uma pasta sincronizada termina de ser baixada.",
           "codexConfigSyncManagedHomeUnavailable": "O Orca não conseguiu ler os arquivos do Codex desta conta agora, então as configurações podem não estar sincronizando. Isso normalmente se resolve por conta própria — um antivírus ou ferramenta de backup os bloqueia brevemente.",
           "codexConfigSyncUnreadableSource": "O Codex ainda está usando as configurações da última sincronização porque {{value0}} não pôde ser lido. Verifique as permissões desse arquivo.",
-          "codexLoginLinkPending": "O Codex abriu este link de login no seu navegador. Copie-o para concluir o login em outro lugar — uma janela privada, ou outro perfil.",
-          "codexLoginLinkCopied": "Copiado",
+          "codexLoginLinkPending": "Abra este link no navegador ou perfil que você quer usar para entrar no Codex.",
           "codexLoginLinkCopy": "Copiar link",
           "codexLoginLinkOpen": "Abrir",
-          "codexLoginLinkCopyFailed": "Não foi possível copiar o link.",
           "7c5d8a4e1b": "A chave de API do MiniMax não foi salva.",
           "4d2c7b9e83": "Chave de API do MiniMax salva.",
           "f8a4b9d210": "Endpoint do MiniMax",
@@ -28767,7 +28765,6 @@
       "chatCopySignInLink": "Copiar o link de login",
       "chatFinishInBrowser": "Conclua no navegador e depois cole o código.",
       "chatOtherWindow": "O login está em andamento em outra janela.",
-      "chatPageDidntOpen": "A página não abriu?",
       "chatPasteCode": "Cole o código",
       "chatPasteCodeLabel": "O código que o Google mostra depois que você entra, ou o endereço dessa página",
       "launchesUse": "Novas execuções do agy usam esta conta",
@@ -28940,8 +28937,6 @@
       "cancel": "Cancelar"
     },
     "hostSignIn": {
-      "copied": "Copiado",
-      "copyFailed": "Não foi possível copiar",
       "pasteCodeHelp": "Após entrar, a página mostra um código. Cole-o aqui.",
       "continue": "Continuar",
       "starting": "Iniciando login em {{host}}…",
@@ -29022,7 +29017,6 @@
       "oldAgy": "Atualize o agy para ler o uso desta conta",
       "notReadInactive": "Atualiza quando esta conta está ativa"
     },
-    "remoteScopeAccountsAddHere": "As contas são salvas em {{value0}}. Conclua o login pelo navegador deste dispositivo.",
     "directory": {
       "active": "Ativa",
       "addProvider": "Adicionar conta {{provider}}",
@@ -29054,7 +29048,10 @@
       "signInClaude": "Entrar com Claude",
       "signInCodex": "Entrar com Codex",
       "switch": "Trocar",
-      "usageOnly": "Somente uso"
+      "usageOnly": "Somente uso",
+      "openBrowser": "Abrir navegador",
+      "approveAccess": "O Orca adiciona a conta após você autorizar o acesso.",
+      "googleCode": "Digite o código do Google"
     }
   },
   "fileSearch": {

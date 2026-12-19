@@ -1,75 +1,64 @@
+import { ChevronDown, Plus } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { MenuItemBlockedReason } from '../../../ui/menu-item-blocked-reason'
-import {
-  AntigravityChatAuthMenuItem,
-  AntigravityChatAuthMethodItems,
-  antigravityChatAuthMethodHint
-} from '../../../provider-accounts/AntigravityChatAuthMethodItems'
+import { Button } from '../../../ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../../../ui/dropdown-menu'
+import { AntigravityChatAuthMethodItems } from '../../../provider-accounts/AntigravityChatAuthMethodItems'
 import type { AntigravityChatAuthMethod } from '../../../provider-accounts/use-antigravity-chat-auth'
-import { SignInMenuRow, useSignInMenuCopy } from '../sign-in/sign-in-menu-row'
-import { AddAccountDropdown } from '../add-account-dropdown'
+import { AccountRowActionButton } from '../provider-account-list'
 
-/** The header `+`: Google sign-in, then other chat methods; open while any method is offered. */
 export function AntigravityAddAccountMenu({
   provider,
   googleBlocked,
-  pending = false,
   gateway,
   otherMethods,
-  onGoogle,
+  onSignIn,
   onPick
 }: {
   provider: string
   googleBlocked: string | undefined
   gateway: boolean
   otherMethods: readonly AntigravityChatAuthMethod[]
-  pending?: boolean
-  onGoogle: (receive?: (url: string) => void) => void
+  onSignIn: () => void
   onPick: (method: Exclude<AntigravityChatAuthMethod, 'oauth-personal'>) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const menu = useSignInMenuCopy(pending, onGoogle)
-  const blockedReason = menu.copying ? undefined : googleBlocked
-  const googleLabel = gateway
+  const label = gateway
     ? t('accounts.antigravity.gateway', 'Configured gateway')
-    : t('accounts.antigravity.signInGoogle', 'Sign in with Google')
+    : t('accounts.directory.addProvider', 'Add {{provider}} account', { provider })
   return (
-    <AddAccountDropdown
-      provider={provider}
-      onOpenChange={menu.onOpenChange}
-      disabledReason={otherMethods.length > 0 ? undefined : blockedReason}
-    >
-      <MenuItemBlockedReason
-        reason={blockedReason ?? null}
-        label={googleLabel}
-        side="left"
-        render={(blocked) =>
-          gateway ? (
-            <AntigravityChatAuthMenuItem
-              {...blocked}
-              label={googleLabel}
-              hint={antigravityChatAuthMethodHint('oauth-personal', t, gateway)}
-              onSelect={() => onGoogle()}
-            />
-          ) : (
-            <SignInMenuRow
-              {...blocked}
-              label={googleLabel}
-              onSignIn={() => onGoogle()}
-              pending={pending}
-              onCopy={menu.onCopy}
-            />
-          )
-        }
+    <>
+      <AccountRowActionButton
+        className="size-8"
+        label={googleBlocked ?? label}
+        disabled={Boolean(googleBlocked)}
+        icon={<Plus className="size-4" />}
+        onClick={onSignIn}
       />
-      <AntigravityChatAuthMethodItems
-        methods={otherMethods}
-        onPick={(method) => {
-          if (method !== 'oauth-personal') {
-            onPick(method)
-          }
-        }}
-      />
-    </AddAccountDropdown>
+      {otherMethods.length > 0 && (
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost-muted-inset"
+              size="icon-xs"
+              className="-ml-1 h-8 w-5"
+              aria-label={t('accounts.claude.moreSignInOptions', 'More sign-in options')}
+            >
+              <ChevronDown />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <AntigravityChatAuthMethodItems
+              divider={false}
+              methods={otherMethods}
+              onPick={(method) => {
+                if (method !== 'oauth-personal') {
+                  onPick(method)
+                }
+              }}
+            />
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </>
   )
 }

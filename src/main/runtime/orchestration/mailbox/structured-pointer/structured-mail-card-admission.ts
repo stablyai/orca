@@ -64,7 +64,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   input: readonly MessageRow[] | readonly mailCustody.StructuredMailResend[],
   senderSnapshot: SenderSnapshotResolver,
   admissionCache?: StructuredMailAdmissionCache,
-  options?: { fitPrefix?: boolean; passiveOnly?: boolean; attempted?: (m: MessageRow) => void }
+  options?: { fitPrefix?: boolean; attempted?: (message: MessageRow) => void }
 ): Promise<StructuredMailAdmitStep> {
   const sessionId = target.sessionId
   const again = isStructuredMailResend(input) ? input : null
@@ -212,7 +212,8 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     if (db.reserveStructuredMailSend(attempt, previous, whole, !isEscalation)) {
       attempts.push(attempt)
       if (isEscalation) {
-        ;(escalationIds ??= new Set()).add(message.id)
+        escalationIds ??= new Set()
+        escalationIds.add(message.id)
       }
     }
   }
@@ -243,7 +244,6 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     operationId,
     expectedRuntimeFence: fence,
     mailboxHandle,
-    passiveOnly: options?.passiveOnly,
     body,
     stillOwed: () => {
       // Every message of the card, one by one: a check that took one makes the card obsolete.
