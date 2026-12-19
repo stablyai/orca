@@ -4,6 +4,8 @@ import { AlertTriangle, Check, Copy } from 'lucide-react'
 import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { toast } from 'sonner'
+import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
 
 export type QuickOpenInstallRgGuidanceParts = {
   reason: string
@@ -79,8 +81,16 @@ export function QuickOpenInstallRgGuidance({
           setCopied(false)
         }, 1500)
       })
-      .catch(() => {})
-  }, [clearCopiedResetTimer, command])
+      .catch((error: unknown) => {
+        toast.error(
+          t(
+            'auto.components.settings.AgentSkillSetupPanel.failedToCopyCommand',
+            'Failed to copy command.'
+          ),
+          { description: describeClipboardWriteFailure(error) }
+        )
+      })
+  }, [clearCopiedResetTimer, command, t])
 
   return (
     <div className="px-4 py-5 text-sm text-muted-foreground space-y-3">
