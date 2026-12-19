@@ -9,7 +9,10 @@ vi.mock('node:fs/promises', async (original) => {
 })
 
 import { link, lstat, open } from 'node:fs/promises'
-import { promoteDownloadedFileWithoutOverwrite } from './filesystem-download-promotion'
+import {
+  promoteDownloadedFile,
+  promoteDownloadedFileWithoutOverwrite
+} from './filesystem-download-promotion'
 
 const fs = await vi.importActual<typeof FsPromises>('node:fs/promises')
 const dirs: string[] = []
@@ -139,6 +142,40 @@ async function anotherAppSaves(destinationPath: string): Promise<void> {
   await fs.rm(destinationPath, { force: true })
   await fs.rename(theirs, destinationPath)
 }
+
+it('preserves both payloads when manual saves compete for the same new destination', async () => {
+  const dir = await fs.mkdtemp(path.join(tmpdir(), 'manual-download-'))
+  dirs.push(dir)
+  const destination = path.join(dir, 'report.pdf')
+  const first = path.join(dir, 'first.part')
+  const second = path.join(dir, 'second.part')
+  await fs.writeFile(first, 'first')
+  await fs.writeFile(second, 'second')
+
+  const results = await Promise.allSettled([
+    promoteDownloadedFile(first, destination, false),
+    promoteDownloadedFile(second, destination, false)
+  ])
+
+  expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
+  const firstWon = results[0].status === 'fulfilled'
+  expect(await fs.readFile(destination, 'utf8')).toBe(firstWon ? 'first' : 'second')
+  expect(await fs.readFile(firstWon ? second : first, 'utf8')).toBe(firstWon ? 'second' : 'first')
+})
+
+it('keeps a folder that took the selected file’s place during a download', async () => {
+  const dir = await fs.mkdtemp(path.join(tmpdir(), 'manual-download-'))
+  dirs.push(dir)
+  const destination = path.join(dir, 'report')
+  const staged = path.join(dir, 'report.part')
+  const existing = path.join(destination, 'notes')
+  await fs.writeFile(staged, 'download')
+  await fs.mkdir(destination)
+  await fs.writeFile(existing, 'keep')
+
+  await expect(promoteDownloadedFile(staged, destination, true)).rejects.toThrow()
+  expect(await fs.readFile(existing, 'utf8')).toBe('keep')
+})
 
 describe('moving a download into Downloads on a volume without hard links', () => {
   it.each<[string, Trouble, string]>([
