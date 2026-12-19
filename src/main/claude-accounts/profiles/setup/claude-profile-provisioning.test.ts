@@ -1,17 +1,23 @@
-import {
+import fs, {
   linkSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { provisionClaudeProfile } from './claude-profile-provisioning'
+
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof fs>()
+  return { ...actual, statSync: vi.fn(actual.statSync) }
+})
 
 let root: string | undefined
 
@@ -359,3 +365,24 @@ it.skipIf(process.platform === 'win32')(
     }
   }
 )
+
+it('blocks a settings hardlink when the settings identity lookup fails with EIO', async () => {
+  const fixture = profileFixture()
+  const settings = join(fixture.defaultHome, 'settings.json')
+  writeFileSync(settings, '{"env":{"ANTHROPIC_API_KEY":"private"}}')
+  linkSync(settings, join(fixture.defaultHome, 'alias.json'))
+
+  await vi.mocked(statSync).withImplementation(
+    (path, options) => {
+      if (path === settings) {
+        throw Object.assign(new Error('I/O error'), { code: 'EIO' })
+      }
+      return fs.statSync(path, options)
+    },
+    async () => {
+      const report = await provisionClaudeProfile(fixture)
+      expect(readdirSync(fixture.profileHome)).not.toContain('alias.json')
+      expect(report.surfaces['alias.json']).toBe('failed')
+    }
+  )
+})

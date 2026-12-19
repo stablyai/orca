@@ -39,8 +39,12 @@ function fileIdentities(paths: string[]): Set<string> {
       if (id) {
         ids.add(id)
       }
-    } catch {
-      // A broken link must not prevent checking the remaining private files.
+    } catch (error) {
+      const loop =
+        typeof error === 'object' && error !== null && 'code' in error && error.code === 'ELOOP'
+      if (!isDefinitiveAbsence(error) && !loop) {
+        throw error
+      }
     }
   }
   return ids
