@@ -7,6 +7,7 @@ import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import {
   formatWorkspaceCleanupPreview,
   formatWorkspaceCleanupReport,
@@ -20,7 +21,8 @@ const WORKSPACE_CLEANUP_EVALUATE_TIMEOUT_MS = 10 * 60_000
 async function callWorkspaceCleanup<TResult>(
   client: HandlerContext['client'],
   method: 'workspaceCleanup.preview' | 'workspaceCleanup.runNow' | 'workspaceCleanup.report',
-  params?: unknown
+  params?: unknown,
+  serverFlag?: string
 ): Promise<RuntimeRpcSuccess<TResult>> {
   try {
     return await client.call<TResult>(
@@ -44,7 +46,7 @@ async function callWorkspaceCleanup<TResult>(
     ) {
       throw new RuntimeClientError(
         'runtime_timeout',
-        'Timed out waiting for the cleanup run. It may still be going on the host; check `orca workspace cleanup report`.'
+        `Timed out waiting for the cleanup run. It may still be going on the host; check \`orca workspace cleanup report${serverFlag ? ` ${serverFlag}` : ''}\`.`
       )
     }
     throw error
@@ -59,11 +61,12 @@ export const WORKSPACE_CLEANUP_HANDLERS: Record<string, CommandHandler> = {
       formatWorkspaceCleanupPreview
     )
   },
-  'workspace cleanup run': async ({ client, json }) => {
+  'workspace cleanup run': async ({ flags, client, json }) => {
     const response = await callWorkspaceCleanup<WorkspaceCleanupRun>(
       client,
       'workspaceCleanup.runNow',
-      { trigger: 'cli' }
+      { trigger: 'cli' },
+      followUpServerFlag(flags)
     )
     // A run with no rule on watches nothing, so its receipt is empty. The lookup only picks the wording,
     // so a failed one prints the receipt rather than discarding a run that finished.
