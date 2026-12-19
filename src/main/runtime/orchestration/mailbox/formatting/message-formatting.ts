@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import type { CoordinatorReports } from '../../db/messages/coordinator-reports'
 import type { MessageRow } from '../../db/orchestration-records'
 import { readAnswerSenderSnapshot } from '../../../../../shared/agent-session/journal/answer-sender-snapshot'
 import {
@@ -79,6 +80,7 @@ export type MessageFormattingOptions = {
   /** Recorded links distinguish peer mail from local messages with similar sender labels; a bot
    *  request's own record names a paired sender. */
   peerMail?: {
+    reports?: CoordinatorReports
     getPeerMailMessage(id: string): { sender_label: string } | undefined
     getBotRequest(id: string): { record: string } | undefined
   }
@@ -156,7 +158,20 @@ export function formatMessageBannerWithContent(
 
   const header = `──── From: ${from}${priorityTag}${authorityTag} (${msg.type}) ────`
 
-  const lines: string[] = [header]
+  const reports = msg.to_handle.startsWith('run:')
+    ? options.peerMail?.reports?.members(msg.id)
+    : undefined
+  const lines: string[] = []
+  if (reports?.length) {
+    lines.push(
+      `[Coordinator reports, oldest first. Reply to a member with ${options.cliCommand ?? 'orca'} orchestration reply --id <id> --body '...']`,
+      JSON.stringify(reports)
+    )
+  }
+  if ('dueAt' in msg && typeof msg.dueAt === 'string') {
+    lines.push(`[Held until ${msg.dueAt}]`)
+  }
+  lines.push(header)
   const appendField = (value: string, prefix = '', suffix = ''): readonly [number, number] => {
     const start = lines.reduce((length, line) => length + line.length + 1, prefix.length)
     lines.push(prefix + value + suffix)

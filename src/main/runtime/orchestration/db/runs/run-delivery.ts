@@ -1,3 +1,4 @@
+import { DELIVERABLE_MAIL_SQL } from '../messages/coordinator-reports'
 import type { MessageType, MessageRow, RunRow, DeliveryRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
 import { exposeMessageListTimestamps } from '../utc-timestamp'
@@ -111,6 +112,7 @@ export function getUnreadRunMailbox(
     'run_id = ?',
     'to_handle = ?',
     'read = 0',
+    DELIVERABLE_MAIL_SQL,
     "delivery_contract = 'current_delivery'"
   ]
   const params: (string | number)[] = [runId, address]

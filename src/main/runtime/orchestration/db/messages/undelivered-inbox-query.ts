@@ -1,3 +1,4 @@
+import { DELIVERABLE_MAIL_SQL } from './coordinator-reports'
 import type { MessageType } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { runOwnsDirectMessageSql } from '../runs/run-coordinator-mail-routing'
@@ -18,6 +19,7 @@ export function undeliveredInboxQuery(
   const conditions = [
     'to_handle = ?',
     'read = 0',
+    DELIVERABLE_MAIL_SQL,
     'delivered_at IS NULL',
     'pointer_enter_pending = 0',
     "delivery_contract = 'current_delivery'",

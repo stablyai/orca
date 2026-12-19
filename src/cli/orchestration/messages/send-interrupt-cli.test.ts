@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY,
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+  ORCHESTRATION_REPORT_PURPOSE_CAPABILITY,
   ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY,
   ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY
 } from '../../../shared/orchestration/orchestration-runtime-capabilities'
@@ -9,10 +10,56 @@ import { dispatch as dispatchCliCommand } from '../../dispatch/dispatch'
 import { RuntimeClient } from '../../runtime/client'
 import type { RuntimeCallOptions } from '../../runtime/connection/types'
 
-describe('orchestration send --interrupt CLI handling', () => {
+describe('orchestration message delivery capabilities', () => {
   afterEach(() => {
     vi.restoreAllMocks()
   })
+
+  it.each([
+    ['send', 'report'],
+    ['reply', 'act']
+  ] as const)(
+    'pins plain %s --purpose %s and refuses an older recipient',
+    async (command, purpose) => {
+      const client = new RuntimeClient('/tmp/orca-unused', 1_000, null, null)
+      const status = {
+        capabilities: [
+          ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+          ORCHESTRATION_REPORT_PURPOSE_CAPABILITY
+        ]
+      }
+      const flags = new Map<string, string | boolean>([
+        ['from', 'term_coord'],
+        ['body', 'update'],
+        ['purpose', purpose]
+      ])
+      if (command === 'send') {
+        flags.set('to', 'run:run_1')
+        flags.set('subject', 'progress')
+      } else {
+        flags.set('id', 'msg_1')
+      }
+      vi.spyOn(client, 'call').mockImplementation(async (method, _params, options) => {
+        if (method === 'status.get') {
+          return { id: 'req_status', ok: true, result: status, _meta: { runtimeId: 'rt_new' } }
+        }
+        expect(method).toBe(`orchestration.${command}`)
+        expect(options?.preflightRuntimeId).toBe('rt_new')
+        const select = options?.requestSelection?.paramsForStatus
+        expect(select?.(status)).toMatchObject({ purpose })
+        select?.({ capabilities: [ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY] })
+        throw new Error('The replacement runtime would have received the message')
+      })
+      await expect(
+        dispatchCliCommand(['orchestration', command], {
+          flags,
+          client,
+          cwd: '/tmp',
+          json: true
+        })
+      ).rejects.toMatchObject({ code: 'unsupported_capability' })
+    }
+  )
 
   it('sends plain mail on a runtime advertising the older chat-only interrupt capability', async () => {
     const client = new RuntimeClient('/tmp/orca-unused', 1_000, null, null)

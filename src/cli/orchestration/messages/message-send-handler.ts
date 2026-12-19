@@ -20,8 +20,7 @@ import {
   INTERRUPT_UNAVAILABLE,
   SEND_FOR_QUESTION_EMPTY_ERROR,
   sendInterruptArgumentError,
-  WORKER_DONE_BLANK_BODY_ERROR,
-  type SendInterruptStatus
+  WORKER_DONE_BLANK_BODY_ERROR
 } from '../../../shared/rpc-contract/orchestration/orchestration-params'
 import { requireWorkerDoneSettlement } from '../workers/orchestration-worker-settlement'
 import { getOptionalStructuredMessagePayload } from './message-payload'
@@ -37,9 +36,10 @@ import { resolveRecipientReference } from '../../tab-reference/copied-tab-refere
 import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
 import { isBackgroundWakeSender } from '../../../shared/orchestration/mailbox/background-wake-sender'
 import {
-  buildSendCallOptions,
+  heldGroupReports,
+  buildMessageCallOptions,
   formatSendAgentReceipt,
-  resolveSendDeliveryOptions,
+  resolveMessageOptions,
   type OrchestrationSendResult
 } from './send-interrupt-options'
 
@@ -108,11 +108,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       throwNoActiveSenderTerminal()
     }
 
-    const {
-      interrupt,
-      delivery,
-      runtimeId: deliveryRuntimeId
-    } = await resolveSendDeliveryOptions(flags, client)
+    const { purpose, interrupt, delivery, runtimeId } = await resolveMessageOptions(flags, client)
 
     // Preserve the env handle across remints for older runtimes' lifecycle ownership checks.
     // A background job's wake keeps its sender name; the host still binds the session it runs as.
@@ -133,6 +129,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       subject: getRequiredStringFlag(flags, 'subject'),
       body,
       type,
+      purpose,
       priority: getOptionalStringFlag(flags, 'priority'),
       threadId,
       payload,
@@ -153,13 +150,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       }
     }
     const dispatchCapability = getOptionalStringFlag(flags, 'dispatch-capability')
-    const sendOptions = buildSendCallOptions(
-      dispatchCapability,
-      interrupt,
-      delivery,
-      deliveryRuntimeId,
-      sendParams
-    )
+    const sendOptions = buildMessageCallOptions(sendParams, runtimeId, dispatchCapability)
     const response = await callOrchestrationMutation<OrchestrationSendResult>(
       client,
       flags,
@@ -228,7 +219,11 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
           lifecycle && 'autoReleaseAt' in lifecycle && lifecycle.autoReleaseAt
             ? ` (terminal auto-release at ${lifecycle.autoReleaseAt})`
             : ''
-        return withWarnings(`Sent ${value.message.id}${autoRelease}`)
+        return withWarnings(
+          value.message.held
+            ? `Held ${value.message.id} until ${value.message.dueAt}`
+            : `Sent ${value.message.id}${autoRelease}`
+        )
       }
       if ('delivery' in value) {
         return withWarnings(
@@ -252,27 +247,15 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
             : `Run home (Dispatch ${value.relay.dispatchId})`
         return withWarnings(`Queued ${value.relay.messageId} for ${target}`)
       }
+      const held = heldGroupReports(value.messages).heldReports
+      if (held) {
+        return withWarnings(`Sent ${value.messages.length} messages. Held: ${JSON.stringify(held)}`)
+      }
       return withWarnings(
         `Sent ${value.messages.length} message${value.messages.length === 1 ? '' : 's'} to ${value.recipients} recipient${value.recipients === 1 ? '' : 's'}`
       )
     })
   }
-}
-
-type SendFields = {
-  messageId?: string
-  recordedOnItem?: number
-  recordedOnTask?: string
-  messageIds?: string[]
-  recipients?: number
-  dispatchId?: string
-  queuedFor?: 'run_home' | 'worker'
-  lifecycle?: string
-  autoReleaseAt?: string
-  questionNotLinked?: string
-  warnings?: string[]
-  interrupt?: SendInterruptStatus
-  next?: string
 }
 
 function formatUnlinkedQuestion(value: OrchestrationSendResult): string | undefined {
@@ -281,7 +264,7 @@ function formatUnlinkedQuestion(value: OrchestrationSendResult): string | undefi
 }
 
 // The message row echoes what the caller just sent; only its id is new.
-function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }>): SendFields {
+function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }>) {
   const lifecycle = 'lifecycle' in value ? value.lifecycle : undefined
   const common = {
     lifecycle: lifecycle?.action,
@@ -292,7 +275,8 @@ function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }
     next: value.next
   }
   if ('message' in value) {
-    return { messageId: value.message.id, ...common }
+    const { id, held, dueAt } = value.message
+    return { messageId: id, held, dueAt, ...common }
   }
   if ('recorded' in value) {
     return 'item' in value.recorded
@@ -308,6 +292,7 @@ function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }
     }
   }
   return {
+    ...heldGroupReports(value.messages),
     messageIds: value.messages.map((message) => message.id),
     recipients: value.recipients,
     ...common

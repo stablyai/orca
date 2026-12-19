@@ -22,6 +22,10 @@ export type MessageView = {
   priority?: string
   readOnly?: true
   handled?: boolean
+  held?: boolean
+  dueAt?: string
+  deliveredWith?: string
+  reports?: OrchestrationMessageSummary['reports']
   /** What to do after a finished task's report, with its command; the runtime chooses it. */
   followUp?: string
   /** The open item a finished worker was started for, and how to update it. */
@@ -37,6 +41,9 @@ export function toMessageView(
   const type = message.type ?? 'status'
   return {
     id: message.id,
+    ...(message.held ? { held: true, dueAt: message.dueAt } : {}),
+    ...(message.deliveredWith ? { deliveredWith: message.deliveredWith } : {}),
+    ...(message.reports ? { reports: message.reports } : {}),
     type,
     from: message.from_handle.replace(/^dispatch:/, ''),
     ...(options.recipient && message.to_handle ? { to: message.to_handle } : {}),
@@ -99,6 +106,7 @@ export function formatMessageViewText(view: MessageView, actionLine?: string): s
     view.priority === 'urgent' || view.priority === 'high'
       ? `[${view.priority.toUpperCase()}]`
       : '',
+    view.held ? `[held until ${view.dueAt}]` : '',
     view.readOnly ? '[legacy, read-only]' : '',
     view.handled === false ? '[unhandled]' : ''
   ].filter(Boolean)
@@ -110,6 +118,12 @@ export function formatMessageViewText(view: MessageView, actionLine?: string): s
       .split('\n')
       .map((line) => `  ${line}`)
       .join('\n')
+  if (view.reports) {
+    lines.push(
+      indent(JSON.stringify(view.reports)),
+      'Reply by member id with orchestration reply --id <id> --body <text>'
+    )
+  }
   if (view.subject) {
     lines.push(indent(view.subject))
   }
@@ -152,6 +166,7 @@ function actionLineFor(message: OrchestrationMessageSummary, view: MessageView, 
 export type CheckAgentResult = OrchestrationCheckOutput & { replayed?: boolean; next?: string }
 
 type CheckFields = {
+  heldReports?: MessageView[]
   messages: MessageView[]
   deliveryId?: string
   replayed?: true
@@ -172,6 +187,7 @@ export function checkView(
         value.legacyCompatibility && !value.legacyCompatibility.readOnly
       )
       return {
+        heldReports: value.heldReports?.map((message) => toMessageView(message)),
         messages: value.messages.map((message) =>
           toMessageView(message, { legacyCompatibilityActive })
         ),
@@ -189,12 +205,15 @@ export function checkView(
     },
     text: (fields, value) => {
       // Legacy batches carry safety headers only today's formatter prints.
-      if (fields.legacyCompatibility || !fields.messages.length) {
+      if (fields.legacyCompatibility || fields.heldReports?.length || !fields.messages.length) {
         return withReceiptNext(formatOrchestrationCheckText(value, checkedTerminal), fields)
       }
       const messages = fields.messages
         .map((view, index) =>
-          formatMessageViewText(view, actionLineFor(value.messages[index], view, checkedTerminal))
+          formatMessageViewText(
+            view,
+            view.held ? undefined : actionLineFor(value.messages[index], view, checkedTerminal)
+          )
         )
         .join('\n\n')
       return withReceiptNext(

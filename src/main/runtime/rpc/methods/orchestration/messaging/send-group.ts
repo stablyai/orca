@@ -1,7 +1,3 @@
-import type {
-  MessagePriority,
-  MessageType
-} from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -288,8 +284,9 @@ export async function sendGroupMessage(args: {
       to: resolution.to,
       subject: params.subject,
       body: params.body,
-      type: params.type as MessageType,
-      priority: params.priority as MessagePriority,
+      type: params.type,
+      purpose: params.purpose,
+      priority: params.priority,
       threadId,
       payload: params.payload,
       senderPaneKey,
@@ -316,7 +313,9 @@ export async function sendGroupMessage(args: {
   }
   return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () => {
     for (const message of messages) {
-      runtime.notifyMessageArrived(message.to_handle, message.type)
+      if (!message.held) {
+        runtime.notifyMessageArrived(message.to_handle, message.type)
+      }
     }
     armStrandedGroupMessages(runtime, db, messages)
   })

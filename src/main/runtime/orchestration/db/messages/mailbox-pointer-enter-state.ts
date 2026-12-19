@@ -1,3 +1,4 @@
+import { DELIVERABLE_MAIL_SQL } from './coordinator-reports'
 import type { MessageRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from './mailbox-routing-page'
@@ -52,7 +53,7 @@ export function getMailboxesWithPointerWork(
     const rows = this.db
       .prepare(
         `SELECT DISTINCT to_handle FROM messages
-         WHERE read = 0 AND delivery_contract = 'current_delivery'
+         WHERE read = 0 AND delivery_contract = 'current_delivery' AND ${DELIVERABLE_MAIL_SQL}
            AND (delivered_at IS NULL OR pointer_enter_pending > 0)
            AND to_handle IN (${batch.map(() => '?').join(',')})`
       )
@@ -80,7 +81,7 @@ export function stageMailboxPointerEnter(
         sql: `UPDATE messages
           SET pointer_enter_pending = ?,
               pointer_pty_id = ?, pointer_process_incarnation = ?
-          WHERE read = 0 AND pointer_enter_pending = 0
+          WHERE read = 0 AND pointer_enter_pending = 0 AND ${DELIVERABLE_MAIL_SQL}
             AND id IN (${placeholders})`,
         leadingParams: [MAILBOX_POINTER_RESERVED, target.ptyId, target.processIncarnation]
       }),

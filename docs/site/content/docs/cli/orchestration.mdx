@@ -157,6 +157,22 @@ orca orchestration send --to @codex --subject "Codex workers in this Run only"
 
 While a wait is active, the CLI emits small JSON heartbeat lines to stderr every 15 seconds. Stdout remains the final command result.
 
+### Holding coordinator reports
+
+Use `--purpose report` on a normal-priority status or reply when a local coordinator can read it later. The receipt shows `held` and `dueAt`. The first report starts the Run's clock. More reports join that batch without moving the deadline. The host setting `orchestrationCoordinatorReportIntervalMinutes` accepts whole minutes from 1 through 1440 and defaults to 60.
+
+```bash
+orca orchestration send --to run:run_example --type status --purpose report --subject "Build finished"
+orca orchestration reply --id msg_example --purpose report --body "Tests passed"
+orca orchestration send --to run:run_example --purpose act --subject "Review the release now"
+```
+
+For a worker sending to its own coordinator Run, an explicit purpose requests mail instead of a passive progress note. A group send lists each held ID and deadline under `heldReports`.
+
+An action releases pending reports with it. Questions, handoffs, decisions, worker completions and high-priority mail go immediately. Use `inbox` or `check --peek` to inspect held mail. Plain `check --json` lists pending reports separately under `heldReports`. After release, the delivery carries the originals under `reports`. Reply by each original message ID. A reply handles only that message. A consuming check or a chat accepting the whole batch handles all included reports. If a batch is too large for chat, follow the single check pointer to read it.
+
+Dispatch recipients, bot item notes and chats linked to an external conversation keep their usual delivery behavior. Both CLI and runtime must support the purpose flag.
+
 ## Worker contract
 
 Dispatched workers receive a preamble that tells them how to communicate with the coordinator:

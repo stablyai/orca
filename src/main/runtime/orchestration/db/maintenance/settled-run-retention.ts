@@ -39,7 +39,8 @@ export const RETIRED_DISPATCH_BLOCKER_SQL = `(d.status IN ('pending', 'dispatche
     SELECT 1 FROM federation_relay_items i WHERE i.dispatch_id = d.id
       AND (i.acked_at IS NULL OR ${recent('i.acked_at')})))`
 
-export const RETIRED_MESSAGE_BLOCKER_SQL = recent('m.created_at')
+export const RETIRED_MESSAGE_BLOCKER_SQL = `(${recent('m.created_at')} OR (m.read = 0 AND EXISTS (
+  SELECT 1 FROM coordinator_reports r WHERE r.message_id = m.id)))`
 
 export const RETIRED_DELIVERY_BLOCKER_SQL = `(${recent('v.created_at')} OR ${recent('v.acknowledged_at')})`
 

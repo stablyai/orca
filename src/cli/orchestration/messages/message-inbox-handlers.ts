@@ -1,3 +1,4 @@
+import { buildMessageCallOptions, resolveMessageOptions } from './send-interrupt-options'
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import {
@@ -24,21 +25,25 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
     const { flags, client, cwd, json } = ctx
     await requirePeerMailCarrier(ctx)
     const from = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
-    const result = await callOrchestrationMutation<{
-      message: { id: string }
-      warnings?: { message: string }[]
-      next?: string
-    }>(client, flags, 'orchestration.reply', {
+    const { purpose, runtimeId } = await resolveMessageOptions(flags, client)
+    const params = {
+      purpose,
       id: getRequiredStringFlag(flags, 'id'),
       body: await readTextOrFileFlag(flags, cwd, 'body', true),
       run: getOptionalStringFlag(flags, 'run'),
       on: getOptionalStringFlag(flags, 'on'),
       from
-    })
+    }
+    const result = await callOrchestrationMutation<{
+      message: { id: string; held?: boolean; dueAt?: string }
+      warnings?: { message: string }[]
+      next?: string
+    }>(client, flags, 'orchestration.reply', params, buildMessageCallOptions(params, runtimeId))
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, {
         fields: (value) => ({
           messageId: value.message.id,
+          ...(value.message.held ? { held: true, dueAt: value.message.dueAt } : {}),
           warnings: value.warnings?.length
             ? value.warnings.map((warning) => warning.message)
             : undefined,
@@ -50,7 +55,9 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, (value) =>
       withReceiptNext(
         [
-          `Replied ${value.message.id}`,
+          value.message.held
+            ? `Held ${value.message.id} until ${value.message.dueAt}`
+            : `Replied ${value.message.id}`,
           ...(value.warnings ?? []).map((warning) => `Warning: ${warning.message}`)
         ].join('\n'),
         value
@@ -101,6 +108,9 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
             return head
           }
           const parts = [head]
+          if (message.held) {
+            parts.push(`[held until ${message.dueAt}]`)
+          }
           if (message.body && message.body.length > 0) {
             parts.push(message.body)
           }

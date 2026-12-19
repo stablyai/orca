@@ -1,3 +1,4 @@
+import { CoordinatorReports } from './messages/coordinator-reports'
 import { CrewChanges } from '../crew/crew-changes'
 import Database from '../../../sqlite/sync-database'
 import { isSqliteCorruption } from '../../../sqlite/sqlite-read-failure'
@@ -41,6 +42,7 @@ import { WorkerDockSourcePresence } from './worker-dock-source-presence'
 import { registerOrchestrationDbClass } from './orchestration-db-class'
 
 class OrchestrationDbCore {
+  readonly reports = new CoordinatorReports(this as unknown as OrchestrationDb)
   readonly crewChanges = new CrewChanges()
   db!: Database.Database
   // Keep the 32 MiB page cache warm across active reads and writes; shrink after 60s of idleness.
@@ -157,6 +159,7 @@ class OrchestrationDbCore {
     reconcileSettledWorkerDispatches(this.db)
     createCoordinatorMailRoutingTrigger.call(this as unknown as OrchestrationDb)
     rememberCurrentRunCoordinatorHandles.call(this as unknown as OrchestrationDb)
+    this.reports.configure()
     installOrchestrationCacheRevisions(this.db)
     installWorkerStatusNotice(
       this.db,

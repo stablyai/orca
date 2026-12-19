@@ -3,6 +3,7 @@ import { legacyChatPermissionWrite } from './legacy-chat-permission-write'
 import { stampDefaultOnMigrationGuards } from './default-on-migration-guards'
 import { normalizeNativeChatAppearanceSettings } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { readHostOwnedSetting } from '../../../shared/settings/host-owned-settings'
 import { normalizeDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import {
   normalizeAgentDefaultSurface,
@@ -116,6 +117,10 @@ export function updateSettings(
         : operations.state.settings.experimentalAppRail === true
     sanitizedUpdates.experimentalActivityCenter =
       updates.experimentalActivityCenter === true && railEnabled
+  }
+  const reportInterval = 'orchestrationCoordinatorReportIntervalMinutes'
+  if (reportInterval in updates && readHostOwnedSetting(updates, reportInterval) === undefined) {
+    delete sanitizedUpdates[reportInterval]
   }
   if ('nestedWorkerMaxDepth' in updates) {
     sanitizedUpdates.nestedWorkerMaxDepth = resolveNestedWorkerMaxDepth({

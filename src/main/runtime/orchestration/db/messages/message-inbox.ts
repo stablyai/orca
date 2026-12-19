@@ -1,3 +1,4 @@
+import { DELIVERABLE_MAIL_SQL } from './coordinator-reports'
 import { undeliveredInboxQuery, type UndeliveredInboxOptions } from './undelivered-inbox-query'
 import { noteQuestionEdge } from './question-edges'
 import { schedulePruneReadMessagesFromAudienceCache } from './run-mailbox-audience-cache'
@@ -29,21 +30,25 @@ function runBatchedMessageMutation(
   ids: string[],
   sqlForPlaceholders: (placeholders: string) => string,
   leadingBindings: string[] = [],
-  beforeBatch: (batch: string[]) => void = () => {},
-  consuming = false
+  read?: { taker: MailTaker; delivered: boolean }
 ): void {
   if (ids.length === 0) {
     return
   }
   const readMailboxes =
-    consuming && db.mailReadListener && db.mailReadWanted() ? unreadMailboxesOf(db, ids) : []
+    read && db.mailReadListener && db.mailReadWanted() ? unreadMailboxesOf(db, ids) : []
   db.db.exec(`SAVEPOINT ${MESSAGE_MUTATION_SAVEPOINT}`)
   try {
     for (let offset = 0; offset < ids.length; offset += MESSAGE_ID_UPDATE_BATCH_SIZE) {
       const batch = ids.slice(offset, offset + MESSAGE_ID_UPDATE_BATCH_SIZE)
       const placeholders = batch.map(() => '?').join(',')
-      beforeBatch(batch)
+      if (read) {
+        stampQuestionTakes(db, batch, read.taker)
+      }
       db.db.prepare(sqlForPlaceholders(placeholders)).run(...leadingBindings, ...batch)
+      if (read) {
+        db.reports.onRead(batch, read.taker, read.delivered)
+      }
     }
     db.db.exec(`RELEASE ${MESSAGE_MUTATION_SAVEPOINT}`)
   } catch (error) {
@@ -66,7 +71,7 @@ export function hasUnreadMessages(this: OrchestrationDb, toHandle: string): bool
       .prepare(
         `SELECT 1 FROM messages
          WHERE to_handle = ? AND read = 0 AND delivery_contract = 'current_delivery'
-         LIMIT 1`
+           AND ${DELIVERABLE_MAIL_SQL} LIMIT 1`
       )
       .get(toHandle) !== undefined
   )
@@ -85,7 +90,7 @@ export function getUnreadMessages(
   return selectMessageRows(
     this,
     `FROM messages
-         WHERE to_handle = ? AND read = 0 AND delivery_contract = 'current_delivery'${typeSql}${runOwnedSql}
+         WHERE to_handle = ? AND read = 0 AND delivery_contract = 'current_delivery' AND ${DELIVERABLE_MAIL_SQL}${typeSql}${runOwnedSql}
          ORDER BY sequence`,
     toHandle,
     ...(types ?? [])
@@ -147,16 +152,14 @@ export function getUndeliveredUnreadSequence(
 }
 
 export function getUndeliveredUnreadMailboxHandles(this: OrchestrationDb): string[] {
-  return (
-    this.db
-      .prepare(
-        `SELECT DISTINCT to_handle FROM messages
-         WHERE read = 0 AND delivered_at IS NULL
-           AND pointer_enter_pending = 0
-           AND delivery_contract = 'current_delivery'`
-      )
-      .all() as { to_handle: string }[]
-  ).map((row) => row.to_handle)
+  return this.db
+    .prepare(
+      `SELECT DISTINCT to_handle FROM messages
+         WHERE read = 0 AND delivered_at IS NULL AND pointer_enter_pending = 0
+           AND delivery_contract = 'current_delivery' AND ${DELIVERABLE_MAIL_SQL}`
+    )
+    .all()
+    .map((row) => String(row.to_handle))
 }
 
 export function getAllMessages(this: OrchestrationDb, toHandle: string, limit = 20): MessageRow[] {
@@ -178,7 +181,7 @@ export function getMessageById(this: OrchestrationDb, id: string): MessageRow | 
 
 /** `taker` is who this read hands any agent question to, stamped in the same write. */
 export function markAsRead(this: OrchestrationDb, ids: string[], taker: MailTaker): void {
-  markRead(this, ids, taker, '')
+  markRead(this, ids, taker, false)
 }
 
 export function markAsDelivered(this: OrchestrationDb, ids: string[], mailboxHandle: string): void {
@@ -215,33 +218,33 @@ export function areUnreadMessages(this: OrchestrationDb, toHandle: string, ids: 
     const row = this.db
       .prepare(
         `SELECT COUNT(*) AS count FROM messages INDEXED BY idx_messages_id
-         WHERE to_handle = ? AND read = 0 AND delivery_contract = 'current_delivery'
+         WHERE to_handle = ? AND read = 0 AND delivery_contract = 'current_delivery' AND ${DELIVERABLE_MAIL_SQL}
            AND id IN (${placeholders})`
       )
-      .get(toHandle, ...batch) as { count: number }
-    matched += row.count
+      .get(toHandle, ...batch)
+    matched += Number(row?.count)
   }
   return matched === ids.length
 }
 
 // Superseded lifecycle mail must not be consumed or injected after Dispatch settlement.
 export function markAsReadAndDelivered(this: OrchestrationDb, ids: string[], taker: MailTaker) {
-  markRead(this, ids, taker, "delivered_at = COALESCE(delivered_at, datetime('now')),")
+  markRead(this, ids, taker, true)
 }
 
-function markRead(db: OrchestrationDb, ids: string[], taker: MailTaker, delivered: string): void {
+function markRead(db: OrchestrationDb, ids: string[], taker: MailTaker, delivered: boolean): void {
   noteQuestionEdge({ kind: 'mail', ids })
+  const stamp = delivered ? "delivered_at = COALESCE(delivered_at, datetime('now'))," : ''
   runBatchedMessageMutation(
     db,
     ids,
     (placeholders) =>
       `UPDATE messages
-       SET read = 1, ${delivered} pointer_enter_pending = 0, pointer_pty_id = NULL,
+       SET read = 1, ${stamp} pointer_enter_pending = 0, pointer_pty_id = NULL,
            pointer_process_incarnation = NULL
        WHERE id IN (${placeholders})`,
     [],
-    (batch) => stampQuestionTakes(db, batch, taker),
-    true
+    { taker, delivered }
   )
   schedulePruneReadMessagesFromAudienceCache(db, ids)
 }

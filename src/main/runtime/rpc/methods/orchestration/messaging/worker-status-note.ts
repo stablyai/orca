@@ -101,7 +101,14 @@ export function recordWorkerStatusNoteIfOwnCoordinator(
   },
   delivery: {
     to: string
-    params: { type?: string; subject: string; body?: string; threadId?: string; payload?: string }
+    params: {
+      purpose?: 'report' | 'act'
+      type?: string
+      subject: string
+      body?: string
+      threadId?: string
+      payload?: string
+    }
     forItem: string | undefined
     recordMutationReceipt: ((receipt: unknown) => void) | undefined
     withSendWarnings: <T extends object>(receipt: T) => T & { warnings?: SendRecipientWarning[] }
@@ -111,6 +118,7 @@ export function recordWorkerStatusNoteIfOwnCoordinator(
   const { to, params, forItem, recordMutationReceipt, withSendWarnings } = delivery
   // A threaded status (e.g. answering an open question via --thread-id) must still wake the asker.
   if (
+    (params.purpose && to.startsWith('run:')) ||
     (params.type ?? 'status') !== 'status' ||
     finished ||
     params.threadId ||

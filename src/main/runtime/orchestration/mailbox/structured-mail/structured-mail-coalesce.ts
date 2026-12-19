@@ -1,3 +1,4 @@
+import { DELIVERABLE_MAIL_SQL } from '../../db/messages/coordinator-reports'
 import { scheduleMailRecheck, type MailDatabaseOwner } from './structured-mail-recheck'
 import type { MessageRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -47,9 +48,11 @@ function scanUnread(
     .prepare(
       `SELECT MAX(sequence) AS through,
               MAX(NOT (type = 'status' AND priority = 'normal' AND thread_id IS NULL
-                AND reply_to IS NULL AND from_handle NOT LIKE 'orca:%')) AS action
+                AND reply_to IS NULL AND from_handle NOT LIKE 'orca:%'
+                AND NOT EXISTS (SELECT 1 FROM coordinator_reports r WHERE r.anchor = messages.id)
+                AND NOT EXISTS (SELECT 1 FROM coordinator_action_mail a WHERE a.message_id = messages.id))) AS action
          FROM messages
-        WHERE to_handle = ? AND read = 0 AND sequence > ? AND delivered_at IS NULL`
+        WHERE to_handle = ? AND read = 0 AND ${DELIVERABLE_MAIL_SQL} AND sequence > ? AND delivered_at IS NULL`
     )
     .get(mailboxHandle, after)
   return {

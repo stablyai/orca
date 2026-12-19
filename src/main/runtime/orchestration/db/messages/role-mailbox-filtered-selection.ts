@@ -1,3 +1,4 @@
+import { DELIVERABLE_MAIL_SQL } from './coordinator-reports'
 import type { MessageRow, MessageType } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
@@ -21,7 +22,7 @@ export function filterUnreadMailboxMessageIds(
   const bindings = mailboxHandle === undefined ? ids : [...ids, mailboxHandle]
   const rows = db.db
     .prepare(
-      `SELECT id FROM messages INDEXED BY idx_messages_id WHERE id IN (${ids.map(() => '?').join(',')}) AND read = 0${handleClause}`
+      `SELECT id FROM messages INDEXED BY idx_messages_id WHERE id IN (${ids.map(() => '?').join(',')}) AND read = 0 AND ${DELIVERABLE_MAIL_SQL}${handleClause}`
     )
     .all(...bindings)
   return new Set(rows.flatMap((row) => (typeof row?.id === 'string' ? [row.id] : [])))
@@ -56,7 +57,7 @@ export function selectUnfilteredMailboxMessageIds(
     const matching = db.db
       .prepare(
         `SELECT 1 FROM messages
-         WHERE run_id = ? AND to_handle = ? AND read = 0
+         WHERE run_id = ? AND to_handle = ? AND read = 0 AND ${DELIVERABLE_MAIL_SQL}
            AND delivery_contract = 'current_delivery'
            AND type IN (${placeholders}) LIMIT 1`
       )
@@ -68,7 +69,7 @@ export function selectUnfilteredMailboxMessageIds(
   return db.db
     .prepare(
       `SELECT id FROM messages
-       WHERE run_id = ? AND to_handle = ? AND read = 0
+       WHERE run_id = ? AND to_handle = ? AND read = 0 AND ${DELIVERABLE_MAIL_SQL}
          AND delivery_contract = 'current_delivery'
        ORDER BY sequence ASC LIMIT ?`
     )

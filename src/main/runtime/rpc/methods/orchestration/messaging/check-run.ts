@@ -7,6 +7,7 @@ import { OrchestrationError } from '../../../../orchestration/orchestration-erro
 import { formatMessageBanner } from '../../../../orchestration/mailbox/formatting/message-formatting'
 import {
   deliveryReceipt,
+  exposeDeliveryMessages,
   exposeMessages,
   handsOverBatch,
   withReplyFollowUps
@@ -131,28 +132,9 @@ export async function checkRunMailbox(
     return pending.result
   }
   const acknowledged = pending.acknowledged
-  if (params.all || (params.unread === false && !params.peek)) {
-    const messages = db.getRunMailboxHistory(run.id, 100, typeFilter)
-    const result = {
-      messages: exposeMessages(messages),
-      count: messages.length,
-      acknowledged: acknowledged ?? null
-    }
-    if (params.format || params.inject) {
-      return {
-        ...result,
-        formatted: messages
-          .map((message) => formatMessageBanner(message, { peerMail: db }))
-          .join('\n\n'),
-        runId: run.id
-      }
-    }
-    return { ...result, runId: run.id }
-  }
-
   const peekResult = (messages: MessageRow[]) => ({
     runId: run.id,
-    messages: exposeMessages(messages),
+    messages: params.peek ? exposeDeliveryMessages(messages, db) : exposeMessages(messages),
     count: messages.length,
     acknowledged: acknowledged ?? null,
     ...(params.format || params.inject
@@ -163,6 +145,10 @@ export async function checkRunMailbox(
         }
       : {})
   })
+  if (params.all || (params.unread === false && !params.peek)) {
+    const messages = db.getRunMailboxHistory(run.id, 100, typeFilter)
+    return peekResult(messages.map((row) => db.reports.describe(row)))
+  }
   const audienceReader = resolveRunMailboxAudienceReader({
     runtime,
     db,
@@ -170,6 +156,13 @@ export async function checkRunMailbox(
     consumerGeneration: generation,
     sessionId: args.reader?.sessionId ?? currentRunCoordinatorOrcaSessionId(run) ?? undefined
   })
+  const withHeldReports = (receipt: object) => {
+    if (params.wait || audienceReader || (typeFilter?.length && !typeFilter.includes('status'))) {
+      return receipt
+    }
+    const held = db.reports.pending(address)
+    return held.length ? { ...receipt, heldReports: exposeMessages(held) } : receipt
+  }
   const readPeek = () =>
     audienceReader
       ? audienceReader.readPeek(100, typeFilter)
@@ -221,12 +214,12 @@ export async function checkRunMailbox(
   if (params.peek) {
     const peeked = readPeek()
     if (peeked.length > 0 || !params.wait) {
-      return peekResult(peeked)
+      return withHeldReports(peekResult(peeked))
     }
   } else {
     const current = await takeDelivery(params.wait ? typeFilter : undefined)
     if (current || !params.wait) {
-      return result(current)
+      return withHeldReports(result(current))
     }
   }
 

@@ -13,6 +13,7 @@ export const ORCHESTRATION_SEND_FLAGS = [
   'body',
   'body-file',
   'type',
+  'purpose',
   'priority',
   'thread-id',
   'payload',
