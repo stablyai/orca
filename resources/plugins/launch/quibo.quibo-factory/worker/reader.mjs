@@ -1,5 +1,4 @@
-import { createPgReader, HubConfigError } from './quibo-core.mjs'
-import { createSampleReader } from './sample-data.mjs'
+import { createFixtureReader, createPgReader, HubConfigError } from './quibo-core.mjs'
 
 const KEYCHAIN_SERVICE = 'quibo-factory-dsn'
 
@@ -41,7 +40,7 @@ function missingDsnMessage(envFile, cause) {
  */
 export async function openReader(envFile, sample = false) {
   if (sample) {
-    return createSampleReader()
+    return createFixtureReader()
   }
   let project
   try {
