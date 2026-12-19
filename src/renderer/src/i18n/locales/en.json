@@ -4788,6 +4788,9 @@
           "branch": "was {{branch}}",
           "mr": "was MR !{{number}}",
           "pr": "was PR #{{number}}"
+        },
+        "submitQuick": {
+          "selectAtLeastOneRepo": "Select at least one repository for this workspace."
         }
       },
       "useGlobalFileDrop": {
@@ -27321,7 +27324,12 @@
       "include": "Include {{name}}",
       "selected_other": "{{count}} of {{total}}",
       "selected_one": "{{count}} of {{total}}",
-      "selected": "{{count}} of {{total}}"
+      "selected": "{{count}} of {{total}}",
+      "selectAll": "Select all",
+      "clearAll": "Clear all",
+      "search": "Search repos",
+      "clearSearch": "Clear search",
+      "noMatches": "No matching repositories"
     }
   },
   "sourceControl": {
