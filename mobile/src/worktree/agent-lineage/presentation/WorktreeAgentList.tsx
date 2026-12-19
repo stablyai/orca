@@ -31,6 +31,8 @@ type Props = {
   onAgentLongPress?: () => void
   /** The desktop's "Full list" agent activity layout: every row, no summary. */
   fullList?: boolean
+  /** The workspace sleeps, so its agent lines dim with it. */
+  sleeping?: boolean
 }
 
 // A parent's direct children: its sub-agent rows, then its spawned lineage agents.
@@ -50,7 +52,8 @@ export function WorktreeAgentList({
   isReadOnly = false,
   onAgentPress,
   onAgentLongPress,
-  fullList = false
+  fullList = false,
+  sleeping = false
 }: Props) {
   // Only lists that draw agent times tick, so the rest of the host list skips the 30 s clock.
   const now = useSharedNow(30_000)
@@ -82,6 +85,7 @@ export function WorktreeAgentList({
       isReadOnly={isReadOnly}
       onPress={onAgentPress}
       onLongPress={onAgentLongPress}
+      sleeping={sleeping}
     />
   )
 
@@ -128,6 +132,7 @@ export function WorktreeAgentList({
           isReadOnly={isReadOnly}
           onPress={onAgentPress}
           onLongPress={onAgentLongPress}
+          sleeping={sleeping}
           trailing={
             children.length > 0 ? (
               <WorktreeAgentChildToggle
@@ -138,6 +143,7 @@ export function WorktreeAgentList({
                 }
                 unread={hiddenDescendants ? hidesUnread(hiddenDescendants) : false}
                 onToggle={() => toggle(parentDisclosureKey(parentKey))}
+                sleeping={sleeping}
               />
             ) : undefined
           }
@@ -152,6 +158,7 @@ export function WorktreeAgentList({
                 expanded={idleExpanded}
                 unread={!idleExpanded && hidesUnread(withDescendants(idleChildren))}
                 onToggle={() => toggle(idleDisclosureKey(parentKey))}
+                sleeping={sleeping}
               />
             ) : null}
             {idleExpanded ? idleChildren.map(renderChild) : null}
@@ -170,6 +177,7 @@ export function WorktreeAgentList({
           unread={hidesUnreadAgent(agents)}
           now={now}
           onToggle={() => setExpanded((value) => !value)}
+          sleeping={sleeping}
         />
       ) : null}
       {!usesSummary || expanded ? roots.map(renderNode) : null}
