@@ -25,8 +25,8 @@ describe('where memories came from', () => {
     expect(notes).toEqual(['s1: Memory updated · 1 added'])
   })
 
-  it('queued turns that end together share their outside sources, so none is lost', async () => {
-    const { conversation, read, write } = bot('')
+  it('keeps queued senders together in history without attributing each fact to them all', async () => {
+    const { conversation, history, read, write } = bot('')
     const chat = conversation('s1')
     write('- dana fact\n- bob fact\n- owner fact\n')
     await chat.ended(
@@ -37,11 +37,90 @@ describe('where memories came from', () => {
       said('c'),
       edits('- owner fact')
     )
-    expect(sources(read()).map(([, source]) => source)).toEqual([
-      'Slack, Dana + Bob <https://app.slack.com/client/T1/C1>',
-      'Slack, Dana + Bob <https://app.slack.com/client/T1/C1>',
-      'Slack, Dana + Bob <https://app.slack.com/client/T1/C1>'
+    expect(sources(read())).toEqual([
+      ['dana fact', 'unknown'],
+      ['bob fact', 'unknown'],
+      ['owner fact', 'unknown']
     ])
+    expect((await history()).map((row) => row.by)).toEqual([
+      {
+        kind: 'chat',
+        sessionId: 's1',
+        source: 'Slack, Dana + Bob <https://app.slack.com/client/T1/C1>'
+      }
+    ])
+  })
+
+  it('bounds a multi-source rewrite after Forget but keeps known marks and the window history', async () => {
+    const { conversation, forget, history, read, write } = bot(
+      '- retained · from: Webhook A\n- restored · from: Webhook B\n- owner\n'
+    )
+    const chat = conversation('s1')
+    await chat.started()
+    expect(await forget('restored', 's1')).toBe(true)
+    write('- owner\n- retained\n- restored\n- new pointer · from: forged\n')
+    await chat.ended(
+      said('a', { memorySource: 'A'.repeat(200) }),
+      said('b', { memorySource: 'B' }),
+      edits('rewrite')
+    )
+    const expected =
+      '- owner\n- retained · from: Webhook A\n- restored · from: unknown\n- new pointer · from: unknown\n'
+    expect(read()).toBe(expected)
+    const rows = await history()
+    expect(rows[0]?.by).toEqual({ kind: 'chat', sessionId: 's1', source: 'A'.repeat(200) })
+    expect(rows[0]?.change.added.map(({ line }) => line)).toEqual([
+      '- restored · from: unknown',
+      '- new pointer · from: unknown'
+    ])
+    expect(rows[1]?.change.removed[0]?.line).toBe('- restored · from: Webhook B')
+    write('- owner\n- retained\n- restored\n- new pointer\n')
+    await chat.ended(said('reformat'), edits('rewrite'))
+    expect(read()).toBe(expected)
+  })
+
+  it('does not attach a historical sender to the first owner append after resume', async () => {
+    const { conversation, history, read, write } = bot('')
+    const chat = conversation('resumed', false)
+    chat.running([said('old', asker('Dana')), { kind: 'turn', turnId: 'old', state: 'completed' }])
+    await chat.started()
+    write('- current\n')
+    await chat.ended(
+      said('new'),
+      { kind: 'turn', turnId: 'current', state: 'completed', userItemId: 'resumed-2' },
+      edits('- current')
+    )
+    expect(read()).toBe('- current · from: unknown\n')
+    expect((await history())[0]?.by).toEqual({ kind: 'chat', sessionId: 'resumed', source: DANA })
+    await chat.started()
+    write(`${read()}- next\n`)
+    await chat.ended(said('newer'), edits('- next'))
+    expect(read()).toBe('- current · from: unknown\n- next\n')
+  })
+
+  it('distinguishes a repeated source from two sources with the same rendered label', async () => {
+    const { conversation, history, read, write } = bot('')
+    const source = 'Automation A; B + C'
+    const chat = conversation('s1')
+    write('- only\n')
+    await chat.ended(
+      said('a', { memorySource: source }),
+      said('b', { memorySource: source }),
+      edits('- only')
+    )
+    expect(sources(read())).toEqual([['only', source]])
+    expect((await history())[0]?.by).toEqual({ kind: 'chat', sessionId: 's1', source })
+    write(`${read()}- mixed\n`)
+    await chat.ended(
+      said('a', { memorySource: 'Automation A' }),
+      said('b', { memorySource: 'B + C' }),
+      edits('- mixed')
+    )
+    expect(sources(read())).toEqual([
+      ['only', source],
+      ['mixed', 'unknown']
+    ])
+    expect((await history())[0]?.by).toEqual({ kind: 'chat', sessionId: 's1', source })
   })
 
   it('a Slack fact stays tagged when an owner turn in the same window prints the file', async () => {
@@ -55,6 +134,34 @@ describe('where memories came from', () => {
       state: 'completed'
     })
     expect(sources(read())).toEqual([['Y', DANA]])
+  })
+
+  it('does not credit the owner’s queued edits to the only outside sender', async () => {
+    const { conversation, history, read, write } = bot('')
+    write('- outside\n- owner\n')
+    await conversation('s1').ended(
+      said('a', asker('Dana')),
+      edits('- outside'),
+      said('my turn'),
+      edits('- owner')
+    )
+    expect(sources(read())).toEqual([
+      ['outside', 'unknown'],
+      ['owner', 'unknown']
+    ])
+    expect((await history())[0]?.by).toEqual({ kind: 'chat', sessionId: 's1', source: DANA })
+  })
+
+  it('distinguishes two links even when they produce the same display text', async () => {
+    const { conversation, history, read, write } = bot('')
+    write('- result\n')
+    await conversation('s1').ended(
+      said('a', { memorySource: 'Build <https://example.invalid/a>' }),
+      said('b', { memorySource: 'Build <https://example.invalid/b>' }),
+      edits('- result')
+    )
+    expect(sources(read())).toEqual([['result', 'unknown']])
+    expect((await history())[0]?.by).toEqual({ kind: 'chat', sessionId: 's1', source: 'Build' })
   })
 
   it('two conversations of one bot each tag only what changed since the last turn end', async () => {
@@ -227,10 +334,26 @@ describe('where memories came from', () => {
     s.a.running([turn('t2', 'running'), edits('- first')])
     s.write('- first\n- second\n')
     await s.b.ended(turn('t2', 'completed'), edits('- second'))
+    expect(sources(s.read())).toEqual([
+      ['first', 'unknown'],
+      ['second', 'unknown']
+    ])
     await s.a.ended()
     expect(await authors(s.history)).toEqual([{ kind: 'chat', sessionId: '', source: null }])
     expect(await s.a.started()).toContain('- second')
     expect(await s.b.started()).toContain('- first')
+  })
+
+  it('never credits a proven peer edit to a different idle chat’s only outside sender', async () => {
+    const s = await pair('', 'writer', 'reader')
+    const idle = s.conversation('idle', false)
+    idle.running([said('older', asker('Dana')), turn('before', 'completed', { completedAt: 3 })])
+    s.a.running([said('remember X'), turn('new', 'running', { requestedAt: 50 }), edits('- X')])
+    s.write('- X\n')
+    await s.b.ended(said('status'), turn('read', 'completed', { requestedAt: 54, completedAt: 60 }))
+
+    expect(sources(s.read())).toEqual([['X', 'unknown']])
+    expect(await authors(s.history)).toEqual([{ kind: 'chat', sessionId: 'writer', source: DANA }])
   })
 
   it("names no writer when a whole-file Write keeps a running chat's fact", async () => {
@@ -306,11 +429,12 @@ describe('where memories came from', () => {
   })
 
   it('keeps external manual user edits unnamed, flags them once, and still trusts later own edits', async () => {
-    const { conversation, history, write } = bot('- base\n')
+    const { conversation, history, read, write } = bot('- base\n')
     const solo = conversation('solo')
     await solo.started()
     write('- base\n- ext1\n')
     await solo.ended(said('hello'), tool('Read', { file_path: 'notes.md' }))
+    expect(read()).toBe('- base\n- ext1\n')
     expect(await authors(history)).toEqual([{ kind: 'chat', sessionId: '', source: null }])
     expect(await solo.started()).toContain('ext1')
     await solo.ended(said('ok'))
@@ -438,10 +562,16 @@ describe('where memories came from', () => {
       turn('a2', 'completed', { requestedAt: 30, completedAt: 40 })
     )
 
-    expect(sources(s.read()).map(([fact]) => fact)).toEqual(['X', 'Z'])
-    expect(sources(s.read())[1]?.[1]).toContain('Dana')
+    expect(sources(s.read())).toEqual([
+      ['X', 'unknown'],
+      ['Z', 'unknown']
+    ])
     expect(await authors(s.history)).toEqual([
-      { kind: 'chat', sessionId: '', source: expect.stringContaining('Dana') }
+      {
+        kind: 'chat',
+        sessionId: '',
+        source: 'Slack, Bob + Dana <https://app.slack.com/client/T1/C1>'
+      }
     ])
     expect(await s.a.started()).toContain('- Z')
   })
@@ -457,7 +587,7 @@ describe('where memories came from', () => {
     expect(await history()).toEqual([])
 
     await chat.ended(said('thanks'))
-    expect(sources(read())).toEqual([['X', DANA]])
+    expect(sources(read())).toEqual([['X', 'unknown']])
     expect(await authors(history)).toEqual([{ kind: 'chat', sessionId: 's1', source: DANA }])
   })
 

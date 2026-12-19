@@ -27,6 +27,7 @@ import {
   type BotChatJournal,
   type BotTurnBeside,
   eligibleTurnPeers,
+  isUntaggedUserMessage,
   peerTurnRows,
   turnOpenedAt,
   turnRows,
@@ -55,12 +56,20 @@ export type BotTurnEndMemory = {
 /** Bound peer journal reads when many chats overlap on one bot. */
 const MAX_CONCURRENT_WRITER_PEERS = 8
 
-const hasEditRow = (rows: readonly AgentJournalRenderItem[]): boolean =>
-  rows.some(
-    ({ body }) =>
-      body.kind === 'diff' ||
-      (body.kind === 'tool-call' && toolCallHasSideEffects(body.name, body.input))
-  )
+const isEditRow = ({ body }: AgentJournalRenderItem): boolean =>
+  body.kind === 'diff' ||
+  (body.kind === 'tool-call' && toolCallHasSideEffects(body.name, body.input))
+
+// The owner may also have written in a queued window with a single outside sender.
+function hasOwnerEdit(rows: readonly AgentJournalRenderItem[]): boolean {
+  let owner = false
+  return rows.some((row) => {
+    if (row.body.kind === 'message' && row.body.role === 'user') {
+      owner = isUntaggedUserMessage(row.body)
+    }
+    return owner && isEditRow(row)
+  })
+}
 
 async function memoryWriter(
   chats: BotChatJournal,
@@ -72,49 +81,44 @@ async function memoryWriter(
   before: string,
   after: string,
   change: BotMemoryChange,
-  opened: number | null
-): Promise<string> {
+  opened: number | null,
+  includePrompt: boolean
+) {
   const onlyFacts = onlyBotMemoryFactsChanged(before, after)
   if (!onlyFacts && !windowEdited) {
-    return ''
+    return null
   }
   const peers = await alongside()
+  const own = { sessionId, rows: ownRows }
   if (peers.length === 0) {
-    return windowEdited ? sessionId : ''
+    return windowEdited ? own : null
   }
   if (peers.length > MAX_CONCURRENT_WRITER_PEERS || !onlyFacts) {
-    return ''
+    return null
   }
   const ownProof = windowEdited ? memoryFactProof(ownRows, folder, change, before) : 'none'
   if (ownProof === 'truncated') {
-    return ''
+    return null
   }
-  const writers = ownProof === 'wrote' ? [sessionId] : []
+  let writer = ownProof === 'wrote' ? own : null
   const peerRowsList = await Promise.all(
-    peers.map((peer) => chats.latestTurn(peer.sessionId).catch(() => null))
+    peers.map((peer) => chats.latestTurn(peer.sessionId, includePrompt).catch(() => null))
   )
   // A failed or truncated peer read is missing evidence, not proof that the peer wrote nothing.
   if (peerRowsList.some((rows) => rows === null)) {
-    return ''
+    return null
   }
   for (const [index, peer] of peers.entries()) {
-    const proof = memoryFactProof(
-      peerTurnRows(peerRowsList[index] ?? [], peer, opened),
-      folder,
-      change,
-      before
-    )
-    if (proof === 'truncated') {
-      return ''
+    const rows = peerTurnRows(peerRowsList[index] ?? [], peer, opened)
+    const proof = memoryFactProof(rows, folder, change, before)
+    if (proof === 'truncated' || (proof === 'wrote' && writer)) {
+      return null
     }
     if (proof === 'wrote') {
-      writers.push(peer.sessionId)
-      if (writers.length > 1) {
-        return ''
-      }
+      writer = { sessionId: peer.sessionId, rows }
     }
   }
-  return writers.length === 1 ? writers[0]! : ''
+  return writer
 }
 
 // The bot's own SOUL.md or MEMORY.md edit is what its next turn already knows; any other change
@@ -158,7 +162,7 @@ export function endBotTurnMemory(
         // baseline: their outside turns may have written it.
         const own = { sessionId, scannedThrough: since, turn }
         const opened = turnOpenedAt(items, turnId)
-        const { label, alone, alongside } = besideTurn(
+        const { sources, alone, alongside } = besideTurn(
           own,
           opened,
           chats,
@@ -166,9 +170,9 @@ export function endBotTurnMemory(
           MAX_CONCURRENT_WRITER_PEERS
         )
         const ended = turnRows(journal, turnId, turn)
-        const edited = hasEditRow(ended)
+        const edited = ended.some(isEditRow)
         const ownRows = since === null ? ended : turn
-        const windowEdited = edited || (ownRows !== ended && hasEditRow(ownRows))
+        const windowEdited = edited || (ownRows !== ended && ownRows.some(isEditRow))
         const topics = edited ? await readTopics(entry.folder) : new Map()
         // memory/ by the MEMORY.md rule, with no record: the turn's own when it ran alone, from
         // the files the agent had at its start.
@@ -183,7 +187,26 @@ export function endBotTurnMemory(
         const from = receiptAtStart?.version ?? entry.memoryRecord
         const guard = await readdGuard(fs, entry, record, turn)
         const keepOut = recorded === null ? undefined : turnEndKeepOut(record, entry, from, guard)
-        const tagged = await tagBotMemoryFile(fs, entry.folder, before, label, keepOut)
+        const attribute = async (after: string, change: BotMemoryChange) => {
+          const window = await sources()
+          const writer = await memoryWriter(
+            chats,
+            alongside,
+            sessionId,
+            ownRows,
+            windowEdited,
+            entry.folder,
+            before,
+            after,
+            change,
+            opened,
+            window.checkPeerSource
+          )
+          const evidence =
+            writer && window.history && hasOwnerEdit(writer.rows) ? undefined : writer?.rows
+          return { writer: writer?.sessionId ?? '', label: window.inline(evidence) }
+        }
+        const tagged = await tagBotMemoryFile(fs, entry.folder, before, attribute, keepOut)
         await writeBotTurnMemoryReceipt(
           {
             botId: entry.botId,
@@ -206,7 +229,7 @@ export function endBotTurnMemory(
         // writes no history row, so its source is never read.
         const change = recorded === null ? null : botMemoryChange(recorded, tagged.text)
         const hasChange = change !== null && !isEmptyBotMemoryChange(change)
-        const by = hasChange ? await label() : null
+        const by = hasChange ? (await sources()).history : null
         // Read through the head: an empty window (a refused send's end names no turn row) must
         // not leave the mark at 0, which would make the next end's window the whole chat.
         const scanned = journal.head ?? items.reduce((max, item) => Math.max(max, item.sequence), 0)
@@ -222,30 +245,9 @@ export function endBotTurnMemory(
           // Not when facts were put back or kept out: its next turn is sent them.
           isEmptyBotMemoryChange(tagged.kept) &&
           edited
-        const commitChange = hasChange
-          ? change
-          : recorded === null
-            ? botMemoryChange('', tagged.text)
-            : null
         const writer =
-          commitChange && !isEmptyBotMemoryChange(commitChange)
-            ? await memoryWriter(
-                chats,
-                alongside,
-                sessionId,
-                ownRows,
-                windowEdited,
-                entry.folder,
-                before,
-                tagged.text,
-                commitChange,
-                opened
-              )
-            : tagged.text !== recorded
-              ? windowEdited && (await alone())
-                ? sessionId
-                : ''
-              : sessionId
+          tagged.writer ??
+          (tagged.text === recorded || (windowEdited && (await alone())) ? sessionId : '')
         const start = receiptAtStart?.memory ?? ''
         const knownWrite =
           changed &&

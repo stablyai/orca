@@ -298,12 +298,15 @@ export async function tagBotMemoryFile(
   fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText'>,
   folder: string,
   before: string,
-  /** Read only when the file has a fact `before` lacks: the only line a label marks. */
-  label: () => Promise<string | null>,
+  /** Determine the writer and mark for this attempt's additions, after drop protection. */
+  attribute: (
+    text: string,
+    change: BotMemoryChange
+  ) => Promise<{ writer: string; label: string | null }>,
   /** Of the lines the file has that `before` lacks, those to take back out (see readdGuard);
    *  absent while the record doesn't know the file, when every line reads as new. */
   keepOut?: (added: string[]) => Promise<string[]>
-): Promise<{ text: string; kept: BotMemoryChange } | null> {
+): Promise<{ text: string; kept: BotMemoryChange; writer: string | undefined } | null> {
   const path = join(folder, 'MEMORY.md')
   for (let attempt = 0; attempt < REWRITE_ATTEMPTS; attempt += 1) {
     const current = await fs.readText(path)
@@ -318,10 +321,16 @@ export async function tagBotMemoryFile(
       added: [],
       removed: out.map((line) => ({ line, after: null }))
     })
-    const added = fresh.length > out.length
-    const tagged = tagBotMemoryChanges(before, kept, added ? await label() : null)
+    const attribution =
+      fresh.length > out.length
+        ? await attribute(
+            kept,
+            out.length ? botMemoryChange(before, kept) : { added: fresh, removed: [] }
+          )
+        : null
+    const tagged = tagBotMemoryChanges(before, kept, attribution?.label ?? null)
     if (tagged === current || (await fs.replaceText(path, current, tagged))) {
-      return { text: tagged, kept: botMemoryChange(current, kept) }
+      return { text: tagged, kept: botMemoryChange(current, kept), writer: attribution?.writer }
     }
   }
   return null

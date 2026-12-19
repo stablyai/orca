@@ -17,6 +17,7 @@ import {
 import {
   type BotMemorySources,
   botMemorySourceLabel,
+  botMemorySourceWindow,
   botMemorySourcesOf
 } from '../../shared/bots/bot-memory-source'
 
@@ -148,7 +149,10 @@ export type BotChatJournal = {
   sourcesAfterMany: (
     sessions: readonly { sessionId: string; after: number | null }[]
   ) => Promise<BotMemorySources>
-  latestTurn: (sessionId: string) => Promise<readonly AgentJournalRenderItem[] | null>
+  latestTurn: (
+    sessionId: string,
+    includePrompt?: boolean
+  ) => Promise<readonly AgentJournalRenderItem[] | null>
   /** Batched multi-session `turnRanSince` (up to `limit` matches) in one host database read. */
   turnsRanSince: (
     sessionIds: readonly string[],
@@ -181,12 +185,22 @@ export function peerTurnRows(
   ) {
     return []
   }
+  // Only a prompt for this turn can confirm a sender in the combined peer history.
+  const opener = latest.body.userItemId
+  const prompt = rows.findLast((item) =>
+    opener
+      ? item.itemId === opener
+      : item.sequence < latest.sequence &&
+        isRootAgentJournalItem(item) &&
+        (item.body.kind === 'turn' || (item.body.kind === 'message' && item.body.role === 'user'))
+  )
   return rows.filter(
     (item) =>
       (peer.scannedThrough === null || item.sequence > peer.scannedThrough) &&
-      (item.turnScope?.kind === 'turn'
-        ? item.turnScope.turnItemId === latest.itemId
-        : item.sequence >= latest.sequence)
+      ((item === prompt && item.body.kind === 'message') ||
+        (item.turnScope?.kind === 'turn'
+          ? item.turnScope.turnItemId === latest.itemId
+          : item.sequence >= latest.sequence))
   )
 }
 
@@ -239,7 +253,13 @@ export function besideTurn(
   const peerKey = (peers: readonly BotTurnBeside[]): string =>
     peers.map((peer) => `${peer.sessionId}:${peer.epoch ?? ''}`).join('\0')
   let sourceKey: string | undefined
-  let source: Promise<string | null> | undefined
+  let source:
+    | Promise<{
+        history: string | null
+        checkPeerSource: boolean
+        inline: (rows: readonly AgentJournalRenderItem[] | undefined) => string | null
+      }>
+    | undefined
   let concurrentKey: string | undefined
   let concurrent: Promise<BotTurnBeside[]> | undefined
   // An unreadable conversation may have run beside this one. Re-check if peer activity changed.
@@ -269,14 +289,13 @@ export function besideTurn(
     }
     return concurrent
   }
-  const turnSources = (): BotMemorySources => botMemorySourcesOf(own.turn.map(({ body }) => body))
   return {
-    label: () => {
+    sources: () => {
       const peers = conversations()
       const key = peerKey(peers)
       if (source === undefined || sourceKey !== key) {
         sourceKey = key
-        source = (async (): Promise<string | null> => {
+        source = (async () => {
           const peerBatch = peers.map(({ sessionId, scannedThrough }) => ({
             sessionId,
             after: scannedThrough
@@ -287,11 +306,29 @@ export function besideTurn(
             own.scannedThrough === null ? chats.sourcesAfter(own.sessionId, null) : null,
             peerBatch.length > 0 ? chats.sourcesAfterMany(peerBatch) : NO_BOT_MEMORY_SOURCES
           ])
-          return botMemorySourceLabel([
+          const current = botMemorySourcesOf(own.turn.map(({ body }) => body))
+          const { label, mixed } = botMemorySourceWindow([
             ...(ownHistory ? [ownHistory] : []),
-            turnSources(),
+            current,
             peerSources
           ])
+          // A manual edit during an owner-only chat stays unmarked even without an agent writer.
+          const ownerOnly =
+            label === null &&
+            own.turn.some(({ body }) => isUntaggedUserMessage(body)) &&
+            (await alongside()).length === 0
+          return {
+            history: label,
+            checkPeerSource: !mixed && peerSources.places.length > 0,
+            inline: (rows: readonly AgentJournalRenderItem[] | undefined) => {
+              if (!rows || mixed) {
+                return ownerOnly ? null : 'unknown'
+              }
+              const live =
+                rows === own.turn ? current : botMemorySourcesOf(rows.map(({ body }) => body))
+              return botMemorySourceLabel([live]) === label ? label : 'unknown'
+            }
+          }
         })()
       }
       return source

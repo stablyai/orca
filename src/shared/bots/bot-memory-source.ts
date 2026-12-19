@@ -136,20 +136,24 @@ export function botMemorySourcesOf(bodies: Iterable<AgentJournalItemBody>): BotM
   return gathered.read()
 }
 
-/**
- * The label for facts written in a window with these sources: null when only the owner spoke, else
- * every outside source among them ("Slack, Dana + Bob"). Queued turns can end together, and nothing
- * tells reliably which wrote what, so an outside turn's label covers the whole window.
- */
+/** History records every outside source in the window, even when the individual writer is unclear. */
 export function botMemorySourceLabel(all: readonly BotMemorySources[]): string | null {
+  return botMemorySourceWindow(all).label
+}
+
+/** Count distinct sources before formatting: the length limit can hide an entire second source. */
+export function botMemorySourceWindow(all: readonly BotMemorySources[]) {
   const gathered = gatherBotMemorySources()
   all.forEach(gathered.sources)
   const { places, urls } = gathered.read()
   if (places.length === 0) {
-    return null
+    return { label: null, mixed: false }
   }
   const label = places
     .map(({ place, people }) => (people.length > 0 ? `${place}, ${people.join(' + ')}` : place))
     .join('; ')
-  return withBotMemoryLink(cleanBotMemoryLabel(label), urls.length === 1 ? urls[0] : undefined)
+  return {
+    label: withBotMemoryLink(cleanBotMemoryLabel(label), urls.length === 1 ? urls[0] : undefined),
+    mixed: places.length > 1 || places[0]!.people.length > 1 || urls.length > 1
+  }
 }

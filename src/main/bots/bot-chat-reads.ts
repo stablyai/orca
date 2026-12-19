@@ -120,7 +120,7 @@ export function botChatJournal(
       list.forEach(gathered.sources)
       return gathered.read()
     },
-    latestTurn: async (sessionId) => {
+    latestTurn: async (sessionId, includePrompt = false) => {
       const journal = await readSession(sessionId)
       if (!journal) {
         return null
@@ -130,7 +130,7 @@ export function botChatJournal(
         anchorsOnly: true,
         indexedOnly: true,
         withoutSends: true,
-        withoutTurnAhead: true,
+        withoutTurnAhead: !includePrompt,
         withoutToolOutput: true,
         withoutReasoning: true
       })
