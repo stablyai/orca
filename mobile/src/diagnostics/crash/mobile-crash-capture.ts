@@ -75,9 +75,14 @@ export const mobileCrashStore = createMobileCrashStore({
         revision: savedRevision(file)?.revision ?? -1
       }))
       const next = Math.max(...files.map(({ revision }) => revision)) + 1
-      for (const { file } of files.sort((left, right) => left.revision - right.revision)) {
-        file.create({ intermediates: true, overwrite: true })
-        file.writeSync(`${next}\n${text}`)
+      const [stale, fresh] = files.sort((left, right) => left.revision - right.revision)
+      stale!.file.create({ intermediates: true, overwrite: true })
+      stale!.file.writeSync(`${next}\n${text}`)
+      try {
+        fresh!.file.create({ intermediates: true, overwrite: true })
+        fresh!.file.writeSync(`${next}\n${text}`)
+      } catch {
+        // One whole copy of the new revision is saved; the write has succeeded.
       }
     }
   },
