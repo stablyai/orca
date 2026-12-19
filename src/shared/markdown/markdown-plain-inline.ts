@@ -58,19 +58,17 @@ export function stripInlineMarkdown(text: string, refDefs?: ReadonlySet<string>,
 
     // Keep Windows paths/globs (`C:\repo\*.ts`, `\\server\share`) and bare URLs verbatim before escaping/delimiters.
     const prevCh = text[index - 1] ?? ''
-    const isWin =
-      (ch === '\\' && text[index + 1] === '\\' && (!prevCh || /[\s(*_~"'[=,:]/.test(prevCh))) ||
-      (text[index + 1] === ':' && text[index + 2] === '\\' && !ASCII_ALNUM.test(prevCh))
-    const literalRegex = isWin
-      ? WINDOWS_PATH
-      : (ch === 'h' || ch === 'H') && !ASCII_ALNUM.test(prevCh)
-        ? BARE_URL
-        : null
-    if (literalRegex) {
-      const literal = trimTrailingEmphasisMarks(execAt(literalRegex, text, index)?.[0] ?? '')
-      if (literal) {
-        tokens.push(literal)
-        index += literal.length
+    const windowsPath = matchWindowsPathAt(text, index)
+    if (windowsPath) {
+      tokens.push(windowsPath)
+      index += windowsPath.length
+      continue
+    }
+    if ((ch === 'h' || ch === 'H') && !ASCII_ALNUM.test(prevCh)) {
+      const url = trimTrailingEmphasisMarks(execAt(BARE_URL, text, index)?.[0] ?? '')
+      if (url) {
+        tokens.push(url)
+        index += url.length
         continue
       }
     }
@@ -193,6 +191,24 @@ export function stripInlineMarkdown(text: string, refDefs?: ReadonlySet<string>,
     index += 1
   }
   return resolveDelimiters(tokens)
+}
+
+/** True when a backslash before `char` escapes it rather than staying a literal path separator. */
+export function isEscapableMarkdownPunctuation(char: string | undefined): char is string {
+  return char !== undefined && ESCAPABLE_ASCII_PUNCT.has(char)
+}
+
+/** The drive-rooted or UNC Windows path or glob starting at `index`, or '' when none starts there. */
+export function matchWindowsPathAt(text: string, index: number): string {
+  const prevCh = text[index - 1] ?? ''
+  const isWindowsPath =
+    (text[index] === '\\' &&
+      text[index + 1] === '\\' &&
+      (!prevCh || /[\s(*_~"'[=,:]/.test(prevCh))) ||
+    (text[index + 1] === ':' && text[index + 2] === '\\' && !ASCII_ALNUM.test(prevCh))
+  return isWindowsPath
+    ? trimTrailingEmphasisMarks(execAt(WINDOWS_PATH, text, index)?.[0] ?? '')
+    : ''
 }
 
 function trimTrailingEmphasisMarks(value: string): string {
