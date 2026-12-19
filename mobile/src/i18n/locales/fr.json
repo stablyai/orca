@@ -615,7 +615,10 @@
       "codexModelRerouted": "Codex a changé de modèle : {{from}} → {{to}}.",
       "verifyGoogleAccount": "Vérifier le compte Google",
       "googleVerificationHelp": "Aide à la vérification Google",
-      "harnessSwitched": "Passé de {{from}} à {{to}}"
+      "harnessSwitched": "Passé de {{from}} à {{to}}",
+      "changedFromCli": "Modifié depuis la ligne de commande · {{when}}",
+      "changedInChat": "Modifié dans ce chat · {{when}}",
+      "changedAt": "Modifié · {{when}}"
     },
     "ciResultLine": {
       "failingLead": "CI en échec sur",
@@ -1669,6 +1672,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "Passage à {{agent}} pour votre prochain message",
+      "viaCli": "via la CLI",
       "queuedMessageSwitchesTo": "Le message en file d’attente fait passer le chat à {{agent}}",
       "currentAgent": "Actuel",
       "pillLabelWithModel": "Passe à {{agent}} pour votre prochain message, {{model}}",
