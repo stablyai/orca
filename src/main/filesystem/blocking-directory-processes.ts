@@ -1,6 +1,7 @@
 import { readdir, readFile, readlink, realpath } from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { unescapeLsofName } from '../../shared/process-observation/lsof-name-unescape'
 import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
 import { psLocaleEnvironment } from '../../shared/process-observation/tables/ps-locale-environment'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
@@ -181,7 +182,7 @@ export function parseLsofCwdOutput(
       currentPid > 0 &&
       currentPid !== selfPid &&
       !seenPids.has(currentPid) &&
-      isCwdInsidePrefixes(value, normalized)
+      isCwdInsidePrefixes(unescapeLsofName(value), normalized)
     ) {
       seenPids.add(currentPid)
       if (matches.push({ pid: currentPid, name: currentName }) >= MAX_MATCHES_TO_COLLECT) {

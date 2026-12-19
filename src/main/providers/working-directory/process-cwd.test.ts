@@ -19,6 +19,33 @@ afterEach(() => {
     rmSync(root, { recursive: true, force: true })
   }
   vi.unstubAllEnvs()
+  vi.doUnmock('node:child_process')
+  vi.doUnmock('node:fs/promises')
+  vi.resetModules()
+})
+
+it('unescapes \\xNN byte sequences in lsof cwd output', async () => {
+  const zwj = String.fromCodePoint(0x200d)
+  const zwnj = String.fromCodePoint(0x200c)
+  vi.resetModules()
+  vi.doMock('node:fs/promises', () => ({
+    readlink: async () => {
+      throw new Error('ENOENT')
+    }
+  }))
+  vi.doMock('node:child_process', () => ({
+    execFile: (
+      _file: string,
+      _args: readonly string[],
+      _options: object,
+      callback: (error: Error | null, stdout: string) => void
+    ) => {
+      callback(null, 'p42\nn/tmp/🧑\\xe2\\x80\\x8d💻\\xe2\\x80\\x8c code\n')
+    }
+  }))
+
+  const { resolveProcessCwd: resolveMockedCwd } = await import('./process-cwd')
+  await expect(resolveMockedCwd(42)).resolves.toBe(`/tmp/🧑${zwj}💻${zwnj} code`)
 })
 
 it.runIf(process.platform === 'darwin')(

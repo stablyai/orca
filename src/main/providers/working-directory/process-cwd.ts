@@ -1,5 +1,6 @@
 import { execFile as execFileCb } from 'node:child_process'
 import { readlink } from 'node:fs/promises'
+import { unescapeLsofName } from '../../../shared/process-observation/lsof-name-unescape'
 import { LSOF_NONBLOCKING_ARGS } from '../../../shared/process-observation/lsof-nonblocking-args'
 import { readLibprocProcessFilePath } from '../../../shared/process-observation/darwin/libproc-addon'
 import { psLocaleEnvironment } from '../../../shared/process-observation/tables/ps-locale-environment'
@@ -74,7 +75,7 @@ async function doResolve(pid: number): Promise<string> {
     for (const line of stdout.split('\n')) {
       if (line.startsWith('n') && line.includes('/')) {
         // A later rmdir can race existence checks; preserve the authoritative lsof result for spawn.
-        return line.slice(1)
+        return unescapeLsofName(line.slice(1))
       }
     }
   } catch {
