@@ -1,8 +1,11 @@
 import { homedir } from 'node:os'
 import { basename, resolve } from 'node:path'
 import { createProjectSwitcher, findHubRoot, HubConfigError } from './quibo-core.mjs'
+import { MissingDsnError, openReader } from './reader.mjs'
 
 const STORAGE_KEY = 'activeProject'
+// Room for a stdio MCP server to start; a shorter deadline reports it offline.
+const PROBE_TIMEOUT_MS = 3000
 
 function safeMessage(error) {
   // Only hub config errors are known not to quote file content.
@@ -96,14 +99,38 @@ export function createProjects(orca) {
     })
   }
 
+  /** Without a project, the database env file setting is the only connection. */
+  async function settingsHealth() {
+    const none = { project: null, components: [], error: null }
+    const envFile = await setting('envFile')
+    if (!envFile) {
+      return none
+    }
+    let status = 'ok'
+    try {
+      const reader = await openReader(envFile)
+      try {
+        await reader.tickets(1)
+      } finally {
+        await reader.close()
+      }
+    } catch (error) {
+      if (error instanceof MissingDsnError) {
+        return none
+      }
+      status = 'down'
+    }
+    return { ...none, project: 'Database env file', components: [{ component: 'postgres', status }] }
+  }
+
   async function health() {
     try {
       const active = await session()
       if (!active) {
-        return { project: null, components: [], error: null }
+        return await settingsHealth()
       }
       const { root } = active.config
-      return { project: basename(root) || root, components: await active.health(), error: null }
+      return { project: basename(root) || root, components: await active.health({ timeoutMs: PROBE_TIMEOUT_MS }), error: null }
     } catch (cause) {
       return { project: null, components: [], error: safeMessage(cause) }
     }
