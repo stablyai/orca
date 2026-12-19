@@ -1,4 +1,5 @@
 import type { GitLabProjectRef } from '../../gitlab/gitlab-types'
+import type { GitHubRepositoryIdentity } from '../repositories/repository-identity'
 
 export type PRCheckDetail = {
   name: string
@@ -27,6 +28,14 @@ export type PRCheckDetail = {
   gitlabJobId?: number
   gitlabJobProjectRef?: GitLabProjectRef
   gitlabAllowedFailure?: boolean
+}
+
+/** The checks of a branch's remote tip commit, read without a pull request. */
+export type BranchTipChecks = {
+  sha: string
+  url: string | null
+  repository: GitHubRepositoryIdentity
+  checks: PRCheckDetail[]
 }
 
 export type PRCheckAnnotation = {

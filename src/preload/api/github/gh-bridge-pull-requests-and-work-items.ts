@@ -185,6 +185,14 @@ export const ghPullRequestsAndWorkItemsApi = {
     noCache?: boolean
     wakeWslDistro?: boolean
   }) => ipcRenderer.invoke('gh:prChecks', args),
+  branchTipChecks: (args: {
+    repoPath: string
+    repoId?: string | null
+    sourceContext?: TaskSourceContext | null
+    branch: string
+    noCache?: boolean
+    wakeWslDistro?: boolean
+  }) => ipcRenderer.invoke('gh:branchTipChecks', args),
   prCheckDetails: (args: {
     repoPath: string
     repoId?: string | null

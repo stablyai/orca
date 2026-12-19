@@ -4,6 +4,7 @@ import {
   PrForBranch,
   PullRequest,
   PullRequestCheckDetails,
+  BranchTipChecksParams,
   PullRequestChecks,
   PullRequestFileContents,
   PullRequestFileViewed,
@@ -45,6 +46,14 @@ export const GITHUB_PULL_REQUEST_METHODS = [
         ...(params.userRefresh === true ? { userRefresh: true } : {}),
         ...(params.reason !== undefined ? { reason: params.reason } : {})
       })
+  }),
+  defineMethod({
+    name: 'github.branchTipChecks',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BranchTipChecksParams,
+    handler: async (params, { runtime }) =>
+      runtime.getRepoBranchTipChecks(params.repo, params.branch, { noCache: params.noCache })
   }),
   defineMethod({
     name: 'github.prCheckDetails',

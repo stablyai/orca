@@ -26,6 +26,7 @@ const GITHUB_PR_READ_CHANNELS = [
   'gh:repoSlug',
   'gh:repoUpstream',
   'gh:prChecks',
+  'gh:branchTipChecks',
   'gh:prCheckDetails',
   'gh:prComments',
   'gh:setPRCommentReaction',

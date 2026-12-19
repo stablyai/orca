@@ -1,4 +1,4 @@
-import { ChevronRight, ExternalLink, GitMerge } from 'lucide-react'
+import { ChevronRight, ExternalLink, GitMerge, PanelRight } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
@@ -22,13 +22,16 @@ type FolderWorkspacePrChecksRowProps = {
   expanded: boolean
   onToggle: () => void
   onLoadCheckDetails: (check: PRCheckDetail) => Promise<PRCheckRunDetails | null>
+  /** Adds a button that opens the review in its own tab; omitted by the folder panel. */
+  onOpenReviewTab?: () => void
 }
 
 export function FolderWorkspacePrChecksRow({
   row,
   expanded,
   onToggle,
-  onLoadCheckDetails
+  onLoadCheckDetails,
+  onOpenReviewTab
 }: FolderWorkspacePrChecksRowProps): React.JSX.Element {
   const t = useTranslate()
   const ReviewIcon = row.provider === 'gitlab' ? GitMerge : PullRequestIcon
@@ -52,6 +55,7 @@ export function FolderWorkspacePrChecksRow({
     'Open {{value0}} externally',
     { value0: reviewProviderLabel }
   )
+  const openTabLabel = t('checksPanel.childWorktrees.openTab', 'Open in a tab')
   return (
     <div
       className={cn(
@@ -111,6 +115,25 @@ export function FolderWorkspacePrChecksRow({
             )}
           />
         </div>
+        {onOpenReviewTab ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="rounded p-1 text-muted-foreground opacity-80 hover:bg-accent hover:text-foreground group-hover:opacity-100"
+                aria-label={openTabLabel}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onOpenReviewTab()
+                }}
+                onKeyDown={(event) => event.stopPropagation()}
+              >
+                <PanelRight className="size-3.5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="left">{openTabLabel}</TooltipContent>
+          </Tooltip>
+        ) : null}
         {row.reviewUrl ? (
           <Tooltip>
             <TooltipTrigger asChild>
