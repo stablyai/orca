@@ -100,17 +100,25 @@ function openCodeInlineLocation(context: AgentMcpConfigContext): AgentMcpConfigL
     : []
 }
 
+export function openCodeConfigPaths(
+  context: AgentMcpConfigContext,
+  projectPath?: string
+): { global: string; resolvedCustom: string | undefined; resolvedExplicit: string | undefined } {
+  const global = join(xdgConfigHome(context), 'opencode')
+  const explicit = envValue(context, 'OPENCODE_CONFIG')
+  const custom = envValue(context, 'OPENCODE_CONFIG_DIR')
+  const resolvedExplicit = explicit ? resolveLaunchPath(explicit, projectPath) : undefined
+  const resolvedCustom = custom ? resolveLaunchPath(custom, projectPath) : undefined
+  return { global, resolvedCustom, resolvedExplicit }
+}
+
 /** OpenCode config locations in the merge order `launch.openCodeRelease` loads them. */
 export async function openCodeLaunchConfigLocations(
   context: AgentMcpConfigContext,
   launch: AgentMcpLaunchRead,
   projectPath?: string
 ): Promise<AgentMcpConfigLocation[]> {
-  const global = join(xdgConfigHome(context), 'opencode')
-  const explicit = envValue(context, 'OPENCODE_CONFIG')
-  const custom = envValue(context, 'OPENCODE_CONFIG_DIR')
-  const resolvedExplicit = explicit ? resolveLaunchPath(explicit, projectPath) : undefined
-  const resolvedCustom = custom ? resolveLaunchPath(custom, projectPath) : undefined
+  const { global, resolvedCustom, resolvedExplicit } = openCodeConfigPaths(context, projectPath)
   const projectDirs =
     projectPath && !openCodeProjectConfigDisabled(context, launch.openCodeRelease)
       ? await openCodeProjectDirs(projectPath, launch.openCodeRelease === 1)

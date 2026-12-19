@@ -6,7 +6,7 @@ import { readEnvironmentVariable } from '../../../shared/shell/launch/environmen
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
 import { hasCustomCodexHomeOverride } from '../../codex/configuration/homes/codex-real-home-path'
-import { openCodeLaunchConfigLocations } from './opencode-mcp-config-locations'
+import { openCodeConfigPaths, openCodeLaunchConfigLocations } from './opencode-mcp-config-locations'
 
 /** The agents whose own MCP config Orca reads, in the order merged rows name them. */
 export const MCP_CONFIG_AGENTS = [
@@ -75,7 +75,11 @@ export async function claudeGlobalConfigFile(
   })
 }
 
-async function userFiles(agent: McpConfigAgent, context: AgentMcpConfigContext): Promise<string[]> {
+async function userFiles(
+  agent: McpConfigAgent,
+  context: AgentMcpConfigContext,
+  projectPath?: string
+): Promise<string[]> {
   const { homeDir, env } = context
   switch (agent) {
     case 'claude':
@@ -84,12 +88,12 @@ async function userFiles(agent: McpConfigAgent, context: AgentMcpConfigContext):
     case 'codex':
       return [join(codexSourceHome(context), 'config.toml')]
     case 'opencode': {
-      const dir = envDir(context, 'OPENCODE_CONFIG_DIR') ?? join(xdgConfigHome(context), 'opencode')
-      const explicit = envDir(context, 'OPENCODE_CONFIG')
+      const { global, resolvedCustom, resolvedExplicit } = openCodeConfigPaths(context, projectPath)
+      const dir = resolvedCustom ?? global
       return [
         join(dir, 'opencode.json'),
         join(dir, 'opencode.jsonc'),
-        ...(explicit ? [explicit] : [])
+        ...(resolvedExplicit ? [resolvedExplicit] : [])
       ]
     }
     case 'gemini':
@@ -185,7 +189,7 @@ export async function agentMcpConfigLocations(
   }
   const format = formatOf(agent)
   return [
-    ...(await userFiles(agent, context)).map((path) => ({
+    ...(await userFiles(agent, context, projectPath)).map((path) => ({
       agent,
       path,
       format,
