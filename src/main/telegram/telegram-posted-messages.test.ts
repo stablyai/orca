@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -71,7 +71,9 @@ it.each(['{ not json', '{"version":2,"bots":{"888002":{"posts":[]}}}'])(
     const posted = new TelegramPostedMessages(file)
     await posted.record(SCOUT, 5001, 10)
     expect(await posted.has(SCOUT, 5001, 10)).toBe(true)
-    expect(await readFile(`${file}.unreadable.bak`, 'utf8')).toBe(unreadable)
+    const kept = (await readdir(dir)).filter((name) => name.endsWith('.bak'))
+    expect(kept).toHaveLength(1)
+    expect(await readFile(join(dir, kept[0]!), 'utf8')).toBe(unreadable)
   }
 )
 

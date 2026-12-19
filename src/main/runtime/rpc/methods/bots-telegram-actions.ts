@@ -63,13 +63,13 @@ async function asCallingBot<T>(
   act: (host: TelegramHostService, bot: Bot) => Promise<T>,
   { reads = false }: { reads?: boolean } = {}
 ): Promise<T> {
-  const bot = callingBot(context, reads)
-  if (!bot.telegramBots?.length) {
+  if (!callingBot(context, reads).telegramBots?.length) {
     throw telegramNotConnected()
   }
   const answer = await telegramRpc.withHost(context, async (host) => ({
     ok: true,
-    value: await act(host, bot)
+    // Read again: the owner may have removed a chat while the host started.
+    value: await act(host, callingBot(context, reads))
   }))
   if (!answer.ok) {
     throw new ConnectorActError(

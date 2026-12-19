@@ -14,6 +14,7 @@ import { TelegramCredentialStore } from '../../../telegram/telegram-credential-s
 import { TelegramHostService } from '../../../telegram/telegram-host-service'
 import { TelegramStateStore } from '../../../telegram/telegram-state-store'
 import { RpcDispatcher } from '../dispatcher'
+import { telegramRpc } from './bots-telegram'
 import { BOT_TELEGRAM_ACTION_METHODS } from './bots-telegram-actions'
 import { createOrchestrationRpcHarness } from './orchestration/rpc-test-harness'
 
@@ -476,6 +477,23 @@ describe('orca telegram RPCs', () => {
       })
     }
     expect(calls().map(({ method }) => method)).toEqual(['sendPhoto'])
+  })
+
+  it('acts on no chat taken away while the Telegram host was starting', async () => {
+    const { members } = bot
+    const ref = `telegram:${SCOUT}/${SAM}:7`
+    for (const [method, more] of [
+      ['bots.telegram.react', { emoji: '👍' }],
+      ['bots.telegram.pin', {}]
+    ] as const) {
+      bot = { ...bot, members }
+      vi.spyOn(telegramRpc, 'withHost').mockImplementationOnce(async (_context, act) => {
+        bot = { ...bot, members: [] }
+        return act(host)
+      })
+      expect(await refusal(method, { ref, ...more })).toMatchObject({ code: 'connector_refused' })
+    }
+    expect(calls()).toEqual([])
   })
 
   it('deletes nothing once its chat is taken away while it looks up the post', async () => {

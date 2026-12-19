@@ -85,7 +85,7 @@ export class TelegramPostedMessages {
       return PostedMessagesFile.parse(JSON.parse(raw)).bots
     } catch {
       // Set aside like state.json, not overwritten: a newer Orca may have written it.
-      await rename(this.filePath, `${this.filePath}.unreadable.bak`)
+      await rename(this.filePath, `${this.filePath}.unreadable-${Date.now()}.bak`)
       return {}
     }
   }
