@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
-import { getDefaultSettings, getDefaultUIState } from '../../../../shared/orca-profiles/constants'
+import { getDefaultUIState } from '../../../../shared/orca-profiles/constants'
 import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { useAppStore } from '../../store/index'
 import type { AgentCliUpdateHost } from '../../store/slices/runtime-host-updates/agent-cli-updates'
@@ -60,6 +60,7 @@ type RenderCardsOptions = {
   activeView?: TopLevelView
   shouldMountUpdateCard?: boolean
   chatUiHereCornerCardOpen?: boolean
+  onboardingClosedAt?: number | null
 }
 
 const cardsEl = (options: TopLevelView | RenderCardsOptions = 'terminal') => {
@@ -71,6 +72,9 @@ const cardsEl = (options: TopLevelView | RenderCardsOptions = 'terminal') => {
       shouldMountUpdateCard={resolved.shouldMountUpdateCard ?? false}
       chatUiHereCornerCardOpen={resolved.chatUiHereCornerCardOpen ?? false}
       onChatUiHereCornerCardClose={() => {}}
+      onboardingClosedAt={
+        resolved.onboardingClosedAt === undefined ? 0 : resolved.onboardingClosedAt
+      }
     />
   )
 }
@@ -96,34 +100,19 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
     vi.restoreAllMocks()
   })
 
-  it('suppresses toast when workspace sidebar or status bar is visible, and falls back on full-page/AppRail views', async () => {
+  it('suppresses toast only when status bar is visible, not when only workspace sidebar is open', async () => {
     const getItemSpy = vi.spyOn(Storage.prototype, 'getItem')
     const hosts = new Map<string, AgentCliUpdateHost>([['', { updates: [CODEX_UPDATE], runs: {} }]])
-    useAppStore.setState({ sidebarOpen: true, statusBarVisible: false, agentCliUpdates: hosts })
-    const { rerender } = renderCards('terminal')
+    useAppStore.setState({ sidebarOpen: false, statusBarVisible: true, agentCliUpdates: hosts })
+    renderCards('terminal')
     await act(async () => {
       await Promise.resolve()
     })
     expect(screen.queryByRole('complementary', { name: 'Agent CLI updates' })).toBeNull()
     expect(getItemSpy).not.toHaveBeenCalledWith('orca.agentCliUpdateCard.v1')
-    act(() => useAppStore.setState({ sidebarOpen: false, statusBarVisible: true }))
-    expect(screen.queryByRole('complementary', { name: 'Agent CLI updates' })).toBeNull()
     act(() => useAppStore.setState({ sidebarOpen: true, statusBarVisible: false }))
-    for (const view of ['settings', 'activity', 'space'] as const) {
-      rerender(cardsEl(view))
-      expect(await screen.findByRole('complementary', { name: 'Agent CLI updates' })).toBeTruthy()
-    }
-    act(() =>
-      useAppStore.setState({
-        settings: {
-          ...(useAppStore.getState().settings ?? getDefaultSettings('/tmp')),
-          experimentalAppRail: true
-        }
-      })
-    )
-    rerender(cardsEl('tasks'))
     expect(await screen.findByRole('complementary', { name: 'Agent CLI updates' })).toBeTruthy()
-    rerender(cardsEl('terminal'))
+    act(() => useAppStore.setState({ sidebarOpen: true, statusBarVisible: true }))
     expect(screen.queryByRole('complementary', { name: 'Agent CLI updates' })).toBeNull()
   })
 
@@ -402,6 +391,20 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
     expect(claimPrompt).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('complementary')).toBeNull()
   })
+  it('holds the invitation until 48h after onboarding closed, keeping standard updates', async () => {
+    const now = 1_800_000_000_000
+    vi.useFakeTimers({ toFake: ['Date'], now })
+    invite()
+    cleanup()
+    renderCards({ onboardingClosedAt: now - 47 * 60 * 60 * 1000 })
+    expect(await screen.findByRole('complementary', { name: 'Agent CLI updates' })).toBeTruthy()
+    expect(screen.queryByText('Auto-update agent CLIs?')).toBeNull()
+    cleanup()
+    renderCards({ onboardingClosedAt: null })
+    expect(await screen.findByRole('complementary', { name: 'Agent CLI updates' })).toBeTruthy()
+    expect(screen.queryByText('Auto-update agent CLIs?')).toBeNull()
+    vi.useRealTimers()
+  })
   it('keeps a won invitation actionable when focus returns after the claim', async () => {
     const { claimPrompt, save } = invite(false, false)
     const claim = Promise.withResolvers<{ claimed: boolean }>()
@@ -430,8 +433,9 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
     await screen.findByRole('button', { name: 'Update 1' })
     expect(claimPrompt).not.toHaveBeenCalled()
   })
-  it('suppresses standard offer fallback after another window claims while sidebar is visible', async () => {
+  it('suppresses standard offer fallback after another window claims while status bar is visible', async () => {
     const { claimPrompt } = invite(true, true, true)
+    act(() => useAppStore.setState({ statusBarVisible: true }))
     await act(async () => {
       await Promise.resolve()
     })

@@ -1,4 +1,5 @@
 import { withFolderSetupSupportWarning } from './folder-setup-support-warning'
+import { resolveCliSetupCreateFields } from './worktree-setup-approval'
 import { withWorktreeSelectorRecovery } from './worktree-selector-recovery'
 import { cliCaller } from '../automations/automation-caller-chat'
 import type {
@@ -9,6 +10,7 @@ import type {
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printHookWarning, printPreservedBranchWarning } from './worktree-removal-warnings'
 import { requestWorktreeRemoval } from './worktree-removal-request'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { printWorktreeRemovalOutcome } from './worktree-removal-outcome'
 import { removeIfFolderWorkspace, setIfFolderWorkspace } from './folder-workspace-mutations'
 import { formatWorktreeList, formatWorktreeShow } from './workspace-format'
@@ -55,7 +57,6 @@ import {
 import { getOptionalLinearIssueLinkFlag } from './worktree-linear-issue-link'
 import { getWorktreeReadFlags } from './worktree-unread-flag'
 import { getReviewTargetLinkFlags } from './worktree-review-link-flags'
-import { getOptionalSetupDecision } from './worktree-setup-decision-recovery'
 import {
   createWorktreeIdempotently,
   readWorktreeCreateRetryRequestFlag
@@ -125,7 +126,6 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     const agentLaunch = startupAgent
       ? readCliAgentLaunch(flags, startupAgent, { createsWorktree: true })
       : undefined
-    const setupDecision = getOptionalSetupDecision(flags)
     const noParent = flags.get('no-parent') === true
     const inferParent = !explicitParentWorktree && !explicitParentWorkspace && !noParent
     const envParentWorkspace = inferParent ? getEnvParentWorkspace() : undefined
@@ -176,11 +176,10 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       ...linearIssueLink,
       ...(linkedItems ? { linkedItems } : {}),
       comment: getOptionalStringFlag(flags, 'comment'),
-      runHooks: flags.get('run-hooks') === true,
       activate,
       // CLI activation targets its runtime's desktop, never unrelated paired viewers.
       ...(activate ? { navigation: 'host' as const } : {}),
-      ...(setupDecision ? { setupDecision } : {}),
+      ...(await resolveCliSetupCreateFields(client, repoTarget, flags, baseBranch)),
       ...(await resolveCreateParentFields(client, {
         explicitParent,
         inferredParent: envParentWorkspace,
@@ -283,16 +282,20 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const caller = await findCallerInRemovalTarget(client, resolved.result.worktree)
-    const result = await requestWorktreeRemoval(client, {
-      worktree,
-      hostId,
-      ...(caller ? { caller } : {}),
-      force: flags.get('force') === true,
-      deleteBranch: flags.get('delete-branch') === true,
-      runHooks: flags.get('run-hooks') === true,
-      // Archive failure waivers protect user data separately from --force's PTY-stop waiver.
-      allowFailedArchiveHook: flags.get('allow-failed-archive-hook') === true
-    })
+    const result = await requestWorktreeRemoval(
+      client,
+      {
+        worktree,
+        hostId,
+        ...(caller ? { caller } : {}),
+        force: flags.get('force') === true,
+        deleteBranch: flags.get('delete-branch') === true,
+        runHooks: flags.get('run-hooks') === true,
+        // Archive failure waivers protect user data separately from --force's PTY-stop waiver.
+        allowFailedArchiveHook: flags.get('allow-failed-archive-hook') === true
+      },
+      followUpServerFlag(flags)
+    )
     printHookWarning(result.result, json)
     printPreservedBranchWarning(result.result, json)
     printWorktreeRemovalOutcome(result, json)

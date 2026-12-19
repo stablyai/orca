@@ -35,7 +35,14 @@ export function moveActiveTabToNewWindow(): void {
   void moveTabToNewWindow(workspaceRefForRenderer(worktreeId, hostId), tabId)
     .then((result) => {
       if (!result.ok && result.code !== 'commit_failed') {
-        toast.error(translate('tabWindow.failed', 'Could not move to that window.'))
+        toast.error(
+          result.code === 'host_outdated'
+            ? translate(
+                'tabWindow.hostOutdated',
+                'Update Orca on this workspace’s server to move its tabs between windows.'
+              )
+            : translate('tabWindow.failed', 'Could not move to that window.')
+        )
       }
     })
     .catch(() => {

@@ -4,6 +4,7 @@ import type {
   AgentJournalMessageItem,
   AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { USER_MESSAGE_SOURCE } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
 import type { JournalWorkAnswer } from '../../agent-session-journal/journal-work-read'
@@ -29,12 +30,22 @@ type OutgrownChildReading = Pick<
 }
 
 /** Wait for the lead’s wake-up after child completion; unlike idle sweep, immediate restart has no window. */
-function owesWakeUp(
+export function structuredAgentSessionChildOwesWakeUp(
   ended: number | undefined,
   childWork: readonly AgentChildWorkView[] | undefined
 ): boolean {
   return (childWork ?? []).some(
     (work) => work.settledAt !== undefined && (ended === undefined || work.settledAt > ended)
+  )
+}
+
+function isPersonSend(submission: AgentJournalSubmission | undefined): boolean {
+  if (!submission) {
+    return false
+  }
+  return (
+    submission.source?.kind === USER_MESSAGE_SOURCE.kind ||
+    (submission.source === undefined && submission.origin === 'client')
   )
 }
 
@@ -77,16 +88,16 @@ export async function launchedUnderOtherAccount(
   if (!child || child.phase === 'starting' || child.close) {
     return false
   }
+  if (authRetired?.() === true) {
+    return true
+  }
   if (child.accountHome && current) {
     const home = await current().catch(() => null)
     if (home !== null && !agentSessionAccountHomesEqual(home, child.accountHome)) {
       return true
     }
   }
-  if (child.accountKey === undefined) {
-    return authRetired?.() === true
-  }
-  const key = currentKey?.() ?? null
+  const key = child.accountKey === undefined ? null : (currentKey?.() ?? null)
   return key !== null && key !== child.accountKey
 }
 
@@ -100,6 +111,19 @@ async function launchedWithOtherTools(
   }
   return await changed().catch(() => false)
 }
+
+/** The installed CLI changed since this child launched; a start resumes on the new binary. */
+async function launchedWithOutdatedCli(
+  child: OutgrownChildReading['child'],
+  outdated: (() => Promise<boolean>) | undefined
+): Promise<boolean> {
+  if (!child || child.phase === 'starting' || child.close || !outdated) {
+    return false
+  }
+  return await outdated().catch(() => false)
+}
+
+export type OutgrownAccountSwitchOutcome = 'current' | 'retired' | 'deferred'
 
 /** Retire under serialization only when no work is owed; failed Stop leaves a close for startup to join. */
 export async function retireOutgrownStructuredAgentSessionChild(
@@ -115,6 +139,8 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchAccountKey?: () => string | null
     launchAuthRetired?: () => boolean
     launchToolsChanged?: () => Promise<boolean>
+    launchCliOutdated?: () => Promise<boolean>
+    runLaunchFence?: number
     /** The send about to be handed over; a new model pick may need the requested approval mode. */
     next?: AgentJournalSubmission
     requiresModelTransitionRestart?: (next: AgentJournalSubmission) => boolean
@@ -130,13 +156,23 @@ export async function retireOutgrownStructuredAgentSessionChild(
       currentWorkOnce: () => Promise<JournalWorkAnswer<'child-work'> | null>
     }
   }
-): Promise<void> {
+): Promise<OutgrownAccountSwitchOutcome> {
   if (!session?.child) {
-    return
+    return 'current'
   }
   const { child } = session
   const { accountSwitch } = deps
   if (accountSwitch) {
+    if (child.phase === 'starting') {
+      return accountSwitch.committed() ? 'deferred' : 'current'
+    }
+    if (child.close) {
+      if (child.close.cause === 'evict' && accountSwitch.committed()) {
+        // Omit `onlyIf`: stopStructuredAgentSessionAgentUnderSerialize skips when `onlyIf && child.close`.
+        await stopOutgrown(sessionId, deps)
+      }
+      return session.child === child && accountSwitch.committed() ? 'deferred' : 'retired'
+    }
     // The account first: its lookup can wait on files while the provider opens work.
     if (
       !(await launchedUnderOtherAccount(
@@ -146,7 +182,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
         deps.launchAuthRetired
       ))
     ) {
-      return
+      return 'current'
     }
     const unchanged = unchangedStructuredAgentSessionChild(session, child)
     const work = await accountSwitch.currentWorkOnce()
@@ -154,9 +190,9 @@ export async function retireOutgrownStructuredAgentSessionChild(
     // Child work and held sends change without a journal row, so the stop asks again at the end.
     const owes = (answer: JournalWorkAnswer<'child-work'>) =>
       structuredAgentSessionChildHasOpenWork(deps.work, answer) ||
-      owesWakeUp(answer.newestTurnCompletedAt, deps.work.childWork())
+      structuredAgentSessionChildOwesWakeUp(answer.newestTurnCompletedAt, deps.work.childWork())
     if (!work || owes(work)) {
-      return
+      return 'deferred'
     }
     // Anything written since that read, owed since, or the selection moving on keeps the agent.
     await stopOutgrown(
@@ -164,10 +200,11 @@ export async function retireOutgrownStructuredAgentSessionChild(
       deps,
       () => unchanged() && !owes(work) && accountSwitch.committed()
     )
-    return
+    return session.child === child && accountSwitch.committed() ? 'deferred' : 'retired'
   }
   const facts = await session.journal.reads.outgrownChild({
     fence: child.fence,
+    launchFence: deps.runLaunchFence,
     ...(deps.next ? { nextClientMessageId: deps.next.clientMessageId } : {})
   })
   const reason =
@@ -194,23 +231,45 @@ export async function retireOutgrownStructuredAgentSessionChild(
                 ? 'account'
                 : (await launchedWithOtherTools(session.child, deps.launchToolsChanged))
                   ? 'tools'
-                  : null
+                  : (await launchedWithOutdatedCli(session.child, deps.launchCliOutdated))
+                    ? 'cli-upgrade'
+                    : null
   if (reason === null) {
-    return
+    return 'current'
   }
+  const spentAccount = reason === 'usage-limit' || reason === 'signed-out'
+  // Once switched away from a spent account, open in-process subagents no longer hold replacement,
+  // and a person's explicit send also retires over background commands instead of failing at once.
+  const switchedSpentAccount =
+    spentAccount &&
+    (await launchedUnderOtherAccount(
+      session.child,
+      deps.launchAccountHome,
+      deps.launchAccountKey,
+      deps.launchAuthRetired
+    ))
+  const canDropNonAgentChildWork = switchedSpentAccount && isPersonSend(deps.next)
   const unchanged = unchangedStructuredAgentSessionChild(session, child)
   const work = await deps.work.currentWork()
-  const spentAccount = reason === 'usage-limit' || reason === 'signed-out'
+  const childWorkBlocks = () =>
+    !switchedSpentAccount
+      ? deps.work.childWorkOpen()
+      : !canDropNonAgentChildWork && (deps.work.nonAgentChildWorkOpen ?? deps.work.childWorkOpen)()
   const owes = () =>
-    structuredAgentSessionChildHasOpenWork(deps.work, work) ||
-    (!spentAccount && owesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork()))
+    structuredAgentSessionChildHasOpenWork(
+      { ...deps.work, childWorkOpen: childWorkBlocks },
+      work
+    ) ||
+    (!spentAccount &&
+      structuredAgentSessionChildOwesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork()))
   if (owes()) {
-    return
+    return 'deferred'
   }
   // Says why, so an agent replaced instead of changed live can be traced.
   deps.logger.warn('replacing an outgrown agent', { scope: 'outgrown-child', sessionId, reason })
   // A wake-up or provider write after the work read is new work the stop must not cut.
   await stopOutgrown(sessionId, deps, () => unchanged() && !owes())
+  return session.child === child ? 'deferred' : 'retired'
 }
 
 function stopOutgrown(
@@ -238,6 +297,6 @@ export async function structuredAgentSessionChildOwesWork(
   const current = await work.currentWork()
   return (
     structuredAgentSessionChildHasOpenWork(work, current) ||
-    owesWakeUp(current?.newestTurnCompletedAt, work.childWork())
+    structuredAgentSessionChildOwesWakeUp(current?.newestTurnCompletedAt, work.childWork())
   )
 }

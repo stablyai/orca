@@ -114,7 +114,15 @@ export function useMobileSessionController() {
   const preferences = useMobileSessionPreferenceFocus(keyboardState)
   const tabSwitching = Object.assign(keyboardState, useMobileSessionTabSwitching(keyboardState))
   const openNativeSession = useMobileStructuredSessionOpening(tabSwitching)
-  useNotificationPaneNavigation({ ...tabSwitching, openNativeSession })
+  useNotificationPaneNavigation({
+    sessionTabs: tabSwitching.sessionTabs,
+    terminalsLoaded: tabSwitching.terminalsLoaded,
+    connState: tabSwitching.connState,
+    switchSessionTab: tabSwitching.switchSessionTab,
+    worktreeId: tabSwitching.worktreeId,
+    openNativeSession,
+    awaitingInitialRouteOpenRef: tabSwitching.awaitingInitialRouteOpenRef
+  })
   useMarkViewedAgentRead(tabSwitching.client, tabSwitching.connState, tabSwitching.activeSessionTab)
   // Read terminal preferences through the shared settings.get cache instead of a standalone RPC.
   const [terminalHostSettings, setTerminalHostSettings] = useState<TerminalHostSettings>()
@@ -152,14 +160,14 @@ export function useMobileSessionController() {
     terminalWebview,
     useMobileSessionTerminalSendActions(terminalWebview)
   )
-  const fileActions = Object.assign(
+  const terminalInput = Object.assign(
     terminalSendActions,
-    useMobileSessionFileActions(terminalSendActions)
+    useMobileSessionTerminalInput(terminalSendActions)
   )
-  const terminalInput = Object.assign(fileActions, useMobileSessionTerminalInput(fileActions))
+  const fileActions = Object.assign(terminalInput, useMobileSessionFileActions(terminalInput))
   const accessorySelection = Object.assign(
-    terminalInput,
-    useMobileSessionAccessorySelection(terminalInput)
+    fileActions,
+    useMobileSessionAccessorySelection(fileActions)
   )
   // The key row and the input fields share held ctrl/alt/shift, and the Duo rail renders the row apart from the fields.
   const dockKeys = Object.assign(accessorySelection, {

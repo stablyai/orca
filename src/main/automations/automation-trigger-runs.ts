@@ -61,13 +61,18 @@ export async function runScheduledOccurrence(
     await ctx.runs.advanceNextRun(automation.id, now)
     return
   }
+  // After a missed tick, the latest occurrence can be newer than the one the due pass checked.
+  const spreadMs = ctx.store.getAutomationScheduleSpreadMs(automation, scheduledFor)
+  if (now < scheduledFor + spreadMs) {
+    return
+  }
   if (
     missedBeyondGrace({
       automation,
       scheduledFor,
       now,
       wakeGateDelayMs: ctx.wakeGateDelayMs,
-      spreadMs: ctx.store.getAutomationScheduleSpreadMs(automation, scheduledFor)
+      spreadMs
     })
   ) {
     await recordMissedRun({ runs: ctx.runs, automation, scheduledFor })

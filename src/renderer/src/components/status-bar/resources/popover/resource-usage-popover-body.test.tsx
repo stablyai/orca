@@ -4,7 +4,6 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { MemorySnapshot } from '../../../../../../shared/diagnostics/process-stats-types'
 import type { Translate } from '@/i18n/use-translate'
-import type { RuntimeHostResourceSample } from '../workspace-attribution/resource-usage-merge-types'
 import { getResourceMemoryMetricCopy } from './resource-memory-metric-copy'
 import { renderResourceUsagePopoverBody } from './resource-usage-popover-body'
 
@@ -51,7 +50,6 @@ function makeSnapshot(unattributedTerminalCount?: number): MemorySnapshot {
 function renderBody(options: {
   resourceSnapshot: MemorySnapshot | null
   memoryUnavailable: boolean
-  runtimeHostResources?: readonly RuntimeHostResourceSample[]
 }) {
   return render(
     renderResourceUsagePopoverBody(
@@ -77,9 +75,7 @@ function renderBody(options: {
         handleKillSession: vi.fn(),
         appCollapsed: true,
         setAppCollapsed: vi.fn(),
-        daemonUnreachable: false,
-        runtimeHostNotices: [],
-        runtimeHostResources: options.runtimeHostResources
+        daemonUnreachable: false
       },
       testTranslate
     )
@@ -116,85 +112,4 @@ it('shows Memory unavailable without a Retry button when unavailable, and Loadin
   expect(unavailableStatus.textContent).toBe('Memory unavailable')
   expect(unavailableStatus.querySelector('span.size-3')).toBeNull()
   expect(screen.queryByRole('button', { name: /retry/i })).toBeNull()
-})
-
-it('renders the unmeasured-terminals note outside the scrollable list container with bounded height and paired-host truncation', () => {
-  const longHostLabel = 'prod-build-worker-us-west-2-arm64-cluster-node-042'
-  const { container } = renderBody({
-    resourceSnapshot: makeSnapshot(3),
-    memoryUnavailable: false,
-    runtimeHostResources: [
-      {
-        hostId: 'runtime:env-build',
-        hostLabel: longHostLabel,
-        worktrees: [],
-        unattributedTerminalCount: 2
-      }
-    ]
-  })
-  const scrollList = container.querySelector('.overflow-y-auto')
-  const localNote = screen.getByText('3 terminals not measured')
-  const hostLabelEl = screen.getByText(longHostLabel)
-  const countEl = screen.getByText('· 2 terminals not measured')
-  const pairedRow = hostLabelEl.parentElement
-  const notesContainer = localNote.parentElement
-
-  expect(scrollList).not.toBeNull()
-  expect(scrollList?.contains(localNote)).toBe(false)
-  expect(scrollList?.contains(hostLabelEl)).toBe(false)
-
-  expect(notesContainer?.getAttribute('role')).toBe('region')
-  expect(notesContainer?.getAttribute('aria-label')).toBe('Unmeasured terminals')
-  expect(notesContainer?.getAttribute('tabindex')).toBeNull()
-  expect(notesContainer?.className).toContain('shrink-0')
-  expect(notesContainer?.className).toContain('px-3')
-  expect(notesContainer?.className).toMatch(/\bmax-h-\S+/)
-  expect(notesContainer?.className).toContain('overflow-y-auto')
-  expect(notesContainer?.className).toContain('focus-visible:outline-none')
-  expect(notesContainer?.className).toContain('focus-visible:ring-2')
-  expect(notesContainer?.className).toContain('focus-visible:ring-inset')
-  expect(notesContainer?.className).toContain('focus-visible:ring-ring')
-  expect(localNote.className).toContain('shrink-0')
-
-  expect(pairedRow?.className).toContain('flex')
-  expect(pairedRow?.className).toContain('min-w-0')
-  expect(pairedRow?.className).toContain('shrink-0')
-  expect(hostLabelEl.className).toContain('truncate')
-  expect(hostLabelEl.getAttribute('title')).toBe(longHostLabel)
-  expect(countEl.className).toContain('shrink-0')
-  expect(countEl.className).toContain('whitespace-nowrap')
-
-  cleanup()
-  renderBody({
-    resourceSnapshot: makeSnapshot(1),
-    memoryUnavailable: false,
-    runtimeHostResources: [
-      { hostId: 'runtime:env-1', hostLabel: 'host-1', worktrees: [], unattributedTerminalCount: 2 },
-      { hostId: 'runtime:env-2', hostLabel: 'host-2', worktrees: [], unattributedTerminalCount: 3 },
-      { hostId: 'runtime:env-3', hostLabel: 'host-3', worktrees: [], unattributedTerminalCount: 1 },
-      { hostId: 'runtime:env-4', hostLabel: 'host-4', worktrees: [], unattributedTerminalCount: 4 },
-      { hostId: 'runtime:env-5', hostLabel: 'host-5', worktrees: [], unattributedTerminalCount: 2 },
-      { hostId: 'runtime:env-6', hostLabel: 'host-6', worktrees: [], unattributedTerminalCount: 1 }
-    ]
-  })
-  const overflowRegion = screen.getByRole('region', { name: 'Unmeasured terminals' })
-  expect(overflowRegion.getAttribute('tabindex')).toBe('0')
-  expect(screen.getByText('1 terminal not measured').className).toContain('shrink-0')
-
-  cleanup()
-  renderBody({
-    resourceSnapshot: makeSnapshot(0),
-    memoryUnavailable: false,
-    runtimeHostResources: [
-      {
-        hostId: 'runtime:env-build',
-        hostLabel: 'build-box',
-        worktrees: [],
-        unattributedTerminalCount: 1
-      }
-    ]
-  })
-  expect(screen.getByText('build-box')).toBeTruthy()
-  expect(screen.getByText('· 1 terminal not measured')).toBeTruthy()
-  expect(screen.queryByText(/^0 /)).toBeNull()
 })

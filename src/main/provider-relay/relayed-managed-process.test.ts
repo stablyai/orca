@@ -56,13 +56,20 @@ describe('relayed managed process', () => {
 
   it('carries daemon stop reasons onto exitStatus and omits them for ordinary exits', async () => {
     for (const [exit, expected] of [
-      [{ code: 0, signal: null, error: 'line-too-large' as const }, 'line-too-large'],
-      [{ code: 0, signal: null, idleStopped: true as const }, 'idle-stopped'],
-      [{ code: 0, signal: null, capStopped: true as const }, 'cap-stopped'],
+      [
+        { code: 0, signal: null, error: 'line-too-large' as const, closed: true as const },
+        'line-too-large'
+      ],
+      [
+        { code: 0, signal: null, idleStopped: true as const, closed: true as const },
+        'idle-stopped'
+      ],
+      [{ code: 0, signal: null, capStopped: true as const, closed: true as const }, 'cap-stopped'],
       [
         { code: 0, signal: null, capStopped: true as const, idleStopped: true as const },
         'cap-stopped'
       ],
+      [{ code: 0, signal: null, closed: true as const }, 'closed'],
       [{ code: 0, signal: null }, undefined]
     ] as const) {
       const { relay, managed } = await attachedAgent()
@@ -70,5 +77,63 @@ describe('relayed managed process', () => {
       await managed.exitPromise
       expect(managed.exitStatus?.relayStop).toBe(expected)
     }
+
+    const { relay, managed } = await attachedAgent()
+    relay.sink().exit({ code: null, signal: null, ownerLost: true })
+    await managed.exitPromise
+    expect(managed.exitStatus).toMatchObject({ ownerLost: true })
+    expect(managed.exitStatus?.outcomeLost).toBeUndefined()
+    expect(managed.rootExitObserved).toBe(false)
+  })
+
+  it('reports tree unverifiable when relayClose returns closed:false and retries until proven', async () => {
+    const replies = [{ closed: false }, { closed: true }]
+    let closeCalls = 0
+    const relay = fakeProviderRelayChannel({ attach: async () => EMPTY_RELAY_ATTACH })
+    const channel = Object.assign(relay.channel, {
+      close: async () => {
+        closeCalls++
+        if (closeCalls === 1) {
+          relay.sink().exit({ code: 0, signal: null })
+        }
+        return replies[closeCalls - 1] ?? { closed: true }
+      }
+    })
+    const child = new RelayedProviderChild({ channel, relayId: 'r-tree', pid: 42, policy })
+    await child.start(0)
+    const managed = relayedManagedProcess(child)
+
+    await expect(managed.close()).resolves.toEqual({ root: 'exited', tree: 'unverifiable' })
+    expect(closeCalls).toBe(1)
+
+    await expect(managed.close()).resolves.toEqual({ root: 'exited', tree: 'exited' })
+    expect(closeCalls).toBe(2)
+  })
+
+  it('does not leave tree unverifiable when a failed close is followed by a lost daemon', async () => {
+    let closeCalls = 0
+    const relay = fakeProviderRelayChannel({ attach: async () => EMPTY_RELAY_ATTACH })
+    const closeReturned = Promise.withResolvers<void>()
+    const channel = Object.assign(relay.channel, {
+      close: async () => {
+        closeCalls++
+        queueMicrotask(() => closeReturned.resolve())
+        return { closed: false }
+      }
+    })
+    const child = new RelayedProviderChild({ channel, relayId: 'r-lost', pid: 43, policy })
+    await child.start(0)
+    const managed = relayedManagedProcess(child)
+
+    const pending = managed.close()
+    await closeReturned.promise
+    await Promise.resolve()
+    expect(closeCalls).toBe(1)
+    expect(child.closeState().isCloseUnproven).toBe(true)
+
+    relay.sink().hostStopped()
+    await expect(pending).resolves.toEqual({ root: 'exited', tree: 'exited' })
+    await expect(managed.close()).resolves.toEqual({ root: 'exited', tree: 'exited' })
+    expect(closeCalls).toBe(1)
   })
 })

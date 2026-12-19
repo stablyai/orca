@@ -14,6 +14,7 @@ import { browserHostIdleStopRefusal } from '../../client-hosts/leases/browser-ho
 import type { BrowserNetworkTunnelOutboundMemoryLease } from '../tunnels/browser-network-tunnel-outbound-memory-budget'
 import {
   BROWSER_NETWORK_TUNNEL_LEGACY_FLOW_CONTROL,
+  BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_FLOW_CONTROL,
   BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL
 } from '../tunnels/browser-network-tunnel-stream-state'
 
@@ -43,7 +44,8 @@ type PairedRuntimeBrowserNetworkTransportOptions = {
   connection: PairedRuntimeConnection
   subscribe?: PairedRuntimeTunnelSubscribe
   /** Set when the stream shares a socket: a host without connection windows would let this side
-   *  queue unbounded bytes ahead of that socket's other traffic, so its tunnel fails with this. */
+   *  queue unbounded bytes ahead of that socket's other traffic, so its tunnel fails with this. Its
+   *  tunnel also grants the host smaller stream windows, for the same reason. */
   connectionWindowRefusal?: string
   attach: PairedRuntimeTunnelAttach
   timeoutMs: number
@@ -263,9 +265,12 @@ export class PairedRuntimeBrowserNetworkTransport {
         sendBinary: (bytes) => this.subscription?.sendBinary(bytes) ?? false,
         outboundMemory: this.options.outboundMemory,
         maxStreamIds: this.options.maxStreamIds,
-        flowControl: windowV2
-          ? BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL
-          : BROWSER_NETWORK_TUNNEL_LEGACY_FLOW_CONTROL,
+        // On a shared socket, every byte the host has in flight can sit ahead of other traffic.
+        flowControl: !windowV2
+          ? BROWSER_NETWORK_TUNNEL_LEGACY_FLOW_CONTROL
+          : connectionWindowRefusal
+            ? BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_FLOW_CONTROL
+            : BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL,
         onClosed: (error) => this.fail(error, rejectReady)
       })
       this.options.onReady(this, tunnelGeneration)

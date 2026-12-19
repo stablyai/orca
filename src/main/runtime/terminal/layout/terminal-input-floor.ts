@@ -1,6 +1,7 @@
 import { OrcaRuntimeWithOnPtyExit } from '../lifecycle/pty-exit-lifecycle'
 import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { shouldHostPaneAnswerPtyQueries } from '../output/terminal-model-query-authority'
 import {
   isDrivingInputKind,
   type TerminalInputKind
@@ -167,6 +168,11 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
     return this.terminalDrivers.get(ptyId)
   }
 
+  /** The host's own pane shows this PTY and answers its queries; a desktop view's replies are dropped. */
+  isHostPaneTerminalQueryOwner(ptyId: string): boolean {
+    return shouldHostPaneAnswerPtyQueries(ptyId, this.getDriver(ptyId).kind === 'mobile')
+  }
+
   protected setDriver(ptyId: string, next: RuntimeTerminalDriverState): void {
     this.terminalDrivers.set(ptyId, next)
   }
@@ -198,8 +204,9 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
     this.remoteDesktopFloor.recordHostReclaimTarget(ptyId, cols, rows)
   }
 
-  async applyRemoteDesktopLayout(ptyId: string): Promise<boolean> {
-    return this.remoteDesktopFloor.applyLayout(ptyId)
+  // Passive callers (takeBack false) leave a held phone fit in place.
+  async applyRemoteDesktopLayout(ptyId: string, takeBack = true): Promise<boolean> {
+    return this.remoteDesktopFloor.applyLayout(ptyId, takeBack)
   }
 
   // Why: attachment only records geometry. Passive hydration/reconnect must not

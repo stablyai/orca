@@ -30,7 +30,7 @@ import { readWslMoveNewHostWhenReady } from './wsl-move-new-host-ready'
 import { readWslDistroRunningState } from '../../wsl/discovery/wsl-background-distro-gate'
 import { isNoBootRefusal } from '../../wsl/orcad/wsl-orcad-connection-errors'
 import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
-import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-deploy'
+import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-environment-id'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import {
   holdWslMoveWindowWrites,
@@ -48,7 +48,9 @@ export async function withoutRemovedWslMovedProjects(
   userDataPath: string
 ): Promise<WslMovedProject[]> {
   const records =
-    currentWslMoveOrchestrator()?.list() ?? (await readWslMoveOrchestratorRecords(userDataPath))
+    currentWslMoveOrchestrator()?.list() ??
+    (await readWslMoveOrchestratorRecords(userDataPath)) ??
+    []
   return filterRemovedWslMovedProjects(projects, records)
 }
 
@@ -94,6 +96,7 @@ type NewHostStore = Pick<
   | 'updateAutomations'
   | 'advanceAutomationNextRuns'
   | 'flushPendingOrThrowAsync'
+  | 'setHostRepoCatalogSnapshot'
 >
 
 type AutomationsHere = Pick<
@@ -179,8 +182,11 @@ export function releaseWslMovesForNewHostNow(
       }),
     readRegistrations: () => readWslDistroRegistrations(),
     foldersPresent: (environmentId, paths) => readWslFoldersPresent(environmentId, distro, paths),
-    adoptDistroGuid: (environmentId, distroGuid) =>
-      setWslHostDistroId(userDataPath, environmentId, distroGuid),
+    adoptDistroGuid: async (environmentId, distroGuid) => {
+      await setWslHostDistroId(userDataPath, environmentId, distroGuid)
+      // The saved catalog was the replaced distro's; the new one's next answer saves its own.
+      store.setHostRepoCatalogSnapshot(environmentId, null)
+    },
     localRowKeys: () =>
       new Set([
         ...store

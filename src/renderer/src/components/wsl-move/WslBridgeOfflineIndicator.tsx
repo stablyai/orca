@@ -1,5 +1,6 @@
 import React from 'react'
-import { toast } from 'sonner'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
+import { restartOrcaFromUi } from '@/lib/app-restart/restart-orca-from-ui'
 import { Unplug } from 'lucide-react'
 import {
   DropdownMenu,
@@ -10,17 +11,23 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isWslHostsSettingOn } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { wslSetVersion2Command } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import type { WslMoveRowRef } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import { useWslHostsAcceptNewWork } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
+import {
+  openWslHostsSetting,
+  useWslHostsAcceptNewWork
+} from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { moveWslBridgeDistro } from '@/components/wsl-move/wsl-bridge-move-distro'
 import {
   refreshWslBridgeDistroRegistry,
   useWslBridgeDistroRegistry
 } from '@/components/wsl-move/wsl-bridge-distro-registry'
-import { wslBridgeOfflineNextStep } from '@/components/wsl-move/wsl-bridge-offline'
+import {
+  wslBridgeOfflineNextStep,
+  type WslBridgeOfflineNextStep
+} from '@/components/wsl-move/wsl-bridge-offline'
 import {
   handleRepoHeaderActionPointerDown,
   stopRepoHeaderKeyboardToggle
@@ -28,9 +35,11 @@ import {
 
 /**
  * A leftover bridge project (a repo, or a folder group's workspaces) once the bridge is offline: no
- * terminals, agents, Git or files here. The menu offers the step that brings it back (convert WSL
- * 1, turn WSL hosts on, or Move) and Remove. Opening it reads the WSL registry (never wsl.exe), so
- * it never starts the distro. `why` is the header's own explanation; `only` preselects the move.
+ * terminals, agents, Git or files here. The menu always offers Remove, plus the step that brings it
+ * back: convert WSL 1, Move, or a restart once WSL hosts went off mid-run. While moves are paused it
+ * offers no step. Every other step also names the way back to Windows: WSL hosts off, then restart.
+ * The text comes from `why`, the header's own wording for that same step. Opening the menu re-reads
+ * the WSL registry (never wsl.exe), so it never starts the distro. `only` preselects the move.
  */
 export function WslBridgeOfflineIndicator({
   distro,
@@ -39,26 +48,19 @@ export function WslBridgeOfflineIndicator({
   onRemove
 }: {
   distro: string
-  why: string
+  why: (step: WslBridgeOfflineNextStep) => string
   only: () => WslMoveRowRef | readonly WslMoveRowRef[]
   onRemove: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const registry = useWslBridgeDistroRegistry((s) => s.registry)
-  const settingOn = useAppStore((s) => isWslHostsSettingOn(s.settings))
+  const settingOn = useAppStoreKey('settings', (settings) => isWslHostsSettingOn(settings))
   const acceptsNewWork = useWslHostsAcceptNewWork()
   const step = wslBridgeOfflineNextStep({ distro, registry, settingOn, acceptsNewWork })
   const title = t('wslMove.offline.title', 'Offline: opened from Windows in {{distro}}', {
     distro
   })
-  const hint =
-    step === 'convert'
-      ? t(
-          'wslMove.offline.wsl1',
-          '{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then move this project to its host, or remove it from Orca.',
-          { distro, command: wslSetVersion2Command(distro) }
-        )
-      : why
+  const hint = why(step)
   return (
     <DropdownMenu onOpenChange={(open) => open && void refreshWslBridgeDistroRegistry()}>
       <DropdownMenuTrigger asChild>
@@ -80,6 +82,14 @@ export function WslBridgeOfflineIndicator({
           <div className="flex flex-col gap-1">
             <div className="font-medium">{title}</div>
             <div className="text-xs font-normal text-muted-foreground">{hint}</div>
+            {step !== 'restart' ? (
+              <div className="text-xs font-normal text-muted-foreground">
+                {t(
+                  'wslMove.offline.wayBack',
+                  'To open WSL projects from Windows for now, turn off WSL hosts in Settings, then restart Orca.'
+                )}
+              </div>
+            ) : null}
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
@@ -87,9 +97,11 @@ export function WslBridgeOfflineIndicator({
           <>
             <DropdownMenuItem
               onSelect={() =>
-                void window.api.ui
-                  .writeClipboardText(wslSetVersion2Command(distro))
-                  .then(() => toast.success(t('wslMove.removalNotice.copied', 'Command copied')))
+                void copyClipboardText({
+                  text: wslSetVersion2Command(distro),
+                  failureMessage: t('browser.grabToast.copyFailed', "Couldn't copy"),
+                  successMessage: t('wslMove.removalNotice.copied', 'Command copied')
+                })
               }
             >
               {t('wslMove.offline.copyCommand', 'Copy {{command}}', {
@@ -100,17 +112,18 @@ export function WslBridgeOfflineIndicator({
               {t('wslMove.removalNotice.checkAgain', 'Check again')}
             </DropdownMenuItem>
           </>
-        ) : step === 'turn-on' ? (
-          <DropdownMenuItem
-            onSelect={() =>
-              void useAppStore.getState().updateSettings({ experimentalWslHosts: true })
-            }
-          >
-            {t('wslMove.removalNotice.turnOn', 'Turn on WSL hosts')}
+        ) : step === 'restart' ? (
+          <DropdownMenuItem onSelect={() => restartOrcaFromUi(t)}>
+            {t('wslMove.offline.restart', 'Restart Orca')}
           </DropdownMenuItem>
         ) : step === 'move' ? (
           <DropdownMenuItem onSelect={() => void moveWslBridgeDistro(distro, only())}>
             {t('wslMove.offline.move', 'Move to {{distro}} host…', { distro })}
+          </DropdownMenuItem>
+        ) : null}
+        {step !== 'restart' ? (
+          <DropdownMenuItem onSelect={openWslHostsSetting}>
+            {t('wslMove.offline.openSettings', 'Open WSL hosts settings')}
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuItem variant="destructive" onSelect={onRemove}>

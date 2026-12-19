@@ -1,11 +1,10 @@
 import { existsSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { readDaemonPidRecordAsync } from '../endpoint/identity/daemon-endpoint-incarnation'
 import { isTerminalHostScopeUnit } from './terminal-host-scope'
 import { warnWhenRealtimeTimeoutIsZero } from './daemon-rttime-limit'
 import { setPtyActiveProcessLimit } from '../../windows/windows-pty-job'
 import {
-  resolveAppProviderOwnerScope,
+  getCachedAppProviderOwnerScope,
   type ProviderOwnerScopeRuntime
 } from './app-provider-owner-scope'
 import {
@@ -20,9 +19,12 @@ import type { PtyProcessCeilingState } from '../../../shared/terminal/pty/native
 
 export {
   APP_PROVIDER_SLICE,
+  initializeAppProviderOwnerScope,
   resolveAppProviderOwnerScope,
+  resolveStandaloneAppProviderOwnerScope,
   type AppProviderScopeDeps,
-  type ProviderOwnerScopeRuntime
+  type ProviderOwnerScopeRuntime,
+  type StandaloneAppProviderScopeDeps
 } from './app-provider-owner-scope'
 
 type DaemonLog = (event: string, details?: Record<string, unknown>) => void
@@ -42,7 +44,6 @@ let active: {
   log: DaemonLog
   sliceExists: (path: string) => boolean
 } | null = null
-let appProviderScope: ProviderOwnerScopeRuntime | null = null
 let hostTarget: HostSliceTarget | null = null
 let hostTargetEpoch = 0
 let scopeCounter = 0
@@ -254,13 +255,6 @@ export function wrapPtySpawnInTerminalScope(
   )
 }
 
-/** Populate the cached app-side provider scope after daemon startup without blocking Electron main. */
-export async function initializeAppProviderOwnerScope(pidPath: string | null): Promise<void> {
-  appProviderScope = await resolveAppProviderOwnerScope({
-    readDaemonScopeUnit: async () => (await readDaemonPidRecordAsync(pidPath))?.cgroupUnit ?? null
-  })
-}
-
 /**
  * Moves a native provider owner (and its agent) out of the Orca app's or daemon's cgroup on Linux,
  * so a heavy agent cannot starve Orca. The daemon reuses its terminal slice (its relayed agents end
@@ -283,7 +277,7 @@ export function wrapProviderOwnerInTerminalScope(
             ...active.scopes,
             managerRuntimeDir: active.scopes.managerEnv.XDG_RUNTIME_DIR ?? null
           }
-        : appProviderScope
+        : getCachedAppProviderOwnerScope()
   if (!scopes) {
     return { file, args, env }
   }

@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo } from 'react'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { isClientHostedBrowserPageHandle } from '@/store/slices/browser/hosts/browser-host-state'
@@ -32,6 +34,10 @@ import { useBrowserPageMountAdmissions } from '../host-guest/retention/browser-p
 import { takeBackAllFromPhone } from '../../terminal-pane/viewport/take-back-all-from-phone'
 import { appStoreActions } from '@/store/actions'
 
+const subscribeOwner = (listener: () => void) => subscribeAppStoreKeys(workspaceOwnerKeys, listener)
+const getStoreState = () => useAppStore.getState()
+const getInitialStoreState = () => useAppStore.getInitialState()
+
 export default function BrowserPane({
   browserTab,
   isActive,
@@ -44,25 +50,28 @@ export default function BrowserPane({
   chromeShortcutScope?: BrowserChromeShortcutScope
 }): React.JSX.Element {
   const resolvedChromeShortcutScope = chromeShortcutScope ?? (isActive ? 'focused' : 'inactive')
-  const activeRuntimeEnvironmentId = useAppStore((s) =>
-    runtimeEnvironmentIdOrLocalUnlessTwin(s, browserTab.worktreeId)
+  const activeRuntimeEnvironmentId = useSyncExternalStore(
+    subscribeOwner,
+    () => runtimeEnvironmentIdOrLocalUnlessTwin(getStoreState(), browserTab.worktreeId),
+    () => runtimeEnvironmentIdOrLocalUnlessTwin(getInitialStoreState(), browserTab.worktreeId)
   )
-  const browserPages = useAppStore((s) =>
-    getBrowserPagesForWorkspace(s.browserPagesByWorkspace, browserTab.id)
+  const browserPages = useAppStoreKey('browserPagesByWorkspace', (pages) =>
+    getBrowserPagesForWorkspace(pages, browserTab.id)
   )
   const activeBrowserPage =
     browserPages.find((page) => page.id === browserTab.activePageId) ?? browserPages[0] ?? null
   const updateBrowserPageState = appStoreActions.updateBrowserPageState
   const setBrowserPageUrl = appStoreActions.setBrowserPageUrl
+  const inferredRuntimeEnvironmentId = browserTab.clientHost?.desktopOnly
+    ? null
+    : activeRuntimeEnvironmentId
   const activeBrowserRuntimeEnvironmentId = activeBrowserPage
-    ? getBrowserPageRuntimeEnvironmentId(activeBrowserPage, activeRuntimeEnvironmentId)
+    ? getBrowserPageRuntimeEnvironmentId(activeBrowserPage, inferredRuntimeEnvironmentId)
     : null
   const runtimeEnvironmentActive = Boolean(activeBrowserRuntimeEnvironmentId)
   const activeBrowserPageId = activeBrowserPage?.id ?? null
-  const activeRemotePageHandle = useAppStore((state) =>
-    activeBrowserPageId
-      ? (state.remoteBrowserPageHandlesByPageId[activeBrowserPageId] ?? null)
-      : null
+  const activeRemotePageHandle = useAppStoreKey('remoteBrowserPageHandlesByPageId', (handles) =>
+    activeBrowserPageId ? (handles[activeBrowserPageId] ?? null) : null
   )
   const browserPageIds = useMemo(() => browserPages.map((page) => page.id), [browserPages])
   const automationVisiblePageIds = useBrowserAutomationVisiblePageIds(browserPageIds)
@@ -71,9 +80,9 @@ export default function BrowserPane({
   const localBrowserPages = useMemo(
     () =>
       browserPages.filter(
-        (page) => !getBrowserPageRuntimeEnvironmentId(page, activeRuntimeEnvironmentId)
+        (page) => !getBrowserPageRuntimeEnvironmentId(page, inferredRuntimeEnvironmentId)
       ),
-    [browserPages, activeRuntimeEnvironmentId]
+    [browserPages, inferredRuntimeEnvironmentId]
   )
   // Routing guards every local guest, including pages hidden after their first activation.
   const localBrowserPageIds = useMemo(
@@ -91,14 +100,14 @@ export default function BrowserPane({
       return
     }
     for (const page of browserPages) {
-      if (getBrowserPageRuntimeEnvironmentId(page, activeRuntimeEnvironmentId)) {
+      if (getBrowserPageRuntimeEnvironmentId(page, inferredRuntimeEnvironmentId)) {
         if (webviewRegistry.has(page.id)) {
           void window.api.browser.setViewportOverride({ browserPageId: page.id, override: null })
         }
         void replacePersistentWebview(page.id)
       }
     }
-  }, [activeRuntimeEnvironmentId, browserPages, runtimeEnvironmentActive])
+  }, [inferredRuntimeEnvironmentId, browserPages, runtimeEnvironmentActive])
 
   const localBrowserPageVisible =
     isActive && activeBrowserPage !== null && !runtimeEnvironmentActive

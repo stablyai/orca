@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NativeChatMessage } from '../native-chat/native-chat-types'
-import { withBotGroupTurnAnswer } from './bot-group-schema'
+import { botGroupTurnReplyText, withBotGroupTurnAnswer } from './bot-group-schema'
 
 function assistantRow(id: string, blocks: NativeChatMessage['blocks']): NativeChatMessage {
   return { id, role: 'assistant', blocks, timestamp: null, source: 'transcript' }
@@ -15,6 +15,17 @@ const turn = { operationId: 'turn-1', reply: 'The notes are ready.' }
 const savedReply = assistantRow('turn-1:answer', [{ type: 'text', text: 'The notes are ready.' }])
 
 describe('withBotGroupTurnAnswer', () => {
+  it('keeps a saved reply and a peer answer in independent Markdown rows after recovery', () => {
+    const reply = '~~~text\noutput'
+    const answer = '**Ready** [Report](https://example.org/report)'
+    const saved = { ...turn, reply, answer }
+    const replyRow = assistantRow('turn-1:reply', [{ type: 'text', text: reply }])
+    const answerRow = assistantRow('turn-1:answer', [{ type: 'text', text: answer }])
+    expect(withBotGroupTurnAnswer([tool], saved)).toEqual([tool, replyRow, answerRow])
+    expect(withBotGroupTurnAnswer([], saved)).toEqual([replyRow, answerRow])
+    expect(botGroupTurnReplyText(reply, answer)).toBe(`${reply}\n\n${answer}`)
+  })
+
   it('closes a tool-only journal with the saved reply', () => {
     expect(withBotGroupTurnAnswer([tool], turn)).toEqual([tool, savedReply])
   })

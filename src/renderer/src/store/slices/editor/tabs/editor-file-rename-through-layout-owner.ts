@@ -20,8 +20,10 @@ import { isEditorTabContentType } from './editor-tab-content-type'
 import { restorableEditorFile } from './editor-tab-layout-owner'
 import { layoutEditorViewOfOpenFile } from './open-file-layout-view'
 import { editorFileWorkspaces } from './workspace-editor-files'
+import { rekeyVideoTabNotes } from '@/components/editor/document-media/video-tab-notes'
 import { rekeyEditorBytesDocuments } from '@/components/editor/save/bytes/editor-bytes-document-boxes'
 import { handOffRenamedEditorModels } from '@/components/editor/model-lifetime/identity/editor-model-rename-handoff'
+import { editorNavigationHistory } from '@/lib/editor/navigation/navigation-history'
 
 /** Main's renames in `workspaceId`: an owned edit-mode file's record moves from its old path; a view takes the new one. */
 function renamesOf(
@@ -94,7 +96,9 @@ export function renameEditorFilesThroughLayoutOwner(
     }
     // Why here: this runs as the rename lands, so the old tab's close never frees its bytes.
     rekeyEditorBytesDocuments(own)
+    rekeyVideoTabNotes(own)
     handOffRenamedEditorModels(s, own)
+    editorNavigationHistory.rekeyOpenFiles(before, own)
     return next.patch
   }
   const byWorktree = new Map<string, OpenFilePathRekey[]>()

@@ -4,52 +4,19 @@ import type {
 } from '../../../../../shared/window-ownership/window-claims'
 import { isValidOwnershipSnapshot } from './window-ownership-snapshot-queries'
 import type {
+  WindowDropPoint,
   ClaimResult,
-  ClaimTarget,
-  WindowMoveDestinationsResult
+  ClaimTarget
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 
 const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 
-export const MENU_WINDOW_DESTINATIONS_TIMEOUT_MS = 250
-
-export async function fetchWindowMoveDestinations(
-  item: WindowClaim,
-  options?: { readonly timeoutMs?: number }
-): Promise<WindowMoveDestinationsResult | null> {
-  if (typeof window === 'undefined' || !window.api?.runtime?.call) {
-    return null
-  }
-  const rpcPromise = callRuntimeRpc<WindowMoveDestinationsResult>(
-    LOCAL_TARGET,
-    'window.destinations',
-    { item }
-  )
-  const timeoutMs = options?.timeoutMs
-  if (timeoutMs === undefined || timeoutMs <= 0) {
-    return await rpcPromise
-  }
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timeoutPromise = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), timeoutMs)
-  })
-  try {
-    return await Promise.race([rpcPromise, timeoutPromise])
-  } finally {
-    if (timer !== undefined) {
-      clearTimeout(timer)
-    }
-    // Swallow any late rejection after the timeout wins so the menu never emits an unhandled rejection.
-    void rpcPromise.catch(() => {})
-  }
-}
-
 export async function claimWindowItem(
   item: WindowClaim,
   target: ClaimTarget,
-  options?: { readonly select?: boolean }
+  options?: { readonly select?: boolean; readonly dropPoint?: WindowDropPoint }
 ): Promise<ClaimResult> {
   if (typeof window === 'undefined' || !window.api?.runtime?.call) {
     return { ok: false, code: 'target_failed' }
@@ -58,6 +25,7 @@ export async function claimWindowItem(
     item,
     target,
     cause: 'user',
+    ...(options?.dropPoint ? { dropPoint: options.dropPoint } : {}),
     select: options?.select ?? true
   })
 }
@@ -65,7 +33,7 @@ export async function claimWindowItem(
 export async function claimWindowItems(
   items: readonly WindowClaim[],
   target: ClaimTarget,
-  options?: { readonly select?: boolean }
+  options?: { readonly select?: boolean; readonly dropPoint?: WindowDropPoint }
 ): Promise<ClaimResult> {
   if (typeof window === 'undefined' || !window.api?.runtime?.call) {
     return { ok: false, code: 'target_failed' }
@@ -80,6 +48,7 @@ export async function claimWindowItems(
     items,
     target,
     cause: 'user',
+    ...(options?.dropPoint ? { dropPoint: options.dropPoint } : {}),
     select: options?.select ?? true
   })
 }
@@ -118,6 +87,12 @@ export async function focusWindowByKey(windowKey: string): Promise<boolean> {
   return result.focused === true
 }
 
+let initialOwnershipSync = Promise.resolve()
+
+export function waitForInitialOwnershipSync(): Promise<void> {
+  return initialOwnershipSync
+}
+
 /** Subscribe to main's ownership snapshot pushes and hydrate on boot. */
 export function attachWindowOwnershipClientSync(
   unsubs: (() => void)[],
@@ -125,6 +100,7 @@ export function attachWindowOwnershipClientSync(
 ): void {
   const ownership = typeof window !== 'undefined' ? window.api?.ownership : undefined
   if (!ownership) {
+    initialOwnershipSync = Promise.resolve()
     return
   }
   let disposed = false
@@ -140,7 +116,7 @@ export function attachWindowOwnershipClientSync(
     disposed = true
     stopChanged()
   })
-  void ownership
+  initialOwnershipSync = ownership
     .get()
     .then((snapshot) => {
       if (!disposed && !receivedPush && isValidOwnershipSnapshot(snapshot)) {

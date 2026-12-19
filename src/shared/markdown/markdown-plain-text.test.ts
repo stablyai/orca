@@ -21,6 +21,11 @@ describe('markdownPlainText', () => {
       'Latency (<1ms): [the **r**](https://en.wikipedia.org/wiki/Foo_(bar)), ![C](c.png), [d](<https://a.co/x y>), <https://a.co/a_b>, <https://x.com|Slack> (Promise<void>).',
       'Latency (<1ms): the r, C, d, https://a.co/a_b, Slack (Promise<void>).'
     ],
+    ['[doc](</tmp/a)b.md>), [report](<file:///tmp/my dir/v(1).pdf>)', 'doc, report'],
+    ['Open [dir](<C:\\Users\\my dir\\>) now', 'Open dir now'],
+    ['[bad](<https://a.co/x [good](<https://b.co/y)z>)', '[bad](<https://a.co/x good'],
+    ['](<broken) [good](url) then >)', '](<broken) good then >)'],
+    ['[x](<foo)\nurgent: deploy >) done', 'x urgent: deploy >) done'],
     ['Title\n=====\n[1]: https://a.co\n[PR]: https://a.co ok', 'Title [PR]: https://a.co ok'],
     ['Fix:\n```ts\n# c\n- f\na ** b\n```\nDone.', 'Fix: # c - f a ** b Done.'],
     ['Fixed: ```ts const ok = true ``` and ```go build```', 'Fixed: const ok = true and go build'],
@@ -46,6 +51,10 @@ describe('markdownPlainText', () => {
     [
       'Open **/tmp/a.json**, **https://a.co/**., **Run *.ts**',
       'Open /tmp/a.json, https://a.co/., Run *.ts'
+    ],
+    [
+      'The plan costs \\$20 per seat, up from \\$15. Cache: C:\\repo\\$cache',
+      'The plan costs $20 per seat, up from $15. Cache: C:\\repo\\$cache'
     ],
     [
       '2 * 3 * 4, 2*3*4, x**2 + y**2 in ~10ms #eng; \\*lit\\* \\`t\\` `code`',

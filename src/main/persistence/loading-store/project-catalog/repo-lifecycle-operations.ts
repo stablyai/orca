@@ -1,3 +1,4 @@
+import { invalidateWorktreeMetaStructureIndex } from '../worktree-metadata/worktree-meta-structure-index'
 import { notifyOwnershipItemGone } from '../../window-ownership-item-gone'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -27,7 +28,10 @@ import {
 } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import { type WriteSchedulingOperations, scheduleSave } from '../profile-writing/write-scheduling'
 import { pruneDeregisteredRepoUiResidue } from './repo-lifecycle-ui-residue'
-import { isRecordedWslMovedRepo } from '../../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import {
+  canProveRepoIdsNotWslMoved,
+  mayBeWslMovedRepo
+} from '../../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { isWslMoveProjectSessionFrozen } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { dropOrcadTerminalRestoreHintsForWorktrees } from '../../migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
@@ -72,7 +76,7 @@ function removeLocalRepoSession(
   session: WorkspaceSessionState,
   repoId: string
 ): WorkspaceSessionState {
-  return isWslMoveProjectSessionFrozen({ repoId }) || isRecordedWslMovedRepo(repoId)
+  return isWslMoveProjectSessionFrozen({ repoId }) || mayBeWslMovedRepo(repoId)
     ? session
     : removeRepoFromWorkspaceSession(session, repoId)
 }
@@ -198,7 +202,9 @@ export class RepoLifecycleOperations {
 
   /** Sweep unregistered local repos at load; unpaired remote absence cannot prove deletion. */
   sweepDeregisteredRepoResidue(): string[] {
-    const state = this[repoLifecycleOperationsContext].runtime.state
+    const { runtime } = this[repoLifecycleOperationsContext]
+    const { state } = runtime
+    runtime.loadProvedReposUnmoved = canProveRepoIdsNotWslMoved()
     const orphanRepoIds = collectDeregisteredRepoIds(state)
     if (orphanRepoIds.size === 0) {
       return []
@@ -243,12 +249,11 @@ export function pruneWorktreeStateForRepo(
   id: string,
   hostId: ExecutionHostId | null
 ): void {
-  pruneWorktreeStateForRepoOperation(
-    owner[repoLifecycleOperationsContext].runtime.state,
-    id,
-    hostId,
-    (matchesWorktreeId) => pruneMobileClientTabSelections(owner, matchesWorktreeId)
+  const { state } = owner[repoLifecycleOperationsContext].runtime
+  pruneWorktreeStateForRepoOperation(state, id, hostId, (matchesWorktreeId) =>
+    pruneMobileClientTabSelections(owner, matchesWorktreeId)
   )
+  invalidateWorktreeMetaStructureIndex(state.worktreeMeta)
   retireLocalWorktreeMetadataPruneStateForRepo(id, hostId)
 }
 

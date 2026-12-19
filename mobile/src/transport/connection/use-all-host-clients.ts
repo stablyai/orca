@@ -113,7 +113,7 @@ export function useAllHostClients(hostIds: string[], options?: UseAllHostClients
       if (!acquiredHostIdsRef.current.has(id)) {
         const acquisition = {}
         acquisitionsRef.current.set(id, acquisition)
-        ctx.acquire(id, acquisition)
+        ctx.acquire(id, acquisition, undefined, true)
       }
     }
     if (closeUnusedOnRelease) {

@@ -197,10 +197,35 @@ jobs:
           git config --global checkout.workers 0
           # These fresh native builds do not need MSBuild's incremental file tracking.
           echo 'TrackFileAccess=false' >> "$GITHUB_ENV"
+      - name: Parallelize Intel Mac checkout
+        if: matrix.os == 'macos-15-intel'
+        run: git config --global checkout.workers 0
       - uses: actions/checkout@v6
+        if: matrix.os != 'macos-15-intel'
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
+      # Intel Mac spends up to a minute on checkout. Keep server locales and use the mobile artifact.
+      - uses: actions/checkout@v6
+        if: matrix.os == 'macos-15-intel'
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/mobile/
+            !/src/renderer/*
+            /src/renderer/src/
+            !/src/renderer/src/*
+            /src/renderer/src/i18n/
+      # The launcher needs only Rust, Node built-ins and checked-in files.
+      - uses: ./.github/actions/prepare-windows-cli-launcher
+        id: windows-cli
+        if: runner.os == 'Windows'
+        background: true
+        with:
+          arches: ${{ (inputs.build_template && matrix.os == 'windows-2022') && 'x64 arm64' || (runner.arch == 'ARM64' && 'arm64' || 'x64') }}
       - uses: ./.github/actions/install-node-dependencies
         id: dependencies
         with:
@@ -265,11 +290,6 @@ jobs:
             (github.event_name == 'pull_request' ||
             (github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name))))) }}
           restore-windows-cache: ${{ !inputs.disable_cache && (inputs.reuse_windows_prebuild_cache || github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
-      # The template lane cross-compiles arm64 too, as it does for the process-table addon.
-      - uses: ./.github/actions/prepare-windows-cli-launcher
-        if: runner.os == 'Windows'
-        with:
-          arches: ${{ (inputs.build_template && matrix.os == 'windows-2022') && 'x64 arm64' || (runner.arch == 'ARM64' && 'arm64' || 'x64') }}
       # Overlap checkout/install with mobile_web_bundle; wait here only if the bundle isn't uploaded yet.
       - name: Wait for mobile web bundle
         if: needs.changes.outputs.qualification != 'false'
@@ -356,14 +376,34 @@ jobs:
       - name: Write placeholder mobile web bundle for non-qualification tests
         if: needs.changes.outputs.qualification == 'false' && !inputs.build_template
         run: node config/scripts/build/mobile-web-app/write-placeholder-mobile-web-bundle.mjs
+      - wait: windows-cli
       - run: pnpm build:orcad
         env:
-          ORCA_REUSE_PREPARED_WINDOWS_SECURITY: ${{ runner.os == 'Windows' && steps.dependencies.outcome == 'success' }}
+          ORCA_REUSE_PREPARED_WINDOWS_SECURITY: ${{ !inputs.disable_cache && runner.os == 'Windows' && steps.dependencies.outcome == 'success' }}
       - wait: bun-orcad
+      # Fresh security builds use a private gyp directory while tests read the staged server.
+      - name: Build the Windows security addons for the desktop template
+        id: windows-security
+        background: true
+        if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/native-build/windows/build-windows-security-addon.mjs', 'config/scripts/build-windows-security-addon.mjs') != ''
+        shell: bash
+        run: |
+          node "$(if [ -f config/scripts/native-build/windows/build-windows-security-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-security-addon.mjs; else printf %s config/scripts/build-windows-security-addon.mjs; fi)" --arch=x64
+          node "$(if [ -f config/scripts/native-build/windows/build-windows-security-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-security-addon.mjs; else printf %s config/scripts/build-windows-security-addon.mjs; fi)" --arch=arm64
+          node -e "require('./.build/windows-security/x64/windows-security.node').currentUserSid()"
+      # The setup action's PATH change takes effect only at the wait before the handoff check.
+      - uses: actions/setup-node@v6
+        id: node18
+        background: true
+        if: runner.arch == 'X64'
+        with:
+          node-version: '18'
       - run: pnpm test:node-server --artifact ${{ runner.os == 'Linux' && '--cross-runtime' || '' }}
         env:
           ORCA_BUN_ORCAD_SLOT: ${{ steps.bun-orcad.outputs.slot }}
           BUN_EXECUTABLE: ${{ steps.bun-orcad.outputs.executable }}
+      # Keep MSBuild invocations sequential on four-core Windows runners.
+      - wait: windows-security
       - name: Save cached Bun orcad for the cross-runtime tests
         if: >-
           success() && !inputs.disable_cache && runner.os == 'Linux' &&
@@ -416,15 +456,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           overwrite: true
-      # orcad's data-root privacy check fails closed without it, so every Windows slot needs one.
-      # Run sequentially after windows-process-tree: concurrent MSBuild on 4-core Windows thrashed (+45s).
-      - name: Build the Windows security addons for the desktop template
-        if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/native-build/windows/build-windows-security-addon.mjs', 'config/scripts/build-windows-security-addon.mjs') != ''
-        shell: bash
-        run: |
-          node "$(if [ -f config/scripts/native-build/windows/build-windows-security-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-security-addon.mjs; else printf %s config/scripts/build-windows-security-addon.mjs; fi)" --arch=x64
-          node "$(if [ -f config/scripts/native-build/windows/build-windows-security-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-security-addon.mjs; else printf %s config/scripts/build-windows-security-addon.mjs; fi)" --arch=arm64
-          node -e "require('./.build/windows-security/x64/windows-security.node').currentUserSid()"
       - name: Keep the Windows security addons for the desktop template
         if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/native-build/windows/build-windows-security-addon.mjs', 'config/scripts/build-windows-security-addon.mjs') != ''
         uses: actions/upload-artifact@v7
@@ -489,14 +520,12 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           overwrite: true
-      - uses: actions/setup-node@v6
-        if: runner.arch == 'X64'
-        with:
-          node-version: '18'
+      - wait: node18
       - name: Verify Node 18 loads and hands off to the pinned Node
         if: runner.arch == 'X64'
         shell: bash
         run: |
+          node -e "if (process.versions.node.split('.')[0] !== '18') throw new Error('Expected Node 18, got ' + process.version)"
           node out/orcad/orcad.js --orcad-smoke-load-check
           node out/orcad/orcad.js --orcad-profile-state-preflight 00000000-0000-4000-8000-000000000018 | tee "$RUNNER_TEMP/preflight.json"
           node -e "const r=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));if(r.runtime!=='node'||!/^24\./.test(r.runtimeVersion))process.exit(1)" "$RUNNER_TEMP/preflight.json"
@@ -538,18 +567,9 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
-      - name: Restore cached mobile web bundle
-        id: mobile-web-cache
-        if: ${{ !inputs.disable_cache }}
-        uses: actions/cache/restore@v5
-        with:
-          path: out/mobile-web
-          key: orcad-mobile-web-v1-${{ hashFiles('mobile/**', 'src/shared/**', 'config/scripts/build/mobile-web-app/**', 'pnpm-lock.yaml') }}
+      # Uncached: mobile/** and src/shared/** change several times an hour, so a keyed bundle never hits (#67606).
       - uses: ./.github/actions/install-node-dependencies
-        if: steps.mobile-web-cache.outputs.cache-hit != 'true'
       - uses: ./.github/actions/build-mobile-web-bundle
-        if: steps.mobile-web-cache.outputs.cache-hit != 'true'
-      # Upload the run artifact before saving the Actions cache so persistence lanes unblock immediately.
       - uses: actions/upload-artifact@v7
         with:
           name: orcad-mobile-web-bundle
@@ -557,13 +577,6 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           overwrite: true
-      - name: Save mobile web bundle cache on non-PR runs
-        if: ${{ !inputs.disable_cache && github.event_name != 'pull_request' && steps.mobile-web-cache.outputs.cache-hit != 'true' }}
-        continue-on-error: true
-        uses: actions/cache/save@v5
-        with:
-          path: out/mobile-web
-          key: orcad-mobile-web-v1-${{ hashFiles('mobile/**', 'src/shared/**', 'config/scripts/build/mobile-web-app/**', 'pnpm-lock.yaml') }}
 
   linux_glibc_floor:
     needs: [changes, mobile_web_bundle]

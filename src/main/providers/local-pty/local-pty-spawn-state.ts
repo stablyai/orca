@@ -1,3 +1,4 @@
+import { takePtySpawnRetirement } from '../../pty/rust-pty-host/rust-pty-spawn-retirement'
 import type { PtySpawnResult } from '../pty/spawn-result'
 import {
   pendingLocalPtySpawns,
@@ -8,6 +9,7 @@ import {
 } from './local-pty-provider-state'
 
 const spawnReservations = new Map<string, Promise<unknown>>()
+const pendingSpawnPromises = new Set<Promise<unknown>>()
 
 /** A Windows shell receipt can arrive after another request reaches the same native spawn. */
 export async function reserveLocalPtySpawn<T>(id: string, operation: () => Promise<T>): Promise<T> {
@@ -33,9 +35,15 @@ export async function runCancelableLocalPtySpawn<T>(
   const pending = pendingLocalPtySpawns.get(id) ?? new Set()
   pending.add(pendingSpawn)
   pendingLocalPtySpawns.set(id, pending)
+  const work = Promise.resolve().then(() => {
+    cancellation.signal.throwIfAborted()
+    return operation(() => cancellation.signal.throwIfAborted(), cancellation.signal)
+  })
+  pendingSpawnPromises.add(work)
   try {
-    return await operation(() => cancellation.signal.throwIfAborted(), cancellation.signal)
+    return await work
   } finally {
+    pendingSpawnPromises.delete(work)
     pending.delete(pendingSpawn)
     if (pending.size === 0) {
       pendingLocalPtySpawns.delete(id)
@@ -56,6 +64,25 @@ export function cancelPendingLocalPtySpawns(id: string): void {
 export function cancelAllPendingLocalPtySpawns(): void {
   for (const id of pendingLocalPtySpawns.keys()) {
     cancelPendingLocalPtySpawns(id)
+  }
+}
+
+// Capture disposal before shell fallback can replace the original Rust spawn error.
+export function trackLocalPtySpawnRetirement(error: unknown): never {
+  const retirement = takePtySpawnRetirement(error)
+  if (retirement) {
+    pendingSpawnPromises.add(retirement)
+    const forget = () => pendingSpawnPromises.delete(retirement)
+    void retirement.then(forget, forget)
+  }
+  throw error
+}
+
+export async function cancelAndDrainPendingLocalPtySpawns(): Promise<void> {
+  cancelAllPendingLocalPtySpawns()
+  // A rejected spawn can register its disposal while the first batch is settling.
+  while (pendingSpawnPromises.size > 0) {
+    await Promise.allSettled(pendingSpawnPromises)
   }
 }
 

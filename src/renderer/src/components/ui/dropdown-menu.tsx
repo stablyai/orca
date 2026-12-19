@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { cva } from 'class-variance-authority'
-import { CheckIcon, ChevronRightIcon, CircleIcon } from 'lucide-react'
+import { CheckIcon, ChevronRightIcon, CircleIcon, MinusIcon } from 'lucide-react'
 import * as DropdownMenuPrimitive from 'radix-ui/dropdown-menu'
 import { useControllableState } from 'radix-ui/internal'
 
@@ -71,6 +71,7 @@ function DropdownMenuTrigger({
 }
 
 function DropdownMenuContent({
+  children,
   className,
   sideOffset = 4,
   portalContainer,
@@ -118,7 +119,9 @@ function DropdownMenuContent({
               {...pointerHighlight}
               ref={focusScopeRef}
               onEscapeKeyDown={(event) => handleImeOverlayEscape(event, props.onEscapeKeyDown)}
-            />
+            >
+              {children}
+            </DropdownMenuPrimitive.Content>
           </MenuDensityProvider>
         </OverlayFocusScope>
       </DropdownMenuPrimitive.Portal>
@@ -191,7 +194,11 @@ function DropdownMenuCheckboxItem({
     >
       <span className={MENU_ITEM_INDICATOR_CLASS}>
         <DropdownMenuPrimitive.ItemIndicator>
-          <CheckIcon className="size-3.5" />
+          {checked === 'indeterminate' ? (
+            <MinusIcon className="size-3.5" />
+          ) : (
+            <CheckIcon className="size-3.5" />
+          )}
         </DropdownMenuPrimitive.ItemIndicator>
       </span>
       {children}
@@ -301,6 +308,8 @@ function DropdownMenuSubTrigger({
   hideChevron,
   variant = 'default',
   density,
+  onPointerMove,
+  onPointerLeave,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.SubTrigger> & {
   inset?: boolean
@@ -323,6 +332,8 @@ function DropdownMenuSubTrigger({
         }),
         className
       )}
+      onPointerMove={keepItemFromStealingFocus(onPointerMove)}
+      onPointerLeave={keepItemFromStealingFocus(onPointerLeave)}
       {...props}
     >
       {hideChevron ? (

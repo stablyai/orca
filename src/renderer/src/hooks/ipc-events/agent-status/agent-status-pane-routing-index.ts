@@ -1,10 +1,15 @@
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { getFolderWorkspaceStatusConnectionId } from '@/lib/workspace/ownership/folder-workspace-connection'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import '../../../components/terminal-pane/layout/terminal-layout-leaf-traversal'
 import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalPaneLayoutNode } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { AppState } from '../../../store/types'
 
 type AgentStatusPaneResolution = {
@@ -37,6 +42,7 @@ export type AgentStatusPaneRoutingIndex = {
   leafIdsByRoot: WeakMap<TerminalPaneLayoutNode, Set<string>>
   worktreesById: ReturnType<typeof getIndexedWorktreeMap>
   reposById: ReturnType<typeof getIndexedRepoMap>
+  folderCatalog: Pick<AppState, 'folderWorkspaces' | 'projectGroups' | 'repos'>
 }
 
 /** Deterministic build accounting for the memoization ratchet test and the routing benchmark. */
@@ -144,6 +150,7 @@ function resolveUnifiedLabel(
 export function createAgentStatusPaneRoutingIndex(store: AppState): AgentStatusPaneRoutingIndex {
   const worktreesById = getIndexedWorktreeMap(selectWorktreesByRepo(store))
   const reposById = getIndexedRepoMap(store.repos)
+  const folderWorkspaces = selectFolderWorkspaces(store)
   const layoutsKey = store.terminalLayoutsByTabId ?? NO_LAYOUTS
   let indexesByLayout = routingIndexCache.get(store.tabsByWorktree)
   const cached = indexesByLayout?.get(layoutsKey)
@@ -152,7 +159,9 @@ export function createAgentStatusPaneRoutingIndex(store: AppState): AgentStatusP
     cached.unifiedTabsByWorktree === store.unifiedTabsByWorktree &&
     cached.layoutsByTabId === store.terminalLayoutsByTabId &&
     cached.worktreesById === worktreesById &&
-    cached.reposById === reposById
+    cached.reposById === reposById &&
+    selectFolderWorkspaces(cached.folderCatalog) === folderWorkspaces &&
+    cached.folderCatalog.projectGroups === store.projectGroups
   ) {
     return cached
   }
@@ -164,7 +173,8 @@ export function createAgentStatusPaneRoutingIndex(store: AppState): AgentStatusP
     layoutsByTabId: store.terminalLayoutsByTabId,
     leafIdsByRoot,
     worktreesById,
-    reposById
+    reposById,
+    folderCatalog: { folderWorkspaces, projectGroups: store.projectGroups, repos: store.repos }
   }
   if (!indexesByLayout) {
     indexesByLayout = new WeakMap()
@@ -178,6 +188,18 @@ export function resolveWorktreeConnectionFromRoutingIndex(
   index: AgentStatusPaneRoutingIndex,
   worktreeId: string
 ): AgentStatusWorktreeConnectionResolution {
+  const scope = parseWorkspaceKey(worktreeId)
+  if (scope?.type === 'folder') {
+    const connectionId = getFolderWorkspaceStatusConnectionId(
+      index.folderCatalog,
+      scope.folderWorkspaceId
+    )
+    // Incomplete or ambiguous folder ownership cannot establish fallback attribution.
+    if (connectionId === undefined) {
+      return { worktreeExists: false, repoConnectionId: null, repoConnectionResolved: false }
+    }
+    return { worktreeExists: true, repoConnectionId: connectionId, repoConnectionResolved: true }
+  }
   const worktree = index.worktreesById.get(worktreeId)
   if (!worktree) {
     return { worktreeExists: false, repoConnectionId: null, repoConnectionResolved: false }

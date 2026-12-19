@@ -158,7 +158,7 @@ function applyCommand(
     case 'releasePaneTerminal':
       return releasePaneTerminal(model, command)
     case 'setTabProps':
-      return setTabProps(model, command)
+      return setTabProps(model, command, context)
     case 'setChatPane':
       return setChatPane(model, command)
     case 'openEditorTab':

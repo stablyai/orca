@@ -1,21 +1,24 @@
+import { MoveToBotFolder } from './BotFolderMenu'
 import React, { useMemo } from 'react'
 import {
   AppWindow,
-  Bell,
   BellMinus,
-  BellOff,
   BellRing,
   LogIn,
+  Mail,
+  MailOpen,
   Pause,
   Play,
   SquareArrowOutUpRight,
-  Trash2
+  Trash2,
+  X
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import {
   ContextMenuContent,
   ContextMenuItem,
+  ContextMenuLabel,
   ContextMenuSeparator
 } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
@@ -32,7 +35,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { formatBotClaimRefusal } from '@/runtime/window-ownership/window-ownership-toast-labels'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import type { Bot } from '../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -70,8 +73,9 @@ export function BotBatchContextMenuContent({
   const t = useTranslate()
   const confirm = useConfirmationDialog()
   const snapshot = useWindowOwnershipSnapshot()
-  const notificationsMutedByWorktree = useAppStore(
-    (s) => s.notificationsMutedByWorktree ?? EMPTY_MUTED_MAP
+  const notificationsMutedByWorktree = useAppStoreKey(
+    'notificationsMutedByWorktree',
+    (notificationsMutedByWorktree) => notificationsMutedByWorktree ?? EMPTY_MUTED_MAP
   )
   const setWorkspaceUnreadByUser = appStoreActions.setWorkspaceUnreadByUser
   const toggleWorktreeNotificationsMuted = appStoreActions.toggleWorktreeNotificationsMuted
@@ -234,6 +238,10 @@ export function BotBatchContextMenuContent({
 
   return (
     <ContextMenuContent className="w-60">
+      <ContextMenuLabel>
+        {t('bots.items.selected', '{{count}} selected', { count: entries.length })}
+      </ContextMenuLabel>
+      <ContextMenuSeparator />
       {showWindowSection ? (
         <>
           {soleTargetWindowKey ? (
@@ -268,6 +276,7 @@ export function BotBatchContextMenuContent({
         </>
       ) : null}
 
+      <MoveToBotFolder keys={entries.map((e) => e.id)} />
       {pausableBots.length === 0 && resumableBots.length === 0 ? (
         <ContextMenuItem disabled>
           <Pause className="size-3.5" />
@@ -299,7 +308,7 @@ export function BotBatchContextMenuContent({
       <ContextMenuSeparator />
 
       <ContextMenuItem disabled={readToggleTargets.length === 0} onSelect={handleMarkReadToggle}>
-        {isUnreadAction ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
+        {isUnreadAction ? <MailOpen className="size-3.5" /> : <Mail className="size-3.5" />}
         {isUnreadAction
           ? t('bots.batchMenu.markCountRead', 'Mark {{count}} Read', { count: readCount })
           : t('bots.batchMenu.markCountUnread', 'Mark {{count}} Unread', { count: readCount })}
@@ -307,12 +316,20 @@ export function BotBatchContextMenuContent({
       <ContextMenuItem onSelect={handleMuteToggle}>
         {shouldMute ? <BellMinus className="size-3.5" /> : <BellRing className="size-3.5" />}
         {shouldMute
-          ? t('auto.components.sidebar.WorktreeContextMenu.muteNotifications', 'Mute Notifications')
-          : t(
-              'auto.components.sidebar.WorktreeContextMenu.unmuteNotifications',
-              'Unmute Notifications'
-            )}
+          ? t('bots.batchMenu.muteCount', 'Mute Notifications for {{count}}', {
+              count: unmutedWorkspaceIds.length
+            })
+          : t('bots.batchMenu.unmuteCount', 'Unmute Notifications for {{count}}', {
+              count: allWorkspaceIds.length
+            })}
       </ContextMenuItem>
+
+      {onClearSelection ? (
+        <ContextMenuItem onSelect={onClearSelection}>
+          <X className="size-3.5" />
+          {t('bots.items.pill.clear', 'Clear selection')}
+        </ContextMenuItem>
+      ) : null}
 
       <ContextMenuSeparator />
 

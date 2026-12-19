@@ -10,6 +10,8 @@ import {
 } from '../../../../../../shared/terminal-themes/terminal-custom-themes'
 import { useMountedRef } from '../../../../hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { appStoreActions } from '@/store/actions'
 
 export type ThemeImportMode = 'warp' | 'yaml'
 
@@ -32,10 +34,7 @@ export type UseWarpThemeImportReturn = {
   handleOpenChange: (open: boolean) => void
 }
 
-export function useWarpThemeImport(
-  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>,
-  settings: GlobalSettings | null
-): UseWarpThemeImportReturn {
+export function useWarpThemeImport(settings: GlobalSettings | null): UseWarpThemeImportReturn {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<ThemeImportMode>('warp')
@@ -59,9 +58,8 @@ export function useWarpThemeImport(
       return result
     } catch (err) {
       const message =
-        err instanceof Error
-          ? err.message
-          : t('auto.components.settings.useWarpThemeImport.unknown_error', 'Unknown error')
+        readIpcErrorDetail(err) ??
+        t('auto.components.settings.useWarpThemeImport.unknown_error', 'Unknown error')
       const failure: WarpThemeImportPreview = {
         found: false,
         themes: [],
@@ -150,7 +148,7 @@ export function useWarpThemeImport(
 
     setApplyError(null)
     try {
-      await updateSettings({
+      await appStoreActions.updateSettingsOrThrow({
         terminalCustomThemes: normalizeTerminalCustomThemes([...byId.values()])
       })
       const count = selectedThemes.length
@@ -166,12 +164,8 @@ export function useWarpThemeImport(
       handleOpenChange(false)
     } catch (err) {
       const message =
-        err instanceof Error
-          ? err.message
-          : t(
-              'auto.components.settings.useWarpThemeImport.import_failed',
-              'Failed to import themes'
-            )
+        readIpcErrorDetail(err) ??
+        t('auto.components.settings.useWarpThemeImport.import_failed', 'Failed to import themes')
       if (mountedRef.current) {
         setApplyError(message)
       }

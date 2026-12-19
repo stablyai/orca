@@ -1,5 +1,9 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useCallback, useRef, useSyncExternalStore } from 'react'
 import type { AgentSessionStatusSummary } from '../../../../../src/shared/agent-session/agent-session-wire'
+import {
+  stagedTargetSelectionsEqual,
+  type StructuredAgentSessionStagedTargetSelection as StagedTarget
+} from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { mobileStructuredSessionStatusFeed } from './mobile-structured-session-status-feed'
 
@@ -45,3 +49,28 @@ export function useMobileStructuredSessionLaunchDirectory(
 ): string | undefined {
   return useHostSummaryValue(args, (summary) => summary?.launchDirectory)
 }
+
+export const useMobileStructuredSessionHostAgent = (args: HostExecutionArgs): string | null =>
+  useHostSummaryValue(args, (s) => s?.agent ?? null)
+
+export function useMobileStructuredSessionStagedTargetSelection(
+  args: HostExecutionArgs
+): StagedTarget | null | undefined {
+  const cached = useRef<StagedTarget | null | undefined>(undefined)
+  return useHostSummaryValue(args, (s) => {
+    const next = s === undefined ? undefined : (s.stagedTargetSelection ?? null)
+    const prev = cached.current
+    return prev === next ||
+      (prev != null && next != null && stagedTargetSelectionsEqual(prev, next))
+      ? prev
+      : (cached.current = next)
+  })
+}
+
+export const useMobileStructuredSessionHostContext = (
+  args: HostExecutionArgs & { fallbackAgent: string | null }
+) => ({
+  effectiveAgent: useMobileStructuredSessionHostAgent(args) ?? args.fallbackAgent,
+  stagedTargetSelection: useMobileStructuredSessionStagedTargetSelection(args),
+  hostStopping: useMobileStructuredSessionHostStopping(args)
+})

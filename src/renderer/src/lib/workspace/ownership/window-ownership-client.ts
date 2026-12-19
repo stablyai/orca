@@ -12,6 +12,7 @@ import {
   type WorkspaceWindowClaim
 } from '../../../../../shared/window-ownership/window-claims'
 import type { ProjectWindowScope } from '../../../../../shared/sidebar-list/project-window-scope'
+import type { WindowMoveDestinationsResult } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import {
   canHidePoppedOut,
   currentWindowKey,
@@ -39,6 +40,10 @@ import {
 } from './window-ownership-snapshot-queries'
 import { resolveWindowSidebarScope } from './window-sidebar-scope'
 import { attachWindowOwnershipClientSync } from './window-ownership-rpc'
+import {
+  resolveWindowMoveDestinationsFromSnapshot,
+  type ResolveWindowMoveDestinationsOptions
+} from './window-move-destinations-from-snapshot'
 
 export {
   canHidePoppedOut,
@@ -57,13 +62,12 @@ export {
 }
 
 export {
-  MENU_WINDOW_DESTINATIONS_TIMEOUT_MS,
   claimWindowItem,
   claimWindowItems,
-  fetchWindowMoveDestinations,
   focusWindowByKey,
   releaseWindowItem,
-  releaseWindowItems
+  releaseWindowItems,
+  waitForInitialOwnershipSync
 } from './window-ownership-rpc'
 
 const EMPTY_SNAPSHOT: WindowOwnershipSnapshot = {
@@ -198,6 +202,20 @@ export function hasWindowOwnershipSnapshotHydrated(): boolean {
   return ownershipSnapshotHydrated
 }
 
+export const getWindowMoveDestinations = (
+  item: WindowClaim,
+  options?: Pick<
+    ResolveWindowMoveDestinationsOptions,
+    'isBotHome' | 'enclosingProjectWindow' | 'describeWindow'
+  >
+): WindowMoveDestinationsResult | null =>
+  resolveWindowMoveDestinationsFromSnapshot(item, currentSnapshot, {
+    hasDesktopWindowRpc:
+      typeof window !== 'undefined' && typeof window.api?.runtime?.call === 'function',
+    hydrated: ownershipSnapshotHydrated,
+    ...options
+  })
+
 export function setWindowOwnershipSnapshot(
   snapshot: WindowOwnershipSnapshot,
   options?: { readonly hydrated?: boolean }
@@ -301,13 +319,19 @@ export function routeWorkspaceSelectionToOwner(
   if (isWorkspaceOwnedByThisWindow(workspaceKey, executionHostId)) {
     return false
   }
-  const ref = workspaceRefForRenderer(workspaceKey, executionHostId)
+  selectInOwnerWindow(workspaceRefForRenderer(workspaceKey, executionHostId))
+  return true
+}
+
+/** Raise the window that owns `ref`, on `tabId` when given; false when this client has no ownership api. */
+export function selectInOwnerWindow(ref: WindowWorkspaceRef, tabId?: string | null): boolean {
   const select = typeof window !== 'undefined' ? window.api?.ownership?.select : undefined
-  if (select) {
-    void select(ref, { focus: true }).catch((error: unknown) => {
-      console.warn('[ownership] Failed to route workspace selection to owner window:', error)
-    })
+  if (!select) {
+    return false
   }
+  void select(ref, { focus: true, ...(tabId ? { tabId } : {}) }).catch((error: unknown) => {
+    console.warn('[ownership] Failed to select the owner window:', error)
+  })
   return true
 }
 

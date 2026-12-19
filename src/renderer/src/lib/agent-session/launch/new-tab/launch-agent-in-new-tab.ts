@@ -200,7 +200,8 @@ function openAgentInNewTab(
       launchShell: queuedShell,
       viewMode: 'terminal',
       ...(activate === false ? { activate } : {}),
-      onPromptDelivered
+      onPromptDelivered,
+      onPromptDeliveryUnconfirmed
     })
     return {
       surface: { kind: 'host-published' },
@@ -260,6 +261,7 @@ function openAgentInNewTab(
       ...(startupPlan.env ? { env: startupPlan.env } : {}),
       launchConfig: startupPlan.launchConfig,
       launchAgent: agent,
+      ...(startupPlan.sessionOptions ? { launchSessionOptions: startupPlan.sessionOptions } : {}),
       ...(agentArgs !== undefined ? { agentArgsOverride: agentArgs } : {}),
       ...(startupPlan.startupCommandDelivery
         ? { startupCommandDelivery: startupPlan.startupCommandDelivery }

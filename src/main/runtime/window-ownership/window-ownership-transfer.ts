@@ -149,6 +149,7 @@ export async function transferClaimsToWindow(params: {
           windowKey: targetWindowKey,
           primaryClaim,
           claims: initialPlan.claims,
+          ...(opts.dropPoint ? { dropPoint: opts.dropPoint } : {}),
           ...(opts.bounds !== undefined ? { bounds: opts.bounds } : {})
         })
       )
@@ -240,6 +241,7 @@ export async function executeClaimMutationReconcile(params: {
   readonly mutate: CommitMutationFn
   readonly reason: TransferReason
   readonly quiesceTimeoutMs: number
+  readonly beforeCommit?: () => boolean
   readonly skipQuiesceForWindows?: ReadonlySet<string>
   readonly skipCloseWindows?: boolean
 }): Promise<boolean> {
@@ -255,6 +257,7 @@ export async function executeClaimMutationReconcile(params: {
       initialChanges: previewPlan.diff.changes,
       locked,
       quiesceTimeoutMs,
+      beforeCommit: params.beforeCommit,
       skipQuiesceForWindows: params.skipQuiesceForWindows,
       commit: ({ heldInputByPty, deliveredHeldPtys, quiescedWorkspacesBySource, allowReQuiesce }) =>
         commitOwnershipTransferSync({

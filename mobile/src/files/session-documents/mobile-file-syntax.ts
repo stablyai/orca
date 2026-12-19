@@ -1,7 +1,12 @@
-import { common, createLowlight } from 'lowlight'
+import {
+  ensureLowlightLanguage,
+  resolveCommonGrammarName,
+  type LowlightInstance
+} from './mobile-lowlight-registry'
 import { detectMobileFileLanguage, mobileSyntaxAlias } from './mobile-file-language'
 import { tokenKindForClasses } from './mobile-file-syntax-tokens'
 import { trimSyntaxSegmentsToLineBoundary } from './mobile-code-line-display'
+import { cachedMobileCodeHighlight } from './mobile-file-syntax-cache'
 
 export type MobileSyntaxTokenKind =
   | 'plain'
@@ -25,12 +30,9 @@ export type MobileHighlightedDiffLine<TLine> = TLine & {
   highlighted: boolean
 }
 
-type LowlightRoot = ReturnType<ReturnType<typeof createLowlight>['highlight']>
+type LowlightRoot = ReturnType<LowlightInstance['highlight']>
 type LowlightChild = LowlightRoot['children'][number]
 
-let lowlightInstance: ReturnType<typeof createLowlight> | null = null
-const getLowlight = (): ReturnType<typeof createLowlight> =>
-  (lowlightInstance ??= createLowlight(common))
 export const MAX_FILE_HIGHLIGHT_CHARS = 48_000
 const MAX_FILE_HIGHLIGHT_SEGMENTS = 3_000
 const MAX_DIFF_HIGHLIGHT_CHARS = 24_000
@@ -41,7 +43,7 @@ const MAX_DIFF_LINE_HIGHLIGHT_SEGMENTS = 96
 export function resolveMobileSyntaxLanguage(filePath: string, preferredLanguage?: string): string {
   const detected = detectMobileFileLanguage(filePath, preferredLanguage)
   const normalized = mobileSyntaxAlias(detected)
-  return getLowlight().registered(normalized) ? normalized : 'plaintext'
+  return resolveCommonGrammarName(normalized) ? normalized : 'plaintext'
 }
 
 export function highlightMobileCode(
@@ -49,41 +51,53 @@ export function highlightMobileCode(
   language: string,
   maxHighlightChars = MAX_FILE_HIGHLIGHT_CHARS,
   maxHighlightSegments = MAX_FILE_HIGHLIGHT_SEGMENTS
-): { segments: MobileSyntaxSegment[]; highlighted: boolean } {
+): { segments: readonly MobileSyntaxSegment[]; highlighted: boolean } {
   const normalizedLanguage = mobileSyntaxAlias(language)
   if (
     code.length === 0 ||
     maxHighlightChars <= 0 ||
     maxHighlightSegments <= 1 ||
-    normalizedLanguage === 'plaintext' ||
-    !getLowlight().registered(normalizedLanguage)
+    normalizedLanguage === 'plaintext'
   ) {
     return { segments: [{ text: code, kind: 'plain' }], highlighted: false }
   }
-  const engine = getLowlight()
-
-  const highlightLength = getHighlightBoundary(code, maxHighlightChars)
-  try {
-    const tree = engine.highlight(normalizedLanguage, code.slice(0, highlightLength))
-    const segments: MobileSyntaxSegment[] = []
-    // Reserve one slot for the plain remainder when the AST exceeds the segment budget, keeping the highlighted prefix.
-    const cursor = { consumedChars: 0, limitReached: false }
-    flattenLowlightNodesInto(tree.children, 'plain', segments, maxHighlightSegments - 1, cursor)
-    if (segments.length === 0) {
-      return { segments: [{ text: code, kind: 'plain' }], highlighted: false }
+  return cachedMobileCodeHighlight(
+    normalizedLanguage,
+    maxHighlightChars,
+    maxHighlightSegments,
+    code,
+    MAX_FILE_HIGHLIGHT_CHARS,
+    () => {
+      const engine = ensureLowlightLanguage(normalizedLanguage)
+      if (!engine) {
+        return null
+      }
+      const highlightLength = getHighlightBoundary(code, maxHighlightChars)
+      try {
+        const tree = engine.highlight(normalizedLanguage, code.slice(0, highlightLength))
+        const segments: MobileSyntaxSegment[] = []
+        // Reserve one slot for the plain remainder when the AST exceeds the segment budget, keeping the highlighted prefix.
+        const cursor = { consumedChars: 0, limitReached: false }
+        flattenLowlightNodesInto(tree.children, 'plain', segments, maxHighlightSegments - 1, cursor)
+        if (segments.length === 0) {
+          return null
+        }
+        const end = Math.min(cursor.consumedChars, highlightLength)
+        const plainStart = cursor.limitReached
+          ? trimSyntaxSegmentsToLineBoundary(code, segments, end)
+          : highlightLength
+        if (plainStart < code.length) {
+          appendSegmentText(segments, code.slice(plainStart), 'plain')
+        }
+        return {
+          segments,
+          highlighted: !cursor.limitReached || segments.some((segment) => segment.kind !== 'plain')
+        }
+      } catch {
+        return null
+      }
     }
-    const end = Math.min(cursor.consumedChars, highlightLength)
-    const plainStart = cursor.limitReached
-      ? trimSyntaxSegmentsToLineBoundary(code, segments, end)
-      : highlightLength
-    if (plainStart < code.length) {
-      appendSegmentText(segments, code.slice(plainStart), 'plain')
-    }
-    const highlighted = !cursor.limitReached || segments.some((segment) => segment.kind !== 'plain')
-    return { segments, highlighted }
-  } catch {
-    return { segments: [{ text: code, kind: 'plain' }], highlighted: false }
-  }
+  )
 }
 
 const isDeleteKind = (kind: string | undefined): boolean =>
@@ -95,8 +109,11 @@ export function highlightMobileDiffLines<TLine extends { text: string; kind?: st
   language: string
 ): MobileHighlightedDiffLine<TLine>[] {
   const normalizedLanguage = mobileSyntaxAlias(language)
-  const engine = getLowlight()
-  if (!engine.registered(normalizedLanguage) || normalizedLanguage === 'plaintext') {
+  if (normalizedLanguage === 'plaintext') {
+    return lines.map((line) => plainHighlightedLine(line))
+  }
+  const engine = ensureLowlightLanguage(normalizedLanguage)
+  if (!engine) {
     return lines.map((line) => plainHighlightedLine(line))
   }
 
@@ -126,7 +143,7 @@ export function highlightMobileDiffLines<TLine extends { text: string; kind?: st
       excludedLines.add(index)
       continue
     }
-    if (line.text.trim().length > 0) {
+    if (line.kind !== 'no-final-newline' && line.text.trim().length > 0) {
       eligible.push(index)
       if (isDeleteKind(line.kind)) {
         hasDelete = true

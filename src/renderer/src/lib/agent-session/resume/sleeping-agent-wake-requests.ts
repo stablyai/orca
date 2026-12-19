@@ -5,6 +5,10 @@ import {
   parsePaneKey
 } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import {
+  hasClosedTerminalTabRecord,
+  type ClosedTerminalTabTombstonesByTabId
+} from '../../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 
 // Why record identity: a replaced or cleared record drops its request, so a stale ask never wakes a later sleep.
 const requestedRecords = new WeakSet<SleepingAgentSessionRecord>()
@@ -14,6 +18,20 @@ export function getSleepingRecordTabId(record: SleepingAgentSessionRecord): stri
     parsePaneKey(record.paneKey)?.tabId ??
     parseLegacyNumericPaneKey(record.paneKey)?.tabId ??
     null
+  )
+}
+
+/** A closed tab never returns; a status landing after the close can still re-record its pane. A
+ *  process exit keeps its records on purpose (closeTab), so only an intentional close counts. */
+export function recordTabWasClosed(
+  record: SleepingAgentSessionRecord,
+  tombstones: ClosedTerminalTabTombstonesByTabId
+): boolean {
+  const tabId = getSleepingRecordTabId(record)
+  return (
+    tabId !== null &&
+    hasClosedTerminalTabRecord(tombstones, tabId, record.worktreeId) &&
+    tombstones[tabId]?.reason !== 'pty-exit'
   )
 }
 

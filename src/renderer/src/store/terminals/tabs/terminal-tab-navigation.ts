@@ -5,6 +5,7 @@ import {
   hasPendingCreatedTabSelection,
   pendingCreatedTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
+import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import { focusedTabSelectionKey } from '../../slices/tabs/focused-tab-selection-key'
 import { getTerminalTabOwnerWorktreeId } from '../ownership/terminal-tab-owner-index'
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
@@ -85,6 +86,7 @@ export function createTerminalTabNavigationActions(
 
       if (tabOwnerWorktreeId !== null) {
         clearCreatedTabSelectionsForWorktree(tabOwnerWorktreeId, tabId)
+        clearPendingFrameDrawnFollow(tabOwnerWorktreeId)
       } else {
         const pending = pendingCreatedTab(tabId)
         if (pending && !hasPendingCreatedTabSelection(pending.tabId)) {
@@ -120,6 +122,7 @@ export function createTerminalTabNavigationActions(
       getTerminalTabOwnerWorktreeId(get().tabsByWorktree, tabId),
     setActiveTabForWorktree: (worktreeId, tabId) => {
       clearCreatedTabSelectionsForWorktree(worktreeId, tabId)
+      clearPendingFrameDrawnFollow(worktreeId)
 
       set((s) => ({
         activeTabIdByWorktree: {

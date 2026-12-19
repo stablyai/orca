@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { decideFileExplorerReset } from '../navigation/file-explorer-reset'
 import {
   fileExplorerTreeOwner,
@@ -65,8 +66,11 @@ export function useFileExplorerTreeLoadEffects({
       staleRefreshRef.current = null
     }
   }, [visibleFilesWorktreePath])
-  const followSymlinks = useAppStore((s) => s.settings?.followSymlinkedDirectories ?? false)
-  const sshConnectedGeneration = useAppStore((s) => s.sshConnectedGeneration)
+  const followSymlinks = useAppStoreKey(
+    'settings',
+    (settings) => settings?.followSymlinkedDirectories ?? false
+  )
+  const sshConnectedGeneration = useAppStoreKey('sshConnectedGeneration')
 
   const lastWorkspaceOwnerKeyRef = useRef<string | null>(null)
   const lastOwnerKeyRef = useRef<string | null>(null)

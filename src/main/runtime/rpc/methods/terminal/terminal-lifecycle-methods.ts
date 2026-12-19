@@ -129,6 +129,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
             presentation,
             tabId: params.tabId,
             leafId: params.leafId,
+            ...(params.callerPaneKey ? { callerPaneKey: params.callerPaneKey } : {}),
             ...(params.spawnIntent ? { spawnIntent: params.spawnIntent } : {}),
             // A paired window starts its mounted panes here, activation spawns included, and can't tell them apart.
             ...(clientKind === 'runtime' ? { reopensPane: true as const } : {}),
@@ -292,8 +293,8 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     name: 'agentTeams.tmuxCompat',
     ...notShared('workspace'),
     params: AgentTeamsTmuxCompat,
-    handler: async (params, { runtime }) => ({
-      tmux: await runtime.handleAgentTeamsTmuxCompat(params)
+    handler: async (params, { runtime, signal }) => ({
+      tmux: await runtime.handleAgentTeamsTmuxCompat(params, signal)
     })
   }),
   defineMethod({

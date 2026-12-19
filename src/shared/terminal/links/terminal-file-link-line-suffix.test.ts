@@ -14,6 +14,47 @@ describe('terminal file-link line suffix', () => {
   )
 
   it.each([
+    ['> /home/u/app/src/app.py(5)main()', 4, '/home/u/app/src/app.py', 5],
+    ['  /home/u/app/src/app.py(8)<module>()', 4, '/home/u/app/src/app.py', 8],
+    ['> /home/u/app/src/ret.py(2)f()->7', 4, '/home/u/app/src/ret.py', 2]
+  ])('reads the line pdb prints after %s', (lineText, hoverColumn, pathText, line) => {
+    expect(readingsAt(lineText, hoverColumn)).toEqual([{ pathText, line, column: null }])
+  })
+
+  it.each([
+    ['C:\\work\\tests\\math.cpp(9)', 4, 'C:\\work\\tests\\math.cpp', 9],
+    ['C:\\my work\\math.cpp(9)', 12, 'C:\\my work\\math.cpp', 9],
+    ['math.cpp(9)', 2, 'math.cpp', 9],
+    [
+      '----\nFactorials\n----\nC:\\work\\tests\\math.cpp(9)\n.......',
+      25,
+      'C:\\work\\tests\\math.cpp',
+      9
+    ]
+  ])(
+    'reads the line Catch2 prints on Windows at the end of %s',
+    (lineText, hoverColumn, pathText, line) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column: null })
+    }
+  )
+
+  it.each([
+    ['   Loc: [../tests/tst_math.cpp(12)]', 12, '../tests/tst_math.cpp', 12],
+    ['   Loc: [/home/u/my app/tst_math.cpp(12)]', 20, '/home/u/my app/tst_math.cpp', 12],
+    ['   Loc: [tst_math.cpp(12)]', 12, 'tst_math.cpp', 12]
+  ])('reads the line Qt Test prints in %s', (lineText, hoverColumn, pathText, line) => {
+    expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column: null })
+  })
+
+  it.each([
+    ['./Photos(3)', 4],
+    ['see src/report.pdf(3) for more', 6],
+    ['see [src/report.pdf(3)] for more', 7]
+  ])('reads no line from a parenthesized number in %s', (lineText, hoverColumn) => {
+    expect(readingsAt(lineText, hoverColumn).map(({ line }) => line)).toEqual([null])
+  })
+
+  it.each([
     ['src/main.f90:4.12:', 5, 'src/main.f90', 4, 13],
     ['/home/u/app/Main.F90:4.12-15:', 12, '/home/u/app/Main.F90', 4, 13],
     ['./src/legacy.f:3.4-9:', 3, './src/legacy.f', 3, 5],
@@ -223,6 +264,42 @@ describe('terminal file-link line suffix', () => {
     ['At line 0 of file period.f95', 19, 'period.f95', null, null]
   ])(
     'reads the line gfortran reports at runtime before the path in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['parse error near line 12 of file /home/u/a.m', 36, '/home/u/a.m', 12, null],
+    ['error: syntax error near line 3, column 9 in file /home/u/a.m', 55, '/home/u/a.m', 3, 9],
+    ["warning: potential auto-insertion of ',' near line 3 of file b.m", 62, 'b.m', 3, null],
+    [
+      "warning: missing semicolon near line 12, column 5 in file '/home/u/a.m'",
+      61,
+      '/home/u/a.m',
+      12,
+      5
+    ],
+    [
+      "warning: missing semicolon near line 12, column 5 in file '/home/u/my project/a.m'",
+      74,
+      '/home/u/my project/a.m',
+      12,
+      5
+    ],
+    ["warning: missing semicolon near line 12, column 5 in file 'a.m'", 61, 'a.m', 12, 5],
+    [
+      "warning: ignoring persistent declaration near line 12 of file '/home/u/a.m'",
+      65,
+      '/home/u/a.m',
+      12,
+      null
+    ],
+    ['--line 23 of file refs.bib', 20, 'refs.bib', 23, null],
+    ["I was expecting a `,' or a `}'---line 5 of file refs.bib", 50, 'refs.bib', 5, null],
+    ['---line 12 of file chapters/intro.bib', 20, 'chapters/intro.bib', 12, null]
+  ])(
+    'reads the line Octave and BibTeX print before the path in %s',
     (lineText, hoverColumn, pathText, line, column) => {
       expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
     }

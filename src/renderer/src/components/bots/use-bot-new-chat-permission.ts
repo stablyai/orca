@@ -1,7 +1,7 @@
 import { useShallow } from '@/store/shallow'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useBotHostOffline } from '@/lib/bot-host-views'
-import { useAppStore } from '@/store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useHostAgentPermissionSettings } from '@/runtime/agent-launch-settings/use-host-agent-permission-settings'
 import {
   resolveNewChatPermissionForSettings,
@@ -39,17 +39,18 @@ export function useBotHostPermissionSettings(
   // This computer's setting only for its own bots; a paired web window's local host is its server.
   const ownComputer = host?.kind === 'local' && !isWebClientLocation()
   const offline = useBotHostOffline(hostId)
-  const environmentId = useAppStore((state) =>
+  const environmentId = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
     !enabled || ownComputer || offline
       ? null
       : host?.kind === 'runtime'
         ? host.environmentId
         : host?.kind === 'local'
-          ? (state.runtimeEnvironments[0]?.id ?? null)
+          ? (runtimeEnvironments[0]?.id ?? null)
           : null
   )
   const hostSettings = useHostAgentPermissionSettings(environmentId)
-  const localSettings = useAppStore(
+  const localSettings = useAppStoreFields(
+    ['settings'],
     useShallow((state) =>
       enabled && ownComputer
         ? {

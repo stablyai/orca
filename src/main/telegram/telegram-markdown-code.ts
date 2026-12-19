@@ -6,7 +6,7 @@ type FencedCodeBlock = {
   nextLine: number
 }
 
-type CodeFence = { char: string; length: number; lang: string }
+type CodeFence = { char: string; length: number; lang: string; indent: number }
 
 const OPENING_FENCE_RE = /^(`{3,}|~{3,})(.*)$/s
 const CLOSING_FENCE_RE = /^(`{3,}|~{3,})$/
@@ -20,7 +20,12 @@ function parseOpeningFence(line: string): CodeFence | null {
   if (!run || (char === '`' && (info.match(/`+/g)?.includes(run) ?? false))) {
     return null
   }
-  return { char, length: run.length, lang: FENCE_LANG_RE.exec(info.trim())?.[0] ?? '' }
+  return {
+    char,
+    length: run.length,
+    lang: FENCE_LANG_RE.exec(info.trim())?.[0] ?? '',
+    indent: line.search(/[^ ]/)
+  }
 }
 
 function isClosingFence(line: string, fence: CodeFence): boolean {
@@ -37,10 +42,11 @@ export function readFencedCodeBlock(
   if (!fence) {
     return null
   }
+  const fenceIndent = new RegExp(`^ {0,${fence.indent}}`)
   const codeLines: string[] = []
   let i = start + 1
   while (i < lines.length && !isClosingFence(lines[i] ?? '', fence)) {
-    codeLines.push(lines[i] ?? '')
+    codeLines.push((lines[i] ?? '').replace(fenceIndent, ''))
     i += 1
   }
   return {

@@ -33,6 +33,6 @@ export const getBrowserUserAgentSearchEntry = createLocalizedCatalog((): Setting
 export function getBrowserUserAgentDescription(t: Translate): string {
   return t(
     'settings.browser.userAgent.descriptionPageKinds',
-    'Choose the user agent for every page this computer shows, including SSH pages and remote pages set to This device. Changes take effect after a restart.'
+    'Set the user agent for pages rendered here, including SSH and remote pages set to This device. Restart to apply.'
   )
 }

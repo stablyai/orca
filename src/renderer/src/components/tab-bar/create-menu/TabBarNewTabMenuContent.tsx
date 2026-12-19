@@ -114,6 +114,7 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
     newTabMenuOpen,
     terminalOnly,
     showAgentLaunchItems,
+    includeChatOnlyInstalled: Boolean(bot && !sharedBot),
     mobileEmulatorEnabled,
     managedBrowserCreationEnabled,
     mobileEmulatorCreationEnabled,
@@ -176,7 +177,9 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
             // A group's home offers its agents only through its thread, below; a bot's
             // home searches its own chats in their place.
             hideAgents={botGroup !== null}
-            botHome={bot && botOffers && !terminalOnly ? { bot, agents: botOffers.agents } : null}
+            botHome={
+              bot && botOffers && !terminalOnly ? { bot, agents: botOffers.searchAgents } : null
+            }
             onLaunchAgentOption={launchAgentFromNewTabEntry}
             onOpenDefaultTerminal={() => {
               queueNewActiveTerminalFocusAfterNewTabMenuClose()
