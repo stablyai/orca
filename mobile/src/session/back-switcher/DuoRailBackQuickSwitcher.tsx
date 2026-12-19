@@ -20,8 +20,6 @@ const LONG_PRESS_ONLY_MIN_DISTANCE = 10_000
 const HOLD_WOBBLE_SLOP_PX = 10
 const HOLD_TIMER_TOLERANCE_MS = 25
 
-const NOOP = () => {}
-
 type DuoRailBackQuickSwitcherProps = {
   frame: DuoRailControlFrame
   strip: SideRailStrip
@@ -29,7 +27,7 @@ type DuoRailBackQuickSwitcherProps = {
   windowHeight: number
   insets: { top: number; right: number; bottom: number; left: number }
   onBack: () => void
-  children: (props: { onPress: () => void; onLongPress: () => void }) => ReactNode
+  children: (props: { onPress: () => void }) => ReactNode
 }
 
 export function DuoRailBackQuickSwitcher({
@@ -221,7 +219,7 @@ export function DuoRailBackQuickSwitcher({
     handleTapBack
   ])
 
-  const buttonContent = children({ onPress: handleTapBack, onLongPress: NOOP })
+  const buttonContent = children({ onPress: handleTapBack })
 
   return (
     <>
@@ -273,4 +271,4 @@ const WEB_NO_SELECT = {
   userSelect: 'none',
   WebkitUserSelect: 'none',
   WebkitTouchCallout: 'none'
-} as const as object
+} as const

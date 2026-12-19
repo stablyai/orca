@@ -1,9 +1,11 @@
+import * as z from 'zod'
 import type { BotRowStatus } from '../../../../src/shared/bots/bot-row-status'
 import {
   LOCAL_EXECUTION_HOST_ID,
+  canonicalExecutionHostId,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
-import type { PhoneBot } from '../../bots/host-bots-operations'
+import { phoneBotSchema } from '../../bots/host-bots-operations'
 import type { HomeBotRow } from '../../home/bots/home-bot-row-views'
 import { persistMirrored } from '../../storage/mirrored-storage-keys'
 import type { BackSwitcherBotSource } from './back-switcher-sections'
@@ -30,6 +32,14 @@ type SerializedBackSwitcherBot = {
   status?: BotRowStatus | null
   needsYouCount: number
 }
+
+const snapshotBotRecord = z.looseObject({
+  id: z.string(),
+  name: z.string(),
+  folderWorkspaceId: z.string(),
+  pairedHostId: z.string()
+})
+const snapshotBotStatus = z.enum(['working', 'permission', 'active', 'inactive'])
 
 let lastPublishedSnapshot: string | null = null
 
@@ -113,23 +123,19 @@ export function parseBackSwitcherBotsSnapshot(raw: string | null): BackSwitcherB
   }
   const sources: BackSwitcherBotSource[] = []
   for (const item of parsed) {
-    if (!item || typeof item !== 'object') {
+    const result = snapshotBotRecord.safeParse(item)
+    if (!result.success) {
       continue
     }
-    const rec = item as Partial<SerializedBackSwitcherBot>
-    if (
-      typeof rec.id !== 'string' ||
-      typeof rec.name !== 'string' ||
-      typeof rec.folderWorkspaceId !== 'string' ||
-      typeof rec.pairedHostId !== 'string'
-    ) {
-      continue
-    }
-    const executionHost: ExecutionHostId =
+    const rec = result.data
+    const executionHost =
       typeof rec.executionHost === 'string'
-        ? (rec.executionHost as ExecutionHostId)
+        ? canonicalExecutionHostId(rec.executionHost)
         : LOCAL_EXECUTION_HOST_ID
-    const bot = {
+    if (executionHost === null) {
+      continue
+    }
+    const bot = phoneBotSchema.safeParse({
       id: rec.id,
       name: rec.name,
       folder: typeof rec.folder === 'string' ? rec.folder : rec.id,
@@ -139,18 +145,22 @@ export function parseBackSwitcherBotsSnapshot(raw: string | null): BackSwitcherB
       avatarOutfit: typeof rec.avatarOutfit === 'string' ? rec.avatarOutfit : undefined,
       paused: rec.paused === true,
       agent: typeof rec.agent === 'string' ? rec.agent : 'claude',
-      notifications: { mode: 'mentions' },
+      notifications: { needsPermission: false, taskComplete: false, couldNotFinish: false },
       members: [],
+      slack: null,
       createdAt: typeof rec.updatedAt === 'number' ? rec.updatedAt : 0,
       updatedAt: typeof rec.updatedAt === 'number' ? rec.updatedAt : 0
-    } as unknown as PhoneBot
+    })
+    if (!bot.success) {
+      continue
+    }
     sources.push({
-      bot,
+      bot: bot.data,
       place: { pairedHostId: rec.pairedHostId, executionHost },
       ...(typeof rec.hostLabel === 'string' && rec.hostLabel.length > 0
         ? { hostLabel: rec.hostLabel }
         : {}),
-      status: rec.status ?? null,
+      status: snapshotBotStatus.safeParse(rec.status).data ?? null,
       needsYouCount: typeof rec.needsYouCount === 'number' ? rec.needsYouCount : 0
     })
   }

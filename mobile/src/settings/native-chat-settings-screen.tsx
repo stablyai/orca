@@ -70,7 +70,7 @@ function backSwitcherHoldDelayOptions(t: Translate): PickerOption<BackSwitcherHo
     {
       value: '250',
       label: t('settings.nativeChatSettingsScreen.backHoldDelay250', '0.25s'),
-      subtitle: '250 ms'
+      subtitle: t('settings.nativeChatSettingsScreen.backHoldDelay250Hint', '250 ms')
     },
     {
       value: '500',
@@ -80,12 +80,12 @@ function backSwitcherHoldDelayOptions(t: Translate): PickerOption<BackSwitcherHo
     {
       value: '750',
       label: t('settings.nativeChatSettingsScreen.backHoldDelay750', '0.75s'),
-      subtitle: '750 ms'
+      subtitle: t('settings.nativeChatSettingsScreen.backHoldDelay750Hint', '750 ms')
     },
     {
       value: '1000',
       label: t('settings.nativeChatSettingsScreen.backHoldDelay1000', '1.0s'),
-      subtitle: '1000 ms'
+      subtitle: t('settings.nativeChatSettingsScreen.backHoldDelay1000Hint', '1000 ms')
     }
   ]
 }

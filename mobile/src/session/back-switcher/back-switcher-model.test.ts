@@ -35,7 +35,11 @@ function makeBot(overrides: Partial<PhoneBot> & { id: string; name: string }): P
     paused: overrides.paused ?? false,
     agent: overrides.agent ?? 'claude',
     launch: overrides.launch,
-    notifications: overrides.notifications ?? { mode: 'mentions' },
+    notifications: overrides.notifications ?? {
+      needsPermission: false,
+      taskComplete: false,
+      couldNotFinish: false
+    },
     members: overrides.members ?? [],
     slack: overrides.slack,
     slackApps: overrides.slackApps,
@@ -53,7 +57,7 @@ function makeBot(overrides: Partial<PhoneBot> & { id: string; name: string }): P
     sharedFrom: overrides.sharedFrom,
     createdAt: overrides.createdAt ?? 1000,
     updatedAt: overrides.updatedAt ?? 1000
-  } as PhoneBot
+  }
 }
 
 function makeWorktree(overrides: Partial<Worktree> & { worktreeId: string }): Worktree {

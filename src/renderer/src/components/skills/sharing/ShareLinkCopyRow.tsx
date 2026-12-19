@@ -1,15 +1,9 @@
-import { Check, Clipboard } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Check } from 'lucide-react'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { useTranslate } from '@/i18n/use-translate'
+import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 
-/** A published link with its Copy link button, as every share dialog shows it. */
-export function ShareLinkCopyRow({
-  url,
-  onCopy
-}: {
-  url: string
-  onCopy: () => void
-}): React.JSX.Element {
+export function ShareLinkCopyRow({ url }: { url: string }): React.JSX.Element {
   const t = useTranslate()
   return (
     <div className="flex items-center gap-3 rounded-md border border-border p-3">
@@ -17,10 +11,14 @@ export function ShareLinkCopyRow({
         <Check className="size-4" />
       </div>
       <p className="min-w-0 flex-1 truncate font-mono text-xs">{url}</p>
-      <Button type="button" variant="outline" size="sm" onClick={onCopy}>
-        <Clipboard className="size-4" />
-        {t('auto.components.skills.SkillShareReviewContent.6d6233a3a4', 'Copy link')}
-      </Button>
+      <CopyTextButton
+        showLabel
+        variant="outline"
+        size="sm"
+        text={url}
+        writeText={copyLinkText}
+        label={t('auto.components.skills.SkillShareReviewContent.6d6233a3a4', 'Copy link')}
+      />
     </div>
   )
 }
