@@ -5,35 +5,15 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 
 const published = new Map<string, Map<symbol, number>>()
-const listeners = new Set<(key: string) => void>()
+const listeners = new Set<() => void>()
 
-let pending: ReadonlySet<string> | undefined
-
-function emit(key: string): void {
-  if (pending && pending.has(key) !== Boolean(readPublishedBotNeedsYou(key))) {
-    pending = undefined
-  }
-  listeners.forEach((listener) => listener(key))
+function emit(): void {
+  listeners.forEach((listener) => listener())
 }
 
-export function subscribeBotNeedsYou(listener: (key: string) => void): () => void {
+function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
-}
-
-const skip = () => () => {}
-const none = () => undefined
-
-function readPending() {
-  return (pending ??= new Set(Array.from(published.keys()).filter(readPublishedBotNeedsYou)))
-}
-
-export function usePublishedPendingBots(enabled: boolean) {
-  return useSyncExternalStore<ReadonlySet<string> | undefined>(
-    enabled ? subscribeBotNeedsYou : skip,
-    enabled ? readPending : none,
-    none
-  )
 }
 
 /** The bot's published count, or null while nothing that reads it is mounted. */
@@ -58,13 +38,13 @@ export function usePublishBotNeedsYou(bot: BotRef | null, count: number): void {
     const counts = published.get(key) ?? new Map<symbol, number>()
     published.set(key, counts)
     counts.set(token, count)
-    emit(key)
+    emit()
     return () => {
       counts.delete(token)
       if (counts.size === 0) {
         published.delete(key)
       }
-      emit(key)
+      emit()
     }
   }, [key, count])
 }
@@ -79,12 +59,12 @@ export function usePublishedBotsNeedsYou(bots: readonly BotRef[]): number {
         : keys.split('\n').reduce((sum, key) => sum + (readPublishedBotNeedsYou(key) ?? 0), 0),
     [keys]
   )
-  return useSyncExternalStore(subscribeBotNeedsYou, read, read)
+  return useSyncExternalStore(subscribe, read, read)
 }
 
 /** The bot's published count; each row re-renders only when its own number changes. */
 export function usePublishedBotNeedsYou(bot: BotRef): number | null {
   const key = botRefKey(bot)
   const read = (): number | null => readPublishedBotNeedsYou(key)
-  return useSyncExternalStore(subscribeBotNeedsYou, read, read)
+  return useSyncExternalStore(subscribe, read, read)
 }

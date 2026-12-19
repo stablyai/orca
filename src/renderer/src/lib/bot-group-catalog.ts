@@ -10,7 +10,6 @@ import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { afterPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { openContentTabThroughLayoutOwner } from '@/runtime/workspace-layout/intents/layout-owner-content-tab-open'
 import { newGroupSplitOf } from '@/runtime/workspace-layout/commands/layout-owner-new-group-split'
 import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
@@ -87,8 +86,7 @@ export async function openBotGroupRoom(
   roomId: string,
   label: string,
   current?: () => boolean,
-  signal?: AbortSignal,
-  completion: 'submitted' | 'shown' = 'submitted'
+  signal?: AbortSignal
 ): Promise<boolean> {
   try {
     await waitForPromiseWithSignal(
@@ -152,19 +150,11 @@ export async function openBotGroupRoom(
         ...newGroupSplitOf(state, workspace, groupId, tabId)
       },
       facts: { label },
-      shown: (shownId) => {
-        if (!signal?.aborted) {
-          showRoomTab(workspace, shownId, group.hostId)
-        }
-      },
-      drawHere: () => (signal?.aborted ? null : drawHere(tabId))
+      shown: (shownId) => showRoomTab(workspace, shownId, group.hostId),
+      drawHere: () => drawHere(tabId)
     })
     if (sent) {
-      if (completion === 'submitted') {
-        return true
-      }
-      const pending = new Promise<string | null>((resolve) => afterPendingTab(tabId, resolve))
-      return (await waitForPromiseWithSignal(pending, signal)) !== null
+      return true
     }
   }
   showRoomTab(workspace, drawHere(), group.hostId)

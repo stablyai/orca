@@ -66,9 +66,7 @@ function usePreviewMount(
   )
 }
 
-export function BotSidebarVirtualRows<
-  Entry extends { id: string; kind?: 'bot' | 'group' | 'folder' }
->({
+export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' | 'group' }>({
   entries,
   getPendingEntry,
   draggingId,

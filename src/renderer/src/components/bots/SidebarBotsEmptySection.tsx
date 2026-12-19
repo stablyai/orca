@@ -18,7 +18,6 @@ export function SidebarBotsEmptySection({
   onNewMenuOpenChange,
   onToggleFold,
   onNewBot,
-  onNewFolder,
   onImport,
   onIntent
 }: {
@@ -26,7 +25,6 @@ export function SidebarBotsEmptySection({
   newMenuOpen: boolean
   onNewMenuOpenChange: (open: boolean) => void
   onToggleFold: () => void
-  onNewFolder?: () => void
   onNewBot: () => void
   onImport: () => void
   /** Hover or focus: load the full section before a fold or a first bot needs it. */
@@ -73,7 +71,6 @@ export function SidebarBotsEmptySection({
             onOpenChange={onNewMenuOpenChange}
             canCreateGroup={false}
             onNewBot={openNewBot}
-            onNewFolder={onNewFolder}
             onImport={openImport}
             onNewGroup={noop}
           />
