@@ -5,8 +5,8 @@ import { SharedAndroidDevices } from './shared-android-devices'
 
 it('routes input by share identity and revokes existing viewers when the owner leaves', async () => {
   const hub = new SharedAndroidDevices()
-  const input = vi.fn()
-  const first = hub.publish('first', 'Android', input)
+  const touches: unknown[] = []
+  const first = hub.publish('first', 'Android', (message) => touches.push(JSON.parse(message)))
   const other = hub.publish('other', 'Android', vi.fn())
   try {
     expect(first.id).not.toBe(other.id)
@@ -23,8 +23,18 @@ it('routes input by share identity and revokes existing viewers when the owner l
     device.screenOn = true
     expect((await awake)[0].toString()).toBe('screen:on')
     const touch = { type: 'begin', x: 0.2, y: 0.8 }
+    const second = new WebSocket(socket.url)
+    await once(second, 'open')
+    const firstTouch = { ...touch, relayPointer: 0 }
+    const secondTouch = { ...touch, relayPointer: 1 }
     socket.send(JSON.stringify(touch))
-    await vi.waitFor(() => expect(input).toHaveBeenCalledWith(JSON.stringify(touch)))
+    await vi.waitFor(() => expect(touches).toEqual([firstTouch]))
+    second.send(JSON.stringify(firstTouch))
+    await vi.waitFor(() => expect(touches).toEqual([firstTouch, secondTouch]))
+    second.close()
+    await vi.waitFor(() =>
+      expect(touches).toEqual([firstTouch, secondTouch, { ...secondTouch, type: 'end' }])
+    )
     const closed = once(socket, 'close')
     first.close()
     await closed
