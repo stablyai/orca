@@ -138,6 +138,41 @@
         "description": "Session whose agents the Workers panel lists. Empty uses the default session.",
         "type": "string",
         "default": ""
+      },
+      {
+        "key": "notifyEscalations",
+        "title": "Notify on escalations",
+        "description": "Desktop notification when an agent escalates to you. The Needs-you list is not affected.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "notifySpecs",
+        "title": "Notify on specs to review",
+        "description": "Desktop notification when a spec is ready for review.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "notifyBlocked",
+        "title": "Notify on blocked work",
+        "description": "Desktop notification when a ticket or agent is blocked.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "quietHoursStart",
+        "title": "Quiet hours start",
+        "description": "24-hour local time such as 22:00. During quiet hours only escalations notify. Empty turns quiet hours off.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "quietHoursEnd",
+        "title": "Quiet hours end",
+        "description": "24-hour local time such as 08:00.",
+        "type": "string",
+        "default": ""
       }
     ]
   },

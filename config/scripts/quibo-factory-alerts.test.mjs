@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { createNeedsOmarAlerts } from '../../resources/plugins/launch/quibo.quibo-factory/worker/alerts.mjs'
+import {
+  createNeedsOmarAlerts,
+  inQuietHours
+} from '../../resources/plugins/launch/quibo.quibo-factory/worker/alerts.mjs'
 
 const item = (key) => ({ key, title: key, detail: 'waiting' })
 
@@ -30,5 +33,11 @@ describe('quibo-factory needs-you alerts', () => {
     await read(['ticket:1', 'agent:a', 'message:2'])
 
     expect(sent).toEqual(['agent:a', '2 items need you'])
+  })
+
+  it('keeps quiet hours across midnight', () => {
+    const at = (hour) => inQuietHours(new Date(2026, 0, 1, hour, 0), '22:00', '08:00')
+
+    expect([at(21), at(22), at(3), at(8)]).toEqual([false, true, true, false])
   })
 })
