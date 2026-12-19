@@ -93,7 +93,8 @@ export async function getWorktreeSharedLinkPathsAsync(
 /** Share only existing gitignored directories; failures return [] so sharing cannot block creation. */
 export async function resolveWorktreeSharedDirectories(
   repoPath: string,
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions = {},
+  reportSkip?: (path: string, reason: string) => void
 ): Promise<string[]> {
   try {
     const configured = (await loadHooksAsync(repoPath))?.worktree?.sharedDirectories ?? []
@@ -120,11 +121,13 @@ export async function resolveWorktreeSharedDirectories(
     const existing: string[] = []
     for (const probe of probes) {
       if (!probe.exists) {
+        reportSkip?.(probe.relativePath, 'missing or unreadable in the primary checkout')
         continue
       }
       if (probe.isDirectory) {
         existing.push(probe.relativePath)
       } else {
+        reportSkip?.(probe.relativePath, 'not a directory')
         console.warn(
           `[worktree-shared-directories] Skipping "${probe.relativePath}": sharedDirectories entries must be directories`
         )
@@ -137,6 +140,7 @@ export async function resolveWorktreeSharedDirectories(
     const ignored = new Set(await checkIgnoredPaths(repoPath, existing, options))
     for (const relativePath of existing) {
       if (!ignored.has(relativePath)) {
+        reportSkip?.(relativePath, 'not gitignored')
         console.warn(
           `[worktree-shared-directories] Skipping "${relativePath}": only gitignored directories can be shared`
         )
