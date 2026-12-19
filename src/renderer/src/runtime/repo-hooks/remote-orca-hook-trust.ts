@@ -146,7 +146,8 @@ export async function readPairedHostOrcaHookTrust(
 /** Mutate `trustedOrcaHooks` atomically on a paired server, falling back to serialized `ui.get`/`ui.set` on older hosts. */
 export function mutatePairedHostOrcaHookTrust(
   hostId: ExecutionHostId | null | undefined,
-  mutation: UiMutateOrcaHookTrustParams
+  mutation: UiMutateOrcaHookTrustParams,
+  options: { requireAtomic?: boolean } = {}
 ): Promise<PersistedTrustedOrcaHooks | null> {
   const target = ipcOrRuntimeTargetForHostId(hostId)
   if (!target || target.kind !== 'environment') {
@@ -162,9 +163,16 @@ export function mutatePairedHostOrcaHookTrust(
         mutation,
         { timeoutMs: 15_000 }
       )
-      return recordWrittenPairedTrust(envId, sanitizeTrustedOrcaHooks(saved?.ui?.trustedOrcaHooks))
+      const savedTrust = saved?.ui?.trustedOrcaHooks
+      if (
+        options.requireAtomic &&
+        (!savedTrust || typeof savedTrust !== 'object' || Array.isArray(savedTrust))
+      ) {
+        throw new Error('Paired host returned no approval map')
+      }
+      return recordWrittenPairedTrust(envId, sanitizeTrustedOrcaHooks(savedTrust))
     } catch (error) {
-      if (!hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+      if (options.requireAtomic || !hasRuntimeRpcErrorCode(error, 'method_not_found')) {
         throw error
       }
       // Older paired servers lack `ui.mutateOrcaHookTrust`; fall back to a serialized read-modify-write.
@@ -202,6 +210,21 @@ export function mutatePairedHostOrcaHookTrust(
     }
   })
   return next
+}
+
+// A legacy whole-map write could restore another client's concurrent revocation.
+export async function revokePairedHostOrcaHookTrust(
+  hostId: ExecutionHostId,
+  repoId: string
+): Promise<void> {
+  const trust = await mutatePairedHostOrcaHookTrust(
+    hostId,
+    { action: 'clear', repoId },
+    { requireAtomic: true }
+  )
+  if (!trust || Object.hasOwn(trust, repoId)) {
+    throw new Error('Paired host did not confirm revocation')
+  }
 }
 
 export function syncPairedHostOrcaHookTrustMutation(

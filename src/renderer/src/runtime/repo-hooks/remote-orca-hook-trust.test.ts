@@ -11,6 +11,7 @@ vi.mock('../rpc/calls/runtime-rpc-call', () => ({
 import {
   mutatePairedHostOrcaHookTrust,
   readPairedHostOrcaHookTrust,
+  revokePairedHostOrcaHookTrust,
   subscribePairedHostOrcaHookTrust
 } from './remote-orca-hook-trust'
 
@@ -18,6 +19,57 @@ describe('paired host orca.yaml hook trust concurrency invariants', () => {
   beforeEach(() => {
     callRuntimeRpcMock.mockReset()
   })
+
+  it.each(['setup-only', 'recognized', 'unknown', 'stale'])(
+    'does not restore concurrent revocations with a %s server approval snapshot',
+    async (snapshot) => {
+      const hostId = `runtime:revocation-${snapshot}` as const
+      const full = { all: { approvedAt: 1 } }
+      const partial = { setup: { contentHash: 'setup', approvedAt: 2 } }
+      const current = snapshot === 'setup-only' ? partial : full
+      let server: PersistedTrustedOrcaHooks = { target: current, other: full }
+      let legacy = true
+      let stale: PersistedTrustedOrcaHooks | undefined
+      callRuntimeRpcMock.mockImplementation(async (_, method, params) => {
+        if (method === 'ui.get') {
+          return { ui: { trustedOrcaHooks: stale ?? { ...server } } }
+        }
+        if (method === 'ui.mutateOrcaHookTrust') {
+          // An independent client revokes while this client still sees the old map.
+          stale = { ...server }
+          delete server.other
+          if (legacy) {
+            throw new RuntimeRpcCallError(
+              {
+                id: 'legacy',
+                ok: false,
+                error: { code: 'method_not_found', message: 'Unknown method' }
+              },
+              { kind: 'environment', environmentId: 'legacy' }
+            )
+          }
+          delete server[params.repoId]
+        } else if (method === 'ui.set') {
+          server = params.trustedOrcaHooks
+        } else {
+          throw new Error('Unexpected method')
+        }
+        return { ui: { trustedOrcaHooks: { ...server } } }
+      })
+      if (snapshot !== 'unknown') {
+        await readPairedHostOrcaHookTrust(hostId)
+      }
+      if (snapshot === 'stale') {
+        server.target = partial
+      }
+      await expect(revokePairedHostOrcaHookTrust(hostId, 'target')).rejects.toThrow()
+      expect(server).toEqual({ target: snapshot === 'stale' ? partial : current })
+      legacy = false
+      server.other = full
+      await revokePairedHostOrcaHookTrust(hostId, 'target')
+      expect(server).toEqual({})
+    }
+  )
 
   it('serializes concurrent legacy fallback writes so neither mutation clobbers the other', async () => {
     let serverTrust: PersistedTrustedOrcaHooks = {}
