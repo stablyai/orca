@@ -24,6 +24,10 @@ export type ActionResult = {
     at: number
     url?: string
     files?: MessageFile[]
+    // Each emoji's name, as Slack names it, and how many reacted with it; absent with none.
+    reactions?: Record<string, number>
+    // A thread root's: how many replies its thread holds; absent on any other message.
+    replies?: number
   })[]
   // A file read with --download: where to stream it from, with the ticket that opens it.
   download?: MessageFile & { data?: string; url?: string; ticket?: string }
@@ -49,6 +53,25 @@ const findLine = (view: RefView) => {
 }
 
 const authorName = (name: string) => inlineUntrusted(name, 64) || 'someone'
+
+// The longest reaction name Orca Cloud passes on (the connector contract's limit), so two names
+// that differ only past a shorter cut still print apart.
+const REACTION_NAME_MAX = 256
+
+// A workspace names its own emoji, so each name is someone else's word on Orca's line.
+const reactionsLine = (reactions: Record<string, number> | undefined): string[] => {
+  const counts = Object.entries(reactions ?? {})
+  return counts.length === 0
+    ? []
+    : [
+        `[Orca: reactions ${counts.map(([name, count]) => `:${inlineUntrusted(name, REACTION_NAME_MAX)}: ${count}`).join(', ')}]`
+      ]
+}
+
+const repliesLine = (replies: number | undefined): string[] =>
+  replies === undefined
+    ? []
+    : [`[Orca: ${replies} ${replies === 1 ? 'reply' : 'replies'} in its thread]`]
 
 export function formatActionResult(verb: SlackVerb | 'attach', result: ActionResult): string {
   switch (verb) {
@@ -76,7 +99,9 @@ export function formatActionResult(verb: SlackVerb | 'attach', result: ActionRes
           ...(message.files ?? []).map(
             (file) =>
               `[Orca: file ${file.id}: ${authorName(file.name)}${file.type ? `, ${file.type}` : ''}${file.size === undefined ? '' : `, ${formatFileSize(file.size)}`}; --download ${file.id} saves it]`
-          )
+          ),
+          ...reactionsLine(message.reactions),
+          ...repliesLine(message.replies)
         ].join('\n')
       )
       return [
