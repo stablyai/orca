@@ -127,6 +127,8 @@ export class ClaudeHookService {
     }
   }
 
+  getConfigPath = (dir?: string): string => getConfigPath(this.options.settings, dir)
+
   getStatus(options: ClaudeHookTargetOptions = {}): AgentHookInstallStatus {
     const refused = refuseProfileAtDefaultHome(this.options, options.configDir)
     if (refused) {

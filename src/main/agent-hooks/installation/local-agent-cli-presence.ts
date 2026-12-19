@@ -24,7 +24,7 @@ import { mergePersistedWindowsPathAsync } from '../../pty/environment/windows-en
 import { resolvePathEnvKey } from '../../pty/environment/windows-path-segment-merge'
 import {
   isUnderWindowsDriveMount,
-  readGuestWindowsDriveMounts
+  readGuestWindowsDriveMountsAsync
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 
 export type LocalCliPresenceState = 'found' | 'missing' | 'unknown'
@@ -220,7 +220,7 @@ export async function detectLocalManagedAgentCliPresence<K extends string = Agen
   await maybeHydrateShellPath(options)
   const platform = options.platform ?? process.platform
   const delimiter = options.pathDelimiter ?? pathApiForPlatform(platform).delimiter
-  const guestMounts = options.guestWindowsDriveMounts ?? readGuestWindowsDriveMounts()
+  const guestMounts = options.guestWindowsDriveMounts ?? (await readGuestWindowsDriveMountsAsync())
   const dirs = pathEntries(await resolveSearchPath(options, platform), delimiter, platform).filter(
     (dir) => !isUnderWindowsDriveMount(dir, guestMounts)
   )

@@ -13,10 +13,8 @@ import {
 import { normalizeDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import {
-  isAgentStatusHooksEnabled,
-  isAgentStatusHooksEnabledForAgent
-} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { isAgentStatusHooksEnabled } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+export { shouldContinueManagedHookStartup } from './managed-agent-hook-startup'
 import { probeClaudeCliVersion } from '../../claude/cli-capabilities/claude-hook-event-versions'
 import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
 import {
@@ -49,6 +47,8 @@ type InstallOptions = {
   onInstallError?: (agent: AgentHookTarget, error: unknown) => void
   shouldContinue?: (agent: AgentHookTarget) => boolean
   agents?: readonly AgentHookTarget[]
+  /** Observed running CLIs (e.g. via shell aliases) treated as present even if absent from desktop PATH. */
+  knownPresentAgents?: readonly AgentHookTarget[]
   consentActive?: boolean
 }
 
@@ -70,14 +70,6 @@ export function resolveStartupManagedHookAction(
   settings: ManagedHookSettings
 ): StartupManagedHookAction {
   return isAgentStatusHooksEnabled(settings) ? 'install' : 'skip'
-}
-
-export function shouldContinueManagedHookStartup(
-  isQuitting: boolean,
-  settings: ManagedHookSettings,
-  agent: AgentHookTarget
-): boolean {
-  return !isQuitting && isAgentStatusHooksEnabledForAgent(settings, agent)
 }
 
 function errorStatus(agent: AgentHookTarget, error: unknown): AgentHookInstallStatus {
@@ -164,7 +156,11 @@ export async function installManagedAgentHooks(
     const target = getManagedAgentHookTarget(agent)
     return target ? [target] : []
   })
-  let presenceByAgent
+  const knownPresent = options.knownPresentAgents?.length
+    ? new Set(options.knownPresentAgents)
+    : null
+  let presenceByAgent: Awaited<ReturnType<typeof detectLocalManagedAgentCliPresence>> = {}
+  let presenceErrorDetail: string | null = null
   try {
     presenceByAgent =
       targets.length === 0 && installers.some(([agent]) => !isAllowed(agent))
@@ -173,16 +169,18 @@ export async function installManagedAgentHooks(
             shouldHydrateShellPath: options.shouldHydrateShellPath
           })
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error)
-    const skipped = installers.map(([agent]) =>
-      disabled.has(agent)
-        ? skippedStatus(agent, 'agent_disabled', 'Agent is disabled in Settings.')
-        : !isAllowed(agent)
-          ? skippedStatus(agent, 'not_consented', AGENT_HOOK_NOT_CONSENTED_DETAIL)
-          : skippedStatus(agent, 'cli_presence_unknown', detail)
-    )
-    recordManagedAgentHookOutcomes(skipped)
-    return skipped
+    presenceErrorDetail = error instanceof Error ? error.message : String(error)
+    if (!knownPresent) {
+      const skipped = installers.map(([agent]) =>
+        disabled.has(agent)
+          ? skippedStatus(agent, 'agent_disabled', 'Agent is disabled in Settings.')
+          : !isAllowed(agent)
+            ? skippedStatus(agent, 'not_consented', AGENT_HOOK_NOT_CONSENTED_DETAIL)
+            : skippedStatus(agent, 'cli_presence_unknown', presenceErrorDetail ?? '')
+      )
+      recordManagedAgentHookOutcomes(skipped)
+      return skipped
+    }
   }
 
   const { shouldContinue } = options
@@ -208,18 +206,20 @@ export async function installManagedAgentHooks(
       continue
     }
     const presence = presenceByAgent[agent]
-    if (presence?.state !== 'found') {
+    if (presence?.state !== 'found' && !knownPresent?.has(agent)) {
       results.push(
         skippedStatus(
           agent,
-          presence?.state === 'unknown' ? 'cli_presence_unknown' : 'cli_not_found',
-          'CLI not found; managed hook install skipped.'
+          presence?.state === 'unknown' || presenceErrorDetail !== null
+            ? 'cli_presence_unknown'
+            : 'cli_not_found',
+          presenceErrorDetail ?? 'CLI not found; managed hook install skipped.'
         )
       )
       continue
     }
     const cliVersion =
-      agent === 'claude' && presence.executablePath
+      agent === 'claude' && presence?.state === 'found' && presence.executablePath
         ? await probeClaudeCliVersion(presence.executablePath)
         : null
     results.push(

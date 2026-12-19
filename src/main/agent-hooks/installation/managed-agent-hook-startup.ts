@@ -1,8 +1,6 @@
-import { isAgentHookInstallAllowed } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import {
-  isAgentStatusHooksEnabled,
-  isAgentStatusHooksEnabledForAgent
-} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { isAgentHookInstallEnabled } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import type { AgentHookTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { isAgentStatusHooksEnabled } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { startCodexHooks } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 import {
   ensureAgentHookBirthProof,
@@ -14,6 +12,14 @@ import { hydrateAgentCliShellPath } from './local-agent-cli-presence'
 import type { installManagedAgentHooks } from './managed-agent-hook-controls'
 
 type StartupHookSettings = NonNullable<Parameters<typeof installManagedAgentHooks>[0]>
+
+export function shouldContinueManagedHookStartup(
+  isQuitting: boolean,
+  settings: StartupHookSettings | null,
+  agent: AgentHookTarget
+): boolean {
+  return !isQuitting && isAgentHookInstallEnabled(settings, agent)
+}
 
 export function reconcileStartupManagedAgentHooks(host: {
   getSettings: () => StartupHookSettings
@@ -32,7 +38,7 @@ export function reconcileStartupManagedAgentHooks(host: {
         shouldHydrateShellPath: host.shouldHydrateShellPath,
         onInstallError: recordManagedHookInstallFailure,
         shouldContinue: (agent) =>
-          !host.isQuitting() && isAgentStatusHooksEnabledForAgent(host.getSettings(), agent)
+          !host.isQuitting() && isAgentHookInstallEnabled(host.getSettings(), agent)
       })
     })
     .catch((error: unknown) =>
@@ -55,13 +61,7 @@ export function startDesktopAgentHooks(host: {
     startAfter: host.providerMaintenanceReady,
     // pathReady is not releasable by early pane spawns, so Codex reconcile never outraces birthProof.
     pathReady: birthProof ? Promise.all([birthProof, pathReady]) : pathReady,
-    isEnabled: () => {
-      const settings = host.store.getSettings()
-      return (
-        isAgentStatusHooksEnabledForAgent(settings, 'codex') &&
-        isAgentHookInstallAllowed(settings, 'codex')
-      )
-    },
+    isEnabled: () => isAgentHookInstallEnabled(host.store.getSettings(), 'codex'),
     resolveLaunchHome: host.resolveCodexLaunchHome
   })
   if (host.installManagedHooks) {

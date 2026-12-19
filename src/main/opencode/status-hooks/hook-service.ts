@@ -286,6 +286,11 @@ export class OpenCodeHookService {
     writeOpenCodeOverlayManifest(overlayDir, nextManifest)
   }
 
+  installCanonicalPlugin(configDir = resolveOpenCodeConfigDirectory()): string {
+    this.writePluginToConfigDir(configDir)
+    return join(configDir, 'plugins', this.pluginFileName)
+  }
+
   private writePluginIntoOverlay(overlayDir: string): void {
     this.writePluginToDirectory(overlayDir, 'overlay')
   }

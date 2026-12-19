@@ -27,6 +27,7 @@ import { scheduleSave } from '../profile-writing/write-scheduling'
 import {
   recordSwitchWrites,
   createSettingsFlushRollback,
+  shouldRollbackSettingsOnIndeterminate,
   type SwitchWrites
 } from './settings-flush-rollback'
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
@@ -163,7 +164,7 @@ export class ProfilePreferences {
             }
           }
         },
-        rollbackOnIndeterminate: 'agentCliUpdateMode' in updates || enablingRail
+        rollbackOnIndeterminate: shouldRollbackSettingsOnIndeterminate(updates, enablingRail)
       }
     })
     publishLiveChanges(options.originWebContentsId)

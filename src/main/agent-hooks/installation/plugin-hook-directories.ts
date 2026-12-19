@@ -8,7 +8,8 @@ import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plu
 import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 import { readShellStartupEnvVarsAsync } from '../../pty/shell-startup/shell-startup-env-async'
 
-export type PluginHookAgent = 'opencode' | 'pi' | 'omp' | 'prime-agent'
+export type PluginHookAgent = 'opencode' | 'opencode2' | 'pi' | 'omp' | 'prime-agent'
+type PiPluginHookAgent = 'pi' | 'omp' | 'prime-agent'
 
 export type PluginHookLocations = {
   homeDir?: string
@@ -18,7 +19,7 @@ export type PluginHookLocations = {
 }
 
 const AGENT_DIR_MAX_LENGTH = 32_768
-const PI_HOMES: readonly { agent: PluginHookAgent; dir: string; envVar: string }[] = [
+const PI_HOMES: readonly { agent: PiPluginHookAgent; dir: string; envVar: string }[] = [
   { agent: 'pi', dir: '.pi', envVar: 'PI_CODING_AGENT_DIR' },
   { agent: 'omp', dir: '.omp', envVar: 'PI_CODING_AGENT_DIR' },
   { agent: 'prime-agent', dir: '.prime', envVar: 'PRIME_AGENT_CODING_AGENT_DIR' }
