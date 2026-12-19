@@ -36,4 +36,17 @@ describe('externalChromiumCommandArguments browserExec', () => {
       )
     }
   })
+  it('permits reads and rejects cookie changes in attached Chromium command batches', () => {
+    const options = { attached: true }
+    expect(
+      externalChromiumCommandArguments('browserExec', { command: 'cookies get' }, options)
+    ).toEqual(['cookies', 'get'])
+    expect(() =>
+      externalChromiumCommandArguments(
+        'browserExec',
+        { command: "batch 'cookies set draft sample'" },
+        options
+      )
+    ).toThrow('cookie changes')
+  })
 })

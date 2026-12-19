@@ -272,7 +272,6 @@
 1 src/main/orcad/artifact-slots/orcad-artifact-identity.ts
 2 src/main/orcad/artifact-slots/orcad-artifact-materializer.ts
 2 src/main/orcad/artifact-slots/orcad-daemon-slot-pins.ts
-2 src/main/orcad/browser-providers/orcad-agent-browser-binary.ts
 4 src/main/orcad/credentials/orcad-plaintext-credential-migration.ts
 11 src/main/orcad/credentials/orcad-secret-key-record.ts
 2 src/main/orcad/host-lifecycle/idle-exit/orcad-idle-stop-record.ts
