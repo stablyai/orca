@@ -32,7 +32,7 @@ export function SharedCodexServersExperimentalSetting({
       updateSettings({ ...updates, experimentalSharedCodexServersUserSet: true }),
     [updateSettings]
   )
-  const { setting, update } = useHostSetting({
+  const { setting, readOnly, update } = useHostSetting({
     owner: hostScope.target,
     available: hostScope.available,
     settingKey: 'experimentalSharedCodexServers',
@@ -41,6 +41,16 @@ export function SharedCodexServersExperimentalSetting({
     updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
   })
   const enabled = setting.state === 'ready' && setting.value
+  const copy =
+    setting.state === 'error' || !hostScope.available
+      ? t('components.settings.hostScope.loadFailed', 'Could not load settings for this host.')
+      : setting.state === 'unsupported' || readOnly
+        ? getHostSettingUnsupportedNote(hostLabel, t)
+        : t(
+            'components.settings.experimental.sharedCodexServers.hostCopy',
+            'Uses less memory and starts new chats faster. If a shared process crashes, all of its chats reconnect. Applies to Codex chats on {{host}} started after you change it.',
+            { host: hostLabel }
+          )
   return (
     <SearchableSetting
       title={t(
@@ -63,19 +73,11 @@ export function SharedCodexServersExperimentalSetting({
               'Shared Codex servers'
             )}
           </Label>
-          <p className="text-xs text-muted-foreground">
-            {setting.state === 'unsupported'
-              ? getHostSettingUnsupportedNote(hostLabel, t)
-              : t(
-                  'components.settings.experimental.sharedCodexServers.hostCopy',
-                  'Uses less memory and starts new chats faster. If a shared process crashes, all of its chats reconnect. Applies to Codex chats on {{host}} started after you change it.',
-                  { host: hostLabel }
-                )}
-          </p>
+          <p className="text-xs text-muted-foreground">{copy}</p>
         </div>
         <Switch
           checked={enabled}
-          disabled={setting.state !== 'ready' || !hostScope.available}
+          disabled={setting.state !== 'ready' || !hostScope.available || readOnly}
           aria-label={t(
             'auto.components.settings.ExperimentalPane.sharedCodexServers.toggleLabel',
             'Toggle shared Codex servers'
