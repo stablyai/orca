@@ -211,13 +211,17 @@ export async function attachJournal(input: {
 const ADOPTED_HANDLE_FENCE = 1
 
 function adoptedProviderHandleLink(
-  handle: AgentSessionProviderHandle,
+  adopt: NonNullable<AgentSessionAttachParams['adopt']>,
   observedAt: number
 ): AgentSessionProviderHandleLink {
+  const { providerHandle: handle, transcriptPath } = adopt
   return {
     linkId: agentSessionProviderHandleLinkId(handle.agent, ADOPTED_HANDLE_FENCE, handle.nativeId),
     handle,
     origin: 'adopted',
+    ...(handle.agent === 'antigravity' && transcriptPath
+      ? { antigravityTranscript: transcriptPath }
+      : {}),
     mintedAtFence: ADOPTED_HANDLE_FENCE,
     observedAt
   }
@@ -250,7 +254,7 @@ export function reserveRequestFor(input: {
     ...(params.adopt
       ? {
           // New records begin at fence 1, matching the owner probe’s required head fence.
-          adoptedHandleLink: adoptedProviderHandleLink(params.adopt.providerHandle, input.now)
+          adoptedHandleLink: adoptedProviderHandleLink(params.adopt, input.now)
         }
       : {}),
     ...(input.userConversationName === undefined

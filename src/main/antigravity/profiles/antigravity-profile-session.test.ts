@@ -9,17 +9,7 @@ import { settleAcpSessionMigration } from '../../acp/launch/acp-session-store-mi
 import { createChatFileCleanup } from '../../native-chat/chat-files/chat-file-cleanup'
 import * as stranded from '../agy-stranded-login'
 import * as credentials from '../../credentials/integration-credential-file'
-import {
-  symlink,
-  link,
-  lstat,
-  mkdir,
-  mkdtemp,
-  readFile,
-  readdir,
-  rm,
-  writeFile
-} from 'node:fs/promises'
+import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -42,12 +32,12 @@ const installation = (id: string) => `${id.repeat(8)}-1111-4111-8111-11111111111
 const token = 'antigravity-oauth-token'
 const unified = `${token}-unified`
 const marker = `${unified}-session`
-const read = (folder: string, name: string) => readFile(join(folder, name), 'utf8')
+const read = (folder: string, name: string) => fs.readFile(join(folder, name), 'utf8')
 const store = (args: readonly string[]) => dirname(resolveAntigravityBrainDir({ args, env: {} }))
 const launch = { fullAccess: false, pluginDirs: [] }
 const assertCurrent = () => undefined
 beforeEach(async () => {
-  dataDirectory = await mkdtemp(join(tmpdir(), 'profile-chat-'))
+  dataDirectory = await fs.mkdtemp(join(tmpdir(), 'profile-chat-'))
   userHome = join(dataDirectory, 'user')
   vi.stubEnv('HOME', userHome)
   vi.stubEnv('USERPROFILE', userHome)
@@ -56,15 +46,15 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
-  await rm(dataDirectory, { recursive: true, force: true })
+  await fs.rm(dataDirectory, { recursive: true, force: true })
 })
 
 async function profile(id: string) {
   const { profileDir, appDataDir } = await ensureAntigravityProfileDir(dataDirectory, id, {
     userHome
   })
-  await writeFile(join(appDataDir, token), JSON.stringify({ access_token: id }))
-  await writeFile(join(appDataDir, 'installation_id'), installation(id))
+  await fs.writeFile(join(appDataDir, token), JSON.stringify({ access_token: id }))
+  await fs.writeFile(join(appDataDir, 'installation_id'), installation(id))
   const accountHome = { variable: 'GEMINI_HOME', path: profileDir }
   const bound = acpLaunchSpecForAccount(spec, accountHome)
   const env = bound.account.environment(accountHome, {
@@ -91,32 +81,32 @@ it('keeps concurrent chat and bot credentials private across account changes and
   expect(await read(second, token)).toBe('{"access_token":"B"}')
   expect(await read(bot, 'installation_id')).toBe(installation('A'))
   expect(await read(second, 'installation_id')).toBe(installation('B'))
-  expect((await lstat(join(first, token))).nlink).toBe(1)
-  await writeFile(join(first, token), 'slot refresh')
+  expect((await fs.lstat(join(first, token))).nlink).toBe(1)
+  await fs.writeFile(join(first, token), 'slot refresh')
   expect(await read(a.appDataDir, token)).toBe('{"access_token":"A"}')
   const refresh = JSON.stringify({ unified: true, token: { access_token: 'new' } })
-  await writeFile(join(a.appDataDir, unified), refresh)
-  await writeFile(join(a.appDataDir, marker), '')
+  await fs.writeFile(join(a.appDataDir, unified), refresh)
+  await fs.writeFile(join(a.appDataDir, marker), '')
   await Promise.all([a.start('chat'), a.start('bot')])
   for (const dir of [first, bot]) {
     expect(await read(dir, unified)).toBe(refresh)
     expect(await read(dir, marker)).toBe('')
-    expect(await readdir(dir)).not.toContain(token)
+    expect(await fs.readdir(dir)).not.toContain(token)
   }
   expect(await read(second, token)).toBe('{"access_token":"B"}')
-  await rm(join(a.appDataDir, marker))
+  await fs.rm(join(a.appDataDir, marker))
   await a.start('chat')
-  expect((await readdir(first)).filter((n) => n.startsWith(token))).toEqual([token])
+  expect((await fs.readdir(first)).filter((n) => n.startsWith(token))).toEqual([token])
   expect(await read(bot, unified)).toBe(refresh)
 })
 
 it('copies an old conversation for chat, fork and terminal without changing the original', async () => {
   const a = await profile('A')
   const { external, db, log } = await history()
-  const before = await readdir(external, { recursive: true })
+  const before = await fs.readdir(external, { recursive: true })
   const parent = await a.start('chat', 'old')
   expect(await read(parent, db)).toBe('external')
-  await writeFile(join(parent, db), 'parent')
+  await fs.writeFile(join(parent, db), 'parent')
   expect(
     await findAntigravitySessionTranscript({
       ...a.input,
@@ -133,7 +123,7 @@ it('copies an old conversation for chat, fork and terminal without changing the 
   })
   const child = store(fork.args)
   expect(await read(child, db)).toBe('parent')
-  await writeFile(join(child, 'conversations', 'new.db'), 'fork')
+  await fs.writeFile(join(child, 'conversations', 'new.db'), 'fork')
   await fork.finalize('new')
   await fork.cleanup()
   expect(await read(child, 'conversations/new.db')).toBe('fork')
@@ -150,10 +140,12 @@ it('copies an old conversation for chat, fork and terminal without changing the 
   expect(await resume('different')).toBe(false)
   expect(await resume('old')).toBe(true)
   expect(await read(a.appDataDir, db)).toBe('external')
-  expect(await readdir(external, { recursive: true })).toEqual(before)
+  expect(await fs.readdir(external, { recursive: true })).toEqual(before)
   expect(await read(external, db)).toBe('external')
   expect(await read(external, log)).toBe('original')
-  await expect(lstat(join(external, 'installation_id'))).rejects.toMatchObject({ code: 'ENOENT' })
+  await expect(fs.lstat(join(external, 'installation_id'))).rejects.toMatchObject({
+    code: 'ENOENT'
+  })
 })
 
 it('uses the bound profile for tool configuration, discovery and disposable naming', async () => {
@@ -175,8 +167,8 @@ it('uses the bound profile for tool configuration, discovery and disposable nami
     '--app-data-dir',
     'antigravity-cli'
   ])
-  await mkdir(join(profileDir, 'config'))
-  await writeFile(
+  await fs.mkdir(join(profileDir, 'config'))
+  await fs.writeFile(
     join(profileDir, 'config', 'mcp_config.json'),
     JSON.stringify({ mcpServers: { private: { url: 'https://example.org/tools' } } })
   )
@@ -189,7 +181,7 @@ it('uses the bound profile for tool configuration, discovery and disposable nami
   const probe = await listing.createSessionFolder!(dataDirectory)
   const args = await listing.argsInSessionFolder!(probe.path, bound.args(launch), input.env)
   expect(store(args)).toBe(probe.path)
-  const folder = await mkdtemp(join(dataDirectory, 'naming-'))
+  const folder = await fs.mkdtemp(join(dataDirectory, 'naming-'))
   const task = spec.textTaskHome(input.accountHome, folder)!
   await task.spec.account.prepare?.(input.env)
   expect(store(task.spec.args(launch))).toBe(folder)
@@ -206,14 +198,13 @@ it('uses the bound profile for tool configuration, discovery and disposable nami
   expect(host.env).not.toHaveProperty('AGY_CLI_FORCE_FILE_TOKEN_STORAGE')
 })
 
-async function history() {
-  const external = join(userHome, '.gemini', 'antigravity-cli')
+async function history(external = join(userHome, '.gemini', 'antigravity-cli')) {
   const db = join('conversations', 'old.db')
   const log = join('brain', 'old', '.system_generated', 'logs', 'transcript_full.jsonl')
-  await mkdir(join(external, 'conversations'), { recursive: true })
-  await mkdir(dirname(join(external, log)), { recursive: true })
-  await writeFile(join(external, db), 'external')
-  await writeFile(join(external, log), 'original')
+  await fs.mkdir(join(external, 'conversations'), { recursive: true })
+  await fs.mkdir(dirname(join(external, log)), { recursive: true })
+  await fs.writeFile(join(external, db), 'external')
+  await fs.writeFile(join(external, log), 'original')
   return { external, db, log }
 }
 
@@ -227,7 +218,11 @@ it.each([
   async (explicit, key) => {
     const a = await profile('A')
     const { external, db, log } = await history()
-    await writeFile(
+    await history(a.appDataDir)
+    await fs.writeFile(join(a.appDataDir, db), 'stale')
+    const privateLog = join(a.appDataDir, log)
+    await (explicit ? fs.writeFile(privateLog, 'stale') : fs.rm(privateLog))
+    await fs.writeFile(
       join(external, 'settings.json'),
       JSON.stringify(key ? { modelProvider: 'key' } : {})
     )
@@ -306,6 +301,7 @@ it.each([
         sessionId: record.sessionId,
         dataDirectory,
         accountHome: record.accountHome,
+        adoptedTranscript: record.providerHandleChain[0].antigravityTranscript,
         resume
       }),
       assertCurrent
@@ -323,15 +319,14 @@ it.each([
     expect(await read(slot, log)).toBe('original')
     expect(await read(external, db)).toBe('external')
     expect(await read(external, log)).toBe('original')
-    expect(await readdir(external)).not.toContain('installation_id')
+    expect(await fs.readdir(external)).not.toContain('installation_id')
   }
 )
 
 it('refuses linked destinations without touching external history', async () => {
   const a = await profile('A')
   const { external, db, log } = await history()
-  await symlink(join(external, 'brain'), join(a.appDataDir, 'brain'), 'junction')
-  await expect(
+  const resume = () =>
     prepareAntigravitySlotResumeForTerminal({
       dataDirectory,
       userHome,
@@ -339,12 +334,24 @@ it('refuses linked destinations without touching external history', async () => 
       filePath: join(external, log),
       isConversationOwned: () => false
     })
-  ).rejects.toThrow()
+  for (const name of ['conversations', 'brain']) {
+    const target = join(a.appDataDir, name)
+    await fs.symlink(
+      name === 'brain' ? join(external, name) : await fs.mkdtemp(join(dataDirectory, 'empty-')),
+      target,
+      'junction'
+    )
+    const before = await fs.readdir(a.appDataDir)
+    await expect(resume()).rejects.toThrow()
+    expect(await fs.readdir(a.appDataDir)).toEqual(before)
+    await fs.rm(target)
+  }
   const slot = await a.start('chat')
-  for (const alias of process.platform === 'win32' ? [link] : [link, symlink]) {
-    await alias(join(external, db), join(slot, db))
-    await expect(a.start('chat', 'old')).rejects.toThrow('Unsafe')
-    await rm(join(slot, db))
+  for (const alias of process.platform === 'win32' ? [fs.link] : [fs.link, fs.symlink]) {
+    const leaf = join(slot, 'conversations', 'old.DB')
+    await alias(join(external, db), leaf)
+    await expect(a.start('chat')).rejects.toThrow('Unsafe')
+    await fs.rm(leaf)
   }
   expect(await read(external, db)).toBe('external')
   expect(await read(external, log)).toBe('original')
@@ -354,18 +361,18 @@ it.each([true, false])('isolates writable MCP credentials (seeded %s)', async (s
   const a = await profile('A')
   const mcp = 'mcp_oauth_tokens.json'
   if (seeded) {
-    await writeFile(join(a.appDataDir, mcp), 'canonical')
+    await fs.writeFile(join(a.appDataDir, mcp), 'canonical')
   }
   const first = await a.start('first')
   const second = await a.start('second')
-  await writeFile(join(first, mcp), 'changed')
-  await writeFile(join(first, 'installation_id'), 'changed')
+  await fs.writeFile(join(first, mcp), 'changed')
+  await fs.writeFile(join(first, 'installation_id'), 'changed')
   expect(await read(a.appDataDir, 'installation_id')).toBe(installation('A'))
   for (const dir of [a.appDataDir, second]) {
     if (seeded) {
       expect(await read(dir, mcp)).toBe('canonical')
     } else {
-      expect(await readdir(dir)).not.toContain(mcp)
+      expect(await fs.readdir(dir)).not.toContain(mcp)
     }
   }
 })
@@ -373,18 +380,18 @@ it.each([true, false])('isolates writable MCP credentials (seeded %s)', async (s
 it('restores the selected unified login on a mid-refresh change and strips retired slots after exit', async () => {
   const a = await profile('A')
   const saved = JSON.stringify({ unified: true, token: { access_token: 'one' } })
-  await writeFile(join(a.appDataDir, unified), saved)
-  await writeFile(join(a.appDataDir, marker), '')
+  await fs.writeFile(join(a.appDataDir, unified), saved)
+  await fs.writeFile(join(a.appDataDir, marker), '')
   const slot = await a.start('chat')
-  await writeFile(join(slot, 'conversations', 'old.db'), 'history')
-  await writeFile(join(a.appDataDir, unified), saved.replace('one', 'two'))
+  await fs.writeFile(join(slot, 'conversations', 'old.db'), 'history')
+  await fs.writeFile(join(a.appDataDir, unified), saved.replace('one', 'two'))
   const write = credentials.writeCredentialFileAtomic
   const changing = vi
     .spyOn(credentials, 'writeCredentialFileAtomic')
     .mockImplementation(async (...args) => {
       const result = await write(...args)
       if (args[0] === join(slot, unified)) {
-        await writeFile(join(a.appDataDir, unified), saved)
+        await fs.writeFile(join(a.appDataDir, unified), saved)
       }
       return result
     })
@@ -393,17 +400,20 @@ it('restores the selected unified login on a mid-refresh change and strips retir
   expect(await read(slot, marker)).toBe('')
   const cache = join(slot, 'cache', 'acp-auth-state.json')
   const sentinel = join(dataDirectory, 'sentinel')
-  await writeFile(sentinel, 'original')
-  await (process.platform === 'win32' ? link : symlink)(sentinel, cache)
+  await fs.writeFile(sentinel, 'original')
+  await (process.platform === 'win32' ? fs.link : fs.symlink)(sentinel, cache)
   changing.mockRestore()
   await a.start('chat')
-  await expect(lstat(cache)).rejects.toMatchObject({ code: 'ENOENT' })
-  expect(await readFile(sentinel, 'utf8')).toBe('original')
+  await expect(fs.lstat(cache)).rejects.toMatchObject({ code: 'ENOENT' })
+  expect(await fs.readFile(sentinel, 'utf8')).toBe('original')
+  const b = await profile('B')
+  const other = await b.start('chat')
+  await fs.mkdir(join(slot, 'mcp_oauth_tokens.json'))
   const publish = vi.spyOn(stranded, 'publishStrandedAgyLogin')
   const record = agentSessionRecordFixture({
     sessionId: 'chat',
     provider: 'antigravity',
-    accountHome: (await profile('B')).input.accountHome
+    accountHome: b.input.accountHome
   })
   let live = true
   const cleanup = createChatFileCleanup({
@@ -420,10 +430,12 @@ it('restores the selected unified login on a mid-refresh change and strips retir
   expect(await read(slot, unified)).toBe(saved)
   live = false
   await cleanup.chatAgentEnded(record)
-  expect((await readdir(slot)).filter((name) => name.startsWith(token))).toEqual([])
+  expect((await fs.readdir(slot)).filter((name) => name.startsWith(token))).toEqual([])
   expect(await read(slot, 'conversations/old.db')).toBe('history')
+  expect(await fs.readdir(other)).not.toContain(token)
   await cleanup.chatForgotten(record)
-  await expect(lstat(slot)).rejects.toMatchObject({ code: 'ENOENT' })
+  await expect(fs.lstat(other)).rejects.toMatchObject({ code: 'ENOENT' })
+  await expect(fs.lstat(slot)).rejects.toMatchObject({ code: 'ENOENT' })
   expect(publish).not.toHaveBeenCalled()
 })
 
@@ -453,23 +465,39 @@ it('reserves a fork until cleanup and never deletes an occupied target', async (
   )
   const temp = await fork()
   await expect(temp.finalize('missing')).rejects.toThrow('Missing')
+  const dir = store(temp.args)
+  const subs = join(dir, 'brain/new/.system_generated/subagents')
+  await fs.mkdir(subs, { recursive: true })
+  await fs.writeFile(join(subs, 'C.json'), '{}')
+  await fs.writeFile(join(dir, 'conversations/new.db'), 'new')
+  const canonical = join(a.appDataDir, 'brain/C')
+  await fs.mkdir(canonical, { recursive: true })
+  await expect(temp.finalize('new')).rejects.toThrow()
+  await fs.mkdir(join(dir, 'brain/C'))
+  await expect(temp.finalize('new')).rejects.toThrow()
+  expect(await fs.readdir(dirname(canonical))).toEqual(['C'])
+  await fs.rmdir(canonical)
+  await temp.finalize('new')
+  expect(await read(a.appDataDir, 'conversations/new.db')).toBe('new')
   await temp.cleanup()
 })
 
 it('removes newly copied login files when initial preparation fails verification', async () => {
   const a = await profile('A')
   const mcp = 'mcp_oauth_tokens.json'
-  await writeFile(join(a.appDataDir, mcp), 'private')
+  await fs.writeFile(join(a.appDataDir, mcp), 'private')
   const write = credentials.writeCredentialFileAtomic
   let slot = ''
   vi.spyOn(credentials, 'writeCredentialFileAtomic').mockImplementation(async (...args) => {
     const result = await write(...args)
     if (args[0].endsWith(token)) {
       slot = dirname(args[0])
-      await writeFile(join(a.appDataDir, token), 'changed')
+      await fs.writeFile(join(a.appDataDir, token), 'changed')
     }
     return result
   })
   await expect(a.start('failed')).rejects.toThrow('login changed')
-  expect((await readdir(slot)).filter((name) => name.startsWith(token) || name === mcp)).toEqual([])
+  expect((await fs.readdir(slot)).filter((name) => name.startsWith(token) || name === mcp)).toEqual(
+    []
+  )
 })

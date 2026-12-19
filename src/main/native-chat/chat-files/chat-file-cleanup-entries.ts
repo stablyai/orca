@@ -9,7 +9,7 @@ import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesyste
 import { antigravitySessionSlotsRoot } from '../../antigravity/antigravity-session-store'
 import {
   cleanProfileSlot,
-  profileSlotRoots,
+  visitProfileSlots,
   deleteAntigravitySessionSlot,
   deleteAntigravitySessionSlotDir,
   stripAntigravitySessionSlot
@@ -76,10 +76,13 @@ export function createOrcaDataChatFileEntries(deps: {
 
   const cleanProfiles = async (sessionId: string, forget: boolean) => {
     let stripped = false
-    for (const root of await profileSlotRoots(stateDirectory)) {
+    const errors = await visitProfileSlots(stateDirectory, async (root) => {
       if (await cleanProfileSlot(join(root, nativeChatScratchFolderName(sessionId)), forget)) {
         stripped = true
       }
+    })
+    if (errors.length) {
+      throw new AggregateError(errors, 'Antigravity profile cleanup failed')
     }
     return stripped
   }
@@ -137,7 +140,7 @@ export function createOrcaDataChatFileEntries(deps: {
       },
       listCandidates: async () => {
         const result: ChatFileCleanupCandidate[] = []
-        for (const root of await profileSlotRoots(stateDirectory)) {
+        const errors = await visitProfileSlots(stateDirectory, async (root) => {
           result.push(
             ...(await mapDirentsYielding(root, (entry) => {
               if (!entry.isDirectory() || !isNativeChatScratchFolderName(entry.name)) {
@@ -152,6 +155,9 @@ export function createOrcaDataChatFileEntries(deps: {
               }
             }))
           )
+        })
+        if (errors.length) {
+          console.warn('Antigravity profile listing failed', errors)
         }
         return result
       }

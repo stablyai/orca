@@ -319,6 +319,7 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
     accountHome?: AgentSessionAccountHome
     env: Readonly<Record<string, string>>
     antigravityChatAuth?: AntigravityChatAuthConfig
+    adoptedTranscript?: string
     resumeNativeId?: string
     assertCurrent: () => void
   }): Promise<

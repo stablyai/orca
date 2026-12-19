@@ -4,11 +4,7 @@ import { openDirectory } from '../../shared/open-directory'
 import * as fs from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import {
-  antigravityProfilesRoot,
-  isValidAntigravityAccountId,
-  profileDirectoryIdentity
-} from './profiles/antigravity-profile-paths'
+import * as profiles from './profiles/antigravity-profile-paths'
 import { antigravitySessionSlotsRoot } from './agy-stranded-login'
 import { removeAgyLoginFromAppDataDir } from './agy-login-copy'
 import {
@@ -169,20 +165,24 @@ export async function deleteAntigravitySessionSlot(
   }
 }
 
-export async function profileSlotRoots(data: string) {
-  const root = antigravityProfilesRoot(data)
-  const roots: string[] = []
+export async function visitProfileSlots(data: string, visit: (root: string) => Promise<void>) {
+  const root = profiles.antigravityProfilesRoot(data)
+  const errors: unknown[] = []
   if ((await lstatSafe(root))?.isDirectory()) {
     for await (const entry of await openDirectory(root)) {
-      if (entry.isDirectory() && isValidAntigravityAccountId(entry.name)) {
+      if (entry.isDirectory() && profiles.isValidAntigravityAccountId(entry.name)) {
         const slots = antigravitySessionSlotsRoot(join(root, entry.name))
-        if ((await lstatSafe(slots))?.isDirectory()) {
-          roots.push(slots)
+        try {
+          if ((await lstatSafe(slots))?.isDirectory()) {
+            await visit(slots)
+          }
+        } catch (error) {
+          errors.push(error)
         }
       }
     }
   }
-  return roots
+  return errors
 }
 
 export async function cleanProfileSlot(slot: string, forget: boolean) {
@@ -192,16 +192,26 @@ export async function cleanProfileSlot(slot: string, forget: boolean) {
     }
     const root = dirname(slot)
     for (const path of [dirname(dirname(root)), dirname(root), root, slot]) {
-      await profileDirectoryIdentity(path)
+      await profiles.profileDirectoryIdentity(path)
     }
-    const files = (await fs.readdir(slot)).filter(
+    const errors: unknown[] = []
+    const failed = (error: unknown) => errors.push(error)
+    const names = await fs.readdir(slot).catch((e) => {
+      failed(e)
+      return []
+    })
+    const files = names.filter(
       (name) => isAgyLoginArtifactFileName(name) || name === MCP_TOKENS_FILE
     )
+    const options = { force: true, maxRetries: 3 }
     for (const name of files) {
-      await fs.rm(join(slot, name), { force: true, maxRetries: 3 })
+      await fs.rm(join(slot, name), options).catch(failed)
     }
     if (forget) {
-      await fs.rm(slot, { recursive: true, force: true, maxRetries: 3 })
+      await fs.rm(slot, { ...options, recursive: true }).catch(failed)
+    }
+    if (errors.length) {
+      throw new AggregateError(errors, 'Antigravity slot cleanup failed')
     }
     return forget || files.length > 0
   })

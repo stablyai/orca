@@ -24,6 +24,7 @@ import {
 } from './acp-session-store-migration'
 
 type StoreLaunchBase = AcpSessionMigrationLaunch & {
+  adoptedTranscript?: string
   args?: string[]
   env: Record<string, string>
   command?: string
@@ -148,6 +149,7 @@ async function applyAcpSessionStore<Launch extends StoreLaunchBase>(
     accountHome: launch.accountHome,
     env: launch.env,
     antigravityChatAuth: launch.antigravityChatAuth,
+    adoptedTranscript: launch.adoptedTranscript,
     resumeNativeId: shouldSkipAcpSessionMigration(launch) ? undefined : launch.resume?.sessionId,
     assertCurrent: closedBeforeSpawn
   }).catch((error: unknown) => (launch.kept ? ('keptOnly' as const) : onFailure(error)))

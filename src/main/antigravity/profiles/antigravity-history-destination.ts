@@ -1,16 +1,13 @@
+import { settleAllOrThrowFirst } from '../../../shared/concurrency/map-with-concurrency'
 import { stat, mkdir, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { lstatIfPresent } from '../../filesystem/merged-directory-link'
 import { openPinnedSubdirectory } from '../antigravity-orca-home-config-sync'
 
+const owned = (file: { uid: bigint }) => !process.getuid || Number(file.uid) === process.getuid()
 export async function privateFile(path: string) {
   const file = await lstatIfPresent(path)
-  if (
-    file &&
-    (!file.isFile() ||
-      file.nlink !== 1n ||
-      (process.getuid && Number(file.uid) !== process.getuid()))
-  ) {
+  if (file && (!file.isFile() || file.nlink !== 1n || !owned(file))) {
     throw new Error('Unsafe Antigravity file')
   }
   return file
@@ -21,20 +18,26 @@ export async function withHistoryDestination<T>(
   target: string,
   copy: (conversations: string, brain: string) => Promise<T>
 ) {
-  const parent = await lstatIfPresent(dirname(target))
-  if (
-    parent &&
-    (!parent.isDirectory() || (process.getuid && Number(parent.uid) !== process.getuid()))
-  ) {
-    throw new Error('Unsafe Antigravity parent directory')
-  }
   const roots = ['', 'brain', 'conversations']
   const sources = await Promise.all(roots.map((name) => lstatIfPresent(join(source, name))))
+  const validate = (dir: Awaited<ReturnType<typeof lstatIfPresent>>) => {
+    if (
+      dir &&
+      (!dir.isDirectory() ||
+        !owned(dir) ||
+        sources.some((s) => s?.dev === dir.dev && s.ino === dir.ino))
+    ) {
+      throw new Error('Unsafe Antigravity destination')
+    }
+  }
+  validate(await lstatIfPresent(dirname(target)))
+  for (const name of roots) {
+    validate(await lstatIfPresent(join(target, name)))
+  }
   const pins: NonNullable<Awaited<ReturnType<typeof openPinnedSubdirectory>>>[] = []
   try {
     for (const name of roots) {
-      const path = join(target, name)
-      await mkdir(path, { recursive: true, mode: 0o700 })
+      await mkdir(join(target, name), { recursive: true, mode: 0o700 })
       const pin = await openPinnedSubdirectory(
         dirname(target),
         [basename(target), ...(name ? [name] : [])],
@@ -44,17 +47,9 @@ export async function withHistoryDestination<T>(
         throw new Error('Missing Antigravity destination')
       }
       pins.push(pin)
-      const dir = await stat(pin.dirPath, { bigint: true })
-      if (
-        (process.getuid && Number(dir.uid) !== process.getuid()) ||
-        sources.some((s) => s?.dev === dir.dev && s.ino === dir.ino)
-      ) {
-        throw new Error('Unsafe Antigravity destination')
-      }
+      validate(await stat(pin.dirPath, { bigint: true }))
     }
-    for (const pin of pins) {
-      await pin.assertStillContained()
-    }
+    await Promise.all(pins.map((pin) => pin.assertStillContained()))
     return await copy(pins[2].dirPath, pins[1].dirPath)
   } finally {
     await Promise.all(pins.map((pin) => pin.close()))
@@ -69,11 +64,8 @@ export async function removeStagedMigrationFiles(
   brainIds: readonly string[]
 ): Promise<void> {
   const base = join(slotDir, 'conversations', `${convId}.db`)
-  await Promise.all([
-    ...DB_SFX.map((s) => rm(`${base}${s}`, { force: true }).catch(() => undefined)),
-    rm(`${base}.migrating`, { force: true }).catch(() => undefined),
-    ...brainIds.map((id) =>
-      rm(join(slotDir, 'brain', id), { recursive: true, force: true }).catch(() => undefined)
-    )
+  await settleAllOrThrowFirst([
+    ...[...DB_SFX, '.migrating'].map((s) => rm(base + s, { force: true })),
+    ...brainIds.map((id) => rm(join(slotDir, 'brain', id), { recursive: true, force: true }))
   ])
 }

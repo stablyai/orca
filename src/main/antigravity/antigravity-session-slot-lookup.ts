@@ -1,7 +1,4 @@
-import {
-  antigravityProfileAppDataDir,
-  requireAntigravityProfile
-} from './profiles/antigravity-profile-paths'
+import * as profiles from './profiles/antigravity-profile-paths'
 import * as fs from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { normalizeRuntimePathForComparison as normPath } from '../../shared/file-access/cross-platform-path'
@@ -182,7 +179,8 @@ export async function prepareAntigravitySlotResumeForTerminal(
   const profile = input.profileDir
   if (
     profile &&
-    (await requireAntigravityProfile(dataDirectory, basename(profile), userHome)) !== profile
+    (await profiles.requireAntigravityProfile(dataDirectory, basename(profile), userHome)) !==
+      profile
   ) {
     return false
   }
@@ -195,7 +193,7 @@ export async function prepareAntigravitySlotResumeForTerminal(
     stat && !stat.isSymbolicLink() && stat.isDirectory()
       ? await statSafe(fs.realpath(dirname(slot)))
       : null
-  const canonical = profile ? antigravityProfileAppDataDir(profile) : external
+  const canonical = profile ? profiles.antigravityProfileAppDataDir(profile) : external
   const norm = parent ? normPath(parent) : null
   const roots = norm ? antigravitySessionSlotRoots(dataDirectory, { userHome, platform: plat }) : []
   if (profile) {
@@ -216,9 +214,6 @@ export async function prepareAntigravitySlotResumeForTerminal(
       !(await hasCommittedAntigravityConversationDb(slot, convId))
     ) {
       return false
-    }
-    if (!profile) {
-      await fs.mkdir(join(canonical, 'conversations'), { recursive: true, mode: 0o700 })
     }
     const staged = await stageAntigravitySessionMigration(slot, canonical, convId, !profile, plat)
     if (profile) {

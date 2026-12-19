@@ -253,6 +253,7 @@ export function acpStructuredLaunchPart(
         spec: effectiveSpec,
         sessionId: identity.sessionId,
         dataDirectory: deps.dataDirectory,
+        adoptedTranscript: head?.antigravityTranscript,
         ...(antigravityChatAuth ? { antigravityChatAuth } : {}),
         command,
         prefixArgs,
