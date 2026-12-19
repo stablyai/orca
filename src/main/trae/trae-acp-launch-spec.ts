@@ -33,16 +33,16 @@ export function traeInstallDirectories(
   platform: NodeJS.Platform = process.platform,
   env: Readonly<Record<string, string>> = {}
 ): string[] {
-  if (env.TRAECLI_HOME?.trim()) {
-    return [env.TRAECLI_HOME.trim()]
-  }
-  if (platform === 'win32') {
-    return [
-      join(homePath, 'AppData', 'Local', 'Programs', 'TraeCLI', 'bin'),
-      join(homePath, 'AppData', 'Local', 'TraeCLI', 'current')
-    ]
-  }
-  return [join(homePath, '.local', 'bin'), join(homePath, '.trae', 'bin')]
+  const defaults =
+    platform === 'win32'
+      ? [
+          join(homePath, 'AppData', 'Local', 'Programs', 'TraeCLI', 'bin'),
+          join(homePath, 'AppData', 'Local', 'TraeCLI', 'current')
+        ]
+      : [join(homePath, '.local', 'bin'), join(homePath, '.trae', 'bin')]
+  const override = env.TRAECLI_HOME?.trim()
+  // The override is searched first, with the platform defaults kept as a fallback.
+  return override ? [override, ...defaults.filter((dir) => dir !== override)] : defaults
 }
 
 export const TRAE_LAUNCH_SPEC: AcpLaunchSpec = {

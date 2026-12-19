@@ -1,8 +1,18 @@
 // TRAE's ACP server takes no system prompt; it reads the folder's `.trae/rules/*.md` project
 // rules, so Orca's instructions exist as an always-applied rule only while a session opens.
 import { createHash, randomUUID } from 'node:crypto'
-import { lstat, mkdir, readdir, readFile, realpath, rm, rmdir, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import {
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  rmdir,
+  writeFile
+} from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 
 // Each launch writes its own file named after a hash of its bytes, so a crashed launch's rule is
@@ -30,10 +40,19 @@ async function removeIfUnchanged(file: string, isUnchanged: (bytes: Buffer) => b
   if (!info?.isFile()) {
     return
   }
-  const bytes = await readFile(file).catch(() => undefined)
-  if (bytes && isUnchanged(bytes)) {
-    await rm(file, { force: true })
+  // Move it aside first so the bytes compared are the bytes removed; restore it if edited.
+  const held = join(dirname(file), `.orca-reclaim-${randomUUID()}`)
+  await rename(file, held).catch(() => undefined)
+  const moved = await lstat(held).catch(() => undefined)
+  if (!moved?.isFile()) {
+    return
   }
+  const bytes = await readFile(held).catch(() => undefined)
+  if (bytes && isUnchanged(bytes)) {
+    await rm(held, { force: true })
+    return
+  }
+  await rename(held, file).catch(() => undefined)
 }
 
 async function sweepLeftoverRules(rulesDir: string): Promise<void> {

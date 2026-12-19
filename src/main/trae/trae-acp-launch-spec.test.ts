@@ -40,7 +40,9 @@ describe('TRAE_LAUNCH_SPEC', () => {
       join('C:\\Users\\u', 'AppData', 'Local', 'TraeCLI', 'current')
     ])
     expect(traeInstallDirectories('/home/u', 'linux', { TRAECLI_HOME: '/custom/trae' })).toEqual([
-      '/custom/trae'
+      '/custom/trae',
+      join('/home/u', '.local', 'bin'),
+      join('/home/u', '.trae', 'bin')
     ])
   })
 
