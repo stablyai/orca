@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import { agentSessionRefusalError } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { reportCliChatResumeFailureInChat } from './cli-chat-resume-feedback'
+import {
+  reportCliChatResumeFailure,
+  reportCliChatResumeFailureInChat
+} from './cli-chat-resume-feedback'
 
 const activate = vi.hoisted(() => vi.fn<() => Promise<boolean>>())
 
@@ -39,5 +43,29 @@ describe('Continue in chat refused because another chat holds the conversation',
 
     expect(droppedBeforeOpen).toBe(false)
     expect(dropChat).toHaveBeenCalledOnce()
+  })
+
+  it('reports workerTaskOpen with open worker task copy instead of generic resume failure', async () => {
+    const toastError = vi.spyOn(toast, 'error').mockImplementation(() => '')
+    const workerTaskOpen = agentSessionRefusalError('agent_session_operation_invalid', {
+      reason: 'workerTaskOpen'
+    })
+
+    await reportCliChatResumeFailure(
+      {
+        tabId: 'tab-1',
+        workspaceId: 'wt-1',
+        paneKey: 'tab-1:leaf-1',
+        agent: 'antigravity',
+        providerSessionId: 'conv-1',
+        executionHostId: 'local'
+      },
+      workerTaskOpen,
+      false,
+      { kind: 'local' }
+    )
+
+    expect(toastError).toHaveBeenCalledWith(expect.stringContaining('open worker task'))
+    toastError.mockRestore()
   })
 })
