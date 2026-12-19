@@ -310,6 +310,19 @@
       "existingWhy": "{{distro}} already runs as a host, so Git, files and terminals run natively in Linux instead of across the Windows file share.",
       "existingAccept": "Add on host"
     },
+    "importedChats": {
+      "import": "Import local chats",
+      "title": "Imported chats",
+      "hint": "Show local Codex, Claude Code and Antigravity conversations by project. Click a chat to resume it.",
+      "refresh": "Refresh imported chats",
+      "loading": "Looking for local chats…",
+      "empty": "No local Codex, Claude Code or Antigravity chats found.",
+      "moreChats": "Show more chats",
+      "moreProjects": "Show more projects",
+      "scanAll": "Scan all local chats",
+      "newCli": "New CLI",
+      "unavailable": "The original workspace is unavailable. Open it in Orca to resume this chat."
+    },
     "hiddenProjects": {
       "hidden": "{{name}} hidden",
       "hiddenDescription": "Its terminals and agents keep running. Show it again from Hidden projects below the list.",

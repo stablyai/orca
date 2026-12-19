@@ -112,6 +112,15 @@ export function invalidateAiVaultSessionResults(host: ExecutionHostScope): void 
   markAiVaultSessionResultsStale((entry) => entry === host || entry === 'all')
 }
 
+const deletionListeners = new Set<(id: string) => void>()
+
+export function onAiVaultSessionForgotten(listener: (id: string) => void): () => void {
+  deletionListeners.add(listener)
+  return () => {
+    deletionListeners.delete(listener)
+  }
+}
+
 /** Drops a deleted session from every kept list, so no scope paints it while it rescans. */
 export function forgetAiVaultSessionResult(sessionId: string): void {
   for (const entry of cachedSessionResults.values()) {
@@ -122,4 +131,7 @@ export function forgetAiVaultSessionResult(sessionId: string): void {
     }
   }
   void forgetSavedAiVaultSession(sessionId)
+  for (const listener of deletionListeners) {
+    listener(sessionId)
+  }
 }

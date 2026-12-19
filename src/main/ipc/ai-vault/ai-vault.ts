@@ -75,6 +75,7 @@ type AiVaultHandlerOptions = AiVaultSessionSources &
   AiVaultResumeHandlerOptions & {
     getUserDataPath?: () => string
     removePath?: AiVaultSessionPathRemover
+    onLocalSessionDeleted?: () => void
     broadcastScanProgress?: (update: AiVaultScanProgressUpdate) => void
     broadcastScanPartialSessions?: (update: AiVaultScanPartialSessionsUpdate) => void
     getActiveRuntimeAiVaultHostInfos?: () =>
@@ -121,14 +122,13 @@ async function listAiVaultSessions(
   )
   // Canonicalize bounded workspace sets so equivalent scopes share a scan.
   const scopePaths = args?.scopePaths ?? []
+  const bounded = scopePaths.length <= AI_VAULT_SCOPE_PATHS_MAX_COUNT
   const key = JSON.stringify({
-    scopePaths:
-      scopePaths.length <= AI_VAULT_SCOPE_PATHS_MAX_COUNT
-        ? [...new Set(scopePaths)].sort()
-        : scopePaths,
+    scopePaths: bounded ? [...new Set(scopePaths)].sort() : scopePaths,
     executionHostScope,
     includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions === true,
-    ...(args?.scopeOnly === true ? { scopeOnly: true } : {})
+    ...(args?.scopeOnly === true ? { scopeOnly: true } : {}),
+    ...(args?.transientLocalList ? { transientLocalList: true } : {})
   })
   const depth = requestedAiVaultSessionDepth(args)
   const afterFingerprint = parsedHost?.kind === 'runtime' ? args?.afterFingerprint : undefined

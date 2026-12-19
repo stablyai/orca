@@ -1,6 +1,4 @@
 import { useMemo, useRef } from 'react'
-import { useShallow } from '@/store/shallow'
-import { useAppStore } from '@/store/index'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
 import { useRepos } from '@/store/repos/use-repository-catalog'
@@ -42,7 +40,10 @@ import { useAiVaultPanelSearchSessions } from '../search/ai-vault-search-session
 import { aiVaultSearchScopeIdentity } from '../search/ai-vault-search-scope-identity'
 import { AiVaultPanelSearch } from '../search/AiVaultPanelSearch'
 import { useAiVaultResumeCatalogs } from '../session-actions/use-ai-vault-resume-catalogs'
-import { useAiVaultPanelSessionResume } from '../session-actions/use-ai-vault-panel-session-resume'
+import {
+  useAiVaultPanelSessionResume,
+  useAiVaultResumeTargetState
+} from '../session-actions/use-ai-vault-panel-session-resume'
 import { AiVaultScanProgressStrip } from '../scanning/AiVaultScanProgressStrip'
 import { useAiVaultScanProgress } from '../scanning/ai-vault-scan-progress-store'
 import { aiVaultLocalScanKey } from '../../../../../../shared/ai-vault/scanning/ai-vault-local-scan-key'
@@ -55,10 +56,6 @@ import {
 } from '../session-list/use-ai-vault-session-keyboard-navigation'
 import { useAiVaultPanelHandle, type AiVaultPanelProps } from '../scope/ai-vault-panel-handle'
 import { aiVaultSearchHitHostLabels } from '../search/ai-vault-search-hit-hosts'
-import {
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
 
 export default function AiVaultPanel({
   ref,
@@ -78,16 +75,7 @@ export default function AiVaultPanel({
   const repos = useRepos()
   const allWorktrees = useAllWorktrees()
   const projectHostSetupProjection = useProjectHostSetupProjection()
-  const resumeTargetState = useAppStore(
-    useShallow((state) => ({
-      projects: state.projects,
-      settings: state.settings,
-      folderWorkspaces: selectFolderWorkspaces(state),
-      projectGroups: state.projectGroups,
-      repos: state.repos,
-      worktreesByRepo: selectWorktreesByRepo(state)
-    }))
-  )
+  const resumeTargetState = useAiVaultResumeTargetState()
   const agentCmdOverrides = resumeTargetState.settings?.agentCmdOverrides
   const paneActions = useAiVaultOriginalPaneActions()
   const searchInputRef = useRef<HTMLInputElement>(null)

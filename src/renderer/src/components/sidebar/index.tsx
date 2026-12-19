@@ -22,6 +22,7 @@ import { SidebarUpdatePillGate } from './updates/SidebarUpdatePillGate'
 import { WorktreeListGate } from './worktree-list/listing/WorktreeListGate'
 import WslMovedProjectsSection from '../wsl-move/WslMovedProjectsSection'
 import HiddenProjectsSection from './hidden-projects/HiddenProjectsSection'
+import ImportedChatsSection from './imported-chats/ImportedChatsSection'
 import SidebarToolbar from './chrome/SidebarToolbar'
 import WorkspaceKanbanDrawer from './workspace-board/surface/WorkspaceKanbanDrawer'
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
@@ -301,6 +302,7 @@ function Sidebar({
             />
           </SidebarProjectsListSlot>
           {projectsCollapsed || projectScoped ? null : <WslMovedProjectsSection />}
+          {projectsCollapsed || projectScoped ? null : <ImportedChatsSection />}
           {projectsCollapsed || projectScoped ? null : <HiddenProjectsSection />}
         </>
       )}

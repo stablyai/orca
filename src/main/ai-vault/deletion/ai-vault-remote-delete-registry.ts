@@ -3,6 +3,7 @@ import type { AiVaultSessionPathRemover } from './session-delete'
 
 export type HostAiVaultSessionDeleteDeps = {
   removePath: AiVaultSessionPathRemover
+  onLocalSessionDeleted?: () => void
   invalidateMultiHostListCache?: () => void
   invalidateBackgroundCache?: (paths: string[]) => Promise<void>
 }

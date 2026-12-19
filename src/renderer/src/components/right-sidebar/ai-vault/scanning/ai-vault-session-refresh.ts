@@ -10,7 +10,11 @@ import {
 import type { AiVaultSessionLimit } from '../session-list/ai-vault-session-limit'
 import { AiVaultSessionPublicationGate } from './ai-vault-session-publication-gate'
 import { EMPTY_AI_VAULT_SESSIONS } from '../session-list/ai-vault-session-identity'
-import { createAiVaultAppliedScanBuilder, useAppliedAiVaultScan } from './ai-vault-applied-scan'
+import {
+  createAiVaultAppliedScanBuilder,
+  useAppliedAiVaultScan,
+  type AiVaultSessionRefreshResult
+} from './ai-vault-applied-scan'
 import { useAiVaultSessionHostRefreshEvents } from '../scope/ai-vault-host-refresh-events'
 import { isAiVaultScopeListAskedByPerson } from '../scope/ai-vault-host-scope-choice'
 import { AiVaultPendingRefresh, type AiVaultRefreshArgs } from './ai-vault-pending-refresh'
@@ -22,45 +26,38 @@ import {
   readCachedAiVaultSessionList,
   readLastAiVaultSessionList
 } from './ai-vault-session-list-request'
-import { useAiVaultNewSessionRescan } from './ai-vault-new-session-rescan'
 import { saveAiVaultSessionList } from './ai-vault-saved-session-lists'
 import { useAiVaultAssociationObservation } from './ai-vault-association-observation'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import { claimAiVaultForcedRescan } from './ai-vault-forced-rescan-budget'
+import { claimAiVaultForcedRescan, type AiVaultListMode } from './ai-vault-forced-rescan-budget'
 import {
   type AiVaultListResult,
-  type AiVaultSession,
   isAiVaultScanCancelledError as isAiVaultScanCancellation
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 
-// Desktop IPC resolves cancellations; web/runtime RPC rejects, so recognize both.
+function cancelSessionList(requestToken: string): void {
+  void window.api.aiVault
+    .cancelListSessions({ requestToken })
+    .catch((error: unknown) => console.warn('Could not cancel Session History scan', error))
+}
 
 export function useAiVaultSessionRefresh(
   scopePaths: readonly string[],
   executionHostScope: ExecutionHostScope,
   sessionLimit: AiVaultSessionLimit,
-  scopeOnly = false
-): {
-  error: string | null
-  loading: boolean
-  scopePending: boolean
-  refresh: (args?: AiVaultRefreshArgs) => Promise<void>
-  scanResult: AiVaultListResult | null
-  sessions: readonly AiVaultSession[]
-  /** The depth the sessions on screen came from, which trails the selected one during a rescan. */
-  loadedSessionLimit: AiVaultSessionLimit | null
-} {
+  scopeOnly = false,
+  mode: AiVaultListMode = 'history'
+): AiVaultSessionRefreshResult {
+  const transient = mode === 'transient-local'
   const scanScopeKey = `${aiVaultSessionResultCacheKey(executionHostScope, scopePaths, scopeOnly)}\n${sessionLimit}`
   // A return to the panel opens on the list this scope already holds instead of a skeleton.
-  const { scan, applyScan } = useAppliedAiVaultScan(() => {
-    const result = readCachedAiVaultSessionList({
-      scopePaths,
-      scopeOnly,
-      executionHostScope,
-      sessionLimit
-    })
+  const refreshIdRef = useRef(0)
+  const appliedScan = useAppliedAiVaultScan(transient, refreshIdRef, () => {
+    const request = { scopePaths, scopeOnly, executionHostScope, sessionLimit }
+    const result = readCachedAiVaultSessionList({ ...request, transientLocalList: transient })
     return result && { result, limit: sessionLimit, scopeKey: scanScopeKey, scopeOnly }
   })
+  const { scan, applyScan, acceptScan, invalidate } = appliedScan
   const associations = useAiVaultAssociationObservation(executionHostScope)
   const associationsRef = useRef(associations)
   const [loading, setLoading] = useState(false)
@@ -68,7 +65,6 @@ export function useAiVaultSessionRefresh(
   const [terminalScopeKey, setTerminalScopeKey] = useState<string | null>(null)
   const requestTokenRef = useRef<string>(undefined!)
   requestTokenRef.current ??= createBrowserUuid()
-  const refreshIdRef = useRef(0)
   const refreshInFlightRef = useRef(false)
   // One queue per mount; created once, never replaced.
   const [pending] = useState(() => new AiVaultPendingRefresh())
@@ -111,11 +107,12 @@ export function useAiVaultSessionRefresh(
       aiVaultLocalScanKey({
         scopePaths: scopePathsRef.current,
         scopeOnly: scopeOnlyRef.current,
+        transientLocalList: transient,
         includeAntigravityIdeSessions: true,
         limit: sessionLimitRef.current === 'unlimited' ? undefined : sessionLimitRef.current,
         unlimited: sessionLimitRef.current === 'unlimited'
       }),
-    []
+    [transient]
   )
   const refresh = useCallback(
     async (args: AiVaultRefreshArgs = {}): Promise<void> => {
@@ -129,7 +126,8 @@ export function useAiVaultSessionRefresh(
         scopePaths: scopePathsRef.current,
         scopeOnly: scopeOnlyRef.current,
         executionHostScope: hostScope,
-        sessionLimit: selectedLimit
+        sessionLimit: selectedLimit,
+        transientLocalList: transient
       }
       const { scopeOnly } = request
       const baseKey = aiVaultSessionResultCacheKey(hostScope, request.scopePaths, scopeOnly)
@@ -142,12 +140,12 @@ export function useAiVaultSessionRefresh(
             ? { scopeKey: scanKey, fingerprint: published.fingerprint, result: applied }
             : null
           // The applied rows keep their identity when a rescan changed nothing, so the save skips.
-          if (scanned) {
+          if (scanned && !transient) {
             void saveAiVaultSessionList(baseKey, selectedLimit, applied)
           }
         })
-      const cachedResult =
-        args.reuseLoadedDepth === true ? readCachedAiVaultSessionList(request) : null
+      const reuse = !transient && args.reuseLoadedDepth === true
+      const cachedResult = reuse ? readCachedAiVaultSessionList(request) : null
       if (cachedResult) {
         setFailure(null)
         setTerminalScopeKey(null)
@@ -157,7 +155,7 @@ export function useAiVaultSessionRefresh(
           }
         })
         setLoading(false)
-      } else if (args.reuseLoadedDepth === true) {
+      } else if (reuse) {
         publicationGateRef.current.showUntilPublished(
           readLastAiVaultSessionList(request),
           // Chat links only change which rows are linked; the stale list is replaced by the rescan anyway.
@@ -172,9 +170,7 @@ export function useAiVaultSessionRefresh(
       if (refreshInFlightRef.current) {
         pending.queue(args, cachedResult !== null)
         if (args.force === true && args.background !== true) {
-          void window.api.aiVault
-            .cancelListSessions({ requestToken: requestTokenRef.current })
-            .catch((error: unknown) => console.warn('Could not cancel Session History scan', error))
+          cancelSessionList(requestTokenRef.current)
         }
         return
       }
@@ -184,7 +180,7 @@ export function useAiVaultSessionRefresh(
       refreshIdRef.current = refreshId
       // Count manual refresh against the throttle to prevent an immediate automatic full scan.
       if (args.force === true) {
-        claimAiVaultForcedRescan(true)
+        claimAiVaultForcedRescan(true, mode)
       }
       // Background cache hits must not flash a loading spinner on every refocus.
       if (args.background !== true && !cachedResult) {
@@ -200,7 +196,11 @@ export function useAiVaultSessionRefresh(
         const previous = conditionalSnapshotRef.current
         const result = await refreshAiVaultSessionList(
           request,
-          { force: args.force, poll: args.poll === true, requestToken: requestTokenRef.current },
+          {
+            force: args.force,
+            poll: args.poll === true,
+            requestToken: requestTokenRef.current
+          },
           previous?.scopeKey === scanKey ? previous : undefined
         )
         // Reject superseded or old-scope replies before they can repaint History.
@@ -216,6 +216,9 @@ export function useAiVaultSessionRefresh(
         cacheAiVaultSessionList(request, result, { replaceHostEntries: args.force === true })
         publicationGateRef.current.publish(result, (published) => {
           if (requestCurrent()) {
+            if (transient) {
+              acceptScan(refreshId)
+            }
             applyListed(published, true)
           }
         })
@@ -231,18 +234,18 @@ export function useAiVaultSessionRefresh(
           }
         }
       } finally {
-        refreshInFlightRef.current = false
         if (mountedRef.current && refreshIdRef.current === refreshId) {
+          refreshInFlightRef.current = false
           setLoading(false)
-        }
-        const queued = mountedRef.current ? pending.take() : null
-        if (queued) {
-          void refresh(queued)
+          const queued = pending.take()
+          if (queued) {
+            void refresh(queued)
+          }
         }
       }
       // Read changing scope through refs; recursion requires a stable refresh identity.
     },
-    [applyScan, currentScanScopeKey, pending]
+    [acceptScan, applyScan, currentScanScopeKey, pending, transient, mode]
   )
 
   useEffect(() => {
@@ -254,10 +257,14 @@ export function useAiVaultSessionRefresh(
       publicationGate.cancel()
       pending.clear()
       refreshIdRef.current += 1
+      // Release this waiter only. Transient scans have their own worker and cancellation domain.
+      if (transient && refreshInFlightRef.current) {
+        cancelSessionList(requestTokenRef.current)
+        requestTokenRef.current = createBrowserUuid()
+      }
       refreshInFlightRef.current = false
-      // The scan keeps running so the host caches it; the next visit joins it rather than restarting.
     }
-  }, [pending])
+  }, [pending, transient])
 
   // Panel entry reuses the renderer result, else paints the last list while the host answers.
   useEffect(() => {
@@ -265,9 +272,7 @@ export function useAiVaultSessionRefresh(
     publicationGateRef.current.cancel()
     pending.clear()
     if (refreshInFlightRef.current) {
-      void window.api.aiVault.cancelListSessions({
-        requestToken: requestTokenRef.current
-      })
+      cancelSessionList(requestTokenRef.current)
     }
     // A poll unless a person asked: gesture-less navigation, a restore or a scope changed under the
     // panel is one; a host pick, or a click into that host's workspace (the RPC gesture rule), isn't.
@@ -303,9 +308,8 @@ export function useAiVaultSessionRefresh(
   )
 
   // Retry relay-readiness errors and unreachable runtime hosts on host events; otherwise startup/reconnect failures persist.
-  useAiVaultSessionHostRefreshEvents(error, refresh, shown?.runtimeHostIssueContacts)
-
-  useAiVaultNewSessionRescan(refresh)
+  const contacts = shown?.runtimeHostIssueContacts
+  useAiVaultSessionHostRefreshEvents(error, refresh, contacts, transient ? invalidate : undefined)
 
   // A stale list keeps the scope pending, so it shows as refreshing until the rescan answers.
   const scopePending =
