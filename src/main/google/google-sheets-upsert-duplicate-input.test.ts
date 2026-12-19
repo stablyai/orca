@@ -38,6 +38,19 @@ function sheetApi(writes: GoogleWrite[], existingRows?: Cell[][]): GoogleApi {
   }
 }
 
+it('refuses a key matching two header columns before overwriting the first match', async () => {
+  const writes: GoogleWrite[] = []
+  const rows = [
+    ['SKU', 'sku'],
+    ['alpha', 'x'],
+    ['beta', 'y']
+  ]
+  await expect(
+    upsertSheet(sheetApi(writes, rows), { ref: id, key: 'SKU', values: [['alpha', 'y']] })
+  ).rejects.toThrow('Multiple columns match "SKU" (A, B)')
+  expect(writes).toEqual([])
+})
+
 it('rejects repeated input keys before sending either updates or additions', async () => {
   for (const [first, second] of [
     ['new', ' new '],
