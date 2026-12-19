@@ -38,35 +38,35 @@ export function approveAutomationSetup(
   )
 }
 
-/** A skipped setup still waiting for approval; null once the automation approves that content. */
+/** A pinned setup whose skipped commands can be reviewed against the saved pin. */
 export type PendingAutomationSetupReview = { content: SetupTrustMismatch | null }
 
-export function pendingAutomationSetupReview(
+export function automationRunSetupReview(
   automation: Pick<Automation, 'setupDecision' | 'setupTrustHash' | 'workspaceMode'>,
   skipped: { skipped: boolean; content?: SetupTrustMismatch | null }
-): PendingAutomationSetupReview | null {
+): PendingAutomationSetupReview | 'approved' | null {
+  // Unpinned runs rely on host trust. Historical commands must not replace that policy.
   if (
     !skipped.skipped ||
     automation.workspaceMode !== 'new_per_run' ||
-    automation.setupDecision !== 'run'
+    automation.setupDecision !== 'run' ||
+    !automation.setupTrustHash
   ) {
     return null
   }
   const content = skipped.content ?? null
-  // An unpinned run can skip because the host lacks committed setup trust.
-  return automation.setupTrustHash && content?.contentHash === automation.setupTrustHash
-    ? null
-    : { content }
+  return content?.contentHash === automation.setupTrustHash ? 'approved' : { content }
 }
 
 export function pendingAutomationSetupReviewFromSummary(
   automation: Pick<Automation, 'setupDecision' | 'setupTrustHash' | 'workspaceMode'>,
   summary: AutomationUsageSummary | null
 ): PendingAutomationSetupReview | null {
-  return pendingAutomationSetupReview(automation, {
+  const review = automationRunSetupReview(automation, {
     skipped: summary?.lastRunSetupSkipped === true,
     content: summary?.lastRunSetupSkippedContent
   })
+  return review === 'approved' ? null : review
 }
 
 /**
