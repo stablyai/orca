@@ -7,6 +7,8 @@ import {
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { AppState } from '@/store/types'
+import { getWorktreeIdFromVisitKey } from '@/lib/workspace/activation/worktree-visit-recency'
+import { isFrameDrawnServerWorkspace } from '../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import type { MovedInRuntimeWorkspace } from './window-ownership-move-in-detection'
 
 type RehydrationStore = {
@@ -14,24 +16,34 @@ type RehydrationStore = {
   setState?: (patch: Partial<AppState>) => void
 }
 
+function validWorkspaceKeysOf(workspaceKeys: readonly string[]): WorkspaceKey[] {
+  return workspaceKeys.map((key) => (isWorkspaceKey(key) ? key : worktreeWorkspaceKey(key)))
+}
+
+function hydrateScopedEditors(
+  state: AppState,
+  workspaceKeys: readonly string[],
+  session: WorkspaceSessionState
+): void {
+  state.hydrateEditorSession(session, {
+    replaceWorkspaceKeys: workspaceKeys,
+    additionalValidWorkspaceKeys: validWorkspaceKeysOf(workspaceKeys),
+    preserveActiveSelection: true
+  })
+}
+
 function hydrateScopedWorkspaces(
   state: AppState,
   workspaceKeys: readonly string[],
   session: WorkspaceSessionState
 ): void {
-  const validKeys: WorkspaceKey[] = workspaceKeys.map((key) =>
-    isWorkspaceKey(key) ? key : worktreeWorkspaceKey(key)
-  )
+  const validKeys = validWorkspaceKeysOf(workspaceKeys)
   state.hydrateWorkspaceSession(session, {
     replaceWorkspaceKeys: workspaceKeys,
     additionalValidWorkspaceKeys: validKeys,
     preserveActiveSelection: true
   })
-  state.hydrateEditorSession(session, {
-    replaceWorkspaceKeys: workspaceKeys,
-    additionalValidWorkspaceKeys: validKeys,
-    preserveActiveSelection: true
-  })
+  hydrateScopedEditors(state, workspaceKeys, session)
   state.hydrateTabsSession(session, {
     replaceWorkspaceKeys: workspaceKeys,
     additionalValidWorkspaceKeys: validKeys
@@ -42,7 +54,7 @@ function hydrateScopedWorkspaces(
   })
 }
 
-function mergeNonClobberingMainOwnedState(
+function mergeNonClobberingFrameDrawnState(
   store: RehydrationStore,
   workspaceKeys: readonly string[],
   allStillOwned: readonly string[],
@@ -112,15 +124,27 @@ function mergeNonClobberingMainOwnedState(
     workspaceKeys.flatMap((ws) => (session.browserTabsByWorktree?.[ws] ?? []).map((t) => t.id))
   )
   let nextBrowserPages: AppState['browserPagesByWorkspace'] | null = null
+  let nextAnnotations: AppState['browserAnnotationsByPageId'] | null = null
   for (const bwId of bwIds) {
-    const savedPages = session.browserPagesByWorkspace?.[bwId]
-    if (savedPages && savedPages.length > 0 && !(bwId in fresh.browserPagesByWorkspace)) {
+    const savedPages = session.browserPagesByWorkspace?.[bwId] ?? []
+    // The store keeps a saved page's unsent notes beside its record, as session hydration does;
+    // frames may already have drawn the pages without them.
+    for (const { id, annotations } of savedPages) {
+      if (annotations?.length && !(id in fresh.browserAnnotationsByPageId)) {
+        nextAnnotations ??= { ...fresh.browserAnnotationsByPageId }
+        nextAnnotations[id] = annotations
+      }
+    }
+    if (savedPages.length > 0 && !(bwId in fresh.browserPagesByWorkspace)) {
       nextBrowserPages ??= { ...fresh.browserPagesByWorkspace }
-      nextBrowserPages[bwId] = savedPages
+      nextBrowserPages[bwId] = savedPages.map(({ annotations: _annotations, ...page }) => page)
     }
   }
   if (nextBrowserPages) {
     patch.browserPagesByWorkspace = nextBrowserPages
+  }
+  if (nextAnnotations) {
+    patch.browserAnnotationsByPageId = nextAnnotations
   }
   let nextFrontmatter: AppState['markdownFrontmatterVisible'] | null = null
   for (const [fileId, visible] of Object.entries(session.markdownFrontmatterVisible ?? {})) {
@@ -132,11 +156,13 @@ function mergeNonClobberingMainOwnedState(
   if (nextFrontmatter) {
     patch.markdownFrontmatterVisible = nextFrontmatter
   }
-  if (allStillOwned.length > 0 && session.lastVisitedAtByWorktreeId) {
+  if (session.lastVisitedAtByWorktreeId) {
     let nextVisited: AppState['lastVisitedAtByWorktreeId'] | null = null
+    // A runtime read carries the whole partition: only the moved-in workspaces' visits apply.
+    const owned = new Set(allStillOwned)
     for (const [key, ts] of Object.entries(session.lastVisitedAtByWorktreeId)) {
       const existing = fresh.lastVisitedAtByWorktreeId[key] ?? 0
-      if (ts > existing) {
+      if (owned.has(getWorktreeIdFromVisitKey(key)) && ts > existing) {
         nextVisited ??= { ...fresh.lastVisitedAtByWorktreeId }
         nextVisited[key] = ts
       }
@@ -226,19 +252,34 @@ export function createBoundedTimerPool(): BoundedTimerPool {
   }
 }
 
-/** Apply moved-in session state for either a runtime partition (full scoped hydration) or a main-owned partition (local/ssh). */
+/** Apply moved-in session state: mirrored workspaces hydrate in full; workspaces layout frames draw only merge what the frames lack. */
 export function applyMovedInSessionRehydration(params: {
   readonly store: RehydrationStore
-  readonly isRuntimePartition: boolean
+  /** The paired server of a runtime partition, or null for a main-owned (local/ssh) partition. */
+  readonly runtimeEnvironmentId: string | null
   readonly snapshot: WindowOwnershipSnapshot
   readonly entries: readonly MovedInRuntimeWorkspace[]
   readonly stillOwned: readonly string[]
   readonly session: WorkspaceSessionState
 }): void {
-  const { store, isRuntimePartition, snapshot, entries, stillOwned, session } = params
+  const { store, runtimeEnvironmentId, snapshot, entries, stillOwned, session } = params
   const state = store.getState()
-  if (isRuntimePartition) {
-    hydrateScopedWorkspaces(state, stillOwned, session)
+  if (runtimeEnvironmentId !== null) {
+    // The server's layout frames are a frame-drawn workspace's only source of tabs (the session
+    // skips its client-hosted browser tabs), so only mirrored workspaces hydrate from the session.
+    const frameDrawn = stillOwned.filter((ws) =>
+      isFrameDrawnServerWorkspace(runtimeEnvironmentId, ws)
+    )
+    const mirrored = stillOwned.filter((ws) => !frameDrawn.includes(ws))
+    if (mirrored.length > 0) {
+      hydrateScopedWorkspaces(state, mirrored, session)
+    }
+    if (frameDrawn.length > 0) {
+      // Frames carry no desktop-only unsaved drafts: editors (files, drafts, disk baselines) still
+      // hydrate from the session, while tabs, layouts and browser tabs stay the frames'.
+      hydrateScopedEditors(state, frameDrawn, session)
+      mergeNonClobberingFrameDrawnState(store, frameDrawn, stillOwned, session)
+    }
     return
   }
   // On main-owned partitions (local/ssh), layout frames own structure and live PTYs. Only run
@@ -264,5 +305,5 @@ export function applyMovedInSessionRehydration(params: {
   if (unvisitedNonSplit.length > 0) {
     hydrateScopedWorkspaces(state, unvisitedNonSplit, session)
   }
-  mergeNonClobberingMainOwnedState(store, activeOrLiveOrSplit, stillOwned, session)
+  mergeNonClobberingFrameDrawnState(store, activeOrLiveOrSplit, stillOwned, session)
 }
