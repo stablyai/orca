@@ -47,7 +47,7 @@ it('repairs orphaned args-split PowerShell and cmd.exe Windows entries when scri
     )
     const [psExe, ...psArgs] = legacyReadToEnd.split(' ')
     const safeGuardScript =
-      "if (Test-Path -LiteralPath 'C:/Users/Jane Doe/.orca/agent-hooks/antigravity-pre-tool-use.cmd' -PathType Leaf) { & 'C:/Users/Jane Doe/.orca/agent-hooks/antigravity-pre-tool-use.cmd'; exit $LASTEXITCODE }; exit 0"
+      "if (-not ($env:ORCA_PANE_KEY -or $env:ORCA_AGENT_PANE)) { exit 0 }; if (Test-Path -LiteralPath 'C:/Users/Jane Doe/.orca/agent-hooks/antigravity-pre-tool-use.cmd' -PathType Leaf) { & 'C:/Users/Jane Doe/.orca/agent-hooks/antigravity-pre-tool-use.cmd'; exit $LASTEXITCODE }; exit 0"
     const safePsArgs = [
       '-NoProfile',
       '-EncodedCommand',
@@ -56,8 +56,9 @@ it('repairs orphaned args-split PowerShell and cmd.exe Windows entries when scri
     const customPsArgs = [...psArgs, '--custom']
     const stopScript = win32.join(home.scriptsDir, 'antigravity-stop.cmd')
     const orphanedCmdArgs = ['/c', stopScript]
-    // #56312's quoted guard, which agy's Go `cmd /c` launchers cannot run.
+    // #56312 quoted guard and #65488 pre-pane caret guard must both upgrade to the pane-gated form.
     const legacyQuotedGuard = `C:\\Windows\\System32\\cmd.exe /d /v:off /c "if exist ${stopScript} (call ${stopScript} 2>nul || exit /b 0) else (echo {})"`
+    const legacyCaretGuard = `C:\\Windows\\System32\\cmd.exe /d /v:off /c if exist ${stopScript} (call ${stopScript} 2^>nul ^|^| exit /b 0) else (echo {})`
     const foreignCmdArgs = ['/c', 'C:\\team\\agent-hooks\\antigravity-stop.cmd']
 
     seed(
@@ -76,7 +77,8 @@ it('repairs orphaned args-split PowerShell and cmd.exe Windows entries when scri
           Stop: [
             { type: 'command', command: 'cmd.exe', args: orphanedCmdArgs, timeout: 10 },
             { type: 'command', command: 'cmd.exe', args: foreignCmdArgs, timeout: 15 },
-            { type: 'command', command: legacyQuotedGuard, timeout: 30 }
+            { type: 'command', command: legacyQuotedGuard, timeout: 30 },
+            { type: 'command', command: legacyCaretGuard, timeout: 30 }
           ]
         }
       })}\n`
@@ -110,9 +112,9 @@ it('repairs orphaned args-split PowerShell and cmd.exe Windows entries when scri
       args: foreignCmdArgs,
       timeout: 15
     })
-    expect(after.Stop[2].command).toBe(
-      `${getSystem32ExePath('cmd.exe')} /d /v:off /c if exist ${stopScript} (call ${stopScript} 2^>nul ^|^| exit /b 0) else (echo {})`
-    )
+    const expectedStop = `${getSystem32ExePath('cmd.exe')} /d /v:off /c (if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE (echo {}^& exit 0)) ^& if exist ${stopScript} (call ${stopScript} 2^>nul ^|^| exit /b 0) else (echo {})`
+    expect(after.Stop[2].command).toBe(expectedStop)
+    expect(after.Stop[3].command).toBe(expectedStop)
     const repairedRaw = readFileSync(configPath(), 'utf8')
     await service.refreshManagedScripts()
     expect(readFileSync(configPath(), 'utf8')).toBe(repairedRaw)

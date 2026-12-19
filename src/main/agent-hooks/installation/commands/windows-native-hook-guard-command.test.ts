@@ -35,11 +35,24 @@ describe('Windows native hook guard', () => {
     }
   })
 
-  it('owns its guard entries but never a user command that wraps the exe', () => {
-    const guard = buildWindowsNativeHookGuard(exeIn('C:\\Users\\Jo Smith'), 'claude', ENV)!
+  it('owns current and legacy guard entries but never a user command that wraps the exe', () => {
+    const exePath = exeIn('C:\\Users\\Jo Smith')
+    const guard = buildWindowsNativeHookGuard(exePath, 'claude', ENV)!
+    expect(guard.args).toContain('ORCA_PANE_KEY')
+    expect(guard.args).toContain('ORCA_AGENT_PANE')
+    const legacyGuard = {
+      type: 'command' as const,
+      command: 'C:\\Windows\\System32\\cmd.exe',
+      args: ['/d', '/v:off', '/c', '2>nul', exePath, 'claude', '||', '(echo', '{}&', 'exit', '0)'],
+      timeout: 10
+    }
+    expect(parseWindowsNativeHookGuard(legacyGuard.command, legacyGuard.args)).toEqual({
+      exePath,
+      agent: 'claude'
+    })
     const userEntry = { ...guard, args: [...guard.args!, '&', 'echo', 'user'] }
     const cleaned = removeManagedCommands(
-      [{ hooks: [guard] }, { hooks: [userEntry] }],
+      [{ hooks: [guard] }, { hooks: [legacyGuard] }, { hooks: [userEntry] }],
       createManagedCommandMatcher('claude-hook.cmd')
     )
     expect(cleaned).toEqual([{ hooks: [userEntry] }])

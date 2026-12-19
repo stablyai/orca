@@ -24,6 +24,8 @@ import {
   isCursorManagedCommand
 } from '../../../cursor/hook-script'
 import { getPosixManagedCommand as getCopilotPosixManagedCommand } from '../../../copilot/copilot-managed-hook-definitions'
+import { getManagedStatusLineCommand } from '../../../claude/hooks/statusline-script'
+import { getJcodeManagedCommand } from '../../../jcode/hook-settings'
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { quoteStartupArg } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 
@@ -199,6 +201,23 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
     expect(
       matchesAntigravity(`/bin/sh -c ${quotePosixShell(`${HOOK_PARENT_CAPTURE}${agyInner}`)}`)
     ).toBe(true)
+
+    const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+    try {
+      const jcodeCmd = getJcodeManagedCommand('C:\\Users\\dev\\.orca\\agent-hooks\\jcode-hook.cmd')
+      expect(createManagedCommandMatcher('jcode-hook.cmd')(jcodeCmd)).toBe(true)
+      expect(createManagedCommandMatcher('jcode-hook.cmd')(`${jcodeCmd} & echo user`)).toBe(false)
+
+      const statusLineCmd = getManagedStatusLineCommand(
+        'C:\\Users\\dev\\.orca\\agent-hooks\\claude-statusline.cmd'
+      )
+      expect(createManagedCommandMatcher('claude-statusline.cmd')(statusLineCmd)).toBe(true)
+    } finally {
+      if (hostPlatform) {
+        Object.defineProperty(process, 'platform', hostPlatform)
+      }
+    }
   })
 
   it('rejects composite or user-modified commands referencing Orca hook scripts', () => {
