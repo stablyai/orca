@@ -81,7 +81,7 @@ type BotLaunchPick = {
 }
 
 /** The `options` the static launch catalog offers `modelId`, by its row or `unknownModelOptions`. */
-function optionsModelOffers(
+export function optionsModelOffers(
   agent: AgentType,
   modelId: string,
   options: Readonly<Record<string, string>>
