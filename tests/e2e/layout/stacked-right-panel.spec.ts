@@ -114,9 +114,12 @@ async function dragStackedWithRoom(
     ['aria-valuenow', 'aria-valuemin', 'aria-valuemax'].map(async (name) => {
       const raw = await handle.getAttribute(name)
       expect(raw, `${name} is missing on the resize handle`).not.toBeNull()
-      return Number(raw)
+      const value = Number(raw)
+      expect(Number.isFinite(value), `${name} is not a number: ${raw}`).toBe(true)
+      return value
     })
   )
+  expect(min <= now && now <= max, `${now} is outside the range ${min}-${max}`).toBe(true)
   const before = (await readRenderedSplit(page)).height
   const travel = (direction: 1 | -1): number => (direction === 1 ? max - now : now - min)
   const direction = travel(prefer) > 0 ? prefer : (-prefer as 1 | -1)
@@ -159,10 +162,10 @@ test('stacked right panel: a drag cancelled by a placement change leaves no stuc
   await expect(orcaPage.locator('[data-right-sidebar-open] [role="separator"]')).toBeVisible()
   await shot(orcaPage, 'flow1-3-after-cancel-right')
   await orcaPage.evaluate(() => window.__store!.getState().setRightSidebarPlacement('top'))
+  // The window is 800px tall here, so there is always room to move.
   const again = await dragStackedWithRoom(orcaPage, 40, 1)
-  if (again.moved) {
-    expect((await readPanelState(orcaPage)).share).not.toBe(before.share)
-  }
+  expect(again.moved).toBe(true)
+  expect((await readPanelState(orcaPage)).share).not.toBe(before.share)
   await shot(orcaPage, 'flow1-4-drag-works-again')
 })
 
@@ -195,10 +198,9 @@ test('stacked right panel: a drag still moves the panel when it starts at its la
       .toBe(true)
     const savedBefore = (await readPanelState(orcaPage)).share
     const { before, after, moved } = await dragStackedWithRoom(orcaPage, 60, prefer)
-    if (moved) {
-      expect(after).not.toBe(before)
-      expect((await readPanelState(orcaPage)).share).not.toBe(savedBefore)
-    }
+    expect(moved).toBe(true)
+    expect(after).not.toBe(before)
+    expect((await readPanelState(orcaPage)).share).not.toBe(savedBefore)
     await shot(orcaPage, `flow1-5-drag-from-${prefer === 1 ? 'max' : 'min'}`)
   }
 })
@@ -339,9 +341,8 @@ test('stacked right panel: each window keeps its own split and gets it back afte
     // Resize only the pop-out window with a real drag.
     const popDrag = await dragStackedWithRoom(popPage, 70, 1)
     const popResized = await readPanelState(popPage)
-    if (popDrag.moved) {
-      expect(popResized.share).not.toBe(popStart.share)
-    }
+    expect(popDrag.moved).toBe(true)
+    expect(popResized.share).not.toBe(popStart.share)
     await expect
       .poll(async () => (await readPanelState(mainPage)).share, {
         timeout: 5_000
@@ -353,12 +354,9 @@ test('stacked right panel: each window keeps its own split and gets it back afte
     // Then resize main differently; the pop-out keeps its own value.
     const mainDrag = await dragStackedWithRoom(mainPage, 40, -1)
     const mainResized = await readPanelState(mainPage)
-    if (mainDrag.moved) {
-      expect(mainResized.share).not.toBe(mainStart.share)
-      if (popDrag.moved) {
-        expect(mainResized.share).not.toBe(popResized.share)
-      }
-    }
+    expect(mainDrag.moved).toBe(true)
+    expect(mainResized.share).not.toBe(mainStart.share)
+    expect(mainResized.share).not.toBe(popResized.share)
     expect((await readPanelState(popPage)).share).toBe(popResized.share)
     console.log('flow3 shares', JSON.stringify({ mainStart, popStart, mainResized, popResized }))
 
