@@ -18,7 +18,10 @@ import {
   agentSessionRecordFixture
 } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { agentSessionOperationKey } from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
-import { settleFailedAgentSessionPostAcquisitionAttachment } from '../../../runtime/agent-session/ownership/agent-session-acquisition-failure-settlement'
+import {
+  settleFailedAgentSessionAcquisition,
+  settleFailedAgentSessionPostAcquisitionAttachment
+} from '../../../runtime/agent-session/ownership/agent-session-acquisition-failure-settlement'
 import type { AgentSessionStoreState } from '../../../runtime/agent-session/records/agent-session-store-state'
 import { botGroupSessionMembershipCurrent } from '../../../bots/bot-group-session-access'
 import { runtimeBotGroups } from '../../../bots/bot-group-runtime'
@@ -276,6 +279,93 @@ describe('exact command and a genuine pending settlement', () => {
     h.conversations.set(S_A, { ...settled, provider: 'codex' })
     expect(h.channel.commandDetail(S_A, tuple)).toBeNull()
     expect(h.channel.read(S_A)?.commandDetailsAvailable).toBeUndefined()
+  })
+
+  it('a relay-pre-spawn failed attachment parks the live owner in recovery without exit evidence', () => {
+    const record = codexRecord(S_A)
+    const state: AgentSessionStoreState = {
+      records: new Map([[S_A, record]]),
+      operations: new Map([
+        [
+          agentSessionOperationKey('caller-1', 'op-1'),
+          {
+            callerKey: 'caller-1',
+            operationId: 'op-1',
+            fingerprint: 'f',
+            operationTimestamp: 1,
+            recordedAt: 1,
+            expiresAt: 1e12,
+            outcome: { status: 'pending' }
+          }
+        ]
+      ]),
+      retiredClaimKeys: [],
+      unreadableRecords: new Map(),
+      sessionTabs: null
+    }
+    const settled = settleFailedAgentSessionPostAcquisitionAttachment(state, {
+      sessionId: S_A,
+      fence: FENCE,
+      spawnToken: record.lease.reservedSpawnToken!,
+      callerKey: 'caller-1',
+      operationId: 'op-1',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settlement stores the failed outcome opaquely; its fields are not read here
+      outcome: { status: 'failed', code: 'fixture_failure', message: 'fixture' } as never,
+      exitProof: 'relay-pre-spawn',
+      now: 2
+    })
+    // The safe fallback: a pre-spawn refusal is unproven, not an observed exit, once a process exists.
+    expect(settled.lease.runtimeFence).toBe(FENCE)
+    expect(settled.lease.handoffStage).toBe('recovering')
+    expect(settled.lease.deathEvidence).toBeNull()
+  })
+
+  it('a relay-pre-spawn failed acquisition with a recorded process parks it in recovery, not release', () => {
+    const record = agentSessionRecordFixture(
+      agentSessionLeaseFixture({
+        sessionId: S_A,
+        runtimeFence: FENCE,
+        claimStatus: 'reserved',
+        handoffStage: 'new-owner-proving',
+        handoffOperationId: 'op-1'
+      })
+    )
+    const state: AgentSessionStoreState = {
+      records: new Map([[S_A, record]]),
+      operations: new Map([
+        [
+          agentSessionOperationKey('caller-1', 'op-1'),
+          {
+            callerKey: 'caller-1',
+            operationId: 'op-1',
+            fingerprint: 'f',
+            operationTimestamp: 1,
+            recordedAt: 1,
+            expiresAt: 1e12,
+            outcome: { status: 'pending' }
+          }
+        ]
+      ]),
+      retiredClaimKeys: [],
+      unreadableRecords: new Map(),
+      sessionTabs: null
+    }
+    const settled = settleFailedAgentSessionAcquisition(state, {
+      sessionId: S_A,
+      fence: FENCE,
+      spawnToken: record.lease.reservedSpawnToken!,
+      callerKey: 'caller-1',
+      operationId: 'op-1',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settlement stores the failed outcome opaquely; its fields are not read here
+      outcome: { status: 'failed', code: 'fixture_failure', message: 'fixture' } as never,
+      exitProof: 'relay-pre-spawn',
+      now: 2
+    })
+    // A pre-spawn refusal never records provenance over a process that was already recorded.
+    expect(settled.lease.runtimeFence).toBe(FENCE)
+    expect(settled.lease.handoffStage).toBe('recovering')
+    expect(settled.lease.deathEvidence).toBeNull()
+    expect(settled.lease.ownerProcess).not.toBeNull()
   })
 })
 

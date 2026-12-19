@@ -140,8 +140,7 @@ export function createStructuredAgentSessionConversationLifetime(
       if (deps().store.getRecord(sessionId)) {
         starts.abort()
       }
-      const session = sessions.get(sessionId)
-      const child = session?.child
+      const child = sessions.get(sessionId)?.child
       const owned = deps().adapter.hasOwnedAcquisition?.(sessionId) === true
       const stopped = await holdStopClose(
         sessionId,
@@ -151,6 +150,7 @@ export function createStructuredAgentSessionConversationLifetime(
             sessions,
             stopAgent,
             sessionId,
+            workspaceId,
             fence,
             child,
             owned,

@@ -200,6 +200,7 @@ export type StructuredAgentSessionHostDeps = {
   claimKeyId: string
   probeOwner?: (record: AgentSessionRecord) => Promise<OwnerProbe>
   probeOwners?: (records: readonly AgentSessionRecord[]) => Promise<Map<string, OwnerProbe>>
+  observeRecordedRelayExit?: (record: AgentSessionRecord) => Promise<'gone' | 'kept' | 'unknown'>
   /** Request recovery exit only; lease release needs a later proven-absent probe. */
   stopOwnerProcess?: (pid: number, signal: 'SIGTERM' | 'SIGKILL') => void
   /** null means process enumeration is unsupported, never empty. */
