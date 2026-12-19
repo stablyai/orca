@@ -1,6 +1,7 @@
 // Orca-data storage entries for per-chat file cleanup: chat-scratch, agy-sessions, acp-instructions,
 // hand-off snapshots, and rewind checkpoints.
 
+import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { openDirectory } from '../../../shared/open-directory'
 import type { Dirent } from 'node:fs'
 import { lstat, readdir, rm } from 'node:fs/promises'
@@ -80,11 +81,10 @@ export function createOrcaDataChatFileEntries(deps: {
     const name = nativeChatScratchFolderName(sessionId)
     let stripped = false
     const errors: unknown[] = []
+    const failed = (error: unknown) => void errors.push(error)
     const roots = inventory ? (inventory.get(name) ?? []) : profileSlotRoots(stateDirectory, errors)
     for await (const root of roots) {
-      const changed = await cleanProfileSlot(join(root, name), forget).catch((e) => {
-        errors.push(e)
-      })
+      const changed = await cleanProfileSlot(join(root, name), forget).catch(failed)
       stripped ||= !!changed
     }
     if (errors.length) {
@@ -148,7 +148,7 @@ export function createOrcaDataChatFileEntries(deps: {
       },
       listCandidates: async (stop) => {
         const result: ChatFileCleanupCandidate[] = []
-        inventory = new Map()
+        const found = new Map<string, string[]>()
         const errors: unknown[] = []
         for await (const root of profileSlotRoots(stateDirectory, errors, stop)) {
           try {
@@ -158,9 +158,9 @@ export function createOrcaDataChatFileEntries(deps: {
               }
               const folderName = entry.name
               if (entry.isDirectory() && isNativeChatScratchFolderName(folderName)) {
-                const roots = inventory.get(folderName) ?? []
+                const roots = found.get(folderName) ?? []
                 roots.push(root)
-                inventory.set(folderName, roots)
+                found.set(folderName, roots)
                 const path = join(root, folderName)
                 const remove = () => cleanProfileSlot(path, true)
                 result.push({ path, folderName, minAgeMs: AGY_UNOWNED_GRACE_MS, remove })
@@ -170,7 +170,9 @@ export function createOrcaDataChatFileEntries(deps: {
             errors.push(error)
           }
         }
-        if (errors.length) {
+        const incomplete = errors.some((e) => !isENOENT(e))
+        inventory = incomplete || stop?.() ? undefined : found
+        if (incomplete) {
           console.warn('Antigravity profile listing failed', errors)
         }
         return result

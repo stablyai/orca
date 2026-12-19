@@ -170,22 +170,22 @@ export async function* profileSlotRoots(data: string, errors: unknown[], stop?: 
   if (!(await lstatSafe(root))?.isDirectory()) {
     return
   }
-  for await (const entry of await openDirectory(root)) {
+  const entries = await openDirectory(root).catch((e) =>
+    hasCode(e, 'ENOENT') ? [] : Promise.reject(e)
+  )
+  for await (const entry of entries) {
     if (stop?.()) {
       return
     }
     if (entry.isDirectory() && profiles.isValidAntigravityAccountId(entry.name)) {
       const slots = antigravitySessionSlotsRoot(join(root, entry.name))
-      const stat = await lstatSafe(slots).catch((error) => {
-        errors.push(error)
-      })
+      const stat = await lstatSafe(slots).catch((error) => void errors.push(error))
       if (stat && stat.isDirectory()) {
         yield slots
       }
     }
   }
 }
-
 export async function cleanProfileSlot(slot: string, forget: boolean) {
   return withAntigravitySlotTurn(slot, async () => {
     if (!(await lstatSafe(slot))?.isDirectory()) {
