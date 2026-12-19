@@ -22,6 +22,8 @@ export type EmulatorDevice = {
   apiLevel?: string
 }
 
+export type EmulatorStartOptions = { gpu?: 'host' }
+
 export type EmulatorBackendCapabilities = {
   install: boolean
   launch: boolean
@@ -59,7 +61,7 @@ export type EmulatorBackend = {
   ownsDevice(id: string): Promise<boolean>
   resolveDeviceId(deviceOrName: string): Promise<string>
 
-  startSession(deviceId: string): Promise<EmulatorSessionInfo>
+  startSession(deviceId: string, options?: EmulatorStartOptions): Promise<EmulatorSessionInfo>
   // Stop the helper for a device without powering it off.
   stopHelperForDevice(
     deviceId: string,

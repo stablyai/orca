@@ -8,6 +8,7 @@ import type {
   BackendAvailability,
   EmulatorBackend,
   EmulatorBackendCapabilities,
+  EmulatorStartOptions,
   EmulatorDevice
 } from './emulator-backend'
 import type { AndroidSdkPaths } from '../android/android-sdk-discovery'
@@ -174,8 +175,11 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
     )
   }
 
-  async startSession(deviceId: string): Promise<EmulatorSessionInfo> {
-    return this.streams.start(await this.ensureBooted(deviceId))
+  async startSession(
+    deviceId: string,
+    options?: EmulatorStartOptions
+  ): Promise<EmulatorSessionInfo> {
+    return this.streams.start(await this.ensureBooted(deviceId, options))
   }
 
   async stopHelperForDevice(
@@ -282,12 +286,13 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
     return run(this.requireSdk(), await this.resolveDeviceId(deviceId))
   }
 
-  async ensureBooted(deviceOrName: string): Promise<string> {
+  async ensureBooted(deviceOrName: string, options?: EmulatorStartOptions): Promise<string> {
     const inFlight = this.bootsInFlight.get(deviceOrName)
     if (inFlight) {
       return inFlight
     }
     const boot = bootAndroidDevice(this.runner, this.requireSdk(), deviceOrName, {
+      gpu: options?.gpu,
       bootTimeoutMs: this.bootTimeoutMs,
       pollIntervalMs: this.pollIntervalMs,
       sleep: this.sleep
