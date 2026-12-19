@@ -46,8 +46,8 @@ const UnexpectedSignoutCard = lazy(() =>
 )
 
 // Why the build define: an off build must emit no consent chunk at all.
+// Why typeof: the define is undeclared outside electron-vite builds, where a bare read throws.
 const AgentHookConsentHost =
-  // oxlint-disable-next-line unicorn/no-typeof-undefined -- undeclared outside electron-vite builds; a bare read throws.
   typeof ORCA_AGENT_HOOK_CONSENT_ACTIVE !== 'undefined' && ORCA_AGENT_HOOK_CONSENT_ACTIVE
     ? lazy(() =>
         import('../../components/agent-hook-consent/AgentHookConsentHost').then((module) => ({

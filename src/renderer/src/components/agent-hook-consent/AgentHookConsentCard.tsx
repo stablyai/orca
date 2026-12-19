@@ -3,7 +3,7 @@ import { CircleAlert, CircleCheck, Loader2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { INLINE_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
-import { Card, CardDescription, CardTitle } from '@/components/ui/card'
+import { Card } from '@/components/ui/card'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -59,7 +59,7 @@ function failureText({ failureKind }: AgentHookConsentInstallRow, t: Translate):
       )
     case 'race':
       return t('agentHookConsent.error.race', '{{path}} changed. Try again.')
-    default:
+    case undefined:
       return t('agentHookConsent.error.other', 'Couldn’t update {{path}}. Try again.')
   }
 }
@@ -325,83 +325,87 @@ export function AgentHookConsentCard({
       size="notice"
       role="complementary"
       aria-labelledby="agent-hook-consent-title"
-      className={cn('gap-3 p-5', !visible && 'hidden')}
+      className={cn(!visible && 'hidden')}
     >
-      <div>
-        <div className="flex items-start gap-2">
-          <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center" aria-hidden>
-            {icon}
-          </span>
-          <CardTitle
-            id="agent-hook-consent-title"
-            role={view.kind === 'ask' ? undefined : 'status'}
-            className="min-w-0 flex-1 pt-0.5 text-[15px] leading-snug"
-          >
-            {title}
-          </CardTitle>
-          {view.kind === 'ask' ? (
-            <AgentHookHelpPopover
-              configPath={offer.configPath}
-              onOpen={() => trackConsentAction(presentation, 'help_opened')}
-              t={t}
-            />
-          ) : null}
-          <Button
-            type="button"
-            variant="ghost-muted"
-            size="icon-xs"
-            disabled={busy}
-            onClick={dismiss}
-            aria-label={t('agentHookConsent.close', 'Close')}
-          >
-            <X />
-          </Button>
-        </div>
-        <CardDescription className="pt-1 text-[13px] leading-normal">{body}</CardDescription>
-      </div>
-      {view.kind === 'ask' ? (
-        <AgentHookAllAgentsToggle
-          agents={offer.agents}
-          checked={all}
-          disabled={busy}
-          onCheckedChange={setAll}
-          t={t}
-        />
-      ) : null}
-      {view.kind !== 'done' ? (
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="ghost-muted"
-            size="sm"
-            className="-ml-3 text-[13px]"
-            disabled={busy}
-            onClick={() => void neverAsk()}
-          >
-            {t('agentHookConsent.dontAsk', 'Don’t ask again')}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            className="ml-auto text-[13px]"
-            disabled={busy}
-            onClick={() =>
-              void (view.kind === 'failed' ? retry(view.failures, view.installed) : install())
-            }
-          >
-            <span className="inline-grid place-items-center">
-              <span className={cn('col-start-1 row-start-1', working === 'install' && 'invisible')}>
-                {view.kind === 'failed'
-                  ? t('agentHookConsent.retry', 'Try again')
-                  : t('agentHookConsent.installHooks', 'Install hooks')}
-              </span>
-              {working === 'install' ? (
-                <Loader2 className="col-start-1 row-start-1 size-4 animate-spin motion-reduce:animate-none" />
-              ) : null}
+      <div className="flex flex-col gap-3 p-5">
+        <div>
+          <div className="flex items-start gap-2">
+            <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center" aria-hidden>
+              {icon}
             </span>
-          </Button>
+            <h3
+              id="agent-hook-consent-title"
+              role={view.kind === 'ask' ? undefined : 'status'}
+              className="min-w-0 flex-1 pt-0.5 text-[15px] leading-snug font-semibold"
+            >
+              {title}
+            </h3>
+            {view.kind === 'ask' ? (
+              <AgentHookHelpPopover
+                configPath={offer.configPath}
+                onOpen={() => trackConsentAction(presentation, 'help_opened')}
+                t={t}
+              />
+            ) : null}
+            <Button
+              type="button"
+              variant="ghost-muted"
+              size="icon-xs"
+              disabled={busy}
+              onClick={dismiss}
+              aria-label={t('agentHookConsent.close', 'Close')}
+            >
+              <X />
+            </Button>
+          </div>
+          <div className="pt-1 text-[13px] leading-normal text-muted-foreground">{body}</div>
         </div>
-      ) : null}
+        {view.kind === 'ask' ? (
+          <AgentHookAllAgentsToggle
+            agents={offer.agents}
+            checked={all}
+            disabled={busy}
+            onCheckedChange={setAll}
+            t={t}
+          />
+        ) : null}
+        {view.kind !== 'done' ? (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="ghost-muted"
+              size="sm-notice"
+              className="-ml-3"
+              disabled={busy}
+              onClick={() => void neverAsk()}
+            >
+              {t('agentHookConsent.dontAsk', 'Don’t ask again')}
+            </Button>
+            <Button
+              type="button"
+              size="sm-notice"
+              className="ml-auto"
+              disabled={busy}
+              onClick={() =>
+                void (view.kind === 'failed' ? retry(view.failures, view.installed) : install())
+              }
+            >
+              <span className="inline-grid place-items-center">
+                <span
+                  className={cn('col-start-1 row-start-1', working === 'install' && 'invisible')}
+                >
+                  {view.kind === 'failed'
+                    ? t('agentHookConsent.retry', 'Try again')
+                    : t('agentHookConsent.installHooks', 'Install hooks')}
+                </span>
+                {working === 'install' ? (
+                  <Loader2 className="col-start-1 row-start-1 size-4 animate-spin motion-reduce:animate-none" />
+                ) : null}
+              </span>
+            </Button>
+          </div>
+        ) : null}
+      </div>
     </Card>
   )
 }

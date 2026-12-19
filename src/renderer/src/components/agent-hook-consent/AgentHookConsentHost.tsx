@@ -128,6 +128,14 @@ export function useConsentCardVisible(
   return visible
 }
 
+type ConsentQueue = {
+  waiting: AgentHookConsentTarget[]
+  asked: Set<AgentHookConsentTarget>
+  open: boolean
+  stopped: boolean
+  stop: () => void
+}
+
 /** Asks one local agent at a time; others that start meanwhile wait and are re-offered after it closes. */
 export function AgentHookConsentHost({ onDone }: { onDone: () => void }): React.JSX.Element | null {
   const [presentation, setPresentation] = useState<AgentHookConsentPresentation | null>(null)
@@ -135,8 +143,8 @@ export function AgentHookConsentHost({ onDone }: { onDone: () => void }): React.
     ['activeContextualTourId', 'activeModal', 'contextualToursOnboardingVisible'],
     selectProactiveSurfaceBusy
   )
-  const queue = useRef({
-    waiting: [] as AgentHookConsentTarget[],
+  const queue = useRef<ConsentQueue>({
+    waiting: [],
     asked: new Set<AgentHookConsentTarget>(),
     open: false,
     stopped: false,
