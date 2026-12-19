@@ -1,7 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Automation } from '../../shared/automations/automation-definition'
+import { AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY } from '../../shared/automations/automation-runtime-capabilities'
+import { RuntimeClient } from '../runtime/client'
 import { formatAutomationShow } from './automation-format'
 import { getSkipScheduleSpreadFlag } from './automation-handler-flags'
+import { assertAutomationFieldsSupported } from './automation-host-support'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 describe('automations --skip-schedule-spread', () => {
   it('reads opt-out, opt-back-in, and absence', () => {
@@ -22,6 +29,44 @@ describe('automations --skip-schedule-spread', () => {
     expect(() => getSkipScheduleSpreadFlag(new Map([['skip-schedule-spread', 'true']]))).toThrow(
       '--skip-schedule-spread does not take a value'
     )
+  })
+
+  it('refuses the opt-out on a host without the capability, and allows it on one with it', async () => {
+    const client = new RuntimeClient('/unused', undefined, null, null, 'orca')
+    const call = vi.spyOn(client, 'call').mockResolvedValue({
+      id: 'request',
+      ok: true,
+      result: { capabilities: [] },
+      _meta: { runtimeId: 'host' }
+    })
+
+    await expect(
+      assertAutomationFieldsSupported(client, { skipScheduleSpread: true })
+    ).rejects.toMatchObject({
+      code: 'incompatible_runtime',
+      message: expect.stringContaining('scheduled time')
+    })
+
+    call.mockResolvedValue({
+      id: 'request',
+      ok: true,
+      result: { capabilities: [AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY] },
+      _meta: { runtimeId: 'host' }
+    })
+    await expect(
+      assertAutomationFieldsSupported(client, { skipScheduleSpread: true })
+    ).resolves.toBeUndefined()
+  })
+
+  it('never probes the host when the opt-out is absent or false', async () => {
+    const client = new RuntimeClient('/unused', undefined, null, null, 'orca')
+    const call = vi.spyOn(client, 'call').mockRejectedValue(new Error('Unexpected runtime call'))
+
+    await expect(
+      assertAutomationFieldsSupported(client, { skipScheduleSpread: false })
+    ).resolves.toBeUndefined()
+    await expect(assertAutomationFieldsSupported(client, {})).resolves.toBeUndefined()
+    expect(call).not.toHaveBeenCalled()
   })
 
   it('shows the saved choice, defaulting to false when absent', () => {

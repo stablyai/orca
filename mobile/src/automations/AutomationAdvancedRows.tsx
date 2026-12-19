@@ -6,6 +6,10 @@ import type { PickerOption } from '../components/sheets/PickerModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import {
+  AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY,
+  AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY
+} from '../../../src/shared/automations/automation-runtime-capabilities'
 import type { AutomationDraft } from './automation-draft'
 import type { PresentAutomationSheet } from './AutomationSheets'
 import { PickerRow } from './BotAutomationWhenRows'
@@ -19,14 +23,18 @@ export function AutomationAdvancedRows({
   change,
   present,
   disabled,
-  extraArgs
+  capabilities
 }: {
   draft: AutomationDraft
   change: (patch: Partial<AutomationDraft>) => void
   present: PresentAutomationSheet
   disabled: boolean
-  extraArgs: boolean
+  capabilities: readonly string[]
 }) {
+  const extraArgs = capabilities.includes(AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY)
+  const scheduleSpreadOptOut = capabilities.includes(
+    AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY
+  )
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const none = t('automations.mobile.none', 'None')
@@ -69,21 +77,23 @@ export function AutomationAdvancedRows({
           disabled={disabled}
           onSelect={(grace) => change({ grace })}
         />
-        <ListRow
-          key="spread"
-          title={t('automations.mobile.startAtScheduledTime', 'Start at scheduled time')}
-          accessory={
-            <MobileSwitch
-              accessibilityLabel={t(
-                'automations.mobile.startAtScheduledTime',
-                'Start at scheduled time'
-              )}
-              value={draft.skipScheduleSpread}
-              onValueChange={(skipScheduleSpread) => change({ skipScheduleSpread })}
-              disabled={disabled}
-            />
-          }
-        />
+        {scheduleSpreadOptOut ? (
+          <ListRow
+            key="spread"
+            title={t('automations.mobile.startAtScheduledTime', 'Start at scheduled time')}
+            accessory={
+              <MobileSwitch
+                accessibilityLabel={t(
+                  'automations.mobile.startAtScheduledTime',
+                  'Start at scheduled time'
+                )}
+                value={draft.skipScheduleSpread}
+                onValueChange={(skipScheduleSpread) => change({ skipScheduleSpread })}
+                disabled={disabled}
+              />
+            }
+          />
+        ) : null}
       </ListGroup>
       <SectionHeader title={t('automations.mobile.workspace', 'Workspace')} />
       <ListGroup>

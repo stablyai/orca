@@ -110,6 +110,7 @@ function readAutomations(
         prompt: automation.prompt,
         rrule: automation.rrule,
         ...(automation.timezoneExplicit ? { timezone: automation.timezone } : {}),
+        ...(automation.skipScheduleSpread ? { skipScheduleSpread: true } : {}),
         results: results === 'thread' ? 'chat' : results
       })
       continue

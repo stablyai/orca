@@ -2,7 +2,6 @@
 // with Advanced one page down. A detail row opens it on just its own section.
 import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
-import { AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY } from '../../../src/shared/automations/automation-runtime-capabilities'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
 import { MessageBox } from '../components/composer-input/MessageBox'
 import { TextField } from '../components/composer-input/TextField'
@@ -392,7 +391,7 @@ export function AutomationEditor(props: {
           change={change}
           present={present}
           disabled={disabled}
-          extraArgs={props.capabilities.includes(AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY)}
+          capabilities={props.capabilities}
         />
       </View>
     ) : null

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RuntimeClient } from '../runtime/client'
 import { AUTOMATION_HANDLERS } from './automations'
 import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
+import { AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY } from '../../shared/automations/automation-runtime-capabilities'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -143,7 +144,11 @@ describe('automations schedule spread flags', () => {
     const call = vi.spyOn(client, 'call').mockResolvedValue({
       id: 'request',
       ok: true,
-      result: { automation: { id: 'automation', workspaceMode: 'new_per_run' }, owner: null },
+      result: {
+        automation: { id: 'automation', workspaceMode: 'new_per_run' },
+        owner: null,
+        capabilities: [AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY]
+      },
       _meta: { runtimeId: 'host' }
     })
     vi.spyOn(process.stdout, 'write').mockReturnValue(true)
@@ -197,6 +202,38 @@ describe('automations schedule spread flags', () => {
       })
     ).rejects.toMatchObject({ code: 'invalid_argument' })
     expect(call).not.toHaveBeenCalled()
+  })
+
+  it('refuses --skip-schedule-spread create on a host without the capability, without creating', async () => {
+    const client = new RuntimeClient('/unused', undefined, null, 'test-host', 'orca')
+    const call = vi.spyOn(client, 'call').mockResolvedValue({
+      id: 'request',
+      ok: true,
+      result: {
+        capabilities: [] as string[],
+        automation: { id: 'automation', workspaceMode: 'new_per_run' }
+      },
+      _meta: { runtimeId: 'host' }
+    })
+
+    await expect(
+      AUTOMATION_HANDLERS['automations create']({
+        flags: new Map<string, string | boolean>([
+          ['name', 'Hourly'],
+          ['trigger', 'hourly'],
+          ['provider', 'codex'],
+          ['prompt', 'Check'],
+          ['skip-schedule-spread', true]
+        ]),
+        client,
+        cwd: '/unused',
+        json: true
+      })
+    ).rejects.toMatchObject({
+      code: 'incompatible_runtime',
+      message: expect.stringContaining('scheduled time')
+    })
+    expect(call.mock.calls.some(([method]) => method === 'automation.create')).toBe(false)
   })
 })
 

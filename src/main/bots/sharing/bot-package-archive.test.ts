@@ -131,7 +131,7 @@ describe('bot package export and archive', () => {
       bot,
       home,
       automations: [
-        automation({}),
+        automation({ skipScheduleSpread: true }),
         automation({
           id: 'a2',
           name: 'Summarize release PRs',
@@ -208,6 +208,7 @@ describe('bot package export and archive', () => {
           prompt: 'List PRs merged since yesterday.',
           rrule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=9',
           timezone: 'America/New_York',
+          skipScheduleSpread: true,
           results: 'slack-channel'
         }
       ],

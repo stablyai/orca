@@ -376,6 +376,12 @@ describe('WSL host wake during a run spread', () => {
     }
   )
 
+  it('wakes an opted-out automation at its nominal time, with no spread added', () => {
+    const readyAt = HOUR_START - 60_000
+    const due = earliestWslHostAutomationDue([hourly(HOUR_START, true)], readyAt)
+    expect(due?.nextRunAt).toBe(HOUR_START)
+  })
+
   it('waits for the next occurrence once the ready host owns the due one', () => {
     const readyAt = HOUR_START + 30_000
     const due = earliestWslHostAutomationDue([hourly(HOUR_START)], readyAt)

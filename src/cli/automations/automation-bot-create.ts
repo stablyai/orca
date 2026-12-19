@@ -30,6 +30,7 @@ import { getPrecheckFlag } from './automation-precheck-flag'
 import { getTimezoneFlags } from './automation-timezone-flag'
 import { legacyPlaceOf } from '../../shared/connector-place-names'
 import { callerChat } from './automation-caller-chat'
+import { assertAutomationFieldsSupported } from './automation-host-support'
 import { automationItemFlag, linkAutomationToItem } from './automation-item-link'
 import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
 import type { AutomationOnce } from '../../shared/automation-once'
@@ -278,6 +279,8 @@ export async function createBotAutomation(
     throw new RuntimeClientError('invalid_argument', refusal)
   }
   const item = await automationItemFlag(client, flags, bot.id)
+  const skipScheduleSpread = getSkipScheduleSpreadFlag(flags)
+  await assertAutomationFieldsSupported(client, { skipScheduleSpread })
   const runsInDefault = !flags.has('runs-in') || (once && target.runsIn === 'chat' && !target.chat)
   const saved = await client.call<{ automation: Automation }>('automation.create', {
     name: getRequiredStringFlag(flags, 'name'),
@@ -287,7 +290,7 @@ export async function createBotAutomation(
     bot: target,
     workspaceMode: 'existing',
     ...getTimezoneFlags(flags),
-    skipScheduleSpread: getSkipScheduleSpreadFlag(flags),
+    skipScheduleSpread,
     enabled: getEnabledFlag(flags),
     missedRunGraceMinutes: getOptionalPositiveIntegerFlag(flags, 'missed-run-grace-minutes'),
     ...schedule,

@@ -99,6 +99,7 @@ export const BotPackageV1Schema = lazyZodSchema(() =>
           prompt: Prompt,
           rrule: z.string().min(1).max(512),
           timezone: z.string().min(1).max(64).optional(),
+          skipScheduleSpread: z.boolean().optional(),
           results: z.enum(BOT_PACKAGE_RESULTS)
         })
       )

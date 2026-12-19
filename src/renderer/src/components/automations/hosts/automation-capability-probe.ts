@@ -8,7 +8,9 @@ import {
   AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY,
   AUTOMATION_OWNER_FENCING_UPDATE_REQUIRED_MESSAGE,
   AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
-  AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY
+  AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY,
+  AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY,
+  AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_UPDATE_REQUIRED_MESSAGE
 } from '../../../../../shared/automations/automation-runtime-capabilities'
 import { getRuntimeEnvironmentStatus } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
@@ -175,6 +177,21 @@ export async function assertExtraAgentArgsSupported(
   )
 }
 
+/** Older hosts strip the opt-out and would spread a run asked to start on time, so true needs the capability. */
+export async function assertScheduleSpreadOptOutSupported(
+  authority: AutomationAuthorityRef,
+  skipScheduleSpread: boolean | undefined
+): Promise<void> {
+  if (skipScheduleSpread !== true) {
+    return
+  }
+  await assertAuthorityCapability(
+    authority,
+    AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY,
+    AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_UPDATE_REQUIRED_MESSAGE
+  )
+}
+
 /** Same gate for the legacy unfenced path, which knows only the environment id. */
 export async function assertEnvironmentSupportsExtraAgentArgs(
   environmentId: string,
@@ -196,6 +213,7 @@ export async function prepareAutomationLaunchSetup<
   authority: AutomationAuthorityRef,
   input: T
 ): Promise<Omit<T, 'launchSetupPatch'> & Pick<AutomationCreateInput, 'launchSetupPatch'>> {
+  await assertScheduleSpreadOptOutSupported(authority, input.skipScheduleSpread)
   const { launchSetupPatch, ...legacy } = input
   if (launchSetupPatch === undefined) {
     await assertExtraAgentArgsSupported(authority, input.extraAgentArgs)
