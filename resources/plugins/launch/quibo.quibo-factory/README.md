@@ -87,3 +87,7 @@ excludes the done column. A ticket needs a human when `body.humanGates` is not e
 
 Set **Auto-close workflows** to the workflows the engine closes by itself (`AUTO_CLOSE`): their
 tickets show **Auto close** and tickets on any other workflow show **Manual close**. No badge while empty.
+
+In the Inbox, a ticket ID opens that ticket's drawer and an agent name focuses its herdr pane. Each message shows
+its delivery status: queued, notified (only when the engine records `notified_at`), acked or replied. The router
+badge follows the project heartbeat whose name contains `router` or `dispatch`; without one it reads "not monitored".

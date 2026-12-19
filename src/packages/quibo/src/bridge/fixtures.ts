@@ -91,6 +91,7 @@ export function createFixtureReader(now: number = Date.now()) {
           text,
           urgent,
           read_at: readHours === null ? null : ago(readHours),
+          notified_at: id === -4 ? ago(hours) : null,
           created_at: ago(hours)
         })),
     events: async ({ ticketId }: { ticketId: string; limit?: number }) => [
