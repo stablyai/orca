@@ -295,4 +295,41 @@ describe('a teammate’s search of the work under their Home not made yet', () =
       [NO_HOME_CHAT_ID, 'home']
     ])
   })
+
+  it('keeps owner unread and tab marks out of a teammate search reusing the same tree parts', async () => {
+    const chats = [
+      chat('owner-home', {
+        origin: 'home',
+        title: HOME_CHAT_TITLE,
+        whoseHome: 'owner',
+        unread: true,
+        tab: true,
+        unseen: true
+      })
+    ]
+    const tree = buildBotChatTree({ chats, placed: [], workers: new Map() })
+    const sharedParts = { tree, placed: [], workerChats: [], rootOf: (id: string) => id }
+    const host = {
+      bots: () => [makeTestBot({ id: 'bot-1', ...bot })],
+      treeParts: async () => sharedParts,
+      contentMatches: async () => [],
+      dispatchWorkers: async () => []
+    }
+
+    const ownerFound = await searchBotChats(
+      host,
+      { botId: 'bot-1', query: 'home' },
+      { person: 'owner' }
+    )
+    expect(ownerFound.chats[0]).toMatchObject({ chatId: 'owner-home', unread: true, tab: true })
+
+    const teammateFound = await searchBotChats(
+      host,
+      { botId: 'bot-1', query: 'home' },
+      { person: 'owner', ownerName: 'Jin', teammateReads: true }
+    )
+    expect(teammateFound.chats[0]).toMatchObject({ chatId: 'owner-home', unread: false })
+    expect(teammateFound.chats[0]?.tab).toBeUndefined()
+    expect(teammateFound.chats[0]?.unseen).toBeUndefined()
+  })
 })
