@@ -85,6 +85,11 @@ export function collectPluginStatusBarItems(
   )
 }
 
+export function usePluginStatusBarOverrides(): PluginStatusBarOverrides {
+  useEffect(watchPluginStatusBar, [])
+  return usePluginStatusBarStore((state) => state.overrides)
+}
+
 export function usePluginStatusBarItems(): ActivePluginStatusBarItem[] {
   const plugins = usePluginPanelsStore((state) => state.plugins)
   const overrides = usePluginStatusBarStore((state) => state.overrides)

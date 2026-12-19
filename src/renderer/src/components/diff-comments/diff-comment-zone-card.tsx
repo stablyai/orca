@@ -6,7 +6,8 @@ import { formatDiffComments } from '../../../../shared/file-review/diff-comments
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { DiffCommentDeliverySnapshot } from '@/store/slices/diff-comments/create-diff-comments-slice'
 import { DiffCommentCard } from './DiffCommentCard'
-import { DiffCommentDraftCard } from './DiffCommentDraftCard'
+import { DiffCommentDraftCard, type DiffCommentDraftCardProps } from './DiffCommentDraftCard'
+import type { FactoryTargets } from './diff-comment-factory-target'
 import type { DecoratedDiffComment } from './decorated-diff-comment'
 import {
   NotesSendMenu,
@@ -145,7 +146,8 @@ export type DiffCommentDraftCardContext = {
   onBodyChange?: (body: string) => void
   resizeZone: () => void
   onCancel: () => void
-  onSubmit: (body: string) => Promise<boolean>
+  onSubmit: DiffCommentDraftCardProps['onSubmit']
+  loadTargets?: () => Promise<FactoryTargets | null>
 }
 
 export function renderDiffCommentDraftCard(
@@ -160,7 +162,8 @@ export function renderDiffCommentDraftCard(
     onBodyChange,
     resizeZone,
     onCancel,
-    onSubmit
+    onSubmit,
+    loadTargets
   }: DiffCommentDraftCardContext
 ): void {
   root.render(
@@ -177,6 +180,7 @@ export function renderDiffCommentDraftCard(
           onBodyChange={onBodyChange}
           onCancel={onCancel}
           onSubmit={onSubmit}
+          loadTargets={loadTargets}
           onContentResize={resizeZone}
         />
       </TooltipProvider>

@@ -1,5 +1,6 @@
 import {
   atom,
+  Badge,
   Button,
   Heading,
   plugin,
@@ -13,7 +14,12 @@ import {
 } from 'orca'
 import { Compose } from './inbox-compose'
 import type { Inbox } from './inbox-protocol'
-import { Threads } from './inbox-threads'
+import { startLiveReload } from './live-reload'
+import { openThread, Threads } from './inbox-threads'
+import { RouterStatus, watchRouter } from './router-status'
+import { openTicketId, TicketDrawer } from './ticket-detail'
+import type { NeedsOmar } from './needs-omar-protocol'
+import { NeedsOmarQueue } from './needs-omar-queue'
 import { SampleNotice } from './sample-notice'
 import { groupThreads } from './thread-grouping'
 import { OutageBanner, watchOutage } from './outage-banner'
@@ -23,8 +29,19 @@ const ALL = 'all'
 const inbox = atom<Inbox | null>(null)
 const recipient = atom(ALL)
 const unreadOnly = atom(false)
+const queue = atom<NeedsOmar | null>(null)
+const queueOnly = atom(false)
+
+async function loadQueue(): Promise<void> {
+  try {
+    set(queue, await plugin.request('needs-omar', null))
+  } catch {
+    set(queue, { items: [], total: 0, warnings: ['The plugin worker did not answer'] })
+  }
+}
 
 async function load(): Promise<void> {
+  void loadQueue()
   try {
     set(inbox, await plugin.request('messages', null))
   } catch {
@@ -34,18 +51,23 @@ async function load(): Promise<void> {
 
 export function setup(): void {
   watchOutage(load)
+  watchRouter()
   void load()
+  startLiveReload(load, () => plugin.request('messages-revision', null), 5_000)
 }
 
 export default function InboxPanel() {
   const current = read(inbox)
   const selected = read(recipient)
   const onlyUnread = read(unreadOnly)
+  const needs = read(queue)
+  const onlyQueue = read(queueOnly)
   const all = current?.messages ?? []
   const names = [...new Set(all.map((message) => message.recipient))].filter(Boolean).sort()
   // A refresh may no longer contain the chosen recipient.
   const active = names.includes(selected) ? selected : ALL
   const threads = groupThreads(all)
+  const unread = all.filter((message) => message.unread && message.mine).length
   // A thread is listed when any of its messages passes the filters.
   const shown = threads.filter((thread) =>
     thread.messages.some(
@@ -53,36 +75,59 @@ export default function InboxPanel() {
         (active === ALL || message.recipient === active) && (!onlyUnread || message.unread)
     )
   )
+  // The catalog has no sheet, so the drawer takes the panel's place.
+  if (openTicketId() !== null) {
+    return <TicketDrawer />
+  }
   return (
     <Stack gap="md">
       <Row justify="between">
-        <Heading>Inbox</Heading>
+        <Row gap="xs">
+          <Heading>Inbox</Heading>
+          {unread > 0 ? <Badge tone="accent">{`${unread} unread`}</Badge> : null}
+          <RouterStatus />
+        </Row>
         <Button onPress={() => void load()}>Refresh</Button>
       </Row>
       <OutageBanner />
-      <Compose onSent={load} />
-      {current === null ? <Text muted>Loading messages</Text> : null}
-      {current?.error ? <Text muted>{current.error}</Text> : null}
       <SampleNotice sample={current?.sample} error={current?.error} reload={load} />
-      {all.length > 0 ? (
-        <Row justify="between">
-          <Select
-            label="Recipient"
-            labelHidden
-            value={active}
-            options={[
-              { value: ALL, label: 'All recipients' },
-              ...names.map((name) => ({ value: name, label: name }))
-            ]}
-            onChange={(value) => set(recipient, value)}
-          />
-          <Switch label="Unread only" checked={onlyUnread} onChange={(on) => set(unreadOnly, on)} />
-        </Row>
+      <Switch label="Needs Omar only" checked={onlyQueue} onChange={(on) => set(queueOnly, on)} />
+      {needs ? (
+        <NeedsOmarQueue
+          queue={needs}
+          threadKeys={new Set(threads.map((thread) => thread.key))}
+          onOpen={(key) => {
+            set(queueOnly, false)
+            openThread(key)
+          }}
+        />
       ) : null}
-      {all.length >= 100 ? (
-        <Text muted>Showing the latest 100 messages; older replies are not listed.</Text>
-      ) : null}
-      {current && !current.error ? <Threads all={threads} shown={shown} onSent={load} /> : null}
+      {onlyQueue ? null : (
+        <Stack gap="md">
+          <Compose onSent={load} />
+          {current === null ? <Text muted>Loading messages</Text> : null}
+          {current?.error ? <Text muted>{current.error}</Text> : null}
+          {all.length > 0 ? (
+            <Row justify="between">
+              <Select
+                label="Recipient"
+                labelHidden
+                value={active}
+                options={[
+                  { value: ALL, label: 'All recipients' },
+                  ...names.map((name) => ({ value: name, label: name }))
+                ]}
+                onChange={(value) => set(recipient, value)}
+              />
+              <Switch label="Unread only" checked={onlyUnread} onChange={(on) => set(unreadOnly, on)} />
+            </Row>
+          ) : null}
+          {all.length >= 100 ? (
+            <Text muted>Showing the latest 100 messages; older replies are not listed.</Text>
+          ) : null}
+          {current && !current.error ? <Threads all={threads} shown={shown} onSent={load} /> : null}
+        </Stack>
+      )}
     </Stack>
   )
 }

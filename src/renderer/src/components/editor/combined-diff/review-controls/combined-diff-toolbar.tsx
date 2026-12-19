@@ -11,6 +11,7 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
 import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
 import { DiffNotesSendMenu } from '../../diff/review/DiffNotesSendMenu'
+import { ReviewBundleButton } from '../../../diff-comments/ReviewBundleButton'
 import { SendNotesSlot } from '../../review-note-delivery/SendNotesButton'
 
 function changedFilesSummary(
@@ -99,7 +100,9 @@ export function CombinedDiffToolbar({
     <div
       className={cn(
         'shrink-0 items-center justify-between gap-3 border-b border-border bg-background/50 px-3 py-1.5',
-        hasSections ? 'flex' : 'hidden has-[[data-send-notes-slot]_button]:flex'
+        hasSections
+          ? 'flex'
+          : 'hidden has-[[data-send-notes-slot]_button]:flex has-[[data-review-bundle]]:flex'
       )}
     >
       <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -138,6 +141,7 @@ export function CombinedDiffToolbar({
             openRequestTabId={openRequestTabId}
           />
         </SendNotesSlot>
+        <ReviewBundleButton worktreeId={file.worktreeId} />
       </div>
       <div className={hasSections ? 'flex shrink-0 items-center gap-2' : 'hidden'}>
         {file.combinedAlternate && (

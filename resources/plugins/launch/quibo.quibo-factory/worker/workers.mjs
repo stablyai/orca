@@ -72,6 +72,23 @@ export function registerWorkerHandlers(orca, selectedProject) {
     }
   })
 
+  // The panel passes a name, never a pane.
+  orca.panels.handle('focusAgent', async (input) => {
+    try {
+      const adapter = await herdr()
+      const found = (await adapter.agents()).find(
+        (agent) => agent.alive && agent.name === input?.name
+      )
+      if (!found) {
+        return { error: `No running pane is named ${String(input?.name ?? '')}` }
+      }
+      await adapter.focus(found.paneId)
+      return { error: null }
+    } catch (error) {
+      return { error: error instanceof HerdrError ? error.message : 'Cannot focus the pane' }
+    }
+  })
+
   // Only a click in the panel reaches this; the live agents are checked again here.
   orca.panels.handle('compact', async (input) => {
     try {

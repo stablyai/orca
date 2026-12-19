@@ -21,7 +21,13 @@ declare module 'orca' {
   /** A cell Orca keeps current, e.g. `{ type: 'relative', at: agent.stateStartedAt }`. */
   export type RelativeTimeCell = { type: 'relative'; at: number; format?: RelativeTimeFormat }
   export type TableCell = string | number | boolean | null | RelativeTimeCell
-  export type TableRow = { key: string; cells: Record<string, TableCell>; disabled?: boolean }
+  export type TableRow = {
+    key: string
+    cells: Record<string, TableCell>
+    disabled?: boolean
+    /** Status dot before the first cell. */
+    tone?: Tone
+  }
   export type TableSort = { column: string; direction: 'asc' | 'desc' }
   /**
    * Rows scroll inside the table and only those in view are drawn. Sorting is yours: Orca

@@ -1,0 +1,48 @@
+import { Badge, Button, Heading, Row, Separator, Stack, Text } from 'orca'
+import type { NeedsOmar, NeedsOmarItem } from './needs-omar-protocol'
+
+const REASONS = {
+  escalation: { label: 'Escalation', tone: 'warning' },
+  spec: { label: 'Spec approval', tone: 'accent' },
+  blocked: { label: 'Blocked', tone: 'neutral' }
+} as const
+
+export function NeedsOmarQueue(props: {
+  queue: NeedsOmar
+  threadKeys: Set<string>
+  onOpen: (key: string) => void
+}) {
+  const { queue, threadKeys, onOpen } = props
+  const threadOf = (item: NeedsOmarItem) => `ticket:${item.ticket}`
+  return (
+    <Stack gap="sm">
+      <Heading>{`Needs Omar (${queue.total})`}</Heading>
+      {queue.total === 0 && queue.warnings.length === 0 ? (
+        <Text muted>Nothing is waiting on you.</Text>
+      ) : null}
+      {queue.items.map((item) => (
+        <Stack key={item.key} gap="xs">
+          <Row justify="between">
+            <Row gap="xs">
+              <Badge tone={REASONS[item.reason].tone}>{REASONS[item.reason].label}</Badge>
+              <Text weight="medium">{item.title}</Text>
+            </Row>
+            {threadKeys.has(threadOf(item)) ? (
+              <Button onPress={() => onOpen(threadOf(item))}>Open thread</Button>
+            ) : null}
+          </Row>
+          <Text muted>{item.detail}</Text>
+        </Stack>
+      ))}
+      {queue.total > queue.items.length ? (
+        <Text muted>{`Showing the first ${queue.items.length}.`}</Text>
+      ) : null}
+      {queue.warnings.map((warning) => (
+        <Text key={warning} muted>
+          {warning}
+        </Text>
+      ))}
+      <Separator />
+    </Stack>
+  )
+}

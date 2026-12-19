@@ -1,6 +1,14 @@
 import { PgReaderError } from './quibo-core.mjs'
 import { MissingDsnError, openReader } from './reader.mjs'
 import { noteInbox, sampleMode } from './sample-mode.mjs'
+import {
+  followMessages,
+  humanNames,
+  isFor,
+  isUnread,
+  messageFeed,
+  showUnread
+} from './unread.mjs'
 
 const MESSAGE_LIMIT = 100
 // A panel refuses text over 16 KiB.
@@ -8,6 +16,8 @@ const TEXT_LIMIT = 2000
 
 /** @param {import('orca/worker').OrcaWorker} orca */
 export function registerInbox(orca) {
+  orca.panels.handle('messages-revision', async () => messageFeed.revision())
+
   // SQL only: MCP check_inbox would mark messages as read.
   orca.panels.handle('messages', async () => {
     const envFile = String((await orca.settings.get('envFile')) ?? '').trim()
@@ -17,7 +27,10 @@ export function registerInbox(orca) {
       // One reader per load, so a changed setting applies at once.
       const reader = await openReader(envFile, sample)
       try {
+        followMessages(reader)
         const rows = await reader.messages({ limit: MESSAGE_LIMIT })
+        const names = await humanNames(orca)
+        const replied = new Set(rows.map((row) => row.reply_to).filter(Boolean).map(String))
         const messages = rows.map((row) => ({
           id: row.id,
           sender: row.sender ?? '',
@@ -25,9 +38,12 @@ export function registerInbox(orca) {
           ticket: row.ticket ?? '',
           text: clip(row.text ?? ''),
           urgent: row.urgent === true,
-          unread: !row.read_at,
-          at: Date.parse(row.created_at) || 0
+          unread: isUnread(row),
+          mine: isFor(row, names),
+          at: Date.parse(row.created_at) || 0,
+          status: deliveryStatus(row, replied)
         }))
+        await showUnread(orca, messages.filter((message) => message.unread && message.mine).length)
         return { messages, error: null, sample }
       } finally {
         await reader.close()
@@ -38,9 +54,21 @@ export function registerInbox(orca) {
         error instanceof PgReaderError || error instanceof MissingDsnError
           ? error.message
           : 'Cannot connect to the database. Check the Database env file setting.'
+      await showUnread(orca, 0)
       return { messages: [], error: message }
     }
   })
+}
+
+/** A column the engine does not have reads as absent, so the status stays at what is known. */
+export function deliveryStatus(row, repliedIds) {
+  if (repliedIds.has(String(row.id))) {
+    return 'replied'
+  }
+  if (!isUnread(row)) {
+    return 'acked'
+  }
+  return row.notified_at ? 'notified' : 'queued'
 }
 
 /** @param {string} text */

@@ -17,6 +17,7 @@ import type { CustomEditorToggleValue, EditorToggleValue } from '../../view-mode
 import { MarkdownDefaultViewContextMenu } from '../../view-mode/MarkdownDefaultViewContextMenu'
 import type { EditorHeaderOpenFileState } from './editor-header'
 import { DiffNotesSendMenu } from '../../diff/review/DiffNotesSendMenu'
+import { ReviewBundleButton } from '../../../diff-comments/ReviewBundleButton'
 import { SendNotesSlot } from '../../review-note-delivery/SendNotesButton'
 import { useClearNotesConfirm } from '../../review-note-delivery/notes-copy-clear'
 import { EditorPanelActionsMenu } from './EditorPanelActionsMenu'
@@ -191,6 +192,7 @@ export function EditorPanelHeader({
           ) : null}
         </SendNotesSlot>
       )}
+      {isSingleDiff && <ReviewBundleButton worktreeId={activeFile.worktreeId} />}
       {clearNotes.dialog}
       {reloadControls.headerControls}
       {canOpenPreview && (

@@ -14,7 +14,13 @@ type TicketSeed = [string, string, string, string, Record<string, unknown>]
 
 const TICKETS: TicketSeed[] = [
   ['ET-9901', 'Add dark mode to the settings page', 'queued', 'feature', {}],
-  ['ET-9902', 'Export reports as CSV', 'spec', 'feature', { worker: 'architect' }],
+  [
+    'ET-9902',
+    'Export reports as CSV',
+    'spec',
+    'feature',
+    { worker: 'architect', humanGates: ['spec-approval'] }
+  ],
   [
     'ET-9903',
     'Fix the date filter on the activity list',
@@ -85,6 +91,7 @@ export function createFixtureReader(now: number = Date.now()) {
           text,
           urgent,
           read_at: readHours === null ? null : ago(readHours),
+          notified_at: id === -4 ? ago(hours) : null,
           created_at: ago(hours)
         })),
     events: async ({ ticketId }: { ticketId: string; limit?: number }) => [

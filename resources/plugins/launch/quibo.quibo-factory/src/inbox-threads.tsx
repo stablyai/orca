@@ -7,6 +7,7 @@ import {
   List,
   ListItem,
   Markdown,
+  plugin,
   read,
   RelativeTime,
   Row,
@@ -15,29 +16,58 @@ import {
   Stack,
   Text
 } from 'orca'
-import { ReplyBar } from './inbox-compose'
+import { AckButton, ReplyBar } from './inbox-compose'
 import type { InboxMessage } from './inbox-protocol'
 import { senderRole, type Thread } from './thread-grouping'
+import { openTicket } from './ticket-detail'
+import type { FocusAgentResult } from './workers-protocol'
 
 const openKey = atom('')
+const focusError = atom<string | null>(null)
 
-function Message({ message }: { message: InboxMessage }) {
+const STATUS = {
+  queued: { label: 'Queued', tone: 'warning' },
+  notified: { label: 'Notified', tone: 'accent' },
+  acked: { label: 'Acked', tone: 'success' },
+  replied: { label: 'Replied', tone: 'success' }
+} as const
+
+export function openThread(key: string): void {
+  set(focusError, null)
+  set(openKey, key)
+}
+
+async function focusAgent(name: string): Promise<void> {
+  set(focusError, null)
+  try {
+    const result: FocusAgentResult = await plugin.request('focusAgent', { name })
+    set(focusError, result.error)
+  } catch {
+    set(focusError, 'The plugin worker did not answer')
+  }
+}
+
+function Message({ message, onSent }: { message: InboxMessage; onSent: () => Promise<void> }) {
   return (
     <Stack gap="xs">
       <Row justify="between">
-        <Text weight="medium">{`${message.sender} → ${message.recipient}`}</Text>
+        <Row gap="xs">
+          <Button variant="ghost" onPress={() => void focusAgent(message.sender)}>{message.sender}</Button>
+          <Text muted>→</Text>
+          <Button variant="ghost" onPress={() => void focusAgent(message.recipient)}>{message.recipient}</Button>
+        </Row>
         <RelativeTime at={message.at} muted />
       </Row>
       <Row gap="xs">
         <Badge>{`Role: ${senderRole(message.sender)}`}</Badge>
-        {message.unread ? (
-          <Badge tone="accent">Not acked</Badge>
-        ) : (
-          <Badge tone="success">Acked</Badge>
-        )}
+        <Badge tone={STATUS[message.status].tone}>{STATUS[message.status].label}</Badge>
         {message.urgent ? <Badge tone="warning">Urgent</Badge> : null}
+        {message.ticket ? (
+          <Button variant="ghost" onPress={() => void openTicket(message.ticket)}>{message.ticket}</Button>
+        ) : null}
       </Row>
       <Markdown content={message.text} />
+      {message.unread && message.mine ? <AckButton id={message.id} onSent={onSent} /> : null}
       <Separator />
     </Stack>
   )
@@ -67,10 +97,11 @@ export function Threads(props: {
       <Stack gap="md">
         <Row justify="between">
           <Heading>{open.title}</Heading>
-          <Button onPress={() => set(openKey, '')}>All threads</Button>
+          <Button onPress={() => openThread('')}>All threads</Button>
         </Row>
+        {read(focusError) ? <Text muted>{read(focusError)}</Text> : null}
         {open.messages.map((message) => (
-          <Message key={message.id} message={message} />
+          <Message key={message.id} message={message} onSent={onSent} />
         ))}
         <ReplyBar threadKey={open.key} messages={open.messages} onSent={onSent} />
       </Stack>
@@ -86,7 +117,7 @@ export function Threads(props: {
           key={thread.key}
           title={thread.title}
           description={summary(thread)}
-          onPress={() => set(openKey, thread.key)}
+          onPress={() => openThread(thread.key)}
         />
       ))}
     </List>
