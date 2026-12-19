@@ -26,10 +26,12 @@ type IssueNode = {
   author: Actor | null
   labels: { nodes: { name: string }[]; pageInfo: { hasNextPage: boolean } }
   assignees: { nodes: Actor[]; pageInfo: { hasNextPage: boolean } }
+  issueDependenciesSummary?: { blockedBy: number } | null
 }
 const ISSUE_NODE_SELECTION = `__typename ... on Issue {
   number title state stateReason url createdAt updatedAt
   author { __typename login avatarUrl }
+  issueDependenciesSummary { blockedBy }
   labels(first: 100) { nodes { name } pageInfo { hasNextPage } }
   assignees(first: 100) { nodes { __typename login avatarUrl } pageInfo { hasNextPage } }
 }`

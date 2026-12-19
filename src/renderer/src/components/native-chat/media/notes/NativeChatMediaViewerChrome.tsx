@@ -1,106 +1,15 @@
 import { useRef } from 'react'
-import { toast } from 'sonner'
-import { ChevronLeft, ChevronRight, MessageSquare, X, ZoomIn, ZoomOut } from 'lucide-react'
-import { hasCustomTitleBar, hasMacTrafficLights } from '@/app-shell/chrome/app-window-chrome'
+import { ChevronLeft, ChevronRight, MessageSquare, ZoomIn, ZoomOut } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { PanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
 import { NativeChatMediaViewerFileActions } from './NativeChatMediaViewerFileActions'
 import type { NativeChatMediaViewerLayout } from './use-native-chat-media-viewer-narrow'
 import { NativeChatMediaNotesPanel } from './NativeChatMediaNotesPanel'
-import { copyNativeChatNotesText } from './native-chat-notes-copy'
-import { nativeChatNotesWithUnadded } from './use-native-chat-notes-delivery'
 import { nativeChatNoteTimeDigits } from './native-chat-media-notes'
 import type { NativeChatMediaViewerStep } from './native-chat-media-viewport-keys'
-import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
-
-/** Quiet top bar: title clear of macOS traffic lights, and a single Close button clear of Windows/Linux controls. */
-export function NativeChatMediaViewerTopBar({
-  title,
-  retryImage,
-  editor,
-  onClose
-}: {
-  title: string
-  retryImage?: () => void
-  editor: NativeChatNotesEditor
-  onClose: () => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  const isFullScreen = useAppStoreKey('isFullScreen')
-  const reserveMacTrafficLights = hasMacTrafficLights && !isFullScreen
-  const closeLabel =
-    editor.notes.length > 0
-      ? t('components.native-chat.notes.closeAndAdd', 'Close and add notes to message')
-      : t('components.native-chat.notes.close', 'Close')
-
-  return (
-    <div
-      className={cn(
-        'pointer-events-none absolute inset-x-0 top-0 z-20 flex h-11 items-center gap-2 pr-3',
-        reserveMacTrafficLights ? 'pl-0' : 'pl-4'
-      )}
-    >
-      {reserveMacTrafficLights ? <div className="titlebar-traffic-light-pad" aria-hidden /> : null}
-      <div
-        className="pointer-events-auto min-w-0 truncate text-xs font-medium text-media-canvas-foreground/80"
-        title={title}
-      >
-        {title}
-      </div>
-      <div className="flex-1" />
-      {retryImage ? (
-        <div
-          role="status"
-          className="pointer-events-auto flex min-w-0 items-center gap-1 text-xs text-media-canvas-foreground"
-        >
-          <span className="truncate">
-            {t('components.native-chat.imageGallery.loadFailed', "Couldn't load {{name}}", {
-              name: title
-            })}
-          </span>
-          <Button type="button" variant="media-tool" size="xs" onClick={retryImage}>
-            {t('common.retry', 'Retry')}
-          </Button>
-          {editor.notes.length > 0 || editor.hasUnadded ? (
-            <Button
-              type="button"
-              variant="media-tool"
-              size="xs"
-              onClick={async () => {
-                if (await copyNativeChatNotesText(title, nativeChatNotesWithUnadded(editor))) {
-                  toast.success(t('components.native-chat.copyMessage.copied', 'Copied'))
-                } else {
-                  toast.error(
-                    t('components.native-chat.notes.notesCopyFailed', 'Couldn’t copy the notes.')
-                  )
-                }
-              }}
-            >
-              {t('components.native-chat.notes.copyNotes', 'Copy notes')}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-      <span className="pointer-events-auto">
-        <Button
-          type="button"
-          onClick={onClose}
-          aria-label={closeLabel}
-          title={closeLabel}
-          variant="media-tool"
-          size="icon-sm"
-        >
-          <X className="size-3.5" />
-        </Button>
-      </span>
-      {hasCustomTitleBar ? <div className="window-controls-titlebar-spacer" aria-hidden /> : null}
-    </div>
-  )
-}
 
 /** Floating dock anchored below the image (clamped to the stage bottom): step, zoom, Annotate/Done, Notes, Copy, and Download. */
 export function NativeChatMediaViewerDock({

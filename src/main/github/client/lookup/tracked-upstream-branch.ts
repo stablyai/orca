@@ -9,10 +9,11 @@ import {
   publishTrackedUpstreamSnapshot,
   deleteTrackedUpstreamSnapshot,
   parseTrackedUpstreamBranch,
-  getCacheableTrackedUpstreamSnapshot,
+  canUseCachedTrackedUpstreamBranch,
   doesTrackedUpstreamCacheConfigSignatureMatch,
   getTrackedUpstreamRoute,
   type TrackedUpstreamBranch,
+  type TrackedUpstreamSnapshot,
   type TrackedUpstreamSnapshotCacheEntry,
   type TrackedUpstreamSnapshotProbeResult
 } from './tracked-upstream-cache'
@@ -59,8 +60,7 @@ export async function getReviewBranchSource(
     true,
     force
   )
-  const source =
-    snapshot.reviewSourceResolver?.(branchName) ?? snapshot.reviewSources?.get(branchName)
+  const source = snapshot.reviewSourceResolver?.(branchName)
   if (snapshot.probeFailed || !source || source instanceof Error) {
     throw new Error('Cannot establish the branch review source')
   }
@@ -116,24 +116,12 @@ async function lookupTrackedUpstreamSnapshot(
   const { cacheKey } = route
   const routeIsCurrent = () =>
     getTrackedUpstreamRoute(repoPath, connectionId, localGitOptions).runsIn === route.runsIn
-  const serves = (
-    value: Pick<
-      TrackedUpstreamSnapshotProbeResult,
-      | 'expiresAt'
-      | 'upstreamsByBranchName'
-      | 'rawUpstreamsByBranchName'
-      | 'reviewSources'
-      | 'reviewSourceResolver'
-    >
-  ): boolean =>
+  const serves = (value: TrackedUpstreamSnapshot): boolean =>
     value.expiresAt > Date.now() &&
-    (value.rawUpstreamsByBranchName?.has(branchName) === true ||
-      value.upstreamsByBranchName.has(branchName)) &&
-    (!includeReviewSources ||
-      value.reviewSourceResolver !== undefined ||
-      value.reviewSources?.has(branchName) === true)
+    canUseCachedTrackedUpstreamBranch(value, branchName) &&
+    (!includeReviewSources || value.reviewSourceResolver !== undefined)
   const validate = async (
-    value: Pick<TrackedUpstreamSnapshotProbeResult, 'expiresAt' | 'gitConfigSignature'>,
+    value: TrackedUpstreamSnapshot,
     allowUnsignedHit = false
   ): Promise<boolean> =>
     (await doesTrackedUpstreamCacheConfigSignatureMatch(
@@ -217,11 +205,10 @@ async function lookupTrackedUpstreamSnapshot(
       }
       publishTrackedUpstreamSnapshot(cacheKey, {
         ...(result.gitConfigSignature ? { gitConfigSignature: result.gitConfigSignature } : {}),
-        upstreamsByBranchName: getCacheableTrackedUpstreamSnapshot(result.upstreamsByBranchName),
+        upstreamsByBranchName: result.upstreamsByBranchName,
         ...(result.rawUpstreamsByBranchName
           ? { rawUpstreamsByBranchName: result.rawUpstreamsByBranchName }
           : {}),
-        ...(result.reviewSources ? { reviewSources: result.reviewSources } : {}),
         ...(result.reviewSourceResolver
           ? { reviewSourceResolver: result.reviewSourceResolver }
           : {}),

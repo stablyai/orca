@@ -16,7 +16,7 @@ import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { getStartupTerminalIngressIntent } from '../host-env/terminal-startup-color-query-replies'
 import { promoteAgentTeamsShimPath } from '../host-env/path'
-import { resolveConfiguredLocalTerminalShell } from '../host-env/configured-terminal-shell-args'
+import { applyConfiguredLocalTerminalShell } from '../host-env/configured-terminal-shell-args'
 import { ptySizes } from '../delivery/visibility-state'
 import { shouldSeedPreAttachPtySize } from '../delivery/attached-pty-size'
 import { applyTerminalImageEnvironment } from './terminal-image-environment'
@@ -24,6 +24,8 @@ import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/termin
 import { withSpawnTerminalMcpServers } from '../../../mcp-servers/terminal/terminal-mcp-spawn-step'
 import { planClaudeRootLaunch } from '../../../../shared/agent-launch/permissions/claude-root-bypass-launch'
 import { injectTerminalProjectEnv } from './terminal-project-env'
+import { withClaudeForkResumeFallback } from './claude-fork-resume-fallback'
+import type { PtySpawnIpcArgs } from '../ipc/spawn-types'
 
 type TrustInput = Parameters<typeof applyAgentWorkspaceTrustToSpawn>[0]
 
@@ -42,6 +44,8 @@ export type PtySpawnLaunchOptionsInput = {
     connectionId?: string | null
     shellOverride?: string
     telemetry?: { agent_kind?: unknown }
+    launchConfig?: PtySpawnIpcArgs['launchConfig']
+    resumeProviderSession?: PtySpawnIpcArgs['resumeProviderSession']
   }
   env: Record<string, string> | undefined
   /** Mutated: OpenCode prep may add the keys its launch must drop. */
@@ -127,7 +131,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   )
   const mcp = await withSpawnTerminalMcpServers(input, {
     launchAgent,
-    command: openCodeLaunch.command,
+    command: await withClaudeForkResumeFallback(input, openCodeLaunch.command, launchAgent, shell),
     env,
     shell,
     connectionId
@@ -235,21 +239,14 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
       spawnOptions,
       env
     })
-    // Daemon spawns must honor saved Windows shell preference too.
-    if (effectiveShellOverride !== undefined) {
-      spawnOptions.shellOverride = effectiveShellOverride
-    }
-    Object.assign(
-      spawnOptions,
-      resolveConfiguredLocalTerminalShell({
-        requestedShellOverride: args.shellOverride,
-        hostShellOverride: input.shellOverride,
-        launchCommand,
-        isInteractive: !input.preAdoptedStablePane && !args.command && !launchAgent,
-        usesWsl: Boolean(input.expectedWslDistro) || input.codexRuntime === 'wsl',
-        settings
-      })
-    )
+    applyConfiguredLocalTerminalShell(spawnOptions, {
+      requestedShellOverride: args.shellOverride,
+      hostShellOverride: effectiveShellOverride,
+      launchCommand,
+      isInteractive: !input.preAdoptedStablePane && !args.command && !launchAgent,
+      usesWsl: Boolean(input.expectedWslDistro) || input.codexRuntime === 'wsl',
+      settings
+    })
     if (process.platform === 'win32') {
       // Preserve the PowerShell implementation choice across both provider paths.
       spawnOptions.terminalWindowsWslDistro = input.expectedWslDistro
