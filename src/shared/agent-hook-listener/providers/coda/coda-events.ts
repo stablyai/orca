@@ -36,6 +36,18 @@ export function normalizeCodaEvent(
     return null
   }
 
+  // The POSIX script backgrounds PreToolUse, so a delayed request can arrive
+  // after the same turn's Stop and would replace done with working. Track the
+  // newest turn per pane and drop detached tool events from closed turns.
+  const sessionId = readString(hookPayload, 'session_id')
+  if (eventName === 'UserPromptSubmit') {
+    state.codaActiveTurnByPaneKey.set(paneKey, sessionId ? { sessionId } : {})
+  } else if (eventName === 'Stop' || eventName === 'SessionEnd') {
+    state.codaActiveTurnByPaneKey.delete(paneKey)
+  } else if (!state.codaActiveTurnByPaneKey.has(paneKey)) {
+    return null
+  }
+
   const resetOnNewTurn = isNewTurnEvent('coda', eventName)
   // Why the error text first: a failed turn's own message beats the reply it never replaced.
   const errorText = hookPayload.status === 'error' ? readString(hookPayload, 'error') : undefined

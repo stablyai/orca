@@ -15,7 +15,7 @@ import { prepareDroidImport } from './journal-droid-import'
 import { prepareKimiImport } from './journal-kimi-import'
 import { prepareDshImport } from './journal-dsh-import'
 import { createNewestItemWindow } from './journal-newest-item-window'
-import { replacementItem, replacementItems } from './journal-replacement-items'
+import { replacementItem } from './journal-replacement-items'
 import { decodeJsonlReplacementItems } from './journal-jsonl-import'
 import {
   LEGACY_IMPORT_BLOCK_LIMITS,
@@ -216,15 +216,24 @@ async function prepareCodaImport(
   if ('error' in read) {
     return { ok: false, error: read.error }
   }
-  const identities = read.messages.map((message): ids.AgentJournalItemIdentity => ({
-    provider: 'legacy',
-    agent: 'coda',
-    sessionId,
-    recordId: message.id
-  }))
+  const retained = createNewestItemWindow(MAX_LEGACY_IMPORT_RETAINED_BYTES)
+  for (const message of read.messages) {
+    retained.push(
+      replacementItem(
+        message,
+        {
+          provider: 'legacy',
+          agent: 'coda',
+          sessionId,
+          recordId: message.id
+        },
+        limits
+      )
+    )
+  }
   return {
     ok: true,
-    items: replacementItems(read.messages, identities, limits),
+    items: retained.items(),
     sourceEmpty: read.sourceEmpty === true
   }
 }

@@ -78,7 +78,7 @@ export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[]
   ['zcode', () => zcodeHookService.install()],
   ['dsh', () => dshHookService.install()],
   ['jcode', () => jcodeHookService.install()],
-  ['coda', () => codaHookService.install()],
+  ['coda', (options) => codaHookService.install(options)],
   ['kiro', () => kiroHookService.install()]
 ]
 

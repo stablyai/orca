@@ -23,7 +23,14 @@ export async function readCodaNativeChatTranscriptFull(
   signal?: AbortSignal
 ): Promise<ReadTranscriptResult> {
   signal?.throwIfAborted()
-  return readFullInWorker(codaTranscriptDatabasePath(), sessionId)
+  const result = await readFullInWorker(codaTranscriptDatabasePath(), sessionId)
+  if ('error' in result && result.error !== undefined) {
+    return {
+      error: result.error,
+      ...('notFound' in result && result.notFound ? { notFound: true as const } : {})
+    }
+  }
+  return result
 }
 
 /** Read the newest `limit` messages of one coda session, oldest first. */
@@ -35,10 +42,19 @@ export async function readCodaNativeChatTranscriptTail(
   | { error: string; notFound?: true }
 > {
   signal?.throwIfAborted()
-  return readTailInWorker(
+  const result = await readTailInWorker(
     codaTranscriptDatabasePath(),
     args.sessionId,
     args.limit,
     args.beforeOffset
   )
+  // The worker carries failure flags beside the empty page; consumers test
+  // 'messages' first, so failures must be returned error-only to stay visible.
+  if (result.error !== undefined) {
+    return { error: result.error, ...(result.notFound ? { notFound: true as const } : {}) }
+  }
+  if (result.notFound) {
+    return { error: 'Transcript unavailable', notFound: true }
+  }
+  return result
 }

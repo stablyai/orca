@@ -67,12 +67,12 @@ describe('readCodaSessionTitle', () => {
 describe('writeCodaSessionTitle', () => {
   it('writes the bridge file', async () => {
     setupCodaHome()
-    writeBridge('s2', 'before')
-    const result = await writeCodaSessionTitle('s2', 'after')
+    writeBridge('0123456789abcdef01', 'before')
+    const result = await writeCodaSessionTitle('0123456789abcdef01', 'after')
     expect(result.ok).toBe(true)
-    const record = JSON.parse(readFileSync(join(sessionsDir, 's2.json'), 'utf-8'))
+    const record = JSON.parse(readFileSync(join(sessionsDir, '0123456789abcdef01.json'), 'utf-8'))
     expect(record.custom_title).toBe('after')
-    expect(record.id).toBe('s2')
+    expect(record.id).toBe('0123456789abcdef01')
   })
 
   it('rejects an empty title', async () => {
@@ -84,21 +84,21 @@ describe('writeCodaSessionTitle', () => {
 describe('renameCodaSessionForWorktree', () => {
   it('renames the live coda session of the worktree', async () => {
     setupCodaHome()
-    writeBridge('live', 'old')
+    writeBridge('fedcba9876543210', 'old')
     await renameCodaSessionForWorktree('wt-1', 'New name', [
-      { agentType: 'coda', worktreeId: 'wt-1', providerSession: { id: 'live' } },
+      { agentType: 'coda', worktreeId: 'wt-1', providerSession: { id: 'fedcba9876543210' } },
       { agentType: 'claude', worktreeId: 'wt-1', providerSession: { id: 'other' } }
     ])
-    expect(await readCodaSessionTitle('live')).toBe('New name')
+    expect(await readCodaSessionTitle('fedcba9876543210')).toBe('New name')
   })
 
   it('ignores other worktrees and agents', async () => {
     setupCodaHome()
-    writeBridge('live', 'old')
+    writeBridge('fedcba9876543210', 'old')
     await renameCodaSessionForWorktree('wt-2', 'New name', [
-      { agentType: 'coda', worktreeId: 'wt-1', providerSession: { id: 'live' } }
+      { agentType: 'coda', worktreeId: 'wt-1', providerSession: { id: 'fedcba9876543210' } }
     ])
-    expect(await readCodaSessionTitle('live')).toBe('old')
+    expect(await readCodaSessionTitle('fedcba9876543210')).toBe('old')
   })
 })
 

@@ -156,7 +156,7 @@ export class CodaHookService {
     return { agent: 'coda', state, configPath, managedHooksPresent, detail }
   }
 
-  async install(): Promise<AgentHookInstallStatus> {
+  async install(options?: { shouldContinue?: () => boolean }): Promise<AgentHookInstallStatus> {
     const configPath = getCodaConfigPath()
     const scriptPath = getCodaManagedScriptPath()
     const table = await readCodaHooksTable(configPath)
@@ -170,14 +170,21 @@ export class CodaHookService {
       }
     }
     writeManagedScript(scriptPath, getManagedScript())
+    // A disable that removed the hooks during the awaits must not be undone by this write.
+    if (options?.shouldContinue && !options.shouldContinue()) {
+      return this.getStatus()
+    }
     // An absent file is a fresh install, not a parse failure; malformed content still errors.
-    const content = (await readConfigContent(configPath)) || '{}'
+    const sourceContent = await readConfigContent(configPath)
     const edited = applyCodaManagedHooks(
-      content,
+      sourceContent || '{}',
       CODA_HOOK_EVENTS,
       getCodaManagedCommand(scriptPath)
     )
-    await writeConfigContent(configPath, content, edited.content)
+    if (options?.shouldContinue && !options.shouldContinue()) {
+      return this.getStatus()
+    }
+    await writeConfigContent(configPath, sourceContent, edited.content)
     return this.getStatus()
   }
 
