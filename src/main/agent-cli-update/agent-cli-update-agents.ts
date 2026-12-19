@@ -3,6 +3,7 @@
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
 import {
   compareAppVersions,
+  isValidAppVersion,
   parseCliVersion
 } from '../../shared/app-lifecycle/identity/app-version'
 import { parseCodexCliVersion } from '../../shared/agent-launch/startup/codex-cli-installation'
@@ -54,6 +55,8 @@ const CODEX_UPDATE_COMMAND_SINCE = '0.126.0'
 const QWEN_UPDATE_COMMAND_SINCE = '0.20.0'
 // Below 2.0.0 is the archived Python CLI, which Kimi Code replaces rather than updates.
 const KIMI_CODE_SINCE = '2.0.0'
+// The oldest Hermes Orca chats run on; its update lets running turns finish before it restarts a gateway.
+const HERMES_DRAINING_UPDATE_SINCE = '0.23.0'
 
 // One declaration picks a keg's release feed and its plan, so `brew upgrade` is never paired with another feed.
 function viaHomebrew(
@@ -119,6 +122,25 @@ function manualCodexUpdateCommand(realPath: string): string {
 // `opencode upgrade` stays on the installed major: 1.x ships as opencode-ai, 2.x as @opencode/cli.
 const opencodePackage = (installed: string): string =>
   compareAppVersions(installed, '2.0.0') >= 0 ? '@opencode/cli' : 'opencode-ai'
+
+function hermesUpdatePlan(installed: string, realPath: string): AgentCliUpdatePlan {
+  // Hermes dropped Homebrew and its formula no longer updates, so a keg moves to Hermes' installer.
+  if (homebrewOwner(realPath)?.keg === 'hermes-agent') {
+    return {
+      runnable: false,
+      command:
+        agentSessionInstallCommand('hermes', process.platform) ??
+        'https://hermes-agent.nousresearch.com/docs/getting-started/installation'
+    }
+  }
+  // On Windows it refuses while any Hermes process, such as an open chat, holds its files.
+  // An unread version compares equal to any gate, so require a valid version before running --yes.
+  return process.platform !== 'win32' &&
+    isValidAppVersion(installed) &&
+    compareAppVersions(installed, HERMES_DRAINING_UPDATE_SINCE) >= 0
+    ? { runnable: true, args: ['update', '--yes'] }
+    : { runnable: false, command: 'hermes update' }
+}
 
 export function isNpmInstall(realPath: string): boolean {
   return /[/\\]node_modules[/\\]/.test(realPath)
@@ -220,20 +242,11 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
         : { kind: 'acp-registry', id: 'cursor' },
     plan: selfUpdate('update')
   },
-  // `hermes update` restarts the profile's gateways, which serve its open chats, so the user runs it.
   // It updates the checkout the launcher execs and leaves the launcher itself untouched.
   hermes: {
     updatesOutsideLauncher: true,
     latest: () => ({ kind: 'github', repo: 'NousResearch/hermes-agent', tagPrefix: 'v' }),
-    // Hermes dropped Homebrew and its formula no longer updates, so a keg moves to Hermes' installer.
-    plan: (_installed, realPath) => ({
-      runnable: false,
-      command:
-        homebrewOwner(realPath)?.keg === 'hermes-agent'
-          ? (agentSessionInstallCommand('hermes', process.platform) ??
-            'https://hermes-agent.nousresearch.com/docs/getting-started/installation')
-          : 'hermes update'
-    })
+    plan: hermesUpdatePlan
   },
   // `goose update` replaces its own binary with the stable release's.
   goose: {

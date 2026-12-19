@@ -195,17 +195,26 @@ describe('manual updates clients read from host plans', () => {
 })
 
 describe('hermes update plan', () => {
-  const hermes = agentCliUpdateDefinition('hermes')
+  const checkout = '/Users/a/.hermes/hermes-agent/venv/bin/hermes'
+  const manual = { runnable: false, command: 'hermes update' }
 
   it.each([
     [
+      'darwin',
+      '1.0.3',
       '/opt/homebrew/Cellar/hermes-agent/0.22.4_1/bin/hermes',
-      'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash'
+      {
+        runnable: false,
+        command: 'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash'
+      }
     ],
-    ['/Users/a/.hermes/hermes-agent/venv/bin/hermes', 'hermes update']
-  ])('%s', (realPath, command) => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
-    expect(hermes.plan('0.22.4', realPath)).toEqual({ runnable: false, command })
+    ['darwin', '1.0.3', checkout, { runnable: true, args: ['update', '--yes'] }],
+    ['darwin', '0.22.4', checkout, manual],
+    ['darwin', '', checkout, manual],
+    ['win32', '1.0.3', checkout, manual]
+  ])('%s %s %s', (platform, installed, realPath, plan) => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+    expect(agentCliUpdateDefinition('hermes').plan(installed, realPath)).toEqual(plan)
   })
 })
 
@@ -293,7 +302,14 @@ describe('installs this account cannot write', () => {
     ['copilot', '/usr/bin/copilot', SELF_UPDATE],
     // A launcher that runs a copy kept in the user's home needs no write access to its own folder.
     ['qwen-code', '/usr/local/bin/qwen', SELF_UPDATE],
-    ['hermes', '/usr/local/bin/hermes', { runnable: false, command: 'hermes update' }]
+    // Hermes updates the checkout its launcher runs, so its one-click plan survives a read-only launcher folder too.
+    [
+      'hermes',
+      '/usr/local/bin/hermes',
+      platform === 'win32'
+        ? { runnable: false, command: 'hermes update' }
+        : { runnable: true, args: ['update', '--yes'] }
+    ]
   ] as const)('%s at %s', (agent, realPath, plan) => {
     expect(updatePlan(agent, found(realPath, agent), '1.0.0')).toMatchObject(plan)
   })
