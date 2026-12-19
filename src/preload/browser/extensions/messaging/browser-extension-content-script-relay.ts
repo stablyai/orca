@@ -48,6 +48,46 @@ export function installContentScriptRelayFilter(answer?: BrowserExtensionStorage
     const method = nativeEvent[name]
     return isCallable(method) ? method.apply(nativeEvent, args) : undefined
   }
+  // Why: Electron's sender.tab never sets active, so every tab reads inactive and extensions
+  // that ignore background tabs drop all of its messages.
+  // Orca's tab model (tabs.query, onActivated, onReplaced) is the answer for the main window.
+  const tabs = isObject(chromeApi) && isObject(chromeApi.tabs) ? chromeApi.tabs : null
+  const activated = tabs && isObject(tabs.onActivated) ? tabs.onActivated : null
+  const replaced = tabs && isObject(tabs.onReplaced) ? tabs.onReplaced : null
+  let activeTabId: number | undefined
+  if (tabs && activated && isCallable(activated.addListener) && isCallable(tabs.query)) {
+    activated.addListener((info: unknown) => {
+      if (isObject(info) && typeof info.tabId === 'number') {
+        activeTabId = info.tabId
+      }
+    })
+    // Why: a discarded active tab that loads takes a new id, announced only as onReplaced.
+    if (replaced && isCallable(replaced.addListener)) {
+      replaced.addListener((addedTabId: unknown, removedTabId: unknown) => {
+        if (removedTabId === activeTabId && typeof addedTabId === 'number') {
+          activeTabId = addedTabId
+        }
+      })
+    }
+    // shortcut: a message that wakes the worker can beat this answer and stay inactive;
+    // a resend is fixed. Ask main synchronously if extensions need the very first message right.
+    Promise.resolve(tabs.query({ active: true })).then(
+      (list) => {
+        const tab = Array.isArray(list)
+          ? list.find((t) => isObject(t) && t.windowType !== 'popup')
+          : null
+        if (activeTabId === undefined && isObject(tab) && typeof tab.id === 'number') {
+          activeTabId = tab.id
+        }
+      },
+      () => {}
+    )
+  }
+  const correctActive = (sender: unknown): void => {
+    if (isObject(sender) && isObject(sender.tab) && sender.tab.active === false) {
+      sender.tab.active = sender.tab.id === activeTabId
+    }
+  }
   const wrapped = new Map<ExtensionCallable, ExtensionCallable>()
   const event: ApiObject = {
     addListener: (callback: unknown) => {
@@ -77,7 +117,11 @@ export function installContentScriptRelayFilter(answer?: BrowserExtensionStorage
           )
           return true
         }
-        return isRelayed(message) ? undefined : callback(message, ...rest)
+        if (isRelayed(message)) {
+          return undefined
+        }
+        correctActive(sender)
+        return callback(message, ...rest)
       }
       wrapped.set(callback, listener)
       call('addListener', listener)
