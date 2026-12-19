@@ -610,3 +610,73 @@ it.skipIf(process.platform === 'win32')(
     expect(existsSync(path.join(chatApp, 'antigravity-oauth-token'))).toBe(false)
   }
 )
+
+it.skipIf(process.platform === 'win32')(
+  'keeps legacy A selected on a cancelled legacy A -> unified B switch with or without an app-data unified marker',
+  async () => {
+    const unified = (subject: string) =>
+      JSON.stringify({ ...JSON.parse(credential(subject)), unified: true })
+    const legacyA = credential('legacy-a')
+    const tokenB = unified('unified-b')
+    vi.spyOn(nativeLinuxCredentials, 'readAntigravityLinuxCredential').mockResolvedValue(null)
+
+    for (const withAppMarker of [true, false]) {
+      const caseHome = await mkdtemp(path.join(tmpdir(), 'agy-cancel-unified-'))
+      try {
+        const root = path.join(caseHome, '.gemini', 'antigravity-cli')
+        const desktopFlag = path.join(caseHome, '.gemini', 'antigravity-unified-session')
+        const appFlag = path.join(root, 'antigravity-oauth-token-unified-session')
+        const unifiedFile = path.join(root, 'antigravity-oauth-token-unified')
+        const chatHome = path.join(caseHome, 'orca-chat')
+        const chatApp = path.join(chatHome, 'antigravity-acp')
+        await mkdir(root, { recursive: true })
+        await mkdir(chatApp, { recursive: true })
+        await writeFile(path.join(root, 'antigravity-oauth-token'), legacyA, { mode: 0o600 })
+        if (withAppMarker) {
+          await writeFile(appFlag, '', { mode: 0o600 })
+        }
+
+        const backend = createAntigravityHostCredentialBackend(caseHome)
+        expect((await backend.read())?.contents).toBe(legacyA)
+
+        const cancelError = await backend
+          .write(tokenB, legacyA, () => {
+            throw new Error('switch cancelled before publish')
+          })
+          .catch((caught: unknown) => caught)
+        expect(cancelError).toBeInstanceOf(Error)
+        expect(cancelError).not.toMatchObject({ published: true })
+        expect(existsSync(desktopFlag)).toBe(false)
+        expect(existsSync(appFlag)).toBe(withAppMarker)
+        if (withAppMarker) {
+          expect(existsSync(unifiedFile)).toBe(false)
+        }
+        expect((await backend.read())?.contents).toBe(legacyA)
+        expect(
+          await resolveAgyCopySlot({ userHome: caseHome, keyringBypassed: false, env: process.env })
+        ).toEqual({ slot: 'legacy', needsFlag: false })
+        expect(await copyAgyLoginIntoOrcaHome(chatHome, caseHome, true)).toBe(true)
+        expect(readFileSync(path.join(chatApp, 'antigravity-oauth-token'), 'utf8')).toBe(legacyA)
+        expect(existsSync(path.join(chatApp, 'antigravity-oauth-token-unified'))).toBe(false)
+        expect(existsSync(path.join(chatApp, 'antigravity-oauth-token-unified-session'))).toBe(
+          false
+        )
+
+        // Retrying without cancellation publishes unified B cleanly for reads and chat copies.
+        await backend.write(tokenB, legacyA)
+        expect(existsSync(desktopFlag)).toBe(true)
+        expect((await backend.read())?.contents).toBe(tokenB)
+        expect(
+          await resolveAgyCopySlot({ userHome: caseHome, keyringBypassed: false, env: process.env })
+        ).toEqual({ slot: 'unified', needsFlag: false })
+        expect(await copyAgyLoginIntoOrcaHome(chatHome, caseHome, true)).toBe(true)
+        expect(readFileSync(path.join(chatApp, 'antigravity-oauth-token-unified'), 'utf8')).toBe(
+          tokenB
+        )
+        expect(existsSync(path.join(chatApp, 'antigravity-oauth-token'))).toBe(false)
+      } finally {
+        await rm(caseHome, { recursive: true, force: true })
+      }
+    }
+  }
+)

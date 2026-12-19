@@ -297,7 +297,10 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
             targetInKeyring: () => inKeyring(target),
             // No compare-and-write in these keyrings, and reading the secret could prompt on macOS.
             keyring: { write: (next) => keyrings[target].write(next) },
-            file: fileSlotMedium(files[target])
+            file: fileSlotMedium(
+              files[target],
+              target === 'unified' && writeAccess.guardUnifiedFile
+            )
           }),
         verifyBeforeFlip: verifySource,
         verifyAfterFlip: verifySource

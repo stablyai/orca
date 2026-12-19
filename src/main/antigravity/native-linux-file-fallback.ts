@@ -207,25 +207,45 @@ export async function resolveHostWriteSlotAccess(
   flagPath: string
   removeFlag?: () => Promise<void>
   fallbackFileMedium: boolean
+  guardUnifiedFile?: boolean
 }> {
   if (platform === 'linux' && !location.keyringBypassed) {
     const appLocation: AntigravitySlotLocation = { ...location, keyringBypassed: true }
     const appFlagPath = antigravityUnifiedSessionFlagPath(appLocation)
     const desktopSlot = await slotted.activeSlot()
-    if (
-      desktopSlot === 'legacy' &&
-      (await readLegacyKeyring()) === null &&
-      (await observeLinuxFallbackCredential(location, 'legacy', slotted.env)).slot === 'unified'
-    ) {
-      return {
-        activeSlot: async () => {
-          const desktop = await slotted.activeSlot()
-          return desktop !== 'legacy'
-            ? desktop
-            : resolveActiveAntigravitySlot({ ...appLocation, env: slotted.env })
-        },
-        flagPath: appFlagPath,
-        fallbackFileMedium: true
+    if (desktopSlot === 'legacy' && (await readLegacyKeyring()) === null) {
+      const appDataDir =
+        location.appDataDir ?? join(location.userHome, '.gemini', 'antigravity-cli')
+      const appFlag = await probeLinuxAppDataUnifiedFlag({
+        userHome: location.userHome,
+        appDataDir,
+        env: slotted.env,
+        platform: 'linux'
+      })
+      if (appFlag === 'unreadable') {
+        throw new Error(
+          'Orca cannot tell which Antigravity login agy uses; refresh before retrying.'
+        )
+      }
+      if (appFlag === 'present') {
+        if (await observeAntigravityTokenFile(appDataDir, 'unified')) {
+          return {
+            activeSlot: async () => {
+              const desktop = await slotted.activeSlot()
+              return desktop !== 'legacy'
+                ? desktop
+                : resolveActiveAntigravitySlot({ ...appLocation, env: slotted.env })
+            },
+            flagPath: appFlagPath,
+            fallbackFileMedium: true
+          }
+        }
+        return {
+          activeSlot: slotted.activeSlot,
+          flagPath: slotted.flagPath,
+          fallbackFileMedium: false,
+          guardUnifiedFile: true
+        }
       }
     }
     if (desktopSlot === 'unified') {
