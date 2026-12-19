@@ -5,7 +5,7 @@ import {
 import { readFirstString } from '../../interactive-tool'
 import { failedMainAgentStatus } from '../../../agent-status/lifecycle/main-agent-status'
 import type { HookListenerState } from '../../listener-state'
-import { previousDoneMainAgent } from '../../main-agent-turn-state'
+import { previousDoneVerdict } from '../../main-agent-turn-state'
 import { resolvePrompt, resolveToolState } from '../../prompt-fields'
 import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
 import {
@@ -77,7 +77,7 @@ export function normalizeCopilotEvent(
       normalizedEventName === 'ErrorOccurred' && stateName === 'done'
         ? failedMainAgentStatus()
         : normalizedEventName === 'SessionEnd'
-          ? previousDoneMainAgent(state, paneKey, 'copilot')
+          ? previousDoneVerdict(state, paneKey, 'copilot').mainAgent
           : undefined
   })
 }

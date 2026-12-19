@@ -91,7 +91,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     openComposer,
     openEditComposer,
     openNewNoteSheet,
-    saveCommentsAndReviewState,
+    saveReviewNotes,
     saveComposer,
     toggleItemViewed
   } = useMobileDiffReviewCommentActions({
@@ -119,7 +119,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     screenState,
     currentItem,
     composerBody,
-    saveCommentsAndReviewState
+    saveReviewNotes
   })
 
   const { runGitMutation } = useMobileDiffReviewGitActions({
@@ -147,7 +147,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     screenState,
     setActionError,
     sheets,
-    saveCommentsAndReviewState
+    saveReviewNotes
   })
 
   return {

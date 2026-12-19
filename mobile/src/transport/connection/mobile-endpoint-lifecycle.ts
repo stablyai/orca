@@ -12,7 +12,10 @@ import {
   writeMobileRelayCredentialBundle
 } from '../../host-credentials/mobile-relay-credential-bundle'
 import { setRelayRouting } from '../../host-catalog/host-store'
-import { setHostReachesOffLan } from '../../host-descriptors/direct-pairing-installations'
+import {
+  setHostReachesOffLan,
+  setHostUsesRelay
+} from '../../host-descriptors/direct-pairing-installations'
 import {
   lastGoodPathWasDirectHere,
   readLocalNetworkFingerprint,
@@ -77,6 +80,7 @@ export function startMobileEndpointLifecycle(
     owner = supervisor
     // Upgraded to Relay in place: this host now reaches off its network.
     setHostReachesOffLan(initialHost.id, true)
+    setHostUsesRelay(initialHost.id, true)
     supervisor.setForeground(foreground)
     supervisor.setHeld(held)
     await supervisor.start()

@@ -30,7 +30,13 @@ afterEach(() => {
 describe('the WSL usage snapshot input', () => {
   it('reports the bridge offline state', async () => {
     Object.defineProperty(process, 'platform', { value: 'win32' })
-    const store = { getRepos: () => [], getProjects: () => [], getSettings: () => ({}) }
+    const store = {
+      getRepos: () => [],
+      getProjects: () => [],
+      getFolderWorkspaces: () => [],
+      getProjectGroups: () => [],
+      getSettings: () => ({})
+    }
     noteWslBridgeOfflineAtLaunch({ qa: true })
     expect((await gatherWslUsageSnapshotInput(store, '/tmp')).bridgeOfflineState).toBe('on')
     noteWslBridgeOfflineAtLaunch({ percent: 0 })
