@@ -12,6 +12,7 @@ import {
   Switch,
   Text
 } from 'orca'
+import { type Budget, BudgetBanner } from './budget-banner'
 import { Compose } from './inbox-compose'
 import type { Inbox } from './inbox-protocol'
 import { startLiveReload } from './live-reload'
@@ -31,6 +32,7 @@ const recipient = atom(ALL)
 const unreadOnly = atom(false)
 const queue = atom<NeedsOmar | null>(null)
 const queueOnly = atom(false)
+const budget = atom<Budget | null>(null)
 
 async function loadQueue(): Promise<void> {
   try {
@@ -40,8 +42,18 @@ async function loadQueue(): Promise<void> {
   }
 }
 
+async function loadBudget(): Promise<void> {
+  try {
+    set(budget, await plugin.request('budget', null))
+  } catch {
+    // A warning that cannot be computed must not hide the mail.
+    set(budget, null)
+  }
+}
+
 async function load(): Promise<void> {
   void loadQueue()
+  void loadBudget()
   try {
     set(inbox, await plugin.request('messages', null))
   } catch {
@@ -62,6 +74,7 @@ export default function InboxPanel() {
   const onlyUnread = read(unreadOnly)
   const needs = read(queue)
   const onlyQueue = read(queueOnly)
+  const spend = read(budget)
   const all = current?.messages ?? []
   const names = [...new Set(all.map((message) => message.recipient))].filter(Boolean).sort()
   // A refresh may no longer contain the chosen recipient.
@@ -90,6 +103,7 @@ export default function InboxPanel() {
         <Button onPress={() => void load()}>Refresh</Button>
       </Row>
       <OutageBanner />
+      <BudgetBanner budget={spend} />
       <SampleNotice sample={current?.sample} error={current?.error} reload={load} />
       <Switch label="Needs Omar only" checked={onlyQueue} onChange={(on) => set(queueOnly, on)} />
       {needs ? (

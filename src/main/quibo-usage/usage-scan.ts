@@ -13,6 +13,7 @@ import {
 } from '../codex-usage/codex-usage-record-parser'
 import type { UsageEntry } from './usage-rollup'
 
+export * from './usage-budget'
 export * from './usage-rollup'
 
 export type UsageAccount = { name: string; agent: 'claude' | 'codex'; dir: string }

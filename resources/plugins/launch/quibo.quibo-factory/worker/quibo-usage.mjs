@@ -911,6 +911,32 @@ function usageCsv(rollup, usdToEur) {
 `;
 }
 
+// src/main/quibo-usage/usage-budget.ts
+function budgetAlerts(rollup, limits, today = localDay(Date.now())) {
+  const groups = [
+    {
+      scope: "day",
+      rows: rollup.byDay.filter((row) => row.key === today),
+      usd: limits.dayUsd,
+      tokens: limits.dayTokens
+    },
+    {
+      scope: "ticket",
+      rows: rollup.byTicket.filter((row) => row.key !== NO_TICKET),
+      usd: limits.ticketUsd,
+      tokens: limits.ticketTokens
+    }
+  ];
+  return groups.flatMap(
+    ({ scope, rows, usd, tokens }) => rows.flatMap(
+      (row) => [
+        ["usd", row.costUsd, usd],
+        ["tokens", row.total, tokens]
+      ].filter(([, value, limit]) => limit > 0 && value >= limit).map(([metric, value, limit]) => ({ scope, key: row.key, metric, value, limit }))
+    )
+  );
+}
+
 // src/main/quibo-usage/usage-scan.ts
 function usageAccounts(extra = "", env = process.env) {
   const claudeHome = env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
@@ -1031,6 +1057,7 @@ function createUsageScanner() {
 }
 export {
   NO_TICKET,
+  budgetAlerts,
   createUsageScanner,
   localDay,
   rollUp,
