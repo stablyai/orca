@@ -102,7 +102,7 @@ describe('provider retry activity mapping and clearing', () => {
     expect(serverBusy).toEqual({
       text: 'Server busy · retrying (2/5)',
       retry: {
-        kind: 'server_error',
+        kind: 'server_busy',
         attempt: 2,
         maxAttempts: 5,
         rawMessage: 'unexpected status 503 Service Unavailable: no healthy upstream'
@@ -125,9 +125,9 @@ describe('provider retry activity mapping and clearing', () => {
       BASE_TIME + 2_000
     )
     expect(droppedWithoutAttempts).toEqual({
-      text: 'Server busy · retrying',
+      text: 'Connection problem · retrying',
       retry: {
-        kind: 'server_error',
+        kind: 'connection_error',
         rawMessage: 'stream disconnected before completion: Transport error'
       }
     })
@@ -380,7 +380,7 @@ describe('provider retry activity mapping and clearing', () => {
         turnId: 'turn-claude-1',
         text: 'Server busy · retrying (2/10)',
         retry: {
-          kind: 'server_error',
+          kind: 'server_busy',
           attempt: 2,
           maxAttempts: 10,
           retryAt: BASE_TIME + 19_000,

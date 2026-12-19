@@ -113,7 +113,10 @@ export function codexProviderFrameActivity(
     const additionalDetails = readCodexErrorAdditionalDetails(payload)
     const info = readCodexErrorInfo(payload)
     const hasStatus =
-      typeof info?.status === 'number' && Number.isInteger(info.status) && info.status > 0
+      typeof info?.status === 'number' &&
+      Number.isInteger(info.status) &&
+      info.status >= 100 &&
+      info.status <= 599
     const attempts = parseRetryAttemptRatio(message)
     return mapProviderRetryTurnActivity({
       status: info?.status,
@@ -186,7 +189,8 @@ export function claudeProviderFrameActivity(
       maxAttempts: source?.max_retries,
       delayMs: source?.retry_delay_ms,
       observedAt,
-      rawMessage: stringField(source, 'error_message') ?? stringField(source, 'message')
+      rawMessage: stringField(source, 'error_message') ?? stringField(source, 'message'),
+      noResponse: record(source?.no_response) !== null
     })
   }
   if (kind === 'message:system:status') {

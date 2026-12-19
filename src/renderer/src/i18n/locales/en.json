@@ -23782,6 +23782,18 @@
         "serverBusyRetryingIn": "Server busy · retrying in {{duration}}",
         "serverBusyRetryingAttempts": "Server busy · retrying ({{attempt}}/{{maxAttempts}})",
         "serverBusyRetrying": "Server busy · retrying",
+        "connectionProblemRetryingInAttempts": "Connection problem · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})",
+        "connectionProblemRetryingIn": "Connection problem · retrying in {{duration}}",
+        "connectionProblemRetryingAttempts": "Connection problem · retrying ({{attempt}}/{{maxAttempts}})",
+        "connectionProblemRetrying": "Connection problem · retrying",
+        "temporaryErrorStatusRetryingInAttempts": "Temporary error · retrying in {{duration}} (HTTP {{status}}, {{attempt}}/{{maxAttempts}})",
+        "temporaryErrorStatusRetryingIn": "Temporary error · retrying in {{duration}} (HTTP {{status}})",
+        "temporaryErrorStatusRetryingAttempts": "Temporary error · retrying (HTTP {{status}}, {{attempt}}/{{maxAttempts}})",
+        "temporaryErrorStatusRetrying": "Temporary error · retrying (HTTP {{status}})",
+        "temporaryErrorRetryingInAttempts": "Temporary error · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})",
+        "temporaryErrorRetryingIn": "Temporary error · retrying in {{duration}}",
+        "temporaryErrorRetryingAttempts": "Temporary error · retrying ({{attempt}}/{{maxAttempts}})",
+        "temporaryErrorRetrying": "Temporary error · retrying",
         "switchingAccounts": "{{agent}} hit its usage limit · switching accounts…"
       },
       "backgroundTasks": {

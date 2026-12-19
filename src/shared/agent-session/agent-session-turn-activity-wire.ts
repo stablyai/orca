@@ -1,7 +1,12 @@
-export type AgentSessionTurnRetryKind = 'rate_limited' | 'server_error'
+export type AgentSessionTurnRetryKind =
+  | 'rate_limited'
+  | 'server_busy'
+  | 'connection_error'
+  | 'server_error'
 
 export type AgentSessionTurnRetryActivity = {
   kind: AgentSessionTurnRetryKind
+  httpStatus?: number
   attempt?: number
   maxAttempts?: number
   /** Host wall-clock epoch ms when the next retry is scheduled; absent when the provider gives no delay. */

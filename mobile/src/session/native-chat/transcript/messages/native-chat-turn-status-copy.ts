@@ -48,7 +48,8 @@ function formatMobileRetryStatusLabel(
   const params = {
     ...(duration !== undefined ? { duration } : {}),
     ...(described.attempt !== undefined ? { attempt: described.attempt } : {}),
-    ...(described.maxAttempts !== undefined ? { maxAttempts: described.maxAttempts } : {})
+    ...(described.maxAttempts !== undefined ? { maxAttempts: described.maxAttempts } : {}),
+    ...(described.status !== undefined ? { status: described.status } : {})
   }
   switch (described.key) {
     case 'rateLimitedRetryingInAttempts':
@@ -91,6 +92,70 @@ function formatMobileRetryStatusLabel(
       )
     case 'serverBusyRetrying':
       return t('chat.turnStatus.serverBusyRetrying', 'Server busy · retrying')
+    case 'connectionProblemRetryingInAttempts':
+      return t(
+        'chat.turnStatus.connectionProblemRetryingInAttempts',
+        'Connection problem · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})',
+        params
+      )
+    case 'connectionProblemRetryingIn':
+      return t(
+        'chat.turnStatus.connectionProblemRetryingIn',
+        'Connection problem · retrying in {{duration}}',
+        params
+      )
+    case 'connectionProblemRetryingAttempts':
+      return t(
+        'chat.turnStatus.connectionProblemRetryingAttempts',
+        'Connection problem · retrying ({{attempt}}/{{maxAttempts}})',
+        params
+      )
+    case 'connectionProblemRetrying':
+      return t('chat.turnStatus.connectionProblemRetrying', 'Connection problem · retrying')
+    case 'temporaryErrorStatusRetryingInAttempts':
+      return t(
+        'chat.turnStatus.temporaryErrorStatusRetryingInAttempts',
+        'Temporary error · retrying in {{duration}} (HTTP {{status}}, {{attempt}}/{{maxAttempts}})',
+        params
+      )
+    case 'temporaryErrorStatusRetryingIn':
+      return t(
+        'chat.turnStatus.temporaryErrorStatusRetryingIn',
+        'Temporary error · retrying in {{duration}} (HTTP {{status}})',
+        params
+      )
+    case 'temporaryErrorStatusRetryingAttempts':
+      return t(
+        'chat.turnStatus.temporaryErrorStatusRetryingAttempts',
+        'Temporary error · retrying (HTTP {{status}}, {{attempt}}/{{maxAttempts}})',
+        params
+      )
+    case 'temporaryErrorStatusRetrying':
+      return t(
+        'chat.turnStatus.temporaryErrorStatusRetrying',
+        'Temporary error · retrying (HTTP {{status}})',
+        params
+      )
+    case 'temporaryErrorRetryingInAttempts':
+      return t(
+        'chat.turnStatus.temporaryErrorRetryingInAttempts',
+        'Temporary error · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})',
+        params
+      )
+    case 'temporaryErrorRetryingIn':
+      return t(
+        'chat.turnStatus.temporaryErrorRetryingIn',
+        'Temporary error · retrying in {{duration}}',
+        params
+      )
+    case 'temporaryErrorRetryingAttempts':
+      return t(
+        'chat.turnStatus.temporaryErrorRetryingAttempts',
+        'Temporary error · retrying ({{attempt}}/{{maxAttempts}})',
+        params
+      )
+    case 'temporaryErrorRetrying':
+      return t('chat.turnStatus.temporaryErrorRetrying', 'Temporary error · retrying')
   }
 }
 

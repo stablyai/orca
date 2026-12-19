@@ -15,6 +15,55 @@ const RATE_LIMIT_ERROR_CODES: ReadonlySet<string> = new Set([
   'toomanyrequests'
 ])
 
+const SERVER_BUSY_ERROR_CODES: ReadonlySet<string> = new Set([
+  'overloaded',
+  'overloaded_error',
+  'server_overloaded',
+  'serveroverloaded',
+  'server_busy',
+  'serverbusy',
+  'service_unavailable',
+  'serviceunavailable',
+  'flex_unavailable',
+  'flexunavailable',
+  'policy_capacity_unavailable',
+  'policycapacityunavailable'
+])
+
+const CONNECTION_ERROR_CODES: ReadonlySet<string> = new Set([
+  'httpconnectionfailed',
+  'http_connection_failed',
+  'responsestreamconnectionfailed',
+  'response_stream_connection_failed',
+  'responsestreamdisconnected',
+  'response_stream_disconnected',
+  'connection_error',
+  'connectionerror',
+  'apiconnectionerror',
+  'api_connection_error',
+  'apiconnectiontimeouterror',
+  'api_connection_timeout_error',
+  'network_error',
+  'networkerror',
+  'timeout',
+  'request_timeout',
+  'requesttimeout',
+  'etimedout',
+  'enotfound',
+  'econnrefused',
+  'econnreset',
+  'ehostunreach',
+  'enetunreach',
+  'eai_again',
+  'epipe',
+  'socket_hang_up'
+])
+
+const SERVER_BUSY_MESSAGE_RE = /\b529\b|\b503\s+service\s+unavailable\b|\boverloaded(?:_error)?\b/i
+
+const CONNECTION_ERROR_MESSAGE_RE =
+  /\b(?:enotfound|econnrefused|econnreset|etimedout|eai_again|ehostunreach|enetunreach|epipe|fetch failed|timed?\s*out|timeout|dns|socket|disconnect(?:ed)?|reconnect(?:ing)?|can't reach|cannot reach|unable to reach|network|connection|transport error)\b/i
+
 const HTTP_RETRY_STATUS_REASONS: Readonly<Record<number, string>> = {
   429: 'Too Many Requests',
   500: 'Internal Server Error',
@@ -32,6 +81,7 @@ export type ProviderRetryActivityInput = {
   delayMs?: unknown
   observedAt?: number
   rawMessage?: unknown
+  noResponse?: boolean
 }
 
 export type ProviderRetryActivityResult = {
@@ -41,6 +91,12 @@ export type ProviderRetryActivityResult = {
 
 function positiveInteger(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined
+}
+
+function httpStatusCode(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 100 && value <= 599
+    ? value
+    : undefined
 }
 
 function trimmedString(value: unknown): string | undefined {
@@ -79,16 +135,37 @@ function resolveRawMessage(
 function classifyRetryKind(
   status: number | undefined,
   error: string | undefined,
-  rawMessage: string | undefined
+  rawMessage: string | undefined,
+  noResponse: boolean | undefined
 ): AgentSessionTurnRetryKind {
-  if (status === 429) {
+  const normalizedError = error?.toLowerCase().replaceAll('-', '_')
+  if (
+    status === 429 ||
+    (normalizedError !== undefined && RATE_LIMIT_ERROR_CODES.has(normalizedError)) ||
+    (status === undefined && rawMessage !== undefined && /\b429\b/.test(rawMessage))
+  ) {
     return 'rate_limited'
   }
-  if (error && RATE_LIMIT_ERROR_CODES.has(error.toLowerCase().replaceAll('-', '_'))) {
-    return 'rate_limited'
+  if (
+    status === 529 ||
+    status === 503 ||
+    (normalizedError !== undefined && SERVER_BUSY_ERROR_CODES.has(normalizedError)) ||
+    (status === undefined && rawMessage !== undefined && SERVER_BUSY_MESSAGE_RE.test(rawMessage))
+  ) {
+    return 'server_busy'
   }
-  if (status === undefined && rawMessage && /\b429\b/.test(rawMessage)) {
-    return 'rate_limited'
+  if (status !== undefined) {
+    return 'server_error'
+  }
+  if (
+    noResponse === true ||
+    !normalizedError ||
+    normalizedError === 'unknown' ||
+    normalizedError === 'other' ||
+    CONNECTION_ERROR_CODES.has(normalizedError) ||
+    (rawMessage !== undefined && CONNECTION_ERROR_MESSAGE_RE.test(rawMessage))
+  ) {
+    return 'connection_error'
   }
   return 'server_error'
 }
@@ -118,7 +195,7 @@ export function parseRetryAttemptRatio(
 export function mapProviderRetryTurnActivity(
   input: ProviderRetryActivityInput
 ): ProviderRetryActivityResult {
-  const status = positiveInteger(input.status)
+  const status = httpStatusCode(input.status)
   const error = trimmedString(input.error)
   const attempt = positiveInteger(input.attempt)
   const max = positiveInteger(input.maxAttempts)
@@ -131,9 +208,15 @@ export function mapProviderRetryTurnActivity(
   const retryAt = delayMs !== undefined ? Math.round(now + delayMs) : undefined
   const normalizedRawMessage = trimmedString(input.rawMessage)
   const rawMessage = resolveRawMessage(normalizedRawMessage, status, error)
-  const kind = classifyRetryKind(status, error, normalizedRawMessage ?? rawMessage)
+  const kind = classifyRetryKind(
+    status,
+    error,
+    normalizedRawMessage ?? rawMessage,
+    input.noResponse === true
+  )
   const retry: AgentSessionTurnRetryActivity = {
     kind,
+    ...(kind === 'server_error' && status !== undefined ? { httpStatus: status } : {}),
     ...(attempt !== undefined ? { attempt } : {}),
     ...(maxAttempts !== undefined ? { maxAttempts } : {}),
     ...(retryAt !== undefined ? { retryAt } : {}),

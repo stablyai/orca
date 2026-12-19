@@ -211,7 +211,7 @@ describe('NativeChatMessageList provider retry activity line', () => {
             turnId: TURN_ID,
             text: 'Server busy · retrying (2/5)',
             retry: {
-              kind: 'server_error',
+              kind: 'server_busy',
               attempt: 2,
               maxAttempts: 5,
               rawMessage: '503 Service Unavailable'
@@ -230,9 +230,9 @@ describe('NativeChatMessageList provider retry activity line', () => {
         wireActivity(
           {
             turnId: TURN_ID,
-            text: 'Server busy · retrying',
+            text: 'Connection problem · retrying',
             retry: {
-              kind: 'server_error',
+              kind: 'connection_error',
               rawMessage: 'stream disconnected before completion'
             }
           },
@@ -240,7 +240,46 @@ describe('NativeChatMessageList provider retry activity line', () => {
         )
       )
     )
-    expect(activityElement()?.textContent).toBe('Server busy · retrying')
+    expect(activityElement()?.textContent).toBe('Connection problem · retrying')
+
+    view.rerender(
+      renderList(
+        'codex',
+        [prompt],
+        wireActivity(
+          {
+            turnId: TURN_ID,
+            text: 'Temporary error · retrying (HTTP 502)',
+            retry: {
+              kind: 'server_error',
+              httpStatus: 502,
+              rawMessage: '502 Bad Gateway'
+            }
+          },
+          BASE_TIME + 2_250
+        )
+      )
+    )
+    expect(activityElement()?.textContent).toBe('Temporary error · retrying (HTTP 502)')
+
+    view.rerender(
+      renderList(
+        'codex',
+        [prompt],
+        wireActivity(
+          {
+            turnId: TURN_ID,
+            text: 'Temporary error · retrying',
+            retry: {
+              kind: 'server_error',
+              rawMessage: 'server_error'
+            }
+          },
+          BASE_TIME + 2_500
+        )
+      )
+    )
+    expect(activityElement()?.textContent).toBe('Temporary error · retrying')
 
     view.rerender(
       renderList(
