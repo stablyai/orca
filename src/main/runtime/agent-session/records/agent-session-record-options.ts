@@ -42,6 +42,11 @@ export function replaceAgentSessionRecordOptions(
       ...rest,
       options: { ...replacement.options },
       ...(nextPending ? { pendingModelChange: nextPending } : {}),
+      ...(replacement.clearEffortOverride
+        ? {
+            launchOptionOverrides: record.launchOptionOverrides?.model ? { model: true } : undefined
+          }
+        : {}),
       updatedAt: replacement.now
     }
   }
@@ -50,6 +55,7 @@ export function replaceAgentSessionRecordOptions(
 
 export type AtRestAgentSessionOptionsReplacement = AgentSessionOptionsReplacement & {
   expectedUpdatedAt: number
+  expectedLaunchOptionOverrides: AgentSessionRecord['launchOptionOverrides']
   expectedOptions: Readonly<Record<string, string>>
 }
 
@@ -71,6 +77,8 @@ export function replaceAtRestAgentSessionOptionsBatch(
     if (
       !record ||
       record.updatedAt !== entry.expectedUpdatedAt ||
+      record.launchOptionOverrides?.model !== entry.expectedLaunchOptionOverrides?.model ||
+      record.launchOptionOverrides?.effort !== entry.expectedLaunchOptionOverrides?.effort ||
       record.lease.runtimeFence !== entry.fence ||
       record.lease.claimStatus !== 'released' ||
       record.lease.ownerProcess !== null ||
@@ -100,11 +108,14 @@ export function pickAgentSessionOption(
   record: AgentSessionRecord,
   { key, value, models: _models, ...at }: AgentSessionOptionPick
 ): AgentSessionRecord {
-  return replaceAgentSessionRecordOptions(record, {
+  const picked = replaceAgentSessionRecordOptions(record, {
     ...at,
     options: { ...record.options, [key]: value },
     ...(key === 'model' ? { pendingModelChange: null } : {})
   })
+  return key === 'model' || key === 'effort'
+    ? { ...picked, launchOptionOverrides: { ...record.launchOptionOverrides, [key]: true } }
+    : picked
 }
 
 /** Fill only missing options for the still-current model; explicit picks always win. */
@@ -194,6 +205,7 @@ export const buildAtRestLaunchPatch = async (
 ): Promise<AtRestAgentSessionOptionsReplacement> => ({
   ...(await buildLaunchOptionsPatch(r, options, meta)),
   expectedUpdatedAt: r.updatedAt,
+  expectedLaunchOptionOverrides: r.launchOptionOverrides,
   expectedOptions
 })
 

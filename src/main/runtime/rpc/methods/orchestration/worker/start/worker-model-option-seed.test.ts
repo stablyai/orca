@@ -166,7 +166,7 @@ it.each<Scenario>([
       nativeChatPermissionMode: 'full-access',
       nativeChatSessionOptions: TERRA_SAVED
     },
-    expected: { model: 'gpt-6.2-sol', permissionMode: 'ask' }
+    expected: { model: 'gpt-6.2-sol', serviceTier: 'default', permissionMode: 'ask' }
   },
   {
     name: 'Codex without --model seeds from Settings > Agents and ignores remembered chat picks',

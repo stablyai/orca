@@ -81,6 +81,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     reopenedAt,
     lastTurn,
     instructionsKey,
+    launchOptionOverrides,
     botContextKeys: rawContextKeys,
     asyncQuestionsSkippedThrough: skipped,
     pendingProviderSwitch: _retiredPendingProviderSwitch,
@@ -97,6 +98,14 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
       ...rest,
       ...(validSleep ? { sleptAt } : {}),
       ...(validReopen ? { reopenedAt } : {}),
+      ...(launchOptionOverrides?.model === true || launchOptionOverrides?.effort === true
+        ? {
+            launchOptionOverrides: {
+              ...(launchOptionOverrides?.model === true ? { model: true as const } : {}),
+              ...(launchOptionOverrides?.effort === true ? { effort: true as const } : {})
+            }
+          }
+        : {}),
       ...(validKey ? { instructionsKey } : {}),
       ...(botContextKeys ? { botContextKeys } : {}),
       ...(isAgentSessionLastTurn(lastTurn) ? { lastTurn } : {}),

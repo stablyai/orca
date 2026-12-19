@@ -14,9 +14,7 @@ import { isWorkspaceHostScope } from '../../../../../shared/orcad-migration/orca
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
-import { keepSessionPicksOnBot } from '../../../../bots/bot-session-option-picks'
 import { assertTeamAllowsBots, botsBlockedByTeam } from '../../../../bots/bot-team-policy'
-import { withoutSendCheckedEffortPicks } from '../../../../native-chat/agent-session-wire/options/send-checked-effort-picks'
 import { isHostOwnPhone } from '../../callers/host-own-phone'
 import { omitChatNamingForNonDesktopCaller } from '../../../client/settings/runtime-client-settings-shape'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
@@ -31,6 +29,7 @@ import {
 } from '../../../../../shared/rpc-contract/client-ui/client-ui-params'
 import { UiMutateOrcaHookTrust } from '../../../../../shared/rpc-contract/client-ui/client-ui-hook-trust-params'
 import { UiSetWorkspaceNotificationMuted } from '../../../../../shared/rpc-contract/client-ui/client-ui-notification-mute-params'
+import { mutateNativeChatSessionOptions } from './native-chat-session-options-mutation'
 // Keep schema/PersistedUIState parity assertions in the typecheck graph so drift fails before reaching paired clients.
 
 import { TerminalQuickCommandsUpdate } from '../../../../../shared/rpc-contract/terminal/terminal-quick-command-params'
@@ -221,16 +220,7 @@ export const CLIENT_UI_METHODS = [
     permission: 'settings-write',
     share: 'not-shared',
     params: NativeChatSessionOptionsMutation,
-    handler: async (params, { runtime }) => {
-      const mutation = withoutSendCheckedEffortPicks(params)
-      if (mutation.type === 'apply-picks' && mutation.sessionId && mutation.picks.length) {
-        const bot = await keepSessionPicksOnBot(runtime.bots, mutation)
-        if (!bot && mutation.agent === 'codex') {
-          runtime.updateClientNativeChatSessionOptions(mutation)
-        }
-      }
-      return { ok: true as const }
-    }
+    handler: (params, { runtime }) => mutateNativeChatSessionOptions(params, runtime)
   }),
   defineMethod({
     name: 'ui.get',

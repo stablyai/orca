@@ -2,29 +2,23 @@
 import {
   buildAtRestLaunchPatch,
   buildLaunchOptionsPatch,
-  shallowOptionsEqual,
   type AtRestAgentSessionOptionsReplacement,
   type LaunchOptionsStageTarget
 } from '../../../runtime/agent-session/records/agent-session-record-options'
 import type { AgentSessionChangeOrigin } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
-import { unpickedFastModeIsOff } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { resolveSwitchModelDisplayLabel } from '../operations/structured-agent-session-provider-handoff'
 import * as stageOp from '../operations/structured-agent-session-target-selection'
-import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
-import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
-import { confirmIdleStructuredAgentSessionOption } from './structured-agent-session-idle-option'
 import {
   beginChildResetUpdate,
-  childResetKeys,
+  invalidateChildLaunchOptions,
   pruneResolvedKeys,
   readPreClearMessageIds,
   recordPreClearMessageIds,
   sessionClearedOptions
 } from './structured-agent-session-launch-reset'
+import { computeNextLaunchOptions } from './structured-agent-session-launch-compute'
 
-const LAUNCH_SEED_KEY_SET: ReadonlySet<string> = new Set(STRUCTURED_LAUNCH_SEED_OPTION_IDS)
 const pendingSync = new Map<string, { syncId: number; input: LaunchOptionsInput }>()
 let nextSyncId = 0
 type LaunchOptionsContext = StructuredAgentSessionMutationContext & {
@@ -54,39 +48,6 @@ const readEligibleRecord = (
   store.deletedChats.hasSession(id) || store.isSessionUnreadable(id)
     ? null
     : ((r) => (r?.provider === provider ? r : null))(store.getRecord(id))
-
-function computeNextLaunchOptions(
-  previous: Readonly<Record<string, string>>,
-  provider: string,
-  def: { restingOptions: { acceptsKey: (key: string) => boolean } },
-  { options, previousOptions: prevLaunch }: LaunchOptionsInput
-) {
-  const accepts = (key: string) => def.restingOptions.acceptsKey(key)
-  const nextModel = options.model !== undefined && accepts('model') ? options.model : undefined
-  const modelCleared = prevLaunch?.model !== undefined && nextModel === undefined
-  const modelChanged = nextModel !== undefined && nextModel !== previous.model
-  const nextOptions = Object.fromEntries(
-    Object.entries(previous).filter(([key]) => !LAUNCH_SEED_KEY_SET.has(key))
-  )
-  const clearedKeys: string[] = []
-  const fastHandledInPlace = unpickedFastModeIsOff(provider) && accepts('fastMode')
-  for (const key of STRUCTURED_LAUNCH_SEED_OPTION_IDS) {
-    const next = options[key] !== undefined && accepts(key) ? options[key] : undefined
-    const wasPinned = prevLaunch ? prevLaunch[key] !== undefined : previous[key] !== undefined
-    if (next !== undefined) {
-      nextOptions[key] = next
-    } else if (wasPinned || (key !== 'model' && (modelCleared || modelChanged))) {
-      if (previous[key] !== undefined && !(key === 'fastMode' && fastHandledInPlace)) {
-        clearedKeys.push(key)
-      }
-    } else if (previous[key] !== undefined) {
-      nextOptions[key] = previous[key]
-    }
-  }
-  return shallowOptionsEqual(previous, nextOptions)
-    ? null
-    : { nextOptions, clearedKeys, fastHandledInPlace }
-}
 
 async function applySingleLaunchOptions(
   context: LaunchOptionsContext,
@@ -132,18 +93,18 @@ async function applySingleLaunchOptions(
         }
         return false
       }
-      const { store, adapter, agents, logger } = context.deps
+      const { store, adapter, agents } = context.deps
       const raw = readEligibleRecord(store, sessionId, input.provider)
       const atRest = raw?.lease.claimStatus === 'released' && raw.lease.ownerProcess === null
       const record = raw && (atRest || raw.lease.claimStatus === 'live') ? raw : null
       const def = record ? agents.definition(record.provider) : undefined
       const previous = record?.options ?? {}
       const computed =
-        record && def ? computeNextLaunchOptions(previous, record.provider, def, input) : null
+        record && def ? await computeNextLaunchOptions(context.deps, record, def, input) : null
       if (!record || !computed) {
         return false
       }
-      const { nextOptions, clearedKeys, fastHandledInPlace } = computed
+      const { nextOptions, clearedKeys, fastHandledInPlace, clearEffortOverride } = computed
       const fence = record.lease.runtimeFence
       const session = context.sessions.get(sessionId)
       const preClearIds =
@@ -155,12 +116,14 @@ async function applySingleLaunchOptions(
         clearedKeys,
         fastHandledInPlace
       )
-      const persist = (options: Record<string, string>) =>
-        store.replaceSessionOptions({ sessionId, fence, options, now: context.now() })
       const label = resolveSwitchModelDisplayLabel.bind(null, context.deps)
       const meta = { now: context.now(), by: input.changedBy, label }
       try {
-        await store.replaceSessionOptions(await buildLaunchOptionsPatch(record, nextOptions, meta))
+        const patch = await buildLaunchOptionsPatch(record, nextOptions, meta)
+        await store.replaceSessionOptions({
+          ...patch,
+          ...(clearEffortOverride ? { clearEffortOverride: true } : {})
+        })
       } catch (error) {
         rollbackChild?.()
         throw error
@@ -177,42 +140,8 @@ async function applySingleLaunchOptions(
         if (preClearIds) {
           recordPreClearMessageIds(session, clearedKeys, preClearIds)
         }
-        const nextModel = modelChanged ? nextOptions.model : undefined
-        const child = session.child
-        if (
-          nextModel &&
-          child?.phase === 'ready' &&
-          !child.close &&
-          child.fence === fence &&
-          !childResetKeys.get(child)?.size &&
-          adapter.canSetOptionWhileIdle?.({ sessionId, fence, key: 'model', value: nextModel }) ===
-            true
-        ) {
-          const wh = { store, sessions: context.sessions }
-          const confirming = confirmIdleStructuredAgentSessionOption(
-            context,
-            {
-              sessionId,
-              journal: session.journal,
-              fence,
-              currentWork: () => hostStructuredAgentSessionCurrentWork(wh, sessionId),
-              readWork: (op) => readHostStructuredAgentSessionWork(wh, sessionId, op),
-              adapter,
-              agents,
-              agent: record.provider,
-              logger,
-              persistedOptions: nextOptions,
-              persistOptions: (options) => persist(options).then(() => undefined),
-              resolvedBy: 'bot-launch-sync',
-              publish: () => context.publish(sessionId, session.journal),
-              now: context.now
-            },
-            { key: 'model', value: nextModel }
-          )
-          context.trackProviderOperation?.(confirming)
-          void confirming.catch((e) =>
-            warnSync(context, 'idle session metadata confirm failed', sessionId, e, 'idle-option')
-          )
+        if (nextOptions.model !== previous.model || nextOptions.effort !== previous.effort) {
+          invalidateChildLaunchOptions(session.child)
         }
       }
       context.publishRecordNotes(sessionId)
@@ -262,9 +191,12 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
       continue
     }
     const previous = record.options ?? {}
-    const computed = computeNextLaunchOptions(previous, record.provider, def, input)
+    const computed = await computeNextLaunchOptions(context.deps, record, def, input)
     if (computed) {
-      atRestBatch.push(await buildAtRestLaunchPatch(record, computed.nextOptions, previous, meta))
+      atRestBatch.push({
+        ...(await buildAtRestLaunchPatch(record, computed.nextOptions, previous, meta)),
+        ...(computed.clearEffortOverride ? { clearEffortOverride: true } : {})
+      })
       if (computed.clearedKeys.length > 0) {
         atRestCleared.set(sessionId, computed.clearedKeys)
       }

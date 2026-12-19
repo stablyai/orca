@@ -4,7 +4,7 @@ import {
   isExternalStagedTarget,
   type AgentSessionChangeOrigin
 } from '../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import { botGroupRoomMembers, isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botHomes } from '../../shared/bots/bot-home-of'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -15,6 +15,7 @@ import { botHomeRootOf } from './bot-home-chat-name'
 import { botDefaultTarget } from './bot-provider-switch-sync'
 import { botEffectiveLaunchOptions } from './bot-start-options'
 import { requireStructuredHost } from './bot-structured-host'
+import { runtimeBotGroups } from './bot-group-runtime'
 
 const launchSyncQueues = new Map<string, Promise<void>>()
 
@@ -122,6 +123,15 @@ export function syncBotLaunchOptions(
       const targetIds = candidates
         .filter((c) => homeRoots.has(c.root) || !excluded?.has(c.root))
         .map((c) => c.sessionId)
+      for (const group of runtimeBotGroups(runtime).store.list()) {
+        for (const members of botGroupRoomMembers(group)) {
+          for (const member of members) {
+            if (member.botId === bot.id) {
+              targetIds.push(member.sessionId)
+            }
+          }
+        }
+      }
       await host.mutations.applyLaunchOptionsBatch(targetIds, {
         provider: bot.agent,
         options,

@@ -36,7 +36,7 @@ export type SelectionOperation = {
 
 /** Finite operation precedence above a queried host answer; no mutation reply installs a base. */
 export function createStructuredSessionSelectionController(
-  remember: (picks: RememberedPicks) => void,
+  remember: ((picks: RememberedPicks) => void) | undefined,
   isCurrent: () => boolean = () => true
 ) {
   let sequence = 0
@@ -85,7 +85,7 @@ export function createStructuredSessionSelectionController(
       terminal.add(operation.identity)
       terminalRevision = revision + 1
     }
-    if (outcome.kind === 'accepted') {
+    if (outcome.kind === 'accepted' && remember) {
       const model =
         operation.key === 'model' ? (outcome.options.model ?? operation.model) : operation.model
       const value = decodeStructuredAgentSessionOptionValue(
@@ -117,7 +117,7 @@ export function createStructuredSessionSelectionController(
           /* Remembering never gates selection. */
         }
       }
-    } else if (outcome.kind !== 'unknown') {
+    } else if (outcome.kind !== 'accepted' && outcome.kind !== 'unknown') {
       operations.delete(operation.identity)
     }
     notify()

@@ -18,6 +18,7 @@ export type OrchestrationWorkerLaunchSelection = {
   agent: TuiAgent | null
   model: string | null
   effort: string | null
+  serviceTier?: string
 }
 
 export type OrchestrationWorkerLaunchReceipt = {
@@ -48,7 +49,8 @@ export function structuredWorkerLaunchReceipt(
     effective: {
       ...(receipt.effective ?? receipt.requested),
       model: options?.model ?? null,
-      effort: options?.effort ?? null
+      effort: options?.effort ?? null,
+      ...(options?.serviceTier ? { serviceTier: options.serviceTier } : {})
     }
   }
 }
@@ -77,14 +79,7 @@ export function createPendingWorkerLaunchReceipt(args: {
   model?: string
   effort?: string
 }): OrchestrationWorkerLaunchReceipt {
-  return {
-    requested: {
-      agent: args.agent,
-      model: args.model ?? null,
-      effort: args.effort ?? null
-    },
-    effective: null
-  }
+  return { ...createWorkerLaunchReceipt(args), effective: null }
 }
 
 export function formatDroppedInheritedLaunchWarning(

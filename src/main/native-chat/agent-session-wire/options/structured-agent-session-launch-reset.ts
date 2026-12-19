@@ -5,6 +5,15 @@ import type {
   StructuredAgentSessionProviderChild
 } from '../host/structured-agent-session-host-types'
 
+const invalidatedChildren = new WeakSet<StructuredAgentSessionProviderChild>()
+export function invalidateChildLaunchOptions(
+  child: StructuredAgentSessionProviderChild | null | undefined
+): void {
+  if (child) {
+    invalidatedChildren.add(child)
+  }
+}
+
 export const childResetKeys = new WeakMap<object, Set<string>>()
 export const sessionClearedOptions = new WeakMap<
   StructuredAgentSessionHostSession,
@@ -12,9 +21,14 @@ export const sessionClearedOptions = new WeakMap<
 >()
 
 export const childHasResetLaunchOptions = (
-  child: Pick<StructuredAgentSessionProviderChild, 'phase' | 'close'> | null | undefined
+  child: StructuredAgentSessionProviderChild | null | undefined
 ): boolean =>
-  Boolean(child && child.phase !== 'starting' && !child.close && childResetKeys.get(child)?.size)
+  Boolean(
+    child &&
+    child.phase !== 'starting' &&
+    !child.close &&
+    (invalidatedChildren.has(child) || childResetKeys.get(child)?.size)
+  )
 
 export function pruneResolvedKeys(
   set: Set<string>,
@@ -110,5 +124,5 @@ export function suppressRanOptionsAfterLaunchClear(
       return true
     }
   }
-  return Boolean(childResetKeys.get(child)?.size)
+  return invalidatedChildren.has(child) || Boolean(childResetKeys.get(child)?.size)
 }

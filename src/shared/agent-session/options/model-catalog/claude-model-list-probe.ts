@@ -80,6 +80,10 @@ function claudeAliasLabel(
   return `${qualified} ${suffix}`
 }
 
+export function claudeModelAlias(agent: string, model: string): boolean {
+  return agent === 'claude' && /^(?:sonnet|opus|haiku|fable)(?:\[1m\])?$/i.test(model)
+}
+
 export type ClaudeListingRow<T> = { entry: T; id: string; label: string; isDefault: boolean }
 
 /** Rows for every Claude list_models parser: keyed by claudeListedRowId so a pick saves the id the CLI reports after a turn,

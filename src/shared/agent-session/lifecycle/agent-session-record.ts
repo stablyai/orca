@@ -122,9 +122,8 @@ export type AgentSessionLease = {
   deathEvidence: AgentSessionDeathEvidence | null
 }
 
-export type AgentSessionBotContextKeys = Partial<
-  Record<'soul' | 'memory' | 'recentChats' | 'idleItems' | 'personTurns', string>
->
+type AgentSessionBotContextKey = 'soul' | 'memory' | 'recentChats' | 'idleItems' | 'personTurns'
+export type AgentSessionBotContextKeys = Partial<Record<AgentSessionBotContextKey, string>>
 export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   schemaVersion: typeof AGENT_SESSION_RECORD_SCHEMA_VERSION
   sessionId: string
@@ -145,6 +144,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   launchDirectory?: string
   /** Provider options the user chose, replayed whenever a new owner starts the session. */
   options?: Record<string, string>
+  /** Choices made in this conversation that take precedence over a bot's defaults. */
+  launchOptionOverrides?: { model?: true; effort?: true }
   /** The permission mode the user chose; Orca's, so a provider's options answer never replaces it. */
   permissionMode?: string
   usageLimitContinueCancel?: { turnItemId: string; resetsAt: number }
