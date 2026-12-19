@@ -28,6 +28,7 @@ export type GmailMessageView = {
   cc?: string
   at: number
   body: string
+  bodyParts?: ('text/plain' | 'text/html')[]
   /** Set when only part of this body is on the page: its character range and length. */
   part?: { from: number; to: number; of: number }
   attachments: GmailAttachment[]

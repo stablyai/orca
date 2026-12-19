@@ -60,34 +60,49 @@ export const header = (message: Message, name: string): string | undefined =>
 
 export const sentAt = (message: Message): number => Number(message.internalDate ?? 0)
 
-function decode(data: string | undefined): string {
+export type GmailBodyMimeType = 'text/plain' | 'text/html'
+
+export function decodePartData(data: string | undefined): string {
   return data ? Buffer.from(data, 'base64url').toString('utf-8') : ''
 }
 
-/** The text parts used by the body reader: plain parts, or HTML when there are no plain parts. */
-export function bodyParts(part: Part | undefined): Part[] {
-  const plain: Part[] = []
-  const html: Part[] = []
+export function partsOfMimeType(part: Part | undefined, mimeType: GmailBodyMimeType): Part[] {
+  const found: Part[] = []
   const walk = (node: Part): void => {
     if (node.filename) {
       return
     }
-    if (node.mimeType === 'text/plain') {
-      plain.push(node)
-    } else if (node.mimeType === 'text/html') {
-      html.push(node)
+    if (node.mimeType === mimeType) {
+      found.push(node)
     }
     node.parts?.forEach(walk)
   }
   if (part) {
     walk(part)
   }
-  return plain.length > 0 ? plain : html
+  return found
+}
+
+export function bodyPartTypes(part: Part | undefined): GmailBodyMimeType[] {
+  const types: GmailBodyMimeType[] = []
+  if (partsOfMimeType(part, 'text/plain').length > 0) {
+    types.push('text/plain')
+  }
+  if (partsOfMimeType(part, 'text/html').length > 0) {
+    types.push('text/html')
+  }
+  return types
+}
+
+/** The text parts used by the body reader: plain parts, or HTML when there are no plain parts. */
+export function bodyParts(part: Part | undefined): Part[] {
+  const plain = partsOfMimeType(part, 'text/plain')
+  return plain.length > 0 ? plain : partsOfMimeType(part, 'text/html')
 }
 
 /** One body part's text from its base64url `data`, with HTML turned into text. */
 export function partText(part: Part, data: string | undefined): string {
-  return part.mimeType === 'text/html' ? htmlToText(decode(data)) : decode(data)
+  return part.mimeType === 'text/html' ? htmlToText(decodePartData(data)) : decodePartData(data)
 }
 
 /** Gmail gives the top-level part an empty partId, so an attachment that is the whole message

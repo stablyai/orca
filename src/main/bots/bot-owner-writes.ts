@@ -55,10 +55,14 @@ function clippedAskedBy(names: string[], botName: string): string {
   )
 }
 
-/** A comment body ending with who asked, when that wasn't the owner and the bot didn't write it. */
-export function withAskedBy(body: string, write: BotWriteTurn | null): string {
-  const line = askedByLine(write)
+/** Appends an "asked by" line to plain text when non-null and not already present. */
+export function appendAskedByLine(body: string, line: string | null): string {
   return line && !body.toLowerCase().includes(line.toLowerCase())
     ? `${body.trimEnd()}\n\n${line}`
     : body
+}
+
+/** A comment body ending with who asked, when that wasn't the owner and the bot didn't write it. */
+export function withAskedBy(body: string, write: BotWriteTurn | null): string {
+  return appendAskedByLine(body, askedByLine(write))
 }

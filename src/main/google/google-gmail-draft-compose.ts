@@ -14,10 +14,12 @@ import {
   downloadGmailAttachment,
   GMAIL,
   GMAIL_CALLS_AT_ONCE,
-  gmailBodyText
+  gmailBodyText,
+  gmailRawPartContent
 } from './google-gmail-read'
 import { parseGmailRef } from './google-gmail-ref'
 import { addressOf, type MimeAttachment, type MimeDraft } from './gmail-mime-message'
+import { appendHtmlFragment, forwardedHtml, quotedHtml } from './gmail-html-body'
 import { splitAddresses } from '../../shared/google/email-address-list'
 import { mapWithConcurrencyUntilFailure } from '../../shared/concurrency/map-with-concurrency'
 
@@ -27,6 +29,7 @@ export type GmailDraftArgs = {
   bcc: string[]
   subject?: string
   body?: string
+  html?: string
   replyTo?: string
   replyAll?: boolean
   forward?: string
@@ -150,6 +153,7 @@ export async function composeReply(api: GoogleApi, args: GmailDraftArgs): Promis
   const to = people([...replyTo, ...args.to], new Set([me]))
   const messageId = header(original, 'Message-ID')
   const references = replyReferences(original, messageId)
+  const originalBody = await gmailBodyText(api, original)
   return {
     kind: 'reply',
     threadId: original.threadId,
@@ -158,7 +162,12 @@ export async function composeReply(api: GoogleApi, args: GmailDraftArgs): Promis
       cc: people([...everyone, ...args.cc], new Set([me, ...to.map(addressOf)])),
       bcc: args.bcc,
       subject,
-      body: [args.body ?? '', '', quoted(original, await gmailBodyText(api, original))].join('\n'),
+      ...(args.body !== undefined || args.html === undefined
+        ? { body: [args.body ?? '', '', quoted(original, originalBody)].join('\n') }
+        : {}),
+      ...(args.html !== undefined
+        ? { html: appendHtmlFragment(args.html, quotedHtml(original, originalBody)) }
+        : {}),
       ...(messageId ? { inReplyTo: messageId } : {}),
       ...(references ? { references } : {}),
       attachments: []
@@ -171,6 +180,7 @@ export async function composeForward(api: GoogleApi, args: GmailDraftArgs): Prom
     throw new GoogleToolError('Say who to forward it to with --to, --cc or --bcc.')
   }
   const original = await originalMessage(api, args.forward ?? '')
+  const originalBody = await gmailBodyText(api, original)
   return {
     kind: 'forward',
     mime: {
@@ -178,9 +188,12 @@ export async function composeForward(api: GoogleApi, args: GmailDraftArgs): Prom
       cc: args.cc,
       bcc: args.bcc,
       subject: args.subject ?? withPrefix(/^fwd?:/i, 'Fwd: ', header(original, 'Subject') ?? ''),
-      body: [args.body ?? '', '', forwarded(original, await gmailBodyText(api, original))].join(
-        '\n'
-      ),
+      ...(args.body !== undefined || args.html === undefined
+        ? { body: [args.body ?? '', '', forwarded(original, originalBody)].join('\n') }
+        : {}),
+      ...(args.html !== undefined
+        ? { html: appendHtmlFragment(args.html, forwardedHtml(original, originalBody)) }
+        : {}),
       attachments: await savedAttachments(api, original)
     }
   }
@@ -194,6 +207,19 @@ export async function composeRevision(
 ): Promise<Composed> {
   const references = header(existing, 'References')
   const inReplyTo = header(existing, 'In-Reply-To')
+  const replacing = args.body !== undefined || args.html !== undefined
+  const existingPlain = replacing
+    ? undefined
+    : await gmailRawPartContent(api, existing, 'text/plain')
+  const existingHtml = replacing ? undefined : await gmailRawPartContent(api, existing, 'text/html')
+  const body = replacing
+    ? args.body
+    : existingPlain !== undefined
+      ? existingPlain
+      : existingHtml === undefined
+        ? ''
+        : undefined
+  const html = replacing ? args.html : existingHtml
   return {
     kind: inReplyTo ? 'reply' : 'new',
     threadId: existing.threadId,
@@ -202,7 +228,8 @@ export async function composeRevision(
       cc: args.cc.length > 0 ? args.cc : splitAddresses(header(existing, 'Cc')),
       bcc: args.bcc.length > 0 ? args.bcc : splitAddresses(header(existing, 'Bcc')),
       subject: args.subject ?? header(existing, 'Subject') ?? '',
-      body: args.body ?? (await gmailBodyText(api, existing, { preserveWhitespace: true })),
+      ...(body !== undefined ? { body } : {}),
+      ...(html !== undefined ? { html } : {}),
       ...(inReplyTo ? { inReplyTo } : {}),
       ...(references ? { references } : {}),
       attachments: await savedAttachments(api, existing)
@@ -224,7 +251,8 @@ export function composeNew(args: GmailDraftArgs): Composed {
       cc: args.cc,
       bcc: args.bcc,
       subject: args.subject,
-      body: args.body ?? '',
+      ...(args.body !== undefined || args.html === undefined ? { body: args.body ?? '' } : {}),
+      ...(args.html !== undefined ? { html: args.html } : {}),
       attachments: []
     }
   }

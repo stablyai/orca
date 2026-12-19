@@ -1,5 +1,5 @@
-// The RFC 5322 message a Gmail draft carries: plain-text body, optional attachments, and the
-// threading headers that keep a reply in its conversation. Gmail fills in From and Date.
+// The RFC 5322 message a Gmail draft carries: plain-text and/or HTML body, optional attachments,
+// and the threading headers that keep a reply in its conversation. Gmail fills in From and Date.
 import { randomBytes } from 'node:crypto'
 import { filePreviewForPath } from '../../shared/file-preview/file-preview-kind'
 import { mailboxAddress, withoutAddressComments } from '../../shared/google/email-address-list'
@@ -13,7 +13,8 @@ export type MimeDraft = {
   cc: string[]
   bcc: string[]
   subject: string
-  body: string
+  body?: string
+  html?: string
   inReplyTo?: string
   references?: string
   attachments: MimeAttachment[]
@@ -147,6 +148,40 @@ function foldHeader(header: string): string {
   return result
 }
 
+function textPart(mimeType: 'text/plain' | 'text/html', content: string): string[] {
+  return [
+    `Content-Type: ${mimeType}; charset="UTF-8"`,
+    'Content-Transfer-Encoding: base64',
+    '',
+    base64Lines(Buffer.from(content.replace(/\r?\n/g, '\r\n')))
+  ]
+}
+
+function alternativePart(plain: string, html: string, altBoundary: string): string[] {
+  return [
+    `Content-Type: multipart/alternative; boundary="${altBoundary}"`,
+    '',
+    `--${altBoundary}`,
+    ...textPart('text/plain', plain),
+    `--${altBoundary}`,
+    ...textPart('text/html', html),
+    `--${altBoundary}--`
+  ]
+}
+
+export function mimeDraftBodyParts(
+  draft: Pick<MimeDraft, 'body' | 'html'>
+): ('text/plain' | 'text/html')[] {
+  const parts: ('text/plain' | 'text/html')[] = []
+  if (draft.body !== undefined) {
+    parts.push('text/plain')
+  }
+  if (draft.html !== undefined) {
+    parts.push('text/html')
+  }
+  return parts
+}
+
 export function buildMimeMessage(
   draft: MimeDraft,
   boundary = randomBytes(12).toString('hex')
@@ -160,21 +195,28 @@ export function buildMimeMessage(
     ...(draft.references ? [`References: ${oneLine(draft.references)}`] : []),
     'MIME-Version: 1.0'
   ].map(foldHeader)
-  const text = [
-    'Content-Type: text/plain; charset="UTF-8"',
-    'Content-Transfer-Encoding: base64',
-    '',
-    base64Lines(Buffer.from(draft.body.replace(/\r?\n/g, '\r\n')))
-  ]
+  const hasBoth = draft.body !== undefined && draft.html !== undefined
+  // RFC 2046 §5.1.1: nested boundaries must not be prefixes of one another.
+  const altBoundary =
+    draft.attachments.length === 0
+      ? boundary
+      : boundary.startsWith('alt-')
+        ? `inner-${boundary}`
+        : `alt-${boundary}`
+  const bodyPart = hasBoth
+    ? alternativePart(draft.body ?? '', draft.html ?? '', altBoundary)
+    : draft.html !== undefined
+      ? textPart('text/html', draft.html)
+      : textPart('text/plain', draft.body ?? '')
   if (draft.attachments.length === 0) {
-    return [...headers, ...text].join('\r\n')
+    return [...headers, ...bodyPart, ...(hasBoth ? [''] : [])].join('\r\n')
   }
   return [
     ...headers,
     `Content-Type: multipart/mixed; boundary="${boundary}"`,
     '',
     `--${boundary}`,
-    ...text,
+    ...bodyPart,
     ...draft.attachments.flatMap((attachment) => [
       `--${boundary}`,
       `Content-Type: ${mimeTypeOf(attachment)}`,

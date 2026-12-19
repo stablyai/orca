@@ -22,13 +22,17 @@ import {
   attachmentPart,
   attachmentsOf,
   bodyParts,
+  bodyPartTypes,
+  decodePartData,
   header,
   MessageSchema,
+  partsOfMimeType,
   partText,
   sentAt,
   ThreadListSchema,
   ThreadSchema,
   TOP_PART_ID,
+  type GmailBodyMimeType,
   type Message
 } from './google-gmail-message'
 import { parseGmailRef } from './google-gmail-ref'
@@ -113,6 +117,26 @@ async function gmailAttachmentData(
     parseGoogleJson(AttachmentSchema)
   )
   return answer.data
+}
+
+/** The message's raw decoded content for one body MIME type, or undefined when none exist. */
+export async function gmailRawPartContent(
+  api: GoogleApi,
+  message: Message,
+  mimeType: GmailBodyMimeType
+): Promise<string | undefined> {
+  const parts = partsOfMimeType(message.payload, mimeType)
+  if (parts.length === 0) {
+    return undefined
+  }
+  const contents: string[] = []
+  for (const part of parts) {
+    const { data, attachmentId } = part.body ?? {}
+    const stored =
+      !data && attachmentId ? await gmailAttachmentData(api, message.id, attachmentId) : data
+    contents.push(decodePartData(stored))
+  }
+  return contents.join('\n')
 }
 
 /** The message's text: its plain parts, else its HTML as text, either of which Gmail may store
@@ -200,6 +224,7 @@ export async function readGmail(
     if (from + text.length < body.length) {
       nextOffset = before + from + text.length
     }
+    const partTypes = bodyPartTypes(message.payload)
     views.push({
       ref: `gmail:msg:${message.id}`,
       from: who.from,
@@ -207,6 +232,7 @@ export async function readGmail(
       ...(who.cc ? { cc: who.cc } : {}),
       at: sentAt(message),
       body: text,
+      ...(partTypes.length > 0 ? { bodyParts: partTypes } : {}),
       ...(from > 0 || from + text.length < body.length
         ? { part: { from, to: from + text.length, of: body.length } }
         : {}),

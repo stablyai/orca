@@ -23,7 +23,7 @@ import { parseGmailRef } from './google-gmail-ref'
 import { randomBytes } from 'node:crypto'
 import { splitAddresses } from '../../shared/google/email-address-list'
 import { mapWithConcurrencyUntilFailure } from '../../shared/concurrency/map-with-concurrency'
-import { buildMimeMessage } from './gmail-mime-message'
+import { buildMimeMessage, mimeDraftBodyParts } from './gmail-mime-message'
 
 export type { GmailDraftArgs }
 
@@ -142,6 +142,7 @@ export async function saveGmailDraft(
     subject: mime.subject,
     kind: composed.kind,
     updated: draftId !== undefined,
+    bodyParts: mimeDraftBodyParts(mime),
     attachments: attachments.map((file) => file.name),
     link: draftLink(api.email, saved.message.id)
   }
