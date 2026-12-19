@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentListVerdict } from '../../../../shared/agent-status/presentation/agent-list-status'
 import type { RuntimeWorktreePsSummary } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { AgentListVerdictMirror } from '../../client/agent-list-verdict-mirror'
@@ -46,6 +46,19 @@ describe('withFallbackActivity', () => {
     expect(withFallbackActivity(verdict, settled, undefined)).toBe(verdict)
     const closedChat: AgentListVerdict = { listed: false, unread: true }
     expect(withFallbackActivity(closedChat, settled, { read: 5_000 })).toBe(closedChat)
+  })
+
+  it('flips a read verdict back to unread on fallback unread, unless cleared or covered by a newer read', () => {
+    const readVerdict = listed({ unread: false })
+    expect(withFallbackActivity(readVerdict, settled, { unread: 900 })).toEqual(
+      listed({ unread: true })
+    )
+    expect(withFallbackActivity(readVerdict, settled, { unread: 900, read: 500 })).toEqual(
+      listed({ unread: true })
+    )
+    expect(withFallbackActivity(readVerdict, settled, { unread: 900, cleared: 1_000 })).toEqual({
+      listed: false
+    })
   })
 })
 
@@ -127,5 +140,122 @@ describe('worktree.ps rows after a fallback read or clear', () => {
       removed: []
     })
     expect(rowActivity(mirror)).toEqual(listed())
+  })
+
+  it('keeps fallback unread across cancelled reloads, ignores stale reads and boundary nulls, and notifies on withheld close', () => {
+    const heard: (ReadonlySet<string> | null)[] = []
+    const mirror = new AgentListVerdictMirror(() => {})
+    mirror.subscribe((paneKeys) => heard.push(paneKeys))
+    mirror.set({ publishedAt: 1_500, verdicts: { [PANE]: listed({ unread: false }) } })
+    mirror.withhold()
+    mirror.noteFallback({ acknowledgedAgentsByPaneKey: { [PANE]: null } })
+    mirror.restore()
+    expect(rowActivity(mirror)).toEqual(listed({ unread: false }))
+    mirror.withhold()
+    mirror.noteFallback({
+      acknowledgedAgentsByPaneKey: { [PANE]: null },
+      manuallyUnreadTurnsByPaneKey: { [PANE]: 900 }
+    })
+    mirror.noteFallback({ acknowledgedAgentsByPaneKey: { [PANE]: 500 } })
+    mirror.restore()
+    expect(rowActivity(mirror)).toEqual(listed({ unread: true }))
+    mirror.noteFallback({
+      acknowledgedAgentsByPaneKey: { [PANE]: 1_200 },
+      manuallyUnreadTurnsByPaneKey: { [PANE]: null }
+    })
+    expect(rowActivity(mirror)).toEqual(listed({ unread: false }))
+    mirror.withhold()
+    heard.length = 0
+    mirror.set(null)
+    expect(heard).toEqual([null])
+  })
+})
+
+describe('worktree.ps rows with no desktop window', () => {
+  afterEach(() => vi.useRealTimers())
+
+  function windowlessActivity(
+    state: RuntimeWorktreeAgentSource['state'],
+    marks: { read?: number; cleared?: number; manual?: number; parentCleared?: number } | null,
+    opts: {
+      attentionTurnAt?: number
+      restoredUnconfirmed?: true
+      parentInSources?: boolean
+      orchestration?: Record<string, { parentPaneKey?: string | null }>
+      agentList?: Parameters<typeof attachRuntimeWorktreeAgentRows>[0]['agentList']
+    } = {}
+  ): AgentListVerdict | undefined {
+    vi.useFakeTimers()
+    vi.setSystemTime(1_000)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields row attachment reads.
+    const summary = { worktreeId: 'repo::/w', agents: [] } as unknown as RuntimeWorktreePsSummary
+    const row = (paneKey: string, s: RuntimeWorktreeAgentSource['state'], stateStartedAt: number) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields row attachment reads.
+      ({
+        paneKey,
+        connectionId: null,
+        worktreeId: 'repo::/w',
+        state: s,
+        agentType: 'codex',
+        prompt: 'Fix',
+        stateStartedAt,
+        updatedAt: 1_000
+      }) as RuntimeWorktreeAgentSource
+    const rowSources = new Map<string, RuntimeWorktreeAgentSource>([
+      [PANE, { ...row(PANE, state, 900), ...opts }],
+      ...(opts.parentInSources ? ([['lead:1', row('lead:1', 'done', 800)]] as const) : [])
+    ])
+    attachRuntimeWorktreeAgentRows({
+      summaries: new Map([['repo::/w', summary]]),
+      rowSources,
+      terminalTitleEvidenceByRow: new Map(),
+      orchestrationByPaneKey: opts.orchestration ?? null,
+      getSummary: () => summary,
+      agentList: opts.agentList ?? null,
+      hostMarks: marks && {
+        acknowledgedAgentsByPaneKey: marks.read === undefined ? {} : { [PANE]: marks.read },
+        activityClearedAtByPaneKey: {
+          ...(marks.cleared === undefined ? {} : { [PANE]: marks.cleared }),
+          ...(marks.parentCleared === undefined ? {} : { 'lead:1': marks.parentCleared })
+        },
+        manuallyUnreadTurnsByPaneKey: marks.manual === undefined ? {} : { [PANE]: marks.manual }
+      }
+    })
+    return summary.agents?.find((r) => r.paneKey === PANE)?.activity
+  }
+
+  it('enforces windowless mark precedence, session boundaries, live-window authority, and orphan folding', () => {
+    const view = (
+      s: RuntimeWorktreeAgentSource['state'],
+      m: Parameters<typeof windowlessActivity>[1],
+      o?: Parameters<typeof windowlessActivity>[2]
+    ) => {
+      const v = windowlessActivity(s, m, o)
+      return v?.listed ? [v.unread, v.clearable, v.sortAt] : v
+    }
+    expect(view('done', null)).toBeUndefined()
+    expect(view('working', { manual: 900 })).toEqual([true, false, 900])
+    expect(view('working', { read: 950, manual: 900 })).toEqual([false, false, 900])
+    expect(view('done', { read: 950, manual: 900 })).toEqual([false, true, 900])
+    expect(view('waiting', { cleared: 950 })).toEqual([true, false, 900])
+    expect(view('waiting', {}, { restoredUnconfirmed: true })).toEqual([false, false, 900])
+    expect(view('done', { cleared: 500 }, { attentionTurnAt: 0 })).toEqual([false, true, 900])
+    expect(view('done', { cleared: 1_000 }, { attentionTurnAt: 0 })).toEqual({ listed: false })
+    expect(view('done', { read: 500 }, { attentionTurnAt: 700 })).toEqual([true, true, 700])
+    const live = { publishedAt: 1_500, verdicts: { [PANE]: listed({ unread: false }) } }
+    expect(windowlessActivity('done', {}, { agentList: live })).toEqual(listed({ unread: false }))
+    const orch = { [PANE]: { parentPaneKey: 'lead:1' } }
+    const fold = (
+      s: RuntimeWorktreeAgentSource['state'],
+      m: { parentCleared?: number },
+      parentInSources: boolean
+    ) => {
+      const v = windowlessActivity(s, m, { orchestration: orch, parentInSources })
+      return v?.listed ? [v.childOf, v.foldedChild] : v
+    }
+    expect(fold('done', {}, true)).toEqual(['lead:1', true])
+    expect(fold('working', {}, true)).toEqual(['lead:1', undefined])
+    expect(fold('done', {}, false)).toEqual([undefined, undefined])
+    expect(fold('done', { parentCleared: 1_000 }, true)).toEqual([undefined, undefined])
   })
 })
