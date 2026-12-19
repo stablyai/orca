@@ -132,6 +132,7 @@
     "start": "node config/scripts/workspace-package-build/build-workspace-packages.mjs && node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron && node config/scripts/development/launch/run-electron-vite-preview.mjs",
     "dev": "node config/scripts/workspace-package-build/build-workspace-packages.mjs && node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron && node config/scripts/development/launch/run-electron-vite-dev.mjs",
     "dev-stable-name": "node config/scripts/workspace-package-build/build-workspace-packages.mjs && node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron && node config/scripts/development/launch/run-electron-vite-dev.mjs --stable-name",
+    "dev:background": "node config/scripts/development/launch/run-background-dev.mjs",
     "dev:fresh": "node config/scripts/workspace-package-build/build-workspace-packages.mjs && node config/scripts/development/profile-seeding/dev-fresh-profile.mjs",
     "dev:seed-profile": "node config/scripts/development/profile-seeding/dev-profile-seed.mjs",
     "dev:web": "vite --config config/vite.web.config.ts --host 127.0.0.1",
