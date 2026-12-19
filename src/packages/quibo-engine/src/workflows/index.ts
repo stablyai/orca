@@ -1,5 +1,193 @@
-import { notImplemented, type EngineContext, type WorkflowService } from '../contracts'
+import { z } from 'zod'
+import {
+  EngineError,
+  type Actor,
+  type EngineContext,
+  type Id,
+  type Queryable,
+  type RunnerRule,
+  type Workflow,
+  type WorkflowService
+} from '../contracts'
+import { decideEligibility, type RunnerCandidate } from './rules'
 
-export function createWorkflowService(_context: EngineContext): WorkflowService {
-  return notImplemented<WorkflowService>('workflows')
+const runnerRuleSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('local-only') }),
+  z.strictObject({ kind: z.literal('cloud-only') }),
+  z.strictObject({ kind: z.literal('any') }),
+  z.strictObject({ kind: z.literal('machine'), machineId: z.string().min(1) })
+])
+
+const nameSchema = z.string().trim().min(1)
+
+const workflowSchema = z.object({
+  name: nameSchema,
+  steps: z.array(z.strictObject({ name: nameSchema, needsApproval: z.boolean() })),
+  runner: runnerRuleSchema,
+  requiredSecrets: z.array(nameSchema).transform((names) => [...new Set(names)])
+})
+
+const DEFAULT_RULE: RunnerRule = { kind: 'local-only' }
+
+type WorkflowRow = {
+  name: string
+  steps: Workflow['steps']
+  runner: RunnerRule
+  required_secrets: string[]
+}
+
+type MachineRow = {
+  id: string
+  name: string
+  kind: RunnerCandidate['kind']
+  run_agents: boolean
+  last_seen_at: Date | null
+  secret_names: string[]
+  blocked_reason: string | null
+}
+
+const toWorkflow = (row: WorkflowRow): Workflow => ({
+  name: row.name,
+  steps: row.steps,
+  runner: row.runner,
+  requiredSecrets: row.required_secrets
+})
+
+function parse<T>(schema: z.ZodType<T>, value: unknown): T {
+  const result = schema.safeParse(value)
+  if (!result.success) {
+    throw new EngineError('invalid', z.prettifyError(result.error))
+  }
+  return result.data
+}
+
+// Runner rules decide where code and secrets go, so agents and machines may not change them.
+function requireRuleEditor(actor: Actor): void {
+  if (
+    actor.kind === 'agent' ||
+    actor.kind === 'machine' ||
+    !['owner', 'admin'].includes(actor.role)
+  ) {
+    throw new EngineError('forbidden', 'Only an owner or admin can change runner rules')
+  }
+}
+
+async function requireMachine(db: Queryable, rule: RunnerRule): Promise<void> {
+  if (rule.kind !== 'machine') {
+    return
+  }
+  const rows = await db.query('SELECT 1 FROM machines WHERE id = $1', [rule.machineId])
+  if (rows.length === 0) {
+    throw new EngineError('invalid', `Unknown machine ${rule.machineId}`)
+  }
+}
+
+export function createWorkflowService(context: EngineContext): WorkflowService {
+  const find = async (name: string): Promise<Workflow | undefined> => {
+    const [row] = await context.db.query<WorkflowRow>('SELECT * FROM workflows WHERE name = $1', [
+      name
+    ])
+    return row && toWorkflow(row)
+  }
+
+  const get = async (name: string): Promise<Workflow> => {
+    const workflow = await find(name)
+    if (!workflow) {
+      throw new EngineError('not-found', `Unknown workflow ${name}`)
+    }
+    return workflow
+  }
+
+  return {
+    list: async () => {
+      const rows = await context.db.query<WorkflowRow>('SELECT * FROM workflows ORDER BY name')
+      return rows.map(toWorkflow)
+    },
+
+    get: (_actor, name) => get(name),
+
+    save: async (actor, input) => {
+      requireRuleEditor(actor)
+      const workflow = parse(workflowSchema, input)
+      return context.db.transaction(async (tx) => {
+        await requireMachine(tx, workflow.runner)
+        await tx.query(
+          `INSERT INTO workflows (name, steps, runner, required_secrets) VALUES ($1, $2, $3, $4)
+           ON CONFLICT (name) DO UPDATE SET steps = excluded.steps, runner = excluded.runner,
+             required_secrets = excluded.required_secrets`,
+          [
+            workflow.name,
+            JSON.stringify(workflow.steps),
+            JSON.stringify(workflow.runner),
+            workflow.requiredSecrets
+          ]
+        )
+        await context.events.append(tx, {
+          ticketId: null,
+          author: actor,
+          type: 'workflow-saved',
+          data: { workflow }
+        })
+        return workflow
+      })
+    },
+
+    setOverride: async (actor, ticketId: Id, input) => {
+      requireRuleEditor(actor)
+      const rule = input === null ? null : parse(runnerRuleSchema, input)
+      await context.db.transaction(async (tx) => {
+        const tickets = await tx.query('SELECT 1 FROM tickets WHERE id = $1 FOR UPDATE', [ticketId])
+        if (tickets.length === 0) {
+          throw new EngineError('not-found', `Unknown ticket ${ticketId}`)
+        }
+        if (rule) {
+          await requireMachine(tx, rule)
+          await tx.query(
+            `INSERT INTO ticket_overrides (ticket_id, runner, set_by) VALUES ($1, $2, $3)
+             ON CONFLICT (ticket_id) DO UPDATE SET runner = excluded.runner,
+               set_by = excluded.set_by, set_at = now()`,
+            [ticketId, JSON.stringify(rule), actor.memberId]
+          )
+        } else {
+          await tx.query('DELETE FROM ticket_overrides WHERE ticket_id = $1', [ticketId])
+        }
+        await context.events.append(tx, {
+          ticketId,
+          author: actor,
+          type: 'runner-override',
+          data: { runner: rule }
+        })
+      })
+    },
+
+    eligibility: async (_actor, ticket, machine) => {
+      const workflow = ticket.workflowName ? await get(ticket.workflowName) : undefined
+      const [override] = await context.db.query<{ runner: RunnerRule }>(
+        'SELECT runner FROM ticket_overrides WHERE ticket_id = $1',
+        [ticket.id]
+      )
+      const [allowance] = await context.db.query<{ machine_id: string }>(
+        'SELECT machine_id FROM machine_allowances WHERE ticket_id = $1 AND used_at IS NULL',
+        [ticket.id]
+      )
+      const machines = await context.db.query<MachineRow>('SELECT * FROM machines')
+      return decideEligibility({
+        rule: override?.runner ?? workflow?.runner ?? DEFAULT_RULE,
+        requiredSecrets: workflow?.requiredSecrets ?? [],
+        allowedMachineId: allowance?.machine_id ?? null,
+        machine,
+        machines: machines.map((row) => ({
+          id: row.id,
+          name: row.name,
+          kind: row.kind,
+          runAgents: row.run_agents,
+          lastSeenAt: row.last_seen_at?.toISOString() ?? null,
+          secretNames: row.secret_names,
+          blockedReason: row.blocked_reason
+        })),
+        waitingSince: ticket.updatedAt,
+        now: context.clock.now()
+      })
+    }
+  }
 }
