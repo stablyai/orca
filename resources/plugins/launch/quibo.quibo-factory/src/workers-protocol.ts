@@ -80,5 +80,6 @@ declare module 'orca' {
     workerAction: { input: ActionRequest; output: { error: string | null } }
     focusArchitect: { input: null; output: { error: string | null } }
     focusAgent: { input: { name: string }; output: FocusAgentResult }
+    openChat: { input: { name: string }; output: { error: string | null } }
   }
 }

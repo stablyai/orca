@@ -42,6 +42,10 @@ read-only reader, MCP client and project switcher. `worker/quibo-herdr.mjs` is g
 run `pnpm generate:quibo-factory-core` after changing either, then update the `contentHash` in
 `../bundled-plugins.json`.
 
+Each worker has a Chat button (`factory-workers:chat`): it opens that local worker in a terminal of the
+focused workspace with the Chat view, and lets you send text to that worker's pane only. Turn the Chat
+toggle off for the raw terminal. Approvals, questions and interrupts are answered in the raw terminal.
+
 The Inbox can send: **New message** calls the factory MCP server's `send_message` and the reply bar in an open
 thread calls `reply` on the latest message of the chosen sender (the newest by default; `worker/compose.mjs`);
 nothing is typed into agent sessions. With a
@@ -104,3 +108,18 @@ tickets show **Auto close** and tickets on any other workflow show **Manual clos
 In the Inbox, a ticket ID opens that ticket's drawer and an agent name focuses its herdr pane. Each message shows
 its delivery status: queued, notified (only when the engine records `notified_at`), acked or replied. The router
 badge follows the project heartbeat whose name contains `router` or `dispatch`; without one it reads "not monitored".
+
+## Costs
+
+The Costs panel adds up tokens and estimated USD/EUR cost by account, ticket and day, with CSV
+export. It reads local Claude Code and Codex transcripts with the app's usage parsers and prices;
+an account is an agent home folder (the defaults plus the `usageAccounts` setting). A session belongs
+to a ticket when its folder or branch names the ticket ID. Tickets without a local transcript (remote
+hosts, other machines) show the totals the engine reported. Accounts managed by the app are not
+listed separately.
+
+Budgets are soft: set daily or per-ticket USD or token tiers (`10`, or `notice=5, high=10`) and
+crossing one shows a warning naming the highest tier reached in the Inbox and the status bar.
+It can suggest a cheaper model by task type (the ticket's flow, e.g. `docs=haiku`) and a dispatcher
+pause. These are recommendations only: nothing is stopped or switched.
+Spend is rechecked every five minutes and counts only what the Costs panel can see.

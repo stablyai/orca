@@ -12,7 +12,9 @@ const result = await build({
   absWorkingDir: root,
   entryPoints: [
     { in: 'src/packages/quibo/src/bridge/plugin-core.ts', out: 'quibo-core' },
-    { in: 'src/packages/quibo/src/workers/herdr-workers.ts', out: 'quibo-herdr' }
+    { in: 'src/packages/quibo/src/workers/herdr-workers.ts', out: 'quibo-herdr' },
+    // Outside the package because it reuses the app's usage parsers and prices.
+    { in: 'src/main/quibo-usage/usage-scan.ts', out: 'quibo-usage' }
   ],
   outdir: workerDir,
   outExtension: { '.js': '.mjs' },
@@ -55,8 +57,14 @@ const notices = [...packageDirs]
   })
   .sort()
 
+// Module paths differ between pnpm's local and global virtual stores; normalize so CI matches any machine.
+const storePrefix = /(^\/\/ |^ *")[^"\n]*node_modules\//gm
+
 const outputs = [
-  ...result.outputFiles.map((output) => [output.path, output.text]),
+  ...result.outputFiles.map((output) => [
+    output.path,
+    output.text.replace(storePrefix, '$1node_modules/')
+  ]),
   [path.join(workerDir, 'THIRD_PARTY_NOTICES.txt'), `${notices.join('\n\n----\n\n')}\n`]
 ]
 

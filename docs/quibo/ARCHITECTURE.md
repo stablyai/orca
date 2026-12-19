@@ -219,6 +219,7 @@ where core does know about Quibo include:
 | `src/renderer/src/components/cmd-j/`                        | "Quibo Factory Layout" palette action  |
 | `src/renderer/src/components/diff-comments/`                | Factory as a diff comment target       |
 | `src/renderer/src/components/right-sidebar/plugin-panels/`  | Dev fixtures that import plugin panels |
+| `src/main/ssh/`, `src/main/ipc/ssh/`                        | Timed retry of dropped saved forwards  |
 | `config/`, `package.json`, `.github/workflows/quibo-ci.yml` | Bundling, type checks, branding, CI    |
 
 This table is not the full diff against upstream; branding and product changes are elsewhere.

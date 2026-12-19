@@ -1,3 +1,4 @@
+import type { TailscalePeer } from '../../../shared/network/tailscale-status'
 import type {
   EnrichedDetectedPort,
   PortForwardEntry,
@@ -25,6 +26,7 @@ export type SshApi = {
   checkRemoveTarget: (args: { id: string }) => Promise<void>
   importConfig: (args?: { reAdopt?: boolean }) => Promise<SshConfigImportResult>
   listConfigHosts: (args?: SshConfigHostListArgs) => Promise<SshConfigHostListResult>
+  listTailscalePeers: () => Promise<TailscalePeer[]>
   resolveConfigHost: (args: { alias: string }) => Promise<SshConfigHostResolution | null>
   /** `automatic`: a connect no user asked for; it never lifts a cancelled sign-in. */
   connect: (args: { targetId: string; automatic?: boolean }) => Promise<SshConnectionState | null>

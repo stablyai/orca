@@ -2,14 +2,16 @@ import { basename } from 'node:path'
 import { parseArgs } from 'node:util'
 import { createHerdrAdapter } from '../adapters/herdr'
 import { createOrcaAdapter } from '../adapters/orca'
+import { connectMessagesClient } from '../bridge/mcp-client'
 import { createPgReader, type PgReader } from '../bridge/pg-reader'
 import { createTicketCli } from '../bridge/ticket-cli'
 import { loadHubConfig, type SecretRef } from '../hub/schema'
 import { resolveSecret } from '../secrets/secret-store'
+import { createActionTools, type ActionProjectSource } from './action-tools'
 import { startFactoryMcpServer } from './http-server'
 import { createReadTools, type FactoryProjectSource } from './read-tools'
 
-const USAGE = `quibo factory MCP (read-only, off unless started)
+const USAGE = `quibo factory MCP (off unless started)
   --hub <dir>            project hub root; repeatable, the folder name is the project id
   --host <addr>          127.0.0.1 (default) or tailscale
   --port <n>             default 7733
@@ -17,11 +19,15 @@ const USAGE = `quibo factory MCP (read-only, off unless started)
   token, one of:
   --token-env <NAME>
   --token-env-file <file> --token-key <KEY>
-  --token-keychain <service>`
+  --token-keychain <service>
+  second token that may also act (message, pause, resume), off unless given:
+  --act-token-env <NAME>
+  --act-token-env-file <file> --act-token-key <KEY>
+  --act-token-keychain <service>`
 
-function projectSource(root: string): FactoryProjectSource {
+function projectSource(root: string): FactoryProjectSource & ActionProjectSource {
   const config = loadHubConfig(root)
-  const { engine, postgres, host } = config
+  const { engine, postgres, host, mcp } = config
   let reader: Promise<PgReader> | undefined
   const adapter =
     host?.adapter === 'herdr'
@@ -42,8 +48,21 @@ function projectSource(root: string): FactoryProjectSource {
         })
         return reader
       }),
-    workers: adapter && (() => adapter.agents())
+    workers: adapter && (() => adapter.agents()),
+    host: adapter,
+    messages: mcp && (() => connectMessagesClient(mcp, { cwd: config.root }))
   }
+}
+
+function secretRef(env?: string, envFile?: string, key?: string, service?: string) {
+  const ref: SecretRef | undefined = env
+    ? { env }
+    : envFile && key
+      ? { envFile, key }
+      : service
+        ? { keychain: { service } }
+        : undefined
+  return ref
 }
 
 async function main() {
@@ -56,16 +75,25 @@ async function main() {
       'token-env': { type: 'string' },
       'token-env-file': { type: 'string' },
       'token-key': { type: 'string' },
-      'token-keychain': { type: 'string' }
+      'token-keychain': { type: 'string' },
+      'act-token-env': { type: 'string' },
+      'act-token-env-file': { type: 'string' },
+      'act-token-key': { type: 'string' },
+      'act-token-keychain': { type: 'string' }
     }
   })
-  const ref: SecretRef | undefined = values['token-env']
-    ? { env: values['token-env'] }
-    : values['token-env-file'] && values['token-key']
-      ? { envFile: values['token-env-file'], key: values['token-key'] }
-      : values['token-keychain']
-        ? { keychain: { service: values['token-keychain'] } }
-        : undefined
+  const ref = secretRef(
+    values['token-env'],
+    values['token-env-file'],
+    values['token-key'],
+    values['token-keychain']
+  )
+  const actRef = secretRef(
+    values['act-token-env'],
+    values['act-token-env-file'],
+    values['act-token-key'],
+    values['act-token-keychain']
+  )
   if (!values.hub?.length || !ref) {
     throw new Error(USAGE)
   }
@@ -76,6 +104,10 @@ async function main() {
   const server = await startFactoryMcpServer({
     tools: createReadTools({ projects, owners: values.owner }),
     token: await resolveSecret(ref, 'factory MCP token'),
+    act: actRef && {
+      token: await resolveSecret(actRef, 'factory MCP act token'),
+      tools: createActionTools(projects)
+    },
     host: values.host,
     port: Number(values.port),
     audit: (entry) => process.stderr.write(`${JSON.stringify(entry)}\n`)

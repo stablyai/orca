@@ -21,12 +21,19 @@ export type HostAgent = {
 
 export type HostAgentSession = { kind: 'id' | 'path'; value: string }
 
+/** The machine a worker runs on: this one, or a saved SSH runner (`ssh:<target-id>`, percent-encoded). */
+export type HostPlacement = 'local' | `ssh:${string}`
+
+export type HostRunner = { id: HostPlacement; label: string }
+
 /** A seat is one workspace of the multiplexer. */
 export type HostSeat = {
   id: string
   label: string
   paneCount: number
   focused: boolean
+  /** The seat's execution host; absent when the multiplexer does not report one. */
+  host?: string
 }
 
 export type HostLocation = {
@@ -44,6 +51,8 @@ export type HostStartRequest = {
   paneId: string
   name: string
   args: readonly string[]
+  /** Refused unless the pane's seat is on this machine. */
+  host?: HostPlacement
 }
 
 export type HostStartResult = 'running' | 'awaiting-input'

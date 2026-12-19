@@ -226,8 +226,11 @@ export function createHerdrAdapter(options: HerdrAdapterOptions = {}): HostAdapt
     },
     agents,
     seats,
-    start: async ({ paneId, name, args }) => {
+    start: async ({ paneId, name, args, host }) => {
       requireArgument('pane id', paneId)
+      if (host && host !== 'local') {
+        throw new HerdrError('invalid-argument', `herdr cannot place a worker on ${host}`)
+      }
       if (!AGENT_NAME.test(name)) {
         throw new HerdrError('invalid-argument', `not an agent name: ${JSON.stringify(name)}`)
       }

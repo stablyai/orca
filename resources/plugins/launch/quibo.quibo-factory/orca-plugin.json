@@ -19,6 +19,7 @@
       }
     ],
     "statusBarItems": [
+      { "id": "budget" },
       { "id": "inbox" },
       { "id": "health", "text": "● Engine", "tooltip": "Engine health: checking" }
     ],
@@ -43,6 +44,13 @@
         "title": "Health",
         "icon": "activity",
         "entry": "src/health-panel.tsx",
+        "ui": "components"
+      },
+      {
+        "id": "costs",
+        "title": "Costs",
+        "icon": "activity",
+        "entry": "src/costs-panel.tsx",
         "ui": "components"
       },
       {
@@ -189,6 +197,70 @@
         "default": ""
       },
       {
+        "key": "usageAccounts",
+        "title": "Usage accounts",
+        "description": "Extra agent homes to count in Costs, one name=folder per line, such as work=~/.claude-work. The default Claude and Codex homes are always counted.",
+        "type": "string",
+        "multiline": true,
+        "default": ""
+      },
+      {
+        "key": "usageDays",
+        "title": "Usage window (days)",
+        "description": "Days of transcripts the Costs panel reads. Empty uses 30.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "eurPerUsd",
+        "title": "EUR per USD",
+        "description": "Rate for the EUR column, such as 0.92. Empty uses 0.92.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "budgetDailyUsd",
+        "title": "Daily cost tiers (USD)",
+        "description": "Warns as today's estimated cost crosses each tier. One amount, or tiers such as notice=5, high=10. Empty is off.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "budgetDailyTokens",
+        "title": "Daily token tiers",
+        "description": "Warns as today's tokens, cached included, cross each tier. One amount, or tiers such as notice=5, high=10. Empty is off.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "budgetTicketUsd",
+        "title": "Ticket cost tiers (USD)",
+        "description": "Warns per ticket, over the usage window. One amount, or tiers such as notice=5, high=10. Empty is off.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "budgetTicketTokens",
+        "title": "Ticket token tiers",
+        "description": "Warns per ticket, cached tokens included. One amount, or tiers such as notice=5, high=10. Empty is off.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "budgetCheaperModels",
+        "title": "Cheaper model by task type",
+        "description": "Ticket flow to model, such as docs=haiku, fix=sonnet. Suggested when a tier is crossed; nothing is switched for you.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "budgetPauseAdvice",
+        "title": "Recommend pausing on budget",
+        "description": "Adds a recommendation to pause the dispatcher to the warning. Nothing is paused for you.",
+        "type": "boolean",
+        "default": false
+      },
+      {
         "key": "contextWarnTokens",
         "title": "Context warning (tokens)",
         "description": "Context size at which a session's meter turns amber, such as 120000 or 120k. Empty uses 120000.",
@@ -213,6 +285,7 @@
     },
     { "kind": "workspace:read" },
     { "kind": "workspace:write" },
-    { "kind": "notifications:show" }
+    { "kind": "notifications:show" },
+    { "kind": "factory-workers:chat" }
   ]
 }

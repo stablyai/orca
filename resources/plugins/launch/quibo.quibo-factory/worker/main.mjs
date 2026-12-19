@@ -1,5 +1,6 @@
 import { registerAgents } from './agents.mjs'
 import { watchNeedsOmar } from './alerts.mjs'
+import { watchBudgets } from './budget.mjs'
 import { createPhaseMapper, COLUMN_IDS } from './phase-columns.mjs'
 import { registerCompose } from './compose.mjs'
 import { registerDetail } from './detail.mjs'
@@ -15,6 +16,7 @@ import { startHealthStatus } from './health-status.mjs'
 import { createStatusRules, toTicketCard } from './ticket-card.mjs'
 import { registerWorkerHandlers } from './workers.mjs'
 import { watchUnread } from './unread.mjs'
+import { createUsage, registerUsage } from './usage.mjs'
 import { registerWorktree } from './worktree.mjs'
 
 const TICKET_LIMIT = 500
@@ -26,10 +28,15 @@ export default async function activate(orca) {
   registerInbox(orca)
   watchUnread(orca)
   watchNeedsOmar(orca, registerNeedsOmar(orca))
-  registerCompose(orca, projects.session)
+  // Sends what was still queued when the worker last stopped.
+  const compose = registerCompose(orca, projects.session)
+  void compose.flush().catch(() => {})
   registerDetail(orca)
   registerSampleMode(orca)
   registerPanels(orca, projects.session)
+  const usage = createUsage(orca)
+  registerUsage(orca, usage)
+  watchBudgets(orca, usage)
   registerWorktree(orca)
   registerAgents(orca, projects.session)
   const monitor = startHealthStatus(orca, projects.health)
@@ -55,8 +62,11 @@ export default async function activate(orca) {
   }
 
   registerWorkerHandlers(orca, projects.selected)
-  registerDiffComment(orca, projects.session, async () =>
-    readTickets(await setting('envFile'), await sampleMode(orca))
+  registerDiffComment(
+    orca,
+    projects.session,
+    async () => readTickets(await setting('envFile'), await sampleMode(orca)),
+    compose.submit
   )
 
   orca.panels.handle('tickets-revision', async () => ticketFeed.revision())

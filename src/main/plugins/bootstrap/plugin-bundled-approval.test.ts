@@ -61,6 +61,13 @@ describe('unreviewed approval of shipped code plugins', () => {
     await expect(
       approvedKeys(codePlugin(FACTORY, { capabilities: ['storage:own', 'workspace:create'] }))
     ).resolves.toEqual([])
+    // Sending text to worker panes is pre-approved for the factory plugin alone.
+    await expect(
+      approvedKeys(codePlugin(FACTORY, { capabilities: ['factory-workers:chat'] }))
+    ).resolves.toEqual([FACTORY])
+    await expect(
+      approvedKeys(codePlugin('quibo.other', { capabilities: ['factory-workers:chat'] }))
+    ).resolves.toEqual([])
     await expect(approvedKeys(codePlugin(FACTORY), [FACTORY])).resolves.toEqual([])
   })
 })
