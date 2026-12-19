@@ -19,6 +19,8 @@ export type ActiveWorkspaceContext = {
   path: string
   branch: string
   displayName: string
+  /** The host the focus was resolved on; internal, so readers join per-host data to this context. */
+  executionHostId?: ExecutionHostId
 }
 
 /** The scoped key is set for folder workspaces and remote focus; the legacy id alone misses those. */
