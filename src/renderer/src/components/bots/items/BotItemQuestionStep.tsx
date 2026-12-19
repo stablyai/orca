@@ -21,6 +21,7 @@ import {
   botItemHeldAnswerIsReply,
   type BotItemHeldAnswer
 } from '../../../../../shared/bots/bot-item-held-answers'
+import type { Bot } from '../../../../../shared/bot-types'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers'
 import { botItemOtherSeed } from './bot-item-other-drafts'
 import { BotItemMarkdown } from './BotItemMarkdown'
@@ -85,6 +86,7 @@ function focusInView(node: HTMLElement | null | undefined): void {
 const EMPTY_CHECKS: ReadonlySet<string> = new Set()
 
 export function BotItemQuestionStep({
+  bot,
   shape,
   answered,
   steps,
@@ -92,6 +94,8 @@ export function BotItemQuestionStep({
   drafts,
   onDraftChange
 }: {
+  /** The item's bot: Other… reads `@` in its room, as the comment box does. */
+  bot?: Bot
   shape: BotItemQuestionShape
   /** Per line, the words a posted comment, or a send on its way, answered it with. */
   answered: readonly (string | null)[]
@@ -323,6 +327,8 @@ export function BotItemQuestionStep({
           <BotItemQuickReplyRows
             key={shown}
             rowsRef={rows}
+            bot={bot}
+            mentionScopeKey={`bot-item-other:${steps.askId}:${shown}`}
             question={shownDecision.question}
             quickReplies={shownDecision.replies}
             multi={shownMulti}

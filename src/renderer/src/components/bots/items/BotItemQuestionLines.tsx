@@ -23,6 +23,7 @@ import {
   botItemShownAskEnd,
   type BotItemAskEnd
 } from '../../../../../shared/bots/bot-item-question-answers'
+import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import { BotItemAnswerLine, BotItemQuestionStep } from './BotItemQuestionStep'
@@ -42,6 +43,7 @@ const NO_HELD_SCOPE = 'bot-item-answers:none'
 const NO_DRAFTS_SCOPE = 'bot-item-other:none'
 
 export function BotItemQuestionLines({
+  bot,
   shape,
   askId,
   heldScope,
@@ -53,6 +55,8 @@ export function BotItemQuestionLines({
   onShowLive,
   actions
 }: {
+  /** The item's bot: Other… reads `@` in its room, as the comment box does. */
+  bot?: Bot
   shape: BotItemQuestionShape
   /** The ask's event id. */
   askId: string
@@ -116,6 +120,7 @@ export function BotItemQuestionLines({
       <div data-bot-item-question="waiting" className={spacing}>
         <BotItemQuestionStep
           key={steps.askId}
+          bot={bot}
           shape={shape}
           answered={answered}
           steps={steps}
@@ -220,6 +225,8 @@ export function BotItemQuestionLines({
               {open && actions ? (
                 <BotItemQuickReplyRows
                   key={askId}
+                  bot={bot}
+                  mentionScopeKey={`bot-item-other:${askId}:${index}`}
                   question={decision.question}
                   quickReplies={decision.replies}
                   multi={decision.multi === true}

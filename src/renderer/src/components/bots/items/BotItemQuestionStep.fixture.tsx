@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { stubBots } from '../../../component-fixtures/fixture-bots'
+import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
+import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
 import {
   botItemHeldAnswer,
   botItemHeldAnswerIsReply,
@@ -97,10 +100,12 @@ const actions: BotItemQuickReplyActions = {
 /** The card with its picks kept here, so a fixture's clicks pick, swap and reopen as in the app.
  *  `answered`: lines a posted comment, or a send on its way, answered. */
 function Card({
+  bot,
   shape,
   picked,
   answered = shape.decisions.map(() => null)
 }: {
+  bot?: Bot
   shape: BotItemQuestionShape
   picked: readonly (string | BotItemHeldAnswer | null)[]
   answered?: readonly (string | null)[]
@@ -154,6 +159,7 @@ function Card({
   return (
     <div className="bg-card px-3.5 py-3">
       <BotItemQuestionStep
+        bot={bot}
         shape={shape}
         answered={answered}
         steps={steps}
@@ -371,3 +377,20 @@ export const longOptionsMulti = defineFixture({
   }
 })
 export const longOptionsMultiWide = defineFixture({ ...longOptionsMulti, width: 600 })
+
+// Other… reads `@` in the item bot's room: the bot list open over the field.
+const mentionOwner = makeTestBot({ id: 'owner-1', name: 'Atlas', folder: 'atlas' })
+const mentionDesigner = makeTestBot({ id: 'designer-1', name: 'Designer', folder: 'designer' })
+export const otherMentionOpen = defineFixture({
+  width: 300,
+  setup: () => stubBots([mentionOwner, mentionDesigner]),
+  render: () => <Card bot={mentionOwner} shape={two} picked={none(two)} />,
+  interact: (frame) => {
+    const field = frame.querySelector<HTMLTextAreaElement>('textarea')!
+    field.focus()
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+    setter.call(field, '@des')
+    field.setSelectionRange(4, 4)
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+})
