@@ -80,6 +80,53 @@ describe('ipynb cell mutations language metadata', () => {
   })
 })
 
+it('keeps attachments through a code edit without leaving them on an ID-less code cell', () => {
+  const metadata = { 'orca.textCellAttachments': { version: 1, json: '{}' } }
+  const attachments = { 'map.png': { 'image/png': ['YWJj', 'ZA=='] } }
+  const cell = {
+    cell_type: 'markdown',
+    source: ['![map](attachment:map.png)'],
+    metadata,
+    attachments
+  }
+  const input = JSON.stringify({ nbformat: 4, nbformat_minor: 4, metadata: {}, cells: [cell] })
+  const code = updateIpynbCellKind(input, 0, 'code')
+  expect(cellAt(code, 0)).not.toHaveProperty('attachments')
+  const edited = updateIpynbCellSource(code, 0, 'Revised')
+  const reopened: { cells: { metadata: Record<string, unknown> }[] } = JSON.parse(edited)
+  reopened.cells[0].metadata['orca.textCellAttachments__'] = 'leave alone'
+  const restored = updateIpynbCellKind(JSON.stringify(reopened), 0, 'markdown')
+  expect(cellAt(restored, 0)).toEqual({
+    ...cell,
+    metadata: { ...metadata, 'orca.textCellAttachments__': 'leave alone' },
+    source: ['Revised']
+  })
+})
+
+it('round-trips a readable image next to a malformed attachment', () => {
+  const attachments = { 'chart.png': { 'image/png': 'YWJj' }, other: null }
+  const cell = {
+    cell_type: 'markdown',
+    source: ['![chart](attachment:chart.png)'],
+    metadata: {},
+    attachments
+  }
+  const code = updateIpynbCellKind(bashNotebook([cell]), 0, 'code')
+  expect(cellAt(code, 0)).not.toHaveProperty('attachments')
+  expect(cellAt(updateIpynbCellKind(code, 0, 'markdown'), 0)).toEqual(cell)
+})
+
+it('leaves attachment-like metadata on a text cell that never had attachments', () => {
+  const metadata = {
+    'orca.textCellAttachments': { version: 1, json: '{}' },
+    'orca.textCellAttachments_': { version: 1, preserve: 'orca.textCellAttachments' }
+  }
+  const cell = { cell_type: 'markdown', source: ['text'], metadata }
+  const input = JSON.stringify({ nbformat: 4, nbformat_minor: 4, metadata: {}, cells: [cell] })
+  const code = updateIpynbCellKind(input, 0, 'code')
+  expect(cellAt(updateIpynbCellKind(code, 0, 'markdown'), 0)).toEqual(cell)
+})
+
 it('edits and runs the visible cell without changing skipped notebook records', () => {
   const extension = { cell_type: 'extension', source: ['leave me alone'] }
   const code = { cell_type: 'code', source: ['a'], id: 'code' }
