@@ -12,7 +12,7 @@ Methods whose capability is `none` need no capability but still need the plugin 
 
 | Method | Capability | Surfaces | Mutation | Since | Summary |
 | --- | --- | --- | --- | --- | --- |
-| [`workspace.readContext`](#workspacereadcontext) | `workspace:read` | worker, panel, editor | no | 1.0 | Id, branch, name and terminal ids of the focused workspace, or null when none is focused. `activeSessionId` (host API 1.11) is the selected native Orca chat id: null for a known non-chat selection, omitted when unavailable; never a provider resume id. |
+| [`workspace.readContext`](#workspacereadcontext) | `workspace:read` | worker, panel, editor | no | 1.0 | Id, branch, name and terminal ids of the focused workspace, or null when none is focused. `activeSessionId` (host API 1.11) is the selected native Orca chat id: null for a known non-chat selection, omitted when unavailable; never a provider resume id. `activeSessionFolder` (host API 1.11) is the folder that chat runs in, relative to the workspace: an empty string at its root, omitted when unresolved or outside it. |
 | [`terminal.sendText`](#terminalsendtext) | `terminal:send` | worker | yes | 1.0 | Types text into one terminal named by id, optionally pressing Enter. |
 | [`notifications.show`](#notificationsshow) | `notifications:show` | worker, panel, editor | yes | 1.0 | Shows a desktop notification. |
 | [`storage.get`](#storageget) | `storage:own` | worker, panel, editor | no | 1.0 | Reads a JSON value from the plugin's private store; null when absent. |
@@ -57,10 +57,10 @@ Methods whose capability is `none` need no capability but still need the plugin 
 
 ### `workspace.readContext`
 
-Id, branch, name and terminal ids of the focused workspace, or null when none is focused. `activeSessionId` (host API 1.11) is the selected native Orca chat id: null for a known non-chat selection, omitted when unavailable; never a provider resume id.
+Id, branch, name and terminal ids of the focused workspace, or null when none is focused. `activeSessionId` (host API 1.11) is the selected native Orca chat id: null for a known non-chat selection, omitted when unavailable; never a provider resume id. `activeSessionFolder` (host API 1.11) is the folder that chat runs in, relative to the workspace: an empty string at its root, omitted when unresolved or outside it.
 
 ```ts
-(params?: {}) => { workspaceId?: string; activeSessionId?: string | null; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null
+(params?: {}) => { workspaceId?: string; activeSessionId?: string | null; activeSessionFolder?: string; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null
 ```
 
 ### `terminal.sendText`
@@ -400,7 +400,7 @@ A worker receives the events its manifest lists in `contributes.events` through 
 | `workspace.created` | `{ workspaceId: string; workspaceListId?: string; kind: "worktree" \| "folder"; path: string; branch: string }` | A worktree workspace was created; `workspaceListId` (host API 1.7) is the id `workspace.list` gives it. |
 | `workspace.removed` | `{ workspaceId: string; workspaceListId?: string; kind: "worktree" \| "folder"; path: string }` | A worktree workspace was removed; `workspaceListId` (host API 1.7) is the id `workspace.list` gave it. |
 | `agent.status.changed` | `{ workspaceId: string \| null; workspaceListId?: string; paneKey: string; terminalId?: string; title?: string; state: "working" \| "blocked" \| "waiting" \| "done"; receivedAt: number; mainAgent?: { state: "working" \| "blocked" \| "waiting" \| "done"; outcome?: "success" \| "failure" \| "cancellation" \| "superseded" \| "interruption" \| "unconfirmed"; stateStartedAt: number }; sessionId?: string }` | An agent in a terminal pane changed status; `workspaceId` is null when Orca cannot tie the pane to a workspace, `workspaceListId` (host API 1.7) is the id `workspace.list` gives that workspace, `terminalId` names its terminal when Orca lists it, and `sessionId` (host API 1.8) is what `agent.resume` takes. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent. |
-| `workspace.changed` | `{ context: { workspaceId?: string; activeSessionId?: string \| null; branch: string; displayName: string; terminals: { id: string; title?: string }[] } \| null }` | The focused workspace or selected native chat changed, or its terminals were opened, closed or renamed; `context` is what `workspace.readContext` now answers, its `workspaceId` and known `activeSessionId` (host API 1.11) included. Each new subscriber first gets the current context. |
+| `workspace.changed` | `{ context: { workspaceId?: string; activeSessionId?: string \| null; activeSessionFolder?: string; branch: string; displayName: string; terminals: { id: string; title?: string }[] } \| null }` | The focused workspace, the selected native chat or the folder it runs in changed, or its terminals were opened, closed or renamed; `context` is what `workspace.readContext` now answers, its `workspaceId` and known `activeSessionId` and `activeSessionFolder` (host API 1.11) included. The folder is relative to the workspace: an empty string at its root, omitted when unresolved or outside it. Each new subscriber first gets the current context. |
 | `editor.typography.changed` | `{ fontFamily: string; cssFontFamily: string; fontSize: number; fontWeight: string; lineHeight: number; fontLigatures: boolean; wordWrap: "on" \| "off"; minimap: boolean }` | What Orca's file editor uses changed (a setting or the editor zoom); the payload is what `editor.readTypography` now answers. Needs no capability. |
 
 ## Hooks
@@ -463,3 +463,4 @@ The first Orca release with each minor, which is what `engines.orca` must reach 
 | 1.8 | 1.4.259 |
 | 1.9 | 1.4.259 |
 | 1.10 | 1.4.260 |
+| 1.11 | 1.4.316 |

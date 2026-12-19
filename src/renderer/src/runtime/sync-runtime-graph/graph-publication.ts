@@ -43,6 +43,7 @@ import {
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { selectedNativeSessionIds } from '../../../../shared/workspace-layout/selected-native-session-id'
 import type { RuntimeRendererSyncWindowGraph } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { activeChatFoldersByWorkspace } from './active-chat-folder-publication'
 
 export async function syncRuntimeGraph(): Promise<void> {
   if (!graphState.syncEnabled || !graphState.getStoreState) {
@@ -87,7 +88,8 @@ export async function syncRuntimeGraph(): Promise<void> {
             unifiedTabs: state.unifiedTabsByWorktree,
             tabGroups: state.groupsByWorktree,
             activeGroupIdByWorktree: state.activeGroupIdByWorktree
-          })
+          }),
+          activeSessionFoldersByWorkspace: activeChatFoldersByWorkspace(state)
         }
       : {}),
     mobileSessionTabs: publication.changed,

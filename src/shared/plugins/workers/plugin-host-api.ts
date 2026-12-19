@@ -122,7 +122,7 @@ export function isPluginExternalUrl(url: string): boolean {
 export const PLUGIN_HOST_API = {
   'workspace.readContext': spec({
     summary:
-      'Id, branch, name and terminal ids of the focused workspace, or null when none is focused. `activeSessionId` (host API 1.11) is the selected native Orca chat id: null for a known non-chat selection, omitted when unavailable; never a provider resume id.',
+      'Id, branch, name and terminal ids of the focused workspace, or null when none is focused. `activeSessionId` (host API 1.11) is the selected native Orca chat id: null for a known non-chat selection, omitted when unavailable; never a provider resume id. `activeSessionFolder` (host API 1.11) is the folder that chat runs in, relative to the workspace: an empty string at its root, omitted when unresolved or outside it.',
     since: 0,
     scope: 'active-workspace',
     capability: 'workspace:read',

@@ -46,6 +46,10 @@ export class WindowGraphPart implements WindowGraph {
     return this.desktopSessionFocus.readActiveSessionId(worktreeId)
   }
 
+  readActiveSessionFolder(worktreeId: string): string | undefined {
+    return this.desktopSessionFocus.readActiveSessionFolder(worktreeId)
+  }
+
   onActiveSessionChanged(listener: () => void): () => void {
     return this.desktopSessionFocus.onActiveSessionChanged(listener)
   }

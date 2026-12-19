@@ -1,7 +1,12 @@
 import type { RuntimeSyncWindowGraph } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isNativeSessionFocusId } from '../../../shared/workspace-layout/selected-native-session-id'
 
-type Publication = { windowId: number; generation: string; ids: ReadonlyMap<string, string | null> }
+type Publication = {
+  windowId: number
+  generation: string
+  ids: ReadonlyMap<string, string | null>
+  folders: ReadonlyMap<string, string>
+}
 export class DesktopSessionFocus {
   private publication: Publication | undefined
   private readonly listeners = new Set<() => void>()
@@ -13,6 +18,16 @@ export class DesktopSessionFocus {
     const focus = this.publication
     return focus && isCurrentPublisher(focus.windowId, focus.generation)
       ? focus.ids.get(worktreeId)
+      : undefined
+  }
+
+  readFolder(
+    worktreeId: string,
+    isCurrentPublisher: (windowId: number, generation: string) => boolean
+  ): string | undefined {
+    const focus = this.publication
+    return focus && isCurrentPublisher(focus.windowId, focus.generation)
+      ? focus.folders.get(worktreeId)
       : undefined
   }
 
@@ -32,7 +47,8 @@ export class DesktopSessionFocus {
   publish(
     windowId: number,
     generation: string | null | undefined,
-    ids: RuntimeSyncWindowGraph['activeSessionIdsByWorkspace']
+    ids: RuntimeSyncWindowGraph['activeSessionIdsByWorkspace'],
+    folders: RuntimeSyncWindowGraph['activeSessionFoldersByWorkspace']
   ): void {
     const previous = this.publication
     // Main's own reinstalls carry no generation, and popped-out windows publish no selection.
@@ -44,13 +60,15 @@ export class DesktopSessionFocus {
       generation,
       ids: new Map(
         Object.entries(ids).filter(([, id]) => id === null || isNativeSessionFocusId(id))
-      )
+      ),
+      folders: new Map(Object.entries(folders ?? {}))
     }
     this.publication = next
     if (
       previous?.windowId !== next?.windowId ||
       previous?.generation !== next?.generation ||
-      JSON.stringify([...(previous?.ids ?? [])]) !== JSON.stringify([...(next?.ids ?? [])])
+      JSON.stringify([...(previous?.ids ?? [])]) !== JSON.stringify([...(next?.ids ?? [])]) ||
+      JSON.stringify([...(previous?.folders ?? [])]) !== JSON.stringify([...(next?.folders ?? [])])
     ) {
       this.notify()
     }

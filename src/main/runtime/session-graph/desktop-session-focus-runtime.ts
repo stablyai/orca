@@ -11,6 +11,10 @@ export class DesktopSessionFocusRuntime {
     return this.desktopSessionFocus.read(worktreeId, this.isReadyFocusPublisher)
   }
 
+  readActiveSessionFolder(worktreeId: string): string | undefined {
+    return this.desktopSessionFocus.readFolder(worktreeId, this.isReadyFocusPublisher)
+  }
+
   /** The publishing window itself, not the authoritative one: authority can move to a pop-out. */
   private readonly isReadyFocusPublisher = (windowId: number, generation: string): boolean =>
     this.authority.status === 'ready' &&
@@ -34,6 +38,11 @@ export class DesktopSessionFocusRuntime {
     generation: string | null | undefined,
     graph: RuntimeSyncWindowGraph
   ): void {
-    this.desktopSessionFocus.publish(windowId, generation, graph.activeSessionIdsByWorkspace)
+    this.desktopSessionFocus.publish(
+      windowId,
+      generation,
+      graph.activeSessionIdsByWorkspace,
+      graph.activeSessionFoldersByWorkspace
+    )
   }
 }
