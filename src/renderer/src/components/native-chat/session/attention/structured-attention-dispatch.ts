@@ -24,7 +24,7 @@ import {
 import { useAppStore } from '@/store'
 import { noteWorktreeAgentActivity } from '@/store/slices/worktrees/session/worktree-agent-activity'
 import { readBots } from '@/lib/bot-catalog'
-import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
+import { readStructuredChatTabSavedName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import { isOwnBotHome } from '../../../../../../shared/bots/bot-home-of'
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
@@ -188,12 +188,13 @@ function dispatchStructuredAttention(
     return
   }
   // The viewer's own Home is "Home"; every other chat, a teammate's Home too, by the host's name.
-  const tabLabel = isOwnBotHome(
+  const desktopTabLabel = isOwnBotHome(
     findBotByWorkspace(bots, tab.worktreeId, tab.executionHostId),
     tab.entityId
   )
     ? 'Home'
-    : readStructuredChatTabName(tab, state)
+    : (readStructuredChatTabSavedName(tab, state) ?? undefined)
+  const tabLabel = desktopTabLabel ?? tab.label
   const sound = readAgentAttentionNotificationSound(state.settings ?? {})
   applyAgentAttention(decision, {
     // A prompt the user has already seen earns no unread marker, only its alert.
@@ -244,7 +245,7 @@ function dispatchStructuredAttention(
           ...getNotificationWorkspaceLabels(state, request.workspaceId, tabLabel),
           notificationSourceId: notificationSourceForOwner(owner, state),
           terminalTitle: tabLabel,
-          desktopTabLabel: tabLabel,
+          desktopTabLabel,
           isActiveWorktree: request.workspaceIsActive,
           ...(row?.agentType ? { agentType: row.agentType } : {}),
           agentState: news.agentState,

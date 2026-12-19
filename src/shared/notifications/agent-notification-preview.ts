@@ -8,33 +8,60 @@ export const NOTIFICATION_MARKDOWN_SCAN_LIMIT = 4_096
 const DESKTOP_TITLE_BUDGET = 44
 let sentences: Intl.Segmenter | undefined
 
-/** Keep an intact, single closing question when the introductory text would crowd it out. */
+// Remove a trailing link fragment only after a complete sentence, never a partial action.
+export function beforeClippedNotificationLink(text: string): string | undefined {
+  const link = text.lastIndexOf('[')
+  if (link <= 0 || !/^\[[^\]\n]*(?:\]\((?:https?:\/\/|\/)[^\s)]*|…)$/u.test(text.slice(link))) {
+    return undefined
+  }
+  const prefix = markdownPlainText(text.slice(0, link))
+  return /\p{Sentence_Terminal}$/u.test(prefix) ? prefix : undefined
+}
+
+/** Preserve a single closing question, with an explicit cut if the action alone exceeds the budget. */
 export function notificationQuestion(text: string | null | undefined): string | undefined {
+  // Inspect the original boundaries before plain-text conversion discards quote and code markers.
   if (
     !text ||
     text.length <= NOTIFICATION_BODY_PREVIEW_MAX_LENGTH ||
     text.length > NOTIFICATION_MARKDOWN_SCAN_LIMIT ||
     !/[?？؟][*_~\s]*$/u.test(text) ||
-    /```|~~~|<[@#!]|https?:\/\/\S*\?/u.test(text)
+    /[<>`|"“”]|~~~|^(?: {4}|\t)|[:：]\s*\n|https?:\/\/\S*\?/mu.test(text)
   ) {
     return undefined
   }
-  const plain = markdownPlainText(text)
-  if (!/^[^?？؟]*[?？؟]$/u.test(plain)) {
+  const raw = text.trimEnd()
+  const line = markdownPlainText(
+    raw.slice(Math.max(raw.lastIndexOf('\n'), raw.lastIndexOf('\r')) + 1)
+  )
+  if (!/^[^?？؟]*[?？؟]$/u.test(line)) {
     return undefined
   }
-  if (plain.length <= NOTIFICATION_BODY_PREVIEW_MAX_LENGTH) {
-    return plain
+  let start = 0
+  if (line.length > NOTIFICATION_BODY_PREVIEW_MAX_LENGTH) {
+    if (typeof Intl.Segmenter !== 'function') {
+      return undefined
+    }
+    sentences ??= new Intl.Segmenter(undefined, { granularity: 'sentence' })
+    const parts = sentences.segment(line)
+    start = parts.containing(line.length - 1)?.index ?? 0
+    // A title or an initialism can look like the end of the question's first half.
+    while (start > 0) {
+      const prior = parts.containing(start - 1)
+      if (!prior || !/(?:^|\s)(?:\p{Lu}\p{Ll}{0,2}\.|(?:\p{L}\.){2,})\s*$/u.test(prior.segment)) {
+        break
+      }
+      start = prior.index
+    }
   }
-  if (typeof Intl.Segmenter !== 'function') {
+  const question = line.slice(start).trim()
+  // Do not surface paths, URLs, hidden markup or examples from beyond the shared preview.
+  if (/[/\\<>[\]@：:]|[\u202a-\u202e\u2066-\u2069]/u.test(question)) {
     return undefined
   }
-  sentences ??= new Intl.Segmenter(undefined, { granularity: 'sentence' })
-  const question = sentences
-    .segment(plain)
-    .containing(plain.length - 1)
-    ?.segment.trim()
-  return question && question.length <= NOTIFICATION_BODY_PREVIEW_MAX_LENGTH ? question : undefined
+  return question.length <= NOTIFICATION_BODY_PREVIEW_MAX_LENGTH
+    ? question
+    : `${sliceAtGraphemeCodeUnitLimit(question, NOTIFICATION_BODY_PREVIEW_MAX_LENGTH - 1).trimEnd()}…`
 }
 
 // Reserve room for the translated verdict before clipping the less useful workspace context.
@@ -43,7 +70,11 @@ export function desktopAgentTitle(
   original: string,
   status: string
 ): string {
-  const name = args.desktopTabLabel?.trim()
+  const name = typeof args.desktopTabLabel === 'string' ? args.desktopTabLabel.trim() : ''
+  // An unhydrated workspace catalog can substitute the live command for its label.
+  if (!name && args.worktreeLabel && args.worktreeLabel === args.terminalTitle?.trim()) {
+    return status
+  }
   const tab = name && !status.startsWith(`${name} `) ? name : undefined
   if (!tab && original.length <= DESKTOP_TITLE_BUDGET) {
     return original

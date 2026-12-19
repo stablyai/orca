@@ -8,6 +8,7 @@ import { markdownPlainText } from '../../../shared/markdown/markdown-plain-text'
 import { quietBotResultText } from '../../../shared/bot-quiet-result'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import {
+  beforeClippedNotificationLink,
   desktopAgentTitle,
   notificationQuestion,
   NOTIFICATION_BODY_PREVIEW_MAX_LENGTH,
@@ -213,22 +214,18 @@ function buildAgentTaskCompleteRichBody(
     const plain = args.agentRepliesInSlack
       ? transformWithPlainSlackMentions(bounded, markdownPlainText)
       : markdownPlainText(bounded)
-    if (desktop) {
-      const question = notificationQuestion(reply)
+    if (desktop && (!args.agentTurnOutcome || args.agentTurnOutcome === 'success')) {
+      // Only a local host can prove the turn and original Markdown of a structured preview.
+      const question =
+        args.surface !== 'agent-session' &&
+        !args.agentRepliesInSlack &&
+        notificationQuestion(args.agentBotSession ? reply : args.agentLastAssistantMessage)
       if (question) {
         return question
       }
-      // A host preview can end inside a Markdown link before the Markdown parser sees it.
-      const preview = plain.slice(0, NOTIFICATION_BODY_PREVIEW_MAX_LENGTH)
-      if (
-        plain.length > preview.length ||
-        bounded.lastIndexOf('[') > bounded.lastIndexOf(']') ||
-        bounded.lastIndexOf('](') > bounded.lastIndexOf(')')
-      ) {
-        const whole = preview.match(/^(.+\p{Sentence_Terminal})(?=\s|$)/u)?.[1]
-        if (whole) {
-          return whole
-        }
+      const prefix = !args.agentRepliesInSlack && beforeClippedNotificationLink(bounded)
+      if (prefix) {
+        return normalizeNotificationText(prefix, NOTIFICATION_BODY_PREVIEW_MAX_LENGTH)
       }
     }
     // Markup-only replies (e.g. a horizontal rule) fall back to the status line, not an older tool call.
@@ -248,7 +245,8 @@ function buildAgentPendingBody(
   }
   if ('question' in pending) {
     const raw = pending.question?.trim()
-    const question = desktop && notificationQuestion(raw)
+    const question =
+      desktop && args.surface !== 'agent-session' && notificationQuestion(pending.question)
     if (question) {
       return question
     }

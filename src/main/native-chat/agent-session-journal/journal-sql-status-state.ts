@@ -117,13 +117,16 @@ export function readJournalSqlStatusState(
   const awaited = status === 'attention' ? structuredAgentSessionAwaitedPrompt(actionable) : {}
   const first = actionable[0]?.body
   const desktopQuestion =
-    status === 'attention' && first?.kind === 'question'
+    status === 'attention' &&
+    first?.kind === 'question' &&
+    actionable[0]?.turnScope?.kind === 'turn' &&
+    actionable[0].turnScope.turnItemId === currentBoundary?.item.itemId
       ? notificationQuestion(first.question)
       : status === 'idle'
         ? requests.desktopQuestion
         : undefined
   return {
-    ...(desktopQuestion ? { desktopQuestion } : {}),
+    ...(desktopQuestion !== undefined ? { desktopQuestion } : {}),
     latestRequest: requests.latestRequest,
     ...(turnFailure ? { turnFailure } : {}),
     ...(requests.quietAnswer ? { quietAnswer: true as const } : {}),

@@ -32,7 +32,7 @@ export type JournalRequestStatus = {
   latestPrompt: string
   latestRequest: StructuredAgentSessionLatestRequest | null
   lastAssistantMessage?: string
-  desktopQuestion?: string
+  desktopQuestion?: string | null
   /** The newest answer is a bot's quiet marker. */
   quietAnswer?: true
 }
@@ -185,15 +185,21 @@ export function readJournalSqlRequestStatus(
   const reply = botSession ? stripQuietBotMarker(resolved.assistant) : resolved.assistant
   const lastAssistantMessage = normalizeOptionalField(reply, AGENT_STATUS_MAX_FIELD_LENGTH)
   const desktopQuestion =
-    latestRequest?.turnState === 'completed' && !resolved.quietAnswer
-      ? notificationQuestion(reply)
+    lastAssistantMessage &&
+    latestRequest?.turnState === 'completed' &&
+    latestRequest.outcome === 'success' &&
+    !resolved.quietAnswer
+      ? assistantRow?.item.turnScope?.kind === 'turn' &&
+        assistantRow.item.turnScope.turnItemId === latestTurnOrdinal?.itemId
+        ? notificationQuestion(reply)
+        : null
       : undefined
   return {
     hasRequest: true,
     latestPrompt: normalizePromptField(prompt ? latestStructuredAgentSessionPrompt([prompt]) : ''),
     latestRequest,
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
-    ...(desktopQuestion ? { desktopQuestion } : {}),
+    ...(desktopQuestion !== undefined ? { desktopQuestion } : {}),
     ...(resolved.quietAnswer ? { quietAnswer: true as const } : {})
   }
 }

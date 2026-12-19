@@ -169,7 +169,13 @@ export function createNotificationDeliveryService(
               : request
         }
         const question = target === 'desktop' && takeDesktopQuestion(notificationArgs)
-        const options = buildNotificationOptions(notificationArgs, translateMain, target)
+        const options = buildNotificationOptions(
+          question === null
+            ? { ...notificationArgs, agentLastAssistantMessage: undefined }
+            : notificationArgs,
+          translateMain,
+          target
+        )
         return question ? { ...options, body: question } : options
       }
 

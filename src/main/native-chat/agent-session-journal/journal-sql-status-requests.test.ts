@@ -12,7 +12,7 @@ import { JournalSqlScope } from './journal-sql-scope'
 import { JournalSqlStatusContext } from './journal-sql-status-context'
 import { readJournalSqlRequestStatus } from './journal-sql-status-requests'
 
-function statusAfter(...texts: string[]) {
+function statusAfter(texts: string[], nextTurn?: string) {
   const db = new Database(':memory:')
   try {
     db.exec(JOURNAL_DOMAIN_SCHEMA_001)
@@ -20,7 +20,7 @@ function statusAfter(...texts: string[]) {
       session_id, epoch, item_id, ordinal, revision, sequence, sequence_index, owner_fence,
       root, kind, message_role, command_entry, lifecycle_state, assistant_prose, turn_scope_kind,
       turn_id, turn_item_id, wire_version, payload_json
-    ) VALUES('chat','epoch',?,?,1,?,0,1,1,?,?,?,?,?,?,?,'root',?,?)`)
+    ) VALUES('chat','epoch',?,?,1,?,0,1,1,?,?,?,?,?,?,?,?,?,?)`)
     const bodies: AgentJournalItemBody[] = [
       { kind: 'turn', turnId: 'root', state: 'completed', outcome: 'success', userItemId: 'ask' },
       ...texts.map((text): AgentJournalItemBody => ({
@@ -29,11 +29,20 @@ function statusAfter(...texts: string[]) {
         blocks: [{ type: 'text', text }]
       }))
     ]
+    if (nextTurn) {
+      bodies.push({
+        kind: 'turn',
+        turnId: nextTurn,
+        userItemId: nextTurn,
+        state: 'completed',
+        outcome: 'success'
+      })
+    }
     bodies.forEach((body, index) => {
       const sequence = index + 1
       const itemId =
-        index === 0
-          ? 'root'
+        body.kind === 'turn'
+          ? body.turnId
           : agentJournalItemKey({ provider: 'codex', threadId: 't', turnId: 'u', ordinal: index })
       const item: AgentJournalRenderItem = {
         itemId,
@@ -41,7 +50,7 @@ function statusAfter(...texts: string[]) {
         revision: 1,
         observedAt: 0,
         body,
-        turnScope: { kind: 'turn', turnItemId: 'root' }
+        turnScope: body.kind === 'turn' ? { kind: 'thread' } : { kind: 'turn', turnItemId: 'root' }
       }
       insert.run(
         itemId,
@@ -50,6 +59,7 @@ function statusAfter(...texts: string[]) {
         body.kind,
         ...journalItemStatusMetadata(item),
         body.kind === 'turn' ? body.turnId : null,
+        body.kind === 'turn' ? null : 'root',
         AGENT_SESSION_ITEM_WIRE_VERSION,
         JSON.stringify(item)
       )
@@ -66,16 +76,22 @@ function statusAfter(...texts: string[]) {
 
 const MARKER = '::browser-complete{title="Checked the browser settings"}'
 
-it('keeps a late decision for the desktop without replacing the shared status preview', () => {
+it('only surfaces the question for the turn that asked it, even when a background turn has no answer', () => {
   const intro = 'The comparison is complete. '.repeat(9)
-  const status = statusAfter(`${intro}**Should I publish the report?**`)
+  const reply = `${intro}**Should I publish the report?**`
+  const status = statusAfter([reply])
   expect(status.lastAssistantMessage).toMatch(/^The comparison is complete\./)
   expect(status.lastAssistantMessage).not.toContain('publish')
   expect(status.desktopQuestion).toBe('Should I publish the report?')
+
+  const next = statusAfter([reply], 'next')
+  expect(next.latestRequest).toMatchObject({ id: 'next', selfStarted: true })
+  expect(next.lastAssistantMessage).toBe(status.lastAssistantMessage)
+  expect(next.desktopQuestion).toBeFalsy()
 })
 
 it('previews the reply before a Codex browser completion marker', () => {
-  expect(statusAfter('All set.', MARKER).lastAssistantMessage).toBe('All set.')
+  expect(statusAfter(['All set.', MARKER]).lastAssistantMessage).toBe('All set.')
 })
 
 it('treats multi-block quiet markers as quiet and keeps quietAnswer across a newer outside user row', () => {

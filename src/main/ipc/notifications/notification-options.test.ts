@@ -45,31 +45,49 @@ describe('buildNotificationOptions', () => {
       'desktop'
     )
     expect(desktop.title).toContain(request.desktopTabLabel)
-    expect(desktop.title).toMatch(/awaiting review$/)
-    expect(desktop.title.length).toBeLessThanOrEqual(44)
+    expect(desktop.title).toContain('awaiting review')
+    expect(desktop.title.length).toBeLessThan(request.worktreeLabel.length)
     expect(buildNotificationOptions(request).title).not.toContain(request.desktopTabLabel)
   })
 
-  it('drops the dangling link when a host has clipped a Markdown reply inside its destination', () => {
-    const result = buildNotificationOptions(
-      {
-        source: 'agent-task-complete',
-        agentLastAssistantMessage: '**Build passed.** [Details](https://example.com/rep…'
-      },
-      undefined,
-      'desktop'
-    )
-    expect(result.body).toBe('Build passed.')
+  it('removes a broken Markdown link without silently dropping an unfinished action', () => {
+    const preview = (tail: string) =>
+      buildNotificationOptions(
+        { source: 'agent-task-complete', agentLastAssistantMessage: `**Build passed.** ${tail}` },
+        undefined,
+        'desktop'
+      ).body
+    expect(preview('[Details](https://example.com/rep…')).toBe('Build passed.')
+    expect(preview('Do you want to send the result to '.repeat(6))).toMatch(/Do you want.*…$/)
   })
 
   it('keeps the complete decision when clipping would drop the question after a long preamble', () => {
-    const question = `${'The report is ready. '.repeat(12)}Should I [publish](https://example.com) it?`
+    const question = `${'The report is ready. '.repeat(12)}Which [file](https://example.com) should I use, e.g. Report.csv?`
     const result = buildNotificationOptions(
       { source: 'agent-task-complete', agentState: 'blocked', agentPendingPrompt: { question } },
       undefined,
       'desktop'
     )
-    expect(result.body).toBe('Should I publish it?')
+    expect(result.body).toBe('Which file should I use, e.g. Report.csv?')
+  })
+
+  it('distinguishes a closing question from a quoted request and a failed turn', () => {
+    const intro = 'The build is complete. '.repeat(9)
+    const preview = (tail: string, outcome: 'success' | 'failure') =>
+      buildNotificationOptions(
+        {
+          source: 'agent-task-complete',
+          agentState: 'done',
+          agentTurnOutcome: outcome,
+          agentLastAssistantMessage: intro + tail
+        },
+        undefined,
+        'desktop'
+      ).body
+    const question = 'Should I publish it?'
+    expect(preview(question, 'success')).toBe(question)
+    expect(preview(`\n> ${question}`, 'success')).toContain('The build')
+    expect(preview(question, 'failure')).toContain('The build')
   })
 
   it('resolves Slack mentions safely and strips Markdown on replies and pending prompts', () => {

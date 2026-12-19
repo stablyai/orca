@@ -29,11 +29,15 @@ import { itemBlocks } from './structured-agent-session-item-blocks'
 import { agentJournalItemRowOrigin } from '../journal/agent-session-journal-position'
 import { AGENT_STATUS_TOOL_NAME_MAX_LENGTH } from '../../agent-status/contracts/agent-status-types'
 import { describeToolInput } from '../../native-chat/tools/native-chat-tool-summary'
-import { statusStructuredAgentSessionToolCall } from './structured-agent-session-live-turn'
+import {
+  latestStructuredAgentSessionTurn,
+  statusStructuredAgentSessionToolCall
+} from './structured-agent-session-live-turn'
 import {
   hasStructuredAgentSessionRequest,
   latestStructuredAgentSessionPrompt,
   latestStructuredAgentSessionRequest,
+  rootAssistantProse,
   type StructuredAgentSessionLatestRequest
 } from '../requests/structured-agent-session-latest-request'
 import { currentStructuredAgentSessionAnswer } from '../requests/structured-agent-session-current-answer'
@@ -214,8 +218,8 @@ export function projectStructuredAgentSessionStatusState(
   owesWork: boolean
   /** Item ids of the approvals and questions waiting on the user: what makes the status `attention`. */
   pendingPromptIds: string[]
-  /** Local delivery only. Never include in the published status summary. */
-  desktopQuestion?: string
+  /** Desktop only. A null value suppresses a shared preview that belongs to another turn. */
+  desktopQuestion?: string | null
 } {
   const latestPrompt = latestStructuredAgentSessionPrompt(items)
   if (!hasStructuredAgentSessionRequest(items, submissions, currentFence)) {
@@ -260,15 +264,26 @@ export function projectStructuredAgentSessionStatusState(
   )
   const pending =
     status === 'attention' ? items.filter(pendingStructuredAgentSessionPrompt(scope)) : []
-  const first = pending[0]?.body
-  const desktopQuestion =
-    status === 'idle'
-      ? notificationQuestion(reply)
-      : first?.kind === 'question'
-        ? notificationQuestion(first.question)
-        : undefined
+  let desktopQuestion: string | null | undefined
+  const first = pending[0]
+  if (first?.body.kind === 'question' && first.turnScope?.kind === 'turn') {
+    if (first.turnScope.turnItemId === latestStructuredAgentSessionTurn(items)?.itemId) {
+      desktopQuestion = notificationQuestion(first.body.question)
+    }
+  } else if (
+    lastAssistantMessage &&
+    request?.turnState === 'completed' &&
+    request.outcome === 'success'
+  ) {
+    const turn = latestStructuredAgentSessionTurn(items)
+    const owner = items.findLast((item) => rootAssistantProse(item).trim())?.turnScope
+    desktopQuestion =
+      turn?.turn.turnId === request.id && owner?.kind === 'turn' && owner.turnItemId === turn.itemId
+        ? notificationQuestion(reply)
+        : null
+  }
   return {
-    ...(desktopQuestion ? { desktopQuestion } : {}),
+    ...(desktopQuestion !== undefined ? { desktopQuestion } : {}),
     latestRequest,
     owesWork:
       status !== 'idle' && owesStructuredAgentSessionWork(items, submissions, currentFence, scope),
