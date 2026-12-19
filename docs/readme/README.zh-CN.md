@@ -262,9 +262,8 @@ yay -S stably-orca-bin
 - **微信:** 扫码加入 Orca 社区微信群。
 
   <img src="../assets/wechat-qr.png" alt="Orca 社区微信群二维码" width="160" />
-  <img src="../assets/wechat-qr-2.png" alt="Orca 社区微信群二维码" width="160" />
 
-  如果一个群已满，请加入另一个群。
+  如果群已满，请在 24 小时后再来看看。
 
 - **反馈与想法:** 我们发布很快。缺少什么功能？[提交功能请求](https://github.com/stablyai/orca/issues)。
 - **隐私:** 查看[隐私与遥测文档](https://orca.dev/docs/telemetry)，了解 Orca 收集哪些匿名使用数据以及如何退出。
