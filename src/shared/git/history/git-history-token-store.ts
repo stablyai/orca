@@ -11,6 +11,10 @@ type PinnedHistory = {
 const MAX_BYTES = 8 * 1024 * 1024
 const IDLE_MS = 15 * 60 * 1000
 
+function totalLength(values: readonly string[]): number {
+  return values.reduce((length, value) => length + value.length, 0)
+}
+
 // Host-owned: reconnects and single-request sockets must keep the same pinned revision set.
 export class GitHistoryTokenStore {
   private readonly entries = new Map<string, PinnedHistory>()
@@ -52,8 +56,7 @@ export class GitHistoryTokenStore {
   put(cwd: string, refs: GitHistoryRefs, revisions: string[], resolvedRefs?: string[]): string {
     this.prune(Date.now())
     const key = this.key(cwd, refs)
-    const bytes =
-      2 * (key.length + revisions.join('').length + (resolvedRefs?.join('').length ?? 0))
+    const bytes = 2 * (key.length + totalLength(revisions) + totalLength(resolvedRefs ?? []))
     if (bytes > MAX_BYTES) {
       throw new Error('Git history revision set exceeds the host memory limit')
     }
