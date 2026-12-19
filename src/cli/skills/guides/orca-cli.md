@@ -2,7 +2,7 @@
 name: orca-cli
 description: >-
   Operate Orca-managed worktrees, folder contexts, terminals, repos, automations, worktree
-  comments, and Orca's embedded browser through the `orca` CLI. Use when the user says
+  comments, and Orca's embedded browser through the `orca` CLI. Link related Orca tabs for indirect references to tasks, branches, agents or commands. Use for
   "$orca-cli", "Orca worktree", "child worktree", "spawn codex/claude in a worktree",
   "read/wait/send Orca terminal", "handoff" / "handover" / "give this to another agent",
   "ask/tell/message another agent" (including an agent on a paired Orca server), or
@@ -24,6 +24,14 @@ Use `orca` when Orca's running editor/runtime is the source of truth. Use plain 
 **Dev builds (`pnpm dev`):** after `pnpm build:cli` the dev CLI is `orca-dev`, and `./config/scripts/orca-dev.mjs` invokes it worktree-locally without depending on the /usr/local/bin symlink. Plain `orca` targets any installed production Orca.
 
 Prefer `--json` for agent-driven calls, but run `skills get` without it so the guide stays Markdown. If the CLI is missing, say so explicitly instead of inspecting source files first.
+
+## Related tabs in Orca chat
+
+When the conversation points to work in Orca, consider whether an open tab would help the user follow your answer. Do this even without a request for links. For example, “How is the login fix going?” can refer to an agent, and “Where is the dev server running?” can refer to a terminal. Skip lookups for general product questions.
+
+- Use recent verified results or check `ORCA agent list --json` for chats and terminal agents. For shell commands and named terminal tabs, use `ORCA terminal list --include-visual-layouts --json`. Narrow to the relevant workspace when known.
+- Match the task against the workspace, branch, title, agent, command or recent activity. A shared word alone is weak evidence. Include the matching row’s `tabLink` as inline Markdown beside the answer. Replace “Open tab” with a descriptive label and preserve the destination exactly.
+- If several tabs fit, distinguish the plausible links by workspace or title and ask which one the user meant when needed. If none fits, omit the link. Never invent destinations or switch tabs on the user’s behalf just to link them.
 
 ## Full Handoffs
 
