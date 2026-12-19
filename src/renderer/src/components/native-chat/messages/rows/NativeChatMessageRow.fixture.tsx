@@ -163,6 +163,51 @@ export const dollars = defineFixture({
   )
 })
 
+const table = [
+  '| Task | Status |',
+  '| --- | --- |',
+  '| Build | **Passed** |',
+  '| Review | Pending |'
+].join('\n')
+const tableAndCode = [
+  'Please check this status table and the `build` command.',
+  table,
+  '```sh\npnpm build\npnpm test\n```'
+].join('\n\n')
+const greenBubbleStyle: React.CSSProperties & Record<`--${string}`, string> = {
+  '--chat-user-message': 'light-dark(#d2eadc, #183c2d)'
+}
+
+export const markdownTables = defineFixture({
+  width: 640,
+  render: () => (
+    <div className="native-chat-appearance space-y-4 bg-chat-canvas p-4" style={greenBubbleStyle}>
+      <MessageRow
+        message={{
+          id: 'table-user',
+          role: 'user',
+          timestamp: 0,
+          source: 'transcript',
+          blocks: [{ type: 'text', text: tableAndCode }]
+        }}
+        expandSignal={false}
+        onScrollMessageToTop={() => {}}
+      />
+      <MessageRow
+        message={{
+          id: 'table-assistant',
+          role: 'assistant',
+          timestamp: 1,
+          source: 'transcript',
+          blocks: [{ type: 'text', text: `I confirmed these statuses.\n\n${table}` }]
+        }}
+        expandSignal={false}
+        onScrollMessageToTop={() => {}}
+      />
+    </div>
+  )
+})
+
 export const advisor = defineFixture({
   width: 640,
   render: () => (

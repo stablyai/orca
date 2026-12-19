@@ -28,6 +28,13 @@
   font-size: 0.9285714286em;
 }
 
+.native-chat-markdown th {
+  background-color: light-dark(
+    color-mix(in srgb, white 40%, transparent),
+    color-mix(in srgb, var(--chat-source-foreground) 6%, transparent)
+  );
+}
+
 .native-chat-markdown a {
   word-break: normal;
   overflow-wrap: anywhere;
@@ -61,6 +68,15 @@
   border-radius: var(--radius);
   background: var(--chat-code-surface);
   color: var(--chat-code-foreground);
+}
+
+/* Composite translucent code colors over the chat canvas, even inside a message bubble. */
+.native-chat-markdown table,
+[data-native-chat-user-bubble]
+  .native-chat-markdown
+  :is(.native-chat-code-block, pre:not([data-native-chat-code-content])) {
+  background-color: var(--chat-canvas);
+  background-image: linear-gradient(var(--chat-code-surface), var(--chat-code-surface));
 }
 
 .native-chat-markdown pre code {
