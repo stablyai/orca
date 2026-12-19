@@ -143,7 +143,7 @@ export function SidebarRowText({
   )
 }
 
-/** A waiting agent's ask: the state word in the needs-you colour, then what it wants. */
+/** A waiting agent's ask: what it wants, as its mark already says it needs you; the word only when it says nothing. */
 export function SidebarRowAsk({
   row
 }: {
@@ -154,9 +154,17 @@ export function SidebarRowAsk({
   if (!row.stateWord && !row.content) {
     return null
   }
+  const failed = row.dotState === 'failed'
+  if (!failed && row.content) {
+    return (
+      <Text style={sidebarRowStyles.detail} numberOfLines={1}>
+        {row.content}
+      </Text>
+    )
+  }
   return (
     <Text style={sidebarRowStyles.detail} numberOfLines={1}>
-      <Text style={row.dotState === 'failed' ? sidebarRowStyles.failed : sidebarRowStyles.ask}>
+      <Text style={failed ? sidebarRowStyles.failed : sidebarRowStyles.ask}>
         {row.stateWord || t('session.sidebar.needsYou', 'Needs you')}
       </Text>
       {row.content ? ` ${row.content}` : ''}
