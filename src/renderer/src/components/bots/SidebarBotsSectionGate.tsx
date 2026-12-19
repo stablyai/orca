@@ -88,7 +88,8 @@ export function SidebarBotsSectionGate({
   const botCount = useBots().length
   const groupCount = useBotGroups().length
   const requestCount = useSharedBotRequests().length
-  const listed = botCount > 0 || groupCount > 0 || requestCount > 0
+  const squadCount = useAppStoreKey('botSquads', (squads) => squads.length)
+  const listed = botCount > 0 || groupCount > 0 || requestCount > 0 || squadCount > 0
   const knownEmpty = useKnownNoBot(!listed) && !listed
   const collapsed = useAppStoreKey('collapsedGroups', (groups) => groups.has(BOTS_GROUP_KEY))
   // Sticky: the full section owns its dialogs and menus, so it never unmounts back to the light one.

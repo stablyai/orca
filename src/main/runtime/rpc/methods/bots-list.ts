@@ -5,6 +5,7 @@ import { defineMethod } from '../core'
 import { itemsSeenForViewer, itemsViewerOf } from './bots-items-owner-person'
 import { listedBotsFacts, listedNeedsYouFacts, needsLegacyBotCounts } from './bots-list-facts'
 import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-view'
+import { readRuntimeBotSquads } from './bots-squads'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
 
 export const BOT_LIST_METHOD = defineMethod({
@@ -40,6 +41,7 @@ export const BOT_LIST_METHOD = defineMethod({
     const viewer = itemsViewerOf(context)
     const webhooks = runtime.getWebhooks()
     const signInServer = orcaSignInServer(runtime)
+    const ui = typeof runtime.getUIState === 'function' ? runtime.getUIState() : undefined
     return {
       ...listing,
       // An empty map, not an absent one, says this host keeps item marks: clients tell it from an older host.
@@ -48,8 +50,9 @@ export const BOT_LIST_METHOD = defineMethod({
         itemsSeen: itemsSeenForViewer(viewer, bot),
         itemActivityMarks: bot.itemActivityMarks ?? {}
       })),
-      // The host's Bot options, so a phone lists its bots as this sidebar does.
-      botSidebarView: normalizeBotSidebarView(runtime.getUIState().botSidebarView),
+      // The host's Bot options and Squads, so a phone lists its bots as this sidebar does.
+      botSidebarView: normalizeBotSidebarView(ui?.botSidebarView),
+      botSquads: readRuntimeBotSquads(runtime),
       ...(listing.bots.length > 0 ? await listedBotsFacts(runtime, legacy) : {}),
       ...(webhooks ? { webhooks: webhooks.advertised() } : {}),
       ...(runtime.getConnectorCloud()?.botListFacts() ?? {

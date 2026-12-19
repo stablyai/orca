@@ -14,7 +14,8 @@ export const BotRemoteOfferCreateParams = lazyZodSchema(() =>
     fromShare: true,
     handOff: true,
     takingOver: true,
-    importFrom: true
+    importFrom: true,
+    squadId: true
   }).strict()
 )
 export type BotRemoteOfferCreateParams = z.infer<typeof BotRemoteOfferCreateParams>

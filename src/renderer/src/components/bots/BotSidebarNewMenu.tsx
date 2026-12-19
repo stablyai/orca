@@ -1,5 +1,5 @@
 import React from 'react'
-import { Bot as BotIcon, Download, LayoutTemplate, Link2, Plus, Users } from 'lucide-react'
+import { Bot as BotIcon, Download, Layers, LayoutTemplate, Link2, Plus, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -21,6 +21,7 @@ export function BotSidebarNewMenu({
   hideNewGroupWhenUnavailable = false,
   onNewBot,
   onImport,
+  onNewSquad,
   onNewGroup
 }: {
   open: boolean
@@ -29,13 +30,14 @@ export function BotSidebarNewMenu({
   hideNewGroupWhenUnavailable?: boolean
   onNewBot: () => void
   onImport: () => void
+  onNewSquad?: () => void
   onNewGroup: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const newBotLabel = t('bots.section.newBot', 'New bot')
-  const groupLabel = t('bots.groups.newGroup', 'New group')
+  const groupLabel = t('bots.groups.newGroupChat', 'New group chat')
   const groupReasonId = React.useId()
-  const newLabel = t('bots.section.new', 'New bot or group')
+  const newLabel = t('bots.section.new', 'New bot, squad, or group chat')
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <Tooltip>
@@ -61,6 +63,12 @@ export function BotSidebarNewMenu({
           <BotIcon />
           {newBotLabel}
         </DropdownMenuItem>
+        {onNewSquad ? (
+          <DropdownMenuItem onSelect={onNewSquad}>
+            <Layers />
+            {t('bots.squads.newSquad', 'New squad')}
+          </DropdownMenuItem>
+        ) : null}
         {hideNewGroupWhenUnavailable && !canCreateGroup ? null : (
           <>
             <DropdownMenuItem

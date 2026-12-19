@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../src/shared/bots/bot-sidebar-view'
+import type { BotSquad, BotSquadFold } from '../../../src/shared/bots/bot-squads'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import type { WorkspaceLineage } from '../../../src/shared/worktree/lineage-types'
 import type { WorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
@@ -42,6 +43,10 @@ function lineage(child: string, parent: WorkspaceKey): WorkspaceLineage {
 function build(opts: {
   count: number
   working?: number[]
+  active?: number[]
+  needsYou?: Record<string, number>
+  squads?: BotSquad[]
+  squadFolds?: Record<string, BotSquadFold>
   search?: string
   /** A worker workspace, working, under this bot (by index), listed only under it. */
   workingWorkerOf?: number
@@ -59,7 +64,8 @@ function build(opts: {
       displayName: bot.name,
       workspaceKind: 'folder-workspace',
       botHome: true,
-      ...(opts.working?.includes(i) ? { status: 'working' as const } : {})
+      ...(opts.working?.includes(i) ? { status: 'working' as const } : {}),
+      ...(opts.active?.includes(i) ? { isActive: true } : {})
     })
   )
   // An idle worker whose own child lane is working: Hide bot workspaces lists both under the bot alone.
@@ -76,6 +82,8 @@ function build(opts: {
     hostId: LOCAL_EXECUTION_HOST_ID,
     hostLabel: 'Mac',
     bots,
+    ...(opts.needsYou ? { needsYou: opts.needsYou } : {}),
+    ...(opts.squads ? { squads: opts.squads } : {}),
     hideBotCreated: true,
     view: DEFAULT_BOT_SIDEBAR_VIEW,
     workspaceLineage,
@@ -92,13 +100,18 @@ function build(opts: {
     chatTrees: new Map(),
     chatFolds: {},
     chatSteps: {},
+    ...(opts.squadFolds ? { squadFolds: opts.squadFolds } : {}),
     t
   })
 }
 
 function drawnNames(result: ReturnType<typeof build>, capBots = true): string[] {
   return drawnHostBotSections(result, capBots, false)[0].data.map(({ row, view }) =>
-    view.botsShowMore ? `more:${view.botsShowMore.hidden}` : row.displayName
+    view.botsShowMore
+      ? `more:${view.botsShowMore.hidden}`
+      : view.botSquad
+        ? `squad:${view.botSquad.name}`
+        : row.displayName
   )
 }
 
@@ -144,5 +157,64 @@ describe('the phone Bots cap', () => {
 
   it('lists every bot in a sidebar or wide layout', () => {
     expect(drawnNames(build({ count: 30 }), false)).toHaveLength(30)
+  })
+
+  it('retains the parent Squad header when an active member past the cap is kept', () => {
+    const result = build({
+      count: 6,
+      active: [4],
+      squads: [
+        {
+          id: 'sq-alpha',
+          name: 'Alpha',
+          memberKeys: ['local/bot-0', 'local/bot-1', 'local/bot-2'],
+          sidebarOrder: 0,
+          createdAt: 1
+        },
+        {
+          id: 'sq-beta',
+          name: 'Beta',
+          memberKeys: ['local/bot-3', 'local/bot-4', 'local/bot-5'],
+          sidebarOrder: 1,
+          createdAt: 2
+        }
+      ]
+    })
+    expect(drawnNames(result)).toEqual([
+      'squad:Alpha',
+      'Bot 0',
+      'Bot 1',
+      'squad:Beta',
+      'Bot 4',
+      'more:3'
+    ])
+  })
+
+  it('rolls member itemsNeedingYou into folded Squad attentionCount and retains the folded Squad past the cap', () => {
+    const result = build({
+      count: 6,
+      needsYou: { 'bot-5': 3 },
+      squads: [
+        {
+          id: 'sq-alpha',
+          name: 'Alpha',
+          memberKeys: ['local/bot-0', 'local/bot-1', 'local/bot-2', 'local/bot-3'],
+          sidebarOrder: 0,
+          createdAt: 1
+        },
+        {
+          id: 'sq-beta',
+          name: 'Beta',
+          memberKeys: ['local/bot-4', 'local/bot-5'],
+          sidebarOrder: 1,
+          createdAt: 2
+        }
+      ],
+      squadFolds: { 'paired/sq-beta': 'folded' }
+    })
+    const cappedData = drawnHostBotSections(result, true, false)[0].data
+    const betaRow = cappedData.find((item) => item.view.botSquad?.squadId === 'sq-beta')
+    expect(betaRow?.view.botSquad?.attentionCount).toBe(3)
+    expect(drawnNames(result)).toEqual(['squad:Alpha', 'Bot 0', 'Bot 1', 'squad:Beta', 'more:2'])
   })
 })

@@ -18,11 +18,13 @@ export function BotSidebarDragFrame({
   id,
   rowRef,
   drag,
+  indented = false,
   children
 }: {
   id: string
   rowRef?: React.Ref<HTMLDivElement>
   drag: BotSidebarEntryDrag | undefined
+  indented?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   return (
@@ -30,6 +32,7 @@ export function BotSidebarDragFrame({
       ref={rowRef}
       className={cn(
         'flex flex-col',
+        indented && 'ml-2.5 border-l border-sidebar-border/60 pl-1.5',
         // The floating copy is the affordance, as for a dragged workspace row.
         drag?.dragging && 'pointer-events-none opacity-0'
       )}

@@ -58,8 +58,10 @@ export function BotSidebarEntry({
   onOpen,
   drag,
   rowRef,
+  indented = false,
   beginRename = false,
   onBeginRenameConsumed,
+  onCreateSquadWithBot,
   alwaysExpanded = false,
   ignoreSleepingWorkers = false,
   onShortcutWorkersChange,
@@ -71,8 +73,10 @@ export function BotSidebarEntry({
   onOpen: () => void
   drag?: BotSidebarEntryDrag
   rowRef?: React.Ref<HTMLDivElement>
+  indented?: boolean
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
+  onCreateSquadWithBot?: (botKey: string) => void
   alwaysExpanded?: boolean
   ignoreSleepingWorkers?: boolean
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
@@ -132,7 +136,7 @@ export function BotSidebarEntry({
     }
   }, [activeLineId, groupKey, listedOnlyHere, toggleCollapsedGroup, windowMarkerKey])
   return (
-    <BotSidebarDragFrame id={entryKey} drag={frameDrag} rowRef={rowRef}>
+    <BotSidebarDragFrame id={entryKey} drag={frameDrag} rowRef={rowRef} indented={indented}>
       <BotRow
         bot={bot}
         home={home}
@@ -142,6 +146,7 @@ export function BotSidebarEntry({
         dragHandle={drag !== undefined && !offline}
         beginRename={beginRename}
         onBeginRenameConsumed={onBeginRenameConsumed}
+        onCreateSquadWithBot={onCreateSquadWithBot}
         selection={selection}
         // A popped-out bot or down host's bot is its row alone, so it has nothing to fold.
         fold={

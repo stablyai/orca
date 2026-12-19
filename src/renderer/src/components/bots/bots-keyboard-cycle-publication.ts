@@ -14,8 +14,8 @@ import { botsListIsCyclable, planBotsCycleRows } from './bots-keyboard-cycle-row
 import { openBotFromSidebar } from './BotRow'
 
 type CycleBotEntry = { id: string; bot: Bot; home: { id: string } }
-/** A list entry: a bot's row, or a group's, which is not a stop. */
-type CycleListEntry = ({ kind: 'bot' } & CycleBotEntry) | { kind: 'group' }
+/** Only bots are stops; group and squad headers are skipped. */
+type CycleListEntry = ({ kind: 'bot' } & CycleBotEntry) | { kind: 'group' | 'squad' }
 
 /**
  * Hands the Previous/Next workspace shortcut the Bots rows on screen, in order: one per bot, read

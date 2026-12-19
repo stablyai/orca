@@ -29,6 +29,28 @@ const proposer = { name: 'Builder', agent: 'codex' }
 const label = (agent: string) => agent.toUpperCase()
 
 describe('a card that names its agent', () => {
+  it('preserves the Squad and launch settings from the journal through to creation', () => {
+    const card = offer('claude')
+    const body = botCreateOfferBody(
+      {
+        ...card,
+        proposal: {
+          ...card.proposal,
+          squadId: 'squad-design',
+          launch: { model: 'claude-opus-4-8', options: { effort: 'medium' } }
+        }
+      },
+      'Builder'
+    )
+    const read = botCreateOfferOf(stored(body))
+    expect(
+      read && proposalCreateParams(read.proposal, 'claude', { templatePackages: true })
+    ).toMatchObject({
+      squadId: 'squad-design',
+      launch: { model: 'claude-opus-4-8', options: { effort: 'medium' } }
+    })
+  })
+
   it('reaches Create as that agent, and builds that read only the old key show the line instead', () => {
     const body = botCreateOfferBody(offer('claude'), 'Builder')
     // A released build reads `botCreateOffer` only; it would drop the agent and make a Codex bot.

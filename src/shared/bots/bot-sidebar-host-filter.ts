@@ -1,4 +1,5 @@
 import type { ExecutionHostId } from '../execution-host/execution-host'
+import { withoutSharedBots, type BotSidebarView } from './bot-sidebar-view'
 
 export type HostedEntry =
   | { kind: 'bot'; bot: { hostId: ExecutionHostId } }
@@ -30,6 +31,21 @@ export function filterBotSidebarEntriesByHost<E extends HostedEntry>(
   return visibleHostIds
     ? entries.filter((entry) => botSidebarHostShown(entryHostId(entry), visibleHostIds, isShared))
     : entries
+}
+
+/** The Bots section's rows under both filters: Hosts never filters a shared agent's host, and
+ *  Hide shared agents then drops shared bots alone. */
+export function filterBotSidebarEntriesForHostsAndSharing<E extends HostedEntry>(
+  entries: readonly E[],
+  visibleHostIds: readonly ExecutionHostId[] | null,
+  view: BotSidebarView,
+  isShared: SharedHostCheck
+): readonly E[] {
+  return withoutSharedBots(
+    filterBotSidebarEntriesByHost(entries, visibleHostIds, isShared),
+    view,
+    (entry) => entry.kind === 'bot' && isShared(entry.bot.hostId)
+  )
 }
 
 /** The host picker's options that run at least one of the rows; a merged row counts by any id it stands for. */

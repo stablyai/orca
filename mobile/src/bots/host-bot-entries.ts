@@ -38,9 +38,9 @@ import {
   matches,
   placeWorkerLine,
   type HostBotSectionInputs,
-  type DrawnBotEntry,
   type BotHostNames
 } from './host-bot-entries-shared'
+import type { DrawnBotEntry } from './host-bot-squad-rows'
 
 export type { HostBotSectionInputs, DrawnBotEntry, BotHostNames }
 
@@ -87,8 +87,9 @@ export function drawHostBotEntries(
     if (entry.kind === 'group') {
       const { group, hostId: groupHostId } = entry.group
       if (!query || matchBotSearchText(group.name, inputs.search)) {
-        drawn.push(
-          drawHostBotGroupEntry({
+        drawn.push({
+          hostKey: `${hostId}/${entry.id}`,
+          ...drawHostBotGroupEntry({
             group,
             hostId: groupHostId,
             hostKey,
@@ -101,7 +102,7 @@ export function drawHostBotEntries(
             homeRow: home.row,
             homeActivityAt: activityAt([home.row])
           })
-        )
+        })
       }
       continue
     }
@@ -231,6 +232,7 @@ export function drawHostBotEntries(
       continue
     }
     drawn.push({
+      hostKey: `${hostId}/${entry.id}`,
       entry,
       items: [botRow, ...(listsUnder ? shownLines : [])],
       // Every listed workspace counts, nested ones too: Hide bot workspaces lists them under this bot alone.

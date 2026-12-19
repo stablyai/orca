@@ -18,7 +18,7 @@ import {
 } from '../../../../shared/sidebar-list/sidebar-reveal-target'
 import {
   findBotsRevealElement,
-  planBotsRevealTarget,
+  unfoldBotsRevealPath,
   wantedDepth,
   type BotsRevealEntry
 } from './bots-sidebar-reveal-dom'
@@ -41,6 +41,19 @@ type LiveRequest = {
   sought: boolean
   frames: number[]
   timers: number[]
+}
+
+function queueRevealTimeout(
+  entry: LiveRequest,
+  attempt: (entry: LiveRequest, last?: boolean) => void,
+  finish: (entry: LiveRequest) => void
+): void {
+  entry.timers.push(
+    window.setTimeout(() => {
+      attempt(entry, true)
+      finish(entry)
+    }, BOTS_REVEAL_MAX_WAIT_MS)
+  )
 }
 
 /** The Bots section's side of "Reveal current": listens for the request, unfolds the path, and
@@ -214,13 +227,7 @@ export function useBotsSidebarReveal(
         return
       }
       beforeRevealRef.current()
-      const store = useAppStore.getState()
-      const plan = planBotsRevealTarget(target, entriesRef.current)
-      for (const key of plan.toUnfold) {
-        if (store.collapsedGroups.has(key)) {
-          store.toggleCollapsedGroup(key)
-        }
-      }
+      const plan = unfoldBotsRevealPath(useAppStore.getState(), target, entriesRef.current)
       stop(live.current)
       nonceRef.current += 1
       const next: BotsRevealRequest = {
@@ -243,17 +250,13 @@ export function useBotsSidebarReveal(
         timers: []
       }
       live.current = entry
-      entry.timers.push(
-        window.setTimeout(() => {
-          attempt(entry, true)
-          finish(entry)
-        }, BOTS_REVEAL_MAX_WAIT_MS)
-      )
+      queueRevealTimeout(entry, attempt, finish)
       setRequest(next)
     }
     window.addEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
     return () => {
       window.removeEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
+      stop(live.current)
     }
   }, [attempt, finish, stop])
 

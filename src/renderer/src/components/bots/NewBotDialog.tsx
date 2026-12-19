@@ -205,8 +205,7 @@ export function NewBotDialogBody({
       formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
       return
     }
-    createInFlight.current = true
-    setCreating(true)
+    setCreating((createInFlight.current = true))
     const follow = followedByPicture(face, { hostId, name: trimmedName })
     const made = fromShare ? null : editedProposal(proposal, draft, trimmedName, t)
     let bot: Bot | null
@@ -226,7 +225,7 @@ export function NewBotDialogBody({
           create(hostId, {
             ...(made
               ? proposalCreateParams(
-                  offer.here ? made : { ...made, worktrees: undefined },
+                  offer.here ? made : { ...made, worktrees: undefined, squadId: undefined },
                   agentSetup.setup.agent,
                   {
                     templatePackages,
@@ -257,8 +256,7 @@ export function NewBotDialogBody({
       )
       return
     }
-    createInFlight.current = false
-    setCreating(false)
+    setCreating((createInFlight.current = false))
     if (!bot) {
       return
     }

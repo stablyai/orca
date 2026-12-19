@@ -1,5 +1,5 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -42,10 +42,10 @@ import {
 import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
 import {
   arrangeBotSidebarEntries,
-  withoutPoppedOutBots,
-  withoutSharedBots
+  type BotSidebarEntryActivity,
+  withoutPoppedOutBots
 } from '../../../../shared/bots/bot-sidebar-view'
-import { filterBotSidebarEntriesByHost } from '../../../../shared/bots/bot-sidebar-host-filter'
+import { filterBotSidebarEntriesForHostsAndSharing } from '../../../../shared/bots/bot-sidebar-host-filter'
 import {
   isSharedBotHost,
   useSharedBotHosts
@@ -127,8 +127,22 @@ export function useBotHomeWorkers(
   )
 }
 
-type Entry = BotSidebarEntry<Bot, BotGroup, FolderWorkspace>
+export type DesktopBotSidebarEntry = BotSidebarEntry<Bot, BotGroup, FolderWorkspace>
+type Entry = DesktopBotSidebarEntry
 type GroupEntry = Extract<Entry, { kind: 'group' }>
+
+/** The Hosts filter picks among this account's own computers; a shared agent's host is exempt. */
+export function useSharedBotHostCheck() {
+  // Key off the whole list, not just "any": a share joining or leaving re-arranges the list even
+  // while another shared host keeps anyShared true.
+  const sharedHosts = useSharedBotHosts()
+  const anyShared = sharedHosts.length > 0
+  const isShared = useCallback(
+    (hostId: ExecutionHostId) => sharedHosts.length > 0 && isSharedBotHost(hostId),
+    [sharedHosts]
+  )
+  return { anyShared, isShared }
+}
 
 type RoomStatus = NonNullable<ReturnType<typeof botGroupStatus>>
 const NO_ROOM_STATUSES: ReadonlyMap<string, RoomStatus> = new Map()
@@ -145,35 +159,17 @@ const createRoomStatusesSelector = () =>
     return statuses
   })
 
-/** The Bots section's entries as Bot options list them, held still while the pointer is on the list.
- *  `sortSignals` is each bot's Agent Activity rank: what its row shows, so a down host ranks quiet. */
-export function useBotSidebarArrangement(
+export type BotSidebarActivityOf = (entry: Entry) => BotSidebarEntryActivity
+
+export function useBotSidebarActivity(
   entries: readonly Entry[],
   homeWorkers: readonly BotHomeWorkersEntry[],
   asleepIds: ReadonlySet<string>,
-  sortSignals: ReadonlyMap<string, BotPreviewSignal>,
-  poppedOutIds?: ReadonlySet<string>,
-  options?: { readonly ignoreFilters?: boolean }
-): Entry[] {
-  const ignoreFilters = options?.ignoreFilters === true
-  const view = useAppStoreKey('botSidebarView')
-  // Read so a share coming or going re-arranges the list.
-  const anyShared = useSharedBotHosts().length > 0
-  const visibleHostIds = useAppStoreKey('botsVisibleHostIds')
-  const canHide = !ignoreFilters && canHidePoppedOut()
-  // The Hosts filter picks among this account's own computers; a shared agent is never filtered by it.
-  const isShared = (hostId: ExecutionHostId): boolean => anyShared && isSharedBotHost(hostId)
-  const effectiveView = ignoreFilters
-    ? {
-        ...view,
-        hideSleepingBots: false,
-        hideSharedBots: false,
-        hidePoppedOutBots: false
-      }
-    : view
-  const effectiveVisibleHostIds = ignoreFilters ? null : visibleHostIds
+  sortSignals: ReadonlyMap<string, BotPreviewSignal>
+): BotSidebarActivityOf {
+  const sortBy = useAppStoreKey('botSidebarView', (view) => view.sortBy)
   // Why gated: empty lists and Manual/Name order read no activity, so stamps must not rerank them.
-  const readsActivity = entries.length > 0 && view.sortBy !== 'manual' && view.sortBy !== 'name'
+  const readsActivity = entries.length > 0 && sortBy !== 'manual' && sortBy !== 'name'
   const readsWorktreeActivity =
     readsActivity && homeWorkers.some((entry) => entry.workers.length > 0)
   const worktreeActivityStamps = useAppStoreKey(
@@ -193,30 +189,18 @@ export function useBotSidebarArrangement(
   const [selectRoomStatuses] = useState(createRoomStatusesSelector)
   const roomStatuses = useAppStore(
     useShallow((s) =>
-      view.sortBy === 'smart' && groups.length > 0
-        ? selectRoomStatuses(s, groups)
-        : NO_ROOM_STATUSES
+      sortBy === 'smart' && groups.length > 0 ? selectRoomStatuses(s, groups) : NO_ROOM_STATUSES
     )
   )
-  const activityStamps = { worktreeActivityStamps, folderActivityStamps }
-  const ranked = arrangeBotSidebarEntries(
-    withoutPoppedOutBots(
-      withoutSharedBots(
-        filterBotSidebarEntriesByHost(
-          entries.map((entry, index) => ({ ...entry, index })),
-          effectiveVisibleHostIds,
-          isShared
-        ),
-        effectiveView,
-        (entry) => entry.kind === 'bot' && isShared(entry.bot.hostId)
-      ),
-      canHide ? effectiveView : { ...effectiveView, hidePoppedOutBots: false },
-      (entry) => poppedOutIds?.has(entry.id) === true
-    ),
-    effectiveView,
-    ({ index, ...entry }) => {
-      const { own, workers, workerStatuses } = homeWorkers[index]!
+  const indexById = useMemo(
+    () => new Map(entries.map((entry, index) => [entry.id, index])),
+    [entries]
+  )
+  return useCallback(
+    (entry) => {
+      const { own, workers, workerStatuses } = homeWorkers[indexById.get(entry.id)!]!
       const room = roomStatuses.get(entry.id)
+      const activityStamps = { worktreeActivityStamps, folderActivityStamps }
       return {
         asleep: asleepIds.has(entry.id),
         signal:
@@ -245,7 +229,45 @@ export function useBotSidebarArrangement(
           )
         )
       }
-    }
+    },
+    [
+      homeWorkers,
+      indexById,
+      roomStatuses,
+      asleepIds,
+      sortSignals,
+      worktreeActivityStamps,
+      folderActivityStamps
+    ]
+  )
+}
+
+/** The Bots section's entries as Bot options list them, held still while the pointer is on the list. */
+export function useBotSidebarArrangement(
+  entries: readonly Entry[],
+  activityOf: BotSidebarActivityOf,
+  poppedOutIds: ReadonlySet<string>,
+  ignoreFilters: boolean
+): Entry[] {
+  const savedView = useAppStoreKey('botSidebarView')
+  const view = ignoreFilters
+    ? { ...savedView, hideSleepingBots: false, hideSharedBots: false, hidePoppedOutBots: false }
+    : savedView
+  const { isShared } = useSharedBotHostCheck()
+  const visibleHostIds = useAppStoreKey('botsVisibleHostIds')
+  const ranked = arrangeBotSidebarEntries(
+    withoutPoppedOutBots(
+      filterBotSidebarEntriesForHostsAndSharing(
+        entries,
+        ignoreFilters ? null : visibleHostIds,
+        view,
+        isShared
+      ),
+      canHidePoppedOut() ? view : { ...view, hidePoppedOutBots: false },
+      (entry) => poppedOutIds.has(entry.id)
+    ),
+    view,
+    activityOf
   ).map(({ id }) => id)
   const shownIds = useOrderHeldWhileEngaged(ranked, view.sortBy, 'bots')
   return useMemo(() => {

@@ -15,10 +15,16 @@ import {
   MobileBotsSectionHeader,
   MobileBotsShowMore
 } from './MobileBotsSectionHeader'
-import { HOST_BOTS_PAUSED_OPEN_KEY, toggleHostBotListOpen } from './host-bot-list-opens-store'
+import {
+  HOST_BOTS_PAUSED_OPEN_KEY,
+  openHostBotsPaused,
+  toggleHostBotListOpen
+} from './host-bot-list-opens-store'
 import { ensureBotHomeChat } from './host-bots-read'
 import { setHostBotsShownAll } from './host-bots-shown-all-store'
 import { MobileBotGroupRow } from './MobileBotHomeRow'
+import { MobileBotSquadRow } from './MobileBotSquadRow'
+import { openMobileBotSquadFold, toggleMobileBotSquadFold } from './bot-squad-fold-store'
 import { MobileBotChatPaging, MobileBotChatRow } from './MobileBotChatRows'
 import type { MobileBotGroupEditor } from './use-mobile-bot-group-editor'
 
@@ -33,8 +39,27 @@ export function isBotsListRow(view: WorktreeRowView | undefined): boolean {
       view.botChat ||
       view.botChatPaging ||
       view.botsShowMore ||
-      view.botsPaused)
+      view.botsPaused ||
+      view.botSquad)
   )
+}
+
+/** Expands a folded Squad when opening a flat search result that belongs to it. */
+export function withBotSquadRevealOpen<Args extends unknown[]>(
+  view: WorktreeRowView,
+  open: (...args: Args) => void
+): (...args: Args) => void {
+  const reveal = view.botSquadReveal
+  if (!reveal) {
+    return open
+  }
+  return (...args) => {
+    if (reveal.paused) {
+      openHostBotsPaused(reveal.hostKey)
+    }
+    openMobileBotSquadFold(reveal.hostKey, reveal.squadId)
+    open(...args)
+  }
 }
 
 /** The host list's bot parts: the Bots header and its "+", its end lines, and group rows. */
@@ -138,7 +163,7 @@ export function useMobileBotsListParts(
           facts={view.botChat}
           dimmed={view.dimmed === true}
           isReadOnly={isReadOnly}
-          onOpen={openBotChat}
+          onOpen={withBotSquadRevealOpen(view, openBotChat)}
         />
       )
     }
@@ -161,6 +186,16 @@ export function useMobileBotsListParts(
     if (view.botChatPaging) {
       return <MobileBotChatPaging facts={view.botChatPaging} dimmed={view.dimmed === true} />
     }
+    if (view.botSquad) {
+      const squadFacts = view.botSquad
+      return (
+        <MobileBotSquadRow
+          facts={squadFacts}
+          divider={view.botDivider === true}
+          onToggle={() => toggleMobileBotSquadFold(squadFacts.hostKey, squadFacts.squadId)}
+        />
+      )
+    }
     const groupFacts = view.botGroupFacts
     return groupFacts ? (
       <MobileBotGroupRow
@@ -168,7 +203,12 @@ export function useMobileBotsListParts(
         facts={groupFacts}
         isReadOnly={isReadOnly}
         divider={view.botDivider === true}
-        onPress={() => groupEditor.open(groupFacts.group, groupFacts.host?.id)}
+        onPress={() => {
+          if (view.botSquadReveal) {
+            openMobileBotSquadFold(view.botSquadReveal.hostKey, view.botSquadReveal.squadId)
+          }
+          groupEditor.open(groupFacts.group, groupFacts.host?.id)
+        }}
         onLongPress={() => groupEditor.showActions(groupFacts.group, groupFacts.host?.id)}
       />
     ) : null

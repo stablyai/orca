@@ -20,6 +20,7 @@ import {
 } from './bot-dialog-layout'
 import type { BotAppsStep } from './apps/BotAppsCatalog'
 import type { BotGroupMembersDialog } from './BotGroupMembersDialog'
+import type { BotSquadDialog } from './BotSquadDialog'
 import type { AddConnectorDialogBody } from './AddConnectorDialog'
 
 const NewBot = lazyWithPreload(
@@ -34,6 +35,10 @@ const GroupMembers = lazyWithPreload(
   () =>
     import('./BotGroupMembersDialog').then((module) => ({ default: module.BotGroupMembersDialog })),
   { reloadKey: 'bot-group-members-dialog' }
+)
+const SquadDialog = lazyWithPreload(
+  () => import('./BotSquadDialog').then((module) => ({ default: module.BotSquadDialog })),
+  { reloadKey: 'bot-squad-dialog' }
 )
 const AddConnector = lazyWithPreload(
   () =>
@@ -218,6 +223,12 @@ export function LazyBotGroupMembersDialog(
       )}
     </BotDialogShell>
   )
+}
+
+export function LazyBotSquadDialog(
+  props: ComponentProps<typeof BotSquadDialog>
+): React.JSX.Element {
+  return <SquadDialog.WithFallback fallback={null} {...props} />
 }
 
 export function LazyAddConnectorDialog(

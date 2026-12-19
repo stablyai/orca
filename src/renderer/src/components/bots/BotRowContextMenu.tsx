@@ -1,3 +1,4 @@
+import { BotMoveToSquadSubmenu } from './BotMoveToSquadSubmenu'
 import React from 'react'
 import {
   AppWindow,
@@ -202,12 +203,14 @@ export function BotRowMenuItems({
   bot,
   home,
   offline,
-  onShare
+  onShare,
+  onCreateSquadWithBot
 }: {
   bot: Bot
   home: FolderWorkspace
   offline: boolean
   onShare?: () => void
+  onCreateSquadWithBot?: (botKey: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const run = (work: Promise<unknown>): void => {
@@ -232,6 +235,7 @@ export function BotRowMenuItems({
         {bot.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
         {bot.paused ? t('bots.row.resume', 'Resume bot') : t('bots.row.pause', 'Pause bot')}
       </ContextMenuItem>
+      <BotMoveToSquadSubmenu bot={bot} onCreateSquadWithBot={onCreateSquadWithBot} />
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => void copyPathText(home.folderPath)}>
         <Copy className="size-3.5" />

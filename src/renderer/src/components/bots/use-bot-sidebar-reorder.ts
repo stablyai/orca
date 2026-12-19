@@ -23,14 +23,21 @@ import { updateBot } from '@/lib/bot-catalog'
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { botErrorMessage } from './bot-presentation'
-import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
+import type { DesktopBotSidebarDisplayRow } from './use-bot-sidebar-squad-rows'
+import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import { reorderBotSquad } from '../../../../shared/bots/bot-squads'
 
 /** Drag-reorder controller for the Bots sidebar's single root bucket. */
 export function useBotSidebarReorder(
-  entries: readonly BotSidebarSelectionEntry[],
+  rows: readonly DesktopBotSidebarDisplayRow[],
   listRef: React.RefObject<HTMLDivElement | null>,
   canReorder: boolean
 ) {
+  const entries = useMemo(
+    () => rows.filter((row) => row.depth === 0 && (row.kind !== 'squad' || row.folded)),
+    [rows]
+  )
   const botIdsByBucket = useMemo(
     () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, entries.map(({ id }) => id)]]),
     [entries]
@@ -43,7 +50,13 @@ export function useBotSidebarReorder(
           entry.id,
           {
             parentGroupId: null,
-            tabOrder: (entry.kind === 'bot' ? entry.bot : entry.group).sidebarOrder ?? -1
+            tabOrder:
+              (entry.kind === 'squad'
+                ? entry.squad
+                : entry.kind === 'bot'
+                  ? entry.bot
+                  : entry.group
+              ).sidebarOrder ?? -1
           }
         ])
       ),
@@ -52,6 +65,12 @@ export function useBotSidebarReorder(
   const commitOrder = useCallback(
     (id: string, sidebarOrder: number) => {
       const entry = entries.find((candidate) => candidate.id === id)
+      if (entry?.kind === 'squad') {
+        appStoreActions.setBotSquads(
+          reorderBotSquad(useAppStore.getState().botSquads, entry.squad.id, sidebarOrder)
+        )
+        return
+      }
       // A disconnected server's rows keep their place; a first drop doesn't write to them.
       if (
         !entry ||
@@ -104,5 +123,5 @@ export function useBotSidebarReorder(
       : undefined,
     getScrollContainer: () => listRef.current
   })
-  return { ...drag, offsets: canReorder ? drag.state.previewOffsetsById : undefined }
+  return { ...drag, entries, offsets: canReorder ? drag.state.previewOffsetsById : undefined }
 }

@@ -14,6 +14,7 @@ import { readAgentSessionRecordStore } from '../../orchestration/addressing/sess
 import { refuseUnsavedFolderDrafts } from '../../repositories/folder-workspace-deletion'
 import { composioBotsOf } from './bots-composio'
 import { releaseDeletedBotLinks } from './bots-home-release'
+import { removeDeletedBotFromSquads } from './bots-squads'
 import { forgetDeletedBotTools } from './bots-tools'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
 import { stopWorkerAndHelpers } from './orchestration/worker/worker-stop'
@@ -150,5 +151,6 @@ export async function deleteBotHandler(
   await cleanupDeletedBotOrchestration(runtime, params.botId, sessionIds)
   googleSetupRuns().forget(params.botId)
   await composioSetupHomes().forget(params.botId)
+  removeDeletedBotFromSquads(runtime, params.botId)
   return deleted
 }

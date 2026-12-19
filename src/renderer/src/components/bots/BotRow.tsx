@@ -69,6 +69,7 @@ type BotRowProps = {
   dragHandle?: boolean
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
+  onCreateSquadWithBot?: (botKey: string) => void
   selection?: BotSidebarRowSelection
 }
 
@@ -82,6 +83,7 @@ export function BotRow({
   dragHandle = false,
   beginRename = false,
   onBeginRenameConsumed,
+  onCreateSquadWithBot,
   selection
 }: BotRowProps): React.JSX.Element {
   const isMarker = Boolean(windowMarkerKey)
@@ -226,6 +228,7 @@ export function BotRow({
               home={home}
               offline={offline}
               onShare={sharingOffered ? () => setSharing('people') : undefined}
+              onCreateSquadWithBot={onCreateSquadWithBot}
             />
           )
         }

@@ -9,6 +9,7 @@ import {
   BOTS_GROUP_KEY,
   getLineageGroupKey
 } from '../../../../shared/sidebar-list/sections/group-keys'
+import { squadIdForEntryKey } from '../../../../shared/bots/bot-squads'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { openBotFromSidebar } from './BotRow'
 import type { BotSearchEntry } from './BotSearchResultRow'
@@ -140,9 +141,14 @@ export function useBotSidebarSearch({
       const focused = document.activeElement
       const moveFocus = focusIsNowhere() || !!regionRef.current?.contains(focused)
       flushSync(() => {
-        const { collapsedGroups, toggleCollapsedGroup } = useAppStore.getState()
+        const { collapsedGroups, toggleCollapsedGroup, botSquads, botSquadFolds, setBotSquadFold } =
+          useAppStore.getState()
         if (collapsedGroups.has(BOTS_GROUP_KEY)) {
           toggleCollapsedGroup(BOTS_GROUP_KEY)
+        }
+        const squadId = squadIdForEntryKey(botSquads, entryId)
+        if (squadId && botSquadFolds[squadId] === 'folded') {
+          setBotSquadFold(squadId, 'open')
         }
         setOpen(false)
         if (moveFocus) {

@@ -33,6 +33,7 @@ export function BotSidebarSectionHeader({
   canCreateGroup,
   onNewBot,
   onImport,
+  onNewSquad,
   onNewGroup
 }: {
   windowScoped: boolean
@@ -56,6 +57,7 @@ export function BotSidebarSectionHeader({
   canCreateGroup: boolean
   onNewBot: () => void
   onImport: () => void
+  onNewSquad?: () => void
   onNewGroup: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -110,6 +112,7 @@ export function BotSidebarSectionHeader({
               hideNewGroupWhenUnavailable={windowScoped}
               onNewBot={onNewBot}
               onImport={onImport}
+              onNewSquad={onNewSquad}
               onNewGroup={onNewGroup}
             />
           </>

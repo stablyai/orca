@@ -8,6 +8,7 @@ import { ownerOnly } from './bots-caller-gates'
 import { createBotFromShare } from '../../../bots/sharing/bot-share-create'
 import { botTemplateCreation, createBotFromTemplate } from '../../../bots/bot-template-create'
 import { botShareCreateDeps } from './bots-share-create-deps'
+import { assignCreatedBotToSquad } from './bots-squads'
 import { defineMethod, InvalidArgumentError } from '../core'
 
 export const BOT_CREATE_METHOD = defineMethod({
@@ -16,7 +17,7 @@ export const BOT_CREATE_METHOD = defineMethod({
   share: 'not-shared',
   params: BotCreate,
   handler: async (
-    { handOff, takingOver, fromOffer, fromShare, fromTemplate, ...params },
+    { handOff, takingOver, fromOffer, fromShare, fromTemplate, squadId, ...params },
     context
   ) => {
     const { runtime } = context
@@ -59,9 +60,18 @@ export const BOT_CREATE_METHOD = defineMethod({
     if (bot.projectId) {
       runtime.notifyMcpServersChanged?.()
     }
+    const squadOutcome = squadId ? assignCreatedBotToSquad(runtime, bot.id, squadId) : null
+    const squadNotice =
+      squadOutcome && squadOutcome.status !== 'assigned'
+        ? {
+            squadAssignmentSkipped: squadOutcome.status,
+            ...(squadOutcome.status === 'squad_full' ? { squadName: squadOutcome.squadName } : {}),
+            warning: squadOutcome.warning
+          }
+        : {}
     // Made in Hand to bot: its first turn is the hand-over, once the workspace is under its home.
     if (takingOver) {
-      return { bot }
+      return { bot, ...squadNotice }
     }
     // The bot speaks first: its first-run rules turn this into a greeting. Made for workspaces, it then
     // offers to take them over; made from another app's bot, its first turn brings that bot over; made
@@ -73,6 +83,6 @@ export const BOT_CREATE_METHOD = defineMethod({
       'bot-created'
     )
     first.catch((error: unknown) => console.warn('[bots] first-run kickoff failed:', error))
-    return { bot }
+    return { bot, ...squadNotice }
   }
 })
