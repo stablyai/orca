@@ -50,6 +50,7 @@ function notSentLine(send: ShortcutSend, outcome: ShortcutSendOutcome): string |
       )
     case 'delivered':
     case 'waiting':
+    case 'in-earlier-chat':
     case 'maybe-sent':
       return null
   }
@@ -62,6 +63,17 @@ function tellFinished(send: ShortcutSend, outcome: ShortcutSendOutcome): void {
       translate(
         'shortcuts.send.maybeSent',
         'Orca didn’t hear back from {{computer}} about your message to {{bot}}. Check the chat before you send it again.',
+        { computer: send.bot.computerName, bot: send.bot.name }
+      )
+    )
+    return
+  }
+  if (outcome.kind === 'in-earlier-chat') {
+    Alert.alert(
+      translate('shortcuts.send.earlierChatTitle', 'Message is in an earlier chat'),
+      translate(
+        'shortcuts.send.earlierChat',
+        '{{computer}} has your message, but {{bot}} has a new Home chat since. Look in the earlier chat before you send it again.',
         { computer: send.bot.computerName, bot: send.bot.name }
       )
     )

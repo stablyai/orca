@@ -16,6 +16,14 @@ import {
 const FIRST_RETRY_MS = 5_000
 const LAST_RETRY_MS = 60_000
 
+// What the computer itself says became of it; anything else leaves an earlier try in doubt.
+const SETTLED: ReadonlySet<ShortcutSendOutcome['kind']> = new Set([
+  'delivered',
+  'withdrawn',
+  'rejected',
+  'in-earlier-chat'
+])
+
 type ShortcutSendRunnerApp = ShortcutSendApp & {
   isConnected: (pairedHostId: string) => boolean
   subscribeHost: (pairedHostId: string, listener: () => void) => () => void
@@ -85,7 +93,7 @@ export function startShortcutSendRunner(app: ShortcutSendRunnerApp): () => void 
       if (outcome.kind !== 'waiting') {
         // Even if stopped: what a computer has taken is done with.
         finishShortcutSend(send.id)
-        const known = ['delivered', 'withdrawn', 'rejected'].includes(outcome.kind)
+        const known = SETTLED.has(outcome.kind)
         app.finished(send, send.triedSessionId && !known ? { kind: 'maybe-sent' } : outcome)
       } else if (!stopping.signal.aborted) {
         lane.waiting = outcome

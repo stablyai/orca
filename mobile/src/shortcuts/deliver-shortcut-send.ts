@@ -6,8 +6,9 @@ import {
 import { AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS } from '../../../src/shared/agent-session/failures/agent-session-refusal-notice'
 import { agentSessionRefusalOperationState } from '../../../src/shared/agent-session/failures/agent-session-refusal-retry'
 import type { AgentSessionWriteFailure } from '../../../src/shared/agent-session/failures/agent-session-write-failure'
+import type { AgentJournalSubmission } from '../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { createStructuredAgentSessionOperationId } from '../../../src/shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
-import { dispatchWasWithdrawn } from '../../../src/shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import { classifyDispatchRejection } from '../../../src/shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import {
   agentSessionSendControlFields,
   structuredAgentSessionSendBody
@@ -21,6 +22,7 @@ import { readHostStatusReply } from '../query/host-status-query'
 import { mobileAgentSessionWriteNoticeText } from '../session/native-chat/agent-session/agent-session-write-notice-copy'
 import { requestStructuredAgentSessionMutation } from '../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
 import { mobileStructuredSendDelivery } from '../session/native-chat/composer/delivery/mobile-structured-send-delivery'
+import { readMobileStructuredSendRecorded } from '../session/native-chat/composer/delivery/mobile-structured-send-recorded-read'
 import { readProbedHostCapabilities } from '../transport/connection/host-status-probe-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { noteShortcutSendTried, type ShortcutSend } from './pending-shortcut-sends'
@@ -38,6 +40,8 @@ export type ShortcutDelivery =
   | { kind: 'withdrawn' }
   /** The computer had it but the bot never took it; its chat says why. */
   | { kind: 'rejected' }
+  /** An earlier try reached the chat that was the bot's Home then. */
+  | { kind: 'in-earlier-chat' }
   /** It may already be in the chat, and trying again wouldn't tell. */
   | { kind: 'maybe-sent' }
 
@@ -62,6 +66,15 @@ export async function shortcutSendStopped(
   return paired.some((host) => host.id === send.bot.pairedHostId) ? null : { kind: 'unpaired' }
 }
 
+function rejectionDelivery(submission: AgentJournalSubmission): ShortcutDelivery {
+  const { category, kind } = classifyDispatchRejection(submission)
+  // The computer gave up without learning whether the bot got it.
+  if (kind === 'unconfirmed') {
+    return { kind: 'maybe-sent' }
+  }
+  return { kind: category === 'withdrawn' ? 'withdrawn' : 'rejected' }
+}
+
 /** Sent from the app, not the chat's page: that is the computer's web document and can't see the queue. */
 export async function deliverShortcutSend(
   client: RpcClient,
@@ -83,8 +96,16 @@ export async function deliverShortcutSend(
       return { kind: 'waiting', reason: opened.refusal }
     }
     const { sessionId } = opened
+    // One id for every try, so a computer that has the message answers without taking it twice.
+    const clientOperationId = createStructuredAgentSessionOperationId(() => send.id, send.createdAt)
     if (send.triedSessionId && send.triedSessionId !== sessionId) {
-      return { kind: 'maybe-sent' }
+      // Only asks: sending to either chat now could deliver it twice.
+      const recorded = await readMobileStructuredSendRecorded(
+        client,
+        send.triedSessionId,
+        clientOperationId
+      )
+      return { kind: recorded ? 'in-earlier-chat' : 'maybe-sent' }
     }
     const capabilities = readProbedHostCapabilities(await readHostStatusReply(client, options))
     // Again, as the computer may have been unpaired while it answered.
@@ -92,8 +113,6 @@ export async function deliverShortcutSend(
     if (stopped) {
       return stopped
     }
-    // One id for every try, so a computer that has the message answers without taking it twice.
-    const clientOperationId = createStructuredAgentSessionOperationId(() => send.id, send.createdAt)
     const queued =
       send.triedQueued ??
       capabilities?.includes(AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY) ??
@@ -122,7 +141,7 @@ export async function deliverShortcutSend(
         submission?.dispatchState === 'rejected' &&
         submission.keptAsQueuedMessageId === undefined
       ) {
-        return { kind: dispatchWasWithdrawn(submission) ? 'withdrawn' : 'rejected' }
+        return rejectionDelivery(submission)
       }
       // Queued by an earlier try and since picked up, which the composer's rule calls unknown.
       const pickedUp = submission?.queuedMessageId === clientOperationId
@@ -144,7 +163,8 @@ export async function deliverShortcutSend(
     if (unshared || isFinalRefusal(result.failure)) {
       return { kind: 'refused', reason }
     }
-    if (!send.triedSessionId) {
+    // Once stopped, what is saved may be a newer run's try.
+    if (!send.triedSessionId && !signal.aborted) {
       noteShortcutSendTried(send.id, null)
     }
     // Only the computer's own refusal says more than "can't reach it".

@@ -21,7 +21,7 @@ const sendRecordedRead = bindDeferredRpcOperation(
 const REQUEST_OPTIONS = { timeoutMs: 10_000, budgetSpansConnect: true }
 
 /** Whether the host recorded a send its loaded pages don't show; any failure is "not proven". */
-function readMobileStructuredSendRecorded(
+export function readMobileStructuredSendRecorded(
   client: RpcClient,
   sessionId: string,
   clientMessageId: string

@@ -34,11 +34,13 @@ vi.mock('expo-secure-store', () => ({
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 
 import { AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { mutateStoredHosts } from '../host-catalog/host-list-mutation-queue'
 import { publishHostBots } from '../bots/host-bot-store'
 import type { PhoneBot } from '../bots/host-bots-operations'
 import { createFakeRpcClient } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import { markRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
+import type { SendRequestOptions } from '../transport/rpc/unvalidated-rpc-request-port'
 import { refreshShortcutSends } from './pending-shortcut-sends'
 import { startShortcutSendRunner } from './shortcut-send-runner'
 
@@ -51,7 +53,15 @@ const sendParams = z.object({
   envelope: z.object({ clientOperationId: z.string(), payloadFingerprint: z.string() }),
   body: z.object({ blocks: z.tuple([z.object({ text: z.string() })]) })
 })
-type Heard = 'taken' | 'lost' | 'receipt-unread' | 'withdrawn' | 'rejected'
+const recordedParams = z.object({ sessionId: z.string(), clientMessageId: z.string() })
+type Heard =
+  | 'taken'
+  | 'lost'
+  | 'receipt-unread'
+  | 'withdrawn'
+  | 'rejected'
+  | 'unconfirmed'
+  | 'not-ready'
 type Received = { text: string; operation: string; fingerprint: string }
 
 function queue(botId: string, text: string): void {
@@ -78,15 +88,24 @@ function computer(answer: (text: string) => Heard | Promise<Heard> = () => 'take
   const client = createFakeRpcClient()
   const received: Received[] = []
   const capabilities: string[] = []
+  // The sends its earlier chats have, as `chat message`.
+  const recorded: string[] = []
   const homeOf = (botId: string) => `home-${botId}`
-  const host = { client, received, answer, capabilities, homeOf }
+  const host = { client, received, answer, capabilities, recorded, homeOf }
   const ok = (result: unknown): RpcResponse => ({
     id: 'rpc',
     ok: true,
     result,
     _meta: { runtimeId: 'test' }
   })
-  client.sendRequest = async (method: string, params?: unknown) => {
+  client.sendRequest = async (method: string, params?: unknown, options?: SendRequestOptions) => {
+    if (method === 'agentSession.send') {
+      options?.beforeSend?.()
+    }
+    if (method === 'agentSession.sendRecorded') {
+      const { sessionId, clientMessageId } = recordedParams.parse(params)
+      return ok({ recorded: host.recorded.includes(`${sessionId} ${clientMessageId}`) })
+    }
     if (method === 'status.get') {
       return ok({ capabilities: host.capabilities })
     }
@@ -105,13 +124,18 @@ function computer(answer: (text: string) => Heard | Promise<Heard> = () => 'take
       const refusal = { code: 'agent_session_operation_unknown', message: 'outcome unknown' }
       return ok({ ok: false, refusal })
     }
+    if (heard === 'not-ready') {
+      const refusal = { code: 'agent_session_not_attached', message: 'not ready' }
+      return ok({ ok: false, refusal })
+    }
     if (heard === 'withdrawn') {
       const queued = { messageId: operation, position: 0, state: 'withdrawn' }
       return ok({ ok: true, replayed: true, value: { clientMessageId: operation, queued } })
     }
     const submission = {
-      dispatchState: heard === 'rejected' ? 'rejected' : 'accepted',
-      reason: null
+      dispatchState: heard === 'taken' ? 'accepted' : 'rejected',
+      reason: null,
+      ...(heard === 'unconfirmed' ? { rejection: { kind: 'unconfirmed' } } : {})
     }
     return ok({ ok: true, replayed: false, value: { clientMessageId: operation, submission } })
   }
@@ -137,7 +161,7 @@ function run(host: ReturnType<typeof computer>) {
 
 const listBots = () => publishHostBots('mac\nlocal', { bots: [...BOTS], hideBotCreated: false })
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers({ now: START })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   saved.sends = []
@@ -149,7 +173,7 @@ beforeEach(() => {
     publicKeyB64: 'a2V5',
     lastConnected: 0
   }
-  storage.set('orca:hosts', JSON.stringify([paired]))
+  await mutateStoredHosts(() => [paired])
   listBots()
 })
 
@@ -249,11 +273,11 @@ it('should say a message was withdrawn when it left the queue after a lost answe
 function holdHomeChat(host: ReturnType<typeof computer>): () => void {
   const opened = Promise.withResolvers<void>()
   const sendRequest = host.client.sendRequest
-  host.client.sendRequest = async (method: string, params?: unknown) => {
-    if (method === 'bots.chat.open') {
+  host.client.sendRequest = async (...args: Parameters<typeof sendRequest>) => {
+    if (args[0] === 'bots.chat.open') {
       await opened.promise
     }
-    return sendRequest(method, params)
+    return sendRequest(...args)
   }
   return () => opened.resolve()
 }
@@ -319,4 +343,40 @@ it('should still send a message an older build saved after a lost answer', async
   await vi.advanceTimersByTimeAsync(60_000)
   expect(host.received).toHaveLength(1)
   expect(finished).toEqual(['hello: delivered'])
+})
+
+it('should say it may have been sent when the computer could not confirm it', async () => {
+  const host = computer(() => 'unconfirmed')
+  const finished = run(host)
+  queue('ada', 'hello')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(finished).toEqual(['hello: maybe-sent'])
+})
+
+it('should find a lost message in the earlier chat when the Home Chat changed', async () => {
+  const host = computer(() => 'lost')
+  const finished = run(host)
+  queue('ada', 'hello')
+  await vi.advanceTimersByTimeAsync(0)
+  host.recorded.push(`home-ada ${host.received[0].operation}`)
+  host.homeOf = () => 'new-home'
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(host.received).toHaveLength(1)
+  expect(finished).toEqual(['hello: in-earlier-chat'])
+})
+
+it('should keep a newer try’s record when an older run hears its own was refused', async () => {
+  const older = Promise.withResolvers<Heard>()
+  const host = computer(() => (host.received.length > 1 ? 'lost' : older.promise))
+  run(host)
+  queue('ada', 'hello')
+  await vi.advanceTimersByTimeAsync(0)
+  stop()
+  run(host)
+  refreshShortcutSends()
+  await vi.advanceTimersByTimeAsync(0)
+  older.resolve('not-ready')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(host.received).toHaveLength(2)
+  expect(saved.sends).toMatchObject([{ triedSessionId: 'home-ada' }])
 })
