@@ -2,20 +2,24 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AiBlockerActionButton } from '../../hosted-review/provider-actions/HostedReviewStateActions'
+import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { PullRequestSidebarHeader } from './pull-request-sidebar-header'
 
 const HOUR = 3_600_000
 const createdAt = new Date(Date.now() - 72 * HOUR).toISOString()
 
-const review = {
+const review: HostedReviewInfo = {
   provider: 'github',
   number: 128,
   title: 'Add header layout',
   state: 'open',
   url: 'https://github.com/acme/web/pull/128',
+  status: 'success',
+  mergeable: 'MERGEABLE',
   updatedAt: new Date(Date.now() - HOUR).toISOString()
-} as never
+}
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the header reads only these model fields.
 const model = {
   settings: null,
   activeWorktreeId: 'wt',
