@@ -1,3 +1,4 @@
+import type { readCrewApprovals } from './crew-query'
 import type { CrewInvalidation } from './crew-changes'
 import type {
   OrchestrationCrewRow,
@@ -9,7 +10,7 @@ export type WorkerApprovalStreamSources = {
   /** The mailboxes the party's workers report to; re-read only when topology changes. */
   mailboxes: () => string[]
   /** The approval rows in those mailboxes, compared to tell whether anything changed. */
-  approvals: (mailboxes: string[]) => unknown[]
+  approvals: (mailboxes: string[]) => ReturnType<typeof readCrewApprovals>
   /** The party's workers, each with its approvals; read only once the approval rows changed. */
   workers: () => readonly OrchestrationCrewRow[]
   watch: (wake: (facets: CrewInvalidation) => void) => () => void
@@ -21,6 +22,25 @@ export function subscribeWorkerApprovals(
   sources: WorkerApprovalStreamSources,
   emit: (frame: OrchestrationWorkerApprovalsFrame) => void
 ): () => void {
+  return subscribeWorkerApprovalReports(sources, (rows) => {
+    const entries = rows.length ? approvalEntries(sources.workers()) : []
+    return () => {
+      emit({ type: 'begin' })
+      for (const entry of entries) {
+        emit({ type: 'approval', entry })
+      }
+      emit({ type: 'complete' })
+    }
+  })
+}
+
+/** Tab status only needs validated reports, not the crew's display rows. */
+export function subscribeWorkerApprovalReports(
+  sources: Omit<WorkerApprovalStreamSources, 'workers'>,
+  prepare: (rows: ReturnType<typeof readCrewApprovals>) => () => void,
+  initialRead: 'required' | 'retry-on-change' = 'retry-on-change',
+  onRefreshFailure?: (retry: () => void) => void
+): () => void {
   let alive = true
   let queued = false
   let mailboxes: Set<string> | undefined
@@ -28,11 +48,11 @@ export function subscribeWorkerApprovals(
   let mailed = true
   let previous: string | undefined
   let readMailboxes: string | undefined
-  const publish = () => {
+  const publish = (required = false) => {
     if (!alive) {
       return
     }
-    let entries: OrchestrationWorkerApprovalEntry[]
+    let deliver: () => void
     try {
       mailboxes ??= new Set(sources.mailboxes())
       const key = [...mailboxes].join('\n')
@@ -49,20 +69,22 @@ export function subscribeWorkerApprovals(
         return
       }
       previous = serialized
-      entries = rows.length ? approvalEntries(sources.workers()) : []
-    } catch {
-      // Read again on the next change rather than show a partial list.
+      deliver = prepare(rows)
+    } catch (error) {
+      // A tab must retry setup before it can distinguish running work from an open approval.
+      if (required) {
+        throw error
+      }
+      // A tab can request another read without waiting for mail. Cards retry on the next change.
       mailboxes = undefined
       mailed = true
       previous = undefined
       readMailboxes = undefined
+      onRefreshFailure?.(schedule)
       return
     }
-    emit({ type: 'begin' })
-    for (const entry of entries) {
-      emit({ type: 'approval', entry })
-    }
-    emit({ type: 'complete' })
+    // A partial frame batch is a delivery failure, not an unreadable mailbox.
+    deliver()
   }
   const unwatch = sources.watch((facets) => {
     const addressed = facets.has('traffic') ? facets.trafficAddresses : undefined
@@ -77,19 +99,33 @@ export function subscribeWorkerApprovals(
     } else {
       return
     }
+    schedule()
+  })
+  function schedule() {
     if (queued) {
       return
     }
     queued = true
     queueMicrotask(() => {
       queued = false
-      publish()
+      try {
+        publish()
+      } catch (error) {
+        stop()
+        console.warn('[orchestration] delivering worker approvals failed', error)
+      }
     })
-  })
-  publish()
-  return () => {
+  }
+  const stop = () => {
     alive = false
     unwatch()
+  }
+  try {
+    publish(initialRead === 'required')
+    return stop
+  } catch (error) {
+    stop()
+    throw error
   }
 }
 

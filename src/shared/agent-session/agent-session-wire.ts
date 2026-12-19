@@ -41,10 +41,7 @@ import type {
 export type { AgentSessionTurnActivity, AgentSessionTurnRetryActivity, AgentSessionTurnRetryKind }
 
 /** The agent's guess at the user's next prompt; never journaled, replaced when a turn opens. */
-export type AgentSessionPromptSuggestion = {
-  id: string
-  text: string
-}
+export type AgentSessionPromptSuggestion = { id: string; text: string }
 
 /** Newest turn across the whole journal, including off-page long-running turns. null means no turn; older hosts omit it and clients derive from loaded rows. */
 export type AgentSessionLatestTurn = {
@@ -306,6 +303,8 @@ export type AgentSessionStatusSummary = {
   launchDirectory?: string
   /** Closing this chat's tab only hides it and leaves the agent running (a bot's home chat). Absent from older hosts. */
   keepRunningOnClose?: true
+  /** Desktop tab decoration only. A dispatched worker does not hold the coordinator's turn open. */
+  workerTabActivity?: 'running' | 'needs-you' | 'running-and-needs-you'
   updatedAt: number
   /** Date the lead status by its own lifecycle edge, never updatedAt (child rows change it). Missing/older-host dates leave readers tracking time themselves. */
   statusStartedAt?: number

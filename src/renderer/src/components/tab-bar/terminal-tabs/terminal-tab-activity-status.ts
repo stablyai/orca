@@ -1,3 +1,4 @@
+import type { AgentSessionStatusSummary } from '../../../../../shared/agent-session/agent-session-wire'
 import type { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import {
   readAgentAttentionUnreadReason,
@@ -221,6 +222,17 @@ export function resolveTerminalTabProgramProgress({
   }
   return getTerminalTabActivityFlags(agentStatusByPaneKey, agentStatusEpoch).get(tabId)
     ?.programProgress[status]?.progress
+}
+
+// The coordinator can finish before its workers. Keep its own attention and live turn ahead.
+export function chatTabActivityStatus(
+  status: TerminalTabActivityStatus,
+  worker: AgentSessionStatusSummary['workerTabActivity'] | null
+): TerminalTabActivityStatus {
+  if (worker === 'needs-you' || worker === 'running-and-needs-you') {
+    return 'permission'
+  }
+  return worker && status !== 'failed' && !isTerminalTabActivityLive(status) ? 'monitoring' : status
 }
 
 /** True while the tab shows a live in-turn signal (spinner or needs-input). */

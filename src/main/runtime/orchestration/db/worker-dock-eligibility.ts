@@ -1,4 +1,8 @@
-import { WORKER_DOCK_FAILURE_LIMIT } from '../../../../shared/orchestration/dock/worker-dock'
+import {
+  WORKER_DOCK_FAILURE_LIMIT,
+  WORKER_DOCK_UNKNOWN_MS
+} from '../../../../shared/orchestration/dock/worker-dock'
+import type { OrchestrationDb } from './orchestration-db'
 
 // Only a requested stop reaches 'stopped', so a stopped worker leaves the dock like a finished one.
 export const workerDockEligibleSql = `f.source = ? AND (f.state <> 'succeeded' OR f.report_id IS NULL)
@@ -8,6 +12,21 @@ export const workerDockEligibleSql = `f.source = ? AND (f.state <> 'succeeded' O
 
 const WORKER_DOCK_FACT_COLUMNS =
   'dispatch_id, source, home, state, changed_at, report_id, settlement, result_lost_at, model, reason'
+
+// A start still in the dock's unknown window can already have an open helper approval.
+const workerTabActiveSourcesSql = `WITH roots AS (SELECT value FROM json_each(?))
+  SELECT DISTINCT source FROM worker_dock_facts
+  WHERE source IN roots AND state IN ('starting', 'ready', 'stopping')
+  UNION
+  SELECT source FROM worker_dock_facts
+  WHERE source IN roots AND state = 'start_unknown' AND changed_at > ?`
+
+export function workerTabActiveSources(db: OrchestrationDb, roots: readonly string[]): Set<string> {
+  const rows = db.db
+    .prepare(workerTabActiveSourcesSql)
+    .all(JSON.stringify(roots), Date.now() - WORKER_DOCK_UNKNOWN_MS)
+  return new Set(rows.map((row) => String(row.source)))
+}
 
 // Indexed ranges keep settled history off the roster path. A failure is superseded by a retry (same
 // task) or a follow-up (same worker, new task), whatever state that successor is in.

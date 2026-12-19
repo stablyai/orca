@@ -7,7 +7,7 @@ import {
   WorkerApprovalsFrame,
   type OrchestrationWorkerApprovalEntry
 } from '../../../../../shared/orchestration/orchestration-crew'
-import { workerApprovalLapsesAt } from './worker-approval-card-model'
+import { workerApprovalLapsesAt } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 
 export type NativeChatWorkerApproval = OrchestrationWorkerApprovalEntry
 

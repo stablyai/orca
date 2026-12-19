@@ -10,18 +10,16 @@ import {
 } from './access/orchestration-method-access'
 
 let sequence = 0
-/** Run a stream until its client leaves; `start` returns the stream's stop. */
-async function streamUntilClosed(
-  kind: string,
+async function streamWorkerApprovals(
+  party: string,
   { runtime, signal, connectionId, requestId }: RpcContext,
-  emitEnd: () => void,
-  start: () => () => void
+  emit: (frame: unknown) => void
 ): Promise<void> {
   if (signal?.aborted) {
     return
   }
-  // Register before awaits so an unsubscribe arriving during setup cancels before `start()` runs.
-  const key = `${kind}:${connectionId ?? 'local'}:${++sequence}`
+  // Register before awaits so an unsubscribe arriving during setup cancels before subscribing.
+  const key = `worker-approvals:${connectionId ?? 'local'}:${++sequence}`
   let released = false
   let stop: (() => void) | null = null
   let finish: (() => void) | null = null
@@ -38,7 +36,11 @@ async function streamUntilClosed(
       stop = null
       signal?.removeEventListener('abort', release)
       if (endOnRelease) {
-        emitEnd()
+        try {
+          emit({ type: 'end' })
+        } catch (error) {
+          console.warn('[orchestration] sending approval stream end failed', error)
+        }
       }
       finish?.()
     },
@@ -65,17 +67,32 @@ async function streamUntilClosed(
     release()
     return
   }
-  await new Promise<void>((resolve) => {
+  await new Promise<void>((resolve, reject) => {
     finish = resolve
-    try {
-      stop = start()
-    } catch (error) {
+    const fail = (error: unknown) => {
+      // Cleanup can resolve synchronously. Settle the failure first and skip the end frame.
+      reject(error)
       endOnRelease = false
       release()
-      throw error
     }
-    if (released || signal?.aborted) {
-      release()
+    try {
+      stop = subscribeOrchestrationWorkerApprovals(runtime, party, (frame) => {
+        if (released) {
+          return
+        }
+        try {
+          emit(frame)
+        } catch (error) {
+          fail(error)
+        }
+      })
+    } catch (error) {
+      fail(error)
+      return
+    }
+    // An initial frame can close the stream before the observer returns its disposer.
+    if (released) {
+      stop()
     }
   })
 }
@@ -87,13 +104,7 @@ export const ORCHESTRATION_CREW_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: WorkerApprovalsSubscribeParams,
-    handler: ({ party }, context, emit) =>
-      streamUntilClosed(
-        'worker-approvals',
-        context,
-        () => emit({ type: 'end' }),
-        () => subscribeOrchestrationWorkerApprovals(context.runtime, party, emit)
-      )
+    handler: ({ party }, context, emit) => streamWorkerApprovals(party, context, emit)
   }),
   defineOrchestrationMethod({
     name: 'orchestration.workerApprovalsUnsubscribe',
