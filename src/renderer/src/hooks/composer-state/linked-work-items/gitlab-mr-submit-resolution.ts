@@ -79,7 +79,7 @@ export type ResolvePendingGitLabMrStartPointInput = {
   selectedRepo: Repo | null
   selectedRepoIsGit: boolean
   startPointSelection: SmartGitLabMrStartPointSelection
-  currentBranchNameOverride: string | undefined
+  getCurrentBranchNameOverride: () => string | undefined
   isCurrentSelection: () => boolean
   setters: ReviewStartPointSetters
 }
@@ -93,7 +93,7 @@ export async function resolvePendingGitLabMrStartPoint(
     selectedRepo,
     selectedRepoIsGit,
     startPointSelection,
-    currentBranchNameOverride,
+    getCurrentBranchNameOverride,
     isCurrentSelection,
     setters
   } = input
@@ -129,25 +129,25 @@ export async function resolvePendingGitLabMrStartPoint(
         : {})
     }))
   startPointSelection.resolved = resolved
-  const trimmedCurrentOverride = currentBranchNameOverride?.trim() || undefined
+  const rawLiveOverride =
+    startPointSelection.branchOverrideEdited === true &&
+    'editedBranchNameOverride' in startPointSelection
+      ? startPointSelection.editedBranchNameOverride
+      : getCurrentBranchNameOverride()
+  const trimmedCurrentOverride = rawLiveOverride?.trim() || undefined
   const effective =
-    startPointSelection.branchOverrideEdited === true
-      ? {
-          branchNameOverride: trimmedCurrentOverride,
-          pushTarget: undefined,
+    startPointSelection.branchOverrideEdited === true ||
+    (trimmedCurrentOverride && trimmedCurrentOverride !== resolved.branchNameOverride)
+      ? resolveComposerManualBranchNameChange({
+          value: trimmedCurrentOverride,
+          pushTarget: resolved.pushTarget,
+          forkPushWarning: null
+        })
+      : {
+          branchNameOverride: resolved.branchNameOverride,
+          pushTarget: resolved.pushTarget,
           forkPushWarning: null
         }
-      : trimmedCurrentOverride && trimmedCurrentOverride !== resolved.branchNameOverride
-        ? resolveComposerManualBranchNameChange({
-            value: trimmedCurrentOverride,
-            pushTarget: resolved.pushTarget,
-            forkPushWarning: null
-          })
-        : {
-            branchNameOverride: resolved.branchNameOverride,
-            pushTarget: resolved.pushTarget,
-            forkPushWarning: null
-          }
   if (isCurrentSelection()) {
     applyResolvedReviewStartPoint(
       setters,

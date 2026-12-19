@@ -31,7 +31,7 @@ type GitHubSubmitResolutionInput = Pick<
   | 'smartSourceSelectionRef'
 >
 
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import { resolveGitHubWorkItemIdentity } from '../../../../../shared/new-workspace/github-work-item-identity'
 import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
 import { resolveGitHubPrStartPointForRepo } from '@/lib/source-control/review/github-pr-start-point'
@@ -92,6 +92,8 @@ export function useGitHubSubmitResolution(input: GitHubSubmitResolutionInput) {
     setStartFromResetHint,
     smartSourceSelectionRef
   } = input
+  const branchNameOverrideRef = useRef(branchNameOverride)
+  branchNameOverrideRef.current = branchNameOverride
 
   const resolvePendingSmartGitHubSubmit =
     useCallback(async (): Promise<PendingSmartGitHubSubmitResolution> => {
@@ -113,7 +115,7 @@ export function useGitHubSubmitResolution(input: GitHubSubmitResolutionInput) {
             selectedRepo: selectedRepo ?? null,
             selectedRepoIsGit,
             startPointSelection: reviewSelection,
-            currentBranchNameOverride: branchNameOverride,
+            getCurrentBranchNameOverride: () => branchNameOverrideRef.current,
             isCurrentSelection: () => smartSourceSelectionRef.current === reviewSelection,
             setters: startPointSetters
           })
@@ -260,7 +262,6 @@ export function useGitHubSubmitResolution(input: GitHubSubmitResolutionInput) {
       selectedRepoGitHubSourceContext,
       selectedRepoIsGit,
       branchAutoNameRef,
-      branchNameOverride,
       lastAutoNameRef,
       setBaseBranch,
       setBaseBranchNamesWorkspace,

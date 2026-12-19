@@ -105,7 +105,7 @@ describe('GitLab MR submit resolution', () => {
         selectedRepo: repo,
         selectedRepoIsGit: true,
         startPointSelection,
-        currentBranchNameOverride: undefined,
+        getCurrentBranchNameOverride: () => undefined,
         isCurrentSelection: () => true,
         setters
       })
@@ -115,7 +115,7 @@ describe('GitLab MR submit resolution', () => {
         selectedRepo: repo,
         selectedRepoIsGit: true,
         startPointSelection,
-        currentBranchNameOverride: undefined,
+        getCurrentBranchNameOverride: () => undefined,
         isCurrentSelection: () => true,
         setters
       })
@@ -165,7 +165,7 @@ describe('GitLab MR submit resolution', () => {
       selectedRepo: repo,
       selectedRepoIsGit: true,
       startPointSelection,
-      currentBranchNameOverride: 'custom-branch',
+      getCurrentBranchNameOverride: () => 'custom-branch',
       isCurrentSelection: () => true,
       setters
     })
@@ -209,7 +209,7 @@ describe('GitLab MR submit resolution', () => {
         resolved,
         branchOverrideEdited: true
       },
-      currentBranchNameOverride: undefined,
+      getCurrentBranchNameOverride: () => undefined,
       isCurrentSelection: () => true,
       setters: clearedSetters
     })
@@ -233,7 +233,7 @@ describe('GitLab MR submit resolution', () => {
         item: mrItem,
         resolved
       },
-      currentBranchNameOverride: undefined,
+      getCurrentBranchNameOverride: () => undefined,
       isCurrentSelection: () => true,
       setters: untouchedSetters
     })
@@ -258,7 +258,7 @@ describe('GitLab MR submit resolution', () => {
         resolved,
         branchOverrideEdited: true
       },
-      currentBranchNameOverride: 'custom-branch',
+      getCurrentBranchNameOverride: () => 'custom-branch',
       isCurrentSelection: () => true,
       setters: editedSetters
     })
@@ -270,6 +270,87 @@ describe('GitLab MR submit resolution', () => {
     })
     expect(editedSetters.setPushTarget).toHaveBeenCalledWith(undefined)
     expect(editedSetters.setBranchNameOverride).toHaveBeenCalledWith('custom-branch')
+
+    const matchingEditSetters = createSetters()
+    const matchingEditResolution = await resolvePendingGitLabMrStartPoint({
+      isProjectGroupTarget: false,
+      linkedWorkItem,
+      selectedRepo: repo,
+      selectedRepoIsGit: true,
+      startPointSelection: {
+        kind: 'gitlab-mr',
+        repoId: repo.id,
+        item: mrItem,
+        resolved,
+        branchOverrideEdited: true
+      },
+      getCurrentBranchNameOverride: () => 'TASK-123 ',
+      isCurrentSelection: () => true,
+      setters: matchingEditSetters
+    })
+    expect(matchingEditResolution).toEqual({
+      kind: 'gitlab-mr-start-point',
+      baseBranch: 'origin/TASK-123',
+      compareBaseRef: 'refs/remotes/origin/main',
+      pushTarget: { remoteName: 'origin', branchName: 'TASK-123' },
+      branchNameOverride: 'TASK-123'
+    })
+    expect(matchingEditSetters.setPushTarget).toHaveBeenCalledWith({
+      remoteName: 'origin',
+      branchName: 'TASK-123'
+    })
+  })
+
+  it('reads a branch edit made while MR base resolution is in flight', async () => {
+    let releaseResolve!: (value: GitLabMrStartPoint) => void
+    const resolveMrBase = vi.fn().mockImplementation(
+      () =>
+        new Promise<GitLabMrStartPoint>((resolve) => {
+          releaseResolve = resolve
+        })
+    )
+    const originalWindow = globalThis.window
+    vi.stubGlobal('window', { api: { worktrees: { resolveMrBase } } })
+    try {
+      const startPointSelection = getInitialGitLabMrStartPointSelection({
+        item: mrItem,
+        linkedWorkItem,
+        repoId: repo.id
+      })!
+      let liveOverride: string | undefined
+      const setters = createSetters()
+      const pending = resolvePendingGitLabMrStartPoint({
+        isProjectGroupTarget: false,
+        linkedWorkItem,
+        selectedRepo: repo,
+        selectedRepoIsGit: true,
+        startPointSelection,
+        getCurrentBranchNameOverride: () => liveOverride,
+        isCurrentSelection: () => true,
+        setters
+      })
+      // Simulate a user typing while the RPC is still pending.
+      liveOverride = 'in-flight-branch'
+      startPointSelection.branchOverrideEdited = true
+      startPointSelection.editedBranchNameOverride = 'in-flight-branch'
+      releaseResolve({
+        baseBranch: 'origin/TASK-123',
+        compareBaseRef: 'refs/remotes/origin/main',
+        pushTarget: { remoteName: 'origin', branchName: 'TASK-123' },
+        branchNameOverride: 'TASK-123'
+      })
+      const resolution = await pending
+      expect(resolution).toEqual({
+        kind: 'gitlab-mr-start-point',
+        baseBranch: 'origin/TASK-123',
+        compareBaseRef: 'refs/remotes/origin/main',
+        branchNameOverride: 'in-flight-branch'
+      })
+      expect(setters.setBranchNameOverride).toHaveBeenCalledWith('in-flight-branch')
+      expect(setters.setPushTarget).toHaveBeenCalledWith(undefined)
+    } finally {
+      vi.stubGlobal('window', originalWindow)
+    }
   })
 
   it('seeds blank GitLab MR workspace names as mr-<iid>', () => {

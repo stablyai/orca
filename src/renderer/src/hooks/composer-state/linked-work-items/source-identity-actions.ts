@@ -240,16 +240,17 @@ export function useSourceIdentityActions(input: SourceIdentityActionsInput) {
 
   const handleBranchNameOverrideChange = useCallback(
     (value: string | undefined): void => {
-      if (smartSourceSelectionRef.current?.kind === 'github-submit-lookup') {
-        smartSourceSelectionRef.current = null
-      } else if (smartSourceSelectionRef.current?.kind === 'gitlab-mr') {
-        smartSourceSelectionRef.current.branchOverrideEdited = true
-      }
       const next = resolveComposerManualBranchNameChange({
         value,
         pushTarget,
         forkPushWarning
       })
+      if (smartSourceSelectionRef.current?.kind === 'github-submit-lookup') {
+        smartSourceSelectionRef.current = null
+      } else if (smartSourceSelectionRef.current?.kind === 'gitlab-mr') {
+        smartSourceSelectionRef.current.branchOverrideEdited = true
+        smartSourceSelectionRef.current.editedBranchNameOverride = next.branchNameOverride
+      }
       setBranchNameOverride(next.branchNameOverride)
       if (branchIntent === 'create-new') {
         setBranchIntent('create-new')

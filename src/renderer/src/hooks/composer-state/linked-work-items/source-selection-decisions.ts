@@ -44,6 +44,7 @@ export type SmartGitLabMrStartPointSelection = {
   item: GitLabWorkItem
   resolved?: GitLabMrStartPoint
   branchOverrideEdited?: boolean
+  editedBranchNameOverride?: string | undefined
 }
 
 export type SmartSourceSelection =
