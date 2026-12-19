@@ -12,6 +12,7 @@ import { getDiffCommentPopoverLeft } from '../../diff-comments/diff-comment-popo
 import {
   installEditorAddReviewNoteShortcut,
   installEditorSaveShortcut,
+  installMonacoEditorCommandPaletteShortcut,
   installMonacoEditorFindShortcut,
   installMonacoEditorHistoryBindings
 } from '../commands/editor-shortcuts'
@@ -67,6 +68,7 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
   const cleanupHistoryBindings = passiveMirror
     ? () => {}
     : installMonacoEditorHistoryBindings(editorInstance)
+  const cleanupCommandPaletteShortcut = installMonacoEditorCommandPaletteShortcut(editorInstance)
   const cleanupAddReviewNoteShortcut = installEditorAddReviewNoteShortcut(editorDomNode, () => {
     // Preserve open drafts during same-tick chords before the composer guard mounts.
     if (commentPopoverRef.current) {
@@ -175,6 +177,7 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
       cleanupSaveShortcut()
       cleanupFindShortcut()
       cleanupHistoryBindings()
+      cleanupCommandPaletteShortcut()
       cleanupAddReviewNoteShortcut()
       pasteCaptureNode.removeEventListener('paste', onLargeTextPaste, { capture: true })
       searchInFilesAction.dispose()
