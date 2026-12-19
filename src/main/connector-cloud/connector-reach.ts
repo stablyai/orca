@@ -87,6 +87,10 @@ export class ConnectorReach {
       this.refusal !== refusal ||
       this.unauthorized !== unauthorized
     ) {
+      // Logged on the way into an outage: the code tells a TLS interception (UNABLE_TO_VERIFY_LEAF_SIGNATURE) from DNS or a timeout.
+      if (unreachable && !this.unreachable && !result.ok && result.cause) {
+        console.warn(`[connector] Orca Cloud is unreachable: ${result.cause}`)
+      }
       this.unreachable = unreachable
       this.refusal = refusal
       this.unauthorized = unauthorized

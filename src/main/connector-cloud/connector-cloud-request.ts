@@ -32,6 +32,8 @@ export type ConnectorFailure = {
   reason?: string
   /** The connector-token route still refused this sign-in after the shared session refresh. */
   sessionRefused?: true
+  /** Why the fetch itself failed when no answer arrived: the TLS, DNS or socket code under the error, else its name. */
+  cause?: string
 }
 /** An answer that is not the contract reads like no answer at all. */
 export const UNREADABLE_ANSWER: ConnectorFailure = {
@@ -112,6 +114,16 @@ function failure(
 /** The longest Retry-After honoured; past it a timer could overflow and fire at once, in a loop. */
 export const CONNECTOR_MAX_RETRY_AFTER_MS = 10 * 60_000
 
+// A rejected fetch hides its reason under `cause` (a TLS, DNS or socket code); a timeout only has its name.
+function fetchFailureCode(error: unknown): string | null {
+  const cause = error instanceof Error ? error.cause : null
+  const code = cause && typeof cause === 'object' && 'code' in cause ? cause.code : undefined
+  if (typeof code === 'string') {
+    return code
+  }
+  return error instanceof Error ? error.name : null
+}
+
 function readRetryAfterMs(response: Response): number | null {
   const seconds = Number(response.headers.get('retry-after'))
   return Number.isFinite(seconds) && seconds > 0
@@ -133,6 +145,13 @@ export async function requestConnector<TSchema extends z.ZodType>(
   schema: TSchema
 ): Promise<ConnectorResult<z.infer<TSchema>>> {
   const timeout = AbortSignal.timeout(request.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS)
+  let body: string | undefined
+  try {
+    body = request.body === undefined ? undefined : JSON.stringify(request.body)
+  } catch {
+    // A body that cannot be serialized is not a fetch failure, so it carries no cause.
+    return failure(null)
+  }
   let response: Response
   try {
     response = await request.fetchImpl(request.url, {
@@ -145,10 +164,11 @@ export async function requestConnector<TSchema extends z.ZodType>(
       // A redirect would replay the token to whatever origin it named.
       redirect: 'error',
       signal: request.signal ? AbortSignal.any([timeout, request.signal]) : timeout,
-      body: request.body === undefined ? undefined : JSON.stringify(request.body)
+      body
     })
-  } catch {
-    return failure(null)
+  } catch (error) {
+    const cause = fetchFailureCode(error)
+    return cause === null ? failure(null) : { ...failure(null), cause }
   }
   if (!response.ok) {
     const error = ConnectorRefusal.safeParse(await readJson(response))
