@@ -8,7 +8,7 @@ import {
   buildMarkdownRulesFromPierreTheme,
   withBuiltInMarkdownRules
 } from './markdown-monaco-theme-rules'
-import { mapMarkdownTokenName } from './markdown-pierre-tokens'
+import { createMarkdownTokensProviderFromRuntime } from './markdown-pierre-tokens'
 import {
   createPierreTokensProviderFromRuntime,
   defaultPierreScopeMapper
@@ -37,11 +37,7 @@ function tokenizeLines(
 
 describe('createPierreTokensProviderFromRuntime', () => {
   it('tokenizes markdown frontmatter, inline formatting, and fenced code blocks with md.* scopes', () => {
-    const provider = createPierreTokensProviderFromRuntime(
-      runtime,
-      'markdown',
-      mapMarkdownTokenName
-    )
+    const provider = createMarkdownTokensProviderFromRuntime(runtime)
     const lines = [
       '---',
       'title: Hello',
@@ -76,6 +72,66 @@ describe('createPierreTokensProviderFromRuntime', () => {
     expect(fenceScopes).toContain('md.entity.name.type')
     expect(fenceScopes).toContain('md.constant.numeric')
     expect(fenceScopes).toContain('md.comment')
+  })
+
+  it('styles full markdown blockquote text as md.markup.quote without affecting tables or code fences', () => {
+    const provider = createMarkdownTokensProviderFromRuntime(runtime)
+    const lines = [
+      '> This is a quote',
+      '>> Nested quote',
+      '   > Indented quote',
+      '- > Quoted list item',
+      '> Quote with **bold** and `code` tail',
+      '| a > b | c |',
+      '```ts',
+      'const x = a > b',
+      '```',
+      '> ```ts',
+      '> const y = 1;',
+      '> ```'
+    ]
+    const results = tokenizeLines(provider, lines)
+
+    // Plain and nested blockquotes coalesce marker + text into md.markup.quote.
+    expect(results[0].tokens).toEqual([{ startIndex: 0, scopes: 'md.markup.quote' }])
+    expect(results[1].tokens).toEqual([{ startIndex: 0, scopes: 'md.markup.quote' }])
+    // Leading indentation stays plain while marker + text get md.markup.quote.
+    expect(results[2].tokens).toEqual([
+      { startIndex: 0, scopes: 'md.text.html.markdown' },
+      { startIndex: 3, scopes: 'md.markup.quote' }
+    ])
+    // List marker keeps its own scope while the nested quote text gets md.markup.quote.
+    expect(results[3].tokens).toEqual([
+      { startIndex: 0, scopes: 'md.punctuation.definition.list.begin.markdown' },
+      { startIndex: 2, scopes: 'md.markup.quote' }
+    ])
+    // Inline formatting inside a blockquote keeps its own scopes while surrounding prose gets md.markup.quote.
+    expect(results[4].tokens).toEqual([
+      { startIndex: 0, scopes: 'md.markup.quote' },
+      { startIndex: 13, scopes: 'md.markup.bold' },
+      { startIndex: 21, scopes: 'md.markup.quote' },
+      { startIndex: 26, scopes: 'md.markup.inline.raw' },
+      { startIndex: 32, scopes: 'md.markup.quote' }
+    ])
+    // Table cell text must not be treated as a blockquote even though `|` uses `punctuation.markup` and a cell contains `>`.
+    expect(results[5].tokens).toEqual([
+      { startIndex: 0, scopes: 'md.markup.quote' },
+      { startIndex: 1, scopes: 'md.text.html.markdown' },
+      { startIndex: 8, scopes: 'md.markup.quote' },
+      { startIndex: 9, scopes: 'md.text.html.markdown' },
+      { startIndex: 12, scopes: 'md.markup.quote' }
+    ])
+    // Comparisons in code fences are operators, never blockquotes.
+    expect(results[7].tokens.map((t) => t.scopes)).not.toContain('md.markup.quote')
+    // Code fences inside a blockquote keep code tokens and code punctuation unstyled as prose.
+    expect(results[10].tokens).toEqual([
+      { startIndex: 0, scopes: 'md.markup.quote' },
+      { startIndex: 2, scopes: 'md.storage.type' },
+      { startIndex: 8, scopes: 'md.variable' },
+      { startIndex: 10, scopes: 'md.keyword.operator' },
+      { startIndex: 12, scopes: 'md.constant.numeric' },
+      { startIndex: 13, scopes: 'md.text.html.markdown' }
+    ])
   })
 
   it.each([
