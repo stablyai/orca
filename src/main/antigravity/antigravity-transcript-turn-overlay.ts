@@ -12,6 +12,7 @@ import type {
 type RawTurn = {
   user: DecodedAntigravityStep | null
   assistants: DecodedAntigravityStep[]
+  sawSystemMessage?: true
   finalized?: AntigravityTranscriptTurn
 }
 type SeenLoc = { turnIndex: number; assistantIndex?: number }
@@ -57,32 +58,63 @@ export function createTranscriptOverlay(base?: TranscriptReadState): TranscriptR
   }
 }
 
+function mutableOverlayTurn(overlay: TranscriptReadOverlay, index: number): RawTurn | undefined {
+  const { base, patchedTurns, appendedTurns } = overlay
+  const baseCount = base.rawTurns.length
+  if (index >= baseCount) {
+    return appendedTurns[index - baseCount]
+  }
+  let patched = patchedTurns.get(index)
+  if (!patched && base.rawTurns[index]) {
+    const orig = base.rawTurns[index]!
+    patched = {
+      user: orig.user,
+      assistants: [...orig.assistants],
+      ...(orig.sawSystemMessage ? { sawSystemMessage: true as const } : {})
+    }
+    patchedTurns.set(index, patched)
+  }
+  return patched
+}
+
+export function recordTranscriptSystemMessage(overlay: TranscriptReadOverlay): void {
+  const { base, patchedTurns, appendedTurns } = overlay
+  const baseCount = base.rawTurns.length
+  const total = baseCount + appendedTurns.length
+  if (total === 0) {
+    return
+  }
+  const tailIndex = total - 1
+  const existing =
+    tailIndex < baseCount
+      ? (patchedTurns.get(tailIndex) ?? base.rawTurns[tailIndex])
+      : appendedTurns[tailIndex - baseCount]
+  if (existing?.sawSystemMessage) {
+    return
+  }
+  const current = mutableOverlayTurn(overlay, tailIndex)
+  if (current) {
+    current.sawSystemMessage = true
+  }
+}
+
 export function recordTranscriptStep(
   overlay: TranscriptReadOverlay,
   step: DecodedAntigravityStep
 ): void {
-  const { base, patchedTurns, appendedTurns, addedRecordIds } = overlay
+  const { base, appendedTurns, addedRecordIds } = overlay
   const baseCount = base.rawTurns.length
   const existing = addedRecordIds.get(step.recordId) ?? base.seenRecordIds.get(step.recordId)
-  const mutableTurn = (index: number): RawTurn | undefined => {
-    if (index >= baseCount) {
-      return appendedTurns[index - baseCount]
-    }
-    let patched = patchedTurns.get(index)
-    if (!patched && base.rawTurns[index]) {
-      const orig = base.rawTurns[index]!
-      patched = { user: orig.user, assistants: [...orig.assistants] }
-      patchedTurns.set(index, patched)
-    }
-    return patched
-  }
   if (existing) {
-    const turn = mutableTurn(existing.turnIndex)
+    const turn = mutableOverlayTurn(overlay, existing.turnIndex)
     if (turn && existing.assistantIndex === undefined && step.role === 'user') {
       turn.user = step
       turn.finalized = undefined
     } else if (turn && existing.assistantIndex !== undefined && step.role === 'assistant') {
-      turn.assistants[existing.assistantIndex] = step
+      const prev = turn.assistants[existing.assistantIndex]
+      turn.assistants[existing.assistantIndex] = prev?.afterSystemMessage
+        ? { ...step, afterSystemMessage: true }
+        : step
       turn.finalized = undefined
     }
     return
@@ -95,14 +127,14 @@ export function recordTranscriptStep(
   const total = baseCount + appendedTurns.length
   const turnIndex = total === 0 ? 0 : total - 1
   const current =
-    (total === 0 ? undefined : mutableTurn(turnIndex)) ??
+    (total === 0 ? undefined : mutableOverlayTurn(overlay, turnIndex)) ??
     (() => {
       const created: RawTurn = { user: null, assistants: [] }
       appendedTurns.push(created)
       return created
     })()
   addedRecordIds.set(step.recordId, { turnIndex, assistantIndex: current.assistants.length })
-  current.assistants.push(step)
+  current.assistants.push(current.sawSystemMessage ? { ...step, afterSystemMessage: true } : step)
   current.finalized = undefined
 }
 

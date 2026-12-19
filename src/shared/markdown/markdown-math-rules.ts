@@ -28,13 +28,11 @@ export function rejectsSingleDollarOpen(next: string | undefined): boolean {
   return isMathDelimiterSpace(next)
 }
 
-/** A number ending at a space or `!):;?` (`$5 or`) is a price unless the body is TeX with no bare word. */
+/** A number ending at a space or `!):;?` is a price when a bare word follows (`$5 for`), or when a
+ *  TeX-free body is no finished expression (`5 (`, `15 /`): the next price or formula cut it off. */
 export function isDollarAmount(body: string): boolean {
   if (!/^[0-9][0-9.,]*[ \t\r\n!):;?]/.test(body)) {
     return false
-  }
-  if (!/\\[a-zA-Z]|[\^_]/.test(body)) {
-    return true
   }
   const hasBareWord = dollarAmountWordScanner()
   for (const char of body) {
@@ -42,7 +40,26 @@ export function isDollarAmount(body: string): boolean {
       return true
     }
   }
-  return false
+  return !/\\[a-zA-Z]|[\^_]/.test(body) && !isFinishedExpression(body)
+}
+
+/** Ends on a term (a letter, digit, closing bracket or one of `!%|°…∞.`) with its brackets nested.
+ *  A bare `%` is a TeX comment that would hide the rest, so only `\%` passes. */
+function isFinishedExpression(body: string): boolean {
+  if (
+    !/[\p{L}\p{M}\p{N}\p{Pe}!%|°…∞.]$/u.test(body) ||
+    body.replace(/\\[\s\S]/g, '').includes('%')
+  ) {
+    return false
+  }
+  let depth = 0
+  for (const [bracket] of body.matchAll(/[\p{Ps}\p{Pe}]/gu)) {
+    depth += /\p{Ps}/u.test(bracket) ? 1 : -1
+    if (depth < 0) {
+      return false
+    }
+  }
+  return depth === 0
 }
 
 /** Takes a `$` body one character at a time and returns true once it starts with an amount and has

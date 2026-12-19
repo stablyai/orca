@@ -155,7 +155,7 @@ export function githubWake(repo: string, thread: EvalGithubThread, text: string)
     text,
     note: pointers.join('\n'),
     context: []
-  })
+  }).text
 }
 
 /** The state a GitHub wake runs in: its conversation, on the owner's GitHub. */

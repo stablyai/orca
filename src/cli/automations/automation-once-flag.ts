@@ -7,9 +7,6 @@ import { RuntimeClientError } from '../runtime/connection/types'
 /** The wait --once and --by ask for; undefined when neither is given. */
 export function getOnceFlags(flags: Map<string, string | boolean>): AutomationOnce | undefined {
   const once = flags.get('once')
-  if (typeof once === 'string') {
-    throw new RuntimeClientError('invalid_argument', '--once does not take a value')
-  }
   const raw = getPresentStringFlag(flags, 'by')
   if (raw === undefined) {
     return once === true ? {} : undefined

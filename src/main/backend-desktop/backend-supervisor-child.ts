@@ -3,7 +3,10 @@ import { dirname } from 'node:path'
 import { MessageChannelMain, utilityProcess, type UtilityProcess } from 'electron'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
-import { resolveDesktopBunAotRuntimePath } from '../../shared/runtime/desktop-bun-aot-runtime'
+import {
+  desktopAppResourcesPathEnv,
+  resolveDesktopBunAotRuntimePath
+} from '../../shared/runtime/desktop-bun-aot-runtime'
 import { deleteEnvKeys } from '../../shared/runtime/install-sibling-require'
 import { buildOrcaInternalChildArgs } from '../../shared/runtime/orcad-internal-child'
 import { createBackendParentIpcBridge } from '../backend/backend-ipc-port'
@@ -34,6 +37,7 @@ import {
   createResettableTimer,
   type BackendSupervisorOptions
 } from './backend-supervisor-state'
+import { startBunAotHelperHealthProbe } from '../runtime/bun-aot-runtime-health'
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
 
 export function spawnBackendChild(args: {
@@ -65,7 +69,11 @@ export function spawnBackendChild(args: {
           cwd: dirname(desktopAotRuntime),
           stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
           env: (() => {
-            const env = { ...process.env, ...withInheritedWorkerCompileCacheEnv().env }
+            const env = {
+              ...process.env,
+              ...withInheritedWorkerCompileCacheEnv().env,
+              ...desktopAppResourcesPathEnv()
+            }
             deleteEnvKeys(env, ['BUN_OPTIONS', 'BUN_BE_BUN'])
             return env
           })()
@@ -86,6 +94,7 @@ export function spawnBackendChild(args: {
         ...withInheritedWorkerCompileCacheEnv(),
         stdio: ['ignore', 'ignore', 'pipe']
       })
+  const healthProbe = startBunAotHelperHealthProbe('backend', bridge !== null)
   let isReady = false,
     settled = false,
     disposed = false,
@@ -187,6 +196,7 @@ export function spawnBackendChild(args: {
         incarnation = message.incarnation
         settled = true
         startupTimer.clear()
+        healthProbe.markReady(childPid ?? child.pid)
         control.notePeerActivity()
         args.onReady(child, incarnation)
         resolve()

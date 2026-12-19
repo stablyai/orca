@@ -2,16 +2,24 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { EditorTabView } from '../../editor/views/editor-tab-view-types'
 
-/** An edit-mode file's restorable record, as the window saves it. */
-export const EditorFileRecord = lazyZodSchema(() =>
-  z.object({
+function baseEditorFileFields() {
+  return {
     filePath: z.string().min(1),
     relativePath: z.string(),
     language: z.string(),
     runtimeEnvironmentId: z.string().nullable().optional(),
     externalSshTargetId: z.string().min(1).optional(),
-    readOnly: z.literal(true).optional(),
-    liveTail: z.literal(true).optional()
+    readOnly: z.literal(true).optional()
+  }
+}
+
+/** An edit-mode file's restorable record, as the window saves it. */
+export const EditorFileRecord = lazyZodSchema(() =>
+  z.object({
+    ...baseEditorFileFields(),
+    liveTail: z.literal(true).optional(),
+    isUntitled: z.literal(true).optional(),
+    deleteUntouchedOnClose: z.boolean().optional()
   })
 )
 
@@ -21,7 +29,8 @@ const EDITOR_VIEW_MODES: ReadonlySet<unknown> = new Set<EditorTabView['mode']>([
   'markdown-preview',
   'conflict-review',
   'check-details',
-  'git-graph'
+  'git-graph',
+  'pull-request'
 ])
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -39,6 +48,6 @@ function isEditorTabView(value: unknown): value is EditorTabView {
 export const EditorViewRecord = lazyZodSchema(() =>
   z.object({
     view: z.custom<EditorTabView>(isEditorTabView, 'Invalid editor tab view'),
-    file: EditorFileRecord.omit({ liveTail: true })
+    file: z.object(baseEditorFileFields())
   })
 )

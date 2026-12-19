@@ -1,24 +1,26 @@
 // Local async JSON state for Feishu/Lark: active threads, seen people, and 7-day message_id dedup.
-import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
 import {
   capForApp,
+  clonePendingStatusCard,
   deleteForApp,
-  isEnoent,
+  listForApp,
   pairKey,
-  parseSnapshot,
+  readSnapshotFile,
+  serializeSnapshot,
+  writeSnapshotFile,
+  type LarkPendingStatusCard,
   type LarkSeenPerson,
   type LarkThreadRecord
 } from './lark-state-codec'
 
-export type { LarkSeenPerson, LarkThreadRecord }
+export type { LarkPendingStatusCard, LarkSeenPerson, LarkThreadRecord }
 
 export const LARK_SEEN_MESSAGE_TTL_MS = 7 * 24 * 60 * 60 * 1_000
 const PRUNE_EVERY_INSERTS = 100
 const MAX_THREADS_PER_APP = 1_000
 const MAX_SEEN_PEOPLE_PER_APP = 2_000
 const MAX_SEEN_MESSAGES = 50_000
+const MAX_PENDING_CARDS_PER_APP = 500
 const DEFAULT_PERSIST_DEBOUNCE_MS = 50
 
 export class LarkStateStore {
@@ -29,6 +31,7 @@ export class LarkStateStore {
     string,
     { appId: string; messageId: string; seenAt: number }
   >()
+  private readonly pendingStatusCards = new Map<string, LarkPendingStatusCard>()
   private insertsSincePrune = 0
   private dirty = false
   private closed = false
@@ -36,6 +39,7 @@ export class LarkStateStore {
   private loaded = false
   private persistTimer: ReturnType<typeof setTimeout> | null = null
   private flushChain: Promise<void> = Promise.resolve()
+  private lastWriteError: unknown = null
   private readonly persistDebounceMs: number
 
   constructor(filePath: string = ':memory:', options?: { persistDebounceMs?: number }) {
@@ -58,32 +62,18 @@ export class LarkStateStore {
   }
 
   private async readSnapshot(): Promise<void> {
-    let raw: string
-    try {
-      raw = await readFile(this.filePath, 'utf8')
-    } catch (error) {
-      if (isEnoent(error)) {
-        this.loaded = true
-        return
-      }
-      console.warn('[lark] Failed to read state file; keeping it untouched:', error)
+    const res = await readSnapshotFile(this.filePath)
+    if (res.status === 'error') {
       return
     }
-    const snapshot = parseSnapshot(raw)
-    if (typeof snapshot === 'string') {
-      // Preserve unreadable or newer-version state files instead of overwriting them.
-      await rename(this.filePath, `${this.filePath}.${snapshot}.bak`)
-      this.loaded = true
-      return
-    }
-    for (const thread of snapshot.threads) {
-      this.threads.set(pairKey(thread.appId, thread.threadId), thread)
-    }
-    for (const person of snapshot.seenPeople) {
-      this.seenPeople.set(pairKey(person.appId, person.openId), person)
-    }
-    for (const seen of snapshot.seenMessages) {
-      this.seenMessages.set(pairKey(seen.appId, seen.messageId), seen)
+    if (res.status === 'ok') {
+      const { threads, seenPeople, seenMessages, pendingStatusCards = [] } = res.snapshot
+      threads.forEach((t) => this.threads.set(pairKey(t.appId, t.threadId), t))
+      seenPeople.forEach((p) => this.seenPeople.set(pairKey(p.appId, p.openId), p))
+      seenMessages.forEach((m) => this.seenMessages.set(pairKey(m.appId, m.messageId), m))
+      pendingStatusCards.forEach((c) =>
+        this.pendingStatusCards.set(pairKey(c.appId, c.messageId), clonePendingStatusCard(c))
+      )
     }
     this.loaded = true
   }
@@ -98,11 +88,8 @@ export class LarkStateStore {
     }
     this.seenMessages.delete(key)
     this.seenMessages.set(key, { appId, messageId, seenAt: now })
-    for (const oldest of this.seenMessages.keys()) {
-      if (this.seenMessages.size <= MAX_SEEN_MESSAGES) {
-        break
-      }
-      this.seenMessages.delete(oldest)
+    while (this.seenMessages.size > MAX_SEEN_MESSAGES) {
+      this.seenMessages.delete(this.seenMessages.keys().next().value!)
     }
     this.insertsSincePrune += 1
     this.schedulePersist()
@@ -138,12 +125,7 @@ export class LarkStateStore {
     return removed
   }
 
-  recordSeenPerson(
-    appId: string,
-    openId: string,
-    name: string = '',
-    now: number = Date.now()
-  ): void {
+  recordSeenPerson(appId: string, openId: string, name = '', now = Date.now()): void {
     const key = pairKey(appId, openId)
     const existing = this.seenPeople.get(key)
     this.seenPeople.set(key, {
@@ -157,14 +139,7 @@ export class LarkStateStore {
   }
 
   listSeenPeople(appId: string): LarkSeenPerson[] {
-    const out: LarkSeenPerson[] = []
-    for (const entry of this.seenPeople.values()) {
-      if (entry.appId === appId) {
-        out.push({ ...entry })
-      }
-    }
-    out.sort((a, b) => b.lastSeenAt - a.lastSeenAt)
-    return out
+    return listForApp(this.seenPeople.values(), appId, (entry) => entry.lastSeenAt)
   }
 
   upsertThread(input: {
@@ -175,19 +150,46 @@ export class LarkStateStore {
     botId: string
     now?: number
   }): void {
-    const now = input.now ?? Date.now()
-    const key = pairKey(input.appId, input.threadId)
+    const { now = Date.now(), ...fields } = input
+    const key = pairKey(fields.appId, fields.threadId)
     const existing = this.threads.get(key)
     this.threads.set(key, {
-      appId: input.appId,
-      threadId: input.threadId,
-      rootMessageId: input.rootMessageId,
-      chatId: input.chatId,
-      botId: input.botId,
+      ...existing,
+      ...fields,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now
     })
-    capForApp(this.threads, input.appId, MAX_THREADS_PER_APP, (thread) => thread.updatedAt)
+    capForApp(this.threads, fields.appId, MAX_THREADS_PER_APP, (thread) => thread.updatedAt)
+    this.schedulePersist()
+  }
+
+  recordThreadHandled(
+    appId: string,
+    threadId: string,
+    createTime: string | null | undefined,
+    now = Date.now(),
+    reset = false
+  ): void {
+    const key = pairKey(appId, threadId)
+    const existing = this.threads.get(key)
+    if (!existing) {
+      return
+    }
+    if (createTime === null) {
+      if (existing.lastHandledCreateTime) {
+        const { lastHandledCreateTime: _cleared, ...rest } = existing
+        this.threads.set(key, { ...rest, updatedAt: now })
+        this.schedulePersist()
+      }
+      return
+    }
+    const nextMs = createTime?.trim() ? Number(createTime) : Number.NaN
+    if (!Number.isFinite(nextMs)) {
+      return
+    }
+    const prev = existing.lastHandledCreateTime
+    const lastHandledCreateTime = !reset && prev && Number(prev) > nextMs ? prev : createTime
+    this.threads.set(key, { ...existing, updatedAt: now, lastHandledCreateTime })
     this.schedulePersist()
   }
 
@@ -212,34 +214,65 @@ export class LarkStateStore {
   }
 
   listThreadsForApp(appId: string): LarkThreadRecord[] {
-    const out: LarkThreadRecord[] = []
-    for (const entry of this.threads.values()) {
-      if (entry.appId === appId) {
-        out.push({ ...entry })
-      }
+    return listForApp(this.threads.values(), appId, (entry) => entry.updatedAt)
+  }
+
+  upsertPendingStatusCard(card: LarkPendingStatusCard): void {
+    const key = pairKey(card.appId, card.messageId)
+    this.pendingStatusCards.set(key, clonePendingStatusCard(card, true))
+    capForApp(this.pendingStatusCards, card.appId, MAX_PENDING_CARDS_PER_APP, (e) => e.createdAt)
+    this.schedulePersist()
+  }
+
+  hasPendingStatusCard(appId: string, messageId: string): boolean {
+    return this.pendingStatusCards.has(pairKey(appId, messageId))
+  }
+
+  getPendingStatusCard(appId: string, messageId: string): LarkPendingStatusCard | undefined {
+    const entry = this.pendingStatusCards.get(pairKey(appId, messageId))
+    return entry ? clonePendingStatusCard(entry) : undefined
+  }
+
+  removePendingStatusCard(appId: string, messageId: string): boolean {
+    const removed = this.pendingStatusCards.delete(pairKey(appId, messageId))
+    if (removed) {
+      this.schedulePersist()
     }
-    out.sort((a, b) => b.updatedAt - a.updatedAt)
-    return out
+    return removed
+  }
+
+  listPendingStatusCards(appId: string, externalId?: string): LarkPendingStatusCard[] {
+    return [...this.pendingStatusCards.values()]
+      .filter((e) => e.appId === appId && (externalId === undefined || e.externalId === externalId))
+      .map((e) => clonePendingStatusCard(e))
+      .sort((a, b) => a.createdAt - b.createdAt)
   }
 
   purgeApp(appId: string): void {
-    const t = deleteForApp(this.threads, appId)
-    const p = deleteForApp(this.seenPeople, appId)
-    const m = deleteForApp(this.seenMessages, appId)
-    if (t || p || m) {
+    if (
+      [this.threads, this.seenPeople, this.seenMessages, this.pendingStatusCards]
+        .map((m) => deleteForApp(m, appId))
+        .some(Boolean)
+    ) {
       this.schedulePersist()
     }
   }
 
-  async flush(): Promise<void> {
+  async flush(options?: { throwOnError?: boolean }): Promise<void> {
     if (this.persistTimer) {
       clearTimeout(this.persistTimer)
       this.persistTimer = null
+    }
+    if (options?.throwOnError && this.filePath !== ':memory:' && !this.loaded) {
+      throw new Error('Lark state store is not loaded')
     }
     if (this.dirty && this.loaded) {
       this.enqueuePersist()
     }
     await this.flushChain
+    if (options?.throwOnError && this.lastWriteError !== null) {
+      throw this.lastWriteError
+    }
   }
 
   /** Writes what the debounce still holds, then stops persisting. */
@@ -272,28 +305,24 @@ export class LarkStateStore {
         }
         this.dirty = false
         await this.writeSnapshot()
+        this.lastWriteError = null
       })
       .catch((error) => {
+        this.dirty = true
+        this.lastWriteError = error
         console.warn('[lark] Failed to persist state file:', error)
       })
   }
 
   private async writeSnapshot(): Promise<void> {
-    const payload = JSON.stringify({
-      version: 1,
-      threads: [...this.threads.values()],
-      seenPeople: [...this.seenPeople.values()],
-      seenMessages: [...this.seenMessages.values()]
-    })
-    const dir = dirname(this.filePath)
-    await mkdir(dir, { recursive: true, mode: 0o700 })
-    const tmpPath = `${this.filePath}.${process.pid}.${randomUUID()}.tmp`
-    try {
-      await writeFile(tmpPath, payload, { encoding: 'utf8', mode: 0o600 })
-      await rename(tmpPath, this.filePath)
-    } catch (error) {
-      await rm(tmpPath, { force: true }).catch(() => undefined)
-      throw error
-    }
+    await writeSnapshotFile(
+      this.filePath,
+      serializeSnapshot({
+        threads: this.threads.values(),
+        seenPeople: this.seenPeople.values(),
+        seenMessages: this.seenMessages.values(),
+        pendingStatusCards: [...this.pendingStatusCards.values()]
+      })
+    )
   }
 }

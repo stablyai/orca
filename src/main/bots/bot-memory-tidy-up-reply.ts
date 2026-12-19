@@ -35,6 +35,8 @@ export function startTidyUpTurn(
         const send = await deps.sessions.startConversation(bot, {
           sessionId,
           text: prompt,
+          // The whole Tidy-up prompt is quoted data (the bot's memory and chats), never a command.
+          run: { quoted: [[0, prompt.length]] },
           beforeFirstMessage: gate.beforeFirstMessage,
           beforeDelivery: gate.beforeDelivery,
           title: 'Tidy-up',

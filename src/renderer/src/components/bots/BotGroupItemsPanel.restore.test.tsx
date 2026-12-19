@@ -27,8 +27,8 @@ const store = vi.hoisted(() => {
   return { reads, bots }
 })
 
-const NOW = { needs: [], stoppedForSignIn: [], working: 0, needsYou: 0 }
-const ACTIVITY = { runs: [] }
+const NOW = { needs: [], ownNeeds: [], stoppedForSignIn: [], working: 0, needsYou: 0 }
+const ACTIVITY = { workers: [], inProgress: [], runs: [] }
 const FACES = { retain: () => () => {}, retryFailed: () => {} }
 const retry = (): void => {}
 
@@ -40,13 +40,30 @@ vi.mock('@/lib/bot-hosts', async (importOriginal) => ({
 }))
 vi.mock('./items/use-bot-items', async () => {
   const { botRefKey: keyOf } = await import('@/lib/bot-hosts')
-  const NO_CHAT = { read: null, failed: false, retry: () => {}, readMore: async () => null }
   return {
     KEPT_ITEM_LISTS: 20,
     readMoreBotItems: async () => null,
-    useBotChatItems: () => NO_CHAT,
-    useBotItems: (bot: Bot) => {
+    useBotChatItems: (bot: BotRef, chatIds: readonly string[] | null) => {
+      if (chatIds !== null && chatIds.length === 0) {
+        return {
+          read: { items: [], counts: {}, seenEventId: 'e0' },
+          failed: false,
+          landed: true,
+          retry,
+          readMore: async () => null
+        }
+      }
       const kept = store.reads.get(keyOf(bot))
+      return {
+        read: kept?.read ?? null,
+        failed: kept?.state === 'failed',
+        landed: kept?.landed ?? false,
+        retry,
+        readMore: async () => null
+      }
+    },
+    useBotItems: (bot: Bot | null) => {
+      const kept = bot ? store.reads.get(keyOf(bot)) : undefined
       return {
         read: kept?.read ?? null,
         state: kept?.state ?? 'loading',
@@ -57,6 +74,19 @@ vi.mock('./items/use-bot-items', async () => {
     }
   }
 })
+vi.mock('./use-bot-chat-tree', () => ({
+  useBotChatTree: () => ({ chats: [], state: 'ready', refreshFailed: false, landed: true, retry })
+}))
+vi.mock('@/lib/bot-own-work', () => ({
+  useBotOthersWorkScope: () => ({
+    hasChat: () => false,
+    hasPane: () => false,
+    hasDispatch: () => false,
+    hasAutomation: () => false,
+    hasWorkspace: () => false
+  })
+}))
+vi.mock('@/lib/bot-group-list', () => ({ useBotGroups: () => [] }))
 vi.mock('./items/use-bot-items-seen-mark', () => ({
   useBotItemsSeenMark: (_bot: Bot, read: BotItemsListRead | null) => read?.seenEventId ?? null
 }))
@@ -66,7 +96,9 @@ vi.mock('./bot-automation-card', () => ({
   botAutomationCardRows: () => [],
   botNextRun: () => null
 }))
-vi.mock('./BotGroupPanelHeader', () => ({ BotGroupPanelHeader: () => null }))
+vi.mock('./BotGroupPanelHeader', () => ({
+  BotGroupPanelHeader: ({ filter }: { filter: React.ReactNode }) => filter
+}))
 vi.mock('./items/BotItemsFilter', () => ({
   BotItemsFilterButton: () => null,
   botItemChatName: () => 'chat'
@@ -100,11 +132,20 @@ vi.mock('./items/BotItemsList', () => ({
         </button>
       ))
 }))
-vi.mock('./items/BotItemPane', () => ({
-  BotItemPane: ({ bot, offline }: { bot: Bot; offline: boolean }) => (
-    <div data-testid="pane" data-bot={bot.id} data-offline={String(offline)} />
-  )
-}))
+vi.mock('./items/BotItemPane', async () => {
+  const { useContext } = await import('react')
+  const { BotItemRoomContext } = await import('./items/bot-item-link-context')
+  return {
+    BotItemPane: ({ bot, offline }: { bot: Bot; offline: boolean }) => (
+      <div
+        data-testid="pane"
+        data-bot={bot.id}
+        data-offline={String(offline)}
+        data-room={useContext(BotItemRoomContext)?.id}
+      />
+    )
+  }
+})
 
 // Only what the panel and its readers read of a bot.
 type TestBot = BotRef & { name: string; avatar: null; paused: boolean }
@@ -175,9 +216,9 @@ function mount(group: BotGroup): void {
 }
 
 /** Opens a row, then unmounts as a workspace switch does; the walk keeps the item. */
-function openThenLeave(group: BotGroup, title: string): void {
+async function openThenLeave(group: BotGroup, title: string): Promise<void> {
   mount(group)
-  fireEvent.click(screen.getByText(title))
+  fireEvent.click(await screen.findByText(title))
   expect(screen.getByTestId('pane')).toBeTruthy()
   cleanup()
 }
@@ -196,26 +237,29 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
-it('reopens a paired member’s item from its kept list while its computer is offline', () => {
+it('reopens a paired member’s item from its kept list while its computer is offline', async () => {
   const group = makeGroup()
-  openThenLeave(group, pairedItem.title)
+  await openThenLeave(group, pairedItem.title)
   hosts('offline')
   read(paired, kept([pairedItem]))
   mount(group)
-  expect(pane()?.dataset.bot).toBe('p')
+  await waitFor(() => expect(pane()?.dataset.bot).toBe('p'))
   expect(pane()?.dataset.offline).toBe('true')
 })
 
 it('closes it when its list was let go, and leaves the local members’ list usable', async () => {
   const group = makeGroup()
-  openThenLeave(group, pairedItem.title)
+  await openThenLeave(group, pairedItem.title)
   hosts('offline')
   read(paired, evicted)
   mount(group)
   // The offline member can't say the item is its own, so it isn't held: the list is the local one.
-  await waitFor(() => expect(listDisabled()).toBe(false))
+  const localRow = await screen.findByText(localItem.title)
+  expect(listDisabled()).toBe(false)
   expect(pane()).toBeNull()
-  fireEvent.click(screen.getByText(localItem.title))
+  fireEvent.click(localRow)
   expect(pane()?.dataset.bot).toBe('a')
   expect(pane()?.dataset.offline).toBe('false')
+  // Its files open beside the room, not in the member's own chat.
+  expect(pane()?.dataset.room).toBe(group.id)
 })

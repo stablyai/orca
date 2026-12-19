@@ -9,6 +9,7 @@ import {
   renameDurable,
   writeTempFileDurable
 } from '../../../filesystem/durable-file-write'
+import { withFileTransactionLock } from '../../../filesystem/file-transaction-lock'
 import { storedAgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import {
   normalizeState,
@@ -78,4 +79,19 @@ export async function publishRecoveryCapsuleState(
     MAX_CAPSULE_BYTES
   )
   await writeRecoveryFileDurable(filePath, serialized)
+}
+
+// Serialize same-capsule calls ahead of the cross-process file lock so reads and writes never self-contend.
+export function createRecoveryCapsuleLock(
+  filePath: string
+): <T>(apply: () => Promise<T>) => Promise<T> {
+  let tail: Promise<void> = Promise.resolve()
+  return <T>(apply: () => Promise<T>): Promise<T> => {
+    const run = tail.then(() => withFileTransactionLock(filePath, apply))
+    tail = run.then(
+      () => {},
+      () => {}
+    )
+    return run
+  }
 }

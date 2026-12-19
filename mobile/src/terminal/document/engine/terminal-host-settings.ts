@@ -19,13 +19,13 @@ export function applyTerminalHostSettings(
   }
   const previous = scope.scrollbackRows
   scope.scrollbackRows = scrollbackRows
-  // A buffer that may already have dropped rows (by line feeds or a narrowing reflow) keeps its size
-  // until the next init: resizing it would move rows under the selection and OSC-link bookkeeping.
+  // A full buffer keeps its size until the next init: under a full-screen program a smaller scrollback
+  // drops normal-screen rows unseen, since only the active screen's onTrim is observed.
   const term = scope.term
   if (term) {
     const limit = Math.min(previous, scrollbackRows) + (term.rows || 0)
     const heldRows = term.buffer.normal?.length ?? term.buffer.active.length
-    if (scope.linesEverWritten >= limit || heldRows >= limit) {
+    if (heldRows >= limit) {
       return
     }
   }

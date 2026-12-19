@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import { useRepoAssignees } from '@/lib/work-items/github/useGitHubRepoMetadata'
 import { useRepoAssigneesBySlug } from '@/lib/work-items/github/useGitHubSlugMetadata'
@@ -19,6 +19,7 @@ import type { PullRequestPageProjectOrigin } from '../page-types'
 import { createReviewerRequestActions } from './request-actions'
 import { ReviewerPicker } from './picker'
 import { ReviewerRequestedList } from './requested-list'
+import { appStoreActions } from '@/store/actions'
 
 export function PRReviewersPanel({
   item,
@@ -53,7 +54,7 @@ export function PRReviewersPanel({
     repoId: item.repoId,
     reviewRequests: item.reviewRequests
   }))
-  const patchWorkItem = useAppStore((s) => s.patchWorkItem)
+  const patchWorkItem = appStoreActions.patchWorkItem
   const ownerTarget = useAppStore(
     useShallow((s) => getGitHubRepoRoutingTarget(s, item.repoId ?? null, sourceContext))
   )

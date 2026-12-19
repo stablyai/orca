@@ -31,8 +31,9 @@ function isBodyContentTypeField(bytes: Buffer, at: number, length: number): bool
   )
 }
 
-function holdsContentTypeField(bytes: Buffer): boolean {
-  return FORM_CONTENT_TYPES.some(({ type, exact }) => {
+function countContentTypeFields(bytes: Buffer): number {
+  let count = 0
+  for (const { type, exact } of FORM_CONTENT_TYPES) {
     for (let at = bytes.indexOf(type, 8); at !== -1; at = bytes.indexOf(type, at + 2)) {
       if (at < 8 + BODY_PREFIX_BYTES) {
         continue
@@ -40,16 +41,16 @@ function holdsContentTypeField(bytes: Buffer): boolean {
       const length = bytes.readUInt32LE(at - 4)
       const lengthFits = exact ? length * 2 === type.length : length * 2 >= type.length
       if (lengthFits && isBodyContentTypeField(bytes, at, length)) {
-        return true
+        count += 1
       }
     }
-    return false
-  })
+  }
+  return count
 }
 
-export function readBrowserPageStateFormData(
+export function readBrowserPageStateFormDataCount(
   pageState: string | undefined
-): BrowserPageStateFormData {
+): number | 'unknown' {
   if (!pageState) {
     return 'unknown'
   }
@@ -61,20 +62,41 @@ export function readBrowserPageStateFormData(
   if (version < SUPPORTED_VERSIONS.min || version > SUPPORTED_VERSIONS.max) {
     return 'unknown'
   }
-  return holdsContentTypeField(bytes) ? 'form-data' : 'none'
+  return countContentTypeFields(bytes)
 }
 
-/** The current history entry's form data; unknown until the page commits or once it is gone. */
-export function readBrowserGuestCurrentFormData(
-  guest: Electron.WebContents
+export function readBrowserPageStateFormData(
+  pageState: string | undefined
 ): BrowserPageStateFormData {
+  const count = readBrowserPageStateFormDataCount(pageState)
+  if (count === 'unknown') {
+    return 'unknown'
+  }
+  return count > 0 ? 'form-data' : 'none'
+}
+
+/** Number of frame POST bodies in the current history entry; unknown until committed or if gone. */
+export function readBrowserGuestCurrentFormDataCount(
+  guest: Electron.WebContents
+): number | 'unknown' {
   try {
     const history = guest.navigationHistory
-    return readBrowserPageStateFormData(
+    return readBrowserPageStateFormDataCount(
       history.getEntryAtIndex(history.getActiveIndex())?.pageState
     )
   } catch {
     // A destroyed guest throws; unknown keeps the page, and never breaks a navigation handler.
     return 'unknown'
   }
+}
+
+/** The current history entry's form data; unknown until the page commits or once it is gone. */
+export function readBrowserGuestCurrentFormData(
+  guest: Electron.WebContents
+): BrowserPageStateFormData {
+  const count = readBrowserGuestCurrentFormDataCount(guest)
+  if (count === 'unknown') {
+    return 'unknown'
+  }
+  return count > 0 ? 'form-data' : 'none'
 }

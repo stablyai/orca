@@ -30,7 +30,7 @@ function userThemeDirs(home: string, plat: NodeJS.Platform): string[] {
 }
 
 // Keeps lookups testable for every platform regardless of the host running the tests.
-function pathFor(plat: NodeJS.Platform): path.PlatformPath {
+export function pathFor(plat: NodeJS.Platform): path.PlatformPath {
   return plat === 'win32' ? path.win32 : path.posix
 }
 

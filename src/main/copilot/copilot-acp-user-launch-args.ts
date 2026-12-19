@@ -1,5 +1,6 @@
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 import { StructuredAgentArgumentsError } from '../native-chat/agent-launch/structured-agent-arguments-error'
 
 // Explicit allowlist of `copilot --acp`-safe user flags. Permission-widening flags (--yolo,
@@ -72,10 +73,9 @@ export function copilotUserHome(
   env: Readonly<Record<string, string | undefined>>,
   platform: NodeJS.Platform = process.platform
 ): string {
-  const configured =
-    platform === 'win32'
-      ? env.USERPROFILE?.trim() || env.HOME?.trim()
-      : env.HOME?.trim() || env.USERPROFILE?.trim()
+  const userProfile = readEnvironmentVariable(env, 'USERPROFILE', platform)?.trim()
+  const home = readEnvironmentVariable(env, 'HOME', platform)?.trim()
+  const configured = platform === 'win32' ? userProfile || home : home || userProfile
   return configured || homedir()
 }
 

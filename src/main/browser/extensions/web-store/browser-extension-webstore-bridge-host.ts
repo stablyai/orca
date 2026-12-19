@@ -7,6 +7,7 @@ import {
   type ChromeWebStoreReply
 } from '../../../../shared/browser/extensions/browser-extension-webstore'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
+import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { getBrowserExtensionProfileIdForSession } from '../api-runtime/browser-extension-api-host'
 import { getBrowserExtensionInstallStore } from '../installation/browser-extension-install-store'
 import { toChromeWebStoreExtensionInfo } from './browser-extension-webstore-events'
@@ -99,9 +100,13 @@ export function resolveChromeWebStoreFrame(
 }
 
 function listEnabledForProfile(profileId: string): Record<string, unknown>[] {
-  return getBrowserExtensionInstallStore()
-    .list()
-    .filter((extension) => isBrowserExtensionEnabledInProfile(profileId, extension.id))
+  const installed = getBrowserExtensionInstallStore().list()
+  if (installed.length === 0) {
+    return []
+  }
+  const enabled = new Set(browserSessionRegistry.getEnabledExtensionIds(profileId))
+  return installed
+    .filter((extension) => enabled.has(extension.id))
     .map(toChromeWebStoreExtensionInfo)
 }
 

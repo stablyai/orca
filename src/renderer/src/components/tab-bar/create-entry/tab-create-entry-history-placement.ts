@@ -18,7 +18,7 @@ function isTypedUrlOption(option: TabEntryOption): boolean {
 // Prefer workspace files over navigating away to remembered pages, including fuzzy file matches.
 function isFileOption(option: TabEntryOption): boolean {
   const { kind } = option.classification
-  return kind === 'existing-file' || kind === 'absolute-file' || kind === 'html-file-url'
+  return kind === 'existing-file' || kind === 'absolute-file' || kind === 'file-url'
 }
 
 function historyInsertIndex(

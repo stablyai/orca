@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import {
   LEAF_A,
@@ -13,7 +12,7 @@ import {
 const NEW_LEAF = '33333333-3333-4333-8333-333333333333'
 
 // Main writes the split into its parent's partition, then starts the terminal where the workspace launches.
-describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('a window split main starts', () => {
+describe('a window split main starts', () => {
   it('runs on the workspace’s connection even when the tab’s partition is local', async () => {
     const fixture = await setupMainOwnedWorkspace()
     const { runtime } = fixture

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -62,6 +62,8 @@ async function fixture(fileName = 'clipboard.png') {
             size: info.size,
             isDirectory: info.isDirectory(),
             mtime: info.mtimeMs,
+            ctime: info.ctimeMs,
+            mode: info.mode & 0o777,
             isLocalChatAttachment:
               checkLocalChatAttachment && info.isFile()
                 ? await isCurrentChatAttachment(storeRoot, filePath)
@@ -191,6 +193,22 @@ describe('local structured chat image attachment intake', () => {
       'This workspace changed hosts while attaching — drop the files again.'
     )
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'does not persist an image without read permissions',
+    async () => {
+      const { source, storeRoot } = await fixture()
+      await mkdir(storeRoot, { recursive: true })
+      await chmod(source, 0)
+      try {
+        const { chips } = await attach(source, { kind: 'local', structuredSessionId: 'chat' })
+        expect(chips.resolve).not.toHaveBeenCalled()
+        expect(await readdir(storeRoot)).toEqual([])
+      } finally {
+        await chmod(source, 0o600)
+      }
+    }
+  )
 
   it('reports a failed snapshot rather than keeping a raw path with an invalid image', async () => {
     const { source } = await fixture()

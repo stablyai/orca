@@ -19,6 +19,7 @@ import { UpdaterMenuChecks } from '../lifecycle/updater-menu-checks'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import { UpdaterCodedError, updaterErrorMessage } from '../lifecycle/updater-coded-error'
 import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
+import { getPlatformManifestName, requestReleaseHead } from './updater-release-readiness'
 
 function profileStateRollbackError(targetVersion: string): UpdaterCodedError | null {
   return predatesSqliteProfileStorage(app.getVersion(), targetVersion)
@@ -79,8 +80,7 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
       updater.disableDifferentialDownload = true
       updater.setFeedURL(getGenericUpdateFeedOptions(feed.url))
       const attemptId = this.beginUpdateCheckAttempt()
-      this.markUpdateCheckLaunched(attemptId)
-      await updater.checkForUpdates()
+      await this.launchUpdateCheck(attemptId)
       this.handleSettledUpdateCheckPromise(attemptId)
     } catch (error) {
       this.userInitiatedCheck = false
@@ -157,17 +157,36 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
       this.userInitiatedCheck = true
       this.sendStatus({ state: 'checking', userInitiated: true })
 
+      // Begin the pinned attempt before any async probe so a failing background preflight
+      // cannot clear isPinnedBuildActive / allowDowngrade while we await HEAD.
+      const attemptId = this.beginUpdateCheckAttempt()
+      let useLegacyWindowsChannel = false
+      if (process.platform === 'win32' && !hasDedicatedReleaseRepo(channel)) {
+        // Pre-bridge historical tags only published latest*.yml; only fall back on a confirmed 404
+        // so bridge/post-switch releases always read stable*.yml.
+        const bridgeHead = await requestReleaseHead(
+          `${target.feedUrl}/${getPlatformManifestName()}`,
+          'manual'
+        )
+        if (!this.isActiveUpdateCheckAttempt(attemptId)) {
+          return
+        }
+        useLegacyWindowsChannel = bridgeHead?.statusCode === 404
+      }
       const updater = this.getAutoUpdater()
       // Explicit older-tag jumps must bypass newer-only filtering.
       updater.allowDowngrade = true
       updater.disableDifferentialDownload = true
       updater.allowPrerelease = true
       console.info(`[updater] pinned to ${channel} build ${target.tag} → ${target.feedUrl}`)
-      updater.setFeedURL(getGenericUpdateFeedOptions(target.feedUrl))
+      updater.setFeedURL(
+        getGenericUpdateFeedOptions(target.feedUrl, {
+          releaseChannel: channel,
+          useLegacyWindowsChannel
+        })
+      )
       this.availableReleaseUrl = target.feedUrl
-      const attemptId = this.beginUpdateCheckAttempt()
-      this.markUpdateCheckLaunched(attemptId)
-      await updater.checkForUpdates()
+      await this.launchUpdateCheck(attemptId)
       this.handleSettledUpdateCheckPromise(attemptId)
     } catch (error) {
       this.userInitiatedCheck = false

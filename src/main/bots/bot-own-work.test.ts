@@ -100,6 +100,7 @@ function read(
     reader,
     sources: {
       getOrchestrationDb: () => db,
+      getExistingOrchestrationDb: () => db,
       listAutomationRuns: () => [],
       showAutomation: () => {
         throw new Error('gone')
@@ -246,6 +247,7 @@ it('shows each reader, in Chats by default, exactly the chats and live workers t
   }
   const sources = {
     getOrchestrationDb: () => db,
+    getExistingOrchestrationDb: () => db,
     listAutomationRuns: () => [],
     showAutomation: () => {
       throw new Error('gone')
@@ -306,6 +308,7 @@ it('keeps a chat in Mine for a worker of theirs the rows leave out, an older fin
   }
   const sources = {
     getOrchestrationDb: () => db,
+    getExistingOrchestrationDb: () => db,
     listAutomationRuns: () => [],
     showAutomation: () => {
       throw new Error('gone')

@@ -13,7 +13,6 @@ import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramCredentialStore } from './telegram-credential-store'
 import { buildTelegramDiagnosticsBundle } from './telegram-diagnostics'
 import { TelegramHostService } from './telegram-host-service'
-import { TELEGRAM_MEDIA_ERROR_NOTICE, TELEGRAM_OVERSIZED_FILE_NOTICE } from './telegram-media'
 import { createTelegramPairingClient } from './telegram-pairing-client'
 import {
   cancelTelegramPairing,
@@ -382,7 +381,8 @@ describe('Telegram connector offline E2E', () => {
     expect(
       fake.recordedCalls.some(
         (c) =>
-          c.method === 'sendMessage' && String(c.body.text).includes(TELEGRAM_OVERSIZED_FILE_NOTICE)
+          c.method === 'sendMessage' &&
+          String(c.body.text).includes('Skipped dump.bin (over the 20 MB limit).')
       )
     ).toBe(true)
 
@@ -404,7 +404,10 @@ describe('Telegram connector offline E2E', () => {
     expect(
       fake.recordedCalls.some(
         (c) =>
-          c.method === 'sendMessage' && String(c.body.text).includes(TELEGRAM_MEDIA_ERROR_NOTICE)
+          c.method === 'sendMessage' &&
+          String(c.body.text).includes(
+            'Could not download missing.txt; please resend it or paste its text.'
+          )
       )
     ).toBe(true)
 
@@ -455,7 +458,10 @@ describe('Telegram connector offline E2E', () => {
     expect(await host.credentialStore.getBot('800101')).toBeNull()
   })
 
-  it('enforces Who can ask, forum topic routing, and owner-only inline approvals', async () => {
+  it('enforces Who can ask, forum topic routing, and member inline approvals', async () => {
+    bots[0] = makeBot('bot-scout', 'Scout', [
+      { id: '5002', name: 'Sam Rivera', source: 'telegram', workspaceId: '800101' }
+    ])
     await attachScoutAndPip()
 
     // Unauthorized user DM gets 1/hr notice and never reaches seam.
@@ -508,7 +514,7 @@ describe('Telegram connector offline E2E', () => {
       )
     })
 
-    // Inline approval prompt: unauthorized user click rejected with show_alert; owner click resolves.
+    // Inline approval prompt: stranger click rejected with show_alert; invited member click resolves.
     seamListener?.({
       kind: 'prompt',
       worktreeId: 'ws-bot-scout',
@@ -561,6 +567,7 @@ describe('Telegram connector offline E2E', () => {
           (c) =>
             c.method === 'answerCallbackQuery' &&
             c.body.callback_query_id === 'cb-unauth' &&
+            c.body.text === 'Only the owner or invited people can answer this.' &&
             c.body.show_alert === true
         )
       ).toBe(true)
@@ -570,8 +577,8 @@ describe('Telegram connector offline E2E', () => {
     fake.pushUpdate(SCOUT_TOKEN, {
       update_id: 4,
       callback_query: {
-        id: 'cb-owner',
-        from: { id: 5001, is_bot: false, first_name: 'Maya', last_name: 'Lin' },
+        id: 'cb-member',
+        from: { id: 5002, is_bot: false, first_name: 'Sam', last_name: 'Rivera' },
         data: approveData
       }
     })
@@ -582,6 +589,15 @@ describe('Telegram connector offline E2E', () => {
       externalId: 'telegram:800101:-1001234:topic:99',
       promptId: 'pr-1',
       optionId: 'allow'
+    })
+    await vi.waitFor(() => {
+      expect(
+        fake.recordedCalls.some(
+          (c) =>
+            c.method === 'editMessageText' &&
+            String(c.body.text ?? '').includes('✓ Approve by Sam Rivera')
+        )
+      ).toBe(true)
     })
   })
 

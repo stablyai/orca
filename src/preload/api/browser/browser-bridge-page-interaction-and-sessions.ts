@@ -4,6 +4,7 @@ import type {
   BrowserCleanPageCapture
 } from '../../../shared/browser/element-grab/browser-grab-clean-capture'
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type {
   BrowserServerDownloadCopyArgs,
   BrowserServerDownloadCopyResult
@@ -53,20 +54,17 @@ export const browserPageInteractionAndSessionsApi = {
   ): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: BrowserContextMenuRequestedEvent) =>
       callback(data)
-    ipcRenderer.on('browser:context-menu-requested', listener)
-    return () => ipcRenderer.removeListener('browser:context-menu-requested', listener)
+    return subscribeToIpc('browser:context-menu-requested', listener)
   },
   onContextMenuDismissed: (callback: (event: { browserPageId: string }) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: { browserPageId: string }) =>
       callback(data)
-    ipcRenderer.on('browser:context-menu-dismissed', listener)
-    return () => ipcRenderer.removeListener('browser:context-menu-dismissed', listener)
+    return subscribeToIpc('browser:context-menu-dismissed', listener)
   },
   onTargetUrlChanged: (callback: (event: BrowserTargetUrlChangedEvent) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: BrowserTargetUrlChangedEvent) =>
       callback(data)
-    ipcRenderer.on('browser:target-url-changed', listener)
-    return () => ipcRenderer.removeListener('browser:target-url-changed', listener)
+    return subscribeToIpc('browser:target-url-changed', listener)
   },
   onNavigationUpdate: (
     callback: (event: { browserPageId: string; url: string; title: string }) => void
@@ -75,8 +73,7 @@ export const browserPageInteractionAndSessionsApi = {
       _event: Electron.IpcRendererEvent,
       data: { browserPageId: string; url: string; title: string }
     ) => callback(data)
-    ipcRenderer.on('browser:navigation-update', listener)
-    return () => ipcRenderer.removeListener('browser:navigation-update', listener)
+    return subscribeToIpc('browser:navigation-update', listener)
   },
   onActivateView: (
     callback: (data: { worktreeId?: string; browserPageId?: string }) => void
@@ -85,8 +82,7 @@ export const browserPageInteractionAndSessionsApi = {
       _event: Electron.IpcRendererEvent,
       data: { worktreeId?: string; browserPageId?: string }
     ) => callback(data)
-    ipcRenderer.on('browser:activateView', listener)
-    return () => ipcRenderer.removeListener('browser:activateView', listener)
+    return subscribeToIpc('browser:activateView', listener)
   },
   onCapturePaintHold: (
     callback: (data: { browserPageId: string; held: boolean }) => void
@@ -95,14 +91,12 @@ export const browserPageInteractionAndSessionsApi = {
       _event: Electron.IpcRendererEvent,
       data: { browserPageId: string; held: boolean }
     ) => callback(data)
-    ipcRenderer.on('browser:capturePaintHold', listener)
-    return () => ipcRenderer.removeListener('browser:capturePaintHold', listener)
+    return subscribeToIpc('browser:capturePaintHold', listener)
   },
   onAgentViewportApplied: (callback: (data: BrowserAgentViewportEvent) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: BrowserAgentViewportEvent) =>
       callback(data)
-    ipcRenderer.on(BROWSER_AGENT_VIEWPORT_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(BROWSER_AGENT_VIEWPORT_CHANNEL, listener)
+    return subscribeToIpc(BROWSER_AGENT_VIEWPORT_CHANNEL, listener)
   },
   onScreencastViewportApplied: (
     callback: (data: BrowserScreencastHostViewportEvent) => void
@@ -111,8 +105,7 @@ export const browserPageInteractionAndSessionsApi = {
       _event: Electron.IpcRendererEvent,
       data: BrowserScreencastHostViewportEvent
     ) => callback(data)
-    ipcRenderer.on(BROWSER_SCREENCAST_VIEWPORT_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(BROWSER_SCREENCAST_VIEWPORT_CHANNEL, listener)
+    return subscribeToIpc(BROWSER_SCREENCAST_VIEWPORT_CHANNEL, listener)
   },
   screencastViewportReady: (token: string): void => {
     ipcRenderer.send(BROWSER_SCREENCAST_VIEWPORT_READY_CHANNEL, { token })
@@ -124,8 +117,7 @@ export const browserPageInteractionAndSessionsApi = {
       _event: Electron.IpcRendererEvent,
       data: { browserPageId: string; token: string; active: boolean }
     ) => callback(data)
-    ipcRenderer.on('browser:agentInputFocusGuard', listener)
-    return () => ipcRenderer.removeListener('browser:agentInputFocusGuard', listener)
+    return subscribeToIpc('browser:agentInputFocusGuard', listener)
   },
   agentInputFocusGuardReady: (token: string, composing: boolean): void => {
     ipcRenderer.send('browser:agentInputFocusGuardReady', { token, composing })
@@ -133,14 +125,12 @@ export const browserPageInteractionAndSessionsApi = {
   onAgentActivity: (callback: (data: BrowserAgentActivityEvent) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: BrowserAgentActivityEvent) =>
       callback(data)
-    ipcRenderer.on(BROWSER_AGENT_ACTIVITY_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(BROWSER_AGENT_ACTIVITY_CHANNEL, listener)
+    return subscribeToIpc(BROWSER_AGENT_ACTIVITY_CHANNEL, listener)
   },
   onAgentCursor: (callback: (data: BrowserAgentCursorEvent) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: BrowserAgentCursorEvent) =>
       callback(data)
-    ipcRenderer.on(BROWSER_AGENT_CURSOR_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(BROWSER_AGENT_CURSOR_CHANNEL, listener)
+    return subscribeToIpc(BROWSER_AGENT_CURSOR_CHANNEL, listener)
   },
   agentCursorArrived: (sequence: number): void => {
     ipcRenderer.send(BROWSER_AGENT_CURSOR_ARRIVED_CHANNEL, { sequence })
@@ -152,8 +142,7 @@ export const browserPageInteractionAndSessionsApi = {
       _event: Electron.IpcRendererEvent,
       data: { worktreeId: string | null; browserPageId: string }
     ) => callback(data)
-    ipcRenderer.on('browser:pane-focus', listener)
-    return () => ipcRenderer.removeListener('browser:pane-focus', listener)
+    return subscribeToIpc('browser:pane-focus', listener)
   },
   onOpenLinkInOrcaTab: (
     callback: (event: { browserPageId: string; url: string; activate?: boolean }) => void
@@ -162,8 +151,7 @@ export const browserPageInteractionAndSessionsApi = {
       _event: Electron.IpcRendererEvent,
       data: { browserPageId: string; url: string; activate?: boolean }
     ) => callback(data)
-    ipcRenderer.on('browser:open-link-in-orca-tab', listener)
-    return () => ipcRenderer.removeListener('browser:open-link-in-orca-tab', listener)
+    return subscribeToIpc('browser:open-link-in-orca-tab', listener)
   },
   cancelDownload: (args: { downloadId: string }): Promise<boolean> =>
     ipcRenderer.invoke('browser:cancelDownload', args),
@@ -210,8 +198,7 @@ export const browserPageInteractionAndSessionsApi = {
       browserPageId: string,
       intent: GrabIntent
     ) => callback(browserPageId, intent)
-    ipcRenderer.on('browser:grabModeToggle', listener)
-    return () => ipcRenderer.removeListener('browser:grabModeToggle', listener)
+    return subscribeToIpc('browser:grabModeToggle', listener)
   },
   onGrabPolicyRetired: (
     callback: (args: { browserPageId: string; requestId?: string }) => void
@@ -220,26 +207,24 @@ export const browserPageInteractionAndSessionsApi = {
       _event: Electron.IpcRendererEvent,
       args: { browserPageId: string; requestId?: string }
     ): void => callback(args)
-    ipcRenderer.on('browser:grabPolicyRetired', listener)
-    return () => ipcRenderer.removeListener('browser:grabPolicyRetired', listener)
+    return subscribeToIpc('browser:grabPolicyRetired', listener)
   },
   onGrabActionShortcut: (callback: (args: BrowserGrabActionShortcutArgs) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: BrowserGrabActionShortcutArgs) =>
       callback(data)
-    ipcRenderer.on('browser:grabActionShortcut', listener)
-    return () => ipcRenderer.removeListener('browser:grabActionShortcut', listener)
+    return subscribeToIpc('browser:grabActionShortcut', listener)
   },
   onGuestEscape: (callback: (args: { browserPageId: string }) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: { browserPageId: string }) =>
       callback(data)
-    ipcRenderer.on('browser:guestEscape', listener)
-    return () => ipcRenderer.removeListener('browser:guestEscape', listener)
+    return subscribeToIpc('browser:guestEscape', listener)
   },
   sessionListProfiles: () => ipcRenderer.invoke('browser:session:listProfiles'),
+  sessionGetDefaultProfile: (): Promise<string | null> =>
+    ipcRenderer.invoke('browser:session:getDefaultProfile'),
   onSessionProfilesChanged: (callback: () => void): (() => void) => {
     const listener = (): void => callback()
-    ipcRenderer.on('browser:session:profilesChanged', listener)
-    return () => ipcRenderer.removeListener('browser:session:profilesChanged', listener)
+    return subscribeToIpc('browser:session:profilesChanged', listener)
   },
   prepareSshWorkspacePartition: (args: {
     targetId: string
@@ -256,6 +241,10 @@ export const browserPageInteractionAndSessionsApi = {
   identitySet: (mode: BrowserUserAgentMode) => ipcRenderer.invoke('browser:identity:set', mode),
   sessionDeleteProfile: (args: { profileId: string }): Promise<boolean> =>
     ipcRenderer.invoke('browser:session:deleteProfile', args),
+  sessionSetDefaultProfile: (args: {
+    profileId: string | null
+  }): Promise<{ defaultProfileId: string | null } | null> =>
+    ipcRenderer.invoke('browser:session:setDefaultProfile', args),
   sessionImportCookies: (args: BrowserProfileCookieImportArgs) =>
     ipcRenderer.invoke('browser:session:importCookies', args),
   sessionImportCookiesForClientHost: (args: BrowserClientHostCookieImportArgs) =>
@@ -265,14 +254,8 @@ export const browserPageInteractionAndSessionsApi = {
   sessionDetectBrowsers: () => ipcRenderer.invoke('browser:session:detectBrowsers'),
   sessionDetectBrowsersForClientHost: (args: { environmentId: string }) =>
     ipcRenderer.invoke('browser:session:detectBrowsersForClientHost', args),
-  sessionImportFromBrowser: (
-    args: BrowserProfileCookieImportArgs & { browserFamily: string; browserProfile?: string }
-  ) => ipcRenderer.invoke('browser:session:importFromBrowser', args),
   sessionImportDataFromBrowser: (args: BrowserDataImportRequest) =>
     ipcRenderer.invoke('browser:session:importDataFromBrowser', args),
-  sessionImportFromBrowserForClientHost: (
-    args: BrowserClientHostCookieImportArgs & { browserFamily: string; browserProfile?: string }
-  ) => ipcRenderer.invoke('browser:session:importFromBrowserForClientHost', args),
   sessionClientRouteImportSources: (args: { environmentId: string } | { sshTargetId: string }) =>
     ipcRenderer.invoke('browser:session:clientRouteImportSources', args),
   sessionGoogleCookieClearTarget: (args: { profileId: string; environmentId: string | null }) =>

@@ -57,6 +57,10 @@ export async function legacyDaemonMayStillRun(
     // Keep filesystem permission errors conservative; only ENOENT proves the record is gone.
     return !hasErrorCode(error, 'ENOENT')
   }
+  return daemonMayStillRunFromPidRecord(content)
+}
+
+export async function daemonMayStillRunFromPidRecord(content: string): Promise<boolean> {
   // Only a whole record proves which process it names: a torn one's integer prefix (of `12.5`, `12e3`,
   // or a cut-off pid) may name another process, whose ESRCH says nothing about this daemon. Nor does
   // signal 0 to zero or a negative pid, which probes a process group.

@@ -28,9 +28,10 @@ const sheetsView = {
   nextRange: 'A2:A2'
 }
 
-// Continuation commands are quoted for the caller's shell; pin POSIX so the expected text is fixed.
+// Continuation commands are quoted for the caller's shell; pin POSIX and the default CLI name.
 beforeEach(() => {
   vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+  vi.stubEnv('ORCA_CLI_COMMAND', 'orca')
 })
 afterEach(() => {
   vi.restoreAllMocks()
@@ -96,6 +97,13 @@ it('keeps the account in every continuation command', () => {
       'orca drive list "root"'
     )
   ).toContain('Next page: orca drive list "root" --page p2 --account ada@acme.dev')
+  expect(
+    formatDriveList(
+      { account: 'ada@acme.dev', files: [file], nextPageToken: 'p2' },
+      'orca drive list "root"',
+      3
+    )
+  ).toContain('Next page: orca drive list "root" --page p2 --limit 3 --account ada@acme.dev')
   expect(
     formatDriveRead({
       account: 'ada@acme.dev',

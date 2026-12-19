@@ -1,13 +1,22 @@
 // Markdown -> Telegram HTML converter, phone-friendly table cards, and balanced 4,096-char chunker.
-import { readFencedCodeBlock, replaceInlineCodeSpans } from './telegram-markdown-code'
-import { replaceInlineLinks } from './telegram-markdown-links'
+import { replaceInlineCodeSpans } from '../../shared/markdown/markdown-inline-code-spans'
+import { readFencedCodeBlock } from './telegram-markdown-code'
+import { replaceInlineLinks } from '../../shared/markdown/markdown-inline-links'
+import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
 
 export const TELEGRAM_MAX_MESSAGE_CHARS = 4096
 export const TELEGRAM_MAX_CAPTION_CHARS = 1024
 export const TELEGRAM_REPLY_DOCUMENT_THRESHOLD_BYTES = 12 * 1024
 export const TELEGRAM_REPLY_DOCUMENT_MAX_CHUNKS = 3
 
-const SAFE_LINK_PROTOCOL = /^(?:https?:|tg:)/i
+const SAFE_LINK_PROTOCOL = /^(?:https?:|mailto:|tg:)/i
+// Why: `**` that would open bold in math (`2**10`, `x**2`) is text; a closer beside a digit still
+// closes (`**1**st`).
+const MATH_STARS = String.raw`(?<=\d)\*\*(?=[A-Za-z0-9])|(?<=[A-Za-z])\*\*(?=\d)`
+const BOLD = new RegExp(
+  String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN}|${MATH_STARS})\*\*(?=[^\s*])((?:${GLOB_DOUBLE_STAR_PATTERN}|(?!\*\*).)+)(?<=\S)(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*`,
+  'g'
+)
 
 export function escapeTelegramHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -25,9 +34,9 @@ function formatInlineMarkdown(raw: string): string {
     return `\uE000CODE${idx}\uE001`
   })
   const linkPlaceholders: string[] = []
-  text = replaceInlineLinks(text, (label, url, rawUrl) => {
+  text = replaceInlineLinks(text, (label, url) => {
     if (!SAFE_LINK_PROTOCOL.test(url)) {
-      return `${label} (${rawUrl})`
+      return label
     }
     const idx = linkPlaceholders.length
     linkPlaceholders.push(`<a href="${escapeAttr(url)}">${formatInlineEmphasis(label)}</a>`)
@@ -47,10 +56,11 @@ function formatInlineMarkdown(raw: string): string {
 
 function formatInlineEmphasis(raw: string): string {
   let out = escapeTelegramHtml(raw)
-  out = out.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
-  out = out.replace(/~~(.+?)~~/g, '<s>$1</s>')
-  out = out.replace(/(^|[\s(])\*([^*\n]+)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
-  out = out.replace(/(^|[\s(])_([^_\n]+)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
+  // Why: CommonMark emphasis needs a delimiter that touches text, so `2 * 3 * 4` stays literal.
+  out = out.replace(BOLD, '<b>$1</b>')
+  out = out.replace(/~~(?=\S)((?:(?!~~).)+)(?<=\S)~~/g, '<s>$1</s>')
+  out = out.replace(/(^|[\s(])\*(?=\S)([^*\n]+)(?<=\S)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
+  out = out.replace(/(^|[\s(])_(?=\S)([^_\n]+)(?<=\S)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
   return out
 }
 
@@ -59,9 +69,14 @@ function parseTableRow(line: string): string[] {
   return trimmed.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, '|'))
 }
 
-function isTableSeparatorLine(line: string): boolean {
+function isTableDelimiterRow(headerLine: string, line: string): boolean {
   const cells = parseTableRow(line)
-  return cells.length >= 2 && cells.every((cell) => /^:?-{3,}:?$/.test(cell))
+  // Why: GFM only starts a table when the delimiter row has as many cells as the header.
+  return (
+    cells.length >= 2 &&
+    cells.every((cell) => /^:?-+:?$/.test(cell)) &&
+    cells.length === parseTableRow(headerLine).length
+  )
 }
 
 function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): string {
@@ -109,14 +124,20 @@ export function markdownToTelegramHtml(markdown: string): string {
       i = codeBlock.nextLine
       continue
     }
-    if (line.includes('|') && i + 1 < lines.length && isTableSeparatorLine(lines[i + 1] ?? '')) {
+    const delimiterLine = lines[i + 1] ?? ''
+    if (line.includes('|') && isTableDelimiterRow(line, delimiterLine)) {
       const bodyLines: string[] = []
       let j = i + 2
       while (j < lines.length && (lines[j] ?? '').includes('|') && (lines[j] ?? '').trim() !== '') {
         bodyLines.push(lines[j] ?? '')
         j += 1
       }
-      blocks.push(formatTableAsCards(line, bodyLines))
+      // Why: cards are built per body row, so a header-only table would render as nothing.
+      blocks.push(
+        bodyLines.length > 0
+          ? formatTableAsCards(line, bodyLines)
+          : `${formatInlineMarkdown(line)}\n${escapeTelegramHtml(delimiterLine)}`
+      )
       i = j
       continue
     }
@@ -135,7 +156,7 @@ export function markdownToTelegramHtml(markdown: string): string {
       i += 1
       continue
     }
-    const bullet = /^(\s*)[-*]\s+(.+)$/.exec(line)
+    const bullet = /^(\s*)[-*+]\s+(.+)$/.exec(line)
     if (bullet) {
       const indent = ' '.repeat(Math.min((bullet[1] ?? '').length, 4))
       blocks.push(`${indent}• ${formatInlineMarkdown(bullet[2] ?? '')}`)
@@ -278,10 +299,15 @@ export function shouldAttachReplyDocument(markdown: string, chunks: readonly str
 }
 
 export function buildReplyDocumentSummary(markdown: string, maxChars = 600): string {
-  const plain = markdown
-    .replace(/```[\s\S]*?```/g, '[code block]')
-    .replace(/\s+/g, ' ')
-    .trim()
+  const lines = markdown.split(/\r\n?|\n/)
+  const summaryLines: string[] = []
+  let i = 0
+  while (i < lines.length) {
+    const codeBlock = readFencedCodeBlock(lines, i)
+    summaryLines.push(codeBlock ? '[code block]' : (lines[i] ?? ''))
+    i = codeBlock?.nextLine ?? i + 1
+  }
+  const plain = summaryLines.join(' ').replace(/\s+/g, ' ').trim()
   if (plain.length <= maxChars) {
     return plain
   }

@@ -207,11 +207,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
-          check-latest: true
-          cache: pnpm
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            mobile/pnpm-lock.yaml
+          package-manager-cache: false
 
       # Override non-executable pnpm node-gyp on Linux (run 25081763129).
       - name: Use external node-gyp to avoid pnpm's bundled copy

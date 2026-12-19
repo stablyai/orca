@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { hostCopyMessageText } from '@/lib/host-copy/host-copy-text'
 import { mcpServerStatusLine } from './native-chat-mcp-server-text'
 import {
   agentSessionMcpRowFailure,
@@ -205,8 +206,9 @@ export function NativeChatMcpServerRow({
               )
             : refusal.kind === 'stillFailing'
               ? t('components.native-chat.mcp.stillFailing', 'Still failing after reconnecting.')
-              : (refusal.message ??
-                t('components.native-chat.mcp.actionFailed', 'Couldn’t do that. Try again.'))}
+              : refusal.message === null
+                ? t('components.native-chat.mcp.actionFailed', 'Couldn’t do that. Try again.')
+                : hostCopyMessageText(refusal.message, t)}
         </p>
       ) : null}
     </li>

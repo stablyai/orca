@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { LayoutChangeEvent } from 'react-native'
+import { cubicBezier } from 'react-native-reanimated'
 import {
   REDUCED_MOTION_FADE_MS,
   SHEET_CURVE
@@ -15,7 +16,7 @@ import { useThemedStyles } from '../../../../theme/themed-styles'
 
 const EASE_MS = 200
 const FADE_MS = 150
-const EASE = `cubic-bezier(${SHEET_CURVE.join(', ')})`
+const EASE = cubicBezier(...SHEET_CURVE)
 
 // rest: the box sizes itself. start: held at its height while the new layout measures. run: easing to it.
 type Phase = 'rest' | 'start' | 'run'
@@ -27,7 +28,7 @@ type Phase = 'rest' | 'start' | 'run'
  */
 export function useMobileNativeChatComposerCollapse(collapsed: boolean) {
   const styles = useThemedStyles(stylesSheet)
-  const reducedMotion = useReduceMotion() === true
+  const reducedMotion = useReduceMotion()
   const edges = 2 * COMPOSER_BOX_EDGE
   // The pill's field stops short of the send slot, which holds the mic, or the mic and Stop.
   const [slotWidth, setSlotWidth] = useState(COMPOSER_CONTROL_SIZE)

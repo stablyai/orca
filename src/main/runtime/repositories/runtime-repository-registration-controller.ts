@@ -21,7 +21,6 @@ import {
   WslHostWindowsDriveRefusalError,
   type WslHostWindowsDriveRefusal
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
-import { runAsWslUserAct, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import type { RepoCreateFailure } from '../../../shared/repository/creation/repo-create-failure-copy'
 import { getDefaultCreateProjectParent } from './default-create-project-parent'
 
@@ -41,36 +40,16 @@ export class RuntimeRepositoryRegistrationController {
     executionHostId?: ExecutionHostId | null,
     displayName?: string,
     options?: { preserveExistingKind?: boolean; allowWindowsDrive?: boolean }
-  ): Promise<Repo> {
+  ): Promise<{ repo: Repo; created: boolean }> {
     const store = this.requireStore()
     if (!isAbsolute(path)) {
       throw new Error('Project path must be an absolute path')
     }
     await refuseWindowsDriveProject(path, { kind, allowWindowsDrive: options?.allowWindowsDrive })
     if (kind === 'folder') {
-      const [{ getResolvedFolderWorkspacePathStatus }, { describeWslUncAccessDenied }] =
-        await Promise.all([
-          import('../../project-groups/folder-workspace-path-status'),
-          import('../../wsl/filesystem/wsl-unc-access-denied')
-        ])
-      await runAsWslUserAct(wslDistroForPath(path), async () => {
-        // This controller serves this filesystem even when a paired client names it runtime:.
-        const status = await getResolvedFolderWorkspacePathStatus(
-          { folderPath: path },
-          LOCAL_EXECUTION_HOST_ID
-        )
-        if (!status.exists) {
-          const accessDenied = await describeWslUncAccessDenied(path, store.getSettings())
-          throw new Error(
-            accessDenied ??
-              (status.reason === 'missing'
-                ? `Folder does not exist: ${path}. Choose an existing folder.`
-                : status.reason === 'not-directory'
-                  ? `Path is not a folder: ${path}. Choose a folder instead.`
-                  : `Cannot access folder: ${path}. Check its permissions and try again.`)
-          )
-        }
-      })
+      const { assertExistingLocalFolder } =
+        await import('../../workspaces/catalog/existing-local-folder')
+      await assertExistingLocalFolder(path, store)
     }
     if (kind === 'git') {
       await awaitWindowsHostGitEnvironmentReady({ cwd: path })
@@ -140,7 +119,7 @@ export class RuntimeRepositoryRegistrationController {
       await import('../../workspaces/creation/worktree-root-preparation')
     await prepareLocalWorktreeRootForRepo(store, repo)
     this.invalidate(repo.id)
-    return store.getRepo(repo.id) ?? repo
+    return { repo: store.getRepo(repo.id) ?? repo, created: true }
   }
 
   private async reuseExisting(
@@ -148,7 +127,7 @@ export class RuntimeRepositoryRegistrationController {
     existing: Repo,
     reopen: boolean,
     executionHostId: ExecutionHostId | null | undefined
-  ): Promise<Repo> {
+  ): Promise<{ repo: Repo; created: boolean }> {
     const previousKind = existing.kind
     let repo = existing
     if (reopen && !isFolderRepo(existing)) {
@@ -167,12 +146,12 @@ export class RuntimeRepositoryRegistrationController {
         executionHostId: host.id
       }
       this.invalidate(repo.id)
-      return adopted
+      return { repo: adopted, created: false }
     }
     if (kindChanged) {
       this.deps.notifyReposChanged()
     }
-    return repo
+    return { repo, created: false }
   }
 
   async create(

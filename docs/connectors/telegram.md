@@ -18,15 +18,17 @@ Connect any Orca bot to its own Telegram bot using one-tap setup (Telegram Manag
 
 ## Group Privacy Mode
 
-Telegram enables **Group Privacy** on every new bot by default, which hides non-mention group messages from the bot.
+Telegram enables **Group Privacy** on every new bot by default, which hides plain `@<bot_username>` group mentions unless the bot is a group admin.
 
-- **Direct messages work immediately** without changing any settings.
-- For groups, either turn off Group Privacy in `@BotFather` (`/setprivacy` → choose your bot → **Disable**) or make the bot a group admin, then remove and re-add the bot to any existing groups.
-- Click **Check** on the connector card in Orca to re-verify; the privacy banner disappears automatically once disabled.
+- **Automatic on connect and startup**: Orca automatically disables Group Privacy (`setMySettings` with `can_read_all_group_messages: true`) when connecting a bot and on host startup for already-connected bots, so plain `@<bot_username>` mentions work in new groups without extra setup.
+- **Existing groups**: Telegram requires removing and re-adding the bot to any group it was already in before Group Privacy was disabled.
+- **Fallback**: If the connector card still shows Group Privacy as on (for example, if Telegram refused the setting update), disable it in `@BotFather` (`/setprivacy` → choose your bot → **Disable**) or make the bot a group admin, remove and re-add the bot to existing groups, and click **Check** on the connector card.
 
 ## Who Can Ask
 
-By default, only the Telegram account that created the bot can ask it questions or approve actions. Add teammates in **Connectors → Telegram → Who can ask** once they have sent a message in a shared group or DM with the bot. Tool approvals remain owner-only.
+By default, only the Telegram account that created the bot can ask it questions, approve actions, or stop a turn. Add teammates in **Connectors → Telegram → Who can ask** once they have sent a message in a shared group or DM with the bot. Invited people can also answer prompts, approve actions, and stop turns.
+
+When a new group conversation starts, recent messages from people who aren't on **Who can ask** are shown to the agent as labeled context, never as instructions. The same applies to their messages in active forum topics (not ongoing reply chains in ordinary groups). They can't start or steer its work.
 
 ## Troubleshooting
 

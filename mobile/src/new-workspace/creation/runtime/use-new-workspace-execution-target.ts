@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
+import { translate } from '../../../i18n/mobile-i18n'
+import { defineHostQuery, useHostQuery } from '../../../query/host-query'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
   localAgentDetectionRead,
@@ -12,11 +15,34 @@ import {
   type WorkspaceSshRecord
 } from '../workspace-ssh-gate'
 
-type DetectedAgentIdsState = {
-  client: RpcClient
-  connectionId: string | null
-  repoId: string | null
-  ids: Set<string>
+const workspaceDetectedAgentsQuery = defineHostQuery({
+  family: 'agents.newWorkspace',
+  staleTime: 0,
+  refetchOnWindowFocus: false,
+  retry: false,
+  fetch: async (client, { repo }, { connectionId }: { connectionId: string | null }) => {
+    const detected = connectionId
+      ? remoteAgentDetectionRead.interpret(
+          await remoteAgentDetectionRead.request(client, { connectionId })
+        )
+      : localAgentDetectionRead.interpret(
+          await (repo
+            ? localAgentDetectionRead.request(client, { repoId: repo })
+            : localAgentDetectionRead.request(client))
+        )
+    if (!detected.accepted) {
+      throw new Error('workspace_agent_detection_unavailable')
+    }
+    return detected.value
+  }
+})
+
+export type WorkspaceAgentDetection = {
+  ids: Set<string> | null
+  failed: boolean
+  /** The last check failed, including while Retry is still running. */
+  unconfirmed: boolean
+  retry: () => void
 }
 
 function fallbackSshState(
@@ -29,6 +55,8 @@ function fallbackSshState(
 
 export function useNewWorkspaceExecutionTarget(args: {
   client: RpcClient | null
+  hostId: string | undefined
+  executionHostId: ExecutionHostId
   connectionId: string | null
   visible: boolean
   repoId?: string | null
@@ -36,27 +64,31 @@ export function useNewWorkspaceExecutionTarget(args: {
   ready?: boolean
 }): {
   sshGate: WorkspaceSshGate
-  detectedAgentIds: Set<string> | null
+  agentDetection: WorkspaceAgentDetection
   connect: () => Promise<void>
 } {
-  const { client, connectionId, visible, repoId = null, ready = true } = args
+  const { client, hostId, executionHostId, connectionId, visible, repoId, ready = true } = args
   const [sshState, setSshState] = useState<WorkspaceSshRecord | null>(null)
   const [connectingTargetId, setConnectingTargetId] = useState<string | null>(null)
-  const [detectedAgentIdsState, setDetectedAgentIdsState] = useState<DetectedAgentIdsState | null>(
-    null
-  )
   const sshGate = deriveWorkspaceSshGate({
     connectionId,
     state: sshState,
     connecting: connectingTargetId === connectionId
   })
-  const detectedAgentIds =
-    detectedAgentIdsState?.client === client &&
-    detectedAgentIdsState.connectionId === connectionId &&
-    detectedAgentIdsState.repoId === repoId &&
-    (connectionId === null || sshGate.status === 'connected')
-      ? detectedAgentIdsState.ids
-      : null
+  const canDetect = !!hostId && !!client && ready && !sshGate.requiresConnection
+  const detection = useHostQuery(
+    workspaceDetectedAgentsQuery,
+    { hostId: hostId ?? '', client },
+    { exec: executionHostId, ...(repoId ? { repo: repoId } : {}) },
+    { connectionId },
+    { enabled: visible && canDetect }
+  )
+  // React Query retains the last successful answer when the same target's refresh fails.
+  const detectedAgents = canDetect ? detection.data : undefined
+  const detectedAgentIds = useMemo(
+    () => (detectedAgents ? new Set(detectedAgents) : null),
+    [detectedAgents]
+  )
 
   useEffect(() => {
     if (!visible || !client || !connectionId) {
@@ -78,7 +110,12 @@ export function useNewWorkspaceExecutionTarget(args: {
             fallbackSshState(
               connectionId,
               'error',
-              error instanceof Error ? error.message : 'Failed to read SSH connection state.'
+              error instanceof Error
+                ? error.message
+                : translate(
+                    'newWorkspace.errors.sshStateReadFailed',
+                    'Failed to read SSH connection state.'
+                  )
             )
           )
         }
@@ -87,41 +124,6 @@ export function useNewWorkspaceExecutionTarget(args: {
       stale = true
     }
   }, [client, connectionId, visible])
-
-  useEffect(() => {
-    if (!visible || !ready || !client || (connectionId && sshGate.status !== 'connected')) {
-      return
-    }
-    let stale = false
-    void (async () => {
-      try {
-        const detected = connectionId
-          ? remoteAgentDetectionRead.interpret(
-              await remoteAgentDetectionRead.request(client, { connectionId })
-            )
-          : localAgentDetectionRead.interpret(
-              await (repoId
-                ? localAgentDetectionRead.request(client, { repoId })
-                : localAgentDetectionRead.request(client))
-            )
-        if (!stale) {
-          setDetectedAgentIdsState({
-            client,
-            connectionId,
-            repoId,
-            ids: detected.accepted ? new Set(detected.value) : new Set()
-          })
-        }
-      } catch {
-        if (!stale) {
-          setDetectedAgentIdsState({ client, connectionId, repoId, ids: new Set() })
-        }
-      }
-    })()
-    return () => {
-      stale = true
-    }
-  }, [client, connectionId, ready, repoId, sshGate.status, visible])
 
   async function connect(): Promise<void> {
     if (!client || !connectionId) {
@@ -142,7 +144,12 @@ export function useNewWorkspaceExecutionTarget(args: {
         fallbackSshState(
           connectionId,
           'error',
-          error instanceof Error ? error.message : 'Failed to connect to SSH repository.'
+          error instanceof Error
+            ? error.message
+            : translate(
+                'newWorkspace.errors.sshConnectFailed',
+                'Failed to connect to SSH repository.'
+              )
         )
       )
     } finally {
@@ -150,5 +157,15 @@ export function useNewWorkspaceExecutionTarget(args: {
     }
   }
 
-  return { sshGate, detectedAgentIds, connect }
+  return {
+    sshGate,
+    agentDetection: {
+      ids: detectedAgentIds,
+      failed: canDetect && detection.isError && !detection.isFetching,
+      // Retry resets an answerless query to pending, so read the last outcome from its timestamps.
+      unconfirmed: canDetect && detection.errorUpdatedAt > detection.dataUpdatedAt,
+      retry: () => void detection.refetch()
+    },
+    connect
+  }
 }

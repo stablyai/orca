@@ -160,7 +160,11 @@ export function usePhoneSlackSetup(props: {
     show({ kind: 'checking' })
     const view = await slack.refresh()
     if (view.status !== 'ready') {
-      show({ kind: 'failed', code: view.status === 'failed' ? view.error : '' })
+      show({
+        kind: 'failed',
+        code: view.status === 'failed' ? view.error : '',
+        ...(view.status === 'failed' && view.detail ? { detail: view.detail } : {})
+      })
       return
     }
     // Opened from Add a connector on a bot already in Slack: another workspace.
@@ -173,27 +177,31 @@ export function usePhoneSlackSetup(props: {
       return
     }
     const state = slackTeamState(view.slack, props.teamId)
+    const chooseWorkspace = () => {
+      const known = props.teamId ? [props.teamId] : props.knownTeams
+      // More than one workspace on this host: the owner picks, never the latest by default.
+      if (known.length > 1) {
+        return show({ kind: 'pick', teamIds: known })
+      }
+      return known[0]
+        ? show({ kind: 'prepare', teamId: known[0], update: false })
+        : show({ kind: 'token', reconnect: false, error: null })
+    }
     switch (state.state) {
       case 'installed':
         return state.updateNeeded || state.updateAvailable
           ? show({ kind: 'prepare', teamId: state.teamId, update: true })
           : show({ kind: 'installed', teamId: state.teamId })
       case 'created':
-        return show({ kind: 'prepare', teamId: state.teamId, update: false })
+        return props.teamId !== undefined
+          ? show({ kind: 'prepare', teamId: state.teamId, update: false })
+          : chooseWorkspace()
       case 'uncertain':
         return show({ kind: 'uncertain', teamId: state.teamId })
       case 'grant_expired':
         return show({ kind: 'token', reconnect: true, error: null, teamId: state.teamId })
-      case 'not_created': {
-        const known = props.teamId ? [props.teamId] : props.knownTeams
-        // More than one workspace on this host: the owner picks, never the latest by default.
-        if (known.length > 1) {
-          return show({ kind: 'pick', teamIds: known })
-        }
-        return known[0]
-          ? show({ kind: 'prepare', teamId: known[0], update: false })
-          : show({ kind: 'token', reconnect: false, error: null })
-      }
+      case 'not_created':
+        return chooseWorkspace()
     }
   }, [slack, props.teamId, props.inSlack, props.knownTeams])
 
@@ -221,7 +229,7 @@ export function usePhoneSlackSetup(props: {
         show({
           kind: 'token',
           reconnect,
-          error: slackErrorMessage(grant.error, hostName, t),
+          error: slackErrorMessage(grant, hostName, t),
           ...(teamId ? { teamId } : {}),
           ...(unsure ? { unsure } : {})
         })

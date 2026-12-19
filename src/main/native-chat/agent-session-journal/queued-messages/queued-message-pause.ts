@@ -21,8 +21,10 @@ export type DerivedQueuePause = {
   /** Clear holds exact IDs; other pauses use the cursor boundary. */
   since: AgentJournalCursor | null
   messageIds?: readonly string[]
-  /** A failure other than a usage limit lets other agents' mail run as the next turn. */
+  /** Other agents' mail runs as the next turn: no usage-limited request waits on automatic continue. */
   mailRuns?: true
+  /** The failed turn itself stopped at a usage limit. */
+  usageLimit?: true
 }
 
 /** Edit lease renewals leave the ordered rows and pause marks untouched. */
@@ -100,8 +102,11 @@ export type QueuePauseFacts = {
   latestAcceptedTurnSequence: number
   latestPersonAcceptedTurnSequence?: number
   failedAt?: number
-  /** Whether the failed turn stopped at a usage limit; only then does it hold other agents' mail. */
+  /** Whether the failed turn itself stopped at a usage limit, command turns included. */
   failedAtUsageLimit?: boolean
+  /** Whether the failed turn's usage limit holds other agents' mail for automatic continue: a request
+   *  turn's own limit, or a command turn that hit a usage limit only while the chat's cut stands. */
+  limitAwaitsContinue?: boolean
   reopenFloor: JournalReopenFloor | null
 }
 export type QueuePauseContext = QueuePauseFacts & {
@@ -128,7 +133,8 @@ export function createQueuePauseContext(
     pauses.push({
       reason: 'failed',
       since: { epoch, sequence: failed },
-      ...(input.failedAtUsageLimit === false ? { mailRuns: true as const } : {})
+      ...(input.limitAwaitsContinue === false ? { mailRuns: true as const } : {}),
+      ...(input.failedAtUsageLimit ? { usageLimit: true as const } : {})
     })
   }
   const cleared = marks.cleared
@@ -200,7 +206,7 @@ function heldSince(
   }
 ): boolean {
   const accepted =
-    card.unattended === false
+    card.unattended === false || card.body?.origin === 'automation-run'
       ? (input.latestPersonAcceptedTurnSequence ?? input.latestAcceptedTurnSequence)
       : input.latestAcceptedTurnSequence
   return sequence > Math.max(accepted, input.marks.resumedSequence)
@@ -237,7 +243,7 @@ function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean {
   )
 }
 
-/** A failed-turn pause that keeps other agents' mail waiting: only a usage limit does. */
+/** A failed-turn pause keeping other agents' mail until automatic continue resumes the request. */
 export function failureHoldsMail(pause: DerivedQueuePause): boolean {
   return pause.reason === 'failed' && !pause.mailRuns
 }
@@ -285,7 +291,7 @@ export function resumableQueuePause(
 }
 
 /** A clear hides the queue-wide pause banner. A newer reopen outranks Stop and failure, and shows
- *  only while it holds a card the person queued: held mail alone waits silently, as before. */
+ *  for held personal messages or automation runs. Held mail alone waits silently. */
 export function visibleResumableQueuePause(
   pauses: readonly DerivedQueuePause[],
   cards: readonly QueueCard[]
@@ -307,14 +313,14 @@ export function visibleResumableQueuePause(
   if (pause?.reason !== 'restarted') {
     return pause
   }
-  return cards.some((card) => queuePauseHoldsPersonalCard(pause, card)) ? pause : null
+  return cards.some((card) => queuePauseHoldsVisibleCard(pause, card)) ? pause : null
 }
 
-function queuePauseHoldsPersonalCard(pause: DerivedQueuePause, card: QueueCard): boolean {
+function queuePauseHoldsVisibleCard(pause: DerivedQueuePause, card: QueueCard): boolean {
   return (
     card.state === 'waiting' &&
     card.holdReason === null &&
-    card.unattended !== true &&
+    (card.unattended !== true || card.body?.origin === 'automation-run') &&
     card.body?.from === undefined &&
     queuedBefore(pause, card)
   )

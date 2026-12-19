@@ -4,12 +4,21 @@ import {
   parseNativeChatStartupMenuEnvelope
 } from './approvals/native-chat-approval-envelope'
 import { formatAgentTypeLabel } from '../../agent-status/presentation/agent-type-label'
-import type { AgentJournalApprovalItem } from '../../agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalApprovalItem,
+  AgentJournalPromptIntent
+} from '../../agent-session/journal/agent-session-journal-types'
 import type { AgentJournalApprovalSubject } from '../../agent-session/journal/agent-session-journal-approval-subject'
 import { parseAskFromStatus, resolveNativeChatAsk } from './native-chat-ask'
 import type { AskPrompt } from './questions/native-chat-ask-types'
 import type { NativeChatMessage } from '../native-chat-types'
 import { parseOmpPlanReviewPrompt } from './questions/omp-plan-review-prompt'
+import {
+  approvalJournalDescription,
+  approvalJournalOptionLabel,
+  approvalJournalTitle,
+  type NativeChatApprovalJournalSay
+} from './approvals/native-chat-approval-journal-copy'
 
 export type ChatApproval = {
   title: string
@@ -22,7 +31,7 @@ export type ChatApproval = {
   subject?: AgentJournalApprovalSubject
   detail?: string
   /** `declines`: the choice refuses the request (a deny), drawn as such. */
-  options: { label: string; send: string; declines?: true }[]
+  options: { label: string; send: string; declines?: true; intent?: AgentJournalPromptIntent }[]
   /**
    * The screen-read startup dialog envelope this card answers. It can't collapse (a freed composer's
    * Return would answer the dialog), and the host writes a choice only while its screen still reads as it.
@@ -33,19 +42,24 @@ export type ChatApproval = {
 }
 
 /** A journal approval prompt as its card reads it; each option sends its id. */
-export function chatApprovalFromJournal(body: AgentJournalApprovalItem): ChatApproval {
+export function chatApprovalFromJournal(
+  body: AgentJournalApprovalItem,
+  say: NativeChatApprovalJournalSay = sayNativeChatApprovalEnglish
+): ChatApproval {
+  const description = approvalJournalDescription(body, say)
   return {
-    title: body.title,
+    title: approvalJournalTitle(body, say),
     ...(body.displayName ? { displayName: body.displayName } : {}),
     ...(body.toolName ? { toolName: body.toolName } : {}),
-    ...(body.description ? { description: body.description } : {}),
+    ...(description ? { description } : {}),
     ...(body.decisionReason ? { decisionReason: body.decisionReason } : {}),
     ...(body.blockedPath ? { blockedPath: body.blockedPath } : {}),
     ...(body.subject ? { subject: body.subject } : {}),
     ...(body.detail ? { detail: body.detail } : {}),
     options: body.options.map((option) => ({
-      label: option.label,
+      label: approvalJournalOptionLabel(option, say),
       send: option.id,
+      ...(option.intent ? { intent: option.intent } : {}),
       ...(option.intent?.startsWith('reject') ? { declines: true as const } : {})
     }))
   }
@@ -61,6 +75,17 @@ export const NATIVE_CHAT_APPROVAL_COPY = {
   title: 'Allow {{value0}}?',
   allow: 'Allow',
   deny: 'Deny',
+  allowForSession: 'Allow for this session',
+  stop: 'Stop',
+  yes: 'Yes',
+  no: 'No',
+  approvePlan: 'Approve plan',
+  keepPlanning: 'Keep planning',
+  applyFileChangesTitle: 'Apply file changes?',
+  writeAccess: 'Write access: {{value0}}',
+  runCommandTitle: 'Run a command?',
+  approveActionTitle: 'Approve this action?',
+  allowToolCallTitle: 'Allow this tool call?',
   planReviewTitle: 'Review proposed plan',
   planRefineHint: 'Refine plan closes the review so you can send what to change.',
   folderTrustTitle: 'Trust this folder?',
@@ -75,9 +100,9 @@ export type NativeChatApprovalSay = (
   values?: { value0: string }
 ) => string
 
-const sayNativeChatApprovalEnglish: NativeChatApprovalSay = (id, values) =>
+export const sayNativeChatApprovalEnglish: NativeChatApprovalSay = (id, values) =>
   values
-    ? NATIVE_CHAT_APPROVAL_COPY[id].replace('{{value0}}', values.value0)
+    ? NATIVE_CHAT_APPROVAL_COPY[id].replace('{{value0}}', () => values.value0)
     : NATIVE_CHAT_APPROVAL_COPY[id]
 
 /** The card for the agent's approval envelope (OMP plan review included); never read from prose. */

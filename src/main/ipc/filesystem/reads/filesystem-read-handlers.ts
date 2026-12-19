@@ -1,5 +1,5 @@
 import { classifyFilesystemDirectoryEntries } from '../../../filesystem/local-file-io/filesystem-symlink-directory-entries'
-import { findSymlinkBelowRoot } from '../../../filesystem/local-file-io/filesystem-symlink-ancestor'
+import { registerSymlinkReadHandlers } from './filesystem-symlink-read-handlers'
 import { markdownDocumentsFromRelativePaths } from '../../../../shared/file-listing/markdown-document-paths'
 import {
   capturePathExistence,
@@ -8,7 +8,7 @@ import {
 } from '../../../../shared/file-access/path-existence-batch'
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
-import { readdir } from 'node:fs/promises'
+import { readdir, stat } from 'node:fs/promises'
 import { statWithoutArchiveLock } from '../../../filesystem/asar-transparent-fs'
 import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
 import type { LocalPathStatRequest, PathStat } from '../../../../shared/file-access/path-stat'
@@ -52,6 +52,7 @@ export function registerFilesystemReadHandlers(
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
   registerFilesystemChunkReadHandler(context, ipc)
+  registerSymlinkReadHandlers(context, ipc)
   const { store } = context
 
   ipc.handle(
@@ -203,18 +204,36 @@ export function registerFilesystemReadHandlers(
       args.filePath,
       async () => {
         const filePath = await resolveLocalFileRequestPath(args.filePath, args.access, store)
-        const stats = await statWithoutArchiveLock(windowsFsPath(filePath))
+        const identityStat =
+          process.platform === 'darwin' && args.includeFileIdentity === true
+            ? await stat(filePath, { bigint: true })
+            : null
+        const stats = identityStat ?? (await statWithoutArchiveLock(windowsFsPath(filePath)))
         const isLocalChatAttachment =
           args.checkLocalChatAttachment === true &&
           args.access?.kind === 'user-file' &&
           stats.isFile() &&
           (await isCurrentChatAttachment(getAgentSessionAttachmentStore()?.rootDir, args.filePath))
+        const attachment = isLocalChatAttachment ? { isLocalChatAttachment: true as const } : {}
+        if (identityStat) {
+          return {
+            size: Number(identityStat.size),
+            isDirectory: identityStat.isDirectory(),
+            mtime: Number(identityStat.mtimeNs) / 1e6,
+            ctime: Number(identityStat.ctimeNs) / 1e6,
+            ...(identityStat.isFile() && identityStat.ino !== 0n
+              ? { fileIdentity: `${identityStat.dev}:${identityStat.ino}` }
+              : {}),
+            ...attachment
+          }
+        }
         return {
-          size: stats.size,
+          size: Number(stats.size),
           isDirectory: stats.isDirectory(),
-          mtime: stats.mtimeMs,
-          mode: stats.mode & 0o777,
-          ...(isLocalChatAttachment ? { isLocalChatAttachment: true as const } : {})
+          mtime: Number(stats.mtimeMs),
+          ctime: Number(stats.ctimeMs),
+          mode: Number(stats.mode) & 0o777,
+          ...attachment
         }
       },
       { wake: args.wakeWslDistro === true }
@@ -232,23 +251,6 @@ export function registerFilesystemReadHandlers(
       await import('../../../native-chat/image-conversion/converted-agent-image-save')
     return discardConvertedAgentImages(paths)
   })
-
-  ipc.handle(
-    'fs:findSymlinkBelowRoot',
-    (
-      _event,
-      args: { rootPath: string; path: string; which: 'first' | 'deepest' }
-    ): Promise<string | null> =>
-      guardWslUncPathAccess(args.rootPath, async () => {
-        // Why the root: the walk only lstats the segments of a path lexically below it, never lists or reads.
-        await resolveDesktopAuthorizedPath(args.rootPath, store)
-        return findSymlinkBelowRoot(
-          args.rootPath,
-          args.path,
-          args.which === 'first' ? 'first' : 'deepest'
-        )
-      })
-  )
 
   ipc.handle(
     'fs:pathsExist',

@@ -6,7 +6,16 @@ import { showPerfNotice } from './perf-notice-toast'
 
 function OrcaChatHistoryTip(): React.JSX.Element {
   useEffect(() => {
-    showPerfNotice({ id: 'orca-chat-history', bytes: 24_910_810_317 }, Date.now())
+    showPerfNotice(
+      {
+        id: 'orca-chat-history',
+        previewId: 'preview',
+        chats: 1284,
+        bytes: 19_327_352_832,
+        expiresAt: Number.POSITIVE_INFINITY
+      },
+      Date.now()
+    )
     return () => {
       toast.dismiss('perf-notice-orca-chat-history')
     }

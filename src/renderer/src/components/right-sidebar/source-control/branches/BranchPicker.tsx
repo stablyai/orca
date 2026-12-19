@@ -10,7 +10,6 @@ import type { BranchPickerRow } from './branch-picker-rows'
 import { useBranchPicker, type BranchPickerOptions } from './use-branch-picker'
 
 export type BranchPickerProps = BranchPickerOptions & {
-  branch: string
   blocker: string | null
   dirtyOnlyBlocker?: boolean
   /** Replaces the header trigger; it must forward a ref and props to a button. */
@@ -28,7 +27,7 @@ export function BranchPicker({
 }: BranchPickerProps) {
   const t = useTranslate()
   useUiLanguageRevision()
-  const picker = useBranchPicker(options)
+  const picker = useBranchPicker({ ...options, branch })
   const disabled = blocker !== null || picker.pending
   // Keep copying the displayed branch available while localBranches is loading or unreachable.
   const fallbackCurrentRow = useMemo<BranchPickerRow | null>(() => {
@@ -88,7 +87,6 @@ export function BranchPicker({
                 row={fallbackCurrentRow}
                 branch={branch}
                 openedAt={picker.openedAt}
-                pending={picker.pending}
                 disabled={disabled}
                 onSelect={picker.select}
                 onCopy={onCopyBranch}
@@ -100,7 +98,6 @@ export function BranchPicker({
                 row={row}
                 branch={branch}
                 openedAt={picker.openedAt}
-                pending={picker.pending}
                 disabled={row.target.kind === 'new' && dirtyOnlyBlocker ? picker.pending : disabled}
                 onSelect={picker.select}
                 onCopy={row.current ? onCopyBranch : undefined}
@@ -117,7 +114,6 @@ const BranchRow = memo(function BranchRow({
   row,
   branch,
   openedAt,
-  pending,
   disabled,
   onSelect,
   onCopy
@@ -125,7 +121,6 @@ const BranchRow = memo(function BranchRow({
   row: BranchPickerRow
   branch: string
   openedAt: number
-  pending: boolean
   disabled: boolean
   onSelect: (row: BranchPickerRow) => Promise<void>
   onCopy?: () => void
@@ -139,10 +134,7 @@ const BranchRow = memo(function BranchRow({
       data-current={row.current ? 'true' : undefined}
       selection="palette"
       // A disabled item swallows pointer events, so a row carrying the copy button stays enabled; select ignores it.
-      disabled={
-        (row.current && !onCopy) ||
-        (!row.current && (row.workspace ? pending : disabled || Boolean(row.occupiedPath)))
-      }
+      disabled={(row.current && !onCopy) || (!row.current && disabled)}
       onSelect={() => void onSelect(row)}
     >
       <span className="min-w-0 flex-1 truncate">
@@ -179,16 +171,6 @@ const BranchRow = memo(function BranchRow({
           )}
           <Check className="size-3" />
         </>
-      ) : row.workspace ? (
-        <span className="text-xs text-muted-foreground">
-          {t('sourceControl.branchPicker.open', 'Open workspace')}
-        </span>
-      ) : row.occupiedPath ? (
-        <span className="text-xs text-muted-foreground">
-          {t('sourceControl.branchPicker.occupied', 'Checked out in {{path}}', {
-            path: row.occupiedPath
-          })}
-        </span>
       ) : row.target.kind === 'remote' ? (
         <span className="text-xs text-muted-foreground">
           {t('sourceControl.branchPicker.remote', 'remote')}

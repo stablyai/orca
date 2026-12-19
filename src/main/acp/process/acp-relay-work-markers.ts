@@ -125,7 +125,9 @@ const OPENCODE_CHILD_STATUS: [string, 'start' | 'end'][] = [
   ['running', 'start'],
   ['completed', 'end'],
   ['failed', 'end'],
-  ['interrupted', 'end']
+  ['interrupted', 'end'],
+  ['cancelled', 'end'],
+  ['aborted', 'end']
 ]
 /** Tasks settled by reactive wake rather than an end marker; never carried past reattach. */
 export const ACP_WAKE_TASK_WORK = 'wake-task'
