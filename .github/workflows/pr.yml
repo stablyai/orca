@@ -472,18 +472,19 @@ jobs:
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
 
-      # Bun 1.4.3 introduces the compiler used by this job.
-      - name: Set up Bun for preflight checks
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      # The dependency installer links the pinned Bun binary used by the project runner.
+      - name: Restore main typecheck cache
+        uses: actions/cache/restore@v5
         with:
-          bun-version-file: config/.bun-version
-          no-cache: true
+          path: .cache/typecheck/bun
+          key: bun-check-v1-${{ runner.os }}-${{ runner.arch }}-4-${{ hashFiles('config/.bun-version', 'pnpm-lock.yaml', 'config/tsconfig*.json') }}-${{ github.event.pull_request.base.sha }}
+          restore-keys: |
+            bun-check-v1-${{ runner.os }}-${{ runner.arch }}-4-${{ hashFiles('config/.bun-version', 'pnpm-lock.yaml', 'config/tsconfig*.json') }}-
 
       # Mobile sources resolve their types from mobile/node_modules.
       - uses: ./.github/actions/install-mobile-dependencies
         if: needs.code_paths.outputs.mobile_dependencies == 'true'
 
-      # Alone on the runner, the compiler sizes its own concurrency from cores and memory.
       - name: Typecheck
         run: pnpm run typecheck:ci
 

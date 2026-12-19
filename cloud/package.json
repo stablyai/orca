@@ -15,7 +15,7 @@
     "@orca/process-host": "link:../src/packages/process-host",
     "@types/node": "^24.19.5",
     "bun": "1.5.0",
-    "tsrs": "7.1.0-rc.4",
+    "tsrs": "7.1.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"

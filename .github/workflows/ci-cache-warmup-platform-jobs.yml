@@ -40,6 +40,17 @@ jobs:
         with:
           save-cache: 'true'
 
+      # Only a clean, successful default-branch check can publish a shared seed.
+      - name: Build typecheck cache
+        if: matrix.runner == 'ubuntu-24.04-arm' && github.ref == 'refs/heads/main'
+        run: pnpm run typecheck:ci
+      - name: Save typecheck cache
+        if: matrix.runner == 'ubuntu-24.04-arm' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v5
+        with:
+          path: .cache/typecheck/bun
+          key: bun-check-v1-${{ runner.os }}-${{ runner.arch }}-4-${{ hashFiles('config/.bun-version', 'pnpm-lock.yaml', 'config/tsconfig*.json') }}-${{ github.sha }}
+
   # node-server's hosted macOS lane needs nothing; this serves hosted macOS PR contracts and updater tests.
   warm-macos-runtime:
     if: github.event_name != 'pull_request'
