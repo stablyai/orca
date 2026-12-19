@@ -39,10 +39,7 @@ export function limitedAgentLabels(
 ) {
   const accounts =
     provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts
-  const emails = new Map<string, string>()
-  for (const a of accounts ?? []) {
-    emails.set(a.id, a.email)
-  }
+  const emails = new Map<string, string>(accounts?.map((a) => [a.id, a.email] as const))
   const bots = new Map<string, string>(
     store.getBots?.().map((b) => [folderWorkspaceKey(b.folderWorkspaceId), b.name])
   )
@@ -77,15 +74,11 @@ export function limitedAgentLabels(
 
 function disambiguate(agents: LimitedAgent[]) {
   const sources = new Map<string, string | null>()
-  const conflicts = new Set<string>()
   for (const { spentAccountLabel: label, spentAccountId: id } of agents) {
-    if (sources.has(label) && sources.get(label) !== id) {
-      conflicts.add(label)
-    }
-    sources.set(label, id)
+    sources.set(label, sources.has(label) && sources.get(label) !== id ? null : id)
   }
   for (const row of agents) {
-    if (conflicts.has(row.spentAccountLabel) && row.spentAccountId) {
+    if (row.spentAccountId && sources.get(row.spentAccountLabel) !== row.spentAccountId) {
       row.spentAccountLabel += ` (${row.spentAccountId})`
     }
   }

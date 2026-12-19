@@ -26,7 +26,6 @@ export type AutomaticPaneMoveResult =
 
 type MoveOptions = {
   selected?: boolean
-  worker?: (key: string) => Promise<boolean>
   target?: string | null
   deadline?: number
   now?: () => number
@@ -115,7 +114,7 @@ export class AutomaticPaneMover {
         options?.selected || this.deps.continuesAfterUsageLimit?.() === true
           ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
           : undefined
-      if ((options?.worker && (await options.worker(pane.paneKey))) || !canMoveNow()) {
+      if (!canMoveNow()) {
         return { moved: false, reason: 'superseded' }
       }
       const result = await this.deps.restartAgentPaneInPlace(

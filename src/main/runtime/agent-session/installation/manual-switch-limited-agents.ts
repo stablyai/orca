@@ -1,3 +1,4 @@
+import { chatWorkerDispatches } from '../../orchestration/workers/turn-stops/chat-worker-error-escalation'
 import { chatPaneKeySessionId } from '../../../../shared/agent-session/view/chat-pane-address'
 import { loadOrchestrationDbClassIfPresent } from '../../orchestration/db/orchestration-db-class'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -24,11 +25,10 @@ type Selection = { provider: limited.SwitchProvider; accountId: string | null }
 type Choice = { switchedAt: number; cutIds?: string[] }
 const paneId = (key: string) => parsePaneKey(key)?.leafId ?? `pane:${key}`
 
-async function workerIndex(runtime: Runtime) {
-  await loadOrchestrationDbClassIfPresent(runtime.requireStore())
+function workerCheck(runtime: Runtime, listing: boolean) {
   const keys = new Set<string>()
   const root = createChatOrcaSessionIdResolver()
-  const db = runtime.getExistingOrchestrationDb()
+  const db = listing ? runtime.getExistingOrchestrationDb() : null
   const rows = db?.db
     .prepare(`SELECT assignee_pane_key, assignee_handle, assignee_orca_session_id,
     coalesce(d.process_incarnation, w.process_incarnation) AS process_incarnation
@@ -49,11 +49,24 @@ async function workerIndex(runtime: Runtime) {
   }
   return (key: string) => {
     const task = runtime.agentTransitions.latestRow(key)?.orchestration
+    if (task && (!task.dispatchStatus || ['pending', 'dispatched'].includes(task.dispatchStatus))) {
+      return true
+    }
     const chat = chatPaneKeySessionId(key)
-    return (
-      keys.has(paneId(key)) ||
-      !!(chat && keys.has(`chat:${root(chat)}`)) ||
-      !!(task && (!task.dispatchStatus || ['pending', 'dispatched'].includes(task.dispatchStatus)))
+    if (listing) {
+      return keys.has(paneId(key)) || !!(chat && keys.has(`chat:${root(chat)}`))
+    }
+    const live = runtime.getExistingOrchestrationDb()
+    if (!chat || !live) {
+      return !!live?.getActiveDispatchForPane(key)
+    }
+    return !!(
+      live.getActiveDispatchForPane(key) ||
+      chatWorkerDispatches(chat, live).length ||
+      live.db
+        .prepare(`SELECT 1 FROM dispatch_contexts WHERE assignee_orca_session_id = ?
+        AND status IN ('pending', 'dispatched') LIMIT 1`)
+        .get(root(chat))
     )
   }
 }
@@ -61,17 +74,19 @@ async function workerIndex(runtime: Runtime) {
 async function stoppedTerminals(
   runtime: Runtime,
   provider: limited.SwitchProvider,
-  switchedAt: number
+  switchedAt: number,
+  current: () => boolean
 ) {
   const { adapters, paneMover, readCooldowns } = runtime.getAutomaticSwitchRuntime()
   const adapter = adapters.get(provider)!
   const terminal = adapter.terminal!
   const transitions = runtime.agentTransitions
+  const idle = movePane.isAgentPaneIdlePhase
   const readHookRow = (key: string) => transitions.latestRow(key)
   const phaseOf = (key: string) => transitions.phaseOf(key)
   const target = terminal.hostAccount()
   const { panes, snapshot } = await paneMover.holders.scan(provider, terminal, target)
-  return panes.flatMap((pane) => {
+  return (current() ? panes : []).flatMap((pane) => {
     const { paneKey, pty, session } = pane
     const row = readHookRow(paneKey)
     if (
@@ -81,7 +96,7 @@ async function stoppedTerminals(
       row.providerSessionOnly ||
       row.mainAgent?.outcome !== 'failure' ||
       row.turnEndDisposition === 'ambiguous' ||
-      !movePane.isAgentPaneIdlePhase(phaseOf(paneKey)) ||
+      !idle(phaseOf(paneKey)) ||
       !isOwnerFiled(pty.worktreeId)
     ) {
       return []
@@ -112,7 +127,7 @@ async function stoppedTerminals(
         group: limit.group,
         eligible,
         cutId: JSON.stringify([paneKey, pty.ptyId, pty.incarnationId, session?.id, at]),
-        run: async (selected: () => boolean, worker?: (key: string) => Promise<boolean>) => {
+        run: async (selected: () => boolean) => {
           const deadline = Date.now() + movePane.TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS
           const cd = readCooldowns(provider)
           if (limits.isTerminalAccountSpent(adapter, target, cd, Date.now(), limit.group)) {
@@ -123,17 +138,10 @@ async function stoppedTerminals(
             target,
             deadline,
             selected: true,
-            worker,
             canContinue: selected,
             isCurrent: () =>
               terminal.paneAccount(pane) === source &&
-              limits.isTerminalPaneCurrent(
-                deps,
-                movePane.isAgentPaneIdlePhase,
-                terminal,
-                pane,
-                row.stateStartedAt
-              )
+              limits.isTerminalPaneCurrent(deps, idle, terminal, pane, row.stateStartedAt)
           })
           if (move.moved && move.followupAccepted) {
             await awaitWithinDeadline(move.followupAccepted, deadline, Date.now)
@@ -182,23 +190,14 @@ export async function usageLimitedAgents(
       !blocked
     )
   }
-  if (
-    !current() ||
-    (choice && (choice.switchedAt !== switchedAt || auto !== (choice.cutIds === undefined)))
-  ) {
-    return result
-  }
   const { adapters, paneMover } = runtime.getAutomaticSwitchRuntime()
   const adapter = adapters.get(provider)
   const service = runtime.getUsageRateLimits()
-  if (!adapter?.terminal || !service) {
+  const stale = choice && (choice.switchedAt !== switchedAt || auto === !!choice.cutIds)
+  if (stale || !current() || !adapter?.terminal || !service) {
     return result
   }
   const hasRoom = await selectedAccountRoom(service, provider, accountId, current)
-  if (!current()) {
-    return result
-  }
-  const worker = auto ? undefined : async (key: string) => (await workerIndex(runtime))(key)
   const usable = (source: string | null, model?: string, group?: string) => {
     const demand = deriveAccountQuotaDemand({ provider, model, group })
     const now = Date.now()
@@ -210,12 +209,22 @@ export async function usageLimitedAgents(
       hasRoom(demand, now)
     )
   }
+  if (!auto && current()) {
+    await loadOrchestrationDbClassIfPresent(store)
+  }
+  if (!current()) {
+    return result
+  }
+  const worker = choice && !auto ? workerCheck(runtime, false) : undefined
   const selected = getStructuredAgentSessionHost()?.usageLimitContinue.selected
   const cutIds = choice?.cutIds && new Set(choice.cutIds)
   if (choice) {
     await selected?.enqueue({ provider, switchedAt, current, usable, cutIds, worker })
   }
   const chats = choice ? [] : ((await selected?.list(provider, switchedAt, current)) ?? [])
+  if (!current()) {
+    return result
+  }
   const changed = choice ? new Set<string | null>() : undefined
   const { changedPtys } = paneMover.holders
   const off = changed && runtime.watchPtyChanges((id) => changed.add(id))
@@ -223,20 +232,20 @@ export async function usageLimitedAgents(
     if (changed) {
       changedPtys.set(provider, changed)
     }
-    const panes = await stoppedTerminals(runtime, provider, switchedAt)
+    const panes = await stoppedTerminals(runtime, provider, switchedAt, current)
+    if (!current()) {
+      return result
+    }
     if (choice) {
       for (const pane of panes) {
-        const allowed = () => usable(pane.source, pane.model, pane.group)
+        const allowed = () => usable(pane.source, pane.model, pane.group) && !worker?.(pane.paneKey)
         if (pane.eligible && (!cutIds || cutIds.has(pane.cutId)) && allowed()) {
-          await pane.run(allowed, worker)
+          await pane.run(allowed)
         }
       }
       return { ...result, action: 'continue' }
     }
-    const isWorker = await workerIndex(runtime)
-    if (!current()) {
-      return result
-    }
+    const isWorker = workerCheck(runtime, true)
     const label = (id: string) => AGY_HOST_SELECTION.label(id)
     const names = limited.limitedAgentLabels(provider, settings, store, label, basename)
     result.accountLabel = names.account(accountId)

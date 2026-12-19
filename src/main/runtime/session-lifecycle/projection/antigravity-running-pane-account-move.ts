@@ -1,3 +1,4 @@
+import type { AutomaticSwitchTerminalAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import { detectAntigravityTerminalUsageLimit } from '../../terminal/recovery/terminal-usage-limit-detect'
 import { OrcaRuntimeWithClaudeRunningPaneAccountMove } from './claude-running-pane-account-move'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -25,7 +26,7 @@ type AgyTerminal = {
   pty: RuntimePtyWorktreeRecord
   session: AgentProviderSessionMetadata | null
   account: string
-  limited?: boolean
+  limitedPaneKey?: string
 }
 type AgyTerminalNote = {
   account: string
@@ -43,7 +44,7 @@ export type AntigravityHostSwitch = {
   /** The switching client's choice; absent, this host's setting decides. */
   runningSessions?: ClaudeAccountSwitchRunningSessions
   keepRunning?: true
-  recoverLimited?: true
+  recoverLimited?: AutomaticSwitchTerminalAdapter
   /** True when repairing drift on the already-selected account; unnoted terminals stay on `to` when `from` is a saved account. */
   repair?: true
 }
@@ -171,8 +172,12 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
       (change.keepRunning ? 'keep' : change.runningSessions) ??
       this.store?.getSettings().antigravityAccountSwitchRunningSessions ??
       'ask'
-    const recover = change.recoverLimited && policy === 'restart'
-    const panes = recover ? off.filter((t) => !t.limited) : off
+    const agy = policy === 'restart' ? change.recoverLimited : undefined
+    await agy?.warm?.()
+    const panes = off.filter(({ limitedPaneKey: paneKey, pty, session }) => {
+      const source = paneKey && agy?.paneAccount({ agent: 'antigravity', paneKey, pty, session })
+      return source === undefined || source === change.to
+    })
     const runningSessions = this.moveAgyTerminals(panes, { from, to: change.to, policy })
     return runningSessions ? { runningSessions } : {}
   }
@@ -331,6 +336,7 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
       null
     const limit = session && row && detectAntigravityTerminalUsageLimit(row, Date.now())
     const running = row || session || [pty.launchAgent, pty.foregroundAgent].includes('antigravity')
-    return running ? { pty, session, limited: !!limit && !limit.cause } : null
+    const limitedPaneKey = limit && !limit.cause ? recorded : undefined
+    return running ? { pty, session, limitedPaneKey } : null
   }
 }

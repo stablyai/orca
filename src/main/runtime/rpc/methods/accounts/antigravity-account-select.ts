@@ -1,3 +1,4 @@
+import type { AutomaticSwitchTerminalAdapter } from '../../../../providers/accounts/automatic-switch-adapter'
 import { manualHostSelections } from '../../../../providers/accounts/host-account-mutation-queue'
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
@@ -52,9 +53,11 @@ export async function selectAntigravityAccount(
       store.updateSettings?.(dismissAutomaticAccountSwitchCuts(settings, ['antigravity']))
       const recover = manualHostSelections.get(store)
       recover?.('antigravity', accountId)
-      return !!recover && settings.automaticAccountSwitching === true
+      return recover && settings.automaticAccountSwitching
+        ? runtime.getAutomaticSwitchRuntime().adapters.get('antigravity')?.terminal
+        : undefined
     }
-    return false
+    return undefined
   })
   return { ...result, ...(await withAntigravityChatBackend(runtime, target, result)) }
 }
@@ -63,7 +66,7 @@ export async function applyAntigravityAccountSelection(
   service: AntigravityAccountService,
   { target, accountId, movesRunningSessions, runningSessions }: AccountSelect,
   guard?: AntigravitySelectionGuard,
-  onPersonMovedHost?: () => boolean
+  onPersonMovedHost?: () => AutomaticSwitchTerminalAdapter | undefined
 ): Promise<AntigravityAccountSelectResult> {
   // Undefined until agy's login is written; then the selection/login it replaced (read in the same serialized step).
   const switched: {
@@ -162,7 +165,7 @@ export async function applyAntigravityAccountSelection(
   })
   const terminals = runtime.onAntigravityAccountSwitched({
     from: terminalFrom,
-    ...(recovering ? { recoverLimited: true as const } : {}),
+    ...(recovering ? { recoverLimited: recovering } : {}),
     to: accountId,
     ...(repaired ? { repair: true as const } : {}),
     ...(guard ? { keepRunning: true } : {}),

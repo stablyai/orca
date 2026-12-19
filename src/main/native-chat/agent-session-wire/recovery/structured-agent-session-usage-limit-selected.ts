@@ -5,10 +5,8 @@ import * as cuts from './structured-agent-session-usage-limit-disposition'
 import * as send from './structured-agent-session-usage-limit-send'
 import * as chain from './structured-agent-session-usage-limit-chain'
 
-type Context = Pick<
-  Parameters<typeof send.sendUsageLimitContinue>[0],
-  'deps' | 'holds' | 'attempts' | 'cold'
-> & {
+type Send = Parameters<typeof send.sendUsageLimitContinue>[0]
+type Context = Pick<Send, 'deps' | 'holds' | 'attempts' | 'cold'> & {
   activeCut: (id: string, cut: chain.HostUsageLimitCut | null) => chain.HostUsageLimitCut | null
   available: (id: string) => boolean
   tick: () => Promise<void>
@@ -18,7 +16,7 @@ type Selection = {
   switchedAt: number
   current: () => boolean
   cutIds?: ReadonlySet<string>
-  worker?: (key: string) => Promise<boolean>
+  worker?: (key: string) => boolean
   usable: (source: string | null, model?: string) => boolean
 }
 
@@ -28,9 +26,8 @@ export class SelectedAccountChats {
 
   private open(provider: string) {
     const { store } = this.context.deps.host
-    return cuts
-      .openUsageLimitChats(store)
-      .filter((id) => store.getRecord(id)?.provider === provider)
+    const ids = cuts.openUsageLimitChats(store)
+    return ids.filter((id) => store.getRecord(id)?.provider === provider)
   }
 
   retain(shown: ReadonlySet<string>) {
@@ -124,10 +121,7 @@ export class SelectedAccountChats {
       return
     }
     const { provider, switchedAt, current, cutIds, usable, worker } = selection
-    const eligible = (
-      key: string,
-      read: chain.HostUsageLimitCut
-    ): read is send.UsageLimitContinueSendCut => {
+    const eligible: Send['eligible'] = (key, read): read is send.UsageLimitContinueSendCut => {
       const row = current() && this.row(key, read, provider, switchedAt)
       return (
         !!row && row.eligible && (!cutIds || cutIds.has(row.cutId)) && usable(row.source, row.model)
@@ -152,8 +146,7 @@ export class SelectedAccountChats {
             id,
             cut,
             eligible,
-            worker: worker && (() => worker(chatPaneKey(id))),
-            selected: () => eligible(id, cut),
+            selected: () => eligible(id, cut) && !worker?.(chatPaneKey(id)),
             switched: true
           })
         }
