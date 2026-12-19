@@ -41,6 +41,7 @@ import { validResetAt } from '../../status-bar/usage/usage-reset-caption'
 import { formatBlockedUsageReason } from '../../status-bar/usage/usage-blocked-reason'
 import { useResetCountdownClock } from '../../status-bar/usage/useResetCountdownClock'
 import { AccountRowActionButton } from './provider-account-list'
+import { AccountUsageLimitCaption } from './account-usage-limit-caption'
 
 const MAX_TIMEOUT_MS = 2_147_483_647
 const RESET_WAKE_SLACK_MS = 50
@@ -200,6 +201,7 @@ export function AccountUsageSummary({
           </span>
         )
       )}
+      <AccountUsageLimitCaption limits={limits} />
     </span>
   )
 }

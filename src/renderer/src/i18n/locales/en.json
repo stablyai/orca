@@ -28563,6 +28563,10 @@
       "defaultModel": "Default model",
       "localQwen": "Local Qwen",
       "title": "Provider status"
+    },
+    "usageLimit": {
+      "reached": "Limit reached",
+      "near": "Near limit"
     }
   },
   "fileSearch": {
