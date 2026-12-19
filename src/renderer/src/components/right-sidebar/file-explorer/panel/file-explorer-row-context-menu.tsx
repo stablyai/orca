@@ -1,4 +1,7 @@
-import { fileExplorerOwnerReadOnly } from '../tree/file-explorer-types'
+import {
+  fileExplorerOwnerReadOnly,
+  type FileExplorerOperationOwner
+} from '../tree/file-explorer-types'
 import { preventSecondaryMenuSelection } from '@/components/ui/prevent-secondary-menu-selection'
 import React, { useCallback } from 'react'
 import {
@@ -12,6 +15,7 @@ import {
   FolderPlus,
   Globe,
   ListCollapse,
+  Paperclip,
   Pencil,
   Search,
   SquareTerminal,
@@ -38,9 +42,13 @@ import {
 } from '@/lib/files/os-open/reveal-in-file-manager'
 import { isRevealOrEditorOpenBlocked } from '@/lib/files/os-open/local-path-open-guard'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { getSelectedFolderTwinHostId } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { OpenInContextSubmenu } from '../../../file-actions/OpenInContextSubmenu'
 import type { FileExplorerRowProps } from './FileExplorerRow'
+import { attachExplorerFileAsContext } from './file-explorer-attach-as-context'
+import { getFileExplorerOperationOwnerFromState } from '../navigation/file-explorer-operation-owner'
 import {
+  shouldShowAttachAsContextAction,
   shouldShowCollapseFolderAction,
   shouldShowCopyFileAction,
   shouldShowFindInFolderAction,
@@ -124,6 +132,27 @@ export function FileExplorerRowContextMenu({
   // Why: only opened files save outside projects; main refuses tree edits under an outside folder link.
   const writesBlocked =
     node.outsideProject === true || fileExplorerOwnerReadOnly(node.operationOwner)
+  const handleAttachAsContext = (): void => {
+    const capturedOwner = node.operationOwner
+    const options =
+      capturedOwner && capturedOwner.kind !== 'local'
+        ? {
+            targetOwnerIsCurrent: () => {
+              const state = useAppStore.getState()
+              if (state.activeWorktreeId !== activeWorktreeId) {
+                return false
+              }
+              const currentOwner = getFileExplorerOperationOwnerFromState(
+                state,
+                activeWorktreeId,
+                getSelectedFolderTwinHostId(state, activeWorktreeId)
+              )
+              return sameFileExplorerOperationOwner(capturedOwner, currentOwner)
+            }
+          }
+        : undefined
+    attachExplorerFileAsContext(node.path, connectionId, options)
+  }
   const handleOpenInOrcaBrowser = useCallback(() => {
     if (!activeWorktreeId) {
       return
@@ -214,6 +243,15 @@ export function FileExplorerRowContextMenu({
           {t('auto.components.right.sidebar.FileExplorerRow.1d8e182c32', 'View File')}
         </ContextMenuItem>
       )}
+      {shouldShowAttachAsContextAction(node) && (
+        <ContextMenuItem onSelect={handleAttachAsContext}>
+          <Paperclip />
+          {translate(
+            'auto.components.right.sidebar.FileExplorerRow.attachAsContext',
+            'Attach as context'
+          )}
+        </ContextMenuItem>
+      )}
       {!node.isDirectory && activeWorktreeId && canOpenInOrcaBrowser && (
         <ContextMenuItem onSelect={handleOpenInOrcaBrowser}>
           <Globe />
@@ -282,4 +320,27 @@ export function FileExplorerRowContextMenu({
       </ContextMenuItem>
     </ContextMenuContent>
   )
+}
+
+function sameFileExplorerOperationOwner(
+  captured: FileExplorerOperationOwner,
+  current: FileExplorerOperationOwner
+): boolean {
+  if (captured.kind !== current.kind) {
+    return false
+  }
+  switch (captured.kind) {
+    case 'local':
+      return true
+    case 'ssh':
+      return current.kind === 'ssh' && captured.connectionId === current.connectionId
+    case 'runtime':
+      return (
+        current.kind === 'runtime' &&
+        captured.environmentId === current.environmentId &&
+        captured.executionHostId === current.executionHostId
+      )
+    case 'unresolved':
+      return false
+  }
 }
