@@ -176,6 +176,10 @@ function CardTitlePrSlot({
   const staleProps = reviewStale
     ? { ref: observeOffscreenAnimation, onAnimationStart: handleShimmerAnimationStart }
     : undefined
+  const slotClassName = cn(
+    'inline-flex shrink-0 items-center',
+    flushEnd ? '-mr-1.5 min-w-6 justify-center' : 'min-w-4 justify-end'
+  )
   if (reviewItems && !titleReview) {
     return (
       <WorktreeCardReferenceDetailsHover
@@ -187,7 +191,10 @@ function CardTitlePrSlot({
           {...staleProps}
           tabIndex={0}
           data-worktree-title-pr-slot=""
-          className="inline-flex min-w-4 shrink-0 items-center justify-end rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className={cn(
+            slotClassName,
+            'rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring'
+          )}
         >
           <span className={cn('inline-flex items-center', reviewStale && STALE_REVIEW_SHIMMER)}>
             <WorktreeReferenceStack items={reviewItems} details={card.referenceDetails} />
@@ -221,10 +228,7 @@ function CardTitlePrSlot({
       <span
         {...staleProps}
         data-worktree-title-pr-slot=""
-        className={cn(
-          'inline-flex min-w-4 shrink-0 items-center justify-end',
-          flushEnd && '-mr-1.5'
-        )}
+        className={slotClassName}
         onPointerDown={(event) => event.stopPropagation()}
         onKeyDown={(event) => event.stopPropagation()}
         onAuxClick={(event) => event.stopPropagation()}
