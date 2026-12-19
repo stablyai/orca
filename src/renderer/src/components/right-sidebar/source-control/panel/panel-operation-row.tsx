@@ -32,6 +32,7 @@ export function SourceControlOperationRow({
   const headBranch = identity?.kind === 'branch' ? identity.branchName : null
   // Git detaches HEAD partway through, and the stop read that names the branch waits for the rebase.
   const [branchAtStart] = useState(headBranch)
+  const rebaseBranch = headBranch ?? branchAtStart
   // The paused run: a string binds the in-place confirm to it (main re-checks before aborting);
   // null means this host couldn't read it, so Abort is off (below); undefined is an older host,
   // which keeps the in-place confirm bound to HEAD and step only.
@@ -70,7 +71,7 @@ export function SourceControlOperationRow({
     return (
       <OperationRow
         operation="rebase"
-        branch={headBranch ?? branchAtStart}
+        branch={rebaseBranch}
         notes={[detachedNote]}
         running
         primary={null}
@@ -95,7 +96,7 @@ export function SourceControlOperationRow({
     return model.baseRebaseState.kind === 'rebase_paused' ? (
       <RebaseOperationRow
         paused={model.baseRebaseState}
-        branch={model.rebaseStop?.branch ?? headBranch}
+        branch={model.rebaseStop?.branch ?? rebaseBranch}
         notes={[detachedNote]}
         ai={ai}
         abortTargetKey={abortTargetKey}
