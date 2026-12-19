@@ -4365,7 +4365,13 @@
       "scheduling": "Scheduling",
       "scheduled": "Scheduled",
       "opensDetails": "Opens its details",
-      "loadedSkill": "Loaded {{value0}} skill"
+      "loadedSkill": "Loaded {{value0}} skill",
+      "checkingSubagents": "Checking on subagents",
+      "checkedSubagents": "Checked on subagents",
+      "stoppingSubagent": "Stopping a subagent",
+      "stoppedSubagent": "Stopped a subagent",
+      "stoppingSubagents": "Stopping all subagents",
+      "stoppedSubagents": "Stopped all subagents"
     },
     "nativeChatUserMessageFold": {
       "showLess": "Show less",
@@ -9825,6 +9831,9 @@
           "antigravityNoQuotaReportedExit": "Antigravity usage is not available. The Antigravity CLI did not report a quota (exit {{code}}).",
           "antigravitySignedOut": "Antigravity usage is not available. Sign in with `agy` to report this account’s quota.",
           "antigravityRefreshCancelled": "Antigravity usage refresh was cancelled.",
+          "antigravityCliTooOld": "Antigravity usage needs agy {{minVersion}} or newer (found {{detectedVersion}}). Update the agy CLI to show quota in the status bar.",
+          "antigravityCliVersionUnreadable": "Antigravity usage is unavailable because the agy CLI version could not be read. Update agy to {{minVersion}} or newer.",
+          "antigravityUnifiedSessionCliTooOld": "Antigravity usage needs agy {{minVersion}} or newer for the active unified session (found {{detectedVersion}}). Run `agy update` to show accurate quota.",
           "zcodeAccountChanged": "ZCode Coding Plan account changed during refresh"
         }
       },

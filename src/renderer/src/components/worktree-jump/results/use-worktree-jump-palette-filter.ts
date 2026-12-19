@@ -10,9 +10,7 @@ import {
   buildPaletteFilterPredicate,
   buildPaletteSettingsFilterPredicate,
   expandPaletteFilterHostIds,
-  isPaletteFilterActive,
-  paletteFilterForResolvedSelection,
-  resolvePaletteFilterSelection
+  isPaletteFilterActive
 } from '@/components/cmd-j/palette-filter'
 import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
 import { getPaletteWorktreeExecutionHostId } from '@/lib/workspace/search/palette-repo-resolution'
@@ -47,7 +45,7 @@ export function useWorktreeJumpPaletteFilter({
   projects,
   projectHostSetups,
   projectGroups,
-  filterSelection
+  filterSelection: filter
 }: WorktreeJumpPaletteFilterInput) {
   const repoMap = useMemo(() => new Map(repos.map((repo) => [repo.id, repo])), [repos])
   const repoByHostIdentity = useMemo(
@@ -97,14 +95,6 @@ export function useWorktreeJumpPaletteFilter({
         defaultHostId
       }),
     [workspaces, defaultHostId, hostOptions, projectHostSetups, groupingSettings, projects, repos]
-  )
-  const resolvedSelection = useMemo(
-    () => resolvePaletteFilterSelection(filterSelection, hostOptions, filterModel.hosts),
-    [filterSelection, hostOptions, filterModel.hosts]
-  )
-  const filter = useMemo(
-    () => paletteFilterForResolvedSelection(resolvedSelection),
-    [resolvedSelection]
   )
   const filterActive = isPaletteFilterActive(filter)
   const hostFilterActive = filter.hostIds.length > 0

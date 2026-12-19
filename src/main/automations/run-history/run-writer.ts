@@ -29,6 +29,13 @@ export type AutomationRunWriter = {
   advanceNextRun: DurableWrite<Store['advanceAutomationNextRun']>
 }
 
+/** Registers how to cancel a dispatched run's pending completion; returns its unregister. */
+export type TrackRunCompletion = (runId: string, cancel: () => void) => () => void
+
+export type CancellableRunWriter = AutomationRunWriter & {
+  trackCompletion: TrackRunCompletion
+}
+
 /** Publish after durable writes so clients observe progress without an open Automations page. */
 export function createAutomationRunWriter(
   store: Pick<
@@ -42,7 +49,8 @@ export function createAutomationRunWriter(
     | 'flushPendingOrThrowAsync'
   >,
   publish: PublishAutomationsChanged | null
-): AutomationRunWriter {
+): CancellableRunWriter {
+  const cancelCompletions = new Map<string, () => void>()
   // Scope to the run’s host; missing records fall back to an authority-wide event.
   const announce = (automationId: string, reason: 'run' | 'usage'): void => {
     if (!publish) {
@@ -73,6 +81,11 @@ export function createAutomationRunWriter(
       return { run, committed: false }
     }
     markAutomationRunUnflushed(run)
+    // A bot can finish and post while the accepted cancellation is still flushing.
+    if (!ignored && result.cancel) {
+      cancelCompletions.get(run.id)?.()
+      cancelCompletions.delete(run.id)
+    }
     // A retry can flush this run without the original result. Deliver its notice when accepted.
     if (!ignored && onAccepted) {
       try {
@@ -89,6 +102,10 @@ export function createAutomationRunWriter(
     return { run, committed }
   }
   return {
+    trackCompletion: (runId, cancel) => {
+      cancelCompletions.set(runId, cancel)
+      return () => cancelCompletions.delete(runId)
+    },
     advanceNextRun: async (id, now) => {
       const automation = store.advanceAutomationNextRun(id, now)
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
