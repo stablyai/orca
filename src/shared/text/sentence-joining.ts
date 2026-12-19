@@ -3,7 +3,7 @@ const RUNS_ON_AFTER = /[\u3002\uFF01\uFF1F]$/
 const CJK_TEXT = /[\u3040-\u30FF\u3400-\u9FFF\uF900-\uFAFF]/u
 const ENDS_IN_PUNCTUATION = /[\p{P}\p{S}]$/u
 // Why: CJK closers and curly quotes only; ASCII ' " ) ] keep their space so an ASCII-quoted CJK value in English text isn't stopped.
-const CLOSERS = new Set('”’」』）】》〉')
+const CLOSERS = new Set('”’」』）】》〉＂＇')
 
 // Why: a loop, not /[…]+$/, which backtracks quadratically on a long closer run that isn't at the end.
 function withoutTrailingClosers(text: string): string {
