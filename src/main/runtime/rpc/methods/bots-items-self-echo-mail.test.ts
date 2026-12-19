@@ -15,6 +15,7 @@ import { BOT_ITEM_WAITING_CHECK_BACK_MS } from '../../../bots/bot-item-waiting-c
 import { BotItemsStore } from '../../../bots/bot-items-store'
 import type { BotItemMail } from '../../../bots/bot-items-schema'
 import { createTrackedJournalOpener } from '../../../native-chat/agent-session-journal/store-lifecycle/journal-host-database-test-support'
+import { appendUsageLimitedTurn } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
 import { structuredAgentStartJournal } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-start-journal'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type {
@@ -53,7 +54,7 @@ afterEach(async () => {
   await fn?.()
 })
 
-async function createRig() {
+async function createRig(limitedSession?: string) {
   const dir = await mkdtemp(join(tmpdir(), 'orca-item-self-echo-'))
   const itemDbPath = join(dir, 'items.sqlite')
   const orchDbPath = join(dir, 'orchestration.sqlite')
@@ -67,6 +68,7 @@ async function createRig() {
     name: 'Repair Bot',
     folderWorkspaceId: 'bot-home',
     agent: 'codex' as const,
+    chatAgent: 'codex',
     chatSessionId: HOME
   }
   const otherBot = {
@@ -125,6 +127,31 @@ async function createRig() {
       )
     }
 
+    if (limitedSession) {
+      const journal = openedJournals.get(limitedSession)!
+      const { record } = records.get(limitedSession)!
+      const at = 1_800_000_000_000
+      await appendUsageLimitedTurn(journal, { fence: 1, at, resetsAt: null })
+      expect(await journal.queuedMessages.failureHolds()).toBe(true)
+      const released = {
+        ...record,
+        lease: {
+          ...record.lease,
+          runtimeFence: 2,
+          deathEvidence: {
+            kind: 'exit-observed' as const,
+            detail: 'closed by Orca',
+            ownerFence: 1,
+            observedAt: at + 30 * 60_000
+          }
+        }
+      }
+      records.set(limitedSession, {
+        record: released,
+        view: agentSessionConversationView(released)
+      })
+    }
+
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only record reads and journalDatabase are used by structuredAgentStartJournal and botChatTakingMailNow.
     const hostDeps = {
       journalDatabase: {
@@ -154,6 +181,7 @@ async function createRig() {
         getConversation: (id: string) => records.get(id)?.view ?? null,
         listConversations: () => [...records.values()].map((entry) => entry.view),
         replacedRuntime: () => null,
+        isSessionTabVisible: () => true,
         isSessionTabRetired: () => false
       }
     } as unknown as StructuredAgentSessionHostDeps
@@ -173,6 +201,7 @@ async function createRig() {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: provides the host store and start-journal ports exercised by sendBotItemMail.
     setStructuredAgentSessionHost({
       deps: hostDeps,
+      conversation: async (id: string) => ({ journal: openedJournals.get(id)! }),
       ...startJournal,
       skipAsyncQuestions: async (sessionId: string, itemId: string) => {
         if (skipFails) {
@@ -192,6 +221,7 @@ async function createRig() {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: exercises sendBotItemMail against real item, orchestration, and journal SQLite stores.
     ({
       getOrchestrationDb: () => mail,
+      getExistingOrchestrationDb: () => mail,
       ensureStructuredAgentSessionHost: async () => {},
       notifyMessageArrived: (to: string, type: string) => {
         wakes.push({ to, type })
@@ -366,6 +396,27 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
         ]
       }
     ])
+  })
+
+  it('routes a plain owner comment to Home after Orca stops a usage-limited automation agent', async () => {
+    const rig = await createRig(SIBLING)
+    const { uid } = rig.items.add(
+      {
+        ownerBotId: BOT_ID,
+        chatId: SIBLING,
+        source: { kind: 'automation', title: 'Daily report' },
+        title: 'Review report',
+        status: 'working',
+        links: []
+      },
+      SIBLING_ACTOR
+    )
+    rig.items.ownerComment(uid, 'Please update the report', OWNER_ACTOR)
+    const [owed] = rig.items.owedMail(0).mails
+    expect(await sendBotItemMail(rig.runtime, owed!)).toBe(true)
+    expect(rig.mail.getMessageById(botItemMailId(owed!.id))?.to_handle).toBe(
+      `orca_session_id:${HOME}`
+    )
   })
 
   it('inserts orca:items mail and wakes immediately for owner answers including askedInConversation', async () => {

@@ -6,6 +6,9 @@ import { botItemEventId, type BotItemActor } from '../../../../shared/bots/bot-i
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../shared/bots/bot-item-note-runs'
 import { nativeChatBotNoteAskedItems } from '../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../shared/bots/bot-item-mail-sender'
+import { chatHoldsAgentMail } from '../../../bots/bot-chat-mail-hold'
+import { runtimeBotChats } from '../../../bots/bot-chat-session'
+import { botHomeOfChat } from '../../../bots/bot-conversation-acts-for'
 import { botMailSession, botMailSessionStillCurrent } from '../../../bots/bot-mail-chat'
 import { ownerCommentAttachmentBody } from '../../../bots/bot-item-comment-attachment-body'
 import { takeAdmittedCommentClaim } from '../../../bots/bot-item-comment-admitted-claims'
@@ -167,7 +170,33 @@ export async function sendBotItemMail(
       console.warn('[bots] could not settle an answered chat question', error)
     }
   }
-  let sessionId = await botMailSession(runtime, bot, owed.chatId)
+  let chatId = owed.chatId
+  let sessionId = await botMailSession(runtime, bot, chatId)
+  // Idle eviction leaves the chat addressable, but a usage-limit pause still queues its mail.
+  if (
+    owed.changes.some(
+      ({ item, event }) =>
+        item.source.kind === 'automation' &&
+        event.kind === 'commented' &&
+        event.actor.kind === 'owner' &&
+        event.data.answers === undefined
+    )
+  ) {
+    if (await chatHoldsAgentMail(runtime, sessionId)) {
+      chatId = await runtimeBotChats(runtime).ensure(bot.id, botHomeOfChat(runtime, bot, chatId))
+      sessionId = await botMailSession(runtime, bot, chatId)
+    }
+    if (!botMailSessionStillCurrent(runtime, bot.id, chatId, sessionId)) {
+      const current = runtime.bots.list().find((entry) => entry.id === bot.id)
+      if (!current) {
+        return true
+      }
+      sessionId = await botMailSession(runtime, current, chatId)
+      if (!botMailSessionStillCurrent(runtime, bot.id, chatId, sessionId)) {
+        return false
+      }
+    }
+  }
   if (!selfEcho) {
     const expired = new Set<string>()
     const comment = owed.changes.find(
@@ -193,7 +222,7 @@ export async function sendBotItemMail(
           ) {
             await claimItemMailUploads(claim, store.rootDir, sessionId, attachment, expired)
           }
-          if (botMailSessionStillCurrent(runtime, bot.id, owed.chatId, sessionId)) {
+          if (botMailSessionStillCurrent(runtime, bot.id, chatId, sessionId)) {
             break
           }
           const current = runtime.bots.list().find((entry) => entry.id === bot.id)
@@ -203,7 +232,7 @@ export async function sendBotItemMail(
           if (attempt === 1) {
             return false
           }
-          sessionId = await botMailSession(runtime, current, owed.chatId)
+          sessionId = await botMailSession(runtime, current, chatId)
         }
       }
     }
