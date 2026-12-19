@@ -16,6 +16,8 @@ type Scenario = {
   continueState?: RebaseContinueState
   /** Which in-flight step to show, or an Abort the host can't run. */
   busy?: 'continue' | 'resolve' | 'abort' | 'host-unsupported'
+  /** Orca's own rebase, still running. */
+  running?: boolean
 }
 
 const LONG_BRANCH = 'feature/source-control-rebase-operation-banner-redesign-follow-up'
@@ -44,12 +46,25 @@ function Row({
   ai = true,
   long,
   continueState = 'ready',
-  busy
+  busy,
+  running
 }: Scenario & { kind: OperationRowOperation }): React.JSX.Element {
   const resolve = ai ? { busy: busy === 'resolve', onPress: () => {} } : null
   const branch = long ? LONG_BRANCH : 'feature/ledger'
   const detached = getWorktreeGitIdentityDisplay({ head: SHA })
   const note = detached?.kind === 'detached' ? detached.sourceControlLabel : null
+  if (running) {
+    return (
+      <OperationRow
+        operation={kind}
+        branch={branch}
+        running
+        primary={null}
+        abort={null}
+        abortTargetKey={`fixture|${kind}`}
+      />
+    )
+  }
   if (kind === 'rebase') {
     const paused = {
       kind: 'rebase_paused',
@@ -147,6 +162,13 @@ function at(width: number, scenario: Scenario) {
   return defineFixture({ width: width + 32, render: () => <Panel {...scenario} /> })
 }
 
+export const rebaseRunning320 = at(320, { kind: 'rebase', conflicts: 0, running: true })
+export const rebaseRunning220 = at(220, {
+  kind: 'rebase',
+  conflicts: 0,
+  long: true,
+  running: true
+})
 export const rebaseReady320 = at(320, { kind: 'rebase', conflicts: 0, long: true })
 export const rebaseReady260 = at(260, { kind: 'rebase', conflicts: 0 })
 export const rebaseReady220 = at(220, { kind: 'rebase', conflicts: 0, long: true })
