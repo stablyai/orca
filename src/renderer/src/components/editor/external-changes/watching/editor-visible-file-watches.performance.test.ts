@@ -353,6 +353,7 @@ describe('visible file watches', () => {
   it('leaves a file alone on first show, then reloads it only when it changed', async () => {
     const paths = Array.from({ length: 201 }, (_, index) => `/outside/f${index}.md`)
     openFiles(paths, [paths[0]])
+    useAppStore.getState().setLastKnownDiskSignature(paths[0], getDiskBaselineSignature('text'))
     await settle()
     // First show: the panel just read the file, so nothing says it changed.
     expect(reloads).toEqual([])
@@ -367,6 +368,7 @@ describe('visible file watches', () => {
     expect(io.delta(before).rpc).toBe(0)
 
     show([paths[1]])
+    useAppStore.getState().setLastKnownDiskSignature(paths[1], getDiskBaselineSignature('text'))
     await settle()
     reloads = []
     before = io.read()
@@ -619,6 +621,140 @@ describe('visible file watches', () => {
 
       watches.sync(new Map(), [])
       await settle()
+    }
+  })
+
+  it('reloads once when a write lands during the delay before the tab stamps its first baseline', async () => {
+    const path = '/outside/a.md'
+    openFiles([path], [path])
+    await vi.advanceTimersByTimeAsync(100)
+    disk.set(path, bound('written'))
+    listener?.({ filePath: path, kind: 'update', snapshot: bound('written') })
+    readFile.mockResolvedValue({ content: 'new', isBinary: false })
+    await settle()
+    expect({ reloads, reads: readFile.mock.calls.length }).toEqual({ reloads: [], reads: 0 })
+    useAppStore.getState().setLastKnownDiskSignature(path, getDiskBaselineSignature('old'))
+    await settle()
+    expect({ reloads, reads: readFile.mock.calls.length }).toEqual({ reloads: [[path]], reads: 1 })
+  })
+
+  it('ignores file events for a closed tab pending flush so reopening does not reload again', async () => {
+    const paths = ['/outside/a.md', '/outside/b.md']
+    openFiles(paths, [paths[0]])
+    useAppStore.getState().setLastKnownDiskSignature(paths[0], getDiskBaselineSignature('text'))
+    await settle()
+    reloads = []
+    openFiles([paths[1]], [paths[1]])
+    disk.set(paths[0], bound('s1'))
+    listener?.({ filePath: paths[0], kind: 'update', snapshot: bound('s1') })
+    await settle()
+    expect(reloads).toEqual([])
+    disk.set(paths[0], bound('s2'))
+    openFiles(paths, [paths[0]])
+    useAppStore.getState().setLastKnownDiskSignature(paths[0], getDiskBaselineSignature('text'))
+    readFile.mockClear()
+    await settle()
+    expect({ reloads, reads: readFile.mock.calls.length }).toEqual({ reloads: [], reads: 1 })
+  })
+
+  it('keeps never-loaded tabs at zero reads and reloads across N and 10N rapid shows and releases store listeners', async () => {
+    let liveListeners = 0
+    const track =
+      <A extends unknown[]>(orig: (...args: A) => () => void) =>
+      (...args: A): (() => void) => {
+        liveListeners += 1
+        const stop = orig(...args)
+        let active = true
+        return () => {
+          if (active) {
+            active = false
+            liveListeners -= 1
+          }
+          stop()
+        }
+      }
+    const origSubscribeKeys = useAppStore.subscribeKeys
+    const origSubscribe = useAppStore.subscribe
+    const spies = [
+      vi.spyOn(useAppStore, 'subscribeKeys').mockImplementation(track(origSubscribeKeys)),
+      vi.spyOn(useAppStore, 'subscribe').mockImplementation(track(origSubscribe))
+    ]
+    try {
+      for (const size of [10, 100]) {
+        useAppStore.setState(initial, true)
+        const start = liveListeners
+        const paths = Array.from({ length: size + 1 }, (_, index) => `/outside/never-${index}.md`)
+        openFiles(paths, [paths[0]])
+        for (let index = 1; index <= size; index += 1) {
+          await vi.advanceTimersByTimeAsync(100)
+          show([paths[index]])
+        }
+        expect(liveListeners, `rapid shows at size ${size}`).toBe(start)
+        await settle()
+        expect(
+          { reloads: reloads.length, diskReads: readFile.mock.calls.length, liveListeners },
+          `settled at size ${size}`
+        ).toEqual({ reloads: 0, diskReads: 0, liveListeners: start + 1 })
+        watches.sync(new Map(), [])
+        await settle()
+        expect(liveListeners, `after release at size ${size}`).toBe(start)
+        show([paths[0]])
+        await settle()
+        watches.dispose()
+        expect(liveListeners, `after dispose at size ${size}`).toBe(start)
+        const handler = buildEditorExternalWatchEventHandler(() => [])
+        dispose()
+        dispose = handler.dispose
+        watches = new VisibleFileWatches(handler.reconcileFileWatch)
+      }
+    } finally {
+      spies.forEach((spy) => spy.mockRestore())
+    }
+  })
+
+  it('reuses cached openFileIndex with zero O(N) scans when openFiles updates while one tab awaits', async () => {
+    let fileReads = 0
+    let listenerCalls = 0
+    let listenerReads = 0
+    const origSubscribeKeys = useAppStore.subscribeKeys
+    const spy = vi.spyOn(useAppStore, 'subscribeKeys').mockImplementation((keys, fn) =>
+      origSubscribeKeys(keys, (state, prev) => {
+        const before = fileReads
+        listenerCalls += 1
+        fn(state, prev)
+        listenerReads += fileReads - before
+      })
+    )
+    try {
+      const paths = Array.from({ length: 1000 }, (_, index) => `/outside/await-${index}.md`)
+      openFiles(paths, [paths[0]])
+      await settle()
+      const nextOpenFiles = new Proxy(
+        useAppStore.getState().openFiles.map((file) => ({ ...file })),
+        {
+          get(target, key, receiver) {
+            fileReads += typeof key === 'string' && /^\d+$/.test(key) ? 1 : 0
+            return Reflect.get(target, key, receiver)
+          }
+        }
+      )
+      selectVisibleFileWatchTargets(
+        { ...useAppStore.getState(), openFiles: nextOpenFiles },
+        () => false,
+        0
+      )
+      expect(fileReads).toBe(1000)
+      listenerCalls = 0
+      listenerReads = 0
+      useAppStore.setState({ openFiles: nextOpenFiles })
+      expect({ listenerCalls, listenerReads, reloads, reads: readFile.mock.calls.length }).toEqual({
+        listenerCalls: 1,
+        listenerReads: 0,
+        reloads: [],
+        reads: 0
+      })
+    } finally {
+      spy.mockRestore()
     }
   })
 })

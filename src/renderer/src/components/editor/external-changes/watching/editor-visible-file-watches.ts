@@ -9,6 +9,7 @@ import type {
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { AppState } from '@/store/types'
 import {
@@ -26,6 +27,7 @@ type HeldFileWatch = {
   id: string
   target: VisibleFileWatchTarget
   unavailable: boolean
+  awaitingBaseline?: FileWatchSnapshot
 }
 
 let nextWatchOwner = 0
@@ -40,6 +42,9 @@ function sameSnapshot(a: FileWatchSnapshot, b: FileWatchSnapshot): boolean {
 const documentKey = (worktreeId: string, filePath: string): string =>
   `${worktreeId}\0${normalizeRuntimePathForComparison(filePath)}`
 
+const isTombstoned = (mutation?: string): boolean =>
+  mutation === 'deleted' || mutation === 'renamed'
+
 /**
  * Holds one main file watch per visible uncovered file. A file shown again reconciles once when its
  * snapshot differs from the last one seen, which catches up a tab that changed while hidden.
@@ -51,6 +56,7 @@ export class VisibleFileWatches {
   private desired: ReadonlyMap<string, VisibleFileWatchTarget> = new Map()
   private flushTimer: ReturnType<typeof setTimeout> | null = null
   private prunedFor: AppState['openFiles'] | null = null
+  private stopAwaitingBaselines: (() => void) | null = null
   private readonly owner = `visible-file-${++nextWatchOwner}`
   private nextId = 0
   private readonly unsubscribe: () => void
@@ -106,6 +112,8 @@ export class VisibleFileWatches {
       clearTimeout(this.flushTimer)
       this.flushTimer = null
     }
+    this.stopAwaitingBaselines?.()
+    this.stopAwaitingBaselines = null
     this.desired = new Map()
     this.unsubscribe()
     for (const [key, held] of this.held) {
@@ -156,6 +164,7 @@ export class VisibleFileWatches {
 
   private release(key: string, held: HeldFileWatch): void {
     this.held.delete(key)
+    this.clearAwait(held)
     void window.api.fs.unwatchFile(held.id).catch(() => undefined)
     if (held.unavailable) {
       const path = held.target.documentPath
@@ -176,57 +185,129 @@ export class VisibleFileWatches {
     setLocalWatchRequestFailed(held.target.documentPath, true)
   }
 
+  private clearAwait(held: HeldFileWatch): void {
+    if (held.awaitingBaseline !== undefined) {
+      held.awaitingBaseline = undefined
+      this.syncBaselineSubscription()
+    }
+  }
+
+  private syncBaselineSubscription(): void {
+    const awaiting = [...this.held.values()].some((held) => held.awaitingBaseline !== undefined)
+    if (awaiting && !this.stopAwaitingBaselines) {
+      this.stopAwaitingBaselines = subscribeAppStoreKeys(['openFiles'], () =>
+        this.checkAwaitingBaselines()
+      )
+    } else if (!awaiting && this.stopAwaitingBaselines) {
+      this.stopAwaitingBaselines()
+      this.stopAwaitingBaselines = null
+    }
+  }
+
+  private checkAwaitingBaselines(): void {
+    const filesById = openFileIndex(useAppStore.getState().openFiles)
+    let ready: [string, HeldFileWatch, FileWatchSnapshot][] | undefined
+    for (const [key, held] of this.held) {
+      const snapshot = held.awaitingBaseline
+      const file = snapshot ? filesById.get(held.target.fileId) : undefined
+      if (
+        snapshot &&
+        file &&
+        (file.lastKnownDiskSignature !== undefined || isTombstoned(file.externalMutation))
+      ) {
+        ;(ready ??= []).push([key, held, snapshot])
+        held.awaitingBaseline = undefined
+      }
+    }
+    if (!ready) {
+      return
+    }
+    this.syncBaselineSubscription()
+    for (const [key, held, snapshot] of ready) {
+      void this.catchUp(key, held, snapshot)
+    }
+  }
+
+  private record(key: string, held: HeldFileWatch, snapshot: FileWatchSnapshot): void {
+    this.reconciled.set(key, {
+      snapshot,
+      document: documentKey(held.target.worktreeId, held.target.documentPath)
+    })
+  }
+
+  private isClosedPendingRelease(key: string, held: HeldFileWatch): boolean {
+    return (
+      !this.desired.has(key) &&
+      !openFileIndex(useAppStore.getState().openFiles).has(held.target.fileId)
+    )
+  }
+
   private settle(
     key: string,
     held: HeldFileWatch,
     snapshot: FileWatchSnapshot,
     source: 'answer' | 'event'
   ): void {
+    // Why: a closed tab's watch awaits flush release and has nothing to reload or remember.
+    if (this.isClosedPendingRelease(key, held)) {
+      return
+    }
     const previous = this.reconciled.get(key)?.snapshot
-    const { worktreeId, documentPath } = held.target
-    this.reconciled.set(key, { snapshot, document: documentKey(worktreeId, documentPath) })
-    if (previous !== undefined) {
-      if (!sameSnapshot(previous, snapshot)) {
-        this.reconcileAs(held.target, snapshot.state === 'missing' ? 'delete' : 'update')
-      }
+    if (previous === undefined && snapshot.state === 'bound' && source === 'answer') {
+      void this.catchUp(key, held, snapshot)
       return
     }
-    if (snapshot.state === 'missing') {
-      this.reconcileAs(held.target, 'delete')
-      return
+    this.clearAwait(held)
+    this.record(key, held, snapshot)
+    if (previous === undefined || !sameSnapshot(previous, snapshot)) {
+      this.reconcileAs(held.target, snapshot.state === 'missing' ? 'delete' : 'update')
     }
-    if (source === 'answer') {
-      void this.catchUp(held.target)
-      return
-    }
-    this.reconcileAs(held.target, 'update')
   }
 
   /** No snapshot was seen before this answer, so compare this one tab's disk text with its baseline. */
-  private async catchUp(target: VisibleFileWatchTarget): Promise<void> {
+  private async catchUp(
+    key: string,
+    held: HeldFileWatch,
+    snapshot: FileWatchSnapshot
+  ): Promise<void> {
+    if (this.held.get(key) !== held || this.reconciled.has(key)) {
+      return
+    }
+    const { target } = held
     const file = openFileIndex(useAppStore.getState().openFiles).get(target.fileId)
     if (!file) {
       return
     }
     // Why: a deleted or renamed mark is cleared only by the reconcile, even when the text is unchanged.
-    if (file.externalMutation === 'deleted' || file.externalMutation === 'renamed') {
+    if (isTombstoned(file.externalMutation)) {
+      this.record(key, held, snapshot)
       this.reconcileAs(target, 'update')
       return
     }
     const baseline = file.lastKnownDiskSignature
-    // Why: nothing was loaded to be stale; the panel reads fresh when it shows the tab.
+    // Why: the panel's first read may still be in flight; verify once it stamps rather than trusting this snapshot.
     if (baseline === undefined) {
+      held.awaitingBaseline = snapshot
+      this.syncBaselineSubscription()
       return
     }
     const runtimeEnvironmentId = file.runtimeEnvironmentId?.trim() || target.runtimeEnvironmentId
     const disk = await readFileForEchoVerification(target, file, runtimeEnvironmentId).catch(
       () => null
     )
-    // Why: a failed read proves no change; the next answer or live event retries.
-    if (!disk || (!disk.isBinary && getDiskBaselineSignature(disk.content) === baseline)) {
+    // Why: a failed read proves no change; a released watch, closed tab, or newer live-event snapshot wins.
+    if (
+      !disk ||
+      this.held.get(key) !== held ||
+      this.reconciled.has(key) ||
+      this.isClosedPendingRelease(key, held)
+    ) {
       return
     }
-    this.reconcileAs(target, 'update')
+    this.record(key, held, snapshot)
+    if (disk.isBinary || getDiskBaselineSignature(disk.content) !== baseline) {
+      this.reconcileAs(target, 'update')
+    }
   }
 
   // Why one file event in its folder: the workspace pipeline then marks, reloads or tombstones only that tab.
@@ -247,6 +328,7 @@ export class VisibleFileWatches {
       } else if (payload.snapshot) {
         this.settle(key, held, payload.snapshot, 'event')
       } else {
+        this.clearAwait(held)
         this.reconciled.delete(key)
         this.reconcileAs(held.target, payload.kind)
       }
