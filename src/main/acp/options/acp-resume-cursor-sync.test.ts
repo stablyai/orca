@@ -17,15 +17,21 @@ const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
 describe('Antigravity grouped selector cold resume', () => {
   const savedModel = 'copilot/gemini-4-neon:low'
   const groupedAlias = 'gemini-4-neon-·-copilot'
-  const cursor = `{"v":1,"auth":"agy-login","model":"${savedModel}","mcp":[]}`
-  const makeConfig = (modelValue: string, effort: string) => [
+  const cursorFor = (model: string) => `{"v":1,"auth":"agy-login","model":"${model}","mcp":[]}`
+  const cursor = cursorFor(savedModel)
+  const makeConfig = (
+    modelValue: string,
+    effort: string,
+    choices: [string, string][] = [[groupedAlias, 'Gemini 4 Neon · Copilot']],
+    efforts = ['low', 'high']
+  ) => [
     {
       id: 'model',
       category: 'model' as const,
       name: 'Model',
       type: 'select' as const,
       currentValue: modelValue,
-      options: [{ value: groupedAlias, name: 'Gemini 4 Neon · Copilot' }]
+      options: choices.map(([value, name]) => ({ value, name }))
     },
     {
       id: 'thought_level',
@@ -33,25 +39,34 @@ describe('Antigravity grouped selector cold resume', () => {
       name: 'Thought Level',
       type: 'select' as const,
       currentValue: effort,
-      options: [
-        { value: 'low', name: 'Low' },
-        { value: 'high', name: 'High' }
-      ]
+      options: efforts.map((value) => ({ value, name: value }))
     }
   ]
+  const defaultModels = {
+    currentModelId: savedModel,
+    availableModels: [
+      { modelId: savedModel, name: 'Gemini 4 Neon · Copilot (Low)' },
+      { modelId: 'copilot/gemini-4-neon:high', name: 'Gemini 4 Neon · Copilot (High)' }
+    ]
+  }
 
-  const resumeWith = async (configOptions: ReturnType<typeof makeConfig>, kept = false) => {
+  const resumeWith = async (
+    configOptions: ReturnType<typeof makeConfig>,
+    {
+      kept = false,
+      saved = savedModel,
+      models = defaultModels,
+      onWrite
+    }: {
+      kept?: boolean
+      saved?: string
+      models?: typeof defaultModels
+      onWrite?: (value: string) => ReturnType<typeof makeConfig>
+    } = {}
+  ) => {
     const writes: string[] = []
-    const response = {
-      models: {
-        currentModelId: savedModel,
-        availableModels: [
-          { modelId: savedModel, name: 'Gemini 4 Neon · Copilot (Low)' },
-          { modelId: 'copilot/gemini-4-neon:high', name: 'Gemini 4 Neon · Copilot (High)' }
-        ]
-      },
-      configOptions
-    }
+    let current = configOptions
+    const response = { models, configOptions }
     const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
     options.adoptSession(response)
     const connection = {
@@ -60,7 +75,8 @@ describe('Antigravity grouped selector cold resume', () => {
       closed: false,
       setConfigOption: async (id: string, value: string) => {
         writes.push(`${id}=${value}`)
-        return { configOptions }
+        current = onWrite?.(value) ?? current
+        return { configOptions: current }
       },
       setModel: async () => ({})
     }
@@ -71,7 +87,7 @@ describe('Antigravity grouped selector cold resume', () => {
           spec: ANTIGRAVITY_LAUNCH_SPEC,
           cwd: '/tmp',
           env: {},
-          resume: { sessionId: 'native-grouped', key: 'k', cursor, lossKeys: [] }
+          resume: { sessionId: 'native-grouped', key: 'k', cursor: cursorFor(saved), lossKeys: [] }
         } as unknown as Parameters<typeof completeAcpHandshakeLink>[0]['launch'],
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handshake reads only these connection members.
         connection: connection as unknown as Parameters<
@@ -94,7 +110,7 @@ describe('Antigravity grouped selector cold resume', () => {
     expect(result.resumeCursor).toBe(cursor)
     expect(options.matchesNativeRestoredOption('model', savedModel)).toBe(true)
 
-    const reattached = await resumeWith(makeConfig(groupedAlias, 'low'), true)
+    const reattached = await resumeWith(makeConfig(groupedAlias, 'low'), { kept: true })
     expect(reattached.result.resumeCursor).toBe(cursor)
   })
 
@@ -105,6 +121,64 @@ describe('Antigravity grouped selector cold resume', () => {
     await expect(resumeWith(makeConfig(savedModel, 'high'))).rejects.toThrow(
       `antigravity did not restore the saved model ${savedModel}`
     )
+  })
+
+  it('restores a saved bare family selector to its concrete ID and refuses an ignored switch', async () => {
+    const choices: [string, string][] = [
+      ['gemini-4-neon', 'Gemini 4 Neon'],
+      ['gemini-helium', 'Gemini Helium']
+    ]
+    const efforts = ['low', 'high', 'xhigh']
+    const models = {
+      currentModelId: 'gemini-4-neon-xhigh',
+      availableModels: [
+        { modelId: 'gemini-4-neon-xhigh', name: 'Gemini 4 Neon (Extra high)' },
+        { modelId: 'gemini-helium-low', name: 'Gemini Helium (Low)' },
+        { modelId: 'gemini-helium-high', name: 'Gemini Helium (High)' }
+      ]
+    }
+    const start = makeConfig('gemini-4-neon', 'xhigh', choices, efforts)
+    const restored = await resumeWith(start, {
+      saved: 'gemini-helium',
+      models,
+      onWrite: (value) => makeConfig(value, 'high', choices, efforts)
+    })
+    expect(restored.writes).toEqual(['model=gemini-helium'])
+    expect(restored.result.resumeCursor).toBe(cursorFor('gemini-helium-high'))
+    await expect(resumeWith(start, { saved: 'gemini-helium', models })).rejects.toThrow(
+      'antigravity did not restore the saved model gemini-helium'
+    )
+  })
+
+  it('accepts an already-active colon-variant family without writes', async () => {
+    const colon = await resumeWith(
+      [
+        {
+          id: 'model',
+          category: 'model',
+          name: 'Model',
+          type: 'select',
+          currentValue: 'gemini-helium:high',
+          options: [
+            { value: 'gemini-helium', name: 'Gemini Helium' },
+            { value: 'gemini-helium:low', name: 'Gemini Helium (Low)' },
+            { value: 'gemini-helium:high', name: 'Gemini Helium (High)' }
+          ]
+        }
+      ],
+      {
+        saved: 'gemini-helium',
+        models: {
+          currentModelId: 'gemini-helium:high',
+          availableModels: [
+            { modelId: 'gemini-helium:low', name: 'Gemini Helium (Low)' },
+            { modelId: 'gemini-helium:high', name: 'Gemini Helium (High)' }
+          ]
+        }
+      }
+    )
+    expect(colon.writes).toEqual([])
+    expect(colon.result.resumeCursor).toBe(cursorFor('gemini-helium:high'))
   })
 })
 

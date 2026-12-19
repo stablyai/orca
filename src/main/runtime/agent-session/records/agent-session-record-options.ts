@@ -1,7 +1,19 @@
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  AGENT_SESSION_MODEL_SWITCHED_PRESENTATION,
+  harnessSwitchModelLabel,
+  type AgentSessionChangeOrigin,
+  type AgentSessionPendingModelChange
+} from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+
+export type LaunchOptionsStageTarget = {
+  sessionId: string
+  targetSelection: StructuredAgentSessionTargetSelection | null
+}
 
 export function replaceAgentSessionRecordOptions(
   record: AgentSessionRecord,
@@ -13,9 +25,27 @@ export function replaceAgentSessionRecordOptions(
   if (lease.runtimeFence !== replacement.fence || (lease.claimStatus !== 'live' && !atRest)) {
     throw agentSessionRefusalError('agent_session_ownership_unknown', { reason: 'leaseMoved' })
   }
-  return 'options' in replacement
-    ? { ...record, options: { ...replacement.options }, updatedAt: replacement.now }
-    : { ...record, permissionMode: replacement.permissionMode, updatedAt: replacement.now }
+  const { expectedUpdatedAt: at, expectedOptions: exp } = replacement
+  const stale =
+    (at !== undefined && record.updatedAt !== at) ||
+    (exp !== undefined && !shallowOptionsEqual(record.options ?? {}, exp))
+  if (stale) {
+    return record
+  }
+  if ('options' in replacement) {
+    const { pendingModelChange: existingPending, ...rest } = record
+    const nextPending =
+      replacement.pendingModelChange === undefined
+        ? existingPending
+        : (replacement.pendingModelChange ?? undefined)
+    return {
+      ...rest,
+      options: { ...replacement.options },
+      ...(nextPending ? { pendingModelChange: nextPending } : {}),
+      updatedAt: replacement.now
+    }
+  }
+  return { ...record, permissionMode: replacement.permissionMode, updatedAt: replacement.now }
 }
 
 export type AtRestAgentSessionOptionsReplacement = AgentSessionOptionsReplacement & {
@@ -72,7 +102,8 @@ export function pickAgentSessionOption(
 ): AgentSessionRecord {
   return replaceAgentSessionRecordOptions(record, {
     ...at,
-    options: { ...record.options, [key]: value }
+    options: { ...record.options, [key]: value },
+    ...(key === 'model' ? { pendingModelChange: null } : {})
   })
 }
 
@@ -105,3 +136,70 @@ export function recordAgentSessionRanOptions(
         options: { ...Object.fromEntries(added), ...saved }
       })
 }
+
+export type LaunchPatchMeta = {
+  now: number
+  by?: AgentSessionChangeOrigin
+  label: (
+    agent: string,
+    modelId: string | undefined,
+    sessionId: string,
+    launchDirectory?: string | null
+  ) => Promise<string | undefined>
+  cache?: Map<string, string | undefined>
+}
+
+export async function buildLaunchOptionsPatch(
+  r: AgentSessionRecord,
+  options: Record<string, string>,
+  meta: LaunchPatchMeta
+): Promise<AgentSessionOptionsReplacement> {
+  let pmc: AgentSessionPendingModelChange | null | undefined
+  const toModel = options.model
+  if (meta.by && r.options?.model !== toModel) {
+    const clamp = (s?: string) => (s ? s.slice(0, 512) : undefined)
+    const lbl = async (id?: string) => {
+      const k = `${r.provider}\0${r.launchDirectory ?? ''}\0${id ?? ''}`
+      const v = meta.cache?.has(k)
+        ? meta.cache.get(k)
+        : clamp(await meta.label(r.provider, id, r.sessionId, r.launchDirectory))
+      meta.cache?.set(k, v)
+      return v
+    }
+    const prev = r.pendingModelChange
+    const fromModel = prev ? prev.fromModel : r.options?.model
+    const [fromModelLabel, toModelLabel] = await Promise.all([
+      prev ? clamp(prev.fromModelLabel) : lbl(r.options?.model),
+      lbl(toModel)
+    ])
+    const same = fromModel === toModel || (fromModelLabel && fromModelLabel === toModelLabel)
+    const nextPmc = {
+      ...(fromModel && { fromModel }),
+      ...(toModel && { toModel }),
+      ...(fromModelLabel && { fromModelLabel }),
+      ...(toModelLabel && { toModelLabel }),
+      changedBy: meta.by
+    }
+    pmc = same ? (prev ? null : undefined) : nextPmc
+  }
+  const pending = pmc !== undefined ? { pendingModelChange: pmc } : {}
+  return { sessionId: r.sessionId, fence: r.lease.runtimeFence, options, ...pending, now: meta.now }
+}
+
+export const buildAtRestLaunchPatch = async (
+  r: AgentSessionRecord,
+  options: Record<string, string>,
+  expectedOptions: Readonly<Record<string, string>>,
+  meta: LaunchPatchMeta
+): Promise<AtRestAgentSessionOptionsReplacement> => ({
+  ...(await buildLaunchOptionsPatch(r, options, meta)),
+  expectedUpdatedAt: r.updatedAt,
+  expectedOptions
+})
+
+export const modelSwitchStatusBody = (provider: string, p: AgentSessionPendingModelChange) => ({
+  kind: 'status' as const,
+  presentation: AGENT_SESSION_MODEL_SWITCHED_PRESENTATION,
+  text: `Switched model from ${harnessSwitchModelLabel(provider, p.fromModel, p.fromModelLabel)} to ${harnessSwitchModelLabel(provider, p.toModel, p.toModelLabel)}`,
+  harnessSwitch: { fromAgent: provider, toAgent: provider, ...p }
+})
