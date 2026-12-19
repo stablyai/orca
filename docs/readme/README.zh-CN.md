@@ -24,7 +24,7 @@
 <h3 align="center"><a href="https://orca.dev/download"><ins>下载 Orca</ins></a> &nbsp;·&nbsp; <a href="https://orca.dev/bots"><ins>探索 Bot →</ins></a></h3>
 
 <p align="center">
-  <img src="../assets/readme-hero.jpg" alt="Orca 桌面应用，侧边栏显示 Bot 和并行 worktree，旁边是在 Orca 移动应用中打开的同一个 Bot 对话" width="960" />
+  <img src="../assets/readme-hero.jpg" alt="Orca 桌面应用，显示 Bot、智能体对话、diff 和已更改的文件；前方是 Orca 移动应用，在 Bot 对话中显示同一个修复" width="960" />
 </p>
 
 ## 特性
