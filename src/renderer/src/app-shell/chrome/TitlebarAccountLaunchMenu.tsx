@@ -21,10 +21,10 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership
 import { resolveAccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { emptyClaudeAccountsState } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { selectClaudeProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
-import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { appStoreActions } from '@/store/actions'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { TitlebarAccountLaunchItems } from './TitlebarAccountLaunchItems'
@@ -36,8 +36,10 @@ export function TitlebarAccountLaunchMenu(): React.JSX.Element | null {
   const worktreeId = useAppStoreKey('activeWorktreeId', (id) => id)
   const worktreePath = useWorktreeById(worktreeId)?.path
   // SSH sessions don't receive this desktop's account selection.
-  const isSsh = useAppStore((state) => Boolean(getConnectionIdFromState(state, worktreeId)))
-  const environmentId = useAppStore((state) =>
+  const isSsh = useAppStoreFields(workspaceOwnerKeys, (state) =>
+    Boolean(getConnectionIdFromState(state, worktreeId))
+  )
+  const environmentId = useAppStoreFields(workspaceOwnerKeys, (state) =>
     runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
   )
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments', (environments) => environments)
@@ -128,19 +130,17 @@ export function TitlebarAccountLaunchMenu(): React.JSX.Element | null {
     } catch (error) {
       console.error('Failed to launch on Claude account:', error)
       toastClaudeSwitchFailure(error, openAccountSettings)
-    } finally {
-      if (mountedRef.current) {
-        setIsLaunching(false)
-      }
     }
   }
 
   return (
     <TitlebarAccountLaunchItems
-      targets={group.targets}
+      accountChoices={group.targets}
       disabled={isLaunching}
       onOpen={reload}
-      onLaunch={(accountId) => void launch(accountId)}
+      onLaunch={(accountId) =>
+        void launch(accountId).finally(() => mountedRef.current && setIsLaunching(false))
+      }
     />
   )
 }

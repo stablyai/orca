@@ -13,12 +13,12 @@ import type { ClaudeStatusSwitchGroup } from '../../components/status-bar/accoun
 export type AccountLaunchTarget = ClaudeStatusSwitchGroup['targets'][number]
 
 export function TitlebarAccountLaunchItems({
-  targets,
+  accountChoices,
   disabled,
   onOpen,
   onLaunch
 }: {
-  targets: AccountLaunchTarget[]
+  accountChoices: AccountLaunchTarget[]
   disabled: boolean
   onOpen: () => void
   onLaunch: (accountId: string | null) => void
@@ -41,7 +41,7 @@ export function TitlebarAccountLaunchItems({
       </Tooltip>
       <DropdownMenuContent align="end" className="w-64">
         <DropdownMenuLabel>{title}</DropdownMenuLabel>
-        {targets.map((target) => (
+        {accountChoices.map((target) => (
           <DropdownMenuItem
             key={target.id ?? 'system-default'}
             disabled={target.disabled}
@@ -60,12 +60,12 @@ export function TitlebarAccountLaunchItems({
             ) : null}
           </DropdownMenuItem>
         ))}
-        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+        <p className="px-2 py-1.5 text-xs text-muted-foreground">
           {t(
             'components.titlebarAccountLaunch.note',
             'The chosen account becomes the current one.'
           )}
-        </DropdownMenuLabel>
+        </p>
       </DropdownMenuContent>
     </DropdownMenu>
   )
