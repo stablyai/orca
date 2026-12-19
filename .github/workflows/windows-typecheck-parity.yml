@@ -27,9 +27,13 @@ concurrency:
 jobs:
   parity:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
-    name: Windows compiler diagnostics and file selection
+    name: Windows compiler diagnostics and file selection (${{ matrix.group }})
     runs-on: windows-2025
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [node, remaining]
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
       NODE_OPTIONS: --max-old-space-size=4096
@@ -48,13 +52,10 @@ jobs:
           bun-version-file: config/.bun-version
           no-cache: true
       - name: Compare compiler diagnostics and project file lists
-        env:
-          # Leave room for Windows on the 16 GiB runner during the native Node project check.
-          GOMEMLIMIT: 10GiB
-        run: node config/scripts/preflight/benchmarks/benchmark-preflight-compilers.mjs --parity-only
+        run: node config/scripts/preflight/benchmarks/benchmark-preflight-compilers.mjs --parity-only=${{ matrix.group }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: windows-typecheck-parity
+          name: windows-typecheck-parity-${{ matrix.group }}
           path: .build/preflight-benchmark/
           retention-days: 30
