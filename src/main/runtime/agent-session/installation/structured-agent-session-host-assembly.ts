@@ -274,7 +274,7 @@ export async function installOnJournal(
     detachCatalog?.()
     stopCommands?.()
     stopChatFileSweep?.()
-    deps.turnContext?.dispose?.()
+    await deps.turnContext?.dispose?.()
     await providerNaming.stop()
     throw error
   }
@@ -288,7 +288,7 @@ export async function installOnJournal(
       store,
       deps.logger
     ),
-    stopBackgroundWork: () => {
+    stopBackgroundWork: async () => {
       stopAccountRecovery?.()
       stopCodexProofPruning()
       turnAttention?.stop()
@@ -297,8 +297,7 @@ export async function installOnJournal(
       detachCatalog?.()
       stopCommands?.()
       stopChatFileSweep?.()
-      deps.turnContext?.dispose?.()
-      return namingStopped
+      await Promise.all([namingStopped, deps.turnContext?.dispose?.()])
     }
   }
 }

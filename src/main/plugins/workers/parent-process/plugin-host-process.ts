@@ -28,6 +28,7 @@ import * as workerEnv from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { PluginWorkerHostCalls } from './plugin-worker-host-calls'
 import { createPluginWorkerEventWindow } from './plugin-worker-event-window'
+import { requestPluginMemoryTurn } from './plugin-memory-turn-call'
 
 const PLUGIN_WORKER_EVENT_TIMEOUT_MS = 5 * 60_000
 
@@ -257,7 +258,7 @@ export async function startPluginWorker(
     runHook: (event, payload, timeoutMs) =>
       call(WORKER_METHODS.runHook, { event, payload }, timeoutMs, `hook ${event}`),
     memoryTurn: (phase, botId, text, timeoutMs) =>
-      call(WORKER_METHODS.memoryTurn, { phase, botId, text }, timeoutMs, WORKER_METHODS.memoryTurn),
+      requestPluginMemoryTurn(call, phase, botId, text, timeoutMs),
     notifyDataChanged(change) {
       if (!exited && !disposed) {
         sendToChild(pluginEvent(WORKER_EVENTS.dataChanged, change))

@@ -10,6 +10,7 @@ import type {
   PluginPanelCaller,
   PluginWorkerPanelPost
 } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+import type { PluginMemoryTurnResult } from '../../../../shared/plugins/workers/plugin-host-protocol'
 
 /** A worker answer that failed, with the code the worker (or the host) gave. */
 export type PluginWorkerRequestError = Error & { code: PluginErrorCode }
@@ -45,7 +46,7 @@ export type PluginWorkerHandle = {
     botId: string,
     text: string,
     timeoutMs: number
-  ): Promise<unknown>
+  ): Promise<PluginMemoryTurnResult>
   /** Fire-and-forget: the worker's `storage`/`settings` `onDidChange` listeners. */
   notifyDataChanged(change: PluginDataChanged): void
   /** Last completed work timestamp, in milliseconds, for idle reaping. */

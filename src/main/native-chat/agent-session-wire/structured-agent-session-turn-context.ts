@@ -59,7 +59,7 @@ export type StructuredAgentSessionTurnContext = {
   /** A person's message started a turn, whether or not it carries the plan (attachments don't). */
   handedOver?: (sessionId: string, message: AgentJournalMessageItem) => void
   /** Releases host-scoped background watchers and timers on runtime teardown. */
-  dispose?: () => void
+  dispose?: () => void | Promise<void>
   /** A turn was observed running (including provider wake-ups that did not arrive via handover). */
   turnRunning?: (sessionId: string) => void
   /** A turn in this conversation ended, whoever started it; `readItems` reads its journal. */
@@ -83,7 +83,8 @@ export type StructuredAgentSessionTurnContext = {
   turnReplied?: (
     sessionId: string,
     turnId: string,
-    readItems: (since: number | null) => Promise<TurnEndedRows>
+    readItems: (since: number | null) => Promise<TurnEndedRows>,
+    ended?: TurnEndedVerdict
   ) => void
 }
 

@@ -312,12 +312,12 @@ export function botStructuredSessionWiring(
         deps.requestTurnEnded?.(sessionId, turnId, ended)
         turnContext.turnEnded?.(sessionId, turnId, readItems, writeNote, ended, recordKeys)
       },
-      turnReplied: (sessionId, turnId, readItems) => {
+      turnReplied: (sessionId, turnId, readItems, ended) => {
         ownSkills.turnReplied(sessionId)
-        turnContext.turnReplied?.(sessionId, turnId, readItems)
+        turnContext.turnReplied?.(sessionId, turnId, readItems, ended)
         deps.turnReplied(sessionId, turnId)
       },
-      dispose: () => (ownSkills.dispose(), turnContext.dispose?.())
+      dispose: () => (ownSkills.dispose(), Promise.resolve(turnContext.dispose?.()))
     },
     readOnlySession,
     quietTurnEnd: (id, outcome, usageLimited) =>

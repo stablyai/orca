@@ -51,6 +51,17 @@ export const pluginMemoryTurnSchema = lazyZodSchema(() =>
   })
 )
 
+export const pluginMemoryTurnResultSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('status', [
+    z.strictObject({ status: z.literal('unhandled') }),
+    z.strictObject({ status: z.literal('handled'), note: z.string().max(4000).nullable() })
+  ])
+)
+
+export type PluginMemoryTurnResult =
+  | { status: 'unhandled' }
+  | { status: 'handled'; note: string | null }
+
 export const pluginWorkerInitSchema = lazyZodSchema(() =>
   z.object({
     /** Qualified `<publisher>.<id>` key. */

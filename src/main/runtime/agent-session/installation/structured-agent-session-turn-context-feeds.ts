@@ -58,8 +58,11 @@ export function subscribeTurnContextFeeds(
       includeHeld: true,
       emit: (event) => {
         if (event.type === 'completion') {
-          const { sessionId, turnId } = event.completion
-          turnReplied(sessionId, turnId, turnItemsReader(sessionId, turnId))
+          const { sessionId, turnId, outcome, awaitingUser } = event.completion
+          turnReplied(sessionId, turnId, turnItemsReader(sessionId, turnId), {
+            outcome,
+            awaitingUser
+          })
         }
       }
     })

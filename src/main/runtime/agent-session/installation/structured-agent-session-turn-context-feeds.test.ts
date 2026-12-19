@@ -41,7 +41,10 @@ it("gives turnReplied a reader of the replied turn's journal", async () => {
   if (!readItems) {
     throw new Error('expected turnReplied to get a reader')
   }
-  expect(turnReplied).toHaveBeenCalledWith('s1', 'turn-1', readItems)
+  expect(turnReplied).toHaveBeenCalledWith('s1', 'turn-1', readItems, {
+    outcome: 'success',
+    awaitingUser: undefined
+  })
   await expect(readItems(null)).rejects.toThrow('journal read')
   expect(journalReads).toHaveBeenCalledWith('s1')
 })
