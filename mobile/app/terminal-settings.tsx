@@ -121,6 +121,25 @@ function HostFitRow({
   )
 }
 
+function HostThemeRow({
+  host,
+  onPress
+}: {
+  host: HostProfile
+  onPress: () => void
+}): React.JSX.Element {
+  const colors = useMobileColors()
+  const display = useHostDisplay(host)
+  return (
+    <ListRow
+      title={host.name}
+      leading={<MachineGlyph kind={display.machineKind} size={18} color={colors.textSecondary} />}
+      navigates
+      onPress={onPress}
+    />
+  )
+}
+
 export default function TerminalSettingsScreen() {
   const t = useMobileTranslation()
   const router = useRouter()
@@ -231,6 +250,27 @@ export default function TerminalSettingsScreen() {
           onPress={() => router.push('/terminal-keys')}
         />
       </SettingsSection>
+
+      {hosts.length > 0 ? (
+        <SettingsSection
+          title={t('app.terminalSettings.themeHeading', 'Theme on your computers')}
+          separatorInset={LIST_LEADING_INSET}
+          footer={t(
+            'app.terminalSettings.themeFooter',
+            'Each computer’s terminal theme applies on every device that shows its terminals.'
+          )}
+        >
+          {hosts.map((host) => (
+            <HostThemeRow
+              key={host.id}
+              host={host}
+              onPress={() =>
+                router.push({ pathname: '/host-terminal-theme', params: { hostId: host.id } })
+              }
+            />
+          ))}
+        </SettingsSection>
+      ) : null}
 
       {predictiveEchoUi.section}
 
