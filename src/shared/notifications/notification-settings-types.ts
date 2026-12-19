@@ -39,6 +39,8 @@ export type NotificationSettings = {
   mutedNotificationSourceIds: NotificationSourceId[]
   /** Off silences every notification from a workspace the sidebar's Filters switches hide. Local only. */
   notifyHiddenWorkspaces: boolean
+  /** Off keeps a workspace muted with Mute Notifications from turning unread too. Local only. */
+  mutedWorkspacesShowUnread: boolean
   /** macOS Dock unread-workspace count. Local only. */
   dockUnreadBadge: boolean
 }

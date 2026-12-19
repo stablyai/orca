@@ -18,7 +18,7 @@ import {
   isCurrentLivePaneKey
 } from './terminal-notification-liveness'
 import { isTabOnScreen, isWorkspaceOnScreen } from '@/attention/agent-auto-ack-targets'
-import { isWorkspaceNotificationMutedBySidebarFilters } from '@/attention/hidden-workspace-notification-mute'
+import { isWorkspaceAttentionMuted } from '@/attention/workspace-attention-mute'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 
 type StoreSnapshot = ReturnType<typeof useAppStore.getState>
@@ -81,7 +81,7 @@ export function createTerminalAttentionSurface(
     isWorkspaceActive: (workspaceId) =>
       !ownerWindowClosed && state.activeWorktreeId === workspaceId,
     isWorkspaceMuted: (workspaceId) =>
-      isWorkspaceNotificationMutedBySidebarFilters(state, readRuntimeStatuses(), workspaceId),
+      isWorkspaceAttentionMuted(state, readRuntimeStatuses(), workspaceId),
     resolveViewedSubjectKey: (groupId) => resolveViewedPaneKey(state, groupId)
   }
 }

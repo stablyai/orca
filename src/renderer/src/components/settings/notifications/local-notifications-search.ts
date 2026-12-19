@@ -5,6 +5,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createHiddenWorkspacesSearchEntry } from './hidden-workspaces-search'
+import { getMutedWorkspaceUnreadEntry } from './muted-workspace-unread-search'
 
 const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
@@ -25,6 +26,7 @@ const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEn
     ]
   },
   createHiddenWorkspacesSearchEntry(),
+  getMutedWorkspaceUnreadEntry(),
   {
     title: translate(
       'auto.components.settings.notifications.search.8eeee85a4f',

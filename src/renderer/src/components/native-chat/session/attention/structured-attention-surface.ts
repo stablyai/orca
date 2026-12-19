@@ -7,7 +7,7 @@ import type {
   AgentAttentionSurfaceSubject
 } from '@/attention/agent-attention-contract'
 import { isTabOnScreen, isWorkspaceOnScreen } from '@/attention/agent-auto-ack-targets'
-import { isWorkspaceNotificationMutedBySidebarFilters } from '@/attention/hidden-workspace-notification-mute'
+import { isWorkspaceAttentionMuted } from '@/attention/workspace-attention-mute'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { StructuredTab } from '../status/structured-agent-session-tabs'
@@ -112,7 +112,7 @@ export function createStructuredAttentionSurface(
     isWorkspaceViewed: (workspaceId) => isWorkspaceOnScreen(state, workspaceId),
     isWorkspaceActive: (workspaceId) => state.activeWorktreeId === workspaceId,
     isWorkspaceMuted: (workspaceId) =>
-      isWorkspaceNotificationMutedBySidebarFilters(state, readRuntimeStatuses(), workspaceId),
+      isWorkspaceAttentionMuted(state, readRuntimeStatuses(), workspaceId),
     resolveViewedSubjectKey: (groupId) => {
       // Stand-ins can change independently of the workspace tabs.
       const tab =
