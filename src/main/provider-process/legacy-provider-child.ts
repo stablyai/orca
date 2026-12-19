@@ -34,6 +34,7 @@ const REPORT_LINE_MAX_CHARS = 16_384
 
 /** Wraps the legacy `-e` supervisor: its pid and signals are the wrapper's, never the CLI's. */
 export class LegacyProviderChild extends EventEmitter implements ProviderChild {
+  readonly supervisorWaitsForRefresh = true
   readonly stdin: Writable
   readonly stdout = new PassThrough()
   readonly stderr = new PassThrough()

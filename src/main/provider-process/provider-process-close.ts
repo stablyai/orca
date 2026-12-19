@@ -1,4 +1,4 @@
-import { waitForClaudeRefresh } from '../claude-accounts/runtime-auth/claude-refresh-lock'
+import { ClaudeRefreshWait } from '../claude-accounts/runtime-auth/claude-refresh-lock'
 import type { ProviderChild } from './provider-child'
 import type { DescendantTreeVerdict } from '../pty/process-retirement/pty-descendant-exit-verification'
 import { waitForProcessExitUntil } from './provider-process-exit-deadline'
@@ -29,7 +29,10 @@ export type ProviderProcessClosePolicy = {
 }
 
 export type ProviderProcessCloseInput = {
-  child: Pick<ProviderChild, 'pid' | 'kill'> & { stdin?: ProviderChild['stdin'] | null }
+  child: Pick<
+    ProviderChild,
+    'pid' | 'kill' | 'launchPending' | 'refreshWait' | 'supervisorWaitsForRefresh'
+  > & { stdin?: ProviderChild['stdin'] | null }
   exitPromise: Promise<void>
   claudeRefreshLock?: string
   rootVerdict: () => DescendantTreeVerdict
@@ -71,7 +74,8 @@ export function acceptProviderWriterClose(result: ProviderProcessCloseResult): b
 // A supervised close without its SIGTERM has no ladder to shorten, so it keeps the full wait.
 async function waitForGracefulExit(
   input: ProviderProcessCloseInput,
-  signalled: boolean
+  signalled: boolean,
+  refresh?: ClaudeRefreshWait
 ): Promise<void> {
   const { gracefulExitMs } = input.policy
   if (input.briefGraceMs === undefined || (input.supervised && !signalled)) {
@@ -83,6 +87,12 @@ async function waitForGracefulExit(
     return
   }
   // The supervisor still owns the reap: asked now, it SIGKILLs its group instead of waiting out the grace.
+  if (refresh) {
+    await refresh.wait()
+    if (input.rootVerdict() === 'exited') {
+      return
+    }
+  }
   input.child.kill(PROVIDER_SUPERVISOR_REAP_NOW_SIGNAL)
   await waitForProcessExitUntil(input.exitPromise, gracefulExitMs - briefMs)
 }
@@ -92,12 +102,24 @@ export async function closeProviderProcess(
   input: ProviderProcessCloseInput
 ): Promise<ProviderProcessCloseResult> {
   const { child, policy, tree } = input
+  const pending = child.launchPending
+  if (pending) {
+    child.kill('SIGTERM')
+  }
+  const refresh =
+    pending || child.supervisorWaitsForRefresh
+      ? undefined
+      : (child.refreshWait ??
+        (input.claudeRefreshLock ? new ClaudeRefreshWait(input.claudeRefreshLock) : undefined))
+  if (refresh) {
+    void input.exitPromise.then(refresh.cancel)
+  }
   if (tree) {
     await tree.capture()
   }
   // Ending stdin starts the native supervisor's signal ladder too.
-  if (input.claudeRefreshLock && input.rootVerdict() !== 'exited') {
-    await Promise.race([waitForClaudeRefresh(input.claudeRefreshLock), input.exitPromise])
+  if (refresh && input.rootVerdict() !== 'exited') {
+    await refresh.wait()
   }
   try {
     child.stdin?.end()
@@ -115,7 +137,10 @@ export async function closeProviderProcess(
   let fallbackTree: DescendantTreeVerdict | null = null
   let killDelivered = false
   if (input.rootVerdict() !== 'exited') {
-    await waitForGracefulExit(input, signalled)
+    await waitForGracefulExit(input, signalled, refresh)
+    if (refresh && input.rootVerdict() !== 'exited') {
+      await refresh.wait()
+    }
     if (input.rootVerdict() !== 'exited') {
       reaped = true
       await tree?.refresh?.()

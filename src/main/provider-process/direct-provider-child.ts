@@ -41,6 +41,7 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
   private readonly releaseRaw: () => void
   private readonly input: ReturnType<typeof pipeDirectProviderInput>
   private readonly stop: DirectProviderStop
+  readonly refreshWait
   private canceled = false
   private released = false
   private outcome?: ProviderLeaderOutcome | null
@@ -61,6 +62,7 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
   ) {
     super()
     this.stop = new DirectProviderStop(spec, () => this.control, this.forceReap.bind(this))
+    this.refreshWait = this.stop.refreshWait
     const [control, gate, rawStatus, , destination] = raw.stdio?.slice(3) ?? []
     const status = destination instanceof Writable ? rawStatus : null
     this.control = control instanceof Duplex ? control : undefined
@@ -83,7 +85,9 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
     }
     this.gate?.on('error', this.cancelLaunch)
     const onError = (error: unknown): void => {
-      this.failure ??= this.reportFailure(error)
+      this.failure ??= reportProviderLaunchFailure(error, spec, (f) =>
+        notifyProviderChild(this, 'error', f)
+      )
       this.cancelLaunch()
     }
     raw.once('error', onError)
@@ -98,6 +102,7 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
       this.outcome = outcome
       if (outcome !== null) {
         // P's outcome ends input ownership even while H is still retiring adopted children.
+        this.refreshWait?.cancel()
         this.input.release()
       }
       if (this.leaderExited && this.connected) {
@@ -114,6 +119,10 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
       throw await this.failure
     })
     void trackHostLaunch(this.ready).catch(() => {})
+  }
+
+  get launchPending(): boolean {
+    return !this.released
   }
 
   get leaderExited(): boolean {
@@ -147,13 +156,9 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
     if (this.canceled || this.outcome !== undefined) {
       throw new Error('Provider launch canceled before registration')
     }
-    this.publication = publishProviderOwnership(
-      providerOwnershipDirectory(),
-      this.bootId,
-      leaderPid,
-      watcherPid,
-      this.raw.pid
-    )
+    const dir = providerOwnershipDirectory()
+    const { bootId } = this
+    this.publication = publishProviderOwnership(dir, bootId, leaderPid, watcherPid, this.raw.pid)
     this.ownership = await this.publication
     if (this.canceled) {
       await this.ownership.remove()
@@ -231,8 +236,7 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
         if (completion || this.stop.reaping || this.leaderExited) {
           this.forceReap(completion)
         } else if (!this.settled) {
-          this.input.end()
-          this.stop.ownerLost(this.connected, () => this.startTerm(true))
+          this.stop.ownerLost(this.connected, this.input.end, () => this.startTerm(true))
         }
       },
       completion ? this.leaderOutcome.then((outcome) => outcome !== null) : undefined
@@ -277,12 +281,6 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
     )
     this.reapRequested.resolve()
     return delivered
-  }
-
-  private reportFailure(error: unknown): Promise<Error> {
-    return reportProviderLaunchFailure(error, this.spec, (f) =>
-      notifyProviderChild(this, 'error', f)
-    )
   }
 
   private async settle(): Promise<void> {

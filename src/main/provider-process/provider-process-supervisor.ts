@@ -87,13 +87,24 @@ const scheduleOwnerShutdown = () => {
   ownerShutdownTimer.unref()
 }
 // A one-shot's stdin end is the end of its request, not a stop; only its owner's death stops it.
+let endingInput = false
+const closeInput = async () => {
+  if (endingInput || settling) return
+  endingInput = true
+  if (spec.claudeRefreshLock) {
+    await waitForRefresh()
+    if (settling || providerExited) return
+    child.stdin.end()
+  }
+  scheduleOwnerShutdown()
+}
 if (spec.lifetime !== 'one-shot') {
-  process.stdin.once('end', scheduleOwnerShutdown)
-  process.stdin.once('close', scheduleOwnerShutdown)
+  process.stdin.once('end', closeInput)
+  process.stdin.once('close', closeInput)
 }
 // A spawn that failed outright (EMFILE, ENFILE) has no pid and no pipes; its 'error' reports it.
 if (child.pid) {
-  process.stdin.pipe(child.stdin)
+  process.stdin.pipe(child.stdin, { end: spec.lifetime === 'one-shot' || !spec.claudeRefreshLock })
   child.stdout.pipe(process.stdout)
   child.stderr.pipe(process.stderr)
   // A dead owner's stdout pipe raises EPIPE; unhandled, it would end this pid before the group.
@@ -113,7 +124,9 @@ const drainProviderOutput = () => {
   return Promise.race([drained, new Promise((resolve) => setTimeout(resolve, ${PROVIDER_OUTPUT_DRAIN_TIMEOUT_MS}))])
 }
 const reapProviderExit = async (code, signal) => {
-  if (settling) return
+  // Take over from a pending lock check while the exit and remaining group are still observable.
+  if (settling && !cancelRefresh) return
+  cancelRefresh?.()
   settling = true
   closeOwnerWatch()
   if (ownerShutdownTimer) clearTimeout(ownerShutdownTimer)
@@ -126,10 +139,10 @@ const onOwnerGone = () => {
   if (settling) return
   closeOwnerWatch()
   process.stdin.unpipe(child.stdin)
-  try { child.stdin.end() } catch {}
+  if (!spec.claudeRefreshLock) { try { child.stdin.end() } catch {} }
   // A one-shot's stdin end was its request, so only a stop is left to ask for.
   if (spec.lifetime === 'one-shot' || spec.closeRequest !== 'stdin-end') return stopProviderGroup(null)
-  scheduleOwnerShutdown()
+  void closeInput()
 }
 if (ownerFd !== null) {
   try {
@@ -168,6 +181,7 @@ export type ProviderSupervisorOptions = {
   ownerDeathFd?: number
   /** The native owner's path, for a host that cannot resolve app resources itself. */
   ownerExecutable?: string
+  agentId?: string
   stdinEndGraceMs?: number
   sigtermGraceMs?: number
 }
@@ -199,6 +213,7 @@ export function supervisedPosixLaunch(
     cwd = launch.cwd ?? process.cwd(),
     ownerPid = process.pid,
     ownerDeathFd,
+    agentId,
     lifetime = 'session',
     closeRequest = 'stdin-end-and-sigterm',
     stdinEndGraceMs = PROVIDER_STDIN_END_GRACE_MS,
@@ -220,7 +235,7 @@ export function supervisedPosixLaunch(
   const supervisorSpec = Buffer.from(
     JSON.stringify({
       cwd,
-      ...refreshLockForLaunch(launch.command, childEnv, cwd),
+      ...refreshLockForLaunch(launch.command, childEnv, cwd, agentId),
       ownerPid,
       ownerDeathFd,
       lifetime,
@@ -257,7 +272,8 @@ export function createProviderSpawnSpec(
     closeRequest = 'stdin-end-and-sigterm',
     stdinEndGraceMs = PROVIDER_STDIN_END_GRACE_MS,
     sigtermGraceMs = PROVIDER_SIGTERM_GRACE_MS,
-    ownerExecutable
+    ownerExecutable,
+    agentId
   }: ProviderSupervisorOptions = {}
 ) {
   assertGraceWithin('stdin-end', stdinEndGraceMs, PROVIDER_STDIN_END_GRACE_MS)
@@ -282,7 +298,8 @@ export function createProviderSpawnSpec(
     command: launch.command,
     env,
     cwd,
-    ...refreshLockForLaunch(launch.command, env, cwd),
+    ...refreshLockForLaunch(launch.command, env, cwd, agentId),
+    ...(agentId ? { agentId } : {}),
     detached: supervised,
     supervised,
     lifetime,

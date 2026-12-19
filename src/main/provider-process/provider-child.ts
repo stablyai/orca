@@ -1,3 +1,4 @@
+import type { ClaudeRefreshWait } from '../claude-accounts/runtime-auth/claude-refresh-lock'
 import { notifyRuntimeListeners } from '../runtime/events/runtime-listener-delivery'
 import type { ChildProcess, ChildProcessWithoutNullStreams } from 'node:child_process'
 import type { Readable, Writable } from 'node:stream'
@@ -25,6 +26,9 @@ export type ProviderChild = Pick<
     /** Bounded Linux scope discovery before the supervised owner starts. */
     readonly ownerScopeReady?: Promise<void>
     ready?: Promise<void>
+    readonly launchPending?: boolean
+    readonly refreshWait?: ClaudeRefreshWait
+    readonly supervisorWaitsForRefresh?: boolean
     /** Group observation is independent of the real leader's outcome. */
     readonly groupVerdict?: DescendantTreeVerdict
     /** The CLI ran, but its real exit code or signal could not be recovered. */

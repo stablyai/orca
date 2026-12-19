@@ -1,3 +1,4 @@
+import { ClaudeRefreshWait } from '../claude-accounts/runtime-auth/claude-refresh-lock'
 import type { Writable } from 'node:stream'
 import {
   PROVIDER_GROUP_REAP_TIMEOUT_MS,
@@ -11,12 +12,17 @@ export class DirectProviderStop {
   private phase: 'idle' | 'stdin' | 'term' | 'reap' = 'idle'
   private watchdog?: NodeJS.Timeout
   private stdinDeadline = 0
+  readonly refreshWait?: ClaudeRefreshWait
 
   constructor(
     private readonly spec: ProviderSpawnSpec,
     private readonly control: () => Writable | undefined,
     private readonly forceReap: () => boolean
-  ) {}
+  ) {
+    if (spec.claudeRefreshLock) {
+      this.refreshWait = new ClaudeRefreshWait(spec.claudeRefreshLock)
+    }
+  }
 
   get maxStopMs(): number {
     return this.spec.stdinEndGraceMs + this.spec.sigtermGraceMs + PROVIDER_GROUP_REAP_TIMEOUT_MS
@@ -60,7 +66,26 @@ export class DirectProviderStop {
   }
 
   /** The watcher's owner-EOF ladder for a lost parent or watcher; without the watcher, this times TERM. */
-  ownerLost(watcherConnected: boolean, term: () => void): void {
+  ownerLost(watcherConnected: boolean, end: () => void, term: () => void): void {
+    this.afterRefresh(() => {
+      end()
+      this.resumeStop(watcherConnected, term)
+    })
+  }
+
+  private afterRefresh(stop: () => void): void {
+    if (!this.refreshWait) {
+      stop()
+      return
+    }
+    void this.refreshWait.wait().then(() => {
+      if (!this.reaping) {
+        stop()
+      }
+    })
+  }
+
+  private resumeStop(watcherConnected: boolean, term: () => void): void {
     if (this.phase === 'idle' && !(this.canEndStdin && this.spec.closeRequest === 'stdin-end')) {
       term()
       return
@@ -70,7 +95,10 @@ export class DirectProviderStop {
     }
     if (this.phase === 'stdin' && !watcherConnected) {
       clearTimeout(this.watchdog)
-      this.watchdog = setTimeout(term, Math.max(0, this.stdinDeadline - performance.now()))
+      this.watchdog = setTimeout(
+        () => this.afterRefresh(term),
+        Math.max(0, this.stdinDeadline - performance.now())
+      )
     } else if (this.phase === 'term' && !watcherConnected) {
       term()
     }
@@ -82,6 +110,7 @@ export class DirectProviderStop {
   }
 
   complete(): void {
+    this.refreshWait?.cancel()
     this.phase = 'reap'
     clearTimeout(this.watchdog)
   }
@@ -95,6 +124,9 @@ export class DirectProviderStop {
 
   private backupAfter(graceMs: number): void {
     clearTimeout(this.watchdog)
-    this.watchdog = setTimeout(this.forceReap, graceMs + PROVIDER_GROUP_REAP_TIMEOUT_MS)
+    this.watchdog = setTimeout(
+      () => this.afterRefresh(this.forceReap),
+      graceMs + PROVIDER_GROUP_REAP_TIMEOUT_MS
+    )
   }
 }

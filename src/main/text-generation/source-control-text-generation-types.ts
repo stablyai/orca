@@ -1,4 +1,5 @@
 import type { GenerationArgument } from '../../shared/source-control/ai/generation/generation-argument'
+import type { RefreshProbe } from '../claude-accounts/runtime-auth/claude-refresh-lock'
 import type { ProviderChild } from '../provider-process/provider-child'
 import type { ChildProcess } from 'node:child_process'
 import type { EventEmitter } from 'node:events'
@@ -110,7 +111,7 @@ export type SpawnedSourceControlAgentProcess = Pick<
   Pick<ProviderChild, 'leaderExited' | 'ready' | 'outcomeLost'> & {
     /** True when the POSIX lifecycle adapter owns the agent group. */
     readonly supervised?: boolean
-    readonly claudeRefreshLock?: string
+    readonly claudeRefreshLock?: string | RefreshProbe
   }
 
 export type LocalGenerationTarget = Extract<CommitMessageGenerationTarget, { kind: 'local' }>

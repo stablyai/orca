@@ -40,7 +40,7 @@ export function spawnSupervisedAgent(
     { command: binary, args: input.args, ...(cwd !== undefined ? { cwd } : {}) },
     withCliRuntimeOnPath(binary, env),
     process.platform,
-    { lifetime: 'one-shot' }
+    { lifetime: 'one-shot', agentId: input.agentId }
   )
   const child = spawnProviderProcess(spec)
   return Object.assign(child, { supervised: spec.supervised })

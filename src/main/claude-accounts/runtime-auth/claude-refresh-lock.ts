@@ -1,9 +1,7 @@
-import { stat } from 'node:fs/promises'
+import { lstat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { setTimeout as delay } from 'node:timers/promises'
 import { hasOrcaClaudeChatEntrypoint } from '../../../shared/agent-launch/startup/claude-chat-entrypoint'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 
 export const CLAUDE_REFRESH_STALE_MS = 60_000
@@ -29,18 +27,69 @@ export function refreshLockForLaunch(
   return claude ? { claudeRefreshLock: claudeRefreshLockPath(env, cwd) } : {}
 }
 
-// A stalled filesystem must not hold up shutdown either. Never take or remove Claude's lock.
-export async function waitForClaudeRefresh(lock: string): Promise<void> {
-  const stop = new AbortController()
-  const released = async (): Promise<void> => {
-    while (!stop.signal.aborted) {
-      const { mtimeMs } = await stat(lock)
-      if (Date.now() - mtimeMs > CLAUDE_REFRESH_STALE_MS) {
-        return
+export type RefreshProbe = (signal: AbortSignal) => Promise<void>
+
+async function pollLock(path: string, signal: AbortSignal, deadline: number): Promise<void> {
+  while (!signal.aborted && performance.now() < deadline) {
+    const lock = await lstat(path)
+    if (
+      signal.aborted ||
+      performance.now() >= deadline ||
+      lock.isSymbolicLink() ||
+      Date.now() - lock.mtimeMs > CLAUDE_REFRESH_STALE_MS
+    ) {
+      return
+    }
+    await new Promise<void>((resolve) => {
+      const wake = (): void => {
+        clearTimeout(timer)
+        signal.removeEventListener('abort', wake)
+        resolve()
       }
-      await delay(CLAUDE_REFRESH_POLL_MS, undefined, { signal: stop.signal })
+      const timer = setTimeout(wake, CLAUDE_REFRESH_POLL_MS)
+      signal.addEventListener('abort', wake, { once: true })
+    })
+  }
+}
+
+// Share one allowance across stdin, TERM and forced reap, excluding time spent in normal grace.
+export class ClaudeRefreshWait {
+  private remaining = CLAUDE_REFRESH_WAIT_MS
+  private pending?: Promise<void>
+  private readonly stop = new AbortController()
+
+  constructor(private readonly lock: string | RefreshProbe) {}
+
+  readonly cancel = (): void => this.stop.abort()
+
+  wait(): Promise<void> {
+    return (this.pending ??= this.check().finally(() => {
+      this.pending = undefined
+    }))
+  }
+
+  private async check(): Promise<void> {
+    const { signal } = this.stop
+    if (signal.aborted || this.remaining <= 0) {
+      return
+    }
+    const start = performance.now()
+    const deadline = setTimeout(this.cancel, this.remaining)
+    const aborted = Promise.withResolvers<void>()
+    const onAbort = (): void => aborted.resolve()
+    signal.addEventListener('abort', onAbort, { once: true })
+    try {
+      const released =
+        typeof this.lock === 'string'
+          ? pollLock(this.lock, signal, start + this.remaining)
+          : this.lock(signal)
+      await Promise.race([released, aborted.promise])
+    } catch {
+      // Missing, inaccessible or unsupported locks cannot block shutdown.
+    } finally {
+      clearTimeout(deadline)
+      signal.removeEventListener('abort', onAbort)
+      this.remaining -= performance.now() - start
     }
   }
-  await withTimeout(released(), CLAUDE_REFRESH_WAIT_MS, undefined)
-  stop.abort()
 }

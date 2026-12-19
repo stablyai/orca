@@ -1,12 +1,24 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import * as fs from 'node:fs/promises'
+import * as journal from './provider-ownership-journal'
+import { wslClaudeRefreshCommand } from '../text-generation/execution/wsl-claude-refresh-command'
+import { DirectProviderStop } from './direct-provider-stop'
+import { DirectProviderChild } from './direct-provider-child'
+import { LegacyProviderChild } from './legacy-provider-child'
+import { createFakeSpawnedChild } from '../../shared/__fixtures__/fake-spawned-child'
 import { once } from 'node:events'
-import { mkdtemp, readFile, rm, stat, utimes } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { join, resolve } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { killSourceControlAgentProcess } from '../text-generation/execution/source-control-agent-termination'
 import { createProviderSpawnSpec, supervisedPosixLaunch } from './provider-process-supervisor'
 import { closeProviderProcess, rootOnlyProviderClosePolicy } from './provider-process-close'
+
+vi.mock('node:fs/promises', async (original) => {
+  const real = await original<typeof fs>()
+  return { ...real, lstat: vi.fn(real.lstat) }
+})
 
 describe.skipIf(process.platform === 'win32')('Claude credential save during cancellation', () => {
   let dir: string
@@ -15,6 +27,9 @@ describe.skipIf(process.platform === 'win32')('Claude credential save during can
     dir = await mkdtemp(join(tmpdir(), 'refresh-stop-'))
   })
   afterEach(async () => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    vi.mocked(fs.lstat).mockReset()
     child?.kill('SIGTERM')
     await rm(dir, { recursive: true, force: true })
   })
@@ -25,6 +40,7 @@ describe.skipIf(process.platform === 'win32')('Claude credential save during can
     fs.mkdirSync(lock, { recursive: true })
     setTimeout(() => {
       fs.writeFileSync('saved', 'rotated')
+      if (process.env.EXIT_AFTER_SAVE) process.exit(23)
       if (!process.env.ABANDON) fs.rmdirSync(lock)
     }, 300)
     process.stdout.write('exchanged')
@@ -94,4 +110,261 @@ describe.skipIf(process.platform === 'win32')('Claude credential save during can
       }
     }
   }, 4000)
+
+  it('cancels a gated native launch before publication can release it', async () => {
+    const binary = join(dir, 'provider-exec')
+    execFileSync('cc', [
+      '-std=c11',
+      '-O2',
+      resolve(__dirname, '../../../native/provider-exec/provider-exec.c'),
+      '-o',
+      binary
+    ])
+    const spec = createProviderSpawnSpec(
+      {
+        command: process.execPath,
+        args: ['-e', "require('fs').writeFileSync('ran','yes')"],
+        cwd: dir
+      },
+      { CLAUDE_CONFIG_DIR: dir },
+      process.platform,
+      { agentId: 'claude', ownerExecutable: binary, lifetime: 'one-shot' }
+    )
+    await mkdir(join(dir, '.oauth_refresh.lock'))
+    const held = Promise.withResolvers<void>()
+    const published = Promise.withResolvers<void>()
+    const publish = journal.publishProviderOwnership
+    vi.spyOn(journal, 'providerOwnershipDirectory').mockReturnValue(join(dir, 'journal'))
+    vi.spyOn(journal, 'publishProviderOwnership').mockImplementationOnce(async (...args) => {
+      const ownership = await publish(...args)
+      published.resolve()
+      await held.promise
+      return ownership
+    })
+    const owner = spawn(spec.program, spec.args, {
+      cwd: dir,
+      env: spec.env,
+      detached: true,
+      stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe']
+    })
+    child = owner
+    const running = new DirectProviderChild(owner, spec, 'test-boot')
+    running.on('error', () => {})
+    await Promise.race([published.promise, running.ready])
+    const stopped = killSourceControlAgentProcess(
+      Object.assign(running, { supervised: true, claudeRefreshLock: spec.claudeRefreshLock })
+    )
+    held.resolve()
+    await expect(running.ready).rejects.toThrow(/canceled/)
+    await stopped
+    await expect(stat(join(dir, 'ran'))).rejects.toMatchObject({ code: 'ENOENT' })
+  }, 15000)
+
+  it.each(['sleep', 'pending'])('stops all polling on exit during %s', async (stage) => {
+    const info = await fs.lstat(dir)
+    const read = Promise.withResolvers<typeof info>()
+    const probe = vi
+      .mocked(fs.lstat)
+      .mockClear()
+      .mockImplementation(() => read.promise)
+    const running = createFakeSpawnedChild()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const exit = Promise.withResolvers<void>()
+    let exited = false
+    const stopped =
+      stage === 'sleep'
+        ? killSourceControlAgentProcess(Object.assign(running, { claudeRefreshLock: dir }))
+        : closeProviderProcess({
+            child: running,
+            exitPromise: exit.promise,
+            claudeRefreshLock: dir,
+            rootVerdict: () => (exited ? 'exited' : 'live'),
+            policy: rootOnlyProviderClosePolicy(false),
+            terminateTree: async () => null
+          })
+    if (stage === 'sleep') {
+      read.resolve(info)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(vi.getTimerCount()).toBe(2)
+    }
+    exited = true
+    exit.resolve()
+    running.emit('exit', 0, null)
+    await stopped
+    expect(vi.getTimerCount()).toBe(0)
+    read.resolve(info)
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(probe).toHaveBeenCalledTimes(1)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('guards a save that starts after stdin EOF but before forced reap', async () => {
+    const lock = join(dir, '.oauth_refresh.lock')
+    const running = spawn(
+      process.execPath,
+      [
+        '-e',
+        `
+      const fs = require('fs')
+      process.stdin.resume()
+      process.stdin.on('end', () => {
+        fs.mkdirSync('.oauth_refresh.lock')
+        setTimeout(() => {
+          fs.writeFileSync('saved', 'rotated')
+          fs.rmdirSync('.oauth_refresh.lock')
+        }, 300)
+      })
+      process.stdout.write('ready')
+      setTimeout(() => {}, 10000)
+    `
+      ],
+      { cwd: dir }
+    )
+    child = running
+    await once(running.stdout, 'data')
+    await closeProviderProcess({
+      child: running,
+      exitPromise: once(running, 'exit').then(() => {}),
+      rootVerdict: () => (running.signalCode ? 'exited' : 'live'),
+      claudeRefreshLock: lock,
+      policy: { gracefulExitMs: 150, forcedExitMs: 1000 },
+      terminateTree: async () => {
+        running.kill('SIGKILL')
+        return null
+      }
+    })
+    expect(await readFile(join(dir, 'saved'), 'utf8')).toBe('rotated')
+  })
+
+  it('shares a single wait across parent, supervisor and reap-now', async () => {
+    const launch = { command: process.execPath, args: ['-e', writer], cwd: dir }
+    const env = { HOME: dir, CLAUDE_CODE_ENTRYPOINT: 'orca', ABANDON: '1' }
+    const spec = createProviderSpawnSpec(launch, env, 'linux', {
+      ownerExecutable: process.execPath
+    })
+    const program = supervisedPosixLaunch(launch, env)
+    const raw = spawn(program.command, program.args, { cwd: dir, env: program.env })
+    child = raw
+    const running = new LegacyProviderChild(raw, spec)
+    const exitPromise = once(running, 'exit').then(() => {})
+    await once(running.stdout, 'data')
+    const start = performance.now()
+    await closeProviderProcess({
+      child: running,
+      exitPromise,
+      rootVerdict: () => (running.leaderExited ? 'exited' : 'live'),
+      supervised: true,
+      briefGraceMs: 50,
+      claudeRefreshLock: spec.claudeRefreshLock,
+      policy: { ...rootOnlyProviderClosePolicy(true), signalSupervisorOnClose: true },
+      terminateTree: async () => null
+    })
+    expect(performance.now() - start).toBeLessThan(1750)
+    expect(await readFile(join(dir, 'saved'), 'utf8')).toBe('rotated')
+  })
+
+  it('retains the real exit without sending a delayed group signal', async () => {
+    const launch = {
+      command: process.execPath,
+      args: ['-e', writer],
+      cwd: dir
+    }
+    const program = supervisedPosixLaunch(launch, {
+      HOME: dir,
+      CLAUDE_CODE_ENTRYPOINT: 'orca',
+      EXIT_AFTER_SAVE: '1'
+    })
+    const args = [...program.args]
+    const script = args.indexOf('-e') + 1
+    args[script] = `
+      const send = process.kill
+      process.kill = (pid, signal) => {
+        if (pid < 0 && signal) require('fs').writeFileSync('signalled', signal)
+        return send(pid, signal)
+      }
+    ${args[script]}`
+    const running = spawn(program.command, args, { cwd: dir, env: program.env })
+    child = running
+    const exited = once(running, 'exit')
+    await once(running.stdout, 'data')
+    running.kill('SIGTERM')
+    expect(await exited).toEqual([23, null])
+    await expect(stat(join(dir, 'signalled'))).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
+  it('waits before forwarding owner EOF to a legacy session', async () => {
+    const launch = {
+      command: process.execPath,
+      args: [
+        '-e',
+        `
+      process.stdin.resume()
+      process.stdin.on('end', () => process.exit(0))
+      ${writer}
+    `
+      ],
+      cwd: dir
+    }
+    const program = supervisedPosixLaunch(
+      launch,
+      { HOME: dir },
+      { agentId: 'claude', ownerDeathFd: 3 }
+    )
+    const running = spawn(program.command, program.args, {
+      cwd: dir,
+      env: program.env,
+      stdio: ['pipe', 'pipe', 'pipe', 'pipe']
+    })
+    child = running
+    const exited = once(running, 'exit')
+    await once(running.stdout, 'data')
+    running.stdio[3]?.destroy()
+    await exited
+    expect(await readFile(join(dir, 'saved'), 'utf8')).toBe('rotated')
+  })
+
+  it('preserves a save on loss of the direct watcher', async () => {
+    const spec = createProviderSpawnSpec(
+      { command: process.execPath, args: ['-e', writer], cwd: dir },
+      { HOME: dir },
+      'linux',
+      { agentId: 'claude', lifetime: 'one-shot', ownerExecutable: process.execPath }
+    )
+    const running = spawn(spec.command, ['-e', writer], { cwd: dir })
+    child = running
+    const exited = once(running, 'exit')
+    await once(running.stdout, 'data')
+    const stop = new DirectProviderStop(
+      spec,
+      () => undefined,
+      () => running.kill('SIGKILL')
+    )
+    stop.ownerLost(
+      false,
+      () => running.stdin.end(),
+      () => running.kill('SIGTERM')
+    )
+    await exited
+    expect(await readFile(join(dir, 'saved'), 'utf8')).toBe('rotated')
+  })
+
+  it.skipIf(process.platform !== 'linux')(
+    'checks the quoted guest config relative to the WSL launch directory',
+    async () => {
+      const config = "guest's config"
+      const lock = join(dir, config, '.oauth_refresh.lock')
+      await mkdir(lock, { recursive: true })
+      const script = wslClaudeRefreshCommand([['CLAUDE_CONFIG_DIR', config]])
+      const running = spawn('/bin/sh', ['-c', script], {
+        cwd: dir,
+        env: { HOME: join(dir, 'wrong') }
+      })
+      child = running
+      const exited = once(running, 'exit')
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      expect(running.exitCode).toBeNull()
+      await rm(lock, { recursive: true })
+      expect(await exited).toEqual([0, null])
+    }
+  )
 })

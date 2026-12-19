@@ -1,3 +1,4 @@
+import { wslClaudeRefreshCommand } from './wsl-claude-refresh-command'
 import { refreshLockForLaunch } from '../../claude-accounts/runtime-auth/claude-refresh-lock'
 import { isAbsolute } from 'node:path'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
@@ -96,13 +97,14 @@ export const spawnSourceControlAgent: SpawnSourceControlAgent = (input) => {
     const assignments = shellExportable
       ? []
       : commandEntries.map(([key, value]) => `${key}=${value}`)
+    const launcherEnv = buildWslLauncherEnv(spawnEnv)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WSL spawn pipes both output streams and supplies the configured stdin stream.
-    return wslAwareSpawn(
+    const child = wslAwareSpawn(
       assignments.length ? '/usr/bin/env' : input.binary,
       assignments.length ? [...assignments, input.binary, ...input.args] : input.args,
       {
         cwd: input.cwd,
-        env: buildWslLauncherEnv(spawnEnv),
+        env: launcherEnv,
         stdio: [input.stdinMode, 'pipe', 'pipe'],
         windowsHide: true,
         wslDistro,
@@ -120,13 +122,34 @@ export const spawnSourceControlAgent: SpawnSourceControlAgent = (input) => {
         ...(input.preparation ? { preparation: input.preparation } : {})
       }
     ) as SpawnedSourceControlAgentProcess
+    if (input.agentId === 'claude' || (!input.agentId && /(?:^|\/)claude$/.test(input.binary))) {
+      const wslShellCommand = wslClaudeRefreshCommand(commandEntries)
+      const claudeRefreshLock = (signal: AbortSignal): Promise<void> =>
+        new Promise((resolve) => {
+          const probe = wslAwareSpawn('/bin/sh', [], {
+            cwd: input.cwd,
+            env: launcherEnv,
+            wslDistro,
+            useWslLoginShell: true,
+            wslShellCommand,
+            stdio: 'ignore',
+            signal
+          })
+          probe.once('error', () => resolve())
+          probe.once('exit', () => resolve())
+        })
+      Object.assign(child, { claudeRefreshLock })
+    }
+    return child
   }
   const child =
     process.platform === 'win32'
       ? spawnWindowsAgent(input, spawnEnv)
       : spawnSupervisedAgent(input, spawnEnv)
-  const cwd = (input.useCwdForNative && input.cwd) || process.cwd()
-  Object.assign(child, refreshLockForLaunch(input.binary, spawnEnv, cwd, input.agentId))
+  if (process.platform === 'win32') {
+    const cwd = (input.useCwdForNative && input.cwd) || process.cwd()
+    Object.assign(child, refreshLockForLaunch(input.binary, spawnEnv, cwd, input.agentId))
+  }
   if (input.stdinMode === 'ignore') {
     child.stdin?.on?.('error', () => {})
     child.stdin?.end()
