@@ -1,10 +1,8 @@
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { openAddToChatMenuAt } from '@/components/native-chat/selection-quotes/add-to-chat-point-menu'
-import {
-  nativeChatNotesText,
-  type NativeChatMediaNote
-} from '@/components/native-chat/media/notes/native-chat-media-notes'
+import { videoNotesText } from '@/components/native-chat/media/notes/video/video-tab-notes-text'
+import type { NativeChatMediaNote } from '@/components/native-chat/media/notes/native-chat-media-notes'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -24,18 +22,6 @@ const VideoNotesViewer = lazy(async () => ({
   default: (await import('@/components/native-chat/media/notes/NativeChatMediaViewer'))
     .NativeChatMediaViewer
 }))
-
-function withPosition(note: NativeChatMediaNote): NativeChatMediaNote {
-  const { mark } = note
-  const point = (x: number, y: number): string =>
-    `(${Math.round(x * 100)}%, ${Math.round(y * 100)}%)`
-  const start = point(mark.x, mark.y)
-  const position =
-    mark.kind === 'pin'
-      ? `pin at ${start}`
-      : `box from ${start} to ${point(mark.x + mark.width, mark.y + mark.height)}`
-  return { ...note, text: `[${position}] ${note.text}` }
-}
 
 export default function MediaViewer({
   src,
@@ -64,10 +50,7 @@ export default function MediaViewer({
   const [notes, setNotes] = useState<readonly NativeChatMediaNote[]>(() =>
     !audio && viewStateOwner ? readVideoTabNotes(viewStateOwner) : []
   )
-  const notesText = useMemo(
-    () => (notes.length ? nativeChatNotesText(filePath, notes.map(withPosition), null) : ''),
-    [filePath, notes]
-  )
+  const notesText = useMemo(() => videoNotesText(filePath, notes), [filePath, notes])
   const rememberDraft = (next: readonly NativeChatMediaNote[]): void => {
     if (viewStateOwner) {
       saveVideoTabNotes(viewStateOwner, next)
@@ -236,7 +219,7 @@ export default function MediaViewer({
           {showDefaultApp && <BinaryFileDefaultAppButton source={source} />}
         </div>
       )}
-      {tabPlayer && (
+      {tabPlayer && worktreeId !== undefined && (
         <Suspense fallback={null}>
           <VideoNotesViewer
             open
@@ -247,7 +230,14 @@ export default function MediaViewer({
             source={{ path: filePath }}
             opener={opener}
             initialNotes={notes}
-            videoTab={{ player: tabPlayer, onDraft: rememberDraft, onSave: setNotes }}
+            videoTab={{
+              worktreeId,
+              filePath,
+              tabId: viewStateOwner?.tabId,
+              player: tabPlayer,
+              onDraft: rememberDraft,
+              onSave: setNotes
+            }}
             onOpenChange={(open) => {
               if (!open) {
                 setTabPlayer(null)

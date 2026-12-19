@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useVideoTabSave } from './video/video-tab-composer'
 import { toast } from 'sonner'
 import { nativeChatNotesCloseBlockedText } from './native-chat-notes-reasons'
 import { NATIVE_CHAT_NOTES_ERROR_ID } from './NativeChatMediaNotesPanel'
@@ -75,8 +76,7 @@ export function useNativeChatNotesDelivery({
 }) {
   const t = useTranslate()
   const notes = useMemo(() => nativeChatNotesWithUnadded(editor), [editor])
-  // A refresh or rename can remount the tab without going through Close.
-  useLayoutEffect(() => videoTab?.onDraft(notes), [videoTab, notes])
+  const saveTabNotes = useVideoTabSave(videoTab, notes, opener)
   // One hand-off at a time: Esc or × while Close is still preparing must not start a second one.
   const busyRef = useRef(false)
   // One remembered chat root + original draft scope for the viewer's whole lifetime: captured from
@@ -250,11 +250,11 @@ export function useNativeChatNotesDelivery({
     return resumeClose()
   }
   /** Goes on with the last Close once a prompt it raised is answered. */
-  const resumeClose = async (includePending = false): Promise<void> => {
+  const resumeClose = async (explicitSave = false): Promise<void> => {
     if (busyRef.current || settled.current || gone.current) {
       return
     }
-    if (editor.hasUnadded && !includePending) {
+    if (editor.hasUnadded && !explicitSave) {
       showPanel()
       editor.setConfirm({ reason: 'close' })
       return
@@ -283,7 +283,7 @@ export function useNativeChatNotesDelivery({
   }
   const saveAndReturn = (): void => {
     if (!busyRef.current) {
-      afterClose.current = null
+      afterClose.current = saveTabNotes
       void resumeClose(true)
     }
   }

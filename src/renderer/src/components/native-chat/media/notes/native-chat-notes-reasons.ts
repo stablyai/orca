@@ -103,10 +103,8 @@ export function notesStatusText(
 }
 
 export function notesCloseHint(t: Translate, videoContext?: 'tab' | 'chat'): string {
-  if (videoContext === 'chat') {
+  if (videoContext) {
     return t('components.native-chat.notes.draftOnly', 'Notes go to your draft. Nothing is sent.')
   }
-  return videoContext === 'tab'
-    ? t('mediaPreview.tabNotes', 'Notes stay in this tab until you close it.')
-    : t('components.native-chat.notes.closeAdds', 'Added to your message when you close')
+  return t('components.native-chat.notes.closeAdds', 'Added to your message when you close')
 }

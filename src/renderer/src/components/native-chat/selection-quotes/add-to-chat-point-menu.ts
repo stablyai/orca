@@ -25,8 +25,10 @@ export function subscribePointMenu(listener: () => void): () => void {
 }
 
 /** Opens the target list at a screen point, for surfaces with no menu of their own to nest it in. */
-export function openAddToChatMenuAt(menu: PointMenu): void {
-  const focused = document.activeElement
+export function openAddToChatMenuAt(
+  menu: PointMenu,
+  focused: Element | null = document.activeElement
+): void {
   setPointMenu({
     ...menu,
     returnFocus: focused instanceof HTMLElement && focused !== document.body ? focused : null,

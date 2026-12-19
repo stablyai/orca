@@ -1,3 +1,4 @@
+import { readPointMenu } from '../../selection-quotes/add-to-chat-point-menu'
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 
 /** One open viewer, across the images it steps through (each mounts its own body): where focus was
@@ -136,7 +137,8 @@ function closeBody(session: NativeChatMediaViewerFocusSession, event: Event): vo
  *  another image) returns it to what opened the viewer. */
 export function useNativeChatMediaViewerFocus(
   session: RefObject<NativeChatMediaViewerFocusSession>,
-  focusMedia: () => void
+  focusMedia: () => void,
+  videoTab = false
 ): {
   onOpenAutoFocus: (event: Event) => void
   onCloseAutoFocus: (event: Event) => void
@@ -147,6 +149,12 @@ export function useNativeChatMediaViewerFocus(
       openBody(session.current, event)
       focusMedia()
     },
-    onCloseAutoFocus: (event) => closeBody(session.current, event)
+    onCloseAutoFocus: (event) => {
+      // Returning focus to the video tab would dismiss the chat picker opened by Save.
+      if (videoTab && readPointMenu()) {
+        event.preventDefault()
+      }
+      closeBody(session.current, event)
+    }
   }
 }

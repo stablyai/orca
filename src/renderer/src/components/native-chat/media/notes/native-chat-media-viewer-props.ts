@@ -33,6 +33,9 @@ export type NativeChatMediaViewerProps = {
   /** A video: played under its frame, with each note on the frame it was made on. */
   kind?: 'image' | 'video'
   videoTab?: {
+    worktreeId: string
+    filePath: string
+    tabId?: string
     player: HTMLMediaElement
     onDraft: (notes: readonly NativeChatMediaNote[]) => void
     onSave: (notes: readonly NativeChatMediaNote[]) => void

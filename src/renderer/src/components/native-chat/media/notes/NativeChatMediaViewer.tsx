@@ -59,7 +59,7 @@ function ViewerDialogShell(props: Viewer.NativeChatMediaViewerProps): React.JSX.
   // Kept on the stationary shell so repeated Next/Previous clicks never shift the dock under the pointer.
   const [frozenDockTop, setFrozenDockTop] = useState<number | null>(null)
   const focusMedia = useCallback(() => actionsRef.current?.focusMedia(), [])
-  const focusHandlers = useNativeChatMediaViewerFocus(focusSession, focusMedia)
+  const focusHandlers = useNativeChatMediaViewerFocus(focusSession, focusMedia, !!props.videoTab)
 
   return (
     <DialogContent
