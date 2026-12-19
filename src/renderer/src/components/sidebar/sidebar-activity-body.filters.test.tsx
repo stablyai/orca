@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import React from 'react'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
@@ -131,6 +131,29 @@ it('says caught up, not "no matching activity", when nothing is listed under a s
   })
   expect(useAppStore.getState().activityInboxStatusFilter).toBe('all')
   expect(screen.getByText('You’re all caught up')).toBeTruthy()
+})
+
+it('keeps focus in Activity when All statuses removes the toolbar from an empty inbox', async () => {
+  threads.empty = true
+  useAppStore.setState({ activityInboxStatusFilter: 'done' })
+  const { container } = render(<Body active />)
+
+  const trigger = await screen.findByRole('button', { name: 'Filter: Done' }, LOAD_TIMEOUT)
+  // A synthetic pointerdown does not move focus as a real one does.
+  act(() => trigger.focus())
+  await openStatusMenu('Filter: Done')
+  const allStatuses = await screen.findByRole('menuitem', { name: 'All statuses' })
+  act(() => allStatuses.focus())
+  await act(async () => {
+    fireEvent.click(allStatuses)
+  })
+
+  expect(trigger.isConnected).toBe(false)
+  // Lands on the list area, inside Activity, rather than the page body.
+  await waitFor(() => {
+    expect(container.contains(document.activeElement)).toBe(true)
+  })
+  expect(document.activeElement?.contains(screen.getByText('You’re all caught up'))).toBe(true)
 })
 
 it('clears status, search and Unreads together from the empty state', async () => {
