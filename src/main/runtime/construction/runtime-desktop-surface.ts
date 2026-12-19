@@ -32,9 +32,11 @@ export type RuntimeDesktopSurface = {
     title: string
     body: string
     sound?: DesktopNotificationSound
-    /** The chat a click opens, as on phones; other targets only bring Orca forward. */
+    /** The chat or bot item a click opens, as on phones; other targets only bring Orca forward. */
     worktreeId?: string
     paneKey?: string
+    /** The paired server the target lives on; absent for this computer's own. */
+    executionHost?: `runtime:${string}`
   }): boolean
   /** Sends to every open renderer window. Absent where there is no desktop. */
   sendToRenderers?(channel: string, payload: unknown): void

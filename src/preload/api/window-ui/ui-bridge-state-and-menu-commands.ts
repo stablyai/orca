@@ -1,5 +1,6 @@
 import type { MarkdownDocument } from '../../../shared/file-listing/file-document'
 import type { BotDeepLinkOutcome } from '../../../shared/bot-deep-link'
+import type { BotItemNoticeTarget } from '../../../shared/bots/bot-item-notice-target'
 import type { BrowserTabCreateRequest } from '../../../shared/browser/workspaces/browser-tab-create-request'
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
@@ -68,6 +69,12 @@ export const uiStateAndMenuCommandsApi = {
   },
   consumePendingBotLink: (): Promise<BotDeepLinkOutcome | null> =>
     ipcRenderer.invoke('ui:consumePendingBotLink'),
+  onOpenBotItemNotice: (callback: (target: BotItemNoticeTarget) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, target: BotItemNoticeTarget): void =>
+      callback(target)
+    ipcRenderer.on('ui:openBotItemNotice', listener)
+    return () => ipcRenderer.removeListener('ui:openBotItemNotice', listener)
+  },
   onOpenPluginInstallLink: (callback: (link: string) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, link: string): void => callback(link)
     return subscribeToIpc('ui:openPluginInstallLink', listener)

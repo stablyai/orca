@@ -24,6 +24,7 @@ import {
 } from './pairing/pairing-offer-prerequisites'
 import { RuntimeRpcNetworkExposure } from './runtime-rpc-network-exposure'
 import { MobileDesktopRelay } from '../../mobile-desktop-relay/mobile-desktop-relay'
+import { startOwnerNoticeRelay } from '../../../bots/owner-notice-relay-startup'
 import { RelayedPhoneServers } from '../../mobile-desktop-relay/relayed-phone-servers'
 import type { MobileDesktopRelayHosts } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
 import { MobileRelayHostCatalog } from '../../mobile-desktop-relay/mobile-relay-host-catalog'
@@ -146,6 +147,9 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
 
   setMobileDesktopRelayHosts(hosts: MobileDesktopRelayHosts | null): void {
     this.mobileDesktopRelay?.dispose()
+    this.stopOwnerNotices?.()
+    // Paired servers' bot asks reach this host's phones and banners only through it.
+    this.stopOwnerNotices = hosts?.watchNotices ? startOwnerNoticeRelay(this.runtime, hosts) : null
     this.mobileDesktopRelay = hosts
       ? new MobileDesktopRelay({
           hosts,

@@ -2,6 +2,9 @@ import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { chatPaneKeySessionId } from '../../../shared/agent-session/view/chat-pane-address'
+import { botItemUidOfPaneKey } from '../../../shared/bots/bot-notification-pane-keys'
+import { parseExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { BotItemNoticeTarget } from '../../../shared/bots/bot-item-notice-target'
 import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
 import { selectWorkspace } from '../../window/ownership/workspace-selection'
 
@@ -40,6 +43,32 @@ export function resolveChatNoticeClickRoute(
   return paneKey && chatPaneKeySessionId(paneKey)
     ? resolveNotificationClickRoute(worktreeId, paneKey, true)
     : null
+}
+
+/** An item ask's banner: the item in its bot's panel, on the server it lives on. */
+export function resolveBotItemNoticeClickRoute(
+  worktreeId: string | undefined,
+  paneKey: string | undefined,
+  executionHost: string | undefined
+): BotItemNoticeTarget | null {
+  const itemUid = botItemUidOfPaneKey(paneKey)
+  const host = executionHost === undefined ? null : parseExecutionHostId(executionHost)
+  if (!worktreeId || !itemUid || (executionHost !== undefined && host?.kind !== 'runtime')) {
+    return null
+  }
+  return { worktreeId, itemUid, ...(host?.kind === 'runtime' ? { executionHost: host.id } : {}) }
+}
+
+export function openBotItemNoticeClickRoute(target: BotItemNoticeTarget): void {
+  void selectWorkspace(
+    workspaceIdentityFor(target.worktreeId, { executionHost: target.executionHost }),
+    {
+      focus: true,
+      deliver: (win) => {
+        win.webContents.send('ui:openBotItemNotice', target)
+      }
+    }
+  )
 }
 
 export async function openNotificationClickRoute(

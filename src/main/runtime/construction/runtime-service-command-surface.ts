@@ -44,6 +44,7 @@ export type RuntimeServiceCommandSurface = {
   reconcileDismissedPushes: RuntimeMobileNotificationController['reconcileDismissedPushes']
   getMobileNotificationEpoch: RuntimeMobileNotificationController['getEpoch']
   dismissMobileNotification: RuntimeMobileNotificationController['dismiss']
+  liveMobileNotificationDeliveries: RuntimeMobileNotificationController['liveDeliveries']
   retireNotificationAttention: RuntimeMobileNotificationController['acknowledgeAttention']
   /** A teammate's read leaves the owner's attention (rule 6). */
   acknowledgeNotificationAttention(
@@ -164,6 +165,7 @@ export function installRuntimeServiceCommandSurface(
     reconcileDismissedPushes: notifications.reconcileDismissedPushes.bind(notifications),
     getMobileNotificationEpoch: notifications.getEpoch.bind(notifications),
     dismissMobileNotification: notifications.dismiss.bind(notifications),
+    liveMobileNotificationDeliveries: notifications.liveDeliveries,
     retireNotificationAttention: notifications.acknowledgeAttention.bind(notifications),
     acknowledgeNotificationAttention: (
       acknowledgement: NotificationAttentionAcknowledgement,
