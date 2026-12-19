@@ -54,7 +54,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   frozen,
   onPick,
   onStopTabs,
-  onCurrentLayout
+  currentRowRef
 }: {
   activeSessionTabId: MobileSessionController['activeSessionTabId']
   handleCloseSessionTab: MobileSessionController['handleCloseSessionTab']
@@ -65,7 +65,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   onPick: (tab: MobileSessionTabSummary['tab']) => void
   /** Asks before a close that needs it. */
   onStopTabs: (stop: MobileSessionTabStop) => void
-  onCurrentLayout: (row: HostInstance) => void
+  currentRowRef: (row: HostInstance | null) => void
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -175,7 +175,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
         closeLabel={closeLabel(row.title)}
         onPress={() => onPick(row.tab)}
         onClose={() => closeRows(row.tab.id, [row])}
-        onCurrentLayout={onCurrentLayout}
+        currentRowRef={currentRowRef}
       >
         <SidebarRowMark
           state={row.dotState}
@@ -237,7 +237,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
             current={row.tab.id === activeSessionTabId}
             pane
             onPress={() => onPick(row.tab)}
-            onCurrentLayout={onCurrentLayout}
+            currentRowRef={currentRowRef}
           >
             <CornerDownRight size={14} color={colors.textMuted} strokeWidth={2} />
             <SidebarRowText title={row.title} unread={false} />

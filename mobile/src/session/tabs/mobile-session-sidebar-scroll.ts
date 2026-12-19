@@ -8,15 +8,20 @@ export function isSidebarHeaderScrolled(offsetY: number): boolean {
 export function computeSidebarRevealScrollY({
   rowY,
   rowHeight,
+  offsetY = 0,
   viewportHeight,
   coveredBottom
 }: {
   rowY: number
   rowHeight: number
+  offsetY?: number
   viewportHeight: number
   coveredBottom: number
 }): number | null {
-  if (viewportHeight <= 0 || rowY + rowHeight <= viewportHeight - coveredBottom) {
+  if (
+    viewportHeight <= 0 ||
+    (rowY >= offsetY && rowY + rowHeight <= offsetY + viewportHeight - coveredBottom)
+  ) {
     return null
   }
   const spaceAboveRow = Math.max(0, viewportHeight - coveredBottom - rowHeight)

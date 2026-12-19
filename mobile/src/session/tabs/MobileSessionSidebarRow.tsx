@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Pressable, Text, View, type HostInstance } from 'react-native'
 import { MotionView } from '../../components/motion/css-transition'
 import { ChevronRight, X } from 'lucide-react-native'
@@ -21,7 +21,7 @@ export function SidebarRow({
   opensPage = false,
   onPress,
   onClose,
-  onCurrentLayout,
+  currentRowRef,
   children
 }: {
   accessibilityLabel: string
@@ -32,30 +32,20 @@ export function SidebarRow({
   opensPage?: boolean
   onPress: () => void
   onClose?: () => void
-  /** Told where the current row is once it has laid out, so the list can show it. */
-  onCurrentLayout?: (row: HostInstance) => void
+  /** Selection can change without another layout event on the row. */
+  currentRowRef?: (row: HostInstance | null) => void
   children: ReactNode
 }) {
   const colors = useMobileColors()
   const reduceMotion = useReduceMotion()
   const sidebarRowStyles = useThemedStyles(sidebarRowStylesSheet)
-  const rowRef = useRef<HostInstance>(null)
   return (
     <Pressable
-      ref={rowRef}
+      ref={current ? currentRowRef : undefined}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected: current }}
       onPress={onPress}
-      onLayout={
-        current && onCurrentLayout
-          ? () => {
-              if (rowRef.current) {
-                onCurrentLayout(rowRef.current)
-              }
-            }
-          : undefined
-      }
     >
       {({ pressed }) => (
         <MotionView
