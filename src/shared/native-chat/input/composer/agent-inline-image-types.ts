@@ -31,3 +31,12 @@ export function isAgentConvertibleImagePath(path: string): boolean {
 
 /** Where a converted image lives: a local structured chat's store, a terminal draft's paste folder, or temp for an upload. */
 export type ConvertedImageDestination = 'chat-store' | 'paste-folder' | 'temp'
+
+/** Desktop image writes accept bytes only. Unconverted images may only enter the local chat store. */
+export type AgentImageSaveArgs = {
+  name: string
+  bytes: Uint8Array
+} & (
+  | { destination: ConvertedImageDestination; preserveOriginal?: never }
+  | { destination: 'chat-store'; preserveOriginal: true }
+)
