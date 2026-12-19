@@ -1,5 +1,7 @@
 import { recordRelayedSpan } from '../../observability/tracer'
 import { existsSync } from 'node:fs'
+import { sanitizeCrashReportString } from '../../../shared/crash-reporting/crash-report-redaction'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { unrefTimer } from '../../../shared/timers/unref-timer'
 import { LazyWorkerThreadHost } from '../../worker-threads/lazy-worker-thread-host'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
@@ -16,7 +18,7 @@ export function sessionSearchWorkerFactory(options: { reader?: boolean } = {}) {
     'session-search-worker-entry.js'
   )
   if (!existsSync(path)) {
-    throw new Error(`Session search worker entry not found: ${path}`)
+    throw new Error('session-search-worker-entry.js is missing from this Orca installation')
   }
   return spawnWorkerThread(path, {
     name: 'orca-session-search',
@@ -80,7 +82,11 @@ export class SessionSearchWorkerClient {
       },
       onError: (error) => this.stop(error),
       onExit: () => this.stop(new Error('Session search worker exited')),
-      onUnavailable: () => undefined
+      onUnavailable: (error) =>
+        console.warn(
+          '[session-search] Worker failed to start:',
+          sanitizeCrashReportString(errorMessage(error))
+        )
     })
   }
   get retiring(): boolean {
@@ -117,7 +123,10 @@ export class SessionSearchWorkerClient {
     this.idleRetired = false
     const worker = this.host.ensure()
     if (!worker) {
-      call.reject(new Error('Session search worker is unavailable'))
+      const message = this.host.isRetiring
+        ? 'The previous session search worker is still exiting. Retry the search in a moment.'
+        : 'Session search worker could not start. Check the Orca logs on the search host for [session-search].'
+      call.reject(new Error(message))
       return
     }
     const id = ++this.nextId
