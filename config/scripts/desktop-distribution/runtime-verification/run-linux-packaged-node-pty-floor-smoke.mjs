@@ -31,12 +31,18 @@ function workspaceRelativePath(workspaceDirectory, inputPath) {
 const PHASE_TIMEOUT_SECONDS = {
   'docker-pull': 120,
   'apt-update': 90,
-  'apt-install': 150,
+  'apt-install': 90,
+  'apt-fallback-update': 60,
+  'apt-fallback-install': 120,
   'node-pty-load': 30
 }
 const PHASE_KILL_GRACE_SECONDS = 5
 const APT_OPTIONS =
   '-o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20'
+const APT_UPDATE = `apt-get ${APT_OPTIONS} update`
+// Why: not quiet, so a stall shows which package apt is waiting on.
+const APT_INSTALL = `apt-get ${APT_OPTIONS} install -y -q ${FLOOR_PACKAGES.join(' ')}`
+const DEFAULT_SOURCES_BACKUP = '/tmp/node-pty-floor-default-sources.list'
 
 function containerTimeoutMs() {
   const { 'docker-pull': _pull, ...containerPhases } = PHASE_TIMEOUT_SECONDS
@@ -47,11 +53,11 @@ function containerTimeoutMs() {
   return (phaseSeconds + 30) * 1000
 }
 
-function containerPhase(phase, command) {
+function containerPhase(phase, command, onFailure = `fail ${phase} $?`) {
   const seconds = PHASE_TIMEOUT_SECONDS[phase]
   return (
     `echo "[node-pty-floor] phase=${phase} start (limit ${seconds}s)" >&2; ` +
-    `timeout -k ${PHASE_KILL_GRACE_SECONDS} ${seconds} ${command} || fail ${phase} $?`
+    `timeout -k ${PHASE_KILL_GRACE_SECONDS} ${seconds} ${command} || ${onFailure}`
   )
 }
 
@@ -66,8 +72,23 @@ function aptMirrorCommands(aptMirror) {
   }
   const mirror = aptMirror.replace(/\/$/, '')
   return [
+    `cp /etc/apt/sources.list ${DEFAULT_SOURCES_BACKUP}`,
     `sed -i -E 's#http://(archive|security)\\.ubuntu\\.com/ubuntu/?#${mirror}/#' /etc/apt/sources.list`
   ]
+}
+
+// Why: the mirror can also stall mid-download; the default archive is a second, independent source.
+function aptInstallCommand(aptMirror) {
+  if (!aptMirror) {
+    return containerPhase('apt-install', APT_INSTALL)
+  }
+  const fallback = [
+    'echo "[node-pty-floor] phase=apt-install status=$? on the mirror; retrying on the default Ubuntu archive" >&2',
+    `cp ${DEFAULT_SOURCES_BACKUP} /etc/apt/sources.list`,
+    containerPhase('apt-fallback-update', APT_UPDATE),
+    containerPhase('apt-fallback-install', APT_INSTALL)
+  ].join('; ')
+  return containerPhase('apt-install', APT_INSTALL, `{ ${fallback}; }`)
 }
 
 export function packagedNodePtyFloorDockerArgs({
@@ -83,11 +104,8 @@ export function packagedNodePtyFloorDockerArgs({
     'fail() { echo "linux-packaged-node-pty-floor-phase-failed: phase=$1 status=$2 (124 = timed out)" >&2; exit 1; }',
     ...aptMirrorCommands(aptMirror),
     // Why: not quiet, so a stall shows which repository apt is waiting on.
-    containerPhase('apt-update', `apt-get ${APT_OPTIONS} update`),
-    containerPhase(
-      'apt-install',
-      `apt-get ${APT_OPTIONS} install -y -qq ${FLOOR_PACKAGES.join(' ')} >/dev/null`
-    ),
+    containerPhase('apt-update', APT_UPDATE),
+    aptInstallCommand(aptMirror),
     containerPhase(
       'node-pty-load',
       `env ELECTRON_RUN_AS_NODE=1 ${containerAppDirectory}/${LINUX_EXECUTABLE} ` +
