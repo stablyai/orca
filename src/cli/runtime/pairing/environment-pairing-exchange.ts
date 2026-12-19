@@ -69,9 +69,15 @@ export async function probeCliPairingCode(
     }
     return null
   }
+  if (typeof status.result !== 'object' || status.result === null) {
+    return null
+  }
   // Older codes may omit the scope; the host's answer names it.
   if (status.result.deviceScope === 'mobile') {
     throw mobileOnlyLink()
+  }
+  if (typeof status.result.runtimeId !== 'string' || status.result.runtimeId.length === 0) {
+    return null
   }
   return { offer, capabilities: status.result.capabilities, runtimeId: status.result.runtimeId }
 }
