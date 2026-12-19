@@ -3,6 +3,8 @@ import type { UsageReadingAccount } from '../../../../shared/agent-usage/rate-li
 
 export type CodexRateLimitFetchOptions = {
   codexHomePath?: string | null
+  /** Explicit host command from Agents settings; WSL probes resolve inside the distro. */
+  codexCommand?: string | null
   /** The saved account that owns `codexHomePath`; named on a successful reading. */
   readingAccount?: UsageReadingAccount
   /** An unselected System default avoids app-server unless its configuration needs guarded RPC. */

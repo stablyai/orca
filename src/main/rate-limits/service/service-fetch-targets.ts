@@ -55,6 +55,7 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
   protected async resolveCodexHome(target?: CodexAccountSelectionTarget): Promise<{
     skip: boolean
     homePath: string | null
+    codexCommand?: string | null
     readingAccount?: UsageReadingAccount
   }> {
     const resolution = await this.codexHomePathResolver?.(target)
@@ -66,6 +67,7 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
       : {
           skip: false,
           homePath: resolution.codexHomePath,
+          codexCommand: resolution.codexCommand,
           readingAccount: resolution.readingAccount
         }
   }
