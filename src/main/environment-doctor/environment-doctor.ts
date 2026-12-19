@@ -1,3 +1,4 @@
+import { claudeHelperLoginProblem } from '../claude-accounts/runtime-auth/claude-login-renewal-due'
 import { join } from 'node:path'
 import type {
   EnvironmentDoctorCheck,
@@ -127,6 +128,14 @@ async function checkAgents(
     probed.map(async (agent): Promise<EnvironmentDoctorCheck> => {
       const name = tuiAgentDisplayName(agent) ?? agent
       const probe = AGENT_SIGN_IN_PROBES[agent]
+      if (agent === 'claude') {
+        const problem = await claudeHelperLoginProblem(process.env, worktreePath)
+        if (problem) {
+          return check('agents', 'agent.claude', 'warn', problem, {
+            remediation: 'Open Claude in this environment and sign in if prompted.'
+          })
+        }
+      }
       const result = await runSafely(deps, probe.command, probe.args, {
         cwd: worktreePath,
         timeoutMs: PROBE_TIMEOUT_MS

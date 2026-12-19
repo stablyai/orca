@@ -46,6 +46,58 @@ function envValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
 const enabled = (value: string | undefined): boolean =>
   ['1', 'true', 'yes', 'on'].includes(value?.trim().toLowerCase() ?? '')
 
+function storedLogin(env: NodeJS.ProcessEnv, cwd: string) {
+  if (
+    envValue(env, 'CLAUDE_CODE_OAUTH_TOKEN')?.trim() ||
+    NON_RENEWING_PROVIDER_ENV.some((name) => enabled(envValue(env, name)))
+  ) {
+    return null
+  }
+  const configDir = envValue(env, 'CLAUDE_CONFIG_DIR')
+  // The child resolves ~ from its own environment, which a command override may change.
+  const home = envValue(env, process.platform === 'win32' ? 'USERPROFILE' : 'HOME') ?? homedir()
+  return {
+    credentialsFileConfigDir: path.resolve(cwd, configDir ?? path.join(home, '.claude')),
+    keychainConfigDir: configDir,
+    forRenewalCheck: true
+  }
+}
+
+// One-off launches need fresh evidence even if a picker cached a previous login.
+export async function claudeHelperLoginProblem(
+  env: NodeJS.ProcessEnv,
+  cwd: string
+): Promise<string | null> {
+  const options = storedLogin(env, cwd)
+  if (!options) {
+    return null
+  }
+  const revision = loginRevision
+  const login = await readClaudeOAuthCredentials(options)
+  if (login.unavailable || revision !== loginRevision) {
+    return 'Could not verify the saved Claude sign-in.'
+  }
+  if (
+    login.source === 'none' &&
+    (envValue(env, 'ANTHROPIC_API_KEY')?.trim() || envValue(env, 'ANTHROPIC_AUTH_TOKEN')?.trim())
+  ) {
+    return null
+  }
+  const now = Date.now()
+  if (!login.token?.trim() || (login.refreshTokenExpiresAt ?? Infinity) <= now) {
+    return 'Claude needs a sign-in.'
+  }
+  if (login.accessTokenExpiresAt === undefined) {
+    return 'Could not verify when the Claude sign-in expires.'
+  }
+  if (login.accessTokenExpiresAt <= now + CLAUDE_HELPER_RENEWAL_MARGIN_MS) {
+    return login.hasRefreshableCredentials
+      ? 'Claude sign-in renewal is due.'
+      : 'Claude needs a new sign-in.'
+  }
+  return null
+}
+
 /** A helper run started now would renew this login, and Claude may exit before saving the
  *  rotated single-use refresh token. Only a user-started Claude run should renew it. */
 export async function claudeLoginRenewalDue(
@@ -53,28 +105,19 @@ export async function claudeLoginRenewalDue(
   now?: number,
   signal?: AbortSignal
 ): Promise<boolean> {
-  if (
-    envValue(env, 'CLAUDE_CODE_OAUTH_TOKEN')?.trim() ||
-    NON_RENEWING_PROVIDER_ENV.some((name) => enabled(envValue(env, name)))
-  ) {
+  const options = storedLogin(env, process.cwd())
+  if (!options) {
     return false
   }
   throwIfSignalAborted(signal)
-  const configDir = envValue(env, 'CLAUDE_CONFIG_DIR')
-  // The child resolves ~ from its own environment, which a command override may change.
-  const home = envValue(env, process.platform === 'win32' ? 'USERPROFILE' : 'HOME') ?? homedir()
-  const key = `${configDir ?? ''}\0${home}`
+  const key = `${options.keychainConfigDir ?? ''}\0${options.credentialsFileConfigDir}`
   const cached = renewalChecks.get(key)
   if (cached && (now ?? Date.now()) < cached.validUntil) {
     return waitForPromiseWithSignal(cached.due, signal)
   }
 
   const revision = loginRevision
-  const due = readClaudeOAuthCredentials({
-    credentialsFileConfigDir: configDir ?? path.join(home, '.claude'),
-    keychainConfigDir: configDir,
-    forRenewalCheck: true
-  })
+  const due = readClaudeOAuthCredentials(options)
     .then(
       ({ hasRefreshableCredentials, accessTokenExpiresAt, refreshTokenExpiresAt, unavailable }) => {
         if (loginRevision !== revision) {

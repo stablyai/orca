@@ -7,9 +7,6 @@ import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { readActiveClaudeKeychainCredentialsStrict } from '../../../claude-accounts/runtime-auth/keychain'
-import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
-import { readUserClaudeConfigDir } from '../../../claude-accounts/profiles/claude-profile-paths'
-import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 
 export type ClaudeOAuthCredentialSource =
   | 'scoped-keychain'
@@ -33,7 +30,7 @@ export type ClaudeOAuthCredentialReadResult = {
   keychainUnavailable?: boolean
   unavailable?: boolean
 }
-type ClaudeOAuthCredentialReadOptions = {
+export type ClaudeOAuthCredentialReadOptions = {
   credentialsFileConfigDir?: string
   keychainConfigDir?: string
   forRenewalCheck?: boolean
@@ -191,23 +188,5 @@ export async function readClaudeOAuthCredentials(
       return keychain
     }
     return isDefinitiveAbsence(error) ? keychain : { ...keychain, unavailable: true }
-  }
-}
-export function resolveClaudeOAuthCredentialReadOptions(
-  authPreparation?: ClaudeRuntimeAuthPreparation
-): ClaudeOAuthCredentialReadOptions | undefined {
-  if (!authPreparation) {
-    return undefined
-  }
-  const accountDir = authPreparation.envPatch.CLAUDE_CONFIG_DIR
-  return {
-    credentialsFileConfigDir: authPreparation.configDir,
-    // Claude keys System Default items by the user config folder resolved from the login environment.
-    keychainConfigDir:
-      accountDir ??
-      getClaudeProfileRouter()?.userConfigDir() ??
-      readUserClaudeConfigDir(process.env),
-    // An unsuffixed lookup is exclusively System default, never a fallback from an account.
-    unsuffixedKeychainFallback: !accountDir
   }
 }

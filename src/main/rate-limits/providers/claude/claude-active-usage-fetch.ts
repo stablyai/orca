@@ -5,9 +5,9 @@ import type {
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   readClaudeOAuthCredentials,
-  type ClaudeOAuthCredentialReadResult,
-  resolveClaudeOAuthCredentialReadOptions
+  type ClaudeOAuthCredentialReadResult
 } from './claude-oauth-credentials'
+import { resolveClaudeOAuthCredentialReadOptions } from './claude-usage-credential-options'
 import { fetchClaudeOAuthUsage } from './claude-oauth-usage-request'
 import { fetchClaudeResetGrants } from './claude-reset-grants'
 import { summarizeClaudeResetCredits } from '../../../../shared/agent-usage/rate-limits/claude-reset-grants'
