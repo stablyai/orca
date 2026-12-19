@@ -5805,7 +5805,8 @@
       "versusBase": "vs. {{base}}"
     },
     "diff": {
-      "truncatedPreview": "… Diff für mobile Vorschau gekürzt …"
+      "truncatedPreview": "… Diff für mobile Vorschau gekürzt …",
+      "noFinalNewline": "Kein Zeilenumbruch am Dateiende"
     },
     "reviewErrors": {
       "failedToLoadJobLog": "Job-Protokoll konnte nicht geladen werden",

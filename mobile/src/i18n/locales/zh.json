@@ -5801,7 +5801,8 @@
       "versusBase": "对比 {{base}}"
     },
     "diff": {
-      "truncatedPreview": "... 移动端预览已截断差异 ..."
+      "truncatedPreview": "... 移动端预览已截断差异 ...",
+      "noFinalNewline": "文件末尾没有换行符"
     },
     "reviewErrors": {
       "failedToLoadJobLog": "加载任务日志失败",

@@ -36664,7 +36664,8 @@
     "updateAllCount_few": "Обновить все ({{count}})",
     "updateAllCount_many": "Обновить все ({{count}})",
     "updateAllCount_other": "Обновить все ({{count}})",
-    "updateFailedFallback": "Не удалось обновить."
+    "updateFailedFallback": "Не удалось обновить.",
+    "updateAvailable": "Доступно обновление"
   },
   "backgroundWorkerPaused": {
     "title": "Часть фоновой работы приостановлена после повторяющихся сбоев",

@@ -5801,7 +5801,8 @@
       "versusBase": "{{base}} と比較"
     },
     "diff": {
-      "truncatedPreview": "... モバイルプレビュー用に差分を省略 ..."
+      "truncatedPreview": "... モバイルプレビュー用に差分を省略 ...",
+      "noFinalNewline": "ファイル末尾に改行がありません"
     },
     "reviewErrors": {
       "failedToLoadJobLog": "ジョブログの読み込みに失敗しました",

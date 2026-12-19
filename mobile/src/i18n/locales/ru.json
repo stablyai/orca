@@ -6123,7 +6123,8 @@
       "versusBase": "относительно {{base}}"
     },
     "diff": {
-      "truncatedPreview": "... diff обрезан для предпросмотра на мобильном ..."
+      "truncatedPreview": "... diff обрезан для предпросмотра на мобильном ...",
+      "noFinalNewline": "Нет перевода строки в конце файла"
     },
     "reviewErrors": {
       "failedToLoadJobLog": "Не удалось загрузить журнал задания",
