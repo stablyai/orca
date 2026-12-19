@@ -222,6 +222,7 @@ export class PiRpcTurns {
     }
     this.deps.lane.beginCommand(command)
     this.markAdopted(command.turnId)
+    this.deps.opened?.()
   }
 
   markAdopted(turnId: string, mode?: 'idle' | 'ended'): string {
@@ -274,6 +275,7 @@ export class PiRpcTurns {
     this.failure = undefined
     this.stopped = false
     this.deps.lane.apply([{ type: 'turn.open', turn: this.active, at }])
+    this.deps.opened?.()
   }
 
   private finish(interruptedUnknown = false): void {

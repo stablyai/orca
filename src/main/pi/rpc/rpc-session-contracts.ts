@@ -19,6 +19,7 @@ import type { StructuredAgentSessionChildWorkProducer } from '../../native-chat/
 
 export type PiRpcTurnDeps = {
   lane: JsonlRpcTimelineLane
+  opened?: () => void
   generation: string
   send: (frame: JsonlRpcRecord) => Promise<void>
   request: (
@@ -88,6 +89,8 @@ export type PiRpcSessionDeps = PiHistoryCaptureDeps & {
     producer?: StructuredAgentSessionChildWorkProducer
   ) => void
   backgroundCompaction?: () => boolean
+  /** Suggested prompts; off means Pi chats get no suggestion and no widget env. */
+  promptSuggestions?: () => boolean
   copyUnsupportedModels?: Set<string>
   logger: StructuredAgentSessionLogger
 }

@@ -9,6 +9,7 @@ import type { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
 import type { ProviderTimelineWithdrawalCause } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import { piRpcDialogPresentation, type PiRpcDialogPresentation } from './rpc-extension-dialogs'
+import { readPiPromptSuggestionFrame, type PiPromptSuggestions } from './rpc-prompt-suggestion'
 import { PiRpcBackgroundWork } from './background-work/rpc-background-work'
 import {
   PI_RPC_BACKGROUND_COMMANDS_CHANNEL,
@@ -43,7 +44,8 @@ export class PiRpcDialogCallbacks {
     private readonly send: (frame: JsonlRpcRecord) => Promise<void>,
     private readonly onFailed: (error: Error) => void,
     backgroundWorkDirectory: string | null,
-    private readonly onChildWork: (evidence: AgentChildWorkEvidence[]) => void
+    private readonly onChildWork: (evidence: AgentChildWorkEvidence[]) => void,
+    readonly suggestions: PiPromptSuggestions
   ) {
     this.backgroundWork = new PiRpcBackgroundWork(backgroundWorkDirectory)
     this.childWork = [PI_RPC_SUBAGENTS_CHANNEL, PI_RPC_BACKGROUND_COMMANDS_CHANNEL].map(
@@ -81,6 +83,11 @@ export class PiRpcDialogCallbacks {
       this.backgroundWork.receive(frame) ||
       this.childWork.some((roster) => roster.receive(frame))
     ) {
+      return
+    }
+    const suggestion = readPiPromptSuggestionFrame(frame)
+    if (suggestion !== undefined) {
+      this.suggestions.receive(suggestion)
       return
     }
     if (typeof frame.method === 'string' && DECORATION.has(frame.method)) {

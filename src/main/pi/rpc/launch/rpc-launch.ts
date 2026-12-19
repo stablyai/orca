@@ -13,6 +13,7 @@ import { compareAppVersions } from '../../../../shared/app-lifecycle/identity/ap
 import type { AgentCliVersionCheck } from '../../../agent-launch/preflight/agent-cli-version-probe'
 import { AgentCliInstallationError } from '../../../native-chat/agent-launch/agent-cli-installation-error'
 import type { PiBackgroundWorkLaunch } from '../background-work/rpc-background-work-bridge'
+import { PI_PROMPT_SUGGESTION_ENV, PI_PROMPT_SUGGESTION_WIDGET } from '../rpc-prompt-suggestion'
 import { PI_BACKGROUND_WORK_DIR_ENV } from '../background-work/rpc-background-work-bridge-source'
 import { PI_BOT_TOOLS_ENV } from '../../../bots/bot-tools-pi'
 
@@ -38,6 +39,8 @@ export type PiRpcLaunchOptions = {
   backgroundCompactionExtension?: string
   /** The extension that registers a bot's own tools, and the servers it reads; absent: none. */
   botTools?: { extension: string; servers: string }
+  /** Advertise the prompt-suggestion widget to extensions (chats with Suggested prompts on). */
+  promptSuggestionWidget?: boolean
 }
 
 const CALLER_ENV_TO_DELETE = [
@@ -210,6 +213,9 @@ export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLa
     ],
     env: {
       ...options.env,
+      ...(options.promptSuggestionWidget
+        ? { [PI_PROMPT_SUGGESTION_ENV]: PI_PROMPT_SUGGESTION_WIDGET }
+        : {}),
       ...(options.backgroundWork
         ? { [PI_BACKGROUND_WORK_DIR_ENV]: options.backgroundWork.directory }
         : {}),
