@@ -29637,7 +29637,11 @@
     "cleanupLocalOnly": "Cleanup shows {{host}} only",
     "showMachine": "Show {{host}}",
     "killAllLocalSessionsMenu": "Kill all local sessions…",
-    "unknownValue": "Unknown"
+    "unknownValue": "Unknown",
+    "terminalMemoryHigh": "Terminals and daemon: {{memory}}, above your warning limit",
+    "terminalMemory": "Terminals and daemon: {{memory}}",
+    "ramWarningOff": "Off",
+    "ramWarnAbove": "Warn above"
   },
   "browserExtensions": {
     "permission": {

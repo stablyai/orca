@@ -1,3 +1,4 @@
+import { HIGH_MEMORY_SHELL_BYTES } from '../resource-ram-pressure'
 import React from 'react'
 import { ChevronDown, ChevronRight, Globe, Trash2, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -136,6 +137,7 @@ export function SessionRow({
       <MetricPair
         cpu={session.cpu}
         memory={session.memory}
+        memoryWarning={(session.memory ?? 0) > HIGH_MEMORY_SHELL_BYTES}
         secondary
         action={
           session.readOnly ? undefined : session.liveTitleTabId ? (

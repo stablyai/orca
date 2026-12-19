@@ -63,12 +63,14 @@ export function MetricPair({
   cpu,
   memory,
   action,
-  secondary = false
+  secondary = false,
+  memoryWarning = false
 }: {
   cpu: Metric
   memory: Metric
   action?: React.ReactNode
   secondary?: boolean
+  memoryWarning?: boolean
 }): React.JSX.Element {
   const cpuMuted = cpu === null || !(cpu > 0)
   return (
@@ -95,7 +97,8 @@ export function MetricPair({
       <span
         className={cn(
           MEM_COLUMN_CLS,
-          memory === null || secondary ? 'text-muted-foreground' : 'text-foreground'
+          memory === null || secondary ? 'text-muted-foreground' : 'text-foreground',
+          memoryWarning && 'text-status-warning-text'
         )}
       >
         {memory === null ? '—' : formatMemoryCompact(memory)}

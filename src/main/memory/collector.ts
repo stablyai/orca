@@ -40,6 +40,7 @@ import {
   optionalCommitField,
   snapshotCommitFields
 } from './memory-snapshot-values'
+import { getKnownLocalDaemonPid } from './local-daemon-pid'
 
 export type { MemorySnapshotStore } from './memory-snapshot-buckets'
 export { collectSubtree, parsePsOutput } from './process-index'
@@ -252,10 +253,14 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     agentTrees.length === 0 && restoredSessionIds.size === 0 && terminalSeries.length === 0
   const agentProcesses = usageOf(agents, hasPrivateMemory)
 
+  const daemonPid = getKnownLocalDaemonPid()
+  const daemonRow = daemonPid === null ? undefined : processIndex.byPid.get(daemonPid)
+
   const snapshot: MemorySnapshot = {
     app: { ...appBuckets, history: readAppMemoryHistory() },
     worktrees,
     unattributedTerminalCount: countPtysWithoutPid(),
+    ...(daemonRow ? { daemonMemory: clampMemoryMetric(daemonRow.memory) } : {}),
     ...(asPaired ? {} : { agentProcesses }),
     ...(teammateRows ? { teammates: teammateRows } : {}),
     ...(hasBrowserProcesses ? { browserProcesses } : {}),

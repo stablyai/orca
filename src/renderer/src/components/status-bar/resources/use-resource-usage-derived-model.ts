@@ -1,3 +1,4 @@
+import { useTerminalRamPressure } from './use-terminal-ram-pressure'
 import { useMemo, useState } from 'react'
 import type { AppState } from '../../../store/types'
 import type { MemorySnapshot } from '../../../../../shared/diagnostics/process-stats-types'
@@ -279,10 +280,15 @@ export function useResourceUsageDerivedModel({
   })
   const daemonUnreachable = !serverHostId && sessionsErrorState.daemonUnreachable
   const sessionsOnlyError = !serverHostId && sessionsErrorState.sessionsOnlyError
+  const { terminalMemoryLabel, ramOverWarning, ramWarningMb } =
+    useTerminalRamPressure(resourceSnapshot)
+
   const resourceManagerTooltipLines = getResourceManagerTooltipLines(
     {
       sessionCount: triggerSessionCount,
-      spaceScanReady
+      spaceScanReady,
+      terminalMemoryLabel,
+      ramOverWarning
     },
     t
   )
@@ -303,6 +309,9 @@ export function useResourceUsageDerivedModel({
     sharedAgentUsage,
     orphanCount,
     triggerSessionCount,
+    terminalMemoryLabel,
+    ramOverWarning,
+    ramWarningMb,
     memoryMetricCopy,
     commitToneClass,
     commitBadgeLabel,
