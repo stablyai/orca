@@ -127,3 +127,38 @@ describeOnPosix.each([
     })
   }
 )
+
+describeOnPosix('an unfenced WSL host transport', () => {
+  // Review (F22): the pool awaited a spawn proof even with none registered, so same-tick commands
+  // each started a loop and all waited out a self-test a cold distro never answers.
+  it('starts one loop for same-tick commands, the rest on their own wsl.exe', async () => {
+    const spawned: ('loop' | 'direct')[] = []
+    const base = createWslOrcadHostTransport({
+      target: { kind: 'wsl', id: 'wsl:Ubuntu', distro: 'Ubuntu', label: 'Ubuntu' },
+      spawn: (spec) => {
+        const args = [...(spec.args ?? [])]
+        if (args.includes(WSL_COMMAND_LOOP_ARGV0)) {
+          spawned.push('loop')
+          return spawnChild(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+            stdio: 'pipe'
+          })
+        }
+        spawned.push('direct')
+        const guest = args.slice(args.indexOf('--exec') + 1)
+        return spawnChild(guest[0], guest.slice(1), { stdio: 'pipe' })
+      },
+      user: null,
+      commandLoopTiming: { readyTimeoutMs: 10_000 }
+    })
+    try {
+      const runs = ['a', 'b', 'c', 'd'].map((tag) =>
+        execCommand(base, `echo ${tag}`).catch(() => null)
+      )
+      await vi.waitFor(() => expect(spawned).toEqual(['loop', 'direct', 'direct', 'direct']))
+      base.dispose()
+      await Promise.all(runs)
+    } finally {
+      base.dispose()
+    }
+  })
+})

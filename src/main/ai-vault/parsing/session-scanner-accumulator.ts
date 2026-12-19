@@ -1,9 +1,9 @@
 import { basename, extname } from 'node:path'
-import {
-  aiVaultAgentLabel,
-  type AiVaultAgent,
-  type AiVaultSession,
-  type AiVaultSessionTitleKind
+import { generatedSessionTitle } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
+import type {
+  AiVaultAgent,
+  AiVaultSession,
+  AiVaultSessionTitleKind
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { buildAiVaultResumeCommand } from '../../../shared/ai-vault/resume/ai-vault-resume-command'
 import {
@@ -163,11 +163,6 @@ export function finalizeSession(
     }),
     subagent: null
   }
-}
-
-/** Shared fallback lets sidecar enrichment distinguish generated titles from transcript titles. */
-export function generatedSessionTitle(agent: AiVaultAgent, sessionId: string): string {
-  return `${aiVaultAgentLabel(agent)} ${sessionId.slice(0, 8)}`
 }
 
 export function updateTimeline(accumulator: SessionAccumulator, timestamp: unknown): string | null {

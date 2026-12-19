@@ -16,7 +16,8 @@ export const sessionWorktreeRecordSchema = z
         hostId: salvagedOptional('hostId', z.string()),
         branch: salvagedOptional('branch', z.string().nullable()),
         head: salvagedOptional('head', z.string()),
-        diffComments: z.unknown().optional()
+        diffComments: z.unknown().optional(),
+        mobileDiffReview: z.unknown().optional()
       })
     )
   })
@@ -30,6 +31,7 @@ export const sessionWorktreeRecordSchema = z
           branch?: string | null
           head?: string
           diffComments?: unknown
+          mobileDiffReview?: unknown
         })
       | undefined => reply.worktree
   )

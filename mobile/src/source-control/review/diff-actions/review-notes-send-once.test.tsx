@@ -72,7 +72,7 @@ function renderSendActions({
       screenState,
       setActionError,
       sheets: reviewSheetIntents(dispatch),
-      saveCommentsAndReviewState: async (comments) => {
+      saveReviewNotes: async (comments) => {
         saved.push(comments)
         await save()
         if (trackScreenState) {

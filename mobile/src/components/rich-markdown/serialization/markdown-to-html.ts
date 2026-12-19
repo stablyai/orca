@@ -1,21 +1,13 @@
 import { escapeLiteralHtml } from './markdown-escaping'
 import { renderInline } from './markdown-inline-render'
 import { renderItemInline, renderListItems } from './markdown-list-render'
-import { isThematicBreak, parseListTree } from './markdown-list-parse'
+import { HEADING_LINE, isBlockStart, isThematicBreak, parseListTree } from './markdown-list-parse'
 import { closesFence, openingFence } from './markdown-code-fence'
 import { readIndentedCode } from './markdown-indented-code'
+import { literalCorruptsCodeEntity } from './markdown-quote-escape'
 import { isTableSeparator, separatorAlignment, splitTableRow } from './markdown-table-rows'
 import { blockMarkdown } from './html-block-markdown'
 import type { RichMarkdownEditorScope } from '../document/document-scope'
-
-/** Whether this line starts its own block instead of continuing a paragraph or table. */
-export function isBlockStart(line: string): boolean {
-  return (
-    /^( {0,3}#{1,6}\s+| {0,3}>|\s*(?:[-*+]|\d+[.)])\s+)/.test(line) ||
-    openingFence(line) !== null ||
-    isThematicBreak(line)
-  )
-}
 
 // Trailing spaces are ignored: notes saved before wrote a quote's blank line as `> ` rather than `>`.
 const withoutTrailingSpaces = (markdown: string) =>
@@ -31,8 +23,9 @@ type QuoteEntry = { start: number; end: number; html: string }
 
 // Use quote blocks only when they save the source (or older builds' list indent) or what the literal paragraph saves.
 function quoteMarkup(probe: () => Element, quote: string[], structured: string): string {
-  const literal = `<p>${renderInline(quote.join('\n').trim()).replace(/\n/g, '<br />')}</p>`
-  if (structured === literal) {
+  const literalSource = quote.join('\n').trim()
+  const literal = `<p>${renderInline(literalSource).replace(/\n/g, '<br />')}</p>`
+  if (structured === literal || literalCorruptsCodeEntity(literalSource, literal, structured)) {
     return structured
   }
   const element = probe()
@@ -225,8 +218,8 @@ export function markdownToHtml(
       )
       continue
     }
-    const heading = line.match(/^ {0,3}(#{1,6})\s+(.+)$/)
-    if (heading) {
+    const heading = line.match(HEADING_LINE)
+    if (heading && heading[2]!.trim()) {
       const level = heading[1]!.length
       index += 1
       pushBlock(blockStart, index, `<h${level}>${renderInline(heading[2]!.trim())}</h${level}>`)
@@ -246,7 +239,7 @@ export function markdownToHtml(
       index = 0
       continue
     }
-    if (/^\s*(?:[-*+]|\d+[.)])\s+/.test(line)) {
+    if (/^\s*(?:[-*+]|\d+[.)])[^\S\r\n\u2028\u2029]+/.test(line)) {
       const list = parseListTree(lines, index)
       // Empty marker produces no list item and no index progress; fall through as text instead of continuing forever.
       if (list.nextIndex > index) {

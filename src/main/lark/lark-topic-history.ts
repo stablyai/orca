@@ -18,11 +18,21 @@ const MAX_MEMBER_PAGES = 5
 const sentReplies = new Map<string, string>()
 const chatMembers = new Map<string, Promise<Map<string, string>>>()
 
-export const clipTopicText = (text: string): string => {
+export const clipTopicText = (
+  text: string,
+  maxChars = TOPIC_HISTORY_MAX_MESSAGE_CHARS,
+  suffix = '…'
+): string => {
   const s = text.trim()
-  return s.length <= TOPIC_HISTORY_MAX_MESSAGE_CHARS
-    ? s
-    : `${s.slice(0, TOPIC_HISTORY_MAX_MESSAGE_CHARS).trimEnd()}…`
+  if (s.length <= maxChars) {
+    return s
+  }
+  let end = Math.max(0, maxChars - suffix.length)
+  const code = end > 0 ? s.charCodeAt(end - 1) : 0
+  if (code >= 0xd800 && code <= 0xdbff) {
+    end -= 1
+  }
+  return `${s.slice(0, end).trimEnd()}${suffix}`
 }
 
 export function recordLarkSentReply(messageId: string | undefined, text: string): void {
@@ -113,7 +123,7 @@ const parseMs = (v?: string): number | undefined =>
   v && Number.isFinite(Number(v)) ? Number(v) : undefined
 
 /** Returns a Feishu history interactive card's title, else "[card]". */
-function extractCardTitle(content: string | undefined): string {
+export function extractCardTitle(content: string | undefined): string {
   try {
     const parsed = content ? asLarkRecord(JSON.parse(content)) : null
     return asLarkString(parsed?.title)?.trim() || '[card]'
@@ -126,6 +136,9 @@ function formatHistoryMessage(msg: LarkListedMessage): string | null {
   if (msg.msgType === 'interactive') {
     const local = msg.senderType !== 'user' ? sentReplies.get(msg.messageId) : undefined
     return clipTopicText(local || extractCardTitle(msg.bodyContent))
+  }
+  if (msg.msgType === 'merge_forward') {
+    return '[Merged and forwarded messages]'
   }
   const text = extractLarkMessageText(msg.msgType, msg.bodyContent ?? '', msg.mentions ?? [])
   if (!text) {
