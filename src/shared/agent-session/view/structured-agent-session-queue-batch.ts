@@ -210,6 +210,12 @@ function batchCardOptions(
   cardAgent: string | undefined,
   switchedAtFence: number | undefined
 ): { options: ReturnType<typeof readAgentSessionExecutionOptions>; invalid: boolean } {
+  const replaced = picksApply && card.targetSelection?.options !== undefined
+  const differentOwner =
+    card.optionsAgent !== undefined && cardAgent !== undefined && card.optionsAgent !== cardAgent
+  if (card.optionsInvalid && !differentOwner && !replaced) {
+    return { options: null, invalid: true }
+  }
   if (picksApply && cardAgent !== currentAgent) {
     // Once a run moves away from the chat's current agent, pre-switch card.options are stale.
     const raw = card.targetSelection?.options
@@ -220,13 +226,6 @@ function batchCardOptions(
     ...(cardAgent ? { provider: cardAgent } : {}),
     ...(switchedAtFence !== undefined ? { providerSwitchedAtFence: switchedAtFence } : {})
   })
-  const staleOptions =
-    (card.optionsAgent !== undefined && card.optionsAgent !== cardAgent) ||
-    (switchedAtFence !== undefined && card.optionsAgent === undefined)
-  const replaced = picksApply && card.targetSelection?.options !== undefined
-  if (card.optionsInvalid && !staleOptions && !replaced) {
-    return { options: null, invalid: true }
-  }
   const options = readAgentSessionExecutionOptions(raw)
   return { options, invalid: raw !== undefined && options === null }
 }

@@ -138,7 +138,9 @@ export function applyJournalDomainQueueCommand(
         queuedAt: cursor,
         ...(options ? { options } : {}),
         ...(input.options !== undefined && options === null ? { optionsInvalid: true } : {}),
-        ...(options && input.optionsAgent ? { optionsAgent: input.optionsAgent } : {}),
+        ...(input.options !== undefined && input.optionsAgent
+          ? { optionsAgent: input.optionsAgent }
+          : {}),
         ...(input.targetSelection ? { targetSelection: input.targetSelection } : {}),
         ...(input.steerIntoTurnItemId ? { steerIntoTurnItemId: input.steerIntoTurnItemId } : {}),
         ...(input.deliveryMode !== undefined ? { deliveryMode: input.deliveryMode } : {}),

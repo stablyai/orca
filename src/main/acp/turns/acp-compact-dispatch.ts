@@ -1,3 +1,4 @@
+import { isOpenCodeMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type {
   AgentSessionCommandAdmission,
   StructuredAgentSessionAdapter
@@ -40,7 +41,8 @@ export async function compactAcpSession(
   }
   try {
     const { requiresModelWrite, openCodeAgents } = session.spec.dialect
-    const interactionMode = openCodeAgents ? input.executionOptions?.interactionMode : undefined
+    const requested = input.executionOptions?.interactionMode
+    const interactionMode = openCodeAgents && isOpenCodeMode(requested) ? requested : undefined
     if (!requiresModelWrite && !interactionMode) {
       return await session.turns.compact(input.command, guardCurrent)
     }

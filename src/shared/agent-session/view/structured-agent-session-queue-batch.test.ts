@@ -97,6 +97,13 @@ it('holds a batch when a saved card contains execution options this reader canno
     optionsInvalid: true as const
   }
   expect(queueBatchCompatibility([card], 'opencode')).toEqual({ block: 'settings' })
+  expect(queueBatchCompatibility([card], 'opencode', true, 2)).toEqual({ block: 'settings' })
+  expect(
+    queueBatchCompatibility([{ ...card, optionsAgent: 'opencode' }], 'opencode', true, 2)
+  ).toEqual({ block: 'settings' })
+  expect(
+    queueBatchCompatibility([{ ...card, optionsAgent: 'claude' }], 'opencode', true, 2)
+  ).toMatchObject({ options: null })
   const replacement = {
     ...card,
     targetSelection: {

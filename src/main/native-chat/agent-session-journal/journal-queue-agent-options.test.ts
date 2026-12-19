@@ -5,7 +5,8 @@ import { migrateJournalDomainSchema } from './journal-domain-schema'
 import {
   holdJournalDomainQueueRow,
   insertJournalDomainQueueRow,
-  journalDomainQueueRow
+  journalDomainQueueRow,
+  replaceJournalDomainQueueRow
 } from './journal-domain-queue-rows'
 import { createJournalReducerState } from './projection/journal-reducer'
 import { readJournalLegacyCards } from './queued-messages/journal-queue-import'
@@ -46,6 +47,20 @@ it('keeps custom agent cards held for older batch readers across pause and resum
     holdJournalDomainQueueRow(db, target, read(), null)
     expect(stored().holdReason).toBe('requires_opencode_agent')
     expect(queueBatchCompatibility([read().card], 'opencode')).toMatchObject({ options })
+
+    // The previous writer clears the hold on both a delayed steer and an immediate send.
+    const legacySend = db.prepare(`UPDATE journal_queue_cards SET state = ?,
+      payload_json = json_set(payload_json, '$.holdReason', NULL)`)
+    expect(() => legacySend.run('waiting')).toThrow('compatible Orca')
+    expect(() => legacySend.run('dispatched')).toThrow('compatible Orca')
+    const prior = read()
+    expect(prior.card).toMatchObject({ state: 'waiting', options })
+    replaceJournalDomainQueueRow(db, target, prior, {
+      ...prior.card,
+      state: 'dispatched',
+      consumedAs: 'attempt'
+    })
+    expect(read().card).toMatchObject({ state: 'dispatched', options })
   } finally {
     db.close()
   }
