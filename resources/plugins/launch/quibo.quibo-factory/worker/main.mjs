@@ -1,5 +1,6 @@
 import { registerAgents } from './agents.mjs'
 import { watchNeedsOmar } from './alerts.mjs'
+import { watchBudgets } from './budget.mjs'
 import { createPhaseMapper, COLUMN_IDS } from './phase-columns.mjs'
 import { registerCompose } from './compose.mjs'
 import { registerDetail } from './detail.mjs'
@@ -33,7 +34,9 @@ export default async function activate(orca) {
   registerDetail(orca)
   registerSampleMode(orca)
   registerPanels(orca, projects.session)
-  registerUsage(orca, createUsage(orca))
+  const usage = createUsage(orca)
+  registerUsage(orca, usage)
+  watchBudgets(orca, usage)
   registerWorktree(orca)
   registerAgents(orca, projects.session)
   const monitor = startHealthStatus(orca, projects.health)

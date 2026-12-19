@@ -19,6 +19,7 @@
       }
     ],
     "statusBarItems": [
+      { "id": "budget" },
       { "id": "inbox" },
       { "id": "health", "text": "● Engine", "tooltip": "Engine health: checking" }
     ],
@@ -216,6 +217,41 @@
         "description": "Rate for the EUR column, such as 0.92. Empty uses 0.92.",
         "type": "string",
         "default": ""
+      },
+      {
+        "key": "budgetDailyUsd",
+        "title": "Daily cost budget (USD)",
+        "description": "Warns when today's estimated cost reaches it. Empty is off.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "budgetDailyTokens",
+        "title": "Daily token budget",
+        "description": "Warns when today's tokens, cached included, reach it. Empty is off.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "budgetTicketUsd",
+        "title": "Ticket cost budget (USD)",
+        "description": "Warns per ticket, over the usage window. Empty is off.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "budgetTicketTokens",
+        "title": "Ticket token budget",
+        "description": "Warns per ticket, cached tokens included. Empty is off.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "budgetPauseAdvice",
+        "title": "Recommend pausing on budget",
+        "description": "Adds a recommendation to pause the dispatcher to the warning. Nothing is paused for you.",
+        "type": "boolean",
+        "default": false
       },
       {
         "key": "contextWarnTokens",

@@ -117,3 +117,7 @@ an account is an agent home folder (the defaults plus the `usageAccounts` settin
 to a ticket when its folder or branch names the ticket ID. Tickets without a local transcript (remote
 hosts, other machines) show the totals the engine reported. Accounts managed by the app are not
 listed separately.
+
+Budgets are soft: set a daily or per-ticket USD or token limit and crossing it shows a warning in
+the Inbox and the status bar, optionally recommending a dispatcher pause. Nothing is stopped.
+Spend is rechecked every five minutes and counts only what the Costs panel can see.
