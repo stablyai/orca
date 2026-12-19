@@ -178,6 +178,7 @@ export function useMobileTasksLinearItemActions<
         return
       }
       setError('')
+      const isCurrent = claimPublication(item)
       try {
         const reply = await linearIssueCreate.request(
           client,
@@ -197,13 +198,16 @@ export function useMobileTasksLinearItemActions<
               translate('tasks.itemActions.createSubIssueFailed', 'Failed to create sub-issue')
           )
         }
+        if (!isCurrent()) {
+          return
+        }
         const child: LinearIssueChild = {
           id: result.id,
           identifier: result.identifier,
           title: result.title ?? title,
           url: result.url ?? ''
         }
-        setLinearSubIssueTitle('')
+        setLinearSubIssueTitle((current) => (current.trim() === title ? '' : current))
         setDetailPayload((current) =>
           current?.provider === 'linear'
             ? {
@@ -215,6 +219,9 @@ export function useMobileTasksLinearItemActions<
             : current
         )
       } catch (err) {
+        if (!isCurrent()) {
+          return
+        }
         triggerError()
         setError(
           err instanceof Error
@@ -228,7 +235,7 @@ export function useMobileTasksLinearItemActions<
         finish()
       }
     },
-    [client, linearSubIssueTitle, tryBeginMutation]
+    [claimPublication, client, linearSubIssueTitle, tryBeginMutation]
   )
   return {
     ...model,
