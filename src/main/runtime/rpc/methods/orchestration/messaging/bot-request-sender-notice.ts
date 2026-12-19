@@ -190,7 +190,7 @@ function deliverNotice(
           notice: { requestId: request.id }
         })
       } else {
-        queuePeerMailNotice(db, conversation.conversation_id, id, reply)
+        queuePeerMailNotice(db, conversation.conversation_id, id, { ...reply, priority: 'high' })
       }
       return true
     })
@@ -213,8 +213,9 @@ function deliverNotice(
       to: sender.to,
       subject,
       body: notice.body,
-      // A word that is not the request's end names no thread, so nothing keyed on it reads it.
-      ...(notice.ends ? { threadId, replyTo: request.id } : {}),
+      // A word that is not the request's end names no thread, so nothing keyed on it reads it;
+      // mark it high priority so it still wakes an idle sender immediately.
+      ...(notice.ends ? { threadId, replyTo: request.id } : { priority: 'high' }),
       runId: sender.runId
     })
   })
