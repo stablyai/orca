@@ -10,11 +10,14 @@ type LoginGeneration = {
 
 // Only pending or rejected logins need tracking. Aliases share one rejection.
 const homes = new Map<string, { digest: string; accountId: string | null }>()
+const maxAdHocHomes = 512
+const idleAdHocHomes = new Map<string, string>()
 const logins = new Map<string, LoginGeneration>()
 
 let savedIds: Set<string> | undefined
 
 function retireHome(home: string, digest: string): void {
+  idleAdHocHomes.delete(home)
   homes.delete(home)
   const login = logins.get(digest)
   login?.homes.delete(home)
@@ -63,6 +66,7 @@ export function observeLogin(
     login = { digest, homes: login?.homes ?? new Map(), pending: 0 }
     logins.set(digest, login)
   }
+  idleAdHocHomes.delete(home)
   login.homes.set(home, credentials.fileVersion)
   homes.set(home, { digest, accountId })
   login.pending++
@@ -71,10 +75,20 @@ export function observeLogin(
 
 export function finishRead(login: LoginGeneration): void {
   login.pending--
-  if (!login.pending && !login.rejected && logins.get(login.digest) === login) {
-    logins.delete(login.digest)
-    for (const home of login.homes.keys()) {
-      homes.delete(home)
+  if (login.pending || logins.get(login.digest) !== login) {
+    return
+  }
+  for (const home of login.homes.keys()) {
+    if (!login.rejected) {
+      retireHome(home, login.digest)
+    } else if (homes.get(home)?.accountId === null) {
+      idleAdHocHomes.set(home, login.digest)
+    }
+  }
+  while (idleAdHocHomes.size > maxAdHocHomes) {
+    const oldest = idleAdHocHomes.entries().next().value
+    if (oldest) {
+      retireHome(...oldest)
     }
   }
 }

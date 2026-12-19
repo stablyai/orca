@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../../../network/http-client'
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
-import { pruneClaudeUsageLogins } from './claude-usage-logins'
+import * as oauth from './claude-oauth-credentials'
+import { finishRead, observeLogin, pruneClaudeUsageLogins } from './claude-usage-logins'
 
 vi.mock('../../../claude-accounts/runtime-auth/keychain', () => ({
   readActiveClaudeKeychainCredentialsStrict: async () => null
@@ -90,5 +91,107 @@ it('keeps a 401 for surviving aliases and releases it when the last home is remo
   } finally {
     pruneClaudeUsageLogins([])
     rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it.each(['before dispatch', 'after 401'])(
+  'discards an old file read that completes %s of the replacement',
+  async (order) => {
+    const configDir = mkdtempSync(join(tmpdir(), 'orca-usage-rotation-'))
+    const file = join(configDir, '.credentials.json')
+    const replace = (accessToken: string) => {
+      const next = join(configDir, 'new')
+      writeFileSync(next, JSON.stringify({ claudeAiOauth: { accessToken } }))
+      renameSync(next, file)
+    }
+    const read = () =>
+      fetchActiveClaudeRateLimits({
+        authPreparation: {
+          configDir,
+          envPatch: { CLAUDE_CONFIG_DIR: configDir },
+          provenance: 'managed'
+        }
+      })
+    const captured = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    const ready = Promise.withResolvers<void>()
+    const dispatch = Promise.withResolvers<void>()
+    const original = oauth.readClaudeOAuthCredentials
+    const spy = vi
+      .spyOn(oauth, 'readClaudeOAuthCredentials')
+      .mockImplementationOnce(async (options) => {
+        const snapshot = await original(options)
+        captured.resolve()
+        await resume.promise
+        return snapshot
+      })
+    const sent: string[] = []
+    setMainHttpClient({
+      proxySession: () => null,
+      async fetch(_url, init) {
+        const auth = new Headers(init?.headers).get('authorization') ?? ''
+        if (auth === `Bearer new-${order}`) {
+          ready.resolve()
+          await dispatch.promise
+        }
+        init?.beforeSend?.()
+        sent.push(auth)
+        return new Response(null, { status: 401 })
+      }
+    })
+    try {
+      replace('old')
+      const old = read()
+      await captured.promise
+      replace(`new-${order}`)
+      const current = read()
+      await ready.promise
+      if (order === 'after 401') {
+        dispatch.resolve()
+        await current
+      }
+      resume.resolve()
+      await old
+      dispatch.resolve()
+      expect((await current).usageMetadata?.attemptedSources).toEqual(['oauth'])
+      expect((await read()).usageMetadata?.attemptedSources).toEqual([])
+      expect(sent).toEqual([`Bearer new-${order}`])
+    } finally {
+      spy.mockRestore()
+      rmSync(configDir, { recursive: true, force: true })
+    }
+  }
+)
+
+it('evicts idle ad-hoc rejections without retiring a surviving managed alias', () => {
+  pruneClaudeUsageLogins([{ id: 'saved' }])
+  const rejected = (home: string, token = home, accountId: string | null = null) => {
+    const login = observeLogin(home, accountId, {
+      token,
+      source: 'credentials-file',
+      hasRefreshableCredentials: false
+    })
+    if (!login) {
+      throw new Error('Expected a login')
+    }
+    const held = !!login.rejected
+    login.rejected = { revoked: false }
+    finishRead(login)
+    return held
+  }
+  try {
+    expect(rejected('first-home')).toBe(false)
+    expect(rejected('shared-home')).toBe(false)
+    expect(rejected('managed', 'shared-home', 'saved')).toBe(true)
+    for (let i = 0; i < 512; i++) {
+      rejected(`path-${i}`)
+    }
+    expect(rejected('path-511')).toBe(true)
+    expect(rejected('first-home')).toBe(false)
+    expect(rejected('managed', 'shared-home', 'saved')).toBe(true)
+    pruneClaudeUsageLogins([])
+    expect(rejected('fresh', 'shared-home')).toBe(false)
+  } finally {
+    pruneClaudeUsageLogins([])
   }
 })

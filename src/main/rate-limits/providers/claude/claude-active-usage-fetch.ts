@@ -35,6 +35,9 @@ export async function fetchActiveClaudeRateLimits(
   )
 }
 
+let readSequence = 0
+const latestRead = new Map<string, number>()
+
 async function readActiveClaudeRateLimits(
   options?: ClaudeRateLimitFetchOptions
 ): Promise<ProviderRateLimits> {
@@ -52,11 +55,23 @@ async function readActiveClaudeRateLimits(
   if (options?.signal?.aborted) {
     return abortedClaudeRateLimitResult()
   }
-  const credentials = await readClaudeOAuthCredentials({
-    ...resolveClaudeOAuthCredentialReadOptions(options?.authPreparation),
-    includeFileVersion: true
-  })
   const home = options?.authPreparation?.configDir ?? ''
+  const sequence = ++readSequence
+  latestRead.set(home, sequence)
+  let credentials: ClaudeOAuthCredentialReadResult
+  try {
+    credentials = await readClaudeOAuthCredentials({
+      ...resolveClaudeOAuthCredentialReadOptions(options?.authPreparation),
+      includeFileVersion: true
+    })
+    if (options?.signal?.aborted || latestRead.get(home) !== sequence) {
+      return abortedClaudeRateLimitResult()
+    }
+  } finally {
+    if (latestRead.get(home) === sequence) {
+      latestRead.delete(home)
+    }
+  }
   const generation = observeLogin(
     home,
     options?.authPreparation?.readingAccount?.accountId ?? null,
