@@ -145,6 +145,7 @@ export type RuntimeStore = {
   removeSparsePreset?: Store['removeSparsePreset']
   getMobileClientTabSelections?: Store['getMobileClientTabSelections']
   setMobileClientTabSelections?: Store['setMobileClientTabSelections']
+  getPendingAndroidAudienceBaseline?: Store['getPendingAndroidAudienceBaseline']
   getSettings(): EmulatorHostPreferences & {
     agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
     checkAgentCliUpdates?: boolean

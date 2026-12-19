@@ -125,7 +125,10 @@ export class RuntimeEmulatorAttach {
     if (ticket) {
       this.pendingByWorkspace.set(params.worktree, ticket)
     }
-    const assertCurrent = () => {
+    const assertCurrent = (access?: AndroidViewerAccess) => {
+      if (access && !access.allowed()) {
+        throw new Error('Android viewer access was withdrawn.')
+      }
       if (ticket && this.pendingByWorkspace.get(params.worktree) !== ticket) {
         throw new EmulatorError(
           'emulator_attach_superseded',
@@ -254,17 +257,20 @@ export class RuntimeEmulatorAttach {
         )
       }
       const access = params.androidAudience ? await authorize(device) : undefined
-      assertCurrent()
+      assertCurrent(access)
       if (worktreeId) {
         const reusable = await bridge.getReusableActiveForWorktree(worktreeId, device)
-        assertCurrent()
-        if (access && !access.allowed()) {
-          throw new Error('Android viewer access was withdrawn.')
-        }
+        assertCurrent(access)
         if (reusable) {
           remember()
           notify(worktreeId, reusable, params.focus)
           return { attached: true, info: reusable, access }
+        }
+        if (access && params.worktree) {
+          if ((await this.host.resolveEmulatorWorkspaceId(params.worktree)) !== worktreeId) {
+            throw new EmulatorError('emulator_no_active', emulatorFailureText('workspaceChanged'))
+          }
+          assertCurrent(access)
         }
         // An agent may have attached another backend since the check above; never switch it away.
         const switching = bridge.getActiveForWorktree(worktreeId)
@@ -272,18 +278,12 @@ export class RuntimeEmulatorAttach {
           throw otherBackendError(switching.backend)
         }
         await bridge.stopActiveForSwitch(worktreeId)
-        assertCurrent()
-      }
-      if (access && !access.allowed()) {
-        throw new Error('Android viewer access was withdrawn.')
+        assertCurrent(access)
       }
       const lease = await bridge.acquireHelperForDevice(device)
       const { info } = lease
       try {
-        assertCurrent()
-        if (access && !access.allowed()) {
-          throw new Error('Android viewer access was withdrawn.')
-        }
+        assertCurrent(access)
         if (
           params.worktree &&
           worktreeId &&
@@ -291,7 +291,7 @@ export class RuntimeEmulatorAttach {
         ) {
           throw new EmulatorError('emulator_no_active', emulatorFailureText('workspaceChanged'))
         }
-        assertCurrent()
+        assertCurrent(access)
       } catch (error) {
         await lease.release({ cleanupIfUnused: true }).catch(() => {})
         if (error instanceof Error && error.message === 'selector_not_found') {

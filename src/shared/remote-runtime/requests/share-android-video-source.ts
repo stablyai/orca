@@ -254,6 +254,7 @@ export async function shareAndroidVideoSource(
     cancel()
     subscription?.close()
     control.terminate()
+    await simulatorQueue
     await startingUpload?.catch(() => {})
     if (activeUpload) {
       await upload(activeUpload, { action: 'cancel' }).catch(() => {})

@@ -19,7 +19,12 @@ import type { ScrcpyControlTarget } from './scrcpy-stream-session'
 
 const input = lazyZodSchema(() => {
   const coordinate = z.number().min(0).max(1)
-  const touch = z.object({ type: z.enum(['begin', 'move', 'end']), x: coordinate, y: coordinate })
+  const touch = z.object({
+    type: z.enum(['begin', 'move', 'end']),
+    x: coordinate,
+    y: coordinate,
+    relayPointer: z.number().int().nonnegative().optional()
+  })
   const hid = z.object({ usage: z.number().int().min(0).max(255), shift: z.boolean() }).optional()
   return z.union([
     touch,
@@ -36,7 +41,7 @@ export function servePairedAndroidControl(
   readScreenOn?: () => boolean | null | Promise<boolean | null>,
   grants?: AndroidViewerGrants
 ) {
-  let nextPointer = 0n
+  let nextPointer = 0
   const sockets = new WebSocketServer({
     noServer: true,
     maxPayload: 512 * 1024,
@@ -95,7 +100,8 @@ export function servePairedAndroidControl(
       clearTimeout(timer)
       void pollScreen()
       const pointer = nextPointer++
-      let held: Extract<z.infer<typeof input>, { type: string }> | undefined
+      type Touch = Extract<z.infer<typeof input>, { type: string }>
+      const held = new Map<number, { point: Touch; id: bigint }>()
       const simulatorReleases = new Map<number, Uint8Array>()
       const forwardSimulator = (bytes: Uint8Array) =>
         relayInput?.(JSON.stringify({ simulatorInput: Buffer.from(bytes).toString('base64') }))
@@ -114,13 +120,14 @@ export function servePairedAndroidControl(
         for (const release of simulatorReleases.values()) {
           forwardSimulator(release)
         }
-        const point = held
-        if (point && relayInput) {
-          relayInput(JSON.stringify({ ...point, type: 'end' }))
-        } else if (point && control) {
-          void sendScrcpyInOrder(control, () =>
-            sendScrcpyTouch(control, 'end', point.x, point.y, pointer)
-          )
+        for (const { point, id } of held.values()) {
+          if (relayInput) {
+            relayInput(JSON.stringify({ ...point, type: 'end', relayPointer: pointer }))
+          } else if (control) {
+            void sendScrcpyInOrder(control, () =>
+              sendScrcpyTouch(control, 'end', point.x, point.y, id)
+            )
+          }
         }
       })
       ws.on('message', (data, binary) => {
@@ -147,7 +154,12 @@ export function servePairedAndroidControl(
           const message = input.parse(JSON.parse(data.toString()))
           if (relayInput) {
             if ('type' in message) {
-              held = message.type === 'end' ? undefined : message
+              message.relayPointer = pointer
+              if (message.type === 'end') {
+                held.clear()
+              } else {
+                held.set(pointer, { point: message, id: BigInt(pointer) })
+              }
             }
             relayInput(JSON.stringify(message))
             return
@@ -159,9 +171,20 @@ export function servePairedAndroidControl(
             void sendScrcpyInOrder(
               control,
               () => {
-                const sent = sendScrcpyTouch(control, message.type, message.x, message.y, pointer)
+                // Scope relay IDs to the upstream socket so another viewer can't release them.
+                const slot = message.relayPointer ?? -1
+                const prior = held.get(slot)
+                if (!prior && (held.size >= 8 || message.type !== 'begin')) {
+                  return false
+                }
+                const id = prior?.id ?? BigInt(slot === -1 ? pointer : nextPointer++)
+                const sent = sendScrcpyTouch(control, message.type, message.x, message.y, id)
                 if (sent) {
-                  held = message.type === 'end' ? undefined : message
+                  if (message.type === 'end') {
+                    held.delete(slot)
+                  } else {
+                    held.set(slot, { point: message, id })
+                  }
                 }
                 return sent
               },

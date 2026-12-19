@@ -43,6 +43,7 @@ export type ScrcpyStreamOptions = {
   sdk: AndroidSdkPaths
   serial: string
   localJarPath: string
+  assertOwned?: () => Promise<void>
   scid?: string
   localPort?: number
   maxSize?: number
@@ -94,6 +95,7 @@ export class ScrcpyStreamSession implements ScrcpyControlTarget {
     const session = new ScrcpyStreamSession(options, callbacks, scid, port)
     try {
       await session.deploy()
+      await options.assertOwned?.()
       session.spawnServer()
       session.openVideoSocket(0)
       const timeout = setTimeout(
@@ -129,6 +131,7 @@ export class ScrcpyStreamSession implements ScrcpyControlTarget {
     ])
     ensureAdbOk(push, 'scrcpy server push')
     this.uhidKeyboard = uhid
+    await this.options.assertOwned?.()
     const forward = ensureAdbOk(
       await runner(sdk.adb, scrcpyForwardArgs(serial, this.port, this.scid)),
       'scrcpy port forward'

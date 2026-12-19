@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { AndroidViewerGrants } from './android-viewer-grants'
-import { sendScrcpyKey, sendScrcpyText } from './scrcpy-input-queue'
+import { sendScrcpyHidKey, sendScrcpyKey, sendScrcpyText } from './scrcpy-input-queue'
 
 it('keeps a desktop upload live until the last workspace video closes', () => {
   const grants = new AndroidViewerGrants()
@@ -27,6 +27,7 @@ it('keeps a desktop upload live until the last workspace video closes', () => {
 it('drops revoked clipboard and key input without dropping another viewer’s text', async () => {
   const frames: Buffer[] = []
   const control = {
+    uhidKeyboard: true,
     videoSize: () => null,
     sendControl: (frame: Buffer) => {
       frames.push(frame)
@@ -36,8 +37,14 @@ it('drops revoked clipboard and key input without dropping another viewer’s te
   const viewer = new AbortController()
   const canceled = sendScrcpyText(control, 'é', { signal: viewer.signal })
   const key = sendScrcpyKey(control, 'enter', { signal: viewer.signal })
+  const hid = sendScrcpyHidKey(
+    control,
+    { usage: 4, shift: false },
+    async () => false,
+    viewer.signal
+  )
   const kept = sendScrcpyText(control, 'q')
   viewer.abort()
-  expect(await Promise.all([canceled, key, kept])).toEqual([false, false, true])
+  expect(await Promise.all([canceled, key, hid, kept])).toEqual([false, false, false, true])
   expect(frames.map((frame) => frame.toString('hex'))).toEqual(['010000000171'])
 })

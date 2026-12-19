@@ -8,7 +8,14 @@ import {
 import type { AndroidViewerAccess } from '../../emulator/android/android-viewer-grants'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 
-type Store = Pick<RuntimeStore, 'getSettings' | 'getRepos' | 'onSettingsChanged' | 'onStateWritten'>
+type Store = Pick<
+  RuntimeStore,
+  | 'getPendingAndroidAudienceBaseline'
+  | 'getSettings'
+  | 'getRepos'
+  | 'onSettingsChanged'
+  | 'onStateWritten'
+>
 type Device = { id: string; name: string; detail?: string }
 
 export function androidAudienceKey(device: Device) {
@@ -26,11 +33,12 @@ export function androidViewerAccess(
   const writes = store.onStateWritten?.bind(store)
   const observe = store.onSettingsChanged?.bind(store)
   const allowed = () => {
+    if (!writes || !observe || !store.getPendingAndroidAudienceBaseline) {
+      return false
+    }
     const settings = store.getSettings()
     const rule = settings.androidProjectDevices?.[key]
     if (
-      !writes ||
-      !observe ||
       settings.mobileEmulatorEnabled === false ||
       (!rule && settings.autoShareProjectEmulators === false)
     ) {
@@ -48,6 +56,17 @@ export function androidViewerAccess(
     const projects = new Set(
       repos.flatMap((r) => (r.gitRemoteIdentity ? [r.gitRemoteIdentity.canonicalKey] : []))
     )
+    const previous = store.getPendingAndroidAudienceBaseline()
+    if (previous) {
+      const saved = previous.androidProjectDevices?.[key]
+      if (
+        previous.mobileEmulatorEnabled === false ||
+        (!saved && previous.autoShareProjectEmulators === false) ||
+        !offersAndroidDevice(saved, project, peer, projects)
+      ) {
+        return false
+      }
+    }
     return offersAndroidDevice(rule, project, peer, projects)
   }
   return {

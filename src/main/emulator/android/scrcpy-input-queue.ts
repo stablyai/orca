@@ -27,7 +27,7 @@ const MAX_QUEUED_PASTES = 4
 type Queued = { signal?: AbortSignal; done: (ok: boolean) => void } & (
   | { kind: 'text'; text: string; paste: boolean }
   | { kind: 'action'; send: () => boolean }
-  | { kind: 'wait'; ms: number }
+  | { kind: 'hid'; usage: number; shift: boolean }
 )
 
 /**
@@ -70,9 +70,18 @@ class ScrcpyInputQueue {
           item.done(runSafely(item.send))
           continue
         }
-        if (item.kind === 'wait') {
-          await sleep(item.ms)
-          item.done(true)
+        if (item.kind === 'hid') {
+          if (claimScrcpyUhidKeyboard(this.control)) {
+            if (!runSafely(() => createScrcpyUhidKeyboard(this.control))) {
+              item.done(false)
+              continue
+            }
+            await sleep(SCRCPY_UHID_KEYBOARD_READY_MS)
+          }
+          item.done(
+            !item.signal?.aborted &&
+              runSafely(() => pressScrcpyUhidKey(this.control, item.usage, item.shift))
+          )
           continue
         }
         // A pasted newline is text; INJECT_TEXT would press Enter and could submit the field.
@@ -209,13 +218,7 @@ export function sendScrcpyHidKey(
   if (!control.uhidKeyboard) {
     return fallback()
   }
-  if (claimScrcpyUhidKeyboard(control)) {
-    // Created in queue order, so earlier input lands first; input after it waits until Android has it.
-    const queue = queueFor(control)
-    queue.enqueue({ kind: 'action', send: () => createScrcpyUhidKeyboard(control), done: () => {} })
-    queue.enqueue({ kind: 'wait', ms: SCRCPY_UHID_KEYBOARD_READY_MS, done: () => {} })
-  }
-  return sendScrcpyInOrder(control, () => pressScrcpyUhidKey(control, key.usage, key.shift), signal)
+  return new Promise((done) => queueFor(control).enqueue({ ...key, kind: 'hid', signal, done }))
 }
 
 export function sendScrcpyKey(

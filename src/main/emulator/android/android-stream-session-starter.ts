@@ -63,6 +63,12 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
     session = await ScrcpyStreamSession.start(
       {
         scid,
+        assertOwned: async () => {
+          await lease.release.assertOwned()
+          if (hasEnded()) {
+            throw new Error('The Android stream ended during startup. Reconnect to the device.')
+          }
+        },
         runner,
         sdk,
         serial,
@@ -79,8 +85,16 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
             pts: frame.pts.toString(),
             bytes: toArrayBuffer(frame.data)
           }),
-        onError: (message) => scrcpyVideoRegistry.stop(serial, message),
-        onClose: () => scrcpyVideoRegistry.stop(serial),
+        onError: (message) => {
+          if (!hasEnded()) {
+            scrcpyVideoRegistry.stop(serial, message)
+          }
+        },
+        onClose: () => {
+          if (!hasEnded()) {
+            scrcpyVideoRegistry.stop(serial)
+          }
+        },
         onClipboard: (text) => {
           // A remote viewer or relay alone must never replace the device owner's clipboard.
           if (!hostClipboard?.enabled() || !scrcpyVideoRegistry.isWatchedLocally(serial)) {
@@ -91,7 +105,9 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
       }
     )
   } catch (error) {
-    scrcpyVideoRegistry.stop(serial)
+    if (!hasEnded()) {
+      scrcpyVideoRegistry.stop(serial)
+    }
     await released?.catch(() => {})
     throw error
   }

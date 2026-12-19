@@ -99,7 +99,17 @@ it('withdraws video, input and APK rights only from the excluded desktop on a li
         id: transfer,
         part: { action, size: 1 }
       })
+    const access = androidViewerAccess(store, 'one', device, 'demo')
+    const duringSave: boolean[] = []
+    const unsubscribe = store.onStateWritten((domains) => {
+      if (domains?.includes('settings')) {
+        duringSave.push(access.allowed())
+      }
+    })
     expect((await audience(['one', 'two'])).ok).toBe(true)
+    unsubscribe()
+    expect(duringSave).toEqual([false])
+    expect(access.allowed()).toBe(true)
     scrcpyVideoRegistry.register(
       device.id,
       () => {},
