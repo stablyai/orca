@@ -220,19 +220,23 @@ export class JournalSqlDatabase {
   }
 
   openSession(
-    identity: AgentSessionJournalIdentity,
+    { sessionId, workspaceId }: AgentSessionJournalIdentity,
     savedAt = Date.now(),
-    recover?: JournalOpenRecovery
+    recover?: JournalOpenRecovery,
+    signal?: AbortSignal
   ) {
-    return this.serialize(identity.sessionId, async () => {
+    signal?.throwIfAborted()
+    return this.serialize(sessionId, async () => {
+      signal?.throwIfAborted()
       assertJournalChatReadable(this.readOnly)
-      let epoch = await this.conversions.ensure(identity.sessionId)
+      let epoch = await this.conversions.ensure(sessionId)
       if (epoch === null) {
+        signal?.throwIfAborted()
         const founded = await this.writer.maintain({
           kind: 'import-finish',
           header: {
-            sessionId: identity.sessionId,
-            workspaceId: identity.workspaceId,
+            sessionId,
+            workspaceId,
             epoch: randomUUID(),
             head: {
               lastSequence: 0,
@@ -250,23 +254,19 @@ export class JournalSqlDatabase {
           throw new Error('founded journal has no physical epoch')
         }
         epoch = founded
-        this.conversions.rememberReady(identity.sessionId, epoch)
+        this.conversions.rememberReady(sessionId, epoch)
       }
-      const target = { sessionId: identity.sessionId, epoch, ownerToken: randomUUID() }
+      signal?.throwIfAborted()
+      const target = { sessionId, epoch, ownerToken: randomUUID() }
       try {
-        return {
-          target,
-          commit: await this.writer.write({ target, operation: { kind: 'open', recover }, savedAt })
-        }
+        const operation = { kind: 'open' as const, recover }
+        return { target, commit: await this.writer.write({ target, operation, savedAt }) }
       } catch (error) {
         if (!this.writer.recordsPending) {
           throw error
         }
       }
-      const head = await this.readers.point({
-        sessionId: identity.sessionId,
-        operation: { kind: 'metadata' }
-      })
+      const head = await this.readers.point({ sessionId, operation: { kind: 'metadata' } })
       if (head.kind !== 'metadata') {
         throw new Error('journal reader returned no opening head')
       }

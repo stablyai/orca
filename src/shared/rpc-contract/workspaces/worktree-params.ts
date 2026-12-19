@@ -66,7 +66,8 @@ export const WorktreeSet = lazyZodSchema(() =>
       .object({
         remoteName: z.string(),
         branchName: z.string(),
-        remoteUrl: OptionalString
+        remoteUrl: OptionalString,
+        localBranchName: OptionalString
       })
       .nullable()
       .optional(),

@@ -129,7 +129,8 @@ export function acpChildReconcileStaleWork(
 export async function acpChildKeptLaunchOutgrown(
   session: AcpStructuredChild | undefined,
   toolsOutdated: boolean,
-  owesWork: () => Promise<boolean>
+  owesWork: () => Promise<boolean>,
+  backgroundCompaction?: () => boolean
 ): Promise<boolean | 'pending' | undefined> {
   const kept = isAcpReadySession(session) ? session.connection.kept : null
   // OMP background work is invisible once its turn ends, so no tools refresh ends a kept agent
@@ -148,23 +149,38 @@ export async function acpChildKeptLaunchOutgrown(
       return false
     }
   }
-  return kept?.launchOutgrown
+  if (kept?.launchOutgrown !== undefined) {
+    return kept.launchOutgrown
+  }
+  if (
+    isAcpReadySession(session) &&
+    !session.ended &&
+    session.backgroundCompactionApplied !== undefined &&
+    backgroundCompaction !== undefined &&
+    session.backgroundCompactionApplied !== backgroundCompaction()
+  ) {
+    return !(await owesWork())
+  }
+  return undefined
 }
 
-/** Account key a running ACP child should match: forces a replacement at idle or next send once
- *  its shared server has been retired/drained (e.g. after drift repair on the same selected account). */
+/** Account key a running ACP child should match: forces a replacement once its login has been
+ *  retired/invalidated, except while a stuck switch (`current() !== null && target() === null`)
+ *  holds Google-account chats on their working child. */
 export function acpChildLaunchAccountKey(
   session: AcpStructuredChild | undefined,
-  launchAccount?: { target(): string | null }
+  launchAccount?: { target(): string | null; current?(): string | null }
 ): string | null {
   const target = launchAccount?.target() ?? null
-  if (target === null) {
-    return null
-  }
-  return isAcpReadySession(session) &&
+  const stuck = target === null && (launchAccount?.current?.() ?? null) !== null
+  if (
+    !stuck &&
+    isAcpReadySession(session) &&
     (session.connection.sharedServerLoginInvalidated || session.loginInvalidated)
-    ? `${target}\0retired`
-    : target
+  ) {
+    return `${target ?? ''}\0retired`
+  }
+  return target
 }
 
 /** Whether a running ACP child's auth config was retired (applies even when account target is null). */

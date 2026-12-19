@@ -56,6 +56,7 @@ import { structuredAgentSessionCreateIntentFingerprint } from './structured-agen
 /** Run throwing pre-commit work inside resolveUncommittedStructuredCreate so clients receive a no-effects refusal. */
 export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   runtime: OrcaRuntimeService
+  seedSource?: 'chat' | 'configured'
   /** Installs the host lazily; called at the same point the RPC handler always installed it. */
   ensureHost: () => Promise<StructuredAgentSessionHost>
   envelope: AgentSessionMutationEnvelope
@@ -94,6 +95,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   // Adoption replay may need the record loaded from disk before source discovery can be skipped.
   let host = args.resumeFrom || args.forkFrom ? await args.ensureHost() : null
   const resolved = await args.runtime.resolveStructuredAgentSessionCreateIntent({
+    seedSource: args.seedSource,
     envelope: args.envelope,
     worktree: args.worktree,
     agent: args.agent,

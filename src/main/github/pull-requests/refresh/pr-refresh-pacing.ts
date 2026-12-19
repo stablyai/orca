@@ -36,18 +36,6 @@ export class PRRefreshPacing {
     this.pruneBackgroundStarts(now)
   }
 
-  /** Takes one start from the background window for a read outside the queue. It may use only
-   *  half the window, so the queue always keeps the rest, and it never delays the queue's spacing. */
-  takeBackgroundStart(): boolean {
-    const now = Date.now()
-    this.pruneBackgroundStarts(now)
-    if (this.backgroundStarts.length >= BACKGROUND_BUDGET_MAX / 2) {
-      return false
-    }
-    this.backgroundStarts.push(now)
-    return true
-  }
-
   nextBudgetDelay(): number {
     const now = Date.now()
     this.pruneBackgroundStarts(now)
