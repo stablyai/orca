@@ -23,6 +23,8 @@ export type OrchestrationSessionCaller = OrchestrationCallerIdentity &
     sessionId: OrcaSessionId
     /** Where the session runs, from its record; `worker-start --worktree current` places here. */
     workspaceId: string
+    /** Runtime fence of the live local writer lease admitted at RPC entry, or null when not live. */
+    liveLeaseFence?: number | null
   }>
 
 /** A paired Orca acting as the coordinator of its Run here, as its authenticated frame names it.

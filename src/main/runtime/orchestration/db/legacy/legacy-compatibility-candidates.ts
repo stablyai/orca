@@ -7,7 +7,13 @@ import { OrchestrationError } from '../../orchestration-error'
 import { LEGACY_CONTRACT_VERSION } from '../contract-constants'
 import { isEquivalentPaneKey } from '../pane-key-match'
 import type { OrchestrationDb } from '../orchestration-db'
+import {
+  hasRunBindingKey,
+  mailboxAddressOf,
+  runCoordinatorKey
+} from '../../addressing/orchestration-caller-identity'
 import { DISPATCH_CONTEXT_COLUMN_LIST } from '../row-column-lists'
+import { workerSeatGrabSql } from '../runs/run-coordinator-mail-routing'
 
 export function resolveLegacyCompatibilityPrincipalByIdentity(
   this: OrchestrationDb,
@@ -114,22 +120,25 @@ export function resolveLegacyCoordinatorCandidate(
   const run = this.getRunRaw(params.runId)
   const principal = this.getLegacyCoordinatorPrincipal(params.runId)
   if (principal) {
+    const bound = run ? hasRunBindingKey(runCoordinatorKey(run)) : false
     if (
       principal.status !== 'committed' ||
       principal.terminal_handle !== params.terminalHandle ||
       !isEquivalentPaneKey(principal.pane_key, params.paneKey) ||
-      (run?.coordinator_pane_key !== null &&
-        (run?.coordinator_handle !== principal.terminal_handle ||
+      (bound &&
+        (run?.coordinator_pane_key === null ||
+          run?.coordinator_handle !== principal.terminal_handle ||
           !isEquivalentPaneKey(run.coordinator_pane_key, principal.pane_key)))
     ) {
       return undefined
     }
     return { terminalHandle: params.terminalHandle, paneKey: params.paneKey }
   }
-  // The first current binding durably fences uncommitted legacy processes.
+  // The first current binding durably fences uncommitted legacy processes, even after a later unbind.
   if (
     !run ||
-    run.coordinator_pane_key !== null ||
+    run.consumer_generation > 0 ||
+    hasRunBindingKey(runCoordinatorKey(run)) ||
     this.getUniqueLegacyCoordinatorHandle(params.runId) !== params.terminalHandle
   ) {
     return undefined
@@ -159,11 +168,27 @@ export function isLegacyCoordinatorDeliveryTarget(
   if (this.isLegacyCoordinatorHandle(runId, terminalHandle)) {
     return true
   }
-  if (this.getRunRaw(runId)?.coordinator_handle !== terminalHandle) {
+  const run = this.getRunRaw(runId)
+  // Match the takeover test: a committed principal still routes legacy_direct here, which no reader consumes.
+  if (!run || this.getLegacyCoordinatorPrincipal(runId)?.status === 'committed') {
     return false
   }
-  // Match the takeover test: a committed principal still routes legacy_direct here, which no reader consumes.
-  return this.getLegacyCoordinatorPrincipal(runId)?.status !== 'committed'
+  if (mailboxAddressOf(runCoordinatorKey(run)) === terminalHandle) {
+    return true
+  }
+  if (run.consumer_generation === 0 && !hasRunBindingKey(runCoordinatorKey(run))) {
+    return false
+  }
+  return Boolean(
+    this.db
+      .prepare(
+        `SELECT 1 FROM run_coordinator_handles AS alias
+         WHERE alias.run_id = ? AND alias.terminal_handle = ?
+           AND NOT ${workerSeatGrabSql('alias')}
+         LIMIT 1`
+      )
+      .get(runId, terminalHandle)
+  )
 }
 
 export type LegacyCompatibilityCandidatesMethods = {

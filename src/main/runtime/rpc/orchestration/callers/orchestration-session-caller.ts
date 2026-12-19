@@ -3,7 +3,8 @@
  * Without session evidence, a declared orca_session_id: may resolve a worker handle; a chat address alone identifies no caller. */
 import {
   agentSessionLeaseAdmitsWriter,
-  agentSessionLeaseIsReleased
+  agentSessionLeaseIsReleased,
+  isAgentSessionFenceCurrent
 } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
 import { ORCA_AGENT_SESSION_ID_ENV } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
@@ -139,7 +140,8 @@ export async function resolveOrchestrationSessionCaller(
   const caller: OrchestrationSessionCaller = Object.freeze({
     ...resolveOrcaSessionParty(sessionId, db),
     sessionId,
-    workspaceId: record.location.workspaceId
+    workspaceId: record.location.workspaceId,
+    liveLeaseFence: agentSessionLeaseAdmitsWriter(record.lease) ? record.lease.runtimeFence : null
   })
   return {
     request: {
@@ -315,5 +317,20 @@ function hostBoundary(reason: string): OrchestrationError {
     CODES.hostBoundary,
     `${reason} Run the command on that host. No effects were applied.`,
     NO_EFFECTS
+  )
+}
+
+/** Re-verify synchronously at mutation time that the admitted live writer lease fence is still current. */
+export function sessionCallerHoldsCurrentLiveLease(caller: OrchestrationSessionCaller): boolean {
+  if (typeof caller.liveLeaseFence !== 'number') {
+    return false
+  }
+  const store = getStructuredAgentSessionHost()?.deps.store
+  const record = store?.getRecord(caller.sessionId)
+  return Boolean(
+    record &&
+    structuredWorkerHostScope(record.location) &&
+    agentSessionLeaseAdmitsWriter(record.lease) &&
+    isAgentSessionFenceCurrent(record.lease, caller.liveLeaseFence)
   )
 }

@@ -228,6 +228,9 @@ export function bindRun(
         repointUnreadRunMail(this, params.runId)
       }
       if (params.takeoverLegacy || replacesLegacyCoordinator) {
+        if (retainedCoordinatorHandle !== null) {
+          this.rememberRunCoordinatorHandle(params.runId, retainedCoordinatorHandle)
+        }
         this.promoteLegacyCoordinatorMailForTakeover(params.runId, retainedCoordinatorHandle)
         movedLegacyMail = true
       }
