@@ -54,7 +54,13 @@ jobs:
       # Ready PRs already run every performance contract on Linux in the full unit suite; skip duplicate Linux contracts on PRs.
       - name: Run operation-count and retention contracts
         if: github.event_name != 'pull_request' || matrix.os != 'ubuntu-latest'
-        run: pnpm test:perf:contracts --shard=${{ matrix.shard }}/${{ matrix.shards }} --reporter=default --reporter=json --outputFile=performance-contracts.json
+        env:
+          # Isolated test processes can reuse compiled dependencies on this runner only.
+          NODE_COMPILE_CACHE: ${{ runner.temp }}/orca-contracts-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
+        run: >-
+          pnpm test:perf:contracts --shard=${{ matrix.shard }}/${{ matrix.shards }}
+          ${{ runner.os == 'macOS' && '--maxWorkers=3' || '' }}
+          --reporter=default --reporter=json --outputFile=performance-contracts.json
       # Source-only scan: identical on every OS, so run it once.
       - name: Audit production performance patterns
         if: always() && matrix.os == 'ubuntu-latest'
