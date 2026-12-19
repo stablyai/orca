@@ -4,7 +4,7 @@ import { MessageSquare } from 'lucide-react-native'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
-import type { MobileDiffLine } from '../diff-state/mobile-diff-lines'
+import { NO_NEWLINE_NOTE, type MobileDiffLine } from '../diff-state/mobile-diff-lines'
 import type { MobileHighlightedDiffLine } from '../../../files/session-documents/mobile-file-syntax'
 import {
   EXPAND_LINE_BUTTON_WIDTH,
@@ -168,6 +168,9 @@ export const MobileDiffReviewLine = memo(function MobileDiffReviewLine({
       >
         <Text style={styles.codeText} selectable={variant === 'file'}>
           <MobileSyntaxSegments segments={displaySegments} />
+          {line.noNewline ? (
+            <Text style={styles.noNewlineNote}> {NO_NEWLINE_NOTE}</Text>
+          ) : null}
         </Text>
       </Pressable>
       {showTrailingTruncated || comments.length > 0 ? (
@@ -386,6 +389,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
     ...(Platform.OS === 'web' ? { whiteSpace: 'pre' as const } : {}),
     ...type.codeDense,
     color: colors.textPrimary
+  },
+  noNewlineNote: {
+    color: colors.syntaxComment
   },
   probe: {
     position: 'absolute',
