@@ -95,10 +95,11 @@ function hermesHomesForSettings(
 // before the config, remove takes it out after.
 function updateManagedProfiles(
   homes: HermesHomes,
-  update: (content: string | null, wanted: boolean) => { content: string | null },
+  update: (content: string | null, wanted: boolean) => { content: string | null; detail?: string },
   plugin: { beforeConfig?: (pluginDir: string) => void; afterConfig?: (pluginDir: string) => void },
   wanted: ReadonlySet<string> = new Set()
-): void {
+): string[] {
+  const failures: string[] = []
   for (const home of listManagedProfileHomes(homes.roots, wanted)) {
     // The process's own home takes the full install, not a profile refresh.
     if (resolve(home) === resolve(homes.processHome)) {
@@ -107,8 +108,16 @@ function updateManagedProfiles(
     try {
       const configPath = getConfigPath(home)
       const parsed = readConfigFile(configPath)
-      const next = parsed.ok ? update(parsed.content, wanted.has(home)) : { content: null }
-      if (!parsed.ok || next.content === null) {
+      if (!parsed.ok) {
+        failures.push(`Could not parse Hermes config.yaml for profile ${home}: ${parsed.detail}`)
+        continue
+      }
+      const next = update(parsed.content, wanted.has(home))
+      if (next.content === null) {
+        // A detail means the edit failed; no detail is an intentional skip (install refresh).
+        if (next.detail) {
+          failures.push(`Could not update Hermes config.yaml for profile ${home}: ${next.detail}`)
+        }
         continue
       }
       const pluginDir = getPluginDir(home)
@@ -118,9 +127,13 @@ function updateManagedProfiles(
       }
       plugin.afterConfig?.(pluginDir)
     } catch (error) {
+      failures.push(
+        `Failed to update Hermes profile ${home}: ${error instanceof Error ? error.message : String(error)}`
+      )
       console.warn(`[hermes] skipped profile ${home}:`, error)
     }
   }
+  return failures
 }
 
 /** A gateway already running keeps the plugin it loaded, so the one just written reaches its tools only after a reload. */
@@ -250,13 +263,24 @@ export class HermesHookService {
     if (getPluginFilesState(pluginDir).managed) {
       rmSync(pluginDir, { recursive: true, force: true })
     }
-    updateManagedProfiles(
+    const profileFailures = updateManagedProfiles(
       hermesHomesForSettings(options?.launchSettings ?? {}, getHermesHome()),
       removeOrcaStatusContent,
       {
         afterConfig: (dir) => rmSync(dir, { recursive: true, force: true })
       }
     )
+    // A skipped profile still holds its managed plugin copy, outside the owned agent-hook dirs,
+    // so removal is not proven complete until every managed profile was updated.
+    if (profileFailures.length > 0) {
+      return {
+        agent: 'hermes',
+        state: 'error',
+        configPath,
+        managedHooksPresent: true,
+        detail: profileFailures.join('; ')
+      }
+    }
     return this.getStatus()
   }
 }

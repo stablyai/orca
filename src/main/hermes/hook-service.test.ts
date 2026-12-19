@@ -241,6 +241,26 @@ describe('HermesHookService', () => {
     warn.mockRestore()
   })
 
+  it('reports an error when a managed named profile config.yaml cannot be parsed', async () => {
+    const root = makeTempHome()
+    const work = join(root, 'profiles', 'work')
+    mkdirSync(work, { recursive: true })
+    writeFileSync(join(work, 'config.yaml'), 'model: x\n')
+    const launchSettings = { agentDefaultArgs: { hermes: '-p work' } }
+
+    await new HermesHookService().install({ launchSettings })
+    const pluginDir = join(work, 'plugins', HERMES_PLUGIN_NAME)
+    expect(existsSync(join(pluginDir, '__init__.py'))).toBe(true)
+
+    writeFileSync(join(work, 'config.yaml'), 'model: [\n')
+    const status = new HermesHookService().remove({ launchSettings })
+
+    expect(status.state).toBe('error')
+    expect(status.managedHooksPresent).toBe(true)
+    expect(status.detail).toContain(work)
+    expect(existsSync(pluginDir)).toBe(true)
+  })
+
   it("covers the sibling profile the Arguments run from a HERMES_HOME pinned to a profile, not the root's sticky one", async () => {
     const root = makeTempHome()
     const profile = (name: string) => join(root, 'profiles', name)
