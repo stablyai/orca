@@ -164,3 +164,87 @@ function barFixture(uiLanguage: 'en' | 'zh', width: number) {
 export const barEnglish = barFixture('en', 360)
 export const barChinese = barFixture('zh', 360)
 export const barChineseNarrow = barFixture('zh', 200)
+
+// A typical multi-provider bar: Codex, Antigravity's two model pools, and Claude with Fable.
+const EVERYDAY: ProviderRateLimits[] = [
+  provider('codex', {
+    session: win(42, 300, 4 * HOUR + 3 * 60_000),
+    weekly: win(7, 10_080, 6 * DAY)
+  }),
+  provider('antigravity', {
+    buckets: [
+      pool('Gemini models', 0, 300, 5 * HOUR),
+      pool('Gemini models', 91, 10_080, 3 * DAY + 11 * HOUR),
+      pool('Claude and GPT models', 0, 300, 5 * HOUR),
+      pool('Claude and GPT models', 1, 10_080, 3 * DAY + 12 * HOUR)
+    ]
+  }),
+  provider('claude', {
+    session: { ...win(0, 300, 0), resetsAt: null },
+    weekly: win(45, 10_080, 2 * DAY + 15 * HOUR),
+    fableWeekly: win(3, 10_080, 2 * DAY + 15 * HOUR)
+  })
+]
+
+// The same bar mid-session: Gemini's 5h window is partly used too.
+const EVERYDAY_MID_SESSION: ProviderRateLimits[] = EVERYDAY.map((p) =>
+  p.provider === 'antigravity'
+    ? {
+        ...p,
+        buckets: p.buckets?.map((bucket) =>
+          bucket.group === 'Gemini models' && bucket.windowMinutes === 300
+            ? { ...bucket, usedPercent: 60, resetsAt: NOW + 2 * HOUR + 14 * 60_000 }
+            : bucket
+        )
+      }
+    : p
+)
+
+// Hot sessions: the 5h windows warn too (Codex yellow, Gemini red).
+const EVERYDAY_HOT_SESSION: ProviderRateLimits[] = EVERYDAY_MID_SESSION.map((p) =>
+  p.provider === 'codex'
+    ? { ...p, session: win(85, 300, HOUR + 20 * 60_000) }
+    : p.provider === 'antigravity'
+      ? {
+          ...p,
+          buckets: p.buckets?.map((bucket) =>
+            bucket.group === 'Gemini models' && bucket.windowMinutes === 300
+              ? { ...bucket, usedPercent: 94 }
+              : bucket
+          )
+        }
+      : p
+)
+
+const EVERYDAY_ROWS = [
+  { key: 'everyday', providers: EVERYDAY },
+  { key: 'mid-session', providers: EVERYDAY_MID_SESSION },
+  { key: 'hot-session', providers: EVERYDAY_HOT_SESSION },
+  { key: 'nearly-spent', providers: providersAt(86) },
+  { key: 'weekly-spent', providers: WEEKLY_SPENT }
+]
+
+function everydayBar(mode: StatusBarUsageMode) {
+  return defineFixture({
+    width: 980,
+    render: () => (
+      <div className="flex flex-col gap-2 bg-background p-2">
+        {EVERYDAY_ROWS.map(({ key, providers }) => (
+          <div
+            key={key}
+            data-orca-status-bar=""
+            className="flex h-6 items-center gap-4 overflow-clip whitespace-nowrap bg-shell-frame px-3.5 text-xs"
+          >
+            <UsageUnitLabel display="used" />
+            {providers.map((p) => (
+              <ProviderSegment key={p.provider} p={p} display="used" mode={mode} />
+            ))}
+          </div>
+        ))}
+      </div>
+    )
+  })
+}
+
+export const everydayDetailed = everydayBar('verbose')
+export const everydayCompact = everydayBar('compact')
