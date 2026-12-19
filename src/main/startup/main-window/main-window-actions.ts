@@ -15,7 +15,7 @@ import {
 } from '../../updater/updater-service-slot'
 import {
   createSystemTray,
-  setMacMenuBarIconVisible,
+  setTrayIconVisible,
   type SystemTrayOptions
 } from '../../tray/system-tray'
 import {
@@ -296,12 +296,19 @@ export function getAppMenuQuitHandlers(): AppMenuQuitHandlers {
     : { onQuitAndStopAllSessions: quitAndStopAllSessionsFromUserCommand }
 }
 
-// Every caller waits for the saved rollout block so the launch's icon owner is decided once, correctly.
-export function syncMacMenuBarIcon(showMenuBarIcon: boolean, onCreated?: () => void): void {
+// macOS callers wait for the saved rollout block so the launch's icon owner is decided once, correctly.
+export function syncTrayIconVisibility(showMenuBarIcon: boolean, onCreated?: () => void): void {
+  if (process.platform === 'linux') {
+    const options = !state.isQuitting && getSystemTrayOptions()
+    if (options && setTrayIconVisible(showMenuBarIcon, options)) {
+      onCreated?.()
+    }
+    return
+  }
   void loadCachedRolloutConfig().then(() => {
     const options = process.platform === 'darwin' && !state.isServeMode && getSystemTrayOptions()
     if (options && !state.isQuitting) {
-      setMacMenuBarIconVisible(showMenuBarIcon, { ...options, onCreated })
+      setTrayIconVisible(showMenuBarIcon, { ...options, onCreated })
     }
   })
 }
@@ -316,8 +323,8 @@ export function createSystemTrayDeferred(
       return
     }
     trayCreated = true
-    if (process.platform === 'darwin') {
-      syncMacMenuBarIcon(state.store.getSettings().showMenuBarIcon !== false, onCreated)
+    if (process.platform === 'darwin' || process.platform === 'linux') {
+      syncTrayIconVisibility(state.store.getSettings().showMenuBarIcon !== false, onCreated)
       return
     }
     const options = getSystemTrayOptions()

@@ -1310,7 +1310,9 @@
           "statusItem": "durum öğesi",
           "activity": "etkinlik"
         },
-        "026624e2ec": "Menü Çubuğu Simgesini Göster"
+        "026624e2ec": "Menü Çubuğu Simgesini Göster",
+        "linuxTitle": "Tepsi Simgesini Göster",
+        "linuxDescription": "Orca'yı sistem tepsisinde tut. Simge gizliyken pencereyi kapatmak Orca'yı simge durumuna küçültür."
       },
       "chat": {
         "fontFamily": "Yazı tipi ailesi",

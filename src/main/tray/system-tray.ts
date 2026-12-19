@@ -279,12 +279,9 @@ export function rebuildSystemTrayMenu(): void {
   })
 }
 
-/** Applies the persisted macOS visibility preference without affecting Windows. */
-export function setMacMenuBarIconVisible(
-  visible: boolean,
-  opts: SystemTrayOptions
-): SystemTray | null {
-  if (process.platform !== 'darwin') {
+/** Applies the persisted macOS menu bar / Linux tray visibility preference without affecting Windows. */
+export function setTrayIconVisible(visible: boolean, opts: SystemTrayOptions): SystemTray | null {
+  if (process.platform !== 'darwin' && process.platform !== 'linux') {
     return null
   }
   if (!visible) {

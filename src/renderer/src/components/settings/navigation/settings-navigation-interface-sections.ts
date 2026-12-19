@@ -49,7 +49,7 @@ export function buildInterfaceSettingsSections(
         ...getAppearancePaneSearchEntries({
           showDesktopThemeImports: showDesktopOnlySettings,
           showSystemTray: showDesktopOnlySettings && !isMac,
-          showMenuBarIcon: showDesktopOnlySettings && isMac,
+          showMenuBarIcon: showDesktopOnlySettings && !isWindows,
           showTilingWindowMode: showDesktopOnlySettings && !isMac && !isWindows,
           showWorkspaceCardLayout,
           showPluginIconTheme

@@ -235,7 +235,9 @@
           "statusItem": "상태 항목",
           "activity": "활동"
         },
-        "026624e2ec": "메뉴 바 아이콘 표시"
+        "026624e2ec": "메뉴 바 아이콘 표시",
+        "linuxTitle": "트레이 아이콘 표시",
+        "linuxDescription": "시스템 트레이에 Orca를 표시합니다. 숨겨져 있는 동안 창을 닫으면 Orca가 최소화됩니다."
       },
       "chat": {
         "fontFamily": "글꼴",

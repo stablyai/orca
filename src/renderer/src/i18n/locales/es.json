@@ -235,7 +235,9 @@
           "statusItem": "elemento de estado",
           "activity": "actividad"
         },
-        "026624e2ec": "Mostrar icono en la barra de menús"
+        "026624e2ec": "Mostrar icono en la barra de menús",
+        "linuxTitle": "Mostrar icono en la bandeja",
+        "linuxDescription": "Mantén Orca en la bandeja del sistema. Mientras esté oculto, cerrar la ventana minimiza Orca."
       },
       "chat": {
         "fontFamily": "Fuente",
