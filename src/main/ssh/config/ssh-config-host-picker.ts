@@ -115,7 +115,7 @@ export async function resolveUserSshConfigHost(
     ...(resolved.identityAgent ? { identityAgent: resolved.identityAgent } : {}),
     identitiesOnly: resolved.identitiesOnly,
     forwardAgent: resolved.forwardAgent,
-    // Honor explicit Host GSSAPI only; inherited distro defaults must not force an unrequested GSSAPI-first handshake.
+    // Honor GSSAPI the user's own config requests, Host * included; /etc/ssh distro defaults must not force an unrequested GSSAPI-first handshake.
     gssapiAuthentication: configHostRequestsGssapi(configHosts, alias),
     ...(resolved.proxyCommand ? { proxyCommand: resolved.proxyCommand } : {}),
     proxyUseFdpass: resolved.proxyUseFdpass,
@@ -129,6 +129,10 @@ function configHostMatches(hosts: readonly SshConfigHost[], alias: string): bool
 }
 
 function configHostRequestsGssapi(hosts: readonly SshConfigHost[], alias: string): boolean {
+  const exact = hosts.find((entry) => entry.host === alias)
+  if (exact) {
+    return exact.gssapiAuthentication === true
+  }
   const normalized = normalizeSshConfigAlias(alias)
   return hosts.some((entry) => matchesAlias(entry, normalized) && entry.gssapiAuthentication)
 }

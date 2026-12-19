@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
-import { formatSshUserFacingError } from './ssh-user-facing-error'
+import { formatSshUserFacingError, formatUnresolvedSshPorts } from './ssh-user-facing-error'
 import { appStoreActions } from '@/store/actions'
 
 /** Only explicit restoreRemoved lifts tombstones; plain config sync must preserve removals. */
@@ -25,7 +25,9 @@ export function useSshConfigSync(onSynced: () => Promise<void>): {
       useAppStore.getState().recordSshRepoReadoptions(result.repoReadoptions)
       recordFeatureInteraction('ssh')
       if (mountedRef.current) {
-        if (result.targets.length === 0) {
+        if (result.unresolvedAliases?.length) {
+          toast.warning(formatUnresolvedSshPorts(result.unresolvedAliases, result.targets.length))
+        } else if (result.targets.length === 0) {
           toast(
             t('auto.components.settings.SshPane.alreadyInSync', '~/.ssh/config already in sync')
           )

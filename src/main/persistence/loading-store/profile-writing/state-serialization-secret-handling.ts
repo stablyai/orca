@@ -3,6 +3,7 @@ import {
   serializeSelectiveProfileStateDomains
 } from './profile-state-authority-writes'
 import type { ProfileStateDomainReplacement } from './profile-state-authority'
+import { sshTargetForSave } from '../../leasing-ssh-ptys/ssh-normalization'
 import { randomUUID } from 'node:crypto'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { collectFolderWorkspaceDiffComments } from '../../../workspaces/catalog/folder-workspace-diff-comments'
@@ -38,6 +39,7 @@ const PROJECTED_SAVE_DOMAINS = [
   'workspaceSessionsByHostId',
   'folderWorkspaces',
   'folderWorkspaceDiffComments',
+  'sshTargets',
   'sshPtyConsumerRecoveries',
   'settings',
   'ui'
@@ -66,6 +68,8 @@ function withDependentSaveDomains(domains: ReadonlySet<string>): ReadonlySet<str
   }
   return saved
 }
+
+type EncryptSecret = (slot: string, plaintext: string) => string
 
 type StateSerializationSecretHandlingOperationsRuntime = Pick<
   StoreRuntimeState,
@@ -103,7 +107,7 @@ export class StateSerializationSecretHandlingOperations {
       return undefined
     }
     const protectedSecretUpdates: ProtectedSecretRetentionUpdate[] = []
-    const encrypt = (slot: string, plaintext: string): string => {
+    const encrypt: EncryptSecret = (slot, plaintext) => {
       const encrypted = this.runtime.protectedSecrets.encrypt(slot, plaintext)
       if (encrypted.retentionUpdate) {
         protectedSecretUpdates.push(encrypted.retentionUpdate)
@@ -161,7 +165,7 @@ export class StateSerializationSecretHandlingOperations {
     const secretSubs: SecretSentinelSubstitution[] = []
     const protectedSecretUpdates: ProtectedSecretRetentionUpdate[] = []
     let protectedStorageDegraded = false
-    const encryptToSentinel = (slot: string, plaintext: string): string => {
+    const encryptToSentinel: EncryptSecret = (slot, plaintext) => {
       const encrypted = this.runtime.protectedSecrets.encrypt(slot, plaintext)
       if (encrypted.retentionUpdate) {
         protectedSecretUpdates.push(encrypted.retentionUpdate)
@@ -263,10 +267,7 @@ export class StateSerializationSecretHandlingOperations {
   }
 
   /** The one saved form of each domain, shared by selective and whole saves. */
-  private projectDomainToSave(
-    domain: string,
-    encrypt: (slot: string, plaintext: string) => string
-  ): unknown {
+  private projectDomainToSave(domain: string, encrypt: EncryptSecret): unknown {
     const { state } = this.runtime
     switch (domain) {
       case 'githubCache':
@@ -305,6 +306,8 @@ export class StateSerializationSecretHandlingOperations {
         return (state.folderWorkspaces ?? []).map(({ diffComments: _relocated, ...rest }) => rest)
       case 'folderWorkspaceDiffComments':
         return collectFolderWorkspaceDiffComments(state.folderWorkspaces)
+      case 'sshTargets':
+        return state.sshTargets?.map(sshTargetForSave)
       case 'sshPtyConsumerRecoveries':
         return (state.sshPtyConsumerRecoveries ?? []).map((record) => ({
           ...record,
@@ -316,21 +319,19 @@ export class StateSerializationSecretHandlingOperations {
     }
   }
 
-  private buildSettingsToSave(encrypt: (slot: string, plaintext: string) => string) {
+  private buildSettingsToSave(encrypt: EncryptSecret) {
+    const { settings } = this.runtime.state
     return {
-      ...stripRetiredGlobalSettings(this.runtime.state.settings),
+      ...stripRetiredGlobalSettings(settings),
       ...this.runtime.originalExperimentalNativeChat,
       opencodeSessionCookie: encrypt(
         PROTECTED_SECRET_SLOT.opencodeSessionCookie,
-        this.runtime.state.settings.opencodeSessionCookie
+        settings.opencodeSessionCookie
       ),
       ...(this.runtime.protectedSecrets.sealedBlob(LEGACY_OPENCODE_GO_API_KEY_SLOT)
         ? { opencodeGoApiKey: encrypt(LEGACY_OPENCODE_GO_API_KEY_SLOT, '') }
         : {}),
-      httpProxyUrl: encrypt(
-        PROTECTED_SECRET_SLOT.httpProxyUrl,
-        this.runtime.state.settings.httpProxyUrl ?? ''
-      )
+      httpProxyUrl: encrypt(PROTECTED_SECRET_SLOT.httpProxyUrl, settings.httpProxyUrl ?? '')
     }
   }
 }

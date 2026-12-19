@@ -1,3 +1,4 @@
+import type { InheritedSshConfigFields } from './ssh-target-source'
 import type { SshPendingPtyKill } from './ssh-pending-pty-kill'
 import type { OrcadSshProvisioningIntent } from '../orcad-lifecycle/orcad-ssh-provisioning'
 import type { NodeDistMirrorAttempt } from '../../node-runtime/node-dist-mirror'
@@ -29,7 +30,7 @@ export type SshRemoteRuntimeResolution = {
 /** Who created a hidden target as an implementation detail, and so owns its lifecycle. */
 export type SshTargetOwner = { type: 'on-demand-runtime'; runtimeId: string }
 
-export type SshTarget = {
+export type SshTarget = InheritedSshConfigFields & {
   id: string
   label: string
   /** Internal targets are hidden from normal host management. */
@@ -151,6 +152,7 @@ export type SshTargetAddResult = {
 }
 
 export type SshConfigImportResult = {
+  unresolvedAliases?: string[]
   targets: SshTarget[]
   repoReadoptions: SshRepoReadoption[]
 }
@@ -159,7 +161,8 @@ export type SshConfigImportResult = {
 export type SshConfigHostSummary = {
   alias: string
   hostname: string
-  port: number
+  /** Show service names as written until ssh -G resolves a numeric port for saving. */
+  port: number | string
   username: string
   identityFile?: string
   proxyCommand?: string

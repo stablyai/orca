@@ -54,6 +54,7 @@ export function AddRemoteHostDialog({
   const [isLoadingConfigHosts, setIsLoadingConfigHosts] = useState(false)
   const [resolvingConfigAlias, setResolvingConfigAlias] = useState<string | null>(null)
   const [isBulkImporting, setIsBulkImporting] = useState(false)
+  const [retryIncomplete, setRetryIncomplete] = useState(false)
   const [configHostsError, setConfigHostsError] = useState<string | null>(null)
   const [preferAdvancedOpen, setPreferAdvancedOpen] = useState(false)
   const [configFilledAlias, setConfigFilledAlias] = useState<string | null>(null)
@@ -96,6 +97,7 @@ export function AddRemoteHostDialog({
     setPreferAdvancedOpen(false)
     setConfigFilledAlias(null)
     setIsBulkImporting(false)
+    setRetryIncomplete(false)
     setServerName('')
     setPairingCode('')
     setAllowLoopback(false)
@@ -234,9 +236,10 @@ export function AddRemoteHostDialog({
           onOpenChange(null)
           return
         }
-        if (result.kind === 'already-synced') {
+        if (result.kind === 'already-synced' || result.kind === 'incomplete') {
+          setRetryIncomplete(result.kind === 'incomplete')
           // Reuse the loader to retain filtering and generation guards against in-flight searches.
-          await loadSshConfigHosts(configSearchQuery.current)
+          await loadSshConfigHosts(configSearchQuery.current, { refresh: true })
         }
       },
       () => setIsBulkImporting(false)
@@ -327,6 +330,7 @@ export function AddRemoteHostDialog({
               matchesTruncated={configHostMatchesTruncated}
               isLoading={isLoadingConfigHosts}
               isBulkImporting={isBulkImporting}
+              retryIncomplete={retryIncomplete}
               resolvingAlias={resolvingConfigAlias}
               loadError={configHostsError}
               onSelect={(host) => void selectSshConfigHost(host)}

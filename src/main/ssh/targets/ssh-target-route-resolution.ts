@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
+import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
-import type { SshConfigHost } from '../config/ssh-config-parser'
+import type { SshConfigHost, UserSshConfig } from '../config/ssh-config-parser'
 import {
   resolveWithSshG,
   runSshG,
@@ -20,6 +21,26 @@ export type SshConfigResolver = (alias: string) => Promise<SshResolvedConfig | n
 
 // Few enough to not stall an import behind a slow config, and to not spawn a burst of ssh processes.
 const RESOLVE_CONCURRENCY = 4
+
+/** Resolve each distinct OS service once, without reading user config or connecting. */
+export async function resolveSshPortServices(hosts: readonly SshConfigHost[]): Promise<void> {
+  const byService = new Map<string, SshConfigHost[]>()
+  for (const host of hosts) {
+    if (typeof host.port === 'string') {
+      const group = byService.get(host.port) ?? []
+      group.push(host)
+      byService.set(host.port, group)
+    }
+  }
+  await mapWithConcurrency([...byService], RESOLVE_CONCURRENCY, async ([service, group]) => {
+    const config = await runSshG(['-G', '-F', 'none', '-p', service, '--', 'localhost'])
+    if (config?.port) {
+      for (const host of group) {
+        host.port = config.port
+      }
+    }
+  })
+}
 
 export type SshRouteResolvers = {
   /** `ssh -G <alias>`: what the ssh2 transport merges with the target's stored fields. */
@@ -133,7 +154,7 @@ export type SshRouteSnapshot = {
 }
 
 export function sshRouteSnapshotFingerprint(input: {
-  configText: string
+  config: UserSshConfig
   targets: readonly SshTarget[]
   deletedAliases: readonly string[]
 }): string {
@@ -149,7 +170,14 @@ export function sshRouteSnapshotFingerprint(input: {
     target.proxyCommand
   ])
   return createHash('sha256')
-    .update(JSON.stringify([input.configText, routing, [...input.deletedAliases].sort()]))
+    .update(
+      JSON.stringify([
+        input.config.text,
+        input.config.includeRanges,
+        routing,
+        [...input.deletedAliases].sort()
+      ])
+    )
     .digest('hex')
 }
 

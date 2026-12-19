@@ -1,5 +1,22 @@
 import type { SshTarget } from './ssh-types'
 
+/** Shared credentials only name a live SSH config setting, never a stored login override. */
+export type InheritedSshConfigFields = {
+  inheritedIdentityFile?: true
+  inheritedIdentityAgent?: true
+  /** A literal IdentityAgent shadowed by a shared setting still applies if ssh -G fails. */
+  fallbackIdentityAgent?: string
+  inheritedProxy?: true
+}
+
+/** A shared opt-out is restrictive even if live SSH config lookup fails. */
+export function inheritedAgentFallback(
+  agent: string | undefined,
+  literal: string | undefined
+): string | undefined {
+  return agent?.toLowerCase() === 'none' ? agent : literal
+}
+
 /** Missing source is ambiguous; recognize only the old import shape: label/configHost hold the alias, host holds resolved HostName. */
 export function isLegacyConfigImportTarget(
   target: Pick<SshTarget, 'label' | 'configHost' | 'host'>
