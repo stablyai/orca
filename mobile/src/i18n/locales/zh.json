@@ -3625,8 +3625,8 @@
       "mergedHint": "此PR已合并",
       "mergedLabel": "已合并",
       "methodMerge": "创建合并提交",
-      "methodRebase": "变基并合并",
-      "methodSquash": "压缩并合并",
+      "methodRebase": "Rebase 合并",
+      "methodSquash": "Squash 合并",
       "queueStackMessage": "GitHub 会将此拉取请求及其下面的每个拉取请求添加到合并队列中",
       "queueThrough_one": "将 #{{number}} 及下方 PR 入队 · 共 {{count}} 个",
       "queueThrough_other": "将 #{{number}} 及下方 PR 入队 · 共 {{count}} 个",
@@ -5868,11 +5868,11 @@
     },
     "hostedMerge": {
       "confirmGitHubMerge": "合并 PR #{{number}}？",
-      "confirmGitHubSquash": "压缩提交并合并 PR #{{number}}？",
-      "confirmGitHubRebase": "变基并合并 PR #{{number}}？",
+      "confirmGitHubSquash": "Squash 合并 PR #{{number}}？",
+      "confirmGitHubRebase": "Rebase 合并 PR #{{number}}？",
       "confirmGitLabMerge": "要将合并请求 #{{number}} 合并吗？",
-      "confirmGitLabSquash": "要将合并请求 #{{number}} 的提交压缩后合并吗？",
-      "confirmGitLabRebase": "要将合并请求 #{{number}} 变基后合并吗？"
+      "confirmGitLabSquash": "要对合并请求 #{{number}} 执行 Squash 合并吗？",
+      "confirmGitLabRebase": "要对合并请求 #{{number}} 执行 Rebase 合并吗？"
     },
     "itemActions": {
       "changeStatus": "更改状态",
