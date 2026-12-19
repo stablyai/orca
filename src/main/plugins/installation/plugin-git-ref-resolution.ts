@@ -21,7 +21,7 @@ import type {
   PluginGitSourceResolution
 } from '../../../shared/plugins/installation/plugin-git-resolution'
 import { GitCommandTimeoutError } from '../../../shared/git/commands/git-command-timeout'
-import { runPluginGit } from './plugin-git-repository'
+import { resolvePluginGitEffectiveUrl, runPluginGit } from './plugin-git-repository'
 import { PLUGIN_GIT_LS_REMOTE_TEMP_PREFIX } from './plugin-git-temp-sweep'
 
 const SHA1_COMMIT_PATTERN = /^[0-9a-f]{40}$/
@@ -146,12 +146,16 @@ export async function resolvePluginGitRefCommit(input: {
   }
   const temporaryRoot = await mkdtemp(join(tmpdir(), PLUGIN_GIT_LS_REMOTE_TEMP_PREFIX))
   try {
+    const effectiveUrl = await resolvePluginGitEffectiveUrl(input.url)
     const output = await runPluginGit(
       [
         ...pluginGitConfigArgs(join(temporaryRoot, 'no-hooks')),
         ...pluginGitResolveRefArgs(input.url, ref)
       ],
-      temporaryRoot
+      temporaryRoot,
+      undefined,
+      undefined,
+      { remoteUrl: effectiveUrl }
     )
     return parsePluginGitSingleRefCommit(output, ref)
   } catch (error) {
@@ -184,9 +188,16 @@ export async function resolvePluginGitSource(input: {
     return { ok: true, url: input.url, kind: 'commit', ref, commit: ref }
   }
   const temporaryRoot = await mkdtemp(join(tmpdir(), PLUGIN_GIT_LS_REMOTE_TEMP_PREFIX))
+  const effectiveUrl = await resolvePluginGitEffectiveUrl(input.url)
   // Why the same -c policy as the download: ls-remote also follows insteadOf rewrites.
   const listRemote = (args: string[]): Promise<string> =>
-    runPluginGit([...pluginGitConfigArgs(join(temporaryRoot, 'no-hooks')), ...args], temporaryRoot)
+    runPluginGit(
+      [...pluginGitConfigArgs(join(temporaryRoot, 'no-hooks')), ...args],
+      temporaryRoot,
+      undefined,
+      undefined,
+      { remoteUrl: effectiveUrl }
+    )
   try {
     const refs = parsePluginGitRemoteRefs(await listRemote(pluginGitListRefsArgs(input.url)))
     const resolved = resolvePluginGitRefFromRemote(refs, ref)

@@ -10,15 +10,21 @@ import {
   pluginGitConfigArgs,
   pluginGitFetchBlobsUpToArgs,
   pluginGitFetchRevisionArgs,
-  PLUGIN_GIT_FETCH_OBJECTS_ARGS,
-  pluginGitResolveUrlArgs,
-  pluginGitSupportsBlobFetch
+  PLUGIN_GIT_FETCH_OBJECTS_ARGS
 } from '../../../shared/plugins/installation/plugin-git-arguments'
 import { isSafePluginGitRef } from '../../../shared/plugins/installation/plugin-git-install-input'
-import { gitExecFileAsync, gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
+import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
 import { offlineGitEnv } from '../../git/command-runner/git-environment/git-process-env'
 import { readGitCommandFailureText } from '../../../shared/git/commands/git-command-failure-text'
 import { MAX_PLUGIN_TOTAL_BYTES } from '../artifacts/plugin-content-hash'
+import {
+  abortPluginGitForShutdown,
+  gitSupportsBlobFetch,
+  pluginGitAllowedProtocols,
+  pluginGitUrlResolvesToHttps,
+  resolvePluginGitEffectiveUrl,
+  runPluginGit
+} from './plugin-git-process'
 import {
   materializePluginGitTree,
   type PluginGitBytesRunner,
@@ -27,7 +33,15 @@ import {
 import { directoryBytes } from './plugin-git-directory-bytes'
 import { PLUGIN_GIT_CLONE_TEMP_PREFIX } from './plugin-git-temp-sweep'
 
-const PLUGIN_GIT_TIMEOUT_MS = 120_000
+export {
+  abortPluginGitForShutdown,
+  gitSupportsBlobFetch,
+  pluginGitAllowedProtocols,
+  pluginGitUrlResolvesToHttps,
+  resolvePluginGitEffectiveUrl,
+  runPluginGit
+}
+
 // Why headroom over the tree cap: a depth-1 pack of incompressible files carries per-object overhead.
 export const PLUGIN_GIT_DOWNLOAD_MAX_BYTES = MAX_PLUGIN_TOTAL_BYTES + 16 * 1024 * 1024
 const DOWNLOAD_POLL_MS = 200
@@ -45,45 +59,6 @@ const mainProcessGitBytes: PluginGitBytesRunner = async (args, options) =>
     })
   ).stdout
 
-/** Overrides any user `protocol.<helper>.allow`, so an insteadOf rewrite cannot reach a custom
- *  git-remote-* helper; a stricter inherited allowlist still narrows it. */
-export function pluginGitAllowedProtocols(inherited = process.env.GIT_ALLOW_PROTOCOL): string {
-  const allowed = ['https', 'ssh']
-  if (inherited === undefined) {
-    return allowed.join(':')
-  }
-  const narrowed = new Set(inherited.split(':'))
-  // An empty list allows no transport, matching Git's reading of an empty variable.
-  return allowed.filter((name) => narrowed.has(name)).join(':')
-}
-
-const pluginGitShutdown = new AbortController()
-
-/** Stops every running and later plugin Git call so no clone outlives the app. */
-export function abortPluginGitForShutdown(): void {
-  pluginGitShutdown.abort()
-}
-
-/** Runs system Git with argv-only invocation so credential helpers and SSH
- * remotes work without exposing an executable remote-helper surface. */
-export async function runPluginGit(
-  args: string[],
-  cwd: string,
-  signal?: AbortSignal,
-  stdin?: string
-): Promise<string> {
-  const { stdout } = await gitExecFileAsync(args, {
-    cwd,
-    ...(stdin !== undefined ? { stdin } : {}),
-    env: { ...process.env, GIT_ALLOW_PROTOCOL: pluginGitAllowedProtocols() },
-    timeout: PLUGIN_GIT_TIMEOUT_MS,
-    signal: signal ? AbortSignal.any([signal, pluginGitShutdown.signal]) : pluginGitShutdown.signal,
-    // Why: abort must stop remote-https and index-pack too, and settle only once they exit.
-    terminationBarrier: true
-  })
-  return stdout.trim()
-}
-
 export const PLUGIN_GIT_DOWNLOAD_TOO_LARGE = 'plugin repository exceeds the download size limit'
 
 /** Git has no client-side fetch size limit, so poll the pack landing on disk and stop it.
@@ -93,7 +68,8 @@ async function runBoundedDownload(
   cwd: string,
   repository: string,
   maxBytes: number,
-  stdin?: string
+  stdin?: string,
+  remoteUrl?: string
 ): Promise<void> {
   const controller = new AbortController()
   let exceeded = false
@@ -115,7 +91,7 @@ async function runBoundedDownload(
       })
   }, DOWNLOAD_POLL_MS)
   try {
-    await runPluginGit(args, cwd, controller.signal, stdin)
+    await runPluginGit(args, cwd, controller.signal, stdin, remoteUrl ? { remoteUrl } : undefined)
   } catch (error) {
     if (exceeded) {
       throw new Error(PLUGIN_GIT_DOWNLOAD_TOO_LARGE)
@@ -127,21 +103,6 @@ async function runBoundedDownload(
   if ((await directoryBytes(repository)) > maxBytes) {
     throw new Error(PLUGIN_GIT_DOWNLOAD_TOO_LARGE)
   }
-}
-
-let blobFetchSupport: Promise<boolean> | undefined
-export function gitSupportsBlobFetch(): Promise<boolean> {
-  blobFetchSupport ??= runPluginGit(['version'], tmpdir()).then(
-    pluginGitSupportsBlobFetch,
-    () => false
-  )
-  return blobFetchSupport
-}
-
-/** Whether Git downloads `url` over HTTPS once the user's insteadOf rewrites apply. */
-export async function pluginGitUrlResolvesToHttps(url: string): Promise<boolean> {
-  const resolved = await runPluginGit(pluginGitResolveUrlArgs(url), tmpdir())
-  return URL.parse(resolved)?.protocol === 'https:'
 }
 
 /** Thrown from a blobless read, or for a blob download the server refuses, to redo the read from a full download. */
@@ -208,9 +169,17 @@ async function readPluginGitCommitOnce<T>(
   const repository = join(temporaryRoot, 'repository')
   const hooks = join(temporaryRoot, 'no-hooks')
   const config = pluginGitConfigArgs(hooks)
+  const effectiveUrl = await resolvePluginGitEffectiveUrl(input.url)
   // Every download has the first one's cap: the poller measures the whole repository, so it bounds the total.
   const download = (args: readonly string[], cwd = repository, stdin?: string): Promise<void> =>
-    runBoundedDownload([...config, ...args], cwd, repository, input.maxDownloadBytes, stdin)
+    runBoundedDownload(
+      [...config, ...args],
+      cwd,
+      repository,
+      input.maxDownloadBytes,
+      stdin,
+      effectiveUrl
+    )
   // Why only refusals a full download avoids: a transport, auth, timeout or size failure would fail
   // a full download too, and retrying it would repeat credential prompts and timeouts.
   const downloadOrRequireFull =
