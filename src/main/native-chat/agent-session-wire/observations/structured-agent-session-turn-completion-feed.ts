@@ -1,7 +1,7 @@
 // Derive attention edges on the host so background chats work without a renderer reader.
 // Completion and prompt events are live-only; late subscribers receive no replay.
 
-import { rememberDesktopQuestion } from '../../../notifications/desktop-notification-question'
+import { DesktopQuestion } from '../../../notifications/desktop-notification-question'
 import { chatAwaitsPerson, chatTurnRunning } from './chat-turn-running'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionTurnCompletion } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
@@ -63,6 +63,7 @@ type SessionBaseline = CompletionFeedCursor & {
   asksOnlyQuestions: boolean
   latestState: StructuredAgentSessionStatusState
   promptHolds: SessionPromptHolds
+  preview: DesktopQuestion
 }
 
 const sameMark = (a: RequestMark | null, b: RequestMark) => a?.kind === b.kind && a.id === b.id
@@ -100,7 +101,9 @@ export class StructuredAgentSessionTurnCompletionFeed {
 
   /** A closed session: its reattachment baselines silently instead of announcing old work. */
   forget(sessionId: string): void {
-    this.promptHoldGate.delete(this.baselines.get(sessionId)?.promptHolds)
+    const baseline = this.baselines.get(sessionId)
+    baseline?.preview.clear()
+    this.promptHoldGate.delete(baseline?.promptHolds)
     this.baselines.delete(sessionId)
     this.subscribers.notifyClosed(sessionId)
   }
@@ -111,6 +114,9 @@ export class StructuredAgentSessionTurnCompletionFeed {
   /** Cancel pending prompt hold timers and drop baselines on host teardown. */
   clear(): void {
     this.promptHoldGate.stop()
+    for (const baseline of this.baselines.values()) {
+      baseline.preview.clear()
+    }
     this.baselines.clear()
   }
 
@@ -162,14 +168,19 @@ export class StructuredAgentSessionTurnCompletionFeed {
     const prompts = new Set(state.pendingPromptIds)
     const asksOnlyQuestions = state.summary.attentionAsksOnlyQuestions === true
     const baseline = this.baselines.get(sessionId)
-    if (!baseline || options?.historical || [...baseline.prompts].some((id) => !prompts.has(id))) {
+    const reset = !baseline || options?.historical
+    if (reset || [...baseline.prompts].some((id) => !prompts.has(id))) {
       // The cursor bounds the settlement to prompts raised by then.
       this.publishState(session.params.location, sessionId, state.pendingPromptIds, { ...cursor })
     }
-    if (!baseline || options?.historical) {
+    // A rewind or import also starts a silent baseline without a new provider edge.
+    if (reset || baseline.epoch !== cursor.epoch || cursor.sequence < baseline.sequence) {
+      baseline?.preview.clear()
       this.promptHoldGate.delete(baseline?.promptHolds)
       const next: SessionBaseline = {
         ...cursor,
+        preview: new DesktopQuestion(),
+        switchHeld: reset ? undefined : baseline.switchHeld,
         settled: settledMark(request),
         held: null,
         prompts,
@@ -197,25 +208,13 @@ export class StructuredAgentSessionTurnCompletionFeed {
       this.baselines.set(sessionId, next)
       return
     }
-    if (baseline.epoch !== cursor.epoch || cursor.sequence < baseline.sequence) {
-      // Rewind/import changes identity without a provider edge; silently replace the baseline.
-      baseline.promptHolds.clear()
-      baseline.epoch = cursor.epoch
-      baseline.sequence = cursor.sequence
-      baseline.settled = settledMark(request)
-      baseline.held = null
-      baseline.prompts = prompts
-      baseline.asksOnlyQuestions = asksOnlyQuestions
-      baseline.latestState = state
-      return
-    }
     baseline.sequence = cursor.sequence
     const raised = state.pendingPromptIds.filter((id) => !baseline.prompts.has(id))
     baseline.prompts = prompts
     baseline.asksOnlyQuestions = asksOnlyQuestions
     baseline.latestState = state
     const settled = this.settledCompletion(sessionId, session, state, baseline, usageLimitCut)
-    rememberDesktopQuestion(sessionId, session.params.location, cursor, state, raised, settled)
+    baseline.preview.observe(sessionId, session.params.location, cursor, state, raised, settled)
     if (settled) {
       const { completion, held, heard } = settled
       completion.journalCursor = cursor

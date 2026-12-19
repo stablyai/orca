@@ -62,7 +62,7 @@ describe('buildNotificationOptions', () => {
   })
 
   it('keeps the complete decision when clipping would drop the question after a long preamble', () => {
-    const question = `${'The report is ready. '.repeat(12)}Which [file](https://example.com) should I use, e.g. Report.csv?`
+    const question = `${'The report is ready. '.repeat(12)}Which [file](https://example.com) should I use,\ne.g. Report.csv?`
     const result = buildNotificationOptions(
       { source: 'agent-task-complete', agentState: 'blocked', agentPendingPrompt: { question } },
       undefined,
@@ -84,8 +84,8 @@ describe('buildNotificationOptions', () => {
         undefined,
         'desktop'
       ).body
-    const question = 'Should I publish it?'
-    expect(preview(question, 'success')).toBe(question)
+    const question = 'Should I keep the backup or\ndelete it?'
+    expect(preview(question, 'success')).toBe('Should I keep the backup or delete it?')
     expect(preview(`\n> ${question}`, 'success')).toContain('The build')
     expect(preview(question, 'failure')).toContain('The build')
   })

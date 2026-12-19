@@ -1,4 +1,8 @@
 import { expect, it, vi } from 'vitest'
+import { structuredAttentionOrigin } from '../../shared/agent-session/view/agent-session-attention'
+import { chatPaneKey } from '../../shared/agent-session/view/chat-pane-address'
+import type { JournalStatusState } from '../native-chat/agent-session-journal/journal-status-state'
+import { StructuredAgentSessionTurnCompletionFeed } from '../native-chat/agent-session-wire/observations/structured-agent-session-turn-completion-feed'
 import { getDefaultNotificationSettings } from '../../shared/notifications/notification-settings-defaults'
 import type { NotificationDispatchRequest } from '../../shared/notifications/notification-settings-types'
 import { createAnnouncedNotificationRegistry } from './announced-notification-registry'
@@ -91,3 +95,92 @@ it('keeps no banner for a prompt answered before its dispatch arrived', () => {
   expect(deliverNative).not.toHaveBeenCalled()
   expect(announced.hasAnnouncement(request)).toBe(false)
 })
+
+it.each([
+  { turn: 't1', expected: 'Should I publish it?' },
+  { turn: 't2', expected: 'Codex finished.' }
+])(
+  'keeps the reply for $turn across identical observations while macOS checks permission',
+  async ({ turn, expected }) => {
+    vi.stubGlobal('process', { ...process, versions: { ...process.versions, electron: 'test' } })
+    const cursor = { epoch: 'e', sequence: 3 }
+    const feed = new StructuredAgentSessionTurnCompletionFeed({
+      sessions: new Map([
+        ['chat', { params: { location: scope }, journal: { cursor: () => cursor } }]
+      ]),
+      now: () => 1,
+      readStatusState: async () => null,
+      readChildWork: () => []
+    })
+    const delivered: string[] = []
+    const service = createNotificationDeliveryService({
+      readNotificationSettings: getDefaultNotificationSettings,
+      findActiveWindow: () => null,
+      isWindowVisible: () => true,
+      setTrayAttention: () => {},
+      isNotificationSupported: () => true,
+      dispatchMobileNotification: null,
+      readAuthorizationStatus: async () => 'authorized',
+      recordDeliveryOutcome: () => {},
+      platform: 'darwin',
+      now: () => 1,
+      deliverNative: (_, options) => {
+        delivered.push(options.body)
+        return { delivered: true }
+      }
+    })
+    // A self-started turn without a reply shares the last turn's preview with the sidebar.
+    const lastAssistantMessage =
+      turn === 't1' ? 'The report is ready. '.repeat(9) : 'Should I publish it?'
+    const state: JournalStatusState = {
+      summary: { status: 'idle', latestPrompt: '', turnOutcome: 'success', lastAssistantMessage },
+      latestRequest: {
+        kind: 'turn',
+        id: turn,
+        turnState: 'completed',
+        outcome: 'success',
+        settledAt: 1
+      },
+      owesWork: false,
+      pendingPromptIds: [],
+      desktopQuestion: turn === 't1' ? 'Should I publish it?' : null
+    }
+    const dispatches: ReturnType<typeof service.dispatch>[] = []
+    feed.subscribe({
+      id: 'desktop',
+      emit: (event) => {
+        if (event.type === 'completion') {
+          dispatches.push(
+            service.dispatch({
+              source: 'agent-task-complete',
+              surface: 'agent-session',
+              worktreeId: scope.workspaceId,
+              paneKey: chatPaneKey('chat'),
+              mobileDeliveredByHost: true,
+              structuredOrigin: structuredAttentionOrigin(event),
+              agentType: 'codex',
+              agentState: 'done',
+              agentTurnOutcome: event.completion.outcome,
+              agentLastAssistantMessage: lastAssistantMessage
+            })
+          )
+        }
+      }
+    })
+    try {
+      feed.observeProjection('chat', {
+        ...cursor,
+        sequence: 2,
+        state: { ...state, latestRequest: null, desktopQuestion: undefined }
+      })
+      feed.observeProjection('chat', { ...cursor, state })
+      // The permission callback runs after this metadata-only observation.
+      feed.observeProjection('chat', { ...cursor, sequence: 4, state })
+      await Promise.all(dispatches)
+      expect(delivered).toEqual([expected])
+    } finally {
+      feed.clear()
+      vi.unstubAllGlobals()
+    }
+  }
+)

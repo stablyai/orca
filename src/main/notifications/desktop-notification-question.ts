@@ -6,8 +6,11 @@ import {
   type StructuredAttentionOrigin
 } from '../../shared/agent-session/view/agent-session-attention'
 import type { NotificationDispatchRequest } from '../../shared/notifications/notification-settings-types'
+import type { JournalStatusState } from '../native-chat/agent-session-journal/journal-status-state'
 
 type LocalPreview = {
+  owner: DesktopQuestion
+  turnId?: string
   cursor: StructuredAttentionOrigin['journalCursor']
   cause: StructuredAttentionOrigin['cause']
   source: string
@@ -22,73 +25,101 @@ function key(scope: StructuredAttentionOrigin['scope'], sessionId: string): stri
   return JSON.stringify([agentSessionScopeKey(scope), scope.workspaceKind, sessionId])
 }
 
-function discard(id: string): void {
-  const match = pending.get(id)
-  if (match) {
-    pending.delete(id)
-    clearTimeout(match.timeout)
-  }
-}
+// One slot per live feed baseline. A rewind or closed chat must release its pending alert.
+export class DesktopQuestion {
+  private id?: string
 
-export function rememberDesktopQuestion(
-  sessionId: string,
-  scope: StructuredAttentionOrigin['scope'],
-  cursor: StructuredAttentionOrigin['journalCursor'],
-  state: {
-    desktopQuestion?: string | null
-    pendingPromptIds: readonly string[]
-    summary: { lastAssistantMessage?: string; awaitsBlockingQuestion?: { text: string } }
-  },
-  raised: readonly string[],
-  settled: { completion: AgentSessionTurnCompletion } | null
-): void {
-  const question = state.desktopQuestion
-  if (!process.versions.electron || (question === undefined && !pending.size)) {
-    return
+  clear(): void {
+    if (this.id) {
+      const current = pending.get(this.id)
+      if (current?.owner === this) {
+        clearTimeout(current.timeout)
+        pending.delete(this.id)
+      }
+      this.id = undefined
+    }
   }
-  const id = key(scope, sessionId)
-  const previous = pending.get(id)
-  const promptId = state.pendingPromptIds[0]
-  const source = promptId
-    ? state.summary.awaitsBlockingQuestion?.text
-    : state.summary.lastAssistantMessage
-  if (question === undefined || !source) {
-    discard(id)
-    return
+
+  observe(
+    sessionId: string,
+    scope: StructuredAttentionOrigin['scope'],
+    cursor: StructuredAttentionOrigin['journalCursor'],
+    state: JournalStatusState,
+    raised: readonly string[],
+    settled: { completion: AgentSessionTurnCompletion } | null
+  ): void {
+    const question = state.desktopQuestion
+    if (!process.versions.electron || (question === undefined && !this.id)) {
+      return
+    }
+    const id = key(scope, sessionId)
+    const previous = this.id === id ? pending.get(id) : undefined
+    const promptId = state.pendingPromptIds[0]
+    const source = promptId
+      ? state.summary.awaitsBlockingQuestion?.text
+      : state.summary.lastAssistantMessage
+    if (question === undefined || !source || state.quiet || state.turnFailure) {
+      this.clear()
+      return
+    }
+    // Metadata-only updates emit no new edge. Keep its original cursor and expiry while
+    // macOS checks permission, including an explicit null that hides the preceding reply.
+    const request = state.latestRequest
+    if (
+      !settled &&
+      !promptId &&
+      previous?.cause.kind === 'completion' &&
+      previous.cursor.epoch === cursor.epoch &&
+      request?.kind === 'turn' &&
+      request.id === previous.cause.requestId &&
+      request.turnState === 'completed' &&
+      request.outcome === 'success' &&
+      state.summary.status === 'idle' &&
+      state.summary.turnOutcome === 'success' &&
+      !state.owesWork &&
+      previous.source === source &&
+      previous.question === question
+    ) {
+      return
+    }
+    // A held prompt retains its original cursor. A revision can even share the same clipped prefix.
+    if (
+      promptId &&
+      !raised.includes(promptId) &&
+      previous?.cause.kind === 'prompt' &&
+      previous.cause.promptId === promptId &&
+      previous.turnId === request?.id &&
+      previous.cursor.epoch === cursor.epoch
+    ) {
+      previous.source = source
+      previous.question = question
+      return
+    }
+    this.clear()
+    const end = settled?.completion
+    let cause: StructuredAttentionOrigin['cause']
+    if (promptId && raised.includes(promptId)) {
+      cause = { kind: 'prompt', promptId }
+    } else if (!promptId && end?.outcome === 'success' && !end.awaitingUser && !end.quiet) {
+      cause = { kind: 'completion', requestId: end.turnId }
+    } else {
+      return
+    }
+    pending.get(id)?.owner.clear()
+    if (pending.size >= 64) {
+      pending.values().next().value?.owner.clear()
+    }
+    this.id = id
+    pending.set(id, {
+      owner: this,
+      turnId: request?.id,
+      cursor,
+      cause,
+      source,
+      question,
+      timeout: setTimeout(() => this.clear(), 60_000).unref()
+    })
   }
-  // A held prompt retains its original cursor. A revision can even share the same clipped prefix.
-  if (
-    promptId &&
-    !raised.includes(promptId) &&
-    previous?.cause.kind === 'prompt' &&
-    previous.cause.promptId === promptId &&
-    previous.cursor.epoch === cursor.epoch
-  ) {
-    previous.source = source
-    previous.question = question
-    return
-  }
-  discard(id)
-  const end = settled?.completion
-  let cause: StructuredAttentionOrigin['cause']
-  if (promptId && raised.includes(promptId)) {
-    cause = { kind: 'prompt', promptId }
-  } else if (!promptId && end?.outcome === 'success' && !end.awaitingUser && !end.quiet) {
-    cause = { kind: 'completion', requestId: end.turnId }
-  } else {
-    return
-  }
-  const oldest = pending.keys().next().value
-  if (pending.size >= 64 && oldest !== undefined) {
-    discard(oldest)
-  }
-  pending.set(id, {
-    cursor,
-    cause,
-    source,
-    question,
-    timeout: setTimeout(() => pending.delete(id), 60_000).unref()
-  })
 }
 
 export function takeDesktopQuestion(args: NotificationDispatchRequest): string | null | undefined {
@@ -136,6 +167,6 @@ export function takeDesktopQuestion(args: NotificationDispatchRequest): string |
   ) {
     return undefined
   }
-  discard(id)
+  match.owner.clear()
   return match.question
 }

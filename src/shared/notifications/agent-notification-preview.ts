@@ -26,19 +26,24 @@ export function notificationQuestion(text: string | null | undefined): string | 
     text.length <= NOTIFICATION_BODY_PREVIEW_MAX_LENGTH ||
     text.length > NOTIFICATION_MARKDOWN_SCAN_LIMIT ||
     !/[?？؟][*_~\s]*$/u.test(text) ||
-    /[<>`|"“”]|~~~|^(?: {4}|\t)|[:：]\s*\n|https?:\/\/\S*\?/mu.test(text)
+    /[<>`|"“”]|~~~|^(?: {4}|\t)|[:：]\s*[\r\n]|https?:\/\/\S*\?/mu.test(text)
   ) {
     return undefined
   }
-  const raw = text.trimEnd()
-  const line = markdownPlainText(
-    raw.slice(Math.max(raw.lastIndexOf('\n'), raw.lastIndexOf('\r')) + 1)
-  )
+  // Markdown joins soft wraps inside a paragraph. A single line can be just the second choice.
+  const raw = text.trimEnd().replace(/\r\n?/g, '\n')
+  const paragraphs = raw.split(/\n(?:[ \t]*\n)+/u)
+  const priorText = paragraphs.at(-2)?.trimEnd()
+  if (priorText && !/\p{Sentence_Terminal}[*_~]*$/u.test(priorText)) {
+    return undefined
+  }
+  const paragraph = paragraphs.at(-1) ?? ''
+  const line = markdownPlainText(paragraph)
   if (!/^[^?？؟]*[?？؟]$/u.test(line)) {
     return undefined
   }
   let start = 0
-  if (line.length > NOTIFICATION_BODY_PREVIEW_MAX_LENGTH) {
+  if (line.length > NOTIFICATION_BODY_PREVIEW_MAX_LENGTH || paragraph.includes('\n')) {
     if (typeof Intl.Segmenter !== 'function') {
       return undefined
     }
