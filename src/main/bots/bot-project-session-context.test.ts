@@ -1,9 +1,10 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import fs, { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { projectHostSetupProjectionFromRepos } from '../../shared/project/host-setup/project-host-setup-projection'
 import type { Repo } from '../../shared/repository/repo-types'
+import { readBoundedProjectInstructions } from './bot-project-agents-md'
 import { makeTestBot } from './bot.test-fixture'
 import { appendBotBoundProjectInstructions } from './bot-project-session-context'
 
@@ -58,8 +59,29 @@ it('only delivers discovered AGENTS.md while the same local repository remains t
   repo.addedAt = 1
   const pending = instructions()
   repo.agentWorkspaceTrust = 'agent-asks'
-  expect(await pending).not.toContain('local-only guidance')
+  const guidance = await pending
+  expect(guidance).toContain('## Bound Project')
+  expect(guidance).toContain(path)
+  expect(guidance).not.toContain('local-only guidance')
   delete repo.agentWorkspaceTrust
   repos.push({ ...repo, executionHostId: 'ssh:other' })
   expect(await instructions()).not.toContain('local-only guidance')
+})
+
+it('rejects a file handle whose identity differs from the inspected project file', async ({
+  onTestFinished
+}) => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-bot-handle-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  await writeFile(join(root, 'AGENTS.md'), 'project guidance')
+  await writeFile(join(root, 'other.md'), 'different fixture')
+  const handle = await fs.open(join(root, 'other.md'), 'r')
+  const open = vi.spyOn(fs, 'open').mockResolvedValueOnce(handle)
+  try {
+    expect(await readBoundedProjectInstructions(root, 'AGENTS.md', false)).toBeNull()
+    expect(handle.fd).toBe(-1)
+  } finally {
+    open.mockRestore()
+    await handle.close()
+  }
 })

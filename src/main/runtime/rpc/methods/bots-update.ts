@@ -1,8 +1,10 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
-import type { BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
+import type { BotHostUpdates, BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
 import { matchesAgentsMdBinding } from '../../../../shared/bots/bot-project-agents-md'
+import { localDiscoveryRoot } from '../../../bots/bot-project-agents-md'
 import { currentAgentsMdBinding } from '../../../bots/bot-project-session-context'
 import { ownerOnly } from './bots-caller-gates'
+import { prepareBotAgentSetupUpdate } from '../../../bots/bot-agent-setup-validation'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
 import { releaseHeldBotMail } from '../../../bots/bot-paused-mail'
@@ -18,6 +20,7 @@ import { linkBotOwnSkills } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
 import { advanceBotToolsEpoch } from '../../../bots/bot-tools-revision'
 import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
+import { botUpdateChangeOriginOf } from '../callers/rpc-change-origin'
 import { syncBotLaunchOptions } from '../../../bots/bot-launch-sync'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-context'
 import { sameBotAgentSetup } from '../../../../shared/bots/bot-agent-setup'
@@ -70,9 +73,18 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       'Only the owner can change connector bindings through bots.update.'
     )
   }
+  const hasSetupMutation =
+    u.setupEdit !== undefined || u.agent !== undefined || u.launch !== undefined
+  const preparedSetup = hasSetupMutation
+    ? await prepareBotAgentSetupUpdate(context.runtime, params.botId, u, context.caller)
+    : null
+  const { setupEdit: _setupEdit, ...persistedUpdates } = params.updates
+  const hasNonSetupFields = Object.keys(persistedUpdates).some(
+    (key) => key !== 'agent' && key !== 'launch'
+  )
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
-  const bot = await context.runtime.bots.update(params.botId, (current) => {
+  const edit = (current: Bot) => {
     // Check inside the controller queue. A previously rendered switch may now refer to another checkout.
     if (
       u.loadProjectAgentsMd &&
@@ -87,22 +99,42 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       )
     }
     prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
-    const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
+    const setupFields = preparedSetup ? preparedSetup.resolve(current) : undefined
+    if (preparedSetup && setupFields === null && !hasNonSetupFields) {
+      return null
+    }
+    const nextUpdates: BotHostUpdates = {
+      ...persistedUpdates,
+      ...setupFields
+    }
+    const normalized = normalizeBotProjectUpdate(current.projectId, nextUpdates)
     projectChanged =
-      params.updates.projectId !== undefined && current.projectId !== normalized.projectId
+      nextUpdates.projectId !== undefined && current.projectId !== normalized.projectId
     return normalized
-  })
+  }
+  const grant = u.loadProjectAgentsMd
+  const bot = await context.runtime.bots.update(
+    params.botId,
+    grant && process.platform === 'win32'
+      ? async (current) => {
+          // Recheck the catalog inside the same edit after the drive lookup settles.
+          if (!(await localDiscoveryRoot(grant.path))) {
+            throw new InvalidArgumentError('AGENTS.md requires a verified local Windows drive.')
+          }
+          return edit(current)
+        }
+      : edit
+  )
   const launchChanged =
-    params.updates.launch !== undefined &&
     prior.setup !== null &&
-    (prior.setup.agent === bot.agent
-      ? !sameBotAgentSetup(prior.setup, {
-          agent: bot.agent,
-          ...(bot.launch ? { launch: bot.launch } : {})
-        })
-      : bot.launch !== undefined)
+    (prior.setup.agent !== bot.agent ||
+      !sameBotAgentSetup(prior.setup, {
+        agent: bot.agent,
+        ...(bot.launch ? { launch: bot.launch } : {})
+      }))
   if (launchChanged && prior.setup) {
-    await syncBotLaunchOptions(context.runtime, bot.id, bot.agent, prior.setup)
+    const changedBy = botUpdateChangeOriginOf(context, params)
+    await syncBotLaunchOptions(context.runtime, bot.id, bot, prior.setup, changedBy)
   }
   if (params.updates.permissionMode !== undefined) {
     await syncBotHomePermission(context.runtime, bot.id)
@@ -126,7 +158,10 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     await botToolRelay.revokeHostMcp(bot.id, home)
     context.runtime.notifyMcpServersChanged()
   }
-  if (params.updates.agent !== undefined) {
+  if (
+    params.updates.agent !== undefined ||
+    (prior.setup !== null && prior.setup.agent !== bot.agent)
+  ) {
     void linkBotOwnSkills(botHomeFolder(bot), { agent: bot.agent }).catch(() => {})
   }
   if (params.updates.paused === true) {

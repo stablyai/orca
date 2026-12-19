@@ -225,7 +225,8 @@ export class BotController {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
       const home = await readBotHomePicture(this.deps, requireStoredBot(store, botId))
-      const updates = typeof edit === 'function' ? edit(home.bot) : edit
+      const result = typeof edit === 'function' ? edit(home.bot) : edit
+      const updates = result instanceof Promise ? await result : result
       if (updates === null) {
         return home.bot
       }

@@ -1,4 +1,7 @@
 import * as z from 'zod'
+import { shouldPreTrustAgentWorkspace } from '../agent-launch/permissions/agent-workspace-trust-decision'
+import { isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
+import type { Project, ProjectHostSetup } from '../project/project-types'
 import type { Repo } from '../repository/repo-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
@@ -33,4 +36,53 @@ export function matchesAgentsMdBinding(
     choice.path === binding.path &&
     choice.addedAt === binding.addedAt
   )
+}
+
+// Resolve every catalog reference, including unavailable members and conflicting host setups.
+export function agentsMdEligibility(
+  projectId: string,
+  projects: readonly Project[],
+  repos: readonly Repo[],
+  setups: readonly ProjectHostSetup[],
+  trustEnabled: boolean | undefined
+): Repo | 'checkout' | 'trust' {
+  const matches = projects.filter((row) => row.id === projectId)
+  const [project] = matches
+  if (matches.length !== 1 || !project || project.kind === 'folder') {
+    return 'checkout'
+  }
+  const members = project.members ?? []
+  const hosts = setups.filter((setup) => setup.projectId === projectId)
+  const id = project.sourceRepoIds?.[0] ?? members[0]?.repoId ?? hosts[0]?.repoId
+  const candidates = repos.filter((row) => row.id === id)
+  const [repo] = candidates
+  if (
+    candidates.length !== 1 ||
+    !repo ||
+    repo.kind === 'folder' ||
+    !isRepoOnCatalogHost(repo) ||
+    !/^(?:\/(?![\\/])|[A-Za-z]:[\\/])/.test(repo.path) ||
+    project.sourceRepoIds?.some((source) => source !== id) ||
+    members.length > 1 ||
+    members.some(
+      (member) =>
+        member.kind !== 'git' ||
+        member.repoId !== id ||
+        (member.sourceHostId && member.sourceHostId !== LOCAL_EXECUTION_HOST_ID) ||
+        (member.sourcePath && member.sourcePath !== repo.path)
+    ) ||
+    hosts.some(
+      (setup) =>
+        setup.repoId !== id ||
+        setup.hostId !== LOCAL_EXECUTION_HOST_ID ||
+        !isRepoOnCatalogHost(setup) ||
+        setup.runtimeOwnerEnvironmentId ||
+        setup.kind === 'folder' ||
+        setup.setupState !== 'ready' ||
+        setup.path !== repo.path
+    )
+  ) {
+    return 'checkout'
+  }
+  return shouldPreTrustAgentWorkspace(trustEnabled, repo.agentWorkspaceTrust) ? repo : 'trust'
 }

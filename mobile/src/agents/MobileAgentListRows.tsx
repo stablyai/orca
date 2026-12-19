@@ -11,11 +11,12 @@ import { MobileBotAvatar } from '../bots/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { hostBotsKey } from '../bots/host-bots-read'
 import { PressWash } from '../components/list/PressWash'
-import { SwipeRowActions } from '../components/list/SwipeRowActions'
+import { SwipeRowActions, type SwipeRowAction } from '../components/list/SwipeRowActions'
 import { HOME_ROW_TEXT_INSET, homeListStylesSheet } from '../home/home-list-styles'
+import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../platform/haptics/haptics'
-import { spacing, type } from '../theme/mobile-theme'
+import { spacing, type, type MobilePalette } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { HostProfile } from '../host-catalog/host-profile'
@@ -58,6 +59,50 @@ export type AgentListRowHandlers = Readonly<{
   onSetRead: (rows: readonly AgentListRow[], read: boolean) => void
   onClear: (rows: readonly AgentListRow[]) => void
 }>
+
+export function clearSwipeAction(
+  onPress: () => void,
+  colors: MobilePalette,
+  t: Translate
+): SwipeRowAction {
+  return {
+    label: t('agents.swipe.clear', 'Clear'),
+    accessibilityLabel: t('agents.actions.clear', 'Clear from list'),
+    icon: X,
+    background: colors.textMuted,
+    foreground: colors.onAccent,
+    onPress
+  }
+}
+
+/** Right swipe flips read, left swipe clears; only what the desktop gave a verdict for. */
+export function agentRowSwipeActions(
+  row: AgentListRow,
+  handlers: AgentListRowHandlers,
+  colors: MobilePalette,
+  t: Translate
+): { leading?: SwipeRowAction; trailing?: SwipeRowAction } {
+  const unread = row.unread === true
+  return {
+    leading:
+      row.unread === undefined || row.offline
+        ? undefined
+        : {
+            label: unread ? t('agents.swipe.read', 'Read') : t('agents.swipe.unread', 'Unread'),
+            accessibilityLabel: unread
+              ? t('agents.actions.markRead', 'Mark as read')
+              : t('agents.actions.markUnread', 'Mark as unread'),
+            icon: unread ? Eye : EyeOff,
+            background: colors.accentBlue,
+            foreground: colors.onAccent,
+            onPress: () => handlers.onSetRead([row], unread)
+          },
+    trailing:
+      row.clearable && !row.offline
+        ? clearSwipeAction(() => handlers.onClear([row]), colors, t)
+        : undefined
+  }
+}
 
 /** One inset group of agent rows, with each coordinator's workers: Feed's Active strip. */
 export function MobileAgentListRows(props: {
@@ -195,34 +240,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   const actionsLabel = t('agents.list.actions', 'Actions for {{title}}', { title })
   const unread = row.unread === true
   return (
-    <SwipeRowActions
-      leading={
-        row.unread === undefined || row.offline
-          ? undefined
-          : {
-              label: unread ? t('agents.swipe.read', 'Read') : t('agents.swipe.unread', 'Unread'),
-              accessibilityLabel: unread
-                ? t('agents.actions.markRead', 'Mark as read')
-                : t('agents.actions.markUnread', 'Mark as unread'),
-              icon: unread ? Eye : EyeOff,
-              background: colors.accentBlue,
-              foreground: colors.onAccent,
-              onPress: () => props.handlers.onSetRead([row], unread)
-            }
-      }
-      trailing={
-        row.clearable && !row.offline
-          ? {
-              label: t('agents.swipe.clear', 'Clear'),
-              accessibilityLabel: t('agents.actions.clear', 'Clear from list'),
-              icon: X,
-              background: colors.textMuted,
-              foreground: colors.onAccent,
-              onPress: () => props.handlers.onClear([row])
-            }
-          : undefined
-      }
-    >
+    <SwipeRowActions {...agentRowSwipeActions(row, props.handlers, colors, t)}>
       {(guardPress) => {
         const rowContent = (
           <>

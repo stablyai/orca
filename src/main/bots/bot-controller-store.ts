@@ -15,7 +15,8 @@ import type { RuntimeStore } from '../runtime/construction/runtime-store-contrac
 import { readBotHomePicture } from './bot-avatar-revision'
 import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
 
-export type BotEdit = BotHostUpdates | ((bot: Bot) => BotHostUpdates | null)
+type BotEditResult = BotHostUpdates | null
+export type BotEdit = BotHostUpdates | ((bot: Bot) => BotEditResult | Promise<BotEditResult>)
 export type BotAllocationCheckpoint = (draft: Bot) => Promise<void>
 type OfferStorage = Pick<
   RuntimeStore,

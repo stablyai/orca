@@ -8,7 +8,6 @@ import Animated, {
   useSharedValue
 } from 'react-native-reanimated'
 import { sortBotsBySidebarOrder, type BotHomeOwner } from '../../../src/shared/bots/bot-homes'
-import { botGroupMemberBots } from '../../../src/shared/bots/bot-sidebar-entries'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import {
@@ -28,7 +27,7 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { botUpdate } from './bot-sheet-operations'
 import { groupReorder } from './bot-group-operations'
 import type { ListedHostBots } from './host-bot-listing'
-import { mobileBotAvatarSource } from './host-bot-row-facts'
+import { mobileBotAvatarSource, mobileBotGroupFaces } from './host-bot-row-facts'
 import { MobileBotAvatar } from './MobileBotAvatar'
 import { MobileBotFaceStack } from './MobileBotFaceStack'
 
@@ -45,22 +44,18 @@ type Entry = Pick<BotHomeOwner, 'sidebarOrder' | 'createdAt'> & {
 
 /** The listing's bots and groups in their saved order, as the Bots section lists them in Manual. */
 export function botsReorderEntries(listing: ListedHostBots): Entry[] {
-  const face = (bot: ListedHostBots['bots'][number]) => ({
-    id: bot.id,
-    avatar: mobileBotAvatarSource(bot)
-  })
   return sortBotsBySidebarOrder<Entry>([
     ...listing.bots.map((bot) => ({
       ...bot,
       key: `bot:${bot.id}`,
       kind: 'bot' as const,
-      faces: [face(bot)]
+      faces: [{ id: bot.id, avatar: mobileBotAvatarSource(bot) }]
     })),
     ...(listing.groups ?? []).map((group) => ({
       ...group,
       key: `group:${group.id}`,
       kind: 'group' as const,
-      faces: botGroupMemberBots(group, listing.bots).map(face)
+      faces: mobileBotGroupFaces(group, listing.bots)
     }))
   ])
 }

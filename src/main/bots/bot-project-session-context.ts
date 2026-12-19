@@ -219,13 +219,7 @@ function newOwnerHome(
   )
 }
 
-/** Builds a concise Bound Project section (+ optional fenced instructionsPath content) for a bot session's instructions. */
-async function buildBotBoundProjectInstructions(
-  project: Project,
-  localRepos: Repo[],
-  instructionsPath: string | undefined,
-  discovered: boolean
-): Promise<string> {
+function projectGuidance(project: Project, localRepos: Repo[]): string {
   const repoById = new Map(localRepos.map((repo) => [repo.id, repo]))
 
   const memberLines: string[] = []
@@ -256,66 +250,77 @@ async function buildBotBoundProjectInstructions(
     sections.push(`Repositories & folders:\n${memberLines.join('\n')}`)
   }
 
-  const primaryRoot =
-    localRepos[0]?.path ??
-    project.members?.find((member) => isLocalMemberSource(member))?.sourcePath ??
-    null
-  if (instructionsPath && primaryRoot) {
-    const content = await readBoundedProjectInstructions(primaryRoot, instructionsPath, discovered)
-    if (content) {
-      sections.push(
-        `### Project Instructions (\`${instructionsPath}\`)\n<project-instructions>\n${content}\n</project-instructions>`
-      )
-    }
-  }
-
   return sections.join('\n\n')
+}
+
+function projectContext(bot: Bot, store: BotSessionStore) {
+  const projects = store.getProjects?.().filter((row) => row.id === bot.projectId)
+  if (projects?.length !== 1) {
+    return null
+  }
+  const [project] = projects
+  const repos = collectProjectLocalRepos(project, store)
+  const [primary] = repos
+  return {
+    projectId: project.id,
+    guidance: projectGuidance(project, repos),
+    root: primary?.path ?? project.members?.find(isLocalMemberSource)?.sourcePath,
+    repoId: primary?.id,
+    addedAt: primary?.addedAt,
+    explicit: project.config?.instructionsPath?.trim() || undefined
+  }
 }
 
 export async function appendBotBoundProjectInstructions(
   base: string | null,
-  bot: Bot | null,
+  snapshot: Bot | null,
   getStore: () => BotSessionStore,
   record: HomeLaunch,
   rootOfSession?: (id: string) => string
 ): Promise<string | null> {
-  if (!base || !bot?.projectId) {
+  if (!base || !snapshot) {
     return base
   }
   const store = getStore()
-  const project = findBoundProject(bot, store)
-  if (!project) {
+  const bot = store.getBots?.().find((entry) => entry.id === snapshot.id)
+  let context = bot && projectContext(bot, store)
+  if (!bot || !context) {
     return base
   }
-  const repos = collectProjectLocalRepos(project, store)
-  const explicit = project.config?.instructionsPath?.trim()
   const source =
-    !explicit &&
-    bot.loadProjectAgentsMd &&
-    newOwnerHome(bot, record, rootOfSession) &&
-    canDiscoverAgentsMd(project, repos, store)
-      ? agentsMdBinding(project.id, repos[0])
+    !context.explicit && bot.loadProjectAgentsMd && newOwnerHome(bot, record, rootOfSession)
+      ? currentAgentsMdBinding(bot, store)
       : undefined
-  const discover = matchesAgentsMdBinding(bot.loadProjectAgentsMd, source)
-  const projectBlock = await buildBotBoundProjectInstructions(
-    project,
-    repos,
-    discover ? 'AGENTS.md' : explicit,
-    discover
-  )
-  if (discover) {
-    // Re-read the entire decision after I/O. The same project ID can now point at another checkout.
+  let file =
+    context.explicit ??
+    (matchesAgentsMdBinding(bot.loadProjectAgentsMd, source) ? 'AGENTS.md' : undefined)
+  // Rebuild guidance from the current binding after I/O. Follow a changed explicit path at most once.
+  for (let attempt = 0; attempt < 2 && file && context.root; attempt++) {
+    const content = await readBoundedProjectInstructions(context.root, file, !context.explicit)
     const latest = getStore()
     const current = latest.getBots?.().find((entry) => entry.id === bot.id)
-    if (
-      !current ||
-      !newOwnerHome(current, record, rootOfSession) ||
-      !matchesAgentsMdBinding(current.loadProjectAgentsMd, source) ||
-      !matchesAgentsMdBinding(currentAgentsMdBinding(current, latest), source) ||
-      findBoundProject(current, latest)?.config?.instructionsPath?.trim()
-    ) {
+    const next = current && projectContext(current, latest)
+    if (!current || !next) {
       return base
     }
+    if (
+      context.projectId === next.projectId &&
+      context.repoId === next.repoId &&
+      context.addedAt === next.addedAt &&
+      context.root === next.root &&
+      context.explicit === next.explicit &&
+      (context.explicit ||
+        (newOwnerHome(current, record, rootOfSession) &&
+          matchesAgentsMdBinding(current.loadProjectAgentsMd, source) &&
+          matchesAgentsMdBinding(currentAgentsMdBinding(current, latest), source)))
+    ) {
+      const section = content
+        ? `\n\n### Project Instructions (\`${file}\`)\n<project-instructions>\n${content}\n</project-instructions>`
+        : ''
+      return `${base}\n\n${next.guidance}${section}`
+    }
+    context = next
+    file = next.explicit
   }
-  return `${base}\n\n${projectBlock}`
+  return `${base}\n\n${context.guidance}`
 }
