@@ -9,6 +9,7 @@ import type {
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { runJournalTransaction } from '../native-chat/agent-session-journal/database/journal-database'
+import { readJournalDomainBotMemorySources } from '../native-chat/agent-session-journal/journal-domain-bot-memory-sources'
 import { writeJournalDomainCurrentItem } from '../native-chat/agent-session-journal/journal-domain-current-item'
 import {
   readJournalDomainOperationWindow,
@@ -48,11 +49,27 @@ const message = (role: 'user' | 'assistant' | 'reasoning', text: string): AgentJ
   blocks: [{ type: 'text', text }]
 })
 
+type ChatRow = [string, AgentJournalItemBody, AgentJournalRenderItem['turnScope']]
+
+function seedChat(database: Database, rows: ChatRow[]): void {
+  migrateJournalDomainSchema(database)
+  database
+    .prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+    VALUES('chat','workspace','epoch',?,1)`)
+    .run(rows.length)
+  runJournalTransaction(database, () => {
+    for (const [index, [itemId, body, turnScope]] of rows.entries()) {
+      const item = { itemId, revision: 1, sequence: index + 1, observedAt: 10, body, turnScope }
+      writeJournalDomainCurrentItem(database, target, { item, hidden: false, ownerFence: 1 })
+    }
+  })
+}
+
 // #70980: one long chat's tool calls and reasoning passed the reply limit, and no chat was tidied.
 it("reads Tidy-up's lines without tool calls or reasoning, but keeps a row of no known turn", async () => {
   const thread = { kind: 'thread' } as const
   const inTurn = (turnItemId: string) => ({ kind: 'turn', turnItemId }) as const
-  const rows: [string, AgentJournalItemBody, AgentJournalRenderItem['turnScope']][] = [
+  const rows: ChatRow[] = [
     ['ask', message('user', 'Ship it today.'), thread],
     ['turn', { kind: 'turn', turnId: 't1', state: 'completed', userItemId: 'ask' }, thread],
     ['reasoning', message('reasoning', 'Which release?'), inTurn('turn')],
@@ -68,15 +85,7 @@ it("reads Tidy-up's lines without tool calls or reasoning, but keeps a row of no
     ['turn-2', { kind: 'turn', turnId: 't2', state: 'completed' }, thread],
     ['reply-2', message('assistant', 'Not for the owner.'), inTurn('turn-2')]
   ]
-  migrateJournalDomainSchema(db)
-  db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
-    VALUES('chat','workspace','epoch',?,1)`).run(rows.length)
-  runJournalTransaction(db, () => {
-    for (const [index, [itemId, body, turnScope]] of rows.entries()) {
-      const item = { itemId, revision: 1, sequence: index + 1, observedAt: 10, body, turnScope }
-      writeJournalDomainCurrentItem(db, target, { item, hidden: false, ownerFence: 1 })
-    }
-  })
+  seedChat(db, rows)
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the stubbed host lookup takes the runtime.
   const read = await botChatReads({} as OrcaRuntimeService).messagesSince('chat', 5)
@@ -95,6 +104,46 @@ it("reads Tidy-up's lines without tool calls or reasoning, but keeps a row of no
     { by: 'bot', text: 'On it.' },
     { by: 'owner', text: 'Thanks.' }
   ])
+})
+
+it('keeps a pending sender before a late result of the previous turn after a restart', async () => {
+  const chat = new Database(':memory:')
+  const thread = { kind: 'thread' } as const
+  const prior = { kind: 'turn', turnItemId: 't1' } as const
+  const ask = (memorySource: string): AgentJournalMessageItem => ({
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'Save this' }],
+    memorySource
+  })
+  const turn = (turnId: string, userItemId: string): AgentJournalItemBody => ({
+    kind: 'turn',
+    turnId,
+    userItemId,
+    state: 'completed',
+    outcome: 'success'
+  })
+  try {
+    seedChat(chat, [
+      ['first', ask('Bob'), thread],
+      ['t1', turn('t1', 'first'), thread],
+      ['steer', ask('Ally'), prior],
+      ['pending', ask('Sam'), thread],
+      ['late', message('assistant', 'Done'), prior],
+      ['next', ask('Dana'), thread],
+      ['t2', turn('t2', 'next'), thread]
+    ])
+    const scope = new JournalSqlScope(chat, target.sessionId, target.epoch)
+    const journal = botChatJournal(async () => ({
+      operationWindow: async (anchors) => readJournalDomainOperationWindow(scope, anchors),
+      botMemorySources: async (after) => readJournalDomainBotMemorySources(scope, after),
+      turnRanSince: async () => false
+    }))
+    const sources = await journal.sourcesAfter('chat', null, 't2')
+    expect(sources.places.map(({ place }) => place)).toEqual(['Sam', 'Dana'])
+  } finally {
+    chat.close()
+  }
 })
 
 it('reads a real SQLite peer latest turn without hitting submissions or returning prior turns', async () => {

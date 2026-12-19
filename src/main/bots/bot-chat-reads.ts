@@ -16,7 +16,13 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { type BotChatJournal, NO_BOT_MEMORY_SOURCES } from './bot-turn-rows'
 import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 import type { JournalSqlReaderPool } from '../native-chat/agent-session-journal/journal-sql-reader-pool'
-import { gatherBotMemorySources } from '../../shared/bots/bot-memory-source'
+import {
+  type BotMemorySources,
+  botMemorySourcesOf,
+  gatherBotMemorySources
+} from '../../shared/bots/bot-memory-source'
+import { isRootAgentJournalItem } from '../../shared/agent-session/journal/agent-session-journal-producer'
+import { readAgentJournalTurnOutcome } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 
 export type BotChatReads = {
   /** At least every user and assistant message observed at or after `since`, with the rows and
@@ -34,6 +40,63 @@ export type BotChatReads = {
     /** Filled with the operations whose latest send was refused before reaching the agent. */
     neverReached?: Set<string>
   ) => Promise<Map<string, BotGroupTurnStretch>>
+}
+
+// On a cold resume, a user message can precede a late result of the previous turn.
+async function resumedSources(
+  journal: Pick<JournalSqlReads, 'operationWindow'> &
+    Partial<Pick<JournalSqlReads, 'canonicalItemIds'>>,
+  turnId: string
+): Promise<BotMemorySources | null> {
+  const {
+    snapshot: { items }
+  } = await journal.operationWindow({
+    latestTurns: 1,
+    anchorsOnly: true,
+    indexedOnly: true,
+    turnShape: true,
+    withoutSends: true,
+    withoutReasoning: true
+  })
+  const turns = items.filter((item) => item.body.kind === 'turn' && isRootAgentJournalItem(item))
+  const current = turns.at(-1)
+  const previous = turns.at(-2)
+  if (
+    current?.body.kind !== 'turn' ||
+    current.body.turnId !== turnId ||
+    readAgentJournalTurnOutcome(current.body) !== 'success' ||
+    previous?.body.kind !== 'turn' ||
+    previous.body.state !== 'completed' ||
+    readAgentJournalTurnOutcome(previous.body) !== 'success'
+  ) {
+    return null
+  }
+  const key = previous.body.userItemId
+  if (!key || key === current.body.userItemId) {
+    return null
+  }
+  let opener = items.find((item) => item.itemId === key)
+  if (!opener && journal.canonicalItemIds) {
+    const [alias] = await journal.canonicalItemIds([key])
+    opener = items.find((item) => item.itemId === alias?.canonicalItemId)
+  }
+  if (
+    opener?.body.kind !== 'message' ||
+    opener.body.role !== 'user' ||
+    opener.sequence > previous.sequence
+  ) {
+    return null
+  }
+  return botMemorySourcesOf(
+    items
+      .filter(
+        (item) =>
+          item.sequence >= opener.sequence &&
+          item !== opener &&
+          !(item.turnScope?.kind === 'turn' && item.turnScope.turnItemId === previous.itemId)
+      )
+      .map((item) => item.body)
+  )
 }
 
 /** A bot's chats as its turn ends read them, from the installed host; nothing before one is. */
@@ -77,8 +140,19 @@ export function botChatJournal(
     return matched.slice(0, limit)
   }
   return {
-    sourcesAfter: async (sessionId, after) =>
-      (await (await readSession(sessionId))?.botMemorySources(after)) ?? NO_BOT_MEMORY_SOURCES,
+    sourcesAfter: async (sessionId, after, resumedTurnId) => {
+      const journal = await readSession(sessionId)
+      if (!journal) {
+        return NO_BOT_MEMORY_SOURCES
+      }
+      if (resumedTurnId && after === null) {
+        const sources = await resumedSources(journal, resumedTurnId).catch(() => null)
+        if (sources) {
+          return sources
+        }
+      }
+      return journal.botMemorySources(after)
+    },
     sourcesAfterMany: async (sessions) => {
       if (sessions.length === 0) {
         return NO_BOT_MEMORY_SOURCES
