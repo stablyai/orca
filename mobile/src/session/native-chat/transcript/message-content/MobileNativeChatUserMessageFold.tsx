@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Platform, Pressable, Text, View } from 'react-native'
 import {
   NATIVE_CHAT_USER_MESSAGE_MAX_UNFOLDED_LINES,
   nativeChatUserMessageFolds
@@ -10,6 +10,9 @@ import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styl
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import type { useMobileNativeChatFullMessage } from './MobileNativeChatFullContent'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { NATIVE_CHAT_SELECT_ALL_BOUNDARY_DATASET } from '../../../../../../src/shared/native-chat/input/selection/native-chat-select-all-boundary'
+
+const PROSE_BOUNDARY_PROPS = { dataSet: NATIVE_CHAT_SELECT_ALL_BOUNDARY_DATASET }
 
 export function MobileNativeChatUserMessageFold({
   text,
@@ -42,15 +45,16 @@ export function MobileNativeChatUserMessageFold({
     lineSpacing
   // Native clips measure at the folded height; use >= with rounding tolerance or expanding to measure would loop.
   const folds = longText && (height === null || height >= clip - 1)
+  const prose = longText ? (
+    <View style={folds && !open ? { maxHeight: clip, overflow: 'hidden' } : undefined}>
+      <View onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>{children}</View>
+    </View>
+  ) : (
+    children
+  )
   return (
     <>
-      {longText ? (
-        <View style={folds && !open ? { maxHeight: clip, overflow: 'hidden' } : undefined}>
-          <View onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>{children}</View>
-        </View>
-      ) : (
-        children
-      )}
+      {Platform.OS === 'web' ? <View {...PROSE_BOUNDARY_PROPS}>{prose}</View> : prose}
       {(!longText || height !== null) && (folds || recovery) ? (
         <Pressable
           style={({ pressed }) => [styles.toggle, pressed && pressedStyle]}
