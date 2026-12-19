@@ -10,7 +10,13 @@ import { BotGroupFaces } from './BotGroupFaces'
 import { botErrorMessage } from './bot-presentation'
 
 /** The + menu's first item in a group's home: a new thread. */
-export function BotGroupNewThreadMenuItems({ group }: { group: BotGroup }): React.JSX.Element {
+export function BotGroupNewThreadMenuItems({
+  group,
+  onBeforeCreateTab
+}: {
+  group: BotGroup
+  onBeforeCreateTab?: () => boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const bots = useBots()
   const members = group.members.flatMap(
@@ -19,11 +25,14 @@ export function BotGroupNewThreadMenuItems({ group }: { group: BotGroup }): Reac
   return (
     <DropdownMenuItem
       variant="create"
-      onSelect={() =>
+      onSelect={() => {
+        if (onBeforeCreateTab && !onBeforeCreateTab()) {
+          return
+        }
         void startBotGroupThread(group).catch((error: unknown) =>
           toast.error(botErrorMessage(error))
         )
-      }
+      }}
     >
       <BotGroupFaces
         faces={botGroupTabFaces(members, (bot) => bot.id)}

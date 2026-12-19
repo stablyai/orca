@@ -52,6 +52,7 @@ type TabBarNewTabMenuBodyProps = {
   onNewSimulatorTab: TabBarStaticCreateMenuActions['onNewSimulatorTab']
   onNewFileTab: TabBarStaticCreateMenuActions['onNewFileTab']
   onOpenFileTab: TabBarStaticCreateMenuActions['onOpenFileTab']
+  onBeforeCreateTab?: () => boolean
   onOpenEntry: TabBarProps['onOpenEntry']
   bot: Bot | null
   sharedBot: SharedBotMenuOptions
@@ -89,6 +90,7 @@ export const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
   onNewSimulatorTab,
   onNewFileTab,
   onOpenFileTab,
+  onBeforeCreateTab,
   onOpenEntry,
   bot,
   sharedBot,
@@ -118,6 +120,7 @@ export const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
     onNewSimulatorTab,
     onNewFileTab,
     onOpenFileTab,
+    onBeforeCreateTab,
     queueNewActiveTerminalFocusAfterNewTabMenuClose,
     queueTerminalTabFocusAfterNewTabMenuClose,
     queueFocusAfterNewTabMenuClose
@@ -137,6 +140,7 @@ export const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
   } = createMenu
   const staticCreateMenuActions: TabBarStaticCreateMenuActions = {
     newTabMenuSurface,
+    onBeforeCreateTab,
     onNewTerminalTab,
     onNewTerminalWithShell,
     onNewBrowserTab,
@@ -195,7 +199,7 @@ export const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
       ) : null}
       {botGroup && !terminalOnly ? (
         <>
-          <BotGroupNewThreadMenuItems group={botGroup} />
+          <BotGroupNewThreadMenuItems group={botGroup} onBeforeCreateTab={onBeforeCreateTab} />
           {showStaticCreateMenuItems ? <DropdownMenuSeparator /> : null}
         </>
       ) : null}

@@ -3232,17 +3232,31 @@ html.native-shell body > .status-bar-change-notice-card {
     [data-worktree-card-slot='monitoring'],
     [data-worktree-card-slot='offline']
   ),
+[data-worktree-card-new-tab-menu-open]
+  [data-worktree-card-delete-covers-status]
+  :is(
+    [data-worktree-card-slot='time'],
+    [data-worktree-card-slot='working'],
+    [data-worktree-card-slot='monitoring'],
+    [data-worktree-card-slot='offline']
+  ),
 [data-worktree-card-hover-trigger]:focus-within
   [data-worktree-card-delete-covers-end]
   > :last-child:not(
     [data-worktree-title-inline-rename],
     [data-worktree-card-delete-covers-trailing]:focus-within:has(:focus-visible),
     :focus-visible
-  ) {
+  ),
+[data-worktree-card-new-tab-menu-open]
+  [data-worktree-card-delete-covers-end]
+  > :last-child:not([data-worktree-title-inline-rename]) {
   visibility: hidden;
 }
 
 [data-worktree-card-hover-trigger]:focus-within
+  [data-worktree-card-delete-covers-end]
+  > [data-worktree-title-inline-rename]:last-child,
+[data-worktree-card-new-tab-menu-open]
   [data-worktree-card-delete-covers-end]
   > [data-worktree-title-inline-rename]:last-child {
   margin-right: calc(var(--spacing) * 5.5);
@@ -3253,7 +3267,10 @@ html.native-shell body > .status-bar-change-notice-card {
     > :last-child:not([data-worktree-title-inline-rename]):focus-visible,
     > [data-worktree-card-delete-covers-trailing] :focus-visible
   )
-  ~ [data-workspace-delete-quick-action] {
+  ~ :is(
+    [data-workspace-delete-quick-action],
+    [data-workspace-new-tab-quick-action]:not([aria-expanded='true'])
+  ) {
   visibility: hidden;
 }
 
