@@ -23,7 +23,8 @@ import {
   MANAGED_AGENT_HOOK_REMOVERS,
   MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS,
   MANAGED_AGENT_HOOK_STATUS_READERS,
-  type ManagedAgentHookInstaller
+  type ManagedAgentHookInstaller,
+  type ManagedAgentHookInstallOptions
 } from './managed-agent-hook-registry'
 import {
   AGENT_HOOK_NOT_CONSENTED_DETAIL,
@@ -120,6 +121,19 @@ function reportInstallError(
   return errorStatus(agent, error)
 }
 
+async function runInstaller(
+  entry: ManagedAgentHookInstaller,
+  onInstallError: InstallOptions['onInstallError'],
+  options: ManagedAgentHookInstallOptions
+): Promise<AgentHookInstallStatus> {
+  const [agent, install] = entry
+  try {
+    return await install(options)
+  } catch (error) {
+    return reportInstallError(agent, error, onInstallError)
+  }
+}
+
 // Refresh owned scripts before CLI presence gating; user-wide configs may still invoke them.
 async function refreshExistingManagedScripts(
   options: InstallOptions,
@@ -132,10 +146,9 @@ async function refreshExistingManagedScripts(
       continue
     }
     try {
-      if (consentProfile && options.shouldContinue?.(agent) === false) {
-        continue
+      if (!consentProfile || options.shouldContinue?.(agent) !== false) {
+        await refresh()
       }
-      await refresh()
     } catch (error) {
       console.error(`[agent-hooks] Failed to refresh ${agent} managed script:`, error)
     }
@@ -146,41 +159,32 @@ export async function installManagedAgentHooks(
   settings: ManagedHookSettings = null,
   options: InstallOptions = {}
 ): Promise<AgentHookInstallStatus[]> {
-  const consentProfile = isAgentHookConsentProfile(settings, options.consentActive)
-  const isAllowed = (agent: AgentHookTarget) =>
-    isAgentHookInstallAllowed(settings, agent, options.consentActive)
+  const { consentActive, shouldContinue } = options
+  const consentProfile = isAgentHookConsentProfile(settings, consentActive)
+  const isAllowed = (a: AgentHookTarget) => isAgentHookInstallAllowed(settings, a, consentActive)
   await refreshExistingManagedScripts(options, isAllowed, consentProfile)
   const installers = selectedInstallers(options)
   const disabled = new Set(normalizeDisabledTuiAgents(settings?.disabledTuiAgents))
-  const targets = installers.flatMap(([agent]) => {
-    const target =
-      !disabled.has(agent) && isAllowed(agent) ? getManagedAgentHookTarget(agent) : null
-    return target ? [target] : []
-  })
-  const known =
-    consentProfile && options.knownPresentAgents?.length
-      ? new Set(options.knownPresentAgents)
-      : null
+  const targets = installers
+    .filter(([agent]) => !disabled.has(agent) && isAllowed(agent))
+    .flatMap(([agent]) => getManagedAgentHookTarget(agent) ?? [])
+  const known = consentProfile ? new Set(options.knownPresentAgents) : null
   let presenceByAgent: Awaited<ReturnType<typeof detectLocalManagedAgentCliPresence>> = {}
   let presenceErrorDetail: string | null = null
+  const detectOpts = { shouldHydrateShellPath: options.shouldHydrateShellPath }
   try {
-    presenceByAgent =
-      targets.length === 0 && installers.some(([agent]) => !isAllowed(agent))
-        ? {}
-        : await detectLocalManagedAgentCliPresence(targets, settings, {
-            shouldHydrateShellPath: options.shouldHydrateShellPath
-          })
+    if (targets.length > 0 || installers.every(([agent]) => isAllowed(agent))) {
+      presenceByAgent = await detectLocalManagedAgentCliPresence(targets, settings, detectOpts)
+    }
   } catch (error) {
     presenceErrorDetail = error instanceof Error ? error.message : String(error)
   }
 
-  const { shouldContinue } = options
   const stopIfDisabled = (agent: AgentHookTarget): AgentHookInstallStatus | null => {
-    if (!shouldContinue) {
-      return null
-    }
     try {
-      return shouldContinue(agent) ? null : skippedStatus(agent, 'hooks_disabled', DISABLED_DETAIL)
+      return shouldContinue && !shouldContinue(agent)
+        ? skippedStatus(agent, 'hooks_disabled', DISABLED_DETAIL)
+        : null
     } catch (error) {
       if (!consentProfile) {
         throw error
@@ -189,7 +193,8 @@ export async function installManagedAgentHooks(
     }
   }
   const results: AgentHookInstallStatus[] = []
-  for (const [agent, install] of installers) {
+  for (const entry of installers) {
+    const [agent] = entry
     const presence = presenceByAgent[agent]
     const skip = disabled.has(agent)
       ? skippedStatus(agent, 'agent_disabled', 'Agent is disabled in Settings.')
@@ -217,20 +222,16 @@ export async function installManagedAgentHooks(
       results.push(postStop)
       continue
     }
-    try {
-      results.push(
-        await install({
-          ...(options.userInitiated !== undefined ? { userInitiated: options.userInitiated } : {}),
-          ...(cliVersion ? { cliVersion } : {}),
-          ...(shouldContinue && (agent !== 'claude' || consentProfile)
-            ? { shouldContinue: () => shouldContinue(agent) }
-            : {}),
-          ...(settings ? { launchSettings: settings } : {})
-        })
-      )
-    } catch (error) {
-      results.push(reportInstallError(agent, error, options.onInstallError))
-    }
+    results.push(
+      await runInstaller(entry, options.onInstallError, {
+        ...(options.userInitiated !== undefined ? { userInitiated: options.userInitiated } : {}),
+        ...(cliVersion ? { cliVersion } : {}),
+        ...(shouldContinue && (agent !== 'claude' || consentProfile)
+          ? { shouldContinue: () => shouldContinue(agent) }
+          : {}),
+        ...(settings ? { launchSettings: settings } : {})
+      })
+    )
   }
   recordManagedAgentHookOutcomes(results)
   return results
