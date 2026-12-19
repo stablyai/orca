@@ -4,6 +4,7 @@ import type { PluginPanelBridgeServices } from './plugin-host-panel-method-bindi
 import type { PluginStatusBarState } from '../../status-bar/plugin-status-bar-state'
 import type { PluginRuntimeRpc } from './plugin-host-runtime-call'
 import type { PluginHostRendererActions } from '../../view/plugin-host-renderer-actions'
+import type { PluginPairedRuntimeHosts } from './plugin-paired-runtime-hosts'
 import {
   pluginSettingValueIssue,
   type PluginSettingContribution
@@ -24,6 +25,7 @@ export type PluginRuntimeDelegate = {
   resolveActiveWorktreeContext(): Promise<{
     worktreeId: string
     identityKey?: string
+    runtimeEnvironmentId?: string
     path: string
     branch: string
     displayName: string
@@ -57,6 +59,7 @@ export function bindPluginHostServices(input: {
   desktop?: PluginDesktopFrameServices | null
   panels?: PluginPanelBridgeServices | null
   renderer?: PluginHostRendererActions | null
+  pairedRuntimes?: PluginPairedRuntimeHosts | null
   /** The calling plugin's `contributes.settings`: defaults and value checks. */
   declaredSettings?: readonly PluginSettingContribution[]
   statusBar?: PluginStatusBarState | null
@@ -79,6 +82,7 @@ export function bindPluginHostServices(input: {
       : null,
     runtimeRpc: delegate.callRuntime ?? null,
     renderer: input.renderer ?? null,
+    pairedRuntimes: input.pairedRuntimes ?? null,
     resolveActiveWorktreeContext: async () => {
       const context = await delegate.resolveActiveWorktreeContext()
       if (!context) {
@@ -89,6 +93,9 @@ export function bindPluginHostServices(input: {
       return {
         worktreeId: context.worktreeId,
         ...(context.identityKey ? { identityKey: context.identityKey } : {}),
+        ...(context.runtimeEnvironmentId
+          ? { runtimeEnvironmentId: context.runtimeEnvironmentId }
+          : {}),
         branch: context.branch,
         displayName: context.displayName
       }

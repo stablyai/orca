@@ -38,6 +38,7 @@ import { captureChrome } from './plugin-view-chrome-capture'
 import { pickWorkspaceToShow } from './plugin-view-workspace-pick'
 import {
   openFolderWorkspace,
+  openRuntimeWorktree,
   openWorkspaceFile,
   pluginEditorOpened,
   runBuiltInAction
@@ -244,6 +245,8 @@ export async function handlePluginViewRequest(
         return runBuiltInAction(request)
       case 'open-folder-workspace':
         return openFolderWorkspace(request)
+      case 'open-runtime-worktree':
+        return openRuntimeWorktree(request)
       case 'end-capture': {
         endPluginShotReplay()
         usePluginViewCaptureStore.getState().end(request.captureId)
