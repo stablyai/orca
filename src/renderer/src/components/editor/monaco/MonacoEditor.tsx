@@ -156,9 +156,11 @@ export default function MonacoEditor({
     }
     return getMonacoAutoHeightForContent(content, autoHeightLineHeight)
   }, [autoHeight, content, autoHeightLineHeight])
-  const editorHeight = autoHeight ? (autoHeightContentHeight ?? estimatedAutoHeight ?? 80) : null
+  const renderedEditorHeight = autoHeight
+    ? (autoHeightContentHeight ?? estimatedAutoHeight ?? 80)
+    : null
   const autoHeightUsesInternalScroll =
-    autoHeight && isMonacoAutoHeightCapped(editorHeight, autoHeightLineHeight)
+    autoHeight && isMonacoAutoHeightCapped(renderedEditorHeight, autoHeightLineHeight)
   // The React wrapper skips first post-remount value sync; reconcile retained models from live contentRef, never the possibly stale lastSyncedContentRef.
   const contentRef = useRef(content)
   // Refresh before this component's later layout effects and paint so sync bridges and event handlers read current props.
@@ -378,7 +380,7 @@ export default function MonacoEditor({
           ? 'relative'
           : `relative grid h-full grid-cols-1 grid-rows-[minmax(0,1fr)_auto] ${MONACO_CARD_INSET_CLASS}`
       }
-      style={editorHeight === null ? undefined : { height: editorHeight }}
+      style={renderedEditorHeight === null ? undefined : { height: renderedEditorHeight }}
     >
       <MonacoMarkdownAnnotationOverlay
         shouldShowMarkdownAnnotations={annotations.shouldShowMarkdownAnnotations}
@@ -390,7 +392,7 @@ export default function MonacoEditor({
       />
       <Editor
         key={modelUri}
-        height={editorHeight === null ? '100%' : `${editorHeight}px`}
+        height={renderedEditorHeight === null ? '100%' : `${renderedEditorHeight}px`}
         language={language}
         // Use defaultValue because Orca owns later content sync; controlled values would duplicate setValue.
         defaultValue={content}
