@@ -23,8 +23,14 @@ runs:
         const hash = createHash('sha256')
           .update(execFileSync('rustc', ['-Vv']))
           .update(orcaSidecarFingerprint(process.cwd(), platform, arch))
-        if (platform === 'linux') hash.update(orcaTerminalHostFingerprint(process.cwd(), platform, arch))
+        const binaries = [`native/orca-sidecar/.build/${platform}-${arch}/orca-sidecar${platform === 'win32' ? '.exe' : ''}`]
+        if (platform === 'linux') {
+          hash.update(orcaTerminalHostFingerprint(process.cwd(), platform, arch))
+          binaries.push(`native/orca-terminal-host/.build/linux-${arch}/orca-terminal-host`)
+        }
+        const files = binaries.flatMap(path => [path, path + '.sha256'])
         appendFileSync(process.env.GITHUB_OUTPUT, `key=desktop-rust-v1-${platform}-${arch}-${hash.digest('hex')}\n`)
+        appendFileSync(process.env.GITHUB_OUTPUT, `files<<EOF\n${files.join('\n')}\nEOF\n`)
         NODE
 
     - uses: actions/cache/restore@v5
@@ -32,9 +38,7 @@ runs:
       continue-on-error: true
       with:
         key: ${{ steps.identity.outputs.key }}
-        path: |
-          native/orca-sidecar/.build
-          native/orca-terminal-host/.build/linux-*
+        path: ${{ steps.identity.outputs.files }}
 
     - name: Build or validate desktop helpers
       if: inputs.warm == 'true'
@@ -45,11 +49,24 @@ runs:
           node config/scripts/native-build/build-orca-terminal-host.mjs
         fi
 
+    - name: Limit cache inputs to 16 MiB per platform
+      id: size
+      if: inputs.warm == 'true'
+      shell: bash
+      env:
+        FILES: ${{ steps.identity.outputs.files }}
+      run: |
+        node --input-type=module <<'NODE'
+        import { appendFileSync, statSync } from 'node:fs'
+        const bytes = process.env.FILES.trim().split(/\r?\n/).reduce((sum, file) => sum + statSync(file).size, 0)
+        console.log(`Desktop Rust cache inputs: ${bytes} bytes`)
+        if (bytes <= 16 * 1024 * 1024) appendFileSync(process.env.GITHUB_OUTPUT, 'fits=true\n')
+        else console.log('::warning::Skipping oversized desktop Rust cache')
+        NODE
+
     - uses: actions/cache/save@v5
-      if: inputs.warm == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.restore.outputs.cache-hit != 'true'
+      if: steps.size.outputs.fits == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.restore.outputs.cache-hit != 'true'
       continue-on-error: true
       with:
         key: ${{ steps.identity.outputs.key }}
-        path: |
-          native/orca-sidecar/.build
-          native/orca-terminal-host/.build/linux-*
+        path: ${{ steps.identity.outputs.files }}
