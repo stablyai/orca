@@ -44,6 +44,7 @@ import {
   pendingVmCheckouts,
   publishPendingVmCheckoutRepoChanges
 } from '../../../ephemeral-vm/pending-vm-checkouts'
+import { listEphemeralVmRuntimes } from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 
 export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
   getDeviceRegistry(): DeviceRegistry | null {
@@ -184,6 +185,10 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
           getWorkspaceSession: (hostId) => this.runtime.getWorkspaceSessionForHost(hostId),
           recipeEnvironmentsFor: (hostId) =>
             this.runtime.describeRecipeWorkspaceEnvironments(hostId),
+          asleepRuntimesFor: (environmentId) =>
+            listEphemeralVmRuntimes(this.userDataPath).filter(
+              (runtime) => runtime.runtimeEnvironmentId === environmentId
+            ),
           pendingVmCheckouts: () => pendingVmCheckouts.current()
         })
       : null
