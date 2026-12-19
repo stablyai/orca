@@ -83,3 +83,6 @@
 /resources/plugins/declarative/orca-test*.mjs linguist-generated=true -diff
 # Bundled plugin contentHash is computed over file bytes.
 /resources/plugins/launch/** text eol=lf
+
+# Hub panel templates run under bash, which rejects CRLF.
+/src/packages/quibo/examples/panels/*.sh text eol=lf
