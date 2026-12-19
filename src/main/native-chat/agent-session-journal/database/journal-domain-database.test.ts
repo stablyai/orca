@@ -1,3 +1,7 @@
+import { checkQueuedEditCapacity } from '../journal-sql-queue-edit-capacity'
+import { QUEUED_MESSAGES_PUBLISHED_MAX_BYTES } from '../queued-messages/queued-message-published-bytes'
+import { protectAudioJournal } from './journal-domain-migrations'
+import { assertJournalChatReadable } from '../replay/journal-open-failure'
 import { JOURNAL_LEGACY_SOURCE_RECEIPT } from './journal-legacy-source-receipt'
 import { captureJournalLegacySourceReceipt } from './journal-legacy-source-capture'
 import { createHash } from 'node:crypto'
@@ -377,6 +381,56 @@ it('refuses a version-4 source missing required agent_session_records without pu
     /no such table: agent_session_records/
   )
   expect(existsSync(journalDomainDatabasePath(root))).toBe(false)
+})
+
+it('protects room for a returned recording when replacing a queue card', () => {
+  const db = open(join(directory(), 'edit.db'))
+  const target = { sessionId: 'chat', epoch: 'ep' }
+  const body = (text: string) => ({
+    kind: 'message' as const,
+    role: 'user' as const,
+    blocks: [{ type: 'text' as const, text }]
+  })
+  db.prepare(`INSERT INTO journal_submission_attempts
+    (session_id,epoch,message_id,attempt_sequence,attempt_index,current,item_id,ordinal,
+     submitted_at,fingerprint,dispatch_state,admission_body_json,payload_json)
+    VALUES ('chat','ep','mic',1,0,1,'item',1,1,'fp','pending',?,'{}')`).run(
+    JSON.stringify({
+      ...body(''),
+      blocks: [{ type: 'audio', dataUrl: 'data:audio/wav;base64,AAAA' }]
+    })
+  )
+  const insert = db.prepare(`INSERT INTO journal_queue_cards
+    (session_id,epoch,message_id,revision,state,position,payload_json)
+    VALUES ('chat','ep',?,1,'waiting',?,?)`)
+  insert.run('edit', 1, JSON.stringify({ body: body('old') }))
+  const room = QUEUED_MESSAGES_PUBLISHED_MAX_BYTES - 256 - JSON.stringify(body('')).length * 2
+  insert.run('other', 2, JSON.stringify({ body: body('x'.repeat(room)) }))
+  const edit = (size: number) => checkQueuedEditCapacity(db, target, 'edit', body('x'.repeat(size)))
+  expect(() => edit(128)).not.toThrow()
+  expect(() => edit(256)).toThrow('agent_session_operation_invalid')
+  db.exec("UPDATE journal_submission_attempts SET dispatch_state='accepted'")
+  expect(() => edit(256)).not.toThrow()
+})
+
+it('publishes the audio reader requirement atomically and keeps it across reopen', () => {
+  const filename = join(directory(), 'audio.db')
+  const { db } = openJournalDomainDatabase(filename)
+  const version = () => Number(db.pragma('user_version', { simple: true }))
+  const previousReader = 2
+  expect(version()).toBe(previousReader)
+  db.exec('BEGIN')
+  protectAudioJournal(db)
+  db.exec('ROLLBACK')
+  expect(version()).toBe(previousReader)
+  runJournalTransaction(db, () => protectAudioJournal(db))
+  expect(version()).toBe(3)
+  expect(() => assertJournalChatReadable(version() > previousReader)).toThrow()
+  db.close()
+  const reopened = openJournalDomainDatabase(filename)
+  cleanup.push(() => reopened.db.close())
+  expect(reopened.readOnly).toBe(false)
+  expect(reopened.db.pragma('user_version', { simple: true })).toBe(3)
 })
 
 it('opens a newer store read-only before changing persistent pragmas or its only version ledger', () => {

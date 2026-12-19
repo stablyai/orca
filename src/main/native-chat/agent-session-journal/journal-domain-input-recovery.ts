@@ -30,8 +30,8 @@ import {
 import { appendJournalSqlEvent } from './journal-sql-event-tail'
 import { journalSqlFailure } from './journal-sql-failure'
 import {
-  publishedQueuedBodyBytes,
-  queuedMessagePublishedBytesRefusal
+  QUEUED_BODIES_SQL,
+  queuedSendBytesRefusal
 } from './queued-messages/queued-message-published-bytes'
 
 export type JournalDomainInputRecoveryOperation = Extract<
@@ -222,15 +222,8 @@ function holdUnsent(
       const existingCard =
         body !== null && journalDomainQueueRow(db, target, submission.clientMessageId)
       if (body && returned && !existingCard) {
-        const queuedBytes = Number(
-          db
-            .prepare(`SELECT COALESCE(SUM(length(CAST(json_extract(payload_json,'$.body') AS BLOB))),0) AS bytes
-              FROM journal_queue_cards WHERE session_id=? AND epoch=? AND state IN ('waiting','returned')`)
-            .get(target.sessionId, target.epoch)!.bytes
-        )
-        if (
-          queuedMessagePublishedBytesRefusal(queuedBytes + publishedQueuedBodyBytes(body), true)
-        ) {
+        const rows = db.prepare(QUEUED_BODIES_SQL).all(target.sessionId, target.epoch, '[]')
+        if (queuedSendBytesRefusal(rows, body, true, 'return')) {
           body = null
         }
       }

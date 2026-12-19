@@ -4,6 +4,7 @@ import {
   type NativeChatMessage
 } from '../../../shared/native-chat/native-chat-types'
 import { NATIVE_CHAT_NOTICE_COPY } from '../../../shared/native-chat/transcript/notices/native-chat-notice'
+import { codexTurnItemBlocks } from './codex-turn-item-blocks'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
@@ -85,7 +86,17 @@ function codexResponseItem(
     if (!role) {
       return null
     }
-    const decodedBlocks = claudeContentBlocks(payload.content)
+    const decodedBlocks = Array.isArray(payload.content)
+      ? payload.content.flatMap((part) => {
+          const type = asRecord(part)?.type
+          return type === 'audio' ||
+            type === 'Audio' ||
+            type === 'input_audio' ||
+            type === 'input_text'
+            ? codexTurnItemBlocks([part])
+            : claudeContentBlocks([part])
+        })
+      : claudeContentBlocks(payload.content)
     const blocks =
       role === 'user' ? decodedBlocks.filter((block) => !isSkillContext(block)) : decodedBlocks
     if (blocks.length === 0) {
@@ -238,45 +249,6 @@ function codexCompactionMarker(id: string, timestamp: number | null): NativeChat
     timestamp,
     source: 'transcript'
   }
-}
-
-function codexTurnItemBlocks(content: unknown): NativeChatBlock[] {
-  if (!Array.isArray(content)) {
-    return []
-  }
-  const blocks: NativeChatBlock[] = []
-  for (const value of content) {
-    const item = asRecord(value)
-    if (!item) {
-      continue
-    }
-    if (
-      item.type === 'text' ||
-      item.type === 'Text' ||
-      item.type === 'input_text' ||
-      item.type === 'output_text'
-    ) {
-      const text = extractString(item.text)
-      if (text) {
-        blocks.push({ type: 'text', text })
-      }
-      continue
-    }
-    if (item.type === 'image' || item.type === 'Image' || item.type === 'input_image') {
-      const url = extractString(item.image_url) ?? extractString(item.url)
-      if (url) {
-        blocks.push({ type: 'image-ref', url })
-      }
-      continue
-    }
-    if (item.type === 'local_image' || item.type === 'LocalImage') {
-      const path = extractString(item.path)
-      if (path) {
-        blocks.push({ type: 'image-ref', path })
-      }
-    }
-  }
-  return blocks
 }
 
 /** Preserve raw argument shape for all consumers; callers needing structure decode it themselves. */

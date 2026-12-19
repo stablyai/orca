@@ -1,3 +1,4 @@
+import { translate } from '@/i18n/i18n'
 import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalSubmission } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
@@ -31,7 +32,10 @@ import {
 } from '../../../../../../../shared/agent-session/failures/agent-session-write-failure'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
-import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
+import {
+  currentAudioReaders,
+  type StructuredAgentSessionPendingSend
+} from './structured-agent-session-pending-sends'
 import { answersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import { SHARED_BOT_HOST_ERRORS } from '../../../../../../../shared/bots/shared-bot-hosts'
 // Only agentSession.send mutates; stops during earlier local/read-only work prove the request never went out.
@@ -137,8 +141,6 @@ export async function attemptStructuredAgentSessionSend(args: {
   const shared = answersAsTeammateDevice(target)
   let fence: number | null
   let body = entry.body
-  const sendOptionsAgent =
-    entry.optionsAgent && isStructuredAgentId(entry.optionsAgent) ? entry.optionsAgent : undefined
   try {
     // A shared host is checked by its share (and holds the message while away), not by a probe.
     if (target.kind === 'environment' && !shared) {
@@ -164,6 +166,36 @@ export async function attemptStructuredAgentSessionSend(args: {
   if (fence === null && !shared) {
     return { kind: 'not-sent', parts: NOT_SENT }
   }
+  let sendOptions = entry.options
+  let sendSelection = entry.selection
+  let sendOptionsAgent =
+    entry.optionsAgent && isStructuredAgentId(entry.optionsAgent) ? entry.optionsAgent : undefined
+  // Selection may change during recording or the asynchronous compatibility checks.
+  if (entry.audio) {
+    const { audioAdmitted, audioSelection } = currentAudioReaders(entry)
+    if (!audioAdmitted?.()) {
+      return {
+        kind: 'not-sent',
+        parts: [
+          {
+            text: translate(
+              'components.native-chat.queuedMessages.audioModelUnsupported',
+              'Switch to a model that accepts audio and retry.'
+            )
+          }
+        ]
+      }
+    }
+    const liveSelection = audioSelection?.()
+    if (liveSelection) {
+      sendOptions = liveSelection.options
+      sendSelection = liveSelection.selection
+      sendOptionsAgent =
+        liveSelection.optionsAgent && isStructuredAgentId(liveSelection.optionsAgent)
+          ? liveSelection.optionsAgent
+          : undefined
+    }
+  }
   args.beforeIssue()
   const params = structuredAgentSessionMessageSendMutation({
     sessionId: entry.sessionId,
@@ -171,8 +203,8 @@ export async function attemptStructuredAgentSessionSend(args: {
     expectedRuntimeFence: fence,
     body,
     ...(entry.delivery ? { delivery: entry.delivery } : {}),
-    ...(entry.options ? { options: entry.options } : {}),
-    ...(entry.selection !== undefined ? { selection: entry.selection } : {}),
+    ...(sendOptions ? { options: sendOptions } : {}),
+    ...(sendSelection !== undefined ? { selection: sendSelection } : {}),
     ...(sendOptionsAgent ? { optionsAgent: sendOptionsAgent } : {}),
     ...(entry.targetSelection ? { targetSelection: entry.targetSelection } : {}),
     ...(entry.usageLimitContinuationOfTurnItemId

@@ -47,6 +47,7 @@ export type NativeChatStructuredComposerTransport = {
   ) => Promise<StructuredAgentSessionCommandOutcome>
   optionsSurface: SessionOptionsSurface
   optionSnapshot: SessionOptionDescriptor[]
+  audioModel?: string
   optionPickerRequest?: NativeChatOptionPickerRequest | null
   harnessSwitch?: NativeChatHarnessSwitchControl | null
   /** Use host-reported slash commands, falling back to curated catalogs for older hosts. */

@@ -7,6 +7,11 @@ import {
   compileCodexMessageOptions
 } from '../../../../shared/agent-session/options/codex-message-compiler'
 import { steerCodexTurn } from './codex-structured-turn-steer'
+import {
+  checkReceivingTurn,
+  hasCodexAudioBlocks,
+  verifyFreshAudio
+} from './codex-structured-audio-capability'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { turnInputFor } from './codex-structured-message-options'
@@ -69,6 +74,9 @@ export async function startCodexTurn(
   if (steered) {
     return steered
   }
+  const verifiedAudioModel = hasCodexAudioBlocks(input.body)
+    ? await verifyFreshAudio(host, input)
+    : undefined
   let previousApplied = host.appliedTurnOptions
   let previousInput = host.appliedTurnInputOptions
   let previousOptions: Map<string, string> | null | undefined
@@ -92,9 +100,24 @@ export async function startCodexTurn(
     ) {
       throw new StructuredAgentSessionInputNotAdmitted(undefined, 'permission')
     }
+    inputChoices = input.executionOptions ?? input.turnOptions ?? Object.fromEntries(host.options)
+    requested = {
+      interactionMode: 'default',
+      ...compileCodexMessageOptions(
+        captureCodexMessageCompilerInputs(host),
+        input.turnOptions ?? Object.fromEntries(host.options)
+      )
+    }
+    const { interactionMode, ...nativeOptions } = requested
+    const { receivingModel, open, opening } = checkReceivingTurn(
+      host,
+      input,
+      body,
+      nativeOptions,
+      verifiedAudioModel
+    )
     previousApplied = host.appliedTurnOptions
     previousInput = host.appliedTurnInputOptions
-    inputChoices = input.executionOptions ?? input.turnOptions ?? Object.fromEntries(host.options)
     previousOptions = input.turnOptions ? new Map(host.options) : null
     if (input.turnOptions) {
       host.options.clear()
@@ -104,14 +127,6 @@ export async function startCodexTurn(
         host.options.set(key, value)
       }
     }
-    requested = {
-      interactionMode: 'default',
-      ...compileCodexMessageOptions(
-        captureCodexMessageCompilerInputs(host),
-        input.turnOptions ?? Object.fromEntries(host.options)
-      )
-    }
-    const { interactionMode, ...nativeOptions } = requested
     const collaborationMode = {
       mode: interactionMode,
       settings: {
@@ -138,13 +153,6 @@ export async function startCodexTurn(
     host.appliedTurnInputOptions = knownInput
     discardSettingsAttempt = host.appliedSettings?.attempt(requested)
     enqueued = true
-    // turn/start can steer into a running turn, or one Codex answered but Orca has not yet seen
-    // start: an echo in one of these joined it.
-    const open = host.activeTurnIds ?? new Set<string>()
-    const opening = [
-      host.dispatchEchoes.answeredUnopenedTurn(host.threadId, open),
-      host.dispatchEchoes.answeredTurnLeftUnopened(host.threadId, open)
-    ].filter((turnId): turnId is string => turnId !== null)
     host.dispatchEchoes.expect(input.clientMessageId, host.threadId, 'start', undefined, [
       ...open,
       ...opening
@@ -172,6 +180,9 @@ export async function startCodexTurn(
               // Record before the rest of the reply's stdout chunk is translated.
               const turnId = readCodexTurnId(reply)
               if (turnId) {
+                if (receivingModel && !open.has(turnId) && !opening.includes(turnId)) {
+                  host.activeTurnModels?.set(turnId, receivingModel)
+                }
                 host.dispatchEchoes.repliedTurn(input.clientMessageId, host.threadId, turnId)
               }
               input.onReply?.()

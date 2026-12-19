@@ -1,3 +1,4 @@
+import { protectAudioBody } from './database/journal-domain-migrations'
 import type Database from '../../sqlite/sync-database'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionJournalProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
@@ -161,7 +162,7 @@ export function applyJournalDomainSubmission(
     revision: 0,
     sequence,
     observedAt: savedAt,
-    body: input.body,
+    body: protectAudioBody(db, input.body),
     turnScope: scope
   }
   const ordinal = Number(

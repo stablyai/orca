@@ -25500,6 +25500,8 @@
         "accept": "Aceitar sugestão"
       },
       "queuedMessages": {
+        "audioHeld": "Tente enviar a gravação novamente ou descarte-a antes de enviar outra mensagem.",
+        "audioModelUnsupported": "Mude para um modelo que aceite áudio e tente novamente.",
         "steer": "Orientar",
         "send": "Enviar",
         "steerHint": "Enviar agora, enquanto o agente continua trabalhando",
@@ -27357,6 +27359,13 @@
         },
         "pageDescription": "Fale em vez de digitar em qualquer painel.",
         "dictation": {
+          "nativeAudioLabel": "Preferir áudio nativo",
+          "nativeAudioDescription": "Nos chats compatíveis do Codex, ao parar o ditado, o Orca envia a gravação diretamente ao Codex. Você pode ajustar a velocidade do áudio e encurtar as pausas longas. Nos demais casos, o Orca transcreve o ditado.",
+          "nativeAudioSpeed": "Velocidade do áudio",
+          "nativeAudioSpeedDescription": "O modo automático acompanha seu ritmo de fala. Velocidades maiores podem reduzir a precisão.",
+          "nativeAudioAuto": "Auto",
+          "nativeAudioMaxSpeed": "Velocidade máxima",
+          "trimNativeAudioSilence": "Encurtar pausas longas",
           "label": "Ditado",
           "ready": "Pressione {{shortcut}} em qualquer painel.",
           "off": "Ative para ditar com {{shortcut}} em qualquer painel.",

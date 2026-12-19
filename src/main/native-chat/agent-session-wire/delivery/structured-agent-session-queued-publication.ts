@@ -1,3 +1,4 @@
+import { audioDisplayBlocks } from '../../../../shared/native-chat/media/native-chat-audio'
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
 import {
   QUEUED_MESSAGE_PAUSED_SEND_FAILED,
@@ -108,17 +109,13 @@ function computePublishedQueuedMessages(
       row.deliveryMode === 'steer' &&
       row.unattended === false &&
       row.body.command === undefined
-    const { itemOwner } = row.body
+    const { itemOwner, ...wireBody } = row.body
     const returnedRejection = row.state === 'returned' ? row.returnedRejection : null
-    let body = row.body
-    if (itemOwner !== undefined) {
-      const { itemOwner: _owner, ...wireBody } = body
-      body = wireBody
-    }
+    const body = itemOwner === undefined ? row.body : wireBody
     published.push({
       messageId: row.messageId,
       position: row.position,
-      body,
+      body: { ...body, blocks: audioDisplayBlocks(body.blocks) },
       state: row.state,
       queuePaused: queuePauseHolding(pauses, row) !== undefined,
       ...(!journalDomainAdmittedPersonal(row) ? { unattended: true as const } : {}),

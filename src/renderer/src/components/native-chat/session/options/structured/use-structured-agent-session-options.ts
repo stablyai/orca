@@ -13,6 +13,7 @@ import { structuredAgentSessionSeedCatalog } from '../../../../../../../shared/a
 import type { SessionOptionsSurface } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import {
   lockedStructuredAgentSessionOptionSnapshot,
+  structuredAgentSessionDescribedModel,
   structuredAgentSessionOptionSnapshot
 } from '../../../../../../../shared/agent-session/options/view/structured-agent-session-option-snapshot'
 import {
@@ -99,9 +100,35 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     isCurrentContext
   })
   const modelOption = optionSnapshot.find((row) => row.id === 'model')
+  const selectedModel =
+    modelOption?.kind.type === 'select' ? modelOption.kind.currentValue : undefined
+  const audioModel =
+    agent === 'codex' &&
+    selectedModel &&
+    structuredAgentSessionDescribedModel(renderedView, selectedModel)?.supportsAudio === true
+      ? selectedModel
+      : undefined
+  const readAudioAdmitted = (): boolean => {
+    if (agent !== 'codex') {
+      return false
+    }
+    const view = optionView(optionStateRef.current, launchSeedOptions, launch?.explicitOptions)
+    const row = structuredAgentSessionOptionSnapshot(view).find((option) => option.id === 'model')
+    const model = row?.kind.type === 'select' ? row.kind.currentValue : undefined
+    return (
+      model !== undefined &&
+      structuredAgentSessionDescribedModel(view, model)?.supportsAudio === true
+    )
+  }
+  const audioAdmittedRef = useRef(readAudioAdmitted)
+  useLayoutEffect(() => {
+    audioAdmittedRef.current = readAudioAdmitted
+  })
+  // Reads the live selection, never the one a recording started under; false fails closed.
+  const audioAdmitted = useCallback(() => audioAdmittedRef.current(), [])
   const hostCatalog = useHostModelCatalogUpgrade({
     agent,
-    selectedModel: modelOption?.kind.type === 'select' ? modelOption.kind.currentValue : undefined,
+    selectedModel,
     sessionId,
     target,
     optionCatalog,
@@ -223,6 +250,8 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     /** Undefined until this fence's options read answers, or from a host that predates forks. */
     forkSupport: support?.fence === fence ? support.forkSupport : undefined,
     optionSnapshot,
+    audioModel,
+    audioAdmitted,
     optionSurface,
     setStructuredOption,
     sendSource: { optionStateRef, optionView, takesSendOptions, takesSelection },

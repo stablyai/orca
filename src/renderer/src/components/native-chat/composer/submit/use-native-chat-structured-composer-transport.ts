@@ -19,6 +19,7 @@ import type { NativeChatPaneForks } from '@/components/native-chat/messages/acti
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentSessionThreadGoalChange } from '../../../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import { translate } from '@/i18n/i18n'
+import { hasFailedRecording } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -119,7 +120,12 @@ export function useNativeChatStructuredComposerTransport(args: {
     args.sendBlockedReason ??
     (controller.sendsHeld
       ? t('components.native-chat.composer.clearingHold', 'Clearing this chat…')
-      : null)
+      : hasFailedRecording(controller.pending ?? [])
+        ? t(
+            'components.native-chat.queuedMessages.audioHeld',
+            'Retry or discard the recording before sending another message.'
+          )
+        : null)
   const hostAgent = useHostStructuredAgent(props.target, props.agent)
   const acceptsImages = structuredAgentAcceptsImages(
     hostAgent,
@@ -176,6 +182,7 @@ export function useNativeChatStructuredComposerTransport(args: {
           return false
         }
         const requiresSession =
+          request[0]?.audioDataUrl !== undefined ||
           attachments.length > 0 ||
           request[0]?.prepareAttachments !== undefined ||
           Boolean(request[0]?.skills?.length)
@@ -240,6 +247,7 @@ export function useNativeChatStructuredComposerTransport(args: {
       conversationCommands: controller.conversationCommands,
       compactInstructions: controller.compactInstructions,
       optionSnapshot: controller.optionSnapshot,
+      audioModel: controller.audioModel,
       optionPickerRequest,
       ...(harnessSwitch ? { harnessSwitch } : {}),
       sessionCommands: controller.sessionCommands,

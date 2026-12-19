@@ -24003,6 +24003,8 @@
         "showLess": "Afficher moins"
       },
       "queuedMessages": {
+        "audioHeld": "Réessayez d’envoyer l’enregistrement ou supprimez-le avant d’envoyer un autre message.",
+        "audioModelUnsupported": "Sélectionnez un modèle qui accepte les entrées audio et réessayez.",
         "alreadySent": "Ce message a déjà été envoyé.",
         "listLabel": "Messages en file d'attente",
         "steer": "Envoyer maintenant",
@@ -26031,6 +26033,13 @@
         },
         "pageDescription": "Parlez au lieu de taper, dans n’importe quel volet.",
         "dictation": {
+          "nativeAudioLabel": "Privilégier l’audio natif",
+          "nativeAudioDescription": "Dans les chats Codex compatibles, Orca envoie l’enregistrement directement à Codex dès que la dictée s’arrête. Vous pouvez régler la vitesse de l’audio et raccourcir les longues pauses. Ailleurs, Orca transcrit la dictée.",
+          "nativeAudioSpeed": "Vitesse de l’audio",
+          "nativeAudioSpeedDescription": "Le mode automatique suit votre débit de parole. Une vitesse élevée peut réduire la précision.",
+          "nativeAudioAuto": "Auto",
+          "nativeAudioMaxSpeed": "Vitesse maximale",
+          "trimNativeAudioSilence": "Raccourcir les longues pauses",
           "label": "Dictée",
           "ready": "Appuyez sur {{shortcut}} dans n’importe quel volet.",
           "off": "Activez-la pour dicter avec {{shortcut}} dans n’importe quel volet.",

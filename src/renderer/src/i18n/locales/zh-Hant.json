@@ -24192,6 +24192,8 @@
         "accept": "採用建議"
       },
       "queuedMessages": {
+        "audioHeld": "請先重試傳送或捨棄錄音，再傳送其他訊息。",
+        "audioModelUnsupported": "請切換至支援音訊輸入的模型後重試。",
         "steer": "引導",
         "send": "傳送",
         "steerHint": "在代理程式工作時立即傳送",
@@ -26026,6 +26028,13 @@
         },
         "pageDescription": "在任何窗格中用說話取代打字。",
         "dictation": {
+          "nativeAudioLabel": "優先使用原生音訊",
+          "nativeAudioDescription": "在支援原生音訊的 Codex 聊天中，停止聽寫後會將錄音直接傳送給 Codex。你可以調整音訊速度，也可以縮短較長的靜音片段。其他情況下仍會將語音轉為文字。",
+          "nativeAudioSpeed": "音訊速度",
+          "nativeAudioSpeedDescription": "智慧模式會根據說話節奏調整倍速。倍速過高可能降低辨識準確度。",
+          "nativeAudioAuto": "智慧",
+          "nativeAudioMaxSpeed": "最高倍速",
+          "trimNativeAudioSilence": "縮短較長的靜音片段",
           "label": "聽寫",
           "ready": "在任何窗格中按 {{shortcut}}。",
           "off": "開啟後，可在任何窗格中按 {{shortcut}} 聽寫。",

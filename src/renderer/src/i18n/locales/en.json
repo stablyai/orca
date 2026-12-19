@@ -24241,6 +24241,8 @@
         "accept": "Accept suggestion"
       },
       "queuedMessages": {
+        "audioHeld": "Retry or discard the recording before sending another message.",
+        "audioModelUnsupported": "Switch to a model that accepts audio and retry.",
         "steer": "Steer",
         "send": "Send",
         "sendAll": "Send all",
@@ -26079,6 +26081,13 @@
         },
         "pageDescription": "Talk instead of typing in any pane.",
         "dictation": {
+          "nativeAudioLabel": "Prefer native audio",
+          "nativeAudioDescription": "In supported Codex chats, stopping dictation sends the recording directly to Codex. You can adjust the audio speed and shorten long pauses. Elsewhere, dictation produces text.",
+          "nativeAudioSpeed": "Audio speed",
+          "nativeAudioSpeedDescription": "Auto adjusts to your speaking pace. Higher speeds may reduce accuracy.",
+          "nativeAudioAuto": "Auto",
+          "nativeAudioMaxSpeed": "Maximum speed",
+          "trimNativeAudioSilence": "Shorten long pauses",
           "needsUpdate": "Update {{model}} below to keep dictating.",
           "downloading": "Works once {{model}} finishes downloading.",
           "noModel": "Download a local speech model to keep audio on this computer.",

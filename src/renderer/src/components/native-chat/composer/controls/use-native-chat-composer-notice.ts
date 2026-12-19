@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject
+} from 'react'
 import { translate } from '@/i18n/i18n'
 import { hiddenCharacterRemovalNotice } from '../../../../../../shared/text/prompt-hidden-characters'
 import {
@@ -13,6 +21,15 @@ import type { NativeChatComposerErrorDetail } from './native-chat-composer-error
 import { useNativeChatNotesNotice } from '../../media/notes/native-chat-notes-notice'
 import type { NativeChatStructuredComposerTransport } from '../submit/native-chat-structured-composer-transport'
 import type { StructuredConversationCommandCauses } from '../../session/structured/writes/structured-conversation-command-send'
+
+export function useComposerDockNotices(root: RefObject<HTMLElement | null>, hasNotices: boolean) {
+  useLayoutEffect(() => {
+    const sibling = root.current?.parentElement
+    if (sibling?.hasAttribute('data-native-chat-composer-dock-sibling')) {
+      sibling.toggleAttribute('data-composer-has-notices', hasNotices)
+    }
+  }, [root, hasNotices])
+}
 
 type ComposerErrorLine = NativeChatComposerNoticeContent &
   Pick<NativeChatComposerErrorDetail, 'refusedWhile'>

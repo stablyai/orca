@@ -24197,6 +24197,8 @@
         "accept": "Vorschlag übernehmen"
       },
       "queuedMessages": {
+        "audioHeld": "Versuche die Aufnahme erneut zu senden oder verwirf sie, bevor du eine weitere Nachricht sendest.",
+        "audioModelUnsupported": "Wechsle zu einem Modell mit Audioeingabe und versuche es erneut.",
         "steer": "Steuern",
         "send": "Senden",
         "steerHint": "Jetzt senden, während der Agent weiterarbeitet",
@@ -26013,6 +26015,13 @@
         },
         "pageDescription": "Sprechen statt tippen, in jedem Bereich.",
         "dictation": {
+          "nativeAudioLabel": "Natives Audio bevorzugen",
+          "nativeAudioDescription": "In unterstützten Codex-Chats sendet Orca die Aufnahme beim Beenden des Diktats direkt an Codex. Du kannst die Audiogeschwindigkeit anpassen und lange Pausen kürzen. Sonst wird das Diktat in Text umgewandelt.",
+          "nativeAudioSpeed": "Audiogeschwindigkeit",
+          "nativeAudioSpeedDescription": "Automatisch an das Sprechtempo anpassen. Höhere Geschwindigkeiten können die Genauigkeit verringern.",
+          "nativeAudioAuto": "Auto",
+          "nativeAudioMaxSpeed": "Maximale Geschwindigkeit",
+          "trimNativeAudioSilence": "Lange Pausen kürzen",
           "label": "Diktieren",
           "ready": "Drücke {{shortcut}} in einem beliebigen Bereich.",
           "off": "Schalte es ein, um mit {{shortcut}} in jedem Bereich zu diktieren.",

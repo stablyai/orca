@@ -17,6 +17,7 @@ import {
 } from './journal-host-database'
 import { tryFoldJournalTextTails } from '../journal-text-tail'
 import { JOURNAL_DOMAIN_SCHEMA_VERSION, migrateJournalDomainSchema } from '../journal-domain-schema'
+import { AUDIO_JOURNAL_VERSION } from './journal-domain-migrations'
 import { importJournalDomainProfile } from './journal-domain-profile-import'
 import { openJournalLegacySource } from './journal-legacy-source'
 import {
@@ -139,7 +140,7 @@ export function openJournalDomainDatabase(
   let transferred = false
   try {
     const stored = journalPragmaNumber(db, 'user_version')
-    if (stored > JOURNAL_DOMAIN_SCHEMA_VERSION) {
+    if (stored > AUDIO_JOURNAL_VERSION) {
       db.close()
       transferred = true
       return {

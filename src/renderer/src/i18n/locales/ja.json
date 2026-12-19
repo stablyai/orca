@@ -23050,6 +23050,8 @@
         "showLess": "折りたたむ"
       },
       "queuedMessages": {
+        "audioHeld": "次のメッセージを送信する前に、録音の送信を再試行するか、録音を破棄してください。",
+        "audioModelUnsupported": "音声入力に対応するモデルに切り替えて、もう一度お試しください。",
         "alreadySent": "このメッセージはすでに送信されています。",
         "listLabel": "キュー内のメッセージ",
         "steer": "今すぐ送信",
@@ -24936,6 +24938,13 @@
         },
         "pageDescription": "どのペインでも、入力の代わりに話せます。",
         "dictation": {
+          "nativeAudioLabel": "ネイティブ音声を優先",
+          "nativeAudioDescription": "対応する Codex チャットでは、音声入力を停止すると録音を Codex に直接送信します。音声の速度を調整したり、長い無音区間を短くしたりできます。それ以外では音声を文字に変換します。",
+          "nativeAudioSpeed": "音声の速度",
+          "nativeAudioSpeedDescription": "自動モードでは話すペースに合わせて速度を調整します。速度を上げると認識精度が下がる場合があります。",
+          "nativeAudioAuto": "自動",
+          "nativeAudioMaxSpeed": "最高速度",
+          "trimNativeAudioSilence": "長い無音区間を短くする",
           "label": "音声入力",
           "ready": "どのペインでも {{shortcut}} を押します。",
           "off": "オンにすると、どのペインでも {{shortcut}} で音声入力できます。",

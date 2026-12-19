@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { admittedMessageBody } from '../operations/structured-agent-session-message-admitted'
 import { QueuedMessageAdmissionUnavailableError } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import { createStructuredAgentSessionOperationId } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type {
@@ -96,7 +97,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
         sessionId,
         workspaceId: record.location.workspaceId,
         clientMessageId: claimed.clientMessageId,
-        body: claimed.body,
+        body: admittedMessageBody(claimed.body),
         joinsRunningTurn: claimed.steer
       })
     }

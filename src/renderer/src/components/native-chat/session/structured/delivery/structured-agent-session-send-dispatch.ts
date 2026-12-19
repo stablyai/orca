@@ -34,8 +34,20 @@ async function attempt(entry: StructuredAgentSessionPendingSend): Promise<void> 
     abandoned: () => runtime.abort.signal.aborted || runtimes.get(entry.clientMessageId) !== runtime
   })
   const current = findStructuredAgentSessionPendingSend(entry.sessionId, entry.clientMessageId)
-  if (!outcome || !current) {
+  if (!outcome || !current || current.phase === 'recorded') {
     return
+  }
+  // The deadline released the caller and FIFO. Only a definitive refusal lets
+  // this recording acquire a new retry settlement. The RPC still owns its target.
+  if (
+    current.audio &&
+    current.phase === 'unconfirmed' &&
+    (outcome.kind === 'not-sent' ||
+      (outcome.kind === 'answered' && outcome.evidence.kind === 'not-recorded'))
+  ) {
+    const { promise: settlement, resolve } =
+      Promise.withResolvers<Awaited<typeof runtime.settlement>>()
+    runtimes.set(current.clientMessageId, { ...runtime, settlement, resolve })
   }
   if (outcome.kind === 'not-sent') {
     handBack(current, outcome.parts)
@@ -55,7 +67,7 @@ export function dispatchStructuredAgentSessionSend(
   entry: StructuredAgentSessionPendingSend,
   target: RuntimeClientTarget
 ): StructuredAgentSessionSent {
-  const sent = beginSend(entry, target)
+  const sent = beginSend(entry, target, undefined, attempt)
   void attempt(entry)
   return sent
 }

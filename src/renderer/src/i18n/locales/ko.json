@@ -23065,6 +23065,8 @@
         "showLess": "접기"
       },
       "queuedMessages": {
+        "audioHeld": "다른 메시지를 보내기 전에 녹음 전송을 다시 시도하거나 녹음을 삭제하세요.",
+        "audioModelUnsupported": "오디오 입력을 지원하는 모델로 전환한 후 다시 시도하세요.",
         "alreadySent": "이 메시지는 이미 전송되었습니다.",
         "listLabel": "대기 중인 메시지",
         "steer": "지금 보내기",
@@ -24953,6 +24955,13 @@
         },
         "pageDescription": "어느 창에서든 입력 대신 말하세요.",
         "dictation": {
+          "nativeAudioLabel": "네이티브 오디오 우선 사용",
+          "nativeAudioDescription": "이 기능을 지원하는 Codex 채팅에서는 받아쓰기를 중지하면 녹음을 Codex로 바로 보냅니다. 오디오 속도를 조절하고 긴 무음 구간을 줄일 수 있습니다. 그 외에는 음성을 텍스트로 변환합니다.",
+          "nativeAudioSpeed": "오디오 속도",
+          "nativeAudioSpeedDescription": "자동 모드는 말하는 속도에 맞춰 조절합니다. 배속이 높으면 인식 정확도가 떨어질 수 있습니다.",
+          "nativeAudioAuto": "자동",
+          "nativeAudioMaxSpeed": "최대 속도",
+          "trimNativeAudioSilence": "긴 무음 구간 줄이기",
           "label": "받아쓰기",
           "ready": "어느 창에서든 {{shortcut}}을 누르세요.",
           "off": "켜면 어느 창에서든 {{shortcut}}으로 받아쓸 수 있습니다.",

@@ -1,3 +1,4 @@
+import { audioDisplayBlocks } from '../../../../shared/native-chat/media/native-chat-audio'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
 import type {
   AgentJournalMessageItem,
@@ -10,6 +11,12 @@ import type {
 } from '../host/structured-agent-session-host-types'
 import { readContextStructuredAgentSessionTurn } from '../observations/structured-agent-session-read-work'
 import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-session-turns'
+
+/** Mirror the same placeholder as the transcript, keeping WAV bytes local to delivery. */
+export function admittedMessageBody(body: AgentJournalMessageItem): AgentJournalMessageItem {
+  const blocks = audioDisplayBlocks(body.blocks)
+  return blocks === body.blocks ? body : { ...body, blocks }
+}
 
 /** Runs a send, then tells the host's listener of the message it handed over. */
 export async function sendTellingAdmitted(
@@ -52,7 +59,7 @@ function tellSentMessageAdmitted(
       sessionId: record.sessionId,
       workspaceId: record.location.workspaceId,
       clientMessageId: sent.clientMessageId,
-      body: params.body,
+      body: admittedMessageBody(params.body),
       joinsRunningTurn
     })
   }
@@ -79,7 +86,7 @@ export function tellPickedMessageAdmitted(
       sessionId: ctx.sessionId,
       workspaceId,
       clientMessageId: submission.clientMessageId,
-      body,
+      body: admittedMessageBody(body),
       joinsRunningTurn
     })
   }
