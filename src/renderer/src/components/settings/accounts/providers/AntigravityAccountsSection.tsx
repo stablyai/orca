@@ -9,6 +9,7 @@ import {
   reorderAntigravityAccounts,
   selectAntigravityAccount
 } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
+import { refreshAntigravityUsage } from '@/runtime/provider-accounts/sign-in/refresh-antigravity-usage'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
 import { ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
@@ -269,8 +270,6 @@ export function AntigravityAccountsSection({
   const fallback = t('accounts.antigravity.saved', 'Saved Google account')
   const showSetup = !query || match('agy')
   const showCurrent = showSetup || Boolean(unsaved && match(login.email, login.subject))
-  const expired = !view.launchesUse && view.currentExpiredAt !== undefined
-  const launch = view.launchAccount
   const current = agyCurrentLabel(state, view, Boolean(listError), t)
   const count = state?.accounts.length
   const reorder =
@@ -318,7 +317,7 @@ export function AntigravityAccountsSection({
       finishingSignIn={finishingSignIn}
       current={current}
       configured={Boolean(count || login || listError || state?.agyAdcAuth || signIn.signingIn)}
-      limits={launch && !expired && !state?.agyAdcAuth ? view.readings.get(launch.id) : undefined}
+      limits={view.headerLimits}
       matches={showCurrent}
       matchedCount={
         query
@@ -339,6 +338,7 @@ export function AntigravityAccountsSection({
                 onClick={() => {
                   void run('List')
                   chatAuth.retry()
+                  refreshAntigravityUsage(owner)
                 }}
               >
                 {busy ? (

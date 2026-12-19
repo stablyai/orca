@@ -27,6 +27,10 @@ export function agyAccountView(
   launchesUse: string | null
   launchAccount: AntigravityAccountSummary | undefined
   readings: Map<string, ProviderRateLimits>
+  /** The live reading when it is stamped for the unsaved current agy login. */
+  currentReading: ProviderRateLimits | undefined
+  /** The reading the collapsed section header summarizes. */
+  headerLimits: ProviderRateLimits | undefined
   unreadStatus: ReturnType<typeof antigravityUnreadStatusResolver>
 } {
   // agy normally renews expired tokens on the next run.
@@ -63,10 +67,40 @@ export function agyAccountView(
       readings.set(liveId, limits)
     }
   }
+  // The unsaved current login has no saved id to key a reading by, so a reading stamped with a
+  // null id belongs to it only while its email still matches the login agy reports now; a login
+  // change or sign-out leaves the old stamp behind until the next read, and it must not show.
+  const stamped = limits?.usageMetadata?.account
+  const loginEmail = state?.currentAccount?.email
+  const currentReading =
+    limits &&
+    stamped?.id === null &&
+    !limits.usageMetadata?.unverifiableOwner &&
+    !limits.usageMetadata?.chatBilledMethod &&
+    state?.currentAccount &&
+    !state.currentAccount.unread &&
+    !state.activeAccountId &&
+    !state.agyAdcAuth &&
+    currentExpiredAt === undefined &&
+    !(stamped.email && loginEmail && stamped.email.toLowerCase() !== loginEmail.toLowerCase())
+      ? limits
+      : undefined
   const unreadStatus = antigravityUnreadStatusResolver(
     limits?.usageMetadata?.unverifiableOwner ? undefined : inactiveReads
   )
-  return { currentExpiredAt, launchesUse, launchAccount, readings, unreadStatus }
+  const headerLimits =
+    launchAccount && !state?.agyAdcAuth && (launchesUse || currentExpiredAt === undefined)
+      ? readings.get(launchAccount.id)
+      : currentReading
+  return {
+    currentExpiredAt,
+    launchesUse,
+    launchAccount,
+    readings,
+    currentReading,
+    headerLimits,
+    unreadStatus
+  }
 }
 
 export function agyCurrentLabel(

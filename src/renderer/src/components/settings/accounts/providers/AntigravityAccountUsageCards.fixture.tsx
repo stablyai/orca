@@ -132,6 +132,45 @@ export const savedAccountsWithUsage = defineFixture({
   )
 })
 
+// The current agy login is not saved in Orca, but its live reading still shows quota.
+const unsavedState: AntigravityAccountState = {
+  accounts: [],
+  activeAccountId: null,
+  selectedAccountId: null,
+  currentAccount: {
+    email: 'personal@example.test',
+    subject: 'personal-sub',
+    authMethod: 'consumer',
+    identityKnown: true
+  }
+}
+const unsavedLive: ProviderRateLimits = {
+  ...reading('personal', 'personal@example.test', [24, 99], [0, 0], 2 * MINUTE),
+  usageMetadata: {
+    source: 'cli',
+    attemptedSources: ['cli'],
+    account: { id: null, email: 'personal@example.test' }
+  }
+}
+
+export const currentLoginNotSavedWithUsage = defineFixture({
+  width: 720,
+  render: () => (
+    <div className="bg-background p-6">
+      <SettingsGroup title="Antigravity">
+        <AntigravityAgyAccountRows
+          state={unsavedState}
+          view={agyAccountView(unsavedState, unsavedLive, [])}
+          error={null}
+          busy={false}
+          windowsHost={false}
+          run={() => {}}
+        />
+      </SettingsGroup>
+    </div>
+  )
+})
+
 export const accountUsageDetails = defineFixture({
   ...savedAccountsWithUsage,
   interact(frame) {
