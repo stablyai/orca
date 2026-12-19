@@ -587,10 +587,68 @@ describe('AgentHookConsentService state machine', () => {
       revision: retry.snapshot.revision,
       context: CARD_CTX
     })
-    expect(decline.status).toBe('answered')
+    if (decline.status !== 'answered') {
+      throw new Error(`expected answered, got ${decline.status}`)
+    }
     expect(removed).toEqual(['claude'])
     expect(mem.store.getSettings().agentHookPrompt).toBe('all')
     expect(isAgentHookInstallAllowed(mem.store.getSettings(), 'claude', true)).toBe(false)
     expect(isAgentHookInstallAllowed(mem.store.getSettings(), 'codex', true)).toBe(true)
+
+    // Card decline never replays on an already-declined, stale, plugin, or undecided agent.
+    expect(
+      (
+        await svc.answer({
+          choice: 'settings_remove',
+          agent: 'claude',
+          revision: decline.snapshot.revision,
+          context: CARD_CTX
+        })
+      ).status
+    ).toBe('stale')
+    expect(
+      (
+        await svc.answer({
+          choice: 'settings_remove',
+          agent: 'codex',
+          revision: retry.snapshot.revision,
+          context: CARD_CTX
+        })
+      ).status
+    ).toBe('stale')
+    expect(
+      await svc.answer({
+        choice: 'settings_remove',
+        agent: 'opencode',
+        revision: decline.snapshot.revision,
+        context: CARD_CTX
+      })
+    ).toEqual({ status: 'error', error: { stage: 'consent_write', code: 'invalid_request' } })
+    expect(removed).toEqual(['claude'])
+
+    const undecidedMem = createTestStore({ agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION })
+    const undecidedRemoves: AgentHookTarget[] = []
+    const undecidedSvc = new AgentHookConsentService(undecidedMem.store, {
+      active: true,
+      removeManaged: async (opts) => {
+        undecidedRemoves.push(...(opts?.agents ?? []))
+        return []
+      }
+    })
+    const undecidedRead = await undecidedSvc.read()
+    if (undecidedRead.status !== 'active') {
+      throw new Error(`expected active, got ${undecidedRead.status}`)
+    }
+    expect(
+      (
+        await undecidedSvc.answer({
+          choice: 'settings_remove',
+          agent: 'codex',
+          revision: undecidedRead.snapshot.revision,
+          context: CARD_CTX
+        })
+      ).status
+    ).toBe('stale')
+    expect(undecidedRemoves).toEqual([])
   })
 })

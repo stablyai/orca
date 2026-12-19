@@ -175,7 +175,10 @@ export function planConsentAnswer(
       : null
   }
   const granted = isAgentHookInstallAllowed(s, agent, active)
-  return granted || readAgentHookConsent(s, agent) === 'declined'
+  // Repeat cleanup of an already-declined agent is Settings-only; the card only declines active grants.
+  const repeatSettingsCleanup =
+    req.context.surface === 'settings' && readAgentHookConsent(s, agent) === 'declined'
+  return granted || repeatSettingsCleanup
     ? {
         patch: granted
           ? { agentHookConsent: withAgentHookConsent(s.agentHookConsent, [agent], 'declined') }

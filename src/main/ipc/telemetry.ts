@@ -16,8 +16,12 @@ import {
 } from '../../shared/telemetry/telemetry-event-classification'
 import type { EventName, EventProps } from '../../shared/telemetry/telemetry-event-classification'
 import type { OptInVia } from '../../shared/telemetry/schemas/telemetry-property-schemas'
-import { isAgentHookConsentProfile } from '../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { AGENT_HOOK_CONSENT_RENDERER_SURFACES } from '../../shared/agent-hook-listener/configuration/agent-hook-consent-contract'
+import {
+  AGENT_HOOK_CONSENT_ACTIVE,
+  isAgentHookConsentProfile,
+  type AgentHookConsentGlobalSettings
+} from '../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { localConsentContext } from '../agent-hooks/installation/agent-hook-consent-telemetry'
 
 // Derive consent provenance synchronously from pre-mutation settings.
 let storeRef: Store | null = null
@@ -26,6 +30,10 @@ let bannerInitializedStore: Store | null = null
 const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'agent_dashboard_enabled',
   'agent_hook_consent_error',
+  ...((typeof ORCA_AGENT_HOOK_CONSENT_ACTIVE === 'undefined' || ORCA_AGENT_HOOK_CONSENT_ACTIVE) &&
+  AGENT_HOOK_CONSENT_ACTIVE
+    ? []
+    : (['agent_hook_consent_prompt_action', 'agent_hook_consent_prompt_shown'] as const)),
   'agent_hook_install_failed',
   'agent_hook_install_result',
   'agent_hook_profile_checked',
@@ -70,6 +78,34 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'automatic_account_switch_limit_reached',
   'automatic_account_switching_setting_changed'
 ])
+
+const DESKTOP_CARD_TELEMETRY_ACTIONS = new Set([
+  'install',
+  'install_all',
+  'dont_ask_again',
+  'dismiss',
+  'help_opened',
+  'settings_opened'
+])
+
+/** Accepts only combinations the desktop card can emit, then stamps main's consent context. */
+export function prepareRendererConsentTelemetryProps(
+  eventName: 'agent_hook_consent_prompt_shown' | 'agent_hook_consent_prompt_action',
+  props: Record<string, unknown>,
+  settings: AgentHookConsentGlobalSettings | null,
+  active = AGENT_HOOK_CONSENT_ACTIVE
+): Record<string, unknown> | null {
+  if (
+    !isAgentHookConsentProfile(settings, active) ||
+    props.surface !== 'desktop_card' ||
+    props.launch_source !== 'desktop' ||
+    (eventName === 'agent_hook_consent_prompt_action' &&
+      (typeof props.action !== 'string' || !DESKTOP_CARD_TELEMETRY_ACTIONS.has(props.action)))
+  ) {
+    return null
+  }
+  return { ...props, ...localConsentContext(settings) }
+}
 
 /** Only an existing user's first notice opt-out uses first_launch_banner; derive before writing consent. */
 function deriveOptInVia(store: Store, incomingOptedIn: boolean): OptInVia {
@@ -117,10 +153,17 @@ export function registerTelemetryHandlers(store: Store): void {
     if (MAIN_OWNED_TELEMETRY_EVENTS.has(eventName)) {
       return false
     }
-    const isConsentPrompt =
-      eventName === 'agent_hook_consent_prompt_shown' ||
-      eventName === 'agent_hook_consent_prompt_action'
-    if (eventName === 'agent_dashboard_active' || eventName === 'agent_hook_consent_prompt_shown') {
+    const consentPromptEvent =
+      (typeof ORCA_AGENT_HOOK_CONSENT_ACTIVE === 'undefined' || ORCA_AGENT_HOOK_CONSENT_ACTIVE) &&
+      AGENT_HOOK_CONSENT_ACTIVE &&
+      (eventName === 'agent_hook_consent_prompt_shown' ||
+        eventName === 'agent_hook_consent_prompt_action')
+        ? eventName
+        : null
+    if (
+      eventName === 'agent_dashboard_active' ||
+      consentPromptEvent === 'agent_hook_consent_prompt_shown'
+    ) {
       const window = BrowserWindow.fromWebContents(event.sender)
       if (!window || window.isDestroyed() || !window.isVisible() || window.isMinimized()) {
         return false
@@ -128,25 +171,17 @@ export function registerTelemetryHandlers(store: Store): void {
     }
     // Inject cohort only where declared; strict event schemas reject extra fields.
     let baseProps = (props ?? {}) as Record<string, unknown>
-    if (isConsentPrompt) {
-      const surface = baseProps.surface
-      if (
-        // oxlint-disable-next-line unicorn/no-typeof-undefined -- undeclared outside electron-vite builds; a bare read throws.
-        (typeof ORCA_AGENT_HOOK_CONSENT_ACTIVE !== 'undefined' &&
-          !ORCA_AGENT_HOOK_CONSENT_ACTIVE) ||
-        !storeRef ||
-        !isAgentHookConsentProfile(storeRef.getSettings()) ||
-        !AGENT_HOOK_CONSENT_RENDERER_SURFACES.some((allowed) => allowed === surface)
-      ) {
+    if (consentPromptEvent) {
+      const stamped = prepareRendererConsentTelemetryProps(
+        consentPromptEvent,
+        baseProps,
+        storeRef?.getSettings() ?? null,
+        true
+      )
+      if (!stamped) {
         return false
       }
-      // Main stamps the arm so a renderer cannot forge it.
-      baseProps = {
-        ...baseProps,
-        agent_hook_consent_rollout_v1: 'unassigned',
-        agent_hook_consent_active: true,
-        host_kind: 'local'
-      }
+      baseProps = stamped
     }
     const withRepoCohort = isCohortExtendedEvent(eventName)
       ? { ...baseProps, ...getCohortAtEmit() }

@@ -6,6 +6,9 @@ import {
   isAgentHookConsentProfile,
   type AgentHookConsentGlobalSettings
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { updateSettings as applySettingsUpdate } from '../../persistence/applying-settings/settings-update'
 import {
   adoptLoginShellAgentHomesForBirthProof,
   type LoginShellAgentHomeAdoptResult
@@ -22,7 +25,8 @@ import {
   setAgentHookBirthProofObserver,
   startAgentHookBirthProof,
   type AgentHookBirthProofObservation,
-  type BirthProofAdoptOptions
+  type BirthProofAdoptOptions,
+  type BirthProofStore
 } from './agent-hook-birth-proof'
 import { initializeAgentHookConsentTelemetry } from './install-telemetry'
 import {
@@ -64,6 +68,29 @@ type ProveInput = {
   getSettings?: () => AgentHookConsentGlobalSettings | null | undefined
 }
 
+function createObservableBirthProofStore(homeDir: string, born = true) {
+  const state = getDefaultPersistedState(homeDir)
+  const published: Partial<GlobalSettings>[] = []
+  const store: BirthProofStore = {
+    profileBornThisLoad: born,
+    updateSettings: (updates, options) =>
+      applySettingsUpdate(
+        {
+          state,
+          bumpLocalWorktreeScanGeneration: () => {},
+          removeRetainedBlob: () => {},
+          scheduleSave: () => {},
+          notifySettingsChanged: (changed) => {
+            published.push(changed)
+          }
+        },
+        updates,
+        options
+      )
+  }
+  return { store, state, published }
+}
+
 function prove(input: ProveInput) {
   const updateSettings = input.updateSettings ?? vi.fn()
   const readFootprint = vi.fn(
@@ -103,26 +130,21 @@ it('records a new profile only when pristine across Orca roots and local agent f
   const rootTrace = readOrcaRootTrace(roots, savedOrcaProfileMarkers(userData), true)
   expect(rootTrace).toBe('absent')
 
-  const updateSettings = vi.fn()
-  const proof = startAgentHookBirthProof(
-    { profileBornThisLoad: true, updateSettings },
-    {
-      active: true,
-      isServeMode: false,
-      rootTrace,
-      waitMs: 500,
-      readFootprint: ({ timeoutMs }) =>
-        readLocalAgentHookFootprint({ homeDir: home, env, platform: 'linux', timeoutMs })
-    }
-  )
+  const { store, state, published } = createObservableBirthProofStore(home)
+  const proof = startAgentHookBirthProof(store, {
+    active: true,
+    isServeMode: false,
+    rootTrace,
+    waitMs: 500,
+    readFootprint: ({ timeoutMs }) =>
+      readLocalAgentHookFootprint({ homeDir: home, env, platform: 'linux', timeoutMs })
+  })
   expect(proof).not.toBeNull()
   expect(pendingAgentHookBirthProof()).toBe(proof)
   await proof
   expect(pendingAgentHookBirthProof()).toBeNull()
-  expect(updateSettings).toHaveBeenCalledExactlyOnceWith(
-    { agentHookAdmission: { version: 2, state: 'new' } },
-    { notifyListeners: true }
-  )
+  expect(state.settings.agentHookAdmission).toEqual({ version: 2, state: 'new' })
+  expect(published).toEqual([{ agentHookAdmission: { version: 2, state: 'new' } }])
 })
 
 it('stays legacy and writes nothing when the local footprint reader finds an existing hook', async () => {
@@ -386,13 +408,19 @@ it('treats every Orca data root, inherited custom root, and saved-profile marker
 it('adopts login-shell homes before reading footprint and holds launches until settled', async () => {
   const order: string[] = []
   let releaseRead!: (value: LocalAgentHookFootprintResult) => void
-  const { proof, updateSettings } = prove({
+  const { store, state, published } = createObservableBirthProofStore(
+    makeTempDir('orca-birth-order-')
+  )
+  const proof = startAgentHookBirthProof(store, {
+    active: true,
+    isServeMode: false,
+    rootTrace: 'absent',
     waitMs: 500,
     adoptLoginShellHomes: async () => {
       order.push('adopt')
       return 'adopted'
     },
-    footprint: () => {
+    readFootprint: () => {
       order.push('read')
       return new Promise<LocalAgentHookFootprintResult>((resolve) => {
         releaseRead = resolve
@@ -414,10 +442,8 @@ it('adopts login-shell homes before reading footprint and holds launches until s
   await proof
   await launch
   expect(order).toEqual(['adopt', 'read', 'hooks', 'launch'])
-  expect(updateSettings).toHaveBeenCalledExactlyOnceWith(
-    { agentHookAdmission: { version: 2, state: 'new' } },
-    { notifyListeners: true }
-  )
+  expect(state.settings.agentHookAdmission).toEqual({ version: 2, state: 'new' })
+  expect(published).toEqual([{ agentHookAdmission: { version: 2, state: 'new' } }])
   // With no pending check, a launch runs synchronously.
   expect(runSyncOrAfterAgentHookBirthProof(() => 'now')).toBe('now')
 })
