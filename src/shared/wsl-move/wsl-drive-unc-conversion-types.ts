@@ -26,6 +26,8 @@ export type WslDriveUncConversionBlocker =
   | { kind: 'windows-git-missing' }
   /** WSL Git made these worktrees; their links are Linux paths Windows Git can't follow. */
   | { kind: 'wsl-authored-worktrees'; repoId: string; paths: string[] }
+  /** Worktree records could not be read, so Orca could not verify Windows Git can take the repo. */
+  | { kind: 'worktree-links-unreadable'; repoId: string; path: string }
   /** Its saved state can't be re-keyed; `cause` is optional for older hosts. */
   | {
       kind: 'state-conflict'

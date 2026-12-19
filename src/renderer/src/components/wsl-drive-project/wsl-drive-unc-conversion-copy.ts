@@ -38,6 +38,7 @@ function blockerMessage(blocker: WslDriveUncConversionBlocker, drivePath: string
         'Orca is already converting a project. It finishes when Orca restarts.'
       )
     case 'windows-git-missing':
+    case 'worktree-links-unreadable':
       return wslDriveProjectBlockerMessage(blocker)
     case 'wsl-authored-worktrees':
       // No Repair here: worktree repair only takes a repo opened at its drive path, not a UNC one.

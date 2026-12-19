@@ -19,6 +19,7 @@ import {
   writeWslDriveUncConversion
 } from './wsl-drive-unc-conversion-journal'
 import {
+  WorktreeLinksUnreadableError,
   windowsGitAvailable,
   wslAuthoredWorktreePaths,
   type WslDriveProjectDeps
@@ -192,9 +193,16 @@ async function windowsGitBlockers(
   }
   const blockers: WslDriveUncConversionBlocker[] = []
   for (const { repoId, path } of gitRepos) {
-    const paths = await wslAuthoredWorktreePaths(deps, path)
-    if (paths.length > 0) {
-      blockers.push({ kind: 'wsl-authored-worktrees', repoId, paths })
+    try {
+      const paths = await wslAuthoredWorktreePaths(deps, path)
+      if (paths.length > 0) {
+        blockers.push({ kind: 'wsl-authored-worktrees', repoId, paths })
+      }
+    } catch (error) {
+      if (!(error instanceof WorktreeLinksUnreadableError)) {
+        throw error
+      }
+      blockers.push({ kind: 'worktree-links-unreadable', repoId, path: error.adminPath })
     }
   }
   return blockers
