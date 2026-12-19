@@ -92,7 +92,14 @@ export function createContextReader(options: ContextReaderOptions = {}) {
     }
   }
 
-  return async function read(agent: HostAgent): Promise<ContextReading> {
+  /** When the session transcript was last written, or null without one. */
+  async function activityAt(agent: HostAgent): Promise<number | null> {
+    const runtime = contextRuntime(agent.kind)
+    const file = runtime && agent.session ? await locate(runtime, agent.session) : null
+    return file ? ((await stat(file).catch(() => null))?.mtimeMs ?? null) : null
+  }
+
+  async function read(agent: HostAgent): Promise<ContextReading> {
     const runtime = contextRuntime(agent.kind)
     if (!runtime) {
       return { state: 'unknown', reason: 'unsupported' }
@@ -118,4 +125,6 @@ export function createContextReader(options: ContextReaderOptions = {}) {
       return { state: 'unknown', reason: 'no-transcript' }
     }
   }
+
+  return Object.assign(read, { activityAt })
 }

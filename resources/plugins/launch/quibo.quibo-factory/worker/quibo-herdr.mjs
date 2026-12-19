@@ -21667,6 +21667,9 @@ function createHerdrAdapter(options = {}) {
     },
     focus: async (target) => {
       await run(["agent", "focus", requireArgument("target", target)]);
+    },
+    close: async (paneId) => {
+      await run(["pane", "close", requireArgument("pane id", paneId)]);
     }
   };
 }
@@ -21880,7 +21883,12 @@ function createContextReader(options = {}) {
       await handle.close();
     }
   }
-  return async function read(agent) {
+  async function activityAt(agent) {
+    const runtime = contextRuntime(agent.kind);
+    const file2 = runtime && agent.session ? await locate(runtime, agent.session) : null;
+    return file2 ? (await stat2(file2).catch(() => null))?.mtimeMs ?? null : null;
+  }
+  async function read(agent) {
     const runtime = contextRuntime(agent.kind);
     if (!runtime) {
       return { state: "unknown", reason: "unsupported" };
@@ -21905,7 +21913,71 @@ function createContextReader(options = {}) {
     } catch {
       return { state: "unknown", reason: "no-transcript" };
     }
-  };
+  }
+  return Object.assign(read, { activityAt });
+}
+
+// src/packages/quibo/src/workers/idle-workers.ts
+var IDLE_AFTER_MS = 20 * 6e4;
+var MAX_UNWATCHED_MS = 6e4;
+function createIdleTracker({ activityAt, now = Date.now }) {
+  const seen = /* @__PURE__ */ new Map();
+  async function idleMs(agent) {
+    if (!agent.name || !parseWorkerName(agent.name)) {
+      return null;
+    }
+    const key = JSON.stringify([agent.paneId, agent.name, agent.session?.value]);
+    const written = await activityAt(agent);
+    const at = now();
+    const last = seen.get(key);
+    if (!agent.alive || agent.status !== "idle" && agent.status !== "done") {
+      seen.set(key, { idleFrom: at, busyAt: at, at });
+      return null;
+    }
+    const watched = last && at - last.at <= MAX_UNWATCHED_MS;
+    const entry = { idleFrom: watched ? last.idleFrom : at, busyAt: last?.busyAt ?? 0, at };
+    seen.set(key, entry);
+    return at - (written === null ? entry.idleFrom : Math.max(written, entry.busyAt));
+  }
+  async function idleWorkers(agents) {
+    const found = await Promise.all(
+      agents.map(async (agent) => {
+        const ms = await idleMs(agent);
+        if (ms === null || ms <= IDLE_AFTER_MS) {
+          return null;
+        }
+        const target = {
+          paneId: agent.paneId,
+          name: agent.name,
+          session: agent.session?.value ?? null
+        };
+        return { target, idleMs: ms };
+      })
+    );
+    return found.filter((worker) => worker !== null);
+  }
+  async function closeIdle(host, targets) {
+    const result = { closed: [], skipped: [] };
+    for (const target of targets) {
+      const skip = (reason) => result.skipped.push({ name: target.name, reason });
+      try {
+        const agents = await host.agents();
+        const changed = compactTargetError(agents, target);
+        const agent = agents.find((candidate) => candidate.paneId === target.paneId);
+        const ms = agent && !changed ? await idleMs(agent) : null;
+        if (changed || ms === null || ms <= IDLE_AFTER_MS) {
+          skip(changed ?? "No longer idle");
+          continue;
+        }
+        await host.close(target.paneId);
+        result.closed.push(target.name);
+      } catch (error62) {
+        skip(error62 instanceof Error ? error62.message : "Cannot close the pane");
+      }
+    }
+    return result;
+  }
+  return { idleWorkers, closeIdle };
 }
 export {
   HerdrError,
@@ -21914,5 +21986,6 @@ export {
   compactBlockedReason,
   compactTargetError,
   createContextReader,
-  createHerdrAdapter
+  createHerdrAdapter,
+  createIdleTracker
 };

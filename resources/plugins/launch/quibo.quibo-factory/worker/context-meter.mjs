@@ -27,8 +27,7 @@ function meter(reading) {
   return { text: `Context ${count.format(tokens)} tokens (${window})${note}`, tone, level }
 }
 
-export function createContextMeter() {
-  const read = createContextReader()
+export function createContextMeter(read = createContextReader()) {
   const sent = new Map()
 
   const recentlySent = (paneId) => Date.now() - (sent.get(paneId) ?? -RESEND_MS) < RESEND_MS
