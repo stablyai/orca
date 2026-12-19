@@ -1,5 +1,5 @@
 import { join, sep } from 'node:path'
-import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
+import { resolveAbsoluteDirOverride } from './absolute-dir-override'
 
 export function expandLeadingHomePath(input: string, home: string): string {
   if (input === '~') {

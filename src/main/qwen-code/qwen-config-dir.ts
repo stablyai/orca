@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
-import { resolveHomeDirOverride } from '../filesystem/home-path-expansion'
+import { resolveHomeDirOverride } from '../../shared/file-access/home-path-expansion'
 
 type QwenEnv = Readonly<Record<string, string | undefined>>
 
