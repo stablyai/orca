@@ -620,5 +620,55 @@ describe('Lark acknowledgement reaction', () => {
       )
       expect(clearWarns).toHaveLength(1)
     })
+
+    // 6. Failed OnIt reaction logs, records diagnostics error, and falls back to a plain-text reply.
+    warn.mockClear()
+    scoutConfig.deleteReactionError = undefined
+    scoutConfig.reactionError = { httpStatus: 400, code: 231001, msg: 'reaction failed' }
+    await pushDm('om_rx_fail', 'oc_fail_6', 'hello after reaction error')
+    await vi.waitFor(() =>
+      expect(fake.starts.some((s) => s.prompt === 'hello after reaction error')).toBe(true)
+    )
+    await vi.waitFor(() =>
+      expect(server.ops).toContainEqual(
+        expect.objectContaining({
+          kind: 'reply',
+          targetId: 'om_rx_fail',
+          msgType: 'text',
+          content: JSON.stringify({ text: 'On it.' }),
+          replyInThread: false
+        })
+      )
+    )
+    expect(warn).toHaveBeenCalledWith('[lark-bridge] pickup reaction failed', {
+      appId: APP_SCOUT,
+      messageId: 'om_rx_fail',
+      code: 231001,
+      httpStatus: 400
+    })
+    const states = await service.listAppStates()
+    expect(states[0]?.apiErrors).toContainEqual(
+      expect.objectContaining({
+        path: '/open-apis/im/v1/messages/om_rx_fail/reactions',
+        httpStatus: 400,
+        code: 231001
+      })
+    )
+
+    // 7. Monthly quota exhaustion logs the reaction failure and skips the fallback reply.
+    warn.mockClear()
+    scoutConfig.reactionError = { httpStatus: 429, code: 99991403, msg: 'monthly quota exhausted' }
+    await pushDm('om_rx_quota', 'oc_fail_7', 'quota exhausted msg')
+    await vi.waitFor(() =>
+      expect(warn).toHaveBeenCalledWith('[lark-bridge] pickup reaction failed', {
+        appId: APP_SCOUT,
+        messageId: 'om_rx_quota',
+        code: 99991403,
+        httpStatus: 429
+      })
+    )
+    expect(server.ops.some((op) => op.kind === 'reply' && op.targetId === 'om_rx_quota')).toBe(
+      false
+    )
   })
 })

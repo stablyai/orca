@@ -32,6 +32,10 @@ export class ConnectorAckReactions<T> {
     }
   }
 
+  has(accountId: string, messageId: string): boolean {
+    return this.pending.has(`${accountId}\0${messageId}`)
+  }
+
   setConversation(accountId: string, messageId: string, externalId: string): void {
     const entry = this.pending.get(`${accountId}\0${messageId}`)
     if (entry) {
