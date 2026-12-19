@@ -80,7 +80,7 @@ function placementGroupId(
 /**
  * Before a preview open: the group's preview holding an unsaved draft lost its promotion (an edit
  * before its frame, a refused or failed ask), so it is asked again; main applies calls in order, so
- * it lands first. The group's draft-holding tabs go with the open too, as main's own guard.
+ * it lands first. The group's draft-holding previews go with the open too, as main's own guard.
  */
 function keepDraftPreviewsBeforeOpen(
   state: AppState,
@@ -94,7 +94,9 @@ function keepDraftPreviewsBeforeOpen(
   if (holdingDraft) {
     state.makePreviewFilePermanent(holdingDraft.entityId, holdingDraft.id)
   }
-  return tabs.filter((tab) => editorTabNeedsSavePrompt(state, tab)).map((tab) => tab.id)
+  return tabs
+    .filter((tab) => tab.isPreview && editorTabNeedsSavePrompt(state, tab))
+    .map((tab) => tab.id)
 }
 
 /** Return proposed tab ID; null for paired-owned layouts/missing OpenFile means caller draws directly. */
