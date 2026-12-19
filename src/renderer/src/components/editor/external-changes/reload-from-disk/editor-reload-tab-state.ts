@@ -124,15 +124,11 @@ export function reloadEditorFileThroughWatcherPath(file: OpenFile): void {
   })
 }
 
-export async function readDisk(
-  state: AppState,
-  file: OpenFile,
-  wakeWslDistro: boolean
-): Promise<{ content: string; isBinary: boolean }> {
+export function startEditorDiskRead(state: AppState, file: OpenFile, wakeWslDistro: boolean) {
   const clientLocal = isClientLocalReadOnlyTab(file) && file.runtimeEnvironmentId === undefined
   // Route exactly like the content loader: the file's captured owner, not the workspace's current host.
   const acquisition = clientLocal ? null : acquireEditorFileOperation(useAppStore.getState, file)
-  const result = await readRuntimeFileContent({
+  const result = readRuntimeFileContent({
     target: acquisition ? acquisition.context.target : { kind: 'local' },
     filePath: file.filePath,
     relativePath: file.relativePath,
@@ -145,9 +141,19 @@ export async function readDisk(
     // Only an explicit reload is a user act that may start a stopped WSL distro.
     wakeWslDistro
   })
+  return { acquisition, result }
+}
+
+export async function readDisk(
+  state: AppState,
+  file: OpenFile,
+  wakeWslDistro: boolean
+): Promise<{ content: string; isBinary: boolean }> {
+  const { acquisition, result } = startEditorDiskRead(state, file, wakeWslDistro)
+  const disk = await result
   // An owner that changed during the read makes these bytes another host's.
   acquisition?.assertCurrent()
-  return result
+  return disk
 }
 
 /** True when the tab still names the same file on the same host as when the read started. */

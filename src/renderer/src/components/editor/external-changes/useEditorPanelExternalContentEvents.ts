@@ -20,6 +20,8 @@ import { isEditorModelDirty } from '../save/queue/editor-save-disk-precondition'
 import {
   externalChangeRecordViewIds,
   updateStaleEditorText,
+  withDiffDiskText,
+  withKeptEditorText,
   withRecordDiskText
 } from '../model-lifetime/buffer-text/editor-buffer-adapter'
 
@@ -198,24 +200,32 @@ export function useEditorPanelExternalContentEvents({
           ...withRecordDiskText(prev, recordViewIds, file.id, detail.content),
           [file.id]: { content: detail.content, isBinary: false }
         }))
-      }
-      if (file.mode === 'edit' || file.mode === 'markdown-preview') {
         return
       }
-      setDiffContents((prev) => {
-        const existing = prev[file.id]
-        if (!existing || existing.kind !== 'text') {
-          return prev
-        }
-        return { ...prev, [file.id]: { ...existing, modifiedContent: detail.content } }
-      })
+      setDiffContents((prev) => withDiffDiskText(prev, file.id, detail.content, 'save'))
     }
     const onCacheStale = (event: Event): void => {
       if (event instanceof CustomEvent && typeof event.detail?.fileId === 'string') {
         const fileId: string = event.detail.fileId
-        setFileContents((prev) => updateStaleEditorText(prev, fileId, event.detail.savedContent))
-        // Why: the visible tab has no other trigger to reload; hidden tabs load lazily on reveal.
         const file = openFilesRef.current.find((candidate) => candidate.id === fileId)
+        const content: string | undefined = event.detail.savedContent
+        const canReplace =
+          event.detail.reason !== 'keep' ||
+          useAppStore.getState().editorDrafts[fileId] !== undefined
+        if (
+          file?.mode === 'diff' &&
+          (event.detail.reason === 'keep' || typeof content === 'string')
+        ) {
+          setDiffContents((prev) => withDiffDiskText(prev, fileId, content, 'keep', canReplace))
+          return
+        }
+        // Keep already read the file. A second read can replace a dirty tab with a load error.
+        if (file?.mode === 'edit' && event.detail.reason === 'keep') {
+          setFileContents((prev) => withKeptEditorText(prev, fileId, content, canReplace))
+          return
+        }
+        setFileContents((prev) => updateStaleEditorText(prev, fileId, content))
+        // Why: the visible tab has no other trigger to reload; hidden tabs load lazily on reveal.
         if (file && isVisibleRef.current && fileId === activeContentFileIdRef.current) {
           void loadFileContent(file.filePath, file.id, file.worktreeId, file.relativePath, {
             force: true

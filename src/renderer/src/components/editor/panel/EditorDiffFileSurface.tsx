@@ -1,7 +1,7 @@
 import { DiffTooLargeNotice } from '../diff/large-files/DiffTooLargeNotice'
 import { useTranslate } from '@/i18n/use-translate'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-compare-types'
+import type { DiffContent } from '../loading/editor-panel-content-types'
 import { getDiffContentSignature } from '../diff/sections/diff-content-signature'
 import { DiffViewer, ImageDiffViewer, MarkdownPreview } from '../editor-lazy-views'
 import { ExternalFileChangeBanner } from '../external-changes/ExternalFileChangeBanner'
@@ -29,7 +29,7 @@ export function EditorDiffFileSurface({
   reloadContent
 }: {
   activeFile: OpenFile
-  diffContent: GitDiffResult | undefined
+  diffContent: DiffContent | undefined
   editBuffer: string | undefined
   resolvedLanguage: string
   sideBySide: boolean
@@ -92,7 +92,7 @@ export function EditorDiffFileSurface({
     )
   }
 
-  const modifiedDiffContent = editBuffer ?? diffContent.modifiedContent
+  const modifiedDiffContent = editBuffer ?? diffContent.keptDiskText ?? diffContent.modifiedContent
   const largeDiffSaveContentAvailable = !(
     diffContent.largeDiffRenderLimit?.limited === true &&
     editBuffer === undefined &&

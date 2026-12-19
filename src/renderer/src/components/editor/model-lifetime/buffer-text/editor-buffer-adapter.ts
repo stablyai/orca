@@ -14,7 +14,7 @@ import {
   getOpenFilesForExternalFileChange,
   type EditorPathMutationTarget
 } from '../../autosave/editor-autosave'
-import type { FileContent } from '../../loading/editor-panel-content-types'
+import type { DiffContent, FileContent } from '../../loading/editor-panel-content-types'
 import { getModelText, replaceModelText } from './monaco-model-file-text'
 
 /** Apply rich/notebook/CSV commits to hidden retained models as one undo step; visible code models follow their own content sync. */
@@ -60,7 +60,11 @@ function savedEditorText(
   if (!loaded || loaded.isBinary || loaded.loadError || loaded.csvPreview) {
     return undefined
   }
-  return loaded.content === content ? loaded : { ...loaded, content }
+  return loaded.content === content &&
+    !loaded.keepReadFailed &&
+    loaded.cleanKeepComparison === undefined
+    ? loaded
+    : { ...loaded, content, cleanKeepComparison: undefined, keepReadFailed: undefined }
 }
 
 /** Refresh a stale sibling without unmounting its editor when a successful save supplied its text. */
@@ -84,6 +88,67 @@ export function updateStaleEditorText(
     delete next[fileId]
   }
   return next
+}
+
+function withKeepComparison<T extends FileContent | DiffContent>(
+  cache: Record<string, T>,
+  fileId: string,
+  content: string | undefined
+): Record<string, T> {
+  const loaded = cache[fileId]
+  return loaded
+    ? {
+        ...cache,
+        [fileId]: {
+          ...loaded,
+          cleanKeepComparison: content,
+          keepReadFailed: content === undefined ? true : undefined
+        }
+      }
+    : cache
+}
+
+/** Keep supplies fresh disk text even for a shared view whose last read failed. */
+export function withKeptEditorText(
+  cache: Record<string, FileContent>,
+  fileId: string,
+  content: string | undefined,
+  hasDraft: boolean
+): Record<string, FileContent> {
+  if (content === undefined || !hasDraft) {
+    return withKeepComparison(cache, fileId, content)
+  }
+  const loaded = cache[fileId]
+  const entry = savedEditorText(loaded, content) ?? {
+    content,
+    isBinary: false,
+    readOnly: loaded?.readOnly
+  }
+  return { ...cache, [fileId]: entry.isStale ? { ...entry, isStale: undefined } : entry }
+}
+
+export function withDiffDiskText(
+  cache: Record<string, DiffContent>,
+  fileId: string,
+  content: string | undefined,
+  reason: 'keep' | 'save',
+  hasDraft = true
+): Record<string, DiffContent> {
+  if (content === undefined || (reason === 'keep' && !hasDraft)) {
+    return withKeepComparison(cache, fileId, content)
+  }
+  const existing = cache[fileId]
+  if (existing?.kind !== 'text') {
+    return cache
+  }
+  const text =
+    reason === 'keep'
+      ? { ...existing, keptDiskText: content }
+      : { ...existing, modifiedContent: content, keptDiskText: undefined }
+  return {
+    ...cache,
+    [fileId]: { ...text, cleanKeepComparison: undefined, keepReadFailed: undefined }
+  }
 }
 
 /** Advance loaded disk text for sibling views after saves so dirty comparisons cannot use stale baselines to clear unsaved edits. */

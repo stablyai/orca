@@ -34,7 +34,14 @@ export const USER_RETRY: ReloadContentOptions = { wakeWslDistro: true }
 /** After Start: the host is already up, and the editor's retry may have reloaded the file. */
 export const HOST_STARTED: ReloadContentOptions = { onlyIfFailed: true }
 
-export type FileContent = {
+type KeepComparison = {
+  /** A clean view has no draft to shield its displayed text from a new comparison. */
+  cleanKeepComparison?: string
+  /** A failed Keep read means the previous comparison can no longer prove a draft clean. */
+  keepReadFailed?: true
+}
+
+export type FileContent = KeepComparison & {
   mediaUrl?: string
   size?: number
   csvPreview?: CsvFilePreview
@@ -56,13 +63,16 @@ export type FileContent = {
   byteSource?: RuntimeFileReadArgs
 }
 
-export type DiffContent = GitDiffResult & {
-  encodingKey?: string
-  /** Set when the diff read failed; the cache must not keep it. */
-  loadError?: string
-  /** Superseded by an external change; still rendered until the lazy reload lands. */
-  isStale?: boolean
-}
+export type DiffContent = GitDiffResult &
+  KeepComparison & {
+    /** Keep My Edits advances disk text without replacing the model that owns undo history. */
+    keptDiskText?: string
+    encodingKey?: string
+    /** Set when the diff read failed; the cache must not keep it. */
+    loadError?: string
+    /** Superseded by an external change; still rendered until the lazy reload lands. */
+    isStale?: boolean
+  }
 
 export type OutstandingDiffRead = { generation: number; encodingKey?: string }
 

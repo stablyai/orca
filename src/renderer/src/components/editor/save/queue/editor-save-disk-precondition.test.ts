@@ -3,7 +3,11 @@ import { requestEditorFileSave } from '../../autosave/editor-autosave'
 import { attachEditorAutosaveController } from '../../autosave/editor-autosave-controller'
 import { __clearSelfWriteRegistryForTests } from '../../external-changes/editor-self-write-registry'
 import { createEditorStore } from '../../autosave/editor-autosave-controller-test-fixture'
-import { overwriteDiskWithTabEdits } from '../../external-changes/ExternalFileChangeBanner'
+import { waitForEditorBaselineRestamp } from './editor-save-disk-precondition'
+import {
+  keepTabEditsOverExternalChange,
+  overwriteDiskWithTabEdits
+} from '../../external-changes/ExternalFileChangeBanner'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 
 import { GUARDED_PATH, openGuardedFile, stubGuardedDisk } from './editor-save-guarded-disk-fixture'
@@ -11,19 +15,18 @@ import { GUARDED_PATH, openGuardedFile, stubGuardedDisk } from './editor-save-gu
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 
 const mocks = vi.hoisted(() => ({
-  getConnectionIdForFile: vi.fn(),
   readRuntimeFileContent: vi.fn()
 }))
 const storeRef = vi.hoisted((): { current: ReturnType<typeof createEditorStore> | null } => ({
   current: null
 }))
 
-vi.mock('@/lib/workspace/ownership/connection-context', () => ({
-  getConnectionIdForFile: mocks.getConnectionIdForFile
-}))
-vi.mock('@/store/index', () => ({ useAppStore: { getState: () => storeRef.current?.getState() } }))
-vi.mock('@/lib/files/access/file-owner-runtime-target', () => ({
-  getRuntimeTargetForFileOwner: () => ({ kind: 'local' })
+vi.mock('@/store/index', () => ({
+  useAppStore: {
+    getState: () => storeRef.current?.getState(),
+    subscribe: (listener: Parameters<ReturnType<typeof createEditorStore>['subscribe']>[0]) =>
+      storeRef.current?.subscribe(listener)
+  }
 }))
 vi.mock('@/runtime/files/reads/runtime-file-read-client', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -37,14 +40,139 @@ const openFile = openGuardedFile
 describe('editor saves guarded by the disk precondition', () => {
   beforeEach(() => {
     vi.useFakeTimers()
-    mocks.getConnectionIdForFile.mockReset()
-    mocks.getConnectionIdForFile.mockReturnValue(undefined)
   })
 
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
     __clearSelfWriteRegistryForTests()
+  })
+
+  function openSharedFile() {
+    const store = createEditorStore()
+    store.setState({
+      browserTabsByWorktree: {},
+      tabsByWorktree: {},
+      activeBrowserTabIdByWorktree: {},
+      worktreesByRepo: {
+        'repo-1': [
+          makeWorktree({ id: 'wt-1', repoId: 'repo-1', path: '/repo', hostId: 'local' }),
+          makeWorktree({ id: 'wt-2', repoId: 'repo-1', path: '/repo', hostId: 'local' })
+        ]
+      }
+    })
+    for (const worktreeId of ['wt-1', 'wt-2']) {
+      store.getState().openFile({
+        filePath: PATH,
+        relativePath: 'file.ts',
+        worktreeId,
+        language: 'typescript',
+        mode: 'edit'
+      })
+    }
+    return store
+  }
+
+  it('keeps the new disk baseline for a sibling that outlives the Keep initiator', async () => {
+    stubGuardedDisk({ [PATH]: 'newer' })
+    const store = openSharedFile()
+    storeRef.current = store
+    const [initiator, survivor] = store.getState().openFiles
+    store.getState().setLastKnownDiskSignature(initiator.id, getDiskBaselineSignature('original'))
+    store.getState().setEditorDraft(initiator.id, 'mine')
+    store.getState().markFileDirty(initiator.id, true)
+    store.getState().setExternalMutation(initiator.id, 'changed')
+    mocks.readRuntimeFileContent.mockResolvedValueOnce({ content: 'newer', isBinary: false })
+    keepTabEditsOverExternalChange(initiator)
+    const pending = waitForEditorBaselineRestamp(survivor.id)
+    store.getState().closeFile(initiator.id)
+    await pending
+
+    expect(store.getState().openFiles.map((file) => file.id)).toEqual([survivor.id])
+    expect(store.getState().editorDrafts[survivor.id]).toBe('mine')
+    expect(store.getState().openFiles[0].lastKnownDiskSignature).toBe(
+      getDiskBaselineSignature('newer')
+    )
+  })
+
+  it('keeps the draft if the workspace moves during a Keep read', async () => {
+    stubGuardedDisk({ [PATH]: 'mine' })
+    const store = openSharedFile()
+    storeRef.current = store
+    const [file] = store.getState().openFiles
+    store.getState().setEditorDraft(file.id, 'mine')
+    store.getState().markFileDirty(file.id, true)
+    store.getState().setExternalMutation(file.id, 'changed')
+    mocks.readRuntimeFileContent.mockResolvedValueOnce({ content: 'mine', isBinary: false })
+
+    keepTabEditsOverExternalChange(file)
+    store.setState({
+      worktreesByRepo: {
+        'repo-1': [makeWorktree({ id: 'wt-1', repoId: 'repo-1', path: '/other', hostId: 'local' })]
+      }
+    })
+    await waitForEditorBaselineRestamp(file.id)
+
+    expect(store.getState().editorDrafts[file.id]).toBe('mine')
+    expect(store.getState().openFiles[0].isDirty).toBe(true)
+  })
+
+  it('keeps a draft that matches a superseded Keep read but not the current disk', async () => {
+    stubGuardedDisk({ [PATH]: 'newer' })
+    const store = createEditorStore()
+    storeRef.current = store
+    openFile(store, { baseline: 'original', draft: 'mine' })
+    let release = (): void => undefined
+    const first = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    mocks.readRuntimeFileContent
+      .mockResolvedValueOnce(first.then(() => ({ content: 'mine', isBinary: false })))
+      .mockResolvedValueOnce({ content: 'newer', isBinary: false })
+
+    const keep = (): void => {
+      store.getState().setExternalMutation(PATH, 'changed')
+      keepTabEditsOverExternalChange(store.getState().openFiles[0])
+    }
+    keep()
+    const earlier = waitForEditorBaselineRestamp(PATH)
+    keep()
+    await waitForEditorBaselineRestamp(PATH)
+    release()
+    await earlier
+
+    expect(store.getState().editorDrafts[PATH]).toBe('mine')
+    expect(store.getState().openFiles[0].isDirty).toBe(true)
+    expect(store.getState().openFiles[0].lastKnownDiskSignature).toBe(
+      getDiskBaselineSignature('newer')
+    )
+  })
+
+  it('does not discard a new draft after a clean tab closes and reopens with the same ID', async () => {
+    stubGuardedDisk({ [PATH]: 'newer' })
+    const store = createEditorStore()
+    storeRef.current = store
+    store.setState({
+      browserTabsByWorktree: {},
+      tabsByWorktree: {},
+      activeBrowserTabIdByWorktree: {}
+    })
+    openFile(store, { baseline: 'original', draft: 'original' })
+    store.getState().markFileDirty(PATH, false)
+    store.getState().setExternalMutation(PATH, 'changed')
+    mocks.readRuntimeFileContent.mockResolvedValueOnce({ content: 'mine', isBinary: false })
+    keepTabEditsOverExternalChange(store.getState().openFiles[0])
+    const pending = waitForEditorBaselineRestamp(PATH)
+    store.getState().closeFile(PATH)
+    expect(store.getState().openFiles).toHaveLength(0)
+    openFile(store, { baseline: 'newer', draft: 'mine' })
+    await pending
+
+    expect(store.getState().editorDrafts[PATH]).toBe('mine')
+    expect(store.getState().openFiles[0].isDirty).toBe(true)
+    expect(store.getState().openFiles[0].lastKnownDiskSignature).toBe(
+      getDiskBaselineSignature('newer')
+    )
   })
 
   // Why: a granted host path must never become a write of this computer's same path.
@@ -143,24 +271,7 @@ describe('editor saves guarded by the disk precondition', () => {
       }
     })
     const disk = stubGuardedDisk({ [PATH]: 'A' }, () => (released ? Promise.resolve() : held))
-    const store = createEditorStore()
-    store.setState({
-      worktreesByRepo: {
-        'repo-1': [
-          makeWorktree({ id: 'wt-1', repoId: 'repo-1', path: '/repo', hostId: 'local' }),
-          makeWorktree({ id: 'wt-2', repoId: 'repo-1', path: '/repo', hostId: 'local' })
-        ]
-      }
-    })
-    for (const worktreeId of ['wt-1', 'wt-2']) {
-      store.getState().openFile({
-        filePath: PATH,
-        relativePath: 'file.ts',
-        worktreeId,
-        language: 'typescript',
-        mode: 'edit'
-      })
-    }
+    const store = openSharedFile()
     const [saver, typer] = store.getState().openFiles
     for (const tab of [saver, typer]) {
       store.getState().setLastKnownDiskSignature(tab.id, getDiskBaselineSignature('A'))
