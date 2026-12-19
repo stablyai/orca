@@ -21,6 +21,7 @@ import { assertRuntimeEnvironmentCapability } from '../../../../runtime/rpc/comp
 import { runtimeTargetSupportsCapability } from '../../../../runtime/rpc/compatibility/runtime-target-capability'
 import { runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtime-owner'
 import {
+  WORKTREE_CREATE_MANUAL_ORDER_PLACEMENT_RUNTIME_CAPABILITY,
   WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_V2_RUNTIME_CAPABILITY,
@@ -38,6 +39,10 @@ import {
   notifyWorktreeParentDropped,
   resolveWorktreeCreateParent
 } from './worktree-create-parent-pick'
+import {
+  planLegacyRendererCreatedWorktreeManualOrder,
+  resolveRendererCreatedWorktreeManualOrderAnchor
+} from './created-worktree-manual-order'
 
 /** The create body; `callState` is the store as it was when the caller invoked createWorktree. */
 export type CreateWorktreeBody = (
@@ -110,8 +115,6 @@ export function createCreateWorktree(
     // Reads before the first await use the call-time store, as when this body was eager.
     let parentState = callState
     try {
-      // Why: manual sort is user-authored order; stamp new workspaces at the top rather than relying on sortOrder fallback.
-      const manualOrder = callState.sortBy === 'manual' ? Date.now() : undefined
       if (isUnresolvedOwnerHostId(options?.executionHostId)) {
         // Why: the direct-SSH fallback below would otherwise create it on this machine.
         throw new Error('The workspace host is unresolved. Choose a host and retry.')
@@ -190,6 +193,37 @@ export function createCreateWorktree(
       ) {
         throw new Error("The provisioned root's host does not match the workspace host.")
       }
+      const isManualSort = callState.sortBy === 'manual'
+      const manualOrderAnchorWorktreeId = resolveRendererCreatedWorktreeManualOrderAnchor(
+        callState,
+        creationHostId
+      )
+      let manualOrder: number | undefined
+      let manualOrderPlacement: { anchorWorktreeId?: string } | undefined
+      if (isManualSort) {
+        if (options?.provisionedRoot) {
+          manualOrder = Date.now()
+        } else if (
+          target.kind === 'local' ||
+          (await runtimeTargetSupportsCapability(
+            target,
+            WORKTREE_CREATE_MANUAL_ORDER_PLACEMENT_RUNTIME_CAPABILITY
+          ))
+        ) {
+          // Let the host plan and commit below-anchor placement atomically against live order.
+          manualOrderPlacement = manualOrderAnchorWorktreeId
+            ? { anchorWorktreeId: manualOrderAnchorWorktreeId }
+            : {}
+        } else {
+          manualOrder = planLegacyRendererCreatedWorktreeManualOrder(get(), {
+            repoId,
+            executionHostId: creationHostId,
+            anchorWorktreeId: manualOrderAnchorWorktreeId,
+            isNested: Boolean(parent.parentWorkspace || crossStoreParent.crossStoreParent),
+            now: Date.now()
+          })
+        }
+      }
       for (let attempt = 0; attempt < CLIENT_WORKTREE_CREATE_MAX_ATTEMPTS; attempt += 1) {
         try {
           const outcome = await runCreateAttempt(
@@ -204,7 +238,8 @@ export function createCreateWorktree(
                 : undefined,
               parentWorkspace: parent.parentWorkspace,
               ...crossStoreParent,
-              manualOrder
+              manualOrder,
+              manualOrderPlacement
             },
             target,
             pickClientWorktreeCreateSettings(get().settings)

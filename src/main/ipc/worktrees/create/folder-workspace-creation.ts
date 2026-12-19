@@ -7,7 +7,7 @@ import type { Store } from '../../../persistence/loading-store/store'
 import type { CreateWorktreeArgsWithSystemProvenance } from '../ipc-context-schemas'
 import { getFolderWorkspaceInstanceId, mergeFolderWorkspace } from '../folder-workspace-model'
 import { resolveWorktreeCreateDisplayNameRequest } from '../creation/worktree-display-name'
-import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-worktree-meta'
+import { persistRuntimeCreatedWorktreeMeta } from '../../../runtime/workspaces/creation/runtime-created-worktree-manual-order'
 import {
   isPreparedFolderSetup,
   prepareFolderWorktreeSetup
@@ -41,66 +41,76 @@ export async function createFolderWorkspace(
     selectedGitMemberIds: args.selectedGitMemberIds,
     fallbackId: instanceId
   })
-  let meta: ReturnType<Store['setWorktreeMeta']>
+  let persisted: ReturnType<typeof persistRuntimeCreatedWorktreeMeta>
   try {
-    meta = store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
-      instanceId,
-      ...(store.getProjectHostSetups
-        ? getProjectHostSetupWorktreeMeta(store.getProjectHostSetups(), repo)
-        : {}),
-      ...(materializedTaskFolder
-        ? {
-            taskFolderId: materializedTaskFolder.taskFolderId,
-            taskFolderRoot: materializedTaskFolder.taskFolderRoot,
-            taskFolderMembers: materializedTaskFolder.members
-          }
-        : {}),
-      displayName:
-        displayNameRequest.value ||
-        args.name ||
-        (materializedTaskFolder ? path.basename(materializedTaskFolder.taskFolderRoot) : ''),
-      ...(displayNameRequest.kind === 'user' && displayNameRequest.value
-        ? { displayNameIsPinned: true }
-        : {}),
-      lastActivityAt: now,
-      createdAt: now,
-      orcaCreatedAt: now,
-      orcaCreationSource: 'desktop',
-      creatorProvenance: { kind: 'host' },
-      ...(args.automationProvenance ? { automationProvenance: args.automationProvenance } : {}),
-      ...(args.cliProvenance ? { cliProvenance: args.cliProvenance } : {}),
-      ...(args.createdWithAgent ? { createdWithAgent: args.createdWithAgent } : {}),
-      ...(args.comment ? { comment: args.comment } : {}),
-      ...(args.linkedIssue !== undefined ? { linkedIssue: args.linkedIssue } : {}),
-      ...(args.linkedPR !== undefined ? { linkedPR: args.linkedPR } : {}),
-      ...(args.linkedLinearIssue !== undefined
-        ? { linkedLinearIssue: args.linkedLinearIssue }
-        : {}),
-      ...(args.linkedLinearIssueWorkspaceId !== undefined
-        ? { linkedLinearIssueWorkspaceId: args.linkedLinearIssueWorkspaceId }
-        : {}),
-      ...(args.linkedLinearIssueOrganizationUrlKey !== undefined
-        ? { linkedLinearIssueOrganizationUrlKey: args.linkedLinearIssueOrganizationUrlKey }
-        : {}),
-      ...(args.manualOrder !== undefined ? { manualOrder: args.manualOrder } : {}),
-      ...(args.workspaceStatus !== undefined ? { workspaceStatus: args.workspaceStatus } : {}),
-      ...(args.linkedGitLabIssue !== undefined
-        ? { linkedGitLabIssue: args.linkedGitLabIssue }
-        : {}),
-      ...(args.linkedGitLabMR !== undefined ? { linkedGitLabMR: args.linkedGitLabMR } : {}),
-      ...(args.linkedBitbucketPR !== undefined
-        ? { linkedBitbucketPR: args.linkedBitbucketPR }
-        : {}),
-      ...(args.linkedAzureDevOpsPR !== undefined
-        ? { linkedAzureDevOpsPR: args.linkedAzureDevOpsPR }
-        : {}),
-      ...(args.linkedGiteaPR !== undefined ? { linkedGiteaPR: args.linkedGiteaPR } : {}),
-      ...(args.linkedWorkItem !== undefined ? { linkedWorkItem: args.linkedWorkItem } : {}),
-      ...(args.linkedItems !== undefined ? { linkedItems: args.linkedItems } : {}),
-      ...(args.linkedTaskSourceContext !== undefined
-        ? { linkedTaskSourceContext: args.linkedTaskSourceContext }
-        : {})
-    })
+    persisted = persistRuntimeCreatedWorktreeMeta(
+      store,
+      repo,
+      worktreeId,
+      {
+        manualOrder: args.manualOrder,
+        manualOrderPlacement: args.manualOrderPlacement
+      },
+      now,
+      {
+        instanceId,
+        ...(store.getProjectHostSetups
+          ? getProjectHostSetupWorktreeMeta(store.getProjectHostSetups(), repo)
+          : {}),
+        ...(materializedTaskFolder
+          ? {
+              taskFolderId: materializedTaskFolder.taskFolderId,
+              taskFolderRoot: materializedTaskFolder.taskFolderRoot,
+              taskFolderMembers: materializedTaskFolder.members
+            }
+          : {}),
+        displayName:
+          displayNameRequest.value ||
+          args.name ||
+          (materializedTaskFolder ? path.basename(materializedTaskFolder.taskFolderRoot) : ''),
+        ...(displayNameRequest.kind === 'user' && displayNameRequest.value
+          ? { displayNameIsPinned: true }
+          : {}),
+        lastActivityAt: now,
+        createdAt: now,
+        orcaCreatedAt: now,
+        orcaCreationSource: 'desktop',
+        creatorProvenance: { kind: 'host' },
+        ...(args.automationProvenance ? { automationProvenance: args.automationProvenance } : {}),
+        ...(args.cliProvenance ? { cliProvenance: args.cliProvenance } : {}),
+        ...(args.createdWithAgent ? { createdWithAgent: args.createdWithAgent } : {}),
+        ...(args.comment ? { comment: args.comment } : {}),
+        ...(args.linkedIssue !== undefined ? { linkedIssue: args.linkedIssue } : {}),
+        ...(args.linkedPR !== undefined ? { linkedPR: args.linkedPR } : {}),
+        ...(args.linkedLinearIssue !== undefined
+          ? { linkedLinearIssue: args.linkedLinearIssue }
+          : {}),
+        ...(args.linkedLinearIssueWorkspaceId !== undefined
+          ? { linkedLinearIssueWorkspaceId: args.linkedLinearIssueWorkspaceId }
+          : {}),
+        ...(args.linkedLinearIssueOrganizationUrlKey !== undefined
+          ? { linkedLinearIssueOrganizationUrlKey: args.linkedLinearIssueOrganizationUrlKey }
+          : {}),
+        ...(args.workspaceStatus !== undefined ? { workspaceStatus: args.workspaceStatus } : {}),
+        ...(args.linkedGitLabIssue !== undefined
+          ? { linkedGitLabIssue: args.linkedGitLabIssue }
+          : {}),
+        ...(args.linkedGitLabMR !== undefined ? { linkedGitLabMR: args.linkedGitLabMR } : {}),
+        ...(args.linkedBitbucketPR !== undefined
+          ? { linkedBitbucketPR: args.linkedBitbucketPR }
+          : {}),
+        ...(args.linkedAzureDevOpsPR !== undefined
+          ? { linkedAzureDevOpsPR: args.linkedAzureDevOpsPR }
+          : {}),
+        ...(args.linkedGiteaPR !== undefined ? { linkedGiteaPR: args.linkedGiteaPR } : {}),
+        ...(args.linkedWorkItem !== undefined ? { linkedWorkItem: args.linkedWorkItem } : {}),
+        ...(args.linkedItems !== undefined ? { linkedItems: args.linkedItems } : {}),
+        ...(args.linkedTaskSourceContext !== undefined
+          ? { linkedTaskSourceContext: args.linkedTaskSourceContext }
+          : {})
+      },
+      Boolean(args.parentWorkspace || args.crossStoreParent)
+    )
   } catch (error) {
     if (materializedTaskFolder) {
       await cleanupCompanionMembersForWorktree({
@@ -114,6 +124,7 @@ export async function createFolderWorkspace(
     }
     throw error
   }
+  const { meta, companionManualOrderUpdates } = persisted
   const worktree = mergeFolderWorkspace(repo, worktreeId, meta)
   // The window opens the Setup tab from `setup`, as for a new worktree.
   const prepared = await prepareFolderWorktreeSetup({
@@ -131,6 +142,7 @@ export async function createFolderWorkspace(
     .join(' ')
   return {
     worktree,
+    ...(companionManualOrderUpdates.length > 0 ? { companionManualOrderUpdates } : {}),
     ...(setup?.setup ? { setup: setup.setup } : {}),
     ...(setup?.setupTrustMismatch ? { setupTrustMismatch: setup.setupTrustMismatch } : {}),
     ...(warning ? { warning } : {})

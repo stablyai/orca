@@ -191,16 +191,13 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       request: stampedArgs,
       repo,
       store: this.requireStore(),
+      isNested: lineageResolution.kind !== 'none',
       createdWithAgent: startup.effectiveCreatedWithAgent,
       hostedReviewExecutionContext: this.getHostedReviewExecutionOptions(repo),
-      resolveRemoteTrackingBase: (path, base, ...options) =>
-        this.resolveRemoteTrackingBase(path, base, ...options),
-      hasRemoteTrackingRef: (path, base, ...options) =>
-        this.hasRemoteTrackingRef(path, base, ...options),
-      refreshRemoteTrackingBase: (path, base, ...options) =>
-        this.getOrStartRemoteTrackingBaseRefresh(path, base, ...options),
-      fetchRemote: (path, remote, ...options) =>
-        this.fetchRemoteWithCache(path, remote, ...options),
+      resolveRemoteTrackingBase: this.resolveRemoteTrackingBase.bind(this),
+      hasRemoteTrackingRef: this.hasRemoteTrackingRef.bind(this),
+      refreshRemoteTrackingBase: this.getOrStartRemoteTrackingBaseRefresh.bind(this),
+      fetchRemote: this.fetchRemoteWithCache.bind(this),
       onWorktreeMetadataPersisted: (persistedWorktree) => {
         onWorkspaceCreated(persistedWorktree.id)
         return this.recordCreatedWorktreeLineage(persistedWorktree, lineageResolution)
@@ -270,6 +267,9 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
         git: created
       },
       ...(lineageInput ? metadataResult : {}),
+      ...(localCreate.companionManualOrderUpdates.length > 0
+        ? { companionManualOrderUpdates: localCreate.companionManualOrderUpdates }
+        : {}),
       ...(terminalResult.returnedSetup ? { setup: terminalResult.returnedSetup } : {}),
       ...(args.awaitTerminalProvisioning
         ? {

@@ -81,6 +81,11 @@ export const WorktreeCreate = lazyZodSchema(() =>
         .optional(),
       workspaceStatus: OptionalString,
       manualOrder: OptionalFiniteNumber,
+      manualOrderPlacement: z
+        .object({
+          anchorWorktreeId: OptionalString
+        })
+        .optional(),
       // Why: the client's "Nest Workspaces" choice; absent (older clients) keeps the host's own setting.
       nestWorkspaces: z.boolean().optional(),
       // Why: the client's Keep Local Main Up to Date choice; absent (older clients) keeps the host's.

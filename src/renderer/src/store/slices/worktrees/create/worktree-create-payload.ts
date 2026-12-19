@@ -70,7 +70,10 @@ export type CreatedWorktreeResult = CreateWorktreeResult & {
 }
 
 /** Pack create inputs once for both transports; retry-specific fields live in WorktreeCreateAttempt. */
-export type WorktreeCreateRequest = Omit<CreateWorktreeArgs, 'parentWorkspace' | 'manualOrder'> & {
+export type WorktreeCreateRequest = Omit<
+  CreateWorktreeArgs,
+  'parentWorkspace' | 'manualOrder' | 'manualOrderPlacement'
+> & {
   options?: CreateWorktreeCallOptions
 }
 
@@ -84,6 +87,7 @@ export type WorktreeCreateAttempt = {
   /** Set when this desktop inferred `crossStoreParent` (a task id in the note) rather than a pick. */
   crossStoreParentInferredFrom?: CrossStoreInferredSource
   manualOrder?: number
+  manualOrderPlacement?: CreateWorktreeArgs['manualOrderPlacement']
 }
 
 /** Fields both transports spell the same way; one builder keeps IPC and RPC payloads from drifting. */
@@ -133,6 +137,9 @@ function sharedCreateFields(
         }
       : {}),
     ...(attempt.manualOrder !== undefined ? { manualOrder: attempt.manualOrder } : {}),
+    ...(attempt.manualOrderPlacement !== undefined
+      ? { manualOrderPlacement: attempt.manualOrderPlacement }
+      : {}),
     ...(attempt.parentWorkspace ? { parentWorkspace: attempt.parentWorkspace } : {}),
     ...(attempt.crossStoreParent ? { crossStoreParent: attempt.crossStoreParent } : {}),
     ...(options?.note ? { comment: options.note } : {}),
