@@ -37,7 +37,6 @@ import {
   pinnedNodeRuntimeAsset
 } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
 import { buildOrcadNode } from '../prebuilds/build-orcad-node.mjs'
-import { buildOrcadNodeJavaScript } from '../server-bundle/orcad-node-javascript.mjs'
 import { ORCAD_PREBUILDS_DIR } from '../prebuilds/build-orcad-prebuilds.mjs'
 import {
   COMPAT_SLOT_ADDONS,
@@ -126,13 +125,15 @@ async function buildTargetPackage(target, sharedJavaScript) {
 }
 
 async function buildTargetPackagesInParallel(targets, concurrency = 4) {
-  // Node ships the same JavaScript on every target. Native files and runtime smokes stay per target.
-  const sharedJavaScript = isStandaloneBunMode ? undefined : join(buildDir, 'javascript')
-  if (sharedJavaScript) {
-    await buildOrcadNodeJavaScript(sharedJavaScript)
-  }
   const packages = {}
   const queue = [...targets]
+  // Only a successful build in this fresh directory can supply the common Node JavaScript.
+  let sharedJavaScript
+  if (!isStandaloneBunMode && queue.length > 1) {
+    const first = queue.shift()
+    sharedJavaScript = await buildTargetPackage(first)
+    packages[first] = sharedJavaScript
+  }
   let failure = null
   const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
     // Why no early throw: exiting while siblings still write buildDir would orphan them into a retry.
