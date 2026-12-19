@@ -285,7 +285,7 @@ export function useNativeChatNotesDelivery({
       void resumeClose(true)
     }
   }
-  return { close, resumeClose, saveAndReturn, notes }
+  return { close, resumeClose, saveAndReturn, sendNotes: notes }
 }
 
 type GoneViewer = {

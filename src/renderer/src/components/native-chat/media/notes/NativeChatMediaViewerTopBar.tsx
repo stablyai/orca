@@ -31,8 +31,7 @@ export function NativeChatMediaViewerTopBar({
   const t = useTranslate()
   const isFullScreen = useAppStoreKey('isFullScreen')
   const reserveMacTrafficLights = hasMacTrafficLights && !isFullScreen
-  const hasChanges =
-    editor.hasUnadded || (videoContext === 'tab' ? editor.canUndo : editor.notes.length > 0)
+  const hasChanges = editor.hasUnadded || editor.notes.length > 0
   const closeLabel =
     !videoContext && editor.notes.length > 0
       ? t('components.native-chat.notes.closeAndAdd', 'Close and add notes to message')
@@ -82,7 +81,7 @@ export function NativeChatMediaViewerTopBar({
           ) : null}
         </div>
       ) : null}
-      {videoContext && hasChanges && !editor.locked ? (
+      {videoContext === 'chat' && hasChanges && !editor.locked ? (
         <span className="hidden shrink-0 text-xs text-media-paper-muted sm:inline">
           {t('components.native-chat.notes.unsavedChanges', 'Unsaved changes')}
         </span>

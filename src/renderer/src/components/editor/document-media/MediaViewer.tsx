@@ -194,7 +194,7 @@ export default function MediaViewer({
               {notes === null
                 ? t('components.native-chat.question.sending', 'Sending…')
                 : notes?.length
-                  ? t('mediaPreview.notesCount', 'Notes ({{count}})', { count: notes.length })
+                  ? t('mediaPreview.notesCount', 'Edit notes ({{count}})', { count: notes.length })
                   : t('components.native-chat.notes.annotate', 'Annotate')}
             </Button>
           )}

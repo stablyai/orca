@@ -28773,7 +28773,7 @@
   },
   "mediaPreview": {
     "frameLimit": "Bis zu 8 Bilder. Entferne die Notizen eines Bildes, um ein anderes zu markieren.",
-    "notesCount": "Notizen ({{count}})",
+    "notesCount": "Notizen bearbeiten ({{count}})",
     "saveAndSend": "Notizen speichern und senden",
     "unavailable": "Diese Mediendatei kann nicht wiedergegeben werden. Die Datei ist möglicherweise nicht verfügbar oder verwendet einen nicht unterstützten Codec."
   },

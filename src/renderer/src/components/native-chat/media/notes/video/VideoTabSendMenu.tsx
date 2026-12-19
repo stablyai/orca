@@ -1,4 +1,4 @@
-import { Send } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { Suspense, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { Button } from '@/components/ui/button'
@@ -66,8 +66,8 @@ export function VideoTabSendMenu({
     >
       <DropdownMenuTrigger asChild>
         <Button type="button" className="pointer-events-auto" size="sm">
-          <Send />
           {t('mediaPreview.saveAndSend', 'Save & send notes')}
+          <ChevronDown aria-hidden />
         </Button>
       </DropdownMenuTrigger>
       {menu && (

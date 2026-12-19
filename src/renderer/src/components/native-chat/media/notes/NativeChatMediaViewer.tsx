@@ -191,7 +191,7 @@ function ViewerBody({
   const notice = panelShown ? undefined : placementReason
   // Focus stays on the viewport for keyboard pan, zoom, stepping, and Escape.
   const focusMedia = useCallback(() => viewportRef.current?.focus({ preventScroll: true }), [])
-  const delivery = useNativeChatNotesDelivery({
+  const { close, resumeClose, saveAndReturn, sendNotes } = useNativeChatNotesDelivery({
     opener,
     videoTab,
     loaded,
@@ -201,7 +201,6 @@ function ViewerBody({
     showPanel,
     onRestored: () => setAnnotating(true)
   })
-  const { close, resumeClose, saveAndReturn } = delivery
   // A click outside closes through the same guard as Close, never dropping notes without a word.
   const handleScrimClick = useCallback((): void => {
     if (menuOpenAtPointerDownRef.current) {
@@ -313,7 +312,7 @@ function ViewerBody({
         title={title}
         videoContext={videoContext}
         videoTab={videoTab}
-        sendNotes={delivery.notes}
+        sendNotes={sendNotes}
         retryImage={failed ? onRetryImage : undefined}
         editor={editor}
         onClose={videoContext ? saveAndReturn : () => void close()}
@@ -387,6 +386,7 @@ function ViewerBody({
           title={title}
           src={hasUsableOriginal ? originalSrc : null}
           panZoom={panZoom}
+          inVideoTab={!!videoTab}
           annotating={annotating}
           canAnnotate={canAnnotate}
           panelHidden={annotating && panelHidden}

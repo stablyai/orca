@@ -102,10 +102,7 @@ export function notesStatusText(
       : t('components.native-chat.notes.removed', '{{count}} removed', { count })
 }
 
-export function notesCloseHint(t: Translate, videoContext?: 'tab' | 'chat'): string {
-  if (videoContext === 'tab') {
-    return t('auto.components.editor.NotesSendMenu.sendNotesToAgent', 'Send notes to an agent')
-  }
+export function notesCloseHint(t: Translate, videoContext?: 'chat'): string {
   if (videoContext === 'chat') {
     return t('components.native-chat.notes.draftOnly', 'Notes go to your draft. Nothing is sent.')
   }
