@@ -20,7 +20,7 @@ import { matchesSettingsSearch } from '../search/settings-search'
 import { providerAccountMatchesView } from '../../provider-accounts/provider-account-visibility'
 import { GrokAccountsSection } from './providers/GrokAccountsSection'
 import { RemoteCliUsageAccountsSection } from './providers/RemoteCliUsageAccountsSection'
-import { AntigravityAccountsSection } from './providers/AntigravityAccountsSection'
+import { renderAntigravityAccountsBlock } from './accounts-pane-antigravity-section'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { renderAccountsUsageSections } from './accounts-pane-usage-sections'
 import type {
@@ -320,24 +320,24 @@ export function AccountsPane({
   const providerSections = [
     codexSectionShown ? renderCodexAccountsSection(model, t, intlLocale) : null,
     claudeSectionShown ? renderClaudeAccountsSection(model, t, intlLocale) : null,
-    matches(getAccountsAntigravitySearchEntries()) ? (
-      <SettingsSearchScope
-        key={`antigravity:${accountOwnerKey}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
-        entries={getAccountsAntigravitySearchEntries()}
-      >
-        <AntigravityAccountsSection
-          owner={accountOwner}
-          accountSwitchingEnabled={accountOrder !== undefined}
-          reorderEnabled={automaticSwitching?.enabled === true}
-          pausedAccounts={automaticSwitching?.pausedAccounts}
-          target={{ runtime: accountRuntime.runtime, wslDistro: accountRuntime.wslDistro }}
-          label={accountRuntimeSentenceLabel}
-          renameHostLabel={usageCredentialHostNamed ? remoteServerLabel : null}
-          {...usage.antigravity}
-          ownerPlatform={accountOwnerPlatform}
-        />
-      </SettingsSearchScope>
-    ) : null,
+    matches(getAccountsAntigravitySearchEntries())
+      ? renderAntigravityAccountsBlock(
+          `antigravity:${accountOwnerKey}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`,
+          {
+            owner: accountOwner,
+            accountSwitchingEnabled: accountOrder !== undefined,
+            reorderEnabled: automaticSwitching?.enabled === true,
+            pausedAccounts: automaticSwitching?.pausedAccounts,
+            target: { runtime: accountRuntime.runtime, wslDistro: accountRuntime.wslDistro },
+            label: accountRuntimeSentenceLabel,
+            renameHostLabel: usageCredentialHostNamed ? remoteServerLabel : null,
+            ...usage.antigravity,
+            ownerPlatform: accountOwnerPlatform
+          },
+          usageHostSettings,
+          recordFeatureInteraction
+        )
+      : null,
     // A paired web client can't change its server's setting yet.
     !isWebClientLocation()
       ? localSection(getAccountsGeminiSearchEntries(), renderGeminiAccountsSection(model, t))

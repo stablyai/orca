@@ -8,6 +8,10 @@ import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  antigravityUsageReadsAcp,
+  type AntigravityUsageSource
+} from '../../../shared/agent-usage/rate-limits/antigravity-usage-source'
 import type {
   AntigravityAccountUsageRecorder,
   AntigravityRecorderSnapshot
@@ -207,39 +211,59 @@ export function stampAttributedAntigravityReading(
   }
 }
 
-export function fetchAntigravityReadingForTarget(options: {
+export async function fetchAntigravityReadingForTarget(options: {
   beforeUsage?: (target: LocalAccountRuntimeTarget) => Promise<BeforeAntigravityUsageResult>
   signal: AbortSignal
   target: LocalAccountRuntimeTarget
   targetKey: string
+  source?: AntigravityUsageSource
+  previous?: ProviderRateLimits | null
   networkProxySettings?: NetworkProxySettings
   refreshProxy?: boolean
   isStillValid: () => boolean
   origin?: AntigravityUsageRefreshOrigin
 }): Promise<ProviderRateLimits | null> {
-  const reducedDarwinHost =
-    options.origin === 'usage-menu' &&
-    options.target.runtime === 'host' &&
-    process.platform === 'darwin'
-  return import('../providers/antigravity/antigravity-usage-fetcher')
-    .then(({ fetchAntigravityRateLimits }) =>
-      options.isStillValid()
-        ? fetchAntigravityRateLimits({
-            signal: options.signal,
-            beforeUsage: options.beforeUsage,
-            target: options.target,
-            networkProxySettings: options.networkProxySettings,
-            refreshProxy: options.refreshProxy,
-            ...(reducedDarwinHost
-              ? {
-                  resolveEnvironment: () => hostShellEnvironment(true),
-                  runCommand: runProcessSpecOnPosixWorkerStrict
-                }
-              : {})
-          })
-        : null
-    )
-    .catch((err): ProviderRateLimits => ({
+  const source = options.source ?? 'both'
+  try {
+    // Prefer a running agy acp loopback reading on host; fall back to upstream's `agy usage` CLI reader.
+    if (options.target.runtime === 'host' && antigravityUsageReadsAcp(source)) {
+      const { fetchLiveAntigravityAcpRateLimits } =
+        await import('../providers/antigravity/antigravity-live-acp-usage')
+      if (!options.isStillValid()) {
+        return null
+      }
+      const liveReading = await fetchLiveAntigravityAcpRateLimits({
+        signal: options.signal,
+        target: options.target
+      })
+      if (liveReading.status === 'ok') {
+        return liveReading
+      }
+    }
+    const reducedDarwinHost =
+      options.origin === 'usage-menu' &&
+      options.target.runtime === 'host' &&
+      process.platform === 'darwin'
+    const { fetchAntigravityRateLimits } =
+      await import('../providers/antigravity/antigravity-usage-fetcher')
+    if (!options.isStillValid()) {
+      return null
+    }
+    return await fetchAntigravityRateLimits({
+      signal: options.signal,
+      beforeUsage: options.beforeUsage,
+      target: options.target,
+      networkProxySettings: options.networkProxySettings,
+      refreshProxy: options.refreshProxy,
+      ...(reducedDarwinHost
+        ? {
+            resolveEnvironment: () => hostShellEnvironment(true),
+            runCommand: runProcessSpecOnPosixWorkerStrict
+          }
+        : {})
+    })
+  } catch (err) {
+    return {
       provider: 'antigravity',
       session: null,
       weekly: null,
@@ -247,7 +271,8 @@ export function fetchAntigravityReadingForTarget(options: {
       error: err instanceof Error ? err.message : 'Unknown error',
       status: 'error',
       usageMetadata: { authProvenance: options.targetKey }
-    }))
+    }
+  }
 }
 
 /** Preserve signed-out provenance across switch refreshes so remote hosts do not flicker hidden. */

@@ -6,12 +6,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 
-import {
-  CLAUDE_STATUSLINE_PATHNAME,
-  readClaudeStatusLineForm,
-  readClaudeStatusLineRateLimits
-} from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
-import { readClaudeStatusLineModel } from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-statusline-model'
+import { maybeHandleStatusLineHook } from './server-statusline-hook'
 import { mergeAgentHookRequestHeaders } from '../../../shared/agent-hook-listener/hook-envelope'
 import { readWindowsHookAgentProcess } from './windows-hook-agent-process'
 import { readRequestBody } from '../../../shared/agent-hook-listener/request-body'
@@ -127,18 +122,11 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
           res.end()
           return
         }
-        if (pathname === CLAUDE_STATUSLINE_PATHNAME) {
-          const form = readClaudeStatusLineForm(body)
-          if (form) {
-            const statusLineEvent = readClaudeStatusLineRateLimits(form)
-            if (statusLineEvent) {
-              this.onClaudeStatusLine?.(statusLineEvent)
-            }
-            const modelReport = readClaudeStatusLineModel(form)
-            if (modelReport) {
-              this.applyClaudeStatusLineModel(modelReport)
-            }
-          }
+        if (
+          maybeHandleStatusLineHook(pathname, body, this.onClaudeStatusLine, (report) =>
+            this.applyClaudeStatusLineModel(report)
+          )
+        ) {
           res.writeHead(204)
           res.end()
           return

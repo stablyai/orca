@@ -151,7 +151,19 @@ export function ProviderAccountSections({
         now={now}
         busyAccountId={busyAccountId}
         switchBlocked={switchBlocked}
+        client={client}
+        connected={live}
         onSelect={selectAntigravity}
+        onSourceChanged={() => void onSwitched()}
+        onSourceError={(message) =>
+          onNotice({
+            title: t(
+              'accounts.antigravity.usageSource.updateFailed',
+              'Could not update Antigravity usage source'
+            ),
+            message
+          })
+        }
       />
       {/* Usage only; these accounts are managed on desktop. */}
       {others.length > 0 ? (
