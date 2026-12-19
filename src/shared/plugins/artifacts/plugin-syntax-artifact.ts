@@ -64,7 +64,8 @@ const grammarSchema = lazyZodSchema(() =>
   z.object({
     scopeName: pluginGrammarScopeSchema,
     patterns: z.array(ruleSchema).max(10_000),
-    repository: z.record(repositoryKey, ruleSchema).default({})
+    repository: z.record(repositoryKey, ruleSchema).default({}),
+    injections: z.record(z.string().min(1).max(1024), ruleSchema).optional()
   })
 )
 
@@ -197,7 +198,10 @@ export function validatePluginGrammarIncludes(grammars: readonly PluginGrammarAr
     const pending: { rule: GrammarRule; scope: RepositoryScope }[] = [
       { rule: { patterns: grammar.patterns }, scope: root }
     ]
-    for (const value of Object.values(grammar.repository)) {
+    for (const value of [
+      ...Object.values(grammar.repository),
+      ...Object.values(grammar.injections ?? {})
+    ]) {
       pending.push({ rule: value, scope: root })
     }
     for (let entry = pending.pop(); entry; entry = pending.pop()) {
