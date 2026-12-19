@@ -37,6 +37,7 @@ import {
 } from '../../../../../orchestration/workers/launch/worker-start-card'
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
 import { placedWorkerParty } from '../follow-up/worker-follow-up-placement'
+import { headlessAutomationCaller } from './automation-coordinator-start'
 
 export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<unknown> {
   const { runtime, db, coordinator, callerSession, orchestrationMutation, followUp } = args
@@ -205,6 +206,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     // Fixed now: the hand-over may run later, from the background wait.
     const [placement, handle] = [placed, terminalHandle]
     const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
+    const automationCaller = headlessAutomationCaller(params.from, callerSession)
     const awaitingReceipt = { runId: run.id, taskId: task.id, launch: placed.launch, mode, warning }
     const bindTerminal = createWorkerTerminalBinder({
       runtime,
@@ -258,7 +260,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       timeoutMs,
       readinessDeadline,
       launchedAt,
-      receipt: awaitingReceipt,
+      receipt: { ...awaitingReceipt, automationCaller },
       onSetupFailed: () => onStage('setup_wait'),
       handOver,
       bindTerminal,

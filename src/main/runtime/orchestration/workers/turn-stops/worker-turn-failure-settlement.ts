@@ -15,6 +15,7 @@ import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { isWorkerStateIn, SETTLEABLE_WORKER_STATES } from '../reports/worker-report-admission'
 import { chatWorkerErrorEscalationId } from './chat-worker-error-words'
 import { describeStop } from './worker-turn-stop-wording'
+import { automationRetryContext } from './automation-retry-context'
 import { hasRelayedWorkerReport } from '../../db/worker-presence/worker-presence-store'
 import { remoteQuotaRetryDedupe, type QuotaRetry } from './chat-request-error-read'
 import { observeWorker } from './worker-presence-report'
@@ -189,9 +190,7 @@ function settleLocalAttempt(
     const owningRun = db.getRun(dispatch.run_id)
     const mailbox = dispatchReportMailbox(db, dispatch)
     const hasRecipient = Boolean(
-      owningRun && owningRun.legacy !== 1
-        ? mailbox
-        : db.getActiveCoordinatorRun()?.coordinator_handle
+      (owningRun?.legacy ?? 1) !== 1 ? mailbox : db.getActiveCoordinatorRun()?.coordinator_handle
     )
     const message = escalateWorkerFailure(
       db,
@@ -208,7 +207,8 @@ function settleLocalAttempt(
             dispatchId,
             chatCoordinator: deps.isChatMailbox?.(mailbox) === true,
             taskReady: false,
-            coordinatorApprovals: deps.coordinatorApprovals?.() === true
+            coordinatorApprovals: deps.coordinatorApprovals?.() === true,
+            automationRetry: automationRetryContext(db, dispatch)
           })
         }),
         payload: {

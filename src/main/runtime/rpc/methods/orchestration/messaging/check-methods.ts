@@ -1,3 +1,4 @@
+import { isAutomationCoordinatorAddress } from '../../../../../../shared/orchestration/automation-coordinator'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { CheckParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
@@ -158,7 +159,13 @@ export const ORCHESTRATION_CHECK_METHODS = [
           })
           const answer =
             consumingCheck && !(params.ack && !params.wait) && !handsOverBatch(result)
-              ? await withRunCheckNext(runtime, result)
+              ? await withRunCheckNext(
+                  runtime,
+                  result,
+                  !orchestrationCaller && isAutomationCoordinatorAddress(handle)
+                    ? handle
+                    : undefined
+                )
               : result
           return await releasing(
             !params.run && boundRun && consumingCheck && !params.ack && !params.wait

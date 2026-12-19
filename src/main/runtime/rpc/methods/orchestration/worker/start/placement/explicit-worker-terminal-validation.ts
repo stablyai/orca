@@ -1,3 +1,4 @@
+import { isAutomationCoordinatorAddress } from '../../../../../../../../shared/orchestration/automation-coordinator'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import { refuseUnmatchedWorkerSelector } from '../worker-start-selector-refusal'
@@ -36,7 +37,7 @@ export async function assertExplicitWorkerTerminalUsable(args: {
   const coordinatorHandle =
     coordinator?.terminalHandle === null || isPeerCaller(coordinator)
       ? coordinator.address
-      : isStructuredWorkerHandle(from)
+      : isStructuredWorkerHandle(from) || isAutomationCoordinatorAddress(from)
         ? from
         : (
             await refuseUnmatchedWorkerSelector({ flag: '--from', value: from }, () =>
