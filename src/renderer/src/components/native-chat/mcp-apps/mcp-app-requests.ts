@@ -42,7 +42,7 @@ export type McpAppRow = {
 async function rowAccess(row: McpAppRow, operation: 'document' | 'app' | 'inspect' = 'app') {
   requirePairing(row)
   const revision = pairingRevision(row)
-  const options = () => pairingOptions(row)
+  const options = (signal?: AbortSignal) => pairingOptions(row, signal)
   const inspection = operation === 'inspect'
   const base = rowParams(row)
   if (!inspection && row.viewId && !row.legacyRow) {
@@ -67,7 +67,10 @@ async function rowAccess(row: McpAppRow, operation: 'document' | 'app' | 'inspec
     return {
       params: { ...base, ...(supported && row.legacyRow ? { legacyRow: row.legacyRow } : {}) },
       options: proof
-        ? () => ({ ...options(), expectedEnvironmentRuntimeId: proof.runtimeId })
+        ? (signal?: AbortSignal) => ({
+            ...options(signal),
+            expectedEnvironmentRuntimeId: proof.runtimeId
+          })
         : options,
       supported
     }
@@ -219,14 +222,16 @@ export async function checkMcpAppPreview(row: McpAppRow) {
 async function request<T>(
   row: McpAppRow,
   method: string,
-  params: Record<string, unknown>
+  params: Record<string, unknown>,
+  signal?: AbortSignal
 ): Promise<T> {
   const access = await rowAccess(row)
+  signal?.throwIfAborted()
   const answer = await callStructuredAgentSession<AgentSessionMcpAppRequestResult<T>>(
     row.target,
     method,
     { ...access.params, ...params },
-    access.options()
+    access.options(signal)
   )
   requirePairing(row)
   if (!answer.ok) {
@@ -270,8 +275,8 @@ export async function callMcpAppTool(
   return answer.value
 }
 
-export function readMcpAppResource(row: McpAppRow, uri: string): Promise<unknown> {
-  return request(row, 'agentSession.mcpAppReadResource', { uri })
+export function readMcpAppResource(row: McpAppRow, uri: string, signal: AbortSignal) {
+  return request<unknown>(row, 'agentSession.mcpAppReadResource', { uri }, signal)
 }
 
 type AppContext = { content?: unknown[]; structuredContent?: Record<string, unknown> }

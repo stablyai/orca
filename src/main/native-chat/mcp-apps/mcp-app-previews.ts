@@ -33,7 +33,7 @@ const completions = new BoundedMap<string, Capture>({ maxEntries: 256 })
 
 // A journal revision can be queued after capture. If the sink closes, no outcome may arrive.
 const publishing = new Map<string, symbol>()
-export function trackMcpAppPublication(viewId: string) {
+export function trackMcpAppPublication(viewId: string, hasBarrier = false) {
   const token = Symbol()
   publishing.set(viewId, token)
   const finish = () => {
@@ -42,8 +42,8 @@ export function trackMcpAppPublication(viewId: string) {
       publishing.delete(viewId)
     }
   }
-  const timeout = setTimeout(finish, 30_000)
-  timeout.unref()
+  const timeout = hasBarrier ? undefined : setTimeout(finish, 30_000)
+  timeout?.unref()
   return finish
 }
 
@@ -206,7 +206,7 @@ export class McpAppPreviews {
     if (!cancelled) {
       return completion
     }
-    const alias = completion.catch(() => null)
+    const alias = Promise.resolve(cancelledMcpApp(app))
     for (const revision of revisions) {
       if (revision) {
         completions.set(revision, alias)

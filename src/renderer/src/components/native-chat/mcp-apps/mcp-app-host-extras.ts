@@ -28,6 +28,37 @@ export type McpAppHostExtras = {
   requestDisplayMode?: (mode: McpAppDisplayMode) => Promise<McpAppDisplayMode>
 }
 
+export function isHttpUrl(value: unknown): value is string {
+  try {
+    return typeof value === 'string' && /^https?:\/\//i.test(value) && !!new URL(value).hostname
+  } catch {
+    return false
+  }
+}
+
+export function hostAccess({
+  readOnly,
+  resourcesOnly,
+  extras = {}
+}: {
+  readOnly?: boolean
+  resourcesOnly?: boolean
+  extras?: McpAppHostExtras
+}) {
+  return {
+    extras: readOnly
+      ? readerExtras(extras)
+      : resourcesOnly
+        ? { ...extras, updateModelContext: undefined }
+        : extras,
+    serverTools: !readOnly && !resourcesOnly,
+    serverResources: !readOnly,
+    accessError: readOnly
+      ? 'Update the Orca host to enable app actions.'
+      : 'App actions require a successful tool result.'
+  }
+}
+
 // A verified older host permits local prompts, never server reads or writes.
 export function readerExtras(extras: McpAppHostExtras = {}): McpAppHostExtras {
   const { sendMessage, requestDisplayMode, downloadFile } = extras

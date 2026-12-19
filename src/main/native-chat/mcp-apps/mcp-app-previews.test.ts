@@ -356,7 +356,9 @@ it('publishes a distinct readable revision after a reader consumed the terminal 
     const metadata = { ...row, itemId: 'metadata' }
     await readMcpAppSnapshot(saved, false, metadata)
     await readMcpAppSnapshot(saved, true, row)
+    const validResult = await readFile(saved.snapshotPath)
     await writeFile(saved.snapshotPath, '{')
+    expect(await finishMcpAppSnapshot(app, result)).toBeNull()
     expect(await readMcpAppSnapshot(saved, true, metadata)).toBeNull()
     expect(await readMcpAppSnapshot(saved, true, row)).toMatchObject({
       html: '<p>Demo</p>',
@@ -367,13 +369,14 @@ it('publishes a distinct readable revision after a reader consumed the terminal 
     })
     expect(await hasSuccessfulMcpAppResult(saved, metadata, 'resource')).toBe(false)
     expect(await hasSuccessfulMcpAppResult(saved, metadata)).toBe(false)
-    expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(true)
+    expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(false)
+    expect(await hasSuccessfulMcpAppResult(saved, row, 'resource')).toBe(true)
     const store = getAgentSessionAttachmentStore()!
     for (let i = 0; i < 257; i++) {
       recordDocumentResult(store, { ...row, itemId: String(i) }, saved, { html: 'other' })
     }
     expect(await hasSuccessfulMcpAppResult(saved, row, 'resource')).toBe(true)
-    expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(true)
+    expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(false)
     await writeFile(saved.documentPath, '<p>Changed</p>')
     expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(false)
     await writeFile(saved.documentPath, '<p>Demo</p>')
@@ -435,6 +438,7 @@ it('publishes a distinct readable revision after a reader consumed the terminal 
       }))
     ).toMatchObject({ viewId: app.viewId, previewState: 'unavailable' })
     await writeFile(app.snapshotPath, validPreview)
+    await writeFile(saved.snapshotPath, validResult)
     expect(await finishMcpAppSnapshot(app, result)).not.toBeNull()
     await rm(app.documentPath)
     expect(await finishMcpAppSnapshot(app, result)).toBeNull()

@@ -24,11 +24,12 @@ export type McpAppHostContext = {
 export type McpAppHostOptions = {
   appVersion: string
   readOnly?: boolean
+  resourcesOnly?: boolean
   csp: McpAppCsp | undefined
   post: (message: unknown) => void
   hostContext: () => McpAppHostContext
   callTool: (name: string, args: Params, signal?: AbortSignal) => Promise<McpAppToolResult>
-  readResource: (uri: string) => Promise<unknown>
+  readResource: (uri: string, signal: AbortSignal) => Promise<unknown>
   openLink: (url: string, signal: AbortSignal) => Promise<void>
   onSizeChanged: (height: number) => void
   onRequestTeardown: () => void

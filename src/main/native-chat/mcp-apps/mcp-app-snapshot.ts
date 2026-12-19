@@ -74,6 +74,10 @@ export function readMcpAppDocument(
   return null
 }
 
+async function matchesSnapshot(path: string, bytes: Uint8Array) {
+  return (await readFile(path).catch(() => null))?.equals(bytes) === true
+}
+
 const exists = (path: string): Promise<boolean> =>
   access(path).then(
     () => true,
@@ -134,7 +138,7 @@ export async function captureMcpAppSnapshot(
   const snapshotPath = store.storeContent(encoded.bytes, '.json', SNAPSHOT_FILE)
   await Promise.all([store.whenWritten(documentPath), store.whenWritten(snapshotPath)])
   // The store swallows a failed write; a row naming a missing file would never render.
-  if (!(await exists(documentPath)) || !(await exists(snapshotPath))) {
+  if (!(await exists(documentPath)) || !(await matchesSnapshot(snapshotPath, encoded.bytes))) {
     return null
   }
   return {
@@ -177,7 +181,7 @@ export async function hasSuccessfulMcpAppResult(
     }
     return success
   } catch {
-    return !!row && hasVerifiedDocument(store, row, app, operation)
+    return operation === 'resource' && !!row && hasVerifiedDocument(store, row, app)
   }
 }
 
@@ -189,6 +193,7 @@ export async function readMcpAppSnapshot(
 ): Promise<McpAppSnapshot | null> {
   const store = getAgentSessionAttachmentStore()
   const snapshot = await readStoredSnapshot(app, includeHtml)
+  resource?.check?.()
   if (!snapshot && includeHtml && store && resource) {
     return reopenVerifiedDocument(store, resource, app)
   }
@@ -310,7 +315,7 @@ export async function finishMcpAppSnapshot(
   }
   const snapshotPath = store.storeContent(encoded.bytes, '.json', SNAPSHOT_FILE)
   await store.whenWritten(snapshotPath)
-  return (await exists(snapshotPath)) && (await exists(app.documentPath))
+  return (await matchesSnapshot(snapshotPath, encoded.bytes)) && (await exists(app.documentPath))
     ? {
         ...app,
         snapshotPath,

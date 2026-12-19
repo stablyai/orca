@@ -49,7 +49,7 @@ function memoryStorage() {
     setItem: function (key, value) { items[String(key)] = String(value) },
     removeItem: function (key) { delete items[key] },
     clear: function () { items = Object.create(null) },
-    key: function (index) { var keys = Object.keys(items); return index < keys.length ? keys[index] : null },
+    key: function (index) { return Object.keys(items)[index >>> 0] ?? null },
     get length() { return Object.keys(items).length }
   }
   return new Proxy(api, {

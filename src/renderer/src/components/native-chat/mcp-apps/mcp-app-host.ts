@@ -7,7 +7,8 @@ import {
 import {
   answerMcpAppExtraRequest,
   mcpAppExtraCapabilities,
-  readerExtras
+  hostAccess,
+  isHttpUrl
 } from './mcp-app-host-extras'
 import type { McpAppHost, McpAppHostOptions, McpAppHostContext } from './mcp-app-host-types'
 import { createPreviewResourceGate } from '../../../../../shared/native-chat/mcp-apps/mcp-app-preview-resources'
@@ -31,14 +32,6 @@ const isRecord = (value: unknown): value is Params =>
 const isId = (value: unknown): value is JsonRpcId =>
   typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value))
 
-function isHttpUrl(value: unknown): value is string {
-  try {
-    return typeof value === 'string' && /^https?:\/\//i.test(value) && !!new URL(value).hostname
-  } catch {
-    return false
-  }
-}
-
 function errorMessage(error: unknown): string {
   return error instanceof Error && error.message.trim() !== '' ? error.message : 'Request failed.'
 }
@@ -54,7 +47,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
   let sentContext: McpAppHostContext | null = null
   let nextHostRequest = 0
   let appDisplayModes: string[] | undefined
-  const extras = options.readOnly ? readerExtras(options.extras) : (options.extras ?? {})
+  const { extras, serverTools, serverResources, accessError } = hostAccess(options)
   const hostRequests = new Map<string, () => void>()
 
   const post = (message: unknown): void => {
@@ -116,8 +109,11 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
       fail(id, -32000, 'App messages require a successful tool result.')
       return
     }
-    if (options.readOnly && (method === 'tools/call' || method === 'resources/read')) {
-      fail(id, -32601, 'Update the Orca host to enable app actions.')
+    if (
+      (method === 'tools/call' && !serverTools) ||
+      (method === 'resources/read' && !serverResources)
+    ) {
+      fail(id, -32601, accessError)
       return
     }
     switch (method) {
@@ -134,7 +130,8 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
           hostInfo: { name: 'orca', version: options.appVersion },
           hostCapabilities: {
             openLinks: {},
-            ...(!options.readOnly && { serverTools: {}, serverResources: {} }),
+            ...(serverTools && { serverTools: {} }),
+            ...(serverResources && { serverResources: {} }),
             logging: {},
             ...mcpAppExtraCapabilities(extras),
             sandbox: options.csp ? { csp: options.csp } : {}

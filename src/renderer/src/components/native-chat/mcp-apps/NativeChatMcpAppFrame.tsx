@@ -292,7 +292,8 @@ export function NativeChatMcpAppFrame({
         hostContext,
         callTool: (name, args, signal) =>
           callMcpAppTool(row, name, args, (tool) => confirmTool(tool, args, signal)),
-        readResource: (uri) => readMcpAppResource(row, uri),
+        readResource: (uri, signal) => readMcpAppResource(row, uri, signal),
+        resourcesOnly: snapshot.verifiedResources,
         readOnly: snapshot.requiresHostUpgrade,
         openLink,
         // Full screen fills the window; the inline height waits for the app's return.
