@@ -105,6 +105,8 @@ export type PairedBotRosterCache = {
   /** Keeps what a read just answered, so the next ask needn't wait on it. `complete`: the read
    *  covered every paired server, so one it didn't list is no longer paired. */
   remember(rosters: readonly PairedBotRoster[], options?: { complete?: boolean }): void
+  /** Called after every remembered read, for views that name bots by what was last read. */
+  subscribe(listener: () => void): () => void
 }
 
 /** The paired servers' bots without waiting on the network: what each was last read to hold, while
@@ -113,6 +115,7 @@ export type PairedBotRosterCache = {
 export function pairedBotRosterCache(runtime: PairedBotServers): PairedBotRosterCache {
   const known = new Map<string, CachedPairedBotRoster>()
   const reading = new Set<string>()
+  const listeners = new Set<() => void>()
   const remember: PairedBotRosterCache['remember'] = (rosters, options) => {
     // An empty list may be a failed server listing, so it keeps what is known.
     if (options?.complete && rosters.length > 0) {
@@ -132,6 +135,9 @@ export function pairedBotRosterCache(runtime: PairedBotServers): PairedBotRoster
           bots
         })
       }
+    }
+    for (const listener of listeners) {
+      listener()
     }
   }
   const refresh = (ids: readonly string[]): void => {
@@ -157,7 +163,11 @@ export function pairedBotRosterCache(runtime: PairedBotServers): PairedBotRoster
       }))
     },
     lastRead: () => [...known.values()],
-    remember
+    remember,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    }
   }
 }
 

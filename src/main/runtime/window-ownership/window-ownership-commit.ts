@@ -109,6 +109,8 @@ export function commitOwnershipTransferSync(params: {
   readonly state: WindowOwnershipState
   readonly ports: WindowOwnershipPorts
   readonly mutate: CommitMutationFn
+  /** True when the commit-time mutation no longer lands where the caller asked; refuses before any change. */
+  readonly refuseMutation?: (mutation: WindowClaimMutationResult) => boolean
   readonly heldInputByPty: ReadonlyMap<string, readonly MainHeldPtyInputSegment[]>
   readonly deliveredHeldPtys?: Set<string>
   readonly reason: TransferReason
@@ -138,6 +140,10 @@ export function commitOwnershipTransferSync(params: {
 
   // Re-compute next claims and diff synchronously against the live table (F1).
   const mutation = params.mutate(state.currentWindowClaims())
+  if (params.refuseMutation?.(mutation)) {
+    deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
+    return { ok: false, code: 'target_failed' }
+  }
   const plan = state.planMutation(ports, mutation.windows)
   // Per-batch live check (F1/F2): skip changes targeting not-yet-open or closing windows instead of failing unrelated batches.
   const applicableChanges = plan.diff.changes.filter(
@@ -188,6 +194,7 @@ export function commitOwnershipTransferSync(params: {
   const prevViews = new Map(state.viewsByWindow)
   const prevWindowNumbers = new Map(state.windowNumberByKey)
   const prevParentWindows = new Map(state.parentWindowKeyByWindow)
+  const prevBotReleaseOwners = state.botReleaseOwnerByHome
   const prevRuntimeRehydration = state.runtimeRehydration.snapshot()
 
   // 1. Update claims, index, applied owners, parent nesting, and views.
@@ -249,6 +256,7 @@ export function commitOwnershipTransferSync(params: {
       state.viewsByWindow = prevViews
       state.windowNumberByKey = prevWindowNumbers
       state.parentWindowKeyByWindow = prevParentWindows
+      state.botReleaseOwnerByHome = prevBotReleaseOwners
       state.runtimeRehydration.restore(prevRuntimeRehydration)
       deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
       const failureTarget = params.requiredLiveTargetWindowKey ?? to

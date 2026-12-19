@@ -85,9 +85,14 @@ export function describeWindowClaimTitles(params: {
     if (parsed?.kind === 'ssh') {
       return sshLabelByTargetId.get(parsed.targetId) ?? parsed.targetId
     }
-    return (
-      pairedLabelByHostId.get(hostId) ?? (parsed?.kind === 'runtime' ? parsed.environmentId : null)
-    )
+    if (parsed?.kind !== 'runtime') {
+      return pairedLabelByHostId.get(hostId) ?? null
+    }
+    // The roster names the server even before the paired-server rows have loaded.
+    const rosterName = pairedBotRosters
+      ?.find((entry) => entry.environmentId === parsed.environmentId)
+      ?.server.name.trim()
+    return pairedLabelByHostId.get(hostId) ?? (rosterName || parsed.environmentId)
   }
 
   const withHostLabel = (title: string, hostId: ExecutionHostId): string => {

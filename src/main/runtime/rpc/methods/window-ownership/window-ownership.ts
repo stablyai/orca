@@ -113,6 +113,11 @@ export const WINDOW_OWNERSHIP_METHODS = [
       if (params.item && !parsedItem) {
         throw new Error('Invalid window claim item')
       }
+      if (params.target === 'main') {
+        return parsedItem
+          ? ctx.runtime.windowOwnership.release(params.windowKey, parsedItem, true)
+          : { ok: false as const, code: 'item_not_found' as const }
+      }
       await ctx.runtime.windowOwnership.release(params.windowKey, parsedItem ?? undefined)
       return { ok: true }
     }

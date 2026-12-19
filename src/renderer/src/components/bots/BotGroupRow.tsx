@@ -20,7 +20,7 @@ import { botRowLineAge, BotHoverLatestLine, BotRowLineView } from './BotRowActiv
 import { selectBotGroupRowLine, type BotRowLine } from './bot-row-activity-line'
 import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
 import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
-import { BotRowWindowMenuItems } from './BotRowContextMenu'
+import { BotRowWindowMenuItems } from './BotRowWindowMenuItems'
 import { botErrorMessage, botErrorText } from './bot-presentation'
 import { botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { BotGroupFaces } from './BotGroupFaces'

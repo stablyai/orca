@@ -1,16 +1,16 @@
 import { dropInBotFolders, useBotFolderDrag, type FolderDrag } from './use-bot-folder-drag'
 import { dropOutsideWindow } from '@/lib/workspace/ownership/window-drop'
 import {
-  claimWindowItem,
   currentWindowKey,
-  isMainWindow,
-  ownerWindowKeyOfWorkspace,
-  releaseWindowItem
+  getWindowOwnershipSnapshot,
+  ownerWindowKeyOfWorkspace
 } from '@/lib/workspace/ownership/window-ownership-client'
 import {
-  MAIN_WINDOW_KEY,
-  type BotWindowClaim
-} from '../../../../shared/window-ownership/window-claims'
+  canMoveToNewWindow,
+  moveWindowItem,
+  isExistingWindowMoveTarget
+} from '@/lib/workspace/ownership/window-move-targets'
+import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { useCallback, useMemo } from 'react'
 import type React from 'react'
@@ -87,16 +87,20 @@ export function useBotSidebarReorder(
         homeWorkspaceKey: folderWorkspaceKey(home.id),
         botId: bot.id
       }
-      if (ownerWindowKeyOfWorkspace(claim.homeWorkspaceKey, claim.hostId) !== currentWindowKey()) {
+      const owner = ownerWindowKeyOfWorkspace(claim.homeWorkspaceKey, claim.hostId)
+      if (owner !== currentWindowKey()) {
         return
       }
-      if (target === null && isMainWindow()) {
-        return claimWindowItem(claim, 'new-window', { dropPoint })
+      const snapshot = getWindowOwnershipSnapshot()
+      if (target === null) {
+        return canMoveToNewWindow(owner, snapshot)
+          ? moveWindowItem(claim, owner, 'new-window', { dropPoint })
+          : undefined
       }
-      if (target === MAIN_WINDOW_KEY && !isMainWindow()) {
-        return releaseWindowItem(currentWindowKey(), claim)
-      }
-      return undefined
+      // A window that cannot hold this bot (a project window, say) refuses with a toast.
+      return isExistingWindowMoveTarget(claim, owner, snapshot, target)
+        ? moveWindowItem(claim, owner, { windowKey: target }, { dropPoint })
+        : Promise.resolve(false)
     })
   }
 

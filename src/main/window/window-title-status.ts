@@ -5,6 +5,7 @@ import {
   type WorkspaceIdentity
 } from '../../shared/window-ownership/window-claims'
 import { installBotWindowTitleNeedsYouSync } from './bot-window-title-needs-you'
+import { installBotWindowTitleNameSync } from './bot-window-title-names'
 import { mainI18n, translateMain } from '../i18n/main-i18n'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mainProcessState } from '../startup/main-process-state'
@@ -147,8 +148,12 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
   const { coordinator } = core
 
   const botNeedsYouSync = installBotWindowTitleNeedsYouSync(runtime, coordinator)
+  const botNameSync = installBotWindowTitleNameSync(runtime, () =>
+    coordinator.invalidateBaseTitles()
+  )
   const unsubscribeOwnership = runtime.windowOwnership.onStateChanged(() => {
     botNeedsYouSync.syncOnOwnershipChanged()
+    botNameSync.syncOnOwnershipChanged()
     coordinator.invalidateBaseTitles()
   })
   const unsubscribeStore = mainProcessState.store?.onStateWritten((domains, options) => {
@@ -168,6 +173,7 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
   return {
     dispose: () => {
       botNeedsYouSync.dispose()
+      botNameSync.dispose()
       unsubscribeOwnership()
       unsubscribeStore?.()
       core.dispose()

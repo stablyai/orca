@@ -64,6 +64,21 @@ export async function releaseWindowItem(windowKey: string, item?: WindowClaim): 
   return result.ok === true
 }
 
+/** Move `item` out of `windowKey` into Main; main refuses (no change) when it would land in an enclosing window instead. */
+export async function releaseWindowItemToMain(
+  windowKey: string,
+  item: WindowClaim
+): Promise<ClaimResult> {
+  if (typeof window === 'undefined' || !window.api?.runtime?.call) {
+    return { ok: false, code: 'target_failed' }
+  }
+  return await callRuntimeRpc<ClaimResult>(LOCAL_TARGET, 'window.release', {
+    windowKey,
+    item,
+    target: 'main'
+  })
+}
+
 export async function releaseWindowItems(items: readonly WindowClaim[]): Promise<boolean> {
   if (typeof window === 'undefined' || !window.api?.runtime?.call) {
     return false
