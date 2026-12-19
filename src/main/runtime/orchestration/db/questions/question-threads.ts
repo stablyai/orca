@@ -5,6 +5,11 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { generateId } from '../generated-id'
 import { handHelperMailToRun } from '../messages/helper-mailbox-hand-back'
 import { everyColumnOf } from '../row-column-lists'
+import { selectWorkerFollowUpPlan } from '../dispatch-context/worker-follow-up-plan'
+import {
+  markUnreadFollowUpMail,
+  resolveWorkerLineage
+} from '../dispatch-context/worker-follow-up-lineage'
 
 export function createQuestion(
   this: OrchestrationDb,
@@ -92,6 +97,24 @@ export function getQuestionRaw(this: OrchestrationDb, messageId: string): Questi
     .get(messageId) as QuestionRow | undefined
 }
 
+/** Only the worker's own clean report leaves it `succeeded`; a stop, a failure or a Dispatch completed
+ *  over it does not. Its closed question still takes the coordinator's answer, which continues the
+ *  worker exactly when the follow-up planner would. */
+function reportedCleanly(db: OrchestrationDb, question: QuestionRow): boolean {
+  const dispatch = db.getDispatchContextById(question.dispatch_id)
+  return (
+    dispatch?.status === 'completed' &&
+    db.getWorkerDispatch(question.dispatch_id)?.state === 'succeeded' &&
+    selectWorkerFollowUpPlan(
+      dispatch,
+      () => resolveWorkerLineage(db, dispatch.id),
+      'status',
+      (id) => Boolean(db.getFederatedDispatch(id)),
+      (id) => Boolean(db.getWorkerDispatch(id))
+    )?.kind === 'start'
+  )
+}
+
 export function answerQuestion(
   this: OrchestrationDb,
   params: {
@@ -104,7 +127,13 @@ export function answerQuestion(
     /** A worker answering its own helper, fenced on its Dispatch instead of the Run's consumer. */
     | { answeredBy: { dispatchId: string; consumerGeneration: number } }
   )
-): { question: QuestionRow; message: MessageRow; duplicate: boolean } {
+): {
+  question: QuestionRow
+  message: MessageRow
+  duplicate: boolean
+  /** Answered after its worker's clean report, so the answer is that worker's follow-up mail. */
+  continuesWorker: boolean
+} {
   const answeredBy = 'answeredBy' in params ? params.answeredBy : null
   const byDispatch = answeredBy?.dispatchId ?? null
   const generation = 'consumerGeneration' in params ? params.consumerGeneration : null
@@ -134,7 +163,9 @@ export function answerQuestion(
         )
       }
     }
-    if (question.status === 'closed') {
+    const continuesWorker =
+      question.status === 'closed' && generation !== null && reportedCleanly(this, question)
+    if (question.status === 'closed' && !continuesWorker) {
       throw new OrchestrationError(
         'dispatch_inactive',
         `Question ${params.messageId} is closed because its Dispatch is inactive.`
@@ -153,7 +184,12 @@ export function answerQuestion(
         throw new Error(`Recorded answer message ${question.answer_message_id} was not found.`)
       }
       this.db.exec('COMMIT')
-      return { question: exposeQuestionTimestamps(question), message, duplicate: true }
+      return {
+        question: exposeQuestionTimestamps(question),
+        message,
+        duplicate: true,
+        continuesWorker: false
+      }
     }
 
     const message = this.insertMessage({
@@ -175,16 +211,21 @@ export function answerQuestion(
         `UPDATE question_threads
          SET status = 'answered', answer_message_id = ?, answer_body = ?,
              answered_by_generation = ?, answered_at = datetime('now'), awaiting = NULL
-         WHERE message_id = ? AND status = 'pending'`
+         WHERE message_id = ? AND status IN ('pending', 'closed')`
       )
       .run(message.id, params.body, generation, question.message_id)
+    if (continuesWorker) {
+      // As the report's own settlement does, so a restart still continues the worker with it.
+      markUnreadFollowUpMail(this, question.dispatch_id)
+    }
     const answered = this.getQuestionRaw(question.message_id) as QuestionRow
     const storedMessage = this.getMessageById(message.id) as MessageRow
     this.db.exec('COMMIT')
     return {
       question: exposeQuestionTimestamps(answered),
       message: storedMessage,
-      duplicate: false
+      duplicate: false,
+      continuesWorker
     }
   } catch (error) {
     this.db.exec('ROLLBACK')
