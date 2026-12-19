@@ -3,6 +3,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
   type Dispatch,
   type SetStateAction
@@ -85,6 +86,7 @@ export function MobileNativeChatRowOverlaysHost({
     link?: string
   }>(conversation)
   const images = useMemo(() => createMobileNativeChatImageSet(), [])
+  const [composerPresent, setComposerPresent] = useState(true)
   // Why a ref: every markdown block reads openLink, so a reconnect must not change its identity.
   const linkRouteRef = useRef({ linkOpenMode, onOpenUrlInOrca })
   useLayoutEffect(() => {
@@ -112,7 +114,8 @@ export function MobileNativeChatRowOverlaysHost({
       openRewind,
       imageSource,
       routeLink,
-      openLinkInOrca: onOpenUrlInOrca
+      openLinkInOrca: onOpenUrlInOrca,
+      reportComposerPresent: setComposerPresent
     }),
     [setShown, openRewind, imageSource, images, routeLink, onOpenUrlInOrca]
   )
@@ -135,13 +138,13 @@ export function MobileNativeChatRowOverlaysHost({
         message={shown.actionsFor.message}
         rewindable={shown.actionsFor.rewindable}
         rewindUnavailableMessage={unavailableLine}
-        editDraft={editDraft}
+        editDraft={composerPresent ? editDraft : undefined}
         onClose={close}
       />
     ) : shown?.link ? (
       <MobileLinkActionSheet url={shown.link} onClose={close} openInOrca={onOpenUrlInOrca} />
     ) : null
-  }, [shown, setShown, images, onOpenUrlInOrca, unavailableLine, editDraft])
+  }, [shown, setShown, images, onOpenUrlInOrca, unavailableLine, editDraft, composerPresent])
   return (
     <MobileNativeChatRowOverlaysContext.Provider value={overlays}>
       <MarkdownLinkHandlerContext.Provider value={openLink}>
