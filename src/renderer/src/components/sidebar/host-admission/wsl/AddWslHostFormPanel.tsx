@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -60,8 +60,7 @@ export function AddWslHostFormPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const [listOpen, setListOpen] = useState(false)
-  // Where an unaddable row closed the list; a double-click's second half must not hit the footer.
-  const closedAt = useRef<{ x: number; y: number } | null>(null)
+  const footerGuard = useRowClickFooterGuard()
   const autoMovesBridgeProjects = useAppStoreKey('wslMoveAutoMovesBridgeProjects')
   const optedIn = useWslHostsAcceptNewWork()
   const moveRecords = useWslMoveOrchestratorStatus((s) => s.records)
@@ -152,17 +151,7 @@ export function AddWslHostFormPanel({
                     addable
                       ? undefined
                       : (event) => {
-                          const point = { x: event.clientX, y: event.clientY }
-                          closedAt.current = point
-                          const release = (move: PointerEvent): void => {
-                            if (!nearPoint(move, point)) {
-                              window.removeEventListener('pointermove', release)
-                              if (closedAt.current === point) {
-                                closedAt.current = null
-                              }
-                            }
-                          }
-                          window.addEventListener('pointermove', release)
+                          footerGuard.arm({ x: event.clientX, y: event.clientY })
                           setListOpen(false)
                         }
                   }
@@ -247,8 +236,7 @@ export function AddWslHostFormPanel({
       <DialogFooter
         className="sm:justify-between"
         onClickCapture={(event) => {
-          // detail 0 is keyboard activation, which never comes from the row click.
-          if (event.detail !== 0 && closedAt.current && nearPoint(event, closedAt.current)) {
+          if (footerGuard.blocks(event)) {
             event.preventDefault()
             event.stopPropagation()
           }
@@ -277,6 +265,47 @@ export function AddWslHostFormPanel({
   )
 }
 
-function nearPoint(event: { clientX: number; clientY: number }, point: { x: number; y: number }) {
+type Point = { x: number; y: number }
+
+/** Where an unaddable row closed the list; a double-click's second half must not hit the footer under it. */
+function useRowClickFooterGuard(): {
+  arm: (point: Point) => void
+  blocks: (event: React.MouseEvent) => boolean
+} {
+  const spot = useRef<Point | null>(null)
+  const release = useRef<((event: PointerEvent) => void) | null>(null)
+  const disarm = useCallback(() => {
+    spot.current = null
+    if (release.current) {
+      window.removeEventListener('pointermove', release.current)
+      window.removeEventListener('pointerdown', release.current, true)
+      release.current = null
+    }
+  }, [])
+  useEffect(() => disarm, [disarm])
+  const arm = useCallback(
+    (point: Point) => {
+      spot.current = point
+      if (release.current) {
+        return
+      }
+      // Touch taps send no pointermove, so a press elsewhere also releases the spot.
+      release.current = (event) => {
+        if (spot.current && !nearPoint(event, spot.current)) {
+          disarm()
+        }
+      }
+      window.addEventListener('pointermove', release.current)
+      window.addEventListener('pointerdown', release.current, true)
+    },
+    [disarm]
+  )
+  // Every pointer click starts with a press, and a far one disarms; detail 0 is keyboard activation.
+  // Touch clicks are snapped to the target, so their own coordinates can't be compared.
+  const blocks = (event: React.MouseEvent): boolean => event.detail !== 0 && spot.current !== null
+  return { arm, blocks }
+}
+
+function nearPoint(event: { clientX: number; clientY: number }, point: Point): boolean {
   return Math.abs(event.clientX - point.x) <= 4 && Math.abs(event.clientY - point.y) <= 4
 }

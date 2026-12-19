@@ -63,10 +63,29 @@ it('ignores a footer click at the row spot until the pointer moves', () => {
   fireEvent.click(add, { clientX: 100, clientY: 200, detail: 2 })
   expect(onSubmit).not.toHaveBeenCalled()
 
-  fireEvent.click(add, { detail: 0 })
-  expect(onSubmit).toHaveBeenCalledTimes(1)
-
   fireEvent.pointerMove(window, { clientX: 140, clientY: 240 })
   fireEvent.click(add, { clientX: 100, clientY: 200, detail: 1 })
-  expect(onSubmit).toHaveBeenCalledTimes(2)
+  expect(onSubmit).toHaveBeenCalled()
+})
+
+it('lets keyboard activation and a tap elsewhere through the footer guard', () => {
+  const onSubmit = vi.fn()
+  renderPanel({ onSubmit })
+  const add = screen.getByRole('button', { name: 'Add host' })
+  const armAt = { clientX: 100, clientY: 200 }
+
+  fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' })
+  fireEvent.click(screen.getByRole('option', { name: /Legacy/ }), armAt)
+  fireEvent.click(add, { ...armAt, detail: 0 })
+  expect(onSubmit).toHaveBeenCalled()
+
+  onSubmit.mockClear()
+  fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' })
+  fireEvent.click(screen.getByRole('option', { name: /Legacy/ }), armAt)
+  fireEvent.click(add, { ...armAt, detail: 1 })
+  expect(onSubmit).not.toHaveBeenCalled()
+  // A touch tap elsewhere sends pointerdown with no pointermove.
+  fireEvent.pointerDown(window, { clientX: 300, clientY: 50 })
+  fireEvent.click(add, { ...armAt, detail: 1 })
+  expect(onSubmit).toHaveBeenCalled()
 })
