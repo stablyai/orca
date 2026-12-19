@@ -106,12 +106,21 @@ export function nativeChatFindScrollDelta(match: Box, view: Box, bar: Box | null
   return (match.top + match.bottom) / 2 - (top + view.bottom) / 2
 }
 
+export const NATIVE_CHAT_FIND_ENTRY_ATTRIBUTE = 'data-native-chat-find-entry'
+export const NATIVE_CHAT_FIND_ENTRY_SELECTOR = `[${NATIVE_CHAT_FIND_ENTRY_ATTRIBUTE}]`
+
 /** Row chrome, not transcript (timestamps, copy): marked, so find counts only message text. */
 const SKIPPED_TEXT_SELECTOR = '.sr-only, [hidden], [data-native-chat-find-skip]'
+const HOST_SKIPPED_TEXT_SELECTOR =
+  '[data-native-chat-find-host-skip], [data-native-chat-remote-image-gate]'
 /** A streamed reply's text node while its words fade in: each new word is its own element. */
 export const WORD_GROUP_SELECTOR = '[data-word-group]'
 
-export function visibleTextScope(reuse: Range[], foldSearchVariants: boolean): DomTextSearchScope {
+export function visibleTextScope(
+  reuse: Range[],
+  foldSearchVariants: boolean,
+  proseOnly = false
+): DomTextSearchScope {
   const rejected = new Map<HTMLElement, boolean>()
   return {
     rejectElement: (element) => {
@@ -119,6 +128,9 @@ export function visibleTextScope(reuse: Range[], foldSearchVariants: boolean): D
       if (reject === undefined) {
         reject =
           element.closest(SKIPPED_TEXT_SELECTOR) !== null ||
+          (proseOnly &&
+            (element.closest(NATIVE_CHAT_FIND_ENTRY_SELECTOR) === null ||
+              element.closest(HOST_SKIPPED_TEXT_SELECTOR) !== null)) ||
           (typeof element.checkVisibility === 'function' &&
             !element.checkVisibility({ visibilityProperty: true }))
         rejected.set(element, reject)

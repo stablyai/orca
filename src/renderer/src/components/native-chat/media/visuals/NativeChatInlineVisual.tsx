@@ -35,7 +35,10 @@ import type { NativeChatVisualOwner } from './native-chat-visual-owner'
 export function NativeChatVisualUnavailable(): React.JSX.Element {
   const t = useTranslate()
   return (
-    <p className="my-2 text-xs text-chat-foreground-faint last:mb-0">
+    <p
+      data-native-chat-find-host-skip
+      className="my-2 text-xs text-chat-foreground-faint last:mb-0"
+    >
       {t('components.native-chat.visualUnavailable', 'Visualization unavailable')}
     </p>
   )
@@ -136,6 +139,7 @@ export function NativeChatInlineVisual({
   return (
     <div
       ref={boxRef}
+      data-native-chat-find-host-skip
       className="group/visual my-3 overflow-hidden rounded-xl border border-border/70 bg-card/40 shadow-xs last:mb-0"
     >
       {state.status === 'ready' && near && isVisible ? (

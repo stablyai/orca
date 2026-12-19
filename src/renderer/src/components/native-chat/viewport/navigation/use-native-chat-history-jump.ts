@@ -11,7 +11,14 @@ export const NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES = 1000
 export type NativeChatHistoryJumpTarget =
   | { kind: 'rail'; id: string }
   /** `budget` counts down the older pages it may read, shared by every try; spent, it is `budget-exhausted`. */
-  | { kind: 'item'; id: string; offset?: number; sequence?: number; budget?: { pages: number } }
+  | {
+      kind: 'item'
+      id: string
+      offset?: number
+      sequence?: number
+      budget?: { pages: number }
+      unfold?: true
+    }
   | { kind: 'subagent'; agentId: string }
 
 /** What the committed transcript can do for a target now; `failed` means a page could not load, `budget-exhausted` means the page limit stopped before proving absence. */
@@ -25,7 +32,7 @@ export type HistoryJumpResult =
 
 export type NativeChatHistoryJumpStep = (
   target: NativeChatHistoryJumpTarget
-) => 'landed' | 'page' | 'stop'
+) => 'landed' | 'page' | 'stop' | 'unfolding'
 
 /** A rail pick lands once its message has a slot; an omitted one stops. */
 export function nativeChatRailJumpStep(
@@ -104,6 +111,7 @@ export function useNativeChatHistoryJump({
       signal: AbortSignal
     ): Promise<HistoryJumpResult> => {
       const budget = target.kind === 'item' ? target.budget : undefined
+      let waitedForUnfold = false
       let retryAfterActivation = target.kind === 'subagent' || (target.kind === 'item' && !budget)
       let pages = 0
       for (;;) {
@@ -114,12 +122,18 @@ export function useNativeChatHistoryJump({
         if (next === 'landed') {
           return 'landed'
         }
+        if (next === 'unfolding' && !waitedForUnfold) {
+          // Opening a loaded turn needs a render, not a history page.
+          waitedForUnfold = true
+          await nextCommit(signal)
+          continue
+        }
         // A linked message may be newer than the warm tail, even when older history is exhausted.
         if (target.kind === 'item' && !budget && committedRef.current.readCurrent === false) {
           await nextCommit(signal, false)
           continue
         }
-        if (next === 'stop') {
+        if (next === 'stop' || next === 'unfolding') {
           return 'missing'
         }
         if (
@@ -131,6 +145,7 @@ export function useNativeChatHistoryJump({
         if (budget) {
           budget.pages -= 1
         }
+        pages += 1
         const result = await committedRef.current.loadEarlier()
         if (signal.aborted) {
           return 'aborted'
@@ -152,7 +167,6 @@ export function useNativeChatHistoryJump({
           // A sliding anchor can stall a page while older history still exists.
           return result === 'unchanged' ? 'failed' : result
         }
-        pages += 1
         await nextCommit(signal)
       }
     },

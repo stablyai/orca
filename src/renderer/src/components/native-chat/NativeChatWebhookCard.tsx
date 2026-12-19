@@ -46,7 +46,11 @@ function sayWith(t: Translate): WebhookCardSay {
 }
 
 function FaintLine({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return <p className="my-2 text-xs text-chat-foreground-faint">{children}</p>
+  return (
+    <p data-native-chat-find-host-skip className="my-2 text-xs text-chat-foreground-faint">
+      {children}
+    </p>
+  )
 }
 
 /** Renders only in the hook's own bot's chats; anywhere else it says where the URL is instead. */
@@ -80,7 +84,7 @@ export function NativeChatWebhookCard({
   const hookBot = bots.find((bot) => bot.id === summary.botId)
   if (shows !== 'card' || !chatBot) {
     return (
-      <p className="my-2">
+      <p data-native-chat-find-host-skip className="my-2">
         {webhookFallbackText(
           hookBot ? { automationName: summary.automationName, botName: hookBot.name } : null
         )}
@@ -110,6 +114,7 @@ function WebhookCardFrame({
   return (
     <div
       {...NATIVE_CHAT_SECRET_PROPS}
+      data-native-chat-find-host-skip
       className="my-3 min-w-0 max-w-full overflow-hidden rounded-lg border border-chat-code-border bg-chat-code-surface select-none"
     >
       <div className="flex h-7.5 items-center justify-between gap-3 px-3">

@@ -132,6 +132,8 @@ export function buildNativeChatTranscript(
   forkPoint: NativeChatSideChatForkPoint | null
   /** Settled quiet turns, drawn or still fading out. */
   quietTurnKeys: ReadonlySet<string>
+  /** Loaded messages hidden by a closed turn, for Find landings. */
+  foldedItemTurns: ReadonlyMap<string, string>
 } {
   const {
     imageSources = nativeChatMarkdownImageSources,
@@ -184,11 +186,7 @@ export function buildNativeChatTranscript(
   const foldRows = messages.map((message, index) =>
     nativeChatTurnFoldRow(message, turnKeys[index], receipts.get(message.id), input.botAnswers)
   )
-  const { foldedRows, foldableTurnKeys } = nativeChatTurnFold({
-    rows: foldRows,
-    settledTurnKeys,
-    expandedTurnKeys
-  })
+  const fold = nativeChatTurnFold({ rows: foldRows, settledTurnKeys, expandedTurnKeys })
   const bars = nativeChatTurnBarRows(messages, turnKeys)
   const introTurn = nativeChatBotIntroTurn(input, messages)
   // Turn rows can interleave with other prompts; emit one rollup after their last row.
@@ -199,6 +197,7 @@ export function buildNativeChatTranscript(
     }
   })
   const slots: NativeChatTranscriptSlot[] = []
+  const foldedItemTurns = new Map<string, string>()
   let nextHead = 0
   /** Heads whose first row comes before `message`; undefined flushes the rest. */
   const pushHeadsBefore = (message: NativeChatMessage | undefined): void => {
@@ -222,6 +221,9 @@ export function buildNativeChatTranscript(
     }
     pushHeadsBefore(message)
     const turnKey = turnKeys[index]
+    if (!input.unfoldBotUpdates && turnKey !== undefined && fold.foldedRows.has(index)) {
+      foldedItemTurns.set(message.id, turnKey)
+    }
     const receipt = receipts.get(message.id)
     const bar = turnKey === undefined || turnKey === introTurn ? undefined : bars.get(turnKey)
     // A turn's bar draws at its first row, so a message folded into it (a steer) carries none.
@@ -235,7 +237,8 @@ export function buildNativeChatTranscript(
     const turnDiff = endsTurn ? turnDiffs.get(turnKey) : undefined
     const openedPullRequests = endsTurn ? openedPullRequestsByTurn?.get(turnKey) : undefined
     // An undrawn answer draws only its bar, as a folded row does.
-    const folded = !input.unfoldBotUpdates && (foldedRows.has(index) || undrawn.rows.has(index))
+    const folded =
+      !input.unfoldBotUpdates && (fold.foldedRows.has(index) || undrawn.rows.has(index))
     // Exclude nondrawing folded rows so virtualized estimates cannot leave empty gaps.
     const drawsRow =
       receipt !== undefined ||
@@ -259,7 +262,7 @@ export function buildNativeChatTranscript(
           : status !== undefined && leaving.turns.has(turnKey!) && { leaving: 'bar' as const }),
         folded,
         drawsMessage: drawsRow,
-        turnFolds: turnKey !== undefined && foldableTurnKeys.has(turnKey),
+        turnFolds: turnKey !== undefined && fold.foldableTurnKeys.has(turnKey),
         ...(turnKey !== undefined && automationTurns.has(turnKey) && { inAutomationTurn: true }),
         ...(turnKey !== undefined && actingTurns.has(turnKey) && { inActingTurn: true }),
         turnDiff,
@@ -336,6 +339,7 @@ export function buildNativeChatTranscript(
   markNativeChatTurnBarJoins(drawn, typography)
   return {
     slots: drawn,
+    foldedItemTurns,
     quietTurnKeys: leaving.turns.size ? new Set([...quiet.turns, ...leaving.turns]) : quiet.turns,
     forkPoint: forkOffer ? undrawn.forkPoint(newestOffered, forkOffer, working) : null
   }

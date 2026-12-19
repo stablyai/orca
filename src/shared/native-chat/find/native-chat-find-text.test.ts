@@ -31,3 +31,27 @@ describe('nativeChatFindSource with carded text attachments', () => {
     )
   })
 })
+
+it('indexes a local reply by its own prose, not the excerpt in its quote chip', () => {
+  const reply = message(
+    'user',
+    '> Replying to the earlier message from Orca:\n> One earlier match.\n> Another hidden match.\n\nA new match.'
+  )
+  expect(nativeChatFindSource(reply)).toBe('A new match.')
+})
+
+it('keeps a connector asker quote in Find because the transcript draws it as prose', () => {
+  const asker: NativeChatMessage = {
+    ...message('user', '> Replying to my earlier message:\n> needle\n\nA new match.'),
+    asker: {
+      source: 'lark',
+      userId: 'u1',
+      name: 'Ann',
+      role: 'owner',
+      place: { kind: 'group_message', id: 'g1' }
+    }
+  }
+  expect(nativeChatFindSource(asker)).toBe(
+    '> Replying to my earlier message:\n> needle\n\nA new match.'
+  )
+})

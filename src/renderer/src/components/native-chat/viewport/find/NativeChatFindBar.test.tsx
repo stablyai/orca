@@ -77,7 +77,9 @@ function Transcript({
           }}
         />
         <div data-native-chat-transcript-column="" data-native-chat-bot-find-unfolded={botUnfolded}>
-          <div data-native-chat-row-key="preview">A preview on screen</div>
+          <div data-native-chat-row-key="preview" data-native-chat-find-entry="preview">
+            A preview on screen
+          </div>
         </div>
       </div>
     </NativeChatHostFindContext>
