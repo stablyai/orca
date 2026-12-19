@@ -48,7 +48,7 @@ pnpm build
 
 For faster repeat typechecks use `pnpm tc` (or `pnpm tc:node`, `pnpm tc:web`, `pnpm tc:cli`); run `pnpm tc:node` after editing shared tests.
 
-Root checks use the pinned Bun with four threads per project and up to two projects at once. With CPU to spare, try `pnpm tc --bun-threads=8` (up to 16). Different thread counts use separate caches. The E2E lint check caps Bun at 16 threads. Each project stores incremental results in `.cache/typecheck/bun/`. Linked worktrees copy missing results from the primary checkout when available. Run `pnpm tc` there to prime the cache. PRs restore a seed from main’s ARM Linux cache warmup. Deleting the local cache forces a fresh check in the primary checkout.
+Root checks use the pinned Bun with four threads per project and up to two projects at once. With CPU to spare, try `pnpm tc --bun-threads=8` (up to 16). Different thread counts use separate caches. The E2E lint check caps Bun at 16 threads. Each project stores incremental results in `.cache/typecheck/bun/`. Linked worktrees copy missing results from the primary checkout when available. Run `pnpm tc` there to prime the cache. PRs restore a seed from main’s ARM Linux cache, refreshed hourly and on toolchain or dependency changes. Local checks reuse their own cache across pulls. Deleting the local cache forces a fresh check in the primary checkout.
 
 CLI builds use tsrs on Apple Silicon and supported Linux hosts. Set `ORCA_CLI_BUILD_COMPILER=bun` to use Bun checking and TypeScript emission instead.
 
