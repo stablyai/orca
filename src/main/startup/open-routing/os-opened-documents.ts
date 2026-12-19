@@ -30,6 +30,11 @@ function localPathFromArgument(argument: string, platform: NodeJS.Platform): str
   return pathApi.isAbsolute(argument) ? argument : null
 }
 
+// Windows drive/8.3 casing can change across shell round trips; dedupe case-insensitively.
+function osOpenedDocumentKey(normalizedPath: string, platform: NodeJS.Platform): string {
+  return platform === 'win32' ? normalizedPath.toLowerCase() : normalizedPath
+}
+
 /** Accept absolute supported documents; entrypoints fail extension checks and relative paths have no meaningful second-instance cwd. */
 export function documentPathsFromArguments(
   argv: readonly string[],
@@ -47,8 +52,7 @@ export function documentPathsFromArguments(
       continue
     }
     const normalized = pathApi.normalize(argument)
-    // Windows drive/8.3 casing can change across shell round trips; dedupe case-insensitively.
-    const key = platform === 'win32' ? normalized.toLowerCase() : normalized
+    const key = osOpenedDocumentKey(normalized, platform)
     if (seen.has(key)) {
       continue
     }
@@ -62,14 +66,16 @@ export function documentPathsFromArguments(
 export class OsOpenedDocumentState {
   private pending: string[] = []
 
+  constructor(private readonly platform: NodeJS.Platform = process.platform) {}
+
   /** True means argv contained a supported document. */
   capture(argv: readonly string[], publish?: () => void): boolean {
-    return this.add(documentPathsFromArguments(argv), publish)
+    return this.add(documentPathsFromArguments(argv, this.platform), publish)
   }
 
   /** True means at least one supported document, even if already queued. */
   captureFilePaths(filePaths: readonly string[], publish?: () => void): boolean {
-    return this.add(documentPathsFromArguments(filePaths), publish)
+    return this.add(documentPathsFromArguments(filePaths, this.platform), publish)
   }
 
   consume(): string[] {
@@ -88,13 +94,16 @@ export class OsOpenedDocumentState {
       return false
     }
     const merged = [...this.pending]
+    const seen = new Set(merged.map((existing) => osOpenedDocumentKey(existing, this.platform)))
     let index = 0
     for (; index < filePaths.length; index++) {
       if (merged.length >= MAX_PENDING_OS_OPENED_DOCUMENTS) {
         break
       }
       const filePath = filePaths[index]!
-      if (!merged.includes(filePath)) {
+      const key = osOpenedDocumentKey(filePath, this.platform)
+      if (!seen.has(key)) {
+        seen.add(key)
         merged.push(filePath)
       }
     }
