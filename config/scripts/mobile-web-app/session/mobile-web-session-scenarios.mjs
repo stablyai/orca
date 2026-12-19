@@ -19,6 +19,7 @@ const encodedForkedWorktree = encodeURIComponent(FORKED_WORKTREE_ID)
 export const MOBILE_WEB_SESSION_WAIVERS = new Map([
   ['/h/[hostId]/automations', 'No dev mock RPC handler for automations yet'],
   ['/h/[hostId]/mcp', 'No dev mock RPC handler for MCP servers yet'],
+  ['/h/[hostId]/plugins', 'No dev mock RPC handler for plugin panels yet'],
   ['/h/[hostId]/review/[worktreeId]', 'No dev mock RPC handler for PR/MR review yet'],
   ['/h/[hostId]/shared/[environmentId]', 'No dev mock RPC handler for shared agents yet'],
   [

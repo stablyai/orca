@@ -1,0 +1,230 @@
+// Host ⋯ › Plugins: the panels this computer's plugins let a phone show, and one of them open.
+// Shown only when the host lists plugins.mobile-panels.v1 (an older host doesn't).
+import { useCallback, useEffect, useState } from 'react'
+import { View } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
+import { useLocalSearchParams } from 'expo-router'
+import { Puzzle } from 'lucide-react-native'
+import { PLUGIN_MOBILE_PANELS_RUNTIME_CAPABILITY } from '../../../src/shared/plugins/plugin-mobile-panels-capability'
+import type { PluginHostCallOutcome } from '../../../src/shared/plugins/frames/plugin-protocol'
+import { ListRow } from '../components/list/ListRow'
+import {
+  MobileLoadErrorState,
+  MobileOfflineState,
+  MobileStateView
+} from '../components/feedback/MobileStateView'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { firstParam } from '../navigation/route-param-reader'
+import { useBackClaim } from '../navigation/use-back-claim'
+import { useRouteHandoff } from '../navigation/route-handoff'
+import { useMobileNativeChatVisualFrameGrant } from '../session/native-chat/visual/use-mobile-native-chat-visual-frame-grant'
+import {
+  SettingsNavBar,
+  SettingsScreen,
+  SettingsSection,
+  settingsScreenStylesSheet
+} from '../settings/settings-screen-frame'
+import { useThemedStyles } from '../theme/themed-styles'
+import { useForceReconnect, useHostClient } from '../transport/connection/host-client-hooks'
+import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
+import { MobilePluginPanelFrame } from './MobilePluginPanelFrame'
+import {
+  phonePanels,
+  pluginListRead,
+  pluginPanelAction,
+  pluginPanelEntryRead,
+  type PhonePluginPanel
+} from './plugin-panel-operations'
+
+type Read<T> =
+  | { kind: 'loading' }
+  | { kind: 'ready'; value: T }
+  | { kind: 'failed'; error: unknown }
+
+export function MobilePluginPanelsScreen() {
+  const t = useMobileTranslation()
+  const router = useRouteHandoff()
+  const params = useLocalSearchParams<{ hostId?: string | string[] }>()
+  const hostId = firstParam(params.hostId)
+  // Plugins run on the paired Mac, even when a server executes the route's workspaces.
+  const { client, state } = useHostClient(hostId)
+  const online = state === 'connected'
+  const forceReconnect = useForceReconnect()
+  const capable = useRouteCapability(PLUGIN_MOBILE_PANELS_RUNTIME_CAPABILITY)
+  const scripted = useMobileNativeChatVisualFrameGrant()
+  const [list, setList] = useState<Read<PhonePluginPanel[]>>({ kind: 'loading' })
+  const [round, setRound] = useState(0)
+  const [opened, setOpened] = useState<PhonePluginPanel | null>(null)
+
+  useEffect(() => {
+    if (!client || !online || !capable) {
+      return
+    }
+    let disposed = false
+    setList((current) => (current.kind === 'ready' ? current : { kind: 'loading' }))
+    pluginListRead
+      .request(client, null)
+      .then((raw) => phonePanels(pluginListRead.interpret(raw)))
+      .then(
+        (value) => !disposed && setList({ kind: 'ready', value }),
+        (error: unknown) => !disposed && setList({ kind: 'failed', error })
+      )
+    return () => {
+      disposed = true
+    }
+  }, [client, online, capable, round])
+
+  useBackClaim(() => {
+    if (!opened) {
+      return false
+    }
+    setOpened(null)
+    return true
+  })
+
+  if (opened && client) {
+    return (
+      <PanelPage panel={opened} client={client} online={online} onBack={() => setOpened(null)} />
+    )
+  }
+
+  const title = t('plugins.title', 'Plugins')
+  const reconnect = hostId && forceReconnect ? () => void forceReconnect(hostId) : null
+  let body
+  if (!capable && online) {
+    body = (
+      <MobileStateView
+        icon={Puzzle}
+        title={t('plugins.unavailable', 'Update Orca on this computer to see its plugins here')}
+      />
+    )
+  } else if (!scripted) {
+    body = (
+      <MobileStateView
+        icon={Puzzle}
+        title={t('plugins.updateApp', 'Update Orca Mobile to see plugin panels')}
+      />
+    )
+  } else if (!online) {
+    body =
+      state === 'connecting' || state === 'reconnecting' ? (
+        <MobileStateView loading title={t('plugins.connecting', 'Connecting…')} />
+      ) : (
+        <MobileOfflineState onReconnect={reconnect} />
+      )
+  } else if (list.kind === 'failed') {
+    body = <MobileLoadErrorState error={list.error} onRetry={() => setRound((n) => n + 1)} />
+  } else if (list.kind === 'loading') {
+    body = <MobileStateView loading title={t('plugins.reading', 'Reading plugins…')} />
+  } else if (list.value.length === 0) {
+    body = (
+      <MobileStateView
+        icon={Puzzle}
+        title={t('plugins.empty', 'No plugin on this computer shows a panel on the phone')}
+        message={t(
+          'plugins.emptyHint',
+          'A plugin lists its panel here when its manifest sets "mobile": true.'
+        )}
+      />
+    )
+  } else {
+    body = (
+      <SettingsSection first>
+        {list.value.map((panel) => (
+          <ListRow
+            key={`${panel.pluginKey}/${panel.id}`}
+            title={panel.title}
+            subtitle={panel.pluginName === panel.title ? undefined : panel.pluginName}
+            emphasis="content"
+            navigates
+            onPress={() => setOpened(panel)}
+          />
+        ))}
+      </SettingsSection>
+    )
+  }
+  return (
+    <SettingsScreen
+      title={title}
+      onBack={() => router.back()}
+      fillContent={list.kind !== 'ready' || list.value.length === 0 || !capable || !online}
+    >
+      {body}
+    </SettingsScreen>
+  )
+}
+
+function PanelPage({
+  panel,
+  client,
+  online,
+  onBack
+}: {
+  panel: PhonePluginPanel
+  client: NonNullable<ReturnType<typeof useHostClient>['client']>
+  online: boolean
+  onBack: () => void
+}) {
+  const t = useMobileTranslation()
+  const styles = useThemedStyles(settingsScreenStylesSheet)
+  const [entry, setEntry] = useState<Read<{ html: string; sessionToken: string } | null>>({
+    kind: 'loading'
+  })
+  const [round, setRound] = useState(0)
+
+  // A session is bound to the connection that opened it: a reconnect opens the panel again.
+  useEffect(() => {
+    if (!online) {
+      return
+    }
+    let disposed = false
+    pluginPanelEntryRead
+      .request(client, { pluginKey: panel.pluginKey, panelId: panel.id })
+      .then((raw) => pluginPanelEntryRead.interpret(raw))
+      .then(
+        (value) => !disposed && setEntry({ kind: 'ready', value }),
+        (error: unknown) => !disposed && setEntry({ kind: 'failed', error })
+      )
+    return () => {
+      disposed = true
+    }
+  }, [client, online, panel, round])
+
+  const sessionToken = entry.kind === 'ready' ? entry.value?.sessionToken : undefined
+  const callHost = useCallback(
+    async (action: string, params: unknown): Promise<PluginHostCallOutcome> => {
+      const raw = await pluginPanelAction.request(client, { sessionToken, action, params })
+      return pluginPanelAction.interpret(raw).outcome
+    },
+    [client, sessionToken]
+  )
+
+  let body
+  if (entry.kind === 'ready' && entry.value) {
+    body = (
+      <MobilePluginPanelFrame html={entry.value.html} title={panel.title} callHost={callHost} />
+    )
+  } else if (entry.kind === 'failed') {
+    body = <MobileLoadErrorState error={entry.error} onRetry={() => setRound((n) => n + 1)} />
+  } else if (entry.kind === 'ready') {
+    body = (
+      <MobileStateView
+        icon={Puzzle}
+        title={t('plugins.panelGone', 'This panel is no longer available on this computer')}
+      />
+    )
+  } else {
+    body = (
+      <MobileStateView
+        loading
+        title={t('plugins.opening', 'Opening {{panel}}…', { panel: panel.title })}
+      />
+    )
+  }
+  return (
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+      <SettingsNavBar title={panel.title} onBack={onBack} />
+      <View style={{ flex: 1 }}>{body}</View>
+    </SafeAreaView>
+  )
+}

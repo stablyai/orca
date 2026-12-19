@@ -77,7 +77,11 @@ Every plugin frame on desktop is an Electron `<webview>`:
   `experimentalPluginIsolatedFrames` setting; all are main-process only. Off, frames use the `srcdoc` iframe
   (never offered `orca.shell`/`orca.files`), and components panels say they are not available.
 - **Compatibility**: existing single-file plugins load unchanged. Browser clients (serve/web) have no
-  `<webview>` and keep the `srcdoc` iframe; multi-file assets need the desktop app. With isolation on, a
+  `<webview>` and keep the `srcdoc` iframe; multi-file assets need the desktop app. Orca Mobile opens only
+  panels that set `mobile: true` (`plugins.readPanelEntry` refuses the rest for a phone), as the same
+  `srcdoc` document nested inside the shell's chat visual frame (`connect-src 'none'`, opaque origin). That
+  frame relays the page's messages down but not up, so the phone's shell is built with the `nested`
+  transport: the frame posts to `window.top` and still trusts only `window.parent`. With isolation on, a
   desktop guest that cannot be set up fails closed (the panel shows its load error and its session is
   revoked); the iframe is never a fallback for a setup failure. On the guest path no `srcdoc` HTML is read,
   hashed or sent over IPC; the guest's own navigation is the one integrity check per open.

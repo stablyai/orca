@@ -20,6 +20,8 @@ export type PluginHostPanel = {
   /** The html panel's manifest set `whenHidden: "keep"`. Absent when it did not, and on older
    *  hosts, which close a hidden panel as before. */
   retainWhenHidden?: true
+  /** The html panel's manifest set `mobile: true`: Orca Mobile lists it. Absent otherwise and on older hosts. */
+  mobile?: true
   /** A full-width page instead of a right-sidebar tab. Absent for tabs, and on older hosts. */
   placement?: 'page'
 }
