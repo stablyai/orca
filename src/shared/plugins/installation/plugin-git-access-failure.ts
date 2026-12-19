@@ -16,7 +16,7 @@ export type PluginGitAccessFailure = {
 }
 
 export function pluginGitTransport(url: string): 'https' | 'ssh' {
-  return url.startsWith('https://') ? 'https' : 'ssh'
+  return /^https:\/\//i.test(url.trimStart()) ? 'https' : 'ssh'
 }
 
 function credentialSetupStep(gitHost: string | null, on: string): string {
