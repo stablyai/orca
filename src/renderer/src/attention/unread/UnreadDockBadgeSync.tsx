@@ -31,6 +31,7 @@ function ActiveUnreadDockBadgeSync({
       s.settings?.floatingTerminalEnabled === true &&
       selectFloatingWorkspaceHasUnread(s)
   )
+  // Floor only. Main adds non-snoozed Needs you items once, so this report must not include them.
   // Why capped: the Dock shows 99+ above 99, so larger counts would send without a visible change.
   const unreadCount = Math.min(100, unreadWorkspaceCount + (floatingTerminalHasUnread ? 1 : 0))
 

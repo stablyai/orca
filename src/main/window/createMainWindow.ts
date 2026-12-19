@@ -47,7 +47,7 @@ import { installWindowsPathRegistryChangeListener } from '../pty/environment/win
 import { recordAgentSessionRuntimeEnd } from '../runtime/agent-session/records/agent-session-runtime-end-record'
 import { installNativeUnloadCoordinator } from './renderer-relays/native-unload-coordinator'
 import { ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT } from './electron-emitter-listener-budget'
-import { setUnreadDockBadgeCount } from '../dock/unread-badge'
+import { refreshUnreadDockBadge } from '../dock/unread-dock-badge-coordinator'
 
 export function loadMainWindow(mainWindow: BrowserWindow, observer?: MainWindowLoadObserver): void {
   installRendererHangStackPolicy(
@@ -255,9 +255,9 @@ export function createMainWindow(
   })
 
   mainWindow.on('closed', () => {
-    // Only clear app-wide badge and dictation forwarding when no other full window remains open.
+    // No full window left. Recompute the badge so Needs you stays and the unread floor drops.
     if (!hasFullTrustWindow()) {
-      setUnreadDockBadgeCount(0)
+      refreshUnreadDockBadge()
       cancelDictationForwarding()
       getLoadedBrowserHub()?.browserManager.setDictationShortcutForwardingPredicate(null)
     }

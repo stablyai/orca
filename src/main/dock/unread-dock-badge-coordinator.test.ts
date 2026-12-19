@@ -59,6 +59,29 @@ describe('UnreadDockBadgeCoordinator', () => {
     expect(applyCount).toHaveBeenLastCalledWith(0)
   })
 
+  it('keeps Needs you on the badge after the last window closes and drops it when the setting is off', () => {
+    let live: UnreadDockBadgeWindowRef[] = [{ windowKey: MAIN_WINDOW_KEY, webContentsId: 1 }]
+    const applyCount = vi.fn()
+    const coordinator = new UnreadDockBadgeCoordinator({
+      getLiveFullWindows: () => live,
+      applyCount
+    })
+
+    coordinator.reportCount(1, 3)
+    coordinator.setNeedsYouCount(2)
+    expect(applyCount).toHaveBeenLastCalledWith(5)
+
+    live = []
+    coordinator.dropWindow(1)
+    expect(applyCount).toHaveBeenLastCalledWith(2)
+
+    coordinator.refresh()
+    expect(applyCount).toHaveBeenLastCalledWith(2)
+
+    coordinator.setBadgeEnabled(false)
+    expect(applyCount).toHaveBeenLastCalledWith(0)
+  })
+
   it('hands off during a main renderer crash while a secondary window stays open', () => {
     const live: UnreadDockBadgeWindowRef[] = [
       { windowKey: MAIN_WINDOW_KEY, webContentsId: 1 },

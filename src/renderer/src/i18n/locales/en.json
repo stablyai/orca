@@ -2641,7 +2641,7 @@
     "notifications": {
       "dockUnreadBadge": {
         "label": "Unread count on Dock icon",
-        "description": "Count workspaces with unread activity. Off by default.",
+        "description": "Count unread workspaces and Needs you items on the Dock icon. Off by default.",
         "search": {
           "dock": "dock",
           "badge": "badge",
