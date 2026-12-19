@@ -107,6 +107,7 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
         crossStoreParentIsBotHome?: true
         noParent?: boolean
       }
+      ifWorkspaceStatus?: string
     } & MobileDiffReviewMutation,
     writer: RpcCallerScope | undefined
   ) {

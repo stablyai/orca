@@ -43,6 +43,7 @@ export class DesktopCore {
   claudeRuntimeAuth: ClaudeRuntimeAuthService | null = null
   orcaAccount: OrcaAccountService | null = null
   stopTeamPolicyRefresh: (() => void) | null = null
+  stopPRStatusSync: (() => void) | null = null
   runtime: OrcaRuntimeService | null = null
   rateLimits: RateLimitService | null = null
   runtimeRpc: OrcaRuntimeRpcServer | null = null

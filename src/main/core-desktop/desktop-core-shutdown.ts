@@ -61,6 +61,8 @@ function stopPluginsAndSessions(
     disposeAgentCliAutoUpdate(core.runtime)
     getWorkspaceCleanupRunner(core.runtime)?.stop()
   }
+  core.stopPRStatusSync?.()
+  core.stopPRStatusSync = null
   // Plugin hosts are forked children; dispose escalates to SIGKILL, and the teardown join keeps Electron from exiting first and orphaning them.
   core.stopLazyPluginWatchers?.()
   core.stopLazyPluginWatchers = null
