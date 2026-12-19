@@ -119,7 +119,7 @@ export function orcadLaunchCommand(
     buildCompactSlotLaunchGuard(host, spec),
     `orcad_wait_exec() { ${posixWaitForSlotExecCommand('"$1"')} }; { chmod 700 ${privateDirs.join(' ')} 2>/dev/null || :; } && cd ${dir} && orcad_pick_rt &&`,
     `if [ -x ${standalone} ]; then orcad_launch_entry=; orcad_launch_v8_flags=; else orcad_launch_entry=${entry}; orcad_launch_v8_flags=${quotePosixShell(ORCAD_RUNTIME_V8_FLAGS)}; fi &&`,
-    '{ orcad_lock_claim "$orcad_ldir" || orcad_guard_abort; } &&',
+    '{ orcad_lock_claim "$orcad_ldir" || orcad_guard_abort M3; } &&',
     // Atomically stage and replace boot ownership markers before truncating readiness or spawning, restoring original data-root marker on failure.
     '{ if [ -n "$orcad_lboot" ]; then orcad_dbt="$orcad_data_boot.tmp.$$"; orcad_pbt="$orcad_pid-boot.tmp.$$"; orcad_dbb="$orcad_data_boot.bak.$$"; ' +
       'mkdir -p "$orcad_ud" 2>/dev/null && [ ! -d "$orcad_data_boot" ] && [ ! -d "$orcad_pid-boot" ] && { [ ! -e "$orcad_data_boot" ] || ln "$orcad_data_boot" "$orcad_dbb" 2>/dev/null || cp -p "$orcad_data_boot" "$orcad_dbb" 2>/dev/null; } && ' +

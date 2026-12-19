@@ -467,6 +467,7 @@
     "hostStatus": {
       "continuedOutside": "已在此聊天之外继续",
       "continuedOutsideRewound": "已在此聊天之外继续。上方较早的回复已不在此对话的历史记录中",
+      "continuedInNewHome": "已在新的主聊天中继续",
       "antigravityOutdated": "您的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子智能体可能会被停止；已完成的后台命令可能要在您发送下一条消息后才会显示。请运行 \"agy update\"，然后开始新的对话。",
       "antigravityUpdated": "Antigravity CLI 已更新。开始新对话即可使用新版本。",
       "historyItemTooLarge": "聊天的这一部分过大，无法显示",
@@ -507,6 +508,10 @@
     "nativeChatProse": {
       "attachedImage": "附件图片",
       "openImageHint": "以原尺寸打开图片",
+      "imageUnavailable": "图片加载失败",
+      "imageRetry": "图片加载失败 · 点按重试",
+      "imageLoading": "正在加载图片…",
+      "retryImageHint": "重新尝试加载图片",
       "pastedImage": "粘贴的图片",
       "imageCount": "{{count}} 张图片"
     },
@@ -542,7 +547,14 @@
       "task": "任务",
       "scheduling": "正在安排",
       "scheduled": "已安排",
-      "opensDetails": "打开详情"
+      "opensDetails": "打开详情",
+      "loadedSkill": "已加载 {{value0}} 技能",
+      "checkingSubagents": "正在查看子智能体",
+      "checkedSubagents": "已查看子智能体",
+      "stoppingSubagent": "正在停止一个子智能体",
+      "stoppedSubagent": "已停止一个子智能体",
+      "stoppingSubagents": "正在停止所有子智能体",
+      "stoppedSubagents": "已停止所有子智能体"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "重试加载完整消息",
@@ -680,6 +692,8 @@
       "editInChatBox": "你的修改内容已在聊天输入框中。",
       "queueChangedMove": "此队列已更改，请重新移动消息。",
       "reconnectToEdit": "重新连接后即可编辑。",
+      "couldNotSend": "发送失败",
+      "couldNotSendRetryAfterTurn": "发送失败 · 请在本轮结束后重试",
       "sendFailedWaitForAgent": "未能发送——待智能体完成后轻点“发送”重试",
       "stoppedBeforeSent": "发送前已停止"
     },
@@ -930,9 +944,24 @@
       "windowSession": "会话",
       "windowWeekly": "每周",
       "windowWeeklyModel": "模型每周",
-      "switchAccount": "切换账号",
+      "switchAccount": "切换账户",
       "accounts": "账户",
-      "accountUnavailable": "此聊天无法切换到其他账户。请将其移交给其他智能体"
+      "accountUnavailable": "此聊天无法切换到其他账户。请将其移交给其他智能体",
+      "title": "用量上限",
+      "titleSession": "会话上限",
+      "titleWeekly": "每周上限",
+      "titleWeeklyModel": "模型每周上限",
+      "titleCredits": "额外用量上限",
+      "metaReset": "已重置",
+      "metaResets": "{{time}} 重置",
+      "metaLimitedAccount": "{{account}} · {{time}}",
+      "autoContinue": "自动继续",
+      "autoContinueAt": "{{time}} 自动继续",
+      "autoContinueFailed": "无法更改自动继续设置。请重试。",
+      "providerAccounts": "{{agent}} 账户",
+      "providerAccountsNote": "这会更改此电脑上所有 {{agent}} 聊天使用的账户。",
+      "accountOutUntil": "额度已用完，{{time}} 恢复",
+      "accountPercentUsed": "已用 {{value}}%"
     },
     "useImageUpload": {
       "imageCountLimit": "每条消息最多可附加 {{max}} 张图片。请移除其他图片或拆分这张截图。",
@@ -989,7 +1018,10 @@
         "task": "任务"
       },
       "foldedCount": "{{count}} 条消息",
-      "foldedSinglePreview": "{{subject}}，以及另外 {{more}} 条"
+      "foldedSinglePreview": "{{subject}}，以及另外 {{more}} 条",
+      "agentWorker": "{{agent}} 工作者",
+      "openChat": "打开聊天",
+      "openWorker": "打开工作者"
     },
     "newChat": {
       "busy": "另一个聊天或终端正在打开。请稍候，再尝试开启 {{agent}} 聊天。",
@@ -1618,7 +1650,9 @@
       "planUpdated": "已更新计划",
       "tool": "1 个工具",
       "tools": "{{value0}} 个工具",
-      "failed": "{{value0}} 项失败"
+      "failed": "{{value0}} 项失败",
+      "worker": "1 个工作者",
+      "workers": "{{value0}} 个工作者"
     },
     "toolSheet": {
       "failed": "失败",
@@ -1634,7 +1668,36 @@
       "copyAnswer": "复制回答",
       "headOnly": "仅显示开头部分。重新打开以加载其余内容。",
       "asked": "要求",
-      "answer": "回答"
+      "answer": "回答",
+      "taskResult": "后台任务"
+    },
+    "liveRail": {
+      "title": "正在运行",
+      "failedSection": "失败",
+      "planSection": "计划",
+      "planProgress": "已完成 {{value0}}/{{value1}}",
+      "tasksSection": "后台运行中",
+      "workersSection": "工作者",
+      "stopAll": "全部停止",
+      "asks": "需要你确认：{{value0}}",
+      "working": "处理中",
+      "failed": "失败",
+      "failedCount": "{{count}} 项失败",
+      "needsYou": "需要你",
+      "needYouCount": "{{count}} 项需要你",
+      "running": "运行中",
+      "commandCount_one": "{{count}} 条命令",
+      "commandCount_other": "{{count}} 条命令",
+      "taskCount_one": "{{count}} 个任务",
+      "taskCount_other": "{{count}} 个任务",
+      "workerCount_one": "{{count}} 个工作者",
+      "workerCount_other": "{{count}} 个工作者"
+    },
+    "liveLine": {
+      "waitingOnCommands_one": "正在等待 {{count}} 条命令执行完毕",
+      "waitingOnCommands_other": "正在等待 {{count}} 条命令执行完毕",
+      "waitingOnTasks_one": "正在等待 {{count}} 个后台任务完成",
+      "waitingOnTasks_other": "正在等待 {{count}} 个后台任务完成"
     }
   },
   "common": {
@@ -1961,7 +2024,9 @@
       "noProjectsYet": "还没有项目"
     },
     "newWorktreeModal": {
-      "remoteRepository": "远程仓库"
+      "remoteRepository": "远程仓库",
+      "agentDetectionFailed": "无法检查已安装的智能体",
+      "agentDetectionPending": "正在检查已安装的智能体…"
     },
     "newWorktreeModalDrawers": {
       "agent": "智能体",
@@ -2995,7 +3060,10 @@
       "usage": "使用情况",
       "agents": "智能体",
       "bots": "Bots",
-      "chooseComputer": "{{desktop}}，选择其他电脑"
+      "chooseComputer": "{{desktop}}，选择其他电脑",
+      "more": "更多",
+      "activity": "活动",
+      "sessions": "会话"
     },
     "usage": {
       "active": "使用中",
@@ -3057,13 +3125,17 @@
       "newBot": "新建 Bot",
       "workspaces": "工作区",
       "agents": "智能体",
-      "noResults": "没有与“{{query}}”匹配的 Bot、工作区或智能体。",
-      "hint": "搜索所有电脑上的 Bot、工作区和智能体。"
+      "noResults": "没有与“{{query}}”匹配的 bots、工作区或智能体。",
+      "hint": "搜索所有电脑上的 bots、工作区和智能体。"
     },
     "start": {
       "title": "新建",
       "sideChatWith": "发起支线聊天",
-      "allBots": "所有 Bot"
+      "allBots": "所有 bots"
+    },
+    "more": {
+      "tasksNeedsComputer": "连接电脑后即可查看该电脑上的任务",
+      "settings": "设置"
     }
   },
   "hooks": {
@@ -4338,7 +4410,8 @@
       "securing": "正在建立安全连接"
     },
     "routeScreen": {
-      "openingWorkspace": "正在打开工作区"
+      "openingWorkspace": "正在打开工作区",
+      "openingItem": "正在打开项目"
     },
     "sheets": {
       "browser": "浏览器",
@@ -8074,6 +8147,7 @@
         "copyLink": "复制链接",
         "copyPath": "复制路径",
         "fileOutside": "{{path}} 不在此 bot 的文件夹中",
+        "fileInOtherWorkspace": "{{path}} 不在此 bot 的文件夹中。请从所属工作区的“文件”中打开。",
         "automation": "自动化",
         "automationOn": "会为这个事项唤醒智能体",
         "watchingPr": "正在关注 PR #{{number}}"
@@ -9748,16 +9822,10 @@
       "actions": "{{title}} 的操作",
       "workers_one": "{{count}} 个工作者",
       "workers_other": "{{count}} 个工作者",
-      "noMatches": "没有与“{{query}}”匹配的智能体",
-      "emptyTitle": "没有正在运行的智能体",
-      "emptyBody": "在任意工作区中启动智能体，它就会显示在这里",
       "unread": "未读",
       "hideWorkers": "隐藏 {{workers}}",
       "showWorkers": "显示 {{workers}}",
-      "pairComputer": "配对电脑后，即可在这里查看它的智能体",
       "noComputerTitle": "未连接电脑",
-      "noComputerBody": "连接电脑后，智能体会显示在这里",
-      "loading": "正在加载智能体…",
       "showMore": "再显示 {{shown}} 条",
       "remaining": "剩余 {{left}} 条",
       "showMoreWorkspaces_one": "再显示 {{count}} 个工作区",
@@ -9794,9 +9862,6 @@
       "markAllRead": "全部标记为已读",
       "clearFinished": "清除已完成",
       "more": "更多"
-    },
-    "search": {
-      "placeholder": "搜索智能体"
     },
     "sections": {
       "needsYou": "需要你",
@@ -10101,5 +10166,51 @@
     "claudeUnrenderableContent": "Claude 发送了 Orca 暂无法显示的内容",
     "commandNotStarted": "命令尚未开始。",
     "piDialogTooLarge": "Pi 请求的对话框过大或超出了同时打开的对话框数量限制，因此 Orca 已将其取消。"
+  },
+  "activity": {
+    "access": {
+      "title": "{{person}} 想向 {{bot}} 提问"
+    },
+    "options": {
+      "localClear": "已在此设备上清除，尚未确认是否已同步到其他设备。",
+      "clearRead": "清除已读"
+    },
+    "empty": {
+      "itemsFailed": "部分 bot 事项加载失败",
+      "retry": "重试",
+      "caughtUp": "暂无新动态",
+      "pairComputer": "配对电脑后，即可在这里查看该电脑上的活动。",
+      "loading": "正在加载活动…",
+      "noComputerBody": "电脑连接后，活动就会显示在这里。",
+      "noUnread": "没有未读活动",
+      "body": "需要你的智能体、已完成的轮次和 bot 发来的请求会显示在这里。"
+    },
+    "filter": {
+      "unread": "未读"
+    }
+  },
+  "homeSessions": {
+    "search": "搜索会话",
+    "noMatches": "没有与“{{query}}”匹配的会话",
+    "emptyTitle": "暂无会话",
+    "pairComputer": "配对电脑后可在此查看其会话。",
+    "loading": "正在加载会话…",
+    "noComputerBody": "电脑连接后,会话会显示在这里。",
+    "emptyBody": "启动智能体后,其会话会显示在这里。",
+    "segments": {
+      "workspaces": "工作区"
+    }
+  },
+  "homeWorkspaces": {
+    "groupByComputer": "电脑",
+    "noMatches": "没有与“{{query}}”匹配的工作区",
+    "emptyTitle": "暂无工作区",
+    "pairComputer": "配对电脑后可在此查看其工作区。",
+    "loading": "正在加载工作区…",
+    "noComputerBody": "电脑连接后,工作区会显示在这里。",
+    "filteredTitle": "没有符合这些筛选条件的工作区",
+    "clearFilters": "清除筛选",
+    "emptyBody": "创建工作区后会显示在这里。",
+    "search": "搜索工作区"
   }
 }

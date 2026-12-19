@@ -35,6 +35,11 @@ import type {
   AcpLaunchSpec
 } from './acp-launch-contract'
 
+const withCommandSettingArgs = (spec: AcpLaunchSpec, resolved: StructuredAgentCommand) =>
+  spec.commandSettingArgs
+    ? { ...resolved, prefixArgs: spec.commandSettingArgs(resolved.prefixArgs) }
+    : resolved
+
 /** Prefer explicit commands, then managed releases, then complete pinned copies on PATH. */
 export function resolveAcpLaunchCommand(
   spec: AcpLaunchSpec,
@@ -55,14 +60,17 @@ export function resolveAcpLaunchCommand(
     .join(delimiter)
   const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
   const resolve = (searchPath: string) =>
-    resolveStructuredAgentCommand(
-      spec.agent,
-      settings,
-      { pathEnv: searchPath, homePath },
-      {
-        command: spec.command,
-        ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
-      }
+    withCommandSettingArgs(
+      spec,
+      resolveStructuredAgentCommand(
+        spec.agent,
+        settings,
+        { pathEnv: searchPath, homePath },
+        {
+          command: spec.command,
+          ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
+        }
+      )
     )
   const { managedRuntime } = spec
   if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, spec.agent)) {
@@ -98,15 +106,18 @@ export async function resolveAcpLaunchCommandAsync(
     .filter((entry): entry is string => Boolean(entry))
     .join(delimiter)
   const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
-  const resolve = (searchPath: string) =>
-    resolveStructuredAgentCommandAsync(
-      spec.agent,
-      settings,
-      { pathEnv: searchPath, homePath },
-      {
-        command: spec.command,
-        ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
-      }
+  const resolve = async (searchPath: string) =>
+    withCommandSettingArgs(
+      spec,
+      await resolveStructuredAgentCommandAsync(
+        spec.agent,
+        settings,
+        { pathEnv: searchPath, homePath },
+        {
+          command: spec.command,
+          ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
+        }
+      )
     )
   const { managedRuntime } = spec
   if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, spec.agent)) {

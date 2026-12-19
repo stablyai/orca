@@ -4,6 +4,10 @@ import { localizeAntigravitySlashCommandDescription } from '../../../../../../sh
 import { stripUnsafeDisplayCharacters } from '../../../../../../shared/text/display-text-safety'
 import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 import { CODEX_SLASH_COMMAND_DESCRIPTIONS } from './native-chat-codex-slash-command-descriptions'
+import {
+  BUNDLED_SKILL_DESCRIPTIONS,
+  LIVE_SLASH_COMMAND_DESCRIPTIONS
+} from './native-chat-description-catalog'
 import { OMP_SLASH_COMMAND_DESCRIPTIONS } from './native-chat-omp-slash-command-descriptions'
 import { OPENCODE_SLASH_COMMAND_DESCRIPTIONS } from './native-chat-opencode-slash-command-descriptions'
 
@@ -82,18 +86,17 @@ const SHARED_SLASH_COMMAND_DESCRIPTIONS: SlashCommandDescriptionCopy = {
   }
 }
 
-/** Built-in skill descriptions searched by skill rows and command-row fallbacks. */
-export const BUILTIN_SKILL_DESCRIPTIONS: SlashCommandDescriptionCopy = {}
-
 export const SLASH_COMMAND_DESCRIPTION_TABLES: readonly SlashCommandDescriptionCopy[] = [
   SHARED_SLASH_COMMAND_DESCRIPTIONS,
   CODEX_SLASH_COMMAND_DESCRIPTIONS,
   OMP_SLASH_COMMAND_DESCRIPTIONS,
-  OPENCODE_SLASH_COMMAND_DESCRIPTIONS
+  OPENCODE_SLASH_COMMAND_DESCRIPTIONS,
+  LIVE_SLASH_COMMAND_DESCRIPTIONS
 ]
 
+/** Built-in skill descriptions searched by skill rows and command-row fallbacks. */
 export const BUILTIN_SKILL_DESCRIPTION_TABLES: readonly SlashCommandDescriptionCopy[] = [
-  BUILTIN_SKILL_DESCRIPTIONS
+  BUNDLED_SKILL_DESCRIPTIONS
 ]
 
 type DescriptionResolver = (t: Translate) => string
