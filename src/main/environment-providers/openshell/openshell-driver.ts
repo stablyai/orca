@@ -172,6 +172,11 @@ export class OpenShellDriver {
         stderr: log.text()
       }
     } catch (error) {
+      // Classified before cleanup, which may itself outlast the deadline.
+      const failure =
+        timeoutSeconds && deadline?.aborted && !args.signal?.aborted
+          ? ephemeralVmTimeoutFailure('create', timeoutSeconds)
+          : toStepFailure(error, args.signal)
       if (created && openshell) {
         log.line(`Create failed; deleting sandbox ${name}`)
         await runProcess({
@@ -181,10 +186,6 @@ export class OpenShellDriver {
           timeoutMs: QUICK_COMMAND_TIMEOUT_MS
         }).catch(() => undefined)
       }
-      const failure =
-        timeoutSeconds && deadline?.aborted && !args.signal?.aborted
-          ? ephemeralVmTimeoutFailure('create', timeoutSeconds)
-          : toStepFailure(error, args.signal)
       log.line(failure.error)
       return {
         ok: false,

@@ -22,6 +22,9 @@ export function openOpenShellSettings(): void {
   openSettingsPage()
 }
 
+// Module level so a failed decision can let the next poll raise its toast again.
+const notified = new Set<string>()
+
 export async function decideOpenShellAccessRequest(
   request: Pick<OpenShellAccessRequest, 'runtimeId'>,
   rule: Pick<OpenShellRuleChunk, 'chunkId'>,
@@ -32,8 +35,11 @@ export async function decideOpenShellAccessRequest(
     chunkId: rule.chunkId,
     decision
   })
-  toast.dismiss(`openshell-access-${rule.chunkId}`)
-  if (!result.ok) {
+  if (result.ok) {
+    toast.dismiss(`openshell-access-${rule.chunkId}`)
+  } else {
+    // Approving from a toast closes it, so let the next poll show it again to retry.
+    notified.delete(rule.chunkId)
     toast.error(
       translate(
         'auto.runtime.openShellAccess.decisionFailed',
@@ -82,7 +88,6 @@ export function registerOpenShellAccessRequestNotifier(unsubs: (() => void)[]): 
   if (!openShellAvailable() || !api?.listOpenShellAccessRequests) {
     return
   }
-  const notified = new Set<string>()
   // Open toasts by request id, with the sandbox each came from.
   const shown = new Map<string, string>()
   const poller = createOpenShellAccessRequestPoller(
