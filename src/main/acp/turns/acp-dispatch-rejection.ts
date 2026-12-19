@@ -5,7 +5,12 @@ import {
   StructuredAgentSessionInputNotAdmitted,
   type StructuredAgentSessionAdmitFreshInput
 } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import type { AgentSessionDispatchOutcome } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type {
+  AgentSessionDispatchOutcome,
+  StructuredAgentSessionAdapter
+} from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type { ContentBlock } from '../generated/acp-protocol.generated'
+import { acpDispatchPromptWithMcpAppContext } from '../mcp-apps/acp-mcp-apps'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 
@@ -25,13 +30,40 @@ export function rejectedAcpDispatch(
   }
 }
 
+/** Prepares prompt blocks (with any pending MCP App context) and verifies the child is still live. */
+export async function prepareAcpDispatch(
+  session: AcpStructuredSession,
+  input: Parameters<StructuredAgentSessionAdapter['dispatch']>[0],
+  isCurrent: () => boolean
+): Promise<
+  | { prompt: ContentBlock[]; delivered?: () => void }
+  | Extract<AgentSessionDispatchOutcome, { state: 'rejected' }>
+> {
+  const built = await acpDispatchPromptWithMcpAppContext(
+    input.sessionId,
+    input.body,
+    session,
+    input.prependedContext
+  )
+  if (!('prompt' in built)) {
+    return { state: 'rejected', ...built }
+  }
+  if (!isCurrent()) {
+    return rejectedAcpDispatch(session)
+  }
+  input.signal?.throwIfAborted()
+  input.onInputPreparation?.()
+  return built
+}
+
 /** Commit under host admission while rejecting cleanly if the child ends or recycles mid-wait. */
 export async function admitAcpDispatch(
   session: AcpStructuredSession,
   admit: StructuredAgentSessionAdmitFreshInput | undefined,
   isCurrent: () => boolean,
   commit: () => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onAdmitted?: () => void
 ): Promise<AgentSessionDispatchOutcome> {
   if (!isCurrent()) {
     return rejectedAcpDispatch(session)
@@ -46,6 +78,7 @@ export async function admitAcpDispatch(
       }
       commit()
     })
+    onAdmitted?.()
     return { state: 'admitted' }
   } catch (error) {
     if (

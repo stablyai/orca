@@ -3,6 +3,7 @@
 // its journal rows page out in the background. Workers it started, memory, items, connector threads
 // and the agent's own transcript stay.
 import { dropMcpAppModelContext } from '../mcp-apps/mcp-app-model-context'
+import { botToolRelay } from '../../bots/tool-relay/bot-tool-relay'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
@@ -294,6 +295,7 @@ export async function deleteOrcaChat(
     // An agent the terminal host still keeps for it (or its kept output) goes with it.
     dropListedProviderRelay(record.sessionId)
     dropMcpAppModelContext(record.sessionId)
+    botToolRelay.mcpApps.clearSession(record.sessionId)
   }
   // Remove Orca-owned per-chat files sequentially in the background to bound filesystem concurrency.
   void (async () => {

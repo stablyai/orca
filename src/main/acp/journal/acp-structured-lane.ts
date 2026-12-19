@@ -1,11 +1,10 @@
 // Preserve event order across journal backpressure; hold later events until the sink accepts.
 
 import { parseAgentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import {
-  createProviderTimelineAssembler,
-  type ProviderTimelineAssembler
-} from '../../native-chat/agent-session-timeline/provider-timeline-assembler'
+import type { ProviderTimelineAssembler } from '../../native-chat/agent-session-timeline/provider-timeline-assembler'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import type { AcpToolCallClosedHandler } from '../mcp-apps/acp-mcp-apps'
+import { createAcpLaneAssembler } from './acp-lane-child-work-delivery'
 import { acpPromptTurnId } from '../timeline/acp-prompt-turns'
 import {
   createLegacyProviderTimelineIdentityScheme,
@@ -58,6 +57,8 @@ export type AcpStructuredLaneDeps = {
   onSessionLost?: (error: Error) => void
   /** Present only when the provider child shares this OS PID namespace. */
   probeLocalPid?: AcpLocalPidProbe
+  /** Invoked once a completed tool-call row is published, for async MCP App snapshot capture. */
+  onToolCallClosed?: AcpToolCallClosedHandler
 }
 
 export class AcpStructuredLane {
@@ -93,14 +94,11 @@ export class AcpStructuredLane {
       numbersMessages: deps.requestGeneration !== undefined,
       ...(deps.probeLocalPid ? { probeLocalPid: deps.probeLocalPid } : {})
     })
-    this.assembler = createProviderTimelineAssembler({
-      sink: deps.sink,
-      sessionId: deps.sessionId,
-      agent: deps.agent,
-      generation: deps.generation,
-      ...(deps.requestGeneration ? { requestGeneration: deps.requestGeneration } : {}),
-      namespace: deps.providerSessionId
-    })
+    this.assembler = createAcpLaneAssembler(
+      deps,
+      this.translator.ownership.appMeta,
+      () => !this.disposed && !this.failed
+    )
   }
 
   hasPendingDiagnostic(clientMessageId: string): boolean {

@@ -6,6 +6,7 @@ import type {
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
 import { AcpItemOwnership } from './acp-item-ownership'
+import { AcpToolAppMetaTracker } from '../mcp-apps/acp-mcp-apps'
 import { AcpToolTimeline } from './acp-tool-timeline'
 import { AcpTurnMessages } from './acp-turn-messages'
 import { AcpTurnStepBoundaries } from './acp-turn-step-boundaries'
@@ -13,6 +14,7 @@ import { AcpTurnStepBoundaries } from './acp-turn-step-boundaries'
 export class AcpTimelineOwnership {
   private readonly items = new AcpItemOwnership()
   readonly tools: AcpToolTimeline
+  readonly appMeta = new AcpToolAppMetaTracker()
   readonly messages: AcpTurnMessages
   readonly stepBoundaries: AcpTurnStepBoundaries
   private readonly dialect: AcpDialect
@@ -171,6 +173,7 @@ export class AcpTimelineOwnership {
     this.asyncBackground.clear()
     this.openForeground.clear()
     this.tools.dispose()
+    this.appMeta.clear()
     this.messages.dispose()
     this.stepBoundaries.dispose()
     this.items.dispose()

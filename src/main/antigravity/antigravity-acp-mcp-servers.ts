@@ -7,7 +7,10 @@ import type { McpServer } from '../acp/generated/acp-protocol.generated'
 import { hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { thisAppOrcaCliLauncher } from '../cli/launchers/this-app-orca-cli-launcher'
 import { cmdShimArgument } from '../bots/bot-tools-claude'
-import { relayToolPath } from '../bots/tool-relay/bot-tool-relay-grants'
+import {
+  relayToolPath,
+  stripRelaySessionCorrelation
+} from '../bots/tool-relay/bot-tool-relay-grants'
 import { isStdioMcpServer } from '../acp/launch/acp-mcp-server'
 
 const STDIO_BRIDGE_ARGS = ['mcp', 'stdio-bridge'] as const
@@ -67,7 +70,7 @@ function loopbackRelayPath(url: string): string | null {
       return null
     }
     const pathAndQuery = `${parsed.pathname}${parsed.search}`
-    return relayToolPath(pathAndQuery) ? pathAndQuery : null
+    return relayToolPath(pathAndQuery) ? stripRelaySessionCorrelation(pathAndQuery) : null
   } catch {
     return null
   }

@@ -196,7 +196,7 @@ export async function acquireAcpStructuredSession(input: {
       probeLocalPid: acpLocalPidProbe(spec.dialect, acquire.launch?.location),
       now,
       childStops: () => session?.childStops ?? NO_ACP_CHILD_STOPS,
-      ...acpLaneChildWorkDelivery(deps, sessionId, events),
+      ...acpLaneChildWorkDelivery(deps, sessionId, events, spawnedLaunch.mcpServers),
       logger,
       onInputAccepted: (clientMessageId) =>
         void (childState.isAcpReadySession(session) && session.turns.accept(clientMessageId)),

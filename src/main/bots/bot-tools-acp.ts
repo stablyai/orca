@@ -3,6 +3,7 @@
 import type { McpServer } from '../acp/generated/acp-protocol.generated'
 import { acpMcpServer, withAbsoluteMcpCommands } from '../acp/launch/acp-mcp-server'
 import { wrapAntigravityAcpMcpServers } from '../antigravity/antigravity-acp-mcp-servers'
+import { withRelaySessionCorrelation } from './tool-relay/bot-tool-relay-grants'
 import type { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
 import { mcpServerSetKey } from '../mcp-servers/mcp-server-set-key'
 
@@ -21,22 +22,38 @@ export async function acpLaunchServers(
   launchContext?: {
     agent: string
     dataDirectory: string
+    /** Correlates relayed MCP calls with this chat session for MCP Apps capture. */
+    sessionId?: string
     /** `AcpLaunchSpec.absoluteMcpCommands`: the child environment and session folder each stdio
      *  command is resolved from. */
     absoluteCommandsIn?: { env: Readonly<Record<string, string>>; cwd: string }
   }
 ): Promise<{ mcpServers: McpServer[]; orcaMcpServerNames: string[]; toolsKey?: string }> {
   const rawOrca = toolsOff ? [] : acpBotMcpServers(tools)
+  const correlatedOrca =
+    launchContext?.sessionId !== undefined
+      ? rawOrca.map((server) =>
+          'url' in server && typeof server.url === 'string'
+            ? {
+                ...server,
+                url: withRelaySessionCorrelation(server.url, {
+                  sessionId: launchContext.sessionId!,
+                  serverName: server.name
+                })
+              }
+            : server
+        )
+      : rawOrca
   const orca = launchContext
     ? await wrapAntigravityAcpMcpServers(
         launchContext.agent,
-        rawOrca,
+        correlatedOrca,
         launchContext.dataDirectory,
         {
           botId: tools.botId
         }
       )
-    : rawOrca
+    : correlatedOrca
   const orcaNames = new Set(rawOrca.map((bot) => bot.name))
   const ownKept = own.filter((one) => !orcaNames.has(one.name))
   const absolute = launchContext?.absoluteCommandsIn

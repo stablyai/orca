@@ -15,6 +15,7 @@ import {
 
 import { providerExitStatusText } from '../../provider-process/provider-process-exit-status'
 import { disposeAcpPermissionMode } from '../options/acp-deferred-permission-mode'
+import { clearAcpMcpAppSession, type AcpMcpAppRelay } from '../mcp-apps/acp-mcp-apps'
 import type { AcpStructuredSession } from './acp-structured-session-contract'
 
 /** An agent that never ran names its missing CLI or folder; any other end while starting is its exit. */
@@ -35,13 +36,15 @@ function acpStartupEndFailure(session: AcpStructuredChild): SubmissionRejectionF
 export function endAcpStartingSession(
   session: AcpStructuredChild,
   observedAt: number,
-  onEvent: ((event: StructuredAgentSessionEndedEvent) => void) | undefined
+  onEvent: ((event: StructuredAgentSessionEndedEvent) => void) | undefined,
+  mcpAppRelay?: AcpMcpAppRelay
 ): void {
   if (session.ended) {
     return
   }
   session.ended = true
   session.exitObservedAt = observedAt
+  clearAcpMcpAppSession(mcpAppRelay, session.sessionId)
   session.dispose()
   const { connection } = session
   const kill = connection.lastCloseResult?.killDelivered && !connection.exited
@@ -102,7 +105,8 @@ export function closeAcpSessionJournal(
 export function endAcpStructuredSession(
   session: AcpStructuredSession,
   observedAt: number,
-  onEvent: ((event: StructuredAgentSessionEndedEvent) => void) | undefined
+  onEvent: ((event: StructuredAgentSessionEndedEvent) => void) | undefined,
+  mcpAppRelay?: AcpMcpAppRelay
 ): void {
   if (session.ended) {
     return
@@ -110,6 +114,7 @@ export function endAcpStructuredSession(
   // Publishing the ending can re-enter cleanup, so attribution comes from before it.
   const failureClose = session.failureClose
   session.ended = true
+  clearAcpMcpAppSession(mcpAppRelay, session.sessionId)
   session.events?.observeExit?.(undefined, observedAt)
   session.exitObservedAt = observedAt
   const stderr = session.connection.stderrTail()

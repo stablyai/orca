@@ -15,6 +15,7 @@ import type { AcpSharedServerPool } from '../shared-server/acp-shared-server-poo
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionUserNameExpectation } from '../../runtime/agent-session/records/agent-session-record-conversation-name'
+import type { AcpMcpAppRelay } from '../mcp-apps/acp-mcp-apps'
 
 // Grace begins at cancellation, before process close.
 export const ACP_STOP_GRACE_MS = 4_000
@@ -84,4 +85,6 @@ export type AcpStructuredSessionAdapterDeps = {
   isWindowsProcessStartTimeAvailable?: () => boolean
   /** Host background compaction gate; retires idle OpenCode 2.3.1+ children on toggle. */
   backgroundCompaction?: () => boolean
+  /** Optional MCP Apps relay override (defaults to `botToolRelay`). */
+  mcpAppRelay?: AcpMcpAppRelay
 }

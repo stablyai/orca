@@ -9,6 +9,7 @@ import type { AcpLaunchSpec } from './acp-launch-contract'
 import { childEnvironmentView } from './acp-structured-launch-skill-roots'
 
 export type AcpLaunchMcpInputs = {
+  sessionId: string
   ownServers: McpServer[]
   ownRead: boolean
   tools: SessionMcpTools
@@ -60,6 +61,7 @@ export async function loadAcpLaunchMcpInputs(
   // A loader that needs the agent's version reads nothing without it (a kept agent's launch).
   const ownRead = !spec.ownMcpServers || launchedVersion !== null
   return {
+    sessionId: basis.record.sessionId,
     ownServers,
     ownRead,
     tools,
@@ -81,6 +83,7 @@ export function resolveAcpLaunchMcpServers(
   return acpLaunchServers(mcp.tools, mcp.ownServers, mcp.toolsOff, mcp.ownRead, {
     agent: spec.agent,
     dataDirectory,
+    sessionId: mcp.sessionId,
     absoluteCommandsIn: spec.absoluteMcpCommands
       ? { env: childEnvironmentView(env.env, env.inherited, env.envToDelete), cwd: env.cwd }
       : undefined

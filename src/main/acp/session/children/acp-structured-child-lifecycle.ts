@@ -265,9 +265,9 @@ export class AcpStructuredChildren {
         })
         return
       }
-      endAcpStructuredSession(session, observedAt, this.deps.onEvent)
+      endAcpStructuredSession(session, observedAt, this.deps.onEvent, this.deps.mcpAppRelay)
     } else {
-      endAcpStartingSession(session, observedAt, this.deps.onEvent)
+      endAcpStartingSession(session, observedAt, this.deps.onEvent, this.deps.mcpAppRelay)
     }
     resumeCursor.trackAcpBackgroundWrite(this.pendingBackgroundWrites, session.resumeCursorWrite)
     if (this.sessions.get(session.sessionId) === session) {

@@ -9,13 +9,16 @@ import {
   toolsListRequestIds
 } from '../../../shared/mcp-servers/mcp-tools-list-jsonrpc'
 import {
+  extractToolsListRequests,
+  mayObserveRelayRequest,
+  observeToolsListResponses
+} from './bot-tool-relay-mcp-apps-protocol'
+import {
   appendSampleTail,
   createNormalizeByteBudget,
   findNextSseEventEnd,
   INITIAL_CHUNKED_RESERVE_BYTES,
-  MAX_NORMALIZED_BODY_BYTES,
   mayNeedSchemaNormalization,
-  OUTPUT_EXPANSION_FACTOR,
   OVERSIZED_SAMPLE_BYTES,
   readNextChunk,
   withIoDeadline,
@@ -23,15 +26,23 @@ import {
   type SseScanState,
   writeSplitTrailingLf
 } from './bot-tool-relay-normalize-budget'
+import {
+  streamObservedRelayResponse,
+  type RelayResponseObserver
+} from './bot-tool-relay-observed-response'
+import { streamNormalizedJsonResponse } from './bot-tool-relay-tools-list-json'
 import { streamUpstreamResponse, writeUpstreamHeaders } from './bot-tool-relay-upstream'
 
 const MAX_TOOLS_LIST_REQUEST_BYTES = 16 * 1024
+
+export type { RelayResponseObserver } from './bot-tool-relay-observed-response'
 
 async function normalizeSseEventAsync(
   rawEvent: Buffer,
   remainingIds: Set<string | number>,
   signal: AbortSignal,
-  stripLeadingBom: boolean
+  stripLeadingBom: boolean,
+  onMatched?: (parsed: unknown, matched: ReadonlySet<string | number>) => void
 ): Promise<Buffer> {
   if (remainingIds.size === 0) {
     return rawEvent
@@ -64,7 +75,11 @@ async function normalizeSseEventAsync(
     return rawEvent
   }
   const matched = takeMatchedResponseIds(parsed, remainingIds)
-  if (matched.size === 0 || !mayNeedSchemaNormalization(rawEvent)) {
+  if (matched.size === 0) {
+    return rawEvent
+  }
+  onMatched?.(parsed, matched)
+  if (!mayNeedSchemaNormalization(rawEvent)) {
     return rawEvent
   }
   const normalized = await normalizeMcpToolsListMessageAsync(parsed, matched, signal)
@@ -76,82 +91,12 @@ async function normalizeSseEventAsync(
       )
 }
 
-async function streamNormalizedJsonResponse(
-  res: ServerResponse,
-  upstream: Response,
-  ids: ReadonlySet<string | number>,
-  signal: AbortSignal
-): Promise<void> {
-  const reader = upstream.body!.getReader()
-  const budget = createNormalizeByteBudget()
-  const chunks: Buffer[] = []
-  let size = 0
-  let passthrough = false
-  try {
-    const declared = Number(upstream.headers.get('content-length') ?? Number.NaN)
-    if (Number.isFinite(declared) && declared > MAX_NORMALIZED_BODY_BYTES) {
-      passthrough = true
-    } else {
-      const initial =
-        Number.isFinite(declared) && declared > 0
-          ? declared * OUTPUT_EXPANSION_FACTOR
-          : INITIAL_CHUNKED_RESERVE_BYTES
-      await withIoDeadline(signal, (s) => budget.reserveInitial(initial, s))
-    }
-    writeUpstreamHeaders(res, upstream)
-    for (;;) {
-      const { done, value } = await readNextChunk(reader, signal, !passthrough)
-      if (done) {
-        break
-      }
-      const chunk = Buffer.from(value.buffer, value.byteOffset, value.byteLength)
-      if (passthrough) {
-        await writeChunk(res, chunk, signal)
-      } else if (!budget.tryGrowForInput(size + chunk.length)) {
-        passthrough = true
-        for (const buffered of chunks.splice(0)) {
-          await writeChunk(res, buffered, signal, true)
-        }
-        size = 0
-        budget.release()
-        await writeChunk(res, chunk, signal)
-      } else {
-        chunks.push(chunk)
-        size += chunk.length
-      }
-    }
-    if (!passthrough && size > 0) {
-      const raw = chunks.length === 1 ? chunks[0]! : Buffer.concat(chunks, size)
-      chunks.length = 0
-      let payload = raw
-      if (mayNeedSchemaNormalization(raw)) {
-        try {
-          const parsed: unknown = JSON.parse(raw.toString('utf8'))
-          const normalized = await normalizeMcpToolsListMessageAsync(parsed, ids, signal)
-          if (normalized !== parsed) {
-            payload = Buffer.from(JSON.stringify(normalized), 'utf8')
-          }
-        } catch {
-          // Malformed JSON passes through untouched.
-        }
-      }
-      await writeChunk(res, budget.settleToOutput(payload.length) ? payload : raw, signal, true)
-    }
-  } catch (error) {
-    await reader.cancel().catch(() => {})
-    throw error
-  } finally {
-    chunks.length = 0
-    budget.release()
-  }
-  res.end()
-}
-
 async function streamNormalizedSseResponse(
   res: ServerResponse,
   upstream: Response,
   ids: ReadonlySet<string | number>,
-  signal: AbortSignal
+  signal: AbortSignal,
+  onMatched?: (parsed: unknown, matched: ReadonlySet<string | number>) => void
 ): Promise<void> {
   const reader = upstream.body!.getReader()
   const budget = createNormalizeByteBudget()
@@ -163,9 +108,14 @@ async function streamNormalizedSseResponse(
   let oversizedTail: Buffer = Buffer.alloc(0)
   let isFirstEvent = true
   const scanState: SseScanState = { afterCr: false, lineEnded: false, pendingTrailingLf: false }
-
   const flushEvent = async (raw: Buffer): Promise<void> => {
-    const normalized = await normalizeSseEventAsync(raw, remainingIds, signal, isFirstEvent)
+    const normalized = await normalizeSseEventAsync(
+      raw,
+      remainingIds,
+      signal,
+      isFirstEvent,
+      onMatched
+    )
     isFirstEvent = false
     await writeChunk(res, budget.settleToOutput(normalized.length) ? normalized : raw, signal, true)
     budget.release()
@@ -191,7 +141,6 @@ async function streamNormalizedSseResponse(
     oversizedHead = Buffer.alloc(0)
     oversizedTail = Buffer.alloc(0)
   }
-
   try {
     await withIoDeadline(signal, (s) => budget.reserveInitial(INITIAL_CHUNKED_RESERVE_BYTES, s))
     writeUpstreamHeaders(res, upstream)
@@ -275,36 +224,59 @@ export async function streamRelayUpstreamResponse(
   upstream: Response,
   body: Buffer | undefined,
   normalizeForAntigravity: boolean,
-  signal: AbortSignal
+  signal: AbortSignal,
+  observer?: RelayResponseObserver
 ): Promise<void> {
   const contentType = (upstream.headers.get('content-type') ?? '').toLowerCase()
   const isJson = contentType.includes('application/json')
   const isSse = contentType.includes('text/event-stream')
+  const mayList =
+    body !== undefined &&
+    body.length <= MAX_TOOLS_LIST_REQUEST_BYTES &&
+    (body.includes('tools/list') || body.includes('tools\\/list'))
   if (
-    !normalizeForAntigravity ||
+    (!normalizeForAntigravity && !observer) ||
     req.method !== 'POST' ||
     !upstream.ok ||
     upstream.status === 204 ||
     !upstream.body ||
     (!isJson && !isSse) ||
     !body ||
-    body.length > MAX_TOOLS_LIST_REQUEST_BYTES ||
-    (!body.includes('tools/list') && !body.includes('tools\\/list'))
+    (!mayList && (!observer || !mayObserveRelayRequest(body, observer)))
   ) {
-    await streamUpstreamResponse(res, upstream, signal)
-    return
+    return streamUpstreamResponse(res, upstream, signal)
   }
-  let ids: Set<string | number>
+  let parsedBody: unknown
   try {
-    ids = toolsListRequestIds(JSON.parse(body.toString('utf8')))
+    parsedBody = JSON.parse(body.toString('utf8'))
   } catch {
-    ids = new Set()
+    return streamUpstreamResponse(res, upstream, signal)
   }
-  if (ids.size === 0) {
-    await streamUpstreamResponse(res, upstream, signal)
-    return
+  const listIds = mayList ? toolsListRequestIds(parsedBody) : new Set<string | number>()
+  const listRequests =
+    observer && listIds.size > 0 ? extractToolsListRequests(parsedBody) : new Map()
+  if (normalizeForAntigravity && listIds.size > 0) {
+    const onParsed = observer
+      ? (p: unknown) => observeToolsListResponses(p, listIds, listRequests, observer)
+      : undefined
+    const onMatched = observer
+      ? (p: unknown, m: ReadonlySet<string | number>) =>
+          observeToolsListResponses(p, m, listRequests, observer)
+      : undefined
+    return isJson
+      ? streamNormalizedJsonResponse(res, upstream, listIds, signal, onParsed)
+      : streamNormalizedSseResponse(res, upstream, listIds, signal, onMatched)
   }
-  await (isJson
-    ? streamNormalizedJsonResponse(res, upstream, ids, signal)
-    : streamNormalizedSseResponse(res, upstream, ids, signal))
+  return observer
+    ? streamObservedRelayResponse({
+        res,
+        upstream,
+        isJson,
+        parsedBody,
+        listIds,
+        listRequests,
+        observer,
+        signal
+      })
+    : streamUpstreamResponse(res, upstream, signal)
 }

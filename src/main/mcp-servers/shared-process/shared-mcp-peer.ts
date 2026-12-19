@@ -1,16 +1,27 @@
 // Both ends of a shared server as bare MCP protocol peers. The SDK's Client and Server build its JSON
 // Schema validator (ajv), which the packaged app doesn't ship; Orca only passes messages on, so it
 // needs the protocol's ids, progress, cancel and timeouts, and the few answers below.
+import type { ChildProcessWithoutNullStreams } from 'node:child_process'
+import {
+  forceTerminateProcessTree,
+  signalProcessTree
+} from '@orca/process-host/process-tree-termination'
 import { Protocol } from '@modelcontextprotocol/sdk/shared/protocol.js'
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js'
+import { MCP_APP_MIME_TYPE } from '../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js'
 import {
   InitializeRequestSchema,
   InitializeResultSchema,
   LATEST_PROTOCOL_VERSION,
   LoggingLevelSchema,
+  LoggingMessageNotificationSchema,
+  ResourceUpdatedNotificationSchema,
+  ResultSchema,
   SetLevelRequestSchema,
   SUPPORTED_PROTOCOL_VERSIONS,
   type InitializeResult,
+  type JSONRPCRequest,
   type LoggingLevel,
   type Notification,
   type Request,
@@ -26,7 +37,87 @@ export class McpPeer extends Protocol<Request, Notification, Result> {
   protected assertTaskHandlerCapability(): void {}
 }
 
-/** Orca as the child's client, declaring no capabilities of its own; the child's answer. */
+/** Fans out child notifications to active agent sessions honoring log-level and resource filters. */
+export function broadcastChildNotification(
+  notification: Notification,
+  sessions: ReadonlyMap<string, { server: McpPeer; wants: (level: LoggingLevel) => boolean }>,
+  subscribersFor: (uri: string) => ReadonlySet<string> | undefined
+): void {
+  const log = LoggingMessageNotificationSchema.safeParse(notification)
+  const updated = ResourceUpdatedNotificationSchema.safeParse(notification)
+  const to = updated.success ? subscribersFor(updated.data.params.uri) : null
+  for (const [id, session] of sessions) {
+    if ((to && !to.has(id)) || (log.success && !session.wants(log.data.params.level))) {
+      continue
+    }
+    void session.server.notification(notification).catch(() => {})
+  }
+}
+
+/** Signals a shared child's process tree and force-terminates it after `graceMs` unless `now`. */
+export function stopSharedMcpChildTree(
+  child: ChildProcessWithoutNullStreams | null,
+  now: boolean,
+  graceMs: number
+): void {
+  if (!child) {
+    return
+  }
+  void signalProcessTree(child, now ? 'SIGKILL' : 'SIGTERM')
+  if (!now) {
+    setTimeout(() => void forceTerminateProcessTree(child), graceMs).unref()
+  }
+}
+
+/** Sends an agent's JSON-RPC request to the shared child, forwarding progress and cancellation. */
+export function sendSharedMcpChildRequest(
+  client: McpPeer,
+  { method, params }: JSONRPCRequest,
+  extra: RequestHandlerExtra<Request, Notification>,
+  signal: AbortSignal | undefined,
+  timeout: number
+): Promise<Result> {
+  const token = params?._meta?.progressToken
+  return client.request({ method, ...(params ? { params } : {}) }, ResultSchema, {
+    ...(signal ? { signal } : {}),
+    timeout,
+    resetTimeoutOnProgress: true,
+    ...(token === undefined
+      ? {}
+      : {
+          onprogress: (progress) =>
+            void extra
+              .sendNotification({
+                method: 'notifications/progress',
+                params: { ...progress, progressToken: token }
+              })
+              .catch(() => {})
+        })
+  })
+}
+
+/** Sends a direct MCP request to a live shared child process (used by Orca for MCP Apps). */
+export async function requestSharedMcpChild(
+  ready: Promise<void>,
+  isStopped: () => boolean,
+  name: string,
+  client: McpPeer,
+  method: string,
+  params: Record<string, unknown>,
+  defaultTimeoutMs: number,
+  options?: { signal?: AbortSignal; timeoutMs?: number }
+): Promise<Result> {
+  await ready
+  if (isStopped()) {
+    throw new Error(`${name}'s shared process is not running.`)
+  }
+  return client.request({ method, params }, ResultSchema, {
+    ...(options?.signal ? { signal: options.signal } : {}),
+    timeout: options?.timeoutMs ?? defaultTimeoutMs
+  })
+}
+
+/** Orca as the child's client, advertising MCP Apps UI support; returns the child's answer. */
 export async function initializeChild(
   peer: McpPeer,
   transport: Transport,
@@ -38,7 +129,13 @@ export async function initializeChild(
       method: 'initialize',
       params: {
         protocolVersion: LATEST_PROTOCOL_VERSION,
-        capabilities: {},
+        capabilities: {
+          extensions: {
+            'io.modelcontextprotocol/ui': {
+              mimeTypes: [MCP_APP_MIME_TYPE]
+            }
+          }
+        },
         clientInfo: { name: 'orca', version: '1.0.0' }
       }
     },

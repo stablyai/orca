@@ -24,6 +24,12 @@ const SESSION_IDLE_MS = 15 * 60_000
 const STREAM_GONE_MS = 30_000
 const MAX_SESSIONS = 256
 
+export type SharedMcpAppObserver = {
+  onToolsList: (tools: readonly unknown[], paginated: boolean) => void
+  shouldInspectToolCall: (toolName: string) => boolean
+  onToolCallResult: (toolName: string, args: unknown, result: unknown) => void
+}
+
 export type AgentSession = {
   server: McpPeer
   wants: (level: LoggingLevel) => boolean
@@ -31,6 +37,7 @@ export type AgentSession = {
   transport: StreamableHTTPServerTransport
   requestAborts: Map<string | number, AbortController>
   normalizeRequestIds: Set<string | number>
+  mcpAppObserver?: SharedMcpAppObserver
   open: number
   streamed: boolean
   expiry: NodeJS.Timeout | undefined
@@ -66,6 +73,18 @@ export async function openAgentSession(
   }
   server.fallbackRequestHandler = async (request, extra) => {
     const result = await callbacks.onRequest(session, request, extra)
+    const observer = session.mcpAppObserver
+    if (observer) {
+      if (request.method === 'tools/list' && Array.isArray(result.tools)) {
+        observer.onToolsList(result.tools, request.params?.cursor !== undefined)
+      } else if (
+        request.method === 'tools/call' &&
+        typeof request.params?.name === 'string' &&
+        observer.shouldInspectToolCall(request.params.name)
+      ) {
+        observer.onToolCallResult(request.params.name, request.params.arguments ?? {}, result)
+      }
+    }
     if (request.method !== 'tools/list' || !session.normalizeRequestIds.has(extra.requestId)) {
       return result
     }
@@ -97,8 +116,12 @@ export async function serveAgentSession(
   res: ServerResponse,
   body: unknown,
   stopped: () => boolean,
-  normalizeForAntigravity = false
+  normalizeForAntigravity = false,
+  mcpAppObserver?: SharedMcpAppObserver
 ): Promise<void> {
+  if (mcpAppObserver) {
+    session.mcpAppObserver = mcpAppObserver
+  }
   if (cut(res)) {
     // Its agent hung up, or its token was revoked, before Orca got to it.
     expireSessionWhenIdle(session, stopped)

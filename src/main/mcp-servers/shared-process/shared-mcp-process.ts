@@ -5,14 +5,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
 import type { PipedProcessSpec } from '@orca/process-host/process-spec'
-import {
-  forceTerminateProcessTree,
-  signalProcessTree
-} from '@orca/process-host/process-tree-termination'
+import { signalProcessTree } from '@orca/process-host/process-tree-termination'
 import {
   isInitializeRequest,
-  LoggingMessageNotificationSchema,
-  ResourceUpdatedNotificationSchema,
   ResultSchema,
   type InitializeResult,
   type JSONRPCRequest,
@@ -26,13 +21,23 @@ import { ChildStdioMcpTransport, logChildStderr } from './child-stdio-mcp-transp
 import { prepareLinuxFdClosingLaunch } from '../../daemon/launch/daemon-fd-closing-exec'
 import { answerNoSession, answerSessionGone, cut } from './shared-mcp-http-answers'
 import { SharedMcpResourceSubscriptions } from './shared-mcp-resource-subscriptions'
-import { abortAll, initializeChild, McpPeer, minLoggingLevel } from './shared-mcp-peer'
+import {
+  abortAll,
+  broadcastChildNotification,
+  initializeChild,
+  McpPeer,
+  minLoggingLevel,
+  requestSharedMcpChild,
+  sendSharedMcpChildRequest,
+  stopSharedMcpChildTree
+} from './shared-mcp-peer'
 import {
   closeAgentSession,
   evictIdleSessionsOverCap,
   openAgentSession,
   serveAgentSession,
-  type AgentSession
+  type AgentSession,
+  type SharedMcpAppObserver
 } from './shared-mcp-session'
 
 /** What starts the child: an absolute program, its args and env, run in the user's home. */
@@ -84,17 +89,9 @@ export class SharedMcpProcess {
     ) => ChildProcessWithoutNullStreams = spawnProcess
   ) {
     this.client.fallbackNotificationHandler = async (notification) => {
-      // List changes and log lines go to every agent using it, a log line only to those whose
-      // `logging/setLevel` lets it through; a resource's update only to the sessions subscribed to it.
-      const log = LoggingMessageNotificationSchema.safeParse(notification)
-      const updated = ResourceUpdatedNotificationSchema.safeParse(notification)
-      const to = updated.success ? this.subscriptions.subscribers(updated.data.params.uri) : null
-      for (const [id, session] of this.sessions) {
-        if ((to && !to.has(id)) || (log.success && !session.wants(log.data.params.level))) {
-          continue
-        }
-        void session.server.notification(notification).catch(() => {})
-      }
+      broadcastChildNotification(notification, this.sessions, (uri) =>
+        this.subscriptions.subscribers(uri)
+      )
     }
     this.client.onerror = (error) => {
       if (!this.stopped) {
@@ -111,12 +108,18 @@ export class SharedMcpProcess {
    * One agent request; `body` is the parsed POST body. An unknown session id gets 404, so its agent
    * starts over. False when it stopped while an initialize waited, unanswered, for a new one.
    */
-  async handle(req: IncomingMessage, res: ServerResponse, body: unknown, normalize?: boolean) {
+  async handle(
+    req: IncomingMessage,
+    res: ServerResponse,
+    body: unknown,
+    normalize?: boolean,
+    mcpAppObserver?: SharedMcpAppObserver
+  ) {
     const sessionId = req.headers['mcp-session-id']
     if (typeof sessionId === 'string') {
       const session = this.sessions.get(sessionId)
       if (session) {
-        await serveAgentSession(session, req, res, body, () => this.stopped, normalize)
+        await this.serve(session, req, res, body, normalize, mcpAppObserver)
       } else {
         answerSessionGone(res)
       }
@@ -149,7 +152,7 @@ export class SharedMcpProcess {
       // An agent that gave up while the child started opens no session.
       if (!cut(res)) {
         const session = await this.open(this.child)
-        await serveAgentSession(session, req, res, body, () => this.stopped, normalize)
+        await this.serve(session, req, res, body, normalize, mcpAppObserver)
         if (session.transport.sessionId === undefined) {
           // The initialize was refused, so no session started.
           void session.server.close()
@@ -160,6 +163,27 @@ export class SharedMcpProcess {
       this.waiting -= 1
       this.stopIfUnused()
     }
+  }
+
+  private serve(
+    session: AgentSession,
+    req: IncomingMessage,
+    res: ServerResponse,
+    body: unknown,
+    normalize?: boolean,
+    mcpAppObserver?: SharedMcpAppObserver
+  ) {
+    return serveAgentSession(session, req, res, body, () => this.stopped, normalize, mcpAppObserver)
+  }
+
+  /** Sends a direct MCP request to the shared child (used by Orca for MCP Apps). */
+  request(
+    method: string,
+    params: Record<string, unknown>,
+    options?: { signal?: AbortSignal; timeoutMs?: number }
+  ): Promise<Result> {
+    const args = [this.ready, () => this.stopped, this.name, this.client, method, params] as const
+    return requestSharedMcpChild(...args, CALL_TIMEOUT_MS, options)
   }
 
   private startFailure: { error: unknown } | null = null
@@ -181,13 +205,7 @@ export class SharedMcpProcess {
     this.sessions.clear()
     void this.client.close()
     // The whole tree, even once the root exited: a wrapper such as `npx` can leave its server behind.
-    const child = this.process
-    if (child) {
-      void signalProcessTree(child, now ? 'SIGKILL' : 'SIGTERM')
-      if (!now) {
-        setTimeout(() => void forceTerminateProcessTree(child), STOP_GRACE_MS).unref()
-      }
-    }
+    stopSharedMcpChildTree(this.process, now, STOP_GRACE_MS)
     this.onStopped(this)
   }
 
@@ -282,35 +300,10 @@ export class SharedMcpProcess {
       this.subscriptions.forward(
         request,
         session.transport.sessionId ?? '',
-        () => this.send(request, extra, undefined),
+        () => sendSharedMcpChildRequest(this.client, request, extra, undefined, CALL_TIMEOUT_MS),
         { signal, unsubscribe: (uri) => this.unsubscribeChild(uri) }
-      ) ?? this.send(request, extra, signal)
+      ) ?? sendSharedMcpChildRequest(this.client, request, extra, signal, CALL_TIMEOUT_MS)
     return reply.finally(() => signal.removeEventListener('abort', cancelled))
-  }
-
-  /** An agent's request, sent on to the child as Orca's own; its progress and cancel go along. */
-  private send(
-    { method, params }: JSONRPCRequest,
-    extra: RequestHandlerExtra<Request, Notification>,
-    signal: AbortSignal | undefined
-  ): Promise<Result> {
-    const token = params?._meta?.progressToken
-    return this.client.request({ method, ...(params ? { params } : {}) }, ResultSchema, {
-      ...(signal ? { signal } : {}),
-      timeout: CALL_TIMEOUT_MS,
-      resetTimeoutOnProgress: true,
-      ...(token === undefined
-        ? {}
-        : {
-            onprogress: (progress) =>
-              void extra
-                .sendNotification({
-                  method: 'notifications/progress',
-                  params: { ...progress, progressToken: token }
-                })
-                .catch(() => {})
-          })
-    })
   }
 
   private ended(session: AgentSession): void {

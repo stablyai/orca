@@ -8,7 +8,10 @@ import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { StructuredAgentSessionCommandRun } from '../agent-session-wire/providers/structured-agent-session-adapter'
 import type { AgentSessionDeltaCoalescerDeps } from '../agent-session-wire/publication/subscribers/agent-session-delta-coalescer'
-import type { StructuredAgentSessionSinkAdmission } from '../agent-session-wire/journal-ingress/structured-agent-session-event-sink'
+import type {
+  StructuredAgentSessionItemAppendOptions,
+  StructuredAgentSessionSinkAdmission
+} from '../agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { ProviderTimelineContext } from './provider-timeline-context'
 import {
   decideProviderTimelineEvent,
@@ -69,6 +72,12 @@ export type ProviderTimelineAssemblerDeps = {
   ownThread?: () => string | null
   coalesceMs?: number
   schedule?: AgentSessionDeltaCoalescerDeps['schedule']
+  /** Called once an `item.close` row is accepted and published to the journal. */
+  onItemClose?: (closed: {
+    event: Extract<ProviderTimelineEvent, { type: 'item.close' }>
+    identity: AgentJournalItemIdentity
+    options: StructuredAgentSessionItemAppendOptions
+  }) => void
 }
 
 const ADMITTED: StructuredAgentSessionSinkAdmission = { accepted: true }
@@ -124,7 +133,21 @@ export function createProviderTimelineAssembler(
         }
       })
     )
-    const observed = onPublished && (() => !refused && onPublished())
+    const closedWrite = event.type === 'item.close' && deps.onItemClose ? writes?.[0] : undefined
+    const closedIdentity =
+      closedWrite && 'identity' in closedWrite.resolution ? closedWrite.resolution.identity : null
+    const observed =
+      onPublished || (closedWrite && closedIdentity)
+        ? () => {
+            if (refused) {
+              return
+            }
+            onPublished?.()
+            if (event.type === 'item.close' && closedWrite && closedIdentity) {
+              deps.onItemClose?.({ event, identity: closedIdentity, options: closedWrite.options })
+            }
+          }
+        : undefined
     const plan = new ProviderTimelinePlan()
     planProviderTimelineBarrier({ streams, state }, plan, event, decision)
     planProviderTimelineWrites(

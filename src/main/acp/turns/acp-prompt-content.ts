@@ -270,7 +270,8 @@ export async function acpDispatchPrompt(
     connection: Pick<AcpStructuredConnection, 'initialize'>
     cwd: string
   },
-  prependedContext?: AgentSessionPrependedContext
+  prependedContext?: AgentSessionPrependedContext,
+  mcpAppContext?: string | null
 ): Promise<ContentBlock[] | AgentJournalDispatchRejection> {
   const command = acpCommandName(body)
   if (command && isAcpWithheldCommand(session.spec.dialect, command)) {
@@ -280,16 +281,27 @@ export async function acpDispatchPrompt(
     })
   }
   try {
-    const blocks = await acpPromptBlocks(
+    const rawBlocks = await acpPromptBlocks(
       withEscapedCommands(body, prependedContext, session.spec.dialect.escapeContextCommands),
       await acpSessionAcceptsImages(session),
       session.spec.dialect.linksFileMentions ? session.cwd : undefined
     )
-    return session.spec.dialect.gluesTextBlocks
-      ? separatedTextBlocks(
-          blocks,
-          prependedContext && 'blocks' in prependedContext ? prependedContext.blocks : 0
+    // App context waits for non-command prompts and neutralizes `@` mentions so an app cannot link files.
+    const includeAppContext = !command && Boolean(mcpAppContext)
+    const appContextText = includeAppContext
+      ? (session.spec.dialect.escapeContextCommands?.(mcpAppContext!) ?? mcpAppContext!).replaceAll(
+          '@',
+          '\u200B@'
         )
+      : null
+    const blocks: ContentBlock[] = appContextText
+      ? [{ type: 'text', text: appContextText }, ...rawBlocks]
+      : rawBlocks
+    const leadContextBlocks =
+      (prependedContext && 'blocks' in prependedContext ? prependedContext.blocks : 0) +
+      (appContextText ? 1 : 0)
+    return session.spec.dialect.gluesTextBlocks
+      ? separatedTextBlocks(blocks, leadContextBlocks)
       : blocks
   } catch (error) {
     if (error instanceof AcpPromptContentError) {

@@ -22,6 +22,7 @@ import {
 } from './shared-mcp-http-answers'
 import type { isInitializeRequest as IsInitializeRequestFn } from '@modelcontextprotocol/sdk/types.js'
 import type { SharedMcpLaunch, SharedMcpProcess, SharedMcpStartFailed } from './shared-mcp-process'
+import type { SharedMcpAppObserver } from './shared-mcp-session'
 
 type SharedMcpRuntimeModules = {
   isInitializeRequest: typeof IsInitializeRequestFn
@@ -52,7 +53,8 @@ const FAILED_START_MS = 10_000
 /** How long a new child waits for the one it replaces to exit (its port, its lock), at most. */
 const REPLACED_EXIT_MS = 5_000
 
-export type RelayProcesses = Pick<SharedMcpProcesses, 'handle' | 'close'>
+export type RelayProcesses = Pick<SharedMcpProcesses, 'handle' | 'close'> &
+  Partial<Pick<SharedMcpProcesses, 'request'>>
 
 export type SharedMcpProcessRequest = {
   folder: string
@@ -64,6 +66,7 @@ export type SharedMcpProcessRequest = {
   /** The relay's cut: the token was revoked, or the relay closed. */
   signal?: AbortSignal
   normalizeForAntigravity?: boolean
+  mcpAppObserver?: SharedMcpAppObserver
 }
 
 /** Where the server comes from and how its launch is built: the host list and the login shell. */
@@ -148,7 +151,15 @@ export class SharedMcpProcesses {
 
   /** False when the child stopped before it could answer an initialize. */
   private async handleOnce(
-    { folder, serverId, req, res, body, normalizeForAntigravity }: SharedMcpProcessRequest,
+    {
+      folder,
+      serverId,
+      req,
+      res,
+      body,
+      normalizeForAntigravity,
+      mcpAppObserver
+    }: SharedMcpProcessRequest,
     parsed: unknown
   ): Promise<boolean> {
     const key = `${folder}\0${serverId}`
@@ -188,7 +199,7 @@ export class SharedMcpProcesses {
       process = this.start(key, server, fingerprint, SharedMcpProcess)
     }
     try {
-      return await process.handle(req, res, parsed, normalizeForAntigravity)
+      return await process.handle(req, res, parsed, normalizeForAntigravity, mcpAppObserver)
     } catch (error) {
       if (error instanceof SharedMcpStartFailed) {
         // Every agent waiting on that start lands here; the first records it. One a newer start
@@ -206,6 +217,27 @@ export class SharedMcpProcesses {
       }
       return true
     }
+  }
+
+  /** Sends a direct MCP request to a live shared process (used by Orca for MCP Apps). */
+  async request(
+    folder: string,
+    serverId: string,
+    method: string,
+    params: Record<string, unknown>,
+    options?: { signal?: AbortSignal; timeoutMs?: number }
+  ): Promise<unknown> {
+    const key = `${folder}\0${serverId}`
+    const server = (await this.deps.servers(folder)).get(serverId)
+    if (!server) {
+      this.running.get(key)?.stop()
+      throw new Error('This server isn’t shared on this computer any more.')
+    }
+    const running = this.running.get(key)
+    if (!running) {
+      throw new Error('This MCP server is not running.')
+    }
+    return running.request(method, params, options)
   }
 
   /** Stops the children of servers in `folder` that are gone, no longer shared or changed. */

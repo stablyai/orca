@@ -8,14 +8,17 @@ import { AgentSessionAcquisitionExitUnprovenError } from '../../native-chat/agen
 
 import type * as adapterTypes from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 
-import { admitAcpDispatch, rejectedAcpDispatch } from '../turns/acp-dispatch-rejection'
+import {
+  admitAcpDispatch,
+  prepareAcpDispatch,
+  rejectedAcpDispatch
+} from '../turns/acp-dispatch-rejection'
 import { compactAcpSession } from '../turns/acp-compact-dispatch'
 import type { AcpStructuredSession } from './acp-structured-session-contract'
 
 import * as msgOptions from '../turns/acp-message-execution-options'
 import * as stop from '../turns/acp-structured-stop'
 import { acpSteerCommand, refuseLiveModelCommand } from '../turns/acp-pending-steers'
-import { acpDispatchPrompt } from '../turns/acp-prompt-content'
 import * as adapterDeps from './acp-structured-session-adapter-deps'
 import { readAcpLiveOptions } from '../options/acp-live-options'
 import * as perm from '../options/acp-deferred-permission-mode'
@@ -33,6 +36,7 @@ import { supportsAcpStructuredLocation } from './acp-structured-location-support
 import { acpAcquireFailure } from './start/acp-startup-outcome'
 import { openAcpStart } from './start/acp-structured-start-open'
 import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
+import { closeAcpSessionWithMcpApps, createAcpAdapterMcpApps } from '../mcp-apps/acp-mcp-apps'
 import { AcpSessionDispatchGates } from './acp-dispatch-gates'
 
 type SessionAdapter = adapterTypes.StructuredAgentSessionAdapter
@@ -43,6 +47,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   readonly atRestCommands: adapterDeps.AcpStructuredSessionAdapterDeps['atRestCommands']
   readonly reconcileAtRestHistory?: SessionAdapter['reconcileAtRestHistory']
   readonly forgetAtRestHistory?: SessionAdapter['forgetAtRestHistory']
+  readonly mcpApps: adapterTypes.StructuredAgentSessionMcpApps
   private readonly children: AcpStructuredChildren
   private readonly copies: AcpConversationCopies
   private readonly textTasks: AcpTextTasks
@@ -53,6 +58,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     const { reconcileAtRestHistory, forgetAtRestHistory } = deps.spec
     Object.assign(this, reconcileAtRestHistory && { reconcileAtRestHistory, forgetAtRestHistory })
     this.children = new AcpStructuredChildren(deps)
+    this.mcpApps = createAcpAdapterMcpApps(this.children.sessions, deps)
     this.copies = new AcpConversationCopies(deps)
     this.textTasks = new AcpTextTasks(deps)
     this.sharedServers = sharedPool.resolveAcpSharedServerPool(deps)
@@ -120,21 +126,16 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     input: Parameters<SessionAdapter['dispatch']>[0],
     mail: boolean
   ): Promise<DispatchOutcome> {
-    const prompt = await acpDispatchPrompt(input.body, session, input.prependedContext)
-    if (!Array.isArray(prompt)) {
-      return { state: 'rejected', ...prompt }
-    }
     const { sessionId, fence, signal, liveTurnId } = input
     const isCurrent = () =>
       this.children.sessions.get(sessionId) === session &&
       session.journalClosed === null &&
       (!session.closeRequested || session.turns.steerCancel.is('recycling'))
-    if (!isCurrent()) {
-      // Attachment reads may outlive the child; this send never reached it.
-      return rejectedAcpDispatch(session)
+    const ready = await prepareAcpDispatch(session, input, isCurrent)
+    if (!('prompt' in ready)) {
+      return ready
     }
-    signal?.throwIfAborted()
-    input.onInputPreparation?.()
+    const { prompt, delivered } = ready
     return withAcpModelFallback(session, this.writeBound(session, signal), async (fallback) => {
       const steersMail = mail && session.turns.steersMail
       const command =
@@ -176,7 +177,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
           mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
         )
       })
-      return admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)
+      return admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal, delivered)
     })
   }
 
@@ -328,10 +329,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     childStop.acpChildStopCapabilities(this.children.sessions.get(sessionId))
 
   // A released or closed session's start has no reader left for its ending.
-  closeSession = (sessionId: string): Promise<boolean> => {
-    this.children.endings.retire(sessionId)
-    return this.children.close(sessionId)
-  }
+  closeSession = (sessionId: string): Promise<boolean> =>
+    closeAcpSessionWithMcpApps(this.children, this.deps.mcpAppRelay, sessionId)
   disposeSession = this.closeSession
   releaseAcquisition = (input: { sessionId: string }) => this.closeSession(input.sessionId)
   hasOwnedAcquisition = (sessionId: string): boolean =>

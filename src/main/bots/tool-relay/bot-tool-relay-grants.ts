@@ -16,6 +16,10 @@ export const MCP_HOST_LIST_RELAY_OWNER = 'mcp-host-list'
 
 const PATH = /^\/(bot-tools|mcp-servers|mcp-processes)\/([A-Za-z0-9_-]{8,64})\/mcp(\?.*)?$/
 const NORMALIZE_QUERY = '?normalize=array-items'
+const CHAT_QUERY_PARAM = 'chat'
+const SERVER_QUERY_PARAM = 'server'
+const MAX_CHAT_SESSION_ID_LENGTH = 128
+const MAX_SERVER_NAME_LENGTH = 256
 
 const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex')
 
@@ -38,33 +42,99 @@ export function relayProcessUrl(
   return `${origin}/mcp-processes/${serverId}/mcp${normalizeForAntigravity ? NORMALIZE_QUERY : ''}`
 }
 
+/** Tags a loopback relay URL with per-chat MCP Apps correlation parameters. */
+export function withRelaySessionCorrelation(
+  url: string,
+  context: { sessionId: string; serverName: string }
+): string {
+  if (
+    !context.sessionId ||
+    context.sessionId.length > MAX_CHAT_SESSION_ID_LENGTH ||
+    !context.serverName ||
+    context.serverName.length > MAX_SERVER_NAME_LENGTH
+  ) {
+    return url
+  }
+  try {
+    const parsed = new URL(url)
+    if (
+      parsed.protocol !== 'http:' ||
+      (parsed.hostname !== '127.0.0.1' &&
+        parsed.hostname !== 'localhost' &&
+        parsed.hostname !== '[::1]') ||
+      !relayToolPath(`${parsed.pathname}${parsed.search}`)
+    ) {
+      return url
+    }
+    parsed.searchParams.set(CHAT_QUERY_PARAM, context.sessionId)
+    parsed.searchParams.set(SERVER_QUERY_PARAM, context.serverName)
+    return parsed.toString()
+  } catch {
+    return url
+  }
+}
+
+/** Removes per-chat correlation params so stable config hashes stay independent of chat IDs. */
+export function stripRelaySessionCorrelation(pathAndQuery: string): string {
+  const queryIndex = pathAndQuery.indexOf('?')
+  if (queryIndex === -1) {
+    return pathAndQuery
+  }
+  const params = new URLSearchParams(pathAndQuery.slice(queryIndex + 1))
+  params.delete(CHAT_QUERY_PARAM)
+  params.delete(SERVER_QUERY_PARAM)
+  const remaining = params.toString()
+  return remaining
+    ? `${pathAndQuery.slice(0, queryIndex)}?${remaining}`
+    : pathAndQuery.slice(0, queryIndex)
+}
+
+type RelayPathCorrelation = {
+  chatSessionId?: string
+  serverName?: string
+}
+
 /** What a request path names; null for any other path. */
 export type RelayToolPath =
   /** A tool whose saved values Orca adds, by its credential id, in its grant's folder. */
-  | {
+  | ({
       scope: keyof RelayFolders
       credentialId: string
       process?: undefined
       normalizeForAntigravity: boolean
-    }
+    } & RelayPathCorrelation)
   /** A command server in the host's list that Orca runs once, by its id. */
-  | { scope: 'host'; process: string; credentialId?: undefined; normalizeForAntigravity: boolean }
+  | ({
+      scope: 'host'
+      process: string
+      credentialId?: undefined
+      normalizeForAntigravity: boolean
+    } & RelayPathCorrelation)
 
 export function relayToolPath(path: string): RelayToolPath | null {
   const match = PATH.exec(path)
   if (!match) {
     return null
   }
-  const normalizeForAntigravity =
-    match[3] !== undefined &&
-    new URLSearchParams(match[3].slice(1)).get('normalize') === 'array-items'
+  const params = match[3] !== undefined ? new URLSearchParams(match[3].slice(1)) : null
+  const normalizeForAntigravity = params?.get('normalize') === 'array-items'
+  const rawChat = params?.get(CHAT_QUERY_PARAM) ?? undefined
+  const rawServer = params?.get(SERVER_QUERY_PARAM) ?? undefined
+  const chatSessionId =
+    rawChat && rawChat.length <= MAX_CHAT_SESSION_ID_LENGTH ? rawChat : undefined
+  const serverName = rawServer && rawServer.length <= MAX_SERVER_NAME_LENGTH ? rawServer : undefined
+  const correlation: RelayPathCorrelation = {
+    ...(chatSessionId ? { chatSessionId } : {}),
+    ...(serverName ? { serverName } : {})
+  }
   if (match[1] === 'mcp-processes') {
-    return { scope: 'host', process: match[2]!, normalizeForAntigravity }
+    return { scope: 'host', process: match[2]!, normalizeForAntigravity, ...correlation }
   }
   return {
     scope: match[1] === 'mcp-servers' ? 'host' : 'bot',
     credentialId: match[2]!,
-    normalizeForAntigravity
+    normalizeForAntigravity,
+    ...correlation
   }
 }
 

@@ -5,6 +5,7 @@ import { noteAcpDeferredPermissionActivity } from '../options/acp-deferred-permi
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import { asReattachHistory } from '../history/acp-reattach-history'
+import { observeAcpEmittedToolCallMeta } from '../mcp-apps/acp-mcp-apps'
 
 const STREAMING_UPDATES = new Set<SessionUpdate['sessionUpdate']>([
   'agent_message_chunk',
@@ -124,15 +125,22 @@ function deliverAcpSessionEvent(
     return
   }
   const { translator } = session.lane
-  session.lane.apply(
-    reattaching
-      ? translator.notification(
-          'session/update',
-          asReattachHistory(event.kind === 'known' ? event.notification : event.raw),
-          at
-        )
-      : translator.sessionEvent(event, at)
-  )
+  const events = reattaching
+    ? translator.notification(
+        'session/update',
+        asReattachHistory(event.kind === 'known' ? event.notification : event.raw),
+        at
+      )
+    : translator.sessionEvent(event, at)
+  if (!reattaching && event.kind === 'known') {
+    observeAcpEmittedToolCallMeta(
+      translator.ownership.appMeta,
+      event.notification.update,
+      session.options.dialect,
+      events
+    )
+  }
+  session.lane.apply(events)
   if (!reattaching) {
     const kind = event.kind === 'known' ? event.notification.update.sessionUpdate : undefined
     // Text/thought chunks never alter background-work trackers, and beforeUpdate already cleared any boundary.
