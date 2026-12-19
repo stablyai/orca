@@ -17,6 +17,9 @@ type LiveItem = {
   // True only between a successful read landing and the next notice, failed refresh or hide:
   // a retained item past that point is last-known, not current.
   fresh: boolean
+  // Bumped when the entry goes stale unwatched, so a read started before the hide cannot
+  // resurrect freshness when it lands after it.
+  generation: number
 }
 
 // One notice listener per bot, for the items of it some row shows or a folded legacy ask watches.
@@ -87,7 +90,8 @@ function ensureLiveItem(key: string): LiveItem {
     running: false,
     again: false,
     current: false,
-    fresh: false
+    fresh: false,
+    generation: 0
   }
   // Most recently shown last, so the idle ones dropped first are those shown longest ago.
   liveItems.delete(key)
@@ -99,6 +103,7 @@ function markStale(bot: BotRef, uid: string): void {
   const entry = liveItems.get(liveItemKey(bot, uid))
   if (entry) {
     entry.current = false
+    entry.generation += 1
     setLiveItemFresh(entry, false)
   }
 }
@@ -147,6 +152,7 @@ async function readLiveItem(entry: LiveItem, bot: BotRef, uid: string): Promise<
   entry.running = true
   entry.current = true
   setLiveItemFresh(entry, false)
+  const generation = entry.generation
   try {
     // After a first read, only the events since its newest: the row needs the item, not its Activity.
     const after = entry.item?.lastEventId
@@ -163,8 +169,14 @@ async function readLiveItem(entry: LiveItem, bot: BotRef, uid: string): Promise<
         listener()
       }
     }
-    // A queued second read may still supersede this one, so only a settled read is fresh.
-    setLiveItemFresh(entry, !entry.again)
+    // Only a settled read from the still-current generation, while watched, is fresh: a queued
+    // second read may supersede it, and a hide since it started makes its value last-known only.
+    setLiveItemFresh(
+      entry,
+      !entry.again &&
+        generation === entry.generation &&
+        (entry.listeners.size > 0 || isWatchedLegacyItem(bot, uid))
+    )
   } catch (error) {
     entry.current = false
     setLiveItemFresh(entry, false)

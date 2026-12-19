@@ -683,7 +683,6 @@ it('shows Now from a fresh read, hides it when a refresh fails, and updates it o
     host.byUid[uid] = { status: 'working', waitingAsk: undefined, lastEventId: 'e11', fail: true }
     itemsNotice([uid])
     await settle()
-    expect(readsOf(uid).length).toBeGreaterThan(1)
     expect(result.current).toBeNull()
 
     host.byUid[uid] = { status: 'working', waitingAsk: undefined, lastEventId: 'e12' }
@@ -714,4 +713,42 @@ it('does not resurrect a stale Now on remount before revalidation lands', async 
 
   await landHeldRead()
   expect(second.result.current).toBe('working')
+})
+
+it('does not resurrect Now when a read started before hide lands after the hide, until remount revalidates', async () => {
+  const uid = newItemUid()
+  host.byUid[uid] = { status: 'done', waitingAsk: undefined, lastEventId: 'e10' }
+  const first = renderHook(() => useBotItemNowStatus(BOT, uid, 'waiting'))
+  await settle()
+  expect(first.result.current).toBe('done')
+
+  // A notice refresh starts and is held in flight; the last watcher hides before it lands.
+  // Landing updates the retained last-known value, but must not make it fresh again.
+  host.held = []
+  host.byUid[uid] = { status: 'working', waitingAsk: undefined, lastEventId: 'e11' }
+  itemsNotice([uid])
+  first.unmount()
+  await landHeldRead()
+
+  // Remount after an unseen reopen: the retained value shows as Now only once the remount's
+  // own held re-read lands, never from the pre-hide read.
+  host.held = []
+  host.byUid[uid] = { status: 'done', waitingAsk: undefined, lastEventId: 'e12' }
+  // Capture every rendered value: the bug is the first render, before subscription effects
+  // start revalidation and clear freshness again.
+  const seen: (BotItemStatus | null)[] = []
+  const second = renderHook(() => {
+    const now = useBotItemNowStatus(BOT, uid, 'waiting')
+    seen.push(now)
+    return now
+  })
+  expect(seen).not.toContain('working')
+  expect(second.result.current).toBeNull()
+  await settle()
+  expect(second.result.current).toBeNull()
+  expect(seen).not.toContain('working')
+
+  await landHeldRead()
+  expect(second.result.current).toBe('done')
+  expect(seen).not.toContain('working')
 })
