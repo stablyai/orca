@@ -43,6 +43,7 @@ export function BrowserPageAnnotationTray({
   worktreeId,
   activeGroupId,
   browserAnnotationsPrompt,
+  sendableImagePaths,
   includePageDetails,
   handleIncludePageDetailsChange,
   handleBrowserAnnotationsSentToAgent,
@@ -152,6 +153,7 @@ export function BrowserPageAnnotationTray({
                 worktreeId={worktreeId}
                 groupId={activeGroupId ?? worktreeId}
                 prompt={browserAnnotationsPrompt}
+                imagePaths={sendableImagePaths}
                 includePageDetails={includePageDetails}
                 onIncludePageDetailsChange={handleIncludePageDetailsChange}
                 onPromptDelivered={handleBrowserAnnotationsSentToAgent}

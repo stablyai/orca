@@ -21,6 +21,12 @@ export function agentSendDisabledReasonLabel(reason: string, t: Translate = tran
         'auto.components.editor.ReviewNotesSendMenu.terminalGone',
         'Terminal is no longer available'
       )
+    case 'Bot host is offline':
+      return t('agentSendTargets.disabledReason.botHostOffline', 'Bot host is offline')
+    case 'Bot is paused':
+      return t('agentSendTargets.disabledReason.botPaused', 'Bot is paused')
+    case 'Loading Bot chats…':
+      return t('agentSendTargets.disabledReason.loadingBotChats', 'Loading Bot chats…')
     default:
       return reason
   }

@@ -163,6 +163,8 @@ export type BotItemLinkView =
       report: { subject: string; body: string | null } | null
       /** Why it ended, as the chat's worker strip shows it. Absent from older hosts. */
       reason?: string | null
+      /** The workspace the worker runs in, when known; absent from older hosts. */
+      worktreeId?: string | null
       pr: BotItemPullRequest | null
     }
   | { kind: 'pr'; ref: string; pr: BotItemPullRequest | null }
@@ -317,9 +319,7 @@ export type BotItem = {
 }
 
 /** How the Items list and item view show an item's number: `#35`. */
-export function formatBotItemNumber(number: number): string {
-  return `#${number}`
-}
+export const formatBotItemNumber = (number: number): string => `#${number}`
 
 export function botItemEventId(id: number): string {
   return `e${id}`

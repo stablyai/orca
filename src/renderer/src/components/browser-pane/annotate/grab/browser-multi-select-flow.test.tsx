@@ -568,6 +568,7 @@ describe('pending annotation card continuity across retargeting and anchor chip 
         handleAnnotationTraySendOpenChange: () => {},
         activeGroupId: undefined,
         browserAnnotationsPrompt: '',
+        sendableImagePaths: [],
         includePageDetails: false,
         handleIncludePageDetailsChange: () => {},
         handleBrowserAnnotationsSentToAgent: () => {},
