@@ -18,7 +18,8 @@ import { isPluginCommandInactiveFloatingWorkspaceAlias } from '@/lib/plugins/com
 import { isPluginCommandUnavailableBoardAlias } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { disabledAgentTabActionIds, groupDefinitions, type ShortcutGroup } from './shortcut-groups'
+import { groupDefinitions, type ShortcutGroup } from './shortcut-groups'
+import { hiddenKeybindingActionIds } from '../../../../../shared/keybindings/hidden-actions'
 import { inactiveFloatingWorkspaceActionIds } from '../../../../../shared/settings/floating-workspace-cohort'
 
 export type ShortcutDefinitionCatalog = {
@@ -55,18 +56,18 @@ export function buildShortcutDefinitionCatalog(
         !isPluginCommandUnavailableBoardAlias(command, options.workspaceBoardAvailable !== false)
     )
   )
-  const inactiveActionIds: readonly KeybindingActionId[] = [
+  const inactiveActionIds: KeybindingActionId[] = [
     ...inactiveFloatingWorkspaceActionIds(options.floatingWorkspaceShortcutsActive),
-    ...(options.workspaceBoardAvailable === false ? (['workspace.openBoard'] as const) : [])
+    ...hiddenKeybindingActionIds({
+      disabledTuiAgents: options.disabledTuiAgents,
+      workspaceBoardAvailable: options.workspaceBoardAvailable
+    })
   ]
   // Rows, conflicts and the live map agree: an inactive action is neither listed nor checked.
-  const groups = groupDefinitions(options.disabledTuiAgents, pluginDefinitions, inactiveActionIds)
+  const groups = groupDefinitions(pluginDefinitions, inactiveActionIds)
   const definitions = groups.flatMap((group) => group.items)
   const definitionsByAction = new Map(definitions.map((definition) => [definition.id, definition]))
-  const ignoredConflictActionIds = [
-    ...disabledAgentTabActionIds(options.disabledTuiAgents),
-    ...inactiveActionIds
-  ]
+  const ignoredConflictActionIds = inactiveActionIds
   const conflictByAction = new Map<KeybindingActionId, string[]>()
   const conflicts = findKeybindingConflictsForDefinitions(
     definitions,
