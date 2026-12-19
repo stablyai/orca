@@ -1,5 +1,5 @@
 name: Build Bun AOT Desktop Runtime Asset
-description: Build optional standalone Bun AOT orca-runtime release asset and SHA-256 checksum for the current runner platform/arch using a pinned Bun canary binary.
+description: Build optional standalone Bun AOT orca-runtime release asset and SHA-256 checksum for the current runner platform/arch using a pinned official Bun binary.
 
 inputs:
   out-dir:
@@ -22,15 +22,15 @@ runs:
           echo "::notice::Branch predates build-desktop-bun-aot-runtime.mjs; skipping Bun AOT runtime asset."
         fi
 
-    - name: Install pinned Bun canary for AOT runtime asset
+    - name: Install pinned Bun 1.5.0 for AOT runtime asset
       if: steps.check.outputs.available == 'true'
       id: bun_aot
       continue-on-error: true
       shell: bash
       env:
-        # Pinned immutable npm canary release (1.5.0-canary.1+20acd7811); never float on mutable `canary`.
-        BUN_AOT_VERSION: 1.4.5-canary.20261216.1
-        BUN_AOT_REVISION: 1.5.0-canary.1+20acd7811
+        # Pinned official Bun 1.5.0 npm release (1.5.0+9749a871a); never float on mutable tags.
+        BUN_AOT_VERSION: 1.5.0
+        BUN_AOT_REVISION: 1.5.0+9749a871a
       run: |
         set -euo pipefail
         node --input-type=module <<'EOF'
@@ -46,32 +46,32 @@ runs:
           'darwin-arm64': {
             pkg: 'bun-darwin-aarch64',
             integrity:
-              'sha512-SthiOOCSfMXGm0TR7iXRv5TLn3RzZm3km/AMsVOYpwCIUu18xI397vNZ3IsltgxNPkqIAzLEVbKSgqWeUlMR8w=='
+              'sha512-4TxAYZCfVYcbjWLSCJQHnSHy6MO+XcVeyntguKYiUZfuYsQAVb3M0urLb4e6GkUosL6r3hfbZUwvjKTiG3uNNQ=='
           },
           'darwin-x64': {
             pkg: 'bun-darwin-x64',
             integrity:
-              'sha512-LcI2CcSSguT4jVU2XcWarpX9dvRIp6tgScKnSw94mT3dCX/fpYxHyeaJPQH/u76gfiTq3+fx/tvIrIMbs+hYOw=='
+              'sha512-89GflEv5byPV6J6z+Zxu0l6HOxoNp69bY1gDezNp9Cxjb1Oy+ZHf8+9XrOfEdPxgAItKGsQBzaJTGtHdFYEJRg=='
           },
           'linux-arm64': {
             pkg: 'bun-linux-aarch64',
             integrity:
-              'sha512-H6Hz5alz2sna4VMM56ggUAbAS/RggN3NhA8DBOcWdDGQNSDxOHZNJrx+Ddc99w2KWVcB1jccY/WD9oLRf9ZHAA=='
+              'sha512-2wuCl4uzDRyEcce91YcO/znzgCJPHNQ4tWp8tA24hreFW0jVlOwochNZ4ikPQ7rLFuh13ZpnWj766m3JcrVYhQ=='
           },
           'linux-x64': {
             pkg: 'bun-linux-x64',
             integrity:
-              'sha512-u3GqEkai8X9vVmR9Y1iENQ7JFPN4xc33BjA7psylIbKeqt1LShhREurpr0J2uY6HXEyN4jWATzviQiIwnoUnow=='
+              'sha512-D42dKQKqEJGGJ7ECSHkF8BV2M/nTP6ZJPr1p1ph3LHo79R4WPicLRDewd9O7yLRnExExNmr033YebWE8INHAPg=='
           },
           'win32-x64': {
             pkg: 'bun-windows-x64',
             integrity:
-              'sha512-9XGIgPTCRqUmm+U6q7WObc7qdpb7qURn1mWvQwmf0H+b0znEQ23WXSzl1BNo61JPFFN+JiaOWGxPkG6rOmKiPA=='
+              'sha512-9iCXtcNoh0fpbjttB6ee1m2nAJ2RNQSWbL4gW9DYW5NQfn61Twx/y3E3Ht5vlyD5eN3DKd5DaNJjkhy/IZ3+Fg=='
           },
           'win32-arm64': {
             pkg: 'bun-windows-aarch64',
             integrity:
-              'sha512-lWAR8AuyKdvOVzizTm5Ojf5UdYBxR5goYAJLDUNZJjqCutnAOFPmsNNxykkfx77lxDcY5Pog0chIYbvi1Q4eeg=='
+              'sha512-ggpDqzEelHMQ3oEQXE+oRcOozstKZdDe9UJVZMsvCzZSIVQXSHAfv36xOZfIk9tj2y2nm0wBaiJfCQxgInEQeg=='
           }
         }
         const key = `${process.platform}-${process.arch}`
