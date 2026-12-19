@@ -474,33 +474,35 @@ describe('moveClaudeSessionToAccount', () => {
     expect(stopped).toEqual([])
   })
 
-  it('refuses a System default that loses its account after its last awaited check, unless another login stands in', async () => {
+  it('refuses a System default that loses the account an earlier check found, unless another login stands in', async () => {
     const a = managedAccount('account-a')
-    for (const otherLogin of [false, true]) {
-      const { runtime, stopped } = setupRuntime({
-        accounts: [a],
-        row: {
-          providerSession: {
-            key: 'session_id',
-            id: 's-a',
-            transcriptPath: sharedTranscript('s-a', a.managedAuthPath, systemDefaultHome)
+    // Scan 1 comes before the last awaited check, scan 2 after it; neither reports a sign-in issue.
+    for (const lostAtScan of [1, 2]) {
+      for (const otherLogin of [false, true]) {
+        const { runtime, stopped } = setupRuntime({
+          accounts: [a],
+          row: {
+            providerSession: {
+              key: 'session_id',
+              id: 's-a',
+              transcriptPath: sharedTranscript('s-a', a.managedAuthPath, systemDefaultHome)
+            }
           }
-        }
-      })
-      vi.mocked(claudeSystemDefaultHasOtherLogin).mockResolvedValue(otherLogin)
-      let signedIn = true
-      mockRouter({
-        prepared: systemDefaultHome,
-        systemDefaultLogin: () => (signedIn ? { email: 'me@example.com' } : null)
-      })
-      // The second scan follows the last awaited check, which found the login.
-      runtime.onLiveElsewhereScan((scan) => {
-        signedIn = scan < 2
-      })
-      expect(
-        await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
-      ).toEqual(otherLogin ? { ok: true } : { ok: false, reason: 'needs_sign_in' })
-      expect(stopped).toEqual(otherLogin ? ['pty-1'] : [])
+        })
+        vi.mocked(claudeSystemDefaultHasOtherLogin).mockResolvedValue(otherLogin)
+        let signedIn = true
+        mockRouter({
+          prepared: systemDefaultHome,
+          systemDefaultLogin: () => (signedIn ? { email: 'me@example.com' } : null)
+        })
+        runtime.onLiveElsewhereScan((scan) => {
+          signedIn = scan < lostAtScan
+        })
+        expect(
+          await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
+        ).toEqual(otherLogin ? { ok: true } : { ok: false, reason: 'needs_sign_in' })
+        expect(stopped).toEqual(otherLogin ? ['pty-1'] : [])
+      }
     }
   })
 
