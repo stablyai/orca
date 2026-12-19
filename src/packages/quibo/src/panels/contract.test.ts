@@ -82,4 +82,22 @@ describe('panel contract', () => {
       }
     ])
   })
+
+  it('reports malformed JSON as a contract error naming the verb', () => {
+    expect(() => parsePanelMeta('x', '{"label":')).toThrow('--meta: output is not valid JSON')
+    expect(() => parsePanelRows('{"rows":[')).toThrow('--rows: output is not valid JSON')
+    expect(() => parsePanelData('{"a":1,}')).toThrow('--data: output is not valid JSON')
+    expect(() => parsePanelData('')).toThrow('--data: output is not valid JSON')
+    expect(() => parsePanelRows('{"rows":[{"key":"k","cells":[{}]}]}')).toThrow('--rows:')
+  })
+
+  it('refuses unsafe action keys and unpassable row arguments', () => {
+    for (const key of ['../x', 'a;b', '--session']) {
+      const stdout = JSON.stringify({ actions: [{ key, label: 'Go' }] })
+      expect(() => parsePanelMeta('x', stdout)).toThrow('--meta:')
+    }
+    for (const row of ['a\0b', 'x'.repeat(2001)]) {
+      expect(() => panelArgs({ verb: 'run', key: 'go', row })).toThrow('not a valid argument')
+    }
+  })
 })
