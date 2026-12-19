@@ -11,7 +11,6 @@ import {
   type TelegramUserProfilePhotos,
   type TelegramWebhookInfo
 } from './telegram-api-types'
-import { TelegramChatActionsApi, withHtmlFallback } from './telegram-chat-actions-api'
 import {
   buildTelegramReplyParameters,
   DEFAULT_TELEGRAM_REQUEST_TIMEOUT_MS,
@@ -52,7 +51,6 @@ type TelegramMediaUploadCommon = {
   parseMode?: TelegramParseMode
   messageThreadId?: number
   replyToMessageId?: number
-  explicitReply?: boolean
   signal?: AbortSignal
   timeoutMs?: number
 }
@@ -70,9 +68,11 @@ function uploadLimitError(method: 'sendPhoto' | 'sendDocument', label: string): 
   })
 }
 
-export class TelegramBotApiClient extends TelegramChatActionsApi {
+export class TelegramBotApiClient {
+  private readonly transport: TelegramHttpTransport
+
   constructor(options: TelegramBotApiClientOptions) {
-    super(new TelegramHttpTransport(options))
+    this.transport = new TelegramHttpTransport(options)
   }
 
   getMe(signal?: AbortSignal): Promise<TelegramBotFullInfo> {
@@ -169,7 +169,14 @@ export class TelegramBotApiClient extends TelegramChatActionsApi {
       plainFallback: string
     }
   ): Promise<TelegramMessage> {
-    return withHtmlFallback(params, (body) => this.sendMessage({ ...params, ...body }))
+    try {
+      return await this.sendMessage({ ...params, text: params.html, parseMode: 'HTML' })
+    } catch (error) {
+      if (error instanceof TelegramApiError && error.kind === 'entity_parse') {
+        return this.sendMessage({ ...params, text: params.plainFallback })
+      }
+      throw error
+    }
   }
 
   editMessageText(params: {

@@ -314,16 +314,7 @@ import {
   BotShareStop
 } from './bots-share-params'
 import { BotTeamSharesAdd, BotTeamSharesRemove } from './bots-team-shares-params'
-import {
-  BotTelegramAttach,
-  BotTelegramCheck,
-  BotTelegramDelete,
-  BotTelegramEdit,
-  BotTelegramFind,
-  BotTelegramPin,
-  BotTelegramPost,
-  BotTelegramReact
-} from './bots-telegram-action-params'
+import { BotTelegramFind, BotTelegramPost } from './bots-telegram-action-params'
 import {
   BotToolAdd,
   BotToolFinishSignIn,
@@ -1650,23 +1641,17 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.teamShares.add': BotTeamSharesAdd,
   'bots.teamShares.remove': BotTeamSharesRemove,
   'bots.teamShares.resend': BotTeamSharesRemove,
-  'bots.telegram.attach': BotTelegramAttach,
   'bots.telegram.cancelPairing': BotTelegramPairingId,
-  'bots.telegram.check': BotTelegramCheck,
   'bots.telegram.checkPrivacy': BotTelegramId,
   'bots.telegram.claimState': BotTelegramId,
   'bots.telegram.clearWebhookAndConnect': BotTelegramPairingId,
   'bots.telegram.connectToken': BotTelegramConnectToken,
-  'bots.telegram.delete': BotTelegramDelete,
   'bots.telegram.disconnect': BotTelegramDisconnect,
-  'bots.telegram.edit': BotTelegramEdit,
   'bots.telegram.exportDiagnostics': BotTelegramId,
   'bots.telegram.find': BotTelegramFind,
   'bots.telegram.people': BotTelegramPeople,
-  'bots.telegram.pin': BotTelegramPin,
   'bots.telegram.pollPairing': BotTelegramPairingId,
   'bots.telegram.post': BotTelegramPost,
-  'bots.telegram.react': BotTelegramReact,
   'bots.telegram.retry': BotTelegramId,
   'bots.telegram.startPairing': BotTelegramStartPairing,
   'bots.telegram.state': null,

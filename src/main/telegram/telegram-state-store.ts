@@ -1,8 +1,7 @@
 // Atomic async JSON state store for local Telegram bots.
 import { readFile, rename } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { connectorStateFolder } from '../bots/profile-state-root'
-import { TelegramPostedMessages } from './telegram-posted-messages'
 import { writeAtomicStateFile } from './telegram-state-file'
 import {
   emptyTelegramBotState,
@@ -37,7 +36,6 @@ export const defaultTelegramStatePath = (userDataPath?: string): string =>
   join(connectorStateFolder('telegram', userDataPath), 'state.json')
 
 export class TelegramStateStore {
-  readonly posted: TelegramPostedMessages
   private readonly filePath: string
   private readonly persistDebounceMs: number
   private state: PersistedTelegramState = { version: 1, bots: {} }
@@ -51,7 +49,6 @@ export class TelegramStateStore {
     options?: { persistDebounceMs?: number }
   ) {
     this.filePath = filePath
-    this.posted = new TelegramPostedMessages(join(dirname(filePath), 'posted-messages.json'))
     this.persistDebounceMs = options?.persistDebounceMs ?? DEFAULT_PERSIST_DEBOUNCE_MS
   }
 
@@ -267,7 +264,6 @@ export class TelegramStateStore {
       delete this.state.bots[telegramBotId]
       this.schedulePersist()
     }
-    await this.posted.purge(telegramBotId)
   }
 
   flush(): Promise<void> {
