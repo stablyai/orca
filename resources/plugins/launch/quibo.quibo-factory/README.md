@@ -1,7 +1,9 @@
 # Quibo Factory
 
 Bundled plugin for the factory UI. It contributes the Kanban panel (`src/panel.tsx`) and the read-only Inbox
-panel (`src/inbox-panel.tsx`), both declarative components. The worker reads tickets and messages through `worker/quibo-core.mjs`, a generated copy of `@quibo/core`'s read-only reader:
+panel (`src/inbox-panel.tsx`), both declarative components. The Inbox groups messages into threads by ticket ID,
+or by agent pair when there is none (`src/thread-grouping.ts`); ack state is the message's `read_at`, and viewing
+never sets it. The worker reads tickets and messages through `worker/quibo-core.mjs`, a generated copy of `@quibo/core`'s read-only reader:
 run `pnpm generate:quibo-factory-core` after changing it, then update the `contentHash` in
 `../bundled-plugins.json`.
 
