@@ -33,8 +33,15 @@ export type TrackedAntigravityChild = {
   subagentKilledStat?: SubagentKilledStat
   killReadFailures?: number
   stopAllFenceOffset?: number
+  stopAllInboxFence?: Set<string>
+  startedAtMs?: number
   error?: string
   reportedError?: string
+}
+
+export type ParentStopAllWatermark = {
+  offset: number
+  inboxFiles?: ReadonlySet<string>
 }
 
 export const isTerminalChildState = (state: NativeChatSubagentState): boolean =>
@@ -96,4 +103,33 @@ export function hasPendingChildEmit(child: TrackedAntigravityChild): boolean {
     child.reportedError !== error ||
     (child.tokens > 0 && child.reportedTokens !== child.tokens)
   )
+}
+
+export function hasStopAllInboxFences(children: Iterable<TrackedAntigravityChild>): boolean {
+  for (const child of children) {
+    if (child.stopAllInboxFence && child.stopAllInboxFence.size > 0) {
+      return true
+    }
+  }
+  return false
+}
+
+export function clearSettledStopAllInboxFences(
+  children: Iterable<TrackedAntigravityChild>,
+  pendingFiles: ReadonlySet<string>
+): void {
+  for (const child of children) {
+    const fence = child.stopAllInboxFence
+    if (!fence) {
+      continue
+    }
+    for (const file of fence) {
+      if (!pendingFiles.has(file)) {
+        fence.delete(file)
+      }
+    }
+    if (fence.size === 0) {
+      child.stopAllInboxFence = undefined
+    }
+  }
 }

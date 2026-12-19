@@ -1,5 +1,12 @@
-// Parent transcript directive parsing and pending invoke-label queue helpers for Antigravity child sessions.
+// Parent transcript and inbox directive parsing and invoke-label queue helpers.
 
+import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
+import {
+  consumeOrRecordMessageDedupe,
+  messageDirectiveDedupeKey,
+  parseIsoTimestampMs,
+  type ParentMessageDedupe
+} from './antigravity-child-message-dedupe'
 import { unquoteTranscriptArg, type TranscriptLine } from './antigravity-child-transcript-codec'
 
 const MAX_PENDING_INVOKE_LABELS = 64
@@ -19,16 +26,24 @@ export type ParentTranscriptDirective =
   | { kind: 'clear-pending-labels' }
   | { kind: 'pending-label'; label: string; expectedStepIndex?: number }
   | { kind: 'tool-result-settled'; stepIndex: number }
-  | { kind: 'spawned'; id: string; stepIndex?: number }
+  | { kind: 'spawned'; id: string; stepIndex?: number; createdAtMs?: number }
   | { kind: 'child-message'; id: string }
-  | { kind: 'wake'; id: string }
+  | { kind: 'wake'; id: string; createdAtMs?: number }
   | { kind: 'idle'; id: string }
   | { kind: 'failed'; id: string; error?: string }
-  | { kind: 'stop-all'; endOffset?: number }
+  | { kind: 'stop-all'; endOffset?: number; inboxFile?: string; timestampMs?: number }
   | { kind: 'stop-ids'; ids: ReadonlySet<string> }
 
-const stopAllDirective = (endOffset?: number): ParentTranscriptDirective =>
-  endOffset === undefined ? { kind: 'stop-all' } : { kind: 'stop-all', endOffset }
+const stopAllDirective = (
+  endOffset?: number,
+  inboxFile?: string,
+  timestampMs?: number
+): ParentTranscriptDirective => ({
+  kind: 'stop-all',
+  ...(endOffset !== undefined ? { endOffset } : {}),
+  ...(inboxFile !== undefined ? { inboxFile } : {}),
+  ...(timestampMs !== undefined ? { timestampMs } : {})
+})
 
 function stripSystemMessageClose(body: string): string {
   const trimmed = body.trim()
@@ -38,7 +53,11 @@ function stripSystemMessageClose(body: string): string {
 }
 
 // agy prefixes the envelope with a preamble line, so the header is found per line, not at content start.
-function parseSystemMessageEnvelope(content: string): { sender?: string; body: string } {
+function parseSystemMessageEnvelope(content: string): {
+  sender?: string
+  timestamp?: string
+  body: string
+} {
   const headerStart = MESSAGE_HEADER_LINE.exec(content)?.index
   if (headerStart === undefined) {
     return { body: content }
@@ -48,11 +67,56 @@ function parseSystemMessageEnvelope(content: string): { sender?: string; body: s
   const contentIndex = headerLine.indexOf(' content=')
   const header = contentIndex === -1 ? headerLine : headerLine.slice(0, contentIndex)
   const sender = /\bsender=([A-Za-z0-9-]+)(?=\s|$)/.exec(header)?.[1]
+  const timestamp = /\btimestamp=([^\s]+)(?=\s|$)/.exec(header)?.[1]
   const body =
     contentIndex === -1
       ? ''
       : stripSystemMessageClose(content.slice(headerStart + contentIndex + ' content='.length))
-  return { sender, body }
+  return { sender, timestamp, body }
+}
+
+export function parseAntigravityMessageDirective(input: {
+  sender?: string
+  body: string
+  lineEndOffset?: number
+  inboxFile?: string
+  timestampMs?: number
+  requireExplicitSender?: boolean
+}): ParentTranscriptDirective | null {
+  const sender = input.sender?.trim()
+  const lowerSender = sender?.toLowerCase()
+  if (sender && lowerSender !== 'system') {
+    if (
+      input.requireExplicitSender &&
+      (lowerSender === 'user' || !isSafeAntigravityConversationId(sender))
+    ) {
+      return null
+    }
+    return { kind: 'child-message', id: sender }
+  }
+  if (input.requireExplicitSender && lowerSender !== 'system') {
+    return null
+  }
+  const { body } = input
+  const idleId = /Subagent\s+([A-Za-z0-9-]+)\s+has gone idle\./i.exec(body)?.[1]
+  if (idleId) {
+    return { kind: 'idle', id: idleId }
+  }
+  if (
+    body.includes('All your subagents and background tasks have been stopped') ||
+    body.includes('stopped due to user force cancellation') ||
+    body.includes('stopped due to server restart')
+  ) {
+    return stopAllDirective(input.lineEndOffset, input.inboxFile, input.timestampMs)
+  }
+  if (lowerSender === 'system') {
+    const failed = SUBAGENT_ERROR_NOTICE.exec(body)
+    if (failed) {
+      const error = failed[2]?.trim() || undefined
+      return { kind: 'failed', id: failed[1], ...(error ? { error } : {}) }
+    }
+  }
+  return null
 }
 
 export function recordPendingInvokeLabel(
@@ -99,7 +163,8 @@ export function takePendingInvokeLabel(
 
 export function parseParentTranscriptEntry(
   entry: TranscriptLine,
-  lineEndOffset?: number
+  lineEndOffset?: number,
+  dedupe?: ParentMessageDedupe
 ): ParentTranscriptDirective[] {
   const directives: ParentTranscriptDirective[] = []
   const content = entry.content ?? ''
@@ -127,7 +192,12 @@ export function parseParentTranscriptEntry(
         } else if (call.name === 'send_message' && call.args) {
           const recipient = unquoteTranscriptArg(call.args.Recipient).trim()
           if (recipient) {
-            directives.push({ kind: 'wake', id: recipient })
+            const createdAtMs = parseIsoTimestampMs(entry.created_at)
+            directives.push({
+              kind: 'wake',
+              id: recipient,
+              ...(createdAtMs !== undefined ? { createdAtMs } : {})
+            })
           }
         } else if (call.name === 'manage_subagents' && call.args) {
           const action = unquoteTranscriptArg(call.args.Action)
@@ -152,34 +222,23 @@ export function parseParentTranscriptEntry(
       ? /"conversationId"\s*:\s*"([^"]+)"/.exec(content.slice(marker.index + marker[0].length))?.[1]
       : undefined
     if (id) {
+      const createdAtMs = parseIsoTimestampMs(entry.created_at)
       directives.push({
         kind: 'spawned',
         id,
-        ...(entry.step_index !== undefined ? { stepIndex: entry.step_index } : {})
+        ...(entry.step_index !== undefined ? { stepIndex: entry.step_index } : {}),
+        ...(createdAtMs !== undefined ? { createdAtMs } : {})
       })
     } else if (entry.step_index !== undefined) {
       directives.push({ kind: 'tool-result-settled', stepIndex: entry.step_index })
     }
   } else if (entry.type === 'SYSTEM_MESSAGE' && content) {
-    const { sender, body } = parseSystemMessageEnvelope(content)
-    if (sender && sender.toLowerCase() !== 'system') {
-      directives.push({ kind: 'child-message', id: sender })
-    } else {
-      const idleId = /Subagent\s+([A-Za-z0-9-]+)\s+has gone idle\./i.exec(body)?.[1]
-      if (idleId) {
-        directives.push({ kind: 'idle', id: idleId })
-      } else if (
-        body.includes('All your subagents and background tasks have been stopped') ||
-        body.includes('stopped due to user force cancellation') ||
-        body.includes('stopped due to server restart')
-      ) {
-        directives.push(stopAllDirective(lineEndOffset))
-      } else if (sender?.toLowerCase() === 'system') {
-        const failed = SUBAGENT_ERROR_NOTICE.exec(body)
-        if (failed) {
-          const error = failed[2]?.trim() || undefined
-          directives.push({ kind: 'failed', id: failed[1], ...(error ? { error } : {}) })
-        }
+    const { sender, timestamp, body } = parseSystemMessageEnvelope(content)
+    const directive = parseAntigravityMessageDirective({ sender, body, lineEndOffset })
+    if (directive) {
+      const key = dedupe ? messageDirectiveDedupeKey(timestamp, sender, directive) : undefined
+      if (!dedupe || consumeOrRecordMessageDedupe(dedupe, 'transcript', key)) {
+        directives.push(directive)
       }
     }
   }
