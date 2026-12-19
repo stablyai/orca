@@ -208,6 +208,10 @@ export function endsWithPlusKey(binding: string): boolean {
   return beforeKey === '' || beforeKey.endsWith('+')
 }
 
+export function isFunctionKeyName(key: string): boolean {
+  return isFunctionKeyToken(key)
+}
+
 function parseKeybindingUncached(binding: string): ParsedKeybinding | null {
   // Empty segments are ignored so hand-edited typos like `Mod++K` still load.
   const rawParts = binding
