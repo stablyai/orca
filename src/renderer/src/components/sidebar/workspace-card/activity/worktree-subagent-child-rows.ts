@@ -52,6 +52,7 @@ function childDashboardRow(
       : {}),
     ...(detail?.kind === 'message' ? { lastAssistantMessage: detail.text } : {}),
     paneKey,
+    ...(parentEntry.paneSleep ? { paneSleep: parentEntry.paneSleep } : {}),
     worktreeId: parentEntry.worktreeId,
     tabId: parentEntry.tabId,
     stateHistory: [],

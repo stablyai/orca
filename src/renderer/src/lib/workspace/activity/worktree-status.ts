@@ -251,7 +251,7 @@ export function getWorktreeStatusLabel(status: WorktreeStatus): string {
 
 /**
  * Apply the WorktreeCard priority overlay on top of the title-heuristic base. Explicit agent rows may
- * promote the dot; sleep cleanup removes stale rows.
+ * promote the dot; sleeping pane rows stay excluded from the dot.
  *
  * Map args are narrowed to this worktree. `hasPermission`/`hasLiveWorking`/
  * `hasLiveDone` are fresh hook entries ({blocked,waiting} / {working} / {done});

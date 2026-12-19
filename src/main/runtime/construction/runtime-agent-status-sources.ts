@@ -57,7 +57,8 @@ export abstract class RuntimeAgentStatusSources extends OrcaRuntimeWithTerminalD
     rows: readonly AgentStatusIpcPayload[] = this.getAgentProviderSessionSnapshotFn?.() ??
       this.getAgentStatusSnapshotFn?.() ??
       [],
-    savedRecords: Iterable<SleepingAgentSessionRecord> = []
+    savedRecords: Iterable<SleepingAgentSessionRecord> = [],
+    savedSleepPaneKeys?: Set<string>
   ): AgentStatusIpcPayload[] {
     const paneKeys = new Set(rows.map((row) => row.paneKey))
     const statuses = rows.flatMap((row) => {
@@ -80,6 +81,7 @@ export abstract class RuntimeAgentStatusSources extends OrcaRuntimeWithTerminalD
       const identity = this.readPaneAgentIdentity(record.paneKey, record)
       if (identity && !identity.ended) {
         paneKeys.add(record.paneKey)
+        savedSleepPaneKeys?.add(record.paneKey)
         statuses.push(identity.status)
       }
     }
