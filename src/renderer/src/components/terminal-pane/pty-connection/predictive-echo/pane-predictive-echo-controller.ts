@@ -5,6 +5,7 @@ import type {
   PredictiveEchoStyle,
   TerminalGridSnapshot
 } from '../../../../../../shared/terminal/predictive-echo/contracts'
+import { unseenLineEnd } from '../../../../../../shared/terminal/predictive-echo/command-start'
 import { PredictiveEchoEngine } from '../../../../../../shared/terminal/predictive-echo/engine'
 import {
   XTERM_COMPOSITION_SESSION_START_EVENT,
@@ -55,6 +56,8 @@ export function installPanePredictiveEcho(
   let armedDeadlineAt: number | null = null
   let forwardedInputDepth = 0
   let unsubscribeSettings: (() => void) | null = null
+  /** Unseen input, until an engine takes it: where it ended the command line, or null. */
+  let unseenInput: ReturnType<typeof unseenLineEnd> | undefined
 
   const readHostParams = () => ({
     executionHostId: session.transport.getExecutionHostId?.() ?? session.executionHostId,
@@ -112,24 +115,33 @@ export function installPanePredictiveEcho(
   const reset = (): void => {
     clearExpiryTimer()
     if (engine) {
-      const next = engine.reset()
+      const next = engine.reset(unseenInput)
+      unseenInput = undefined
       overlay?.render(next)
     }
     overlay?.hide()
     overlay?.invalidateMetrics()
   }
 
-  const onImeStart = (): void => {
-    if (!disposed && engine) {
-      reset()
-    }
+  // Why: input the engine does not see (a key while prediction is off or paused, a paste or another
+  // write that bypassed key input) may leave text on the command line, so its start is unknown until
+  // the next Enter or Ctrl+C. Such input that ends in Enter or Ctrl+C ends the line like a seen one.
+  const onBoundaryInput = (data = ''): void => {
+    unseenInput = unseenLineEnd(data, snapshot ?? createXtermGridSnapshot(session.pane.terminal))
+    reset()
   }
+
+  const onImeStart = (): void => onBoundaryInput()
 
   const ensureEngine = (): PredictiveEchoEngine => {
     if (engine) {
       return engine
     }
     engine = new PredictiveEchoEngine({ mode, style })
+    if (unseenInput !== undefined) {
+      // Why: input it never saw before it existed decides where it learns the command start.
+      reset()
+    }
     if (foregroundProgram !== undefined) {
       engine.setForegroundProgram(foregroundProgram)
     }
@@ -162,12 +174,6 @@ export function installPanePredictiveEcho(
     overlay = null
     engine = null
     snapshot = null
-  }
-
-  const onBoundaryInput = (): void => {
-    if (!disposed && engine) {
-      reset()
-    }
   }
 
   // Intercept direct transport writes (shortcuts, paste, file drop, quick commands) on remote transports only.
@@ -242,10 +248,11 @@ export function installPanePredictiveEcho(
       }
     },
     onUserInput(data, wasUserInput) {
-      if (disposed || !remote || !wasUserInput || mode === 'off') {
+      if (disposed || !remote || !wasUserInput) {
         return
       }
       if (
+        mode === 'off' ||
         !session.deps.isVisibleRef.current ||
         isPaneReplaying(session.deps.replayingPanesRef, session.pane.id) ||
         hasPendingTerminalImeComposition(session.pane.terminal.element) ||
@@ -253,7 +260,7 @@ export function installPanePredictiveEcho(
         session.transport.isHoldingInput?.() === true ||
         session.transport.isViewportClaimInFlight?.() === true
       ) {
-        reset()
+        onBoundaryInput(data)
         return
       }
       const activeEngine = ensureEngine()
