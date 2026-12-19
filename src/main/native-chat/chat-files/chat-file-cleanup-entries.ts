@@ -2,7 +2,7 @@
 // hand-off snapshots, and rewind checkpoints.
 
 import type { Dirent } from 'node:fs'
-import { lstat, readdir, rm } from 'node:fs/promises'
+import { lstat, readdir, rm, rmdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { agentSessionAttachmentStoreRoot } from '../agent-session-attachments/agent-session-attachment-references'
 import {
@@ -67,6 +67,24 @@ async function mapDirentsYielding(
   return out
 }
 
+// A downgraded host can forget a chat with pending receipts. Only remove empty slots.
+async function removeEmptyOutcome(path: string) {
+  try {
+    await rmdir(path)
+    return true
+  } catch (error) {
+    if (
+      isDefinitiveAbsence(error) ||
+      (error instanceof Error &&
+        'code' in error &&
+        (error.code === 'ENOTEMPTY' || error.code === 'EEXIST'))
+    ) {
+      return false
+    }
+    throw error
+  }
+}
+
 export function createOrcaDataChatFileEntries(deps: {
   stateDirectory: string
   deleteSessionCheckpoints: (sessionId: string) => Promise<unknown>
@@ -83,7 +101,11 @@ export function createOrcaDataChatFileEntries(deps: {
         return null
       }
       const path = join(outcomesRoot, entry.name)
-      return { path, folderName, remove: () => updateMcpAppCalls(folderName, () => remove(path)) }
+      return {
+        path,
+        folderName,
+        remove: () => updateMcpAppCalls(folderName, () => removeEmptyOutcome(path))
+      }
     })
   const agyRoot = antigravitySessionSlotsRoot(stateDirectory)
   const instructionsRoot = join(stateDirectory, 'acp-instructions')
@@ -96,7 +118,7 @@ export function createOrcaDataChatFileEntries(deps: {
           const owner = nativeChatScratchFolderName(record.sessionId)
           for (const candidate of await outcomes()) {
             if (candidate.folderName === owner) {
-              await remove(candidate.path)
+              await removeEmptyOutcome(candidate.path)
             }
           }
         }),

@@ -4,6 +4,8 @@ import { mkdir, readFile, readdir, rename, rmdir, unlink, writeFile } from 'node
 import { join } from 'node:path'
 import { bestEffortFsyncDirectory } from '../../../shared/secure-storage/secure-file-async-write'
 import {
+  type HeldMcpAppChats,
+  unassignedMcpAppSlot,
   mcpAppCallDirectoryName,
   mcpAppCallOwner,
   mcpAppOutcomeRoot,
@@ -29,6 +31,8 @@ const pendingCall = lazyZodSchema(() =>
 )
 export type PendingCall = z.infer<typeof pendingCall> & { legacy?: boolean }
 export type McpAppCallKey = { sessionId: string; view: string; restrictedDevice?: string }
+
+export class McpAppReceiptRollbackFailed extends Error {}
 
 const unavailable = () => new Error('Cannot verify stored tool calls. Check the host storage.')
 const MAX_PENDING_PER_CHAT = 4096
@@ -117,17 +121,18 @@ export type ChatCallRequest = (
 ) & { unassigned?: true }
 
 // An unassigned receipt is never attributed to the chat that opened the review panel.
-const legacySlot = /^[a-f0-9]{64}$/
 export async function recoverChatCalls(
   sessionId: string,
   request: ChatCallRequest,
   active: ReadonlySet<string>,
-  check: () => void
+  check: () => void,
+  heldChats?: HeldMcpAppChats
 ): Promise<McpAppChatOutcomes> {
   const root = mcpAppOutcomeRoot(attachmentRoot())
   const owner = nativeChatScratchFolderName(sessionId)
+  const unassigned = unassignedMcpAppSlot(heldChats)
   const folderName = (slot: string) => {
-    if (request.unassigned && legacySlot.test(slot)) {
+    if (request.unassigned && unassigned(slot)) {
       return slot
     }
     if (!request.unassigned && /^[a-f0-9]{32}$/.test(slot)) {
@@ -137,10 +142,13 @@ export async function recoverChatCalls(
   }
   if ('acknowledgeChatOutcome' in request) {
     const id = folderName(request.slot)
-    await updateMcpAppCalls(request.unassigned ? id : owner, async () => {
+    await updateMcpAppCalls(request.unassigned ? (mcpAppCallOwner(id) ?? id) : owner, async () => {
       const folder = join(root, id)
       const call = await readAt(folder)
       check()
+      if (request.unassigned && !unassignedMcpAppSlot(heldChats)(id)) {
+        throw unavailable()
+      }
       if (!call || call.receipt !== request.acknowledgeChatOutcome || active.has(call.receipt)) {
         throw new Error('The tool call is running or has changed. Check again.')
       }
@@ -150,7 +158,7 @@ export async function recoverChatCalls(
   }
   const entries = await files(root)
   const slots = entries
-    .filter((id) => (request.unassigned ? legacySlot.test(id) : mcpAppCallOwner(id) === owner))
+    .filter((id) => (request.unassigned ? unassigned(id) : mcpAppCallOwner(id) === owner))
     .map((id) => (request.unassigned ? id : id.slice(owner.length + 1)))
     .filter((slot) => !request.after || slot > request.after)
     .sort()
@@ -170,13 +178,16 @@ export async function recoverChatCalls(
   let hasUnassigned = false
   if (!request.unassigned) {
     for (const id of entries) {
-      if (legacySlot.test(id) && (await files(join(root, id)).catch(() => null))?.length !== 0) {
+      if (unassigned(id) && (await files(join(root, id)).catch(() => null))?.length !== 0) {
         hasUnassigned = true
         break
       }
     }
   }
   check()
+  if (request.unassigned && !page.every(unassignedMcpAppSlot(heldChats))) {
+    throw unavailable()
+  }
   return {
     calls,
     unreadable,
@@ -238,7 +249,11 @@ export function mcpAppCallRecord({ sessionId, view, restrictedDevice }: McpAppCa
           await bestEffortFsyncDirectory(directory)
           await bestEffortFsyncDirectory(root)
         } catch (error) {
-          await unlink(join(directory, call.receipt)).catch(() => {})
+          await unlink(join(directory, call.receipt)).catch((cause: unknown) => {
+            if (!(cause instanceof Error && 'code' in cause && cause.code === 'ENOENT')) {
+              throw new McpAppReceiptRollbackFailed('Cannot remove the unsent receipt.', { cause })
+            }
+          })
           await rmdir(directory).catch(() => {})
           throw error
         }
@@ -248,6 +263,9 @@ export function mcpAppCallRecord({ sessionId, view, restrictedDevice }: McpAppCa
         throw error
       }
     } catch (cause) {
+      if (cause instanceof McpAppReceiptRollbackFailed) {
+        throw cause
+      }
       throw new Error(
         'Tool not dispatched. Check host storage and unconfirmed calls before retrying.',
         { cause }

@@ -1,6 +1,8 @@
+import type { HeldMcpAppChats } from './mcp-app-call-directories'
 import { tryLockMcpAppChats, tryLockUnassignedMcpAppCall } from './mcp-app-admission'
 import type { PreparedMcpAppTool } from '../agent-session-wire/providers/structured-agent-session-adapter'
 import {
+  McpAppReceiptRollbackFailed,
   mcpAppCallRecord,
   recoverChatCalls,
   type ChatCallRequest,
@@ -42,17 +44,18 @@ const activeReceipts = new Set<string>()
 export async function recoverMcpAppCalls(
   sessionId: string,
   request: ChatCallRequest,
-  check: () => void
+  check: () => void,
+  heldChats?: HeldMcpAppChats
 ) {
   check()
   if ('inspectChatOutcomes' in request) {
-    return recoverChatCalls(sessionId, request, activeReceipts, check)
+    return recoverChatCalls(sessionId, request, activeReceipts, check, heldChats)
   }
   using lock = request.unassigned ? tryLockUnassignedMcpAppCall() : tryLockMcpAppChats([sessionId])
   if (!lock) {
     throw new Error('A tool call is still running. Check again when it finishes.')
   }
-  return await recoverChatCalls(sessionId, request, activeReceipts, check)
+  return await recoverChatCalls(sessionId, request, activeReceipts, check, heldChats)
 }
 
 function requireSettled(key: McpAppCallKey) {
@@ -111,7 +114,13 @@ export async function runMcpAppCall(
     check()
     prepared.check()
     const call = { receipt, tool, attemptId, startedAt: Date.now() }
-    await record.hold(call)
+    await record.hold(call).catch((cause: unknown) => {
+      if (cause instanceof McpAppReceiptRollbackFailed) {
+        undispatched.set(receipt, true)
+        throw unknown(call, cause)
+      }
+      throw cause
+    })
     try {
       check()
       prepared.check()

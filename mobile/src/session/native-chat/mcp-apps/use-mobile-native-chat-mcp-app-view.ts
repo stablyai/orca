@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
+  canRunMcpApp,
   createMcpAppRefresh,
   watchMcpAppPreview
 } from '../../../../../src/shared/native-chat/mcp-apps/mcp-app-refresh'
@@ -20,7 +21,7 @@ const AUTO_RETRY_DELAYS_MS = [1_500, 5_000] as const
 
 /**
  * The view of one tool call, read when its card is drawn and again when the call ends, which is
- * when its result reaches the host's record; the document shown stays the same one.
+ * when its result reaches the host's record. Only then can server HTML run.
  */
 export function useMobileNativeChatMcpAppView(
   source: MobileNativeChatMcpAppViewSource,
@@ -73,5 +74,11 @@ export function useMobileNativeChatMcpAppView(
     setAttempt((current) => current + 1)
   }, [])
 
+  if (state.kind === 'ready' && !canRunMcpApp(state.view)) {
+    return {
+      state: state.view.preview ? { kind: 'loading' } : { kind: 'failed', error: 'unavailable' },
+      retry
+    }
+  }
   return { state, retry }
 }

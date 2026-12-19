@@ -48,16 +48,21 @@ export async function reviewChatOutcomes(
     return { ok: false, message: 'Check these tool calls on the host computer.' }
   }
   const host = await requireInstalledStructuredHost(ctx, sessionId)
-  const outcomes = await recoverMcpAppCalls(sessionId, request, () => {
-    if (
-      host !== requireStructuredSessionHost(ctx, sessionId) ||
-      !host.deps.store.getRecord(sessionId) ||
-      host.deps.store.deletedChats.hasSession(sessionId) ||
-      ('acknowledgeChatOutcome' in request && host.deps.store.readOnly)
-    ) {
-      throw new Error('The chat is no longer available for review.')
-    }
-  })
+  const outcomes = await recoverMcpAppCalls(
+    sessionId,
+    request,
+    () => {
+      if (
+        host !== requireStructuredSessionHost(ctx, sessionId) ||
+        !host.deps.store.getRecord(sessionId) ||
+        host.deps.store.deletedChats.hasSession(sessionId) ||
+        ('acknowledgeChatOutcome' in request && host.deps.store.readOnly)
+      ) {
+        throw new Error('The chat is no longer available for review.')
+      }
+    },
+    () => (host.deps.store.readOnly ? null : host.deps.store.listHeldSessionIds())
+  )
   return { ok: true, value: { content: [] }, outcomes }
 }
 

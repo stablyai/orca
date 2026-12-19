@@ -31,6 +31,8 @@ export const AgentSessionMcpAppDocumentParams = lazyZodSchema(() =>
     .strict()
 )
 
+const unassignedSlot = /^[a-f0-9]{32}-?[a-f0-9]{32}$/
+
 export const AgentSessionMcpAppCallToolParams = lazyZodSchema(() =>
   z.union([
     z
@@ -62,16 +64,13 @@ export const AgentSessionMcpAppCallToolParams = lazyZodSchema(() =>
       sessionId: SessionId,
       unassigned: z.literal(true),
       inspectChatOutcomes: z.literal(true),
-      after: z
-        .string()
-        .regex(/^[a-f0-9]{64}$/)
-        .optional()
+      after: z.string().regex(unassignedSlot).optional()
     }),
     z.strictObject({
       sessionId: SessionId,
       unassigned: z.literal(true),
       acknowledgeChatOutcome: z.string().uuid(),
-      slot: z.string().regex(/^[a-f0-9]{64}$/)
+      slot: z.string().regex(unassignedSlot)
     })
   ])
 )

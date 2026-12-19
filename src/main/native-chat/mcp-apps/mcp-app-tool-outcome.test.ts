@@ -269,6 +269,41 @@ it('recovers an unassigned hold without the original chat and settles only that 
   expect(await mcpAppCallRecord(viewKey('forgotten view')).read()).toBeNull()
 })
 
+it('recovers orphaned holds after a downgrade without clearing a restored chat', async () => {
+  const { receipt } = await callTool('orphaned', 'send', async () => ({ content: [] }))
+  assert.isDefined(receipt)
+  install(getAgentSessionAttachmentStore()!.rootDir)
+  let held: string[] | null = null
+  const review = (request: Parameters<typeof recoverMcpAppCalls>[1], check = () => {}) =>
+    recoverMcpAppCalls('other', request, check, () => held)
+  const list = () => review({ inspectChatOutcomes: true, unassigned: true })
+  expect((await list()).calls).toEqual([])
+  held = ['other', 'chat']
+  expect((await list()).calls).toEqual([])
+  held = ['other']
+  expect(await review({ inspectChatOutcomes: true })).toMatchObject({
+    calls: [],
+    hasUnassigned: true
+  })
+  const [call] = (await list()).calls
+  assert.isDefined(call)
+  expect(call.receipt).toBe(receipt)
+  const ack = { unassigned: true, acknowledgeChatOutcome: receipt, slot: call.slot } as const
+  let checks = 0
+  await expect(
+    review(ack, () => {
+      if (++checks === 2) {
+        held = ['other', 'chat']
+      }
+    })
+  ).rejects.toThrow()
+  await expect(review(ack)).rejects.toThrow()
+  expect((await mcpAppCallRecord(viewKey('orphaned')).read())?.receipt).toBe(receipt)
+  held = ['other']
+  await review(ack)
+  expect((await list()).calls).toEqual([])
+})
+
 it('keeps receipts private between devices with workspace grants', async () => {
   const callerScope = {
     kind: 'bot-share',

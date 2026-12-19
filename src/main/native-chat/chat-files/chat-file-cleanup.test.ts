@@ -120,19 +120,22 @@ function seedAgySlot(stateDir: string, sessionId: string, canonicalDir: string):
 }
 
 describe('chat-file-cleanup', () => {
-  it('removes forgotten app receipts and sweeps only unowned calls after restart', async () => {
+  it('keeps pending receipts after chat loss and only removes empty slots', async () => {
     const stateDirectory = makeTempDir('orca-cleanup-calls-')
     const root = mcpAppOutcomeRoot(agentSessionAttachmentStoreRoot(stateDirectory))
-    const seed = (sessionId: string, letter: string) => {
+    const seed = (sessionId: string, letter: string, pending = true) => {
       const dir = join(root, mcpAppCallDirectoryName(sessionId, letter.repeat(64)))
       mkdirSync(dir, { recursive: true })
-      writeFileSync(join(dir, 'receipt'), 'pending')
+      if (pending) {
+        writeFileSync(join(dir, 'receipt'), 'pending')
+      }
       return dir
     }
     const first = seed('delete', 'a')
-    const second = seed('delete', 'b')
+    const second = seed('delete', 'b', false)
     const orphan = seed('orphan', 'c')
     const live = seed('live', 'd')
+    const empty = seed('orphan', 'e', false)
     const cleanup = createChatFileCleanup({
       stateDirectory,
       listHeldSessionIds: () => ['live'],
@@ -145,13 +148,14 @@ describe('chat-file-cleanup', () => {
     })
     await cleanup.chatForgotten(makeRecord('delete', 'codex'))
     expect([first, second, orphan, live].map((dir) => existsSync(dir))).toEqual([
-      false,
+      true,
       false,
       true,
       true
     ])
     await cleanup.sweep()
-    expect(existsSync(orphan)).toBe(false)
+    expect(existsSync(orphan)).toBe(true)
+    expect(existsSync(empty)).toBe(false)
     expect(existsSync(live)).toBe(true)
   })
 
