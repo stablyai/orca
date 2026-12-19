@@ -43,7 +43,8 @@ export function AccountSwitchingBehavior({
   model: AccountsPaneSectionModel
   automaticSwitching: ReturnType<typeof useAutomaticAccountSwitching>
 }) {
-  const entry = getAutomaticSwitchSearchEntry()
+  const t = useTranslate()
+  const entry = getAutomaticSwitchSearchEntry(t)
   if (!automaticSwitching || !matchesSettingsSearch(model.searchQuery, entry)) {
     return null
   }

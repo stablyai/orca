@@ -145,6 +145,26 @@ describe.skipIf(process.platform === 'win32')(
       expect(service.list('opencode').activeAccountId).toBe(A)
     })
 
+    it('rechecks the order when it changes during a queued sign-out hop', async () => {
+      const { service, state, run, adapter, hooks } = await harness('opencode', [
+        ...openCodeProfiles,
+        { id: D, label: 'Current', integrations: ['anthropic'] },
+        { id: E, label: 'Last', integrations: ['anthropic'] }
+      ])
+      await service.select('opencode', D)
+      state.settings.automaticAccountSwitchStrategy = 'fixed'
+      state.settings.pausedAccounts = { opencode: [A] }
+      await run(onProfile(D))
+      expect(service.list('opencode').activeAccountId).toBe(C)
+      await service.markSignedOut('opencode', C, NOW)
+      state.settings = { ...state.settings, pausedAccounts: {} }
+      hooks.beforeSelect = () => {
+        state.settings = { ...state.settings, automaticAccountSwitchStrategy: 'rotation' }
+      }
+      await adapter.hopAfterSignOut(C)
+      expect(service.list('opencode').activeAccountId).toBe(E)
+    })
+
     it('moves new OpenCode chats to the next usable profile once, and the limited chat stays', async () => {
       const { service, state, run } = await harness('opencode', openCodeProfiles)
 

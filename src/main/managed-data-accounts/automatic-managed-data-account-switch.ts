@@ -251,7 +251,7 @@ export function createManagedDataSwitchAdapter(
       }
     },
     // A profile this switch moved to failed to sign in: move on to the next one, at most 3 times.
-    hopAfterSignOut: async (id) => {
+    hopAfterSignOut: async function hopAfterSignOut(id: string, retry = true): Promise<void> {
       const from = onward
       const settings = deps.settings()
       if (
@@ -287,18 +287,28 @@ export function createManagedDataSwitchAdapter(
         return
       }
       let applied = false
+      let orderChanged = false
       await service
         .select(provider, next.id, (current) => {
-          applied =
-            onward === from &&
-            current === from.to &&
-            sameAutomaticSwitchSettings(provider, settings, deps.settings())
+          const latest = deps.settings()
+          const ownsProfile = onward === from && current === from.to
+          orderChanged =
+            ownsProfile &&
+            latest.automaticAccountSwitchStrategy !== settings.automaticAccountSwitchStrategy
+          applied = ownsProfile && sameAutomaticSwitchSettings(provider, settings, latest)
           moving = applied
           return applied
         })
         .finally(() => {
           moving = false
         })
+      if (onward === from && orderChanged) {
+        // Retry once, retaining ownership for a later notification if the order changes again.
+        if (retry) {
+          await hopAfterSignOut(id, false)
+        }
+        return
+      }
       if (onward === from) {
         onward = applied ? { ...from, to: next.id, hops: from.hops + 1 } : undefined
       }

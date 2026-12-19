@@ -39,14 +39,14 @@ export const ACCOUNTS_SECTION_IDS = {
   deepseek: ACCOUNTS_DEEPSEEK_SECTION_ID
 } as const
 
-export const getAutomaticSwitchSearchEntry = createLocalizedCatalog(() => ({
-  title: translate('accounts.automaticSwitch.title', 'Switch accounts automatically'),
+export const getAutomaticSwitchSearchEntry = (t: typeof translate = translate) => ({
+  title: t('accounts.automaticSwitch.title', 'Switch accounts automatically'),
   keywords: [
-    translate('accounts.automaticSwitch.strategy', 'Switching order'),
-    translate('accounts.automaticSwitch.rotation', 'Rotate in order'),
-    translate('accounts.automaticSwitch.fixed', 'Fixed priority')
+    t('accounts.automaticSwitch.strategy', 'Switching order'),
+    t('accounts.automaticSwitch.rotation', 'Rotate in order'),
+    t('accounts.automaticSwitch.fixed', 'Fixed priority')
   ]
-}))
+})
 
 export const getAccountsLocationSearchEntries = createLocalizedCatalog(() => [
   {
