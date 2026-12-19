@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { COPILOT_LAUNCH_SPEC } from '../../copilot/copilot-acp-launch-spec'
 import { DEVIN_LAUNCH_SPEC } from '../../devin/devin-acp-launch-spec'
+import { GOOSE_LAUNCH_SPEC } from '../../goose/goose-acp-launch-spec'
 import { HERMES_LAUNCH_SPEC } from '../../hermes/hermes-acp-launch-spec'
 import { KIMI_LAUNCH_SPEC } from '../../kimi/kimi-acp-launch-spec'
 import type { InitializeResponse, SessionConfigOption } from '../generated/acp-protocol.generated'
@@ -159,6 +160,12 @@ describe('readSessionModels on-demand effort probing', () => {
       models: ['claude-sonnet-5.5', 'claude-fable-5.2'],
       effortOption: { id: 'reasoning_effort', values: ['low', 'medium', 'high', 'xhigh', 'max'] },
       initialized: { protocolVersion: 1, agentCapabilities: {} }
+    },
+    {
+      spec: GOOSE_LAUNCH_SPEC,
+      models: ['gpt-5.2', 'claude-sonnet-4-5'],
+      effortOption: { id: 'thinking_effort', values: ['off', 'low', 'medium', 'high', 'max'] },
+      initialized: DELETABLE_INITIALIZE
     }
   ])(
     'probes only demanded $spec.agent models',
