@@ -132,24 +132,26 @@ async function firstHiddenSubmoduleEdit(
     return null
   }
   const { stdout } = await gitExecFileAsync(
-    ['status', '--porcelain=v2', '--untracked-files=no', '--ignore-submodules=none'],
+    ['status', '--porcelain=v2', '-z', '--untracked-files=no', '--ignore-submodules=none'],
     execution
   )
-  for (const line of stdout.split('\n')) {
+  const records = stdout.split('\0')
+  for (let i = 0; i < records.length; i++) {
     // `1 XY S<c><m><u> …`: m means tracked edits inside (untracked ones are not listed here and a
     // switch cannot lose them); a commit mismatch alone is left alone, since checkout never
     // touches a submodule's working tree.
-    const fields = line.split(' ')
+    const fields = records[i].split(' ')
     const sub = fields[2] ?? ''
     if (
       (fields[0] === '1' || fields[0] === '2') &&
       sub.startsWith('S') &&
       /[MU]/.test(sub.slice(2))
     ) {
-      return fields
-        .slice(fields[0] === '1' ? 8 : 9)
-        .join(' ')
-        .split('\t')[0]
+      return fields.slice(fields[0] === '1' ? 8 : 9).join(' ')
+    }
+    if (fields[0] === '2') {
+      // Rename/copy entries append the original path as an extra NUL-terminated token.
+      i++
     }
   }
   return null
