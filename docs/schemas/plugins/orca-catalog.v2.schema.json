@@ -359,6 +359,7 @@
               "agent:read",
               "agent:launch",
               "terminal:send",
+              "factory-workers:chat",
               "terminal:read",
               "notifications:show",
               "storage:own",

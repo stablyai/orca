@@ -28,6 +28,18 @@ async function workerAction(request: ActionRequest, reload: Reload): Promise<voi
   await reload()
 }
 
+async function openChat(paneId: string, name: string): Promise<void> {
+  set(actionError, null)
+  try {
+    const result = await plugin.request('openChat', { name })
+    if (result.error) {
+      set(actionError, { paneId, text: result.error })
+    }
+  } catch {
+    set(actionError, { paneId, text: 'The plugin worker did not answer' })
+  }
+}
+
 export function WorkerControls({
   worker,
   target,
@@ -62,6 +74,7 @@ export function WorkerControls({
         </Card>
       ) : (
         <Row gap="xs">
+          <Button onPress={() => void openChat(worker.paneId, target.name)}>Chat</Button>
           {available.map((action) => (
             <Button
               key={action}
