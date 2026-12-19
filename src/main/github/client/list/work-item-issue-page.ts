@@ -122,8 +122,12 @@ export async function listIssueWorkItemPage(args: {
   if (args.noCache) {
     request.args.splice(1, 2)
   }
-  const { stdout } = await withGitHubOperationSlot(() => ghExecFileAsync(request.args, options))
-  noteRepositoryRateLimitSpend(args.ownerRepo, 'search', 1, options)
+  // Record the spend before the slot frees, so a queued count's budget check sees it, as on main.
+  const { stdout } = await withGitHubOperationSlot(async () => {
+    const result = await ghExecFileAsync(request.args, options)
+    noteRepositoryRateLimitSpend(args.ownerRepo, 'search', 1, options)
+    return result
+  })
   return z
     .array(z.record(z.string(), z.unknown()))
     .parse(JSON.parse(stdout))
