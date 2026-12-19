@@ -49,6 +49,7 @@ export function getStoredSettings(): GlobalSettings {
       stored.terminalCustomThemes !== migratedStored.terminalCustomThemes ||
       stored.terminalColorOverridesSplit !== migratedStored.terminalColorOverridesSplit ||
       stored.uiLanguage !== migratedStored.uiLanguage ||
+      stored.timeFormat !== migratedStored.timeFormat ||
       stored.pluginAppThemeLight !== migratedStored.pluginAppThemeLight ||
       stored.pluginAppThemeDark !== migratedStored.pluginAppThemeDark ||
       stored.experimentalAppRail !== migratedStored.experimentalAppRail ||
@@ -75,10 +76,7 @@ export function getStoredSettings(): GlobalSettings {
     }
   }
   const settings = prefNorm.mergeSettings(
-    {
-      ...defaults,
-      activeRuntimeEnvironmentId: null
-    },
+    { ...defaults, activeRuntimeEnvironmentId: null },
     migratedStored
   )
   delete settings.nativeChatAutoContinueAfterUsageLimit
