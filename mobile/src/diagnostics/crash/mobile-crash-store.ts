@@ -33,8 +33,8 @@ export type MobileCrashStore = {
   /** Newest first, without the held ones. */
   pending: () => MobileCrashReport[]
   /**
-   * Ends every hold. With `offer`, the last-stamped report is offered if under two minutes old: it is
-   * the fault that just failed. The rest recovered and are forgotten, so they are recorded afresh.
+   * Ends every hold. With `offer`, the last held report to fault is offered if under two minutes old:
+   * it is the fault that just failed. The rest recovered and are forgotten, so they are recorded afresh.
    */
   settleHeld: (offer: boolean) => void
   dismiss: (id: string) => void
@@ -139,15 +139,27 @@ export function createMobileCrashStore(deps: {
         if (onHold) {
           onHold.createdAt = report.createdAt
         }
+        // Moved to the front: the first held report is always the last to fault.
+        const reports = onHold
+          ? [onHold, ...file.reports.filter((saved) => saved !== onHold)]
+          : file.reports
         if (onHold || awaitingNativeEcho !== file.awaitingNativeEcho) {
-          deps.file.write(JSON.stringify({ ...file, awaitingNativeEcho } satisfies CrashFile))
+          deps.file.write(
+            JSON.stringify({ ...file, reports, awaitingNativeEcho } satisfies CrashFile)
+          )
         }
         return null
       }
+      const kept = [report, ...file.reports].slice(0, MAX_REPORTS)
+      // A held report pushed out was never offered; its fault must count as new if it returns.
+      const evictedHeldKeys = file.reports
+        .filter((saved) => saved.held && !kept.includes(saved))
+        .map(seenKeyOf)
+      const seen = file.seen.filter((key) => !evictedHeldKeys.includes(key))
       deps.file.write(
         JSON.stringify({
-          reports: [report, ...file.reports].slice(0, MAX_REPORTS),
-          seen: (seenKey === null ? file.seen : [...file.seen, seenKey]).slice(-MAX_SEEN),
+          reports: kept,
+          seen: (seenKey === null ? seen : [...seen, seenKey]).slice(-MAX_SEEN),
           awaitingNativeEcho
         } satisfies CrashFile)
       )
@@ -167,10 +179,8 @@ export function createMobileCrashStore(deps: {
       if (held.length === 0) {
         return
       }
-      // Only the fault that just failed is offered: its repeat stamped it last; earlier holds recovered.
-      const latest = held.reduce((newest, report) =>
-        Date.parse(report.createdAt) > Date.parse(newest.createdAt) ? report : newest
-      )
+      // Only the fault that just failed is offered: its repeat moved it first; earlier holds recovered.
+      const latest = held[0]!
       const offered =
         offer && now - Date.parse(latest.createdAt) < HELD_OFFER_WINDOW_MS ? [latest] : []
       const forgotten = held.filter((report) => !offered.includes(report))

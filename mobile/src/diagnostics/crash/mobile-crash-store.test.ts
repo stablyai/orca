@@ -195,12 +195,17 @@ describe('mobile crash reports', () => {
     const failing = store.record(fault('failing'), { hold: true })
     clock += 30_000
     store.record(fault('recovered'), { hold: true })
-    clock += 1_000
-    // The failing fault's repeat on the reload restamps it, though another was saved since.
+    // The failing fault's repeat on the reload wins even in the same millisecond as another.
     expect(store.record(fault('failing'), { hold: true })).toBeNull()
     store.settleHeld(true)
     expect(store.pending().map((report) => report.id)).toEqual([failing!.id])
     // The recovered one is forgotten, so it is new if it returns.
+    expect(store.record(fault('recovered'), { hold: true })).not.toBeNull()
+
+    // A hold pushed out by newer reports was never offered, so its fault counts as new.
+    for (const n of [1, 2, 3, 4, 5]) {
+      store.record(fault(`other ${n}`))
+    }
     expect(store.record(fault('recovered'), { hold: true })).not.toBeNull()
   })
 
