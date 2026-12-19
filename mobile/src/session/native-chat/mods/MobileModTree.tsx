@@ -30,6 +30,9 @@ import {
 /** The app's own drawing of a chat site, for the tree's `engine` node. */
 export const MobileModEngineContext = createContext<ReactNode>(null)
 
+/** Inside a `mono` box, as CSS would hand its font down. */
+const ModMonoContext = createContext(false)
+
 type Surface = { paneId: string; act: MobileModAct }
 type NodeProps<K extends ModPaneNode['kind']> = Surface & {
   node: Extract<ModPaneNode, { kind: K }>
@@ -78,6 +81,7 @@ const CONTROLS: ReadonlySet<ModPaneNode['kind']> = new Set(['button', 'select', 
 
 function ModBox({ node, flow, paneId, act }: NodeProps<'box'>): React.JSX.Element | null {
   const colors = useMobileColors()
+  const mono = useContext(ModMonoContext) || node.layout.mono
   // Shown only under a pointer, which a phone has none of.
   if (node.onHover) {
     return null
@@ -88,14 +92,16 @@ function ModBox({ node, flow, paneId, act }: NodeProps<'box'>): React.JSX.Elemen
   const wraps = ownFlow === 'row' && children.filter((child) => CONTROLS.has(child.kind)).length > 1
   const box = (
     <View style={modBoxStyle(layout, { flow, wraps, colors })}>
-      <ModNodes
-        nodes={children}
-        flow={ownFlow}
-        stretched={
-          ownFlow === 'column' && (layout.alignItems === null || layout.alignItems === 'stretch')
-        }
-        {...{ paneId, act }}
-      />
+      <ModMonoContext value={mono}>
+        <ModNodes
+          nodes={children}
+          flow={ownFlow}
+          stretched={
+            ownFlow === 'column' && (layout.alignItems === null || layout.alignItems === 'stretch')
+          }
+          {...{ paneId, act }}
+        />
+      </ModMonoContext>
     </View>
   )
   return layout.scrollsX ? (
@@ -109,6 +115,7 @@ function ModBox({ node, flow, paneId, act }: NodeProps<'box'>): React.JSX.Elemen
 
 function ModButton({ node, stretched, paneId, act }: NodeProps<'button'>): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
+  const mono = useContext(ModMonoContext)
   const { press, variant, dim, card } = node
   const quiet = dim || variant === 'plain' || variant === 'dismiss'
   return (
@@ -143,6 +150,7 @@ function ModButton({ node, stretched, paneId, act }: NodeProps<'button'>): React
           numberOfLines={1}
           style={[
             styles.buttonLabel,
+            mono && styles.mono,
             variant === 'primary' && !quiet && styles.primaryLabel,
             dim && styles.faint
           ]}
@@ -230,6 +238,7 @@ function ModNode({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const engine = useContext(MobileModEngineContext)
+  const mono = useContext(ModMonoContext)
   const inRow = flow === 'row'
   switch (node.kind) {
     case 'box':
@@ -238,7 +247,12 @@ function ModNode({
       return (
         <Text
           numberOfLines={modTextLines(node.style)}
-          style={[styles.text, inRow && { flexShrink: 1 }, modTextStyle(node.style, colors)]}
+          style={[
+            styles.text,
+            mono && styles.mono,
+            inRow && { flexShrink: 1 },
+            modTextStyle(node.style, colors)
+          ]}
         >
           <ModInlines inlines={node.children} />
         </Text>

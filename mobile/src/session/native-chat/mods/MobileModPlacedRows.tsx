@@ -1,5 +1,6 @@
 import { createContext, memo, useContext, useMemo, type ReactNode } from 'react'
 import type { AgentSessionModPlacedRow } from '../../../../../src/shared/agent-session/mod-panes/agent-session-mod-panes'
+import { modPlacedRowTime } from '../../../../../src/shared/agent-session/mod-panes/mod-placed-row-time'
 import { anchorNativeChatTimedRows } from '../../../../../src/shared/native-chat/transcript/native-chat-timed-row-anchors'
 import type { NativeChatMessage } from '../../../../../src/shared/native-chat/native-chat-types'
 import { useThemedStyles } from '../../../theme/themed-styles'
@@ -22,9 +23,10 @@ export function MobileModPlacement({
 }): React.JSX.Element {
   const rows = useContext(MobileModPlacedContext)
   const placement = useMemo(() => {
-    const timed = (rows ?? []).flatMap((row) =>
-      row.at === null ? [] : [{ key: row.requestId, at: row.at, row }]
-    )
+    const timed = (rows ?? []).flatMap((row) => {
+      const at = modPlacedRowTime(row, messages)
+      return at === null ? [] : [{ key: row.requestId, at, row }]
+    })
     if (timed.length === 0) {
       return null
     }

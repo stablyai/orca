@@ -42,7 +42,11 @@ it('keeps one stream across ends, refusals and reconnects, and none after its st
   const { client, streams, connection } = host()
   const onOpened = vi.fn<() => void>()
   const onEvent = vi.fn<() => void>()
-  const stop = openMobileModStream(client, 'session', { onEvent, onOpened })
+  const stop = openMobileModStream(
+    client,
+    { sessionId: 'session', reader: 'phone' },
+    { onEvent, onOpened }
+  )
   streams[0]!.send(ROSTER)
   streams[0]!.send(ROSTER)
   expect(onOpened).toHaveBeenCalledTimes(1)

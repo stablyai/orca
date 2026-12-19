@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type {
   AgentSessionModPaneOperation,
   AgentSessionModPaneResult
@@ -96,5 +96,40 @@ describe('ModSiteStore', () => {
     expect(store.answerOf({ component: 'UserMessage', instanceId: 'a' })).toBeNull()
     await asked[1].answer(drawn('late'))
     expect(store.answerOf({ component: 'UserMessage', instanceId: 'a' })).toBeNull()
+  })
+  it('does not let an answer from an ended process speak for the next one', async () => {
+    const { store, asked, row } = harness()
+    store.setLive(true)
+    row('a')
+    store.setLive(false)
+    store.setLive(true)
+    await asked[0].answer(drawn('old'))
+    expect(store.answerOf({ component: 'UserMessage', instanceId: 'a' })).toBeNull()
+    expect(asked).toHaveLength(2)
+    await asked[1].answer(drawn('new'))
+    expect(store.answerOf({ component: 'UserMessage', instanceId: 'a' })?.tree).toBe('new')
+  })
+
+  it('tries a failed first ask again later, once, and then draws the rows that waited', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(0)
+    const { store, asked, row } = harness()
+    store.setLive(true)
+    row('a')
+    row('b')
+    await asked[0].answer({ status: 'failed', message: null })
+    row('c')
+    expect(asked).toHaveLength(1)
+    now.mockReturnValue(60_000)
+    row('d')
+    row('e')
+    expect(asked).toHaveLength(2)
+    await asked[1].answer(drawn('d'))
+    expect(
+      asked
+        .slice(2)
+        .map(({ id }) => id)
+        .toSorted()
+    ).toEqual(['a', 'b', 'c', 'e'])
+    now.mockRestore()
   })
 })

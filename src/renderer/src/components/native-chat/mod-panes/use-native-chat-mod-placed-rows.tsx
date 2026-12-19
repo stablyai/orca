@@ -1,10 +1,12 @@
 import { useMemo } from 'react'
 import type { AgentSessionModPlacedRow } from '../../../../../shared/agent-session/mod-panes/agent-session-mod-panes'
+import { modPlacedRowTime } from '../../../../../shared/agent-session/mod-panes/mod-placed-row-time'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatTimedRow } from '../conversation/slots/native-chat-timed-rows'
 import { NativeChatModSite } from './NativeChatModSite'
 
 const NONE: readonly AgentSessionModPlacedRow[] = []
+const NO_MESSAGES: readonly NativeChatMessage[] = []
 
 function ModPlacedRow({ row }: { row: AgentSessionModPlacedRow }): React.JSX.Element {
   const { id, plugin, requestId } = row
@@ -37,16 +39,12 @@ export function useNativeChatModPlacedRows(
   placed: readonly AgentSessionModPlacedRow[] = NONE,
   messages: readonly NativeChatMessage[]
 ): (rows: TimedRows) => TimedRows {
-  // Unseen by this host process, as after a resume: the message's own id may name it.
+  // Only a row the host could not date reads the messages.
   const unseen = placed.some((row) => row.at === null)
-  const dates = unseen ? messages : null
+  const dates = unseen ? messages : NO_MESSAGES
   return useMemo(() => {
     const own = placed.flatMap((row): NativeChatTimedRow[] => {
-      const { afterUuid } = row
-      const at =
-        row.at ??
-        dates?.find((message) => afterUuid !== null && message.id.includes(afterUuid))?.timestamp ??
-        null
+      const at = modPlacedRowTime(row, dates)
       return at === null
         ? []
         : [{ key: `mod-placed:${row.requestId}`, at, node: <ModPlacedRow row={row} /> }]

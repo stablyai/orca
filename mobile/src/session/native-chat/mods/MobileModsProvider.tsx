@@ -177,15 +177,17 @@ export function MobileModsProvider({
           }
       }
     }
-    return openMobileModStream(source.client, source.sessionId, {
-      onEvent,
-      onOpened: () => {
-        // The host sends placed rows on opening only when there are some.
-        update((current) => ({ ...current, placed: NO_MODS.placed }))
-        redraw(null)
-        sites.store.invalidate(null)
+    return openMobileModStream(
+      source.client,
+      { sessionId: source.sessionId, reader },
+      {
+        onEvent,
+        onOpened: () => {
+          redraw(null)
+          sites.store.invalidate(null)
+        }
       }
-    })
+    )
   }, [source, sites, reader])
   const { roster, revisions, placed } = mods
   const panes = useMemo(

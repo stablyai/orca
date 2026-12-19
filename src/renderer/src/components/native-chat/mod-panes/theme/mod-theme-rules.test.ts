@@ -37,3 +37,21 @@ it('lets no text of a plugin reach the style sheet', () => {
   expect(sheet).not.toMatch(/evil|body|<|href|https/)
   expect(sheet.split('{').length).toBe(sheet.split('}').length)
 })
+
+it('takes a heading color only where it reads on the message around it', () => {
+  const sheet = (heading: string): string =>
+    modThemeStyleSheet(
+      { AssistantMessage: { backgroundColor: 'fill-primary' }, Heading: { color: heading } },
+      { palette: plainModThemePalette('light'), canvas: [255, 255, 255, 1], open: false },
+      new Set(),
+      '[data-x]'
+    )
+  expect(sheet('text-primary')).toContain('"user"] :is(h1')
+  expect(sheet('text-primary')).not.toContain('"reply"] :is(h1')
+  expect(sheet('on-primary')).toContain('"reply"] :is(h1')
+})
+
+it('finds no color under the name of an inherited property', () => {
+  const { colorOf } = plainModThemePalette('light')
+  expect(['constructor', 'text-constructor', 'toString'].map(colorOf)).toEqual([null, null, null])
+})

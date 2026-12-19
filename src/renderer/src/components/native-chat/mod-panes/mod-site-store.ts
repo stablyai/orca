@@ -36,6 +36,8 @@ type Site = {
 const MAX_IDLE_SITES = 400
 // Claude Code's own bound on a message's text.
 const MAX_REQUEST_CHARS = 100_000
+// A failed first ask is tried again by the next row drawn after this, not by every row at once.
+const RETRY_MS = 10_000
 
 function siteKey({ component, instanceId }: AgentSessionModSite): string {
   return `${component}:${instanceId}`
@@ -54,6 +56,9 @@ export class ModSiteStore {
   private readonly probing = new Set<AgentSessionModSiteComponent>()
   // Answers to asks sent before the mods changed may not say a component is undrawn.
   private epoch = 0
+  // An answer from a process that ended says nothing about the next one's mods.
+  private process = 0
+  private readonly retryAt = new Map<AgentSessionModSiteComponent, number>()
 
   constructor(
     readonly act: (operation: AgentSessionModPaneOperation) => Promise<AgentSessionModPaneResult>
@@ -65,6 +70,7 @@ export class ModSiteStore {
       return
     }
     this.live = live
+    this.process += 1
     this.invalidate(null)
     if (!live) {
       for (const site of this.sites.values()) {
@@ -79,6 +85,11 @@ export class ModSiteStore {
       this.epoch += 1
       this.undrawn.clear()
       this.probing.clear()
+      this.retryAt.clear()
+    }
+    // A mod that asks for one site again may have begun to draw it.
+    for (const { component } of sites ?? []) {
+      this.undrawn.delete(component)
     }
     const stale =
       sites === null
@@ -99,6 +110,9 @@ export class ModSiteStore {
       site.signature = signature
       site.request = signature.length > MAX_REQUEST_CHARS ? null : request
       site.stale = true
+      if (site.request === null) {
+        this.settle(site, null)
+      }
     }
     this.ask(site)
   }
@@ -162,6 +176,10 @@ export class ModSiteStore {
       this.settle(site, null)
       return
     }
+    if (Date.now() < (this.retryAt.get(component) ?? 0)) {
+      this.settle(site, null)
+      return
+    }
     if (!this.drawn.has(component)) {
       if (this.probing.has(component)) {
         return
@@ -172,11 +190,12 @@ export class ModSiteStore {
   }
 
   private async sendThemePart(site: Site, request: ModSiteRequest): Promise<void> {
+    const { process } = this
     site.stale = false
     site.asking = true
     const result = await this.act({ action: 'render-site', ...request })
     site.asking = false
-    if (result.status === 'ok' && this.live) {
+    if (result.status === 'ok' && this.live && process === this.process && site.request) {
       const drawn = result.tree != null || Object.keys(result.props ?? {}).length > 0
       this.settle(
         site,
@@ -188,22 +207,32 @@ export class ModSiteStore {
 
   private async send(site: Site, request: ModSiteRequest): Promise<void> {
     const { component } = request
-    const { epoch } = this
+    const { epoch, process } = this
+    const waited = !this.drawn.has(component)
     site.stale = false
     site.asking = true
     const result = await this.act({ action: 'render-site', ...request })
     site.asking = false
+    if (process !== this.process) {
+      this.ask(site)
+      return
+    }
     if (result.status === 'ok' && result.hooked === true) {
       this.drawn.add(component)
-      if (this.live) {
+      if (this.live && site.request) {
         this.settle(site, {
           tree: result.tree,
           props: result.props ?? request.props,
           clientModules: result.clientModules ?? {}
         })
       }
-    } else if (result.status === 'ok' || !this.drawn.has(component)) {
-      // A failed first ask counts as undrawn until the mods change, so it is not asked per row.
+    } else if (result.status !== 'ok' && !this.drawn.has(component)) {
+      site.stale = true
+      if (epoch === this.epoch) {
+        this.retryAt.set(component, Date.now() + RETRY_MS)
+      }
+      this.settle(site, null)
+    } else if (result.status === 'ok') {
       this.drawn.delete(component)
       if (epoch === this.epoch) {
         this.undrawn.add(component)
@@ -214,6 +243,10 @@ export class ModSiteStore {
     }
     if (epoch === this.epoch) {
       this.probing.delete(component)
+    }
+    if (!waited && this.drawn.has(component)) {
+      this.ask(site)
+      return
     }
     // Rows that waited for this answer, and this one if it went stale meanwhile.
     for (const waiting of this.sites.values()) {

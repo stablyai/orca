@@ -64,25 +64,30 @@ const ROLE_HUES: Record<string, readonly [string, string]> = {
   pro: ['#6a46b8', '#c3a8ff']
 }
 
+/** A theme names the keys, so `constructor` and the like must find nothing. */
+function own<T>(table: Record<string, T>, key: string): T | undefined {
+  return Object.hasOwn(table, key) ? table[key] : undefined
+}
+
 function roleColor(
   [part, role]: [string, string],
   token: (name: string) => Rgba | null,
   mode: ModThemeMode
 ): Rgba | null {
-  const hues = ROLE_HUES[role]
+  const hues = own(ROLE_HUES, role)
   if (!hues) {
     return null
   }
-  const own = hexToRgb(hues[mode === 'light' ? 0 : 1])
+  const plain = hexToRgb(hues[mode === 'light' ? 0 : 1])
   const faded = (alpha: number): Rgba => {
-    const [r, g, b] = token(`role-${role}-450`) ?? own
+    const [r, g, b] = token(`role-${role}-450`) ?? plain
     return [r, g, b, alpha]
   }
   switch (part) {
     case 'text':
-      return token(`role-${role}-${mode === 'light' ? 600 : 300}`) ?? own
+      return token(`role-${role}-${mode === 'light' ? 600 : 300}`) ?? plain
     case 'fill':
-      return token(`role-${role}-fill`) ?? own
+      return token(`role-${role}-fill`) ?? plain
     case 'on':
       return token(`role-${role}-on`) ?? hexToRgb(mode === 'light' ? '#ffffff' : '#171717')
     case 'bg':
@@ -100,7 +105,7 @@ function paletteOf(mode: ModThemeMode, inputs: Record<string, unknown>): ModThem
     return typeof value === 'string' && /^#[\da-f]{6}$/i.test(value) ? hexToRgb(value) : null
   }
   const colorOf = (name: string): Rgba | null => {
-    const pair = PAIRS[name]
+    const pair = own(PAIRS, name)
     if (pair) {
       const input = pair[mode === 'light' ? 0 : 1]
       const neutral = NEUTRAL[mode][input]
@@ -109,12 +114,12 @@ function paletteOf(mode: ModThemeMode, inputs: Record<string, unknown>): ModThem
         return drawn
       }
     }
-    const faint = FAINT[name]
+    const faint = own(FAINT, name)
     if (faint) {
       const base = colorOf(faint[0])
       return base && [base[0], base[1], base[2], faint[1]]
     }
-    const message = MESSAGE_FALLBACKS[name]
+    const message = own(MESSAGE_FALLBACKS, name)
     if (message) {
       return token(name) ?? colorOf(message)
     }
@@ -174,7 +179,7 @@ export function readModThemeColors(
   const inputs = mode === 'light' ? light : dark
   const painted = inputs ? paletteOf(mode, inputs) : null
   const messages = new Set(
-    Object.keys(MESSAGE_FALLBACKS).filter((name) => inputs && name in inputs)
+    Object.keys(MESSAGE_FALLBACKS).filter((name) => inputs && Object.hasOwn(inputs, name))
   )
   return painted && isReadable(painted)
     ? { palette: painted, paints: true, messages }

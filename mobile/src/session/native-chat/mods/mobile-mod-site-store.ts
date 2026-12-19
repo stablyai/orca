@@ -35,6 +35,8 @@ type Site = {
 const MAX_IDLE_SITES = 400
 // Claude Code's own bound on a message's text.
 const MAX_REQUEST_CHARS = 100_000
+// A failed first ask is tried again by the next row drawn after this, not by every row at once.
+const RETRY_MS = 10_000
 
 const siteKey = ({ component, instanceId }: AgentSessionModSite): string =>
   `${component}:${instanceId}`
@@ -50,6 +52,9 @@ export class MobileModSiteStore {
   >()
   // An answer to an ask sent before the mods changed may not say a component is undrawn.
   private epoch = 0
+  // An answer from a process that ended says nothing about the next one's mods.
+  private process = 0
+  private readonly retryAt = new Map<AgentSessionModSiteComponent, number>()
 
   constructor(readonly act: MobileModAct) {}
 
@@ -58,6 +63,7 @@ export class MobileModSiteStore {
       return
     }
     this.live = live
+    this.process += 1
     this.invalidate(null)
     if (!live) {
       for (const site of this.sites.values()) {
@@ -70,10 +76,17 @@ export class MobileModSiteStore {
   invalidate(sites: readonly AgentSessionModSite[] | null): void {
     if (sites === null) {
       this.epoch += 1
+      this.retryAt.clear()
       for (const [component, state] of this.components) {
         if (state !== 'drawn') {
           this.components.delete(component)
         }
+      }
+    }
+    // A mod that asks for one site again may have begun to draw it.
+    for (const { component } of sites ?? []) {
+      if (this.components.get(component) === 'undrawn') {
+        this.components.delete(component)
       }
     }
     const stale =
@@ -95,6 +108,9 @@ export class MobileModSiteStore {
       site.signature = signature
       site.request = signature.length > MAX_REQUEST_CHARS ? null : request
       site.stale = true
+      if (site.request === null) {
+        this.settle(site, null)
+      }
     }
     this.ask(site)
   }
@@ -151,6 +167,8 @@ export class MobileModSiteStore {
     if (state === 'undrawn') {
       site.stale = false
       this.settle(site, null)
+    } else if (Date.now() < (this.retryAt.get(request.component) ?? 0)) {
+      this.settle(site, null)
     } else if (state !== 'probing') {
       if (state === undefined) {
         this.components.set(request.component, 'probing')
@@ -161,18 +179,29 @@ export class MobileModSiteStore {
 
   private async send(site: Site, request: MobileModSiteRequest): Promise<void> {
     const { component } = request
-    const { epoch } = this
+    const { epoch, process } = this
+    const waited = this.components.get(component) !== 'drawn'
     site.stale = false
     site.asking = true
     const result = await this.act({ action: 'render-site', ...request })
     site.asking = false
+    if (process !== this.process) {
+      this.ask(site)
+      return
+    }
     if (result.status === 'ok' && result.hooked === true) {
       this.components.set(component, 'drawn')
-      if (this.live) {
+      if (this.live && site.request) {
         this.settle(site, { tree: result.tree, props: result.props ?? request.props })
       }
-    } else if (result.status === 'ok' || this.components.get(component) !== 'drawn') {
-      // A failed first ask counts as undrawn until the mods change, so it is not asked per row.
+    } else if (result.status !== 'ok' && this.components.get(component) !== 'drawn') {
+      site.stale = true
+      if (epoch === this.epoch) {
+        this.components.delete(component)
+        this.retryAt.set(component, Date.now() + RETRY_MS)
+      }
+      this.settle(site, null)
+    } else if (result.status === 'ok') {
       if (epoch === this.epoch) {
         this.components.set(component, 'undrawn')
       } else {
@@ -183,6 +212,10 @@ export class MobileModSiteStore {
         site.stale = true
       }
       this.settle(site, null)
+    }
+    if (!waited && this.components.get(component) === 'drawn') {
+      this.ask(site)
+      return
     }
     // Rows that waited for this answer, and this one if it went stale meanwhile.
     for (const waiting of this.sites.values()) {

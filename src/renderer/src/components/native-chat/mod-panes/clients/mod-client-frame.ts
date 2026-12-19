@@ -4,7 +4,7 @@
 const WORKER_SOURCE = String.raw`
 const ID = 'client'
 const FRAME_MS = 16
-let api = null, queued = false, rendering = false, scheduled = false, streak = 0
+let api = null, early = {}, queued = false, rendering = false, scheduled = false, streak = 0
 let posting = null, drawn = [], retired = []
 const timers = new Map()
 let nextTimer = 0
@@ -52,8 +52,10 @@ const start = async ({ runtime, entry, component, limits, props, view }) => {
   globalThis.Fragment = surface.Fragment
   api = surface.install(host, limits, undefined)
   const module = await import(entry)
-  api.mount(ID, module[component], props)
-  apply(view)
+  const latest = { props, view, ...early }
+  early = null
+  api.mount(ID, module[component], latest.props)
+  apply(latest.view)
   render()
 }
 const apply = view => {
@@ -64,7 +66,10 @@ const apply = view => {
 self.onmessage = async ({ data }) => {
   try {
     if (data.type === 'start') await start(data)
-    else if (api) {
+    else if (early) {
+      // Its modules are still loading: it starts with the newest of these.
+      if (data.type === 'props' || data.type === 'view') early[data.type] = data[data.type]
+    } else {
       streak = 0
       if (data.type === 'props') { api.setProps(ID, data.props); redraw() }
       else if (data.type === 'view') { apply(data.view); redraw() }

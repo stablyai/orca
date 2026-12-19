@@ -54,10 +54,10 @@ export function useTypstDrawing(
   }, [dark, source, widthPx])
   // Until a new width or scheme is drawn, the block's last drawing stands.
   const result = cached ?? (drawn !== null && drawn.source === source ? drawn.result : null)
-  const shown = result !== null && 'drawing' in result
+  const height = result !== null && 'drawing' in result ? result.drawing.height : null
   useLayoutEffect(() => {
     bumpMermaidViewEpoch()
     return bumpMermaidViewEpoch
-  }, [shown])
+  }, [height])
   return result
 }

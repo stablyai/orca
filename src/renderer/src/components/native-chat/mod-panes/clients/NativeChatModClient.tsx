@@ -121,9 +121,14 @@ function ModClientRegion({ node, host, hash }: SlotProps): React.JSX.Element {
               : null
       if (event !== null && 'handle' in operation) {
         const { type: _type, ...payload } = event
+        // Its plugin is told first. Not awaited: a redraw meanwhile would drop the press's handle.
+        const told =
+          operation.key === undefined
+            ? null
+            : act({ action: 'client-press', ...address, element: operation.key, event })
         send('held', { handle: operation.handle, event: payload })
-        if (operation.key !== undefined) {
-          return act({ action: 'client-press', ...address, element: operation.key, event })
+        if (told) {
+          return told
         }
       }
       return Promise.resolve({ status: 'ok' })
@@ -132,6 +137,14 @@ function ModClientRegion({ node, host, hash }: SlotProps): React.JSX.Element {
   )
   const move = useRef<{ frame: number; event: Record<string, unknown> } | null>(null)
   useEffect(() => () => cancelAnimationFrame(move.current?.frame ?? 0), [])
+  const sendMove = (): void => {
+    const latest = move.current
+    move.current = null
+    if (latest) {
+      cancelAnimationFrame(latest.frame)
+      send('pointer', latest.event)
+    }
+  }
   const onPointer = (event: React.PointerEvent<HTMLDivElement>): void => {
     if (!running.pointer) {
       return
@@ -141,13 +154,6 @@ function ModClientRegion({ node, host, hash }: SlotProps): React.JSX.Element {
       if (move.current) {
         move.current.event = pointer
       } else {
-        const sendMove = (): void => {
-          const latest = move.current
-          move.current = null
-          if (latest) {
-            send('pointer', latest.event)
-          }
-        }
         move.current = { event: pointer, frame: requestAnimationFrame(sendMove) }
       }
       return
@@ -159,6 +165,7 @@ function ModClientRegion({ node, host, hash }: SlotProps): React.JSX.Element {
       }
       event.currentTarget.setPointerCapture(event.pointerId)
     }
+    sendMove()
     send('pointer', pointer)
   }
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {

@@ -253,6 +253,8 @@ export function workerDockFixturePane(
     find?: FixtureOverlay
     queued?: number
     promptReplacesComposer?: boolean
+    /** What mods draw above the tray stack. */
+    band?: React.ReactNode
     /** The real message box in place of the stand-in. */
     composer?: React.ReactNode
     /** A docked task list under the chip's row, as a chat with a plan shows it. */
@@ -294,6 +296,7 @@ export function workerDockFixturePane(
         <Toaster />
         <NativeChatDock>
           {prompt ? (more.promptCard ?? <FixtureQuestionCard />) : null}
+          {more.band}
           <NativeChatComposerTrayStack>
             {prompt ? null : more.goal}
             {prompt ? null : more.mcp}

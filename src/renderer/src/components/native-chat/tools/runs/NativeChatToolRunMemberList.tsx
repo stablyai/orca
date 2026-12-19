@@ -79,20 +79,19 @@ export function NativeChatToolRunMemberList({
               }
             />
           ))
-        case 'line':
+        case 'line': {
+          const line = {
+            block: row.block,
+            result: row.result,
+            disclosureKey:
+              disclosureId === undefined ? undefined : `line:${disclosureId}:${row.lineIdentity}`
+          }
           return (
-            <NativeChatModToolSite block={row.block} result={row.result}>
-              <NativeChatToolLine
-                block={row.block}
-                result={row.result}
-                disclosureKey={
-                  disclosureId === undefined
-                    ? undefined
-                    : `line:${disclosureId}:${row.lineIdentity}`
-                }
-              />
+            <NativeChatModToolSite {...line}>
+              <NativeChatToolLine {...line} />
             </NativeChatModToolSite>
           )
+        }
       }
     },
     [disclosureId, onRevealDiff, revealedDiff]

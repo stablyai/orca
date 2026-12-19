@@ -51,7 +51,7 @@ export class ClaudeModAsks {
   private readonly presses = new Map<string, { reader: string; at: number }>()
   private readonly waiting = new Map<string, (answer: AgentSessionModAskAnswer) => void>()
 
-  /** `emit` is false when no window reads this chat. */
+  /** `emit` is false when the window asked, or any when none is named, does not read this chat. */
   constructor(
     private readonly emit: (
       askId: string,

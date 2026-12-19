@@ -2,13 +2,11 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type { AgentSessionModPaneResult } from '../../../../../shared/agent-session/mod-panes/agent-session-mod-panes'
 import { NativeChatModPaneLayout } from './NativeChatModPanePanel'
 import type { NativeChatModPanes } from './use-native-chat-mod-panes'
-import { ModSiteStore } from './mod-site-store'
+import { press, sampleModSites, sampleModStatus } from './mod-sites-fixture'
 import { NativeChatModBand } from './NativeChatModBand'
 import { NativeChatModFooter } from './NativeChatModFooter'
 import { NativeChatModSite } from './NativeChatModSite'
 import { NativeChatUserBubble } from '../messages/rows/NativeChatUserBubble'
-
-const press = (handle: number) => ({ plugin: 'sample-mod', handle })
 
 const PILL = [
   '<svg width="64" height="18" viewBox="0 0 64 18">',
@@ -73,48 +71,9 @@ const SAMPLE_TREE = {
   ]
 }
 
-const ENGINE = { type: 'engine', ref: 1 }
-// Each site's tree from a sample mod; the tool row keeps Orca's own drawing inside its own.
-const SITE_TREES: Record<string, unknown> = {
-  AbovePrompt: {
-    type: 'Box',
-    props: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 1 },
-    children: [
-      { type: 'Text', props: { color: 'suggestion' }, children: ['Release 2.4 · 3 of 5 done'] },
-      { type: 'Button', props: { key: 'next', label: 'Next step' }, press: press(5) }
-    ]
-  },
-  SessionMode: {
-    type: 'Box',
-    props: { flexDirection: 'row', alignItems: 'center', gap: 1 },
-    children: [{ type: 'Text', props: { dimColor: true }, children: ['82 tok/s'] }, ENGINE]
-  },
-  UserMessage: {
-    type: 'Box',
-    props: { flexDirection: 'row' },
-    children: [{ type: 'Text', props: { color: 'suggestion' }, children: ['▌ '] }, ENGINE]
-  },
-  ToolUse: {
-    type: 'Box',
-    props: { flexDirection: 'column' },
-    children: [
-      ENGINE,
-      { type: 'Text', props: { dimColor: true, size: 'footnote' }, children: ['Cost: 0.2 s'] }
-    ]
-  }
-}
-const sampleSites = new ModSiteStore((operation) =>
-  Promise.resolve<AgentSessionModPaneResult>(
-    operation.action === 'render-site' && operation.component in SITE_TREES
-      ? { status: 'ok', hooked: true, tree: SITE_TREES[operation.component] }
-      : { status: 'ok', hooked: false }
-  )
-)
-sampleSites.setLive(true)
-
 const samplePanes: NativeChatModPanes = {
-  sites: sampleSites,
-  status: [{ plugin: 'sample-mod', text: 'Deploy window open until 18:00' }],
+  sites: sampleModSites,
+  status: sampleModStatus,
   placed: [],
   roster: {
     panes: [

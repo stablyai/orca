@@ -6,8 +6,10 @@ import {
 } from '../../agent-session/mod-panes/agent-session-mod-panes'
 import { SessionId } from './structured-agent-session-identifiers'
 
+const readerId = () => z.string().min(1).max(64).optional()
+
 export const AgentSessionModPanesSubscribeParams = lazyZodSchema(() =>
-  z.object({ sessionId: SessionId }).strict()
+  z.object({ sessionId: SessionId, reader: readerId() }).strict()
 )
 
 export const AgentSessionModPaneParams = lazyZodSchema(() => {
@@ -54,7 +56,7 @@ export const AgentSessionModPaneParams = lazyZodSchema(() => {
             action: z.literal('press'),
             ...handle,
             href: z.string().max(2048).optional(),
-            reader: z.string().min(1).max(64).optional(),
+            reader: readerId(),
             surface
           })
           .strict(),

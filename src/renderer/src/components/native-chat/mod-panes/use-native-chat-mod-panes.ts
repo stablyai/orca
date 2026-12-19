@@ -175,8 +175,8 @@ export function useNativeChatModPanes({
       }
       setRead({ scope, roster: next })
     }
-    return openNativeChatModPaneStream(host, sessionId, { onEvent, onOpened })
-  }, [host, onAsk, reads, scope, sessionId, sites])
+    return openNativeChatModPaneStream(host, { sessionId, reader }, { onEvent, onOpened })
+  }, [host, onAsk, reader, reads, scope, sessionId, sites])
   const revisionOf = useCallback(
     (paneId: string) => revisions.all + (revisions.byPane[paneId] ?? 0),
     [revisions]

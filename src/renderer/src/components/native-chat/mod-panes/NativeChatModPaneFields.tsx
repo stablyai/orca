@@ -157,7 +157,8 @@ export function ModPaneSelect({
     <div className="flex min-w-0 flex-col gap-1">
       {node.label ? <span className="text-xs text-chat-foreground-faint">{node.label}</span> : null}
       <Select
-        value={picked ?? undefined}
+        // Empty shows no pick; undefined would leave the last one standing.
+        value={picked ?? ''}
         disabled={press === null}
         onValueChange={(value) => {
           setPicked(value)

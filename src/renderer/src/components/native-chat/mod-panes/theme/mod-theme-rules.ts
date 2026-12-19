@@ -1,4 +1,4 @@
-import type { Rgba } from '../../../../../../shared/color/rgba-contrast'
+import { over, type Rgba } from '../../../../../../shared/color/rgba-contrast'
 import {
   finite,
   isRecord,
@@ -142,6 +142,30 @@ function colorDeclarations(rule: Rule, { palette, canvas, open }: ModThemeSettin
   }
 }
 
+/** What a heading in a message is drawn on: the message's own ground where its colors were taken. */
+function headingDeclarations(heading: Rule, message: Rule, setting: ModThemeSetting): Declarations {
+  const { palette, canvas, open } = setting
+  const ground = readModThemeColor(message.backgroundColor, palette)
+  const fill = readModThemeFill(message.fill, palette)
+  const taken = Object.keys(colorDeclarations(message, setting)).length > 0
+  const grounds = taken
+    ? [...(ground && ground[3] > 0 ? [ground] : []), ...(fill?.colors ?? [])]
+    : []
+  const colors = (grounds.length === 0 ? [canvas] : grounds).map((color) =>
+    colorDeclarations(heading, {
+      palette,
+      canvas: over(color, canvas),
+      open: open && !grounds.some((each) => each[3] >= 0.9)
+    })
+  )
+  const [first = {}] = colors
+  return {
+    ...typeDeclarations(heading),
+    // Colors that hold on only some of the message's grounds leave it the message's own.
+    ...(colors.every(({ color }) => color !== undefined && color === first.color) ? first : {})
+  }
+}
+
 function block(selector: string, declarations: Declarations): string {
   const body = Object.entries(declarations)
     .map(([name, value]) => `${name}:${value}`)
@@ -178,6 +202,7 @@ export function modThemeStyleSheet(
   const { palette } = setting
   const ruleOf = (value: unknown): Rule => (isRecord(value) ? value : {})
   const words = ruleOf(rules.Text)
+  const heading = ruleOf(rules.Heading)
   const sheets = Object.entries(PARTS).map(([part, { selector, tilts }]) => {
     const kind = part === 'UserMessage' ? 'user' : 'assistant'
     const given = rules[part]
@@ -194,23 +219,22 @@ export function modThemeStyleSheet(
         const which = own.length > 1 ? `:is(${looks.join(',')})` : ''
         const merged = { ...words, ...(Object.keys(rule).length === 0 ? tokens : {}), ...rule }
         const tilt = finite(rule.rotate, -tilts, tilts)
-        return block(`${scope} ${selector}${which}`, {
-          ...typeDeclarations(merged),
-          ...shapeDeclarations(rule, palette),
-          ...colorDeclarations(merged, setting),
-          ...(tilt !== null && { rotate: `${tilt}deg` })
-        })
+        const message = `${scope} ${selector}${which}`
+        return [
+          block(message, {
+            ...typeDeclarations(merged),
+            ...shapeDeclarations(rule, palette),
+            ...colorDeclarations(merged, setting),
+            ...(tilt !== null && { rotate: `${tilt}deg` })
+          }),
+          block(`${message} :is(h1,h2,h3,h4,h5,h6)`, headingDeclarations(heading, merged, setting))
+        ].join('')
       })
       .join('')
   })
-  const heading = ruleOf(rules.Heading)
   const tool = ruleOf(rules.ToolUse)
   return [
     ...sheets,
-    block(`${scope} [data-native-chat-look] :is(h1,h2,h3,h4,h5,h6)`, {
-      ...typeDeclarations(heading),
-      ...colorDeclarations(heading, setting)
-    }),
     block(`${scope} [data-native-chat-look="tool"]`, {
       ...typeDeclarations({ fontFamily: tool.fontFamily }),
       ...shapeDeclarations(tool, palette),

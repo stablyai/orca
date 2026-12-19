@@ -10,6 +10,7 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   // A mod paints inside its own site, never over Orca's UI around it.
   site: { position: 'relative', minWidth: 0, overflow: 'hidden' },
   text: { ...type.chatRow, color: colors.textPrimary, maxWidth: '100%' },
+  mono: { fontFamily: type.code.fontFamily },
   link: { color: colors.accentBlue },
   faint: { color: colors.textMuted },
   button: {

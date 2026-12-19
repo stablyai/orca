@@ -16,7 +16,7 @@ export const STRUCTURED_AGENT_SESSION_MOD_PANE_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AgentSessionModPanesSubscribeParams,
-    handler: async ({ sessionId }, ctx, emit) => {
+    handler: async ({ sessionId, reader }, ctx, emit) => {
       const host = await requireInstalledStructuredHost(ctx, sessionId)
       const subscriptionId = structuredAgentSessionModPaneSubscriptionId(ctx, sessionId)
       let dispose = (): void => {}
@@ -29,7 +29,7 @@ export const STRUCTURED_AGENT_SESSION_MOD_PANE_METHODS = [
       const stops = host.deps.agents
         .registrations()
         .flatMap(({ adapter }) => adapter.modPanes?.() ?? [])
-        .map((panes) => panes.subscribe(sessionId, emit))
+        .map((panes) => panes.subscribe(sessionId, emit, reader))
       dispose = () => {
         for (const stop of stops) {
           stop()

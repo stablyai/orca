@@ -39,7 +39,7 @@ export function NativeChatModSvg({
       alt={node.alt}
       draggable={false}
       // Still painted while the frame shows: a picture redrawn unpainted would restart its clocks.
-      className={cn('max-w-full', pointed && 'opacity-0')}
+      className={cn('max-w-full', pointed && srcDoc !== null && 'opacity-0')}
       style={{ width: node.width ?? undefined, height: node.height ?? undefined }}
     />
   )

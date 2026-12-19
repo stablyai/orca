@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { modPaneMarkdownUrlTransform } from './mod-pane-tree-inlines'
+import { modPaneSvgDataUrl } from './mod-pane-picture'
 import { readModPaneTree } from './mod-pane-tree'
 
 describe('readModPaneTree', () => {
@@ -90,5 +91,19 @@ describe('readModPaneTree', () => {
     for (const bad of ['url(https://x.test/a)', 'var(--background)', 'red;position:fixed', '#12']) {
       expect(colorOf(bad)).toBeNull()
     }
+  })
+})
+
+describe('modPaneSvgDataUrl', () => {
+  it('reads an SVG past its comments without backtracking over them', () => {
+    const comments = '<!---->'.repeat(5_000)
+    expect(modPaneSvgDataUrl(`${comments}x`)).toBeNull()
+    expect(modPaneSvgDataUrl('<!-- <svg>')).toBeNull()
+    const url = modPaneSvgDataUrl(
+      `<?xml version="1.0"?>\n<!-- <svg> --> ${comments}<svg><g/></svg>`
+    )
+    expect(atob(url?.split(',')[1] ?? '')).toBe(
+      `<?xml version="1.0"?>\n<!-- <svg> --> ${comments}<svg xmlns="http://www.w3.org/2000/svg"><g/></svg>`
+    )
   })
 })

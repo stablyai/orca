@@ -42,7 +42,10 @@ function useModPaneCells(
       const columns = Math.max(1, Math.min(1000, Math.floor(element.clientWidth / cellWidth)))
       const rows = Math.max(1, Math.min(1000, Math.floor(element.clientHeight / cellHeight)))
       setCells((current) =>
-        current?.columns === columns && current.rows === rows
+        current?.columns === columns &&
+        current.rows === rows &&
+        current.cellWidth === cellWidth &&
+        current.cellHeight === cellHeight
           ? current
           : { columns, rows, cellWidth, cellHeight }
       )
@@ -55,6 +58,8 @@ function useModPaneCells(
       timer = setTimeout(measure, RESIZE_SETTLE_MS)
     })
     observer.observe(element)
+    // The chat's code font or size may change while the panel keeps its own.
+    observer.observe(sample)
     return () => {
       observer.disconnect()
       if (timer) {

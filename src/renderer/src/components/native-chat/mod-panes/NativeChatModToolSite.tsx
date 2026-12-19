@@ -5,6 +5,7 @@ import {
   type NativeChatBlock,
   type NativeChatToolResultBlock
 } from '../../../../../shared/native-chat/native-chat-types'
+import { useNativeChatDisclosure } from '../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatModSite } from './NativeChatModSite'
 
 // Mods read a finished call's structured record, which the journal does not keep; a failed call's
@@ -60,14 +61,18 @@ export function NativeChatModToolResultSite({
 export function NativeChatModToolSite({
   block,
   result,
+  disclosureKey,
   children
 }: {
   block: NativeChatBlock
   result: NativeChatToolResultBlock | undefined
+  /** What the row remembers its open output under. */
+  disclosureKey: string | undefined
   children: ReactNode
 }): React.JSX.Element {
   const call = isToolCallBlock(block) ? block : null
   const callId = call?.callId ?? null
+  const { open: isExpanded } = useNativeChatDisclosure(disclosureKey, false)
   const props = useMemo(() => {
     if (call === null || callId === null) {
       return null
@@ -82,10 +87,10 @@ export function NativeChatModToolSite({
       isRunning: lifecycle === 'running',
       isErrored,
       isInterrupted,
-      isExpanded: false,
+      isExpanded,
       ...modToolOutput(call.name, result, isErrored || isInterrupted)
     }
-  }, [call, callId, result])
+  }, [call, callId, isExpanded, result])
   return (
     <NativeChatModSite component="ToolUse" instanceId={callId ?? ''} props={props}>
       {() => children}

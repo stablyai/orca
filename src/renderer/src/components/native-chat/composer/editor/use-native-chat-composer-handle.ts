@@ -8,6 +8,7 @@ import { useNativeChatTypedInsertion } from './use-native-chat-typed-insertion'
 import { useNativeChatPastedTextFile } from '../../paste/use-native-chat-pasted-text-file'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { glowNativeChatComposer } from '../../native-chat-composer-glow'
+import { stripHiddenPromptCharacters } from '../../../../../../shared/text/prompt-hidden-characters'
 import { stripNativeChatAddedText } from '../controls/native-chat-hidden-characters'
 
 type UseNativeChatComposerHandleArgs = Parameters<typeof useNativeChatTypedInsertion>[0] &
@@ -109,7 +110,11 @@ export function useNativeChatComposerHandle(
       acceptsText,
       readDraft,
       writeDraft: (text, cursor) =>
-        writeDraft(stripNativeChatAddedText(attachmentScopeKey, text), cursor),
+        writeDraft(
+          stripNativeChatAddedText(attachmentScopeKey, text),
+          // Where the cursor lands once what was hidden before it is gone.
+          stripHiddenPromptCharacters(text.slice(0, cursor)).text.length
+        ),
       appendText,
       handlePasteEvent,
       pasteFromClipboard,

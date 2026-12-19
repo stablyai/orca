@@ -65,12 +65,15 @@ function onMessage({ data }: MessageEvent<TypstWorkerResponse>): void {
   if (data.id !== current?.id) {
     return
   }
+  if (data.type === 'failed' && !ready) {
+    // The engine itself did not load, which may pass: the next block starts another.
+    abandon(data.message, false)
+    return
+  }
   finish(
     data.type === 'drawn'
       ? { drawing: typstDrawing(data.svg, data, current.job.dark) }
-      : { error: data.message },
-    // Until the engine is in, a failure is the engine's and may pass.
-    ready
+      : { error: data.message }
   )
 }
 

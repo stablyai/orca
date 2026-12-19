@@ -11,7 +11,7 @@ import {
 } from '../../../../../../shared/agent-session/mod-panes/tree/mod-pane-tree-props'
 import type { NativeChatAppearanceStyle } from '../../appearance/native-chat-appearance-style'
 import { chatSchemeMixes, chatSurfaceColors } from '../../appearance/native-chat-surface-colors'
-import { modThemeCss, readModThemeColor } from './mod-theme-color'
+import { leastContrast, modThemeCss, readModThemeColor } from './mod-theme-color'
 import { readModThemeFill } from './mod-theme-fill'
 import {
   plainModThemePalette,
@@ -56,6 +56,14 @@ function paint(palette: ModThemePalette, messages: ReadonlySet<string>): Record<
     return color ? modThemeCss(color) : 'initial'
   }
   const hex = (name: string): string => rgbaToHex(palette.colorOf(name) ?? [0, 0, 0, 1])
+  const bubble = messages.has('bg-user-message') ? palette.colorOf('bg-user-message') : null
+  const readsOnBubble =
+    bubble !== null &&
+    leastContrast(
+      palette.colorOf('text-primary') ?? BLACK,
+      [bubble],
+      palette.colorOf('surface-0') ?? BLACK
+    ) >= READABLE
   return {
     ...chatSurfaceColors(
       { background: hex('surface-0'), foreground: hex('text-primary') },
@@ -64,7 +72,7 @@ function paint(palette: ModThemePalette, messages: ReadonlySet<string>): Record<
     ...chatSchemeMixes(palette.mode === 'light'),
     '--chat-source-muted-foreground': css('text-muted'),
     '--chat-muted-foreground': css('text-muted'),
-    '--chat-user-message': css(messages.has('bg-user-message') ? 'bg-user-message' : 'surface-2'),
+    '--chat-user-message': css(readsOnBubble ? 'bg-user-message' : 'surface-2'),
     '--chat-composer-base': css('surface-1'),
     '--card': css('surface-1'),
     '--muted': css('surface-1'),
@@ -102,7 +110,8 @@ function readGround(
 /** A veil dense enough that words read on it over any of `behind`. */
 function readVeil(glass: unknown, palette: ModThemePalette, behind: readonly Rgba[]): ModThemeVeil {
   const given = isRecord(glass) ? glass : {}
-  const tint = readModThemeColor(given.tint, palette) ?? palette.colorOf('surface-0') ?? BLACK
+  const surface = palette.colorOf('surface-0') ?? BLACK
+  let tint = readModThemeColor(given.tint, palette) ?? surface
   const veil = (opacity: number): Rgba => [tint[0], tint[1], tint[2], opacity]
   const reads = (opacity: number): boolean =>
     VEILED_TEXT.every(([name, minimum]) => {
@@ -115,6 +124,10 @@ function readVeil(glass: unknown, palette: ModThemePalette, behind: readonly Rgb
   let opacity = finite(given.opacity, 0, 1) ?? GLASS.opacity
   while (opacity < 1 && !reads(opacity)) {
     opacity = Math.min(1, opacity + 0.05)
+  }
+  // No amount of this tint is readable; the palette's own surface is.
+  if (!reads(opacity)) {
+    tint = surface
   }
   return {
     background: modThemeCss(veil(opacity)),

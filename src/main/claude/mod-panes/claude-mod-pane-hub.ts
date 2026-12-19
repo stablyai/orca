@@ -15,12 +15,14 @@ import {
 import { readClaudeModStatus, type ClaudeModInvalidation } from './claude-mod-pane-frames'
 
 type Listener = (event: AgentSessionModPaneEvent) => void
+/** `reader` is the name a window gives its presses. */
+type Subscriber = { listener: Listener; reader: string | null }
 
 /** Each chat's attached pane surface, and the panels reading it; a reader outlives the processes
  *  its chat starts and ends. */
 export class ClaudeModPaneHub implements ClaudeModPaneHubPort {
   private readonly surfaces = new Map<string, ClaudeModPaneSurface>()
-  private readonly listeners = new Map<string, Set<Listener>>()
+  private readonly listeners = new Map<string, Set<Subscriber>>()
   // Each process's status lines by plugin; a mod may set one before its chat attaches.
   private readonly status = new WeakMap<object, Map<string, string>>()
 
@@ -103,11 +105,15 @@ export class ClaudeModPaneHub implements ClaudeModPaneHubPort {
     ask: AgentSessionModAsk
   ): boolean {
     const { sessionId } = surface
-    if (this.surfaces.get(sessionId) !== surface || !this.listeners.has(sessionId)) {
+    if (this.surfaces.get(sessionId) !== surface) {
       return false
     }
-    this.emit(sessionId, { type: 'ask', askId, reader, ask })
-    return true
+    // Only the window that pressed learns the ask, so no other reads its text or can answer it.
+    const asked = [...(this.listeners.get(sessionId) ?? [])].filter(
+      (subscriber) => reader === null || subscriber.reader === reader
+    )
+    this.tell(asked, { type: 'ask', askId, reader, ask })
+    return asked.length > 0
   }
 
   placed(surface: ClaudeModPaneSurface): void {
@@ -141,24 +147,23 @@ export class ClaudeModPaneHub implements ClaudeModPaneHubPort {
     this.emit(surface.sessionId, { type: 'placed', rows: [] })
   }
 
-  subscribe(sessionId: string, listener: Listener): () => void {
+  subscribe(sessionId: string, listener: Listener, reader: string | null = null): () => void {
     let set = this.listeners.get(sessionId)
     if (!set) {
       set = new Set()
       this.listeners.set(sessionId, set)
     }
-    set.add(listener)
+    const subscriber = { listener, reader }
+    set.add(subscriber)
     listener({
       type: 'roster',
       roster: this.surfaces.get(sessionId)?.roster ?? EMPTY_AGENT_SESSION_MOD_PANE_ROSTER
     })
     listener(this.chrome(this.surfaces.get(sessionId)))
-    const placed = this.surfaces.get(sessionId)?.placedRows.rows ?? []
-    if (placed.length > 0) {
-      listener({ type: 'placed', rows: placed })
-    }
+    // Sent when empty too: a reader that was away may still hold rows since removed.
+    listener({ type: 'placed', rows: this.surfaces.get(sessionId)?.placedRows.rows ?? [] })
     return () => {
-      set.delete(listener)
+      set.delete(subscriber)
       if (set.size === 0 && this.listeners.get(sessionId) === set) {
         this.listeners.delete(sessionId)
       }
@@ -174,7 +179,11 @@ export class ClaudeModPaneHub implements ClaudeModPaneHubPort {
   }
 
   private emit(sessionId: string, event: AgentSessionModPaneEvent): void {
-    for (const listener of this.listeners.get(sessionId) ?? []) {
+    this.tell(this.listeners.get(sessionId) ?? [], event)
+  }
+
+  private tell(subscribers: Iterable<Subscriber>, event: AgentSessionModPaneEvent): void {
+    for (const { listener } of subscribers) {
       try {
         listener(event)
       } catch (error) {

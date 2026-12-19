@@ -37,7 +37,7 @@ function refusesPhones(frame: object): boolean {
  *  redraws, so what was drawn before is asked for again then. Returns the stop. */
 export function openMobileModStream(
   client: Pick<RpcClient, 'getState' | 'onStateChange' | 'subscribe'>,
-  sessionId: string,
+  params: { sessionId: string; reader: string },
   handlers: { onEvent: (event: AgentSessionModPaneEvent) => void; onOpened: () => void }
 ): () => void {
   let state: 'closed' | 'open' | 'refused' | 'stopped' = 'closed'
@@ -94,7 +94,7 @@ export function openMobileModStream(
     state = 'open'
     opened = false
     const candidate = ++generation
-    const close = client.subscribe('agentSession.subscribeModPanes', { sessionId }, (frame) => {
+    const close = client.subscribe('agentSession.subscribeModPanes', params, (frame) => {
       if (candidate === generation) {
         onFrame(frame)
       }

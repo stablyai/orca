@@ -9,7 +9,7 @@ export function showNativeChatModToast(
   { plugin, text, timeoutMs }: { plugin: string; text: string; timeoutMs: number | null }
 ): void {
   toast(text, {
-    id: `mod-toast:${sessionId}:${plugin}:${text}`,
+    id: `mod-toast:${JSON.stringify([sessionId, plugin, text])}`,
     // Whose words these are: a mod's toast must not read as Orca's own.
     description: plugin,
     ...(timeoutMs === null

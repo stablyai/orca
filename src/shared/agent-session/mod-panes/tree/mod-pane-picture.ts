@@ -1,5 +1,19 @@
-const SVG_DOCUMENT = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<svg[\s>]/i
 const MAX_SVG_SOURCE = 131_072
+
+/** Where the document's `<svg` starts, past its declaration and comments; -1 when it is no SVG. */
+function svgRootStart(source: string): number {
+  // SECURITY: one forward pass; a pattern over repeated comments can backtrack without end.
+  const past = (end: number, width: number): number =>
+    end === -1 ? -1 : end + width + source.slice(end + width).search(/\S|$/)
+  let at = past(0, 0)
+  if (/^<\?xml/i.test(source.slice(at, at + 5))) {
+    at = past(source.indexOf('>', at), 1)
+  }
+  while (at !== -1 && source.startsWith('<!--', at)) {
+    at = past(source.indexOf('-->', at + 4), 3)
+  }
+  return at !== -1 && /^<svg[\s>]/i.test(source.slice(at, at + 5)) ? at : -1
+}
 
 function base64(bytes: Uint8Array): string {
   let binary = ''
@@ -12,10 +26,10 @@ function base64(bytes: Uint8Array): string {
 /** An `<img>` never runs an SVG's scripts or loads what it links; without the namespace it draws
  *  nothing, so one is added where the document left it out. */
 export function modPaneSvgDataUrl(source: string): string | null {
-  if (source.length > MAX_SVG_SOURCE || !SVG_DOCUMENT.test(source)) {
+  const svgStart = source.length > MAX_SVG_SOURCE ? -1 : svgRootStart(source)
+  if (svgStart === -1) {
     return null
   }
-  const svgStart = source.search(/<svg[\s>]/i)
   const openTagEnd = source.indexOf('>', svgStart)
   const openTag = source.slice(svgStart, openTagEnd)
   const document = /\sxmlns\s*=/.test(openTag)

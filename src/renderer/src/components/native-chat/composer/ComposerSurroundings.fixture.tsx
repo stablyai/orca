@@ -12,6 +12,13 @@ import {
   goal,
   running
 } from '../tools/tasks/dock/worker-dock-stack-fixture'
+import { NativeChatModBand } from '../mod-panes/NativeChatModBand'
+import { NativeChatModFooter } from '../mod-panes/NativeChatModFooter'
+import {
+  NativeChatModSitesContext,
+  NativeChatModStatusContext
+} from '../mod-panes/native-chat-mod-panes-context'
+import { sampleModSites, sampleModStatus } from '../mod-panes/mod-sites-fixture'
 import { NativeChatUsageLimitDock } from '../usage/NativeChatUsageLimitDock'
 import {
   UsageLimitFixtureProviders,
@@ -35,6 +42,8 @@ type Scene = {
   prompt?: 'approval' | 'folded'
   /** Chinese copy, whose times read in 24-hour form. */
   zh?: boolean | 'zh-Hant'
+  /** A mod draws its band above the tray stack and its line under the composer. */
+  mods?: boolean
   /** Override which tray rows appear (for 1-row, 2-row, 4-row stack coverage). */
   trayRows?: { tasks?: boolean; goal?: boolean; mcp?: boolean; queue?: boolean }
 }
@@ -159,6 +168,7 @@ function scene(
     stopped = true,
     prompt,
     zh = false,
+    mods = false,
     trayRows
   }: Scene
 ) {
@@ -170,38 +180,45 @@ function scene(
     // Size the pane itself so ComponentFixtureFrame's outer padding does not steal from 320/390/720.
     render: () => (
       <div style={{ width }}>
-        <UsageLimitFixtureProviders state={usage} active={stopped}>
-          {(block) => (
-            <NativeChatUsageLimitDock
-              messages={usageLimitFixtureMessages(block)}
-              agentName={usage.agent}
-              joinTo={question || prompt ? 'prompt' : 'composer'}
-            >
-              {workerDockFixturePane(
-                bare ? null : <Tray open={open} rows={running} />,
-                question || prompt
-                  ? showQueue
-                    ? 'both'
-                    : 'question'
-                  : showQueue
-                    ? 'queue'
-                    : undefined,
-                {
-                  goal: showGoal ? goal : undefined,
-                  mcp: showMcp ? mcpRow : undefined,
-                  find: bare ? undefined : (rootRef) => <FindBar rootRef={rootRef} />,
-                  queued: 2,
-                  tasks: showTasks,
-                  hosted: true,
-                  dockTranscript: true,
-                  promptReplacesComposer: true,
-                  composer: <RealComposer />,
-                  promptCard: prompt ? <PromptCard kind={prompt} /> : undefined
-                }
+        <NativeChatModSitesContext value={mods ? sampleModSites : null}>
+          <NativeChatModStatusContext value={mods ? sampleModStatus : []}>
+            <UsageLimitFixtureProviders state={usage} active={stopped}>
+              {(block) => (
+                <NativeChatUsageLimitDock
+                  messages={usageLimitFixtureMessages(block)}
+                  agentName={usage.agent}
+                  joinTo={question || prompt ? 'prompt' : 'composer'}
+                >
+                  {workerDockFixturePane(
+                    bare ? null : <Tray open={open} rows={running} />,
+                    question || prompt
+                      ? showQueue
+                        ? 'both'
+                        : 'question'
+                      : showQueue
+                        ? 'queue'
+                        : undefined,
+                    {
+                      goal: showGoal ? goal : undefined,
+                      mcp: showMcp ? mcpRow : undefined,
+                      find: bare ? undefined : (rootRef) => <FindBar rootRef={rootRef} />,
+                      queued: 2,
+                      tasks: showTasks,
+                      hosted: true,
+                      dockTranscript: true,
+                      promptReplacesComposer: true,
+                      band: mods ? <NativeChatModBand isWorking={false} /> : undefined,
+                      composer: (
+                        <RealComposer footer={mods ? <NativeChatModFooter /> : undefined} />
+                      ),
+                      promptCard: prompt ? <PromptCard kind={prompt} /> : undefined
+                    }
+                  )}
+                </NativeChatUsageLimitDock>
               )}
-            </NativeChatUsageLimitDock>
-          )}
-        </UsageLimitFixtureProviders>
+            </UsageLimitFixtureProviders>
+          </NativeChatModStatusContext>
+        </NativeChatModSitesContext>
       </div>
     ),
     interact: async (frame) => {
@@ -271,3 +288,6 @@ export const trayFourRows720 = scene(720, {
   stopped: false,
   trayRows: { tasks: true, goal: true, mcp: true, queue: true }
 })
+export const mods320 = scene(320, { mods: true, usage: back })
+export const mods390 = scene(390, { mods: true, usage: back })
+export const mods720 = scene(720, { mods: true, usage: back })

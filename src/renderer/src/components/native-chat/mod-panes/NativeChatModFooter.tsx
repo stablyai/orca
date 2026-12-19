@@ -64,7 +64,17 @@ export function NativeChatModFooter({
             props={NO_MODES}
             className="mt-1 mr-3 max-w-1/2"
           >
-            {(props) => modeLabels(props) || null}
+            {(props) => {
+              const label = modeLabels(props)
+              return label ? (
+                <span
+                  title={label}
+                  className="mt-1 mr-3 max-w-1/2 min-w-0 truncate text-2xs text-chat-foreground-faint"
+                >
+                  {label}
+                </span>
+              ) : null
+            }}
           </NativeChatModSite>
           <NativeChatModBeside isWorking={isWorking} />
         </ModSiteCompactContext>

@@ -30,7 +30,7 @@ function isStreamEnd(value: unknown): boolean {
  */
 export function openNativeChatModPaneStream(
   host: RuntimeClientTarget,
-  sessionId: string,
+  { sessionId, reader }: { sessionId: string; reader: string },
   handlers: { onEvent: (event: AgentSessionModPaneEvent) => void; onOpened: () => void }
 ): () => void {
   let stopped = false
@@ -63,7 +63,7 @@ export function openNativeChatModPaneStream(
     void subscribeRuntimeRpc(
       host,
       'agentSession.subscribeModPanes',
-      { sessionId },
+      { sessionId, reader },
       {
         onEvent: (event) => {
           if (stopped || candidate !== generation) {

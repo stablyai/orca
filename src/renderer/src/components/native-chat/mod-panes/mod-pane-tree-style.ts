@@ -147,8 +147,12 @@ export function textClasses(style: ModPaneTextStyle): string {
     style.weight === 'semibold' && 'font-semibold',
     style.weight === 'bold' && 'font-bold',
     style.italic && 'italic',
-    style.underline && 'underline',
-    style.strikethrough && 'line-through',
+    // One class for both: apart, the later would replace the earlier.
+    style.underline && style.strikethrough
+      ? '[text-decoration-line:underline_line-through]'
+      : style.underline
+        ? 'underline'
+        : style.strikethrough && 'line-through',
     style.mono && 'font-mono',
     style.tabular && 'tabular-nums',
     // Gives up its width first, so a figure beside it never wraps.
