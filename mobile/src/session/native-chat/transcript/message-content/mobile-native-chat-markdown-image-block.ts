@@ -4,6 +4,7 @@ import { isRuntimePathAbsolute } from '../../../../../../src/shared/file-access/
 import { isRasterImagePath } from '../../../../../../src/shared/file-preview/file-preview-kind'
 import { isKnownRasterImageMimeType } from '../../../../../../src/shared/file-preview/raster-image-preview-limits'
 import { isSvgFilePath } from '../../../../../../src/shared/file-preview/svg-document'
+import { classifyRemoteChatImageUrl } from '../../../../../../src/shared/native-chat/media/remote-chat-image-url'
 
 /** Raster https, data and absolute-path images draw on the phone (paths through the chat's host); anything else stays a link.
  *  The shell's CSP refuses plain http, and React Native's Image cannot draw SVG. */
@@ -29,4 +30,14 @@ export function mobileNativeChatMarkdownImageBlock(
     isRasterImagePath(route.pathText)
     ? { type: 'image-ref', path: route.pathText, ...label }
     : null
+}
+
+/** Whether chat Markdown draws this image (or its remote-image gate) in place of a link. */
+export function mobileNativeChatMarkdownImageDraws(href: string, alt: string): boolean {
+  const remote = classifyRemoteChatImageUrl(href)
+  if (remote) {
+    // Unsupported HTTPS formats (e.g. SVG) fall back to a plain link.
+    return remote.kind !== 'https' || mobileNativeChatMarkdownImageBlock(remote.url, alt) !== null
+  }
+  return mobileNativeChatMarkdownImageBlock(href, alt) !== null
 }

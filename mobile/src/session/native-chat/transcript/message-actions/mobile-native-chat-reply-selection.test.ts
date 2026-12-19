@@ -58,15 +58,23 @@ it('selects in place only where the selection tab can still reach the reply shee
   for (const silent of [
     '  ',
     '---',
-    '![chart](chart.png)',
-    '![chart](https://example.com/chart_(1).png) ![b](b.png "B")',
-    "![chart](chart.png 'Chart')",
-    '![chart](chart.png (Chart))',
+    '![chart](/tmp/chart.png)',
+    '![chart](https://example.com/chart_(1).png) ![b](/tmp/b.png "B")',
+    "![chart](/tmp/chart.png 'Chart')",
+    '![chart](/tmp/chart.png (Chart))',
     '::orca-visual{file="chart.html"}'
   ]) {
     expect(replyLongPressSelectsText({ ...row, drawnProse: [text(silent)] })).toBe(false)
   }
-  for (const selectable of ['Done.\n\n---', '\u{1F44D}', '`![chart](chart.png)`']) {
+  for (const selectable of [
+    'Done.\n\n---',
+    '\u{1F44D}',
+    '`![chart](chart.png)`',
+    // A relative path the renderer cannot draw stays a link.
+    "![chart](chart.png 'Chart')",
+    // markdown-it rejects the nested title, so the line draws as text.
+    '![x](/tmp/a.png (b(c))'
+  ]) {
     expect(replyLongPressSelectsText({ ...row, drawnProse: [text(selectable)] })).toBe(true)
   }
 })
