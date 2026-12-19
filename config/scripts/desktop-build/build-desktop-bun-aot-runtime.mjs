@@ -21,6 +21,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
+import { DatabaseSync } from 'node:sqlite'
 import { gzipSync } from 'node:zlib'
 import { verifyNativeBinaryFormat } from '../native-build/native-binary-format.mjs'
 import { mergePortableAotOrderFiles, supportsBunAotOrder } from './bun-aot-order-file.mjs'
@@ -368,11 +369,17 @@ try {
         child.stderr.on('data', (chunk) => {
           stderr += chunk.toString('utf8')
         })
+        const expectedUtilityWorkers = 2
+        let loadedUtilityWorkers = 0
         child.on('message', (raw) => {
           if (settled || !raw || typeof raw !== 'object') {
             return
           }
           if (raw.__orcaBackendIpc === 'child' && raw.data?.type === 'ready') {
+            const smokeJournalDb = join(isolatedCwd, 'smoke-journal.db')
+            const smokeDb = new DatabaseSync(smokeJournalDb)
+            smokeDb.exec('PRAGMA journal_mode = WAL')
+            smokeDb.close()
             child.send({
               __orcaBackendIpc: 'parent',
               portIds: [1],
@@ -383,13 +390,33 @@ try {
                 filename: '/nonexistent/worktree-catalog-worker-entry.js'
               }
             })
+            child.send({
+              __orcaBackendIpc: 'parent',
+              portIds: [2],
+              data: {
+                type: 'spawn',
+                id: 2,
+                name: 'orca-journal-sql-reader',
+                filename: '/nonexistent/journal-sql-reader-entry.js',
+                workerData: {
+                  filename: smokeJournalDb,
+                  originalFilename: smokeJournalDb
+                }
+              }
+            })
           } else if (raw.__orcaBackendIpc === 'port-msg' && raw.data?.type === 'loaded') {
-            settle('SIGTERM')
-          } else if (raw.__orcaBackendIpc === 'port-msg' && raw.data?.type === 'error') {
+            loadedUtilityWorkers += 1
+            if (loadedUtilityWorkers >= expectedUtilityWorkers) {
+              settle('SIGTERM')
+            }
+          } else if (
+            raw.__orcaBackendIpc === 'port-msg' &&
+            (raw.data?.type === 'error' || raw.data?.type === 'exit')
+          ) {
             settle(
               'SIGKILL',
               new Error(
-                `utility-worker-host-entry worker failed to load: ${JSON.stringify(raw.data.error)} stderr=${stderr}`
+                `utility-worker-host-entry worker failed before load: ${JSON.stringify(raw.data)} stderr=${stderr}`
               )
             )
           }
