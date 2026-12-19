@@ -4,6 +4,7 @@ import {
   restoreEol,
   toLf
 } from '../../markdown/source-scanning/markdown-line-endings'
+import { compactCanonicalTableRows, hasPaddedTableRows } from './rich-markdown-table-source-style'
 import { mergeEdits, mergeWords3Way, type BaseEdit } from './rich-markdown-three-way-merge'
 
 // Bound UTF-16 length so the throwaway safety parse stays within the serialization debounce budget.
@@ -66,7 +67,9 @@ export function reconcileSerializedMarkdown({
     originalTrailingNewlines.length === 1 && !baseLf.endsWith('\n') && !editedLf.endsWith('\n')
   const mergeOurs = preserveSingleTrailingNewline ? originalSourceLf.slice(0, -1) : originalSourceLf
 
-  const mergedLf = mergeLines3Way(baseLf, mergeOurs, editedLf)
+  // Merge table rows in the source's own spacing so padding deltas never land inside its rows.
+  const tableStyle = hasPaddedTableRows(mergeOurs) ? (lf: string) => lf : compactCanonicalTableRows
+  const mergedLf = mergeLines3Way(tableStyle(baseLf), mergeOurs, tableStyle(editedLf))
   if (mergedLf === null) {
     return restoreEol(editedLf, eol)
   }
