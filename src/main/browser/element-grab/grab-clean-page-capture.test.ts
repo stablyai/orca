@@ -48,6 +48,33 @@ it('abandons a stalled readback at its deadline, and starts no second readback u
   await expect(next).resolves.toEqual(captured)
 })
 
+it('keeps the guest paintable while an abandoned readback is still pending past the old cap', async () => {
+  vi.useFakeTimers()
+  const readbacks: (() => void)[] = []
+  const guest = {
+    isDestroyed: () => false,
+    capturePage: () =>
+      new Promise<typeof image>((resolve) => {
+        readbacks.push(() => resolve(image))
+      })
+  }
+  const paint: string[] = []
+  const holdPaint = (): (() => void) => {
+    paint.push('hold')
+    return () => paint.push('release')
+  }
+
+  const stalled = captureCleanGuestPage(guest, new AbortController().signal, holdPaint, 1_000)
+  await vi.advanceTimersByTimeAsync(1_000)
+  await expect(stalled).resolves.toBeNull()
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(paint).toEqual(['hold'])
+
+  readbacks[0]()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(paint).toEqual(['hold', 'release'])
+})
+
 it('lets exactly one of two waiting Draws submit when the lane frees, then the other', async () => {
   vi.useFakeTimers()
   const readbacks: (() => void)[] = []
