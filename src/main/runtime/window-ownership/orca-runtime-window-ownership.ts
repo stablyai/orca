@@ -73,12 +73,9 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     return this.windowOwnership.isFrozenForQuit()
   }
 
-  protected setOwnStoreInstallationId(id: string): void {
-    if (this.ownStoreInstallationId === id) {
-      return
-    }
-    this.ownStoreInstallationId = id
-    if (this.windowOwnership.claimsSnapshot().claims.length > 0) {
+  protected setOwnStoreInstallationId(id: string | undefined): void {
+    if (id && this.ownStoreInstallationId !== id) {
+      this.ownStoreInstallationId = id
       this.windowOwnership.scheduleMembershipReconcile()
     }
   }
@@ -148,9 +145,15 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
           store: this.store
         })
       }
-      const unsubPaired = this.getOwnershipPairedServerRows()?.revision.onChange(() =>
+      // A paired project can open before or without the sidebar feed that loads our identity.
+      let needsLocalId = !this.ownStoreInstallationId
+      const unsubPaired = this.getOwnershipPairedServerRows()?.revision.onChange(() => {
+        if (needsLocalId) {
+          needsLocalId = false
+          void this.readStoreInstallationId().then((id) => this.setOwnStoreInstallationId(id))
+        }
         this.windowOwnership.scheduleMembershipReconcile()
-      )
+      })
       const unsubGone = onOwnershipItemGone((event) => {
         prunePendingWorktreesForItemGone(this.pendingCreatedWorktrees, event)
         this.windowOwnership.itemGone(event)
@@ -158,9 +161,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
       const unsubBotsOff = watchBotsDisabledForOwnership({
         onClientEvent: (listener, options) => this.onClientEvent(listener, options),
         isBotsEnabled: () => this.bots.enabled(),
-        onBotsDisabled: () => {
-          void this.windowOwnership.dropAllBotClaims()
-        }
+        onBotsDisabled: () => void this.windowOwnership.dropAllBotClaims()
       })
       // S5 prunes and §3.4's chip rebroadcast run after layout writes, only while windows hold claims.
       const onCommitted = (): void => this.windowOwnership.groups.noteLayoutCommitted()

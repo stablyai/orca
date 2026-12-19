@@ -129,17 +129,17 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
   get sidebarFacts() {
     return sidebarFactsRuntime(this)
   }
-  // Idle without relay hosts; refresh only while a window or phone consumes sidebar state.
-  readonly pairedServerRows = ORCA_SIDEBAR_INPUTS_IS_MAIN
-    ? new PairedServerRowsProducer({
-        hasDemand: () =>
-          this.sidebarInputsFeed?.subscribed === true ||
-          (this.authoritativeWindowId !== null &&
-            this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID &&
-            this.store?.getUI?.().sidebarOpen !== false),
-        hostLabelOverrides: () => getHostDisplayLabelOverrides(this.requireStore().getSettings())
-      })
-    : null
+  // With window-owned sidebars this attaches only while a paired project is popped out.
+  readonly ownershipRows = new PairedServerRowsProducer({
+    hasDemand: () =>
+      !ORCA_SIDEBAR_INPUTS_IS_MAIN ||
+      this.sidebarInputsFeed?.subscribed === true ||
+      (this.authoritativeWindowId !== null &&
+        this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID &&
+        this.store?.getUI?.().sidebarOpen !== false),
+    hostLabelOverrides: () => getHostDisplayLabelOverrides(this.store?.getSettings?.())
+  })
+  readonly pairedServerRows = ORCA_SIDEBAR_INPUTS_IS_MAIN ? this.ownershipRows : null
   // The phone's page shell loads no https image, so it draws repo icons from these.
   readonly repoIconDataUrls = new RepoIconDataUrls({
     repos: () => this.store?.getRepos() ?? [],
@@ -229,7 +229,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
 
   protected override getOwnershipLayoutStream = () => this.workspaceLayoutStream
   protected override getOwnershipWorkspaceRows = () => this.workspaceRows
-  protected override getOwnershipPairedServerRows = () => this.pairedServerRows
+  protected override getOwnershipPairedServerRows = () => this.ownershipRows
 
   private readonly structuredAgentAvailability = new LazyStructuredAgentAvailability(
     () => this.store,
