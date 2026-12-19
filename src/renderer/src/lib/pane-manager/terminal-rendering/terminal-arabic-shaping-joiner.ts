@@ -216,7 +216,7 @@ function hasCodeUnitAtOrAbove(text: string, floor: number): boolean {
   return false
 }
 
-const INDIC_TAIL = /[\u0900-\u0DFF\u200C\u200D]{1,8}$/
+const INDIC_TAIL = /[\u0900-\u0EFF\u200C\u200D]{1,8}$/
 
 // A trailing high surrogate, or the trailing Indic run that a following chunk may complete into a cluster.
 function getChunkTail(text: string): string {
