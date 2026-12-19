@@ -10,6 +10,7 @@ import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/ag
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { runJournalTransaction } from '../native-chat/agent-session-journal/database/journal-database'
 import { writeJournalDomainCurrentItem } from '../native-chat/agent-session-journal/journal-domain-current-item'
+import { readJournalDomainCompletedTurnFloor } from '../native-chat/agent-session-journal/journal-domain-bot-memory-sources'
 import {
   readJournalDomainOperationWindow,
   type JournalOperationWindowAnchors
@@ -305,5 +306,121 @@ it('batches multi-session turnsRanSince and sourcesAfterMany in one SQLite read 
     })
   } finally {
     batchDb.close()
+  }
+})
+
+it('computes completedTurnFloor before post-turn messages and running turn openers', async () => {
+  const floorDb = new Database(':memory:')
+  try {
+    migrateJournalDomainSchema(floorDb)
+    floorDb
+      .prepare(
+        `INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+        VALUES('s','workspace','e1',0,1)`
+      )
+      .run()
+    const write = (item: AgentJournalRenderItem) =>
+      writeJournalDomainCurrentItem(
+        floorDb,
+        { sessionId: 's', epoch: 'e1' },
+        { item, hidden: false, ownerFence: 1 }
+      )
+    const journal = botChatJournal(async () => ({
+      botMemorySources: async () => NO_BOT_MEMORY_SOURCES,
+      botMemoryCompletedFloor: async () =>
+        readJournalDomainCompletedTurnFloor(new JournalSqlScope(floorDb, 's', 'e1')),
+      turnRanSince: async () => false,
+      operationWindow: async () => {
+        throw new Error('unused')
+      }
+    }))
+    expect(await journal.completedTurnFloor?.('s')).toBeNull()
+
+    runJournalTransaction(floorDb, () => {
+      write({
+        itemId: 'u1',
+        revision: 1,
+        sequence: 1,
+        observedAt: 10,
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'first' }] },
+        turnScope: { kind: 'thread' }
+      })
+      write({
+        itemId: 't1',
+        revision: 1,
+        sequence: 2,
+        observedAt: 20,
+        body: {
+          kind: 'turn',
+          turnId: 'turn-1',
+          state: 'completed',
+          userItemId: 'u1',
+          completedAt: 50
+        },
+        turnScope: { kind: 'thread' }
+      })
+      write({
+        itemId: 'tool-1',
+        revision: 1,
+        sequence: 3,
+        observedAt: 30,
+        body: { kind: 'tool-call', name: 'Read', input: {}, state: 'completed' },
+        turnScope: { kind: 'turn', turnItemId: 't1' }
+      })
+      write({
+        itemId: 'u-post',
+        revision: 1,
+        sequence: 4,
+        observedAt: 40,
+        body: {
+          kind: 'message',
+          role: 'user',
+          blocks: [{ type: 'text', text: 'post' }],
+          memorySource: 'Slack, Dana'
+        },
+        turnScope: { kind: 'thread' }
+      })
+    })
+    expect(await journal.completedTurnFloor?.('s')).toBe(3)
+
+    // A running turn whose opener sits before the prior turn's last child caps the floor before it,
+    // including when the turn references the opener through a provider item alias.
+    runJournalTransaction(floorDb, () => {
+      write({
+        itemId: 'u-early',
+        revision: 1,
+        sequence: 2,
+        observedAt: 25,
+        body: {
+          kind: 'message',
+          role: 'user',
+          blocks: [{ type: 'text', text: 'running opener' }],
+          memorySource: 'Automation A'
+        },
+        turnScope: { kind: 'thread' }
+      })
+      floorDb
+        .prepare(
+          `INSERT INTO journal_item_aliases(session_id,epoch,provider_item_id,item_id)
+          VALUES('s','e1','provider-u-early','u-early')`
+        )
+        .run()
+      write({
+        itemId: 't2',
+        revision: 1,
+        sequence: 5,
+        observedAt: 50,
+        body: {
+          kind: 'turn',
+          turnId: 'turn-2',
+          state: 'running',
+          userItemId: 'provider-u-early'
+        },
+        turnScope: { kind: 'thread' }
+      })
+    })
+    expect(await journal.completedTurnFloor?.('s')).toBe(1)
+  } finally {
+    floorDb.close()
   }
 })

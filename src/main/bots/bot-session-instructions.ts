@@ -45,8 +45,13 @@ export async function botSessionInstructions(
   launchDirectory: string,
   /** How to use its linked projects' skills; a resumed agent gets it on its next turn. */
   linkedSkills: string | null = null,
-  fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem
+  fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem,
+  completedTurnFloor?: (sessionId: string) => Promise<number | null>
 ): Promise<string | null> {
+  const initialScannedThrough =
+    bots.length > 0 && record.providerHandleChain.length > 0
+      ? ((await completedTurnFloor?.(record.sessionId).catch(() => null)) ?? null)
+      : null
   let neverLinked = false
   const preamble = await botSessionPreamble(
     bots,
@@ -75,7 +80,8 @@ export async function botSessionInstructions(
           rebuilt: record.instructionsEachStart
         },
         record.providerHandleChain.length > 0,
-        record.botContextKeys
+        record.botContextKeys,
+        ...(initialScannedThrough !== null ? [initialScannedThrough] : [])
       )
     }
   )

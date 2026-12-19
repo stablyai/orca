@@ -57,6 +57,8 @@ export type BotTurnGiven = BotTurnSkills & {
   lastTurnCompletedAt: number | null
   /** True while a turn may be in flight (from launch/handover/plan/turnEnded entry until endBotTurnMemory settles). */
   turnActive: boolean
+  /** True once a turn ran or failed memory tagging in this process without settling yet. */
+  unsettledTurn: boolean
   /** Orca's Tools and Rules: the host's now, and what the agent holds. */
   orcaRules: BotTurnRules
 }
@@ -78,6 +80,8 @@ export function launchedBotTurnGiven(launch: {
   resumed: boolean
   /** Persisted keys from the session record for resumes across host restart. */
   recordedKeys?: AgentSessionBotContextKeys
+  /** Sequence floor of already-completed turns for a cold resume after host restart. */
+  initialScannedThrough?: number | null
 }): BotTurnGiven {
   const { files, delivered, prior, resumed, recordedKeys } = launch
   const launchedHomeKeys = { soul: fingerprint(files.soul), memory: fingerprint(files.memory) }
@@ -114,15 +118,66 @@ export function launchedBotTurnGiven(launch: {
     memoryRecord: launch.memoryRecord,
     memoryAtStart: null,
     receiptAtStart: null,
-    scannedThrough: kept?.scannedThrough ?? null,
+    scannedThrough:
+      resumed && !rewound
+        ? kept
+          ? kept.scannedThrough
+          : (launch.initialScannedThrough ?? null)
+        : null,
     turnEpoch: (prior?.turnEpoch ?? 0) + 1,
     lastTurnCompletedAt: resumed ? (prior?.lastTurnCompletedAt ?? null) : null,
     turnActive: true,
+    unsettledTurn: kept?.unsettledTurn ?? false,
     skillsNow: null,
     skills: fingerprint(null),
     skillProjects: launch.skillProjects,
     orcaRules: botLaunchedTurnRules(launch.orcaRules)
   }
+}
+
+/** Records a bot session launch into `given`, clearing pending turn-end waits on a fresh launch. */
+export function recordBotTurnLaunch(
+  state: {
+    given: Map<string, BotTurnGiven>
+    turnEnd: { clear: (sessionId: string) => unknown }
+    firstRunEnd: { clear: (sessionId: string) => unknown }
+    record: {
+      started: (botId: string, memory: string | null) => void
+      version: (botId: string) => number
+    }
+    skillProjects: (sessionId: string) => string | null
+  },
+  sessionId: string,
+  botId: string,
+  folder: string,
+  files: BotHomeFiles,
+  delivered: boolean,
+  orcaRules: BotLaunchedRules,
+  resumed: boolean,
+  recordedKeys?: AgentSessionBotContextKeys,
+  initialScannedThrough?: number | null
+): void {
+  if (!resumed) {
+    state.turnEnd.clear(sessionId)
+    state.firstRunEnd.clear(sessionId)
+  }
+  state.record.started(botId, files.memory)
+  state.given.set(
+    sessionId,
+    launchedBotTurnGiven({
+      botId,
+      folder,
+      files,
+      delivered,
+      memoryRecord: state.record.version(botId),
+      skillProjects: state.skillProjects(sessionId),
+      orcaRules,
+      prior: state.given.get(sessionId),
+      resumed,
+      recordedKeys,
+      initialScannedThrough
+    })
+  )
 }
 
 /** Forget what the agent holds of home files and recent chats (compaction or rewind), keeping

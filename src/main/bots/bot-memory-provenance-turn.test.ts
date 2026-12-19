@@ -482,4 +482,132 @@ describe('where memories came from', () => {
       ['x', DANA]
     ])
   })
+
+  it('does not union dormant peer chats into an owner rewrite after Forget (#74213)', async () => {
+    const { conversation, forget, read, write } = bot(
+      `- 2026-11-01 kept fact · from: ${DANA}\n- 2026-11-01 old fact · from: Webhook GitHub\n`
+    )
+    // Dormant resumed peers with pre-existing outside sources that never ran alongside the owner turn.
+    const slack = conversation('peer-slack')
+    const autoA = conversation('peer-auto-a')
+    const autoB = conversation('peer-auto-b')
+    slack.running([
+      said('slack msg', asker('Dana')),
+      turn('ps1', 'completed', { requestedAt: 10, completedAt: 20 })
+    ])
+    autoA.running([
+      said('auto a', { memorySource: 'Automation A' }),
+      turn('pa1', 'completed', { requestedAt: 30, completedAt: 40 })
+    ])
+    autoB.running([
+      said('auto b', { memorySource: 'Automation B' }),
+      turn('pb1', 'completed', { requestedAt: 50, completedAt: 60 })
+    ])
+    const owner = conversation('owner')
+    await owner.started()
+    expect(await forget('old fact', 'owner')).toBe(true)
+    write('- 2026-11-01 kept fact\n- 2026-11-02 new pointer\n')
+    await owner.ended(
+      said('restructure memory'),
+      edits('- 2026-11-02 new pointer'),
+      turn('o1', 'completed', { requestedAt: 100, completedAt: 110 })
+    )
+    expect(sources(read())).toEqual([
+      ['kept fact', DANA],
+      ['new pointer', null]
+    ])
+  })
+
+  it('preserves scannedThrough on in-process resume so earlier outside turns do not taint owner writes', async () => {
+    const { conversation, read, write } = bot('')
+    const chat = conversation('s1')
+    await chat.started()
+    write('- 2026-11-01 slack fact\n')
+    await chat.ended(
+      said('a', asker('Dana')),
+      edits('- 2026-11-01 slack fact'),
+      turn('t1', 'completed', { requestedAt: 10, completedAt: 20 })
+    )
+    chat.relaunch({ delivered: false, resumed: true })
+    await chat.started()
+    write(`${read()}- 2026-11-02 owner fact\n`)
+    await chat.ended(
+      said('owner note'),
+      edits('- 2026-11-02 owner fact'),
+      turn('t2', 'completed', { requestedAt: 30, completedAt: 40 })
+    )
+    expect(sources(read())).toEqual([
+      ['slack fact', DANA],
+      ['owner fact', null]
+    ])
+  })
+
+  it('uses initialScannedThrough on cold resume to skip completed history while still tagging post-floor outside messages', async () => {
+    const { conversation, read, write } = bot('')
+    const chat = conversation('cold', false, { resumed: true, initialScannedThrough: 2 })
+    chat.running([
+      said('old automation', { memorySource: 'Automation A' }),
+      turn('old-t', 'completed', { requestedAt: 10, completedAt: 20 })
+    ])
+    await chat.started()
+    write('- 2026-11-02 owner fact\n')
+    await chat.ended(
+      said('owner note'),
+      edits('- 2026-11-02 owner fact'),
+      turn('t2', 'completed', { requestedAt: 30, completedAt: 40 })
+    )
+    expect(sources(read())).toEqual([['owner fact', null]])
+
+    // A newly admitted outside message after the floor (sequence > 2) is still tagged.
+    const next = conversation('cold-next', false, { resumed: true, initialScannedThrough: 2 })
+    next.running([
+      said('old automation', { memorySource: 'Automation A' }),
+      turn('old-t', 'completed', { requestedAt: 10, completedAt: 20 })
+    ])
+    await next.started()
+    write(`${read()}- 2026-11-03 slack fact\n`)
+    await next.ended(
+      said('from slack', asker('Dana')),
+      edits('- 2026-11-03 slack fact'),
+      turn('t3', 'completed', { requestedAt: 50, completedAt: 60 })
+    )
+    expect(sources(read())).toEqual([
+      ['owner fact', null],
+      ['slack fact', DANA]
+    ])
+  })
+
+  it('preserves a retained null scannedThrough on in-process resume with a floor after failed tagging', async () => {
+    const { conversation, failReplaces, read, write } = bot('')
+    const chat = conversation('s1')
+    await chat.started()
+    write('- 2026-11-01 from slack\n')
+    failReplaces(3)
+    await chat.ended(
+      said('a', asker('Dana')),
+      edits('- 2026-11-01 from slack'),
+      turn('s1', 'completed', { requestedAt: 10, completedAt: 20 })
+    )
+    chat.relaunch({ delivered: false, resumed: true, initialScannedThrough: 2 })
+    await chat.started()
+    await chat.ended(said('thanks'), turn('s2', 'completed', { requestedAt: 30, completedAt: 40 }))
+    expect(sources(read())).toEqual([['from slack', DANA]])
+  })
+
+  it('keeps an unsettled peer fail-closed when its own turn end failed to write memory', async () => {
+    const { conversation, failReplaces, read, write } = bot('')
+    const slack = conversation('slack')
+    const owner = conversation('owner')
+    await Promise.all([slack.started(), owner.started()])
+    write('- 2026-11-01 from slack\n')
+    failReplaces(3)
+    await slack.ended(
+      said('a', asker('Dana')),
+      edits('- 2026-11-01 from slack'),
+      turn('s1', 'completed', { requestedAt: 10, completedAt: 20 })
+    )
+    // Owner turn starts after slack's timestamp, yet slack never settled memory tagging.
+    await owner.ended(said('hi'), turn('o1', 'completed', { requestedAt: 30, completedAt: 40 }))
+    expect(sources(read())).toEqual([['from slack', DANA]])
+  })
 })

@@ -23,7 +23,7 @@ import {
   botTurnHomeUpdate,
   clearedBotTurnFiles,
   createBotTurnEndWait,
-  launchedBotTurnGiven,
+  recordBotTurnLaunch,
   rewoundBotTurnFiles
 } from './bot-turn-given'
 import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
@@ -94,7 +94,8 @@ export function createBotTurnContext(
   ): void => {
     const entry = given.get(sessionId)
     if (entry) {
-      update(sessionId, { ...extra, turnEpoch: entry.turnEpoch + 1, turnActive: true })
+      const flags = { turnActive: true, unsettledTurn: true, turnEpoch: entry.turnEpoch + 1 }
+      update(sessionId, { ...extra, ...flags })
     }
   }
   /** A project linked or unlinked since launch makes the list the agent should have now. */
@@ -117,29 +118,13 @@ export function createBotTurnContext(
     return withBotRulesUpdate(known, held, plan, (orcaRules) => update(sessionId, { orcaRules }))
   }
   return {
-    launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed, recordedKeys) => {
-      if (!resumed) {
-        turnEnd.clear(sessionId)
-        firstRunEnd.clear(sessionId)
-      }
-      record.started(botId, files.memory)
-      given.set(
+    launched: (sessionId, ...args) => {
+      const skillProjects = (id: string) =>
+        linkedProjectsKey(linkedSkills.launchScanned(id), linkedSkills.launchDisabledSkills?.(id))
+      recordBotTurnLaunch(
+        { given, turnEnd, firstRunEnd, record, skillProjects },
         sessionId,
-        launchedBotTurnGiven({
-          botId,
-          folder,
-          files,
-          delivered,
-          memoryRecord: record.version(botId),
-          skillProjects: linkedProjectsKey(
-            linkedSkills.launchScanned(sessionId),
-            linkedSkills.launchDisabledSkills?.(sessionId)
-          ),
-          orcaRules,
-          prior: given.get(sessionId),
-          resumed,
-          recordedKeys
-        })
+        ...args
       )
       // A resumed conversation keeps the memory/ it saw, so its first turn tells what changed since.
       // Otherwise what memory/ held at launch is what the agent can have read; a turn before this lands
@@ -147,6 +132,7 @@ export function createBotTurnContext(
       if (given.get(sessionId)?.topics) {
         return
       }
+      const folder = args[1]
       void readTopics(folder).then((topics) => {
         if (given.get(sessionId)?.topics === null) {
           update(sessionId, { topics })

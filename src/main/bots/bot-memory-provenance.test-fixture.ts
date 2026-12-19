@@ -88,13 +88,14 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
     }
   }
   const journals = new Map<string, AgentJournalRenderItem[]>()
-  const counts = {
+  const emptyCounts = () => ({
     turnsRanSince: 0,
     peersChecked: 0,
     sourcesAfter: 0,
     sourcesAfterMany: 0,
     latestTurn: 0
-  }
+  })
+  const counts = emptyCounts()
   let failOwnSources = 0
   let stored: string | null = null
   const history = createBotMemoryHistory({
@@ -164,16 +165,28 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
   )
   const notes: string[] = []
   /** `delivered: false`: the agent resumed, so what it holds is unknown. */
-  const conversation = (sessionId: string, delivered = true) => {
-    context.launched(
-      sessionId,
-      'bot-1',
-      FOLDER,
-      { soul: 'Be brief.', memory },
-      delivered,
-      HELD_BOT_RULES,
-      !delivered
-    )
+  const conversation = (
+    sessionId: string,
+    delivered = true,
+    launchOptions?: { resumed?: boolean; initialScannedThrough?: number | null }
+  ) => {
+    const launch = (
+      isDelivered = delivered,
+      resumed = launchOptions?.resumed ?? !isDelivered,
+      floor = launchOptions?.initialScannedThrough
+    ) =>
+      context.launched(
+        sessionId,
+        'bot-1',
+        FOLDER,
+        { soul: 'Be brief.', memory },
+        isDelivered,
+        HELD_BOT_RULES,
+        resumed,
+        undefined,
+        floor
+      )
+    launch()
     const journal: AgentJournalRenderItem[] = delivered ? [] : (journals.get(sessionId) ?? [])
     journals.set(sessionId, journal)
     const show = (bodies: AgentJournalItemBody[]): void => {
@@ -188,6 +201,16 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
       }
     }
     return {
+      relaunch: (options?: {
+        delivered?: boolean
+        resumed?: boolean
+        initialScannedThrough?: number | null
+      }) =>
+        launch(
+          options?.delivered ?? false,
+          options?.resumed ?? true,
+          options?.initialScannedThrough
+        ),
       /** A turn start: what its agent is sent, now given. */
       started: async () => {
         context.handedOver?.(sessionId, said('go'))
@@ -260,13 +283,7 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
   return {
     conversation,
     counts,
-    resetCounts: () => {
-      counts.turnsRanSince = 0
-      counts.peersChecked = 0
-      counts.sourcesAfter = 0
-      counts.sourcesAfterMany = 0
-      counts.latestTurn = 0
-    },
+    resetCounts: () => void Object.assign(counts, emptyCounts()),
     failOwnSourcesReads: (count: number) => (failOwnSources = count),
     history: () => record.history('bot-1'),
     notes,

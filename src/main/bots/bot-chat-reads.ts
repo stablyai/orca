@@ -40,10 +40,11 @@ export type BotChatReads = {
 export function botChatJournal(
   reads?: (
     sessionId: string
-  ) => Promise<Pick<
-    JournalSqlReads,
-    'botMemorySources' | 'turnRanSince' | 'operationWindow'
-  > | null>,
+  ) => Promise<
+    | (Pick<JournalSqlReads, 'botMemorySources' | 'turnRanSince' | 'operationWindow'> &
+        Partial<Pick<JournalSqlReads, 'botMemoryCompletedFloor'>>)
+    | null
+  >,
   database?: () => Pick<JournalSqlReaderPool, 'database'> | null
 ): BotChatJournal {
   const readSession =
@@ -158,7 +159,9 @@ export function botChatJournal(
         return readTurnRanSinceFallback(result.unconverted, opened, limit, matched)
       }
       return readTurnRanSinceFallback(sessionIds, opened, limit, [])
-    }
+    },
+    completedTurnFloor: async (sessionId) =>
+      (await (await readSession(sessionId))?.botMemoryCompletedFloor?.()) ?? null
   }
 }
 

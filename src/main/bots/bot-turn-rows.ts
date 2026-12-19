@@ -155,6 +155,8 @@ export type BotChatJournal = {
     opened: number | null,
     limit: number
   ) => Promise<readonly string[]>
+  /** Sequence floor of already-completed turns for a cold resume after host restart. */
+  completedTurnFloor?: (sessionId: string) => Promise<number | null>
 }
 
 export const NO_BOT_MEMORY_SOURCES: BotMemorySources = { places: [], urls: [] }
@@ -191,7 +193,12 @@ export function peerTurnRows(
 }
 
 /** One of the bot's conversations at a turn end, and where its last end read through. */
-export type BotTurnBeside = { sessionId: string; scannedThrough: number | null; epoch?: number }
+export type BotTurnBeside = {
+  sessionId: string
+  scannedThrough: number | null
+  epoch?: number
+  unsettledTurn?: boolean
+}
 
 /** Same-bot peers that may have overlapped a turn opened at `opened` (settled-before peers excluded). */
 export function eligibleTurnPeers(
@@ -201,6 +208,7 @@ export function eligibleTurnPeers(
       botId: string
       scannedThrough: number | null
       turnActive: boolean
+      unsettledTurn?: boolean
       lastTurnCompletedAt: number | null
       turnEpoch: number
     }
@@ -219,7 +227,12 @@ export function eligibleTurnPeers(
         other.lastTurnCompletedAt === null ||
         other.lastTurnCompletedAt >= opened)
     ) {
-      peers.push({ sessionId: id, scannedThrough: other.scannedThrough, epoch: other.turnEpoch })
+      peers.push({
+        sessionId: id,
+        scannedThrough: other.scannedThrough,
+        epoch: other.turnEpoch,
+        unsettledTurn: other.unsettledTurn
+      })
     }
   }
   return peers
@@ -277,16 +290,28 @@ export function besideTurn(
       if (source === undefined || sourceKey !== key) {
         sourceKey = key
         source = (async (): Promise<string | null> => {
-          const peerBatch = peers.map(({ sessionId, scannedThrough }) => ({
+          // Unread history may hold an outside source: no label beats crediting the owner. The turn's
+          // own rows, already in that history, come after it.
+          const [ownHistory, concurrent] = await Promise.all([
+            own.scannedThrough === null ? chats.sourcesAfter(own.sessionId, null) : null,
+            alongside()
+          ])
+          const activePeers =
+            concurrent.length > maxConcurrent
+              ? peers
+              : [
+                  ...new Map(
+                    [...concurrent, ...peers.filter((peer) => peer.unsettledTurn === true)].map(
+                      (peer) => [peer.sessionId, peer]
+                    )
+                  ).values()
+                ]
+          const peerBatch = activePeers.map(({ sessionId, scannedThrough }) => ({
             sessionId,
             after: scannedThrough
           }))
-          // Unread history may hold an outside source: no label beats crediting the owner. The turn's
-          // own rows, already in that history, come after it.
-          const [ownHistory, peerSources] = await Promise.all([
-            own.scannedThrough === null ? chats.sourcesAfter(own.sessionId, null) : null,
-            peerBatch.length > 0 ? chats.sourcesAfterMany(peerBatch) : NO_BOT_MEMORY_SOURCES
-          ])
+          const peerSources =
+            peerBatch.length > 0 ? await chats.sourcesAfterMany(peerBatch) : NO_BOT_MEMORY_SOURCES
           return botMemorySourceLabel([
             ...(ownHistory ? [ownHistory] : []),
             turnSources(),

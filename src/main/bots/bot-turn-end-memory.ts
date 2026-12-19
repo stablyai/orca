@@ -144,7 +144,8 @@ export function endBotTurnMemory(
     topicsAtStart: null,
     receiptAtStart: null,
     turnEpoch: endEpoch,
-    turnActive: true
+    turnActive: true,
+    unsettledTurn: true
   })
   return record
     .after(
@@ -284,6 +285,7 @@ export function endBotTurnMemory(
             : null
         update(sessionId, {
           scannedThrough: scanned,
+          ...(now.turnEpoch === endEpoch ? { unsettledTurn: false } : {}),
           ...(settledAt !== null ? { lastTurnCompletedAt: settledAt, turnActive: false } : {}),
           ...(ownSoul !== null ? { soul: ownSoul } : {}),
           ...(ownMemory

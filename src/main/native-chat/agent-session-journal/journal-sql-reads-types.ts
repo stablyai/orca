@@ -58,6 +58,8 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   automationRun(messageId: string, inputIds: readonly string[]): Promise<AgentJournalSnapshot>
   /** Where a bot chat's person messages after `after` came from (all when null), never the rows. */
   botMemorySources(after: number | null): Promise<BotMemorySources>
+  /** Highest sequence belonging to completed turns, strictly before any running turn's opener. */
+  botMemoryCompletedFloor(): Promise<number | null>
   /** The chat's newest `limit` asks, newest first. */
   botAsks(limit: number): Promise<JournalBotAsk[]>
   /** Automation-result notes since the last clear, with the sends that read them. */

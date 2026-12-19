@@ -12,7 +12,10 @@ import { journalDomainSubmission, journalDomainInputForItem } from './journal-do
 import { journalDomainQueueRow } from './journal-domain-queue-rows'
 import { automationResultNoteOf } from '../../../shared/bots/bot-automation-result-note'
 import type { BotMemorySources } from '../../../shared/bots/bot-memory-source'
-import { readJournalDomainBotMemorySources } from './journal-domain-bot-memory-sources'
+import {
+  readJournalDomainBotMemorySources,
+  readJournalDomainCompletedTurnFloor
+} from './journal-domain-bot-memory-sources'
 import { journalDomainContextHead } from './journal-sql-continuation-context'
 import type { JournalSqlScope } from './journal-sql-scope'
 import {
@@ -44,6 +47,8 @@ export type JournalConsumerRead =
   | { kind: 'automation-run'; messageId: string; inputIds: readonly string[] }
   /** Where a bot chat's person messages after `after` came from; all of them when null. */
   | { kind: 'bot-memory-sources'; after: number | null }
+  /** Highest sequence belonging to completed turns, before any running turn's opener. */
+  | { kind: 'bot-memory-completed-floor' }
   /** Automation-result notes since the last clear, with the sends that read them. */
   | { kind: 'automation-result-notes' }
   | { kind: 'operation-window'; anchors: JournalOperationWindowAnchors }
@@ -64,6 +69,7 @@ export type JournalConsumerReadResult =
   | { kind: 'naming-prompt'; prompt: string }
   | { kind: 'automation-run'; snapshot: AgentJournalSnapshot }
   | { kind: 'bot-memory-sources'; sources: BotMemorySources }
+  | { kind: 'bot-memory-completed-floor'; floor: number | null }
   | { kind: 'automation-result-notes'; snapshot: AgentJournalSnapshot }
   | { kind: 'operation-window'; window: JournalOperationWindow }
   | { kind: 'turn-attribution'; attribution: JournalTurnAttribution }
@@ -87,17 +93,18 @@ export function readJournalDomainConsumer(
   scope: JournalSqlScope,
   operation: JournalConsumerRead
 ): JournalConsumerReadResult {
-  if (operation.kind === 'turn-attribution') {
+  const { kind } = operation
+  if (kind === 'turn-attribution') {
     return {
       kind: operation.kind,
       attribution: readJournalDomainTurnAttribution(scope, operation.turnId, operation.through)
     }
   }
-  if (operation.kind === 'first-submitted-prompt') {
-    return {
-      kind: operation.kind,
-      first: readJournalDomainFirstSubmittedPrompt(scope, operation.sinceMs)
-    }
+  if (kind === 'first-submitted-prompt') {
+    return { kind, first: readJournalDomainFirstSubmittedPrompt(scope, operation.sinceMs) }
+  }
+  if (kind === 'bot-memory-completed-floor') {
+    return { kind, floor: readJournalDomainCompletedTurnFloor(scope) }
   }
   const floor = Number(
     scope.db
@@ -108,11 +115,8 @@ export function readJournalDomainConsumer(
   if (operation.kind === 'naming-prompt') {
     return { kind: operation.kind, prompt: namingPrompt(scope, floor, operation.hostStartedAt) }
   }
-  if (operation.kind === 'bot-memory-sources') {
-    return {
-      kind: operation.kind,
-      sources: readJournalDomainBotMemorySources(scope, operation.after)
-    }
+  if (kind === 'bot-memory-sources') {
+    return { kind, sources: readJournalDomainBotMemorySources(scope, operation.after) }
   }
   if (operation.kind === 'automation-result-notes') {
     return { kind: operation.kind, snapshot: readAutomationResultNotes(scope, floor) }

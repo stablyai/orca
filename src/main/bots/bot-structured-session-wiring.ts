@@ -211,7 +211,9 @@ export function botStructuredSessionWiring(
         bot ? [bot] : [],
         { ...record, instructionsEachStart: eachStart },
         launchDirectory,
-        linkedSkills
+        linkedSkills,
+        undefined,
+        deps.chats.completedTurnFloor
       )
       return appendBotBoundProjectInstructions(base, bot, deps.store())
     },
