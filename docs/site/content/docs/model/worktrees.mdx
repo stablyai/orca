@@ -139,6 +139,8 @@ Use **Resource Manager → Clean up workspaces** when you need to review workspa
 
 **Settings → Workspace Cleanup** lets you preview matching workspaces, turn on cleanup rules, run them now, and review activity. Rules are off by default. Review the deletion preview before enabling a rule: matching workspaces can be deleted within seconds. Cleanup deletes workspaces; automatic archiving is not available. Cleanup activity reports how much disk space was reclaimed.
 
+If you merge directly with Git, preview **Delete unchanged workspaces**. After a fast-forward or merge commit without a recorded merged pull request, the workspace branch has no commits beyond its base and counts as unchanged. This rule can also remove workspaces where you never committed. **Delete merged workspaces** covers merged pull requests and squash or rebase merges that Git can verify.
+
 You can also enable deletion of Orca, Claude Code, and Codex chats from deleted workspaces in **Settings → Workspace Cleanup**. This option is off by default. Enabling it asks for confirmation and includes previously deleted workspaces; deleted chats cannot be recovered. See [Agent session history](/docs/agents/session-history).
 
 In a project's settings, **Workspace cleanup → Cleanup rules** can use the host's global rules, turn cleanup off for that project, or use custom rules. Custom rules start from the global rules; changes can take effect within seconds and do not show the global page's deletion confirmation. Folder projects are excluded from automatic cleanup.

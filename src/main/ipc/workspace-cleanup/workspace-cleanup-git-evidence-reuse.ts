@@ -30,7 +30,7 @@ import type {
   WorkspaceCleanupRefGitEvidence
 } from './workspace-cleanup-git-evidence'
 import {
-  resolveWorkspaceCleanupBaseOid,
+  resolveWorkspaceCleanupBase,
   type WorkspaceCleanupRepoRefs
 } from './workspace-cleanup-merge-evidence'
 import {
@@ -167,8 +167,8 @@ function repoEvidenceReuse(args: {
     if (indexMtime === null || remotes === null) {
       return null
     }
-    const [baseOid, coordinatorOid] = await Promise.all([
-      resolveWorkspaceCleanupBaseOid(worktree, repo, repoRefs),
+    const [base, coordinatorOid] = await Promise.all([
+      resolveWorkspaceCleanupBase(worktree, repo, repoRefs),
       coordinatorBranch ? repoRefs.commitOid(`refs/heads/${coordinatorBranch}`) : null
     ])
     const review = readWorkspaceReviewPR(worktree, repo, prCache)
@@ -192,7 +192,7 @@ function repoEvidenceReuse(args: {
           ? [review.number, review.state, review.headSha, review.confirmedContainedHeadOid]
           : null
       ]),
-      drift: JSON.stringify([baseOid, coordinatorOid]),
+      drift: JSON.stringify([base?.upstream ? base : base?.recorded, coordinatorOid]),
       remotes: remotes.hash
     }
   }

@@ -3,6 +3,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { deriveGitRemoteIdentity } from '../../../shared/git/remotes/git-remote-identity'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { PRSnapshotReply } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
@@ -16,6 +17,11 @@ import type { HostPRBackfillWorktree } from '../../github/pull-requests/refresh/
 import { keepMainRecordedPREntries } from '../../github/pull-requests/refresh/main-recorded-pr-entries'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
+import { captureAcceptedCheckoutGuard } from '../../workspaces/removal/worktree-removal-gitdir-identity'
+import {
+  CleanupHeadMismatch,
+  guardCleanupHead
+} from '../../workspaces/removal/worktree-removal-head-guard'
 import { collectWorkspaceCleanupWorkspaces } from '../../workspaces/cleanup/workspace-cleanup-run-evidence'
 import {
   createWorkspaceCleanupRepoRefs,
@@ -123,6 +129,60 @@ afterEach(() => {
 })
 
 describe('workspace cleanup linked-PR backfill and merge safety', () => {
+  it("uses the local default's tracked remote, preserving the verified head of a merged PR", async () => {
+    const { repo, worktree, headOid } = createRepoWithFeatureWorktree()
+    for (const remote of ['gitea', 'mirror']) {
+      git(repo.path, ['remote', 'add', remote, `https://example.com/${remote}/repo.git`])
+      git(repo.path, [
+        'update-ref',
+        `refs/remotes/${remote}/main`,
+        remote === 'mirror' ? headOid : 'main'
+      ])
+      git(repo.path, ['remote', 'set-head', remote, 'main'])
+    }
+    git(repo.path, ['branch', '--set-upstream-to=gitea/main', 'main'])
+    repo.gitRemoteIdentity = deriveGitRemoteIdentity(git(repo.path, ['remote', '-v']))!
+    const read = (cache: PersistedState['githubCache']['pr'] = {}) =>
+      readWorkspaceCleanupMergeEvidence(worktree, repo, cache, createWorkspaceCleanupRepoRefs(repo))
+
+    expect(await read()).toEqual({ headInDefaultBranch: false, aheadOfDefault: 1 })
+    git(repo.path, ['remote', 'set-head', 'gitea', '-d'])
+    git(repo.path, ['update-ref', 'refs/remotes/gitea/main', headOid])
+    expect(await read()).toEqual({ headInDefaultBranch: false, aheadOfDefault: 1 })
+    git(repo.path, ['remote', 'set-head', 'gitea', 'main'])
+    const landed = await read()
+    expect(landed).toEqual({
+      headInDefaultBranch: true,
+      aheadOfDefault: 0,
+      trackedDefaultHead: { branch: worktree.branch, head: headOid }
+    })
+    const reviewed = await read({
+      'repo-1::feat/linked-pr': { data: makePR({ headSha: headOid }), fetchedAt: NOW }
+    })
+    expect(reviewed?.mergedReview?.headOid).toBe(headOid)
+
+    git(repo.path, ['config', '--add', 'branch.main.merge', 'refs/heads/other'])
+    const ambiguous = await read()
+    git(repo.path, ['config', '--replace-all', 'branch.main.merge', 'refs/heads/main'])
+    git(repo.path, ['remote', 'set-url', 'gitea', 'https://example.com/fork/other.git'])
+    const reassigned = await read()
+    const unmerged = { headInDefaultBranch: false, aheadOfDefault: 1 }
+    expect([ambiguous, reassigned]).toEqual([unmerged, unmerged])
+
+    const guard = guardCleanupHead(
+      await captureAcceptedCheckoutGuard(worktree.path),
+      worktree,
+      landed?.trackedDefaultHead,
+      {}
+    )
+    await guard.verify()
+    git(worktree.path, ['checkout', '-b', 'another'])
+    await expect(guard.verify()).rejects.toBeInstanceOf(CleanupHeadMismatch)
+    git(worktree.path, ['checkout', 'feat/linked-pr'])
+    git(worktree.path, ['commit', '--allow-empty', '-m', 'new unmerged work'])
+    await expect(guard.verify()).rejects.toBeInstanceOf(CleanupHeadMismatch)
+  })
+
   it('classifies a workspace with a stale null PR cache entry as merged once backfill reads its merged linked PR', async () => {
     const { repo, worktree, headOid } = createRepoWithFeatureWorktree()
     // Looked up before the PR existed: a recent "no PR" entry at the same HEAD.
