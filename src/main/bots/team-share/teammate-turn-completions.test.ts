@@ -608,10 +608,10 @@ describe('agentSession.subscribeTurnCompletions teammate isolation', () => {
     })
   })
 
-  it('delivers teammate desktop banner and tray attention via teammate settings without forwarding mobile pushes', () => {
+  it('delivers teammate desktop banner, tray attention, and mobile forwarding via teammate settings', () => {
     const banners: { title: string; body: string }[] = []
     const tray: boolean[] = []
-    const mobile: unknown[] = []
+    const mobile: { desktopAllowed?: boolean; executionHost?: string; agentState?: string }[] = []
     const settings = {
       ...getDefaultSettings('/tmp/teammate').notifications,
       enabled: true,
@@ -624,7 +624,11 @@ describe('agentSession.subscribeTurnCompletions teammate isolation', () => {
       isWindowVisible: () => false,
       setTrayAttention: (attention) => tray.push(attention),
       isNotificationSupported: () => true,
-      dispatchMobileNotification: (payload) => mobile.push(payload),
+      dispatchMobileNotification: (payload) => {
+        if (payload.type === 'notification') {
+          mobile.push(payload)
+        }
+      },
       readAuthorizationStatus: async () => 'authorized',
       recordDeliveryOutcome: () => {},
       deliverNative: (_request, options) => {
@@ -635,7 +639,7 @@ describe('agentSession.subscribeTurnCompletions teammate isolation', () => {
       now: () => NOW
     })
 
-    // Completion disabled by teammate's own settings -> suppressed, tray still marks, no mobile push.
+    // Completion disabled by teammate's own settings -> suppressed on desktop and marked desktopAllowed: false for mobile.
     expect(
       service.dispatch({
         source: 'agent-task-complete',
@@ -643,7 +647,6 @@ describe('agentSession.subscribeTurnCompletions teammate isolation', () => {
         worktreeId: BOT_ALPHA_HOME,
         worktreeLabel: BOT_ALPHA.name,
         executionHost: 'runtime:shared-bot-share-alpha-a',
-        mobileDeliveredByHost: true,
         agentState: 'done',
         agentTurnOutcome: 'success',
         agentBotSession: true
@@ -651,9 +654,14 @@ describe('agentSession.subscribeTurnCompletions teammate isolation', () => {
     ).toEqual({ delivered: false, reason: 'source-disabled' })
     expect(banners).toHaveLength(0)
     expect(tray).toEqual([true])
-    expect(mobile).toEqual([])
+    expect(mobile).toHaveLength(1)
+    expect(mobile[0]).toMatchObject({
+      desktopAllowed: false,
+      executionHost: 'runtime:shared-bot-share-alpha-a',
+      agentState: 'done'
+    })
 
-    // Needs-input enabled by teammate's own settings -> banner delivered, no mobile push.
+    // Needs-input enabled by teammate's own settings -> banner delivered and forwarded for mobile push.
     expect(
       service.dispatch({
         source: 'agent-task-complete',
@@ -661,7 +669,6 @@ describe('agentSession.subscribeTurnCompletions teammate isolation', () => {
         worktreeId: BOT_ALPHA_HOME,
         worktreeLabel: BOT_ALPHA.name,
         executionHost: 'runtime:shared-bot-share-alpha-a',
-        mobileDeliveredByHost: true,
         agentState: 'blocked',
         agentBotSession: true
       })
@@ -669,6 +676,11 @@ describe('agentSession.subscribeTurnCompletions teammate isolation', () => {
     expect(banners).toHaveLength(1)
     expect(banners[0].title).toContain(BOT_ALPHA.name)
     expect(banners[0].title).toContain('needs input')
-    expect(mobile).toEqual([])
+    expect(mobile).toHaveLength(2)
+    expect(mobile[1].desktopAllowed).toBeUndefined()
+    expect(mobile[1]).toMatchObject({
+      executionHost: 'runtime:shared-bot-share-alpha-a',
+      agentState: 'blocked'
+    })
   })
 })
