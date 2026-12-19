@@ -1,5 +1,13 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
-import { PanResponder, Pressable, View, type PressableProps } from 'react-native'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  Animated,
+  Easing,
+  PanResponder,
+  Platform,
+  Pressable,
+  View,
+  type PressableProps
+} from 'react-native'
 import {
   BrushCleaning,
   ChevronDown,
@@ -48,6 +56,11 @@ const ROWS: readonly (readonly (PadKey | null)[])[] = [
 ]
 
 const EDGE = spacing.sm
+const IDLE_DIM_DELAY_MS = 2000
+const IDLE_DIM_OPACITY = 0.3
+const IDLE_DIM_FADE_OUT_MS = 240
+const IDLE_DIM_FADE_IN_MS = 90
+const PAD_CONTENT_STYLE = { width: '100%', alignItems: 'center' } as const
 
 /** Clamps a placement so the whole pad stays over the terminal, between the screen sides. */
 export function clampDirectionPadPlacement(
@@ -88,15 +101,76 @@ export function MobileTerminalDirectionPad({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const keepsKeyboard = useKeyboardPersistingTaps('always')
+  const [opacity] = useState(() => new Animated.Value(1))
+  const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const activePressRef = useRef(false)
+  const activeDragRef = useRef(false)
+  const animateOpacity = useCallback(
+    (toValue: number, duration: number) => {
+      Animated.timing(opacity, {
+        toValue,
+        duration,
+        easing: Easing.out(Easing.quad),
+        isInteraction: false,
+        useNativeDriver: Platform.OS !== 'web'
+      }).start()
+    },
+    [opacity]
+  )
+  const clearIdleTimer = useCallback(() => {
+    if (idleTimerRef.current !== null) {
+      clearTimeout(idleTimerRef.current)
+      idleTimerRef.current = null
+    }
+  }, [])
+  const scheduleIdleDim = useCallback(() => {
+    clearIdleTimer()
+    if (activePressRef.current || activeDragRef.current) {
+      return
+    }
+    idleTimerRef.current = setTimeout(() => {
+      idleTimerRef.current = null
+      animateOpacity(IDLE_DIM_OPACITY, IDLE_DIM_FADE_OUT_MS)
+    }, IDLE_DIM_DELAY_MS)
+  }, [animateOpacity, clearIdleTimer])
+  const wakePad = useCallback(() => {
+    clearIdleTimer()
+    animateOpacity(1, IDLE_DIM_FADE_IN_MS)
+  }, [animateOpacity, clearIdleTimer])
+  useEffect(() => {
+    scheduleIdleDim()
+    return () => {
+      clearIdleTimer()
+      opacity.stopAnimation()
+    }
+  }, [clearIdleTimer, opacity, scheduleIdleDim])
   const { left, bottom } = clampDirectionPadPlacement(
     placement.left ?? anchorCenter - DIRECTION_PAD_WIDTH / 2,
     placement.bottom,
     width,
     maxBottom
   )
-  const latest = useRef({ left, bottom, placement, width, maxBottom, onPlacementChange })
+  const latest = useRef({
+    left,
+    bottom,
+    placement,
+    width,
+    maxBottom,
+    onPlacementChange,
+    wakePad,
+    scheduleIdleDim
+  })
   useLayoutEffect(() => {
-    latest.current = { left, bottom, placement, width, maxBottom, onPlacementChange }
+    latest.current = {
+      left,
+      bottom,
+      placement,
+      width,
+      maxBottom,
+      onPlacementChange,
+      wakePad,
+      scheduleIdleDim
+    }
   })
   const start = useRef({ left, bottom })
   const pan = useMemo(() => {
@@ -115,66 +189,109 @@ export function MobileTerminalDirectionPad({
       onMoveShouldSetPanResponder: () => !latest.current.placement.locked,
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
+        activeDragRef.current = true
+        latest.current.wakePad()
         start.current = { left: latest.current.left, bottom: latest.current.bottom }
       },
       onPanResponderMove: (_event, gesture) => moved(gesture.dx, gesture.dy, false),
-      onPanResponderRelease: (_event, gesture) => moved(gesture.dx, gesture.dy, true),
-      onPanResponderTerminate: (_event, gesture) => moved(gesture.dx, gesture.dy, true)
+      onPanResponderRelease: (_event, gesture) => {
+        activeDragRef.current = false
+        moved(gesture.dx, gesture.dy, true)
+        latest.current.scheduleIdleDim()
+      },
+      onPanResponderTerminate: (_event, gesture) => {
+        activeDragRef.current = false
+        moved(gesture.dx, gesture.dy, true)
+        latest.current.scheduleIdleDim()
+      }
     })
   }, [])
+  const padKeyPressProps = (key: TerminalAccessoryKey): PressableProps => {
+    const base = pressProps(key)
+    return {
+      ...base,
+      onPressIn: (event) => {
+        activePressRef.current = true
+        wakePad()
+        base.onPressIn?.(event)
+      },
+      onPressOut: (event) => {
+        activePressRef.current = false
+        scheduleIdleDim()
+        base.onPressOut?.(event)
+      }
+    }
+  }
   const LockIcon = placement.locked ? Lock : LockOpen
   return (
-    <View
-      ref={keepsKeyboard}
-      style={[styles.pad, { left, bottom: TOOLBAR_HEIGHT + spacing.sm + bottom }]}
-      role="group"
-      accessibilityLabel={t('session.terminalToolbar.directionPad', 'D-pad')}
+    <Animated.View
+      style={[styles.pad, { left, bottom: TOOLBAR_HEIGHT + spacing.sm + bottom, opacity }]}
     >
-      <View style={styles.padHandleRow}>
-        <View
-          style={styles.padHandleHit}
-          {...pan.panHandlers}
-          accessibilityLabel={t('session.terminalToolbar.moveDirectionPad', 'Move D-pad')}
-        >
-          <View style={[styles.padGrabber, placement.locked && styles.padGrabberLocked]} />
+      <View
+        ref={keepsKeyboard}
+        style={PAD_CONTENT_STYLE}
+        role="group"
+        accessibilityLabel={t('session.terminalToolbar.directionPad', 'D-pad')}
+        onTouchStart={wakePad}
+        onTouchEnd={scheduleIdleDim}
+        onTouchCancel={scheduleIdleDim}
+      >
+        <View style={styles.padHandleRow}>
+          <View
+            style={styles.padHandleHit}
+            {...pan.panHandlers}
+            accessibilityLabel={t('session.terminalToolbar.moveDirectionPad', 'Move D-pad')}
+          >
+            <View style={[styles.padGrabber, placement.locked && styles.padGrabberLocked]} />
+          </View>
+          <Pressable
+            style={({ pressed }) => [styles.padLock, pressed && styles.pressed]}
+            onPressIn={() => {
+              activePressRef.current = true
+              wakePad()
+            }}
+            onPressOut={() => {
+              activePressRef.current = false
+              scheduleIdleDim()
+            }}
+            onPress={() => {
+              wakePad()
+              onPlacementChange({ ...placement, left, bottom, locked: !placement.locked }, true)
+              scheduleIdleDim()
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={
+              placement.locked
+                ? t('session.terminalToolbar.unlockDirectionPad', 'Unlock D-pad position')
+                : t('session.terminalToolbar.lockDirectionPad', 'Lock D-pad position')
+            }
+          >
+            <LockIcon size={14} color={colors.textMuted} strokeWidth={2} />
+          </Pressable>
         </View>
-        <Pressable
-          style={({ pressed }) => [styles.padLock, pressed && styles.pressed]}
-          onPress={() =>
-            onPlacementChange({ ...placement, left, bottom, locked: !placement.locked }, true)
-          }
-          accessibilityRole="button"
-          accessibilityLabel={
-            placement.locked
-              ? t('session.terminalToolbar.unlockDirectionPad', 'Unlock D-pad position')
-              : t('session.terminalToolbar.lockDirectionPad', 'Lock D-pad position')
-          }
-        >
-          <LockIcon size={14} color={colors.textMuted} strokeWidth={2} />
-        </Pressable>
+        {ROWS.map((row, rowIndex) => (
+          <View key={rowIndex} style={styles.padRow}>
+            {row.map((cell, cellIndex) =>
+              cell ? (
+                <Pressable
+                  key={cell.key.id}
+                  style={({ pressed }) => [
+                    styles.padKey,
+                    cell.arrow ? styles.padArrow : styles.padAction,
+                    pressed && styles.pressed
+                  ]}
+                  {...padKeyPressProps(cell.key)}
+                  accessibilityRole="button"
+                >
+                  <cell.Icon size={20} color={colors.textPrimary} strokeWidth={2} />
+                </Pressable>
+              ) : (
+                <View key={`spacer-${cellIndex}`} style={styles.padSpacer} />
+              )
+            )}
+          </View>
+        ))}
       </View>
-      {ROWS.map((row, rowIndex) => (
-        <View key={rowIndex} style={styles.padRow}>
-          {row.map((cell, cellIndex) =>
-            cell ? (
-              <Pressable
-                key={cell.key.id}
-                style={({ pressed }) => [
-                  styles.padKey,
-                  cell.arrow ? styles.padArrow : styles.padAction,
-                  pressed && styles.pressed
-                ]}
-                {...pressProps(cell.key)}
-                accessibilityRole="button"
-              >
-                <cell.Icon size={20} color={colors.textPrimary} strokeWidth={2} />
-              </Pressable>
-            ) : (
-              <View key={`spacer-${cellIndex}`} style={styles.padSpacer} />
-            )
-          )}
-        </View>
-      ))}
-    </View>
+    </Animated.View>
   )
 }
