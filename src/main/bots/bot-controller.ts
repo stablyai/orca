@@ -324,42 +324,43 @@ export class BotController {
     })
   }
 
-  async delete(params: BotDeleteParams, includePending = false): Promise<{ deleted: boolean }> {
+  delete(params: BotDeleteParams, includePending = false): Promise<{ deleted: boolean }> {
     const { botId, deleteFolder } = params
-    const check = () => checkedDeleteHome(this.deps, botId, includePending, deleteFolder)
-    const original = await this.serialize(check)
-    await this.deps.deleteBotAutomations(botId)
-    // Group history can wait for recovery on the same Home queue.
-    await this.deps.leaveBotGroups?.(botId)
-    return this.serialize(async () => {
-      const { store, bot, folderPath } = await check()
-      if (folderPath !== original.folderPath) {
-        throw new Error('Bot folder changed during deletion')
-      }
-      // Missing after a by-hand removal or an earlier failed delete; either way, go on.
-      const workspace = findBotDeleteWorkspace(store, bot, folderPath, includePending)
-      if (workspace) {
-        // Stops the workspace's processes, which could otherwise hold the folder open.
-        await this.deps.deleteFolderWorkspace(workspace.id)
-      }
-      await suspendBotOwnSkillsSync(botId, folderPath, async () => {
-        if (deleteFolder) {
-          // Before the record goes, so a failed removal can be retried.
-          await this.deps.filesystem.removeTree(folderPath)
+    return withoutBotHandover(botId, async () => {
+      const check = () => checkedDeleteHome(this.deps, botId, includePending, deleteFolder)
+      const original = await this.serialize(check)
+      await this.deps.deleteBotAutomations(botId)
+      // Group history can wait for recovery on the same Home queue.
+      await this.deps.leaveBotGroups?.(botId)
+      return this.serialize(async () => {
+        const { store, bot, folderPath } = await check()
+        if (folderPath !== original.folderPath) {
+          throw new Error('Bot folder changed during deletion')
         }
-        store.removeBot(bot)
+        // Missing after a by-hand removal or an earlier failed delete; either way, go on.
+        const workspace = findBotDeleteWorkspace(store, bot, folderPath, includePending)
+        if (workspace) {
+          // Stops the workspace's processes, which could otherwise hold the folder open.
+          await this.deps.deleteFolderWorkspace(workspace.id)
+        }
+        await suspendBotOwnSkillsSync(botId, folderPath, async () => {
+          if (deleteFolder) {
+            // Before the record goes, so a failed removal can be retried.
+            await this.deps.filesystem.removeTree(folderPath)
+          }
+          store.removeBot(bot)
+        })
+        this.avatarUploads.forget(bot.id)
+        await persistBotStore(store)
+        notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
+        await this.deps.forgetBot?.(bot.id)
+        this.deps.notifyBotsWritten(true)
+        return { deleted: true }
       })
-      this.avatarUploads.forget(bot.id)
-      await persistBotStore(store)
-      notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
-      await this.deps.forgetBot?.(bot.id)
-      this.deps.notifyBotsWritten(true)
-      return { deleted: true }
-    }, botId)
+    })
   }
 
-  private serialize<T>(work: () => Promise<T>, suppressBotId?: string): Promise<T> {
-    const step = suppressBotId ? () => withoutBotHandover(suppressBotId, work) : work
-    return serializeBotHomeWrite(this.deps.botsRoot(), step)
+  private serialize<T>(work: () => Promise<T>): Promise<T> {
+    return serializeBotHomeWrite(this.deps.botsRoot(), work)
   }
 }

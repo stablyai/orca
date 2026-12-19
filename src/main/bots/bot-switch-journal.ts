@@ -213,9 +213,7 @@ export async function beginBotSwitch(
     slot.pending ||
     rows.some((row) => slot.active.has(row.session))
   ) {
-    if (slot?.pending?.recover) {
-      await slot.pending.recover()
-    }
+    await slot?.pending?.recover?.()
     return null
   }
   const batch = Journal.parse({ id: randomUUID(), bot, rows })
@@ -231,7 +229,16 @@ export async function beginBotSwitch(
           if (slot.stopped || slot.pending !== owned.pending) {
             throw new Error(AGENT_SESSION_WRITE_NOTICE_COPY.botSwitchPending)
           }
-          const saving = Promise.resolve().then(write)
+          // The Home marker must never outlive the SQLite selections it commits.
+          const saving = Promise.resolve().then(async () => {
+            if (batch.rows.length) {
+              await store.flushBotSwitch(batch.rows[0].session)
+            }
+            if (slot.stopped) {
+              throw new Error(AGENT_SESSION_WRITE_NOTICE_COPY.botSwitchPending)
+            }
+            return write()
+          })
           owned.pending.saving = saving
           return saving
         }

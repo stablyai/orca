@@ -15,6 +15,42 @@ import {
   type BotStore
 } from './bot-controller-store'
 
+it('leaves the previous Home marker intact when flushing staged chats fails', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-switch-'))
+  try {
+    let marker = 'original'
+    let failing = true
+    const store = {
+      getRecord: () => null,
+      updateRecord: async () => {
+        throw new Error('unexpected update')
+      },
+      flushBotSwitch: async () => {
+        if (failing) {
+          throw new Error('disk full')
+        }
+      }
+    }
+    await openBotSwitchJournal(store, root)
+    const batch = await beginBotSwitch(store, 'bot', [
+      { session: 'side', provider: 'codex', before: null, planned: { agent: 'claude' } }
+    ])
+    if (!batch) {
+      throw new Error('Missing switch')
+    }
+    await expect(
+      batch.save(async () => {
+        marker = batch.id
+      })
+    ).rejects.toThrow('disk full')
+    expect(marker).toBe('original')
+    failing = false
+    await batch.finish(false)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 it('retains staged model and permissions when changing only effort', () => {
   const previous = {
     agent: 'claude',

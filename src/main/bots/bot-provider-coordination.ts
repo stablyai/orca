@@ -1,4 +1,3 @@
-import type { BotController } from './bot-controller'
 import type { Bot } from '../../shared/bot-types'
 import type { AgentSessionRecordStore } from '../runtime/agent-session/records/agent-session-record-store'
 import { structuredTargetSelectionsEqual } from '../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
@@ -101,30 +100,6 @@ export function botSwitchLaunch(
       ? { model: nextModel, ...(Object.keys(options).length ? { options } : {}) }
       : null
   return launch
-}
-
-export function saveBotDefault(
-  bots: Pick<BotController, 'setHome'>,
-  bot: Bot,
-  homeId: string,
-  owner: string,
-  agent: Bot['agent'],
-  launch: ReturnType<typeof botSwitchLaunch>,
-  switchSignal?: AbortSignal
-) {
-  return bots.setHome(
-    bot.id,
-    'owner',
-    {
-      sessionId: homeId,
-      agent,
-      onlyIfSameHomeRoot: (id) => id,
-      switchCommit: owner,
-      switchSignal,
-      expectedSetup: { agent: bot.agent, launch: bot.launch }
-    },
-    { agent, launch }
-  )
 }
 
 export function chatSelection(

@@ -4,7 +4,7 @@ import { beginBotSwitch } from '../../../bots/bot-switch-journal'
 import { StaleBotSetupError, UncertainBotSwitchError } from '../../../bots/bot-controller-store'
 import { structuredTargetSelectionsEqual } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { targets } from './bot-chat-target-list'
-import { BotLaunchSchema } from '../../../../shared/bots/bot-launch'
+import { prepareSwitchSave } from './bot-chat-switch-save'
 import { randomUUID } from 'node:crypto'
 import { isBotAgent } from '../../../../shared/bot-types'
 import { BotChatTargets } from '../../../../shared/rpc-contract/bots-params'
@@ -175,26 +175,13 @@ async function switchBot(ctx: RpcContext, change: Change) {
       }
       revisions.set(row.id, r.after.revision)
     }
-    const latest = targets(ctx, undefined, home)
-    if (
-      ctx.signal?.aborted ||
-      latest.length !== revisions.size ||
-      new Set(latest.map((row) => row.id)).size !== revisions.size ||
-      latest.some((row) => row.state !== 'idle' || revisions.get(row.id) !== row.revision)
-    ) {
-      return result('stale')
-    }
-    const choice = latest.find((c) => c.id === home.id)?.current
+    const choice = targets(ctx, home.id, home)[0]?.current
     if (!choice || choice.agent !== agent) {
       return result('stale')
     }
     const launch = coordination.botSwitchLaunch(bot, change, choice)
-    if (launch && !BotLaunchSchema.safeParse(launch).success) {
-      return result('unsupported')
-    }
-    const saved = await batch.save(() =>
-      coordination.saveBotDefault(ctx.runtime.bots, bot, homeId, owner, agent, launch, ctx.signal)
-    )
+    const save = await prepareSwitchSave(ctx, bot, homeId, owner, agent, launch)
+    const saved = await batch.save(() => save(targets(ctx, undefined, home), revisions))
     committed = saved.providerSwitchCommit === owner
     if (!committed || saved.agent !== agent || saved.chatSessionId !== bot.chatSessionId) {
       return result('stale')
@@ -213,6 +200,9 @@ async function switchBot(ctx: RpcContext, change: Change) {
       .some((b) => b.id === bot.id && b.providerSwitchCommit === owner)
     if (committed) {
       return { ...result('applied'), retainedOptions }
+    }
+    if (error instanceof InvalidArgumentError) {
+      return result('unsupported')
     }
     return result(error instanceof StaleBotSetupError ? 'stale' : 'unknown')
   })

@@ -1,3 +1,4 @@
+import { prepareSwitchSave } from '../runtime/rpc/methods/bot-chat-switch-save'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import type { AgentSessionModelCatalogResult } from '../../shared/agent-session/agent-session-wire'
@@ -93,12 +94,27 @@ function makeHarness(args: {
     expect(run(updates, caller)).resolves.toEqual(expected)
   const fail = (updates: BotUpdateParams['updates'], re: RegExp, caller?: RpcCallerIdentity) =>
     expect(prepare(updates, caller)).rejects.toThrow(re)
-  return { prepare, run, ok, fail, readCatalog }
+  return { runtime, prepare, run, ok, fail, readCatalog }
 }
 
 afterEach(() => vi.restoreAllMocks())
 
 describe('bot-agent-setup-validation', () => {
+  it('rejects an unsupported model even if the fleet already uses the requested agent', async () => {
+    const bot = botOf('claude')
+    const { runtime } = makeHarness({ bot, catalogs: { claude: liveCatalog(CLAUDE_MODELS) } })
+    await expect(
+      prepareSwitchSave(
+        { runtime, caller: LOCAL_CLI_RPC_CALLER },
+        bot,
+        'home',
+        'switch',
+        'claude',
+        { model: 'gemini-4-neon-high' }
+      )
+    ).rejects.toThrow(/not available for claude/)
+  })
+
   it('enforces the setupEdit wire contract on BotUpdate', () => {
     const ok = (updates: unknown) => BotUpdate.safeParse({ botId: 'b1', updates }).success
     expect(ok({ setupEdit: {} })).toBe(false)
