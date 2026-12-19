@@ -104,7 +104,7 @@ export function acpSelectByCategory(
   const option = options.find((entry) =>
     category === 'model'
       ? entry.type === 'select' && (entry.category === category || entry.id === 'model')
-      : entry.category === category
+      : entry.type === 'select' && entry.category === category
   )
   return option?.type === 'select' ? option : null
 }
