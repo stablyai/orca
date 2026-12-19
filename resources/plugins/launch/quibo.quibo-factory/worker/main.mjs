@@ -1,3 +1,4 @@
+import { watchNeedsOmar } from './alerts.mjs'
 import { createPhaseMapper, COLUMN_IDS } from './phase-columns.mjs'
 import { registerCompose } from './compose.mjs'
 import { registerDetail } from './detail.mjs'
@@ -23,7 +24,7 @@ export default async function activate(orca) {
   bindProjects(projects.session)
   registerInbox(orca)
   watchUnread(orca)
-  registerNeedsOmar(orca)
+  watchNeedsOmar(orca, registerNeedsOmar(orca))
   registerCompose(orca, projects.session)
   registerDetail(orca)
   registerSampleMode(orca)
