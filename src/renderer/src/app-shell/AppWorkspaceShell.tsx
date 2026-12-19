@@ -198,6 +198,14 @@ export function AppWorkspaceShell(props: {
             ? ''
             : undefined
         }
+        // Why: the right panel's header sits outside the workspace subtree, so it reads the measured width here, only while stacked.
+        style={
+          stacked
+            ? ({
+                '--collapsed-sidebar-header-width': `${layout.collapsedSidebarHeaderWidth}px`
+              } as React.CSSProperties)
+            : undefined
+        }
         data-shell-card-no-status-bar={layout.statusBarShown === false ? '' : undefined}
         data-workspace-window={layout.workspaceWindowMode ? '' : undefined}
         data-bot-window={layout.botWindowMode ? '' : undefined}

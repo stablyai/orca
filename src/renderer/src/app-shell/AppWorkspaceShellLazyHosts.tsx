@@ -125,7 +125,9 @@ export function RightSidebarLoadingFallback({
     activityBarSideWidth: activityBarWidth,
     onResizeEnd: () => onResizingChange?.(false)
   })
-  useEffect(() => () => onResizingChange?.(false), [onResizingChange])
+  // A placement change turns the axis and drops the drag without onResizeEnd, so release the parent's resizing flag.
+  const stacked = layout.rightSidebarStacked === true
+  useEffect(() => () => onResizingChange?.(false), [stacked, onResizingChange])
   const tabTitle = panel
     ? (items.visibleItems.find((item) => item.id === panel)?.title ??
       getRightSidebarTabLabel(panel, t))
