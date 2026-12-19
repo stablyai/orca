@@ -4202,6 +4202,7 @@
       "accountUnavailable": "該帳戶無法在此電腦上執行終端機。",
       "signInFirst": "請先登入該帳戶。",
       "busy": "另一個重新啟動或終端機正在使用此對話。請稍後再試，或先停止那個終端機中的 Claude。",
+      "otherProgram": "此終端機中正在執行其他程式。請先結束它，然後再試一次。",
       "restartFailed": "終端機無法重新啟動。請重新啟動以繼續對話。",
       "historyElsewhere": "此對話儲存在 Orca 未管理的 Claude 資料夾中，因此其他帳戶無法繼續該對話。",
       "historyUnreachable": "該帳戶無法存取此對話的歷史記錄，因此無法繼續該對話。",
