@@ -247,3 +247,6 @@ export const SetTargetSelectionParams = lazyZodSchema(() =>
 )
 
 export const OptionsParams = lazyZodSchema(() => z.object({ sessionId: SessionId }).strict())
+export const ChatCloseParams = lazyZodSchema(() =>
+  z.union([OptionsParams, z.object({ idleSessionId: SessionId }).strict()])
+)

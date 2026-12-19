@@ -139,11 +139,14 @@ function readWork(
       if (newest.kind !== 'newest-turn') {
         throw new Error('journal newest turn read returned a different answer')
       }
+      const prompts = [...context.select({ kind: 'pending-prompts' })]
       return {
         kind: 'child-work',
+        // Restart can hide a dead writer's work before its journal settlement succeeds.
+        unsettled: newest.turn?.state === 'running' || prompts.length > 0,
         working: work.working(),
         activeTurn: work.activeTurn() !== null,
-        actionablePrompt: [...context.select({ kind: 'pending-prompts' })].some(
+        actionablePrompt: prompts.some(
           ({ item }) => work.isCurrentItem(item.itemId) && context.displayed(item.itemId) !== null
         ),
         newestTurnCompletedAt: newest.turn?.completedAt

@@ -1,6 +1,7 @@
 import { defineLayoutWriteMethod } from '../../../layout-write-method'
 import { callerTabPerson } from '../../../../../bots/team-share/teammate-rules'
-import { OptionsParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+import { ChatCloseParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
+import { closeIdleChat } from './close-idle-chat'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
@@ -21,9 +22,12 @@ export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
   name: 'agentSession.close',
   permission: 'workspace',
   share: 'not-shared',
-  params: OptionsParams,
+  params: ChatCloseParams,
   handler: async (params, ctx) => {
     requireStructuredCapability(ctx)
+    if ('idleSessionId' in params) {
+      return closeIdleChat(params.idleSessionId, ctx)
+    }
     // A bot's thread or run keeps working when its tab closes; it waits in the bot's Activity.
     const keepRunning = runsForBot(ctx.runtime.bots, params.sessionId)
     // Record close before requiring host so even failed closes fence racing creates.
