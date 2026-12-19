@@ -260,7 +260,7 @@ async function verifyRejectedHistoryDest(ctx: SetupLinkContext, rel: string, det
       existing?.isSymbolicLink() &&
       (detached || (await isUnsafeHistoryLink(ctx.dir, target, ctx.extCtx.geminiRoot)))
     ) {
-      throw pathErr(`Unsafe history link remains after rejection: ${target}`)
+      throw pathErr(`Unsafe history link: ${target}`)
     }
   } catch (e) {
     ctx.failPathOrWarn(e)
@@ -300,13 +300,14 @@ export async function syncBridgeLink(
   })
   if (res?.status === 'rejected') {
     ctx.warnings.push(res.reason)
-    if (isHistory) {
-      await verifyRejectedHistoryDest(ctx, rel, res.detached)
-    }
   } else if (res?.status === 'error') {
     ctx.warn(res.error)
     if (isHistory) {
       await detachOrVerifyLink(ctx.dir, rel, ctx.extCtx, true).catch(ctx.failPathOrWarn)
     }
+    return
+  }
+  if (isHistory && res && res.status !== 'linked') {
+    await verifyRejectedHistoryDest(ctx, rel, res.status === 'rejected' && res.detached)
   }
 }
