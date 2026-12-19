@@ -262,11 +262,13 @@ describe('mobile crash reports', () => {
 
     // iOS reports each fatal's own abort as a native crash in a later period, repeats included: once each.
     expect(store.record({ ...fatalInput })).toBeNull()
-    const period = { from: NOW + 60_000, to: NOW + 60_000 }
-    // A diagnostic for a period that ended before the errors is some other crash.
+    // The window the caller draws around the native record must hold the error's own time.
+    const window = { from: NOW - 60_000, to: NOW + 5_000 }
     expect(store.takeNativeEcho({ from: NOW - 3_600_000, to: NOW - 1_800_000 })).toBe(false)
-    expect(store.takeNativeEcho(period)).toBe(true)
-    expect(store.takeNativeEcho(period)).toBe(true)
-    expect(store.takeNativeEcho(period)).toBe(false)
+    // A native record from another build is another crash.
+    expect(store.takeNativeEcho({ ...window, build: '0.0.39 211' })).toBe(false)
+    expect(store.takeNativeEcho({ ...window, build: '0.0.40 212' })).toBe(true)
+    expect(store.takeNativeEcho(window)).toBe(true)
+    expect(store.takeNativeEcho(window)).toBe(false)
   })
 })

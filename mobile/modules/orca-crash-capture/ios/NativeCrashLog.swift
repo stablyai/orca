@@ -6,8 +6,10 @@ enum NativeCrashLog {
   private static let maxEntries = 5
   private static let lock = NSLock()
 
+  // In Caches, which no backup or device transfer copies: an entry is not redacted until JS turns it
+  // into a report.
   private static var file: URL? {
-    FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+    FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
       .appendingPathComponent("orca-native-crash.json")
   }
 
@@ -22,22 +24,38 @@ enum NativeCrashLog {
     lock.lock()
     defer { lock.unlock() }
     guard let file else { return }
-    let entries = Array((read(file) + [entry]).suffix(maxEntries))
+    // The id is what JS hands back to `acknowledge` once the entry's report is saved.
+    let saved = entry.merging(["ack": UUID().uuidString]) { _, id in id }
+    let entries = Array((read(file) + [saved]).suffix(maxEntries))
     guard let data = try? JSONSerialization.data(withJSONObject: entries) else { return }
     try? FileManager.default.createDirectory(
       at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
     try? data.write(to: file, options: .atomic)
   }
 
-  /// Every saved entry as a JSON array, each handed over once.
-  static func take() -> String {
+  /// Every saved entry as a JSON array, oldest first. Nothing is removed until `acknowledge`.
+  static func pending() -> String {
     lock.lock()
     defer { lock.unlock() }
     guard let file, let data = try? JSONSerialization.data(withJSONObject: read(file)) else {
       return "[]"
     }
-    try? FileManager.default.removeItem(at: file)
     return String(data: data, encoding: .utf8) ?? "[]"
+  }
+
+  /// Forgets the entry with this id and every entry saved before it.
+  static func acknowledge(_ ack: String) {
+    lock.lock()
+    defer { lock.unlock() }
+    guard let file else { return }
+    let entries = read(file)
+    guard let index = entries.firstIndex(where: { $0["ack"] as? String == ack }) else { return }
+    let rest = Array(entries.suffix(from: index + 1))
+    if rest.isEmpty {
+      try? FileManager.default.removeItem(at: file)
+    } else if let data = try? JSONSerialization.data(withJSONObject: rest) {
+      try? data.write(to: file, options: .atomic)
+    }
   }
 
   /// The crashed thread of a MetricKit call stack tree, one "binary 0xoffset uuid" line per frame.

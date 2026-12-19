@@ -15,11 +15,19 @@ export type NativeCrashEntry = {
   /** iOS: the period, in ms since 1970, that the diagnostic covers. */
   from?: number
   to?: number
+  /** Android: when it happened, in ms since 1970. */
+  at?: number
+  /** Android: a fatal JS error as Java saw it; the JS handler normally saved its own report. */
+  jsError?: boolean
+  /** Hand this to `acknowledgeNativeCrashes` once the entry's report is saved. */
+  ack?: string
 }
 
 export type OrcaCrashCaptureModule = {
-  /** Crashes since the last call, as a JSON array of NativeCrashEntry; each is handed over once. */
-  takeNativeCrashes(): string
+  /** Crashes not yet acknowledged, oldest first, as a JSON array of NativeCrashEntry. */
+  pendingNativeCrashes(): string
+  /** Forgets the entry with this `ack` and every entry listed before it. */
+  acknowledgeNativeCrashes(ack: string): void
   /** Throws on the main thread, outside JS: for the crash test only. */
   crashForTest(): void
 }

@@ -9,9 +9,14 @@ class OrcaCrashCaptureModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("OrcaCrashCapture")
 
-    Function("takeNativeCrashes") {
+    Function("pendingNativeCrashes") {
       val context = appContext.reactContext ?: return@Function "[]"
-      NativeCrashLog.take(context.applicationContext)
+      NativeCrashLog.pending(context.applicationContext)
+    }
+
+    Function("acknowledgeNativeCrashes") { ack: String ->
+      appContext.reactContext?.let { NativeCrashLog.acknowledge(it.applicationContext, ack) }
+      Unit
     }
 
     // On the main thread, so no JS call frame turns it into a JS error.

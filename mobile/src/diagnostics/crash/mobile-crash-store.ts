@@ -8,19 +8,28 @@ import {
   type MobileCrashReportInput
 } from './mobile-crash-report'
 
-const MAX_REPORTS = 5
+/** How many reports are kept; an importer with a backlog leaves the unsent ones their place. */
+export const MAX_MOBILE_CRASH_REPORTS = 5
+const MAX_REPORTS = MAX_MOBILE_CRASH_REPORTS
 const MAX_SEEN = 64
-// iOS reports the abort that ends a fatal JS error as a native crash, in a diagnostic that covers a
-// period ending after the error: a day's reporting period at most, or the moment of the next launch.
-const NATIVE_ECHO_LEAD_MS = 24 * 60 * 60 * 1000
-const NATIVE_ECHO_LAG_MS = 5 * 60 * 1000
+// A fatal JS error whose own native record (iOS's abort, Android's JavascriptException) has not been
+// read yet; `build` is "version build", null in a file written before it was kept.
+type NativeEchoMarker = { at: number; build: string | null }
+
+function echoMarker(value: unknown): NativeEchoMarker | null {
+  if (typeof value === 'number') {
+    return { at: value, build: null }
+  }
+  return isRecord(value) && typeof value.at === 'number'
+    ? { at: value.at, build: typeof value.build === 'string' ? value.build : null }
+    : null
+}
 
 type CrashFile = {
   reports: MobileCrashReport[]
   /** Crashes already asked about, as "build signature", oldest first. */
   seen: string[]
-  /** When each fatal JS error was saved whose native echo has not arrived yet. */
-  awaitingNativeEcho: number[]
+  awaitingNativeEcho: NativeEchoMarker[]
 }
 
 /** Synchronous on purpose: a fatal error ends the process as soon as its handler returns. */
@@ -43,10 +52,10 @@ export type MobileCrashStore = {
   dismiss: (id: string) => void
   markSent: (id: string) => void
   /**
-   * True once per fatal JS error saved up to a day before the period ended: the native crash that
-   * period reports is that error's own abort.
+   * True once per fatal JS error saved between `from` and `to` by the same build (when both sides
+   * know theirs): the native record being read is that error's own, and its report already exists.
    */
-  takeNativeEcho: (period: { from: number; to: number }) => boolean
+  takeNativeEcho: (match: { from: number; to: number; build?: string }) => boolean
   /** Called with each report recorded while the app keeps running. */
   subscribe: (listener: (report: MobileCrashReport) => void) => () => void
 }
@@ -111,7 +120,8 @@ export function createMobileCrashStore(deps: {
           .filter((key): key is string => typeof key === 'string')
           .slice(-MAX_SEEN),
         awaitingNativeEcho: list(file.awaitingNativeEcho)
-          .filter((at): at is number => typeof at === 'number')
+          .map(echoMarker)
+          .filter((marker) => marker !== null)
           .slice(-MAX_REPORTS)
       }
     } catch {
@@ -161,7 +171,10 @@ export function createMobileCrashStore(deps: {
       // Even a repeat ends in an abort that iOS will report.
       const awaitingNativeEcho =
         report.reason === 'fatal-js-error'
-          ? [...file.awaitingNativeEcho, Date.parse(report.createdAt)].slice(-MAX_REPORTS)
+          ? [
+              ...file.awaitingNativeEcho,
+              { at: Date.parse(report.createdAt), build: `${report.appVersion} ${report.appBuild}` }
+            ].slice(-MAX_REPORTS)
           : file.awaitingNativeEcho
       if (seenKey !== null && file.seen.includes(seenKey)) {
         // A fault repeating while its report is on hold is the one being decided on now.
@@ -232,11 +245,14 @@ export function createMobileCrashStore(deps: {
     },
     dismiss: (id) => setStatus(id, 'dismissed'),
     markSent: (id) => setStatus(id, 'sent'),
-    takeNativeEcho(period) {
+    takeNativeEcho(match) {
       try {
         const file = read()
         const echo = file.awaitingNativeEcho.findIndex(
-          (at) => at >= period.from - NATIVE_ECHO_LEAD_MS && at <= period.to + NATIVE_ECHO_LAG_MS
+          ({ at, build }) =>
+            at >= match.from &&
+            at <= match.to &&
+            (build === null || match.build === undefined || build === match.build)
         )
         if (echo === -1) {
           return false
@@ -244,7 +260,7 @@ export function createMobileCrashStore(deps: {
         deps.file.write(
           JSON.stringify({
             ...file,
-            awaitingNativeEcho: file.awaitingNativeEcho.filter((_at, index) => index !== echo)
+            awaitingNativeEcho: file.awaitingNativeEcho.filter((_marker, index) => index !== echo)
           })
         )
         return true
