@@ -248,7 +248,12 @@ export function MobileSessionCommandDock({
       <View ref={keepsKeyboard}>
         {phoneDock ? (
           // The field still takes every keystroke and IME composition; the toolbar replaces its face.
-          <View style={dockStyles.hiddenLiveField} pointerEvents="none">
+          <View
+            style={dockStyles.hiddenLiveField}
+            pointerEvents="none"
+            accessibilityElementsHidden={Boolean(terminalMessageMode)}
+            importantForAccessibility={terminalMessageMode ? 'no-hide-descendants' : 'auto'}
+          >
             {liveField}
           </View>
         ) : (

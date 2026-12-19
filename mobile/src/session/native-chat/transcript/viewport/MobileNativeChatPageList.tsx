@@ -231,8 +231,8 @@ export function MobileNativeChatPageList({
     keepPlace,
     latest,
     revealUndrawn: (index) => {
-      const { keys: rows, n, rowKeys: scoped } = latest.current
-      setDrawn({ scope: scoped.scope, firstKey: rows[index]!, count: n - index })
+      const { keys: rows, last: curLast, rowKeys: scoped } = latest.current
+      setDrawn(chatWindow.drawnStateFor(scoped.scope, rows, index, Math.max(curLast, index + 1)))
     }
   })
 
@@ -274,7 +274,7 @@ export function MobileNativeChatPageList({
   useMobileNativeChatPageItemJump({
     itemJump,
     scroller,
-    forgetPlace,
+    forgetPlace: () => (cancelAlign(), forgetPlace()),
     first,
     write,
     keepDrawn: (at) => setDrawn(chatWindow.drawnStateFor(rowKeys.scope, keys, at, last))

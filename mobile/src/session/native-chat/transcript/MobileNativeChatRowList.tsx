@@ -264,8 +264,8 @@ function MobileNativeChatNativeRowList({
         if (index === -1) {
           return
         }
-        const y = jump.layouts.get(key)
-        // Commit the next row before the deferred jump, so a second tap chains from it.
+        // Commit the next row and retire any prior retry before the deferred jump.
+        jump.retry = null
         jump.inflightKey = key
         if (jump.jumpFrame !== 0) {
           cancelAnimationFrame(jump.jumpFrame)
@@ -275,14 +275,20 @@ function MobileNativeChatNativeRowList({
           if (jump.inflightKey !== key) {
             return
           }
+          const currentIndex = jump.rows.findIndex((row) => jump.keyOf(row) === key)
+          if (currentIndex === -1) {
+            jump.inflightKey = null
+            return
+          }
+          const currentY = jump.layouts.get(key)
           withOwnedScroll(jump, () => {
-            if (y !== undefined && 'key' in chosen && (y > 0 || index === 0)) {
+            if (currentY !== undefined && 'key' in chosen && (currentY > 0 || currentIndex === 0)) {
               jump.retry = null
-              flatRef.current?.scrollToOffset({ offset: y, animated })
-              return
+              flatRef.current?.scrollToOffset({ offset: currentY, animated })
+            } else {
+              jump.retry = { key, index: currentIndex, left: 2, animated }
+              flatRef.current?.scrollToIndex({ index: currentIndex, viewPosition: 0, animated })
             }
-            jump.retry = { key, index, left: 2, animated }
-            flatRef.current?.scrollToIndex({ index, viewPosition: 0, animated })
           })
         })
       }
@@ -290,16 +296,9 @@ function MobileNativeChatNativeRowList({
     attach(handle)
     return () => {
       attach(null)
-      jump.retry = null
-      jump.inflightKey = null
-      if (jump.refreshFrame !== 0) {
-        cancelAnimationFrame(jump.refreshFrame)
-        jump.refreshFrame = 0
-      }
-      if (jump.jumpFrame !== 0) {
-        cancelAnimationFrame(jump.jumpFrame)
-        jump.jumpFrame = 0
-      }
+      jump.retry = jump.inflightKey = null
+      ;[jump.refreshFrame, jump.jumpFrame].forEach((f) => f && cancelAnimationFrame(f))
+      jump.refreshFrame = jump.jumpFrame = 0
     }
   }, [attach, jump])
 
@@ -332,30 +331,40 @@ function MobileNativeChatNativeRowList({
             }}
             onScrollToIndexFailed={(info) => {
               const pending = jump.retry
-              if (!pending || pending.left <= 0) {
+              if (!pending) {
                 return
               }
+              const findIndex = () => jump.rows.findIndex((row) => jump.keyOf(row) === pending.key)
+              const clearPending = () => {
+                jump.retry = null
+                jump.inflightKey = jump.inflightKey === pending.key ? null : jump.inflightKey
+              }
+              const currentIndex = findIndex()
+              if (pending.left <= 0 || currentIndex === -1) {
+                return clearPending()
+              }
               pending.left -= 1
-              // averageItemLength 0 would scroll to the top and drop the pending row.
               if (info.averageItemLength > 0) {
-                withOwnedScroll(jump, () => {
-                  flatRef.current?.scrollToOffset({
-                    offset: info.averageItemLength * info.index,
-                    animated: pending.animated
-                  })
-                })
+                const offset = info.averageItemLength * currentIndex
+                withOwnedScroll(jump, () =>
+                  flatRef.current?.scrollToOffset({ offset, animated: pending.animated })
+                )
               }
               requestAnimationFrame(() => {
                 if (jump.retry !== pending) {
                   return
                 }
-                withOwnedScroll(jump, () => {
+                const retryIndex = findIndex()
+                if (retryIndex === -1) {
+                  return clearPending()
+                }
+                withOwnedScroll(jump, () =>
                   flatRef.current?.scrollToIndex({
-                    index: info.index,
+                    index: retryIndex,
                     viewPosition: 0,
                     animated: pending.animated
                   })
-                })
+                )
               })
             }}
             onScrollBeginDrag={() => {
@@ -393,7 +402,7 @@ function MobileNativeChatNativeRowList({
             onContentSizeChange={tail.pinToTailAfterContentResize}
             onLayout={(event) => {
               jump.viewportHeight = event.nativeEvent.layout.height
-              tail.pinToTail()
+              tail.pinToTail(event)
             }}
             maintainVisibleContentPosition={mobileNativeChatRowAnchor(hasHeader)}
             viewabilityConfig={VIEWABILITY_CONFIG}

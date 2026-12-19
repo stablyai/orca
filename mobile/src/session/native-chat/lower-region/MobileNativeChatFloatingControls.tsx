@@ -95,6 +95,7 @@ function ChatJumpButton({
     >
       <Animated.View style={{ opacity: shownValue, transform: [{ scale }] }}>
         <Pressable
+          accessibilityRole="button"
           accessibilityLabel={shown ? label : undefined}
           disabled={!shown}
           focusable={shown}

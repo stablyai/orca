@@ -24,6 +24,7 @@ export function useTerminalMessageSendAction(
     deviceTokenRef,
     liveInputRef,
     liveInputFocusTimerRef,
+    flushPendingLiveInputBeforeExternalSend,
     getSendCompletionGeneration,
     canSend,
     messageInputRef,
@@ -32,6 +33,8 @@ export function useTerminalMessageSendAction(
     toggleTerminalMessageMode
   } = scope
   const sendingMessageRef = useRef(false)
+  const latestDraftRef = useRef(terminalDraft)
+  latestDraftRef.current = terminalDraft
 
   // Message mode: the composed line plus Enter; a refused send keeps the text to retry.
   async function handleSendTerminalMessage() {
@@ -42,6 +45,11 @@ export function useTerminalMessageSendAction(
     sendingMessageRef.current = true
     const sendOrigin = { tab: activeSessionTab, generation: getSendCompletionGeneration() }
     try {
+      const flushed = await flushPendingLiveInputBeforeExternalSend(activeHandle)
+      if (!flushed) {
+        triggerError()
+        return
+      }
       const response = await sendTerminalOrderedInput(
         client,
         buildTerminalSendParams({
@@ -53,13 +61,19 @@ export function useTerminalMessageSendAction(
         TERMINAL_INPUT_SEND_OPTIONS
       )
       const accepted = terminalInputSend.interpret(response) === true
+      let draftUnchanged = latestDraftRef.current === draft
       if (accepted) {
         terminalRefs.current.get(activeHandle)?.scrollToBottom()
-        setTerminalDraft(activeHandle, (current) => (current === draft ? '' : current))
+        setTerminalDraft(activeHandle, (current) => {
+          draftUnchanged = current === draft
+          return draftUnchanged ? '' : current
+        })
       } else {
         triggerError()
       }
-      dismissKeyboardAfterAgentSend(sendOrigin, accepted)
+      if (draftUnchanged) {
+        dismissKeyboardAfterAgentSend(sendOrigin, accepted)
+      }
     } catch {
       triggerError()
     } finally {

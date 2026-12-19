@@ -4309,7 +4309,7 @@
       "liveInputLabel": "Прямой ввод в терминал",
       "sendCommand": "Отправить команду",
       "messageAgentPlaceholder": "Сообщение для {{agent}}",
-      "theAgent": "агент",
+      "theAgent": "агента",
       "writeCommandPlaceholder": "Напишите команду и отправьте её",
       "typeIntoTerminal": "Ввод в терминал"
     },

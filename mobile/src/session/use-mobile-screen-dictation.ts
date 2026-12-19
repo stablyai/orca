@@ -117,18 +117,18 @@ export function useMobileScreenDictation(
   const destination = useMobileDictationDestination(nativeChatController)
   // Chat dictation is inserted locally; a terminal's words are typed into it live, while it is the active one.
   const insertHere = (text: string): boolean => {
+    const messageHandle = destination.messageHandle()
+    if (messageHandle) {
+      dictationRouteContextRef.current = null
+      setTerminalDraft?.(messageHandle, (current) => insertDictationText(current, text, null).text)
+      return true
+    }
     if (destination.landsInChat(showNativeChatRef.current)) {
       if (destination.insertInChat(text)) {
         host.announce(dictationAnnounceCopy.inserted())
       } else {
         keepUndeliveredDictation(text)
       }
-      return true
-    }
-    const messageHandle = destination.messageHandle()
-    if (messageHandle) {
-      dictationRouteContextRef.current = null
-      setTerminalDraft?.(messageHandle, (current) => insertDictationText(current, text, null).text)
       return true
     }
     const routeContext = dictationRouteContextRef.current

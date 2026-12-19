@@ -84,9 +84,13 @@ function resetCopy(
     hour: 'numeric',
     minute: '2-digit'
   })
+  const remainingMs = resetsAt - now
+  if (remainingMs <= 0) {
+    return when
+  }
   return t('composerUsage.window.resets', 'Resets {{when}} · in {{duration}}', {
     when,
-    duration: formatResetDuration(resetsAt - now)
+    duration: formatResetDuration(remainingMs)
   })
 }
 

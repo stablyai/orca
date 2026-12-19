@@ -28,31 +28,40 @@ function entryFor(client: AccountsSnapshotClient): Entry {
 
 function startStream(client: AccountsSnapshotClient, entry: Entry): () => void {
   let stopped = false
+  let streamDelivered = false
+  const notify = (): void => {
+    for (const listener of entry.listeners) {
+      listener()
+    }
+  }
   const accept = (value: unknown): void => {
     try {
       entry.snapshot = decodeAccountsSnapshot(value)
     } catch {
       return
     }
-    for (const listener of entry.listeners) {
-      listener()
-    }
+    notify()
   }
   const unsubscribe = client.subscribe('accounts.subscribe', null, (payload) => {
-    if (
-      payload &&
-      typeof payload === 'object' &&
-      'type' in payload &&
-      (payload.type === 'ready' || payload.type === 'snapshot') &&
-      'snapshot' in payload
-    ) {
+    if (!payload || typeof payload !== 'object' || !('type' in payload)) {
+      return
+    }
+    if ((payload.type === 'ready' || payload.type === 'snapshot') && 'snapshot' in payload) {
+      streamDelivered = true
       accept(payload.snapshot)
+    } else if (payload.type === 'usageDelta' && 'rateLimits' in payload && entry.snapshot) {
+      streamDelivered = true
+      accept({
+        ...entry.snapshot,
+        rateLimits: payload.rateLimits,
+        ...('usageRevision' in payload ? { usageRevision: payload.usageRevision } : {})
+      })
     }
   })
   // Hosts without the stream still answer the one-shot list; a streamed snapshot is never older.
   void client.sendRequest('accounts.list').then(
     (res) => {
-      if (!stopped && entry.snapshot === null && res.ok) {
+      if (!stopped && !streamDelivered && res.ok) {
         accept(res.result)
       }
     },

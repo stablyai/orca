@@ -234,8 +234,16 @@ export function useMobileNativeChatPreviousAlign<S extends MobileNativeChatScrol
       }
       const { latest } = argsRef.current
       const at = latest.current.indexOf.get(pending.key)
+      if (at === undefined) {
+        pendingAlign.current = null
+        aligning.current = false
+        if (inflightKey.current === pending.key) {
+          inflightKey.current = null
+        }
+        return
+      }
       // Still outside the draw window: wait for reveal instead of spending a retry.
-      if (at === undefined || at < latest.current.first) {
+      if (at < latest.current.first) {
         return
       }
       pending.left -= 1
