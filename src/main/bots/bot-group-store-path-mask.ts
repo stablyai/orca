@@ -17,6 +17,7 @@ const SLASH = /[\\/]/
 export function maskStorePaths(words: string, mask: string): string {
   const codeSpans = indexCodeSpans(words).entries()
   let codeSpan = codeSpans.next().value
+  let codeOpen = -1
   let codeStart = -1
   let codeEnd = -1
   let masked = ''
@@ -31,11 +32,14 @@ export function maskStorePaths(words: string, mask: string): string {
       if (open > 0 && !ROOT_BOUNDARY.test(words[open - 1])) {
         continue
       }
+      codeOpen = open
       codeStart = skipMarkdownBacktickRun(words, open)
       codeEnd = close - (codeStart - open)
     }
     let end = entry.index + entry[0].length
-    const inCode = end <= codeEnd
+    const inCode =
+      end <= codeEnd &&
+      (isRoot(words, codeStart, codeStart) || !hasEarlierRoot(words, codeOpen, last))
     const start = pathStart(words, entry.index, last, inCode ? codeStart : -1)
     const ceiling = inCode ? codeEnd : words.length
     while (end < ceiling && !PATH_END.test(words[end])) {
@@ -45,6 +49,19 @@ export function maskStorePaths(words: string, mask: string): string {
     last = end
   }
   return masked + words.slice(last)
+}
+
+function hasEarlierRoot(words: string, before: number, floor: number): boolean {
+  for (
+    let index = before - 1;
+    index >= floor && words[index] !== '\n' && words[index] !== '"';
+    index--
+  ) {
+    if (isRoot(words, index, -1)) {
+      return true
+    }
+  }
+  return false
 }
 
 /** Where the path holding the store folder at `at` begins, no earlier than `floor`: its leftmost
