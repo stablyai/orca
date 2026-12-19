@@ -50,16 +50,25 @@ export function encodeLiteralEntities(value: string): string {
   return value.replace(ENTITY_REFERENCE, '&amp;$1;')
 }
 
-function encodeOutsideCode(value: string, encode: (plain: string) => string): string {
+function encodeOutsideCode(
+  value: string,
+  encode: (plain: string) => string,
+  skipUrls = false
+): string {
   const codeSpans = createRawMarkdownCodeSpanScanner(value)
+  const pattern = skipUrls && /https?:\/\//.test(value) ? /https?:\/\/[^\s<>]*|`+/g : /`+/g
   let encoded = ''
   let plainStart = 0
-  for (const run of value.matchAll(/`+/g)) {
-    const spanEnd = run.index < plainStart ? null : codeSpans.findSpanEnd(run.index)
+  for (let m = pattern.exec(value); m; m = pattern.exec(value)) {
+    if (m[0].charCodeAt(0) === 104 /* h: https?:// */) {
+      continue
+    }
+    const spanEnd = m.index < plainStart ? null : codeSpans.findSpanEnd(m.index)
     if (spanEnd !== null) {
-      encoded += encode(value.slice(plainStart, run.index))
-      encoded += value.slice(run.index, spanEnd)
+      encoded += encode(value.slice(plainStart, m.index))
+      encoded += value.slice(m.index, spanEnd)
       plainStart = spanEnd
+      pattern.lastIndex = spanEnd
     }
   }
   return encoded + encode(value.slice(plainStart))
@@ -88,19 +97,26 @@ function hasOddBackslashesBefore(text: string, index: number): boolean {
 
 /**
  * Spells out punctuation in inline text: mode 0 keeps literal entities outside code spans;
- * bit 1 encodes literal emphasis punctuation, bit 2 encodes link-label brackets and backticks.
+ * bit 1 encodes literal emphasis punctuation, bit 2 encodes link-label brackets and backticks,
+ * bit 8 marks link labels so backticks inside URLs cannot mask later punctuation from escaping.
  */
 export function encodeInlineText(value: string, flags: number): string {
   const mode = flags & 3
+  const skipUrls = (flags & 8) !== 0
   if (mode === 0) {
-    return encodeLiteralEntitiesOutsideCode(value)
+    if (!value.includes('&')) {
+      return value
+    }
+    return value.includes('`')
+      ? encodeOutsideCode(value, encodeLiteralEntities, skipUrls)
+      : encodeLiteralEntities(value)
   }
   const brackets = (mode & 2) !== 0
   const emphasis = (mode & 1) !== 0
   const pattern = brackets && emphasis ? /[[\]`*_]|~~+/g : brackets ? /[[\]`]/g : /[*_]|~~+/g
   const encode = (plain: string) =>
     encodeLiteralEntities(plain).replace(pattern, encodeReferenceRun)
-  return value.includes('`') ? encodeOutsideCode(value, encode) : encode(value)
+  return value.includes('`') ? encodeOutsideCode(value, encode, skipUrls) : encode(value)
 }
 
 /** An image alt ends at its first unescaped `]`; inside a link label an unescaped `[` breaks it too, and a trailing odd `\` escapes the closing `]`. */

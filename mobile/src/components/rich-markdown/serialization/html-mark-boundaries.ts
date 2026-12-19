@@ -2,6 +2,7 @@ import { isPunctAt, isWordAt } from './markdown-emphasis-boundaries'
 import { edgeRun, encodeEdge, nonEmpty, oddBsAt, resolveUnder } from './html-emphasis-delimiter'
 import { readsAsLinkLabel } from './html-inline-elements'
 import { bareUrlLinkEnd } from './markdown-inline-scanners'
+import { endsWithUrl } from './markdown-code-span-boundaries'
 
 // Local numeric constants allow esbuild to constant-fold offsets in the mobile web eager bundle.
 const PART_PLAIN = 0
@@ -9,6 +10,7 @@ const PART_OTHER = 1
 const PART_OPEN_DELIM = 2
 const PART_CLOSE_DELIM = 3
 const PART_BREAK = 4
+const PART_CODE = 5
 const MARK_STRIDE = 5
 const M_OPEN = 0
 const M_CLOSE = 1
@@ -69,8 +71,13 @@ export function finalizeMarks(
       const afterOpen = nonEmpty(parts, i, 1)
       const left = beforeClose !== -1 ? parts[beforeClose]! : ''
       const right = afterOpen !== -1 ? parts[afterOpen]! : ''
+      const oneCodePlain =
+        (partKinds[beforeClose] === PART_CODE && partKinds[afterOpen] === PART_PLAIN) ||
+        (partKinds[beforeClose] === PART_PLAIN &&
+          partKinds[afterOpen] === PART_CODE &&
+          !endsWithUrl(parts, partKinds, active, active.length - 2))
       const collide =
-        (left.endsWith('`') && right.startsWith('`')) ||
+        (left.endsWith('`') && right.startsWith('`') && !oneCodePlain) ||
         (beforeClose !== -1 &&
           partKinds[beforeClose] === PART_OTHER &&
           /^https?:\/\//i.test(left) &&
