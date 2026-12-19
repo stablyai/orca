@@ -14,6 +14,7 @@ Each row also shows the session's context size, amber from 250k tokens and red f
 takes the session id herdr reports (install the herdr agent integration) and reads the usage numbers
 from the end of that Claude Code or Codex transcript on the same machine, so the figure is as of the
 last response. Claude transcripts do not state the window size, so only Codex rows show a percent.
+A banner at the top lists the Architect and any worker at 300k or more, including ones past the list cap.
 **Compact** types `/compact` into that row's pane, only when clicked and only while it is idle or done.
 A worker idle or done for over 20 minutes (last transcript write, or time watched without one) shows how
 long. **Close idle workers** lists them and, once confirmed, closes each pane only if a fresh read still

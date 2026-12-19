@@ -21987,5 +21987,6 @@ export {
   compactTargetError,
   createContextReader,
   createHerdrAdapter,
-  createIdleTracker
+  createIdleTracker,
+  parseWorkerName
 };
