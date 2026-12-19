@@ -298,6 +298,26 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
 
   // Desktop mode prevents mobile fit until a deliberate gesture; 'desktop-restore-hold' is cleared by explicit mobile open.
   protected mobileDisplayModes = new Map<string, 'auto' | 'desktop' | 'desktop-restore-hold'>()
+  // Explicit Desktop width pins keyed by stable paneKey so sleep/wake and restarts preserve them.
+  protected pinnedDesktopDisplayModePaneKeys = new Set<string>()
+
+  protected restorePinnedDesktopDisplayMode(ptyId: string, paneKey: string | null): void {
+    if (
+      paneKey &&
+      this.pinnedDesktopDisplayModePaneKeys.has(paneKey) &&
+      !this.mobileDisplayModes.has(ptyId)
+    ) {
+      this.mobileDisplayModes.set(ptyId, 'desktop')
+    }
+  }
+
+  protected forgetPinnedDesktopDisplayModes(paneKeys: Iterable<string | null>): void {
+    for (const paneKey of paneKeys) {
+      if (paneKey) {
+        this.pinnedDesktopDisplayModePaneKeys.delete(paneKey)
+      }
+    }
+  }
 
   // Keep independent client records per PTY; subscribedAt selects restore baseline, lastActedAt selects the active viewport (docs/mobile-presence-lock.md).
   protected mobileSubscribers = new Map<

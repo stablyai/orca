@@ -325,11 +325,12 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       !options.hostLost &&
       !options.paneRespawning
     ) {
-      this.retireExitedCoordinatorRuns(
-        new Set([...exitPaneKeys, ...exitedSurfaces.map((s) => s.paneKey)]),
-        ptyId,
-        exitIncarnationId
-      )
+      const permanentExitPaneKeys = new Set([
+        ...exitPaneKeys,
+        ...exitedSurfaces.map((s) => s.paneKey)
+      ])
+      this.forgetPinnedDesktopDisplayModes(permanentExitPaneKeys)
+      this.retireExitedCoordinatorRuns(permanentExitPaneKeys, ptyId, exitIncarnationId)
     }
     this.pruneDisconnectedPtyRecords()
     if (pty && endedOnItsOwn && !preservesIntentionallyStoppedSurface) {

@@ -1,5 +1,10 @@
 import { useRef, useCallback } from 'react'
 import { terminalDisplayModeSet } from '../mobile-session-terminal-operations'
+import {
+  saveTerminalDisplayModeChoice,
+  useSyncShellTerminalDisplayModes
+} from '../../../storage/terminal-display-mode-preferences'
+import { terminalTabIdForHandle } from './terminal-display-mode-restore'
 import { useMobileNativeChatTerminalStream } from '../../../session/native-chat/conversation/use-mobile-native-chat-terminal-stream'
 import type { MobileSessionTerminalSubscriptionModel } from './use-mobile-session-terminal-subscription'
 
@@ -24,6 +29,7 @@ export function useMobileSessionTerminalStreamDisplay(
     unsubscribeTerminal,
     subscribeToTerminal
   } = scope
+  useSyncShellTerminalDisplayModes()
   const nativeChatStream = useMobileNativeChatTerminalStream({
     showNativeChat,
     activeHandle,
@@ -52,9 +58,11 @@ export function useMobileSessionTerminalStreamDisplay(
       const next: 'auto' | 'desktop' =
         current === 'auto' || current === 'phone' ? 'desktop' : 'auto'
       const viewport = getTerminalPaneViewport?.(handle).viewportRef.current ?? viewportRef.current
+      const tabId = terminalTabIdForHandle(scope.sessionTabsRef?.current, handle, activeSessionTab)
+      const { hostId, worktreeId } = scope
       toggleInFlightRef.current.add(handle)
       try {
-        await terminalDisplayModeSet.request(client, {
+        const response = await terminalDisplayModeSet.request(client, {
           terminal: handle,
           mode: next,
           // Requesting auto explicitly takes the input floor and phone dimensions.
@@ -64,6 +72,10 @@ export function useMobileSessionTerminalStreamDisplay(
           // Measure viewport live so pre-measure subscriptions can switch to auto successfully.
           ...(viewport && next === 'auto' ? { viewport } : {})
         })
+        if (!terminalDisplayModeSet.interpret(response).accepted) {
+          return
+        }
+        void saveTerminalDisplayModeChoice(hostId, worktreeId, tabId, next)
       } catch {
         // Mode change failed — server state unchanged, UI stays in sync.
       } finally {

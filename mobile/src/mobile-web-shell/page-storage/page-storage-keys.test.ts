@@ -142,6 +142,17 @@ describe('persisted browser view mode storage key', () => {
     expect(pageReadsStorageKey('orca:browserViewModes', ['orca:browserViewModes'])).toBe(true)
   })
 
+  it('allows session pages to read/write orca:terminalDisplayModes only when negotiated', () => {
+    expect(isPageStorageKey('orca:terminalDisplayModes')).toBe(true)
+    expect(isPageStorageKeyForRoute('orca:terminalDisplayModes', 'host-1', SESSION_ROUTE)).toBe(
+      true
+    )
+    expect(pageReadsStorageKey('orca:terminalDisplayModes', null)).toBe(false)
+    expect(pageReadsStorageKey('orca:terminalDisplayModes', ['orca:terminalDisplayModes'])).toBe(
+      true
+    )
+  })
+
   it('refreshes orca:browserViewModes across two mounted WebViews with separate caches so saving in A preserves B', async () => {
     const nativeStorage: Record<string, string> = {
       'orca:browserViewModes': JSON.stringify([['wt-a:page-a', 'web']])
