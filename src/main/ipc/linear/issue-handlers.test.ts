@@ -83,21 +83,29 @@ describe('linear:createIssue argument boundaries', () => {
 
   it('sends an explicit empty description but omits omitted and whitespace-only descriptions', async () => {
     const invoke = createHandler()
+    const invokeCreating = async (args: Record<string, unknown>) => {
+      const before = createIssueMock.mock.calls.length
+      await expect(invoke(args)).resolves.toMatchObject({ ok: true })
+      expect(createIssueMock.mock.calls).toHaveLength(before + 1)
+      return lastCreateInput()
+    }
 
-    await expect(
-      invoke({ teamId: 'team-1', title: 'Title', description: '' })
-    ).resolves.toMatchObject({ ok: true })
-    expect(lastCreateInput()).toMatchObject({ description: '' })
+    expect(
+      await invokeCreating({ teamId: 'team-1', title: 'Title', description: '' })
+    ).toMatchObject({ description: '' })
 
-    await invoke({ teamId: 'team-1', title: 'Title' })
-    expect(lastCreateInput()).not.toHaveProperty('description')
+    expect(await invokeCreating({ teamId: 'team-1', title: 'Title' })).not.toHaveProperty(
+      'description'
+    )
 
     // The desktop dialog sends whitespace-only text as a description; it stays unset there.
-    await invoke({ teamId: 'team-1', title: 'Title', description: '   ' })
-    expect(lastCreateInput()).not.toHaveProperty('description')
+    expect(
+      await invokeCreating({ teamId: 'team-1', title: 'Title', description: '   ' })
+    ).not.toHaveProperty('description')
 
-    await invoke({ teamId: 'team-1', title: 'Title', description: '  body  ' })
-    expect(lastCreateInput()).toMatchObject({ description: 'body' })
+    expect(
+      await invokeCreating({ teamId: 'team-1', title: 'Title', description: '  body  ' })
+    ).toMatchObject({ description: 'body' })
   })
 
   it('rejects malformed project, assignee and template IDs before calling Linear', async () => {

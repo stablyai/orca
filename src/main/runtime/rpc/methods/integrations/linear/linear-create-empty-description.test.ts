@@ -25,35 +25,64 @@ function createHarness() {
 describe('Linear create RPC empty descriptions', () => {
   it('agent linear.issueCreate preserves explicit empty body and leaves omitted body undefined', async () => {
     const { call, linearIssueCreate } = createHarness()
+    const lastParams = () => {
+      const last = linearIssueCreate.mock.calls.at(-1)
+      if (!last) {
+        throw new Error('linearIssueCreate was not called')
+      }
+      return last[0]
+    }
 
     await expect(call('linear.issueCreate', { title: 'Title', body: '' })).resolves.toMatchObject({
       ok: true
     })
-    expect(linearIssueCreate.mock.calls[0]?.[0]).toMatchObject({ body: '' })
+    expect(linearIssueCreate).toHaveBeenCalledTimes(1)
+    expect(lastParams()).toMatchObject({ body: '' })
 
-    await call('linear.issueCreate', { title: 'Title' })
-    expect(linearIssueCreate.mock.calls[1]?.[0]?.body).toBeUndefined()
+    await expect(call('linear.issueCreate', { title: 'Title' })).resolves.toMatchObject({
+      ok: true
+    })
+    expect(linearIssueCreate).toHaveBeenCalledTimes(2)
+    expect(lastParams().body).toBeUndefined()
 
-    await call('linear.issueCreate', { title: 'Title', body: '   ' })
-    expect(linearIssueCreate.mock.calls[2]?.[0]?.body).toBeUndefined()
+    await expect(
+      call('linear.issueCreate', { title: 'Title', body: '   ' })
+    ).resolves.toMatchObject({ ok: true })
+    expect(linearIssueCreate).toHaveBeenCalledTimes(3)
+    expect(lastParams().body).toBeUndefined()
   })
 
   it('desktop linear.createIssue preserves explicit empty description, trims text, and omits blank descriptions', async () => {
     const { call, linearCreateIssue } = createHarness()
     const base = { teamId: 'team-1', title: 'Title' }
+    const lastDescription = () => {
+      const last = linearCreateIssue.mock.calls.at(-1)
+      if (!last) {
+        throw new Error('linearCreateIssue was not called')
+      }
+      return last[2]
+    }
 
     await expect(call('linear.createIssue', { ...base, description: '' })).resolves.toMatchObject({
       ok: true
     })
-    expect(linearCreateIssue.mock.calls[0]?.[2]).toBe('')
+    expect(linearCreateIssue).toHaveBeenCalledTimes(1)
+    expect(lastDescription()).toBe('')
 
-    await call('linear.createIssue', { ...base, description: '  body  ' })
-    expect(linearCreateIssue.mock.calls[1]?.[2]).toBe('body')
+    await expect(
+      call('linear.createIssue', { ...base, description: '  body  ' })
+    ).resolves.toMatchObject({ ok: true })
+    expect(linearCreateIssue).toHaveBeenCalledTimes(2)
+    expect(lastDescription()).toBe('body')
 
-    await call('linear.createIssue', { ...base, description: '   ' })
-    expect(linearCreateIssue.mock.calls[2]?.[2]).toBeUndefined()
+    await expect(
+      call('linear.createIssue', { ...base, description: '   ' })
+    ).resolves.toMatchObject({ ok: true })
+    expect(linearCreateIssue).toHaveBeenCalledTimes(3)
+    expect(lastDescription()).toBeUndefined()
 
-    await call('linear.createIssue', base)
-    expect(linearCreateIssue.mock.calls[3]?.[2]).toBeUndefined()
+    await expect(call('linear.createIssue', base)).resolves.toMatchObject({ ok: true })
+    expect(linearCreateIssue).toHaveBeenCalledTimes(4)
+    expect(lastDescription()).toBeUndefined()
   })
 })
