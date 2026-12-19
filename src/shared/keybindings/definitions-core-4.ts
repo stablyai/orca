@@ -57,6 +57,43 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+F'])
   },
   {
+    id: 'chat.widen',
+    title: 'Widen chat',
+    group: 'Chat',
+    scope: 'chat',
+    searchKeywords: [
+      'shortcut',
+      'chat',
+      'width',
+      'wide',
+      'widen',
+      'wider',
+      'increase',
+      'expand',
+      'column',
+      'max width'
+    ],
+    defaultBindings: platformBindings(['Ctrl+Shift+Period'])
+  },
+  {
+    id: 'chat.narrow',
+    title: 'Narrow chat',
+    group: 'Chat',
+    scope: 'chat',
+    searchKeywords: [
+      'shortcut',
+      'chat',
+      'width',
+      'narrow',
+      'narrower',
+      'decrease',
+      'shrink',
+      'column',
+      'max width'
+    ],
+    defaultBindings: platformBindings(['Ctrl+Shift+Comma'])
+  },
+  {
     id: 'terminal.toggleNativeChat',
     title: 'Switch between Chat UI and terminal',
     group: 'Chat',

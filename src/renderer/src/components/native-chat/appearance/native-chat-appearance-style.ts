@@ -1,10 +1,11 @@
 import './native-chat-appearance.css'
 import { useMemo } from 'react'
-import type { CSSProperties } from 'react'
 import { useShallow } from '@/store/shallow'
 import {
+  COMFORTABLE_NATIVE_CHAT_WIDTH,
   DEFAULT_NATIVE_CHAT_FONT_SIZE,
   DEFAULT_NATIVE_CHAT_LINE_HEIGHT,
+  DEFAULT_NATIVE_CHAT_WIDE_WIDTH,
   resolveNativeChatAppearanceSettings,
   resolveNativeChatFontSizes,
   type NativeChatAppearanceSettings
@@ -18,34 +19,14 @@ import { resolveEditorFontStack } from '../../../../../shared/editor/editor-typo
 import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
 import { isTerminalBackgroundLight } from '../../../../../shared/terminal-themes/terminal-title-contrast'
 import { useSystemPrefersDark } from '../../../hooks/theme/use-system-prefers-dark'
-import { terminalChatSelectionMix } from '@/app-shell/appearance/chat-selection-mix'
 import {
-  CHAT_FAINT_MIX,
-  CHAT_HINT_MIX_TOKEN,
-  TERMINAL_CHAT_MUTED_MIX,
-  terminalChatHintMix
-} from '@/app-shell/appearance/chat-hint-mix'
+  appendWindowsCodeFallbacksBeforeMonospace,
+  applyTerminalChatColors,
+  type NativeChatAppearanceStyle
+} from './native-chat-terminal-colors'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
-function appendWindowsCodeFallbacksBeforeMonospace(stack: string): string {
-  const lower = stack.toLowerCase()
-  const extra = [
-    !/cascadia mono|cascadia code|consolas/.test(lower) &&
-      '"Cascadia Mono", "Cascadia Code", Consolas',
-    !/microsoft yahei|meiryo|malgun gothic/.test(lower) &&
-      '"Microsoft YaHei", "Meiryo", "Malgun Gothic"'
-  ]
-    .filter(Boolean)
-    .join(', ')
-  return !extra
-    ? stack
-    : /(?:^|,\s*)monospace\s*$/i.test(stack)
-      ? stack.replace(
-          /(,\s*)?monospace\s*$/i,
-          (_, sep?: string) => `${sep ?? ''}${extra}, monospace`
-        )
-      : `${stack}, ${extra}, monospace`
-}
+export type { NativeChatAppearanceStyle }
 
 export const NATIVE_CHAT_APPEARANCE_ROOT_CLASS = 'native-chat-appearance bg-chat-canvas'
 // One fixed 32px bottom gap under the last row; rail padding covers its 34px macOS overlay.
@@ -62,20 +43,6 @@ export const NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS =
  *  button inside it rather than pulling its glyph onto the reply's edge, where the clip cuts its ring. */
 export const BOT_GROUP_TRANSCRIPT_COLUMN_CLASS =
   'space-y-6 overflow-x-clip py-6 [&_[data-native-chat-reply-actions]]:ml-0'
-
-export type NativeChatAppearanceStyle = CSSProperties &
-  Record<`--${string}`, string | number> & {
-    '--chat-font-size': string
-    '--chat-ui-font-size': string
-    '--chat-line-height': string
-    '--chat-prose-line-height': string
-    '--chat-code-font-size': string
-    '--chat-content-max-width': string
-    '--chat-inline-code-ratio': string
-    '--chat-estimated-line-height': number
-    '--chat-estimated-chars-per-line': number
-    '--chat-estimated-spacing-scale': number
-  }
 
 // Width buckets keep a pixel-by-pixel resize from re-deriving the entire transcript.
 export function nativeChatColumnWidthBucket(width: number | null | undefined): number | null {
@@ -154,80 +121,6 @@ export function nativeChatContrastMix(contrast: number, light: boolean): number 
   return value < 100 ? 88 - ((100 - value) * (88 - lowest)) / 50 : 88 + ((value - 100) * 12) / 50
 }
 
-/** Chat surfaces in the terminal's colors; the app theme already paints them under Match Terminal. */
-function applyTerminalChatColors(
-  style: NativeChatAppearanceStyle,
-  input: {
-    background: string
-    foreground: string
-    light: boolean
-    font: string
-    appMatchesTerminal: boolean
-  }
-): void {
-  const { background, foreground, light, font, appMatchesTerminal } = input
-  const mode = light ? 'light' : 'dark'
-  style.colorScheme = mode
-  style['--chat-font-family'] = font
-  if (!appMatchesTerminal) {
-    // Ghost controls inherit a color, so remapping the token alone leaves the app's color in place.
-    style.color = 'var(--foreground)'
-    const surface = { foreground, background }
-    Object.assign(style, {
-      '--background': 'var(--chat-canvas)',
-      '--foreground': 'var(--chat-foreground-strong)',
-      '--muted-foreground': 'var(--chat-source-muted-foreground)',
-      '--accent': 'color-mix(in srgb, var(--chat-source-foreground) 9%, var(--chat-canvas))',
-      '--muted': 'color-mix(in srgb, var(--chat-source-foreground) 7%, var(--chat-canvas))',
-      '--popover': 'color-mix(in srgb, var(--chat-source-foreground) 4%, var(--chat-canvas))',
-      '--popover-foreground': 'var(--chat-foreground-strong)',
-      '--accent-foreground': 'var(--chat-foreground-strong)',
-      '--border': 'color-mix(in srgb, var(--chat-source-foreground) 7%, var(--chat-canvas))',
-      '--input': 'color-mix(in srgb, var(--chat-source-foreground) 7%, var(--chat-canvas))',
-      '--card': 'color-mix(in srgb, var(--chat-source-foreground) 4%, var(--chat-canvas))',
-      '--card-foreground': 'var(--chat-foreground-strong)',
-      '--primary': 'var(--chat-foreground-strong)',
-      '--primary-foreground': 'var(--chat-canvas)',
-      '--secondary': 'var(--muted)',
-      '--secondary-foreground': 'var(--chat-foreground-strong)',
-      '--ring': 'color-mix(in srgb, var(--chat-source-foreground) 44%, var(--chat-canvas))',
-      // Why: the terminal palette owns a matching chat, so a plugin theme's chat colors yield too.
-      '--chat-user-message': 'initial',
-      '--chat-bold-foreground': 'initial',
-      '--chat-muted-foreground': 'initial',
-      '--chat-inline-code': 'initial',
-      '--chat-inline-code-foreground': 'initial',
-      '--chat-inline-code-border': 'initial',
-      '--chat-code-block': 'initial',
-      '--chat-selection': 'initial',
-      '--chat-selection-foreground': 'initial',
-      '--text-link': 'initial',
-      '--chat-source-background': background,
-      '--chat-source-foreground': foreground,
-      '--chat-source-muted-foreground': `color-mix(in srgb, var(--chat-source-foreground) ${TERMINAL_CHAT_MUTED_MIX}%, var(--chat-canvas))`,
-      // Why only here: under the Match Terminal app theme the root already carries a checked mix.
-      '--chat-selection-mix': `${terminalChatSelectionMix(surface, mode)}%`,
-      [CHAT_HINT_MIX_TOKEN]: `${terminalChatHintMix(surface, mode)}%`
-    })
-  }
-  Object.assign(style, {
-    '--chat-canvas-mix': '0%',
-    '--chat-faint-mix': `${CHAT_FAINT_MIX[mode]}%`,
-    '--chat-user-mix': light ? '4%' : '7%',
-    '--chat-user-border-mix': light ? '7%' : '6%',
-    '--chat-code-mix': light ? '2%' : '3.5%',
-    '--chat-code-base': light ? 'var(--chat-canvas)' : 'transparent',
-    '--chat-inline-code-mix': light ? '4%' : '6%',
-    '--chat-inline-code-base': light ? 'var(--chat-canvas)' : 'transparent',
-    '--chat-inline-code-border-mix': light ? '9%' : '8%',
-    '--chat-composer-mix': light ? '0%' : '4%',
-    '--chat-composer-base': light ? 'var(--chat-canvas)' : 'transparent',
-    '--chat-composer-border-mix': light ? '11%' : '9%',
-    '--question-card-border-mix': light ? '14%' : '16%',
-    '--question-option-border-mix': light ? '16%' : '12%'
-  })
-}
-
 export function nativeChatAppearanceStyle(
   settings: NativeChatAppearanceStyleSettings | null | undefined,
   measuredColumnWidthPx?: number | null,
@@ -238,7 +131,7 @@ export function nativeChatAppearanceStyle(
     settings?.windowNativeChatFontSize
   )
   const appearance = resolveNativeChatAppearanceSettings(effectiveNativeChatAppearance)
-  const { width } = appearance
+  const { width, wideWidth } = appearance
   const { fontSize, codeFontSize, lineHeightPx, matching } = resolveNativeChatFontSizes(
     settings ? { ...settings, nativeChatAppearance: effectiveNativeChatAppearance } : settings
   )
@@ -246,9 +139,17 @@ export function nativeChatAppearanceStyle(
   const uiFontSize = matching
     ? Math.max(12, Math.min(20, fontSize))
     : nativeChatUiFontSize(fontSize)
-  const maxWidthPx = width === 'wide' ? 960 : width === 'full' ? Number.POSITIVE_INFINITY : 736
+  const maxWidthPx =
+    width === 'wide'
+      ? wideWidth
+      : width === 'full'
+        ? Number.POSITIVE_INFINITY
+        : COMFORTABLE_NATIVE_CHAT_WIDTH
   const measuredWidth = nativeChatColumnWidthBucket(measuredColumnWidthPx)
-  const columnWidthPx = Math.min(measuredWidth ?? (width === 'wide' ? 960 : 736), maxWidthPx)
+  const columnWidthPx = Math.min(
+    measuredWidth ?? (width === 'wide' ? wideWidth : COMFORTABLE_NATIVE_CHAT_WIDTH),
+    maxWidthPx
+  )
   const proseLineHeightPx =
     appearance.lineHeight === DEFAULT_NATIVE_CHAT_LINE_HEIGHT
       ? lineHeightPx
@@ -264,13 +165,20 @@ export function nativeChatAppearanceStyle(
     '--chat-line-height': `${lineHeightPx}px`,
     '--chat-prose-line-height': `${proseLineHeightPx}px`,
     '--chat-code-font-size': `${codeFontSize}px`,
-    '--chat-content-max-width': width === 'full' ? '100%' : width === 'wide' ? '60rem' : '46rem',
+    '--chat-content-max-width':
+      width === 'full'
+        ? '100%'
+        : width === 'wide'
+          ? wideWidth === DEFAULT_NATIVE_CHAT_WIDE_WIDTH
+            ? '60rem'
+            : `${wideWidth}px`
+          : '46rem',
     '--chat-inline-code-ratio': `${codeFontSize / fontSize}em`,
     '--chat-estimated-line-height':
       ((22 * fontSize) / DEFAULT_NATIVE_CHAT_FONT_SIZE) * (proseLineHeightPx / lineHeightPx),
     '--chat-estimated-chars-per-line': Math.max(
       1,
-      Math.floor((((96 * columnWidthPx) / 736) * 14) / fontSize)
+      Math.floor((((96 * columnWidthPx) / COMFORTABLE_NATIVE_CHAT_WIDTH) * 14) / fontSize)
     ),
     '--chat-estimated-spacing-scale': uiFontSize / 14,
     '--chat-code-font-family': codeFont,

@@ -22,6 +22,7 @@ import { useNativeChatPasteBridge } from './paste/use-native-chat-paste-bridge'
 import { useNativeChatRootInputRouting } from './composer/focus/use-native-chat-root-input-routing'
 import { useNativeChatFind } from './viewport/find/use-native-chat-find'
 import { useNativeChatFontSize } from './appearance/use-native-chat-font-size'
+import { useNativeChatWidth } from './appearance/use-native-chat-width'
 import { useNativeChatStoreAppearanceStyle } from './appearance/use-native-chat-store-appearance-style'
 import {
   matchNativeChatPaneShortcut,
@@ -98,6 +99,7 @@ export function useNativeChatSurface({
   const keybindings = useAppStoreKey('keybindings')
   const appearance = useNativeChatStoreAppearanceStyle(undefined, isVisible)
   useNativeChatFontSize(conversationShown && active, rootRef)
+  useNativeChatWidth(active, rootRef)
   const findKey = JSON.stringify([tabId, sessionId])
   const find = useNativeChatFind(active, rootRef, composerRef, transcriptRef, findKey)
   const { onLinkClick, openFile, linkActionRequest, requestLinkActions, closeLinkActions } =

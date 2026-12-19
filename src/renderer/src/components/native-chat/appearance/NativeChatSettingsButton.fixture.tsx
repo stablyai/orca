@@ -1,4 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { setRendererUiLanguage } from '@/i18n/i18n'
 import { NativeChatSettingsButton } from './NativeChatSettingsButton'
 import { useAppStore } from '../../../store/index'
 
@@ -20,7 +21,8 @@ function renderSettingsMenu() {
   )
 }
 
-function openMenu(frame: HTMLElement): void {
+async function openMenu(frame: HTMLElement): Promise<void> {
+  await setRendererUiLanguage('en')
   frame
     .querySelector<HTMLButtonElement>('button')
     ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
@@ -28,6 +30,29 @@ function openMenu(frame: HTMLElement): void {
 
 export const menu = defineFixture({
   width: 320,
+  setup: () => {
+    useAppStore.setState((state) => ({
+      settings: state.settings
+        ? { ...state.settings, nativeChatAppearance: undefined }
+        : state.settings
+    }))
+  },
+  render: renderSettingsMenu,
+  interact: openMenu
+})
+
+export const menuWideCustom = defineFixture({
+  width: 320,
+  setup: () => {
+    useAppStore.setState((state) => ({
+      settings: state.settings
+        ? {
+            ...state.settings,
+            nativeChatAppearance: { width: 'wide', wideWidth: 1200 }
+          }
+        : state.settings
+    }))
+  },
   render: renderSettingsMenu,
   interact: openMenu
 })

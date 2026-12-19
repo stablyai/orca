@@ -3,7 +3,10 @@ import type { Translate } from '@/i18n/use-translate'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translateSearchKeyword } from '../../search/settings-search-keywords'
 import type { SettingsSearchEntry } from '../../search/settings-search'
-import { formatPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import {
+  formatOptionalPrimaryShortcutLabel,
+  formatPrimaryShortcutLabel
+} from '@/lib/keyboard/useShortcutLabel'
 
 export function chatTerminalControlledHint(t: Translate = translate): string {
   return t('settings.appearance.chat.terminalControlledHint', 'Set by terminal interface.')
@@ -13,6 +16,47 @@ export function chatTerminalControlledTooltip(t: Translate = translate): string 
   return t(
     'settings.appearance.chat.terminalControlledTooltip',
     'Turn off Match terminal interface to customize this.'
+  )
+}
+
+function resolveWideWidthShortcuts(shortcuts?: { widen?: string | null; narrow?: string | null }): {
+  widen: string | null
+  narrow: string | null
+} {
+  return {
+    widen:
+      shortcuts?.widen === undefined
+        ? formatOptionalPrimaryShortcutLabel('chat.widen')
+        : shortcuts.widen,
+    narrow:
+      shortcuts?.narrow === undefined
+        ? formatOptionalPrimaryShortcutLabel('chat.narrow')
+        : shortcuts.narrow
+  }
+}
+
+export function chatWideWidthDisabledHint(
+  shortcuts?: { widen?: string | null; narrow?: string | null },
+  t: Translate = translate
+): string {
+  const { widen, narrow } = resolveWideWidthShortcuts(shortcuts)
+  if (!widen || !narrow) {
+    return t(
+      'settings.appearance.chat.wideWidthDisabledHintNoShortcuts',
+      'Select Wide above to adjust this.'
+    )
+  }
+  return t(
+    'settings.appearance.chat.wideWidthDisabledHint',
+    'Select Wide above, or use {{widen}} / {{narrow}} in a chat.',
+    { widen, narrow }
+  )
+}
+
+export function chatWideWidthDisabledTooltip(t: Translate = translate): string {
+  return t(
+    'settings.appearance.chat.wideWidthDisabledTooltip',
+    'Set Width to Wide to adjust the custom max width.'
   )
 }
 
@@ -125,6 +169,26 @@ const getChatAppearanceCatalog = createLocalizedCatalog(
           ...getChatWidthOptions().map((option) => option.label)
         ]
       },
+      wideWidth: {
+        targetSectionId: 'chat-wide-width',
+        title: translate('settings.appearance.chat.wideWidth', 'Wide width'),
+        keywords: [
+          ...translateSearchKeyword('settings.appearance.chat.title', 'Chat UI'),
+          ...translateSearchKeyword(
+            'settings.appearance.chat.wideWidthKeywordMaxWidth',
+            'max width'
+          ),
+          ...translateSearchKeyword(
+            'settings.appearance.chat.wideWidthKeywordColumnWidth',
+            'column width'
+          ),
+          ...translateSearchKeyword(
+            'settings.appearance.chat.wideWidthKeywordCustomWidth',
+            'custom width'
+          ),
+          ...translateSearchKeyword('settings.appearance.chat.pixels', 'px')
+        ]
+      },
       reset: {
         targetSectionId: 'chat-reset',
         title: translate('settings.appearance.chat.resetAppearance', 'Reset chat appearance'),
@@ -138,10 +202,16 @@ const getChatAppearanceCatalog = createLocalizedCatalog(
 )
 
 export function getChatAppearanceEntriesByKey(
-  shortcuts?: { increase: string; decrease: string },
+  shortcuts?: {
+    increase?: string
+    decrease?: string
+    widen?: string | null
+    narrow?: string | null
+  },
   t: Translate = translate
 ) {
   const entries = getChatAppearanceCatalog()
+  const { widen, narrow } = resolveWideWidthShortcuts(shortcuts)
   return {
     ...entries,
     textSize: {
@@ -154,6 +224,20 @@ export function getChatAppearanceEntriesByKey(
           decrease: shortcuts?.decrease ?? formatPrimaryShortcutLabel('zoom.out')
         }
       )
+    },
+    wideWidth: {
+      ...entries.wideWidth,
+      description:
+        widen && narrow
+          ? t(
+              'settings.appearance.chat.wideWidthDescription',
+              'Maximum width when Wide is selected. {{widen}} / {{narrow}} in a chat adjust this too.',
+              { widen, narrow }
+            )
+          : t(
+              'settings.appearance.chat.wideWidthDescriptionNoShortcuts',
+              'Maximum width when Wide is selected.'
+            )
     }
   }
 }
