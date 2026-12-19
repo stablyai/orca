@@ -12,6 +12,7 @@ import {
 export type PanelWatchdogOptions = {
   sendPing: (pingId: number) => void
   onUnresponsive: () => void
+  declarative?: boolean
   pingIntervalMs?: number
   pongTimeoutMs?: number
 }
@@ -40,7 +41,7 @@ export function createPanelWatchdog(options: PanelWatchdogOptions): PanelWatchdo
     }
   }
 
-  const ping = (): void => {
+  const ping = (resuming = false): void => {
     if (!active || awaitedPingId !== null) {
       // A ping is already outstanding; its deadline will fire first.
       return
@@ -52,6 +53,8 @@ export function createPanelWatchdog(options: PanelWatchdogOptions): PanelWatchdo
     awaitedPingId = nextPingId++
     options.sendPing(awaitedPingId)
     const deadlineGeneration = generation
+    // Hidden declarative runners can stall for 3.5s on Windows. Keep both deadlines inside one 10s cycle.
+    const graceMs = options.declarative ? (resuming ? 4_000 : 2_000) : 0
     deadlineTimer = setTimeout(() => {
       if (active && generation === deadlineGeneration && awaitedPingId !== null) {
         active = false
@@ -63,7 +66,7 @@ export function createPanelWatchdog(options: PanelWatchdogOptions): PanelWatchdo
         awaitedPingId = null
         options.onUnresponsive()
       }
-    }, pongTimeoutMs)
+    }, pongTimeoutMs + graceMs)
   }
 
   return {
@@ -81,14 +84,14 @@ export function createPanelWatchdog(options: PanelWatchdogOptions): PanelWatchdo
       // Ping immediately on resume instead of waiting out the interval that kept ticking while hidden.
       unsubscribeVisibility = subscribeWindowParkVisibility(() => {
         if (getWindowParkVisible()) {
-          ping()
+          ping(true)
           return
         }
         // A probe straddling a hide is judged by the resume ping instead.
         clearDeadline()
         awaitedPingId = null
       })
-      ping()
+      ping(true)
     },
     stop() {
       active = false

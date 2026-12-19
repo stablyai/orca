@@ -137,6 +137,7 @@ export function PluginDeclarativePanel({
     frameKey,
     sessionToken,
     declarative: channel,
+    visible: sidebarOpen,
     consumeHostActivation: consumePress,
     trackHostCall,
     onUnresponsive,

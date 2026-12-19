@@ -17,6 +17,7 @@ type Sent = {
 }
 
 function Harness(props: {
+  declarative?: boolean
   visible: boolean
   onUnresponsive: () => void
   sent: Sent[]
@@ -28,6 +29,7 @@ function Harness(props: {
     frameRef,
     frameKey: 'plugin:a/p:1',
     sessionToken: 'session',
+    declarative: props.declarative ? { onRender: () => {}, onError: () => {} } : undefined,
     onUnresponsive: props.onUnresponsive,
     visible: props.visible
   })
@@ -37,6 +39,7 @@ function Harness(props: {
         if (element) {
           // The guest element's IPC send; recorded instead of reaching a page.
           Object.assign(element, {
+            getWebContentsId: () => 7,
             send: (channel: string, message: Sent['message']) =>
               props.sent.push({ channel, message })
           })
@@ -68,7 +71,10 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function mount(visible: boolean): {
+function mount(
+  visible: boolean,
+  declarative = false
+): {
   sent: Sent[]
   element: () => HTMLElement
   onUnresponsive: ReturnType<typeof vi.fn>
@@ -80,9 +86,8 @@ function mount(visible: boolean): {
   const onElement = (next: HTMLElement): void => {
     element = next
   }
-  const view = render(
-    <Harness visible={visible} onUnresponsive={onUnresponsive} sent={sent} onElement={onElement} />
-  )
+  const props = { declarative, onUnresponsive, sent, onElement }
+  const view = render(<Harness {...props} visible={visible} />)
   return {
     sent,
     onUnresponsive,
@@ -92,14 +97,37 @@ function mount(visible: boolean): {
       }
       return element
     },
-    setVisible: (next) =>
-      view.rerender(
-        <Harness visible={next} onUnresponsive={onUnresponsive} sent={sent} onElement={onElement} />
-      )
+    setVisible: (next) => view.rerender(<Harness {...props} visible={next} />)
   }
 }
 
 describe('usePluginFrameHost while its panel is hidden', () => {
+  it('renews visibility and drops the previous probe when the runner returns under the same key', () => {
+    vi.useFakeTimers()
+    let visibleGuest: number | null = null
+    const setDeclarativePanelVisible = (id: number, visible: boolean): void => {
+      visibleGuest = visible ? id : null
+    }
+    vi.stubGlobal('api', { plugins: { setDeclarativePanelVisible } })
+    const frame = mount(true, true)
+    const ready = (): void => {
+      act(() => {
+        frame.element().dispatchEvent(new Event('dom-ready'))
+      })
+    }
+    ready()
+    expect(visibleGuest).toBe(7)
+    vi.advanceTimersByTime(6_000)
+    // Main revokes the grant on navigation away from the runner.
+    visibleGuest = null
+    ready()
+    expect(visibleGuest).toBe(7)
+    vi.advanceTimersByTime(4_000)
+    expect(frame.onUnresponsive).not.toHaveBeenCalled()
+    frame.setVisible(false)
+    expect(visibleGuest).toBeNull()
+  })
+
   it('stops the watchdog while hidden and pings once as soon as it is shown again', () => {
     vi.useFakeTimers()
     const frame = mount(true)

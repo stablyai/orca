@@ -1,5 +1,6 @@
 import type { NativeImage, WebContents } from 'electron'
 import type { PluginViewDrawnPanel } from '../../../shared/plugins/view/plugin-view-protocol'
+import { keepPluginViewPainting } from './plugin-view-painting'
 
 // Why 5 MiB: base64 of it still fits the 8 MiB frame remote Orca servers accept.
 export const PLUGIN_SHOT_MAX_PNG_BYTES = 5 * 1024 * 1024
@@ -11,19 +12,15 @@ export async function withPaintingWhileHidden<T>(
   targets: readonly WebContents[],
   body: () => Promise<T>
 ): Promise<T> {
-  const restore = targets
-    .filter((contents) => !contents.isDestroyed() && contents.getBackgroundThrottling())
-    .map((contents) => {
-      contents.setBackgroundThrottling(false)
-      return contents
-    })
+  const releases: (() => void)[] = []
   try {
+    for (const target of targets) {
+      releases.push(keepPluginViewPainting(target))
+    }
     return await body()
   } finally {
-    for (const contents of restore) {
-      if (!contents.isDestroyed()) {
-        contents.setBackgroundThrottling(true)
-      }
+    for (const release of releases) {
+      release()
     }
   }
 }
