@@ -1,6 +1,10 @@
 import { agentSessionSignInCopyId } from './agent-session-availability'
 import type { AgentSessionFailureFact } from './agent-session-failure'
-import type { AgentSessionFailureSay } from './agent-session-failure-copy'
+import {
+  sayAgentSessionFailureEnglish,
+  type AgentSessionFailureSay
+} from './agent-session-failure-copy'
+import { TUI_AGENT_DISPLAY_NAMES } from '../../agent-launch/catalog/tui-agent-display-names'
 import type {
   AgentSessionFailureWordsContext,
   AgentSessionFailureSurface
@@ -60,4 +64,26 @@ export function cliMissingSentence(
       ? [say('runCommandAgain', { command: context.command })]
       : [])
   ])
+}
+
+const NOT_SIGNED_IN_ACCOUNTS = [undefined, 'managed', 'system'] as const
+const NOT_SIGNED_IN_STANDARDS = Object.entries(TUI_AGENT_DISPLAY_NAMES).flatMap(([, agentName]) =>
+  NOT_SIGNED_IN_ACCOUNTS.map((account) => ({
+    agentName,
+    sentence: notSignedInSentence(
+      { agentName },
+      { kind: 'notSignedIn', ...(account ? { account } : {}) },
+      sayAgentSessionFailureEnglish,
+      'row'
+    )
+  }))
+)
+
+/** The catalog agent whose standard not-signed-in wording `text` carries, if any. */
+export function agentSessionNotSignedInHostAgentName(text: string): string | undefined {
+  const words = text.trim()
+  if (!words) {
+    return undefined
+  }
+  return NOT_SIGNED_IN_STANDARDS.find(({ sentence }) => words.startsWith(sentence))?.agentName
 }

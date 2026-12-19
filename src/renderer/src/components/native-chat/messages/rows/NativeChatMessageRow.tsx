@@ -71,7 +71,7 @@ export type NativeChatDeliveryNotice =
       detail?: string
       failureKind?: string
       /** A not-signed-in rejection, for the line's Sign in. */
-      signIn?: { agentName: string; account?: AgentSessionAccountKind }
+      signIn?: { agentName: string; account?: AgentSessionAccountKind; historical?: boolean }
       onDismiss?: () => void
       onEdit?: () => void
       onRetry?: () => void

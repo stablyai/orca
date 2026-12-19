@@ -82,6 +82,9 @@ function SignInButton({ button }: { button: NativeChatSignInButton }): React.JSX
 /** A transcript row for a not-signed-in failure: plain when the composer's notice owns Sign in. */
 export function NativeChatTranscriptSignInNotice({
   agentName,
+  sentenceAgentName,
+  storedText,
+  historical = false,
   account,
   rowId,
   sent = false,
@@ -90,6 +93,12 @@ export function NativeChatTranscriptSignInNotice({
   className
 }: {
   agentName: string | undefined
+  /** The agent the failure names; older rows can name another harness. */
+  sentenceAgentName?: string
+  /** The host's words when they match no catalog agent: kept instead of the short sentence. */
+  storedText?: string
+  /** The failure predates the chat's current agent, so current setup cannot fix it. */
+  historical?: boolean
   account: AgentSessionAccountKind | undefined
   /** The transcript row that reports the failure; a later successful turn resolved it. */
   rowId?: string
@@ -103,34 +112,39 @@ export function NativeChatTranscriptSignInNotice({
 }): React.ReactNode {
   const t = useTranslate()
   const setup = useNativeChatHostSetupView()
-  const agent = agentName ?? sayAgentSessionFailureTranslated('theAgent')
+  const viewAgent = agentName ?? sayAgentSessionFailureTranslated('theAgent')
+  const sentenceAgent = sentenceAgentName ?? viewAgent
+  const historicalNotice = historical || storedText !== undefined || sentenceAgent !== viewAgent
   // A resolved failure is history, and the composer's Sign in already fixes a current one.
-  const plain = setup?.signInInComposer || isNativeChatFailureRowResolved(setup, rowId)
+  const plain =
+    historicalNotice || setup?.signInInComposer || isNativeChatFailureRowResolved(setup, rowId)
   const view = plain
     ? null
-    : nativeChatSignInNoticeView({ kind: 'notSignedIn', agent, account, setup }, t)
+    : nativeChatSignInNoticeView({ kind: 'notSignedIn', agent: viewAgent, account, setup }, t)
   if (!plain && !view) {
     return fallback(false)
   }
+  const sentence = nativeChatNotSignedInSentence(sentenceAgent, t)
   return (
     <div className={cn('min-w-0 space-y-2', className)}>
       {view ? (
         <NativeChatSignInRow
           view={view}
-          sentence={nativeChatNotSignedInSentence(agent, t, setup)}
+          sentence={nativeChatNotSignedInSentence(sentenceAgent, t, setup)}
           surface="transcript"
         />
       ) : (
         <div className="flex min-w-0 items-center gap-2 text-xs text-chat-foreground-faint">
           <AlertCircle aria-hidden className="size-3.5 shrink-0" />
           <p className={TEXT}>
-            {sent
-              ? t(
-                  'components.native-chat.signInNotice.notSent',
-                  "Not sent: {{agent}} isn't signed in.",
-                  { agent }
-                )
-              : nativeChatNotSignedInSentence(agent, t)}
+            {storedText ??
+              (sent
+                ? t(
+                    'components.native-chat.signInNotice.notSent',
+                    "Not sent: {{agent}} isn't signed in.",
+                    { agent: sentenceAgent }
+                  )
+                : sentence)}
           </p>
         </div>
       )}
