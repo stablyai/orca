@@ -1,10 +1,21 @@
 import type { Editor, EditorEvents } from '@tiptap/core'
 import type { EditorView } from '@tiptap/pm/view'
+import { getMarkdownAnchorScrollTop } from '../../markdown/navigation/markdown-anchor-scroll-top'
 
 type Scroll = () => void
 type Handoff = { source: EventTarget | null; top: number; left: number; id: number }
 const owners = new WeakMap<HTMLElement, RichMarkdownViewport>()
 const views = new WeakMap<EditorView, RichMarkdownViewport>()
+const navigationMarks = new WeakMap<HTMLElement, number>()
+
+/** Marks a scroll Orca made itself, so scroll restore stops instead of fighting it. */
+export function markRichMarkdownNavigation(container: HTMLElement): void {
+  navigationMarks.set(container, (navigationMarks.get(container) ?? 0) + 1)
+}
+
+export function richMarkdownNavigationMark(container: HTMLElement): number {
+  return navigationMarks.get(container) ?? 0
+}
 
 export function richMarkdownViewport(container: HTMLElement) {
   const owner = owners.get(container)
@@ -45,6 +56,18 @@ export function scrollRichMarkdownElementIntoView(
     if (viewport.current() && scrollContainer.contains(element)) {
       element.scrollIntoView(options)
     }
+  })
+}
+
+/** Scroll only this editor's container; native scrollIntoView also moves floating-panel ancestors. */
+export function scrollRichMarkdownElementToContainerTop(
+  element: HTMLElement,
+  container: HTMLElement
+): void {
+  const top = getMarkdownAnchorScrollTop(container, element, 'start')
+  richMarkdownViewport(container).scroll(() => {
+    markRichMarkdownNavigation(container)
+    container.scrollTo({ top })
   })
 }
 
