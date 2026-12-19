@@ -252,6 +252,7 @@ export function MobileNativeChatOverlayContent({
       linkOpenMode={linkOpenMode}
       rewind={controller.nativeChatRewind}
       rewindUnavailable={controller.nativeChatRewindUnavailable}
+      setComposerDraft={controller.chatDraftKey ? controller.setChatComposerText : undefined}
     >
       <MobileMarkdownLinksContext.Provider value={markdownLinks}>
         <MobileQueuedMessageComposerContext.Provider value={queuedComposerContext}>
