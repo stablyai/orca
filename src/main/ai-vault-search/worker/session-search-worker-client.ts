@@ -33,7 +33,7 @@ export class SessionSearchOperationError extends Error {}
 
 const MAX_PENDING_REQUESTS = 1024
 const STARTUP_FAILURE =
-  'Session search worker could not start. Check the Orca logs on the search host for [session-search].'
+  'Session search worker could not start. Check stderr on the search host for [session-search].'
 
 type PendingCall = { resolve(value: SearchWorkerResponse): void; reject(error: Error): void }
 

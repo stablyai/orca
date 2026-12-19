@@ -86,7 +86,8 @@ function formatUnavailable(
   if (reason === 'not-ready') {
     return [
       'Session search is not ready on this host yet. Try again once its index has started.',
-      'If the index does not start, check the Orca logs on the search host for [session-search].'
+      'If this persists, check stderr on the search host for [session-search] worker errors.',
+      'Index errors use [orcad] session search: on the server or [ai-vault-search] on desktop.'
     ].join('\n')
   }
   return [
