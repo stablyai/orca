@@ -23541,6 +23541,7 @@
         "expand": "Développer"
       },
       "question": {
+        "addNote": "Ajouter une note",
         "otherPlaceholder": "Saisissez votre réponse",
         "cancel": "Annuler",
         "send": "Valider",

@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
 import { NativeChatApprovalCard } from '../prompts/NativeChatApprovalCard'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { NativeChatQuestionCard } from '../prompts/NativeChatQuestionCard'
 import {
   noteNativeChatSubagentParent,
@@ -108,14 +109,16 @@ it("never answers the main agent's covered question with a digit pressed in the 
   const answer = vi.fn()
   act(() => openNativeChatSubagent(PANE, 'a1'))
   render(
-    <Pane promptAgentId={null}>
-      <NativeChatQuestionCard
-        prompt={tabsOrSpaces}
-        onAnswer={answer}
-        onCancel={() => {}}
-        shouldFocus
-      />
-    </Pane>
+    <TooltipProvider>
+      <Pane promptAgentId={null}>
+        <NativeChatQuestionCard
+          prompt={tabsOrSpaces}
+          onAnswer={answer}
+          onCancel={() => {}}
+          shouldFocus
+        />
+      </Pane>
+    </TooltipProvider>
   )
 
   fireEvent.keyDown(screen.getByRole('dialog'), { key: '1' })

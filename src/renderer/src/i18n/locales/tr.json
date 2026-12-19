@@ -23893,6 +23893,7 @@
         "expand": "Genişlet"
       },
       "question": {
+        "addNote": "Not ekle",
         "otherPlaceholder": "Yanıtınızı yazın",
         "cancel": "İptal",
         "send": "Gönder",
