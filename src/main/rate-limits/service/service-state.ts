@@ -136,6 +136,7 @@ export abstract class RateLimitServiceState {
     home: string | undefined
     provenance: string
     readingAccount?: UsageReadingAccount
+    startedAt?: number
   } | null = null
   /** Where the applied host-runtime Claude/Codex readings were taken. */
   protected usageReadingAccounts: Partial<

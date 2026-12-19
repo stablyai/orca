@@ -20,12 +20,23 @@ export type ClaudeStatusLineRateLimits = {
   paneKey?: string | null
   /** Reporting Claude session (payload session_id); null when the payload omits it. */
   sessionId?: string | null
+  /** Wall-clock session elapsed ms (payload cost.total_duration_ms) when reported. */
+  totalDurationMs?: number
+  /** Cumulative API wait ms (payload cost.total_api_duration_ms) when reported. */
+  apiDurationMs?: number
+  /** Latest known turn-end / hook evidence timestamp (ms) when the reporting pane is idle. */
+  lastActivityAt?: number
   fiveHour: ClaudeStatusLineWindow | null
   sevenDay: ClaudeStatusLineWindow | null
 }
 
 function finiteNumber(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+}
+
+function nonNegativeNumber(value: unknown): number | undefined {
+  const num = finiteNumber(value)
+  return num !== undefined && num >= 0 ? num : undefined
 }
 
 function parseWindow(value: unknown): ClaudeStatusLineWindow | null {
@@ -95,10 +106,23 @@ export function readClaudeStatusLineRateLimits({
     'paneKey' in fields && typeof fields.paneKey === 'string' ? fields.paneKey.trim() : ''
   const sessionId =
     'session_id' in payload && typeof payload.session_id === 'string' ? payload.session_id : ''
+  const cost =
+    'cost' in payload && typeof payload.cost === 'object' && payload.cost !== null
+      ? payload.cost
+      : null
+  const totalDurationMs =
+    (cost && 'total_duration_ms' in cost ? nonNegativeNumber(cost.total_duration_ms) : undefined) ??
+    ('total_duration_ms' in payload ? nonNegativeNumber(payload.total_duration_ms) : undefined)
+  const apiDurationMs =
+    cost && 'total_api_duration_ms' in cost
+      ? nonNegativeNumber(cost.total_api_duration_ms)
+      : undefined
   return {
     configDir: configDir || null,
     paneKey: paneKey || null,
     sessionId: sessionId || null,
+    ...(totalDurationMs !== undefined ? { totalDurationMs } : {}),
+    ...(apiDurationMs !== undefined ? { apiDurationMs } : {}),
     fiveHour,
     sevenDay
   }

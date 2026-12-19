@@ -1,21 +1,17 @@
 import { RateLimitServiceFetchTargets } from './service-fetch-targets'
-import { withoutResetWindows } from './service-result-policy'
+import { hasUsageWindows, withoutResetWindows } from './service-result-policy'
 import { LIVE_CLAUDE_INGEST_DEDUPE_MS, normalizeClaudeConfigDir } from './service-types'
-import type {
-  ProviderRateLimits,
-  RateLimitWindow
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import {
-  isSameClaudeUsageReset,
   isSameClaudeUsageWindow,
-  isStaleClaudeUsageWindow,
   mapClaudeUsageWindow
 } from '../providers/claude/claude-usage-window'
+import { ClaudeLiveUsageSessionReports } from '../providers/claude/claude-live-usage-session-reports'
 import {
-  ClaudeLiveUsageSessionReports,
-  type ClaudeLiveUsageWindowKind
-} from '../providers/claude/claude-live-usage-session-reports'
+  reconcileLiveClaudeResetGrants,
+  selectLiveClaudeWindows
+} from '../providers/claude/claude-live-window-selection'
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
@@ -27,7 +23,7 @@ import {
 type LiveUsageAccount = NonNullable<ReturnType<LiveUsageAccountResolver>>
 
 export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTargets {
-  private readonly claudeSessionReports = new ClaudeLiveUsageSessionReports()
+  protected readonly claudeSessionReports = new ClaudeLiveUsageSessionReports()
   protected resolveLiveUsageAccount: LiveUsageAccountResolver = () => undefined
 
   ingestLiveClaudeRateLimits(event: ClaudeStatusLineRateLimits): void {
@@ -71,6 +67,10 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
         ? cached
         : null
     const now = Date.now()
+    const activityAt =
+      typeof event.lastActivityAt === 'number' && event.lastActivityAt > 0
+        ? Math.min(now, event.lastActivityAt)
+        : now
     const reportHome =
       slot && configDir ? (liveUsageHomeKey(configDir) ?? configDir) : snapshot.configDir
     // Pair paneKey with sessionId so a conversation resumed in two panes cannot interleave into a fake reset.
@@ -79,52 +79,31 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
         ? JSON.stringify([event.paneKey, event.sessionId])
         : event.sessionId
       : null
-    const sessionReports = this.claudeSessionReports
-    // An idle session's older snapshot must not roll back newer account usage.
-    const keepIfNewer = (
-      kind: ClaudeLiveUsageWindowKind,
-      incoming: RateLimitWindow | null,
-      current: RateLimitWindow | null | undefined
-    ): RateLimitWindow | null => {
-      if (!incoming) {
-        return null
-      }
-      if (incoming.resetsAt !== null && incoming.resetsAt <= now) {
-        return null
-      }
-      const reset = sessionReports.recordReset(reporterKey, reportHome, kind, incoming, now)
-      if (
-        current &&
-        sessionReports.isUnchanged(reporterKey, reportHome, kind, incoming) &&
-        !isSameClaudeUsageWindow(current, incoming) &&
-        sessionReports.isResetWindow(reportHome, kind, incoming, now)
-      ) {
-        return null
-      }
-      if (
-        (isStaleClaudeUsageWindow(current, incoming, now) ||
-          (current && incoming.resetsAt === null && incoming.usedPercent < current.usedPercent)) &&
-        !(reset && isSameClaudeUsageReset(current?.resetsAt ?? null, incoming.resetsAt))
-      ) {
-        return null
-      }
-      return isSameClaudeUsageWindow(current ?? null, incoming) ? (current ?? null) : incoming
-    }
-    const incomingSession = mapClaudeUsageWindow(event.fiveHour ?? undefined, 300)
-    const incomingWeekly = mapClaudeUsageWindow(event.sevenDay ?? undefined, 10080)
-    const freshSession = keepIfNewer('session', incomingSession, previous?.session)
-    const freshWeekly = keepIfNewer('weekly', incomingWeekly, previous?.weekly)
-    if (reporterKey !== null) {
-      sessionReports.remember(
+    // Idle statuslines whose last turn ended before the current reading only seed session baselines.
+    if (previous?.status === 'ok' && hasUsageWindows(previous) && activityAt < previous.updatedAt) {
+      this.claudeSessionReports.remember(
         reporterKey,
         reportHome,
         {
-          session: incomingSession,
-          weekly: incomingWeekly
+          session: mapClaudeUsageWindow(event.fiveHour ?? undefined, 300),
+          weekly: mapClaudeUsageWindow(event.sevenDay ?? undefined, 10080),
+          apiDurationMs: event.apiDurationMs
         },
-        now
+        activityAt
       )
+      return
     }
+    const { incomingSession, incomingWeekly, freshSession, freshWeekly, unchangedRepeat } =
+      selectLiveClaudeWindows({
+        event,
+        previous,
+        reporterKey,
+        reportHome,
+        hasBoundSlot: Boolean(slot),
+        sessionReports: this.claudeSessionReports,
+        now,
+        activityAt
+      })
     if (!freshSession && !freshWeekly) {
       return
     }
@@ -135,10 +114,14 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
     // Partial statusline payloads leave unreported windows unchanged.
     const session = freshSession ?? inherited?.session ?? null
     const weekly = freshWeekly ?? inherited?.weekly ?? null
-    // Stale posts that repeat the surviving window must not refresh live-feed age.
+    // Stale or unchanged idle posts that repeat the surviving window must not refresh live-feed age.
     const droppedStale = (incomingSession && !freshSession) || (incomingWeekly && !freshWeekly)
     if (
-      droppedStale &&
+      (droppedStale ||
+        (previous?.status === 'ok' &&
+          (unchangedRepeat ||
+            (previous.usageMetadata?.source === 'live-session' &&
+              (cacheId || activityAt - previous.updatedAt < LIVE_CLAUDE_INGEST_DEDUPE_MS))))) &&
       isSameClaudeUsageWindow(previous?.session ?? null, session) &&
       isSameClaudeUsageWindow(previous?.weekly ?? null, weekly)
     ) {
@@ -155,7 +138,7 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
         provider: 'claude',
         session: freshSession ?? priorLive?.session ?? null,
         weekly: freshWeekly ?? priorLive?.weekly ?? null,
-        updatedAt: now,
+        updatedAt: activityAt,
         error: null,
         status: 'ok',
         usageMetadata: {
@@ -172,55 +155,15 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
         snapshot.provenance
       )
     }
-    if (
-      previous?.status === 'ok' &&
-      previous.usageMetadata?.source === 'live-session' &&
-      (cacheId || now - previous.updatedAt < LIVE_CLAUDE_INGEST_DEDUPE_MS) &&
-      isSameClaudeUsageWindow(previous.session, session) &&
-      isSameClaudeUsageWindow(previous.weekly, weekly)
-    ) {
-      return
-    }
     const fableWeekly = sameLogin ? (inherited.fableWeekly ?? null) : null
-    const liveByLimit = new Map([
-      ['five_hour', [session, previous?.session]],
-      ['seven_day', [weekly, previous?.weekly]],
-      ['seven_day_overage_included', [fableWeekly, previous?.fableWeekly]]
-    ])
-    const didWindowRollOver = (
-      next: RateLimitWindow | null,
-      prev: RateLimitWindow | null | undefined
-    ): boolean =>
-      Boolean(
-        next &&
-        prev &&
-        (next.usedPercent < prev.usedPercent ||
-          (typeof prev.resetsAt === 'number' &&
-            typeof next.resetsAt === 'number' &&
-            next.resetsAt > prev.resetsAt + 60_000))
-      )
-    const didWindowReset = (
-      next: RateLimitWindow | null,
-      prev: RateLimitWindow | null | undefined
-    ): boolean => Boolean(next && (next.usedPercent <= 0 || didWindowRollOver(next, prev)))
-    const inheritedExhausted = inherited?.claudeResetGrants?.exhausted ?? []
-    const retainedExhausted = inheritedExhausted.filter((limit) => {
-      const pair = liveByLimit.get(limit)
-      return !pair || (pair[0] ? !didWindowReset(pair[0], pair[1]) : !pair[1])
+    const claudeResetGrants = reconcileLiveClaudeResetGrants({
+      sameLogin,
+      inherited,
+      previous,
+      session,
+      weekly,
+      fableWeekly
     })
-    const clearedExhausted =
-      inheritedExhausted.length > 0
-        ? retainedExhausted.length === 0
-        : didWindowRollOver(session, previous?.session) ||
-          didWindowRollOver(weekly, previous?.weekly)
-    const claudeResetGrants =
-      sameLogin && inherited.claudeResetGrants
-        ? {
-            ...inherited.claudeResetGrants,
-            exhausted: retainedExhausted,
-            ...(clearedExhausted ? { atLimit: false } : {})
-          }
-        : undefined
     this.applyLiveUsage(
       {
         provider: 'claude',
@@ -234,7 +177,7 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
         ...(sameLogin && inherited.rateLimitResetCredits
           ? { rateLimitResetCredits: inherited.rateLimitResetCredits }
           : {}),
-        updatedAt: now,
+        updatedAt: activityAt,
         error: null,
         status: 'ok',
         usageMetadata: {
