@@ -43,7 +43,8 @@ export type MobileNativeChatFork = {
   forkToWorktree: (message: NativeChatMessage, mode?: MobileWorktreeForkMode) => void
   /** Forks the newest response that can fork into a new worktree; false when none can. */
   forkLatestToWorktree: (mode?: MobileWorktreeForkMode) => boolean
-  hostCapabilities: () => readonly string[] | undefined
+  /** Whether a response here can fork as a background subagent (never a terminal chat's). */
+  subagentForkOffered: () => boolean
   newChatOffer: () => 'hidden' | 'disabled' | 'available'
   startNewChatWithMessage: (message: NativeChatMessage, onCopy?: CopyTextCallback) => void
   /** Whether `/fork` is Orca's here: the host and agent confirmed they can fork, as on desktop. */
@@ -126,7 +127,7 @@ export function useMobileNativeChatFork(input: {
     [turnJournal]
   )
   const terminal = input.terminal === true
-  const { terminalForkSupported, worktreeForkSupported } = mobileForkSupport(
+  const { terminalForkSupported, worktreeForkSupported, subagentForkSupported } = mobileForkSupport(
     input.hostCapabilities,
     terminal
   )
@@ -273,7 +274,7 @@ export function useMobileNativeChatFork(input: {
       forkToWorktree,
       forkLatestToWorktree,
       worktreeForkSupported,
-      hostCapabilities: input.hostCapabilities
+      subagentForkSupported
     }),
     [
       agent,
@@ -287,6 +288,7 @@ export function useMobileNativeChatFork(input: {
       offerFor,
       pending,
       startNewChatWithMessage,
+      subagentForkSupported,
       worktreeForkSupported
     ]
   )
@@ -313,7 +315,7 @@ export function useMobileNativeChatFork(input: {
       worktreeForkOffered: () => latest.current.worktreeForkSupported,
       forkToWorktree: (message, mode) => latest.current.forkToWorktree(message, mode),
       forkLatestToWorktree: (mode) => latest.current.forkLatestToWorktree(mode),
-      hostCapabilities: () => latest.current.hostCapabilities
+      subagentForkOffered: () => latest.current.subagentForkSupported
     }),
     []
   )

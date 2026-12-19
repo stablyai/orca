@@ -21,6 +21,7 @@ import { createWorktreeWithNameRetry } from '../new-workspace/creation/worktree-
 import type { WorktreeCreateIdempotencyProbe } from '../new-workspace/creation/worktree-create-idempotency-policy'
 import { forkMobileStructuredAgentSession } from './native-chat/agent-session/mobile-structured-agent-session-launch'
 import { sessionTabCreateTerminal } from './tabs/mobile-session-tab-write-operations'
+import { nativeChatRepoListRead } from './agent-launch/mobile-runtime-repo-operations'
 import { randomV4Uuid } from '../platform/random-v4-uuid'
 
 /** A worktree you drive, or a background subagent that reports back to the chat it came from. */
@@ -167,6 +168,15 @@ export async function forkMobileStructuredChatIntoWorktree(input: {
     report(mobileWorktreeForkCopy.notGit())
     return
   }
+  const repoId = getRepoIdFromWorktreeId(input.sourceWorktreeId)
+  if (!source) {
+    // Without the record, the project's kind must still be known: a folder fork would share the source folder.
+    const kind = await readProjectKind(client, repoId)
+    if (kind !== 'git') {
+      report(kind === 'folder' ? mobileWorktreeForkCopy.notGit() : mobileWorktreeForkCopy.unread())
+      return
+    }
+  }
   const base = await askMobileWorktreeForkBase(branch)
   if (!base) {
     return
@@ -178,7 +188,6 @@ export async function forkMobileStructuredChatIntoWorktree(input: {
   }
   const sourceName = source?.displayName?.trim() || branch || 'chat'
   const baseName = slugifyForWorkspaceName(`${sourceName}-fork`) || 'session-fork'
-  const repoId = getRepoIdFromWorktreeId(input.sourceWorktreeId)
   const created = await createWorktreeWithNameRetry({
     client,
     baseName,
@@ -265,10 +274,34 @@ export async function forkMobileStructuredChatIntoWorktree(input: {
   }
 }
 
+async function readProjectKind(
+  client: RpcClient,
+  repoId: string
+): Promise<'git' | 'folder' | null> {
+  const repos = await nativeChatRepoListRead
+    .request(client)
+    .then((response) => {
+      const listed = nativeChatRepoListRead.interpret(response)
+      return listed.accepted ? listed.value : null
+    })
+    .catch(() => null)
+  const repo = repos?.find((entry) => entry.id === repoId)
+  if (!repo) {
+    return null
+  }
+  // An absent kind is a git project.
+  return repo.kind === 'folder' ? 'folder' : 'git'
+}
+
 const mobileWorktreeForkCopy = {
   offline: () =>
     translate('chat.fork.worktree.offline', 'Connect to the host, then fork the chat again.'),
   createFailed: () => translate('chat.fork.worktree.createFailed', 'Couldn’t create the worktree.'),
+  unread: () =>
+    translate(
+      'chat.fork.worktree.unread',
+      'Couldn’t read this project from the host. Try the fork again.'
+    ),
   notGit: () =>
     translate(
       'chat.fork.worktree.notGit',

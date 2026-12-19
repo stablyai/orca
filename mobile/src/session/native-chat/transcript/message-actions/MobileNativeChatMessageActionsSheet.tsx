@@ -28,7 +28,6 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
 import { useMobileSlackMirrorContext } from '../../slack-mirror/use-mobile-slack-mirror'
 import { MobileNativeChatForkContext } from '../../history/use-mobile-native-chat-fork'
-import { mobileSubagentForkAvailable } from '../../../mobile-structured-chat-worktree-fork'
 import { isTransferableMobileImageBlock } from '../../composer/drafts/mobile-created-chat-draft'
 import { sayMobileNativeChatRewind } from '../../history/mobile-native-chat-rewind-copy'
 import { useMobileMessageTime } from '../messages/use-mobile-message-time'
@@ -219,7 +218,7 @@ export function MobileNativeChatMessageActionsSheet({
                                 disabled: forkOffer !== 'available',
                                 onPress: () => fork.forkToWorktree(message, 'worktree')
                               },
-                              ...(mobileSubagentForkAvailable(fork.hostCapabilities())
+                              ...(fork.subagentForkOffered()
                                 ? [
                                     {
                                       id: 'forkAsSubagent',

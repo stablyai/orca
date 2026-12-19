@@ -4678,7 +4678,8 @@
         "nothing": "There’s no response to fork yet.",
         "menu": "Fork into New Worktree",
         "menuHint": "A new worktree with a copy of this chat",
-        "notGit": "Only a git project can fork into a new worktree; this one is a folder."
+        "notGit": "Only a git project can fork into a new worktree; this one is a folder.",
+        "unread": "Couldn’t read this project from the host. Try the fork again."
       },
       "subagent": {
         "title": "Background subagent",

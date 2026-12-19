@@ -24756,6 +24756,7 @@
           "menu": "Fork into New Worktree…",
           "sidebarMenu": "Fork Chat into New Worktree",
           "forkNotStarted": "The worktree was created, but the chat could not be forked into it.",
+          "reportAddressFailed": "Couldn’t find this chat’s address for the subagent to report back to",
           "created": "Created {{name}}",
           "nameLabel": "Name",
           "whereName": "The worktree’s folder and branch are named {{name}} (the branch with your prefix). The exact folder and branch show once it’s created."

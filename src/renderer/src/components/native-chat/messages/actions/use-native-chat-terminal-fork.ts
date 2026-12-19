@@ -14,6 +14,9 @@ import type {
 import type { NativeChatSideChatRequest } from './native-chat-fork-launch'
 import { useNativeChatWorktreeForkDialog } from './use-native-chat-worktree-fork-dialog'
 import { useNativeChatWorktreeForkOffered } from './native-chat-worktree-fork'
+import { useWorktreeRuntimeTarget } from '@/runtime/rpc/targets/use-worktree-runtime-target'
+import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
+import { AI_VAULT_TERMINAL_FORK_CUT_CAPABILITY } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import {
   launchNativeChatTerminalFork,
   type NativeChatTerminalForkSource
@@ -97,6 +100,12 @@ export function useNativeChatTerminalFork(input: {
   const { openWorktreeFork, openWorktreeForkLatest, worktreeForkDialog } =
     useNativeChatWorktreeForkDialog(inFlight, latestForkItemId)
   const worktreeOffered = useNativeChatWorktreeForkOffered(input.source?.worktreeId ?? '')
+  // An older host can't cut a transcript at a reply, so it gets no Fork at all.
+  const sourceTarget = useWorktreeRuntimeTarget(input.source?.worktreeId ?? '')
+  const cuts = useStructuredAgentSessionHostCapabilityState(
+    sourceTarget,
+    AI_VAULT_TERMINAL_FORK_CUT_CAPABILITY
+  )
   const rowAction = useMemo<NativeChatForkSurface['rowAction']>(
     () => ({
       support: { kind: 'known', fork: 'checkpoint' },
@@ -109,7 +118,7 @@ export function useNativeChatTerminalFork(input: {
     }),
     [forkPointBefore, openWorktreeFork, pendingItemId, request, worktreeOffered]
   )
-  const enabled = input.agent === 'claude' && input.source !== null
+  const enabled = input.agent === 'claude' && input.source !== null && cuts === 'supported'
   return useMemo(
     () =>
       enabled

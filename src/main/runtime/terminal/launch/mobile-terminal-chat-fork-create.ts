@@ -81,6 +81,21 @@ export abstract class OrcaRuntimeWithMobileChatForkCreate extends OrcaRuntimeWit
     const preflight = await (async () => {
       try {
         const throughEntryId = opts.sourceChatFork?.throughEntryId
+        // Finding the transcript only proves the cut is possible; a teammate's source must be its own tab.
+        if (
+          throughEntryId &&
+          opts.teammateCaller &&
+          !this.mobileSessionTabsByWorktree
+            .get(list)
+            ?.tabs.some(
+              (tab) =>
+                tab.type === 'terminal' &&
+                tab.agentStatus?.agentType === 'claude' &&
+                tab.agentStatus.providerSession?.id === sourceId
+            )
+        ) {
+          throw new Error('chat_fork_source_unavailable')
+        }
         // A terminal Claude chat: cut its own transcript; the copy lands in this worktree's project.
         const prepared = throughEntryId
           ? await prepareTerminalChatForkForWorkspace(sourceId, throughEntryId, workspace.path)

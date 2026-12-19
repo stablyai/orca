@@ -102,10 +102,8 @@ async function subagentFirstMessage(
   task: string,
   report: { target: RuntimeClientTarget; sessionId: string; label: string }
 ): Promise<string> {
-  const address = await resolveStructuredSessionOrcaSessionId(
-    report.target,
-    report.sessionId
-  ).catch(() => null)
+  // Null only for a chat without an Orca session id, which has no address to report to.
+  const address = await resolveStructuredSessionOrcaSessionId(report.target, report.sessionId)
   return address
     ? `${task}\n\nWork on this on your own. When you are done, report what you did and found to the chat you were forked from.\n${agentReferenceNote(report.label, address)}`
     : task
@@ -138,6 +136,23 @@ export async function runNativeChatWorktreeFork(input: {
       )
     )
     return false
+  }
+  const subagent = input.mode === 'subagent' ? input.subagent : undefined
+  // Before the worktree exists, so a subagent never starts without its way to report back.
+  let question: string | undefined
+  if (subagent) {
+    try {
+      question = await subagentFirstMessage(subagent.task, subagent)
+    } catch (error) {
+      toast.error(
+        translate(
+          'components.native-chat.fork.worktree.reportAddressFailed',
+          'Couldn’t find this chat’s address for the subagent to report back to'
+        ),
+        { description: error instanceof Error ? error.message : undefined }
+      )
+      return false
+    }
   }
   let created: Awaited<ReturnType<typeof createForkWorktree>>
   try {
@@ -175,14 +190,13 @@ export async function runNativeChatWorktreeFork(input: {
       description: `${createdWorktree.path}${createdWorktree.branch ? ` · ${shortBranch(createdWorktree.branch)}` : ''}`
     }
   )
-  const subagent = input.mode === 'subagent' ? input.subagent : undefined
   if (!subagent) {
     activateAndRevealWorktree(createdWorktree.id, { sidebarRevealBehavior: 'auto' })
   }
   const draft = subagent ? undefined : input.draft
   const outcome = await input.request(
     input.throughItemId,
-    subagent ? { question: await subagentFirstMessage(subagent.task, subagent) } : undefined,
+    question !== undefined ? { question } : undefined,
     { worktreeId: createdWorktree.id },
     ...(draft ? [draft] : [])
   )
