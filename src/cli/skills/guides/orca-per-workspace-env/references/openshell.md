@@ -169,7 +169,9 @@ ssh_config="$(openshell sandbox ssh-config "$name")"
 alias="$(printf '%s\n' "$ssh_config" | awk '$1=="Host"{print $2; exit}')"
 user="$(printf '%s\n' "$ssh_config" | awk '$1=="User"{print $2; exit}')"
 proxy="$(printf '%s\n' "$ssh_config" | sed -n 's/^[[:space:]]*ProxyCommand[[:space:]]*//p' | head -1)"
-[ -n "$alias" ] && [ -n "$proxy" ] || { echo "Could not parse 'openshell sandbox ssh-config $name'" >&2; exit 1; }
+# An explicit exit skips the ERR trap, so delete the sandbox here; the saved gateway stays for destroy.
+[ -n "$alias" ] && [ -n "$proxy" ] ||
+  { echo "Could not parse 'openshell sandbox ssh-config $name'" >&2; cleanup_on_error; exit 1; }
 
 # The proxy is authenticated to the gateway over mTLS, so trust the key it routes to and
 # record it for this sandbox's alias; destroy removes the entry.
