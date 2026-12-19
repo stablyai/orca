@@ -16,6 +16,8 @@ import { takePtySpawnRetirement } from '../../pty/rust-pty-host/rust-pty-spawn-r
 import { assignHostProcessToKillOnCloseJob } from '../../windows/windows-pty-job'
 import { wrapPtySpawnInTerminalScope } from '../process-scopes/terminal-scopes-runtime'
 import { spawnConptyWithInputReader, type ConptyStartupEvents } from './conpty-startup-input-reader'
+import { PtylibSidecarIPty } from './ptylib-sidecar-ipc-adapter'
+import { ptylibBackendEnabled, sharedPtylibBackend } from './ptylib-backend-selection'
 
 export type DisposableNativePty = pty.IPty & {
   destroy?: () => void
@@ -85,16 +87,29 @@ export async function spawnNativeDaemonPty(args: {
     args.creationWork?.join(attempt.promise)
     let proc: pty.IPty
     try {
-      proc = await spawnUnifiedPty(wrapped.file, wrapped.args, {
-        name: args.env.TERM ?? 'xterm-256color',
-        cols: args.cols,
-        rows: args.rows,
-        cell: args.cell,
-        cwd,
-        env: wrapped.env,
-        preparedRustHost,
-        ...(args.signal ? { signal: args.signal } : {})
-      })
+      if (ptylibBackendEnabled()) {
+        const backend = await sharedPtylibBackend()
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the adapter implements the full IPty surface the daemon consumes (write/resize/kill/pause/resume/onData/onExit/pid); verified by the sidecar round-trip tests in the pty-ts package.
+        proc = (await PtylibSidecarIPty.spawn(backend, {
+          file: wrapped.file,
+          args: wrapped.args,
+          cwd,
+          env: wrapped.env,
+          cols: args.cols,
+          rows: args.rows
+        })) as unknown as pty.IPty
+      } else {
+        proc = await spawnUnifiedPty(wrapped.file, wrapped.args, {
+          name: args.env.TERM ?? 'xterm-256color',
+          cols: args.cols,
+          rows: args.rows,
+          cell: args.cell,
+          cwd,
+          env: wrapped.env,
+          preparedRustHost,
+          ...(args.signal ? { signal: args.signal } : {})
+        })
+      }
       // Linux-only, and an older process-host left by a partial update lacks it (#51055).
       if (process.platform === 'linux') {
         dropInheritedNiceBoost(proc.pid)
