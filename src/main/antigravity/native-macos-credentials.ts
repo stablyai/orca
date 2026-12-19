@@ -171,10 +171,15 @@ async function readMacOSKeychainLock(
       maxOutputBytes: 4 * 1024,
       signal
     })
-    if (signal?.aborted || result.timedOut || result.signal) {
+    if (signal?.aborted) {
       return 'timeout'
     }
-    return result.code === 0 && result.stdout.trim() === 'unlocked' ? 'unlocked' : 'locked'
+    const verdict = result.stdout.trim()
+    if (result.timedOut || result.signal) {
+      // osascript can stall in its own exit after printing; a printed verdict still answers.
+      return verdict === 'unlocked' || verdict === 'locked' ? verdict : 'timeout'
+    }
+    return result.code === 0 && verdict === 'unlocked' ? 'unlocked' : 'locked'
   } catch {
     return 'timeout'
   }

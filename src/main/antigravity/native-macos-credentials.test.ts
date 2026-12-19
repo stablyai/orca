@@ -94,6 +94,13 @@ it('reports a locked macOS keychain as locked even when the item attribute looku
   expect(await readAntigravityMacOSCredentialPresence()).toBe('timeout')
   answer({ code: null, timedOut: true })
   expect(await readAntigravityMacOSCredentialPresence()).toBe('timeout')
+  // osascript killed while it stalls on exit still answers once it printed its verdict.
+  answer({ code: 0, stdout: attributes('20261127235448') })
+  answer({ code: null, timedOut: true, stdout: 'unlocked\n' })
+  expect(await readAntigravityMacOSCredentialPresence()).toBe('present')
+  answer({ code: 0, stdout: attributes('20261127235448') })
+  answer({ code: null, timedOut: true, stdout: 'locked\n' })
+  expect(await readAntigravityMacOSCredentialPresence()).toBe('locked')
 
   // Missing item: exits early as absent without calling osascript.
   vi.mocked(runProcess).mockClear()
