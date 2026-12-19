@@ -165,7 +165,9 @@ export class BotTidyUpRunner {
     const waiting = { now: by === 'now' }
     const owesRun = (entry: Bot) => this.scheduledMayStart(entry, this.deps.now(), sessionId)
     const gate = runGate(this.deps.power, {
-      scheduled: !waiting.now,
+      get scheduled() {
+        return !waiting.now
+      },
       // At its opening message and delivery, the bot as it is now still owes the run.
       mayStart: () => this.deps.bots().some((entry) => entry.id === bot.id && owesRun(entry))
     })

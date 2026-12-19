@@ -166,6 +166,22 @@ it('moves a waiting run to the front when its bot is told to tidy now, with its 
   expect(prompts.at(-1)).toContain('my sister is called Ines')
 })
 
+it('starts a promoted tidy-now run even when scheduled tidy-up turns off while it waits', async () => {
+  const { bots, states, ends, deps } = rig(3)
+  const runner = new BotTidyUpRunner(deps)
+  await runner.tick()
+  await settle()
+  bots[2]!.tidyUp = { on: false, every: 'night', at: '03:00' }
+  expect(runner.tidyNow('bot-2')).toEqual({ started: true })
+  expect(runner.slots.waitingNow('bot-2')).toBe(true)
+  const [sessionId, end] = [...ends.entries()][0]!
+  ends.delete(sessionId)
+  end({ outcome: 'failure', message: '' })
+  await settle()
+  await settle()
+  expect(tidyUpState(states.get('bot-2') ?? {}).runs).toHaveLength(1)
+})
+
 it('rechecks native memory after waiting for a slot, before reading the bot home', async () => {
   const { bots, states, ends, deps } = rig(3)
   const reads: string[] = []

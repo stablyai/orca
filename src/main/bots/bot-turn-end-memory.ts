@@ -1,6 +1,5 @@
 // A bot chat's turn end: tags MEMORY.md's new lines, receipts the turn's own committed writes, and
 // records what of SOUL.md, MEMORY.md and memory/ the chat's next turn already knows.
-import { join } from 'node:path'
 import type { AgentSessionBotContextKeys } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { toolCallHasSideEffects } from '../../shared/agent-session/requests/tool-call-side-effects'
 import type {
@@ -34,6 +33,7 @@ import { type BotMemoryRecord, tagBotMemoryFile } from './bot-memory-record'
 import { readdGuard, turnEndKeepOut } from './bot-memory-readd-guard'
 import { writeBotTurnMemoryReceipt } from './bot-turn-memory-receipt'
 import { MAX_CONCURRENT_WRITER_PEERS, memoryWriter } from './bot-turn-memory-writer'
+import { settleDisabledBotTurnEnd } from './bot-turn-end-memory-disabled'
 
 export type BotTurnEndMemory = {
   fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'writeText'> &
@@ -98,31 +98,36 @@ export function endBotTurnMemory(
   })
   if (!entry.nativeMemoryOn || isNativeMemoryEnabled?.(entry.botId) === false) {
     // Keep the source window open until an enabled turn reconciles MEMORY.md.
-    return (async () => {
-      const journal = await readItems(null)
-      const rows = turnRows(journal, turnId, journal.items)
-      const soulEdit = writtenHomeFileText(rows, entry.folder, 'SOUL.md')
-      if (soulEdit?.text == null) {
-        return
-      }
-      const now = given.get(sessionId) ?? entry
-      if (
-        compactionGeneration(sessionId) !== compactionGen ||
-        now.turnEpoch !== endEpoch ||
-        now.soul === null
-      ) {
-        return
-      }
-      const soul = fingerprint(soulEdit.text)
-      update(sessionId, { soul })
-      recordBotContextKeys?.({ soul })
-    })().catch(() => {})
+    return settleDisabledBotTurnEnd({
+      sessionId,
+      turnId,
+      entry,
+      given,
+      endEpoch,
+      compactionGen,
+      readItems,
+      compactionGeneration,
+      update,
+      recordBotContextKeys
+    }).catch(() => {})
   }
   return record
     .after(
       entry.botId,
       async (recorded) => {
         if (isNativeMemoryEnabled?.(entry.botId) === false) {
+          await settleDisabledBotTurnEnd({
+            sessionId,
+            turnId,
+            entry,
+            given,
+            endEpoch,
+            compactionGen,
+            readItems,
+            compactionGeneration,
+            update,
+            recordBotContextKeys
+          })
           return undefined
         }
         const since = given.get(sessionId)?.scannedThrough ?? entry.scannedThrough
@@ -185,10 +190,10 @@ export function endBotTurnMemory(
         // Read through the head: an empty window (a refused send's end names no turn row) must
         // not leave the mark at 0, which would make the next end's window the whole chat.
         const scanned = journal.head ?? items.reduce((max, item) => Math.max(max, item.sequence), 0)
-        const soulEdit = since !== null ? writtenHomeFileText(ended, entry.folder, 'SOUL.md') : null
-        const soulText = soulEdit
-          ? (soulEdit.text ?? (await fs.readText(join(entry.folder, 'SOUL.md'))))
-          : null
+        const soulText =
+          since !== null
+            ? (writtenHomeFileText(ended, entry.folder, 'SOUL.md')?.text ?? null)
+            : null
         const memory = fingerprint(tagged.text)
         // Only a file the turn changed has anything to take; an unchanged one is already had.
         const changed =
@@ -252,7 +257,7 @@ export function endBotTurnMemory(
           now.memory === memory &&
           !record.changedBesides(entry.botId, sessionId, now.memoryRecord)
         const ownSoul =
-          uncompacted && now.turnEpoch === endEpoch && soulEdit !== null && now.soul !== null
+          uncompacted && now.turnEpoch === endEpoch && soulText !== null && now.soul !== null
             ? fingerprint(soulText)
             : null
         const settledAt =

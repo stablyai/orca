@@ -99,8 +99,9 @@ export function launchBotTurn(
   if (!nativeOn || !deps.liveNativeMemoryOn(botId) || deps.given.get(sessionId)?.topics) {
     return
   }
+  const epoch = deps.given.get(sessionId)?.turnEpoch
   void deps.readTopics(folder).then((topics) => {
-    if (!deps.liveNativeMemoryOn(botId)) {
+    if (!deps.liveNativeMemoryOn(botId) || deps.given.get(sessionId)?.turnEpoch !== epoch) {
       return
     }
     if (deps.given.get(sessionId)?.topics === null) {
