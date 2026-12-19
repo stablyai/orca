@@ -1,6 +1,15 @@
 # Factory MCP over HTTP (Q-129) and code mode (Q-130)
 
-Status: design, nothing implemented.
+Status: phase 1 read tools and the standalone server are implemented (`src/packages/quibo/src/factory-mcp`).
+The token ref in the hub schema, the client side and the actions are not.
+
+```sh
+pnpm --filter @quibo/core build
+node src/packages/quibo/dist/factory-mcp/main.js --hub <hub-dir> --token-env QUIBO_FACTORY_TOKEN
+```
+
+The token needs at least 43 characters (`openssl rand -base64 32`). Add `--host tailscale` to serve
+the tailnet; `--help` text is printed when a required argument is missing.
 
 An MCP server, owned by Quibo, that lets an agent or a phone on the tailnet see the state of a
 factory and do a few safe things. It serves any project the hub knows; no tool or type is specific to
