@@ -8,6 +8,7 @@ import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
 import type { BotItemLinkView } from '../../shared/bots/bot-items'
 import { botActiveWorkSection, botIdleItemsNote } from './bot-active-work'
 import { createBotActiveWorkReader } from './bot-active-work-read'
+import { BotItemWriteRevisions } from './bot-item-write-revisions'
 import { botNeedsYouInChatNote } from './bot-unanswered-question-note'
 import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -26,35 +27,39 @@ const worker = (state: 'working' | 'unknown' | 'completed'): BotItemLinkView => 
 })
 
 describe('an In progress item nothing runs for', () => {
-  it('withholds idle reminders from both turns when an item changes during hydration', async () => {
+  it('withholds only the changed reminder for both turns sharing an active scan', async () => {
     const read = createBotActiveWorkReader()
     const entered = Promise.withResolvers<void>()
     const resume = Promise.withResolvers<void>()
-    const item = makeTestBotItem(1)
-    let revision = 0
+    const items = [makeTestBotItem(1), makeTestBotItem(2)]
+    const itemWrites = new BotItemWriteRevisions()
     const scan = () =>
       read('bot', {
-        get itemRevision() {
-          return revision
-        },
-        items: async (status) => ({ items: status === 'working' ? [item] : [], counts: {} }),
+        itemWrites,
+        items: async (status) => ({ items: status === 'working' ? items : [], counts: {} }),
         workers: async () => [],
         views: async () => {
           entered.resolve()
           await resume.promise
-          return [item]
+          return items
         }
       })
     const first = scan()
     await entered.promise
-    revision++
+    itemWrites.sent('comment', [items[0]!.uid])
+    itemWrites.bump()
     const second = scan()
     resume.resolve()
     const results = await Promise.all([first, second])
+    itemWrites.sent('set', ['another-bot-item'])
+    itemWrites.bump()
     for (const result of [...results, await scan()]) {
       expect(result.text).toContain('Item 1')
-      expect(result.idle).toEqual([])
+      expect(result.idle?.map((item) => item.number)).toEqual([2])
     }
+    itemWrites.sent('waitEnded')
+    itemWrites.bump()
+    expect((await scan()).idle).toEqual([])
   })
 
   it('recognizes last-event receipts within the current working period across versions', () => {

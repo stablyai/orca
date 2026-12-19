@@ -13,6 +13,7 @@ import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { type BotActiveWorkSection, botActiveWorkSection } from './bot-active-work'
 import { type ActiveWorkScan, createActiveWorkCache } from './bot-active-work-cache'
+import type { BotItemWriteRevisions } from './bot-item-write-revisions'
 import type { BotItemRecord } from './bot-items-schema'
 import { type BotItemAccess, botItemListScope } from './bot-item-access'
 
@@ -49,8 +50,7 @@ export type BotActiveWorkReads<R extends Listed = BotItemRecord> = {
   views: (items: readonly R[]) => Promise<Shown[]>
   workers: () => Promise<BotWorkerSummary[]>
   staleDays?: number | null
-  /** Live revision, read before starting a scan and again when each caller receives it. */
-  readonly itemRevision?: number
+  itemWrites?: BotItemWriteRevisions
   /** The agent of the turn the section is for, which quotes its titles its own way. */
   agent?: BotAgent
 }
@@ -71,12 +71,17 @@ export function createBotActiveWorkReader() {
     reads: BotActiveWorkReads<R>,
     now?: number
   ): Promise<BotActiveWorkSection> => {
-    const current = async (scan: ActiveWorkScan): Promise<BotActiveWorkSection> => {
-      const result = await scan.section
-      // A write during hydration also invalidates reminders for turns sharing the scan.
-      return result.idle?.length && scan.itemRevision !== reads.itemRevision
-        ? { ...result, idle: [] }
-        : result
+    const current = async ({
+      section,
+      itemUnchanged
+    }: ActiveWorkScan): Promise<BotActiveWorkSection> => {
+      const result = await section
+      if (!result.idle?.length || !itemUnchanged) {
+        return result
+      }
+      // Each caller rechecks the items after hydration, including turns sharing a scan.
+      const idle = result.idle.filter((item) => itemUnchanged(item.uid))
+      return idle.length === result.idle.length ? result : { ...result, idle }
     }
     const active = inFlight.get(key)
     if (active) {
@@ -87,7 +92,7 @@ export function createBotActiveWorkReader() {
     if (hit) {
       return current(hit)
     }
-    const itemRevision = reads.itemRevision
+    const itemUnchanged = reads.itemWrites?.watchItems()
     const resumePlannedCursor = plannedCursors.get(key)
     let nextPlannedCursor: PlannedCursor | undefined
     const section = (async () => {
@@ -214,7 +219,7 @@ export function createBotActiveWorkReader() {
         agent: reads.agent
       })
     })()
-    const scan = { section, itemRevision }
+    const scan = { section, itemUnchanged }
     inFlight.set(key, scan)
     // Cache settled reads separately from in-flight deduplication; a failed read leaves no cache entry.
     void section.then(
@@ -260,9 +265,7 @@ export function readBotActiveWork(
   const bot = runtime.bots?.list().find((entry) => entry.id === botId)
   const staleDays = botItemStaleDays(bot?.itemsStale)
   return reader(`${botId}\n${scopeKey(scope)}\n${staleDays ?? 'never'}\n${agent ?? ''}`, {
-    get itemRevision() {
-      return runtime.botItems.itemWrites?.value
-    },
+    itemWrites: runtime.botItems.itemWrites,
     items: (status, limit, cursor, options) =>
       runtime.botItems.store().list({
         botId,

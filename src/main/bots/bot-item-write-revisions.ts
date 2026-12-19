@@ -128,6 +128,8 @@ export type BotItemsRevision = {
 }
 
 export class BotItemWriteRevisions extends ProducerRevision {
+  // Stamp each slot with the latest write so a scan can check IDs it learns only in the reply.
+  private sequence = 0
   private readonly slots = new Float64Array(SLOTS)
   private all = 0
 
@@ -136,18 +138,26 @@ export class BotItemWriteRevisions extends ProducerRevision {
   sent(op: BotItemsOp, args: readonly unknown[] = []): void {
     const uids = reachedUids(OP_MARK_REACH[op], args)
     if (uids === 'all') {
-      this.all += 1
+      this.all = ++this.sequence
       return
     }
     for (const uid of uids) {
-      this.slots[botItemWriteSlot(uid)] += 1
+      this.slots[botItemWriteSlot(uid)] = ++this.sequence
     }
   }
 
   /** The store closed: no read sent before stands, host-wide or per item. */
   closed(): void {
-    this.all += 1
+    this.all = ++this.sequence
     this.bump()
+  }
+
+  /** Capture before listing items. Check each returned item again whenever the result is used. */
+  watchItems(): (uid: string | undefined) => boolean {
+    const at = this.sequence
+    return (uid) =>
+      this.sequence === at ||
+      (uid !== undefined && this.all <= at && this.slots[botItemWriteSlot(uid)]! <= at)
   }
 
   /** Taken before a read of `uids` is sent. */

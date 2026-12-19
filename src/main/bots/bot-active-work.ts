@@ -55,10 +55,10 @@ type ItemRead = Pick<
   | 'links'
   | 'wait'
 > &
-  Partial<Pick<BotItem, 'chat' | 'question' | 'updatedAt'>>
+  Partial<Pick<BotItem, 'uid' | 'chat' | 'question' | 'updatedAt'>>
 
 type BotItemInChat = { number: number; key: string; chatId: string }
-export type IdleCandidate = BotItemInChat & { statusEvent?: string }
+export type IdleCandidate = BotItemInChat & { uid?: string; statusEvent?: string }
 
 /** A Needs you item, with its row as that chat's note lists it. */
 export type BotNeedsYouItem = BotItemInChat & { line: string }
@@ -258,6 +258,7 @@ export function botActiveWorkSection(
     now - Math.max(item.updatedAt ?? 0, botItemActivityAt(item, now)) >= IDLE_GRACE_MS
       ? [
           {
+            uid: item.uid,
             number: item.number,
             key: item.lastEventId,
             statusEvent: statusEvents?.[item.number],

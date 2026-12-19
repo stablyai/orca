@@ -5,7 +5,7 @@ const MAX_CACHE_ENTRIES = 128
 
 export type ActiveWorkScan = {
   section: Promise<BotActiveWorkSection>
-  itemRevision?: number
+  itemUnchanged?: (uid: string | undefined) => boolean
 }
 type Cached = ActiveWorkScan & {
   wallAt: number
