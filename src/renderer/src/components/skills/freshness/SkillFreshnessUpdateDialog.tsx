@@ -5,7 +5,11 @@ import type {
   BundledSkillPlan
 } from '../../../../../shared/skills/bundled/bundled-skill-plan'
 import { summarizeBundledSkillPlan } from '../../../../../shared/skills/bundled/bundled-skill-summary'
-import { useSkillFreshness } from '@/hooks/skills/freshness/useSkillFreshness'
+import { bundledSkillRegistration } from '@/hooks/skills/runtime/use-bundled-skill-registration'
+import {
+  useSkillFreshness,
+  type SkillFreshnessState
+} from '@/hooks/skills/freshness/useSkillFreshness'
 import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
 import { bundledSkillTargetKey } from '@/lib/skills/runtime/bundled-skill-target'
 import type { BundledSkillUnsupportedReason } from '@/runtime/skills/bundled/runtime-bundled-skills-client'
@@ -98,19 +102,19 @@ function runOutcomes(run: SkillUpdateRun): ReadonlyMap<string, BundledSkillOutco
   )
 }
 
+type ReviewTarget = Pick<SkillFreshnessState, 'targetKey' | 'registration'>
+
 /** Hold the previous plan while replanning to preserve result rows; only the live plan may authorize Update. */
 function useHeldSkillPlan(
   plan: BundledSkillPlan | null,
-  targetKey: string | null
+  owner: ReviewTarget
 ): [BundledSkillPlan | null, () => void] {
-  const [held, setHeld] = useState<{ plan: BundledSkillPlan; targetKey: string | null } | null>(
-    null
-  )
-  if (plan && (plan !== held?.plan || targetKey !== held.targetKey)) {
-    setHeld({ plan, targetKey })
+  const [held, setHeld] = useState<{ plan: BundledSkillPlan; owner: ReviewTarget } | null>(null)
+  if (plan && (plan !== held?.plan || owner !== held.owner)) {
+    setHeld({ plan, owner })
   }
   // Why the key: another host's rows must never stand in for this one's.
-  const heldPlan = held?.targetKey === targetKey ? held.plan : null
+  const heldPlan = held?.owner === owner ? held.plan : null
   return [plan ?? heldPlan, () => setHeld(null)]
 }
 
@@ -225,14 +229,14 @@ export function SkillFreshnessUpdateDialog(): React.JSX.Element {
   const run = useSkillUpdateRun(targetKey)
   const [force, setForce] = useState<string[]>([])
   // Why: Replace choices name one host's paths, so another host starts without them.
-  const [forceTargetKey, setForceTargetKey] = useState(targetKey)
-  if (forceTargetKey !== targetKey) {
-    setForceTargetKey(targetKey)
+  const [owner, setOwner] = useState<ReviewTarget>({ targetKey, registration: state.registration })
+  if (owner.targetKey !== targetKey || owner.registration !== state.registration) {
+    setOwner({ targetKey, registration: state.registration })
     setForce([])
   }
-  const reviewed = useReviewedSkillPlan(target, state.plan, force)
+  const reviewed = useReviewedSkillPlan(target, state.plan, force, state.registration)
 
-  const [shownPlan, releaseHeldPlan] = useHeldSkillPlan(reviewed.plan, targetKey)
+  const [shownPlan, releaseHeldPlan] = useHeldSkillPlan(reviewed.plan, owner)
   const shownSummary = shownPlan ? summarizeBundledSkillPlan(shownPlan) : null
   const backupHost = useSkillBackupHost(target)
   const [showLocations, setShowLocations] = useState(false)
@@ -268,7 +272,7 @@ export function SkillFreshnessUpdateDialog(): React.JSX.Element {
   }
 
   const handleUpdate = (): void => {
-    if (!livePlan || !target) {
+    if (!livePlan || !target || bundledSkillRegistration(target) !== state.registration) {
       return
     }
     void startSkillUpdateRun({
@@ -278,7 +282,11 @@ export function SkillFreshnessUpdateDialog(): React.JSX.Element {
         .skills.filter((skill) => skill.state !== 'current')
         .map((skill) => skill.name),
       planDigest: livePlan.planDigest,
-      force
+      force,
+      remoteBackup:
+        backupHost.kind === 'remote'
+          ? { host: backupHost.name, homeDirectory: livePlan.homeDirectory }
+          : undefined
     })
   }
 
