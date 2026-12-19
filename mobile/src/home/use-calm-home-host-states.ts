@@ -143,32 +143,42 @@ export function stepCalmHomeHostStates(
   }
 }
 
+function sameStates(
+  a: Readonly<Record<string, ConnectionState>>,
+  b: Readonly<Record<string, ConnectionState>>
+): boolean {
+  if (a === b) {
+    return true
+  }
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key])
+}
+
 export function useCalmHomeHostStates(
   hostStates: Readonly<Record<string, ConnectionState>>,
   hostLastConnected: Readonly<Record<string, number | null>>,
   hostConnections: HomeHostConnections
 ): Record<string, ConnectionState> {
   const [wake, setWake] = useState(0)
-  const snapshotRef = useRef<CalmHomeHostStateSnapshot | null>(null)
-  const [presented, setPresented] = useState<Record<string, ConnectionState>>(() => {
-    const initial = stepCalmHomeHostStates(EMPTY_CALM_HOME_HOST_STATES, {
-      hostStates,
-      hostLastConnected,
-      hostConnections,
-      now: Date.now(),
-      background: isAppInBackground(),
-      resumedAt: getLastBackgroundResumeAt()
-    })
-    snapshotRef.current = initial
-    return initial.presented
-  })
+  const snapshotRef = useRef<CalmHomeHostStateSnapshot>(EMPTY_CALM_HOME_HOST_STATES)
+  const [presented, setPresented] = useState<Record<string, ConnectionState>>(
+    () =>
+      stepCalmHomeHostStates(EMPTY_CALM_HOME_HOST_STATES, {
+        hostStates,
+        hostLastConnected,
+        hostConnections,
+        now: Date.now(),
+        background: isAppInBackground(),
+        resumedAt: getLastBackgroundResumeAt()
+      }).presented
+  )
 
   useEffect(() => subscribeAppBackgroundState(() => setWake((count) => count + 1)), [])
 
   // Step before paint so immediate transitions (connect, manual disconnect, auth failure) never lag a frame.
   useLayoutEffect(() => {
     const now = Date.now()
-    const next = stepCalmHomeHostStates(snapshotRef.current ?? EMPTY_CALM_HOME_HOST_STATES, {
+    const next = stepCalmHomeHostStates(snapshotRef.current, {
       hostStates,
       hostLastConnected,
       hostConnections,
@@ -177,7 +187,7 @@ export function useCalmHomeHostStates(
       resumedAt: getLastBackgroundResumeAt()
     })
     snapshotRef.current = next
-    setPresented((previous) => (previous === next.presented ? previous : next.presented))
+    setPresented((previous) => (sameStates(previous, next.presented) ? previous : next.presented))
     if (next.recheckAt === null) {
       return
     }
