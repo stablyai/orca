@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { X } from 'lucide-react'
+import { ChevronDown, PanelRightClose, X } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -52,6 +52,8 @@ export function NativeChatMediaNotesPanel({
   const t = useTranslate()
   const { notes, pending, editing, confirm, status, removedCount: count } = editor
   const showUndo = editor.canApplyRemovalUndo && (keepRemovalNotice || status?.kind === 'removed')
+  const HideIcon = videoContext === 'tab' ? (narrow ? ChevronDown : PanelRightClose) : X
+  const closeHint = notes.length && videoContext !== 'tab' ? notesCloseHint(t, videoContext) : null
   const title = t('components.native-chat.notes.title', 'Notes')
   const hint = narrow ? null : t('components.native-chat.notes.hint', 'Click to pin, drag to box')
   const timeOf = (note: NativeChatMediaNote): string | null =>
@@ -93,7 +95,7 @@ export function NativeChatMediaNotesPanel({
           variant="media-paper-ghost"
           size="icon-xs"
         >
-          <X className="size-3.5" />
+          <HideIcon className="size-3.5" />
         </Button>
       </header>
       <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto px-2 py-1.5 empty:hidden">
@@ -172,12 +174,10 @@ export function NativeChatMediaNotesPanel({
           ) : null}
         </div>
       ) : null}
-      {placementReason || notes.length > 0 || (pending && !narrow) ? (
+      {placementReason || closeHint || (hint && (pending || notes.length > 0)) ? (
         <p className="shrink-0 border-t border-media-paper-border px-3.5 py-2 text-xs text-media-paper-muted">
           {placementReason ? <span role="status">{placementReason}</span> : hint}
-          {notes.length > 0 ? (
-            <span className="block">{notesCloseHint(t, videoContext)}</span>
-          ) : null}
+          {closeHint ? <span className="block">{closeHint}</span> : null}
         </p>
       ) : null}
     </section>
