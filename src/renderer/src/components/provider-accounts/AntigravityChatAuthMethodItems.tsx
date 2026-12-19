@@ -65,10 +65,8 @@ export function AntigravityChatAuthMenuItem({
 /** The methods besides a Google account the host's chats can sign in with, under a divider. */
 export function AntigravityChatAuthMethodItems({
   methods,
-  divider = true,
   onPick
 }: {
-  divider?: boolean
   methods: readonly AntigravityChatAuthConfig['method'][]
   onPick: (method: AntigravityChatAuthConfig['method']) => void
 }): React.JSX.Element | null {
@@ -78,7 +76,7 @@ export function AntigravityChatAuthMethodItems({
   }
   return (
     <>
-      {divider && <DropdownMenuSeparator />}
+      <DropdownMenuSeparator />
       {methods.map((method) => (
         <AntigravityChatAuthMenuItem
           key={method}
