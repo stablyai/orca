@@ -8,7 +8,9 @@ import { HTTP_URL_EXCLUDED_CHARS } from '../../text/prose-url-boundary'
 
 const HTTP_SCHEME_PATTERN = /https?:\/\//i
 const HTTP_SCHEME_START_PATTERN = /^https?:\/\//i
-const HTTP_FRAGMENT_PATTERN = new RegExp(`^[^${HTTP_URL_EXCLUDED_CHARS}│┃║╎╏┆┇┊┋]*`)
+const HTTP_FRAGMENT_PATTERN = new RegExp(
+  `^[^${HTTP_URL_EXCLUDED_CHARS.replace('()', '')}│┃║╎╏┆┇┊┋]*`
+)
 const VERTICAL_LAYOUT_FRAME_PATTERN = /[│┃║╎╏┆┇┊┋|]/
 const CLOSING_LAYOUT_FRAME_PATTERN = /[│┃║╎╏┆┇┊┋|]\s*$/
 const NON_LAYOUT_SUFFIX_PATTERN = /[^\s│┃║╎╏┆┇┊┋|]/

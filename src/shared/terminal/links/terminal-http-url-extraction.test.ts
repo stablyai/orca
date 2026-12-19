@@ -30,6 +30,18 @@ const MARKDOWN_LINK_CASES: [line: string, urls: string[]][] = [
 ]
 
 describe('terminal http url parentheses', () => {
+  it.each([
+    ['(see https://example.com/docs/API_(v2_(beta)))', 'https://example.com/docs/API_(v2_(beta))'],
+    ['详见：https://example.com/a_(b_(c_(d)))。', 'https://example.com/a_(b_(c_(d)))'],
+    ['https://example.com/a_(b_(c) now', 'https://example.com/a_'],
+    ['https://example.com/a_(b_(c d))', 'https://example.com/a_']
+  ])('finds the balanced URL in %s', (line, url) => {
+    const startIndex = line.indexOf(url)
+    expect(extractTerminalHttpLinks(line)).toEqual([
+      { url, startIndex, endIndex: startIndex + url.length }
+    ])
+  })
+
   it.each(CASES)('finds the url in %s', (line, url) => {
     const links = extractTerminalHttpLinks(line)
     expect(links.map((link) => line.slice(link.startIndex, link.endIndex))).toEqual([url])

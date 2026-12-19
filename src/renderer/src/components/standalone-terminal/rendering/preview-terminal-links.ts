@@ -2,6 +2,7 @@ import type { IBufferRange, ILinkHandler, Terminal } from '@xterm/xterm'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { installGuardedLinkProviderRegistration } from '@/lib/pane-manager/terminal-input/terminal-link-provider-guard'
 import { isTerminalLinkDirectActivation as isTerminalHttpLinkActivation } from '@/components/terminal-pane/links/gestures/terminal-link-activation'
+import { createTerminalHttpLinkProvider } from '@/components/terminal-pane/links/http/terminal-http-link-provider'
 import { TERMINAL_HTTP_URL_REGEX } from '../../../../../shared/terminal/links/terminal-http-url-extraction'
 
 export type PreviewTerminalLinkHandler = Omit<ILinkHandler, 'activate' | 'leave'> & {
@@ -36,10 +37,15 @@ export function installPreviewTerminalLinks(
   handlers = typeof handlers === 'function' ? handlers({ activate, hover, leave }) : handlers
   // Guard providers before registration; xterm can throw on pathological wrapped lines and escape to window.onerror.
   installGuardedLinkProviderRegistration(terminal)
+  const linkHandlers = {
+    activate: handlers?.activate ?? activate,
+    hover: handlers?.hover ?? hover,
+    leave: handlers?.leave ?? leave
+  }
+  terminal.registerLinkProvider(createTerminalHttpLinkProvider(terminal, linkHandlers, false))
   terminal.loadAddon(
-    new WebLinksAddon(handlers?.activate ?? activate, {
-      hover: handlers?.hover ?? hover,
-      leave: handlers?.leave ?? leave,
+    new WebLinksAddon(linkHandlers.activate, {
+      ...linkHandlers,
       urlRegex: TERMINAL_HTTP_URL_REGEX
     })
   )

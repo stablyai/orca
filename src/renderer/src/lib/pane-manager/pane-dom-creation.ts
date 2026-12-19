@@ -10,7 +10,7 @@ import {
 } from '@xterm/xterm'
 
 import { translate } from '@/i18n/i18n'
-import { createWrappedTerminalHttpLinkProvider } from '../../components/terminal-pane/links/http/wrapped-terminal-http-link-provider'
+import { createTerminalHttpLinkProvider } from '../../components/terminal-pane/links/http/terminal-http-link-provider'
 import { TERMINAL_HTTP_URL_REGEX } from '../../../../shared/terminal/links/terminal-http-url-extraction'
 import type { TerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { DragReorderCallbacks, DragReorderState } from './pane-layout/pane-drag-reorder'
@@ -121,7 +121,7 @@ export function createPaneDOM(
     }
   } satisfies Pick<ILink, 'activate' | 'hover' | 'leave'>
   if (options.onLinkClick) {
-    terminal.registerLinkProvider(createWrappedTerminalHttpLinkProvider(terminal, linkHandlers))
+    terminal.registerLinkProvider(createTerminalHttpLinkProvider(terminal, linkHandlers))
   }
   const webLinksAddon = new WebLinksAddon(options.onLinkClick ? linkHandlers.activate : undefined, {
     ...linkHandlers,

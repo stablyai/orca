@@ -152,10 +152,18 @@ function hasHttpUrlPath(lineText: string, startIndex: number, endIndex: number):
 
 /** The `)` that closes the `(` at openIndex with only url characters between them, or -1. */
 function findClosingParen(lineText: string, openIndex: number, scanEnd: number): number {
+  let depth = 1
   for (let index = openIndex + 1; index < scanEnd; index += 1) {
     const code = lineText.charCodeAt(index)
-    if (isHttpUrlBodyTerminator(code)) {
-      return code === 0x29 ? index : -1
+    if (code === 0x28 && !endsHttpUrlAtTerminator(lineText, index, code)) {
+      depth += 1
+    } else if (code === 0x29) {
+      depth -= 1
+      if (depth === 0) {
+        return index
+      }
+    } else if (isHttpUrlBodyTerminator(code)) {
+      return -1
     }
   }
   return -1
