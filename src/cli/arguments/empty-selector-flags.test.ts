@@ -38,6 +38,10 @@ describe('empty selector flags', () => {
 
   it.each([
     ['linear create', 'parent', ['linear', 'create'], [['title', 'Follow-up']]],
+    ['linear create', 'project', ['linear', 'create'], [['title', 'Follow-up']]],
+    ['linear create', 'project', ['linear', 'create'], [['title', 'Follow-up']], '   '],
+    ['linear create', 'assignee', ['linear', 'create'], [['title', 'Follow-up']]],
+    ['linear create', 'assignee', ['linear', 'create'], [['title', 'Follow-up']], '   '],
     ['linear create', 'template', ['linear', 'create'], [['title', 'Follow-up']]],
     ['linear create', 'template', ['linear', 'create'], [['title', 'Follow-up']], '   '],
     ['linear create', 'workspace', ['linear', 'create'], [['title', 'Follow-up']]],
@@ -523,6 +527,42 @@ describe('empty selector flags', () => {
       `Missing value for --${flag}`
     )
     expect(call).not.toHaveBeenCalled()
+  })
+
+  it('linear create trims valid project and assignee selectors', async () => {
+    const { client, call } = clientWithSpy()
+    call.mockResolvedValueOnce({
+      id: 'req-1',
+      ok: true,
+      _meta: { runtimeId: 'rt' },
+      result: {
+        issue: {
+          id: 'issue-1',
+          identifier: 'ENG-2',
+          title: 'Follow-up',
+          url: 'https://linear.app/acme/issue/ENG-2',
+          team: { id: 'team-1', key: 'ENG', name: 'Engineering' },
+          state: null,
+          parent: null
+        },
+        meta: {
+          workspaceId: 'w',
+          writeId: '00000000-0000-4000-8000-000000000000',
+          deduplicated: false
+        }
+      }
+    })
+    const flags = new Map<string, string | boolean>([
+      ['title', 'Follow-up'],
+      ['project', '  Launch  '],
+      ['assignee', '  me  ']
+    ])
+    await dispatch(['linear', 'create'], { flags, client, cwd: '/tmp', json: true })
+    expect(call).toHaveBeenCalledWith(
+      'linear.issueCreate',
+      expect.objectContaining({ projectInput: 'Launch', assignee: 'me' }),
+      expect.anything()
+    )
   })
 
   it("bot new-chat without --bot still resets the caller's own chat", async () => {

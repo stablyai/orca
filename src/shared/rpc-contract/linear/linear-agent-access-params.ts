@@ -78,6 +78,14 @@ export const LinearCurrentContext = lazyZodSchema(() =>
     .optional()
 )
 
+const OptionalLinearProjectSelector = lazyZodSchema(() =>
+  z.string().trim().min(1, 'Invalid project selector').optional()
+)
+
+const OptionalLinearAssigneeSelector = lazyZodSchema(() =>
+  z.string().trim().min(1, 'Invalid assignee selector').optional()
+)
+
 export const LinearWriteTarget = lazyZodSchema(() =>
   z.object({
     input: OptionalString,
@@ -172,12 +180,12 @@ export const LinearIssueCreate = lazyZodSchema(() =>
       teamInput: OptionalString,
       teamKey: OptionalString,
       state: OptionalString,
-      assignee: OptionalString,
+      assignee: OptionalLinearAssigneeSelector,
       priority: z.number().int().min(0).max(4).optional(),
       estimate: z.number().int().min(0).optional(),
       dueDate: OptionalLinearDueDate,
       labels: z.array(z.string()).optional(),
-      projectInput: OptionalString,
+      projectInput: OptionalLinearProjectSelector,
       parentInput: OptionalString,
       parentCurrent: z.boolean().optional(),
       templateId: OptionalLinearTemplateId,

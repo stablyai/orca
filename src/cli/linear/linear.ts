@@ -254,9 +254,9 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
       title: getRequiredStringFlag(flags, 'title'),
       ...(body !== undefined ? { body } : {}),
       teamInput: getOptionalStringFlag(flags, 'team'),
-      projectInput: getOptionalStringFlag(flags, 'project'),
+      projectInput: getPresentNonBlankStringFlag(flags, 'project'),
       state: getOptionalStringFlag(flags, 'state'),
-      assignee: getOptionalStringFlag(flags, 'assignee'),
+      assignee: getPresentNonBlankStringFlag(flags, 'assignee'),
       priority: flags.has('priority') ? getPriorityFlag(flags, 'priority') : undefined,
       estimate: flags.has('estimate')
         ? getRequiredNonNegativeIntegerFlag(flags, 'estimate')

@@ -50,3 +50,28 @@ describe('CreateIssue project and assignee IDs', () => {
     }
   )
 })
+
+describe('LinearIssueCreate project and assignee selectors', () => {
+  const base = { title: 'Title' }
+
+  it.each([
+    ['projectInput', 'Invalid project selector'],
+    ['assignee', 'Invalid assignee selector']
+  ] as const)(
+    'rejects blank and malformed %s values while trimming valid strings and preserving omission',
+    (field, message) => {
+      for (const value of ['', '   ']) {
+        const result = LinearIssueCreate.safeParse({ ...base, [field]: value })
+        expect(result.success).toBe(false)
+        expect(result.error?.issues[0]?.message).toBe(message)
+      }
+      for (const value of [42, null, true]) {
+        expect(LinearIssueCreate.safeParse({ ...base, [field]: value }).success).toBe(false)
+      }
+      expect(LinearIssueCreate.parse({ ...base, [field]: '  selector-1  ' })[field]).toBe(
+        'selector-1'
+      )
+      expect(LinearIssueCreate.parse(base)[field]).toBeUndefined()
+    }
+  )
+})
