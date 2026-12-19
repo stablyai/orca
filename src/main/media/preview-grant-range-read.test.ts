@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -15,6 +15,7 @@ vi.mock('../wsl/filesystem/wsl-unc-access-gate', () => ({
 
 import { readLocalFilePreview } from './media-preview-protocol'
 import { readPreviewGrantRange } from './preview-grant-range-read'
+import { PREVIEW_RANGE_VERSION_CHANGED_MESSAGE } from '../../shared/file-preview/preview-range-read-limit'
 
 const ONE_BY_ONE_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -55,22 +56,48 @@ describe('readPreviewGrantRange', () => {
     const pngUrl = await mint('logo.png', ONE_BY_ONE_PNG)
     const videoUrl = await mint('clip.mp4', Buffer.from([0, 0, 0, 24]))
 
-    const full = await readPreviewGrantRange(sender, pngUrl, 0, ONE_BY_ONE_PNG.length + 16)
-    expect(Buffer.from(full).equals(ONE_BY_ONE_PNG)).toBe(true)
+    const full = await readPreviewGrantRange(sender, {
+      url: pngUrl,
+      offset: 0,
+      length: ONE_BY_ONE_PNG.length + 16
+    })
+    expect(Buffer.from(full.bytes).equals(ONE_BY_ONE_PNG)).toBe(true)
     expect(
-      (await readPreviewGrantRange(sender, pngUrl, ONE_BY_ONE_PNG.length, 16)).byteLength
+      (
+        await readPreviewGrantRange(sender, {
+          url: pngUrl,
+          offset: ONE_BY_ONE_PNG.length,
+          length: 16
+        })
+      ).bytes.byteLength
     ).toBe(0)
 
     await expect(
-      readPreviewGrantRange({ ...sender, id: sender.id + 1 }, pngUrl, 0, 16)
+      readPreviewGrantRange(
+        { ...sender, id: sender.id + 1 },
+        { url: pngUrl, offset: 0, length: 16 }
+      )
     ).rejects.toThrow('Preview is no longer available')
-    await expect(readPreviewGrantRange(sender, videoUrl, 0, 4)).rejects.toThrow(
-      'Preview is no longer available'
-    )
+    await expect(
+      readPreviewGrantRange(sender, { url: videoUrl, offset: 0, length: 4 })
+    ).rejects.toThrow('Preview is no longer available')
 
     emitter.emit('destroyed')
-    await expect(readPreviewGrantRange(sender, pngUrl, 0, 16)).rejects.toThrow(
-      'Preview is no longer available'
-    )
+    await expect(
+      readPreviewGrantRange(sender, { url: pngUrl, offset: 0, length: 16 })
+    ).rejects.toThrow('Preview is no longer available')
+  })
+
+  it('rejects a later range once the file was replaced after the first', async () => {
+    const url = await mint('shot.png', ONE_BY_ONE_PNG)
+    const first = await readPreviewGrantRange(sender, { url, offset: 0, length: 8, pin: true })
+
+    const replacement = join(directory, 'next.png')
+    await writeFile(replacement, Buffer.concat([ONE_BY_ONE_PNG, Buffer.from('extra')]))
+    await rename(replacement, join(directory, 'shot.png'))
+
+    await expect(
+      readPreviewGrantRange(sender, { url, offset: 8, length: 1024, version: first.version })
+    ).rejects.toThrow(PREVIEW_RANGE_VERSION_CHANGED_MESSAGE)
   })
 })

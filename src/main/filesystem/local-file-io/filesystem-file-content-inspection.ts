@@ -5,6 +5,7 @@ import {
 import { localLogFileIdentity } from '../../ai-vault/transcripts/local-log-tail-reader'
 import { BINARY_PROBE_BYTES, isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
 import { MAX_NOTEBOOK_FILE_BYTES } from '../../../shared/editor/notebooks/notebook-size-limits'
+import { PREVIEW_IMAGE_MAX_BYTES } from '../../../shared/file-preview/preview-range-read-limit'
 import {
   fileTooLargeError,
   openLocalRegularFile,
@@ -15,7 +16,7 @@ import {
 
 // Monaco degrades features on large files; a 5MB cap would reject ordinary logs and JSON.
 export const MAX_TEXT_FILE_SIZE = 50 * 1024 * 1024
-export const MAX_PREVIEWABLE_BINARY_SIZE = 50 * 1024 * 1024
+export const MAX_PREVIEWABLE_BINARY_SIZE = PREVIEW_IMAGE_MAX_BYTES
 
 export type LocalFileContent = {
   mediaUrl?: string

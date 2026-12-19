@@ -75,7 +75,13 @@ export const fsApi = {
     mimeType?: string
     fileIdentity?: string
   }> => ipcRenderer.invoke('fs:readFile', args),
-  readPreviewRange: (args: { url: string; offset: number; length: number }): Promise<Uint8Array> =>
+  readPreviewRange: (args: {
+    url: string
+    offset: number
+    length: number
+    version?: string
+    pin?: boolean
+  }): Promise<{ bytes: Uint8Array; version: string }> =>
     ipcRenderer.invoke('fs:readPreviewRange', args),
   grantRuntimeFilePreview: (
     args: RemoteFilePreviewAddress

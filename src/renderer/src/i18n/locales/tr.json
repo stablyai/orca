@@ -19961,7 +19961,11 @@
           "copiedPng": "PNG olarak kopyalandı",
           "copyPngFailed": "Görsel kopyalanamadı",
           "previous": "Önceki görsel",
-          "next": "Sonraki görsel"
+          "next": "Sonraki görsel",
+          "download": "İndir",
+          "downloadFailed": "Görsel indirilemedi",
+          "openImage": "Görseli aç",
+          "downloadBlocked": "Sunucu bu sayfanın görseli indirmesine izin vermiyor."
         },
         "MermaidBlock": {
           "dcc132e691": "Diyagram hatası:",
