@@ -14,6 +14,7 @@ import { startHealthStatus } from './health-status.mjs'
 import { createStatusRules, toTicketCard } from './ticket-card.mjs'
 import { registerWorkerHandlers } from './workers.mjs'
 import { watchUnread } from './unread.mjs'
+import { createUsage, registerUsage } from './usage.mjs'
 import { registerWorktree } from './worktree.mjs'
 
 const TICKET_LIMIT = 500
@@ -29,6 +30,7 @@ export default async function activate(orca) {
   registerDetail(orca)
   registerSampleMode(orca)
   registerPanels(orca, projects.session)
+  registerUsage(orca, createUsage(orca))
   registerWorktree(orca)
   const monitor = startHealthStatus(orca, projects.health)
   const ticketFeed = createPgFeed({ channel: 'tickets' })

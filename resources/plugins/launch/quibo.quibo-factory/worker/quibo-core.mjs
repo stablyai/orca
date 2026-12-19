@@ -32963,7 +32963,7 @@ function date4(params) {
   return _coercedDate(ZodDate, params);
 }
 
-// src/packages/quibo/src/bridge/pg-dsn.ts
+// src/packages/quibo/src/secrets/secret-store.ts
 import { readFile } from "node:fs/promises";
 
 // src/packages/process-host/src/windows-command-line.ts
@@ -34682,6 +34682,63 @@ function runProcess(spec, outputCapture = "head") {
   });
 }
 
+// src/packages/quibo/src/secrets/secret-store.ts
+function readEnvFileValue(contents, key) {
+  const match = new RegExp(`^\\s*(?:export\\s+)?${key}\\s*=\\s*(.*?)\\s*$`, "m").exec(contents);
+  return match?.[1].replace(/^(["'])(.*)\1$/, "$2") || void 0;
+}
+function lookupCommand({ service, account }, platform) {
+  if (platform === "darwin") {
+    const who = account ? ["-a", account] : [];
+    return {
+      program: "/usr/bin/security",
+      args: ["find-generic-password", "-s", service, ...who, "-w"]
+    };
+  }
+  if (platform === "linux") {
+    const who = account ? ["account", account] : [];
+    return { program: "secret-tool", args: ["lookup", "service", service, ...who] };
+  }
+  return void 0;
+}
+async function readOsSecret(item, { platform = process.platform, run = runProcess }) {
+  const command = lookupCommand(item, platform);
+  if (!command) {
+    return void 0;
+  }
+  try {
+    const result = await run({ ...command, timeoutMs: 5e3 });
+    return result.code === 0 ? result.stdout.trim() || void 0 : void 0;
+  } catch {
+    return void 0;
+  }
+}
+async function readFileSecret({ envFile, key }) {
+  return readEnvFileValue(await readFile(envFile, "utf8").catch(() => ""), key);
+}
+async function resolveSecret(ref, what, options = {}) {
+  let value;
+  let source;
+  if ("env" in ref) {
+    source = `env var ${ref.env}`;
+    value = (options.env ?? process.env)[ref.env]?.trim();
+  } else if ("keychain" in ref) {
+    source = `keychain item ${ref.keychain.service}`;
+    value = await readOsSecret(ref.keychain, options);
+    if (!value && ref.fallback) {
+      source += ` or key ${ref.fallback.key} of ${ref.fallback.envFile}`;
+      value = await readFileSecret(ref.fallback);
+    }
+  } else {
+    source = `key ${ref.key} of ${ref.envFile}`;
+    value = await readFileSecret(ref);
+  }
+  if (!value) {
+    throw new Error(`No ${what} in ${source}`);
+  }
+  return value;
+}
+
 // src/packages/quibo/src/bridge/pg-dsn.ts
 function parseFactoryDsn(dsn) {
   const value = dsn.trim();
@@ -34706,38 +34763,8 @@ function parseFactoryDsn(dsn) {
     database: pairs.get("dbname")
   };
 }
-function readEnvFileDsn(contents, key) {
-  const match = new RegExp(`^\\s*(?:export\\s+)?${key}\\s*=\\s*(.*?)\\s*$`, "m").exec(contents);
-  return match?.[1].replace(/^(["'])(.*)\1$/, "$2") || void 0;
-}
-async function readKeychainDsn(service, account) {
-  if (process.platform !== "darwin") {
-    return void 0;
-  }
-  const result = await runProcess({
-    program: "/usr/bin/security",
-    args: ["find-generic-password", "-s", service, ...account ? ["-a", account] : [], "-w"],
-    timeoutMs: 5e3
-  });
-  return result.code === 0 ? result.stdout.trim() || void 0 : void 0;
-}
-async function resolveDsn(ref, env = process.env) {
-  let dsn;
-  let source;
-  if ("env" in ref) {
-    source = `env var ${ref.env}`;
-    dsn = env[ref.env]?.trim();
-  } else if ("keychain" in ref) {
-    source = `keychain item ${ref.keychain.service}`;
-    dsn = await readKeychainDsn(ref.keychain.service, ref.keychain.account);
-  } else {
-    source = `key ${ref.key} of ${ref.envFile}`;
-    dsn = readEnvFileDsn(await readFile(ref.envFile, "utf8").catch(() => ""), ref.key);
-  }
-  if (!dsn) {
-    throw new Error(`No Postgres DSN in ${source}`);
-  }
-  return dsn;
+function resolveDsn(ref, env = process.env) {
+  return resolveSecret(ref, "Postgres DSN", { env });
 }
 
 // src/packages/quibo/src/bridge/pg-reader.ts
@@ -40869,10 +40896,15 @@ import { join as join2, resolve } from "node:path";
 var HUB_FILE = "workspace.json";
 var HUB_LOCAL_FILE = "workspace.local.json";
 var text = external_exports.string().trim().min(1);
-var dsnRef = external_exports.union([
+var envFileRef = external_exports.strictObject({ envFile: text, key: external_exports.string().regex(/^[A-Za-z_]\w*$/) });
+var secretRef = external_exports.union([
   external_exports.strictObject({ env: text }),
-  external_exports.strictObject({ keychain: external_exports.strictObject({ service: text, account: text.optional() }) }),
-  external_exports.strictObject({ envFile: text, key: external_exports.string().regex(/^[A-Za-z_]\w*$/) })
+  // `keychain` is the OS store: macOS Keychain or the Linux Secret Service.
+  external_exports.strictObject({
+    keychain: external_exports.strictObject({ service: text, account: text.optional() }),
+    fallback: envFileRef.optional()
+  }),
+  envFileRef
 ]);
 var mcpEndpoint = external_exports.discriminatedUnion("transport", [
   external_exports.strictObject({
@@ -40892,7 +40924,7 @@ var heartbeat = external_exports.strictObject({
 var hubSchema = external_exports.looseObject({
   engine: text.optional(),
   repos: external_exports.record(external_exports.string(), external_exports.looseObject({ path: text.optional() })).default({}),
-  postgres: external_exports.strictObject({ dsn: dsnRef }).optional(),
+  postgres: external_exports.strictObject({ dsn: secretRef }).optional(),
   mcp: mcpEndpoint.optional(),
   heartbeats: external_exports.array(heartbeat).optional(),
   host: external_exports.looseObject({ adapter: external_exports.enum(["herdr", "orca"]) }).optional()
@@ -40923,6 +40955,16 @@ function resolveHubPath(root, path3) {
   }
   return resolve(root, path3);
 }
+function resolveSecretPaths(root, ref) {
+  if ("envFile" in ref) {
+    return { ...ref, envFile: resolveHubPath(root, ref.envFile) };
+  }
+  if ("keychain" in ref && ref.fallback) {
+    const envFile = resolveHubPath(root, ref.fallback.envFile);
+    return { ...ref, fallback: { ...ref.fallback, envFile } };
+  }
+  return ref;
+}
 function parseHubConfig(root, base, local = {}) {
   if (!isObject2(base) || !isObject2(local)) {
     throw new HubConfigError(`${HUB_FILE} and ${HUB_LOCAL_FILE} must hold a JSON object`);
@@ -40943,7 +40985,7 @@ ${external_exports.prettifyError(parsed.error)}`);
         repo.path === void 0 ? repo : { ...repo, path: resolveHubPath(root, repo.path) }
       ])
     ),
-    postgres: postgres && "envFile" in postgres.dsn ? { dsn: { ...postgres.dsn, envFile: resolveHubPath(root, postgres.dsn.envFile) } } : postgres,
+    postgres: postgres && { dsn: resolveSecretPaths(root, postgres.dsn) },
     heartbeats: heartbeats?.map((beat) => ({
       ...beat,
       files: beat.files.map((file2) => resolveHubPath(root, file2))
