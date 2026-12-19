@@ -1,0 +1,83 @@
+import { randomUUID } from 'node:crypto'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createAuthenticator, createMachineService } from '.'
+import { TEST_DSN_ENV, type Actor, type EngineContext, type Role } from '../contracts'
+import {
+  createTemporaryDatabase,
+  type TemporaryDatabase
+} from '../db/__fixtures__/temporary-database'
+
+const person = (memberId: string, role: Role): Actor => ({
+  kind: 'person',
+  memberId,
+  machineId: null,
+  role
+})
+const omar = person('omar', 'owner')
+
+describe.skipIf(!process.env[TEST_DSN_ENV])('machine tokens', () => {
+  let temp: TemporaryDatabase
+  let context: EngineContext
+
+  beforeEach(async () => {
+    temp = await createTemporaryDatabase()
+    await temp.db.migrate()
+    await temp.db.query(
+      `INSERT INTO members (id, name, role)
+       VALUES ('omar', 'Omar', 'owner'), ('ada', 'Ada', 'admin')`
+    )
+    const events: Pick<EngineContext['events'], 'append'> = {
+      append: async (tx, event) => {
+        await tx.query('INSERT INTO events (id, author, type, data) VALUES ($1, $2, $3, $4)', [
+          randomUUID(),
+          event.author,
+          event.type,
+          event.data
+        ])
+        return { ...event, id: '', sequence: 0, createdAt: '' }
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: machines reads only these members
+    context = { db: temp.db, events, clock: { now: () => new Date() } } as EngineContext
+  })
+  afterEach(async () => {
+    await temp.drop()
+  })
+
+  it('stores only a hash and rejects replaced or revoked tokens', async () => {
+    const machines = createMachineService(context)
+    const { authenticate } = createAuthenticator(context)
+    const mini = await machines.register(omar, { name: 'mini', kind: 'computer' })
+    expect(mini.runAgents).toBe(false)
+
+    const first = (await machines.issueToken(omar, mini.id)).token
+    const second = (await machines.issueToken(omar, mini.id)).token
+    expect(await authenticate(first)).toBeNull()
+    expect(await authenticate(second)).toMatchObject({ kind: 'person', machineId: mini.id })
+    const [stored] = await temp.db.query<{ dump: string }>(
+      `SELECT concat((SELECT json_agg(t) FROM machine_tokens t),
+         (SELECT json_agg(e) FROM events e), (SELECT json_agg(m) FROM machines m)) AS dump`
+    )
+    expect(stored?.dump).toContain('machine.token-issued')
+    expect(stored?.dump).not.toContain(second.slice(4))
+
+    await machines.revokeToken(omar, mini.id)
+    expect(await authenticate(second)).toBeNull()
+  })
+
+  it('never lets a runner token or an admin gain an owner’s rights', async () => {
+    const machines = createMachineService(context)
+    const mini = await machines.register(omar, { name: 'mini', kind: 'computer' })
+    const { token } = await machines.issueToken(omar, mini.id)
+    await machines.setRunAgents(omar, mini.id, true)
+    const runner = await createAuthenticator(context).authenticate(token)
+    expect(runner?.kind).toBe('machine')
+
+    for (const actor of [runner!, person('ada', 'admin')]) {
+      await expect(machines.issueToken(actor, mini.id)).rejects.toMatchObject({ code: 'forbidden' })
+      await expect(machines.setRunAgents(actor, mini.id, false)).rejects.toMatchObject({
+        code: 'forbidden'
+      })
+    }
+  })
+})
