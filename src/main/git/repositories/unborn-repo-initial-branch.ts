@@ -134,9 +134,11 @@ export async function createInitialBranchCommit(
         )
         const refName = `refs/heads/${unborn.branchName}`
         try {
-          // Empty oldvalue atomically requires the ref to not exist yet, preventing concurrent double commits.
+          // Empty oldvalue atomically requires the ref to not exist yet; core.hooksPath= disables reference-transaction hooks.
           await gitExecFileAsync(
             [
+              '-c',
+              'core.hooksPath=',
               'update-ref',
               '--create-reflog',
               '-m',
@@ -148,7 +150,14 @@ export async function createInitialBranchCommit(
             gitOpts
           )
         } catch (updateError) {
-          if ((await probeUnbornGitRepo(repoPath, options)) === null) {
+          const branchExists = await gitExecFileAsync(
+            ['rev-parse', '--verify', '--quiet', refName],
+            gitOpts
+          ).then(
+            () => true,
+            () => false
+          )
+          if (branchExists) {
             return { created: false, branchName: null }
           }
           throw updateError

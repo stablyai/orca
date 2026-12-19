@@ -20,6 +20,7 @@ import {
   getWorktreeCreationIndeterminate
 } from '@/lib/workspace/creation/worktree-creation-flow-startup'
 import { formatWorkspaceCreateError } from '@/lib/workspace/creation/workspace-create-error-format'
+import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
 
 type ContinueBackgroundWorktreeCreationOptions = {
   revealCreationSurface?: boolean
@@ -46,8 +47,11 @@ export function preloadWorktreeCreationExecute(): void {
 }
 
 // Contain fire-and-forget rejections or pending creation UI remains stuck without errors.
-function startWorktreeCreation(creationId: string, request: WorktreeCreationRequest): void {
-  const originView = useAppStore.getState().activeView
+function startWorktreeCreation(
+  creationId: string,
+  request: WorktreeCreationRequest,
+  originView: UISlice['activeView'] = useAppStore.getState().activeView
+): void {
   const execution = creationExecute
     ? creationExecute.executeWorktreeCreation(creationId, request, originView)
     : loadWorktreeCreationExecute().then((module) =>
@@ -179,7 +183,7 @@ export function continueBackgroundWorktreeCreation(
 /** Re-run a failed creation from its panel, reusing the captured request. */
 export function retryBackgroundWorktreeCreation(
   creationId: string,
-  options: { revealSurface?: boolean } = {}
+  options: { revealSurface?: boolean; originView?: UISlice['activeView'] } = {}
 ): void {
   const store = useAppStore.getState()
   const entry = store.pendingWorktreeCreations[creationId]
@@ -220,7 +224,7 @@ export function retryBackgroundWorktreeCreation(
     store.setActiveView('terminal')
     store.setSidebarOpen(true)
   }
-  startWorktreeCreation(creationId, entry.request)
+  startWorktreeCreation(creationId, entry.request, options.originView)
 }
 
 /** Initialize any unborn Git repository in a failed creation, then retry creation immediately. */
@@ -254,9 +258,9 @@ export async function createInitialBranchAndRetryWorktreeCreation(
   if (!currentStore.pendingWorktreeCreations[creationId]) {
     return
   }
-  // Preserve navigation if the user moved away while the initial commit ran.
+  // Preserve navigation and origin view if the user moved away while the initial commit ran.
   const revealSurface = isWorktreeCreationSelected(currentStore, creationId, originView)
-  retryBackgroundWorktreeCreation(creationId, { revealSurface })
+  retryBackgroundWorktreeCreation(creationId, { revealSurface, originView })
 }
 
 async function retryCreatedWorktreeChat(

@@ -71,10 +71,14 @@ describe('unborn-repo-initial-branch', () => {
     await fs.writeFile(path.join(repoPath, 'staged.txt'), 'keep staged\n', 'utf8')
     await fs.writeFile(path.join(repoPath, 'untracked.txt'), 'keep untracked\n', 'utf8')
     git(repoPath, 'add', 'staged.txt')
-    // A pre-commit hook that mutates the index must never run during initial-branch creation.
-    const hookPath = path.join(repoPath, '.git', 'hooks', 'pre-commit')
-    await fs.mkdir(path.dirname(hookPath), { recursive: true })
-    await fs.writeFile(hookPath, '#!/bin/sh\ngit add untracked.txt\n', {
+    // Commit and ref-transaction hooks must never run during initial-branch creation.
+    const hooksDir = path.join(repoPath, '.git', 'hooks')
+    await fs.mkdir(hooksDir, { recursive: true })
+    await fs.writeFile(path.join(hooksDir, 'pre-commit'), '#!/bin/sh\ngit add untracked.txt\n', {
+      encoding: 'utf8',
+      mode: 0o755
+    })
+    await fs.writeFile(path.join(hooksDir, 'reference-transaction'), '#!/bin/sh\nexit 1\n', {
       encoding: 'utf8',
       mode: 0o755
     })

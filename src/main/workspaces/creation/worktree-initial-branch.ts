@@ -7,6 +7,7 @@ import type { LocalGitExecOptions } from '../../git/refs/resolution/repo-default
 import type { Store } from '../../persistence/loading-store/store'
 import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
+import { refuseWslHostWindowsDrivePath } from '../../runtime/terminal/launch/wsl-host-windows-drive-guard'
 import { resolveProjectPrimaryMembersForWorktree } from '../../runtime/workspaces/task-folder/project-worktree-companion-members'
 import { getLocalProjectWorktreeGitOptions } from '../execution-host/project-runtime-git-options'
 import { requireWorktreeCreateRoute } from './worktree-create-execution-host-route'
@@ -60,6 +61,11 @@ export async function createInitialBranchForRepo(
     }
   } else if (!isFolderRepo(repo)) {
     addTarget(repo.path, getLocalProjectWorktreeGitOptions(store, repo))
+  }
+
+  // Enforce WSL Windows-drive exclusion for every target before mutating any repository.
+  for (const target of targets) {
+    await refuseWslHostWindowsDrivePath(target.repoPath)
   }
 
   const branchNames: string[] = []
