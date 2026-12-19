@@ -81,8 +81,10 @@ function SessionOptionPopover(props: {
   const { model, options, pendingIds, demandModelCatalog, checkCliUpdate } = props
   // Until released, the pill and picker stay as they were before switching: no agent icon or tabs.
   const harnessSwitch = isAgentSessionProviderSwitchReleased() ? props.harnessSwitch : null
+  const provider = options.find((option) => option.id === 'modelProvider')
   const canOpen =
     Boolean(harnessSwitch) ||
+    Boolean(provider && demandModelCatalog) ||
     [model, ...options].some(
       (descriptor) =>
         descriptor.settable &&
@@ -116,7 +118,6 @@ function SessionOptionPopover(props: {
   const modelTitle = t('components.native-chat.composer.model', 'Model')
   const liveModelLabel = nativeChatModelPillLabel(model, say)
   const effort = options.find((option) => option.id === 'effort')
-  const provider = options.find((option) => option.id === 'modelProvider')
   const effortChoice =
     effort && effort.valueSource !== 'unknown' ? selectedNativeChatChoice(effort) : null
   const knownModel = model.valueSource !== 'unknown' && selectedNativeChatChoice(model)

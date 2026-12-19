@@ -9,6 +9,9 @@ import type {
 } from '../operations/structured-agent-session-turns'
 import { isAgentSessionOptionRejectedError } from './structured-agent-session-option-error'
 import { notePickedSessionLaunchOption } from './structured-agent-session-launch-reset'
+import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
+
+const unsavedProviderSwitches = new WeakSet<StructuredAgentSessionProviderChild>()
 
 const rejected = (message: string) => ({
   ok: false as const,
@@ -60,7 +63,8 @@ export async function switchStructuredAgentSessionModelProvider(
     return rejected('This Goose session does not offer that provider.')
   }
   const previous = await adapter.readOptions?.({ sessionId, fence })
-  if (previous?.modelProvider?.current === pick.value) {
+  const alreadySelected = previous?.modelProvider?.current === pick.value
+  if (alreadySelected && !unsavedProviderSwitches.has(child)) {
     return { ok: true, value: { key: pick.key, value: pick.value } }
   }
   const operation = context.acquireAborts.begin(
@@ -70,10 +74,13 @@ export async function switchStructuredAgentSessionModelProvider(
     () => context.sessions.get(sessionId)?.child === child
   )
   try {
-    const reported = await adapter.setOption({ ...input, signal: operation.signal })
+    const reported = alreadySelected
+      ? { modelProvider: pick.value, model: previous.current.model }
+      : await adapter.setOption({ ...input, signal: operation.signal })
     if (reported?.modelProvider !== pick.value || !reported.model) {
       return rejected('Goose did not confirm the provider and model.')
     }
+    unsavedProviderSwitches.add(child)
     operation.signal.throwIfAborted()
     if (context.sessions.get(sessionId)?.child !== child || child.close) {
       return rejected('The Goose session ended while switching providers.')
@@ -87,6 +94,7 @@ export async function switchStructuredAgentSessionModelProvider(
       pendingModelChange: null,
       now: ctx.now()
     })
+    unsavedProviderSwitches.delete(child)
     notePickedSessionLaunchOption(session, 'model')
     ctx.publish()
     return { ok: true, value: { key: pick.key, value: pick.value, options } }

@@ -1,6 +1,6 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { GOOSE_LAUNCH_SPEC } from '../../goose/goose-acp-launch-spec'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -65,6 +65,8 @@ it('discards a provider response that arrives after the write was withdrawn', as
   const late = Promise.withResolvers<{ configOptions: SessionConfigOption[] }>()
   const options = new AcpStructuredOptions(GOOSE_ACP_DIALECT)
   options.adoptSession({ configOptions: config('anthropic', 'sonnet') })
+  options.adoptOwnWrite('model', 'sonnet')
+  options.adoptOwnWrite('effort', 'low')
   const operation = new AbortController()
   const pending = applyAcpSessionOption(
     {
@@ -90,6 +92,24 @@ it('discards a provider response that arrives after the write was withdrawn', as
   await options.whenControlsSettle()
   expect(options.read().modelProvider?.current).toBe('anthropic')
   expect(options.read().current.model).toBe('sonnet')
+  expect(options.appliedInput.has('model')).toBe(false)
+  expect(options.appliedInput.has('effort')).toBe(false)
+})
+
+it('preserves the legacy current model without exposing other legacy models as provider choices', () => {
+  const options = new AcpStructuredOptions(GOOSE_ACP_DIALECT)
+  options.adoptSession({
+    configOptions: config('anthropic', 'sonnet').filter(({ id }) => id !== 'model'),
+    models: {
+      currentModelId: 'sonnet',
+      availableModels: [
+        { modelId: 'sonnet', name: 'Sonnet' },
+        { modelId: 'flash', name: 'Flash' }
+      ]
+    }
+  })
+  expect(options.read().current.model).toBe('sonnet')
+  expect(options.read().models.map(({ id }) => id)).toEqual(['sonnet'])
 })
 
 it('replaces the saved Goose model only after a current child confirms the provider switch', async () => {
@@ -209,12 +229,24 @@ it('replaces the saved Goose model only after a current child confirms the provi
       refusal: { details: { reason: 'optionRejected' } }
     })
     expect((await rig.host.readOptions(sessionId)).current.model).toBe('sonnet')
+    expect(await pick('model', 'sonnet')).toMatchObject({ ok: true })
+    await rig.host.readOptions(sessionId)
+    expect(await pick('effort', 'low')).toMatchObject({ ok: true })
+    vi.spyOn(rig.store, 'replaceSessionOptions').mockRejectedValueOnce(
+      new Error('store unavailable')
+    )
+    await expect(pick('modelProvider', 'google')).rejects.toThrow('store unavailable')
+    expect(rig.store.getRecord(sessionId)?.options).toMatchObject({
+      model: 'sonnet',
+      effort: 'low'
+    })
     expect(await pick('modelProvider', 'google')).toMatchObject({ ok: true })
     const switched = await rig.host.readOptions(sessionId)
     expect(switched.modelProvider?.current).toBe('google')
     expect(switched.current.model).toBe('flash')
     expect(switched.models.map(({ id }) => id)).toEqual(['flash', 'pro'])
     expect(rig.store.getRecord(sessionId)?.options?.model).toBe('flash')
+    expect(rig.store.getRecord(sessionId)?.options?.effort).toBeUndefined()
     expect(rig.store.getRecord(sessionId)?.options?.modelProvider).toBeUndefined()
     expect(await pick('model', 'pro')).toMatchObject({ ok: true })
     await send()

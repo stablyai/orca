@@ -105,7 +105,7 @@ export async function writeAcpSessionOption(
   connection: Pick<AcpStructuredConnection, 'setConfigOption' | 'setModel'>,
   options: AcpStructuredOptions,
   write: AcpOptionWrite,
-  { onUncertain: _retire, ...bound }: AcpOptionWriteBound & { key: string; value: string }
+  { onUncertain, ...bound }: AcpOptionWriteBound & { key: string; value: string }
 ): Promise<void> {
   const { timeoutMs } = bound
   rejectInvalidOption(
@@ -113,7 +113,8 @@ export async function writeAcpSessionOption(
     bound.key,
     write.method === 'config' ? write.value : write.modelId
   )
-  return boundAcpOptionWrite(options, bound, (onWire) => {
+  const writeBound = bound.key === 'modelProvider' ? { ...bound, onUncertain } : bound
+  return boundAcpOptionWrite(options, writeBound, (onWire) => {
     if (write.method === 'config') {
       const apply = (result: { configOptions?: SessionConfigOption[] | null }) => () => {
         if (bound.key === 'modelProvider') {
@@ -229,6 +230,9 @@ export function boundAcpOptionWrite(
       } else if (!completed) {
         // A local deadline/abort cannot cancel an already-sent native control.
         options.holdUntilSettled(native, bound.key)
+        if (bound.key === 'modelProvider') {
+          options.invalidateInput('model')
+        }
         bound.onUncertain?.(error)
       }
       reject(error)

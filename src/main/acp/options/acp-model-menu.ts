@@ -205,7 +205,15 @@ export function buildAcpOptionsMenu(
   const modelOption = acpSelectByCategory(configOptions, 'model')
   const effortOption = acpEffortOption(configOptions)
   const modelProvider = acpModelProviderMenu(dialect, configOptions)
-  const modelState = modelProvider ? null : state
+  const modelState =
+    modelProvider && state
+      ? {
+          currentModelId: state.currentModelId,
+          availableModels: modelOption
+            ? []
+            : state.availableModels.filter(({ modelId }) => modelId === state.currentModelId)
+        }
+      : state
   const current = acpCurrentModelAndEffort(dialect, configOptions, modelState)
   const models = acpModelMenuModels({
     dialect,

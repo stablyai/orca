@@ -40,6 +40,8 @@ export function AgentLaunchPickerPane(
   const source = draftForEntry?.(entry)
   const current = agent === entry.agent
   const browsing = Boolean(props.browseOnTab) && !current
+  const liveProvider = props.liveProviderOptions?.agent === entry.agent
+  const refreshing = liveProvider && props.liveProviderOptions?.refreshing
   const setup = useAgentPickerSetup({
     entry,
     // Without a form source, the form's own value is what a kept setup must still derive from.
@@ -57,7 +59,8 @@ export function AgentLaunchPickerPane(
     current &&
     !props.optionWriteInFlight &&
     !props.disabled &&
-    selected?.choices.model === setup.draft.choices.model
+    !refreshing &&
+    (liveProvider || selected?.choices.model === setup.draft.choices.model)
       ? selected
       : undefined
   const getEditDraft = () => {
@@ -143,9 +146,16 @@ export function AgentLaunchPickerPane(
     return props.frame(null)
   }
   const currentModel = value?.agent === agent ? value?.choices.model : undefined
-  const searchEntries = props.agentDisabledReason
-    ? entries.filter((candidate) => !props.agentDisabledReason?.(candidate))
-    : entries
+  const refreshingAgent = props.liveProviderOptions?.refreshing
+    ? props.liveProviderOptions.agent
+    : null
+  const searchEntries =
+    props.agentDisabledReason || refreshingAgent
+      ? entries.filter(
+          (candidate) =>
+            candidate.agent !== refreshingAgent && !props.agentDisabledReason?.(candidate)
+        )
+      : entries
   const searchPlaceholder = props.agentDisabledReason
     ? t('components.native-chat.composer.searchModels', 'Search models…')
     : undefined
@@ -157,6 +167,7 @@ export function AgentLaunchPickerPane(
       getDraft={getEditDraft}
       disabled={props.disabled}
       optionWriteInFlight={props.optionWriteInFlight}
+      modelOptionsLocked={refreshing}
       autoFocus={Boolean(props.focusSearch)}
       initialQuery={props.initialQuery}
       searchInputRef={props.searchInputRef}

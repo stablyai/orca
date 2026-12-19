@@ -37,7 +37,7 @@ type WriteContext = {
   queues?: boolean
   capturePresentation?: () => () => boolean
   presentFailure?: (failure: AgentSessionWriteFailure) => void
-  revalidate: () => void | Promise<void>
+  revalidate: () => void
   revalidateOn: 'settled' | 'refused-current'
 }
 
@@ -193,7 +193,7 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
           context.presentFailure?.(outcome.failure)
         }
         if (context.revalidateOn === 'settled' || (outcome.kind === 'refused' && isCurrent())) {
-          return context.revalidate()
+          context.revalidate()
         }
       }
       if (context.hold) {
@@ -229,10 +229,7 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
         return operation.outcome?.kind !== 'refused'
       }
       const outcome = await operation.result
-      const refreshed = settled(outcome, presents?.() ?? true)
-      if (id === 'modelProvider') {
-        await refreshed
-      }
+      settled(outcome, presents?.() ?? true)
       if (options?.requireConfirmed) {
         if (outcome.kind === 'unknown') {
           options.onUnconfirmed?.()

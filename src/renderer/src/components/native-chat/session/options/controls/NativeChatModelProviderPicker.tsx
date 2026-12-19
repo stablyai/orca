@@ -35,7 +35,7 @@ export function NativeChatModelProviderPicker({
         <SelectTrigger aria-label={label} size="xs" className="max-w-2/3">
           <SelectValue />
         </SelectTrigger>
-        <SelectContent position="popper" align="end">
+        <SelectContent position="popper" align="end" onKeyDown={(event) => event.stopPropagation()}>
           {provider.kind.choices.map(({ value, label, description }) => (
             <SelectItem key={value} value={value} description={description}>
               {label}

@@ -250,8 +250,8 @@ function HarnessSwitcherBody({
   // The surface (Enter, Use) is ignored: the composer only closes, it never opens anything.
   // A pick resolves as a chat, never as the agent's preferred Terminal setup.
   // A live write in flight holds further picks, rail ones too, which it would drop.
-  const writing =
-    live.some((row) => pendingIds.has(row.id)) || (Boolean(providerPicker) && !model.settable)
+  const writing = live.some((row) => pendingIds.has(row.id))
+  const providerRefreshing = Boolean(providerPicker) && !model.settable
   const pick: AgentLaunchPickerDropdownPick = (
     agent,
     draft,
@@ -260,7 +260,7 @@ function HarnessSwitcherBody({
     _permissionPicked,
     modelPicked
   ) => {
-    if (writing) {
+    if (writing || (agent === activeAgent && providerRefreshing)) {
       return
     }
     onNotePick()
@@ -316,6 +316,9 @@ function HarnessSwitcherBody({
       draftScope={draftScope}
       disabled={harnessSwitch.switching}
       optionWriteInFlight={writing}
+      liveProviderOptions={
+        providerPicker ? { agent: activeAgent, refreshing: providerRefreshing } : undefined
+      }
       selectAgentOnTab
       browseOnTab
       variant="switcher"
