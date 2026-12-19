@@ -39,8 +39,9 @@ afterEach(() => {
   fsState.resolvePath = null
 })
 
+let nextMountId = 29
 const mount = (fields: string, mountPoint = '/srv/account') =>
-  `29 18 0:41 / ${mountPoint} ${fields}`
+  `${nextMountId++} 18 0:41 / ${mountPoint} ${fields}`
 
 describe('gVisor gofer 9p data-root locality', () => {
   it('accepts a data root under a gofer 9p mount with shared fd transport', () => {
@@ -77,6 +78,34 @@ describe('gVisor gofer 9p data-root locality', () => {
     expect(isGvisorGofer9pMount('/srv/account/other', [goferHome, remoteNested].join('\n'))).toBe(
       true
     )
+  })
+
+  it('ignores a deeper mount hidden by a later ancestor overmount', () => {
+    const goferHome = mount(
+      'rw,nosuid shared:1 - 9p none rw,trans=fd,rfdno=6,wfdno=6,aname=/,directfs'
+    )
+    const hiddenGofer = mount(
+      'rw,nosuid shared:2 - 9p none rw,trans=fd,rfdno=7,wfdno=7,aname=/,directfs',
+      '/srv/account/.orca'
+    )
+    const remoteOvermount = mount('rw - 9p 10.0.0.1:/export rw,trans=fd')
+    expect(
+      isGvisorGofer9pMount(
+        '/srv/account/.orca/data',
+        [goferHome, hiddenGofer, remoteOvermount].join('\n')
+      )
+    ).toBe(false)
+
+    const laterGofer = mount(
+      'rw,nosuid shared:3 - 9p none rw,trans=fd,rfdno=8,wfdno=8,aname=/,directfs',
+      '/srv/account/.orca'
+    )
+    expect(
+      isGvisorGofer9pMount(
+        '/srv/account/.orca/data',
+        [goferHome, remoteOvermount, laterGofer].join('\n')
+      )
+    ).toBe(true)
   })
 
   it('lets a later stacked mount at the same path cover the earlier one', () => {

@@ -31,12 +31,21 @@ function decodeMountInfoPath(value: string): string {
   )
 }
 
-/** gVisor's runsc home is a gofer 9p mount (`9p none ... trans=fd`), backed by the sandboxed local fs. */
-export function isGvisorGofer9pMount(dataRoot: string, mountInfo: string): boolean {
-  const target = resolve(dataRoot)
-  let bestMountPoint: string | undefined
-  let bestIsGofer = false
-  for (const line of mountInfo.split('\n')) {
+type MountRecord = {
+  id: number
+  parentId: number
+  order: number
+  mountPoint: string
+  isGofer: boolean
+}
+
+function isPathPrefix(prefix: string, path: string): boolean {
+  return prefix === '/' || path === prefix || path.startsWith(`${prefix}/`)
+}
+
+function parseMountInfo(mountInfo: string): MountRecord[] {
+  const records: MountRecord[] = []
+  for (const [order, line] of mountInfo.split('\n').entries()) {
     const separator = line.indexOf(' - ')
     if (separator === -1) {
       continue
@@ -47,21 +56,137 @@ export function isGvisorGofer9pMount(dataRoot: string, mountInfo: string): boole
     if (!mountPointField) {
       continue
     }
+    const id = Number(mountFields[0])
+    const parentId = Number(mountFields[1])
+    if (!Number.isInteger(id) || !Number.isInteger(parentId)) {
+      continue
+    }
     const mountPoint = decodeMountInfoPath(mountPointField)
-    const prefix = mountPoint === '/' ? '/' : mountPoint.replace(/\/+$/u, '')
-    if (target !== prefix && !target.startsWith(prefix === '/' ? '/' : `${prefix}/`)) {
-      continue
-    }
-    // A later record covering the same path is a stacked mount visible above the earlier one.
-    if (bestMountPoint !== undefined && prefix.length < bestMountPoint.length) {
-      continue
-    }
     const [fstype, source, superOptions = ''] = fsFields
-    bestMountPoint = prefix
-    bestIsGofer =
-      fstype === '9p' && source === 'none' && superOptions.split(',').includes('trans=fd')
+    records.push({
+      id,
+      parentId,
+      order,
+      mountPoint: mountPoint === '/' ? '/' : mountPoint.replace(/\/+$/u, '') || '/',
+      isGofer: fstype === '9p' && source === 'none' && superOptions.split(',').includes('trans=fd')
+    })
   }
-  return bestIsGofer
+  return records
+}
+
+/** gVisor's runsc home is a gofer 9p mount (`9p none ... trans=fd`), backed by the sandboxed local fs. */
+export function isGvisorGofer9pMount(dataRoot: string, mountInfo: string): boolean {
+  const target = resolve(dataRoot)
+  const records = parseMountInfo(mountInfo)
+  const byId = new Map<number, MountRecord>()
+  for (const record of records) {
+    if (byId.has(record.id)) {
+      // Duplicate mount IDs make visibility ambiguous; fail closed.
+      return false
+    }
+    byId.set(record.id, record)
+  }
+  const ancestors = new Map<MountRecord, Set<number> | null>()
+  const ancestorIds = (record: MountRecord): Set<number> | null => {
+    const cached = ancestors.get(record)
+    if (cached !== undefined) {
+      return cached
+    }
+    const ids = new Set<number>()
+    const chain = new Set<number>([record.id])
+    let parentId = record.parentId
+    while (parentId !== record.id) {
+      const parent = byId.get(parentId)
+      if (!parent) {
+        break
+      }
+      if (chain.has(parent.id)) {
+        ancestors.set(record, null)
+        return null
+      }
+      chain.add(parent.id)
+      ids.add(parent.id)
+      parentId = parent.parentId
+    }
+    ancestors.set(record, ids)
+    return ids
+  }
+  const isAncestorOrSelf = (maybeAncestor: MountRecord, record: MountRecord): boolean => {
+    if (maybeAncestor.id === record.id) {
+      return true
+    }
+    const ids = ancestorIds(record)
+    return ids !== null && ids.has(maybeAncestor.id)
+  }
+  const overmirrors = (base: MountRecord): boolean => {
+    for (const other of records) {
+      if (other.id === base.id || other.order <= base.order) {
+        continue
+      }
+      if (!isPathPrefix(other.mountPoint, base.mountPoint)) {
+        continue
+      }
+      if (isAncestorOrSelf(other, base)) {
+        continue
+      }
+      return true
+    }
+    return false
+  }
+  const isHidden = (record: MountRecord): boolean => {
+    for (const other of records) {
+      if (other.id === record.id || other.order <= record.order) {
+        continue
+      }
+      if (!isPathPrefix(other.mountPoint, record.mountPoint)) {
+        continue
+      }
+      if (isAncestorOrSelf(other, record)) {
+        continue
+      }
+      return true
+    }
+    const ids = ancestorIds(record)
+    if (ids === null) {
+      return true
+    }
+    for (const ancestorId of ids) {
+      const ancestor = byId.get(ancestorId)
+      if (!ancestor || !overmirrors(ancestor)) {
+        continue
+      }
+      for (const other of records) {
+        if (other.id === ancestor.id || other.order <= ancestor.order) {
+          continue
+        }
+        if (!isPathPrefix(other.mountPoint, ancestor.mountPoint)) {
+          continue
+        }
+        if (isAncestorOrSelf(other, ancestor)) {
+          continue
+        }
+        if (isAncestorOrSelf(other, record)) {
+          continue
+        }
+        return true
+      }
+    }
+    return false
+  }
+  let best: MountRecord | undefined
+  for (const record of records) {
+    if (!isPathPrefix(record.mountPoint, target) || isHidden(record)) {
+      continue
+    }
+    if (
+      best === undefined ||
+      record.mountPoint.length > best.mountPoint.length ||
+      (record.mountPoint.length === best.mountPoint.length && record.order > best.order)
+    ) {
+      best = record
+    }
+  }
+  return best?.isGofer ?? false
 }
 
 export function orcadDataRootIsOnLocalDisk(
