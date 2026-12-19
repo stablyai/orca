@@ -8,10 +8,12 @@ import { FISH_SNIPPET_SUFFIX } from '../../pty/shell-startup/shell-startup-env'
 import {
   collectFootprintCandidates,
   HERMES_PLUGIN_PATH,
+  STARTUP_WATCHED_VARS,
   type DirectoryProbe,
   type FileProbe
 } from './local-agent-hook-footprint-candidates'
 import { scanText, type LocalAgentHookFootprint } from './local-agent-hook-footprint-markers'
+import { createStartupAssignmentChecker } from './local-agent-hook-footprint-startup'
 import type { PluginHookLocations } from './plugin-hook-directories'
 
 export type { LocalAgentHookFootprint }
@@ -54,8 +56,7 @@ async function firstHit<T>(
 async function checkFile(
   probe: FileProbe,
   signal: AbortSignal,
-  scan: TextScanner = scanText,
-  allowEmpty = false
+  scan: TextScanner = scanText
 ): Promise<LocalAgentHookFootprint> {
   let isSymlink = false
   try {
@@ -81,7 +82,7 @@ async function checkFile(
     const valid =
       !signal.aborted &&
       buffer.length === stats.size &&
-      (allowEmpty || buffer.length > 0) &&
+      (scan !== scanText || buffer.length > 0) &&
       !buffer.includes(0)
     primary = valid ? scan(UTF8_DECODER.decode(buffer)) : 'unknown'
   } catch {}
@@ -92,23 +93,14 @@ async function checkFile(
   if (!isSymlink || primary === 'present' || scan !== scanText || isBackup) {
     return primary
   }
-  const backup = await checkFile(
-    { path: `${targetPath}.bak`, presenceOnly: false },
-    signal,
-    scan,
-    allowEmpty
-  )
-  if (backup === 'present') {
-    return 'present'
-  }
-  return primary === 'unknown' ? 'unknown' : backup
+  const backup = await checkFile({ path: `${targetPath}.bak`, presenceOnly: false }, signal)
+  return backup === 'present' ? 'present' : primary === 'unknown' ? 'unknown' : backup
 }
 
 async function checkDir(
   probe: DirectoryProbe,
   signal: AbortSignal,
-  scan: TextScanner = scanText,
-  allowEmpty = false
+  scan: TextScanner = scanText
 ): Promise<LocalAgentHookFootprint> {
   const probes: FileProbe[] = []
   let entryCount = 0
@@ -143,12 +135,13 @@ async function checkDir(
   } catch (error) {
     return !opened && errorCode(error) === 'ENOENT' ? 'absent' : 'unknown'
   }
-  const result = await firstHit(probes, signal, (file) => checkFile(file, signal, scan, allowEmpty))
-  if (result === 'present') {
-    return 'present'
-  }
-  return overflow ? 'unknown' : result
+  const result = await firstHit(probes, signal, (file) => checkFile(file, signal, scan))
+  return result === 'present' ? 'present' : overflow ? 'unknown' : result
 }
+
+const hasWatchedStartupAssignment = createStartupAssignmentChecker(STARTUP_WATCHED_VARS)
+const scanStartup: TextScanner = (text) =>
+  hasWatchedStartupAssignment(text) ? 'unknown' : 'absent'
 
 async function scanAccount(
   options: LocalAgentHookFootprintOptions,
@@ -157,28 +150,25 @@ async function scanAccount(
   // adoptLoginShellAgentHomes covers only GROK_HOME and KIRO_HOME; startup files may override inherited paths.
   const { homeDir = homedir(), env = process.env, platform = process.platform } = options
   const plan = collectFootprintCandidates(homeDir, env, platform, options.launchSettings)
-  const files = await firstHit(plan.fileProbes, signal, (probe) => checkFile(probe, signal))
-  if (files === 'present') {
-    return 'present'
+  const hooks = await firstHit(
+    [
+      () => firstHit(plan.fileProbes, signal, (probe) => checkFile(probe, signal)),
+      () => firstHit(plan.directoryProbes, signal, (probe) => checkDir(probe, signal))
+    ],
+    signal,
+    (run) => run()
+  )
+  if (hooks !== 'absent' || signal.aborted || plan.hasInvalidOverride) {
+    return hooks === 'present' && !signal.aborted ? 'present' : 'unknown'
   }
-  const dirs = await firstHit(plan.directoryProbes, signal, (probe) => checkDir(probe, signal))
-  if (dirs === 'present') {
-    return 'present'
-  }
-  if (signal.aborted || plan.hasInvalidOverride || files === 'unknown' || dirs === 'unknown') {
-    return 'unknown'
-  }
-  const scanRc = (text: string): LocalAgentHookFootprint =>
-    plan.hasUncheckedHome(text) ? 'unknown' : 'absent'
   const rc = await firstHit(plan.startupFiles, signal, (probe) =>
-    checkFile(probe, signal, scanRc, true)
+    checkFile(probe, signal, scanStartup)
   )
-  if (signal.aborted || rc === 'unknown') {
-    return 'unknown'
-  }
-  return firstHit(plan.fishSnippetDirs, signal, (path) =>
-    checkDir({ path, kind: 'fish' }, signal, scanRc, true)
-  )
+  return signal.aborted || rc === 'unknown'
+    ? 'unknown'
+    : firstHit(plan.fishSnippetDirs, signal, (path) =>
+        checkDir({ path, kind: 'fish' }, signal, scanStartup)
+      )
 }
 
 /** Read-only check for Orca hook traces left inside local agents' own folders. */

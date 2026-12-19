@@ -460,21 +460,12 @@ describe('readLocalAgentHookFootprint', () => {
     const read = () => readLocalAgentHookFootprint({ homeDir: home, env })
     if (process.platform !== 'win32') {
       env.XDG_CONFIG_HOME = join(home, 'config')
+      writeFile(join(home, '.zshrc'), '# export XDG_CONFIG_HOME="$HOME/other"\n')
+      expect(await read(), 'commented assignment').toBe('absent')
       for (const line of [
         'export XDG_CONFIG_HOME="$HOME/config"',
-        'export XDG_CONFIG_HOME="$HOME/config/"',
-        'export XDG_CONFIG_HOME="$HOME/.config"',
-        '# export XDG_CONFIG_HOME="$HOME/other"'
-      ]) {
-        writeFile(join(home, '.zshrc'), `${line}\n`)
-        expect(await read(), line).toBe('absent')
-      }
-      for (const line of [
-        'export XDG_CONFIG_HOME="$HOME/other"',
-        'export XDG_CONFIG_HOME="~/config"',
-        'export XDG_CONFIG_HOME="$OTHER/config"',
-        'export XDG_CONFIG_HOME="$(pwd)/config"',
-        'export XDG_CONFIG_HOME="relative/config"'
+        'HOME="$HOME/alt"',
+        'export XDG_DATA_HOME="$HOME/.local/share"'
       ]) {
         writeFile(join(home, '.zshrc'), `${line}\n`)
         expect(await read(), line).toBe('unknown')
@@ -575,18 +566,8 @@ describe('readLocalAgentHookFootprint', () => {
     if (process.platform !== 'win32') {
       cases.push(
         ['relocated-zsh', put('.zshenv', 'ZDOTDIR="$HOME/.config/zsh"')],
-        [
-          'quoted-tilde-zdotdir',
-          (h) => {
-            writeFile(join(h, '.zshenv'), 'ZDOTDIR="~"\n')
-            writeFile(join(h, '~', '.zshrc'), 'export PI_CODING_AGENT_DIR="$HOME/pirelocated"\n')
-            writeFile(join(h, 'pirelocated', 'extensions', 'orca-titlebar-spinner.ts'), '')
-          }
-        ],
-        [
-          'startup-var-line-cap',
-          put('.zshenv', Array.from({ length: 100 }, () => 'ZDOTDIR="$HOME"').join('\n'))
-        ],
+        ['parent-component-ZDOTDIR', (h, e) => (e.ZDOTDIR = `${h}/pivot/..`)],
+        ['non-absolute-ZDOTDIR', (_h, e) => (e.ZDOTDIR = '~')],
         [
           'fish-conf.d-unset-agent-home-var',
           put('.config/fish/conf.d/agents.fish', 'set -gx PI_CODING_AGENT_DIR ~/custom-pi\n')
@@ -620,7 +601,14 @@ describe('readLocalAgentHookFootprint', () => {
       expect(await readLocalAgentHookFootprint({ homeDir: home, env }), label).toBe('unknown')
     }
 
-    const invalid = ['\\agents\\jcode', 'C:agents\\jcode', '//server', '\\\\server', '//server/']
+    const invalid = [
+      '\\agents\\jcode',
+      'C:agents\\jcode',
+      '//server',
+      '\\\\server',
+      '//server/',
+      'C:\\home\\..\\jcode'
+    ]
     const valid = ['C:\\agents\\jcode', '\\\\server\\share', '\\\\server\\share\\jcode']
     for (const value of [...invalid, ...valid]) {
       const plan = collectFootprintCandidates('C:\\home', { JCODE_HOME: value }, 'win32')
