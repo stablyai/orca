@@ -186,7 +186,7 @@ it('excludes Orca managed Claude hooks and statusLine when excludeManagedHooks i
   })
 })
 
-it('keeps syncing user hooks and statusLine while preserving existing Orca entries and holding back new ones', () => {
+it('keeps syncing user hooks and statusLine while declined and leaves out Orca entries', () => {
   const source = join(dir, 'default-settings.json')
   const target = join(dir, 'account-settings.json')
   const record = join(dir, 'settings-sync.json')
@@ -216,7 +216,7 @@ it('keeps syncing user hooks and statusLine while preserving existing Orca entri
   })
   expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
 
-  // Later, while declined, personal settings adds a user hook and a new Orca hook on another event.
+  // Declined: the account mirrors personal settings without Orca's entries; user hooks keep syncing.
   write(source, {
     model: 'opus',
     hooks: {
@@ -232,13 +232,12 @@ it('keeps syncing user hooks and statusLine while preserving existing Orca entri
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
     model: 'opus',
     hooks: {
-      Stop: [userStopHook, orcaStopHook],
+      Stop: [userStopHook],
       PreToolUse: [userPreToolHook]
-    },
-    statusLine: orcaStatusLine
+    }
   })
 
-  // A user statusLine in personal settings still syncs over the existing Orca statusLine.
+  // A user statusLine in personal settings still syncs.
   write(source, {
     model: 'opus',
     hooks: {
@@ -254,7 +253,7 @@ it('keeps syncing user hooks and statusLine while preserving existing Orca entri
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
     model: 'opus',
     hooks: {
-      Stop: [userStopHook, orcaStopHook],
+      Stop: [userStopHook],
       PreToolUse: [userPreToolHook]
     },
     statusLine: userStatusLine
