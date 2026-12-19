@@ -13,7 +13,7 @@ import type {
 import type { PluginMemoryTurnResult } from '../../../../shared/plugins/workers/plugin-host-protocol'
 
 /** A worker answer that failed, with the code the worker (or the host) gave. */
-export type PluginWorkerRequestError = Error & { code: PluginErrorCode }
+export type PluginWorkerRequestError = Error & { code: PluginErrorCode; dispatched?: boolean }
 
 export type PluginWorkerPanelRequest = {
   name: string

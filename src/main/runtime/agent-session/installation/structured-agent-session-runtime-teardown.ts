@@ -16,6 +16,8 @@ export type InstalledRuntime = {
   drainPendingWrites?: () => Promise<void>
   /** Stop admissions and timers synchronously; join accepted work before closing its sinks. */
   stopBackgroundWork?: () => void | Promise<void>
+  /** Stop completion feeds and drain work they scheduled before closing the journal. */
+  finalizeBackgroundWork?: () => void | Promise<void>
 }
 
 /** Latch the resume-marker trigger: the startup-ordering ratchet requires the quit call without arguments. */
@@ -78,6 +80,11 @@ export async function tearDownRuntime(
       installed,
       options?.pendingWritesTimeoutMs ?? SETTLE_PENDING_WRITES_TIMEOUT_MS
     )
+    try {
+      await installed.finalizeBackgroundWork?.()
+    } catch (error) {
+      failures.push(error)
+    }
     if (failures.length === 0) {
       // Close only after all sinks drain and conversations settle.
       await installed.journalDatabase.close()

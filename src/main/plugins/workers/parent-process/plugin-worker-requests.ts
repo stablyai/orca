@@ -12,8 +12,12 @@ export type PendingCall = {
   timer: ReturnType<typeof setTimeout>
 }
 
-export function requestError(code: PluginErrorCode, message: string): PluginWorkerRequestError {
-  return Object.assign(new Error(message), { code })
+export function requestError(
+  code: PluginErrorCode,
+  message: string,
+  dispatched = false
+): PluginWorkerRequestError {
+  return Object.assign(new Error(message), { code, ...(dispatched ? { dispatched: true } : {}) })
 }
 
 export type PluginWorkerRequestChannel = {
@@ -51,9 +55,10 @@ export function sendPluginWorkerRequest(
         reject(error)
       }
     }
-    const onAbort = (): void => stop(requestError('cancelled', `${tag} ${label} was cancelled`))
+    const onAbort = (): void =>
+      stop(requestError('cancelled', `${tag} ${label} was cancelled`, true))
     const timer = setTimeout(
-      () => stop(requestError('timeout', `${tag} ${label} timed out after ${timeoutMs}ms`)),
+      () => stop(requestError('timeout', `${tag} ${label} timed out after ${timeoutMs}ms`, true)),
       timeoutMs
     )
     signal?.addEventListener('abort', onAbort, { once: true })

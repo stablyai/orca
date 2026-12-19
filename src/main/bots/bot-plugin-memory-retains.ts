@@ -180,7 +180,13 @@ export function createMemoryRetainer(textOf: (message: AgentJournalMessageItem) 
   }
 
   const dispose = async (): Promise<void> => {
-    await Promise.all([...pending.keys()].map((sessionId) => wait(sessionId)))
+    for (;;) {
+      const runs = [...pending.values()].flatMap((set) => [...set])
+      if (runs.length === 0) {
+        return
+      }
+      await Promise.all(runs)
+    }
   }
 
   return {

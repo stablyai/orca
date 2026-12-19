@@ -4,6 +4,10 @@ import type { AgentJournalMessageItem } from '../../shared/agent-session/journal
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { TurnEndedRows } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { PluginService } from '../plugins/plugin-service'
+import {
+  tearDownRuntime,
+  type InstalledRuntime
+} from '../runtime/agent-session/installation/structured-agent-session-runtime-teardown'
 import { setPluginServiceForRpc } from '../runtime/rpc/methods/plugins/plugin-rpc-slots'
 import type { BotTurnContext } from './bot-turn-context-types'
 import { withBotPluginMemory } from './bot-plugin-memory'
@@ -288,6 +292,59 @@ describe('withBotPluginMemory', () => {
     expect(memoryTurn.mock.calls.filter(([phase]) => phase === 'afterTurn')).toHaveLength(1)
   })
 
+  it('does not retry an unavailable retain after the request was dispatched', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const unavailable = Object.assign(new Error('worker exited'), {
+      code: 'unavailable',
+      dispatched: true
+    })
+    const memoryTurn = vi.fn<MemoryTurn>(async (phase) => {
+      if (phase === 'afterTurn') {
+        throw unavailable
+      }
+      return { status: 'handled', note: null }
+    })
+    setupService(memoryTurn)
+    const { context } = createContext()
+    const wrapped = withBotPluginMemory(context, botById)
+    await wrapped.plan('s1', asMessage('first'), undefined, 'client-1')
+    wrapped.turnReplied?.(
+      's1',
+      'turn-1',
+      vi.fn(async () => rowsFor('turn-1', 'client-1', 'first')),
+      { outcome: 'success' }
+    )
+    await wrapped.dispose?.()
+    expect(memoryTurn.mock.calls.filter(([phase]) => phase === 'afterTurn')).toHaveLength(1)
+  })
+
+  it('retries an unavailable retain rejected before dispatch', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    let afterTurns = 0
+    const unavailable = Object.assign(new Error('worker is not running'), { code: 'unavailable' })
+    const memoryTurn = vi.fn<MemoryTurn>(async (phase) => {
+      if (phase === 'afterTurn') {
+        afterTurns += 1
+        if (afterTurns < 3) {
+          throw unavailable
+        }
+      }
+      return { status: 'handled', note: null }
+    })
+    setupService(memoryTurn)
+    const { context } = createContext()
+    const wrapped = withBotPluginMemory(context, botById)
+    await wrapped.plan('s1', asMessage('first'), undefined, 'client-1')
+    wrapped.turnReplied?.(
+      's1',
+      'turn-1',
+      vi.fn(async () => rowsFor('turn-1', 'client-1', 'first')),
+      { outcome: 'success' }
+    )
+    await wrapped.dispose?.()
+    expect(afterTurns).toBe(3)
+  })
+
   it('retains each turn by its own opener after a later turn stored another entry', async () => {
     const retainedTexts: string[] = []
     const memoryTurn = vi.fn<MemoryTurn>(async (phase, _botId, text) => {
@@ -357,5 +414,86 @@ describe('withBotPluginMemory', () => {
     releaseAfterTurn()
     await disposed
     expect(raw.dispose).toHaveBeenCalledTimes(1)
+  })
+
+  it('drains a retain scheduled during shutdown flush before the journal closes', async () => {
+    let releaseAfterTurn: () => void = () => {}
+    let retainStarted: () => void = () => {}
+    const started = new Promise<void>((resolve) => {
+      retainStarted = resolve
+    })
+    const memoryTurn = vi.fn<MemoryTurn>(async (phase) => {
+      if (phase === 'afterTurn') {
+        retainStarted()
+        await new Promise<void>((resolve) => {
+          releaseAfterTurn = resolve
+        })
+      }
+      return { status: 'handled', note: null }
+    })
+    setupService(memoryTurn)
+    const { context } = createContext()
+    const wrapped = withBotPluginMemory(context, botById)
+    await wrapped.plan('s1', asMessage('first'), undefined, 'client-1')
+    const order: string[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: teardown double provides only the lifecycle steps exercised here.
+    const installed = {
+      host: {
+        deps: {},
+        stopDelivery: () => {
+          order.push('stopDelivery')
+        },
+        flushAllStreamedEvents: async () => {
+          order.push('flush')
+          wrapped.turnReplied?.(
+            's1',
+            'turn-1',
+            vi.fn(async () => rowsFor('turn-1', 'client-1', 'first')),
+            { outcome: 'success' }
+          )
+        },
+        drainStatusWrites: async () => {
+          order.push('drainStatus')
+        }
+      },
+      adapter: {
+        closeAll: async () => {
+          order.push('closeAll')
+        }
+      },
+      journalDatabase: {
+        close: async () => {
+          order.push('journalClose')
+        }
+      },
+      waitForRecovery: async () => {
+        order.push('waitForRecovery')
+      },
+      stopBackgroundWork: async () => {
+        order.push('stopBackground')
+      },
+      finalizeBackgroundWork: async () => {
+        order.push('finalizeStart')
+        await wrapped.dispose?.()
+        order.push('finalizeEnd')
+      }
+    } as unknown as InstalledRuntime
+    const teardown = tearDownRuntime(installed, 'quit')
+    await started
+    expect(order).toEqual([
+      'stopBackground',
+      'stopDelivery',
+      'waitForRecovery',
+      'flush',
+      'closeAll',
+      'waitForRecovery',
+      'drainStatus',
+      'finalizeStart'
+    ])
+    expect(order).not.toContain('journalClose')
+    releaseAfterTurn()
+    await teardown
+    expect(order.at(-2)).toBe('finalizeEnd')
+    expect(order.at(-1)).toBe('journalClose')
   })
 })

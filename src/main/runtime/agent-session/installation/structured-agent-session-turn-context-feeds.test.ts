@@ -48,3 +48,26 @@ it("gives turnReplied a reader of the replied turn's journal", async () => {
   await expect(readItems(null)).rejects.toThrow('journal read')
   expect(journalReads).toHaveBeenCalledWith('s1')
 })
+
+it('unsubscribes both completion feeds when cleanup runs', () => {
+  const unsubscribes: ReturnType<typeof vi.fn>[] = []
+  const stop = subscribeTurnContextFeeds(
+    {
+      subscribeTurnCompletions: () => {
+        const unsubscribe = vi.fn()
+        unsubscribes.push(unsubscribe)
+        return unsubscribe
+      },
+      journalReads: async () => {
+        throw new Error('unused')
+      }
+    },
+    { turnReplied: () => {}, turnEnded: () => {} },
+    async () => {}
+  )
+  stop()
+  expect(unsubscribes).toHaveLength(2)
+  for (const unsubscribe of unsubscribes) {
+    expect(unsubscribe).toHaveBeenCalledTimes(1)
+  }
+})

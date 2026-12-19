@@ -42,12 +42,15 @@ type BotLookup = (id: string) => Bot | undefined
 type ReadItems = (since: number | null) => Promise<TurnEndedRows>
 
 const RECALL_TIMEOUT_MS = 1_500
-// Timeout may have committed and has no idempotency key.
-const RETRYABLE_RETAIN_CODES = new Set(['rate_limited', 'unavailable', 'conflict'])
+// A sent retain may have committed and has no idempotency key.
+const RETRYABLE_RETAIN_CODES = new Set(['rate_limited', 'conflict'])
 
 function retryableRetainError(error: unknown): boolean {
   if (typeof error !== 'object' || error === null || !('code' in error)) {
     return false
+  }
+  if (error.code === 'unavailable') {
+    return !('dispatched' in error && error.dispatched === true)
   }
   return typeof error.code === 'string' && RETRYABLE_RETAIN_CODES.has(error.code)
 }

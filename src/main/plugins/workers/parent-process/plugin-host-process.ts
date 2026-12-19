@@ -98,7 +98,7 @@ export async function startPluginWorker(
     for (const [callId, entry] of pendingCommands) {
       clearTimeout(entry.timer)
       pendingCommands.delete(callId)
-      entry.reject(requestError('unavailable', reason))
+      entry.reject(requestError('unavailable', reason, true))
     }
     events.clear()
   }
@@ -165,7 +165,7 @@ export async function startPluginWorker(
           pendingCommands.delete(message.id)
           if (message.error) {
             const code = normalizePluginErrorCode(message.error.code)
-            entry.reject(requestError(code, message.error.message || 'plugin command failed'))
+            entry.reject(requestError(code, message.error.message || 'plugin command failed', true))
           } else {
             entry.resolve(message.result)
           }

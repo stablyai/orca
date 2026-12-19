@@ -18,53 +18,63 @@ export function subscribeTurnContextFeeds(
     body: AgentJournalPlainStatusItem
   ) => Promise<void>,
   recordBotContextKeys?: (sessionId: string, keys: AgentSessionBotContextKeys) => void
-): void {
+): () => void {
+  const unsubscribes: (() => void)[] = []
   const turnItemsReader = (sessionId: string, turnId: string) => async (since: number | null) =>
     readTurnEndedItems(await host.journalReads(sessionId), turnId, since)
   const turnEnded = turnContext?.turnEnded
   const turnRunning = turnContext?.turnRunning
   if (turnEnded || turnRunning) {
-    host.subscribeTurnCompletions({
-      id: 'host-turn-context',
-      ...(turnRunning
-        ? {
-            onObserved: (sessionId, running) => {
-              if (running) {
-                turnRunning(sessionId)
+    unsubscribes.push(
+      host.subscribeTurnCompletions({
+        id: 'host-turn-context',
+        ...(turnRunning
+          ? {
+              onObserved: (sessionId, running) => {
+                if (running) {
+                  turnRunning(sessionId)
+                }
               }
             }
+          : {}),
+        emit: (event) => {
+          if (turnEnded && event.type === 'completion') {
+            const { sessionId, turnId, outcome, awaitingUser } = event.completion
+            turnEnded(
+              sessionId,
+              turnId,
+              turnItemsReader(sessionId, turnId),
+              (clientMessageId, body) => writeNote(sessionId, clientMessageId, body),
+              { outcome, awaitingUser },
+              recordBotContextKeys ? (keys) => recordBotContextKeys(sessionId, keys) : undefined
+            )
           }
-        : {}),
-      emit: (event) => {
-        if (turnEnded && event.type === 'completion') {
-          const { sessionId, turnId, outcome, awaitingUser } = event.completion
-          turnEnded(
-            sessionId,
-            turnId,
-            turnItemsReader(sessionId, turnId),
-            (clientMessageId, body) => writeNote(sessionId, clientMessageId, body),
-            { outcome, awaitingUser },
-            recordBotContextKeys ? (keys) => recordBotContextKeys(sessionId, keys) : undefined
-          )
         }
-      }
-    })
+      })
+    )
   }
   const turnReplied = turnContext?.turnReplied
   if (turnReplied) {
     // Held ends too: a reply is final when its turn ends, even if a later turn supersedes it before its work finishes.
-    host.subscribeTurnCompletions({
-      id: 'host-turn-replied',
-      includeHeld: true,
-      emit: (event) => {
-        if (event.type === 'completion') {
-          const { sessionId, turnId, outcome, awaitingUser } = event.completion
-          turnReplied(sessionId, turnId, turnItemsReader(sessionId, turnId), {
-            outcome,
-            awaitingUser
-          })
+    unsubscribes.push(
+      host.subscribeTurnCompletions({
+        id: 'host-turn-replied',
+        includeHeld: true,
+        emit: (event) => {
+          if (event.type === 'completion') {
+            const { sessionId, turnId, outcome, awaitingUser } = event.completion
+            turnReplied(sessionId, turnId, turnItemsReader(sessionId, turnId), {
+              outcome,
+              awaitingUser
+            })
+          }
         }
-      }
-    })
+      })
+    )
+  }
+  return () => {
+    for (const unsubscribe of unsubscribes.splice(0)) {
+      unsubscribe()
+    }
   }
 }
