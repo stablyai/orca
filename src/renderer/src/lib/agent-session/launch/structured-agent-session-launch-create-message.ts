@@ -33,6 +33,7 @@ import {
 import { structuredAgentSessionDrawnValues } from '../../../../../shared/agent-session/options/view/structured-agent-session-option-snapshot'
 import { encodeStructuredAgentSessionOptionValue } from '../../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
 import { structuredAgentSessionOwnValue } from '../../../../../shared/agent-session/options/reconciliation/structured-agent-session-option-state'
+import { useAppStore } from '@/store/index'
 
 /** Freeze what create carries once; later evidence must join this exact input.
  *  `hostTakesExplicitOptions`: the host advertises the create options-mode capability. */
@@ -71,13 +72,14 @@ export function prepareStructuredLaunchCreateMessage(
     intent.beforeCreate = () =>
       beforeCreate?.() !== false && issueStructuredLaunchPromptForCreate(intent.sessionId)
   }
+  const persistedOptions = useAppStore.getState().settings?.nativeChatSessionOptions
   const { options: requested, selection } = structuredLaunchCreateOptions(
     state,
     firstMessage !== undefined
   )
   const options =
     requested && state.selection.explicit && !optionsMode
-      ? structuredLaunchCompatibleOptions(intent.agent, requested)
+      ? structuredLaunchCompatibleOptions(intent.agent, requested, persistedOptions)
       : requested
   const params = {
     ...intent.params,

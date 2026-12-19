@@ -6,6 +6,7 @@ import { agentPickerChoiceSeeds } from '../../../agent-launch/picker/agent-launc
 import {
   applyNativeChatSessionOptionSettingsMutation,
   explicitStructuredLaunchSeedOptions,
+  structuredLaunchCompatibleOptions,
   structuredLaunchModelSeedOptions,
   structuredLaunchSeedOptions
 } from './native-chat-session-option-defaults'
@@ -147,6 +148,69 @@ describe('other agents ignore remembered chat picks', () => {
     ).toEqual({
       model: 'claude-sonnet-4-6',
       effort: 'medium'
+    })
+  })
+})
+
+describe('structuredLaunchCompatibleOptions carries the saved per-model effort', () => {
+  const savedHigh = {
+    claude: {
+      model: 'claude-opus-5-5',
+      valuesByModel: {
+        'claude-opus-5-5': { effort: 'high' }
+      }
+    }
+  }
+
+  it('seeds a new named Claude chat with the saved effort instead of the catalog default', () => {
+    const savedMedium = {
+      claude: {
+        model: 'claude-opus-5-5',
+        valuesByModel: {
+          'claude-opus-5-5': { effort: 'medium' }
+        }
+      }
+    }
+    expect(
+      structuredLaunchCompatibleOptions('claude', { model: 'claude-opus-5-5' }, savedMedium)
+    ).toEqual({
+      model: 'claude-opus-5-5',
+      effort: 'medium'
+    })
+  })
+
+  it('falls back to the catalog default when the model has no saved effort', () => {
+    expect(structuredLaunchCompatibleOptions('claude', { model: 'claude-opus-5-5' }, {})).toEqual({
+      model: 'claude-opus-5-5',
+      effort: 'high'
+    })
+  })
+
+  it('keeps an explicit effort over the saved one', () => {
+    expect(
+      structuredLaunchCompatibleOptions(
+        'claude',
+        { model: 'claude-opus-5-5', effort: 'low' },
+        savedHigh
+      )
+    ).toEqual({
+      model: 'claude-opus-5-5',
+      effort: 'low'
+    })
+  })
+
+  it('seeds a new named Codex chat with the saved effort instead of the catalog default', () => {
+    const savedSol = {
+      codex: {
+        model: 'gpt-6.2-sol',
+        valuesByModel: {
+          'gpt-6.2-sol': { effort: 'xhigh' }
+        }
+      }
+    }
+    expect(structuredLaunchCompatibleOptions('codex', { model: 'gpt-6.2-sol' }, savedSol)).toEqual({
+      model: 'gpt-6.2-sol',
+      effort: 'xhigh'
     })
   })
 })
