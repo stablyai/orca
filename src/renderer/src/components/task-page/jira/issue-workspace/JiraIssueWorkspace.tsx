@@ -29,9 +29,11 @@ import { useJiraIssueMutationState } from './use-jira-issue-mutation-state'
 import { useJiraIssueWorkspaceData } from './use-jira-issue-workspace-data'
 import { useJiraIssueCommentSubmission } from './use-jira-issue-comment-submission'
 import { appStoreActions } from '@/store/actions'
+import type { JiraStartMode } from '../listing/jira-start-mode-storage'
 type JiraIssueWorkspaceProps = {
   issue: JiraIssue | null
   onUse: (issue: JiraIssue) => void
+  startMode?: JiraStartMode
   onClose: () => void
   sourceContext?: TaskSourceContext | null
 }
@@ -39,6 +41,7 @@ type JiraIssueWorkspaceProps = {
 export default function JiraIssueWorkspace({
   issue,
   onUse,
+  startMode = 'workspace',
   onClose,
   sourceContext
 }: JiraIssueWorkspaceProps): React.JSX.Element {
@@ -214,6 +217,7 @@ export default function JiraIssueWorkspace({
               displayed={displayed}
               issueLoading={issueLoading}
               onUse={onUse}
+              startMode={startMode}
               onClose={onClose}
             />
 
@@ -247,6 +251,7 @@ export default function JiraIssueWorkspace({
               commentsLoading={commentsLoading}
               retryComments={() => void loadComments(displayed, requestIdRef.current)}
               onUse={onUse}
+              startMode={startMode}
               actionItems={actionItems}
             />
 

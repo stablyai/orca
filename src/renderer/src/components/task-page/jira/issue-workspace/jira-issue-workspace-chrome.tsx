@@ -1,4 +1,4 @@
-import { ArrowRight, LoaderCircle, X } from 'lucide-react'
+import { LoaderCircle, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -6,6 +6,8 @@ import { JiraIssueAssigneeControl } from '@/components/task-page/jira/issue-work
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import { JiraIssueTransitionControl } from './jira-issue-transition-control'
+import { TaskStartSplitButton } from '@/components/task-page/task-start-menu'
+import type { JiraStartMode } from '../listing/jira-start-mode-storage'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatUiRelativeTimeFromDate } from '@/i18n/relative-time-format'
 import type {
@@ -20,11 +22,13 @@ export function JiraIssueWorkspaceHeader({
   displayed,
   issueLoading,
   onUse,
+  startMode,
   onClose
 }: {
   displayed: JiraIssue
   issueLoading: boolean
   onUse: (issue: JiraIssue) => void
+  startMode: JiraStartMode
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -46,14 +50,14 @@ export function JiraIssueWorkspaceHeader({
             {displayed.title}
           </h2>
         </div>
-        <Button
-          onClick={() => onUse(displayed)}
-          className="hidden shrink-0 gap-2 sm:inline-flex"
-          size="sm"
-        >
-          {t('auto.components.JiraIssueWorkspace.2441be6f9f', 'Start workspace')}
-          <ArrowRight className="size-4" />
-        </Button>
+        <TaskStartSplitButton
+          source={{ provider: 'jira', ...displayed }}
+          label={t('auto.components.JiraIssueWorkspace.2441be6f9f', 'Start workspace')}
+          ariaLabel={t('auto.components.JiraIssueWorkspace.2441be6f9f', 'Start workspace')}
+          onStartWorkspace={() => onUse(displayed)}
+          primary={startMode}
+          groupClassName="hidden shrink-0 sm:flex"
+        />
         <Tooltip>
           <TooltipTrigger asChild>
             <Button

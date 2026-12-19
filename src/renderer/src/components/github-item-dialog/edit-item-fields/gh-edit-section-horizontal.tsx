@@ -12,6 +12,7 @@ import type { GitHubAssignableUser } from '../../../../../shared/github/pull-req
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskPageGitHubCloseAction } from '@/components/task-page/github/issue-status/task-page-github-status-actions'
 import { useTranslate } from '@/i18n/use-translate'
+import { TaskStartChatMenuItem, TaskStartSplitButton } from '@/components/task-page/task-start-menu'
 import { GHEditSectionStatusPopover } from './gh-edit-section-status-popover'
 import { GHEditSectionAssigneesPill } from './gh-edit-section-assignees'
 import { GHEditSectionLabelsPill } from './gh-edit-section-labels'
@@ -168,19 +169,16 @@ export function GHEditSectionHorizontal({
                 <Plus className="size-4" />
                 {t('auto.components.GitHubItemDialog.36182aa57f', 'Start new workspace')}
               </DropdownMenuItem>
+              <TaskStartChatMenuItem source={{ provider: 'github', ...item }} />
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => onUse(item)}
-            className="gap-2"
-            aria-label={t('auto.components.GitHubItemDialog.0ab4664a8b', 'Start workspace')}
-          >
-            {t('auto.components.GitHubItemDialog.0ab4664a8b', 'Start workspace')}
-            <ArrowRight className="size-4" />
-          </Button>
+          <TaskStartSplitButton
+            source={{ provider: 'github', ...item }}
+            label={t('auto.components.GitHubItemDialog.0ab4664a8b', 'Start workspace')}
+            ariaLabel={t('auto.components.GitHubItemDialog.0ab4664a8b', 'Start workspace')}
+            onStartWorkspace={() => onUse(item)}
+          />
         )}
       </div>
     </div>

@@ -1,6 +1,5 @@
 import React from 'react'
 import {
-  ArrowRight,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -25,6 +24,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import { copyLinearIssueText } from './linear-issue-clipboard'
+import { TaskStartChatMenuItem, TaskStartSplitButton } from '@/components/task-page/task-start-menu'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 export function LinearIssueWorkspaceHeader({
@@ -144,22 +144,19 @@ export function LinearIssueWorkspaceHeader({
                 <Plus className="size-4" />
                 {t('auto.components.LinearIssueWorkspace.startNewWorkspace', 'Start new workspace')}
               </DropdownMenuItem>
+              <TaskStartChatMenuItem source={{ provider: 'linear', ...issue }} />
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (
-          <Button
-            type="button"
-            size="sm"
-            onClick={onOpenOrUseIssue}
-            className="gap-1.5 whitespace-nowrap"
-            aria-label={t(
+          <TaskStartSplitButton
+            source={{ provider: 'linear', ...issue }}
+            label={t('auto.components.LinearIssueWorkspace.e1e0a9bca9', 'Start workspace')}
+            ariaLabel={t(
               'auto.components.LinearIssueWorkspace.30a7f56c0a',
               'Start workspace from issue'
             )}
-          >
-            {t('auto.components.LinearIssueWorkspace.e1e0a9bca9', 'Start workspace')}
-            <ArrowRight className="size-3.5" />
-          </Button>
+            onStartWorkspace={onOpenOrUseIssue}
+          />
         )}
         {variant === 'sheet' ? (
           <Tooltip>
