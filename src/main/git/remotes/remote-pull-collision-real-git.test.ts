@@ -71,7 +71,8 @@ describe('gitPull patch-id collision safety against real git', () => {
     await commitFile(work, 'file.txt', 'name = "AB"\n', 'local AB')
     const localHead = git(work, ['rev-parse', 'HEAD'])
 
-    await expect(gitPull(work)).rejects.toThrow()
+    // Git prints conflicts on stdout; the message must still name the conflict.
+    await expect(gitPull(work)).rejects.toThrow('CONFLICT (content): Merge conflict in file.txt')
     expect(git(work, ['rev-parse', 'HEAD'])).toBe(localHead)
     expect(git(work, ['rev-parse', '--verify', 'MERGE_HEAD'])).toBe(
       git(other, ['rev-parse', 'HEAD'])

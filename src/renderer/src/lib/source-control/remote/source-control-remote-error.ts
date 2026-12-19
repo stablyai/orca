@@ -174,6 +174,8 @@ function unconcludedMergeMessage(operation: PullLikeOperation): string {
 const UNCONCLUDED_MERGE_ERROR_PATTERN =
   /unmerged files|needs merge|you have not concluded your merge/i
 const FRESH_MERGE_CONFLICT_ERROR_PATTERN = /automatic merge failed|CONFLICT \(|fix conflicts/i
+// Why: Git's rebase stop lines (merge and apply backends); a rebase has no merge to commit.
+const REBASE_STOP_PATTERN = /could not apply|Failed to merge in the changes/i
 
 export function resolveRemoteOperationErrorMessage(
   error: unknown,
@@ -203,7 +205,7 @@ export function resolveRemoteOperationErrorMessage(
   }
 
   if (FRESH_MERGE_CONFLICT_ERROR_PATTERN.test(message)) {
-    return mergeConflictsMessage(pullLikeOperation)
+    return mergeConflictsMessage(REBASE_STOP_PATTERN.test(message) ? 'rebase' : pullLikeOperation)
   }
 
   if (options?.publish) {
