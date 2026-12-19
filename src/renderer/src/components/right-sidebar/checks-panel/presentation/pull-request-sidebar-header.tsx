@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { SkeletonBar } from '@/components/ui/skeleton-bar'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   DropdownMenu,
@@ -102,6 +103,8 @@ export function PullRequestSidebarHeader(props: {
   author?: string | null
   authorAvatarUrl?: string | null
   createdAt?: string | null
+  /** Holds the byline's author and age slots while details load, so nothing shifts when they land. */
+  detailsLoading?: boolean
   onBack?: () => void
   hideLinkActions?: boolean
   inlineActions?: React.ReactNode
@@ -139,6 +142,9 @@ export function PullRequestSidebarHeader(props: {
   const hint =
     modDest &&
     (modDest === 'orca' ? getTerminalUrlOrcaBrowserHint() : getTerminalUrlSystemBrowserHint())
+  // The review carries the author on current runtimes, so it shows before details load.
+  const author = review.author ?? props.author
+  const authorAvatarUrl = review.author ? review.authorAvatarUrl : props.authorAvatarUrl
   // When the PR was opened, as GitHub pairs it with the author.
   const ageText = formatPullRequestHeaderAge(props.createdAt, now, t)
   const createdTs = props.createdAt ? Date.parse(props.createdAt) : Number.NaN
@@ -236,16 +242,24 @@ export function PullRequestSidebarHeader(props: {
           data-fit-byline
           className="flex min-w-0 flex-1 items-center whitespace-nowrap text-xs text-muted-foreground"
         >
-          {props.author && (
+          {author ? (
             <>
               <GitHubUserAvatar
-                login={props.author}
-                avatarUrl={props.authorAvatarUrl ?? null}
+                login={author}
+                avatarUrl={authorAvatarUrl ?? null}
                 className="size-4 shrink-0 text-3xs"
               />
-              <span className="ms-1.5 min-w-0 truncate">{props.author}</span>
+              <span className="ms-1.5 min-w-0 truncate">{author}</span>
               <MetaDivider />
             </>
+          ) : (
+            props.detailsLoading && (
+              <>
+                <SkeletonBar tone="muted" shape="circle" className="size-4 shrink-0" />
+                <SkeletonBar tone="muted" className="ms-1.5 h-3 w-14 shrink-0" />
+                <MetaDivider />
+              </>
+            )
           )}
           <TooltipProvider>
             <Tooltip>
@@ -269,7 +283,7 @@ export function PullRequestSidebarHeader(props: {
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
-          {ageText && (
+          {ageText ? (
             <>
               <MetaDivider />
               <time
@@ -280,6 +294,13 @@ export function PullRequestSidebarHeader(props: {
                 {ageText}
               </time>
             </>
+          ) : (
+            props.detailsLoading && (
+              <>
+                <MetaDivider />
+                <SkeletonBar tone="muted" className="h-3 w-10 shrink-0" />
+              </>
+            )
           )}
         </div>
         {!refreshInMenu && (

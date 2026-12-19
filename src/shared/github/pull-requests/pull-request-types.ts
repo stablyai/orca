@@ -58,6 +58,8 @@ export type PRInfo = {
   checksSummary?: ProviderCheckSummary
   updatedAt: string
   createdAt?: string
+  author?: string
+  authorAvatarUrl?: string
   mergeable: PRMergeableState
   reviewDecision?: PRReviewDecision | null
   autoMergeEnabled?: boolean

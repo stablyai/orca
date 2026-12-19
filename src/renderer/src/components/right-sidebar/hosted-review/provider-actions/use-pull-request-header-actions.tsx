@@ -2,6 +2,7 @@ import React from 'react'
 import { Check, ChevronDown, GitMerge, GitPullRequestArrow, LoaderCircle } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
+import { SkeletonBar } from '@/components/ui/skeleton-bar'
 import { ButtonGroup } from '@/components/ui/button-group'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import {
@@ -83,6 +84,8 @@ export function usePullRequestHeaderActions(props: {
   hasPendingChecks: boolean
   hideDeleteWorkspace?: boolean
   access: PullRequestHeaderAccess | null
+  /** Comments decide between Merge and Resolve comments once changes are requested. */
+  commentsPending?: boolean
 }): {
   inlineActions: React.ReactNode
   overflow: PullRequestHeaderOverflow | null
@@ -192,7 +195,9 @@ export function usePullRequestHeaderActions(props: {
           {readyLabel}
         </Button>
       )
-      const readySplit = statusItems.length > 0 && (
+      // Keep the split shape while access decides its menu, so the label never moves.
+      const menuPending = statusItems.length === 0 && Boolean(props.access?.loading)
+      const readySplit = (statusItems.length > 0 || menuPending) && (
         <ButtonGroup className="flex-1">
           {readyBtn}
           <span
@@ -207,7 +212,7 @@ export function usePullRequestHeaderActions(props: {
                 type="button"
                 variant="default"
                 size="icon-toolbar"
-                disabled={readyDis}
+                disabled={readyDis || menuPending}
                 aria-label={t('pullRequestSidebar.readyOptions', 'Ready for review options')}
                 className="shrink-0"
               >
@@ -223,6 +228,13 @@ export function usePullRequestHeaderActions(props: {
       return { inlineActions: readySplit || readyBtn, overflow: null, actionError }
     }
     return { inlineActions: null, overflow: null, actionError }
+  }
+  if (props.commentsPending && review.reviewDecision === 'CHANGES_REQUESTED' && !aiBlocker) {
+    return {
+      inlineActions: <SkeletonBar tone="muted" shape="button" className="h-7 flex-1" />,
+      overflow: null,
+      actionError
+    }
   }
   if (queueEligible && review.autoMergeEnabled && !aiBlocker && !directOk) {
     const queueTitle = t('pullRequestSidebar.inMergeQueue', 'In merge queue')

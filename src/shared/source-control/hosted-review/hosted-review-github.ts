@@ -13,6 +13,8 @@ export function hostedReviewInfoFromGitHubPRInfo(pr: PRInfo): HostedReviewInfo {
     ...(pr.checksSummary ? { checksSummary: pr.checksSummary } : {}),
     updatedAt: pr.updatedAt,
     ...(pr.createdAt ? { createdAt: pr.createdAt } : {}),
+    ...(pr.author ? { author: pr.author } : {}),
+    ...(pr.authorAvatarUrl ? { authorAvatarUrl: pr.authorAvatarUrl } : {}),
     mergeable: pr.mergeable,
     ...(pr.reviewDecision !== undefined ? { reviewDecision: pr.reviewDecision } : {}),
     ...(pr.autoMergeEnabled !== undefined ? { autoMergeEnabled: pr.autoMergeEnabled } : {}),

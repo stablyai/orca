@@ -33,6 +33,7 @@ export type PullRequestLookupData = {
   checksUnavailable?: boolean
   updatedAt: string
   createdAt?: string
+  author?: { login: string; avatarUrl: string } | null
   isDraft?: boolean
   mergeable: string
   reviewDecision?: PRReviewDecision | null

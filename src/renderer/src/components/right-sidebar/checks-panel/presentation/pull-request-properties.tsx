@@ -104,7 +104,7 @@ function BranchRow({ model, details, detailsLoading }: Props) {
             <span className="text-[color:var(--git-decoration-deleted)]">-{deletions ?? 0}</span>
           </span>
         ) : (
-          detailsLoading && <SkeletonBar tone="muted" className="h-3 w-28 shrink-0" />
+          detailsLoading && <SkeletonBar tone="muted" className="h-3 w-20 shrink-0" />
         )}
       </span>
     </PropertyRow>
@@ -181,8 +181,9 @@ function ReviewersRowSection(p: Props): React.JSX.Element | null {
     <ReviewersPropertyRow
       {...base}
       repo={model.repo}
-      // Without details (GitLab) the access read is what is loading or failing.
-      detailsLoading={p.detailsLoading || (!p.details && p.accessLoading)}
+      // Access decides the editor and permissions, so hold the skeleton until it settles.
+      details={p.accessLoading ? null : p.details}
+      detailsLoading={p.detailsLoading || p.accessLoading}
       detailsError={p.detailsError ?? (!p.details && p.accessError ? 'error' : null)}
       onRetry={p.detailsError ? p.onReloadDetails : p.onReloadAccess}
     />
@@ -195,7 +196,7 @@ export function PullRequestProperties(p: Props): React.JSX.Element {
     !model.activeConflictReview ||
     model.checks.length > 0 ||
     Boolean(model.gitLabPipelineCheck) ||
-    coldChecks ||
+    (coldChecks && model.activeReview?.status !== 'neutral') ||
     Boolean(model.checksError && !model.manualRefreshError)
   return (
     <PropertyGrid>
@@ -209,7 +210,8 @@ export function PullRequestProperties(p: Props): React.JSX.Element {
           review={model.activeReview}
           prRepo={model.activeReview.githubRepository ?? model.pr?.prRepo ?? null}
           access={p.access}
-          fallbackNames={p.details?.item.labels ?? null}
+          // Uncolored read-only names would flash before access brings colors and permissions.
+          fallbackNames={p.accessLoading ? null : (p.details?.item.labels ?? null)}
           loading={p.detailsLoading || p.accessLoading}
           error={Boolean(p.detailsError) || p.accessError}
           onRetry={p.onReloadAccess}

@@ -37,6 +37,7 @@ import {
   type ActivityEventIcon as IconKey
 } from './pull-request-review-thread'
 import { usePullRequestActionTracker } from '../pull-request-sidebar-telemetry'
+import { PullRequestActivitySkeleton } from './pull-request-activity-skeleton'
 
 type Filter = 'all' | 'comments' | 'agents'
 type Entry = Ev | { type: 'thread'; key: string; t: number; agent: boolean; group: PRCommentGroup }
@@ -288,7 +289,7 @@ export function PullRequestActivitySection(
               className={cn(TAB, filter === id && 'bg-secondary text-foreground')}
             >
               {lbl}
-              {id === 'comments' && unresolved > 0 && (
+              {id === 'comments' && unresolved > 0 && !p.loadingSkeleton && (
                 <span className="tabular-nums">{unresolved}</span>
               )}
             </button>
@@ -321,7 +322,7 @@ export function PullRequestActivitySection(
         </div>
       )}
       {p.loadingSkeleton ? (
-        <div className="h-9 animate-pulse rounded bg-muted/40" />
+        <PullRequestActivitySkeleton />
       ) : entries.length > 0 ? (
         <div className="flex min-w-0 flex-col gap-2.5">
           {entries.map((e) =>

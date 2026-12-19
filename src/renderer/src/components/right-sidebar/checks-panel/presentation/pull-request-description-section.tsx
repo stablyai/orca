@@ -13,10 +13,9 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { callSidebarGitHub } from '../review-data/use-pull-request-sidebar-details'
-import {
-  useDelayedSkeleton,
-  type SidebarDescriptionData,
-  type SidebarDetailState
+import type {
+  SidebarDescriptionData,
+  SidebarDetailState
 } from '../review-data/pull-request-sidebar-detail-state'
 import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -77,7 +76,6 @@ export function PullRequestDescriptionSection(props: {
   const [saving, setSaving] = useState(false)
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const { descriptionState } = props
-  const showSkeleton = useDelayedSkeleton(descriptionState.status === 'loading')
   const loadedBody = descriptionState.status === 'loaded' ? descriptionState.data.body : ''
   const bodyImageUrls =
     descriptionState.status === 'loaded' ? descriptionState.data.bodyImageUrls : undefined
@@ -161,20 +159,16 @@ export function PullRequestDescriptionSection(props: {
               </div>
             </div>
           ) : descriptionState.status === 'loading' ? (
-            showSkeleton ? (
-              <div
-                role="status"
-                aria-busy="true"
-                aria-label={t('pullRequestSidebar.loadingDescriptionLabel', 'Loading description')}
-                className={cn('flex flex-col gap-2 py-0.5', FADE)}
-              >
-                <SkeletonBar className="h-3.5 w-full" />
-                <SkeletonBar className="h-3.5 w-full" />
-                <SkeletonBar className="h-3.5 w-2/3" />
-              </div>
-            ) : (
-              <div className="h-[58px]" aria-hidden="true" />
-            )
+            <div
+              role="status"
+              aria-busy="true"
+              aria-label={t('pullRequestSidebar.loadingDescriptionLabel', 'Loading description')}
+              className="flex flex-col gap-2 py-0.5"
+            >
+              <SkeletonBar tone="muted" className="h-3.5 w-full" />
+              <SkeletonBar tone="muted" className="h-3.5 w-full" />
+              <SkeletonBar tone="muted" className="h-3.5 w-2/3" />
+            </div>
           ) : descriptionState.status === 'error' ? (
             <div className={cn('flex min-h-[24px] items-center justify-between gap-2', FADE)}>
               <span className="truncate text-muted-foreground">

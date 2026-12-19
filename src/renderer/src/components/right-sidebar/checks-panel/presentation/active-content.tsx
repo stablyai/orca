@@ -185,6 +185,10 @@ export function ChecksPanelActiveContent({
     : null
   // The review carries it for every provider, so it shows before details load.
   const createdAt = activeReview.createdAt ?? details?.item.createdAt
+  const activityPending =
+    coldComments ||
+    detailsLoading ||
+    (coldChecks && (activeReview.status === 'pending' || activeReview.status === 'failure'))
   const renderTop = (actions: HostedReviewActionModel | null) => (
     <>
       {actions ? (
@@ -195,7 +199,7 @@ export function ChecksPanelActiveContent({
           titleInputRef={model.titleInputRef}
           author={details?.item.author}
           authorAvatarUrl={details?.item.authorAvatarUrl}
-          createdAt={createdAt}
+          {...{ createdAt, detailsLoading, coldComments }}
         />
       ) : (
         <PullRequestSidebarHeader
@@ -204,7 +208,7 @@ export function ChecksPanelActiveContent({
           titleInputRef={model.titleInputRef}
           author={details?.item.author}
           authorAvatarUrl={details?.item.authorAvatarUrl}
-          createdAt={createdAt}
+          {...{ createdAt, detailsLoading }}
         />
       )}
       {(detachedHeadDisplay || (activeReview.provider === 'github' && pr?.stack)) && (
@@ -313,7 +317,7 @@ export function ChecksPanelActiveContent({
         commentsError={manualRefreshError ? null : commentsError}
         commentsLoading={commentsLoading}
         commentsRead={commentsLoaded}
-        loadingSkeleton={coldComments}
+        loadingSkeleton={activityPending}
         commentsDisabled={!canTargetPRComments}
         commentsDisabledReason={commentsDisabledReason}
         selectionContextKey={stateRequestKey}

@@ -40,6 +40,9 @@ export type HostedReviewInfo = {
   updatedAt: string
   /** When the review was opened; absent on older runtimes and providers that do not report it. */
   createdAt?: string
+  /** Who opened the review; absent on older runtimes and lookups that do not read it. */
+  author?: string
+  authorAvatarUrl?: string
   mergeable: PRMergeableState
   reviewDecision?: PRReviewDecision | null
   autoMergeEnabled?: boolean

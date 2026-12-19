@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react'
 import {
   getGitHubPRReviewerRows,
   type GitHubPRReviewerRow
@@ -157,19 +156,4 @@ export function derivePullRequestSidebarDetailsState(
           : { status: 'loaded', data: { hasComments: false, hasTimeline: false }, empty: true }
 
   return { changes, reviewers, description, checks: checksState, activity }
-}
-
-export function useDelayedSkeleton(loading: boolean, delayMs = 150): boolean {
-  const [ready, setReady] = useState(false)
-  useEffect(() => {
-    if (!loading) {
-      return
-    }
-    const id = window.setTimeout(() => setReady(true), delayMs)
-    return () => {
-      window.clearTimeout(id)
-      setReady(false)
-    }
-  }, [loading, delayMs])
-  return loading && ready
 }
