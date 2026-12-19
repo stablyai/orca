@@ -96,7 +96,9 @@ export const JAVA_DEFINITIONS = `
 export const CPP_DEFINITIONS = `
   (function_declarator declarator: (identifier) @name)
   (function_declarator declarator: (field_identifier) @name)
+  (function_declarator declarator: (operator_name) @name)
   (function_declarator declarator: (qualified_identifier name: (identifier) @name))
+  (function_declarator declarator: (qualified_identifier name: (operator_name) @name))
   (function_declarator declarator: (destructor_name) @outline_name)
   (function_declarator declarator: (qualified_identifier name: (destructor_name) @outline_name))
   (class_specifier name: (type_identifier) @name)
