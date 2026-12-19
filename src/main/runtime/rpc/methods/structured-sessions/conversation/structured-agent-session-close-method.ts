@@ -8,7 +8,8 @@ import {
   requireStructuredCapability,
   requireStructuredCleanupHost
 } from '../creation/structured-agent-session-gate'
-import { runsForBot } from '../../../../../bots/bot-session-tabs'
+import { botOfSession, runsForBot } from '../../../../../bots/bot-session-tabs'
+import { closeFinishedBotChat } from '../../../../../bots/bot-finished-chat-close'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { noteStructuredAgentSessionClose } from '../creation/structured-agent-session-close-before-create'
 import {
@@ -35,6 +36,12 @@ export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
       )
     }
     const host = requireStructuredCleanupHost(ctx)
+    const closeFinished = async () => {
+      const bot = botOfSession(ctx.runtime.bots, params.sessionId, host)
+      if (bot) {
+        await closeFinishedBotChat(ctx.runtime, bot.id, params.sessionId, 'user')
+      }
+    }
     // The caller's close: a teammate's in their own Home closes their tab only.
     if (
       !(
@@ -44,12 +51,11 @@ export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
         })
       ).hostList
     ) {
-      if (!keepRunning) {
-        await host.close(params.sessionId, 'user-close')
-      }
+      await (keepRunning ? closeFinished() : host.close(params.sessionId, 'user-close'))
       return { ok: true as const }
     }
     const surface = captureStructuredSessionSurface(host, params.sessionId, ctx.runtime)
+    let committed = false
     try {
       const result = await retireCapturedStructuredSessionSurface(
         host,
@@ -61,10 +67,14 @@ export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
       if (result.error !== undefined) {
         throw result.error
       }
+      committed = result.committed
     } finally {
       if (!keepRunning) {
         await host.close(params.sessionId, 'user-close')
       }
+    }
+    if (committed && keepRunning && ctx.callerScope?.kind !== 'bot-share') {
+      await closeFinished()
     }
     return { ok: true as const }
   }

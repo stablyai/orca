@@ -21,10 +21,12 @@ import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-r
 import { OrcaRuntimeWithScheduleMobileSessionTabsChanged } from '../publication/session-tabs-change-publication'
 import type { RpcCallerScope } from '../../rpc/callers/rpc-caller-scope'
 import {
+  tabListTeammate,
   teammateTabListKey,
   type TabPerson,
   type TeammateTabListKey
 } from '../../../bots/team-share/teammate-rules'
+import { closeFinishedBotChat } from '../../../bots/bot-finished-chat-close'
 import {
   holderOfTabList,
   personTabListOf,
@@ -321,9 +323,13 @@ export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeW
     }
     this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(list)
     const tab = findAddressedSessionTab(this.mobileSessionTabsByWorktree.get(list)?.tabs, tabId)
-    return !tab || tab.type === 'agent-session'
-      ? this.personChatTabs.closeTeammateTab(holder, named, tabId, options)
-      : super.closeMobileSessionTab(`id:${list}`, tabId, options)
+    if (tab && tab.type !== 'agent-session') {
+      return super.closeMobileSessionTab(`id:${list}`, tabId, options)
+    }
+    const onClosed = options.watched
+      ? undefined
+      : (id: string) => closeFinishedBotChat(this, tabListTeammate(holder).botId, id, 'user')
+    return this.personChatTabs.closeTeammateTab(holder, named, tabId, options, onClosed)
   }
 }
 

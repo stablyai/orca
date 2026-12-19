@@ -111,6 +111,9 @@ export function createTabsCloseActions(
             tabId: tab.id,
             provisional,
             layoutOwner: state,
+            ...(opts?.agentSessionHostRetirementHandled && target.kind === 'local'
+              ? { skipHostClose: true }
+              : {}),
             // Main's frames draw this machine's chats, so main opens it again.
             ...(target.kind === 'local' &&
             tab.agentSessionAgent &&

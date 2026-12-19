@@ -201,7 +201,8 @@ export class PersonChatTabs {
     person: TeammateTabListKey,
     home: string,
     tabId: string,
-    close: { expectedTerminalHandle?: string }
+    close: { expectedTerminalHandle?: string },
+    onClosed?: (sessionId: string) => Promise<unknown>
   ): Promise<MobileSessionTabCloseOutcome> {
     const list = this.listOf(person, home)
     if (list) {
@@ -214,8 +215,9 @@ export class PersonChatTabs {
     if (close.expectedTerminalHandle !== undefined) {
       return refusedMobileSessionTabClose('stale-terminal')
     }
-    // Every chat in a shared agent's Home runs on when its tab closes, as the owner's do there.
+    // Busy or protected chats run on in background when their tab closes; finished ones close via onClosed.
     await this.close(list, chat.sessionId)
+    await onClosed?.(chat.sessionId)
     return committedMobileSessionTabClose(this.selections, list, [chat.id])
   }
 

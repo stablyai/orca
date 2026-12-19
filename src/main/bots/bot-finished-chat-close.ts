@@ -17,7 +17,8 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   closeStructuredAgentSessionChild,
-  isHeldInChatTab
+  isHeldInChatTab,
+  type StructuredSessionSurfaceRuntime
 } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
@@ -29,6 +30,7 @@ import {
   resolveLineageRunningSession,
   type AgentSessionRecordReader
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { botChatRecordEmpty } from '../runtime/rpc/methods/bots-chats'
 import { isBotBackgroundRun } from './bot-background-run-records'
 import {
   hasQueuedRecoverableSubmission,
@@ -36,7 +38,22 @@ import {
 } from './bot-finished-chat-eligibility'
 import { sideChatOwesNoRunsOrAutomations } from './bot-side-chat-handover'
 
-export type FinishedBotChatCloseReason = 'task' | 'quiet'
+export type FinishedBotChatCloseReason = 'task' | 'quiet' | 'user'
+
+export type FinishedBotChatCloseRuntime = StructuredSessionSurfaceRuntime &
+  Partial<
+    Pick<
+      OrcaRuntimeService,
+      | 'bots'
+      | 'botItems'
+      | 'lookAround'
+      | 'getExistingOrchestrationDb'
+      | 'getOrchestrationDb'
+      | 'listAutomations'
+      | 'getExternalConversationSeam'
+      | 'requireStore'
+    >
+  >
 
 export const QUIET_BOT_CHAT_CLOSE_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -47,20 +64,17 @@ export const botChatLastActivityAt = (
 export const hostNow = (host: StructuredAgentSessionHost): number => host.deps.now?.() ?? Date.now()
 
 export const sideChatOwesNothingSync = (
-  runtime: OrcaRuntimeService,
+  runtime: FinishedBotChatCloseRuntime,
   botId: string,
   fromIds: readonly OrcaSessionId[],
   matchIds: ReadonlySet<string>
 ): boolean => {
   const db = runtime.getExistingOrchestrationDb
     ? runtime.getExistingOrchestrationDb()
-    : runtime.getOrchestrationDb()
-  return sideChatOwesNoRunsOrAutomations(
-    db,
-    runtime.listAutomations?.() ?? [],
-    botId,
-    fromIds,
-    matchIds
+    : runtime.getOrchestrationDb?.()
+  return (
+    db !== undefined &&
+    sideChatOwesNoRunsOrAutomations(db, runtime.listAutomations?.() ?? [], botId, fromIds, matchIds)
   )
 }
 
@@ -95,7 +109,7 @@ export type CloseableBotChat = {
  *  Home Chat, group member, protected background run or
  *  thread-linked chat. */
 export function closeableBotChat(
-  runtime: OrcaRuntimeService,
+  runtime: FinishedBotChatCloseRuntime,
   host: StructuredAgentSessionHost,
   bot: Bot,
   store: AgentSessionRecordReader,
@@ -108,21 +122,29 @@ export function closeableBotChat(
     return null
   }
   const { record, sessionId } = resolved
-  if (!isOrcaSessionId(sessionId) || host.reads.subscriberCount(sessionId) > 0) {
+  if (
+    !isOrcaSessionId(sessionId) ||
+    (why !== 'user' && host.reads.subscriberCount(sessionId) > 0)
+  ) {
     return null
   }
   const rootId = canonicalOrcaSessionId(sessionId, store)
   const fromIds = [...new Set([rootId, sessionId])]
   const matchIds = new Set<string>([...fromIds, chatId])
   const chatIds = [...matchIds]
-  const backgroundRun = isBotBackgroundRun(runtime.lookAround, record)
+  const backgroundRun = runtime.lookAround ? isBotBackgroundRun(runtime.lookAround, record) : false
   if (
     botHomeOfSession(bot, rootId, createChatOrcaSessionIdResolver(store)) !== null ||
     isBotGroupMemberSession(sessionId) ||
     isBotGroupMemberSession(rootId) ||
     !botOfHomeWorkspace([bot], record.location.workspaceId) ||
+    (why === 'user' &&
+      (botChatRecordEmpty(record) ||
+        Boolean(host.readStatusSummary(sessionId)?.usageLimitContinue))) ||
     (backgroundRun &&
-      (why !== 'quiet' || isProtectedBackgroundRun(runtime.lookAround, bot.id, record, chatIds))) ||
+      (why === 'task' ||
+        !runtime.lookAround ||
+        isProtectedBackgroundRun(runtime.lookAround, bot.id, record, chatIds))) ||
     isHeldInChatTab(host.deps.store, sessionId, runtime, teammateTabs)
   ) {
     return null
@@ -142,8 +164,7 @@ export function newestItemCloseAt(
 }
 
 /** Any reopen counts, also one Orca makes to deliver a prompt to a closed chat: the chat then stays
- *  until a later item closes in it. Closing its tab backgrounds a bot chat rather than closing it,
- *  so it then waits in the bot's Activity until the 7-day quiet close. */
+ *  until a later item closes in it (or a person closes its tab when it is finished and owes nothing). */
 const reopenedSince = (record: Pick<AgentSessionRecord, 'reopenedAt'>, closedAt: number) =>
   (record.reopenedAt ?? 0) > closedAt
 
@@ -173,9 +194,9 @@ export async function taskChatInUse(
 }
 
 /** Closes a finished bot side chat through the normal idle-gated close path when it owes nothing
- *  and nobody is viewing it. Returns true only when the chat was closed. */
+ *  (and nobody is viewing it, for background sweeps). Returns true only when the chat was closed. */
 export async function closeFinishedBotChat(
-  runtime: OrcaRuntimeService,
+  runtime: FinishedBotChatCloseRuntime,
   botId: string,
   chatId: string,
   why: FinishedBotChatCloseReason,
@@ -185,12 +206,9 @@ export async function closeFinishedBotChat(
   if (!host || host.deps.store.readOnly || !isOrcaSessionId(chatId)) {
     return false
   }
-  const bot = runtime.bots.list().find((entry) => entry.id === botId)
-  if (!bot) {
-    return false
-  }
-  const store = readAgentSessionRecordStore()
-  if (!store) {
+  const bot = runtime.bots?.list().find((entry) => entry.id === botId)
+  const store = bot ? readAgentSessionRecordStore() : null
+  if (!bot || !store) {
     return false
   }
   const chat = closeableBotChat(runtime, host, bot, store, chatId, why, teammateTabs)
@@ -206,7 +224,7 @@ export async function closeFinishedBotChat(
 
 /** The items, queued-input and idle-gated close steps for a chat `closeableBotChat` admitted. */
 export async function closeIdleFinishedChat(
-  runtime: OrcaRuntimeService,
+  runtime: FinishedBotChatCloseRuntime,
   host: StructuredAgentSessionHost,
   bot: Bot,
   store: AgentSessionRecordReader,
@@ -257,11 +275,15 @@ export async function closeIdleFinishedChat(
       live.sessionId === sessionId &&
       // A reopen during the reads above keeps a task chat.
       (taskClosedAt === null || !reopenedSince(live.record, taskClosedAt)) &&
-      host.reads.subscriberCount(sessionId) === 0 &&
+      (why === 'user' || host.reads.subscriberCount(sessionId) === 0) &&
+      (why !== 'user' ||
+        (!botChatRecordEmpty(live.record) &&
+          !host.readStatusSummary(sessionId)?.usageLimitContinue)) &&
       (why !== 'quiet' ||
         hostNow(host) - botChatLastActivityAt(live.record) >= QUIET_BOT_CHAT_CLOSE_MS) &&
       (!backgroundRun ||
-        !isProtectedBackgroundRun(runtime.lookAround, bot.id, live.record, chatIds)) &&
+        (Boolean(runtime.lookAround) &&
+          !isProtectedBackgroundRun(runtime.lookAround, bot.id, live.record, chatIds))) &&
       runtime.botItems?.itemWrites?.value === itemsRev &&
       !isThreadLinkedChat(runtime, chatIds) &&
       sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds)

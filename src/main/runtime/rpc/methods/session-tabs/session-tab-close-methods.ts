@@ -68,7 +68,8 @@ export const SESSION_TAB_CLOSE_METHODS = [
               ...(params.terminal ? { expectedTerminalHandle: params.terminal } : {}),
               ...(tabTarget.clientNavigationId
                 ? { clientNavigationId: tabTarget.clientNavigationId }
-                : {})
+                : {}),
+              ...(tabTarget.watched ? { watched: true } : {})
             }
           )
           span.setAttribute(

@@ -26,7 +26,7 @@ export function closeMobileSessionTabInStore(
   }
   const exactTab = workspaceTabs.find((tab) => tab.id === tabId)
   if (exactTab) {
-    return store.closeUnifiedTab(exactTab.id) !== null
+    return store.closeUnifiedTab(exactTab.id, { agentSessionHostRetirementHandled: true }) !== null
   }
   const fileTabs = workspaceTabs.filter(
     (tab) => tab.entityId === tabId && EDITOR_SESSION_CONTENT_TYPES.has(tab.contentType)

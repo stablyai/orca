@@ -282,6 +282,7 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
         tab,
         worktreeId,
         reason: options.reason,
+        watched: options.watched,
         local: () => this.workspaceSessions.tryGetHostId(worktreeId) === LOCAL_EXECUTION_HOST_ID,
         rows: () => this.mobileSessionTabsByWorktree.get(worktreeId)?.tabs,
         notifier: this.windowNotifierFor(worktreeId),
