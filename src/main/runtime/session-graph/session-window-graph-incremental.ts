@@ -57,6 +57,7 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
     >
   ): void {
     this.markGraphReady(args.windowId)
+    this.flushPendingRemoteReposRepublishAfterReload()
     if (
       args.isAuthoritativeGraphPublisher &&
       (args.windowId === HEADLESS_RUNTIME_WINDOW_ID || args.graph.mobileSessionTabs !== undefined)

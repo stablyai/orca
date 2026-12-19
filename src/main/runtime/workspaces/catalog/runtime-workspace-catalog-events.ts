@@ -94,6 +94,15 @@ export abstract class RuntimeWorkspaceCatalogEvents extends OrcaRuntimeWithGetSt
     this.emitClientEvent({ type: 'reposChanged' })
   }
 
+  /** Paired clients may drop project snapshots while the authoritative graph is gone. */
+  protected flushPendingRemoteReposRepublishAfterReload(): void {
+    if (!this.pendingRemoteReposRepublishAfterReload) {
+      return
+    }
+    this.pendingRemoteReposRepublishAfterReload = false
+    this.notifyReposChangedForRemoteClients()
+  }
+
   // The PR coordinator is fed by desktop IPC, so its refreshes reach paired clients only through here.
   notifyPullRequestChangedForRemoteClients(change: PullRequestChange): void {
     this.emitClientEvent({ type: 'pullRequestChanged', ...change })

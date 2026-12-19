@@ -114,6 +114,7 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
     // Compare incarnations against the rebuilt graph before staling proven process identities.
     this.terminalIdentity.advanceRendererEpoch()
     this.graphStatus = 'reloading'
+    this.pendingRemoteReposRepublishAfterReload = true
     const revision = this.graphReloadLifecycle.begin(windowId)
     this.windowPublishers.markReloading(windowId, revision)
     this.setTerminalSideEffectConsumerAvailable(false)
@@ -164,6 +165,8 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
         this.markSessionTabsInventoryPublished()
       }
       this.republishSessionTitleAuthorityChanges(titleAuthority)
+      // Cancel restores ready without a graph install; flush here so remotes refetch.
+      this.flushPendingRemoteReposRepublishAfterReload()
       return true
     }
     this.graphReloadLifecycle.begin(windowId)

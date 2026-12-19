@@ -324,4 +324,68 @@ describe('multi-window graph merge (M1)', () => {
     })
     expect(readLeaf(runtime, TAB_A, LEAF_A)?.parked).toBeUndefined()
   })
+
+  it('notifies remote clients to refetch projects after the authoritative renderer graph reloads', async () => {
+    const { runtime } = setupTwoWorkspaces()
+    runtime.attachWindow(1)
+
+    await runtime.syncWindowGraph(1, {
+      tabs: [],
+      leaves: [],
+      rendererGeneration: 'gen-1',
+      mountedLeaves: [{ tabId: TAB_A, leafId: LEAF_A, paneRuntimeId: 10, paneTitle: 'Shell A' }]
+    })
+
+    const events: unknown[] = []
+    runtime.onClientEvent((event) => {
+      if (event.type === 'reposChanged') {
+        events.push(event)
+      }
+    })
+
+    expect(runtime.markRendererReloading(1)).not.toBeNull()
+    expect(runtime.getStatus().graphStatus).toBe('reloading')
+
+    await runtime.syncWindowGraph(1, {
+      tabs: [],
+      leaves: [],
+      rendererGeneration: 'gen-1b',
+      mountedLeaves: [{ tabId: TAB_A, leafId: LEAF_A, paneRuntimeId: 11, paneTitle: 'Shell A' }]
+    })
+    expect(events).toEqual([{ type: 'reposChanged' }])
+
+    // Only the first reload rebuild republishes.
+    await runtime.syncWindowGraph(1, {
+      tabs: [],
+      leaves: [],
+      rendererGeneration: 'gen-1b',
+      mountedLeaves: [{ tabId: TAB_A, leafId: LEAF_A, paneRuntimeId: 11, paneTitle: 'Shell A' }]
+    })
+    expect(events).toEqual([{ type: 'reposChanged' }])
+  })
+
+  it('notifies remote clients when an authoritative renderer reload is cancelled back to ready', async () => {
+    const { runtime } = setupTwoWorkspaces()
+    runtime.attachWindow(1)
+
+    await runtime.syncWindowGraph(1, {
+      tabs: [],
+      leaves: [],
+      rendererGeneration: 'gen-1',
+      mountedLeaves: [{ tabId: TAB_A, leafId: LEAF_A, paneRuntimeId: 10, paneTitle: 'Shell A' }]
+    })
+
+    const events: unknown[] = []
+    runtime.onClientEvent((event) => {
+      if (event.type === 'reposChanged') {
+        events.push(event)
+      }
+    })
+
+    const fence = runtime.markRendererReloading(1)
+    expect(fence).not.toBeNull()
+    expect(runtime.markRendererReloadCancelled(1, fence!)).toBe(true)
+    expect(runtime.getStatus().graphStatus).toBe('ready')
+    expect(events).toEqual([{ type: 'reposChanged' }])
+  })
 })
