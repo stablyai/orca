@@ -26452,8 +26452,11 @@
       },
       "cookieWarning": {
         "undecryptable": "无法解密 {{count}} 个 Cookie。请尝试关闭浏览器或导入 Cookie 文件。",
+        "undecryptable_other": "无法解密 {{count}} 个 Cookie。请尝试关闭浏览器或导入 Cookie 文件。",
         "partitionSkipped": "有 {{count}} 个 Cookie 的站点分区无法读取",
-        "writeRejected": "无法将 {{count}} 个 Cookie 写入会话"
+        "partitionSkipped_other": "有 {{count}} 个 Cookie 的站点分区无法读取。",
+        "writeRejected": "无法将 {{count}} 个 Cookie 写入会话",
+        "writeRejected_other": "无法将 {{count}} 个 Cookie 写入会话。"
       },
       "actionShort": "导入",
       "completeSubtitle": "{{browser}} 导入摘要",
@@ -26485,9 +26488,13 @@
       "canceled": "导入已取消。",
       "closeBrowserFirst": "请确保 {{browser}} 已完全关闭",
       "cookiesAppBound": "{{count}} 个 Cookie 使用了应用绑定加密，无法解密。",
+      "cookiesAppBound_other": "{{count}} 个 Cookie 使用了应用绑定加密，无法解密。",
       "cookiesKeyringUnavailable": "系统钥匙串不可用，{{count}} 个 Cookie 无法解密。",
+      "cookiesKeyringUnavailable_other": "系统钥匙串不可用，{{count}} 个 Cookie 无法解密。",
       "cookiesPartitionSkipped": "{{count}} 个 Cookie 的站点分区无法读取，已跳过。",
+      "cookiesPartitionSkipped_other": "{{count}} 个 Cookie 的站点分区无法读取，已跳过。",
       "cookiesUndecryptable": "{{count}} 个 Cookie 无法解密。请确保浏览器已完全关闭。",
+      "cookiesUndecryptable_other": "{{count}} 个 Cookie 无法解密。请确保浏览器已完全关闭。",
       "extensions": {
         "cantImportFromBrowser": "无法从 {{browser}} 导入扩展。",
         "couldNotReadList": "无法读取 {{browser}} 的扩展列表。",
@@ -26505,6 +26512,7 @@
       "passwordsFailed": "无法导入密码。",
       "passwordsFailedShort": "无法导入密码",
       "passwordsUndecryptableCsvHint": "{{count}} 条已保存的密码无法解密。请从 {{browser}} 导出 CSV 文件后再导入。",
+      "passwordsUndecryptableCsvHint_other": "{{count}} 条已保存的密码无法解密。请从 {{browser}} 导出 CSV 文件后再导入。",
       "passwordsUnsupportedBrowser": "无法直接从 {{browser}} 导入密码。"
     },
     "passkey": {

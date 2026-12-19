@@ -26440,8 +26440,11 @@
       },
       "cookieWarning": {
         "undecryptable": "{{count}} 件の Cookie を復号できませんでした。ブラウザーを閉じるか、Cookie ファイルをインポートしてください。",
+        "undecryptable_other": "{{count}} 件の Cookie を復号できませんでした。ブラウザーを閉じるか、Cookie ファイルをインポートしてください。",
         "partitionSkipped": "{{count}} 件の Cookie のサイトパーティションを読み取れませんでした。",
-        "writeRejected": "{{count}} 件の Cookie をセッションに書き込めませんでした。"
+        "partitionSkipped_other": "{{count}} 件の Cookie のサイトパーティションを読み取れませんでした。",
+        "writeRejected": "{{count}} 件の Cookie をセッションに書き込めませんでした。",
+        "writeRejected_other": "{{count}} 件の Cookie をセッションに書き込めませんでした。"
       },
       "actionShort": "インポート",
       "completeSubtitle": "{{browser}} のインポート概要",
@@ -26473,9 +26476,13 @@
       "canceled": "インポートがキャンセルされました。",
       "closeBrowserFirst": "{{browser}} が完全に終了していることを確認してください",
       "cookiesAppBound": "{{count}} 件の Cookie はアプリバインド暗号化を使用しているため復号できませんでした。",
+      "cookiesAppBound_other": "{{count}} 件の Cookie はアプリバインド暗号化を使用しているため復号できませんでした。",
       "cookiesKeyringUnavailable": "システムのキーリングが利用できないため、{{count}} 件の Cookie を復号できませんでした。",
+      "cookiesKeyringUnavailable_other": "システムのキーリングが利用できないため、{{count}} 件の Cookie を復号できませんでした。",
       "cookiesPartitionSkipped": "{{count}} 件の Cookie はサイトパーティションを読み取れなかったためスキップされました。",
+      "cookiesPartitionSkipped_other": "{{count}} 件の Cookie はサイトパーティションを読み取れなかったためスキップされました。",
       "cookiesUndecryptable": "{{count}} 件の Cookie を復号できませんでした。ブラウザが完全に終了していることを確認してください。",
+      "cookiesUndecryptable_other": "{{count}} 件の Cookie を復号できませんでした。ブラウザが完全に終了していることを確認してください。",
       "extensions": {
         "cantImportFromBrowser": "{{browser}} から拡張機能をインポートできません。",
         "couldNotReadList": "{{browser}} の拡張機能一覧を読み取れませんでした。",
@@ -26493,6 +26500,7 @@
       "passwordsFailed": "パスワードをインポートできませんでした。",
       "passwordsFailedShort": "パスワードをインポートできませんでした",
       "passwordsUndecryptableCsvHint": "{{count}} 件の保存済みパスワードを復号できませんでした。{{browser}} から CSV をエクスポートしてインポートしてください。",
+      "passwordsUndecryptableCsvHint_other": "{{count}} 件の保存済みパスワードを復号できませんでした。{{browser}} から CSV をエクスポートしてインポートしてください。",
       "passwordsUnsupportedBrowser": "{{browser}} からパスワードを直接インポートすることはできません。"
     },
     "passkey": {

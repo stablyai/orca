@@ -877,8 +877,14 @@
       },
       "cookieWarning": {
         "undecryptable": "{{count}} çerezin şifresi çözülemedi. Tarayıcıyı kapatmayı veya bir çerez dosyasını içe aktarmayı deneyin.",
+        "undecryptable_one": "{{count}} çerezin şifresi çözülemedi. Tarayıcıyı kapatmayı veya bir çerez dosyasını içe aktarmayı deneyin.",
+        "undecryptable_other": "{{count}} çerezin şifresi çözülemedi. Tarayıcıyı kapatmayı veya bir çerez dosyasını içe aktarmayı deneyin.",
         "partitionSkipped": "{{count}} çerezin site bölümü okunamadı.",
-        "writeRejected": "{{count}} çerez oturuma yazılamadı."
+        "partitionSkipped_one": "{{count}} çerezin site bölümü okunamadı.",
+        "partitionSkipped_other": "{{count}} çerezin site bölümü okunamadı.",
+        "writeRejected": "{{count}} çerez oturuma yazılamadı.",
+        "writeRejected_one": "{{count}} çerez oturuma yazılamadı.",
+        "writeRejected_other": "{{count}} çerez oturuma yazılamadı."
       },
       "actionShort": "İçe aktar",
       "completeSubtitle": "{{browser}} için özet",
@@ -910,9 +916,17 @@
       "canceled": "İçe aktarma iptal edildi.",
       "closeBrowserFirst": "{{browser}} uygulamasının tamamen kapalı olduğundan emin olun",
       "cookiesAppBound": "{{count}} çerez uygulamaya bağlı şifreleme kullanıyor ve şifresi çözülemedi.",
+      "cookiesAppBound_one": "{{count}} çerez uygulamaya bağlı şifreleme kullanıyor ve şifresi çözülemedi.",
+      "cookiesAppBound_other": "{{count}} çerez uygulamaya bağlı şifreleme kullanıyor ve şifresi çözülemedi.",
       "cookiesKeyringUnavailable": "Sistem anahtar zinciri kullanılamadığı için {{count}} çerezin şifresi çözülemedi.",
+      "cookiesKeyringUnavailable_one": "Sistem anahtar zinciri kullanılamadığı için {{count}} çerezin şifresi çözülemedi.",
+      "cookiesKeyringUnavailable_other": "Sistem anahtar zinciri kullanılamadığı için {{count}} çerezin şifresi çözülemedi.",
       "cookiesPartitionSkipped": "{{count}} çerezin site bölümleri okunamadı ve atlandı.",
+      "cookiesPartitionSkipped_one": "{{count}} çerez, site bölümü okunamadığı için atlandı.",
+      "cookiesPartitionSkipped_other": "{{count}} çerez, site bölümü okunamadığı için atlandı.",
       "cookiesUndecryptable": "{{count}} çerezin şifresi çözülemedi. Tarayıcının tamamen kapalı olduğundan emin olun.",
+      "cookiesUndecryptable_one": "{{count}} çerezin şifresi çözülemedi. Tarayıcının tamamen kapalı olduğundan emin olun.",
+      "cookiesUndecryptable_other": "{{count}} çerezin şifresi çözülemedi. Tarayıcının tamamen kapalı olduğundan emin olun.",
       "extensions": {
         "cantImportFromBrowser": "{{browser}} tarayıcısından uzantılar içe aktarılamıyor.",
         "couldNotReadList": "{{browser}} uzantı listesi okunamadı.",
@@ -930,6 +944,8 @@
       "passwordsFailed": "Parolalar içe aktarılamadı.",
       "passwordsFailedShort": "Parolalar içe aktarılamadı",
       "passwordsUndecryptableCsvHint": "{{count}} kayıtlı parolanın şifresi çözülemedi. İçe aktarmak için {{browser}} üzerinden bir CSV dışa aktarın.",
+      "passwordsUndecryptableCsvHint_one": "{{count}} kayıtlı parolanın şifresi çözülemedi. İçe aktarmak için {{browser}} üzerinden bir CSV dışa aktarın.",
+      "passwordsUndecryptableCsvHint_other": "{{count}} kayıtlı parolanın şifresi çözülemedi. İçe aktarmak için {{browser}} üzerinden bir CSV dışa aktarın.",
       "passwordsUnsupportedBrowser": "{{browser}} tarayıcısından doğrudan parola içe aktarılamıyor."
     },
     "passkey": {

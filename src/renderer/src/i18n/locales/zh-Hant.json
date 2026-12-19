@@ -876,8 +876,11 @@
       },
       "cookieWarning": {
         "undecryptable": "無法解密 {{count}} 個 Cookie。請試著關閉瀏覽器或匯入 Cookie 檔案。",
+        "undecryptable_other": "無法解密 {{count}} 個 Cookie。請試著關閉瀏覽器或匯入 Cookie 檔案。",
         "partitionSkipped": "有 {{count}} 個 Cookie 的網站分割區無法讀取。",
-        "writeRejected": "無法將 {{count}} 個 Cookie 寫入工作階段。"
+        "partitionSkipped_other": "有 {{count}} 個 Cookie 的網站分割區無法讀取。",
+        "writeRejected": "無法將 {{count}} 個 Cookie 寫入工作階段。",
+        "writeRejected_other": "無法將 {{count}} 個 Cookie 寫入工作階段。"
       },
       "actionShort": "匯入",
       "completeSubtitle": "{{browser}} 匯入摘要",
@@ -892,9 +895,13 @@
       "canceled": "匯入已取消。",
       "closeBrowserFirst": "請確認 {{browser}} 已完全關閉",
       "cookiesAppBound": "有 {{count}} 個 Cookie 使用應用程式繫結加密，無法解密。",
+      "cookiesAppBound_other": "有 {{count}} 個 Cookie 使用應用程式繫結加密，無法解密。",
       "cookiesKeyringUnavailable": "系統鑰匙圈無法使用，因此有 {{count}} 個 Cookie 無法解密。",
+      "cookiesKeyringUnavailable_other": "系統鑰匙圈無法使用，因此有 {{count}} 個 Cookie 無法解密。",
       "cookiesPartitionSkipped": "有 {{count}} 個 Cookie 的網站分割區無法讀取，已略過。",
+      "cookiesPartitionSkipped_other": "有 {{count}} 個 Cookie 的網站分割區無法讀取，已略過。",
       "cookiesUndecryptable": "有 {{count}} 個 Cookie 無法解密。請確認瀏覽器已完全關閉。",
+      "cookiesUndecryptable_other": "有 {{count}} 個 Cookie 無法解密。請確認瀏覽器已完全關閉。",
       "extensions": {
         "cantImportFromBrowser": "無法從 {{browser}} 匯入擴充功能。",
         "couldNotReadList": "無法讀取 {{browser}} 的擴充功能清單。",
@@ -912,6 +919,7 @@
       "passwordsFailed": "無法匯入密碼。",
       "passwordsFailedShort": "無法匯入密碼",
       "passwordsUndecryptableCsvHint": "有 {{count}} 筆已儲存的密碼無法解密。請從 {{browser}} 匯出 CSV 後再匯入。",
+      "passwordsUndecryptableCsvHint_other": "有 {{count}} 筆已儲存的密碼無法解密。請從 {{browser}} 匯出 CSV 後再匯入。",
       "passwordsUnsupportedBrowser": "無法直接從 {{browser}} 匯入密碼。",
       "sites": {
         "label": "網站",
