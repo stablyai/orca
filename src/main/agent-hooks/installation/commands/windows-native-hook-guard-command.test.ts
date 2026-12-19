@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildWindowsNativeHookGuard,
+  buildWindowsNativeHookGuardCommand,
   parseWindowsNativeHookGuard,
+  parseWindowsNativeHookGuardCommand,
   toCmdPathArgument
 } from './windows-native-hook-guard-command'
 import { createManagedCommandMatcher, removeManagedCommands } from './managed-hook-command-matching'
@@ -32,6 +34,77 @@ describe('Windows native hook guard', () => {
         exePath: exeIn(home),
         agent: 'claude'
       })
+    }
+  })
+
+  it('builds one encoded PowerShell command string for hosts that ignore args, keeping a neutral fallback for every path', () => {
+    const safe = buildWindowsNativeHookGuardCommand(exeIn('C:\\Work\\dev'), 'claude')!
+    expect(safe).toContain('-EncodedCommand ')
+    expect(safe).not.toContain('||')
+    expect(createManagedCommandMatcher('claude-hook.cmd')(safe)).toBe(true)
+    const decodedSafe = Buffer.from(safe.match(/-EncodedCommand (\S+)/)![1]!, 'base64').toString(
+      'utf16le'
+    )
+    expect(decodedSafe).toContain('Test-Path -LiteralPath')
+    expect(decodedSafe).toContain("Write-Output '{}'")
+    // Bare direct guard commands installed by the previous build stay owned for cleanup.
+    const legacyDirect = 'C:/Work/dev/.orca/agent-hooks/orca-agent-hook.exe claude'
+    expect(parseWindowsNativeHookGuardCommand(legacyDirect)).toEqual({
+      exePath: exeIn('C:\\Work\\dev'),
+      agent: 'claude'
+    })
+    expect(createManagedCommandMatcher('claude-hook.cmd')(legacyDirect)).toBe(true)
+    for (const home of [
+      'C:\\Users\\Jane Doe',
+      'C:\\Users\\Jane & Doe',
+      "C:\\Users\\O'Neil",
+      'C:\\Users\\%USERNAME%!x!',
+      'C:\\Users\\Zoë 李'
+    ]) {
+      const command = buildWindowsNativeHookGuardCommand(exeIn(home), 'claude')!
+      expect(command, home).toContain('-EncodedCommand ')
+      const matches = createManagedCommandMatcher('claude-hook.cmd')
+      expect(matches(command), home).toBe(true)
+      expect(matches(`${command} & echo user`), home).toBe(false)
+      expect(matches(command.replace(/^\S+/, 'C:/Tools/powershell.exe')), home).toBe(false)
+    }
+    expect(parseWindowsNativeHookGuardCommand(`${safe} & echo user`)).toBeNull()
+  })
+
+  it('recognizes System32 PowerShell launchers whose folders contain punctuation or non-ASCII characters', () => {
+    const previousRoot = process.env.SystemRoot
+    process.env.SystemRoot = 'D:\\Tools (x) & Zoë'
+    try {
+      const command = buildWindowsNativeHookGuardCommand(exeIn('C:\\Users\\Jane Doe'), 'claude')!
+      const matches = createManagedCommandMatcher('claude-hook.cmd')
+      expect(matches(command)).toBe(true)
+      expect(matches(command.replace(/^"[^"]+"/, 'C:/Tools/powershell.exe'))).toBe(false)
+    } finally {
+      if (previousRoot === undefined) {
+        delete process.env.SystemRoot
+      } else {
+        process.env.SystemRoot = previousRoot
+      }
+    }
+  })
+
+  it('recognizes quoted PowerShell launchers under a spaced SystemRoot', () => {
+    const previousRoot = process.env.SystemRoot
+    process.env.SystemRoot = 'D:\\Custom Windows'
+    try {
+      const command = buildWindowsNativeHookGuardCommand(exeIn('C:\\Users\\Jane Doe'), 'claude')!
+      expect(command).toMatch(
+        /^"D:\/Custom Windows\/System32\/WindowsPowerShell\/v1\.0\/powershell\.exe" -NoProfile -EncodedCommand /
+      )
+      const matches = createManagedCommandMatcher('claude-hook.cmd')
+      expect(matches(command)).toBe(true)
+      expect(matches(command.replace(/^"[^"]+"/, 'C:/Tools/powershell.exe'))).toBe(false)
+    } finally {
+      if (previousRoot === undefined) {
+        delete process.env.SystemRoot
+      } else {
+        process.env.SystemRoot = previousRoot
+      }
     }
   })
 
