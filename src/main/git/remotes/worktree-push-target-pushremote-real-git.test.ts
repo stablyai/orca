@@ -47,12 +47,19 @@ it('treats a remote that only a branch pushRemote points to as still in use', as
     })
   ).resolves.toBe(true)
 
-  await migrateForkRemoteRefspecsWithExec(
-    repoPath,
-    'repo-under-test',
-    { getAllWorktreeMeta: () => ({}) },
-    execGit
-  )
+  const migrate = () =>
+    migrateForkRemoteRefspecsWithExec(
+      repoPath,
+      'repo-under-test',
+      { getAllWorktreeMeta: () => ({}) },
+      execGit
+    )
+  await migrate()
+  await expect(getRemoteFetchRefspecs(execGit, repoPath, 'pr-alice')).resolves.toEqual([
+    '+refs/heads/*:refs/remotes/pr-alice/*'
+  ])
+  git('config', 'remote.pr-alice.orca-created', 'true')
+  await migrate()
   await expect(getRemoteFetchRefspecs(execGit, repoPath, 'pr-alice')).resolves.toEqual([
     '+refs/heads/alice-fix*:refs/remotes/pr-alice/alice-fix*'
   ])

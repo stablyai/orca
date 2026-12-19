@@ -156,12 +156,12 @@ import {
   configureCreatedWorktreePushTargetWithExec,
   prepareWorktreePushTargetWithExec,
   remoteAlreadyMatchesUrl,
-  restoreUpstreamAfterMaterialize
+  restoreUpstreamAfterMaterialize,
+  trackReusedForkBranch
 } from '../../git/remotes/worktree-push-target-setup'
 import { pushTargetWithLocalBranch } from '../../git/remotes/worktree-push-target-ownership'
 import {
   buildNarrowForkFetchRefspec,
-  ensureRemoteTracksBranchNarrowly,
   forkRemoteTrackingRefExists
 } from '../../git/refs/fork-remotes/fork-remote-refspec'
 import { migrateForkRemoteRefspecs } from '../../git/remotes/worktree-push-target-refspec-migration'
@@ -826,7 +826,7 @@ async function adoptExistingForkRemoteForBranch(
   repoId: string | undefined,
   worktree: HostWorktreeTarget | undefined
 ): Promise<GitPushTarget> {
-  await ensureRemoteTracksBranchNarrowly(execGit, repoPath, target.remoteName, target.branchName)
+  await trackReusedForkBranch(execGit, repoPath, target.remoteName, target.branchName)
   // Config widening imports no refs; fetch missing tracking refs before upstream assignment while repeat calls stay local.
   if (
     !(await forkRemoteTrackingRefExists(execGit, repoPath, target.remoteName, target.branchName))
