@@ -34,6 +34,7 @@ function addActiveWorker(handle: string): string {
 
 function makeRuntimeStub(): OrcaRuntimeService {
   const stub = {
+    getRuntimeId: () => 'runtime',
     getOrchestrationDb: () => db,
     getOrchestrationFleetAgentStatusSnapshot: () => [],
     sleptAgentHandleForPane: () => undefined,

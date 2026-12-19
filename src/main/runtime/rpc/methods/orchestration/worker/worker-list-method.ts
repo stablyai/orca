@@ -46,7 +46,9 @@ export const ORCHESTRATION_WORKER_LIST_METHOD = defineOrchestrationMethod({
     const remoteRows = paged
       ? (params.limit ?? ORCHESTRATION_FLEET_PAGE_MAX)
       : ORCHESTRATION_WORKER_LIST_SNAPSHOT_MAX_ROWS - page.workers.length
-    return await withRemoteWorkerRows(runtime, params, page, remoteRows)
+    const result = await withRemoteWorkerRows(runtime, params, page, remoteRows)
+    // The result keeps the serving runtime's identity when a home runtime forwards its envelope.
+    return { ...result, page: { ...result.page, runtimeId: runtime.getRuntimeId() } }
   }
 })
 
