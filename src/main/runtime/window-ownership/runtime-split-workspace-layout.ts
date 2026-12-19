@@ -28,7 +28,11 @@ import type {
   RuntimeLayoutApplyRun,
   WindowLayoutCommand
 } from '../terminal/layout/runtime-layout-apply'
-import { applyRunOf, isPureClientSplitLayoutCommand } from './runtime-pure-client-layout-command'
+import {
+  applyRunOf,
+  applySplitWorkspaceCommit,
+  canApplyWithWorkspaceHost
+} from './runtime-pure-client-layout-command'
 import { buildWorkspaceTabOverview } from './window-hidden-tabs-overview'
 import type { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipLayoutPort } from './window-ownership-ports'
@@ -97,12 +101,8 @@ export function splitWorkspaceLayoutPort(
       pureRemoteOf(ws)?.readWorkspaceTabOverview(ws) ??
       buildWorkspaceTabOverview(ws, partitionOf(ws), opts),
     // Paired servers do not know desktop window shares; desktop main enforces group ownership via commit().
-    applyInCommit: (ws, command, commit, visibility) => {
-      const r = pureRemoteOf(ws)
-      return r
-        ? r.applyInCommit(ws, command, commit)
-        : deps.apply(command, { onApplied: commit, ...(visibility ? { visibility } : {}) })
-    }
+    applyInCommit: (ws, command, commit, visibility) =>
+      applySplitWorkspaceCommit(pureRemoteOf(ws), ws, command, commit, visibility, deps.apply)
   }
 }
 
@@ -126,11 +126,13 @@ export function senderVisibility(
     return base
   }
   const share = deps.ownership.shareOf(windowKey, ws)
-  const layout = splitWorkspaceLayoutPort(deps).readWorkspace?.(ws)
-  if (share.kind === 'all' || !layout) {
+  if (share.kind === 'all') {
     return base
   }
-  const shown = layoutGroupsVisibility(layout, share.kind === 'groups' ? share.groupIds : new Set())
+  const layout = splitWorkspaceLayoutPort(deps).readWorkspace?.(ws)
+  const shown = layout
+    ? layoutGroupsVisibility(layout, share.kind === 'groups' ? share.groupIds : new Set())
+    : { tab: () => false, group: () => false }
   return base ? { ...shown, tab: (tab) => shown.tab(tab) && base.tab(tab) } : shown
 }
 
@@ -211,7 +213,7 @@ export async function applyClientLayoutCommand(
   durable = false,
   workspaceHostId?: ExecutionHostId
 ): Promise<LayoutApplyReply> {
-  if (workspaceHostId !== undefined && !isPureClientSplitLayoutCommand(command)) {
+  if (workspaceHostId !== undefined && !canApplyWithWorkspaceHost(command, windowKey)) {
     return { ok: false, code: 'host_not_owned' }
   }
   const attribution = writerAttributionForWindow(windowKey)

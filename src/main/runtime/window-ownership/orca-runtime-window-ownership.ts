@@ -234,7 +234,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         this.remoteServerLayouts,
         (key) => this.resolveWorkspaceIdentity(key, run?.workspaceHostId),
         command,
-        run?.workspaceHostId
+        run
       ) ??
       this.applyRoutedLayoutCommand(command, this.splitWorkspaces.withOwnerPlacement(command, run))
     )
