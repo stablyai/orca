@@ -49,6 +49,7 @@ export function createSeamEvents(
     mirrorTurn: (id) => deps.slackMirror?.()?.turnEnded(id) ?? null,
     replyFill: () => deps.replyFill?.() ?? null,
     enqueueLocalTurnReply: deps.enqueueLocalTurnReply,
+    ...(deps.onTurnEndSettled ? { turnEndSettled: deps.onTurnEndSettled } : {}),
     ...chatPromptFacts(host.chat),
     ...HOST_CLOCK
   })

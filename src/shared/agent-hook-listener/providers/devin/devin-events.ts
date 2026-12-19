@@ -3,6 +3,7 @@ import {
   type ParsedAgentStatusPayload
 } from '../../../agent-status/contracts/agent-status-types'
 import { clearPaneTurnCacheState, type HookListenerState } from '../../listener-state'
+import { previousDoneVerdict } from '../../main-agent-turn-state'
 import { resolvePrompt, resolveToolState } from '../../prompt-fields'
 import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
 
@@ -43,8 +44,15 @@ export function normalizeDevinEvent(
     { resetOnNewTurn: isNewTurnEvent('devin', eventName) }
   )
 
+  // Why: exit SessionEnd carries no verdict; keep an interrupted Stop's cancellation (not across /clear).
+  const inheritedVerdict =
+    eventName === 'SessionEnd' && hookPayload['reason'] !== 'clear'
+      ? previousDoneVerdict(state, paneKey, 'devin')
+      : {}
   const interrupted =
-    eventName === 'Stop' && hookPayload['is_interrupt'] === true ? true : undefined
+    eventName === 'Stop' && hookPayload['is_interrupt'] === true
+      ? true
+      : inheritedVerdict.interrupted
 
   return normalizeAgentStatusPayload({
     state: stateName,
@@ -57,6 +65,7 @@ export function normalizeDevinEvent(
     interactivePrompt: snapshot.interactivePrompt,
     lastAssistantMessage: snapshot.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
-    interrupted
+    interrupted,
+    mainAgent: inheritedVerdict.mainAgent
   })
 }
