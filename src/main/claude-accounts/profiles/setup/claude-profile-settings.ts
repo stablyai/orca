@@ -159,51 +159,56 @@ export function syncClaudeProfileSettings(
   if (input.kind === 'unavailable') {
     throw new ClaudeProfileSurfaceError('unreadable', 'Personal Claude settings are unreadable')
   }
+  const lastSync = readClaudeProfileObject(record)
   const defaults = input.kind === 'present' ? selectSharedSettings(input.value) : {}
   const legacyEnvDigest =
     input.kind === 'present' && Object.hasOwn(input.value, 'env')
       ? digestValue(input.value.env)
       : undefined
-  const lastSync = readClaudeProfileObject(record)
   const digests = digestSettings(defaults)
-  let outcome: ClaudeProfileSurfaceOutcome | undefined
-  let planned: { read: string; settings: Record<string, unknown> } | undefined
-  // Write only once a fresh read matches the merge's input, so a save made meanwhile is merged too.
-  for (let reads = 0; reads < 4 && !outcome; reads++) {
-    const current = readClaudeProfileObject(target)
-    // Replace a copy that does not parse, but never one that could not be read.
-    if (current.kind === 'unavailable' && !(current.error instanceof SyntaxError)) {
-      throw new ClaudeProfileSurfaceError('unreadable', 'Profile Claude settings are unreadable')
-    }
-    const read =
-      current.kind === 'present'
-        ? JSON.stringify(current.value)
-        : current.kind === 'absent'
-          ? ''
-          : `unparsed:${current.text}`
-    if (planned?.read === read) {
-      writeFileAtomically(target, `${JSON.stringify(planned.settings, null, 2)}\n`, {
-        mode: input.kind === 'present' ? statSync(source).mode & 0o777 : 0o600
-      })
-      outcome = 'synced'
-      continue
-    }
-    const settings = mergeSettings(defaults, digests, current, lastSync, legacyEnvDigest)
-    const unchanged =
-      current.kind === 'present'
-        ? JSON.stringify(settings) === read
-        : current.kind === 'absent' && input.kind === 'absent'
-    if (unchanged) {
-      outcome = 'unchanged'
-    }
-    planned = { read, settings }
-  }
-  if (!outcome) {
-    throw new ClaudeProfileSurfaceError('locked', 'Profile Claude settings kept changing')
-  }
-  if (
+  const initializeRecord = input.kind === 'absent' && lastSync.kind === 'absent'
+  const syncChanged =
+    input.kind === 'present' &&
     JSON.stringify(digests) !== JSON.stringify(lastSync.kind === 'present' ? lastSync.value : null)
-  ) {
+  let outcome: ClaudeProfileSurfaceOutcome | undefined
+  // Atomic save editors briefly remove the source. Treat that as a pause, not
+  // as an empty settings file that should erase the profile's synced keys.
+  if (input.kind === 'absent') {
+    outcome = 'unchanged'
+  } else {
+    let planned: { read: string; settings: Record<string, unknown> } | undefined
+    // Write only once a fresh read matches the merge's input, so a save made meanwhile is merged too.
+    for (let reads = 0; reads < 4 && !outcome; reads++) {
+      const current = readClaudeProfileObject(target)
+      // Replace a copy that does not parse, but never one that could not be read.
+      if (current.kind === 'unavailable' && !(current.error instanceof SyntaxError)) {
+        throw new ClaudeProfileSurfaceError('unreadable', 'Profile Claude settings are unreadable')
+      }
+      const read =
+        current.kind === 'present'
+          ? JSON.stringify(current.value)
+          : current.kind === 'absent'
+            ? ''
+            : `unparsed:${current.text}`
+      if (planned?.read === read) {
+        writeFileAtomically(target, `${JSON.stringify(planned.settings, null, 2)}\n`, {
+          mode: statSync(source).mode & 0o777
+        })
+        outcome = 'synced'
+        continue
+      }
+      const settings = mergeSettings(defaults, digests, current, lastSync, legacyEnvDigest)
+      const unchanged = current.kind === 'present' && JSON.stringify(settings) === read
+      if (unchanged) {
+        outcome = 'unchanged'
+      }
+      planned = { read, settings }
+    }
+    if (!outcome) {
+      throw new ClaudeProfileSurfaceError('locked', 'Profile Claude settings kept changing')
+    }
+  }
+  if (initializeRecord || syncChanged) {
     writeFileAtomically(record, `${JSON.stringify(digests)}\n`, { mode: 0o600 })
   }
   return outcome

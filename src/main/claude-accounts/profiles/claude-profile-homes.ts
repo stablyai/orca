@@ -24,9 +24,9 @@ export function listClaudeProfileHomes(dataRoot: string): string[] {
   return ids.map((id) => join(root, id, 'home')).filter(isDirectory)
 }
 
-type ProfileHomes = { homes: string[]; complete: boolean; failure?: { error: unknown } }
+export type ProfileHomes = { homes: string[]; complete: boolean; failure?: { error: unknown } }
 
-async function listClaudeProfileHomesWithCompletenessAsync(
+export async function listClaudeProfileHomesWithCompletenessAsync(
   dataRoot: string
 ): Promise<ProfileHomes> {
   const root = join(dataRoot, 'claude-profiles')
@@ -46,13 +46,17 @@ async function listClaudeProfileHomesWithCompletenessAsync(
         return null
       }
       const home = join(root, entry.name, 'home')
-      const info = await lstat(home).catch(failed)
-      if (!info?.isDirectory()) {
-        // An account dir without home yet can gain one without touching claude-profiles's mtime.
-        complete = false
+      const info = await lstat(home).catch((error: unknown) => {
+        if (!isDefinitiveAbsence(error)) {
+          complete = false
+          failure ??= { error }
+        }
+        return null
+      })
+      if (info && !info.isDirectory()) {
         return null
       }
-      return home
+      return info ? home : null
     })
   )
   return { homes: homes.filter((home) => home !== null), complete, failure }
