@@ -23,6 +23,7 @@ import type { SettingsStoreModel } from '../page/use-settings-store-model'
 import type { SettingsInteractionController } from '../page/use-settings-interaction-controller'
 import { hasReadyVoiceModel } from './settings-navigation-foundations'
 import { buildSettingsSearchResults } from './settings-search-results'
+import { getRepoForkParent } from '../../../../../shared/project/host-setup/repo-fork-parent'
 import { getGeneralWorkspaceSearchDescriptors } from '../general/general-search'
 import { getGeneralEditorSearchDescriptors } from '../editor/general-editor-search'
 import { GENERAL_SUB_PAGE_ENTRY_ANCHORS } from '../general/general-setting-anchors'
@@ -276,7 +277,7 @@ export function useSettingsNavigationModel(
           ...section,
           badgeColor: repo?.badgeColor,
           repoIcon: repo?.repoIcon,
-          upstream: repo?.upstream,
+          upstream: getRepoForkParent(repo),
           project
         }
       ]
