@@ -8,25 +8,35 @@ export type MobileDiffLine = {
   text: string
   oldLineNumber?: number
   newLineNumber?: number
+  /** This side's last line has no trailing newline. */
+  noNewline?: boolean
 }
 
 const MAX_DIFF_CELLS = 200_000
 const MAX_MOBILE_DIFF_LINES = 20_000
+export const NO_NEWLINE_NOTE = '\\ No newline at end of file'
 
 export function buildMobileDiffLines(
   originalContent: string,
   modifiedContent: string,
   options?: { ignoreTrimWhitespace?: boolean }
 ): { lines: MobileDiffLine[]; truncated: boolean } {
-  const originalLines = splitContentLines(originalContent)
-  const modifiedLines = splitContentLines(modifiedContent)
+  const original = splitContentLines(originalContent)
+  const modified = splitContentLines(modifiedContent)
   // Desktop's diff hides leading/trailing-whitespace-only edits unless whitespace is shown.
   const originalKeys = options?.ignoreTrimWhitespace
-    ? originalLines.map((line) => line.trim())
-    : originalLines
+    ? original.lines.map((line) => line.trim())
+    : [...original.lines]
   const modifiedKeys = options?.ignoreTrimWhitespace
-    ? modifiedLines.map((line) => line.trim())
-    : modifiedLines
+    ? modified.lines.map((line) => line.trim())
+    : [...modified.lines]
+  // A missing final newline changes the last line, even when its text does not.
+  if (original.missingFinalNewline) {
+    originalKeys[originalKeys.length - 1] += '\n'
+  }
+  if (modified.missingFinalNewline) {
+    modifiedKeys[modifiedKeys.length - 1] += '\n'
+  }
   // Trim identical leading and trailing lines before sizing or filling the DP table.
   let prefix = 0
   const minLen = Math.min(originalKeys.length, modifiedKeys.length)
@@ -43,16 +53,21 @@ export function buildMobileDiffLines(
   }
   const midOrig = originalKeys.slice(prefix, originalKeys.length - suffix)
   const midMod = modifiedKeys.slice(prefix, modifiedKeys.length - suffix)
+  const hasChanges = midOrig.length > 0 || midMod.length > 0
   const changes = wrapTrimmedDiffChanges(
     prefix,
     suffix,
-    midOrig.length === 0 && midMod.length === 0
+    !hasChanges
       ? []
       : (midOrig.length + 1) * (midMod.length + 1) <= MAX_DIFF_CELLS
         ? buildLcsDiffChanges(midOrig, midMod)
         : buildMobileDiffChanges(midOrig, midMod)
   )
-  const lines = buildChangeDiffLines(changes, originalLines, modifiedLines)
+  const lines = buildChangeDiffLines(changes, original.lines, modified.lines, {
+    // An unchanged file shows no note, like Git's empty diff.
+    originalMissingNewline: original.missingFinalNewline && hasChanges,
+    modifiedMissingNewline: modified.missingFinalNewline && hasChanges
+  })
 
   const truncated = lines.length > MAX_MOBILE_DIFF_LINES
   if (truncated) {
@@ -82,15 +97,19 @@ function* wrapTrimmedDiffChanges(
   }
 }
 
-function splitContentLines(content: string): string[] {
+function splitContentLines(content: string): {
+  lines: string[]
+  missingFinalNewline: boolean
+} {
   if (content.length === 0) {
-    return []
+    return { lines: [], missingFinalNewline: false }
   }
   const lines = content.split(/\r?\n/)
-  if (content.endsWith('\n')) {
+  const endsWithNewline = content.endsWith('\n')
+  if (endsWithNewline) {
     lines.pop()
   }
-  return lines
+  return { lines, missingFinalNewline: !endsWithNewline }
 }
 
 // Keys are the lines compared for equality; the lines themselves are what the diff shows.
@@ -140,7 +159,8 @@ function* buildLcsDiffChanges(
 function buildChangeDiffLines(
   changes: Iterable<MobileDiffChange>,
   originalLines: string[],
-  modifiedLines: string[]
+  modifiedLines: string[],
+  newlineNotes: { originalMissingNewline: boolean; modifiedMissingNewline: boolean }
 ): MobileDiffLine[] {
   const lines: MobileDiffLine[] = []
   let originalIndex = 0
@@ -148,6 +168,7 @@ function buildChangeDiffLines(
   for (const change of changes) {
     for (let i = 0; i < change.count; i += 1) {
       let line: MobileDiffLine
+      let noteNewline: boolean
       if (change.removed) {
         line = {
           kind: 'delete',
@@ -155,6 +176,8 @@ function buildChangeDiffLines(
           oldLineNumber: originalIndex + 1
         }
         originalIndex += 1
+        noteNewline =
+          originalIndex === originalLines.length && newlineNotes.originalMissingNewline
       } else if (change.added) {
         line = {
           kind: 'add',
@@ -162,6 +185,7 @@ function buildChangeDiffLines(
           newLineNumber: modifiedIndex + 1
         }
         modifiedIndex += 1
+        noteNewline = modifiedIndex === modifiedLines.length && newlineNotes.modifiedMissingNewline
       } else {
         line = {
           kind: 'context',
@@ -171,6 +195,13 @@ function buildChangeDiffLines(
         }
         originalIndex += 1
         modifiedIndex += 1
+        // A context line stands for both sides, so one note covers it.
+        noteNewline =
+          (originalIndex === originalLines.length && newlineNotes.originalMissingNewline) ||
+          (modifiedIndex === modifiedLines.length && newlineNotes.modifiedMissingNewline)
+      }
+      if (noteNewline) {
+        line.noNewline = true
       }
       lines.push(line)
       // One extra row distinguishes an exact fit from a truncated preview.

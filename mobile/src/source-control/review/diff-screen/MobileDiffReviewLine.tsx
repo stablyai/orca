@@ -4,7 +4,7 @@ import { MessageSquare } from 'lucide-react-native'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
-import type { MobileDiffLine } from '../diff-state/mobile-diff-lines'
+import { NO_NEWLINE_NOTE, type MobileDiffLine } from '../diff-state/mobile-diff-lines'
 import type { MobileHighlightedDiffLine } from '../../../files/session-documents/mobile-file-syntax'
 import {
   EXPAND_LINE_BUTTON_WIDTH,
@@ -43,7 +43,20 @@ type Props = {
   variant?: 'diff' | 'file'
 }
 
+function withNoNewlineNote(label: string, line: MobileDiffLine): string {
+  return line.noNewline ? `${label}, ${NO_NEWLINE_NOTE}` : label
+}
+
 function accessibilityLabelForLine(
+  line: MobileDiffLine,
+  t: Translate,
+  variant: 'diff' | 'file',
+  displayLimit: number
+): string {
+  return withNoNewlineNote(baseAccessibilityLabelForLine(line, t, variant, displayLimit), line)
+}
+
+function baseAccessibilityLabelForLine(
   line: MobileDiffLine,
   t: Translate,
   variant: 'diff' | 'file',
@@ -160,14 +173,20 @@ export const MobileDiffReviewLine = memo(function MobileDiffReviewLine({
         accessibilityState={canComment ? { selected } : undefined}
         accessibilityLabel={
           canComment && line.newLineNumber !== undefined
-            ? t('components.diffReviewLine.selectLine', 'Select line {{number}}', {
-                number: line.newLineNumber
-              })
+            ? withNoNewlineNote(
+                t('components.diffReviewLine.selectLine', 'Select line {{number}}', {
+                  number: line.newLineNumber
+                }),
+                line
+              )
             : accessibilityLabelForLine(line, t, variant, displayLimit)
         }
       >
         <Text style={styles.codeText} selectable={variant === 'file'}>
           <MobileSyntaxSegments segments={displaySegments} />
+          {line.noNewline ? (
+            <Text style={styles.noNewlineNote}> {NO_NEWLINE_NOTE}</Text>
+          ) : null}
         </Text>
       </Pressable>
       {showTrailingTruncated || comments.length > 0 ? (
@@ -386,6 +405,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
     ...(Platform.OS === 'web' ? { whiteSpace: 'pre' as const } : {}),
     ...type.codeDense,
     color: colors.textPrimary
+  },
+  noNewlineNote: {
+    color: colors.syntaxComment
   },
   probe: {
     position: 'absolute',

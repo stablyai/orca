@@ -9,6 +9,7 @@ import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { stylesSheet } from '../../../session/mobile-session-styles'
 import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
 import type { RenderableDiffLine } from './mobile-review-comment-state'
+import { NO_NEWLINE_NOTE } from '../diff-state/mobile-diff-lines'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
 export function DiffLineRow({
@@ -47,6 +48,10 @@ export function DiffLineRow({
   const canComment = commentLine !== undefined
   // Why: review notes anchor to the modified side, so show that line number in the single mobile gutter.
   const gutterLineNumber = line.newLineNumber ?? line.oldLineNumber ?? ''
+  const lineLabel = t('session.diffLineRow.diffLineLabel', '{{title}} diff line {{line}}', {
+    title,
+    line: index + 1
+  })
   return (
     <View style={styles.diffLineBlock}>
       <View
@@ -60,14 +65,7 @@ export function DiffLineRow({
         <Text
           selectable
           style={styles.diffText}
-          accessibilityLabel={t(
-            'session.diffLineRow.diffLineLabel',
-            '{{title}} diff line {{line}}',
-            {
-              title,
-              line: index + 1
-            }
-          )}
+          accessibilityLabel={line.noNewline ? `${lineLabel}, ${NO_NEWLINE_NOTE}` : lineLabel}
         >
           <Text
             style={[
@@ -79,6 +77,9 @@ export function DiffLineRow({
             {line.kind === 'add' ? '+ ' : line.kind === 'delete' ? '- ' : '  '}
           </Text>
           <MobileSyntaxSegments segments={line.segments} />
+          {line.noNewline ? (
+            <Text style={styles.diffNoNewlineNote}> {NO_NEWLINE_NOTE}</Text>
+          ) : null}
         </Text>
         {canComment ? (
           <Pressable

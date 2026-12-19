@@ -109,6 +109,9 @@ export const mobileSessionReaderStylesSheet = themedStyleSheet((colors) => ({
     lineHeight: 22,
     fontFamily: typography.monoFamily
   },
+  diffNoNewlineNote: {
+    color: colors.textMuted
+  },
   diffPrefix: {
     color: colors.textMuted
   },

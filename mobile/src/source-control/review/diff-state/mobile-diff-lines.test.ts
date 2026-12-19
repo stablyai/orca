@@ -2,6 +2,24 @@ import { describe, expect, it } from 'vitest'
 import { buildMobileDiffLines } from './mobile-diff-lines'
 
 describe('buildMobileDiffLines', () => {
+  it('marks the last line when only the final newline changes', () => {
+    expect(buildMobileDiffLines('port=8080\n', 'port=8080').lines).toEqual([
+      { kind: 'delete', text: 'port=8080', oldLineNumber: 1 },
+      { kind: 'add', text: 'port=8080', newLineNumber: 1, noNewline: true }
+    ])
+    expect(buildMobileDiffLines('port=8080', 'port=8080\n').lines).toEqual([
+      { kind: 'delete', text: 'port=8080', oldLineNumber: 1, noNewline: true },
+      { kind: 'add', text: 'port=8080', newLineNumber: 1 }
+    ])
+  })
+
+  it('keeps the note out of an unchanged file that has no final newline', () => {
+    expect(buildMobileDiffLines('one\ntwo', 'one\ntwo').lines).toEqual([
+      { kind: 'context', text: 'one', oldLineNumber: 1, newLineNumber: 1 },
+      { kind: 'context', text: 'two', oldLineNumber: 2, newLineNumber: 2 }
+    ])
+  })
+
   it('preserves unchanged sections when a large diff exceeds the edit budget', () => {
     const original = Array.from({ length: 600 }, (_, index) => `line-${index + 1}`)
     const modified = [
@@ -11,7 +29,10 @@ describe('buildMobileDiffLines', () => {
       ...original.slice(300, 486)
     ]
 
-    const { lines, truncated } = buildMobileDiffLines(original.join('\n'), modified.join('\n'))
+    const { lines, truncated } = buildMobileDiffLines(
+      `${original.join('\n')}\n`,
+      `${modified.join('\n')}\n`
+    )
 
     expect(truncated).toBe(false)
     expect(lines.filter((line) => line.kind === 'add')).toHaveLength(267)
