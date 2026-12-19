@@ -8,9 +8,14 @@ export function prepareVideoTabSend(
   close: () => void
 ) {
   let handedOff = false
+  let unconfirmed = false
   const canSendPrompt = (): boolean =>
     !handedOff && readVideoTabNotes(owner) === notes && !isNoteInFlight(notes)
-  const clear = (): void => clearDeliveredVideoNotes(notes)
+  const clear = (): void => {
+    if (!unconfirmed) {
+      clearDeliveredVideoNotes(notes)
+    }
+  }
   const onPromptHandedOff = (delivery: Promise<unknown>): void => {
     if (!handedOff) {
       handedOff = true
@@ -21,6 +26,9 @@ export function prepareVideoTabSend(
   return {
     canSendPrompt,
     onPromptHandedOff,
+    onUnconfirmed: () => {
+      unconfirmed = true
+    },
     onPromptDelivered: () => {
       // A newly launched agent may accept the prompt synchronously.
       if (!handedOff) {

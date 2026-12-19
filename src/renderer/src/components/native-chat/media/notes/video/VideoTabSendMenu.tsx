@@ -34,11 +34,10 @@ export type VideoTabSendProps = {
 }
 
 function sendTargets({ videoTab, notes }: VideoTabSendProps, close: () => void) {
-  const { owner, filePath } = videoTab
+  const { owner, filePath, worktreeId } = videoTab
   const state = useAppStore.getState()
   const { unifiedTabsByWorktree } = state
   const placement = editorTabWorkspace(unifiedTabsByWorktree, owner.tabId)
-  const worktreeId = placement ?? videoTab.worktreeId
   const groupId = unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.id === owner.tabId)?.groupId
   const { text, removed } = stripHiddenPromptCharacters(videoNotesText(filePath, notes))
   const delivery = prepareVideoTabSend(owner, notes, close)
@@ -55,14 +54,9 @@ function sendTargets({ videoTab, notes }: VideoTabSendProps, close: () => void) 
         if (!delivery.canSendPrompt() || now !== placement) {
           return false
         }
-        return (
-          !!now ||
-          current.openFiles.some(
-            (file) =>
-              file.id === owner.fileId &&
-              file.worktreeId === worktreeId &&
-              file.filePath === filePath
-          )
+        return current.openFiles.some(
+          (file) =>
+            file.id === owner.fileId && file.worktreeId === worktreeId && file.filePath === filePath
         )
       }
     }
@@ -103,7 +97,8 @@ export function VideoTabSendMenu({
           <Suspense fallback={null}>
             <ReviewNotesSendMenuContent
               {...menu.props}
-              onUnconfirmed={(id) =>
+              onUnconfirmed={(id) => {
+                menu.props.onUnconfirmed()
                 toast.warning(
                   t(
                     'components.native-chat.writeNotice.sendOutcomeLost',
@@ -111,7 +106,7 @@ export function VideoTabSendMenu({
                   ),
                   { id }
                 )
-              }
+              }}
             />
           </Suspense>
         </DropdownMenuContent>
