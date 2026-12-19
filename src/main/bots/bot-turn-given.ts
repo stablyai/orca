@@ -5,6 +5,7 @@ import { type BotListReceipt, restoredBotLists, freshBotLists } from './bot-turn
 import type { BotMemoryTopics } from './bot-turn-memory-update'
 import {
   botMemoryKnown,
+  botMemoryTopicsKey,
   botMemoryTopicsUpdateText,
   botMemoryUpdateText,
   botSoulUpdateText,
@@ -40,6 +41,10 @@ export type BotTurnGiven = BotTurnSkills & {
   lists: BotListReceipt
   /** Persisted idle-item memo (`JSON.stringify([[number, lastEventId], ...])`); null: none yet. */
   idleItems: string | null
+  /** Persisted person-turn count for the unanswered-question reminder; null: none yet. */
+  personTurns: string | null
+  /** True once a turn carrying first-run rules was actually taken in this conversation. */
+  firstRunRulesGiven: boolean
   /** The record's version when `memory` was set: a change since by another writer is outside. */
   memoryRecord: number
   /** MEMORY.md when the running turn started; null: unchecked, so nothing it holds is the turn's. */
@@ -81,7 +86,7 @@ export function launchedBotTurnGiven(launch: {
   const rewound =
     prior !== undefined && prior.orcaRules.recorded !== null && launch.orcaRules.recorded === null
   const kept = resumed && !rewound ? prior : undefined
-  const resumedKey = <K extends 'soul' | 'memory' | 'idleItems'>(k: K) =>
+  const resumedKey = <K extends keyof AgentSessionBotContextKeys & keyof BotTurnGiven>(k: K) =>
     resumed ? (kept ? kept[k] : (recordedKeys?.[k] ?? null)) : null
   const soul = delivered ? launchedHomeKeys.soul : resumedKey('soul')
   const memory = delivered ? launchedHomeKeys.memory : resumedKey('memory')
@@ -105,6 +110,8 @@ export function launchedBotTurnGiven(launch: {
     topicsAtStart: null,
     lists: resumed ? (kept?.lists ?? restoredBotLists(recordedKeys?.recentChats)) : freshBotLists(),
     idleItems: resumedKey('idleItems'),
+    personTurns: resumedKey('personTurns'),
+    firstRunRulesGiven: kept?.firstRunRulesGiven ?? false,
     memoryRecord: launch.memoryRecord,
     memoryAtStart: null,
     receiptAtStart: null,
@@ -129,6 +136,8 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
     // An in-flight send can populate even a previously empty list after compaction.
     lists: restoredBotLists(),
     idleItems: null,
+    personTurns: null,
+    firstRunRulesGiven: false,
     lastHad: {
       soul: entry.soul ?? entry.lastHad.soul,
       memory: entry.memory ?? entry.lastHad.memory
@@ -169,6 +178,12 @@ export function botTurnHomeUpdate(
   const contextKeys: AgentSessionBotContextKeys | undefined =
     soul !== entry.soul || memory !== entry.memory ? { soul, memory } : undefined
   return {
+    atStart: {
+      memoryAtStart: memory,
+      receiptAtStart: { memory: files.memory, topics, version: memoryRecord },
+      topicsAtStart: botMemoryTopicsKey(topics),
+      ...(entry.topics ? {} : { topics })
+    },
     updates: [soulNow, memoryNow, topicsNow],
     note: changed.length > 0 ? botContextNoteBody({ botId: entry.botId, changed }) : null,
     contextKeys,

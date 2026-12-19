@@ -1,5 +1,9 @@
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { botGroupRoomOfSession, markBotGroupRoomUnread } from './bot-group-runtime'
+import { botGroupRoomOfSession } from './bot-group-runtime'
+import { botGroupRoomMembers, isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { captureFolderWorkspaceReads } from '../persistence/restoring-sessions/folder-workspace-write-options'
+import { retryBotGroupWrite, type ReplyOwnerVerified } from './bot-group-write-retry'
 import type { BotGroupRoomOfSession } from '../runtime/agent-session/lifecycle/structured-agent-session-mobile-attention'
 import type { BotTurnNoteRead } from './bot-active-work'
 import { isRegisteredLookOpening } from './bot-look-around-runtime'
@@ -41,10 +45,67 @@ export function botTurnEnded(
 
 /** A bot session's reply is final: raise its group room and note the reply there. */
 function botTurnReplied(runtime: OrcaRuntimeService, sessionId: string, turnId: string): void {
-  markBotGroupRoomUnread(runtime, sessionId)
-  void noteBotGroupMemberReply(runtime, sessionId, turnId).catch((error: unknown) =>
-    console.warn('[bot-groups] could not note a reply for the sidebar', error)
-  )
+  if (!isBotGroupMemberSession(sessionId)) {
+    return
+  }
+  const readSince = captureFolderWorkspaceReads()
+  const views = runtime.sidebarFacts?.workspaceViewers?.trackViews()
+  let verified = false
+  const note: ReplyOwnerVerified = (groups, group, at, delayed) => {
+    verified = true
+    const id = group.folderWorkspaceId
+    const key = folderWorkspaceKey(id)
+    // A failed stamp can outlive the reply intent. Keep observing views until it settles.
+    void retryBotGroupWrite(
+      groups,
+      async (retry) => {
+        const store = delayed || retry ? runtime.requireStore?.() : undefined
+        const workspace = store?.getFolderWorkspace?.(id)
+        if (
+          ((delayed || retry) && views?.seen(key)) ||
+          (workspace && readSince(workspace)) ||
+          (store?.getFolderWorkspace && (!workspace || workspace.isArchived))
+        ) {
+          return
+        }
+        if (retry) {
+          const room = groups.db.readBotGroupRecord(group.id)
+          if (room === 'unreadable') {
+            throw new Error('Group ownership is unavailable.')
+          }
+          if (
+            room === 'missing' ||
+            room.folderWorkspaceId !== id ||
+            !botGroupRoomMembers(room).some((members) =>
+              members.some((m) => m.sessionId === sessionId)
+            )
+          ) {
+            return
+          }
+        }
+        const facts = runtime.sidebarFacts
+        if (facts) {
+          return facts.sortStamps.noteWorkspaceNews(key, at)
+        }
+        await runtime.updateFolderWorkspace(id, {
+          isUnread: true,
+          lastActivityAt: Math.max(at, workspace?.lastActivityAt ?? 0)
+        })
+      },
+      () => true
+    )
+      .catch((error: unknown) => console.warn('[bot-groups] could not mark a room unread', error))
+      .finally(() => views?.dispose())
+  }
+  void noteBotGroupMemberReply(runtime, sessionId, turnId, note)
+    .catch((error: unknown) =>
+      console.warn('[bot-groups] could not note a reply for the sidebar', error)
+    )
+    .finally(() => {
+      if (!verified) {
+        views?.dispose()
+      }
+    })
 }
 
 /** Bot session work the runtime base needs but only the whole runtime can do. */

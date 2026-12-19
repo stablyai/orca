@@ -20,7 +20,7 @@ import { BOT_NAME_MAX_LENGTH, type Bot } from '../../../../shared/bot-types'
 import { botCreateErrorMessage } from './bot-presentation'
 import { useBotNameError } from './use-bot-name-error'
 import { BotRunsOnPicker } from './BotRunsOnPicker'
-import { NewBotDialogFooter, NewBotTopBand } from './NewBotDialogFooter'
+import { BotNameSuggestion, NewBotDialogFooter, NewBotTopBand } from './NewBotDialogFooter'
 import { BotImportNudge } from './BotImportNudge'
 import { openCreatedBot } from './bot-create-open'
 import { NewBotPictureButton } from './NewBotPictureButton'
@@ -70,10 +70,7 @@ import { NewBotDialogShell, useNewBotFocusReturn } from './NewBotDialogShell'
 import type { NewBotDialogProps } from './new-bot-dialog-types'
 import { useShareOrigin } from './sharing/NewBotFromShareParts'
 
-export function NewBotDialog(props: NewBotDialogProps): React.JSX.Element {
-  return <NewBotDialogBody {...props} />
-}
-
+export const NewBotDialog = NewBotDialogBody
 export function NewBotDialogBody({
   dismissRef,
   open,
@@ -130,10 +127,7 @@ export function NewBotDialogBody({
   const purposeTooLong = identityTooLong(proposal, draft, t)
   const nameField = useBotNameError(hostId, trimmedName, submitted)
   // From Bot templates itself (Blank bot), the row would only lead back to it.
-  const fromTemplates = useAppStoreKey(
-    'activeModal',
-    (activeModal) => activeModal === 'bot-templates'
-  )
+  const fromTemplates = useAppStoreKey('activeModal', (m) => m === 'bot-templates')
   // From a template: what it comes with, its skills kept unless switched off; an older host takes the seed only.
   const template = botTemplate(proposal?.templateId)
   const templatePackages = useBotHostHas(hostId, BOTS_TEMPLATES_RUNTIME_CAPABILITY)
@@ -318,6 +312,12 @@ export function NewBotDialogBody({
                 onChange={(event) => setName(event.target.value)}
               />
               {nameField.hint}
+              {nameField.taken ? (
+                <BotNameSuggestion
+                  name={freeBotName(trimmedName, [{ name: trimmedName }, ...hostBots])}
+                  onUse={setName}
+                />
+              ) : null}
             </NewBotPictureButton>
             {fromShare ? null : (
               <NewBotPurposeField
@@ -376,6 +376,7 @@ export function NewBotDialogBody({
           ) : null}
         </div>
         <NewBotDialogFooter
+          onTemplateBack={fromTemplates ? () => handleOpenChange(false) : undefined}
           onTemplate={showTemplateLink ? () => leaveDialog(openBotTemplates) : undefined}
           shareSource={fromShare}
           onShareBack={fromShare ? () => confirmIfIdle(fromShare.onBack) : undefined}

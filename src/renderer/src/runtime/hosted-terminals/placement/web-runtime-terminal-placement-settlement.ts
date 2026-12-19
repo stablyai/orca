@@ -1,4 +1,8 @@
-import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import type { CreateWebRuntimeSessionTerminalArgs } from '../creation/terminal-create-contracts'
+import {
+  focusCreatedTerminalIfActive,
+  type TerminalCreateSelection
+} from './web-runtime-terminal-placement-focus'
 import { buildFrameDrawnTabSelectionPatch } from '@/store/slices/tabs/frame-drawn-follow-selection'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { insertUnifiedTabAfterAnchor } from '../../../lib/workspace/tabs/unified-tab-anchor-insertion'
@@ -6,6 +10,7 @@ import { useAppStore } from '../../../store/index'
 import { isServerFrameDrawnWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import {
   forgetWebSessionTerminalPlacement,
+  webTerminalMirroredTabId,
   webTerminalPlacementParentTabId
 } from './web-session-terminal-placement'
 import {
@@ -14,20 +19,18 @@ import {
   toWebTerminalSurfaceTabId
 } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import {
-  captureTerminalCreateSelection,
-  releaseTerminalCreateSelection,
+  releaseTerminalCreateSelection as releaseSelection,
   resolveTerminalCreateBatchToken,
   runWithBatchPlacementRepair,
   shouldActivateFrameDrawnCreatedTab,
-  waitForEarlierEmptyGroupBatchIds,
-  type TerminalCreateSelection
+  waitForEarlierEmptyGroupBatchIds
 } from './web-runtime-terminal-create-selection'
 
 export {
   captureTerminalCreateSelection,
   releaseTerminalCreateSelection,
   type TerminalCreateSelection
-}
+} from './web-runtime-terminal-placement-focus'
 
 export function publishCreatedTerminalSelectionTabId(
   selection: TerminalCreateSelection | undefined,
@@ -36,40 +39,46 @@ export function publishCreatedTerminalSelectionTabId(
   if (!createdTabId) {
     return
   }
-  resolveTerminalCreateBatchToken(
-    selection,
-    toWebTerminalSurfaceTabId(webTerminalPlacementParentTabId(createdTabId))
-  )
+  resolveTerminalCreateBatchToken(selection, webTerminalMirroredTabId(createdTabId))
 }
 
 const WAIT_FOR_MIRRORED_TAB_TIMEOUT_MS = 10_000
 const SEAM_UNIFIED_TAB_FIELDS = ['unifiedTabsByWorktree'] as const
 
-function focusCreatedTerminalIfActive(
-  worktreeId: string,
-  tabId: string,
-  terminalTabId: string,
-  groupId: string
-): void {
-  if (
-    useAppStore.getState().activeWorktreeId === worktreeId &&
-    typeof window !== 'undefined' &&
-    typeof requestAnimationFrame === 'function'
-  ) {
-    focusTerminalTabSurface(terminalTabId, undefined, {
-      shouldFocus: () => {
-        const latest = useAppStore.getState()
-        const activeGroup = latest.groupsByWorktree[worktreeId]?.find(
-          (group) => group.id === latest.activeGroupIdByWorktree[worktreeId]
-        )
-        return (
-          latest.activeWorktreeId === worktreeId &&
-          activeGroup?.id === groupId &&
-          activeGroup.activeTabId === tabId
-        )
+export async function settleCreatedTerminal(
+  environmentId: string,
+  args: CreateWebRuntimeSessionTerminalArgs,
+  createdTabId: string | undefined,
+  selection: TerminalCreateSelection | undefined
+): Promise<void> {
+  const { worktreeId, targetGroupId, afterTabId, autoFocus } = args
+  if (createdTabId && (targetGroupId || afterTabId)) {
+    await settleWebRuntimeTerminalPlacement(
+      environmentId,
+      worktreeId,
+      webTerminalPlacementParentTabId(createdTabId),
+      {
+        groupId: targetGroupId,
+        afterTabId,
+        activate: args.activate !== false,
+        autoFocus,
+        selection
       }
-    })
+    )
+  } else if (createdTabId && args.activate !== false) {
+    await activateFrameDrawnCreatedTerminal(
+      environmentId,
+      worktreeId,
+      createdTabId,
+      selection,
+      autoFocus
+    )
+  } else {
+    releaseSelection(selection)
   }
+  selection?.settleFocus?.(
+    createdTabId && autoFocus === false ? webTerminalMirroredTabId(createdTabId) : null
+  )
 }
 
 /** Snapshots key mirrored terminals by the parent tab, so an unknown `parent::leaf` anchor resolves to its parent. */
@@ -79,7 +88,7 @@ function anchorUnifiedTabId(worktreeId: string, afterTabId: string): string {
   )
   return known || !isWebTerminalSurfaceTabId(afterTabId)
     ? afterTabId
-    : toWebTerminalSurfaceTabId(webTerminalPlacementParentTabId(toHostSessionTabId(afterTabId)))
+    : webTerminalMirroredTabId(toHostSessionTabId(afterTabId))
 }
 
 /** The mirrored tab of a host terminal once it is drawn; null if it never is within timeout. */
@@ -130,13 +139,14 @@ export async function activateFrameDrawnCreatedTerminal(
   environmentId: string,
   worktreeId: string,
   createdTabId: string,
-  selection?: TerminalCreateSelection
+  selection?: TerminalCreateSelection,
+  autoFocus?: boolean
 ): Promise<void> {
   if (!isServerFrameDrawnWorkspace(environmentId, worktreeId)) {
-    releaseTerminalCreateSelection(selection)
+    releaseSelection(selection)
     return
   }
-  const unifiedTabId = toWebTerminalSurfaceTabId(webTerminalPlacementParentTabId(createdTabId))
+  const unifiedTabId = webTerminalMirroredTabId(createdTabId)
   resolveTerminalCreateBatchToken(selection, unifiedTabId)
   try {
     const tab = await waitForMirroredTerminalTab(worktreeId, unifiedTabId)
@@ -167,9 +177,9 @@ export async function activateFrameDrawnCreatedTerminal(
     if (Object.keys(patch).length > 0) {
       useAppStore.setState(patch)
     }
-    focusCreatedTerminalIfActive(worktreeId, currentTab.id, currentTab.entityId, currentTab.groupId)
+    focusCreatedTerminalIfActive(worktreeId, currentTab, autoFocus)
   } finally {
-    releaseTerminalCreateSelection(selection)
+    releaseSelection(selection)
   }
 }
 
@@ -182,6 +192,7 @@ export async function settleWebRuntimeTerminalPlacement(
     groupId?: string
     afterTabId?: string
     activate: boolean
+    autoFocus?: boolean
     selection?: TerminalCreateSelection
   }
 ): Promise<void> {
@@ -231,14 +242,14 @@ export async function settleWebRuntimeTerminalPlacement(
         })
       })
       if (immediateActivate) {
-        focusCreatedTerminalIfActive(worktreeId, tab.id, tab.entityId, targetGroup.id)
+        focusCreatedTerminalIfActive(worktreeId, tab, placement.autoFocus, targetGroup.id)
       }
     } else if (immediateActivate && frameDrawn) {
       const patch = buildFrameDrawnTabSelectionPatch(initialState, worktreeId, tab)
       if (Object.keys(patch).length > 0) {
         useAppStore.setState(patch)
       }
-      focusCreatedTerminalIfActive(worktreeId, tab.id, tab.entityId, targetGroup.id)
+      focusCreatedTerminalIfActive(worktreeId, tab, placement.autoFocus, targetGroup.id)
     }
     if (anchorId) {
       // The create caller owns this insertion; subsequent host snapshots preserve client order.
@@ -271,9 +282,9 @@ export async function settleWebRuntimeTerminalPlacement(
     if (Object.keys(patch).length > 0) {
       useAppStore.setState(patch)
     }
-    focusCreatedTerminalIfActive(worktreeId, currentTab.id, currentTab.entityId, currentTab.groupId)
+    focusCreatedTerminalIfActive(worktreeId, currentTab, placement.autoFocus)
   } finally {
-    releaseTerminalCreateSelection(placement.selection)
+    releaseSelection(placement.selection)
     forgetWebSessionTerminalPlacement({ environmentId, worktreeId, hostTabId })
   }
 }

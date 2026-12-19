@@ -24,9 +24,9 @@ import {
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
-import { subscribeTurnContextFeeds } from '../runtime/agent-session/installation/structured-agent-session-turn-context-feeds'
 import { agentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../shared/agent-session/failures/agent-session-failure-words'
+import { subscribeTurnContextFeeds } from '../runtime/agent-session/installation/structured-agent-session-turn-context-feeds'
 import { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
 import { starterSoul } from '../../shared/bot-soul'
 import { deliver, type BotChatSender } from './bot-chat-delivery'
@@ -463,10 +463,11 @@ it('delivers first-run rules via launchUpdate for kickoff, takeover, card-answer
   expect(attachTurn).toContain(BOT_APPEND_FIRST_RUN_RULES)
   await eventually(() => expect(attach.bot().firstRun).toBeUndefined())
 
-  // Automation turn does not prepend first-run rules and clears firstRun.
+  // Automation turn after kickoff does not prepend first-run rules and clears firstRun.
   await rig!.dispose()
   rig = undefined
   const automated = await setupWiredBotChat({ soul: SOUL_V1, firstRun: true })
+  await automated.deliverAndComplete(BOT_CREATED_KICKOFF, 'bot-created')
   const autoTurn = await automated.sendAndComplete(
     textMsg('Run morning triage', {
       origin: 'automation-run',
@@ -478,10 +479,11 @@ it('delivers first-run rules via launchUpdate for kickoff, takeover, card-answer
   const laterOwner = await automated.sendAndComplete(textMsg('Status?'))
   expect(laterOwner).not.toContain('## First run')
 
-  // Connector turn does not prepend first-run rules.
+  // Connector turn after kickoff does not prepend first-run rules.
   await rig!.dispose()
   rig = undefined
   const connector = await setupWiredBotChat({ soul: SOUL_V1, firstRun: true })
+  await connector.deliverAndComplete(BOT_CREATED_KICKOFF, 'bot-created')
   const connectorTurn = await connector.sendAndComplete(
     textMsg('Check the build', { origin: 'connector', memorySource: 'Slack #ops' })
   )
@@ -761,4 +763,119 @@ it('keeps the unrun chat pending across an overlapping work receipt and restart'
   expect(recovered).not.toContain('New job')
   await unrun()
   expect(await chat.sendAndComplete(textMsg('Again'))).toBe('Again')
+})
+
+it('keeps first-run rules for the owner when kickoff is refused and an automation completes first', async () => {
+  const chat = await setupWiredBotChat({ soul: SOUL_V1, firstRun: true })
+  rig!.dispatch.mockResolvedValueOnce({
+    state: 'rejected',
+    ...agentSessionFailureWords(agentSessionFailureFact('notSignedIn'), { surface: 'rejection' })
+  })
+  const kickoff = await deliver(
+    rig!.host,
+    rig!.host,
+    BOT_ID,
+    SESSION,
+    BOT_CREATED_KICKOFF,
+    'bot-created'
+  )
+  expect(kickoff.outcome).toMatchObject({
+    kind: 'sent',
+    submission: expect.objectContaining({ dispatchState: 'rejected' })
+  })
+  expect(chat.bot().firstRun).toBe(true)
+
+  const autoTurn = await chat.sendAndComplete(
+    textMsg('Run morning triage', {
+      origin: 'automation-run',
+      memorySource: 'automation:morning-triage'
+    })
+  )
+  expect(autoTurn).not.toContain('## First run')
+
+  const ownerTurn = await chat.sendAndComplete(textMsg('Hello!'))
+  expect(ownerTurn).toContain('## First run')
+})
+
+it('does not resend partial Claude Edit or Codex diff SOUL.md self-edits, while still detecting external edits and reverts', async () => {
+  const SOUL_V3 = '# Pip\n\nAdd rollback links to deploy summaries.\n'
+  const SOUL_OUTSIDE = '# Pip\n\nPost updates in #release-status.\n'
+  const chat = await setupWiredBotChat()
+  await chat.sendAndComplete(textMsg('Warm up'))
+  await chat.settleTurnEnd(1)
+
+  // Claude partial Edit on SOUL.md: not resent next turn or after restart.
+  await chat.sendAndComplete(textMsg('Refine soul with Edit'), {
+    duringTurn: async (turnId) => {
+      await chat.writeSoul(SOUL_V2)
+      rig!.providerEvents().appendItem(
+        { provider: 'claude', sessionId: THREAD, uuid: `${turnId}-edit` },
+        {
+          kind: 'tool-call',
+          name: 'Edit',
+          state: 'completed',
+          input: {
+            file_path: join(chat.homeDir, 'SOUL.md'),
+            old_string: 'Keep status updates to three lines.',
+            new_string: 'Include the deploy SHA in every update.'
+          }
+        },
+        { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+    }
+  })
+  await chat.settleTurnEnd(2)
+  expect(await chat.sendAndComplete(textMsg('After Claude Edit'))).toBe('After Claude Edit')
+  const historyAfterEdit = await rig!.host.history({ sessionId: SESSION, direction: 'tail' })
+  expect(historyAfterEdit.ok).toBe(true)
+  if (historyAfterEdit.ok) {
+    expect(
+      historyAfterEdit.page.items.some(
+        ({ body }) => body.kind === 'status' && JSON.stringify(body).includes('soul')
+      )
+    ).toBe(false)
+  }
+
+  // External revert back to SOUL_V1 after partial self-edit is detected.
+  await chat.writeSoul(SOUL_V1)
+  const afterRevert = await chat.sendAndComplete(textMsg('After revert'))
+  expect(afterRevert).toContain('Your SOUL.md was updated')
+  expect(afterRevert).toContain(SOUL_V1.trim())
+  await chat.settleTurnEnd(4)
+
+  // Codex patch diff row on SOUL.md: not resent next turn, and external edit afterward still resends.
+  await chat.sendAndComplete(textMsg('Refine soul with Codex patch'), {
+    duringTurn: async (turnId) => {
+      await chat.writeSoul(SOUL_V3)
+      const patchHead = [
+        '--- a/SOUL.md',
+        '+++ b/SOUL.md',
+        '@@ -3 +3 @@',
+        '-Keep status updates to three lines.',
+        '+Add rollback links to deploy summaries.'
+      ].join('\n')
+      rig!.providerEvents().appendItem(
+        { provider: 'claude', sessionId: THREAD, uuid: `${turnId}-diff` },
+        {
+          kind: 'diff',
+          path: join(chat.homeDir, 'SOUL.md'),
+          patch: {
+            head: patchHead,
+            byteLength: Buffer.byteLength(patchHead, 'utf8'),
+            digest: 'a'.repeat(64),
+            truncated: false
+          }
+        },
+        { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+    }
+  })
+  await chat.settleTurnEnd(5)
+  expect(await chat.sendAndComplete(textMsg('After Codex patch'))).toBe('After Codex patch')
+  await chat.settleTurnEnd(6)
+
+  await chat.writeSoul(SOUL_OUTSIDE)
+  const afterOutside = await chat.sendAndComplete(textMsg('After outside edit'))
+  expect(afterOutside).toContain('Your SOUL.md was updated')
+  expect(afterOutside).toContain(SOUL_OUTSIDE.trim())
 })

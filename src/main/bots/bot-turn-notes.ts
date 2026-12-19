@@ -100,14 +100,14 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       }
     },
     // Like the recent chats: a failed or stalled read means no note this turn, never a held message.
-    turnNote: async (sessionId, botId, message, clientMessageId, recordedIdle) => {
+    turnNote: async (sessionId, botId, message, clientMessageId, recorded) => {
       const audience = sources.audience(sessionId)
       const scope = botTurnScope(audience)
       const agent = sources.agent(botId, sessionId)
       const automationRun = Boolean(message?.automationRun)
       const personTurn = Boolean(message && !message.from && !automationRun && !message.command)
       const unanswered = scope.ownerAsks
-        ? botUnansweredQuestionNote(personTurns, sessionId, personTurn)
+        ? botUnansweredQuestionNote(personTurns, sessionId, personTurn, recorded?.personTurns)
         : null
       const work = await activeWorkSlot(botId, audience, agent)
       const needsYou =
@@ -129,7 +129,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
           const candidates = items ?? []
           const route = sources.routeIdleItems(botId, sessionId, candidates)
           idle = route
-            ? botIdleItemsNote(idleSaid, sessionId, candidates, route, recordedIdle)
+            ? botIdleItemsNote(idleSaid, sessionId, candidates, route, recorded?.idleItems)
             : null
         }
       } catch {
@@ -147,6 +147,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
           .filter(Boolean)
           .join('\n\n'),
         ...(idle?.idleKey ? { idleKey: idle.idleKey } : {}),
+        ...(unanswered?.turns ? { turns: unanswered.turns } : {}),
         given: () => {
           unanswered?.given()
           needsYou?.given()
