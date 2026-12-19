@@ -66,7 +66,7 @@ export function MobileBotWebhookDetail(props: DetailProps) {
   const { runCopy, copiedKey, copiedLabel, copyAnnouncement } = useMobileCopyResult(
     t('bots.webhooks.copiedUrl', 'URL copied')
   )
-  const copyKey = hook.hookId + ':' + hook.keyGeneration
+  const copyKey = `${hook.hookId}:${hook.keyGeneration}`
   const hostUpdate = useHostUpdateToast()
   const [copying, setCopying] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
