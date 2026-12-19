@@ -26,6 +26,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { findBot } from '../bots/bot'
 import { applyBotAgentSetupEdit, type BotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
 import { getEnabledFlag } from './automation-handler-flags'
+import { parseLetBotReact, refuseIdleReact } from './automation-let-bot-react'
 import { getPrecheckFlag } from './automation-precheck-flag'
 import { getTimezoneFlags } from './automation-timezone-flag'
 import { legacyPlaceOf } from '../../shared/connector-place-names'
@@ -179,10 +180,10 @@ export async function getBotTargetFlags(
   const agentEdit = getBotAgentSetupEdit(flags)
   if (!selector) {
     // Only a bot's automations start on events.
-    if (flags.has('runs-in') || flags.has('results-to') || flags.has('on') || once) {
+    if (['runs-in', 'results-to', 'let-bot-react', 'on'].some((flag) => flags.has(flag)) || once) {
       throw new RuntimeClientError(
         'invalid_argument',
-        '--runs-in, --results-to, --on and --once need --bot'
+        '--runs-in, --results-to, --let-bot-react, --on and --once need --bot'
       )
     }
     if (agentEdit) {
@@ -214,6 +215,7 @@ export async function getBotTargetFlags(
   )
   const { runsIn } = runsInChoice
   const asked = parseResultsTo(getOptionalStringFlagAllowingEmpty(flags, 'results-to'))
+  const letBotReact = parseLetBotReact(getOptionalStringFlagAllowingEmpty(flags, 'let-bot-react'))
   // Listing first also refuses a host without bots, which would drop the bot and target cwd.
   const bot = await findBot(client, selector)
   if (asked === 'thread' && !bot.threadReplies) {
@@ -221,17 +223,29 @@ export async function getBotTargetFlags(
   }
   const resultsTo =
     asked ?? (once ? 'chat' : defaultResultsTo(runsIn, on, schedule, bot.threadReplies))
-  return {
-    bot,
-    target: withAgentSetup({ botId: bot.id, ...runsInChoice, resultsTo }, agentEdit, bot)
-  }
+  const target = withAgentSetup(
+    {
+      botId: bot.id,
+      ...runsInChoice,
+      resultsTo,
+      ...(letBotReact !== undefined ? { letBotReact } : {})
+    },
+    agentEdit,
+    bot
+  )
+  return { bot, target: refuseIdleReact(target) }
 }
 
-/** What an edit's --runs-in and --results-to change; parsed before any host call, so a bad one fails first. */
-export function getBotTargetEditFlags(
-  flags: Map<string, string | boolean>
-): Partial<Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo'>> {
+type BotTargetEdits = Partial<
+  Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo' | 'letBotReact'>
+>
+
+/** What an edit's --runs-in, --results-to and --let-bot-react change; parsed before any host call, so a bad one fails first. */
+export function getBotTargetEditFlags(flags: Map<string, string | boolean>): BotTargetEdits {
   return {
+    ...(flags.has('let-bot-react')
+      ? { letBotReact: parseLetBotReact(getRequiredStringFlag(flags, 'let-bot-react')) }
+      : {}),
     // A new --runs-in replaces the saved chat, so one without chat:<id> clears it.
     ...(flags.has('runs-in')
       ? { chat: undefined, ...parseRunsIn(getRequiredStringFlag(flags, 'runs-in'), 'new') }
@@ -253,20 +267,27 @@ export function editNeedsBot(
 /** The saved bot target with an edit's changes; undefined when the edit changes none of them. */
 export function editedBotTarget(
   automation: Pick<Automation, 'bot'>,
-  edits: Partial<Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo'>>,
+  edits: BotTargetEdits,
   agentEdit?: BotAgentSetupEdit,
   bot?: Pick<Bot, 'agent' | 'launch'>
 ): AutomationBotTarget | undefined {
-  if (edits.runsIn === undefined && edits.resultsTo === undefined && !agentEdit) {
+  if (
+    edits.runsIn === undefined &&
+    edits.resultsTo === undefined &&
+    edits.letBotReact === undefined &&
+    !agentEdit
+  ) {
     return undefined
   }
   if (!automation.bot) {
     throw new RuntimeClientError(
       'invalid_argument',
-      "--runs-in, --results-to, --agent, --model and --effort apply only to a bot's automation"
+      "--runs-in, --results-to, --let-bot-react, --agent, --model and --effort apply only to a bot's automation"
     )
   }
-  return withAgentSetup({ ...automation.bot, ...edits }, agentEdit, bot)
+  const target = withAgentSetup({ ...automation.bot, ...edits }, agentEdit, bot)
+  // A saved choice outlives a move elsewhere, as in the editor; only a new "on" is checked.
+  return edits.letBotReact ? refuseIdleReact(target) : target
 }
 
 /** A bot automation names only the bot; the host fills in its folder and agent. */
@@ -284,7 +305,10 @@ export async function createBotAutomation(
     throw new RuntimeClientError('invalid_argument', refusal)
   }
   const item = await automationItemFlag(client, flags, bot.id)
-  const runsInDefault = !flags.has('runs-in') || (once && target.runsIn === 'chat' && !target.chat)
+  // Reacting needs its own conversation, so the host mustn't move it into the calling chat.
+  const runsInDefault =
+    !target.letBotReact &&
+    (!flags.has('runs-in') || (once && target.runsIn === 'chat' && !target.chat))
   const saved = await client.call<{ automation: Automation }>('automation.create', {
     name: getRequiredStringFlag(flags, 'name'),
     prompt: getPromptFlag(flags),

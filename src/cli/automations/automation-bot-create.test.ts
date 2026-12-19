@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { RuntimeClient } from '../runtime/client'
-import { applyBotAgentSetupEdit, getBotTargetFlags } from './automation-bot-create'
+import type { Automation } from '../../shared/automations/automation-definition'
+import {
+  applyBotAgentSetupEdit,
+  createBotAutomation,
+  editedBotTarget,
+  getBotTargetEditFlags,
+  getBotTargetFlags
+} from './automation-bot-create'
 
 describe('applyBotAgentSetupEdit', () => {
   it('refuses a Pi model without its provider, which Pi chats cannot select', () => {
@@ -111,5 +118,52 @@ describe('getBotTargetFlags', () => {
     )
 
     expect(resolved?.target).toEqual({ botId: 'bot-1', runsIn: 'new', resultsTo: 'chat' })
+  })
+})
+
+describe('--let-bot-react', () => {
+  it('sets it on create and edit, keeps the saved choice when omitted, and refuses on where it does nothing', async () => {
+    const call = vi.fn(async () => ({
+      result: { bots: [{ id: 'bot-1', name: 'ops-bot', agent: 'claude' }], threadReplies: false }
+    }))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: getBotTargetFlags only calls client.call.
+    const client = { call } as unknown as RuntimeClient
+    const create = (extra: [string, string][]) =>
+      getBotTargetFlags(new Map([['bot', 'ops-bot'], ...extra]), client, undefined, { dtstart: 0 })
+
+    const reacting = await create([['let-bot-react', 'on']])
+    expect(reacting?.target).toEqual({
+      botId: 'bot-1',
+      runsIn: 'new',
+      resultsTo: 'chat',
+      letBotReact: true
+    })
+    // Without --runs-in the host would move it into the calling chat, where it can't react.
+    const flags = new Map([
+      ['name', 'n'],
+      ['prompt', 'p']
+    ])
+    await createBotAutomation(client, flags, reacting!, { rrule: 'FREQ=DAILY', dtstart: 1 }, [])
+    expect(call).toHaveBeenLastCalledWith(
+      'automation.create',
+      expect.not.objectContaining({ runsInDefault: true })
+    )
+    await expect(
+      create([
+        ['runs-in', 'chat'],
+        ['let-bot-react', 'on']
+      ])
+    ).rejects.toThrow('--let-bot-react on needs --runs-in new and --results-to chat')
+    await expect(create([['let-bot-react', 'yes']])).rejects.toThrow(
+      '--let-bot-react must be on or off'
+    )
+
+    const saved: Pick<Automation, 'bot'> = {
+      bot: { botId: 'bot-1', runsIn: 'new', resultsTo: 'chat', letBotReact: true }
+    }
+    const edit = (flags: [string, string][]) =>
+      editedBotTarget(saved, getBotTargetEditFlags(new Map(flags)))
+    expect(edit([['results-to', 'none']])).toMatchObject({ resultsTo: 'none', letBotReact: true })
+    expect(edit([['let-bot-react', 'off']])?.letBotReact).toBe(false)
   })
 })
