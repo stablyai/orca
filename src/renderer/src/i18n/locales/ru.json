@@ -30668,7 +30668,8 @@
       "pageSearch": "Поиск по этой странице",
       "editorNavigateBack": "Перейти назад",
       "editorNavigateForward": "Перейти вперёд",
-      "editorGoToSymbolInWorkspace": "Перейти к символу в рабочей области"
+      "editorGoToSymbolInWorkspace": "Перейти к символу в рабочей области",
+      "appearanceToggleTheme": "Переключить светлую/тёмную тему"
     },
     "group": {
       "browser": "Браузер",
@@ -37175,5 +37176,14 @@
   "forms": {
     "required": "Это обязательное поле.",
     "port": "Введите номер порта от 1 до 65535."
+  },
+  "toggleTheme": {
+    "description": "Переключить Orca между светлой и тёмной темой.",
+    "verbs": {
+      "toggleTheme": "переключить тему",
+      "switchTheme": "сменить тему",
+      "darkMode": "тёмный режим, тёмная тема",
+      "lightMode": "светлый режим, светлая тема"
+    }
   }
 }
