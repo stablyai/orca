@@ -15,6 +15,12 @@ function jsonStringBytes(value: string, remaining: number): number {
   if (minimum > remaining) {
     return minimum
   }
+  if (value.length >= 16 && !/[^\x20-\x7f]|["\\]/.test(value)) {
+    return minimum
+  }
+  if (value.length >= 128 && !/(?:[^\x20-\uffff]|["\\\ud800-\udfff])/.test(value)) {
+    return 2 + Buffer.byteLength(value, 'utf8')
+  }
   let bytes = 2
   for (let index = 0; index < value.length; index += 1) {
     const code = value.charCodeAt(index)
@@ -74,6 +80,9 @@ function primitiveJsonBytes(value: unknown, remaining: number): number | null {
     return value ? 4 : 5
   }
   if (typeof value === 'number') {
+    if (Number.isInteger(value) && value >= 0 && value < 1000) {
+      return value < 10 ? 1 : value < 100 ? 2 : 3
+    }
     return Number.isFinite(value) ? String(value).length : 4
   }
   return null
@@ -105,12 +114,24 @@ export function stringifyJsonWithinByteLimit(
     throw new RangeError('JSON byte limit must be a non-negative safe integer')
   }
 
+  if (
+    value === null ||
+    typeof value === 'string' ||
+    typeof value === 'boolean' ||
+    typeof value === 'number'
+  ) {
+    const byteLength = primitiveJsonBytes(value, maxBytes)!
+    if (byteLength > maxBytes) {
+      throw new JsonStringifyByteLimitError(byteLength, maxBytes)
+    }
+    return { serialized: JSON.stringify(value), byteLength }
+  }
   let bytes = 0
   let root = true
-  const emittedProperties = new WeakMap<object, number>()
-  const containerDepths = new WeakMap<object, number>()
+  const nonempty = new WeakSet<object>()
   const indent = normalizedJsonIndent(space)
   const indentBytes = Buffer.byteLength(indent, 'utf8')
+  const containerDepths = indentBytes ? new WeakMap<object, number>() : null
   const addBytes = (count: number): void => {
     bytes += count
     if (bytes > maxBytes) {
@@ -118,6 +139,8 @@ export function stringifyJsonWithinByteLimit(
     }
   }
 
+  // Bound retained key data even for records with many distinct field names.
+  const keySizes = new Map<string, number>()
   const serialized = JSON.stringify(
     value,
     function (key, rawValue) {
@@ -129,33 +152,45 @@ export function stringifyJsonWithinByteLimit(
       }
 
       if (!isRoot) {
-        const emitted = emittedProperties.get(this) ?? 0
-        const parentDepth = containerDepths.get(this) ?? 0
-        if (indentBytes > 0) {
-          if (emitted === 0) {
+        const emitted = nonempty.has(this)
+        if (containerDepths) {
+          const parentDepth = containerDepths.get(this) ?? 0
+          if (!emitted) {
             addBytes(2 + indentBytes * (parentDepth * 2 + 1))
           } else {
             addBytes(2 + indentBytes * (parentDepth + 1))
           }
-        } else if (emitted > 0) {
+        } else if (emitted) {
           addBytes(1)
         }
         if (!Array.isArray(this)) {
           const separatorBytes = indentBytes > 0 ? 2 : 1
-          addBytes(jsonStringBytes(key, maxBytes - bytes - separatorBytes) + separatorBytes)
+          const remaining = maxBytes - bytes - separatorBytes
+          let size = keySizes.get(key)
+          if (size === undefined || remaining < key.length + 2) {
+            size = jsonStringBytes(key, remaining)
+            if (size <= remaining && keySizes.size < 128 && key.length <= 128) {
+              keySizes.set(key, size)
+            }
+          }
+          addBytes(size + separatorBytes)
         }
-        emittedProperties.set(this, emitted + 1)
+        if (!emitted) {
+          nonempty.add(this)
+        }
       }
 
       const encodedBytes =
-        rawJsonBytes(normalized) ?? primitiveJsonBytes(normalized, maxBytes - bytes)
+        primitiveJsonBytes(normalized, maxBytes - bytes) ?? rawJsonBytes(normalized)
       if (encodedBytes !== null) {
         addBytes(encodedBytes)
       } else if (normalized !== null && typeof normalized === 'object') {
         addBytes(2)
-        emittedProperties.set(normalized, 0)
-        const parentDepth = isRoot ? -1 : (containerDepths.get(this) ?? 0)
-        containerDepths.set(normalized, parentDepth + 1)
+        nonempty.delete(normalized)
+        if (containerDepths) {
+          const parentDepth = isRoot ? -1 : (containerDepths.get(this) ?? 0)
+          containerDepths.set(normalized, parentDepth + 1)
+        }
       }
       return normalized
     },
