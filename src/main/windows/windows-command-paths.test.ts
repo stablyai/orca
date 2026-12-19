@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { getSystem32ExePath, resolveWindowsCommand } from './windows-command-paths'
+import {
+  getSystem32ExePath,
+  resolveWindowsCommand,
+  resolveWindowsCommandAsync
+} from './windows-command-paths'
 
 describe('getSystem32ExePath', () => {
   it.each([
@@ -36,5 +40,17 @@ describe('resolveWindowsCommand', () => {
       'C:\\Git\\usr\\bin\\gh.exe'
     )
     expect(resolveWindowsCommand('gh', env, 'win32', () => false)).toBe('gh')
+  })
+})
+
+describe('resolveWindowsCommandAsync', () => {
+  const asyncEnv: NodeJS.ProcessEnv = {
+    path: '.;.\\bin;C:\\Git\\usr\\bin;"C:\\Program Files\\nodejs"',
+    SystemRoot: 'C:\\Windows'
+  }
+
+  it('leaves non-win32 platforms and extensioned commands unchanged', async () => {
+    expect(await resolveWindowsCommandAsync('npm', asyncEnv, 'darwin')).toBe('npm')
+    expect(await resolveWindowsCommandAsync('npm.cmd', asyncEnv, 'win32')).toBe('npm.cmd')
   })
 })

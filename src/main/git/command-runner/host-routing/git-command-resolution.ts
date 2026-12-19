@@ -1,7 +1,11 @@
-import { resolveWindowsPathExecutable } from '@orca/process-host/windows-path-executable'
+import {
+  resolveWindowsPathExecutable,
+  resolveWindowsPathExecutableAsync
+} from '@orca/process-host/windows-path-executable'
 import { withWindowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
 import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
 import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
+import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -25,6 +29,8 @@ import {
 } from './wsl-command-resolution'
 import type { GitExecOptions } from '../git-exec-options'
 
+export type ResolveGitCommandOptions = GitExecOptions & { resolvedBinary?: string }
+
 function spawnGitArgs(args: string[], options: GitExecOptions): string[] {
   const withMaintenance =
     options.timeout !== undefined || options.signal !== undefined
@@ -44,7 +50,7 @@ function wslGitArgs(args: string[], options: GitExecOptions): string[] {
 
 export function resolveGitCommand(
   args: string[],
-  options: GitExecOptions,
+  options: ResolveGitCommandOptions,
   forceLoginShell = false,
   captureLoginShellOutput = false
 ): ResolvedCommand {
@@ -53,7 +59,7 @@ export function resolveGitCommand(
   if (usesHostGitForWslLinkedWorktree(options.cwd, options.wslDistro)) {
     // Why: WSL Git resolves a Windows-authored linked-worktree pointer relative to cwd.
     return {
-      binary: resolveWindowsPathExecutable('git', options.env),
+      binary: options.resolvedBinary ?? resolveWindowsPathExecutable('git', options.env),
       args: withWindowsLongPathGitArgs(spawnGitArgs(args, options)),
       cwd: options.cwd,
       wsl: null,
@@ -122,15 +128,55 @@ export function pendingWslDirectGitReadEnvironment(
 
 export function resolveGitCommandWithoutProbe(
   args: string[],
-  options: GitExecOptions,
+  options: ResolveGitCommandOptions,
   captureLoginShellOutput = false
 ): ResolvedCommand {
   return resolveCommand('git', wslGitArgs(args, options), options.cwd, options.wslDistro, {
     useWslLoginShell: Boolean(options.wslDistro),
     captureLoginShellOutput,
     env: options.env,
-    terminationBarrier: Boolean(options.terminationBarrier)
+    terminationBarrier: Boolean(options.terminationBarrier),
+    resolvedBinary: options.resolvedBinary
   })
+}
+
+/** Async host-git binary for a WSL-aware run; undefined when the host CLI is not the resolved binary. */
+export async function resolveWindowsHostCommandBinaryAsync(
+  command: string,
+  cwd: string | undefined,
+  wslDistroOverride?: string,
+  env?: NodeJS.ProcessEnv,
+  signal?: AbortSignal
+): Promise<string | undefined> {
+  if (process.platform !== 'win32') {
+    return undefined
+  }
+  assertWslBridgePathOnline(cwd)
+  if (wslDistroOverride || (cwd && parseWslPath(cwd))) {
+    return undefined
+  }
+  return resolveWindowsPathExecutableAsync(command, env, 'win32', undefined, { signal })
+}
+
+export async function resolveWindowsHostGitBinaryAsync(
+  options: Pick<GitExecOptions, 'cwd' | 'wslDistro' | 'env' | 'signal'>
+): Promise<string | undefined> {
+  if (process.platform !== 'win32') {
+    return undefined
+  }
+  assertWslBridgePathOnline(options.cwd)
+  if (usesHostGitForWslLinkedWorktree(options.cwd, options.wslDistro)) {
+    return resolveWindowsPathExecutableAsync('git', options.env, 'win32', undefined, {
+      signal: options.signal
+    })
+  }
+  return resolveWindowsHostCommandBinaryAsync(
+    'git',
+    options.cwd,
+    options.wslDistro,
+    options.env,
+    options.signal
+  )
 }
 
 function isDirectWslGitNotFound(error: unknown, resolved: ResolvedCommand): boolean {
