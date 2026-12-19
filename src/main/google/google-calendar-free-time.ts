@@ -8,7 +8,14 @@ import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-c
 import { attendeeEmails } from './google-calendar-attendees'
 import { CALENDAR, pickCalendar } from './google-calendar-read'
 import { parseDuration } from './google-event-time'
-import { addDays, weekdayOf, windowBound, zonedDate, zonedInstant } from './google-time-zone'
+import {
+  addDays,
+  timeInstant,
+  weekdayOf,
+  windowBound,
+  zonedDate,
+  zonedInstant
+} from './google-time-zone'
 
 const MAX_DAYS = 14
 const DEFAULT_DAYS = 7
@@ -142,6 +149,12 @@ export async function suggestCalendarTime(
   }
 }
 
+/** A wall-clock edge in the zone; a time the clocks skip reads as the clock change, so a fully
+ *  skipped range opens and closes at the same instant instead of moving outside --hours. */
+function wallClockEdge(day: string, time: string, timeZone: string): number {
+  return timeInstant(`${day}T${time}`, timeZone, 'jump') ?? zonedInstant(day, time, timeZone)
+}
+
 function freeSlots(args: {
   from: number
   to: number
@@ -162,11 +175,11 @@ function freeSlots(args: {
     if (weekday === 0 || weekday === 6) {
       continue
     }
-    const open = zonedInstant(day, args.hours.from, args.timeZone)
+    const open = wallClockEdge(day, args.hours.from, args.timeZone)
     const close = Math.min(
       args.hours.to === '24:00'
-        ? zonedInstant(addDays(day, 1), '00:00', args.timeZone)
-        : zonedInstant(day, args.hours.to, args.timeZone),
+        ? wallClockEdge(addDays(day, 1), '00:00', args.timeZone)
+        : wallClockEdge(day, args.hours.to, args.timeZone),
       args.to
     )
     let picked = 0

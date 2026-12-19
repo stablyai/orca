@@ -40,6 +40,29 @@ it('answers impossible minutes in --hours with the usage instead of an internal 
   expect(view.hours).toEqual({ from: '09:00', to: '24:00' })
 })
 
+it('suggests nothing for --hours the clocks skip instead of a slot after them', async () => {
+  const jerusalem: GoogleApi = {
+    ...api,
+    find: async (_service, url, read) => {
+      if (url.endsWith('/calendarList/primary')) {
+        return read({ id: 'primary', timeZone: 'Asia/Jerusalem' })
+      }
+      throw new Error('Unexpected Google lookup')
+    }
+  }
+  const view = await suggestCalendarTime(jerusalem, {
+    with: [],
+    duration: '30m',
+    hours: '02:15-02:45',
+    from: '2027-03-26',
+    to: '2027-03-26',
+    now: Date.parse('2027-03-25T12:00:00Z')
+  })
+  // The clocks jump 02:00-03:00 on that day, so the requested range has no instant.
+  expect(view.timeZone).toBe('Asia/Jerusalem')
+  expect(view.slots).toEqual([])
+})
+
 it('reads named attendees the way calendar create does, once each, without this account', async () => {
   const asked: unknown[] = []
   const view = await suggestCalendarTime(
