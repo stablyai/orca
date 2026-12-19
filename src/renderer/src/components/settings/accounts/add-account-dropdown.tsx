@@ -46,7 +46,17 @@ export function AddAccountDropdown({
   return (
     <DropdownMenu modal={false} onOpenChange={onOpenChange}>
       {trigger}
-      <DropdownMenuContent align="end">{children}</DropdownMenuContent>
+      <DropdownMenuContent
+        align="end"
+        onCloseAutoFocus={(event) => {
+          // Keep focus in the sign-in form if its code input already took focus.
+          if (document.activeElement instanceof HTMLInputElement) {
+            event.preventDefault()
+          }
+        }}
+      >
+        {children}
+      </DropdownMenuContent>
     </DropdownMenu>
   )
 }

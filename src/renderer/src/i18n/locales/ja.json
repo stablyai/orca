@@ -27968,7 +27968,6 @@
       "chatCopySignInLink": "サインインリンクをコピー",
       "chatFinishInBrowser": "ブラウザで完了してから、コードを貼り付けてください。",
       "chatOtherWindow": "別のウィンドウでサインインが進行中です。",
-      "chatPageDidntOpen": "ページが開きませんでしたか？",
       "chatPasteCode": "コードを貼り付け",
       "chatPasteCodeLabel": "サインイン後に Google が表示するコード、またはそのページのアドレス",
       "apiKeyGet": "APIキーを取得する",

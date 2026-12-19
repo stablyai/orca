@@ -27964,7 +27964,6 @@
       "chatCopySignInLink": "复制登录链接",
       "chatFinishInBrowser": "在浏览器中完成登录，然后粘贴授权码",
       "chatOtherWindow": "正在另一个窗口中登录",
-      "chatPageDidntOpen": "页面没有打开？",
       "chatPasteCode": "粘贴授权码",
       "chatPasteCodeLabel": "登录后 Google 显示的授权码，或该页面的地址",
       "description": "聊天和 agy 共用 Google 账户。聊天也可使用 Gemini API 密钥或 gcloud。",

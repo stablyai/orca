@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { useCopyFeedbackState } from '@/components/right-sidebar/source-control/notes/copy-feedback'
+import { toast } from 'sonner'
 import { copySignInLink } from './copy-sign-in-link'
-import { Check, Copy, Loader2 } from 'lucide-react'
+import { Copy, Loader2 } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { DropdownMenuItem } from '../../../ui/dropdown-menu'
+import { DropdownMenuItem, useDropdownMenuClose } from '../../../ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 
 type ReceiveLink = (url: string) => void
@@ -53,15 +53,19 @@ export function SignInMenuRow({
   'aria-label'?: string
 }) {
   const t = useTranslate()
-  const [url, setUrl] = useState<string | null>(null)
-  const [copied, showCopied] = useCopyFeedbackState(false)
+  const closeMenu = useDropdownMenuClose()
+  const [retryUrl, setRetryUrl] = useState<string | null>(null)
   const copy = async (link: string) => {
-    setUrl(link)
-    showCopied(await copySignInLink(link))
+    setRetryUrl(null)
+    if (await copySignInLink(link)) {
+      closeMenu()
+      toast.success(t('auto.components.OrcaSignInProgress.copied', 'Sign-in link copied'))
+    } else {
+      setRetryUrl(link)
+    }
   }
-  const copyLabel = copied
-    ? t('accounts.hostSignIn.copied', 'Copied')
-    : t('accounts.antigravity.chatCopyLink', 'Copy sign-in link')
+  const copyLabel = t('accounts.antigravity.chatCopyLink', 'Copy sign-in link')
+  const waiting = pending && !retryUrl
   return (
     <div className="flex items-center gap-1">
       <DropdownMenuItem
@@ -79,26 +83,18 @@ export function SignInMenuRow({
               className="size-8 justify-center"
               aria-label={copyLabel}
               textValue={copyLabel}
-              disabled={pending && !url}
+              disabled={waiting}
               onSelect={(event) => {
                 event.preventDefault()
-                if (pending) {
-                  if (url) {
-                    void copy(url)
-                  }
+                if (pending && retryUrl) {
+                  void copy(retryUrl)
                 } else {
-                  setUrl(null)
+                  setRetryUrl(null)
                   onCopy(copy)
                 }
               }}
             >
-              {copied ? (
-                <Check className="text-status-success" strokeWidth={2.5} />
-              ) : pending && !url ? (
-                <Loader2 className="motion-safe:animate-spin" />
-              ) : (
-                <Copy />
-              )}
+              {waiting ? <Loader2 className="motion-safe:animate-spin" /> : <Copy />}
             </DropdownMenuItem>
           </TooltipTrigger>
           <TooltipContent side="top">{copyLabel}</TooltipContent>

@@ -121,7 +121,6 @@ function PastedCodeForm({
         </p>
       ) : signIn.url ? (
         <p className="text-xs text-muted-foreground">
-          {t('accounts.antigravity.chatPageDidntOpen', "Page didn't open?")}{' '}
           <Button
             type="button"
             variant="link-underlined"
