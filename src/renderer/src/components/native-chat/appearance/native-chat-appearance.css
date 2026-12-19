@@ -13,7 +13,8 @@
   --ring: var(--chat-focus-ring);
   /* Icons, gaps and row heights follow the UI size: 4px at the 13px default (UI size 14px). */
   --spacing: calc(var(--chat-ui-size) / 3.5);
-  font-family: var(--chat-font-family, var(--font-sans));
+  /* 'Orca Emoji Fallback' exists only where system emoji draw blank (native-chat-emoji-fallback-font.ts). */
+  font-family: var(--chat-font-family, var(--font-sans)), 'Orca Emoji Fallback';
   letter-spacing: 0;
 }
 
@@ -38,7 +39,7 @@
 }
 
 .native-chat-appearance :is(.font-mono, code, pre) {
-  font-family: var(--chat-code-font-family, var(--font-mono));
+  font-family: var(--chat-code-font-family, var(--font-mono)), 'Orca Emoji Fallback';
 }
 
 /* Chat keeps a readable canvas over either backdrop: a lone or zoomed chat clears the root's terminal paint,
