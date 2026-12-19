@@ -22230,8 +22230,7 @@
         "loading": "Cargando imagen…",
         "loadFailed": "No se pudo cargar {{name}}",
         "closedImageChanged": "La vista previa se cerró porque cambió una imagen. Abre una miniatura para capturar el conjunto actual.",
-        "closedChatChanged": "La vista previa se cerró porque cambió el chat. Abre una miniatura para capturar el conjunto actual.",
-        "annotateUnavailable": "Esta imagen ya no está en pantalla. Cierra la vista previa y ábrela de nuevo para anotarla."
+        "closedChatChanged": "La vista previa se cerró porque cambió el chat. Abre una miniatura para capturar el conjunto actual."
       },
       "install": {
         "checking": "Comprobando si {{agent}} está listo en este host…",
@@ -22487,7 +22486,6 @@
       },
       "composer": {
         "planMode": "Planificar",
-        "imageUnavailable": "Vista previa no disponible",
         "agents": "Agentes",
         "recent": "Recientes",
         "send": "Enviar",

@@ -58,7 +58,6 @@ function Viewer(): React.JSX.Element {
         source={{ path: '/clip.mp4' }}
         opener={opener}
         annotatable
-        startAnnotating
       />
     </div>
   )
@@ -71,6 +70,7 @@ it('a frame capture that lands after Escape ended annotating places no note', as
     expect(found).not.toBeNull()
     return found!
   })
+  fireEvent.keyDown(dialog, { key: 'c', code: 'KeyC' })
   // Annotating, with nothing written: Escape ends it while a capture is still running.
   expect(dialog.querySelector('[aria-label="Done"]')).not.toBeNull()
   act(() => {
@@ -94,6 +94,7 @@ it('a frame capture that lands while annotating starts its note', async () => {
     expect(found).not.toBeNull()
     return found!
   })
+  fireEvent.keyDown(dialog, { key: 'c', code: 'KeyC' })
   act(() => video.place?.({ kind: 'pin', x: 0.5, y: 0.5 }, 1))
   await vi.waitFor(() => expect(dialog.querySelector('textarea')).not.toBeNull())
 })

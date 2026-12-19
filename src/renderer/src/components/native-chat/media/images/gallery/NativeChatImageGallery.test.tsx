@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { resolveObjectURL } from 'node:buffer'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { NativeChatImageAttachments } from '../NativeChatImageAttachments'
 import { NativeChatMarkdownImage } from '../NativeChatMarkdownImage'
@@ -105,7 +105,18 @@ function Chat({
 }
 
 const dialog = () => screen.getByRole('dialog')
-const shown = () => dialog().querySelector('img')?.getAttribute('alt')
+const shown = () => dialog().querySelector('h2')?.textContent
+/** The viewer reads each image's size off screen before it draws it. */
+const loader = () => {
+  const img = dialog().querySelector<HTMLImageElement>('img.hidden')
+  if (!img) {
+    throw new Error('expected an image to be loading')
+  }
+  return img
+}
+const picture = () => dialog().querySelector<HTMLImageElement>('img:not(.hidden)')
+const copySrc = () => dialog().getAttribute('data-native-chat-copy-image-src')
+const liveRegions = () => dialog().querySelectorAll('p[aria-live]')
 const open = (name: string) => {
   // Remote images stay gated until the user explicitly loads them.
   for (const button of screen.queryAllByRole('button', { name: 'Load image' })) {
@@ -115,7 +126,6 @@ const open = (name: string) => {
 }
 const right = () => fireEvent.keyDown(dialog(), { key: 'ArrowRight' })
 const left = () => fireEvent.keyDown(dialog(), { key: 'ArrowLeft' })
-const loadingChip = () => screen.queryByText('Loading image…')
 
 it("steps on past a message's last image into the next message", () => {
   render(
@@ -146,12 +156,14 @@ it('leaves out pending rows, skips unloaded messages and closes when the shown o
   expect(shown()).toBe('b.png')
 
   rerender(<Chat messages={messages} loaded={['first', 'second']} />)
-  expect(screen.getByRole('button', { name: 'Next image' }).hasAttribute('disabled')).toBe(true)
+  expect(screen.getByRole('button', { name: 'Next image' }).getAttribute('aria-disabled')).toBe(
+    'true'
+  )
   rerender(<Chat messages={messages} loaded={['first']} />)
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
-it('keeps focus on an arrow when stepping to the end', () => {
+it('keeps focus in the viewer when stepping to the end', () => {
   render(
     <Chat
       messages={[
@@ -165,7 +177,7 @@ it('keeps focus on an arrow when stepping to the end', () => {
   next.focus()
   fireEvent.click(next)
   expect(shown()).toBe('b.png')
-  expect(document.activeElement?.getAttribute('aria-label')).toBe('Previous image')
+  expect(document.activeElement?.hasAttribute('data-native-chat-media-viewport')).toBe(true)
 })
 
 it('shows a repeated image afresh and keeps one live region across steps', () => {
@@ -179,15 +191,14 @@ it('shows a repeated image afresh and keeps one live region across steps', () =>
     />
   )
   open('one.png')
-  const before = dialog().querySelector('img')
-  const regions = () => dialog().querySelectorAll('[aria-live]')
-  expect(regions()).toHaveLength(1)
-  const live = regions()[0]
+  const before = loader()
+  expect(liveRegions()).toHaveLength(1)
+  const live = liveRegions()[0]
   act(() => right())
   expect(shown()).toBe('two.png')
-  expect(dialog().querySelector('img')).not.toBe(before)
-  expect(regions()).toHaveLength(1)
-  expect(regions()[0]).toBe(live)
+  expect(loader()).not.toBe(before)
+  expect(liveRegions()).toHaveLength(1)
+  expect(liveRegions()[0]).toBe(live)
   expect(live.textContent).toBe('Image 2 of 2 in this view: two.png. Last image.')
 })
 
@@ -202,15 +213,11 @@ it('shows an image that will not decode as unavailable and offers no copy of it'
   )
   open('a.png')
   right()
-  const broken = dialog().querySelector('img')
-  if (!broken) {
-    throw new Error('expected the broken image to be shown')
-  }
-  expect(broken.getAttribute('alt')).toBe('broken.png')
-  fireEvent.error(broken)
+  expect(shown()).toBe('broken.png')
+  fireEvent.error(loader())
   expect(dialog().querySelector('img')).toBeNull()
-  expect(screen.getByRole('status').textContent).toBe("Couldn't load broken.png")
-  expect(dialog().hasAttribute('data-native-chat-copy-image-src')).toBe(false)
+  expect(dialog().textContent).toContain('broken.png')
+  expect(copySrc()).toBeNull()
 })
 
 it('hands focus to a view that covers the list while the viewer has it', async () => {
@@ -271,17 +278,25 @@ it('reuses the decoded gallery URL past expiry until stepping to another entry',
   )
   await screen.findByRole('button', { name: 'View image: shot.png' })
   open('shot.png')
-  const frame = dialog().querySelector('img')!
-  const url = frame.src
-  loadImage(frame)
+  const url = loader().src
+  loadImage(loader())
+  expect(copySrc()).toBe(url)
   // The captured images outlive their virtualized rows.
   rerender(<Chat messages={[]} loaded={['first', 'second']} />)
-  expireOriginals()
-  expect(dialog().querySelector('img')).toBe(frame)
-  expect(dialog().hasAttribute('data-native-chat-copy-image-src')).toBe(false)
+  act(() => invalidateLocalImageCache())
+  expect(copySrc()).toBeNull()
+  expect(dialog().querySelector('a[download]')?.hasAttribute('href')).toBe(false)
+  expect(annotate().getAttribute('aria-disabled')).toBe('true')
+  act(() => revokeAllPendingBlobUrls())
+  // The shown image stays readable while its file is read again.
+  expect(resolveObjectURL(url)).toBeDefined()
+  expect(copySrc()).toBeNull()
+  expect(screen.getByRole('button', { name: 'Copy image' }).getAttribute('aria-disabled')).toBe(
+    'true'
+  )
   await act(async () => reread.resolve(PNG))
   expect([...blobUrlCache.values()]).toEqual([url])
-  expect(dialog().getAttribute('data-native-chat-copy-image-src')).toBe(url)
+  expect(copySrc()).toBe(url)
 
   right()
   expireOriginals()
@@ -339,20 +354,20 @@ it('keeps a decoded Markdown preview through refocus but only exports current by
   expect(trigger.hasAttribute('data-native-chat-copy-image-src')).toBe(false)
   fireEvent.load(preview)
   fireEvent.click(trigger)
-  const expanded = dialog().querySelector('img')!
-  loadImage(expanded)
+  loadImage(loader())
+  const expanded = picture()
   const expectCopy = (src: string | null) => {
     expect(trigger.getAttribute('data-native-chat-copy-image-src')).toBe(src)
-    expect(dialog().getAttribute('data-native-chat-copy-image-src')).toBe(src)
-    expect(screen.getByRole('button', { name: 'Copy as PNG' }).hasAttribute('disabled')).toBe(!src)
+    expect(copySrc()).toBe(src)
   }
   expectCopy(url)
   expireOriginals()
   expect(trigger.querySelector('img')).toBe(preview)
   expectCopy(null)
+  expect(dialog().querySelector('a[download]')?.hasAttribute('href')).toBe(false)
   await act(async () => reread.resolve(PNG))
   expect([...blobUrlCache.values()]).toEqual([url])
-  expect(dialog().querySelector('img')).toBe(expanded)
+  expect(picture()).toBe(expanded)
   expectCopy(url)
 
   rerender(markdown(false))
@@ -373,26 +388,20 @@ it('tries an image again once a reread brings a new payload after one would not 
   await act(async () => {})
   open('a.png')
   right()
-  const first = dialog().querySelector('img')
-  if (!first) {
-    throw new Error('expected the local image to be shown')
-  }
+  const first = loader()
   fireEvent.error(first)
-  expect(screen.getByRole('status')).toBeTruthy()
-  expect(dialog().hasAttribute('data-native-chat-copy-image-src')).toBe(false)
+  expect(dialog().querySelector('img')).toBeNull()
+  expect(copySrc()).toBeNull()
 
-  await act(async () => invalidateLocalImageCache())
-  await act(async () => {})
-  const reread = dialog().querySelector('img')
-  if (!reread) {
-    throw new Error('expected the reread image to be shown')
-  }
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  // The new payload is checked before it is drawn.
+  const reread = await waitFor(loader)
   expect(reread.getAttribute('src')).not.toBe(first.getAttribute('src'))
   // An in-memory image shows within a frame: no Loading chip flashes over it.
-  expect(loadingChip()).toBeNull()
-  expect(dialog().hasAttribute('data-native-chat-copy-image-src')).toBe(false)
-  fireEvent.load(reread)
-  expect(dialog().getAttribute('data-native-chat-copy-image-src')).toBe(reread.getAttribute('src'))
+  expect(screen.queryByText('Loading image…')).toBeNull()
+  expect(copySrc()).toBeNull()
+  loadImage(reread)
+  expect(copySrc()).toBe(reread.getAttribute('src'))
 })
 
 it('offers Copy only once the shown image has loaded, and again after each step', () => {
@@ -405,22 +414,14 @@ it('offers Copy only once the shown image has loaded, and again after each step'
     />
   )
   open('a.png')
-  const copySrc = () => dialog().getAttribute('data-native-chat-copy-image-src')
-  const shownImage = () => {
-    const img = dialog().querySelector('img')
-    if (!img) {
-      throw new Error('expected an image to be shown')
-    }
-    return img
-  }
   expect(copySrc()).toBeNull()
-  fireEvent.load(shownImage())
+  loadImage(loader())
   expect(copySrc()).toBe('https://example.invalid/a.png')
 
   right()
   expect(shown()).toBe('b.png')
   expect(copySrc()).toBeNull()
-  fireEvent.load(shownImage())
+  loadImage(loader())
   expect(copySrc()).toBe('https://example.invalid/b.png')
 })
 
@@ -434,15 +435,7 @@ it('offers no Copy for an image stepped back to until its new view loads', () =>
     />
   )
   open('a.png')
-  const copySrc = () => dialog().getAttribute('data-native-chat-copy-image-src')
-  const shownImage = () => {
-    const img = dialog().querySelector('img')
-    if (!img) {
-      throw new Error('expected an image to be shown')
-    }
-    return img
-  }
-  fireEvent.load(shownImage())
+  loadImage(loader())
   expect(copySrc()).toBe('https://example.invalid/a.png')
 
   // Back before b.png loads: a.png is drawn afresh and is loading again.
@@ -451,7 +444,7 @@ it('offers no Copy for an image stepped back to until its new view loads', () =>
   left()
   expect(shown()).toBe('a.png')
   expect(copySrc()).toBeNull()
-  fireEvent.load(shownImage())
+  loadImage(loader())
   expect(copySrc()).toBe('https://example.invalid/a.png')
 })
 
@@ -465,24 +458,17 @@ it('shows Loading over a downloading image until it loads or fails', () => {
     />
   )
   open('a.png')
-  const downloading = dialog().querySelector('img')
-  if (!downloading) {
-    throw new Error('expected the image to stay mounted while it downloads')
-  }
-  expect(loadingChip()).toBeTruthy()
-  fireEvent.load(downloading)
-  expect(loadingChip()).toBeNull()
+  const loading = () => screen.queryByText('Loading image…')
+  expect(loading()).toBeTruthy()
+  loadImage(loader())
+  expect(loading()).toBeNull()
 
   right()
-  const next = dialog().querySelector('img')
-  if (!next) {
-    throw new Error('expected the next image to stay mounted while it downloads')
-  }
-  expect(next.getAttribute('alt')).toBe('b.png')
-  expect(loadingChip()).toBeTruthy()
-  fireEvent.error(next)
-  expect(loadingChip()).toBeNull()
-  expect(screen.getByRole('status').textContent).toBe("Couldn't load b.png")
+  expect(shown()).toBe('b.png')
+  expect(loading()).toBeTruthy()
+  fireEvent.error(loader())
+  expect(loading()).toBeNull()
+  expect(dialog().textContent).toContain('b.png')
 })
 
 function MarkdownChat({ messages }: { messages: { id: string; src: string; alt?: string }[] }) {
@@ -516,12 +502,13 @@ it('names a Markdown image that fails in the viewer', () => {
   }
   open('a.png')
   right()
-  const broken = dialog().querySelector('img')
-  if (!broken) {
-    throw new Error('expected the Markdown image to be shown')
-  }
-  fireEvent.error(broken)
-  expect(screen.getByRole('status').textContent).toBe("Couldn't load diagram.png")
+  fireEvent.error(loader())
+  expect(shown()).toBe('diagram.png')
+  expect(dialog().querySelector('[role=status]')?.textContent).toContain(
+    "Couldn't load diagram.png"
+  )
+  expect(dialog().querySelector('img')).toBeNull()
+  expect(dialog().textContent).toContain('diagram.png')
 })
 
 it('leaves GitHub attachment images out of the image set', () => {
@@ -543,4 +530,113 @@ it('leaves GitHub attachment images out of the image set', () => {
   // A lone image shows no arrows: the attachment is not a step away.
   expect(screen.getByRole('dialog')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Next image' })).toBeNull()
+})
+
+const annotate = () => screen.getByRole('button', { name: /^(Annotate|Done)$/ })
+
+it('annotates a local image in place with C, and Esc unwinds annotating then closes', async () => {
+  vi.mocked(readLocalImagePreview).mockResolvedValue(PNG)
+  render(
+    <Chat
+      messages={[
+        { id: 'first', images: [{ type: 'image-ref', path: '/w/shot.png' }] },
+        { id: 'second', images: [image('b.png')] }
+      ]}
+    />
+  )
+  await screen.findByRole('button', { name: 'View image: shot.png' })
+  open('shot.png')
+  loadImage(loader())
+  fireEvent.keyDown(dialog(), { key: 'c', code: 'KeyC' })
+  // The same viewer takes the notes: no second viewer opens for them.
+  expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  expect(annotate().getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByRole('group', { name: 'Image controls' }).textContent).toContain('1 / 2')
+  fireEvent.keyDown(dialog(), { key: 'Escape' })
+  expect(annotate().getAttribute('aria-pressed')).toBe('false')
+  fireEvent.keyDown(dialog(), { key: 'Escape' })
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('keeps web images view-only in the image set and in a lone Markdown image', () => {
+  const { unmount } = render(
+    <Chat
+      messages={[
+        { id: 'first', images: [image('a.png')] },
+        { id: 'second', images: [image('b.png')] }
+      ]}
+    />
+  )
+  open('a.png')
+  loadImage(loader())
+  expect(annotate().getAttribute('aria-disabled')).toBe('true')
+  fireEvent.keyDown(dialog(), { key: 'c', code: 'KeyC' })
+  expect(annotate().getAttribute('aria-pressed')).toBe('false')
+  unmount()
+
+  render(
+    <MarkdownChat messages={[{ id: 'only', src: 'https://example.invalid/m.png', alt: 'm.png' }]} />
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Load image' }))
+  open('m.png')
+  expect(screen.getByRole('group', { name: 'Image controls' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Next image' })).toBeNull()
+  expect(annotate().getAttribute('aria-disabled')).toBe('true')
+})
+
+it('keeps the gallery scope attached to the dialog and restores the opening thumbnail', async () => {
+  render(
+    <Chat
+      messages={Array.from({ length: 8 }, (_, at) => ({
+        id: String(at),
+        images: [0, 1, 2].map((offset) => image(`${at * 3 + offset}.png`))
+      }))}
+    />
+  )
+  open('10.png')
+  right()
+  expect(shown()).toBe('11.png')
+  expect(
+    document.getElementById(dialog().getAttribute('aria-describedby') ?? '')?.textContent
+  ).toContain('12 of 24')
+  fireEvent.keyDown(dialog(), { key: 'Escape' })
+  await waitFor(() =>
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('View image: 10.png')
+  )
+})
+
+it('indicates a lone Markdown download and announces failure', () => {
+  render(
+    <MarkdownChat messages={[{ id: 'only', src: 'https://example.invalid/m.png', alt: 'm.png' }]} />
+  )
+  open('m.png')
+  expect(dialog().textContent).toContain('Loading image…')
+  fireEvent.error(loader())
+  expect(dialog().querySelector('[role=status]')?.textContent).toContain("Couldn't load m.png")
+})
+
+it('skips a captured local tile if its replacement fails inspection before opening', async () => {
+  vi.mocked(readLocalImagePreview).mockResolvedValue(PNG)
+  const { rerender } = render(
+    <Chat
+      messages={[
+        { id: 'first', images: [image('a.png')] },
+        { id: 'second', images: [{ type: 'image-ref', path: '/w/shot.png' }] },
+        { id: 'third', images: [image('end.png')] }
+      ]}
+    />
+  )
+  await screen.findByRole('button', { name: 'View image: shot.png' })
+  open('a.png')
+  rerender(<Chat messages={[]} loaded={['first', 'second', 'third']} />)
+  expireOriginals()
+  vi.spyOn(thumbnailQueue, 'generateThumbnailWithSlot').mockResolvedValue({
+    url: null,
+    byteSize: 0,
+    blocked: true
+  })
+  await act(async () => {
+    right()
+  })
+  expect(shown()).toBe('end.png')
 })

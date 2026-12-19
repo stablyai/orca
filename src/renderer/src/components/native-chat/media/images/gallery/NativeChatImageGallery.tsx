@@ -10,6 +10,7 @@ import {
   type NativeChatMarkdownImageOwner
 } from '../native-chat-markdown-image-owner'
 import {
+  NATIVE_CHAT_GALLERY_ITEM_ATTRIBUTE,
   NATIVE_CHAT_GALLERY_ROOT_ATTRIBUTE,
   NativeChatGalleryCoveredFocusContext,
   NativeChatGalleryControllerContext,
@@ -25,7 +26,7 @@ import { NativeChatImageGalleryDialog } from './NativeChatImageGalleryDialog'
 
 const FENCE_ACCESS = chatImageAccess()
 
-export type NativeChatGalleryCloseReason = 'user' | 'handoff' | 'hidden' | 'image' | 'chat'
+export type NativeChatGalleryCloseReason = 'user' | 'hidden' | 'image' | 'chat'
 
 type GallerySession = {
   entries: NativeChatGalleryEntry[]
@@ -96,11 +97,11 @@ export function NativeChatImageGallery({
   const fence = owner ? galleryFence(owner) : null
   const [records] = useState(() => new WeakMap<Element, NativeChatGalleryRecord>())
   const [session, setSession] = useState<GallerySession | null>(null)
-  const latest = useRef({ fence, owner })
+  const latest = useRef({ fence, owner, session })
   const notice = useRef<string | number | undefined>(undefined)
 
   useLayoutEffect(() => {
-    latest.current = { fence, owner }
+    latest.current = { fence, owner, session }
   })
 
   const controller = useMemo<NativeChatGalleryController>(
@@ -112,17 +113,17 @@ export function NativeChatImageGallery({
         if (!root || !shown(currentOwner, root) || currentFence === null) {
           return false
         }
-        const capture = captureNativeChatGallery(root, records, element, block)
+        const item = element.closest(`[${NATIVE_CHAT_GALLERY_ITEM_ATTRIBUTE}]`)
+        const capture = item && captureNativeChatGallery(root, records, item, block)
         if (!capture) {
           return false
         }
         toast.dismiss(notice.current)
-        const active = document.activeElement
         setSession({
           ...capture,
           announcement: '',
           open: true,
-          opener: active && element.contains(active) ? active : element,
+          opener: element,
           root,
           fence: currentFence
         })
@@ -173,9 +174,6 @@ export function NativeChatImageGallery({
   const next = session ? live.indexOf(true, session.index + 1) : -1
 
   const restoreFocus = (current: GallerySession): void => {
-    if (current.closedBy === 'handoff') {
-      return
-    }
     if (current.closedBy === 'hidden') {
       // The view that covered the list opened while focus was in here, so it could not take it then.
       const active = document.activeElement
@@ -211,6 +209,7 @@ export function NativeChatImageGallery({
           count={live.filter(Boolean).length}
           announcement={session.announcement}
           fileLinkContext={nativeChatImageFileLinkContext(owner)}
+          root={session.root}
           onStep={(direction) => {
             const to = direction === 'previous' ? previous : next
             if (to >= 0) {
@@ -247,9 +246,11 @@ export function NativeChatImageGallery({
           canStep={{ previous: previous >= 0, next: next >= 0 }}
           onClose={close}
           onCloseAutoFocus={(event) => {
-            if (!event.defaultPrevented) {
+            // The viewer unmounts as it closes, so read how it closed from the latest session.
+            const closed = latest.current.session
+            if (!event.defaultPrevented && closed) {
               event.preventDefault()
-              restoreFocus(session)
+              restoreFocus(closed)
             }
             setSession(null)
           }}

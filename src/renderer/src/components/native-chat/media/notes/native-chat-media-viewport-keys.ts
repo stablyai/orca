@@ -7,6 +7,7 @@ import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { keybindingMatchesInput } from '../../../../../../shared/keybindings/matching-input'
 import type { NativeChatNoteMark } from './native-chat-media-notes'
 import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
+import type { ViewerActions } from './native-chat-media-viewer-props'
 
 export const MEDIA_VIEWER_CURSOR_CLASS: Record<PanZoomCursor, string> = {
   'zoom-in': 'cursor-zoom-in',
@@ -20,6 +21,7 @@ export type NativeChatMediaViewerStep = {
   next: (() => void) | null
   index: number
   count: number
+  help?: string
   blockedReason: string | null
 }
 
@@ -31,7 +33,7 @@ export function buildNativeChatMediaViewerStep({
   canStep,
   blockedReason
 }: {
-  position?: { index: number; count: number }
+  position?: { index: number; count: number; help?: string }
   onPrevious?: (() => void) | null
   onNext?: (() => void) | null
   canStep: boolean
@@ -263,5 +265,50 @@ export function nativeChatFitOnlyPanZoom(panZoom: PanZoomViewport): PanZoomViewp
     showActualSize: () => {},
     canZoomIn: false,
     canZoomOut: false
+  }
+}
+
+/** The viewer dialog's focus, close, Escape and shortcut actions for its current state. */
+export function nativeChatMediaViewerActions({
+  editor,
+  annotating,
+  canAnnotate,
+  step,
+  focusMedia,
+  showPanel,
+  close,
+  startAnnotating,
+  finishAnnotating,
+  togglePanel,
+  togglePlay
+}: Omit<Parameters<typeof handleNativeChatMediaDialogKey>[1], 'editor'> & {
+  editor: NativeChatNotesEditor
+  focusMedia: () => void
+  showPanel: () => void
+  close: ViewerActions['close']
+}): ViewerActions {
+  return {
+    focusMedia,
+    close,
+    onEscapeKeyDown: (event) =>
+      handleNativeChatMediaEscape(event, {
+        editor,
+        annotating,
+        showPanel,
+        focusMedia,
+        finishAnnotating,
+        close: () => void close()
+      }),
+    onKeyDown: (event) =>
+      handleNativeChatMediaDialogKey(event, {
+        editor,
+        annotating,
+        canAnnotate,
+        step,
+        startAnnotating,
+        finishAnnotating,
+        togglePanel,
+        togglePlay
+      })
   }
 }

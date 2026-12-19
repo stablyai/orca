@@ -49,7 +49,7 @@ export function NativeChatImageTile({
   block: ImageRef
   runtimeContext: RuntimeFileOperationArgs | null | undefined
   stagedScope?: string | null
-  onOpen: () => void
+  onOpen: React.MouseEventHandler<HTMLButtonElement>
   preview?: TilePreview
   onRemoteImageLoaded?: (url: string) => void
   remoteLoaded?: boolean
@@ -113,7 +113,7 @@ function NativeChatImageTileContent({
   block: ImageRef
   runtimeContext: RuntimeFileOperationArgs | null | undefined
   stagedScope?: string | null
-  onOpen: () => void
+  onOpen: React.MouseEventHandler<HTMLButtonElement>
   preview?: TilePreview
   className?: string
   imageClassName?: string

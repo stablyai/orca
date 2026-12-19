@@ -1,3 +1,4 @@
+import { useTranslate } from '@/i18n/use-translate'
 import { Image as ImageIcon } from 'lucide-react'
 import type { NativeChatBlock } from '../../../../../../shared/native-chat/native-chat-types'
 import {
@@ -137,6 +138,25 @@ export function ImageLabelChip({
     >
       <ImageIcon className="size-3.5 shrink-0" />
       <span className="truncate">{label}</span>
+    </div>
+  )
+}
+
+export function ImagePreviewStatus({ failedName }: { failedName?: string }): React.JSX.Element {
+  const t = useTranslate()
+  const label =
+    failedName !== undefined
+      ? t('components.native-chat.imageGallery.loadFailed', "Couldn't load {{name}}", {
+          name: failedName
+        })
+      : t('components.native-chat.imageGallery.loading', 'Loading image…')
+  return (
+    <div
+      role={failedName !== undefined ? 'status' : undefined}
+      aria-busy={failedName === undefined}
+      className="min-w-0"
+    >
+      <ImageLabelChip label={label} />
     </div>
   )
 }

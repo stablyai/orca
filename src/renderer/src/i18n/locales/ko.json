@@ -22385,7 +22385,6 @@
           "medium": "중간",
           "xhigh": "매우 높음"
         },
-        "imageUnavailable": "미리보기를 사용할 수 없음",
         "sessionAttachmentsStarting": "{{agent}} 채팅을 여는 중입니다. 열릴 때까지 기다린 후 파일을 다시 첨부하세요.",
         "sessionAttachmentsFailed": "{{agent}} 채팅을 열 수 없습니다. 채팅에서 다시 시도를 사용한 후 파일을 다시 첨부하세요.",
         "moreControls": "더 많은 채팅 제어",
@@ -23226,8 +23225,7 @@
         "loading": "이미지 로드 중…",
         "loadFailed": "{{name}} 이미지를 불러올 수 없습니다",
         "closedImageChanged": "이미지가 변경되어 미리보기를 닫았습니다. 현재 이미지 세트를 가져오려면 썸네일을 여세요.",
-        "closedChatChanged": "채팅이 변경되어 미리보기를 닫았습니다. 현재 이미지 세트를 가져오려면 썸네일을 여세요.",
-        "annotateUnavailable": "이 이미지가 더 이상 화면에 없습니다. 미리 보기를 닫고 다시 열어 주석을 다세요."
+        "closedChatChanged": "채팅이 변경되어 미리보기를 닫았습니다. 현재 이미지 세트를 가져오려면 썸네일을 여세요."
       },
       "hostPermission": {
         "checkAgain": "다시 확인",

@@ -59,10 +59,6 @@ if (typeof document !== 'undefined') {
   )
 }
 
-// Named by whatever opens the viewer from elsewhere: the chat's image set closes before handing an
-// image over, so neither focus nor the last pressed control (in the closed set) is its tile.
-let nominated: Element | null = null
-
 // The draft image that took the opener's place (the marked copy that replaced a reopened chip):
 // focus goes to it by its attachment id, whatever number or label it now shows.
 let replacement: string | null = null
@@ -72,24 +68,12 @@ export function nominateNativeChatMediaViewerReplacement(attachmentId: string | 
   replacement = attachmentId ?? null
 }
 
-/** The control the next viewer to open returns focus to on close. */
-export function nominateNativeChatMediaViewerOpener(opener: Element | null | undefined): void {
-  nominated = opener ?? null
-}
-
-/** Nominates the tile of a message's image `at`: each image's tile is a child of its group. */
-export function nominateNativeChatMediaViewerTile(group: Element | null, at: number): void {
-  nominateNativeChatMediaViewerOpener(group?.children[at]?.querySelector('button'))
-}
-
 function openBody(session: NativeChatMediaViewerFocusSession, event: Event): void {
   // The first image records the opener; a stepped-to image finds focus already inside the viewer.
   if (session.opener === null) {
     const active = document.activeElement
-    session.opener =
-      nominated ?? (active && active !== document.body ? active : (pressed?.deref() ?? null))
+    session.opener = active && active !== document.body ? active : (pressed?.deref() ?? null)
     pressed = null
-    nominated = null
     session.around = []
     for (
       let element = session.opener?.parentElement ?? null;
@@ -136,7 +120,9 @@ function closeBody(session: NativeChatMediaViewerFocusSession, event: Event): vo
  *  another image) returns it to what opened the viewer. */
 export function useNativeChatMediaViewerFocus(
   session: RefObject<NativeChatMediaViewerFocusSession>,
-  focusMedia: () => void
+  focusMedia: () => void,
+  /** Runs first on close; preventing it keeps focus where the caller put it. */
+  beforeClose?: (event: Event) => void
 ): {
   onOpenAutoFocus: (event: Event) => void
   onCloseAutoFocus: (event: Event) => void
@@ -147,6 +133,9 @@ export function useNativeChatMediaViewerFocus(
       openBody(session.current, event)
       focusMedia()
     },
-    onCloseAutoFocus: (event) => closeBody(session.current, event)
+    onCloseAutoFocus: (event) => {
+      beforeClose?.(event)
+      closeBody(session.current, event)
+    }
   }
 }

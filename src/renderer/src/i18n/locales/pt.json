@@ -24577,7 +24577,6 @@
           "medium": "Méd",
           "xhigh": "Extra alto"
         },
-        "imageUnavailable": "Prévia indisponível",
         "agents": "Agentes",
         "recent": "Recentes",
         "exitPlanMode": "Sair do modo de planejamento",
@@ -25618,8 +25617,7 @@
         "loading": "Carregando imagem…",
         "loadFailed": "Não foi possível carregar {{name}}",
         "closedImageChanged": "A pré-visualização foi fechada porque uma imagem mudou. Abra uma miniatura para capturar o conjunto atual.",
-        "closedChatChanged": "A pré-visualização foi fechada porque o chat mudou. Abra uma miniatura para capturar o conjunto atual.",
-        "annotateUnavailable": "Esta imagem não está mais na tela. Feche a visualização e abra-a de novo para anotar."
+        "closedChatChanged": "A pré-visualização foi fechada porque o chat mudou. Abra uma miniatura para capturar o conjunto atual."
       },
       "goalControl": {
         "settingsRejected": "O Codex não conseguiu aplicar o modelo e o esforço selecionados. Esta alteração de objetivo não foi enviada. Confira a seleção e tente novamente.",

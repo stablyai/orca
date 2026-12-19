@@ -3,10 +3,7 @@ import { useRef, useState } from 'react'
 import { act, fireEvent, render } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { NativeChatMediaViewer } from './NativeChatMediaViewer'
-import {
-  nominateNativeChatMediaViewerReplacement,
-  nominateNativeChatMediaViewerTile
-} from './use-native-chat-media-viewer-focus'
+import { nominateNativeChatMediaViewerReplacement } from './use-native-chat-media-viewer-focus'
 
 const SRC =
   'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/%3E'
@@ -22,21 +19,10 @@ const showing = (index: number) =>
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain(`${index + 1} / 3`)
   )
 
-function MessageImages({
-  handOff
-}: {
-  handOff?: { current: (at: number) => void }
-}): React.JSX.Element {
+function MessageImages(): React.JSX.Element {
   const [index, setIndex] = useState<number | null>(null)
   const group = useRef<HTMLDivElement>(null)
   const paths = ['/a.png', '/b.png', '/c.png']
-  if (handOff) {
-    // As the chat's image set hands an image over: it has closed, so focus is on the page.
-    handOff.current = (at) => {
-      nominateNativeChatMediaViewerTile(group.current, at)
-      setIndex(at)
-    }
-  }
   return (
     <div ref={group}>
       {paths.map((path, at) => (
@@ -77,28 +63,6 @@ it('Esc after stepping returns focus to the tile that opened the viewer', async 
   await showing(1)
   // Stationary dialog shell: stepping swaps the image without remounting DialogContent.
   expect(document.querySelector('[role="dialog"]')).toBe(dialog)
-  await openWithFocus()
-  act(() => {
-    fireEvent.keyDown(document.activeElement ?? dialog, { key: 'Escape' })
-  })
-  await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
-  await vi.waitFor(() => expect(document.activeElement).toBe(tile))
-})
-
-it('Esc after stepping returns focus to the tile of an image the chat’s image set handed over', async () => {
-  const handOff = { current: (_at: number) => {} }
-  const view = render(<MessageImages handOff={handOff} />)
-  const tile = view.container.querySelector<HTMLButtonElement>('[data-tile="1"]')!
-  if (document.activeElement instanceof HTMLElement) {
-    document.activeElement.blur()
-  }
-  act(() => handOff.current(1))
-  await openWithFocus()
-  const dialog = document.querySelector('[role="dialog"]')!
-  act(() => {
-    fireEvent.keyDown(dialog, { key: 'ArrowRight' })
-  })
-  await showing(2)
   await openWithFocus()
   act(() => {
     fireEvent.keyDown(document.activeElement ?? dialog, { key: 'Escape' })

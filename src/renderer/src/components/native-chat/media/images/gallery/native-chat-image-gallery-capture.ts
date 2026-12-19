@@ -5,6 +5,7 @@ import {
   type NativeChatGalleryImage,
   type NativeChatGalleryRecord
 } from './native-chat-image-gallery-context'
+import type { NativeChatNotesSource } from '../../notes/native-chat-media-notes'
 
 export type NativeChatGalleryEntry = {
   key: string
@@ -12,9 +13,8 @@ export type NativeChatGalleryEntry = {
   image: NativeChatGalleryImage
   /** The control that opens this image in the chat, for returning focus near it on close. */
   trigger: Element
-  /** Hands this image to its message's viewer with notes; false when nothing on screen took it.
-   *  Absent for images notes can't be drawn on. */
-  annotate?: () => boolean
+  /** What notes on this image are drawn on; absent for images notes can't be drawn on. */
+  notes?: { source: NativeChatNotesSource; offset: number }
 }
 
 export type NativeChatGalleryCapture = { entries: NativeChatGalleryEntry[]; index: number }
@@ -64,21 +64,20 @@ export function captureNativeChatGallery(
       continue
     }
     const clickedAt = element === clicked && clickedBlock ? record.blocks.indexOf(clickedBlock) : -1
-    const { annotate } = record
+    const { notes } = record
     record.images.forEach((image, at) => {
       if (at === clickedAt) {
         index = entries.length
       }
       const block = record.blocks[at]
+      // Web images would need a cross-origin read to draw, so only local ones take notes.
+      const source = notes && block && image.source.kind === 'local' ? notes.source(block) : null
       entries.push({
         key: `${nextEntryKey++}`,
         messageId: record.messageId,
         image,
         trigger: element,
-        // Web images would need a cross-origin read to draw, so only local ones take notes.
-        ...(annotate && block && image.source.kind === 'local'
-          ? { annotate: () => annotate(block) }
-          : {})
+        ...(notes && source ? { notes: { source, offset: notes.offset } } : {})
       })
     })
   }

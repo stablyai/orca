@@ -2,7 +2,9 @@
 // title squeeze, loading and unavailable images, and messages removed while it is open.
 import { useState } from 'react'
 import { defineFixture } from '../../../../../component-fixtures/component-fixture'
+import { i18n, loadRendererUiLanguage } from '@/i18n/i18n'
 import { Toaster } from '../../../../ui/sonner'
+import { NativeChatMarkdownImage } from '../NativeChatMarkdownImage'
 import { NativeChatImageAttachments } from '../NativeChatImageAttachments'
 import { NativeChatMarkdownImageOwnerContext } from '../native-chat-markdown-image-owner'
 import { NativeChatGalleryMessageContext } from './native-chat-image-gallery-context'
@@ -84,8 +86,13 @@ async function open(name: string): Promise<void> {
   button?.click()
 }
 
+function stepButton(which: 'previous' | 'next'): HTMLButtonElement | null {
+  const label = which === 'next' ? 'Next image' : 'Previous image'
+  return document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)
+}
+
 function step(which: 'previous' | 'next'): void {
-  document.querySelector<HTMLButtonElement>(`[data-image-step="${which}"]`)?.click()
+  stepButton(which)?.click()
 }
 
 function remove(message: string): void {
@@ -101,6 +108,8 @@ function opened(width: number, layout: Layout, name: string) {
     width,
     render: () => <Chat {...layout} />,
     interact: async () => {
+      // Every tile registers its image before the set is captured.
+      await settle()
       await open(name)
       await settle()
     }
@@ -121,7 +130,7 @@ export const lastImage640 = defineFixture({
   interact: async () => {
     await open('step-3.png')
     await settle()
-    document.querySelector<HTMLButtonElement>('[data-image-step="next"]')?.focus()
+    stepButton('next')?.focus()
     step('next')
     await settle()
   }
@@ -181,3 +190,80 @@ export const removedShown640 = defineFixture({
     await settle()
   }
 })
+
+export const middleWide = opened(1280, { messages: ACROSS }, 'step-2.png')
+export const longTitleWide = opened(1280, { messages: ACROSS, long: true }, 'step-2.png')
+
+/** 24 images over 8 messages: the counter takes two digits on both sides. */
+export const manyImages = opened(
+  1280,
+  { messages: Array.from({ length: 8 }, (_, at) => [at * 3, at * 3 + 1, at * 3 + 2]) },
+  'step-12.png'
+)
+
+/** A file the agent wrote, as PNG bytes the fixture's file read returns. */
+async function pngFile(at: number) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 640
+  canvas.height = 400
+  const context = canvas.getContext('2d')
+  if (context) {
+    context.fillStyle = COLORS[at % 4]
+    context.fillRect(0, 0, 640, 400)
+    context.fillStyle = 'white'
+    context.font = '56px sans-serif'
+    context.textAlign = 'center'
+    context.fillText(`image ${at + 1}`, 320, 215)
+  }
+  const content = canvas.toDataURL('image/png').split(',')[1]
+  return { content, isBinary: true, mimeType: 'image/png' }
+}
+
+/** An agent's Markdown image of a workspace file, with no other images near it: the single-image
+ *  viewer, with its File actions. */
+export const markdownImage = defineFixture({
+  width: 1280,
+  setup: () => {
+    window.api.fs.readFile = () => pngFile(1)
+  },
+  render: () => (
+    <NativeChatMarkdownImageOwnerContext
+      value={{
+        ...OWNER,
+        runtimeContext: LOCAL,
+        fileLinkContext: {
+          worktreeId: 'fixture',
+          worktreePath: '/fixture',
+          runtimeEnvironmentId: null
+        }
+      }}
+    >
+      <div className="p-4">
+        <NativeChatMarkdownImage src="/fixture/checkout-summary.png" alt="checkout-summary.png" />
+      </div>
+      <div className="h-[760px]" />
+    </NativeChatMarkdownImageOwnerContext>
+  ),
+  interact: async () => {
+    await settle()
+    await open('checkout-summary.png')
+    await settle()
+  }
+})
+
+function localized(locale: Parameters<typeof loadRendererUiLanguage>[0]) {
+  return defineFixture({
+    width: 640,
+    render: () => <Chat messages={ACROSS} />,
+    interact: async () => {
+      await i18n.changeLanguage(await loadRendererUiLanguage(locale))
+      await settle()
+      await open('step-2.png')
+      await settle()
+    }
+  })
+}
+
+export const german640 = localized('de')
+export const russian640 = localized('ru')
+export const japanese640 = localized('ja')

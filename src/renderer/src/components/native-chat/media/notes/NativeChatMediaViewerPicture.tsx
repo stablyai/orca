@@ -45,7 +45,8 @@ export function NativeChatMediaViewerPicture({
   imageLoadedSrc,
   onImageLoaded,
   onImageError,
-  fallback
+  fallback,
+  loadingFallback
 }: {
   kind: 'image' | 'video'
   src: string | null
@@ -75,6 +76,7 @@ export function NativeChatMediaViewerPicture({
   onImageLoaded: (loaded: NativeChatMediaLoaded & { src: string }) => void
   onImageError: () => void
   fallback?: React.ReactNode
+  loadingFallback?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const isVideo = kind === 'video'
@@ -139,6 +141,10 @@ export function NativeChatMediaViewerPicture({
           }
           onError={onImageError}
         />
+      ) : null}
+      {/* A download takes a while; an in-memory image shows within a frame, so nothing flashes. */}
+      {!isVideo && !broken && src && imageLoadedSrc !== src && /^https?:/i.test(src) ? (
+        <div className="absolute inset-0 flex items-center justify-center">{loadingFallback}</div>
       ) : null}
       {!laidOut && (isVideo || !src || broken) ? (
         <div className="flex size-full items-center justify-center">

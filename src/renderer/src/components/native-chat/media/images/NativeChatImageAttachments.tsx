@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '../../../../lib/class-names'
 import { getRuntimeEnvironmentRegistration } from '../../../../runtime/rpc/environment-revisions/runtime-environment-revision'
 import { resolveImageAbsolutePath } from '../../../editor/markdown/link-routing/markdown-preview-links'
@@ -7,9 +7,7 @@ import { useNativeChatVisualOwner } from '../visuals/native-chat-visual-owner'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { basename } from '../../../../lib/path'
 import type { NativeChatBlock } from '../../../../../../shared/native-chat/native-chat-types'
-import { nativeChatCapturedImageIndex } from './native-chat-captured-image'
 import { NativeChatMediaViewer } from '../notes/NativeChatMediaViewer'
-import { nominateNativeChatMediaViewerTile } from '../notes/use-native-chat-media-viewer-focus'
 import {
   nativeChatSentNotesNumberMax,
   type NativeChatNotesSource
@@ -72,8 +70,7 @@ export function NativeChatImageViewer({
   runtimeContext,
   stagedScope,
   opener,
-  notesOffset = 0,
-  startAnnotating = false
+  notesOffset = 0
 }: {
   blocks: readonly ImageRef[]
   /** The image shown; null when closed. */
@@ -87,8 +84,6 @@ export function NativeChatImageViewer({
   opener?: React.RefObject<Element | null>
   /** Marks already drawn into these images when they are sent marked copies; new ones follow. */
   notesOffset?: number
-  /** Opens ready to place notes, as Annotate in the chat's image set asks. */
-  startAnnotating?: boolean
 }): React.JSX.Element {
   const block = index === null ? undefined : blocks[index]
   const sessionId = useNativeChatVisualOwner()?.sessionId
@@ -149,7 +144,6 @@ export function NativeChatImageViewer({
       annotatable={opener !== undefined && !read.external && !stagedNow}
       annotateHidden={stagedNow}
       offset={notesOffset}
-      startAnnotating={startAnnotating}
       onPrevious={step(-1)}
       onNext={step(1)}
       position={index === null ? undefined : { index, count: blocks.length }}
@@ -267,36 +261,18 @@ export function NativeChatImageAttachments({
 }): React.JSX.Element | null {
   const enablePreview = enablePreviewProp ?? runtimeContext !== undefined
   const t = useTranslate()
-  // Opened from the chat's image set by Annotate: the viewer starts ready to place notes.
-  const [annotateOnOpen, setAnnotateOnOpen] = useState(false)
   const [loadedRemoteUrls, setLoadedRemoteUrls] = useState<ReadonlySet<string>>(() => new Set())
   const markRemoteLoaded = (url: string): void => {
     setLoadedRemoteUrls((current) => (current.has(url) ? current : new Set([...current, url])))
   }
-  // The image set can outlive this row (scrolled out of range): only a mounted row takes Annotate.
-  const mounted = useRef(false)
-  useLayoutEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
   const images = blocks.filter((block) => block.type === 'image-ref')
   const contextOf = useStoredImageContexts(images, runtimeContext, stagedScope)
   const tiles = transcriptImageTiles(images, contextOf, loadedRemoteUrls)
   const { candidates, previews, register, selected, setViewing, viewer } =
     useNativeChatImagePreviews(enablePreview ? tiles : [])
-  const viewableImages = candidates.map(({ block }) => block)
-  if (!selected && annotateOnOpen) {
-    setAnnotateOnOpen(false)
-  }
-  // Annotate from the image set acts on the row's images as they are when it is pressed.
-  const latestAllImages = useRef(images)
-  const latestViewableImages = useRef(viewableImages)
-  useLayoutEffect(() => {
-    latestAllImages.current = images
-    latestViewableImages.current = viewableImages
-  })
+  const notesOffset = nativeChatSentNotesNumberMax(
+    blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
+  )
   const group = useRef<HTMLDivElement>(null)
   const galleryMessageId = useContext(NativeChatGalleryMessageContext)
   // A near group contributes its pending siblings too. The gallery inspects each on selection.
@@ -317,17 +293,12 @@ export function NativeChatImageAttachments({
           messageId: galleryMessageId,
           blocks: shown.map(({ block }) => block),
           images: shown.map(({ image }) => image),
-          annotate: (block) => {
-            const tileAt = nativeChatCapturedImageIndex(latestAllImages.current, block)
-            const at = nativeChatCapturedImageIndex(latestViewableImages.current, block)
-            if (!mounted.current || at === -1 || tileAt === -1) {
-              return false
+          notes: {
+            offset: notesOffset,
+            source: (block) => {
+              const context = contextOf(block)
+              return context === LOCAL_STAGED_IMAGE_CONTEXT ? null : notesSource(block, context)
             }
-            setAnnotateOnOpen(true)
-            // Esc in the viewer returns to this image's unfiltered tile position.
-            nominateNativeChatMediaViewerTile(group.current, tileAt)
-            setViewing(tileAt, latestAllImages.current)
-            return true
           }
         }
       : null
@@ -369,8 +340,8 @@ export function NativeChatImageAttachments({
           runtimeContext={contextOf(image)}
           remoteLoaded={eligible}
           onRemoteImageLoaded={markRemoteLoaded}
-          onOpen={() => {
-            if (!(group.current && gallery?.tryOpen(group.current, image))) {
+          onOpen={(event) => {
+            if (!gallery?.tryOpen(event.currentTarget, image)) {
               setViewing(index)
             }
           }}
@@ -381,10 +352,7 @@ export function NativeChatImageAttachments({
         runtimeContext={contextOf(selected?.block)}
         stagedScope={stagedScope}
         opener={group}
-        startAnnotating={annotateOnOpen}
-        notesOffset={nativeChatSentNotesNumberMax(
-          blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
-        )}
+        notesOffset={notesOffset}
       />
     </div>
   )
