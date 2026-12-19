@@ -63,8 +63,8 @@ export function useNativeChatComposerCatalog(
     mcpPanel
   ])
   const sessionSkills = useMemo(
-    () => nativeChatSessionSkills(menuAgent, reported),
-    [menuAgent, reported]
+    () => nativeChatSessionSkills(menuAgent, reported, agentCommands),
+    [menuAgent, reported, agentCommands]
   )
   return { agentCommands, sessionSkills }
 }

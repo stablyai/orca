@@ -1,10 +1,6 @@
 import type { AgentSessionConversationCommand } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
 import type { AgentSessionSlashCommand } from '../../../../../../src/shared/agent-session/agent-session-wire'
-import {
-  getAgentAnsweredNativeChatCommands,
-  getNativeChatAgentProfile,
-  type NativeChatAgentProfile
-} from '../../../../../../src/shared/native-chat/input/commands/native-chat-agent-profiles'
+import { getAgentAnsweredNativeChatCommands } from '../../../../../../src/shared/native-chat/input/commands/native-chat-agent-profiles'
 import { nativeChatPickerScannedSkills } from '../../../../../../src/shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import {
   buildNativeChatPickerItems,
@@ -12,6 +8,8 @@ import {
   type NativeChatSkillDiscoverySnapshot
 } from '../../../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
 import {
+  getPickerProfile,
+  type NativeChatPickerProfile,
   nativeChatPickerCommands,
   nativeChatSessionSkills
 } from '../../../../../../src/shared/native-chat/input/commands/native-chat-skill-visibility'
@@ -50,7 +48,7 @@ export type MobileComposerStructuredCatalog = {
 }
 
 export type MobileComposerCatalog = {
-  profile: NativeChatAgentProfile | null
+  profile: NativeChatPickerProfile | null
   commands: readonly SlashCommandSuggestion[]
   discovery: NativeChatSkillDiscoverySnapshot
   /** Undefined keeps the host disk scan, as on desktop. */
@@ -64,17 +62,23 @@ export function mobileComposerCatalog({
   agent,
   structured,
   discovery = NO_DISCOVERY,
+  skillsOnly = false,
   interactionModeSupported = false,
   t
 }: {
   agent: string | null
   structured: MobileComposerStructuredCatalog | undefined
   discovery?: NativeChatSkillDiscoverySnapshot
+  skillsOnly?: boolean
   interactionModeSupported?: boolean
   t: Translate
 }): MobileComposerCatalog {
   if (!agent) {
     return { profile: null, commands: [], discovery: NO_DISCOVERY, sessionSkills: [] }
+  }
+  const profile = getPickerProfile(agent, skillsOnly)
+  if (skillsOnly) {
+    return { profile, commands: [], discovery, sessionSkills: undefined }
   }
   const reported = structured?.reported
   const classified = nativeChatPickerCommands(
@@ -101,10 +105,10 @@ export function mobileComposerCatalog({
       )
     : classified
   return {
-    profile: getNativeChatAgentProfile(agent),
+    profile,
     commands,
     discovery,
-    sessionSkills: nativeChatSessionSkills(agent, reported)
+    sessionSkills: nativeChatSessionSkills(agent, reported, commands)
   }
 }
 
@@ -168,7 +172,7 @@ export function mobileComposerSkillTokens(catalog: MobileComposerCatalog): Reado
   return new Set(
     buildNativeChatPickerItems(
       catalog.commands,
-      nativeChatPickerScannedSkills(catalog.profile, catalog.discovery.skills),
+      nativeChatPickerScannedSkills(catalog.profile, catalog.discovery.skills, catalog.commands),
       '',
       catalog.profile?.skillPrefix ?? '/',
       catalog.sessionSkills,

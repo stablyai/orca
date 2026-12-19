@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { QWEN_CODE_WITHHELD_COMMANDS } from '../../../shared/agent-session/requests/acp-command-text'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpDialect, AcpRequestSettlement } from './acp-dialect'
@@ -72,8 +73,10 @@ export const QWEN_CODE_ACP_DIALECT: AcpDialect = {
   detachedReplies: DETACHED_REPLIES,
   request: qwenCodeQuestionRequest,
   reactiveWakeups: true,
+  // Older Qwen releases share the same source label for skills and file commands.
+  skillDescription: ({ _meta, description }) => (_meta?.isSkill === true ? description : null),
   compactCommand: '/compress',
   // Orca's /compact runs /compress, and /clear (also /reset, /new) would empty the session under
   // the chat's transcript.
-  withheldCommands: ['compress', 'clear', 'reset', 'new']
+  withheldCommands: QWEN_CODE_WITHHELD_COMMANDS
 }

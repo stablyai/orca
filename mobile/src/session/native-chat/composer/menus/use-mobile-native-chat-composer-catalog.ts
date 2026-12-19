@@ -13,6 +13,7 @@ export function useMobileNativeChatComposerCatalog(input: {
   agent: string | null
   structuredCatalog: MobileComposerStructuredCatalog | undefined
   skillDiscovery?: NativeChatSkillDiscoverySnapshot
+  skillsOnly?: boolean
   editing?: boolean
   interactionModeSupported?: boolean
   hostSetsGoals?: boolean
@@ -50,10 +51,11 @@ export function useMobileNativeChatComposerCatalog(input: {
         agent,
         structured: structuredCatalog,
         discovery: skillDiscovery,
+        skillsOnly: input.skillsOnly,
         interactionModeSupported: input.interactionModeSupported,
         t
       }),
-    [agent, skillDiscovery, structuredCatalog, input.interactionModeSupported, t]
+    [agent, skillDiscovery, structuredCatalog, input.skillsOnly, input.interactionModeSupported, t]
   )
   return { catalog, commandAvailable }
 }

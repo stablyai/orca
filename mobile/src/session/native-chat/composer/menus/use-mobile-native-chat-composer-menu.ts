@@ -30,14 +30,12 @@ import {
   type ComposerMenuRow,
   type ComposerRoomMention
 } from './MobileNativeChatComposerMenu'
-import type { SlashCommandSuggestion } from '../../../../../../src/shared/native-chat/input/commands/native-chat-slash-commands'
 import { rankNativeChatRoomMembers } from '../../../../../../src/shared/native-chat/input/native-chat-room-mentions'
 import { useBotMentionField } from './mobile-native-chat-bot-mention-display'
 import { useMobileNativeChatMentionBotMenu } from './use-mobile-native-chat-mention-bot-menu'
 import type { MentionBots } from './use-mobile-native-chat-mention-bots'
 import { useMobileNativeChatComposerCatalog } from './use-mobile-native-chat-composer-catalog'
 
-const NO_COMMANDS: readonly SlashCommandSuggestion[] = []
 /** Opening the menu from the + sheet narrows it to what that row named. */
 type MenuKind = 'skill' | 'command'
 
@@ -88,6 +86,7 @@ export function useMobileNativeChatComposerMenu(input: {
     agent,
     structuredCatalog,
     skillDiscovery,
+    skillsOnly: input.skillsOnly,
     editing: input.editing,
     interactionModeSupported: input.interactionModeSupported,
     hostSetsGoals: input.goalMode?.hostSetsGoals
@@ -127,7 +126,7 @@ export function useMobileNativeChatComposerMenu(input: {
       deriveComposerAutocomplete(
         beforeCaret,
         beforeCaret.length,
-        input.skillsOnly ? NO_COMMANDS : catalog.commands,
+        catalog.commands,
         catalog.discovery.skills,
         catalog.profile,
         catalog.discovery,
@@ -136,7 +135,7 @@ export function useMobileNativeChatComposerMenu(input: {
         commandAvailable,
         botMenu.nameMatches
       ),
-    [beforeCaret, catalog, commandAvailable, input.skillsOnly, botMenu.nameMatches]
+    [beforeCaret, catalog, commandAvailable, botMenu.nameMatches]
   )
   const mention = autocomplete.mode === 'mention' ? autocomplete : null
   botMenu.follow(mention)

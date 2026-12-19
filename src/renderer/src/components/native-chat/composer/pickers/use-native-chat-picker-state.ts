@@ -16,7 +16,6 @@ import {
   type SetStateAction
 } from 'react'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { getNativeChatAgentProfile } from '../../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 
 import {
   deriveComposerAutocomplete,
@@ -30,7 +29,10 @@ import type {
   SlashCommandSuggestion
 } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
-import { nativeChatPickerCommands } from '../../../../../../shared/native-chat/input/commands/native-chat-skill-visibility'
+import {
+  getPickerProfile,
+  nativeChatPickerCommands
+} from '../../../../../../shared/native-chat/input/commands/native-chat-skill-visibility'
 import { setNativeChatComposerDraftSkillOrigin } from '../../drafts/native-chat-composer-draft-store'
 import {
   isLiveNativeChatSkillOrigin,
@@ -70,6 +72,7 @@ export function useNativeChatPickerState(args: {
   draft: string
   caret: number
   agentCommands: readonly SlashCommandSuggestion[]
+  skillsOnly?: boolean
   /** A message recalled from history is resent or walked past, not completed, until it is edited. */
   recalledFromHistory: boolean
   disabled: boolean
@@ -113,7 +116,7 @@ export function useNativeChatPickerState(args: {
     setCaret,
     setActiveSuggestion
   } = args
-  const profile = useMemo(() => getNativeChatAgentProfile(agent), [agent])
+  const profile = useMemo(() => getPickerProfile(agent, args.skillsOnly), [agent, args.skillsOnly])
   const disabledRef = useRef(disabled)
   useLayoutEffect(() => {
     disabledRef.current = disabled
