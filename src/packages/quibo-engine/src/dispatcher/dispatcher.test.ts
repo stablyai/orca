@@ -176,6 +176,28 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
     expect(started).toBe(1)
   })
 
+  it('does not park a ticket another engine claimed after it was read', async () => {
+    await context.workflows.save(owner, {
+      name: 'secretive',
+      steps: [{ name: 'run', needsApproval: false }],
+      runner: { kind: 'any' },
+      requiredSecrets: ['TOKEN']
+    })
+    const ticket = await createTicket('secretive')
+    const { list } = context.tickets
+    context.tickets.list = async (actor, filter) => {
+      const tickets = await list(actor, filter)
+      context.tickets.list = list
+      await list(owner).then(([read]) =>
+        context.tickets.update(owner, read.id, read.version, { status: 'running' })
+      )
+      return tickets
+    }
+    await dispatcher.start()
+    await dispatcher.stop()
+    expect((await context.tickets.get(owner, ticket.id)).status).toBe('running')
+  })
+
   it.each([
     ['a secret the host lacks', { runner: { kind: 'any' as const }, requiredSecrets: ['TOKEN'] }],
     [

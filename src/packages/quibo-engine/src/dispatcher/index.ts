@@ -12,7 +12,6 @@ import {
 } from '../contracts'
 import { useMachineAllowance as consumeAllowance } from '../approvals'
 import { runClaimedTicket } from './run-claimed-ticket'
-import { setTicketStatus } from './ticket-status'
 
 const optionsSchema = z.strictObject({
   /** The machine this engine starts agents on; without it nothing runs. */
@@ -73,8 +72,17 @@ export function createDispatcher(context: EngineContext): Dispatcher {
     const actor = engineActor(host)
     // A paused run keeps its status; only queued tickets get a new reason.
     const hold = async (status: 'waiting' | 'needs-owner', reason: string) => {
-      if (ticket.status !== 'needs-approval') {
-        await setTicketStatus(context, actor, ticket.id, status, reason)
+      const unchanged = ticket.status === status && ticket.reason === reason
+      if (ticket.status === 'needs-approval' || unchanged) {
+        return
+      }
+      try {
+        // Only over the version judged: another engine may have claimed the ticket since.
+        await context.tickets.update(actor, ticket.id, ticket.version, { status, reason })
+      } catch (error) {
+        if (!(error instanceof EngineError && error.code === 'stale-version')) {
+          throw error
+        }
       }
     }
     let steps = SINGLE_STEP
