@@ -1,3 +1,4 @@
+import { isAgentHookInstallAllowed } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import {
   isAgentStatusHooksEnabled,
   isAgentStatusHooksEnabledForAgent
@@ -54,7 +55,13 @@ export function startDesktopAgentHooks(host: {
     startAfter: host.providerMaintenanceReady,
     // pathReady is not releasable by early pane spawns, so Codex reconcile never outraces birthProof.
     pathReady: birthProof ? Promise.all([birthProof, pathReady]) : pathReady,
-    isEnabled: () => isAgentStatusHooksEnabledForAgent(host.store.getSettings(), 'codex'),
+    isEnabled: () => {
+      const settings = host.store.getSettings()
+      return (
+        isAgentStatusHooksEnabledForAgent(settings, 'codex') &&
+        isAgentHookInstallAllowed(settings, 'codex')
+      )
+    },
     resolveLaunchHome: host.resolveCodexLaunchHome
   })
   if (host.installManagedHooks) {

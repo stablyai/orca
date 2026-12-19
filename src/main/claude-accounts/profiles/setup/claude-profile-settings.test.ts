@@ -136,3 +136,126 @@ it('skips sign-in keys when copying defaults and keeps the account’s own sign-
     }
   })
 })
+
+it('excludes Orca managed Claude hooks and statusLine when excludeManagedHooks is set', () => {
+  const source = join(dir, 'default-settings.json')
+  const target = join(dir, 'account-settings.json')
+  const record = join(dir, 'settings-sync.json')
+  const write = (file: string, value: unknown): void => writeFileSync(file, JSON.stringify(value))
+  const orcaStopHook = {
+    hooks: [{ type: 'command', command: '/home/user/.orca/agent-hooks/claude-hook.sh' }]
+  }
+  const userStopHook = {
+    hooks: [{ type: 'command', command: '/usr/local/bin/user-stop-hook.sh' }]
+  }
+
+  write(source, {
+    model: 'opus',
+    hooks: { Stop: [orcaStopHook, userStopHook] },
+    statusLine: { type: 'command', command: '/home/user/.orca/agent-hooks/claude-statusline.sh' }
+  })
+  expect(syncClaudeProfileSettings(source, target, record, { excludeManagedHooks: true })).toBe(
+    'synced'
+  )
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+    model: 'opus',
+    hooks: { Stop: [userStopHook] }
+  })
+
+  const managedOnlyTarget = join(dir, 'managed-only-account-settings.json')
+  const managedOnlyRecord = join(dir, 'managed-only-settings-sync.json')
+  write(source, { model: 'opus', hooks: { Stop: [orcaStopHook] } })
+  expect(
+    syncClaudeProfileSettings(source, managedOnlyTarget, managedOnlyRecord, {
+      excludeManagedHooks: true
+    })
+  ).toBe('synced')
+  expect(JSON.parse(readFileSync(managedOnlyTarget, 'utf8'))).toEqual({ model: 'opus' })
+
+  // Denial never strips managed entries already present in an existing account copy.
+  write(managedOnlyTarget, { model: 'opus', hooks: { Stop: [orcaStopHook] } })
+  write(source, { model: 'sonnet', hooks: { Stop: [orcaStopHook] } })
+  expect(
+    syncClaudeProfileSettings(source, managedOnlyTarget, managedOnlyRecord, {
+      excludeManagedHooks: true
+    })
+  ).toBe('synced')
+  expect(JSON.parse(readFileSync(managedOnlyTarget, 'utf8'))).toEqual({
+    model: 'sonnet',
+    hooks: { Stop: [orcaStopHook] }
+  })
+})
+
+it('keeps syncing user hooks and statusLine while declined and leaves out Orca entries', () => {
+  const source = join(dir, 'default-settings.json')
+  const target = join(dir, 'account-settings.json')
+  const record = join(dir, 'settings-sync.json')
+  const write = (file: string, value: unknown): void => writeFileSync(file, JSON.stringify(value))
+  const orcaStopHook = {
+    hooks: [{ type: 'command', command: '/home/user/.orca/agent-hooks/claude-hook.sh' }]
+  }
+  const userStopHook = {
+    hooks: [{ type: 'command', command: '/usr/local/bin/user-stop-hook.sh' }]
+  }
+  const userPreToolHook = {
+    hooks: [{ type: 'command', command: '/usr/local/bin/user-pre-tool-hook.sh' }]
+  }
+  const orcaStatusLine = {
+    type: 'command',
+    command: '/home/user/.orca/agent-hooks/claude-statusline.sh'
+  }
+  const userStatusLine = {
+    type: 'command',
+    command: '/usr/local/bin/user-statusline.sh'
+  }
+
+  write(source, {
+    model: 'opus',
+    hooks: { Stop: [userStopHook, orcaStopHook] },
+    statusLine: orcaStatusLine
+  })
+  expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
+
+  // Declined: the account mirrors personal settings without Orca's entries; user hooks keep syncing.
+  write(source, {
+    model: 'opus',
+    hooks: {
+      Stop: [userStopHook, orcaStopHook],
+      PreToolUse: [userPreToolHook],
+      Notification: [orcaStopHook]
+    },
+    statusLine: orcaStatusLine
+  })
+  expect(syncClaudeProfileSettings(source, target, record, { excludeManagedHooks: true })).toBe(
+    'synced'
+  )
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+    model: 'opus',
+    hooks: {
+      Stop: [userStopHook],
+      PreToolUse: [userPreToolHook]
+    }
+  })
+
+  // A user statusLine in personal settings still syncs.
+  write(source, {
+    model: 'opus',
+    hooks: {
+      Stop: [userStopHook, orcaStopHook],
+      PreToolUse: [userPreToolHook],
+      Notification: [orcaStopHook]
+    },
+    statusLine: userStatusLine
+  })
+  expect(syncClaudeProfileSettings(source, target, record, { excludeManagedHooks: true })).toBe(
+    'synced'
+  )
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+    model: 'opus',
+    hooks: {
+      Stop: [userStopHook],
+      PreToolUse: [userPreToolHook]
+    },
+    statusLine: userStatusLine
+  })
+})
