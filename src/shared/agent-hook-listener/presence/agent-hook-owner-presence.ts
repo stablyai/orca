@@ -277,8 +277,15 @@ function checkHookOwner(
       }
     )
   }
-  // A suspended owner may have resumed without emitting another hook.
-  if (hasOtherAgentProcessOwner(hook.owner && { ...hook.owner, suspended: undefined }, sender)) {
+  // A suspended owner may have resumed without emitting another hook. Decide with the reported
+  // identity: a foreign-namespace sender is filtered from `sender`, but still differs from the owner.
+  const reportedSender = {
+    agent: sender.agent,
+    process: readHookAgentProcess(source, envelope.record.agentProcess)
+  }
+  if (
+    hasOtherAgentProcessOwner(hook.owner && { ...hook.owner, suspended: undefined }, reportedSender)
+  ) {
     return check(envelope.paneKey).then(acquire)
   }
   return acquire()

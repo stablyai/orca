@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -211,6 +212,54 @@ describe('Linux PID namespace agent presence', () => {
         owner
       )
       expect(prompt()).toBe('owner again')
+    }
+  )
+
+  it.skipIf(process.platform !== 'linux')(
+    'lets a sandboxed successor take over from a host owner that exited without SessionEnd',
+    async () => {
+      await primeHostLinuxPidNamespace()
+      const hostNs = readHostLinuxPidNamespace()
+      const foreignNs = hostNs === 'pid:[1]' ? 'pid:[2]' : 'pid:[1]'
+      const prompt = () => server.getStatusSnapshotForPane(PANE)[0]?.prompt
+      const child = spawn('sleep', ['60'], { stdio: 'ignore' })
+      try {
+        const stat = await readFile(`/proc/${child.pid}/stat`, 'utf8')
+        const fields = stat
+          .slice(stat.lastIndexOf(')') + 2)
+          .trim()
+          .split(/\s+/)
+        const boot = (await readFile('/proc/sys/kernel/random/boot_id', 'utf8')).trim()
+        await post(
+          { hook_event_name: 'UserPromptSubmit', session_id: 'host-owner', prompt: 'host prompt' },
+          {
+            pid: child.pid,
+            platform: 'linux',
+            startTime: `${boot}:${fields[19]}`,
+            pidNamespace: hostNs
+          }
+        )
+        expect(server.hasVerifiableAgentProcess(PANE)).toBe(true)
+
+        // The host agent dies without a SessionEnd hook.
+        const exited = new Promise((resolve) => child.once('exit', resolve))
+        child.kill('SIGKILL')
+        await exited
+
+        await post(
+          {
+            hook_event_name: 'UserPromptSubmit',
+            session_id: 'sandbox-next',
+            prompt: 'sandbox prompt'
+          },
+          { pid: 2, platform: 'linux', startTime: 'boot:77', pidNamespace: foreignNs }
+        )
+        expect(prompt()).toBe('sandbox prompt')
+        expect(server.paneAgentIdentity(PANE)?.ended).toBe(false)
+        expect(server.hasVerifiableAgentProcess(PANE)).toBe(false)
+      } finally {
+        child.kill('SIGKILL')
+      }
     }
   )
 })

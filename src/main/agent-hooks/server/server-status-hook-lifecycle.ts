@@ -6,6 +6,7 @@ import {
 import { hookRootAnswerDeadline } from '../../../shared/agent-hook-listener/presence/hook-root-attempts'
 import { AgentHookServerRuntimeEnv } from './server-runtime-env'
 import { ClaudeAgentViewBridge } from '../../claude/agent-view/agent-view-bridge'
+import { primeHostLinuxPidNamespace } from '../../../shared/agent-status/process/linux-pid-namespace'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
@@ -206,6 +207,8 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
   }
 
   private async loadStatusHookOwner(): Promise<void> {
+    // Hydration strips foreign-namespace processes, so this host's namespace must be known first.
+    await primeHostLinuxPidNamespace()
     const token = this.token
     const statusHookGeneration = this.statusHookGeneration
     if (!this.ownerStateInitialized) {
