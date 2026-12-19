@@ -41,7 +41,9 @@ export function cleanGeneratedText(raw: string, shape: 'git' | 'prose'): string 
     text = text.slice(0, tokensUsageIndex).trimEnd()
   }
 
-  text = stripLeadingReasoningBlock(text)
+  const reasoningStripped = stripLeadingReasoningBlock(text)
+  const hadReasoningBlock = reasoningStripped !== text
+  text = reasoningStripped
 
   if (shape === 'prose') {
     return text
@@ -49,7 +51,7 @@ export function cleanGeneratedText(raw: string, shape: 'git' | 'prose'): string 
 
   // Discard CLI progress preambles before the actual answer.
   const firstNewline = text.indexOf('\n')
-  if (firstNewline !== -1) {
+  if (!hadReasoningBlock && firstNewline !== -1) {
     const firstLine = text.slice(0, firstNewline)
     if (/^(generating|thinking)\b/i.test(firstLine) || /^[.\u2026]+$/.test(firstLine.trim())) {
       text = text.slice(firstNewline + 1).trim()
