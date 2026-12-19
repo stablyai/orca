@@ -62,6 +62,24 @@ async function deliver(
   set(sending, false)
 }
 
+export function AckButton({ id, onSent }: { id: number; onSent: () => Promise<void> }) {
+  const key = `ack:${id}`
+  const error = read(errors)[key]
+  return (
+    <Stack gap="xs">
+      <Row>
+        <Button
+          onPress={() => void deliver(key, () => plugin.request('ack', { id }), onSent)}
+          disabled={read(sending)}
+        >
+          Mark read
+        </Button>
+      </Row>
+      {error ? <Text muted>{error}</Text> : null}
+    </Stack>
+  )
+}
+
 export function ReplyBar(props: {
   threadKey: string
   messages: InboxMessage[]

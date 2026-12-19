@@ -9,6 +9,7 @@ import { registerSampleMode, sampleMode } from './sample-mode.mjs'
 import { startHealthStatus } from './health-status.mjs'
 import { createStatusRules, toTicketCard } from './ticket-card.mjs'
 import { registerWorkerHandlers } from './workers.mjs'
+import { watchUnread } from './unread.mjs'
 import { registerWorktree } from './worktree.mjs'
 
 const TICKET_LIMIT = 500
@@ -18,6 +19,7 @@ export default async function activate(orca) {
   const projects = createProjects(orca)
   bindProjects(projects.session)
   registerInbox(orca)
+  watchUnread(orca)
   registerCompose(orca, projects.session)
   registerDetail(orca)
   registerSampleMode(orca)
