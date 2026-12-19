@@ -6,6 +6,8 @@ import {
   listAgentMenuRows
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import React from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { resolveTerminalProfile } from '../../../../../shared/agent-launch/choices/terminal-profile'
 import { TabAgentSurfaceChoiceRow } from './TabAgentSurfaceChoiceRow'
 import { OpenAgentSettingsMenuItem } from './OpenAgentSettingsMenuItem'
 import {
@@ -70,6 +72,7 @@ export function ProjectedAgentMenuItems({
   hidePickerSearch?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const profiles = useAppStoreKey('settings', (s) => s?.terminalProfiles)
   const shortcutLabels = useAgentMenuShortcutLabels(prompt === undefined ? model : undefined)
   if (model.state === 'loading') {
     // Why: rows fill in once when every answer is known, instead of reshuffling under the pointer.
@@ -204,6 +207,45 @@ export function ProjectedAgentMenuItems({
           )
         })
       )}
+      {profiles?.map((profile) => {
+        const selector = `${profile.agent}@${profile.name}`
+        const resolved = resolveTerminalProfile(selector, profiles)
+        const row = rows.find(
+          (r) =>
+            r.agent === profile.agent &&
+            r.executionHostId === 'local' &&
+            (r.kind === 'cli' || detectedIds?.includes(r.agent))
+        )
+        if (!resolved || !row) {
+          return null
+        }
+        return (
+          <DropdownMenuItem
+            key={selector}
+            variant="launch"
+            disabled={disabled || !!model.terminalPending}
+            title={selector}
+            onSelect={(event) => {
+              if (
+                runLaunch(
+                  { kind: 'cli', agent: resolved.agent, executionHostId: 'local' },
+                  undefined,
+                  undefined,
+                  resolved.agentArgs
+                ) === false
+              ) {
+                event.preventDefault()
+              }
+            }}
+          >
+            <AgentIcon agent={resolved.agent} size={14} />
+            <span className="min-w-0 flex-1 truncate">
+              {getCatalogEntry(resolved.agent)?.label} · {profile.name}
+            </span>
+            <span className="text-xs text-muted-foreground">CLI</span>
+          </DropdownMenuItem>
+        )
+      })}
       <OpenAgentSettingsMenuItem />
     </>
   )

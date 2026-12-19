@@ -141,6 +141,7 @@ export async function createWorkerWorktree(args: {
   /** Recorded on the new workspace's lineage, so it reads as this worker's. */
   orchestrationContext?: { taskId: string; orchestrationRunId: string }
   params: {
+    profileArgs?: string
     name?: string
     baseBranch?: string
     displayName?: string
@@ -204,6 +205,7 @@ export async function createWorkerWorktree(args: {
     ...(args.withAgentTerminal
       ? {
           startupAgent: args.agent,
+          ...(args.params.profileArgs ? { startupAgentArgs: args.params.profileArgs } : {}),
           startupLaunchSource: 'orchestration',
           startupSuppressUpdatePrompt: true,
           ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
