@@ -16,4 +16,21 @@ describe('formatPairingOffer', () => {
       })
     ).toBe('Pairing is unavailable (relay_mint_failed: relay_control_closed_4409). Retry Relay.')
   })
+
+  it('explains a browser link withheld by HTTPS-only instead of silently omitting it', () => {
+    const output = formatPairingOffer({
+      available: true,
+      scope: 'runtime',
+      pairingUrl: 'orca://pair?code=test',
+      endpoint: 'ws://192.168.1.20:6768',
+      deviceId: 'device-1',
+      webClientUrl: null,
+      browserLinkUnavailableReason: 'https_only_required',
+      connectionMode: null,
+      qr: null
+    })
+    expect(output).toContain('Browser link withheld because HTTPS-only browser links are required')
+    expect(output).toContain('The access link still works for Orca clients.')
+    expect(output).not.toContain('Or open it in a browser:')
+  })
 })

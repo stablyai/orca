@@ -2,6 +2,7 @@ import { Check, Copy } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
 import { useTranslate } from '@/i18n/use-translate'
+import type { BrowserLinkUnavailableReason } from '../../../../../../shared/remote-runtime/pairing/browser-link-https-policy'
 
 export function GeneratedUrlRow({
   label,
@@ -41,6 +42,68 @@ export function GeneratedUrlRow({
       </div>
     </div>
   )
+}
+
+export function BrowserLinkRow({
+  showLink,
+  webClientUrl,
+  runtimePairingUrl,
+  browserLinkUnavailableReason,
+  copied,
+  onCopy
+}: {
+  showLink: boolean
+  webClientUrl: string | null
+  runtimePairingUrl: string | null
+  browserLinkUnavailableReason: BrowserLinkUnavailableReason | null
+  copied: boolean
+  onCopy: () => void
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const label = webClientUrl
+    ? webClientUrl.startsWith('https://')
+      ? t(
+          'auto.components.settings.RuntimePairingUrlGenerator.browserLinkHttpsLabel',
+          'Browser link (HTTPS)'
+        )
+      : t(
+          'auto.components.settings.RuntimePairingUrlGenerator.browserLinkHttpLabel',
+          'Browser link (HTTP)'
+        )
+    : t('auto.components.settings.RuntimePairingUrlGenerator.browserLinkLabel', 'Browser link')
+  if (showLink && webClientUrl) {
+    return (
+      <GeneratedUrlRow
+        label={label}
+        description={t(
+          'auto.components.settings.RuntimePairingUrlGenerator.1ca2e5194d',
+          'Use this URL from a browser that can reach the selected address.'
+        )}
+        value={webClientUrl}
+        copied={copied}
+        onCopy={onCopy}
+      />
+    )
+  }
+  if (showLink && runtimePairingUrl) {
+    return (
+      <UnavailableUrlRow
+        label={label}
+        description={
+          browserLinkUnavailableReason === 'https_only_required'
+            ? t(
+                'auto.components.settings.RuntimePairingUrlGenerator.httpsOnlyBlockedHelp',
+                'Browser link withheld because HTTPS-only browser links are required, but this address is plain HTTP outside loopback. Configure an HTTPS endpoint (a wss:// custom address or reverse proxy) or use an authenticated tunnel that terminates on loopback. The access link still works for Orca clients.'
+              )
+            : t(
+                'auto.components.settings.RuntimePairingUrlGenerator.f7cafdc9f3',
+                'Browser link unavailable in this build. The pairing URL still works for Orca clients.'
+              )
+        }
+      />
+    )
+  }
+  return null
 }
 
 export function UnavailableUrlRow({

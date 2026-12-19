@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  cacheGeneratedRuntimePairingLink,
+  clearGeneratedRuntimePairingLink,
   followedRuntimePairingInterface,
-  resolveAnotherDeviceAddress
+  resolveAnotherDeviceAddress,
+  runtimePairingLinkCache
 } from './runtime-pairing-link-state'
 
 const ETHERNET = { name: 'en0', address: '192.168.4.191' }
@@ -25,6 +28,21 @@ describe('resolveAnotherDeviceAddress', () => {
   it('uses the top-ranked address when nothing was chosen or listed', () => {
     expect(resolveAnotherDeviceAddress([TAILSCALE, ETHERNET], '', null)).toBe('100.64.0.5')
     expect(resolveAnotherDeviceAddress([], '', THUNDERBOLT)).toBe('')
+  })
+
+  it('caches and clears the browser-link HTTPS-only reason with the generated link', () => {
+    cacheGeneratedRuntimePairingLink({
+      address: '192.168.4.191',
+      pairingUrl: 'orca://pair?code=test',
+      webClientUrl: null,
+      browserLinkUnavailableReason: 'https_only_required',
+      deviceId: 'device-1',
+      expiresAt: null
+    })
+    expect(runtimePairingLinkCache.browserLinkUnavailableReason).toBe('https_only_required')
+
+    clearGeneratedRuntimePairingLink()
+    expect(runtimePairingLinkCache.browserLinkUnavailableReason).toBeNull()
   })
 
   it('follows the chosen interface to its new address when it returns on a new IPv4', () => {

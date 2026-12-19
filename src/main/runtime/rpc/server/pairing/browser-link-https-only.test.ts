@@ -1,0 +1,124 @@
+// HTTPS-only is a persisted desktop opt-in enforced at the offer mint: native pairing keeps
+// working, but no plain-HTTP browser link leaves the host outside loopback.
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Store } from '../../../../persistence/loading-store/store'
+import {
+  closeTestStores,
+  createSqliteTestStore,
+  readPersistedState
+} from '../../../../persistence/persistence-test-harness'
+import { OrcaRuntimeService } from '../../../orca-runtime'
+import { OrcaRuntimeRpcServer } from '../runtime-rpc'
+
+vi.mock('electron', () => ({
+  app: { getPath: () => tmpdir(), getVersion: () => '0.0.0-test', isPackaged: false },
+  safeStorage: { isEncryptionAvailable: () => false }
+}))
+
+let directory: string
+let dataFile: string
+let store: Store
+let server: OrcaRuntimeRpcServer
+
+beforeEach(async () => {
+  directory = mkdtempSync(join(tmpdir(), 'orca-browser-link-https-only-'))
+  dataFile = join(directory, 'state.json')
+  store = createSqliteTestStore(Store, { dataFile })
+  server = new OrcaRuntimeRpcServer({
+    runtime: new OrcaRuntimeService(store),
+    userDataPath: directory,
+    enableWebSocket: true,
+    wsPort: 0,
+    webClientRoot: directory
+  })
+  await server.start()
+})
+
+afterEach(async () => {
+  await server.stop()
+  await closeTestStores()
+  rmSync(directory, { recursive: true, force: true })
+})
+
+function mintRuntime(address: string, httpsOnly?: boolean) {
+  return server.createPairingOffer({
+    address,
+    scope: 'runtime',
+    name: 'Runtime https-only test',
+    ...(httpsOnly === undefined ? {} : { httpsOnly })
+  })
+}
+
+describe('HTTPS-only browser links', () => {
+  it('keeps the default plain-HTTP LAN browser link when the setting is off', () => {
+    const offer = mintRuntime('192.168.1.20')
+    expect(offer.available).toBe(true)
+    if (!offer.available) {
+      throw new Error('offer unavailable')
+    }
+    expect(offer.webClientUrl).toMatch(/^http:\/\/192\.168\.1\.20:\d+\/web-index\.html#pairing=/)
+    expect(offer.browserLinkUnavailableReason).toBeUndefined()
+  })
+
+  it('withholds the LAN browser link but keeps native pairing when the persisted setting is on', () => {
+    store.updateSettings({ runtimePairingHttpsOnly: true })
+    store.flushOrThrow()
+    expect(readPersistedState(dataFile).settings.runtimePairingHttpsOnly).toBe(true)
+
+    const lan = mintRuntime('192.168.1.20')
+    expect(lan.available).toBe(true)
+    if (!lan.available) {
+      throw new Error('offer unavailable')
+    }
+    expect(lan.pairingUrl).toMatch(/^orca:\/\//)
+    expect(lan.webClientUrl).toBeNull()
+    expect(lan.browserLinkUnavailableReason).toBe('https_only_required')
+
+    const loopback = mintRuntime('127.0.0.1')
+    if (!loopback.available) {
+      throw new Error('offer unavailable')
+    }
+    expect(loopback.webClientUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/web-index\.html#pairing=/)
+
+    const secure = mintRuntime('wss://orca.example.com')
+    if (!secure.available) {
+      throw new Error('offer unavailable')
+    }
+    expect(secure.webClientUrl).toMatch(/^https:\/\/orca\.example\.com\/web-index\.html#pairing=/)
+  })
+
+  it('lets a one-shot caller tighten but never loosen the persisted setting', () => {
+    const tightened = mintRuntime('192.168.1.20', true)
+    if (!tightened.available) {
+      throw new Error('offer unavailable')
+    }
+    expect(tightened.webClientUrl).toBeNull()
+    expect(tightened.browserLinkUnavailableReason).toBe('https_only_required')
+
+    store.updateSettings({ runtimePairingHttpsOnly: true })
+    const loosened = mintRuntime('192.168.1.20', false)
+    if (!loosened.available) {
+      throw new Error('offer unavailable')
+    }
+    expect(loosened.webClientUrl).toBeNull()
+    expect(loosened.browserLinkUnavailableReason).toBe('https_only_required')
+  })
+
+  it('leaves mobile pairing untouched by the browser-link policy', () => {
+    store.updateSettings({ runtimePairingHttpsOnly: true })
+    const offer = server.createPairingOffer({
+      address: '192.168.1.20',
+      scope: 'mobile',
+      name: 'Phone https-only test'
+    })
+    expect(offer.available).toBe(true)
+    if (!offer.available) {
+      throw new Error('offer unavailable')
+    }
+    expect(offer.webClientUrl).toBeNull()
+    expect(offer.browserLinkUnavailableReason).toBeUndefined()
+  })
+})

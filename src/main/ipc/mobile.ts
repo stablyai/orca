@@ -158,6 +158,9 @@ export function registerMobileHandlers(
         available: true as const,
         pairingUrl: offer.pairingUrl,
         webClientUrl: offer.webClientUrl,
+        ...(offer.browserLinkUnavailableReason
+          ? { browserLinkUnavailableReason: offer.browserLinkUnavailableReason }
+          : {}),
         endpoint: offer.endpoint,
         deviceId: offer.deviceId,
         expiresAt: offer.offerExpiresAt

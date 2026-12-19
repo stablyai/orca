@@ -34,7 +34,9 @@ import { relayedPhoneRoster } from './relayed-device-roster'
 import { allocateTerminalSubscriptionStreamId } from '../methods/terminal/terminal-subscription-stream-id'
 import { isStructuredNativeChatDefaultFor } from '../methods/structured-sessions/structured-agent-session-policy'
 import {
-  createWebClientUrl,
+  isPersistedRuntimePairingHttpsOnly,
+  resolveRuntimeBrowserLink,
+  type CreatedPairingOffer,
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
   pairingUnavailable,
   type MobileRelayPairingProvider,
@@ -258,16 +260,8 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     createdByDeviceId?: string
     // Pre-allocated id for automatic Relay offers whose invite mints before persisting to orca-devices.json.
     deviceId?: string
-  }):
-    | PairingOfferUnavailable
-    | {
-        available: true
-        pairingUrl: string
-        endpoint: string
-        deviceId: string
-        webClientUrl: string | null
-        offerExpiresAt: number | null
-      } {
+    httpsOnly?: boolean // Tightens only; caller can never loosen the persisted setting.
+  }): PairingOfferUnavailable | CreatedPairingOffer {
     const prerequisites = this.validatePairingOfferPrerequisites(args)
     if (!prerequisites.available) {
       return prerequisites
@@ -304,13 +298,19 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
       scope,
       ...(this.hostDescriptor && scope === 'runtime' ? { hostDescriptor: this.hostDescriptor } : {})
     })
+    const browserLink = resolveRuntimeBrowserLink({
+      endpoint,
+      pairingUrl,
+      scope,
+      httpsOnly: args.httpsOnly === true || isPersistedRuntimePairingHttpsOnly(this.runtime),
+      webClientRoot: this.webClientRoot
+    })
     return {
       available: true,
       pairingUrl,
       endpoint,
       deviceId: device.deviceId,
-      webClientUrl:
-        this.webClientRoot && scope === 'runtime' ? createWebClientUrl(endpoint, pairingUrl) : null,
+      ...browserLink,
       offerExpiresAt: device.offerExpiresAt ?? null
     }
   }

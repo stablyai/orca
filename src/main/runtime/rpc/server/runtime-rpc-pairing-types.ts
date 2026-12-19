@@ -20,6 +20,11 @@ import type {
   RelayRevokeOutboxItem
 } from '../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import type { PairingOfferUnavailableReason } from '../../../../shared/remote-runtime/orcad-distribution/orcad-health-types'
+import {
+  isBrowserLinkAllowedForEndpoint,
+  type BrowserLinkUnavailableReason
+} from '../../../../shared/remote-runtime/pairing/browser-link-https-policy'
+import type { DeviceScope } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
 export const DEFAULT_WS_PORT = 6768
 
@@ -174,6 +179,43 @@ export function createWebClientUrl(endpoint: string, pairingUrl: string): string
   // Credential-bearing pairing fragments stay out of proxy logs and Referer headers.
   url.hash = `pairing=${encodeURIComponent(pairingUrl)}`
   return url.toString()
+}
+
+// Bare test runtimes have no settings store; the opt-in stays off there.
+export function isPersistedRuntimePairingHttpsOnly(
+  runtime: Pick<OrcaRuntimeService, 'requireStore'>
+): boolean {
+  try {
+    return runtime.requireStore().getSettings().runtimePairingHttpsOnly === true
+  } catch {
+    return false
+  }
+}
+
+export function resolveRuntimeBrowserLink(args: {
+  endpoint: string
+  pairingUrl: string
+  scope: DeviceScope
+  httpsOnly: boolean
+  webClientRoot?: string
+}): { webClientUrl: string | null; browserLinkUnavailableReason?: BrowserLinkUnavailableReason } {
+  if (!args.webClientRoot || args.scope !== 'runtime') {
+    return { webClientUrl: null }
+  }
+  if (!isBrowserLinkAllowedForEndpoint(args.endpoint, args.httpsOnly)) {
+    return { webClientUrl: null, browserLinkUnavailableReason: 'https_only_required' }
+  }
+  return { webClientUrl: createWebClientUrl(args.endpoint, args.pairingUrl) }
+}
+
+export type CreatedPairingOffer = {
+  available: true
+  pairingUrl: string
+  endpoint: string
+  deviceId: string
+  webClientUrl: string | null
+  browserLinkUnavailableReason?: BrowserLinkUnavailableReason
+  offerExpiresAt: number | null
 }
 
 export function webClientPathForEndpoint(pathname: string): string {

@@ -150,6 +150,7 @@ export type RuntimeStore = {
     agentCliAutoUpdatePromptSeen?: boolean
     telemetry?: GlobalSettings['telemetry']
     browserClientHostedRemoteEnabled?: GlobalSettings['browserClientHostedRemoteEnabled']
+    runtimePairingHttpsOnly?: GlobalSettings['runtimePairingHttpsOnly']
     autoRenameBranchFromWork?: GlobalSettings['autoRenameBranchFromWork']
     nativeChatAutoName?: GlobalSettings['nativeChatAutoName']
     antigravityChatNaming?: GlobalSettings['antigravityChatNaming']

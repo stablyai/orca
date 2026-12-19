@@ -3,6 +3,7 @@ import type {
   PairingOfferUnavailableReason
 } from '../../shared/remote-runtime/orcad-distribution/orcad-health-types'
 import { describePtyProcessCeiling } from '../../shared/terminal/pty/native-process/pty-process-ceiling-state'
+import { BROWSER_LINK_HTTPS_ONLY_GUIDANCE } from '../../shared/remote-runtime/pairing/browser-link-https-policy'
 
 export type ServePairingUnavailableReason = PairingOfferUnavailableReason | 'disabled_by_operator'
 
@@ -13,6 +14,7 @@ export type ServePairingReadiness =
       endpoint: string
       deviceId: string
       webClientUrl: string | null
+      browserLinkUnavailableReason?: 'https_only_required'
       scope: 'runtime' | 'mobile'
       qr: string | null
     }
@@ -114,6 +116,8 @@ function renderHumanReadiness(readiness: ServeReadiness): string {
   if (readiness.pairing.available) {
     if (readiness.pairing.webClientUrl) {
       lines.push(`Web client URL: ${readiness.pairing.webClientUrl}`)
+    } else if (readiness.pairing.browserLinkUnavailableReason === 'https_only_required') {
+      lines.push(`Web client URL: ${BROWSER_LINK_HTTPS_ONLY_GUIDANCE}`)
     }
     if (readiness.pairing.scope === 'mobile' && readiness.pairing.qr) {
       lines.push(`Mobile pairing QR:\n${readiness.pairing.qr}`)

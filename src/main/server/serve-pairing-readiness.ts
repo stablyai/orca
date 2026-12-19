@@ -39,6 +39,9 @@ export async function buildServePairingReadiness(
           endpoint: offer.endpoint,
           deviceId: offer.deviceId,
           webClientUrl: offer.webClientUrl,
+          ...(offer.browserLinkUnavailableReason
+            ? { browserLinkUnavailableReason: offer.browserLinkUnavailableReason }
+            : {}),
           scope: options.mobilePairing ? 'mobile' : 'runtime',
           qr: options.mobilePairing ? await renderServePairingQr(offer.pairingUrl) : null
         }

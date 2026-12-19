@@ -71,6 +71,13 @@ export function RuntimePairingUrlGenerator({
   const chosenInterface = useAppStoreKey('settings', (settings) =>
     readRuntimePairingInterface(settings?.runtimePairingInterface)
   )
+  const httpsOnly = useAppStoreKey(
+    'settings',
+    (settings) => settings?.runtimePairingHttpsOnly === true
+  )
+  const [browserLinkUnavailableReason, setBrowserLinkUnavailableReason] = useState(
+    runtimePairingLinkCache.browserLinkUnavailableReason
+  )
 
   const loadNetworkInterfaces = useCallback(
     async (options: { showToastOnError?: boolean } = {}): Promise<void> => {
@@ -141,6 +148,7 @@ export function RuntimePairingUrlGenerator({
     if (mountedRef.current) {
       setRuntimePairingUrl(null)
       setWebClientUrl(null)
+      setBrowserLinkUnavailableReason(null)
       setRuntimePairingDeviceId(null)
       setGeneratedAddress(null)
       setExpiresAt(null)
@@ -180,12 +188,14 @@ export function RuntimePairingUrlGenerator({
         address,
         pairingUrl: result.pairingUrl,
         webClientUrl: result.webClientUrl,
+        browserLinkUnavailableReason: result.browserLinkUnavailableReason ?? null,
         deviceId: result.deviceId,
         expiresAt: result.expiresAt ?? null
       })
       if (mountedRef.current) {
         setRuntimePairingUrl(result.pairingUrl)
         setWebClientUrl(result.webClientUrl)
+        setBrowserLinkUnavailableReason(result.browserLinkUnavailableReason ?? null)
         setRuntimePairingDeviceId(result.deviceId)
         setGeneratedAddress(address)
         setExpiresAt(result.expiresAt ?? null)
@@ -361,6 +371,9 @@ export function RuntimePairingUrlGenerator({
           refreshingNetworkInterfaces={refreshingNetworkInterfaces}
           isGeneratingPairing={isGeneratingPairing}
           webClientUrl={webClientUrl}
+          browserLinkUnavailableReason={browserLinkUnavailableReason}
+          httpsOnly={httpsOnly}
+          onHttpsOnlyChange={(next) => void updateSettings({ runtimePairingHttpsOnly: next })}
           runtimePairingUrl={runtimePairingUrl}
           copiedTarget={copiedTarget}
           generatedAddress={generatedAddress}

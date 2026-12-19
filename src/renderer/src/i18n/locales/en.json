@@ -11872,6 +11872,11 @@
           "addressLabel": "Address",
           "createLink": "Create link",
           "browserLinkLabel": "Browser link",
+          "browserLinkHttpsLabel": "Browser link (HTTPS)",
+          "browserLinkHttpLabel": "Browser link (HTTP)",
+          "httpsOnlyLabel": "Require HTTPS for browser links",
+          "httpsOnlyHelp": "Offer a browser link only for an HTTPS endpoint or this computer. Access links for Orca clients are unaffected.",
+          "httpsOnlyBlockedHelp": "Browser link withheld because HTTPS-only browser links are required, but this address is plain HTTP outside loopback. Configure an HTTPS endpoint (a wss:// custom address or reverse proxy) or use an authenticated tunnel that terminates on loopback. The access link still works for Orca clients.",
           "accessLinkLabel": "Access link",
           "accessLinkHelp": "Paste this into Add server on the other Orca.",
           "staleAddressCreate": "The connection address changed. Create a new link for {{address}}.",
@@ -13957,6 +13962,8 @@
               "addShareDefault": "Add a remote Orca server, share this computer, or choose where new projects open.",
               "shareComputerKeyword": "share this computer",
               "accessLinkKeyword": "access link",
+              "httpsKeyword": "https",
+              "httpsOnlyKeyword": "https-only",
               "installKeyword": "install server",
               "24cc0a2244": "Remote Orca servers"
             }

@@ -7,7 +7,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { describeNetworkAddress } from './network-address-label'
 import { AddressPicker, type AddressOption } from '../../../network/AddressPicker'
 import { parseServerShareAddress } from '../../../../../../shared/network/server-share-address'
-import { GeneratedUrlRow, UnavailableUrlRow } from './RuntimePairingGeneratedUrlRows'
+import { BrowserLinkRow, GeneratedUrlRow } from './RuntimePairingGeneratedUrlRows'
+import { RuntimePairingHttpsOnlyToggle } from './RuntimePairingHttpsOnlyToggle'
+import type { BrowserLinkUnavailableReason } from '../../../../../../shared/remote-runtime/pairing/browser-link-https-policy'
 import type { RuntimePairingIntent, RuntimePairingInterface } from './runtime-pairing-link-state'
 import type { RuntimePairingLinkExpiry } from './use-runtime-pairing-link-expiry'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -22,6 +24,9 @@ type RuntimePairingGeneratorFormProps = {
   refreshingNetworkInterfaces: boolean
   isGeneratingPairing: boolean
   webClientUrl: string | null
+  browserLinkUnavailableReason: BrowserLinkUnavailableReason | null
+  httpsOnly: boolean
+  onHttpsOnlyChange: (httpsOnly: boolean) => void
   runtimePairingUrl: string | null
   copiedTarget: 'web' | 'pairing' | null
   generatedAddress: string | null
@@ -43,6 +48,9 @@ export function RuntimePairingGeneratorForm({
   refreshingNetworkInterfaces,
   isGeneratingPairing,
   webClientUrl,
+  browserLinkUnavailableReason,
+  httpsOnly,
+  onHttpsOnlyChange,
   runtimePairingUrl,
   copiedTarget,
   generatedAddress,
@@ -322,6 +330,7 @@ export function RuntimePairingGeneratorForm({
             )}
           </div>
         ) : null}
+        <RuntimePairingHttpsOnlyToggle checked={httpsOnly} onCheckedChange={onHttpsOnlyChange} />
         <div className="flex items-center justify-end gap-3">
           <Button
             type="button"
@@ -336,32 +345,14 @@ export function RuntimePairingGeneratorForm({
         </div>
       </div>
 
-      {showLink && webClientUrl ? (
-        <GeneratedUrlRow
-          label={t(
-            'auto.components.settings.RuntimePairingUrlGenerator.browserLinkLabel',
-            'Browser link'
-          )}
-          description={t(
-            'auto.components.settings.RuntimePairingUrlGenerator.1ca2e5194d',
-            'Use this URL from a browser that can reach the selected address.'
-          )}
-          value={webClientUrl}
-          copied={copiedTarget === 'web'}
-          onCopy={() => onCopy('web', webClientUrl)}
-        />
-      ) : showLink && runtimePairingUrl ? (
-        <UnavailableUrlRow
-          label={t(
-            'auto.components.settings.RuntimePairingUrlGenerator.browserLinkLabel',
-            'Browser link'
-          )}
-          description={t(
-            'auto.components.settings.RuntimePairingUrlGenerator.f7cafdc9f3',
-            'Browser link unavailable in this build. The pairing URL still works for Orca clients.'
-          )}
-        />
-      ) : null}
+      <BrowserLinkRow
+        showLink={showLink}
+        webClientUrl={webClientUrl}
+        runtimePairingUrl={runtimePairingUrl}
+        browserLinkUnavailableReason={browserLinkUnavailableReason}
+        copied={copiedTarget === 'web'}
+        onCopy={() => webClientUrl && onCopy('web', webClientUrl)}
+      />
 
       {showLink && runtimePairingUrl ? (
         <GeneratedUrlRow

@@ -17,6 +17,7 @@ import {
   type PairingRevokeDeviceResult
 } from '../../shared/remote-runtime/pairing/pairing-device-admin-contract'
 import { escapeTerminalControlCharacters } from '../../shared/terminal/output/terminal-control-character-escape'
+import { BROWSER_LINK_HTTPS_ONLY_GUIDANCE } from '../../shared/remote-runtime/pairing/browser-link-https-policy'
 
 /** The terminal this runs in, so a link minted from a paired client's terminal goes when that client is revoked. */
 async function callerTerminal(
@@ -50,6 +51,8 @@ export function formatPairingOffer(offer: PairingCreateOfferResult): string {
     )
     if (offer.webClientUrl) {
       lines.push('', 'Or open it in a browser:', offer.webClientUrl)
+    } else if (offer.browserLinkUnavailableReason === 'https_only_required') {
+      lines.push('', BROWSER_LINK_HTTPS_ONLY_GUIDANCE)
     }
   }
   if (offer.endpoint) {
@@ -96,12 +99,19 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
         '--grant-desktop-control applies only to an access link, not --mobile'
       )
     }
+    if (flags.get('https-only') === true && mobile) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--https-only applies only to an access link, not --mobile'
+      )
+    }
     const params: PairingCreateOfferParams = {
       scope: mobile ? 'mobile' : 'runtime',
       address: getOptionalStringFlag(flags, 'address'),
       relay: flags.get('relay') === true,
       grantDesktopControl: flags.get('grant-desktop-control') === true,
       rotate: flags.get('rotate') === true,
+      ...(flags.get('https-only') === true ? { httpsOnly: true } : {}),
       ...(await callerTerminal(client))
     }
     const response = await client.call<PairingCreateOfferResult>(
