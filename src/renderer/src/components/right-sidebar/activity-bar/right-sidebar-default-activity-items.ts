@@ -4,7 +4,6 @@ import {
   GitBranch,
   GitPullRequest,
   House,
-  ListChecks,
   MessagesSquare,
   Plug,
   Users,
@@ -13,6 +12,8 @@ import {
 import type { Translate } from '@/i18n/use-translate'
 import { AgentSessionHistoryIcon } from './agent-session-history-icon'
 import type { ActivityBarItem } from './activity-bar-buttons'
+import type { HostedReviewState } from '../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import { getPullRequestStateWord } from '../checks-panel/presentation/pull-request-state-icon'
 
 export function getDefaultRightSidebarActivityItems({
   t,
@@ -38,7 +39,11 @@ export function getDefaultRightSidebarActivityItems({
   connectorsNeedingOwner?: number
   /** The owner's window on the host of a shared-capable agent: who has access, and their workspaces. */
   showsPeopleTab?: boolean
-  pullRequestIcon?: { icon: ActivityBarItem['icon']; iconClassName?: string }
+  pullRequestIcon?: {
+    icon: ActivityBarItem['icon']
+    iconClassName?: string
+    state?: HostedReviewState
+  }
 }): ActivityBarItem[] {
   return [
     {
@@ -120,7 +125,8 @@ export function getDefaultRightSidebarActivityItems({
     },
     {
       id: 'pr-checks',
-      icon: ListChecks,
+      icon: pullRequestIcon?.icon ?? GitPullRequest,
+      iconClassName: pullRequestIcon?.iconClassName,
       title: t('auto.components.right.sidebar.index.parentPrChecks', 'PR Checks'),
       shortcut: '',
       folderOnly: true
@@ -137,6 +143,9 @@ export function getDefaultRightSidebarActivityItems({
       icon: pullRequestIcon?.icon ?? GitPullRequest,
       iconClassName: pullRequestIcon?.iconClassName,
       title: t('auto.components.right.sidebar.index.pullRequest', 'Pull request'),
+      stateLabel: pullRequestIcon?.state
+        ? getPullRequestStateWord(pullRequestIcon.state, t)
+        : undefined,
       shortcut: checksShortcut === 'Unassigned' ? '' : checksShortcut,
       gitOnly: true
     },

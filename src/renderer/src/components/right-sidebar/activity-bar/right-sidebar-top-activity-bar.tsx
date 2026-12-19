@@ -3,8 +3,6 @@ import type {
   ActiveRightSidebarTab,
   ActivityBarPosition
 } from '../../../../../shared/ui-chrome/ui-chrome-types'
-import type { CheckStatus as CoarseCheckStatus } from '../../../../../shared/github/pull-requests/pull-request-types'
-type CheckStatus = CoarseCheckStatus | 'cancelled'
 import { cn } from '@/lib/class-names'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
@@ -27,7 +25,6 @@ export function RightSidebarTopActivityBar({
   topActivityLayout,
   effectiveTab,
   onSelectTab,
-  checksStatus,
   closeButton,
   activityBarPosition,
   onChangeActivityBarPosition,
@@ -46,7 +43,6 @@ export function RightSidebarTopActivityBar({
   topActivityLayout: TopActivityBarLayout<ActivityBarItem>
   effectiveTab: ActiveRightSidebarTab
   onSelectTab: (tab: ActiveRightSidebarTab, fromKeyboard: boolean) => void
-  checksStatus: CheckStatus | null
   closeButton: React.ReactNode
   activityBarPosition: ActivityBarPosition
   onChangeActivityBarPosition: (pos: ActivityBarPosition) => void
@@ -67,7 +63,6 @@ export function RightSidebarTopActivityBar({
           active={effectiveTab === item.id}
           onClick={(fromKeyboard) => onSelectTab(item.id, fromKeyboard)}
           layout="top"
-          statusIndicator={item.id === 'checks' ? checksStatus : null}
           compact={topActivityLayout.compactIds.has(item.id)}
         />
       ))}
@@ -82,7 +77,6 @@ export function RightSidebarTopActivityBar({
       items={overflowItems}
       activeTab={effectiveTab}
       onSelect={onSelectTab}
-      checksStatus={checksStatus}
       arrangementItems={arrangementItems}
       activityBarPosition={activityBarPosition}
       onChangeActivityBarPosition={onChangeActivityBarPosition}
