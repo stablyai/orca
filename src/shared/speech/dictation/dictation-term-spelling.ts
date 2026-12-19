@@ -91,9 +91,13 @@ export function createDictationDictionary(
 ): ((text: string) => string) | null {
   const byKey = new Map<string, Spelling>()
   const unspacedAliases: [heardAs: string, term: string][] = []
-  const add = (key: string, term: string): void => {
+  let longestKey = 0
+  const keyEnds = new Set<number>()
+  const add = (key: string, value: Spelling): void => {
     if (key && !byKey.has(key)) {
-      byKey.set(key, spelling(term))
+      byKey.set(key, value)
+      longestKey = Math.max(longestKey, key.length)
+      keyEnds.add(key.charCodeAt(key.length - 1))
     }
   }
   // A "heard as" is what the user asked for, so it beats another term spelled the same.
@@ -101,33 +105,33 @@ export function createDictationDictionary(
     if (heardAs && UNSPACED_SCRIPT_RE.test(heardAs)) {
       unspacedAliases.push([heardAs, term])
     } else if (heardAs) {
-      add(wordKey(heardAs), term)
+      add(wordKey(heardAs), spelling(term))
     }
   }
   // The repo name is a guess, not something the user typed, so it never takes a near miss.
   const typedTerms: [key: string, spelling: Spelling][] = []
   for (const { term, hint } of terms ?? []) {
     // A one-word repo name like "orca" would recase every "Orca"; only a name of several words joins.
-    if (!hint || (term.match(WORD_RE)?.length ?? 0) > 1) {
-      add(wordKey(term), term)
+    if (hint && (term.match(WORD_RE)?.length ?? 0) <= 1) {
+      continue
     }
+    const key = wordKey(term)
+    const value = spelling(term)
+    add(key, value)
     if (!hint) {
-      typedTerms.push([wordKey(term), spelling(term)])
+      typedTerms.push([key, value])
     }
   }
   if (byKey.size === 0 && unspacedAliases.length === 0) {
     return null
   }
   const nearMiss = createNearMissMatcher(typedTerms, languages)
-  const keys = [...byKey.keys()]
-  const dictionary: Dictionary = {
-    byKey,
-    longestKey: Math.max(0, ...keys.map((key) => key.length)),
-    keyEnds: new Set(keys.map((key) => key.charCodeAt(key.length - 1)))
-  }
+  const dictionary: Dictionary = { byKey, longestKey, keyEnds }
   return (text) => {
     for (const [alias, term] of unspacedAliases) {
-      text = text.split(alias).join(term)
+      if (text.includes(alias)) {
+        text = text.split(alias).join(term)
+      }
     }
     return byKey.size > 0 ? replaceWordRuns(text, dictionary, nearMiss) : text
   }
@@ -140,7 +144,7 @@ function replaceWordRuns(
   dictionary: Dictionary,
   nearMiss: NearMissMatcher<Spelling> | null
 ): string {
-  const words = [...text.matchAll(WORD_RE)].map((word) => ({
+  const words = Array.from(text.matchAll(WORD_RE), (word) => ({
     from: word.index,
     to: word.index + word[0].length,
     key: wordKey(word[0])
