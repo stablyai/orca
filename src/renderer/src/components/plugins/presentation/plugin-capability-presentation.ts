@@ -31,6 +31,11 @@ export function pluginCapabilityDescription(
         'auto.components.settings.PluginConsentDialog.capability.agentsRead',
         'Get notified when agent status changes'
       )
+    case 'bots:read':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.botsRead',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['bots:read']
+      )
     case 'terminal:send':
       return t(
         'auto.components.settings.PluginConsentDialog.capability.terminalRun',

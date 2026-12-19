@@ -15098,6 +15098,7 @@
             "secrets": "Store its own encrypted secrets",
             "settingsOwn": "Read and change its own settings",
             "agentsRead": "Get notified when agent status changes",
+            "botsRead": "Read bot IDs and display names on this host for plugin settings",
             "terminalRun": "Run commands in your terminals, including SSH",
             "terminalRead": "Read the output of your terminals, including SSH",
             "workspaceWrite": "Open your workspaces and files, and run built-in commands",
@@ -16516,6 +16517,7 @@
           "area": {
             "workspaces": "Workspaces",
             "agents": "Agents",
+            "bots": "Bots",
             "terminals": "Terminals",
             "automations": "Automations",
             "history": "History",

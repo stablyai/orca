@@ -15081,6 +15081,7 @@
             "secrets": "Geheimnisse im eigenen verschlüsselten Tresor des Plugins speichern und lesen",
             "settingsOwn": "Die eigenen Einstellungen des Plugins lesen und ändern",
             "agentsRead": "Benachrichtigung bei Änderungen des Agent-Status",
+            "botsRead": "IDs und Anzeigenamen der Bots auf diesem Host für die Plugin-Einstellungen lesen",
             "terminalRun": "Befehle in deinen Terminals ausführen, auch über SSH",
             "terminalRead": "Die Ausgabe deiner Terminals lesen, auch über SSH",
             "workspaceWrite": "Deine Arbeitsbereiche und Dateien öffnen und integrierte Befehle ausführen",
@@ -16455,6 +16456,7 @@
           "area": {
             "workspaces": "Arbeitsbereiche",
             "agents": "Agenten",
+            "bots": "Bots",
             "terminals": "Terminals",
             "automations": "Automatisierungen",
             "history": "Verlauf",

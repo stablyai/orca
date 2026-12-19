@@ -204,6 +204,15 @@ export type PluginsApi = {
   /** The settings a plugin declares and their current values; null when it declares none. */
   getSettings?: (args: { pluginKey: string }) => Promise<PluginDeclaredSettingsSnapshot | null>
   /** The person's edit; `null` restores the default. */
+  runSettingAction?: (args: {
+    pluginKey: string
+    id: string
+  }) => Promise<'success' | 'error' | 'timeout'>
+  setSettingSecret?: (args: {
+    pluginKey: string
+    key: string
+    value: string | null
+  }) => Promise<{ ok: true } | { ok: false; error: string }>
   setSetting?: (args: {
     pluginKey: string
     key: string

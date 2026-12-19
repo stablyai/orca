@@ -238,7 +238,6 @@
 4 src/renderer/src/components/plugins/list/PluginsSettingsSection.tsx
 1 src/renderer/src/components/plugins/page/PluginContributionActionCommand.tsx
 2 src/renderer/src/components/plugins/state/use-plugin-catalog.ts
-1 src/renderer/src/components/plugins/state/use-plugin-declared-settings.ts
 1 src/renderer/src/components/plugins/state/use-plugin-install-action.ts
 2 src/renderer/src/components/plugins/state/use-plugin-marketplace-lifecycle.ts
 1 src/renderer/src/components/plugins/state/use-plugin-settings-writes.ts

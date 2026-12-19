@@ -13996,6 +13996,7 @@
             "secrets": "자체 암호화된 비밀 저장",
             "settingsOwn": "자체 설정 읽기 및 변경",
             "agentsRead": "에이전트 상태가 변경될 때 알림 받기",
+            "botsRead": "플러그인 설정에 사용할 이 호스트의 봇 ID 및 표시 이름 읽기",
             "terminalRun": "터미널에서 명령 실행 (SSH 포함)",
             "terminalRead": "SSH를 포함한 터미널의 출력 읽기",
             "workspaceWrite": "워크스페이스와 파일을 열고 기본 제공 명령 실행",
@@ -15443,6 +15444,7 @@
           "area": {
             "workspaces": "워크스페이스",
             "agents": "에이전트",
+            "bots": "봇",
             "terminals": "터미널",
             "automations": "자동화",
             "history": "기록",

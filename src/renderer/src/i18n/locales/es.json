@@ -14225,6 +14225,7 @@
             "secrets": "Guardar sus propios secretos cifrados",
             "settingsOwn": "Leer y cambiar su propia configuración",
             "agentsRead": "Recibir avisos cuando cambie el estado de un agente",
+            "botsRead": "Leer los identificadores y los nombres visibles de los bots de este host para los ajustes del plugin",
             "terminalRun": "Ejecutar comandos en tus terminales, incluso SSH",
             "terminalRead": "Leer la salida de tus terminales, incluidos los SSH",
             "workspaceWrite": "Abrir tus espacios de trabajo y archivos, y ejecutar comandos integrados",
@@ -15679,6 +15680,7 @@
           "area": {
             "workspaces": "Espacios de trabajo",
             "agents": "Agentes",
+            "bots": "Bots",
             "terminals": "Terminales",
             "automations": "Automatizaciones",
             "history": "Historial",

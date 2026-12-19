@@ -232,17 +232,13 @@ export async function startPluginWorker(
     tag
   }
 
+  const call = sendPluginWorkerRequest.bind(null, requests)
   return {
     commands,
-    invokeCommand(commandId, args) {
-      return sendPluginWorkerRequest(
-        requests,
-        WORKER_METHODS.invokeCommand,
-        { commandId, args },
-        invokeTimeoutMs,
-        commandId
-      )
-    },
+    invokeCommand: (commandId, args) =>
+      call(WORKER_METHODS.invokeCommand, { commandId, args }, invokeTimeoutMs, commandId),
+    requestSettings: (request, timeoutMs) =>
+      call(WORKER_METHODS.settingOptions, request, timeoutMs, WORKER_METHODS.settingOptions),
     requestFromPanel({ name, input, panel, timeoutMs, signal }) {
       return sendPluginWorkerRequest(
         requests,

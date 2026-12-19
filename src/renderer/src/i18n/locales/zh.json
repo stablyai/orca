@@ -13995,6 +13995,7 @@
             "secrets": "存储自己的加密密钥",
             "settingsOwn": "读取和更改自己的设置",
             "agentsRead": "在智能体状态更改时获得通知",
+            "botsRead": "读取此主机上的机器人 ID 和显示名称，用于插件设置",
             "terminalRun": "在终端中运行命令（包括 SSH）",
             "terminalRead": "读取终端的输出（包括 SSH）",
             "workspaceWrite": "打开你的工作区和文件，并运行内置命令",
@@ -15448,6 +15449,7 @@
           "area": {
             "workspaces": "工作区",
             "agents": "智能体",
+            "bots": "机器人",
             "terminals": "终端",
             "automations": "自动化",
             "history": "历史记录",

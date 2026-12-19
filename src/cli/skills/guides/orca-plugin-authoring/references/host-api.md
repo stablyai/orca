@@ -19,7 +19,12 @@ Host API 1.10 (`"pluginApi": 1`). Call `host.call(method, params, { signal })`; 
 - `host: HostApi<'worker'>`
 - `panels: PanelsApi`: This plugin's panels and custom editors.
 - `storage: StorageApi`: Same store as panels' `storage` (`storage:own`); `onDidChange` hears their writes too.
-- `settings: SettingsApi`: `settings:own`; `onDidChange` also hears the person changing them in Settings.
+- `settings.get: SettingsApi['get']`: `settings:own`; `onDidChange` also hears the person changing them in Settings.
+- `settings.set: SettingsApi['set']`: `settings:own`; `onDidChange` also hears the person changing them in Settings.
+- `settings.onDidChange: SettingsApi['onDidChange']`: `settings:own`; `onDidChange` also hears the person changing them in Settings.
+- `settings.provideFields(handler)`: Additional host-validated settings, up to 64 fields including the manifest.
+- `settings.registerAction(action: PluginSettingAction, handler: (signal: AbortSignal) => Promise<boolean>)`: Only true is success. Thrown errors are never echoed.
+- `settings.provideOptions(key, handler)`: `settings:own`; `onDidChange` also hears the person changing them in Settings.
 - `secrets: SecretsApi`: `secrets:own`.
 - `grantedCapabilities: readonly string[]`: Consented capability kinds; informational, the host re-checks every call.
 - `log(message: string)`: Lands in `orca plugin logs`.
@@ -193,6 +198,7 @@ List each in `contributes.hooks` (`{ "event", "onError"? }`; `main` and `trusted
 - `workspace:create` (since 1.4.259): Create workspaces (new Git branches and worktrees) in your projects, local and SSH; a project's setup script runs as its settings say
 - `automation:read` (since 1.4.259): Read your automations: their names, prompts, agents, projects, workspaces and schedules
 - `automation:write` (since 1.4.259): Create automations that start agents in your projects on a schedule, even when the plugin is not running, and change or delete them (Orca asks you first for ones the plugin did not create, and before it changes what one with extra agent settings runs)
+- `bots:read` (since 1.4.311): Read bot IDs and display names on this host for plugin settings
 - `history:read` (since 1.4.259): Read the list of your past agent sessions on this computer, from the history files of the coding agents Orca supports, including running WSL distributions on Windows (not SSH or other machines, Antigravity IDE conversations or subagent transcripts): each session's title, which is often the start of its first message, agent, workspace, branch, times, and message and token counts; never the conversation itself
 
 ## Errors

@@ -9866,6 +9866,7 @@
             "settingsOwn": "Ler e alterar as próprias configurações",
             "terminalRun": "Executar comandos nos seus terminais, incluindo SSH",
             "agentsRead": "Receber notificações quando o status do agente mudar",
+            "botsRead": "Ler os IDs e nomes de exibição dos bots neste host para as configurações do plugin",
             "terminalRead": "Leia a saída dos seus terminais, incluindo SSH",
             "workspaceWrite": "Abra seus espaços de trabalho e arquivos e execute comandos integrados",
             "agentLaunch": "Inicie agentes em seus espaços de trabalho, incluindo SSH",
@@ -12803,6 +12804,7 @@
           "area": {
             "workspaces": "Espaços de trabalho",
             "agents": "Agentes",
+            "bots": "Bots",
             "terminals": "Terminais",
             "automations": "Automações",
             "history": "Histórico",

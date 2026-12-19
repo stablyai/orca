@@ -142,6 +142,7 @@ export async function initializeMainProcessPlugins(
       hostVersion: pluginHostVersion(app.getVersion()),
       // Feature flag: with the setting off or team policy disabled, discovery returns nothing.
       isPluginSystemEnabled: () => isPluginSystemEffectivelyEnabled(store.getSettings()),
+      getSettingBots: () => store.getBots().map(({ id, name }) => ({ id, name })),
       getDisabledPlugins: () => normalizePluginIdList(store.getSettings().disabledPlugins),
       getRequiredPlugins: getRequiredTeamPlugins,
       getCatalogManagingTeams: (source) =>

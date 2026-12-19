@@ -13996,6 +13996,7 @@
             "secrets": "独自の暗号化されたシークレットを保存",
             "settingsOwn": "独自の設定を読み取り・変更",
             "agentsRead": "Agent ステータスが変更されたときに通知を受ける",
+            "botsRead": "プラグインの設定用に、このホスト上のボットの ID と表示名を読み取る",
             "terminalRun": "ターミナルでコマンドを実行 (SSH を含む)",
             "terminalRead": "SSH を含む、ターミナルの出力を読み取り",
             "workspaceWrite": "ワークスペースとファイルを開き、組み込みコマンドを実行",
@@ -15443,6 +15444,7 @@
           "area": {
             "workspaces": "ワークスペース",
             "agents": "Agent",
+            "bots": "ボット",
             "terminals": "ターミナル",
             "automations": "オートメーション",
             "history": "履歴",

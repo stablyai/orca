@@ -13,6 +13,7 @@ export type PluginServiceOptions = {
   userDataPath: string
   hostVersion: string
   isPluginSystemEnabled: () => boolean
+  getSettingBots?: () => readonly { id: string; name: string }[]
   getDisabledPlugins: () => string[]
   getRequiredPlugins?: () => readonly string[] | undefined
   getCatalogManagingTeams?: (source: { url: string; ref: string }) => string[] | undefined

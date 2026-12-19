@@ -68,6 +68,8 @@ export const pluginsApi = {
   panelState: (args) => ipcRenderer.invoke('plugins:panelState', args),
   subscribePanelPush: subscribePluginPanelPush,
   getSettings: (args) => ipcRenderer.invoke('plugins:getSettings', args),
+  runSettingAction: (args) => ipcRenderer.invoke('plugins:runSettingAction', args),
+  setSettingSecret: (args) => ipcRenderer.invoke('plugins:setSettingSecret', args),
   setSetting: (args) => ipcRenderer.invoke('plugins:setSetting', args),
   panelImage: (args) => ipcRenderer.invoke('plugins:panelImage', args),
   resolveGitSource: (args) => ipcRenderer.invoke('plugins:resolveGitSource', args),

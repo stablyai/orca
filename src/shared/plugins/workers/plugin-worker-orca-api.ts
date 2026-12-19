@@ -2,6 +2,14 @@
 import type { PluginEventName } from '../manifest/plugin-manifest'
 import { PLUGIN_V1_EVENT_ALIASES } from '../contributions/plugin-event-contribution'
 import { isPluginHookName, type PluginHookName } from '../contributions/plugin-hook-contribution'
+import {
+  settingRegistrations,
+  type SettingTables,
+  type SettingFieldsHandler,
+  type SettingActionHandler,
+  type SettingOptionsHandler,
+  type PluginSettingAction
+} from './plugin-worker-setting-handlers'
 import type { PluginHookHandler } from './plugin-worker-hooks'
 import { PLUGIN_HOST_API_MINOR, pluginHostMethodsFor } from './plugin-host-api'
 import { PLUGIN_HOST_API_MAJOR } from './plugin-host-api-major'
@@ -62,6 +70,9 @@ export type PluginWorkerOrcaApi = {
     onDidChange(listener: DataListener): PluginDisposable
   }
   settings: {
+    provideFields(handler: SettingFieldsHandler): PluginDisposable
+    registerAction(action: PluginSettingAction, handler: SettingActionHandler): PluginDisposable
+    provideOptions(key: string, handler: SettingOptionsHandler): PluginDisposable
     /** Every setting, or one; declared settings read as their default until set. */
     get(key?: string): Promise<unknown>
     set(key: string, value: unknown): Promise<void>
@@ -105,6 +116,7 @@ export type PluginWorkerApiTables = {
   events: Map<string, Set<(payload: unknown) => void | Promise<void>>>
   hooks: Map<PluginHookName, Set<PluginHookHandler>>
   panelRequests: Map<string, PluginPanelRequestHandler>
+  settingHandlers: SettingTables
   dataListeners: Record<PluginDataChanged['area'], Set<DataListener>>
 }
 
@@ -114,6 +126,7 @@ export function createPluginWorkerApiTables(): PluginWorkerApiTables {
     events: new Map(),
     hooks: new Map(),
     panelRequests: new Map(),
+    settingHandlers: { settingActions: new Map(), settingOptions: new Map() },
     dataListeners: { storage: new Set(), settings: new Set() }
   }
 }
@@ -226,6 +239,7 @@ export function createPluginWorkerOrcaApi(input: {
       onDidChange: (listener: DataListener) => addTo(tables.dataListeners.storage, listener)
     }),
     settings: Object.freeze({
+      ...settingRegistrations(tables.settingHandlers),
       get: async (key?: string) => {
         const raw = field(await hostCall('settings.get'), 'settings')
         const settings = typeof raw === 'object' && raw !== null ? { ...raw } : {}

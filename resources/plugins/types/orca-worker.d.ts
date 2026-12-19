@@ -107,7 +107,30 @@ declare module 'orca/worker' {
     /** Same store as panels' `storage` (`storage:own`); `onDidChange` hears their writes too. */
     readonly storage: StorageApi
     /** `settings:own`; `onDidChange` also hears the person changing them in Settings. */
-    readonly settings: SettingsApi
+    readonly settings: {
+      get: SettingsApi['get']
+      set: SettingsApi['set']
+      onDidChange: SettingsApi['onDidChange']
+      /** Additional host-validated settings, up to 64 fields including the manifest. */
+      provideFields(
+        handler: (
+          signal: AbortSignal,
+          context: PluginSettingContext
+        ) => Promise<PluginSettingContribution[]>
+      ): Disposable
+      /** Only true is success. Thrown errors are never echoed. */
+      registerAction(
+        action: PluginSettingAction,
+        handler: (signal: AbortSignal) => Promise<boolean>
+      ): Disposable
+      provideOptions(
+        key: string,
+        handler: (
+          signal: AbortSignal,
+          context: PluginSettingContext
+        ) => Promise<PluginSettingOptions>
+      ): Disposable
+    }
     /** `secrets:own`. */
     readonly secrets: SecretsApi
     /** Consented capability kinds; informational, the host re-checks every call. */
@@ -120,4 +143,37 @@ declare module 'orca/worker' {
    *  `activate`. An optional `export function deactivate()` is awaited, for up to 2 seconds,
    *  before it stops. */
   export type Activate = (orca: OrcaWorkerApi) => void | Promise<void>
+
+  export type PluginSettingAction = { id: string; title: string }
+  export type PluginSettingContext = {
+    /** Current host only. Empty without bots:read. */
+    bots: { id: string; name: string }[]
+  }
+  export type PluginSettingCondition = { key: string; equals: string | boolean | number }
+  export type PluginSettingContribution = {
+    key: string
+    title: string
+    description?: string
+    type: 'string' | 'integer' | 'number' | 'boolean'
+    default?: string | boolean | number
+    dynamicOptions?: boolean
+    enum?: (string | number)[]
+    enumLabels?: string[]
+    minimum?: number
+    maximum?: number
+    maxLength?: number
+    multiline?: boolean
+    placeholder?: string
+    section?: string
+    group?: string
+    order?: number
+    visibleWhen?: PluginSettingCondition
+    enabledWhen?: PluginSettingCondition
+    dependsOn?: string[]
+    secret?: boolean
+  }
+  export type PluginSettingOptions = {
+    choices: { value: string; label: string }[]
+    scopes?: { id: string; label: string }[]
+  }
 }
