@@ -56,7 +56,7 @@ export class VisibleFileWatches {
   /** Per document whose watch has answered: the last snapshot seen and whether it was verified. */
   private readonly reconciled = new Map<string, ReconciledWatch>()
   private desired: WatchTargets = new Map()
-  private openFiles: AppState['openFiles'] = []
+  private latestOpenFiles: AppState['openFiles'] = []
   private flushTimer: ReturnType<typeof setTimeout> | null = null
   private prunedFor: AppState['openFiles'] | null = null
   private stopAwaitingBaselines: (() => void) | null = null
@@ -75,7 +75,7 @@ export class VisibleFileWatches {
 
   sync(targets: WatchTargets, openFiles: AppState['openFiles']): void {
     this.desired = targets
-    this.openFiles = openFiles
+    this.latestOpenFiles = openFiles
     this.clearTimer()
     if (targets.size > 0 || this.held.size > 0 || this.reconciled.size > 0) {
       this.flushTimer = setTimeout(() => {
@@ -90,7 +90,7 @@ export class VisibleFileWatches {
     this.stopAwaitingBaselines?.()
     this.stopAwaitingBaselines = null
     this.desired = new Map()
-    this.openFiles = []
+    this.latestOpenFiles = []
     this.prunedFor = null
     this.unsubscribe()
     for (const [key, held] of this.held) {
@@ -125,10 +125,10 @@ export class VisibleFileWatches {
   private prune(): void {
     // Why: a closed tab's next open reads fresh, so its last snapshot would only hide a change.
     // Why per open-files change: a tab switch must not walk every open file.
-    if (this.prunedFor === this.openFiles || this.reconciled.size === 0) {
+    if (this.prunedFor === this.latestOpenFiles || this.reconciled.size === 0) {
       return
     }
-    this.prunedFor = this.openFiles
+    this.prunedFor = this.latestOpenFiles
     let hasUnwanted = false
     for (const key of this.reconciled.keys()) {
       if (!this.desired.has(key)) {
@@ -139,7 +139,9 @@ export class VisibleFileWatches {
     if (!hasUnwanted) {
       return
     }
-    const open = new Set(this.openFiles.map((file) => documentKey(file.worktreeId, file.filePath)))
+    const open = new Set(
+      this.latestOpenFiles.map((file) => documentKey(file.worktreeId, file.filePath))
+    )
     for (const [key, { document }] of this.reconciled) {
       if (!this.desired.has(key) && !open.has(document)) {
         this.reconciled.delete(key)
