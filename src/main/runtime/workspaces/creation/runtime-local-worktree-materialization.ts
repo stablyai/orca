@@ -26,6 +26,7 @@ import { attributedSparsePresetId } from '../../../ipc/repos/sparse-preset-attri
 import type { WorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
 import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-worktree-meta'
 import { removeWorktree } from '../../../git/worktrees/removal/worktree-removal'
+import { pushTargetWithLocalBranch } from '../../../git/remotes/worktree-push-target-ownership'
 import {
   cleanupCompanionMembersForWorktree,
   materializeCompanionMembersForWorktree,
@@ -138,7 +139,9 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
         ...(checkoutExistingBranch || request.branchIntent === 'open-existing-v2'
           ? { preserveBranchOnDelete: true }
           : {}),
-        ...(configuredPushTarget ? { pushTarget: configuredPushTarget } : {}),
+        ...(configuredPushTarget
+          ? { pushTarget: pushTargetWithLocalBranch(configuredPushTarget, branchName) }
+          : {}),
         ...(sparseDirectories.length > 0
           ? {
               sparseDirectories,

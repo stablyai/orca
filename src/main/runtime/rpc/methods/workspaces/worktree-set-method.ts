@@ -83,6 +83,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
             ? { deliveredDiffCommentSnapshots: params.deliveredDiffCommentSnapshots }
             : {}),
           mobileDiffReview: params.mobileDiffReview,
+          mobileDiffReviewFileKey: params.mobileDiffReviewFileKey,
           ...(handedOverBotOwner ? { handedOverBotOwner } : {}),
           lineage:
             params.parentWorktree || params.crossStoreParent || params.noParent === true

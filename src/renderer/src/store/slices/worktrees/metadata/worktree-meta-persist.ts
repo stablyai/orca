@@ -24,6 +24,8 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { encodePushTargetClearForRuntimeRpc } from './hosted-review-link-update-encoding'
+import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { isLocalSharedUnreadUpdate } from '../../workspace-attention/shared-workspace-unread'
 
 type PendingWorktreeMetaWrite = {
   worktreeId: string
@@ -135,6 +137,10 @@ async function persistWorktreeMetaUntracked(
       ...(executionHostId ? { executionHostId } : {}),
       updates: updates
     })
+    return
+  }
+  // Shared-agent unread marks stay local; the owner's host refuses writes and owns its own marks.
+  if (sharedBotHostFor(target) !== null && isLocalSharedUnreadUpdate(updates)) {
     return
   }
   await assertWorkspaceAttachmentWriteCapability(target, updates)

@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { isWorkspaceBoardAvailable } from '../../../shared/settings/workspace-board-availability'
-import { createInitialFolderWorkspaceState } from '../../../shared/folder-workspaces/initial-folder-workspace-state'
+import { createInitialHomeWorkspaceState } from '../../persistence/loading-store/profile-loading/initial-home-workspace-state'
 import {
   createInitialHomeProject,
   discardInitialHomeProject
@@ -59,7 +59,7 @@ export async function initializeNewOrcaProfileState(
       undefined
     )
     const home = await createInitialHomeProject()
-    const initialState = home ? createInitialFolderWorkspaceState(seeded, home) : seeded
+    const initialState = home ? createInitialHomeWorkspaceState(seeded, home) : seeded
     let migrated: ReturnType<typeof migrateProfileStateToSqlite>
     try {
       migrated = migrateProfileStateToSqlite({

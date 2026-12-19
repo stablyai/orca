@@ -15,6 +15,7 @@ import { isWorkspaceLinkedItemSourceContextMatch } from '../../../shared/workspa
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { retireAtRestCommandContext } from '../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { removeWorkspaceSessionOwnerEverywhere } from './session-owner-removal'
+import { keepsWslMovedFolderSessions } from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { findRepoRowForHostScopedWrite } from '../tracking-repos/repo-update-operations'
 import { normalizeWorkspaceAttachmentUpdate } from '../../../shared/workspace-attachments/workspace-attachments'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
@@ -240,12 +241,18 @@ export class FolderWorkspacePersistenceOperations {
     if ((this.state.folderWorkspaces?.length ?? 0) === before) {
       return false
     }
-    removeWorkspaceSessionOwnerEverywhere(this.state, folderWorkspaceKey(id))
-    this.operations.removeWorkspaceLineageForRemovedFolder(id)
-    this.operations.pruneMobileClientTabSelections(
-      (worktreeId) => worktreeId === folderWorkspaceKey(id)
+    // A moved folder loses its local row only; its chats and the host's live copy stay.
+    const keepSessions = keepsWslMovedFolderSessions(existing)
+    if (!keepSessions) {
+      removeWorkspaceSessionOwnerEverywhere(this.state, folderWorkspaceKey(id))
+      this.operations.removeWorkspaceLineageForRemovedFolder(id)
+      this.operations.pruneMobileClientTabSelections(
+        (worktreeId) => worktreeId === folderWorkspaceKey(id)
+      )
+    }
+    this.operations.scheduleSave(
+      keepSessions ? ['folderWorkspaces'] : FOLDER_WORKSPACE_REMOVAL_DOMAINS
     )
-    this.operations.scheduleSave(FOLDER_WORKSPACE_REMOVAL_DOMAINS)
     notifyFolderWorkspaceOwnershipGone(existing, id)
     return true
   }

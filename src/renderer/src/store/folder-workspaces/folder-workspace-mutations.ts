@@ -33,6 +33,9 @@ import {
 } from './folder-workspace-catalog'
 import '../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { isLocalSharedUnreadUpdate } from '../slices/workspace-attention/shared-workspace-unread'
+import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
 
 /** Folder create/update/delete bodies; createRepoSlice loads them on first call. Update and delete
  *  take the store as it was when the caller invoked them, since they read it before their first await. */
@@ -73,6 +76,18 @@ export function createFolderWorkspaceMutationActions(
         return false
       }
       const ownerHostId = executionHostId ?? getRuntimeTargetHostId(target)
+      // Shared-agent unread marks stay local; the owner's host refuses writes and owns its own marks.
+      if (isSharedBotHost(ownerHostId) && isLocalSharedUnreadUpdate(updates)) {
+        set((s) => ({
+          folderWorkspaces: selectFolderWorkspaces(s).map((workspace) =>
+            workspace.id === folderWorkspaceId &&
+            getFolderWorkspaceHostId(workspace, s.projectGroups) === ownerHostId
+              ? { ...workspace, ...updates }
+              : workspace
+          )
+        }))
+        return true
+      }
       const sourceWorkspace = state.folderWorkspaces.find(
         (workspace) =>
           workspace.id === folderWorkspaceId &&
