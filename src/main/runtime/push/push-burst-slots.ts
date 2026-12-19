@@ -15,6 +15,9 @@ function slotKey(holder: string, subject: string): string {
 
 const digestHolder = (tokenDigest: string): string => `digest:${tokenDigest}`
 
+/** Room for a host's 2 s send retry after a fast failure; the asker adds network headroom on top. */
+export const PUSH_COVERAGE_ANSWER_BUDGET_MS = 3_000
+
 /** A phone's re-paired rows share its token digest, so they share one slot; a legacy row holds its own. */
 export function pushBurstHolder(deviceId: string, tokenDigest: string | undefined): string {
   return tokenDigest === undefined ? `device:${deviceId}` : digestHolder(tokenDigest)
@@ -67,12 +70,25 @@ export class PushBurstSlots {
       devices.flatMap(({ pushRegistration }) => pushRegistration?.tokenDigest ?? [])
     )
     const asked = [...new Set(request.tokenDigests)].filter((digest) => registered.has(digest))
-    const answers = asked.map(async (digest) => {
-      const slot = slotKey(digestHolder(digest), request.subject)
-      const at = this.reservedAt.get(slot)
-      const held = isNotificationCooldownActive(at, now)
-      return held && (await this.deliveries.get(slot)) === digest ? [digest] : []
+    // Answer before the asker gives up, so one stalled retry doesn't cost the other phones their coverage.
+    let answerNow = (): void => {}
+    const late = new Promise<undefined>((resolve) => {
+      answerNow = () => resolve(undefined)
     })
-    return (await Promise.all(answers)).flat()
+    const timer = setTimeout(answerNow, PUSH_COVERAGE_ANSWER_BUDGET_MS)
+    timer.unref?.()
+    try {
+      const answers = asked.map(async (digest) => {
+        const slot = slotKey(digestHolder(digest), request.subject)
+        const at = this.reservedAt.get(slot)
+        const held = isNotificationCooldownActive(at, now)
+        return held && (await Promise.race([this.deliveries.get(slot), late])) === digest
+          ? [digest]
+          : []
+      })
+      return (await Promise.all(answers)).flat()
+    } finally {
+      clearTimeout(timer)
+    }
   }
 }

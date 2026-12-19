@@ -7,7 +7,7 @@ import type {
 } from '../../../shared/automations/history/automation-run'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
-import type { AutomationRunWriter } from '../run-history/run-writer'
+import type { CancellableRunWriter } from '../run-history/run-writer'
 import type {
   AutomationBotLauncher,
   AutomationLauncher,
@@ -44,7 +44,7 @@ type DispatchContext = Pick<
   'runPrecheck' | 'markDispatchResult' | 'watchRun' | 'onLaunchTimedOut'
 > & {
   store: Store
-  runs: AutomationRunWriter
+  runs: CancellableRunWriter
   isActive(): boolean
   /** Read at each check: a window graph can close while the claim is acknowledged. */
   launcher(): AutomationLauncher | null
@@ -125,7 +125,7 @@ export async function requestAutomationDispatch(
     })
   }
   const returnDurable = async (current: AutomationRun) => {
-    await ctx.store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+    await ctx.store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
     return current
   }
 
@@ -181,6 +181,7 @@ export async function requestAutomationDispatch(
       automation,
       run,
       target: launchTarget,
+      trackCompletion: ctx.runs.trackCompletion,
       // The status check and the store write share one synchronous step, so a settled run stays settled.
       transition: (result) => {
         const current = readRun()

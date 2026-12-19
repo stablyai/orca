@@ -84,7 +84,7 @@ describe('cuts of a turn whose turn row predates the loaded tail', () => {
   it('reads the usage-limit cut and current turn from the host latestTurn', () => {
     const items = tail(usageLimitRow)
     const turn = latestTurn('failure')
-    const cut = { turnItemId: TURN, resetsAt: 9000, turnEndedAt: 1500 }
+    const cut = { turnItemId: TURN, resetsAt: 9000, window: 'session', turnEndedAt: 1500 }
     expect(latestNativeChatUsageLimitCut(items, [], undefined, turn)).toEqual(cut)
     expect(latestUnresolvedNativeChatUsageLimitCut(items, [], undefined, turn)).toEqual(cut)
     expect(latestNativeChatTurnItemIdSinceSend(items, [], turn)).toBe(TURN)

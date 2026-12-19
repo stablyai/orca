@@ -1,6 +1,28 @@
 import React, { useEffect, useId, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useAppStore } from '@/store/index'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  getRepoExecutionHostId,
+  normalizeExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import {
+  MAIN_WINDOW_KEY,
+  type WindowClaims,
+  type WorkspaceWindowClaim
+} from '../../../../../../shared/window-ownership/window-claims'
+import type { WindowMoveDestinationsResult } from '../../../../../../shared/window-ownership/window-ownership-contracts'
+import {
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '../../../../../../shared/workspace/identity/workspace-scope'
+import { readHostBots } from '@/lib/bot-catalog-snapshot'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import {
+  getWindowMoveDestinations,
+  ownerWindowKeyOfProject
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { isEventTargetInsideCurrentTarget } from '../../workspace-card/controller/worktree-card-dom-events'
 import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model'
 import {
@@ -31,6 +53,7 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     effectiveSelectedWorktrees,
     menuOpen,
     onContextMenuSelect,
+    repo,
     scopeRef,
     setContextWorktrees,
     setDeveloperMenuRevealed,
@@ -41,6 +64,12 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
   } = model
   const portalScope = useId()
   const [openedFromAgentRow, setOpenedFromAgentRow] = useState(false)
+  const [openedWorkspaceClaim, setOpenedWorkspaceClaim] = useState<WorkspaceWindowClaim | null>(
+    null
+  )
+  const [windowDestinations, setWindowDestinations] = useState<WindowMoveDestinationsResult | null>(
+    null
+  )
   // Match by event (capture and portal opens order the report differently); outlives close for focus return.
   const [openEvent, setOpenEvent] = useState<Event | null>(null)
   const [reportedRow, reportAgentRow] = useState<AgentRowMenuTarget | null>(null)
@@ -55,18 +84,84 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     menuOpen || model.createGroupDialogOpen || Boolean(model.parentPicker)
   )
 
+  function handleMenuOpenChange(open: boolean): void {
+    if (!open) {
+      setWindowDestinations(null)
+    }
+    setMenuOpenState(open)
+  }
+
   function openContextMenu(event: React.MouseEvent<HTMLDivElement>, fromPortal = false): void {
     event.preventDefault()
     contextMenuOpenedAtRef.current = Date.now()
     window.dispatchEvent(new Event(CLOSE_ALL_CONTEXT_MENUS_EVENT))
+    const nextWorktrees = fromPortal
+      ? [worktree]
+      : (onContextMenuSelect?.(event) ?? effectiveSelectedWorktrees)
     setDeveloperMenuRevealed(event.altKey)
     setOpenedFromAgentRow(fromPortal || isFromWorkspaceAgentRow(event.currentTarget, event.target))
     setOpenEvent(event.nativeEvent)
-    setContextWorktrees(
-      fromPortal ? [worktree] : (onContextMenuSelect?.(event) ?? effectiveSelectedWorktrees)
-    )
+    setContextWorktrees(nextWorktrees)
     const bounds = event.currentTarget.getBoundingClientRect()
     setMenuPoint({ x: event.clientX - bounds.left, y: event.clientY - bounds.top })
+
+    if (nextWorktrees.length > 1 || worktree.isArchived) {
+      setOpenedWorkspaceClaim(null)
+      setWindowDestinations(null)
+      setMenuOpenState(true)
+      return
+    }
+
+    const state = useAppStore.getState()
+    const hostId =
+      normalizeExecutionHostId(worktree.hostId) ??
+      (repo ? getRepoExecutionHostId(repo) : null) ??
+      getResolvedExecutionHostIdForWorktree(state, worktree.id) ??
+      LOCAL_EXECUTION_HOST_ID
+    const workspaceClaim: WorkspaceWindowClaim = {
+      kind: 'workspace',
+      hostId,
+      workspaceKey: worktree.id,
+      ...(worktree.instanceId ? { instanceId: worktree.instanceId } : {})
+    }
+    const isBotHome =
+      parseWorkspaceKey(worktree.id)?.type === 'folder' &&
+      readHostBots(hostId).some((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === worktree.id)
+    const projectOwnerKey = repo ? ownerWindowKeyOfProject(hostId, repo.id) : MAIN_WINDOW_KEY
+    const enclosingProjectWindow =
+      repo && projectOwnerKey !== MAIN_WINDOW_KEY
+        ? { windowKey: projectOwnerKey, label: repo.displayName }
+        : null
+    const describeWindow = (entry: WindowClaims): string | null => {
+      const primary = entry.claims[0]
+      if (!primary) {
+        return null
+      }
+      if (primary.kind === 'project') {
+        const ownerRepo = state.repos.find(
+          (candidate) =>
+            candidate.id === primary.repoId && getRepoExecutionHostId(candidate) === primary.hostId
+        )
+        return ownerRepo?.displayName ?? null
+      }
+      if (primary.kind === 'workspace') {
+        const ownerWorktree = state.getKnownWorktreeById(primary.workspaceKey, primary.hostId)
+        return ownerWorktree?.displayName || null
+      }
+      if (primary.kind === 'bot') {
+        return readHostBots(primary.hostId).find((bot) => bot.id === primary.botId)?.name ?? null
+      }
+      return null
+    }
+
+    setOpenedWorkspaceClaim(workspaceClaim)
+    setWindowDestinations(
+      getWindowMoveDestinations(workspaceClaim, {
+        isBotHome,
+        enclosingProjectWindow,
+        describeWindow
+      })
+    )
     setMenuOpenState(true)
   }
 
@@ -111,8 +206,15 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
             model={model}
             openedFromAgentRow={openedFromAgentRow}
             agentRow={matchedRow}
-            // Keyboard-opened contextmenu events carry no pointer type.
-            openedFromKeyboard={openEvent instanceof PointerEvent && openEvent.pointerType === ''}
+            // Chromium reports Shift+F10 as a mouse context menu with no button.
+            openedFromKeyboard={
+              openEvent instanceof PointerEvent &&
+              (openEvent.pointerType === '' ||
+                (openEvent.pointerType === 'mouse' && openEvent.button === -1))
+            }
+            workspaceClaim={openedWorkspaceClaim}
+            windowDestinations={windowDestinations}
+            onMenuOpenChange={handleMenuOpenChange}
           />
         </React.Suspense>
       ) : null}

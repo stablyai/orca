@@ -7,6 +7,7 @@
  * - Protobuf pbbp2.Frame / pbbp2.Header, DataCache reassembly & ACK: 101512-101969, 102241-102329, 102910-103004 (see ./lark-pbbp2.ts)
  * - Default WSConfig (120s ping, -1 reconnectCount, 120s interval, 30s nonce) & enums: 102193-102239, 102331-102370
  * - Liveness pong watchdog & detachSocket error sink (node-sdk#197): 102498-102544
+ *   (Liveness intentionally differs: the deadline runs from the first unanswered ping; only inbound frames clear it.)
  * - Endpoint discovery POST /callback/ws/endpoint & error classification: 102584-102656
  * - WebSocket handshake, handshakeTimeoutMs & reconnect loop (nonce/interval/count): 102657-102857
  * - Control pingLoop (method=0, type=ping, SeqID=0, LogID=0, service=serviceId): 102858-102877
@@ -132,7 +133,14 @@ export class LarkWsClient {
     return new Promise<boolean>((resolve) => {
       let ws: WebSocket
       try {
-        ws = new WebSocket(url, { agent: this.wsAgentFor(url) })
+        const handshakeTimeout =
+          (this.opts.handshakeTimeoutMs ?? 0) > 0 ? this.opts.handshakeTimeoutMs : 15_000
+        ws = new WebSocket(url, {
+          agent: this.wsAgentFor(url),
+          perMessageDeflate: false,
+          maxPayload: 4 * 1024 * 1024,
+          handshakeTimeout
+        })
       } catch {
         resolve(false)
         return
@@ -248,7 +256,9 @@ export class LarkWsClient {
     if (socket.readyState === WebSocket.OPEN) {
       socket.send(encodeLarkPingFrame(this.serviceId), noopErrorSink)
       const timeoutMs = (this.opts.pingTimeoutSec ?? 0) * 1000
-      if (timeoutMs > 0) {
+      // Keep the first unanswered ping's deadline: re-arming on every ping would postpone
+      // the timeout forever whenever the server's PingInterval is shorter than it.
+      if (timeoutMs > 0 && this.timers.liveness === undefined) {
         this.armTimer('liveness', timeoutMs, () => {
           if (this.isActive(socket, gen)) {
             terminateSafe(socket)

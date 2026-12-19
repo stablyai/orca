@@ -1,5 +1,34 @@
 export type BrowserPageBoxSize = { width: number; height: number }
 
+export type BrowserPageViewportScrollState = {
+  scrollLeft: number
+  scrollTop: number
+  maxScrollLeft: number
+  maxScrollTop: number
+}
+
+export function readBrowserPageViewportScrollState(
+  scroller: HTMLElement
+): BrowserPageViewportScrollState {
+  return {
+    scrollLeft: Math.max(0, scroller.scrollLeft),
+    scrollTop: Math.max(0, scroller.scrollTop),
+    maxScrollLeft: Math.max(0, scroller.scrollWidth - scroller.clientWidth),
+    maxScrollTop: Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+  }
+}
+
+export function subscribeBrowserPageViewportScroll(
+  scroller: HTMLDivElement | null,
+  listener: () => void
+): () => void {
+  if (!scroller) {
+    return () => {}
+  }
+  scroller.addEventListener('scroll', listener, { passive: true })
+  return () => scroller.removeEventListener('scroll', listener)
+}
+
 export type BrowserPageBoxElements = {
   content: HTMLDivElement
   scroller: HTMLDivElement

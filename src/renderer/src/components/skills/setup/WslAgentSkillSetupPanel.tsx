@@ -58,6 +58,8 @@ export function WslAgentSkillSetupPanel({
   onRecheck,
   freshnessSkillName
 }: WslAgentSkillSetupPanelProps): React.JSX.Element {
+  const checklist = variant === 'checklist'
+  const isRow = variant === 'row' || checklist
   const t = useTranslate()
   const resolvedInstallLabel =
     installLabel ?? t('auto.components.settings.AgentSkillSetupPanel.installLabel', 'Install')
@@ -215,7 +217,7 @@ export function WslAgentSkillSetupPanel({
       </IntegrationStatusPill>
     ) : installed ? (
       freshnessSkillName ? (
-        <SkillFreshnessStatusPill skillName={freshnessSkillName} hideCurrent={variant === 'row'} />
+        <SkillFreshnessStatusPill skillName={freshnessSkillName} hideCurrent={isRow} />
       ) : (
         <IntegrationStatusPill tone="connected">
           {t('auto.components.settings.AgentSkillSetupPanel.9fcebceb2a', 'Installed')}
@@ -228,9 +230,7 @@ export function WslAgentSkillSetupPanel({
     )
 
   const actionRow = (
-    <div
-      className={cn('flex flex-wrap items-center gap-2', variant === 'row' ? 'shrink-0' : 'mt-3')}
-    >
+    <div className={cn('flex flex-wrap items-center gap-2', isRow ? 'shrink-0' : 'mt-3')}>
       {(!installed || showInstallWhenInstalled) && setupCommandFailedCode === null ? (
         <Button
           type="button"
@@ -254,7 +254,7 @@ export function WslAgentSkillSetupPanel({
       {setupCommandFailedCode !== null || !installed || showRecheckWhenInstalled ? (
         <Button
           type="button"
-          variant="ghost"
+          variant={checklist ? 'outline' : 'ghost'}
           size="sm"
           className="gap-1.5"
           onClick={() => {
@@ -290,6 +290,7 @@ export function WslAgentSkillSetupPanel({
     </div>
   )
 
+  const cardPadding = terminalOpen ? 'px-5 pt-5 pb-2' : 'px-5 pt-5 pb-5'
   return (
     <div
       className={cn(
@@ -298,11 +299,10 @@ export function WslAgentSkillSetupPanel({
         className
       )}
     >
-      <div
-        className={variant === 'card' ? cn('px-5 pt-5', terminalOpen ? 'pb-2' : 'pb-5') : 'pt-1.5'}
-      >
-        {variant === 'row' ? (
+      <div className={cn(variant === 'card' ? cardPadding : !checklist && 'pt-1.5')}>
+        {isRow ? (
           <SkillSetupRow
+            checklist={checklist}
             title={
               <span className="flex flex-wrap items-center gap-2">
                 <span>{title}</span>

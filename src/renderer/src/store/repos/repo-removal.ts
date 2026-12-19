@@ -1,11 +1,10 @@
-import { runEnclosingWorktreeRemoval } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import {
-  getWorktreeIdFromVisitKey,
-  getWorktreeVisitKey
+  getWorktreeVisitKey,
+  pruneRepoVisitTimestamps
 } from '@/lib/workspace/activation/worktree-visit-recency'
 import { omitSparsePresetsForRepos } from '../slices/worktrees/create/sparse-presets'
 import { repoMatchesHostIdentity, worktreeBelongsToHost } from './repo-host-identity'
@@ -36,56 +35,10 @@ import {
 import { toastProjectRemovalFailure } from './repo-removal-failure-toast'
 import { replayPendingRuntimeRepoRemovalsIfReady } from './pending-runtime-repo-removal-replay'
 import { isRuntimeEnvironmentRegistered } from './runtime-environment-registration'
+import { getKnownRepoWorktreeIds } from './repo-worktree-ids'
 
-type HostScopedWorktreeRef = { id: string; hostId?: string }
-
-type RepoWorktreeCatalog = {
-  worktreesByRepo: Readonly<Record<string, readonly HostScopedWorktreeRef[] | undefined>>
-  detectedWorktreesByRepo: Readonly<
-    Record<string, { worktrees: readonly HostScopedWorktreeRef[] } | undefined>
-  >
-}
-
-export function getKnownRepoWorktreeIds(
-  state: RepoWorktreeCatalog,
-  projectId: string,
-  hostId?: string
-): string[] {
-  const ids = new Set<string>()
-  for (const worktree of state.worktreesByRepo[projectId] ?? []) {
-    if (!hostId || worktreeBelongsToHost(worktree, hostId)) {
-      ids.add(worktree.id)
-    }
-  }
-  for (const worktree of state.detectedWorktreesByRepo[projectId]?.worktrees ?? []) {
-    if (!hostId || worktreeBelongsToHost(worktree, hostId)) {
-      ids.add(worktree.id)
-    }
-  }
-  return [...ids]
-}
-
-/** Terminal tabs that removing this project's host row will close. */
-export function countOpenRepoTerminalTabs(
-  state: RepoWorktreeCatalog & {
-    tabsByWorktree: Readonly<Record<string, readonly { id: string }[] | undefined>>
-    ptyIdsByTabId: Readonly<Record<string, readonly string[] | undefined>>
-  },
-  projectId: string,
-  hostId: string
-): number {
-  let count = 0
-  for (const worktreeId of getKnownRepoWorktreeIds(state, projectId, hostId)) {
-    for (const tab of state.tabsByWorktree[worktreeId] ?? []) {
-      if ((state.ptyIdsByTabId[tab.id]?.length ?? 0) > 0) {
-        count += 1
-      }
-    }
-  }
-  return count
-}
-
-export function createRepoRemovalActions(
+/** removeProject body; createRepoSlice keeps the enclosing-removal scope eager and loads this on first use. */
+export function createRemoveProjectBody(
   set: Parameters<StateCreator<AppState>>[0],
   get: Parameters<StateCreator<AppState>>[1]
 ): Pick<RepoSlice, 'removeProject'> {
@@ -176,7 +129,11 @@ export function createRepoRemovalActions(
           }
         }
 
-        get().clearOrcaHookTrustForRepo(projectId)
+        get().clearOrcaHookTrustForRepo(
+          projectId,
+          removeLocallyOnly || vmServerDestroyed || hostGone ? undefined : ownerHostId,
+          { silent: true }
+        )
         const repoPath = get().repos.find((repo) =>
           repoMatchesHostIdentity(repo, projectId, ownerHostId)
         )?.path
@@ -261,20 +218,13 @@ export function createRepoRemovalActions(
           )
           // Without sibling ownership, remove all timestamps including unhydrated SSH entries; otherwise keep cleanup host-scoped.
           const repoIdFullyRemoved = !nextRepos.some((r) => r.id === projectId)
-          let nextLastVisitedAtByWorktreeId = s.lastVisitedAtByWorktreeId
-          for (const id of Object.keys(s.lastVisitedAtByWorktreeId)) {
-            const rawId = getWorktreeIdFromVisitKey(id)
-            if (
-              (ownerHostId && removedVisitKeys.has(id)) ||
+          const nextLastVisitedAtByWorktreeId = pruneRepoVisitTimestamps(
+            s.lastVisitedAtByWorktreeId,
+            (id, rawId) =>
+              Boolean(ownerHostId && removedVisitKeys.has(id)) ||
               (!ownerHostId && worktreeIdSet.has(rawId)) ||
               (repoIdFullyRemoved && getRepoIdFromWorktreeId(rawId) === projectId)
-            ) {
-              if (nextLastVisitedAtByWorktreeId === s.lastVisitedAtByWorktreeId) {
-                nextLastVisitedAtByWorktreeId = { ...s.lastVisitedAtByWorktreeId }
-              }
-              delete nextLastVisitedAtByWorktreeId[id]
-            }
-          }
+          )
           const survivingRepoIds = new Set(nextRepos.map((r) => r.id))
           const removedRepoIds = s.repos.filter((r) => !survivingRepoIds.has(r.id)).map((r) => r.id)
           return {
@@ -319,11 +269,5 @@ export function createRepoRemovalActions(
       }
     }
   }
-  return {
-    removeProject: (projectId, options) =>
-      runEnclosingWorktreeRemoval(
-        options.automaticCleanup ? null : { hostId: options.hostId, repoId: projectId },
-        () => actions.removeProject(projectId, options)
-      )
-  }
+  return actions
 }

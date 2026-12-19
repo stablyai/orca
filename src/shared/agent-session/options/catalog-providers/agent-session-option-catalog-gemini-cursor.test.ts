@@ -36,4 +36,18 @@ describe('CURSOR_SESSION_OPTION_CATALOG.composeModelValue', () => {
       })
     ).toBe('/model gpt-5.4-fast')
   })
+
+  it('prefixes cursor- only on suffixed Grok 4.6/4.5 ids, matching `cursor-agent models`', () => {
+    expect(compose('grok-4.6', {})).toBe('grok-4.6')
+    expect(compose('grok-4.6', { effort: 'high', fastMode: false })).toBe('cursor-grok-4.6-high')
+    expect(compose('grok-4.5', { effort: 'medium', fastMode: true })).toBe(
+      'cursor-grok-4.5-medium-fast'
+    )
+    // Newer Grok stays unprefixed, matching `cursor-agent models`.
+    expect(compose('grok-4.7', { effort: 'high', fastMode: false })).toBe('grok-4.7-high')
+    // Full CLI variants pass through unchanged.
+    expect(compose('cursor-grok-4.6-high', { effort: 'low', fastMode: false })).toBe(
+      'cursor-grok-4.6-high'
+    )
+  })
 })

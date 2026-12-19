@@ -23,7 +23,8 @@ describe('terminal path helpers', () => {
   describe('shared terminal file-link tap conformance', () => {
     // Desktop offers every reading at the tap and lets the host's existence check choose.
     it.each(TERMINAL_FILE_LINK_TAP_CONFORMANCE_CASES)('$name', (testCase) => {
-      const readings = readingsAt(testCase.lineText, columnForTerminalFileLinkTap(testCase))
+      const { lineText, windowsHost } = testCase
+      const readings = readingsAt(lineText, columnForTerminalFileLinkTap(testCase), windowsHost)
       if (testCase.expected) {
         expect(readings).toContainEqual(testCase.expected)
       } else {
@@ -170,8 +171,8 @@ describe('terminal path helpers', () => {
       expect(linksAt(11).links).toMatchObject([
         { pathText: 'notes.txt', line: 3, column: null, displayText: 'notes.txt:3' }
       ])
-      expect(linksAt(12)).toEqual({ links: [], guesses: [] })
-      expect(linksAt(13)).toEqual({ links: [], guesses: [] })
+      expect(linksAt(12)).toEqual({ links: [], guesses: [], repoRootGuesses: [] })
+      expect(linksAt(13)).toEqual({ links: [], guesses: [], repoRootGuesses: [] })
     } finally {
       terminal.dispose()
     }
@@ -269,11 +270,13 @@ describe('terminal path helpers', () => {
     ['C:\\src\\Main.vala:3.2-3.5: error', 5, 'C:\\src\\Main.vala', 3, 2],
     ['src/parser.y:12.5-14: error: unexpected', 3, 'src/parser.y', 12, 5],
     ['/home/u/app/grammar.yy:3.1-4.9: error', 10, '/home/u/app/grammar.yy', 3, 1],
+    ['src/main.sml:3.5-3.10 Error: unbound variable', 3, 'src/main.sml', 3, 5],
+    ['/home/u/app/Main.fun:12.7 Error: syntax error', 12, '/home/u/app/Main.fun', 12, 7],
     ['see src/a.ts:12.5 here', 5, 'src/a.ts', 12, null],
     ['src/main.vala:12,15: error', 3, 'src/main.vala', 12, null],
     ['src/parser.y:12,15: error', 3, 'src/parser.y', 12, null]
   ])(
-    'reads the column Vala and Bison print after the line in %s',
+    'reads the column Vala, Bison and SML/NJ print after the line in %s',
     (lineText, hoverColumn, pathText, line, column) => {
       expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
     }
@@ -350,7 +353,9 @@ describe('terminal path helpers', () => {
   it.each([
     ['  File "src/a.ml", line 12, characters 5-10:', 8, 'src/a.ml', 12, 6],
     ['File "./src/a.v", line 3, characters 0-4:', 6, './src/a.v', 3, 1],
-    ['File "src/a.ml", line 12, characters 5x:', 8, 'src/a.ml', 12, null]
+    ['File "src/a.ml", line 12, characters 5x:', 8, 'src/a.ml', 12, null],
+    ['File "bin/main.ml", lines 5-7, characters 2-10:', 8, 'bin/main.ml', 5, 3],
+    ['File "bin/main.ml", lines 5-7:', 8, 'bin/main.ml', 5, null]
   ])(
     'reads the column OCaml, Reason and Coq print after the line in %s',
     (lineText, hoverColumn, pathText, line, column) => {
@@ -421,6 +426,8 @@ describe('terminal path helpers', () => {
     ['boom at a.pl line 3.', 9, 'a.pl', 3],
     ['boom at /home/u/lib/Foo.pm line 42, <STDIN> line 1.', 12, '/home/u/lib/Foo.pm', 42],
     ['PHP Warning:  Undefined variable $y in /home/u/a.php on line 12', 41, '/home/u/a.php', 12],
+    ['Breakpoint 1 at 0x1155: file a.c, line 3.', 30, 'a.c', 3],
+    ['Assertion failed: (x > 0), function main, file a.c, line 12.', 48, 'a.c', 12],
     ['./deploy.sh: line 7: foo: command not found', 3, './deploy.sh', 7],
     ['/home/u/app/script.groovy: 5: unexpected token: }', 3, '/home/u/app/script.groovy', 5],
     ['script.groovy: 12: Apparent variable', 2, 'script.groovy', 12],
@@ -457,6 +464,16 @@ describe('terminal path helpers', () => {
     ['src/main.js (3:7)', 2, 'src/main.js', 3, 8],
     ['[plugin babel] src/a.js (12:5): Unexpected token', 15, 'src/a.js', 12, 6],
     ['/home/u/src/a.js (12:0)', 3, '/home/u/src/a.js', 12, 1],
+    // MSBuild's diagnostic origin may span a range; the link opens at its start.
+    ['C:\\src\\Program.cs(12-14): warning CS0168: unused', 4, 'C:\\src\\Program.cs', 12, null],
+    ['/home/u/src/Program.cs(12-14): warning CS0168', 3, '/home/u/src/Program.cs', 12, null],
+    ['C:\\src\\Program.cs(12-14,5): error CS1002', 4, 'C:\\src\\Program.cs', 12, 5],
+    ['/home/u/src/Program.cs(12-14,5): error CS1002', 3, '/home/u/src/Program.cs', 12, 5],
+    ['C:\\src\\Program.cs(12,5-9): error CS1002', 4, 'C:\\src\\Program.cs', 12, 5],
+    ['/home/u/src/Program.cs(12,5-9): error CS1002', 3, '/home/u/src/Program.cs', 12, 5],
+    ['C:\\src\\Program.cs(12,5,12,9): error CS0103', 4, 'C:\\src\\Program.cs', 12, 5],
+    ['/home/u/src/Program.cs(12,5,12,9): error CS0103', 3, '/home/u/src/Program.cs', 12, 5],
+    ['see math.ts(12,5,12,9) for details', 5, 'math.ts', null, null],
     ['see a.js (12:x)', 5, 'a.js', null, null]
   ])(
     'reads the line and column MSVC, dotnet, VB, Bicep, Nim, FreePascal, GHC and Rollup print after %s',

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import {
@@ -24,7 +24,7 @@ export function useWorktreeVisibilityDefaults(scope: SettingsHostScope): {
   const ownerHostId = getRuntimeTargetHostId(scope.target)
   const environmentId = runtimeTargetEnvironmentId(scope.target)
   const load = appStoreActions.loadWorktreeVisibilityDefaults
-  const defaults = useAppStore((state) => state.worktreeVisibilityDefaultsByHost[ownerHostId])
+  const defaults = useAppStoreEntry('worktreeVisibilityDefaultsByHost', ownerHostId)
   const connected = useRuntimeHostStatusSelector(environmentId, (entry) =>
     isConnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry))
   )

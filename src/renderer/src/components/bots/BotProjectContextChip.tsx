@@ -9,7 +9,7 @@ import {
   Sparkles
 } from 'lucide-react'
 import type { Bot } from '../../../../shared/bot-types'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { openManageProjectsSettings } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
@@ -30,9 +30,9 @@ export function BotProjectContextChip({
 }: BotProjectContextChipProps): React.JSX.Element | null {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const projects = useAppStore((state) => state.projects)
-  const repos = useAppStore((state) => state.repos)
-  const projectHostSetups = useAppStore((state) => state.projectHostSetups)
+  const projects = useAppStoreKey('projects')
+  const repos = useAppStoreKey('repos')
+  const projectHostSetups = useAppStoreKey('projectHostSetups')
 
   const project = bot.projectId
     ? (projects.find((entry) => entry.id === bot.projectId) ?? null)

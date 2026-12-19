@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ExternalLink, FolderPlus, GitBranchPlus, Star, X } from 'lucide-react'
 import { cn } from '../../../lib/class-names'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
@@ -11,11 +11,14 @@ import {
 } from './landing-preflight-dismissal'
 import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { NewWorkspaceComposerModal } from '@/components/new-workspace/composer/new-workspace-composer-modal-preload'
 import { useTranslate } from '@/i18n/use-translate'
 import { hasGitHubBackedProject, type PreflightIssue } from './landing-preflight-issues'
 import { useLandingPreflightRuntime } from './landing-preflight-runtime'
 import { useLandingOrcaStarState, type LandingStarState } from './landing-github-star-state'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { openProjectWindowCreateComposer } from '@/lib/workspace/creation/project-window-create-target'
+import { isProjectWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   LANDING_ACTION_BUTTON_CLASS,
   LandingBrand,
@@ -216,7 +219,7 @@ function PreflightBanner({
 
 export default function Landing(): React.JSX.Element {
   const t = useTranslate()
-  const repos = useAppStore((s) => s.repos)
+  const repos = useAppStoreKey('repos')
   const openModal = appStoreActions.openModal
 
   const createActionLabel =
@@ -251,6 +254,14 @@ export default function Landing(): React.JSX.Element {
     previousWorktreeShortcut
   ])
 
+  const projectScoped = isProjectWindow()
+  const handleCreateWorkspace = (): void => {
+    if (projectScoped && openProjectWindowCreateComposer('unknown')) {
+      return
+    }
+    openModal('new-workspace-composer', { telemetrySource: 'unknown' })
+  }
+
   return (
     <div className="absolute inset-0 flex items-center justify-center bg-background">
       <div className="w-full max-w-lg px-6">
@@ -269,14 +280,18 @@ export default function Landing(): React.JSX.Element {
           </p>
 
           <div className="flex items-center justify-center gap-2.5 flex-wrap">
-            <button className={LANDING_ACTION_BUTTON_CLASS} onClick={() => openModal('add-repo')}>
-              <FolderPlus className="size-3.5" />
-              {t('auto.components.Landing.f9eaa9e12d', 'Add project')}
-            </button>
+            {!projectScoped && (
+              <button className={LANDING_ACTION_BUTTON_CLASS} onClick={() => openModal('add-repo')}>
+                <FolderPlus className="size-3.5" />
+                {t('auto.components.Landing.f9eaa9e12d', 'Add project')}
+              </button>
+            )}
 
             <button
               className={LANDING_ACTION_BUTTON_CLASS}
-              onClick={() => openModal('new-workspace-composer', { telemetrySource: 'unknown' })}
+              onClick={handleCreateWorkspace}
+              onPointerEnter={NewWorkspaceComposerModal.preload}
+              onFocus={NewWorkspaceComposerModal.preload}
             >
               <GitBranchPlus className="size-3.5" />
               {createActionLabel}

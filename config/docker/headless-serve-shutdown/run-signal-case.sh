@@ -21,6 +21,9 @@ esac
 state_dir=$(mktemp -d "/tmp/orca-shutdown-${signal_name}.XXXXXX")
 stdout_log="$state_dir/stdout.log"
 stderr_log="$state_dir/stderr.log"
+# Pre-create logs before `&` so polling never races the background child's redirection open().
+: >"$stdout_log"
+: >"$stderr_log"
 ulimit -c 0
 
 sleep 300 &
@@ -54,12 +57,12 @@ esac
 setsid env -u DISPLAY "${entrypoint[@]}" serve --port 0 --pairing-address 127.0.0.1 --json \
   >"$stdout_log" 2>"$stderr_log" &
 app_pid=$!
-app_start_ticks=$(awk '{print $22}' "/proc/$app_pid/stat")
+app_start_ticks=$(awk '{print $22}' "/proc/$app_pid/stat" 2>/dev/null || true)
 
-# Poll finite snapshots: jq inputs waits for EOF under first(), leaking tail -F observers past the timeout.
+# Poll finite snapshots in jq directly so first() neither leaks tail -F nor triggers SIGPIPE under pipefail.
 read_ready_line() {
-  sed -u -n 's/^[^{]*//p' "$stdout_log" \
-    | jq --unbuffered -Rnc 'first(inputs | fromjson? | select(.type == "orca_server_ready" and .schemaVersion == 1))'
+  jq -Rnc 'first(inputs | sub("^[^{]*"; "") | fromjson? | select(.type == "orca_server_ready" and .schemaVersion == 1))' \
+    "$stdout_log"
 }
 
 ready_line=''

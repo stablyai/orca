@@ -133,6 +133,7 @@ export function Access({
           </Label>
           <Input
             id="imessage-owner"
+            disabled={busy}
             placeholder={t('bots.imessage.ownerPlaceholder', '+1 415 555 0123 or maya@example.com')}
             aria-invalid={!!ownerError}
             aria-describedby={ownerError ? 'imessage-owner-error' : undefined}

@@ -1,0 +1,12 @@
+diff --git a/dist/chunks/cli-api.9v9AxcPO.js b/dist/chunks/cli-api.9v9AxcPO.js
+--- a/dist/chunks/cli-api.9v9AxcPO.js
++++ b/dist/chunks/cli-api.9v9AxcPO.js
+@@ -12538,7 +12538,7 @@
+ 	getExternalSourceMap(project, file) {
+ 		if (project.vite.moduleGraph.getModuleById(file)?.transformResult) return;
+ 		if (!this.externalSourceMaps.has(file)) {
+-			const map = existsSync(file) ? extractSourcemapFromFile(readFileSync(file, "utf-8"), file)?.map : void 0;
++			const map = existsSync(file) && statSync(file).isFile() ? extractSourcemapFromFile(readFileSync(file, "utf-8"), file)?.map : void 0;
+ 			this.externalSourceMaps.set(file, map);
+ 		}
+ 		return this.externalSourceMaps.get(file);

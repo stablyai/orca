@@ -22,7 +22,7 @@ export function connectorBrowserChoices(
     return ['regular', 'local']
   }
   if (returnKind === 'loopback') {
-    return pairedFallback ? ['paired', 'regular'] : ['paired']
+    return pairedFallback ? ['regular', 'paired'] : ['paired']
   }
   return ['regular', 'local', 'paired']
 }

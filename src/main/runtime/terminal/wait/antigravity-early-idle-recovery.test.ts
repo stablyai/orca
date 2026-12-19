@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import { waitForWorkerStartComposer } from './launched-agent-composer-readiness'
 import { evaluateTuiIdle } from './tui-idle-evidence'
 import { ptyTuiIdleEvidence, type TuiIdleEvidenceSource } from './tui-idle-evidence-source'
 
@@ -32,6 +33,105 @@ const COMPOSER_MOUNT_CHUNK =
   `? for shortcuts\r\x1b[2A\x1b[2C\x1b[?25h`
 const HEADER_CURSOR_UP_REDRAW =
   '\x1b[?25l\x1b[6A\x1b[36C (Google AI Ultra)\n\n\n\n\n\n\x1b[54D\x1b[?25h'
+
+describe('Antigravity full-screen composer readiness (#67170)', () => {
+  it('dispatches once to an idle full-screen Antigravity composer while keeping startup and input holds', async () => {
+    const runtime = new OrcaRuntimeService()
+    const ptyId = 'pty-agy-full-screen'
+    const writes: string[] = []
+    const prompt = 'Read the test brief.'
+    let seq = 1
+    const fullScreenReady = COMPOSER_MOUNT_CHUNK.replace(
+      '\x1b[?1049l\r\x1b[J',
+      '\x1b[?1049h\x1b[H\x1b[2J'
+    )
+      .replace('Antigravity CLI 1.5.29', 'Antigravity CLI 1.5.30')
+      .replace(
+        'Auto mode: edits & safe commands auto-approved',
+        'Accept-edits mode: file edits auto-approved'
+      )
+    const fullScreenWithStatus = fullScreenReady.replace('? for shortcuts', '0% context')
+    runtime.setPtyController({
+      write: (_id, data) => {
+        writes.push(data)
+        if (data.includes(AGENT_PROMPT_BRACKETED_PASTE_END)) {
+          queueMicrotask(() => {
+            runtime.onPtyData(
+              ptyId,
+              `\x1b[H\x1b[2J${RULE}\r\n> ${prompt}\r\n${RULE}\r\n? for shortcuts\r\x1b[2A\x1b[22C`,
+              ++seq
+            )
+          })
+        }
+        return true
+      },
+      kill: () => true,
+      getForegroundProcess: async () => 'agy',
+      getSize: () => ({ cols: 120, rows: 35 })
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matches runtime PTY test harness internals.
+    const internals = runtime as unknown as {
+      registerPty: (id: string, worktreeId: string) => void
+      issuePtyHandle: (pty: RuntimePtyWorktreeRecord) => string
+      ptysById: Map<string, RuntimePtyWorktreeRecord>
+      headlessTerminals: Map<string, { writeChain: Promise<void> }>
+    }
+    internals.registerPty(ptyId, 'wt-agy-full-screen')
+    const pty = internals.ptysById.get(ptyId)!
+    pty.launchCommandAgent = 'antigravity'
+    const handle = internals.issuePtyHandle(pty)
+    const paint = async (frame: string): Promise<void> => {
+      runtime.onPtyData(ptyId, frame, ++seq)
+      runtime.onPtyData(ptyId, OSC_7501_IDLE, ++seq)
+      await internals.headlessTerminals.get(ptyId)!.writeChain
+    }
+    const wait = () => waitForWorkerStartComposer(runtime, handle, 'antigravity', 100)
+    try {
+      const overlay = '\x1b[?1049h\x1b[H\x1b[2J'
+      for (const frame of [
+        `${overlay}Antigravity CLI 1.5.30\r\nStarting...`,
+        SIGNING_IN_ALT_SPLASH,
+        `${overlay}Select login method\r\n> 1. Google\r\n2. API key\r\n↑/↓ navigate, enter select`,
+        fullScreenReady.replace('? for shortcuts', 'esc to cancel'),
+        fullScreenWithStatus.replace(RULE, `⣷ Working...\r\n${RULE}`),
+        `${overlay}${RULE}\r\nRun this command?\r\n> 1. Yes, run command\r\n2. No, cancel\r\n↑/↓ navigate, enter select`,
+        fullScreenReady.replace(/> Accept-edits[^\r]*/, '> My unsent draft')
+      ]) {
+        await paint(frame)
+        const satisfied = await wait().then(
+          (result) => result.satisfied,
+          (error: unknown) => {
+            if (error instanceof Error && error.message === 'timeout') {
+              return false
+            }
+            throw error
+          }
+        )
+        expect(satisfied, frame).toBe(false)
+      }
+      expect(writes).toEqual([])
+
+      await paint(fullScreenReady)
+      expect((await wait()).satisfied).toBe(true)
+      await paint(fullScreenWithStatus)
+      expect((await wait()).satisfied).toBe(true)
+      const sent = await runtime.sendTerminalAgentPrompt(handle, prompt, {
+        inputKind: 'orchestration',
+        acceptQueued: true,
+        observationTimeoutMs: 0,
+        requestId: 'req-agy-full-screen',
+        withholdSubmitOnDialog: true
+      })
+      expect(writes).toEqual([
+        `${AGENT_PROMPT_BRACKETED_PASTE_START}${prompt}${AGENT_PROMPT_BRACKETED_PASTE_END}`,
+        '\r'
+      ])
+      expect(sent.prompt?.submit).toMatchObject({ enteredAt: expect.any(Number) })
+    } finally {
+      await runtime.onPtyExit(ptyId, 0)
+    }
+  })
+})
 
 describe('Antigravity early OSC 7501 idle and dropped-paste recovery (#63212)', () => {
   it('holds tui-idle when OSC 7501 state=idle arrives during alt-screen Signing in... after spinner CR redraws, across caught-up, lagging, and tail-only paths', async () => {

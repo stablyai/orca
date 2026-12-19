@@ -17,9 +17,13 @@ import {
 } from '@/hooks/ipc-events/agent-status/agent-status-startup-snapshot'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import { showPaneStartFailure } from '../spawn/main-pane-start-wait'
+import {
+  reattachRoutedPaneAfterStart,
+  ROUTED_RESTART_BIND_TIMEOUT_MS
+} from './routed-pane-restart-reattach'
 import { writeStartupCwdFallbackNotice } from '../startup/startup-cwd-fallback-notice'
+import { armPaneOwnerRetry, isPaneOwnerRefusal } from '../host-ownership/pane-owner-recovery'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 
 /**
  * Holds the connect while main is still answering who starts the pane; true while it waits. A
@@ -29,9 +33,6 @@ export function waitsForPaneStartOwner(
   session: ConnectPanePtySession,
   connect: () => void
 ): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
   if (paneStartOwner(session.cacheKey) !== 'asking') {
     return false
   }
@@ -60,24 +61,15 @@ export function waitsForPaneStartOwner(
 }
 
 export function attachesMainStartedPane(session: ConnectPanePtySession): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
   return paneStartOwner(session.cacheKey) === 'main'
 }
 
 export function attachMainStartedPane(session: ConnectPanePtySession): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return
-  }
   void reattachMainStartedPane(session)
 }
 
 /** Resolves true once the pane is bound to main's terminal. */
 export function reattachMainStartedPane(session: ConnectPanePtySession): Promise<boolean> {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return Promise.resolve(false)
-  }
   const generation = session.transportStreamGeneration
   return (async () => {
     if (!isAgentStatusStartupSnapshotReady()) {
@@ -103,11 +95,11 @@ export function restartMainStartedPane(
   /** Main ran nothing (a paired server's twin): the window restarts it, as before. */
   asToday?: () => void
 ): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return
-  }
-  // Main stops the replaced terminal itself; the window must not kill it on dispose.
-  const replaced = session.claimPendingReplacedPtyId()
+  // Main stops the replaced terminal itself; fall back to the saved binding after markExited() clears transport ptyId.
+  const replaced =
+    session.claimPendingReplacedPtyId() ??
+    session.deps.restoredPtyIdByLeafId?.[session.pane.leafId] ??
+    null
   // One Restart sends one restartPane; a later connect of this session attaches.
   session.deps.restartsPane = undefined
   const today = asToday
@@ -129,10 +121,15 @@ export function restartMainStartedPane(
       session.deps.worktreeId,
       { type: 'restartPane', tabId, paneKey: session.cacheKey },
       {
-        apply: () => {
-          if (!session.disposed) {
-            attachMainStartedPane(session)
+        apply: (_result, origin) => {
+          if (session.disposed) {
+            return
           }
+          if (origin?.routed) {
+            reattachRoutedPaneAfterStart(session, replaced)
+            return
+          }
+          attachMainStartedPane(session)
         },
         asToday: today,
         refused: (code) => showPaneStartFailure(session, code)
@@ -142,6 +139,8 @@ export function restartMainStartedPane(
     today()
   }
 }
+
+export { ROUTED_RESTART_BIND_TIMEOUT_MS }
 
 async function connectMainStartedPane(session: ConnectPanePtySession): Promise<boolean> {
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> ATTACH MAIN-STARTED PANE`)
@@ -153,8 +152,14 @@ async function connectMainStartedPane(session: ConnectPanePtySession): Promise<b
     .declarePendingPaneSerializer(session.cacheKey)
     .catch(() => null)
   const answered: { reply: PaneAttachReply<unknown> | null } = { reply: null }
+  let paneOwnerRefusal = false
   const outputCallbacks = session.captureTransportOutputCallbacks(
-    (message: string) => session.reportError(message),
+    (message: string) => {
+      if (isPaneOwnerRefusal(message)) {
+        paneOwnerRefusal = true
+      }
+      session.reportError(message)
+    },
     // As the window's own start: an exit it attaches to reads its startup (Git Bash capacity).
     toProcessExitStartup(session.paneStartup),
     null
@@ -198,6 +203,10 @@ async function connectMainStartedPane(session: ConnectPanePtySession): Promise<b
       await abandon()
       if (answer && answer.state !== 'attached') {
         onPaneAttachMiss(session, answer, () => reattachMainStartedPane(session))
+      } else if (paneOwnerRefusal) {
+        armPaneOwnerRetry(session, outputCallbacks.generation, () =>
+          reattachMainStartedPane(session)
+        )
       }
       return false
     }
@@ -238,6 +247,15 @@ async function connectMainStartedPane(session: ConnectPanePtySession): Promise<b
       }
     }
     return accepted
+  } catch (error) {
+    await abandon()
+    const message = error instanceof Error ? error.message : String(error)
+    if (isCurrent() && isPaneOwnerRefusal(message)) {
+      session.reportError(message)
+      armPaneOwnerRetry(session, outputCallbacks.generation, () => reattachMainStartedPane(session))
+      return false
+    }
+    throw error
   } finally {
     if (session.mainStartAttach === mainStartAttach) {
       session.mainStartAttach = null

@@ -86,8 +86,7 @@ export function useMobileNativeChatTailFollow(args: {
 }): MobileNativeChatTailFollow {
   const { hasItems, scopeKey } = args
   const listRef = useRef<MobileNativeChatListHandle | null>(null)
-  const [following, setFollowingFlag] = useState(true)
-  const [atTail, setAtTailFlag] = useState(true)
+  const [showJumpToTail, setShowJumpToTail] = useState(false)
   // Event handlers read intent at event time, before a re-render lands.
   const followingRef = useRef(true)
   const atTailRef = useRef(true)
@@ -100,22 +99,32 @@ export function useMobileNativeChatTailFollow(args: {
   const scopeKeyRef = useRef(scopeKey)
   const restoredScopeRef = useRef<string | null>(null)
 
-  // Single writer, so the event-time ref and the render flag cannot disagree.
-  const setFollowing = useCallback((next: boolean) => {
-    if (followingRef.current === next) {
-      return
-    }
-    followingRef.current = next
-    setFollowingFlag(next)
+  const syncJumpToTail = useCallback(() => {
+    setShowJumpToTail(!followingRef.current && !atTailRef.current)
   }, [])
 
-  const setAtTail = useCallback((next: boolean) => {
-    if (atTailRef.current === next) {
-      return
-    }
-    atTailRef.current = next
-    setAtTailFlag(next)
-  }, [])
+  // Single writer, so the event-time ref and the render flag cannot disagree.
+  const setFollowing = useCallback(
+    (next: boolean) => {
+      if (followingRef.current === next) {
+        return
+      }
+      followingRef.current = next
+      syncJumpToTail()
+    },
+    [syncJumpToTail]
+  )
+
+  const setAtTail = useCallback(
+    (next: boolean) => {
+      if (atTailRef.current === next) {
+        return
+      }
+      atTailRef.current = next
+      syncJumpToTail()
+    },
+    [syncJumpToTail]
+  )
 
   const attachList = useCallback((list: MobileNativeChatListHandle | null) => {
     listRef.current = list
@@ -304,7 +313,7 @@ export function useMobileNativeChatTailFollow(args: {
   return {
     listProps: { ref: attachList },
     pageListProps: { ref: attachList, isFollowing, onEndDistance, onPlaceRestored },
-    showJumpToTail: !following && !atTail,
+    showJumpToTail,
     showPreviousMessage,
     previousStopsRef,
     jumpToPreviousMessage,

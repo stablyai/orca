@@ -94,6 +94,10 @@ export const mcpServersListRead = operation(
   'mcpServers.list',
   rpcResultVariant('mcp-servers', ListSchema)
 )
+export const mcpBotsEnabledRead = operation(
+  'bots.list',
+  rpcResultVariant('mcp-bots-enabled', z.looseObject({ botsEnabled: z.boolean() }))
+)
 // A paste naming several servers adds each; `server` is the first.
 export const mcpServerAdd = operation(
   'mcpServers.add',

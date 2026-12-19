@@ -36,15 +36,17 @@ export function getSetupScriptProbeSignature(
   if (!settings) {
     return null
   }
-  // Hook probes belong to each repo’s host, so host changes invalidate readiness.
-  return JSON.stringify({
-    repos: orderedGitRepos.map((repo) => ({
+  // Canonicalize repo order so switching activeRepoId does not invalidate the shared probe cache.
+  const descriptors = orderedGitRepos
+    .map((repo) => ({
       id: repo.id,
       host: getRepoExecutionHostId(repo),
       commandSourcePolicy: repo.hookSettings?.commandSourcePolicy ?? null,
       setup: repo.hookSettings?.scripts?.setup ?? null
     }))
-  })
+    .sort((a, b) => (a.host !== b.host ? a.host.localeCompare(b.host) : a.id.localeCompare(b.id)))
+  // Hook probes belong to each repo’s host, so host changes invalidate readiness.
+  return JSON.stringify({ repos: descriptors })
 }
 
 export function markSetupScriptProbePending(

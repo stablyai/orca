@@ -20,7 +20,6 @@ import {
 } from '@/lib/editor/file-operations/open-editor-move-owner'
 import { documentFolderAccess } from '@/lib/files/access/local-file-access'
 import { contentRekeyOutcome } from '@/runtime/workspace-layout/intents/layout-owner-content-rekeys'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { translate } from '@/i18n/i18n'
 import type { RekeyOpenFilesResult } from '@/store/slices/editor/types/open-file-path-rekey'
 
@@ -111,11 +110,7 @@ export async function executeOpenEditorPathMove(args: {
       owner,
       moveOperationId: operationId
     })
-    if (
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
-      rekeyResult.ok &&
-      !(await contentRekeyOutcome(affected.map((file) => file.id)))
-    ) {
+    if (rekeyResult.ok && !(await contentRekeyOutcome(affected.map((file) => file.id)))) {
       rekeyResult = { ok: false, reason: 'stale' }
     }
     if (!rekeyResult.ok) {

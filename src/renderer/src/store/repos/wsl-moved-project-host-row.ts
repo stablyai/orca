@@ -26,95 +26,37 @@ export type WslMovedHostRowCatalog = {
   runtimeEnvironments: readonly PublicKnownRuntimeEnvironment[]
 }
 
-/** `distro\0id` and `distro\0folder` keys of the rows on a WSL host, per moved-project kind. */
-type HostRowIndex = Record<WslMovedProject['kind'], { ids: Set<string>; folders: Set<string> }>
-
-// Keyed on the four inputs themselves, never the caller's object, so an edited catalog misses.
-let cachedIndex: {
-  repos: WslMovedHostRowCatalog['repos']
-  folders: WslMovedHostRowCatalog['folderWorkspaces']
-  projectGroups: WslMovedHostRowCatalog['projectGroups']
-  runtimeEnvironments: WslMovedHostRowCatalog['runtimeEnvironments']
-  index: HostRowIndex
-} | null = null
-
-/** Whether the project's distro host lists it (by id, or by folder after a re-add under a new id). */
-export function wslMovedProjectHasIndexedHostRow(
+/**
+ * Whether the project's distro host lists it, by id or by folder after a re-add under a new id.
+ * Only the hide toast asks, once per click, so a plain scan of the rows is enough.
+ */
+export function wslMovedProjectHasHostRow(
   catalog: WslMovedHostRowCatalog,
   project: WslMovedProject
 ): boolean {
-  const index = hostRowIndex(catalog)[project.kind]
-  const distro = project.distro.toLowerCase()
   const folder = wslMovedProjectLinuxPath(project)
+  const sameFolder = (path: string): boolean =>
+    folder !== null && normalizePosixPath(path) === folder
+  const onDistroHost = (hostId: string): boolean =>
+    wslMovedProjectOnHost(project, catalog.runtimeEnvironments, hostId) !== null
+  const listsProject = catalog.repos.some((repo) => {
+    // Add on host registers a folder as a folder-kind repo. It never stands for a Git project by
+    // folder: a replacement without Git must not hide the Git project's entry.
+    const sameKind = isFolderRepo(repo) === (project.kind === 'folder')
+    const sameRow =
+      (repo.id === project.id && (sameKind || project.kind === 'repo')) ||
+      (sameKind && sameFolder(repo.path))
+    return sameRow && onDistroHost(getRepoExecutionHostId(repo))
+  })
   return (
-    index.ids.has(`${distro}\0${project.id}`) ||
-    (folder !== null && index.folders.has(`${distro}\0${folder}`))
+    listsProject ||
+    (project.kind === 'folder' &&
+      selectFolderWorkspaces(catalog).some(
+        (workspace) =>
+          (workspace.id === project.id || sameFolder(workspace.folderPath)) &&
+          onDistroHost(getFolderWorkspaceHostId(workspace, catalog.projectGroups))
+      ))
   )
-}
-
-// Built once per catalog, so tab churn and many moved entries reuse it instead of rescanning rows.
-function hostRowIndex(catalog: WslMovedHostRowCatalog): HostRowIndex {
-  const folderWorkspaces = selectFolderWorkspaces(catalog)
-  if (
-    cachedIndex?.repos === catalog.repos &&
-    cachedIndex.folders === folderWorkspaces &&
-    cachedIndex.projectGroups === catalog.projectGroups &&
-    cachedIndex.runtimeEnvironments === catalog.runtimeEnvironments
-  ) {
-    return cachedIndex.index
-  }
-  const distroByEnvironment = new Map<string, string>()
-  for (const environment of catalog.runtimeEnvironments) {
-    if (!distroByEnvironment.has(environment.id)) {
-      distroByEnvironment.set(
-        environment.id,
-        isWslHostRuntimeEnvironment(environment)
-          ? environment.orcadDeployment.distro.toLowerCase()
-          : ''
-      )
-    }
-  }
-  const index: HostRowIndex = {
-    repo: { ids: new Set(), folders: new Set() },
-    folder: { ids: new Set(), folders: new Set() }
-  }
-  const distroOf = (hostId: string): string | undefined => {
-    const host = parseExecutionHostId(hostId)
-    return host?.kind === 'runtime'
-      ? distroByEnvironment.get(host.environmentId) || undefined
-      : undefined
-  }
-  const key = (distro: string, value: string): string => `${distro}\0${value}`
-  for (const repo of catalog.repos) {
-    const distro = distroOf(getRepoExecutionHostId(repo))
-    if (!distro) {
-      continue
-    }
-    index.repo.ids.add(key(distro, repo.id))
-    if (isFolderRepo(repo)) {
-      // Add on host registers a folder as a folder-kind repo. It never stands for a Git project by
-      // folder: a replacement without Git must not hide the Git project's entry.
-      index.folder.ids.add(key(distro, repo.id))
-      index.folder.folders.add(key(distro, normalizePosixPath(repo.path)))
-    } else {
-      index.repo.folders.add(key(distro, normalizePosixPath(repo.path)))
-    }
-  }
-  for (const folder of folderWorkspaces) {
-    const distro = distroOf(getFolderWorkspaceHostId(folder, catalog.projectGroups))
-    if (distro) {
-      index.folder.ids.add(key(distro, folder.id))
-      index.folder.folders.add(key(distro, normalizePosixPath(folder.folderPath)))
-    }
-  }
-  cachedIndex = {
-    repos: catalog.repos,
-    folders: folderWorkspaces,
-    projectGroups: catalog.projectGroups,
-    runtimeEnvironments: catalog.runtimeEnvironments,
-    index
-  }
-  return index
 }
 
 /** The moved project a row on a WSL host stands for: its id, on the host of the distro it moved to. */
@@ -128,11 +70,22 @@ export function wslMovedProjectOnHost(
     return null
   }
   const environment = environments.find((candidate) => candidate.id === host.environmentId)
-  return environment &&
+  return environment && isWslHostOfDistro(environment, project.distro) ? project : null
+}
+
+/** Whether a WSL host of the project's distro is still registered, listing the project or not. */
+export function wslMovedProjectHostRegistered(
+  environments: readonly PublicKnownRuntimeEnvironment[],
+  project: WslMovedProject
+): boolean {
+  return environments.some((environment) => isWslHostOfDistro(environment, project.distro))
+}
+
+function isWslHostOfDistro(environment: PublicKnownRuntimeEnvironment, distro: string): boolean {
+  return (
     isWslHostRuntimeEnvironment(environment) &&
-    environment.orcadDeployment.distro.toLowerCase() === project.distro.toLowerCase()
-    ? project
-    : null
+    environment.orcadDeployment.distro.toLowerCase() === distro.toLowerCase()
+  )
 }
 
 /** The moved project's folder inside its distro; null when its old path names no folder there. */

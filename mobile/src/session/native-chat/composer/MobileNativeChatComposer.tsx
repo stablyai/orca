@@ -40,6 +40,7 @@ import {
   useMobileNativeChatDictationFailed
 } from './dictation/MobileNativeChatDictationLeading'
 import { useMobileNativeChatComposerCollapse } from './field/use-mobile-native-chat-composer-collapse'
+import { useMobileNativeChatSteerChordPreview } from './field/use-mobile-native-chat-steer-chord-preview'
 import { useMobileNativeChatComposerGoalMode } from './commands/use-mobile-native-chat-composer-goal-mode'
 import { useMobileNativeChatOrcaCommands } from './commands/use-mobile-native-chat-orca-commands'
 import type { MobileNativeChatComposerProps } from './mobile-native-chat-composer-props'
@@ -148,12 +149,10 @@ export function MobileNativeChatComposer({
       }
       onChangeText(text)
     },
-    onPickSkill: (skill) => {
-      if (onPickSkill && skill.path) {
-        onPickSkill({ name: skill.token.slice(1), path: skill.path })
-      }
+    onPickSkill: (skill, atCommandPosition) => {
+      onPickSkill?.({ name: skill.token.slice(1), token: skill.token, path: skill.path })
       if (!editSession) {
-        recordMobileNativeChatSkillPick(sendSurfaceId, skill)
+        recordMobileNativeChatSkillPick(sendSurfaceId, skill, atCommandPosition)
       }
     },
     refuseCommand: editSession?.refuseCommand ?? orca.refusesPick,
@@ -276,6 +275,16 @@ export function MobileNativeChatComposer({
     goal.placeholder ?? placeholder ?? t('chat.composer.askAnything', 'Ask anything')
   const followUp = goal.sendFollowUp(sendFollowUp)
   const headChord = goal.holdsFollowUp ? undefined : steerHead
+  const queuesAlt = !editSession && followUp?.offersChoice === true && followUp.action === 'steer'
+  const chordFields = { root: groupRef, value, draftScopeKey, attachmentCount, structured, agent }
+  const steerChord = useMobileNativeChatSteerChordPreview({
+    ...chordFields,
+    snapshot: sessionOptions?.controller.snapshot,
+    followUp: editSession ? null : followUp,
+    steerHead: editSession ? undefined : headChord,
+    pickerOpen: menu.rows.length > 0,
+    sendAlternate: () => void handleSend({ alternate: true }, true)
+  })
   const composerPromptSuggestion =
     composerIdle && !disabled && !offline && !sendDisabled && !sending && !goal.chip && !stop
       ? promptSuggestion
@@ -319,16 +328,23 @@ export function MobileNativeChatComposer({
                 onAcceptSuggestion={menu.acceptSuggestion}
                 value={menu.display.text}
                 skillToken={menu.skillToken}
+                mentionBots={mentionBots}
+                draftScopeKey={draftScopeKey}
                 onChangeText={menu.onFieldChange}
                 onKeyboardSubmit={() => {
                   if (menu.submit()) {
                     return
                   }
                   if (editSession || value.trim() !== '' || attachmentCount > 0) {
+                    if (queuesAlt) {
+                      steerChord.hold.spend()
+                    }
                     void handleSend(editSession ? undefined : { alternate: true }, true)
-                  } else {
+                    return
+                  }
+                  if (!steerChord.hold.spent()) {
                     // Nothing of its own to send, so the head card goes; the queue decides whether it may.
-                    headChord?.run(followUp?.action === 'queue' && followUp.offersChoice)
+                    headChord?.run(followUp?.offersChoice === true)
                   }
                 }}
                 {...fieldFocusProps}
@@ -351,22 +367,16 @@ export function MobileNativeChatComposer({
                 {...{ micActive, micStarting, micProcessing, cancelRef }}
               >
                 <MobileNativeChatComposerAttachButton
-                  onAttachImage={onAttachImage}
-                  onAttachFiles={structured?.onAttachFiles}
-                  structured={structured !== null}
-                  {...{ isAttaching, disabled: disabled || offline, menu }}
-                  {...{ plan: modes.plan, onGoal: modes.onGoal }}
+                  {...{ onAttachImage, isAttaching, menu, plan: modes.plan, onGoal: modes.onGoal }}
+                  {...{ onAttachFiles: structured?.onAttachFiles, structured: structured !== null }}
+                  disabled={disabled || offline}
                 />
                 {collapsed ? null : (
                   <MobileNativeChatComposerModeRow
-                    fade={collapse.fade}
-                    {...{ roomReplies, sessionOptions }}
+                    {...{ roomReplies, sessionOptions, focused, fieldRef, picker: pickerState }}
+                    {...{ fade: collapse.fade, context: modes.context, goalChip: goal.chip }}
                     title={tuiAgentDisplayName(agent ?? '') ?? undefined}
-                    context={modes.context}
                     sendInFlight={sending || isAttaching}
-                    picker={pickerState}
-                    {...{ focused, fieldRef }}
-                    goalChip={goal.chip}
                   />
                 )}
               </MobileNativeChatDictationLeading>
@@ -386,25 +396,13 @@ export function MobileNativeChatComposer({
                 />
               ) : (
                 <MobileNativeChatComposerSendSlot
+                  {...{ value, draftScopeKey, attachmentCount, followUp, canSend, sending, stop }}
+                  {...{ mic, micLive, sendDisabled, steerChord, steerHead: headChord }}
                   {...{
-                    fieldRef,
-                    value,
-                    draftScopeKey,
-                    attachmentCount,
-                    structured,
-                    agent,
-                    followUp,
-                    canSend,
-                    sending,
-                    stop,
-                    mic
+                    attaching: isAttaching || filesUploading || micLive,
+                    onWidth: collapse.onSlotWidth
                   }}
-                  {...{ micLive, steerHead: headChord, sendDisabled }}
-                  snapshot={sessionOptions?.controller.snapshot}
-                  pickerOpen={menu.rows.length > 0}
-                  attaching={isAttaching || filesUploading || micLive}
                   onSend={(intent, keepFocus) => void handleSend(intent, keepFocus)}
-                  onWidth={collapse.onSlotWidth}
                 />
               )}
             </View>

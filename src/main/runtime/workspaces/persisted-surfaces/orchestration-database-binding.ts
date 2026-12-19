@@ -1,6 +1,7 @@
 import { orchestrationDbFile } from '../../orchestration/db/orchestration-db-file'
+import { whenOrchestrationDbClassLoads } from '../../orchestration/db/orchestration-db-class'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { OrcaRuntimeWithPtyForegroundProcessReads } from '../../client/runtime-client-state'
+import { OrcaRuntimeWithWindowlessReadMarks } from '../../client/runtime-windowless-read-marks'
 import { getWorkerTerminalAutoReleaseScheduler } from '../../orchestration/terminal-authority/release/worker-terminal-auto-release-scheduler'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { AgentActivityOrchestrationResult } from '../../../../shared/rpc-contract/agent-activity/agent-activity-params'
@@ -11,9 +12,14 @@ import { retireStrandedWorkerMailMonitor } from '../../orchestration/workers/rep
 // Keyed by runtime, not a field: the database can open while the runtime is still constructing.
 const runtimesWatchingAutoReleaseSetting = new WeakSet<object>()
 
-export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRuntimeWithPtyForegroundProcessReads {
+export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRuntimeWithWindowlessReadMarks {
   protected orchestrationDbPath(): string {
     return orchestrationDbFile(getAppEnvironment().getPath('userData'))
+  }
+
+  /** For sync hooks that may create the database: writes now, or once its code has loaded. */
+  withOrchestrationDb(write: (db: OrchestrationDb) => void): void {
+    whenOrchestrationDbClassLoads(() => write(this.getOrchestrationDb()))
   }
 
   /** A paired computer handed back replies to asks: the asking chats' cards read them again. */

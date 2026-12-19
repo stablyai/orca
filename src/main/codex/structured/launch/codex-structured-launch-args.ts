@@ -33,6 +33,7 @@ const DROPPED_VALUE_OPTIONS = new Set([
 const DROPPED_SWITCHES = new Set([
   '--dangerously-bypass-approvals-and-sandbox',
   '--yolo',
+  '--full-auto',
   '--approve-for-me',
   '--not-so-yolo',
   '--dangerously-bypass-hook-trust',

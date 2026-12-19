@@ -8,6 +8,7 @@ import {
   createSingleFileExplorerSelection,
   formatFileExplorerPathsForClipboard,
   getFileExplorerSelectionMode,
+  isFileExplorerSecondaryClick,
   updateFileExplorerSelection,
   updateFileExplorerSelectionPaths,
   type FileExplorerSelectionMode
@@ -81,6 +82,9 @@ export function useFileExplorerSelection(
       event: React.MouseEvent<HTMLButtonElement>,
       onReplaceClick: (node: TreeNode) => void
     ) => {
+      if (isFileExplorerSecondaryClick(event, isMac)) {
+        return
+      }
       const selectionMode = getFileExplorerSelectionMode(
         {
           ctrlKey: event.ctrlKey,

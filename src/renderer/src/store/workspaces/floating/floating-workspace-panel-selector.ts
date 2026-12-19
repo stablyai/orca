@@ -1,5 +1,6 @@
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { isFloatingTerminalOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-index'
 import type { AppState } from '../../types'
 
 export type FloatingWorkspacePanelVisibilityState = Pick<
@@ -28,11 +29,15 @@ const EMPTY_UNIFIED_TABS: NonNullable<AppState['unifiedTabsByWorktree'][string]>
 
 let floatingVisibleTabCountCache: FloatingVisibleTabCountCache | null = null
 
-/** Panel is visible only with feature enabled and panel open; closed panels are aria-hidden. */
+/** Panel is visible only with feature enabled, owned by this window (W11), and panel open; closed panels are aria-hidden. */
 export function selectFloatingWorkspacePanelVisible(
   state: FloatingWorkspacePanelVisibilityState
 ): boolean {
-  return selectFloatingWorkspaceEnabled(state) && state.floatingWorkspacePanelOpen
+  return (
+    selectFloatingWorkspaceEnabled(state) &&
+    state.floatingWorkspacePanelOpen &&
+    isFloatingTerminalOwnedByThisWindow()
+  )
 }
 
 export function selectFloatingWorkspaceEnabled(

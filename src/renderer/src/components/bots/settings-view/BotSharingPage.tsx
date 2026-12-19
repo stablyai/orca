@@ -44,6 +44,7 @@ import { botSharingState, botSharingValue } from './bot-sharing-state'
 import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 import { BotCopyLinkOnlySharingView } from './BotCopyLinkOnlySharingView'
 import { appStoreActions } from '@/store/actions'
+import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 
 /** The agent's sharing as a row: its teammates' names, else On or Off, opening Settings › Sharing. */
 export function BotSharingGroup({
@@ -278,11 +279,7 @@ function BotShareLinkView({
           {link.url.replace(/^https:\/\//, '')}
         </span>
         <ShareLinkCopyButton
-          onCopy={() =>
-            void window.api.ui
-              .writeClipboardText(link.url)
-              .then(() => toast.success(t('bots.share.linkCopied', 'Link copied')))
-          }
+          onCopy={() => void copyLinkText(link.url, t('bots.share.linkCopied', 'Link copied'))}
         />
         <DropdownMenu>
           <Tooltip>
