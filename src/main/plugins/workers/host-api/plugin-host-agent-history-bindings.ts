@@ -1,3 +1,5 @@
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
@@ -32,6 +34,14 @@ import {
   type PluginHistoryWorkspace
 } from './plugin-agent-history'
 import type { PluginAgentStatusRow } from './plugin-workspace-projection'
+import { resolveLocalAiVaultScanRoots } from '../../../ai-vault/discovery/ai-vault-scan-roots'
+import {
+  claudeProjectsHostDirs,
+  codexHomeSessionsDir,
+  wslHomeSessionDirs
+} from '../../../ai-vault/discovery/session-scanner-roots'
+import { defaultDevinCliDirectory } from '../../../ai-vault/scanners/devin/session-scanner-devin-sources'
+import { resolveOpenCodeStorageDirectory } from '../../../opencode/accounts/opencode-data-directory'
 
 const worktreeShowAnswer = lazyZodSchema(() =>
   z.object({
@@ -133,6 +143,65 @@ export const PLUGIN_AGENT_HISTORY_HANDLERS = {
         .map(({ session, workspaceId }) => publicSession(session, workspaceId, running)),
       truncated: matching.length > limit || history.depthReached
     }
+  }),
+  'history.listScanRoots': bind(PLUGIN_HOST_API['history.listScanRoots'], async () => {
+    // Path-only: listing roots must not install the WSL OpenCode runtime (PR review, Minor).
+    const { roots, wslConfirmed } = await resolveLocalAiVaultScanRoots({ pathOnly: true })
+    type AgentRoot = { agent: string; kind: 'sessions' | 'database'; paths: string[] }
+    // Keyed by agent and kind: an agent can hold both transcript folders and a database
+    // (the journal), and consumers read `kind` (PR review, Major).
+    const byAgentKind = new Map<string, AgentRoot>()
+    const add = (agent: string, kind: 'sessions' | 'database', paths: readonly string[]) => {
+      if (paths.length === 0) {
+        return
+      }
+      const key = `${agent}:${kind}`
+      const entry = byAgentKind.get(key) ?? { agent, kind, paths: [] }
+      for (const path of paths) {
+        if (!entry.paths.includes(path)) {
+          entry.paths.push(path)
+        }
+      }
+      byAgentKind.set(key, entry)
+    }
+    const wslHomes = roots.wslHomeDirs
+    // Default roots first: the scanners always read these, so a machine with only
+    // default-location history still gets an entry (PR review, Major).
+    add('claude', 'sessions', [
+      ...claudeProjectsHostDirs(),
+      ...wslHomeSessionDirs('claude', wslHomes)
+    ])
+    add('codex', 'sessions', [
+      codexHomeSessionsDir(),
+      ...roots.additionalCodexSessionsDirs ?? [],
+      ...wslHomeSessionDirs('codex', wslHomes)
+    ])
+    // The primary OpenCode store's data directory, matching the scanner's own derivation.
+    add('opencode', 'sessions', [
+      dirname(resolveOpenCodeStorageDirectory()),
+      ...roots.opencodeAccountDataDirs ?? [],
+      ...wslHomes.map((home) => join(home, '.local', 'share', 'opencode'))
+    ])
+    add('devin', 'sessions', [
+      defaultDevinCliDirectory(),
+      ...roots.devinAccountCliDirs ?? [],
+      ...wslHomes.map((home) => join(home, '.local', 'share', 'devin', 'cli'))
+    ])
+    // Antigravity transcripts: the chat brain and session slots, plus the same
+    // `.gemini/<origin>/brain` roots under each WSL home the scanner reads (PR review, Major).
+    add('antigravity', 'sessions', [
+      ...(roots.antigravityChatBrainDir ? [roots.antigravityChatBrainDir] : []),
+      ...(roots.antigravitySessionSlotsDirs ?? []),
+      join(homedir(), '.gemini', 'antigravity-cli', 'brain'),
+      ...wslHomes.map((home) => join(home, '.gemini', 'antigravity-cli', 'brain'))
+    ])
+    // The journal holds embedded sessions for several agents (Devin included), so each
+    // agent whose sessions it holds gets the database root (PR review, Major).
+    if (roots.orcaJournalDbPath) {
+      add('antigravity', 'database', [roots.orcaJournalDbPath])
+      add('devin', 'database', [roots.orcaJournalDbPath])
+    }
+    return { roots: [...byAgentKind.values()], wslConfirmed }
   })
 } satisfies Record<string, BoundPluginHostMethod>
 
