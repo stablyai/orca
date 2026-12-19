@@ -5,6 +5,13 @@ import type { StoredHostProfile } from './host-profile'
 // Why: serialize host metadata RMW so concurrent writers cannot drop updates.
 let hostListMutation: Promise<void> = Promise.resolve()
 
+let lastWritten: readonly StoredHostProfile[] | null = null
+
+/** The saved list without waiting to read it; null until this launch first writes it. */
+export function lastWrittenHostProfiles(): readonly StoredHostProfile[] | null {
+  return lastWritten
+}
+
 /** Settles once every mutation queued so far has, so a reader never sees a half-written list. */
 export function hostListMutationsSettled(): Promise<void> {
   return hostListMutation
@@ -30,6 +37,7 @@ export async function mutateStoredHosts(
       return
     }
     await writeStoredHostProfiles(next)
+    lastWritten = next
     hostListLoads.dropSharedHostListLoad()
   })
 }
