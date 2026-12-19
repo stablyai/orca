@@ -184,9 +184,11 @@ it('stamps a viewed native chat workspace when a turn finishes', () => {
   vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   notePresence()
   const readStamp = mountLocalChat({ viewed: true })
+  const sortEpoch = useAppStore.getState().sortEpoch
 
   act(() => complete('chat-session', 1))
   expect(readStamp()).toBe(1_000_000)
+  expect(useAppStore.getState().sortEpoch).toBe(sortEpoch + 1)
   expect(
     useAppStore.getState().worktreesByRepo.repo?.find((w) => w.id === 'repo::/a')?.isUnread
   ).toBe(false)

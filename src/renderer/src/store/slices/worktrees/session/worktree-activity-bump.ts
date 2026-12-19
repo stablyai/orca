@@ -17,11 +17,12 @@ export function createBumpWorktreeActivity(
   set: WorktreeSliceSet,
   get: WorktreeSliceGet
 ): WorktreeSlice['bumpWorktreeActivity'] {
-  return (worktreeId) => {
+  return (worktreeId, options) => {
     // Switch point: the owning host writes Recent stamps; terminal start and exit are not events.
     if (ORCA_SIDEBAR_INPUTS_IS_MAIN) {
       return
     }
+    const allowActiveReorder = options?.allowActiveReorder === true
     const now = Date.now()
     const workspaceScope = parseWorkspaceKey(worktreeId)
     if (workspaceScope?.type === 'folder') {
@@ -37,7 +38,9 @@ export function createBumpWorktreeActivity(
         return {
           ...stamps,
           // Why: active-workspace PTY events are click side-effects, so they must not reorder it.
-          ...(s.activeWorktreeId === worktreeId ? {} : { sortEpoch: s.sortEpoch + 1 })
+          ...(allowActiveReorder || s.activeWorktreeId !== worktreeId
+            ? { sortEpoch: s.sortEpoch + 1 }
+            : {})
         }
       })
       if (shouldPersist) {
@@ -57,7 +60,7 @@ export function createBumpWorktreeActivity(
       }
       // Why: unlisted checkouts are not sidebar rows, and active-worktree PTY side effects hold order (PR #209).
       const shouldBumpSortEpoch =
-        s.activeWorktreeId !== worktreeId &&
+        (allowActiveReorder || s.activeWorktreeId !== worktreeId) &&
         getIndexedWorktreesById(selectWorktreesByRepo(s), worktreeId).length > 0
       return {
         ...stamps,
