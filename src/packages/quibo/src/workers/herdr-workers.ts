@@ -1,5 +1,8 @@
 // Entry of the factory plugin's generated worker bundle.
 export { createHerdrAdapter, HerdrError } from '../adapters/herdr'
+export { createOrcaAdapter } from '../adapters/orca'
+export { createTransitionAdapter } from '../adapters/transition'
+export { HostError } from '../bridge/host-contract'
 export { buildWorkerList, MAX_WORKERS, parseWorkerName } from './worker-list'
 export { compactBlockedReason, compactTargetError } from './session-context'
 export { createContextReader } from './session-transcript'

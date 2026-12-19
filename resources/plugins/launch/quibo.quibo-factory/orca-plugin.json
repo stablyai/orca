@@ -140,6 +140,13 @@
         "default": ""
       },
       {
+        "key": "orcaCliPath",
+        "title": "Quibo CLI path",
+        "description": "Command that lists and controls the app's own agent panes. Empty uses the one on PATH.",
+        "type": "string",
+        "default": ""
+      },
+      {
         "key": "notifyEscalations",
         "title": "Notify on escalations",
         "description": "Desktop notification when an agent escalates to you. The Needs-you list is not affected.",
