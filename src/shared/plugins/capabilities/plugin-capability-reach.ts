@@ -3,6 +3,7 @@ import type { PluginExecutionProfile } from '../contributions/plugin-execution-p
 
 /** Capabilities only a full-access worker can use: panels get no host method for them. */
 const WORKER_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<PluginCapabilityKind>([
+  'factory-workers:chat',
   'terminal:send',
   'terminal:read',
   'workspace:write',

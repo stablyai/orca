@@ -213,6 +213,7 @@
     },
     { "kind": "workspace:read" },
     { "kind": "workspace:write" },
-    { "kind": "notifications:show" }
+    { "kind": "notifications:show" },
+    { "kind": "factory-workers:chat" }
   ]
 }

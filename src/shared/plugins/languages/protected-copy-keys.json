@@ -276,6 +276,7 @@
     "auto.components.settings.PluginConsentDialog.capability.appearanceWrite",
     "auto.components.settings.PluginConsentDialog.capability.automationRead",
     "auto.components.settings.PluginConsentDialog.capability.automationWrite",
+    "auto.components.settings.PluginConsentDialog.capability.factoryWorkerChat",
     "auto.components.settings.PluginConsentDialog.capability.historyRead",
     "auto.components.settings.PluginConsentDialog.capability.notificationsShow",
     "auto.components.settings.PluginConsentDialog.capability.secrets",

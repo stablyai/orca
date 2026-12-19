@@ -42,6 +42,10 @@ read-only reader, MCP client and project switcher. `worker/quibo-herdr.mjs` is g
 run `pnpm generate:quibo-factory-core` after changing either, then update the `contentHash` in
 `../bundled-plugins.json`.
 
+Each worker has a Chat button (`factory-workers:chat`): it opens that local worker in a terminal of the
+focused workspace with the Chat view, and lets you send text to that worker's pane only. Turn the Chat
+toggle off for the raw terminal. Approvals, questions and interrupts are answered in the raw terminal.
+
 The Inbox can send: **New message** calls the factory MCP server's `send_message` and the reply bar in an open
 thread calls `reply` on the latest message of the chosen sender (the newest by default; `worker/compose.mjs`);
 nothing is typed into agent sessions. With a

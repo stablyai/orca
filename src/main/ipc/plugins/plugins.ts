@@ -55,6 +55,8 @@ const invokeCommandArgsSchema = lazyZodSchema(() =>
 
 const logsArgsSchema = lazyZodSchema(() => z.object({ pluginKey: z.string().min(1) }))
 
+import { registerFactoryWorkerChatHandlers } from './factory-worker-chat-ipc'
+
 // Preserve import compatibility; runtime RPC uses the Electron-free client-list module.
 import {
   listPluginsForClients,
@@ -68,6 +70,7 @@ export function registerPluginHandlers(
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
   // All handlers must await startup discovery to avoid returning a pre-discovery empty list.
+  registerFactoryWorkerChatHandlers(pluginService, ipc)
   ipc.handle('plugins:list', async () => listPluginsForClients(pluginService))
   ipc.handle('plugins:takeRequiredPluginFailures', () => takeRequiredPluginFailures())
   ipc.handle('plugins:getInstalledManifest', async (_event, args: unknown) => {

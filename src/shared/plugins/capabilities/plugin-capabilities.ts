@@ -19,6 +19,7 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'agent:read',
   'agent:launch',
   'terminal:send',
+  'factory-workers:chat',
   'terminal:read',
   'notifications:show',
   'storage:own',
@@ -40,6 +41,7 @@ export const PLUGIN_CAPABILITY_SINCE: Record<PluginCapabilityKind, string> = {
   'agent:read': PLUGIN_MANIFEST_V2_SINCE,
   'agent:launch': PLUGIN_HOST_ACTIONS_SINCE,
   'terminal:send': PLUGIN_SCHEMA_SINCE_V1,
+  'factory-workers:chat': PLUGIN_MANIFEST_V2_SINCE,
   'terminal:read': PLUGIN_HOST_ACTIONS_SINCE,
   'notifications:show': PLUGIN_SCHEMA_SINCE_V1,
   'storage:own': PLUGIN_MANIFEST_V2_SINCE,
@@ -82,6 +84,8 @@ export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string
     'Open and rename your workspaces, hide projects from the sidebar or show them again, focus their terminals, open their files in Quibo, and run its built-in commands',
   'agent:read': 'Get notified when agent status changes',
   'agent:launch': 'Start and resume agents in your workspaces, local and SSH',
+  'factory-workers:chat':
+    'Open a chat with factory worker agents in local terminals and send them the messages you type',
   'terminal:send':
     'Open terminals, close the ones it opened or that are in your focused workspace, and type and run commands in your terminals, local and SSH',
   'terminal:read': 'Read the output of your terminals, local and SSH',
