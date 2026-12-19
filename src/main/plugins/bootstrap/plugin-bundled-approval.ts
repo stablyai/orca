@@ -16,7 +16,14 @@ import type { PluginService } from '../plugin-service'
 const DEFAULT_ENABLED_CODE_PLUGINS: ReadonlyMap<string, readonly PluginCapabilityKind[]> = new Map([
   [
     'quibo.quibo-factory',
-    ['storage:own', 'settings:own', 'workspace:read', 'workspace:write', 'notifications:show']
+    [
+      'storage:own',
+      'settings:own',
+      'workspace:read',
+      'workspace:write',
+      'notifications:show',
+      'factory-workers:chat'
+    ]
   ]
 ])
 
