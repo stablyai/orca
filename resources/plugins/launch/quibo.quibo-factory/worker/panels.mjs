@@ -1,0 +1,86 @@
+// Hub panels (`bin/panel`): lists them and reads one for the Panels view. Argv and limits live in the runner.
+import { createPanelRunner } from './quibo-core.mjs'
+
+// The host caps a reply at 1 MiB and a tree at 512 KiB, so large output is cut before it is sent.
+const ROW_BUDGET = 200_000
+const DATA_BUDGET = 100_000
+const CELL_MAX = 200
+
+const clip = (value) => String(value).slice(0, CELL_MAX)
+const message = (error) => clip(error instanceof Error ? error.message : error)
+
+function takeWithin(items, budget) {
+  let size = 0
+  const taken = []
+  for (const item of items) {
+    size += JSON.stringify(item).length
+    if (size > budget) {
+      break
+    }
+    taken.push(item)
+  }
+  return taken
+}
+
+function boundRows({ columns, rows, truncated }, budget) {
+  const clipped = rows.map((row) => ({ ...row, key: clip(row.key), cells: row.cells.map(clip) }))
+  const taken = takeWithin(clipped, budget)
+  return { columns: columns.map(clip), rows: taken, truncated: truncated || taken.length < rows.length }
+}
+
+function boundData({ sections, truncated }) {
+  const pairs = (items) =>
+    items.slice(0, 50).map(({ label, value }) => ({
+      label: clip(label),
+      value: typeof value === 'number' ? value : clip(value)
+    }))
+  const bounded = sections.map((section) => ({
+    ...(section.title ? { title: clip(section.title) } : {}),
+    counters: pairs(section.counters),
+    fields: pairs(section.fields),
+    ...(section.table ? { table: boundRows(section.table, DATA_BUDGET / 4) } : {})
+  }))
+  const taken = takeWithin(bounded, DATA_BUDGET)
+  return { sections: taken, truncated: truncated || taken.length < sections.length }
+}
+
+/** A script may offer `--rows`, `--data` or both; one that fails is reported only if neither shows. */
+async function readPanel(runner, name) {
+  const [rows, data] = await Promise.allSettled([runner.rows(name), runner.data(name)])
+  const table = rows.status === 'fulfilled' ? boundRows(rows.value, ROW_BUDGET) : null
+  const details = data.status === 'fulfilled' ? boundData(data.value) : null
+  const hasRows = Boolean(table && (table.rows.length > 0 || table.columns.length > 0))
+  const hasData = Boolean(details && details.sections.length > 0)
+  if (!table && !details) {
+    return { rows: null, data: null, error: message(rows.reason) }
+  }
+  return { rows: hasRows || !hasData ? table : null, data: hasData ? details : null }
+}
+
+/**
+ * @param {import('orca/worker').OrcaWorker} orca
+ * @param {() => Promise<{config: object} | null>} session
+ */
+export function registerPanels(orca, session) {
+  // Only the selected hub is ever run from, never a path the view names.
+  const runner = async () => {
+    const current = await session()
+    return current ? createPanelRunner(current.config) : null
+  }
+  orca.panels.handle('panels', async () => {
+    const panels = await runner()
+    if (!panels) {
+      return { hub: false, panels: [], problems: [] }
+    }
+    const list = await panels.list()
+    return { hub: true, panels: list.panels, problems: list.problems.map(message) }
+  })
+  orca.panels.handle('panel-content', async (input) => {
+    const panels = await runner()
+    const name = typeof input?.name === 'string' ? input.name : ''
+    if (!panels) {
+      return { rows: null, data: null, error: 'No hub is selected' }
+    }
+    return readPanel(panels, name)
+  })
+}

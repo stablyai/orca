@@ -13,7 +13,8 @@ import {
   itemKey,
   label,
   maxHeight,
-  requiredLabel
+  requiredLabel,
+  tone
 } from './plugin-declarative-prop-schemas'
 
 /** Data components added in catalog 2 (Orca 1.4.247): their content is data, not child nodes. */
@@ -65,6 +66,8 @@ const tableProps = lazyZodSchema(() =>
                   cell.refine((value) => typeof value !== 'number' || Number.isFinite(value))
                 )
                 .refine((cells) => Object.keys(cells).length <= LIMITS.maxTableColumns),
+              /** Status dot before the row's first cell. */
+              tone,
               disabled: flag
             })
             .strict()
