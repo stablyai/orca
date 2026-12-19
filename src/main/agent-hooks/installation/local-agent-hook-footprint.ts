@@ -13,7 +13,6 @@ import { AMP_PLUGIN_FILE } from '../../amp/agent-status-plugin-source'
 import { ANTIGRAVITY_MANAGED_SCRIPT_FILE_NAMES as AG_HOOKS } from '../../antigravity/hook-events'
 import { ANTIGRAVITY_TUI_STATE_SCRIPT_NAMES as AG_TUI } from '../../antigravity/tui-state-settings'
 import { readUserClaudeConfigDirAsSet } from '../../claude-accounts/profiles/claude-profile-paths'
-import { CLAUDE_HOOK_SETTINGS, getStatusLineScriptBaseName } from '../../claude/hooks/hook-settings'
 import * as cur from '../../cursor/hook-script'
 import { DSH_HOOK_MARKERS as DSH_MARKS } from '../../dsh/dsh-home-patch'
 import { DSH_MANAGED_HOOKS_FILE_NAME as DSH_HOOKS } from '../../dsh/hook-settings'
@@ -21,7 +20,6 @@ import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 import { GROK_SYMLINK_CLEANUP_MARKER_SUFFIX as GROK_SUF } from '../../grok/grok-hook-symlink-cleanup-marker'
 import { HERMES_PLUGIN_NAME as HERMES_PLUG } from '../../hermes/hermes-managed-plugin-source'
 import { KIMI_MANAGED_HOOK_MARKERS as KIMI_MARKS } from '../../kimi/kimi-hook-config-toml'
-import { KIRO_HOOK_EVENTS as KIRO_EVS } from '../../kiro/hook-settings'
 import { KIRO_STANDALONE_HOOKS_FILE_NAME as KIRO_FILE } from '../../kiro/standalone-hook-settings'
 import { MUSE_MANAGED_HOOK_ENV_VARS as MUSE_ENV } from '../../muse/hook-config-json'
 import { MUSE_MANAGED_HOOKS_FILE_NAME as MUSE_HOOKS } from '../../muse/hook-settings'
@@ -51,30 +49,26 @@ const UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 const UTF16LE = new TextDecoder('utf-16le', { fatal: true })
 const ENCODED_CMD_RE =
   /-encodedcommand(?=[=\s"'\\,}\]]|$)(?:[\s=]+(?:\\?["'])?((?:\\\/|[^\s"'\\,}\]])*))?/gi
-const [BASE64_RE, WIN_ABS_RE] = [/^[A-Za-z0-9+/]+={0,2}$/, /^(?:[a-z]:[\\/]|[\\/]{2}[^\\/])/i]
+const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/
+const WIN_ABS_RE = /^(?:[a-z]:[\\/]|[\\/]{2}[^\\/]+[\\/][^\\/])/i
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const lo = (s: string) => s.toLowerCase()
 const alt = (xs: readonly string[]) => [...new Set(xs.map((s) => esc(lo(s))))].join('|')
 const words = (s?: string) => (s ? s.split(' ') : [])
-const exts = (s: string) => ['.sh', '.cmd', '.ps1'].map((e) => s + e)
 const OC_FILES = pf.OPENCODE_PLUGIN_FILES.flatMap((f) => [f, openCodeTuiPluginDirName(f)])
 const CUR_WRAP = cur.CURSOR_WINDOWS_PROMPT_WRAPPER_FILE_NAME
-const SHARED_FILES = [WIN_EXE, CUR_WRAP, ...AG_HOOKS, ...AG_TUI, MUSE_HOOKS, DSH_HOOKS]
-const HOOK_TARGETS = ht.AGENT_HOOK_TARGETS.filter((t) => t !== 'amp' && t !== 'hermes')
-const SL_BASE = getStatusLineScriptBaseName(CLAUDE_HOOK_SETTINGS)
-const STEMS = [...HOOK_TARGETS.map((t) => `${t}-hook`), SL_BASE]
-const ORCA_HOOK_SCRIPT_RE = new RegExp(
-  `(?:^|[\\s"'\\\\/])${HOOKS_DIR}[\\\\/]+(?:${alt([...SHARED_FILES, ...STEMS.flatMap(exts)])})(?=$|[^a-z0-9._/\\\\-]|\\\\["'nrt])`
-)
-const WHOLE_A = [...SHARED_FILES, HERMES_PLUG, ...OC_FILES, ...pf.PI_EXTENSION_FILES]
+const SHARED = [WIN_EXE, CUR_WRAP, ...AG_HOOKS, ...AG_TUI, MUSE_HOOKS, DSH_HOOKS]
+const ORCA_HOOK_SCRIPT_RE = new RegExp(`(?:^|[\\\\/])${HOOKS_DIR}[\\\\/]+[^\\\\/\\s"']`, 'i')
+const WHOLE_A = [...SHARED, HERMES_PLUG, ...OC_FILES, ...pf.PI_EXTENSION_FILES]
 const ORCA_ENVS = [PANE_ENV, cur.CURSOR_HOOK_RESPONSE_ENV, HOOK_PARENT_CAPTURE.split('=')[0]]
 const WHOLE_B = [...ORCA_ENVS, ...MUSE_ENV.filter((n) => n.startsWith('ORCA_'))]
 const DSH_IDS = DSH_MARKS.filter((m) => !m.startsWith('#'))
-const KIRO_IDS = KIRO_EVS.map((e) => `orca-agent-status-${e}`)
-const EXTRA_NAMES = words('orca-agent-status ORCA_ANTIGRAVITY_EVENT ORCA_COPILOT_HOOK_EVENT')
-const ALL_WHOLE = [...WHOLE_A, ...WHOLE_B, ...DSH_IDS, ...KIRO_IDS, ...EXTRA_NAMES]
+const EXTRA_NAMES = words('ORCA_ANTIGRAVITY_EVENT ORCA_COPILOT_HOOK_EVENT')
+const PREFIXES = [pf.OPENCODE_MARKER, 'orca-agent-status', 'orca-agent-hook-form=']
+const ALL_WHOLE = [...WHOLE_A, ...WHOLE_B, ...DSH_IDS, ...EXTRA_NAMES]
 const NAME_MARKER_RE = new RegExp(
-  `(?<![a-z0-9_-])(?:(?:${alt(ALL_WHOLE)})(?![a-z0-9_-])|${esc(lo(pf.OPENCODE_MARKER))}|orca-agent-hook-form=)`
+  `(?<![a-z0-9_-])(?:(?:${alt(ALL_WHOLE)})(?![a-z0-9_-])|${alt(PREFIXES)})`,
+  'i'
 )
 const DSH_B = DSH_MARKS.filter((m) => m.startsWith('#'))
 const KIMI_B = Object.values(KIMI_MARKS)
@@ -109,9 +103,13 @@ const SPECS: Record<ht.AgentHookTarget, Spec> = {
   kiro: ['.kiro', '', `hooks/${KIRO_FILE}`, 'KIRO_HOME', 'agents']
 }
 const STARTUP_FILES = [sh.ZSH_ENV_FILE, ...sh.ZSH_AFTER_ENV_FILES, ...sh.BASH_LOGIN_FILES]
+// APPDATA and LOCALAPPDATA are Windows-only and are not scanned for in POSIX startup files.
+const EXTRA_ENV = words(
+  'CLAUDE_CONFIG_DIR XDG_CONFIG_HOME PI_CODING_AGENT_DIR PRIME_AGENT_CODING_AGENT_DIR PI_CONFIG_DIR ZCODE_CLI_SETTINGS_FILE'
+)
+const [CLAUDE_ENV, XDG_ENV, PI_ENV, PRIME_ENV, OMP_ENV, ZCODE_ENV] = EXTRA_ENV
 const HOME_VARS = [
-  ...words('CLAUDE_CONFIG_DIR XDG_CONFIG_HOME PI_CODING_AGENT_DIR PRIME_AGENT_CODING_AGENT_DIR'),
-  ...words('PI_CONFIG_DIR ZCODE_CLI_SETTINGS_FILE'),
+  ...EXTRA_ENV,
   ...Object.values(SPECS).flatMap(([, , , e]) => words(e).map((n) => n.replace(/^\+/, '')))
 ]
 const errCode = (e: unknown) => (e instanceof Error && 'code' in e ? e.code : undefined)
@@ -229,16 +227,16 @@ async function scanAccount(opts: Options, sig: AbortSignal): Promise<F> {
     return ok
   }
   const dirOf = (r?: string, sub = '') => [absDir(r)].filter(Boolean).map((d) => join(d, sub))
-  const [xdgDir, piCfg] = [absDir(getEnv('XDG_CONFIG_HOME')), getEnv('PI_CONFIG_DIR')?.trim()]
+  const [xdgDir, piCfg] = [absDir(getEnv(XDG_ENV)), getEnv(OMP_ENV)?.trim()]
   const plugins = resolvePluginHookDirectoriesFromEnv(home, {
-    XDG_CONFIG_HOME: xdgDir || undefined,
-    PI_CODING_AGENT_DIR: absDir(getEnv('PI_CODING_AGENT_DIR')) || undefined,
-    PRIME_AGENT_CODING_AGENT_DIR: absDir(getEnv('PRIME_AGENT_CODING_AGENT_DIR')) || undefined,
-    PI_CONFIG_DIR: piCfg || undefined
+    [XDG_ENV]: xdgDir || undefined,
+    [PI_ENV]: absDir(getEnv(PI_ENV)) || undefined,
+    [PRIME_ENV]: absDir(getEnv(PRIME_ENV)) || undefined,
+    [OMP_ENV]: piCfg || undefined
   })
   const omp = plugins.piAgentDirs.find((e) => e.agent === 'omp')
   bad ||= Boolean(piCfg && (/^[\\/]/.test(piCfg) || (omp?.extensionDirs.length ?? 0) < 2))
-  const xdgEnvs = xdgDir ? [{}, { XDG_CONFIG_HOME: xdgDir }] : [{}]
+  const xdgEnvs = xdgDir ? [{}, { [XDG_ENV]: xdgDir }] : [{}]
   const xdg = (a: string) => xdgEnvs.map((e) => resolveXdgAppConfigDirectory(e, home, a))
   const baseOf = (b: string) => (b.startsWith('xdg:') ? xdg(b.slice(4)) : b ? [join(home, b)] : [])
   const devin = join(home, win ? 'AppData/Roaming/devin' : '.config/devin')
@@ -251,7 +249,7 @@ async function scanAccount(opts: Options, sig: AbortSignal): Promise<F> {
   const skip = absDir(getEnv('ORCA_CODEX_HOME'), false)
   const piDirs = plugins.piAgentDirs.flatMap((p) => p.extensionDirs)
   const presence = piDirs.flatMap((d) => pf.PI_EXTENSION_FILES.map((f) => join(d, f)))
-  const configs = dirOf(getEnv('ZCODE_CLI_SETTINGS_FILE'))
+  const configs = dirOf(getEnv(ZCODE_ENV))
   const dirs: [string, EnumKind][] = []
   const ed = (n: string, b: string) => dirOf(getEnv(n.replace(/^\+/, '')), n[0] === '+' ? b : '')
   for (const t of ht.AGENT_HOOK_TARGETS) {
@@ -276,7 +274,7 @@ async function scanAccount(opts: Options, sig: AbortSignal): Promise<F> {
   if (r2 === 'present' || sig.aborted || bad || r1 === 'unknown' || r2 === 'unknown') {
     return r2 === 'present' ? 'present' : 'unknown'
   }
-  const unset = HOME_VARS.filter((n) => !(n === 'CLAUDE_CONFIG_DIR' ? clDir : getEnv(n))?.trim())
+  const unset = HOME_VARS.filter((n) => !(n === CLAUDE_ENV ? clDir : getEnv(n))?.trim())
   const pat = unset.length ? `(?<![A-Za-z0-9_])(?:${unset.join('|')})(?![A-Za-z0-9_])` : ''
   const re = pat ? new RegExp(pat, win ? 'i' : '') : null
   const scanRc = (text: string): F => (re?.test(text) ? 'unknown' : 'absent')

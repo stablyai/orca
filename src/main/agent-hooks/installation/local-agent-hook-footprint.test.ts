@@ -20,24 +20,31 @@ import {
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 
+type StallOp = 'lstat' | 'realpath'
+type StallState = {
+  op: StallOp
+  path: string
+  gate: Promise<void>
+  onHit: () => void
+  onDone: () => void
+}
+
 const state = vi.hoisted(
   (): {
     home: string
     shortReadPath: string
-    blockLstat: Promise<void> | null
-    blockLstatPath: string
-    onBlockLstatHit: (() => void) | null
+    stall: StallState | null
     lstatCalls: number
     realpathCalls: number
+    openCalls: number
     opendirCalls: number
   } => ({
     home: '',
     shortReadPath: '',
-    blockLstat: null,
-    blockLstatPath: '',
-    onBlockLstatHit: null,
+    stall: null,
     lstatCalls: 0,
     realpathCalls: 0,
+    openCalls: 0,
     opendirCalls: 0
   })
 )
@@ -49,25 +56,27 @@ vi.mock('node:os', async (importOriginal) => {
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
+  async function maybeStall<T>(op: StallOp, path: unknown, run: () => Promise<T>): Promise<T> {
+    const result = await run()
+    if (state.stall?.op === op && String(path) === state.stall.path) {
+      const { gate, onHit, onDone } = state.stall
+      state.stall = null
+      onHit()
+      await gate
+      onDone()
+    }
+    return result
+  }
   const lstat = new Proxy(actual.lstat, {
     apply(target, thisArg, argArray) {
       state.lstatCalls++
-      const shouldBlock =
-        state.blockLstat !== null &&
-        (!state.blockLstatPath || String(argArray[0]) === state.blockLstatPath)
-      if (shouldBlock && state.blockLstat) {
-        const hit = state.onBlockLstatHit
-        state.onBlockLstatHit = null
-        hit?.()
-        return state.blockLstat.then(() => Reflect.apply(target, thisArg, argArray))
-      }
-      return Reflect.apply(target, thisArg, argArray)
+      return maybeStall('lstat', argArray[0], () => Reflect.apply(target, thisArg, argArray))
     }
   })
   const realpath = new Proxy(actual.realpath, {
     apply(target, thisArg, argArray) {
       state.realpathCalls++
-      return Reflect.apply(target, thisArg, argArray)
+      return maybeStall('realpath', argArray[0], () => Reflect.apply(target, thisArg, argArray))
     }
   })
   const opendir = new Proxy(actual.opendir, {
@@ -77,6 +86,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     }
   })
   const open: typeof actual.open = async (path, ...rest) => {
+    state.openCalls++
     const handle = await actual.open(path, ...rest)
     if (state.shortReadPath && String(path) === state.shortReadPath) {
       const target = state.shortReadPath
@@ -111,6 +121,7 @@ import { hermesHookService } from '../../hermes/hook-service'
 import { jcodeHookService } from '../../jcode/hook-service'
 import { kimiHookService } from '../../kimi/hook-service'
 import { kiroHookService } from '../../kiro/hook-service'
+import { buildKiroStandaloneHooksFile } from '../../kiro/standalone-hook-settings'
 import { museHookService } from '../../muse/hook-service'
 import { openClaudeHookService } from '../../openclaude/hook-service'
 import { openCode2HookService, openCodeHookService } from '../../opencode/status-hooks/hook-service'
@@ -174,6 +185,8 @@ function writeFile(filePath: string, content: string | Buffer): void {
   mkdirSync(dirname(filePath), { recursive: true })
   writeFileSync(filePath, content)
 }
+
+const put = (rel: string, data: string | Buffer) => (h: string) => writeFile(join(h, rel), data)
 
 function removeOrcaOwnFolders(home: string): void {
   for (const rel of ['.orca', 'userData', join('.config', 'orca')]) {
@@ -308,11 +321,10 @@ function isMarkerlessCodexTrustToml(bytes: Buffer, home: string): boolean {
 afterEach(() => {
   state.home = ''
   state.shortReadPath = ''
-  state.blockLstat = null
-  state.blockLstatPath = ''
-  state.onBlockLstatHit = null
+  state.stall = null
   state.lstatCalls = 0
   state.realpathCalls = 0
+  state.openCalls = 0
   state.opendirCalls = 0
   vi.useRealTimers()
   vi.unstubAllEnvs()
@@ -398,7 +410,7 @@ describe('readLocalAgentHookFootprint', () => {
     }
   })
 
-  it('returns absent for non-Orca scripts, unowned agent-hooks paths, partial names, and clean startup files', async () => {
+  it('returns absent for non-Orca scripts outside agent-hooks, partial names, and clean startup files', async () => {
     const { home, env } = makeTempHome()
     const benignPs = Buffer.from('Write-Output "user-hook"', 'utf16le').toString('base64')
     writeFile(
@@ -407,14 +419,9 @@ describe('readLocalAgentHookFootprint', () => {
         statusLine: { type: 'command', command: 'bash ~/.local/bin/claude-statusline.sh' },
         hooks: {
           Stop: [
+            { hooks: [{ type: 'command', command: 'node ~/.local/bin/claude-statusline.js' }] },
             { hooks: [{ type: 'command', command: 'python3 ~/bin/my-claude-hook.py' }] },
-            { hooks: [{ type: 'command', command: '/bin/sh /custom/agent-hooks/run.sh' }] },
-            {
-              hooks: [
-                { type: 'command', command: '/bin/sh /home/u/src/orca/agent-hooks/notify.sh' }
-              ]
-            },
-            { hooks: [{ type: 'command', command: 'echo orca-agent-status-widget' }] },
+            { hooks: [{ type: 'command', command: 'echo my-orca-agent-status-widget' }] },
             { hooks: [{ type: 'command', command: `powershell -EncodedCommand ${benignPs}` }] }
           ]
         }
@@ -466,8 +473,8 @@ describe('readLocalAgentHookFootprint', () => {
     ).toString('base64')
 
     const cases: [string, (home: string, env: NodeJS.ProcessEnv) => void][] = [
-      ['zero-byte', (h) => writeFile(join(h, '.codex', 'config.toml'), '')],
-      ['NUL-filled', (h) => writeFile(join(h, '.claude', 'settings.json'), Buffer.alloc(64))],
+      ['zero-byte', put('.codex/config.toml', '')],
+      ['NUL-filled', put('.claude/settings.json', Buffer.alloc(64))],
       [
         'short-read',
         (h) => {
@@ -476,52 +483,43 @@ describe('readLocalAgentHookFootprint', () => {
           state.shortReadPath = p
         }
       ],
-      [
-        'invalid-utf8',
-        (h) => writeFile(join(h, '.kimi-code', 'config.toml'), Buffer.from([0x7b, 0xff, 0xfe]))
-      ],
-      [
-        'over-1MiB-cap',
-        (h) => writeFile(join(h, '.cursor', 'hooks.json'), Buffer.alloc(1024 * 1024 + 1, 0x20))
-      ],
+      ['invalid-utf8', put('.kimi-code/config.toml', Buffer.from([0x7b, 0xff, 0xfe]))],
+      ['over-1MiB-cap', put('.cursor/hooks.json', Buffer.alloc(1024 * 1024 + 1, 0x20))],
       [
         'non-regular-dir',
         (h) => mkdirSync(join(h, '.gemini', 'settings.json'), { recursive: true })
       ],
       [
         'undecodable-encoded-command',
-        (h) =>
-          writeFile(
-            join(h, '.claude', 'settings.json'),
-            '{"hooks":{"Stop":[{"command":"powershell -EncodedCommand !!!bad!!!"}]}}'
-          )
+        put(
+          '.claude/settings.json',
+          '{"hooks":{"Stop":[{"command":"powershell -EncodedCommand !!!bad!!!"}]}}'
+        )
       ],
       [
         'over-16-encoded-commands',
-        (h) =>
-          writeFile(
-            join(h, '.claude', 'settings.json'),
-            JSON.stringify({
-              hooks: {
-                Stop: [
-                  ...Array.from({ length: 16 }, () => ({
-                    command: `powershell -EncodedCommand ${benignPs}`
-                  })),
-                  { command: `powershell -EncodedCommand ${orcaPs}` }
-                ]
-              }
-            })
-          )
+        put(
+          '.claude/settings.json',
+          JSON.stringify({
+            hooks: {
+              Stop: [
+                ...Array.from({ length: 16 }, () => ({
+                  command: `powershell -EncodedCommand ${benignPs}`
+                })),
+                { command: `powershell -EncodedCommand ${orcaPs}` }
+              ]
+            }
+          })
+        )
       ],
       [
         'encoded-payload-over-64KiB',
-        (h) =>
-          writeFile(
-            join(h, '.claude', 'settings.json'),
-            JSON.stringify({
-              hooks: { Stop: [{ command: `powershell -EncodedCommand ${oversizedOrcaPs}` }] }
-            })
-          )
+        put(
+          '.claude/settings.json',
+          JSON.stringify({
+            hooks: { Stop: [{ command: `powershell -EncodedCommand ${oversizedOrcaPs}` }] }
+          })
+        )
       ],
       [
         'dir-over-64-entries',
@@ -541,16 +539,9 @@ describe('readLocalAgentHookFootprint', () => {
       ['relative-PI_CODING_AGENT_DIR', (_h, e) => (e.PI_CODING_AGENT_DIR = 'local-pi')],
       [
         'fish-conf.d-unset-agent-home-var',
-        (h) =>
-          writeFile(
-            join(h, '.config', 'fish', 'conf.d', 'agents.fish'),
-            'set -gx PI_CODING_AGENT_DIR ~/custom-pi\n'
-          )
+        put('.config/fish/conf.d/agents.fish', 'set -gx PI_CODING_AGENT_DIR ~/custom-pi\n')
       ],
-      [
-        'damaged-startup-file',
-        (h) => writeFile(join(h, '.zshenv'), Buffer.from([0x7b, 0xff, 0xfe]))
-      ]
+      ['damaged-startup-file', put('.zshenv', Buffer.from([0x7b, 0xff, 0xfe]))]
     ]
 
     if (process.platform !== 'win32') {
@@ -581,13 +572,17 @@ describe('readLocalAgentHookFootprint', () => {
       expect(await readLocalAgentHookFootprint({ homeDir: home, env }), label).toBe('unknown')
     }
 
-    // Windows overrides require drive-letter or UNC prefix; root-relative and drive-relative are unknown.
+    // Windows overrides require drive-letter or server+share UNC; root-relative, drive-relative, and shareless UNC are unknown.
     const winHome = makeTempHome()
     const winEnv: NodeJS.ProcessEnv = { ...winHome.env, APPDATA: '', LOCALAPPDATA: '' }
     const winCases: readonly [string, string][] = [
       ['\\agents\\jcode', 'unknown'],
       ['C:agents\\jcode', 'unknown'],
+      ['//server', 'unknown'],
+      ['\\\\server', 'unknown'],
+      ['//server/', 'unknown'],
       ['C:\\agents\\jcode', 'absent'],
+      ['\\\\server\\share', 'absent'],
       ['\\\\server\\share\\jcode', 'absent']
     ]
     for (const [value, expected] of winCases) {
@@ -602,54 +597,58 @@ describe('readLocalAgentHookFootprint', () => {
     }
 
     // Deadline fires on stalled I/O and cooperative post-await abort stops further filesystem work.
-    const { home, env } = makeTempHome()
-    const claudeSettings = join(home, '.claude', 'settings.json')
-    if (process.platform !== 'win32') {
-      const actual = join(home, 'dotfiles', 'actual.json')
-      writeFile(
-        actual,
-        '{"hooks":{"Stop":[{"command":"/bin/sh ~/.orca/agent-hooks/claude-hook.sh"}]}}\n'
-      )
-      mkdirSync(join(home, '.claude'), { recursive: true })
-      symlinkSync(actual, claudeSettings)
-    } else {
-      writeFile(
-        claudeSettings,
-        '{"hooks":{"Stop":[{"command":"/bin/sh ~/.orca/agent-hooks/claude-hook.sh"}]}}\n'
-      )
+    const claudeHookJson =
+      '{"hooks":{"Stop":[{"command":"/bin/sh ~/.orca/agent-hooks/claude-hook.sh"}]}}\n'
+    const deferred = () => {
+      let resolve!: () => void
+      return { promise: new Promise<void>((r) => (resolve = r)), resolve }
     }
-    writeFile(
-      join(home, '.cursor', 'hooks.json'),
-      '{"hooks":{"Stop":[{"command":"/bin/sh ~/.orca/agent-hooks/cursor-hook.sh"}]}}\n'
-    )
-    writeFile(join(home, '.kiro', 'agents', 'a1.json'), '{"hooks":{}}\n')
-    let hitResolve: (() => void) | undefined
-    const hitBlockedLstat = new Promise<void>((r) => {
-      hitResolve = r
-    })
-    let release: (() => void) | undefined
-    state.blockLstat = new Promise<void>((resolveBlock) => {
-      release = resolveBlock
-    })
-    state.blockLstatPath = claudeSettings
-    state.onBlockLstatHit = () => hitResolve?.()
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const pending = readLocalAgentHookFootprint({ homeDir: home, env })
-    await hitBlockedLstat
-    await vi.advanceTimersByTimeAsync(2_000)
-    expect(await pending, 'deadline').toBe('unknown')
-    const atAbort = {
-      lstat: state.lstatCalls,
-      realpath: state.realpathCalls,
-      opendir: state.opendirCalls
-    }
-    release?.()
-    for (let i = 0; i < 2; i++) {
+    const stallOps: readonly StallOp[] =
+      process.platform === 'win32' ? ['lstat'] : ['lstat', 'realpath']
+    for (const op of stallOps) {
+      const { home, env } = makeTempHome()
+      const claudeSettings = join(home, '.claude', 'settings.json')
+      if (process.platform !== 'win32') {
+        const actual = join(home, 'dotfiles', 'actual.json')
+        writeFile(actual, claudeHookJson)
+        mkdirSync(join(home, '.claude'), { recursive: true })
+        symlinkSync(actual, claudeSettings)
+      } else {
+        writeFile(claudeSettings, claudeHookJson)
+      }
+      writeFile(
+        join(home, '.cursor', 'hooks.json'),
+        '{"hooks":{"Stop":[{"command":"/bin/sh ~/.orca/agent-hooks/cursor-hook.sh"}]}}\n'
+      )
+      writeFile(join(home, '.kiro', 'agents', 'a1.json'), '{"hooks":{}}\n')
+      const [hit, gate, done] = [deferred(), deferred(), deferred()]
+      state.stall = {
+        op,
+        path: claudeSettings,
+        gate: gate.promise,
+        onHit: hit.resolve,
+        onDone: done.resolve
+      }
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const pending = readLocalAgentHookFootprint({ homeDir: home, env })
+      await hit.promise
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(await pending, `deadline (${op})`).toBe('unknown')
+      const atAbort = {
+        lstat: state.lstatCalls,
+        realpath: state.realpathCalls,
+        open: state.openCalls,
+        opendir: state.opendirCalls
+      }
+      vi.useRealTimers()
+      gate.resolve()
+      await done.promise
       await new Promise<void>((r) => setImmediate(r))
+      expect(state.realpathCalls, `no realpath after abort (${op})`).toBe(atAbort.realpath)
+      expect(state.openCalls, `no open after abort (${op})`).toBe(atAbort.open)
+      expect(state.lstatCalls, `no further lstat after abort (${op})`).toBe(atAbort.lstat)
+      expect(state.opendirCalls, `no opendir after abort (${op})`).toBe(atAbort.opendir)
     }
-    expect(state.realpathCalls, 'no realpath after abort').toBe(atAbort.realpath)
-    expect(state.lstatCalls, 'no further lstat after abort').toBe(atAbort.lstat)
-    expect(state.opendirCalls, 'no opendir after abort').toBe(atAbort.opendir)
   })
 
   it('returns present for backups, symlinks, legacy paths, and raw-text edge cases', async () => {
@@ -657,96 +656,103 @@ describe('readLocalAgentHookFootprint', () => {
       "$scriptPath = Join-Path $env:USERPROFILE '.orca\\agent-hooks\\claude-hook.cmd'; & $scriptPath",
       'utf16le'
     ).toString('base64')
-
     const table: [string, (home: string) => void][] = [
       [
         'nested hook with wrong value types and duplicate keys',
-        (h) =>
-          writeFile(
-            join(h, '.claude', 'settings.json'),
-            '{"hooks":{"Stop":[{"hooks":[{"command":"echo user","timeout":{},"hooks":[{"command":"/bin/sh ~/.orca/agent-hooks/claude-hook.sh"}]}]}]},"hooks":{}}'
-          )
+        put(
+          '.claude/settings.json',
+          '{"hooks":{"Stop":[{"hooks":[{"command":"echo user","timeout":{},"hooks":[{"command":"/bin/sh ~/.orca/agent-hooks/claude-hook.sh"}]}]}]},"hooks":{}}'
+        )
       ],
       [
         'Windows wrapper script name',
-        (h) =>
-          writeFile(
-            join(h, '.cursor', 'hooks.json'),
-            '{"hooks":{"beforeSubmitPrompt":[{"command":"cursor-before-submit-prompt-hook.cmd"}]}}'
-          )
+        put(
+          '.cursor/hooks.json',
+          '{"hooks":{"beforeSubmitPrompt":[{"command":"cursor-before-submit-prompt-hook.cmd"}]}}'
+        )
       ],
       [
         'case variants and app-data agent-hooks path',
-        (h) =>
-          writeFile(
-            join(h, '.codex', 'hooks.json'),
-            '{"hooks":{"Stop":[{"Command":"/BIN/SH \\"/USERS/U/LIBRARY/APPLICATION SUPPORT/ORCA/AGENT-HOOKS/CODEX-HOOK.SH\\""}]}}'
-          )
+        put(
+          '.codex/hooks.json',
+          '{"hooks":{"Stop":[{"Command":"/BIN/SH \\"/USERS/U/LIBRARY/APPLICATION SUPPORT/ORCA/AGENT-HOOKS/CODEX-HOOK.SH\\""}]}}'
+        )
       ],
       [
         'Windows JSON-escaped orca-dev-wt agent-hooks path',
-        (h) =>
-          writeFile(
-            join(h, '.codex', 'hooks.json'),
-            '{"hooks":{"Stop":[{"command":"C:\\\\Users\\\\u\\\\AppData\\\\Roaming\\\\orca-dev-wt\\\\wt1\\\\agent-hooks\\\\codex-hook.cmd"}]}}'
-          )
+        put(
+          '.codex/hooks.json',
+          '{"hooks":{"Stop":[{"command":"C:\\\\Users\\\\u\\\\AppData\\\\Roaming\\\\orca-dev-wt\\\\wt1\\\\agent-hooks\\\\codex-hook.cmd"}]}}'
+        )
       ],
       [
         'Hermes profile config.yaml without plugin dir',
-        (h) =>
-          writeFile(
-            join(h, '.hermes', 'profiles', 'work', 'config.yaml'),
-            'plugins:\n  enabled:\n    - orca-status\n'
-          )
+        put('.hermes/profiles/work/config.yaml', 'plugins:\n  enabled:\n    - orca-status\n')
       ],
       [
         'Kiro agent list hook with capitalized trigger',
-        (h) =>
-          writeFile(
-            join(h, '.kiro', 'agents', 'custom.json'),
-            '{"hooks":[{"trigger":"Stop","action":{"type":"command","command":"/home/u/.orca/agent-hooks/kiro-hook.sh"}}]}'
-          )
+        put(
+          '.kiro/agents/custom.json',
+          '{"hooks":[{"trigger":"Stop","action":{"type":"command","command":"/home/u/.orca/agent-hooks/kiro-hook.sh"}}]}'
+        )
       ],
       [
         'DSH patch truncated after opening marker',
-        (h) =>
-          writeFile(
-            join(h, '.dsh', 'cordis.patch.yml'),
-            '# >>> orca-managed-dsh-hooks (managed by Orca; do not edit) >>>\n'
-          )
+        put(
+          '.dsh/cordis.patch.yml',
+          '# >>> orca-managed-dsh-hooks (managed by Orca; do not edit) >>>\n'
+        )
       ],
       [
         'Grok symlink-cleanup marker alone',
-        (h) => writeFile(join(h, '.grok', 'hooks', 'orca-status.json.orca-cleaned-symlink'), '{}')
+        put('.grok/hooks/orca-status.json.orca-cleaned-symlink', '{}')
       ],
       [
         'NUL-filled Amp plugin file',
-        (h) =>
-          writeFile(join(h, '.config', 'amp', 'plugins', 'orca-agent-status.ts'), Buffer.alloc(32))
+        put('.config/amp/plugins/orca-agent-status.ts', Buffer.alloc(32))
       ],
       [
         'encoded PowerShell command',
-        (h) =>
-          writeFile(
-            join(h, '.claude', 'settings.json'),
-            `{"hooks":{"Stop":[{"command":"powershell.exe -NoProfile -EncodedCommand ${encodedPs}"}]}}`
-          )
+        put(
+          '.claude/settings.json',
+          `{"hooks":{"Stop":[{"command":"powershell.exe -NoProfile -EncodedCommand ${encodedPs}"}]}}`
+        )
       ],
       [
         'rolling .bak sibling of shared config alone',
-        (h) =>
-          writeFile(
-            join(h, '.claude', 'settings.json.bak'),
-            '{"hooks":{"Stop":[{"command":"/bin/sh ~/.orca/agent-hooks/claude-hook.sh"}]}}'
-          )
+        put(
+          '.claude/settings.json.bak',
+          '{"hooks":{"Stop":[{"command":"/bin/sh ~/.orca/agent-hooks/claude-hook.sh"}]}}'
+        )
       ],
       [
         'Windows JSON-escaped relocated profile agent-hooks path',
-        (h) =>
-          writeFile(
-            join(h, '.cursor', 'hooks.json'),
-            '{"hooks":{"Stop":[{"command":"C:\\\\Profiles\\\\qa-profile\\\\agent-hooks\\\\cursor-hook.cmd"}]}}'
-          )
+        put(
+          '.cursor/hooks.json',
+          '{"hooks":{"Stop":[{"command":"C:\\\\Profiles\\\\qa-profile\\\\agent-hooks\\\\cursor-hook.cmd"}]}}'
+        )
+      ],
+      [
+        'Windows claude-hook-impl.cmd under agent-hooks',
+        put(
+          '.claude/settings.json',
+          '{"hooks":{"Stop":[{"command":"C:\\\\Users\\\\u\\\\.orca\\\\agent-hooks\\\\claude-hook-impl.cmd"}]}}'
+        )
+      ],
+      [
+        'Windows antigravity-hook-post.cjs under agent-hooks',
+        put(
+          '.gemini/config/hooks.json',
+          '{"hooks":{"Stop":[{"command":"node C:\\\\Users\\\\u\\\\.orca\\\\agent-hooks\\\\antigravity-hook-post.cjs"}]}}'
+        )
+      ],
+      // Personal folders literally named agent-hooks read present; a rare wrong present is accepted.
+      [
+        'personal agent-hooks folder path',
+        put(
+          '.claude/settings.json',
+          '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"/bin/sh /home/u/src/orca/agent-hooks/notify.sh"}]}]}}'
+        )
       ],
       [
         'invalid UTF-8 config does not block later present config',
@@ -760,34 +766,23 @@ describe('readLocalAgentHookFootprint', () => {
       ],
       [
         'Orca-named .bak sibling alone',
-        (h) =>
-          writeFile(
-            join(h, '.codex', 'orca-agent-status.config.toml.bak'),
-            '# BEGIN ORCA AGENT STATUS HOOKS\n'
-          )
+        put('.codex/orca-agent-status.config.toml.bak', '# BEGIN ORCA AGENT STATUS HOOKS\n')
       ]
     ]
 
     if (process.platform !== 'win32') {
-      table.push(
-        [
-          'symlinked shared config with marker only in resolved target .bak',
-          (h) => {
-            const target = join(h, 'dotfiles', 'actual.json')
-            writeFile(target, '{"theme":"dark"}\n')
-            writeFile(
-              `${target}.bak`,
-              '{"hooks":{"Stop":[{"command":"/bin/sh ~/.orca/agent-hooks/claude-hook.sh"}]}}\n'
-            )
-            mkdirSync(join(h, '.claude'), { recursive: true })
-            symlinkSync(target, join(h, '.claude', 'settings.json'))
-          }
-        ],
+      for (const [label, targetData] of [
+        ['symlinked shared config with marker only in resolved target .bak', '{"theme":"dark"}\n'],
         [
           'symlinked shared config with invalid UTF-8 target still checks resolved target .bak',
+          Buffer.from([0x7b, 0xff, 0xfe])
+        ]
+      ] as const) {
+        table.push([
+          label,
           (h) => {
             const target = join(h, 'dotfiles', 'actual.json')
-            writeFile(target, Buffer.from([0x7b, 0xff, 0xfe]))
+            writeFile(target, targetData)
             writeFile(
               `${target}.bak`,
               '{"hooks":{"Stop":[{"command":"/bin/sh ~/.orca/agent-hooks/claude-hook.sh"}]}}\n'
@@ -795,8 +790,24 @@ describe('readLocalAgentHookFootprint', () => {
             mkdirSync(join(h, '.claude'), { recursive: true })
             symlinkSync(target, join(h, '.claude', 'settings.json'))
           }
-        ]
-      )
+        ])
+      }
+    }
+
+    const kiroV3Hooks = buildKiroStandaloneHooksFile('echo ok').hooks
+    const v3SessionEntries = (Array.isArray(kiroV3Hooks) ? kiroV3Hooks : []).filter(
+      (entry): entry is Record<string, unknown> =>
+        typeof entry === 'object' &&
+        entry !== null &&
+        'trigger' in entry &&
+        (entry.trigger === 'SessionStart' || entry.trigger === 'SessionEnd')
+    )
+    expect(v3SessionEntries).toHaveLength(2)
+    for (const entry of v3SessionEntries) {
+      table.push([
+        `Kiro V3 generated hook (${String(entry.trigger)})`,
+        put('.kiro/agents/custom.json', JSON.stringify({ hooks: [entry] }))
+      ])
     }
 
     for (const [label, seed] of table) {
