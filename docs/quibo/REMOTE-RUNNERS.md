@@ -64,5 +64,5 @@ Reconnect:
 ## Follow-ups
 
 - Q-096 (done): the Add SSH host form lists Tailscale peers with OS, status and SSH-port latency; picking one fills host and label.
-- Q-098: key the health card by SSH target id.
+- Q-098: the SSH status menu shows runner health (CPU load, RAM against a 16 GB ceiling, disk free, workers, daemon) keyed by SSH target id. It needs Orca's managed server on the host; plain relay SSH shows it as unavailable.
 - Q-099: add a host selector (`ssh:<target-id>`) to `HostStartRequest` and the `orca` adapter.
