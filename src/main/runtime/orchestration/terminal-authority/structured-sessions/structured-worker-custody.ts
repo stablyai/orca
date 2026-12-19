@@ -101,7 +101,18 @@ function readTeammateListsChat(
   }
 }
 
-/** Whether the host's tab index or a teammate's own list in `workspaceId` still lists the chat;
+function readSessionInBackground(
+  host: Pick<SessionTabReader, 'deps'> | null,
+  sessionId: string
+): boolean {
+  try {
+    return host?.deps?.store?.isSessionInBackground?.(sessionId) === true
+  } catch {
+    return false
+  }
+}
+
+/** Whether the host's tab index, background state, or a teammate's own list in `workspaceId` still lists the chat;
  *  every path that ends a chat for good hides its tab. */
 function structuredSessionTabListed(
   host: SessionTabReader,
@@ -113,6 +124,7 @@ function structuredSessionTabListed(
       (host.getSessionTabId && host.isSessionTabVisible
         ? host.getSessionTabId(sessionId) !== null && host.isSessionTabVisible(sessionId)
         : (host.getPersistedVisibleSessionTabIndex?.().sessionIds.includes(sessionId) ?? false)) ||
+      readSessionInBackground(host, sessionId) ||
       readTeammateListsChat(host, sessionId, workspaceId)
     )
   } catch {
@@ -298,7 +310,11 @@ export function captureStructuredWorkerTabVisibility() {
           listed = new Set()
         }
       }
-      return listed.has(sessionId) || readTeammateListsChat(host, sessionId, workspaceId)
+      return (
+        listed.has(sessionId) ||
+        readSessionInBackground(host, sessionId) ||
+        readTeammateListsChat(host, sessionId, workspaceId)
+      )
     }
   }
 }
