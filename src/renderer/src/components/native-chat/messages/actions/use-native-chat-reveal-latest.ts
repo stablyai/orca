@@ -2,7 +2,7 @@ import { useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef } fr
 import { useAppStore } from '@/store'
 import { hasAskAnswer } from '../../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
 import { nativeChatScrollsToLatestOnSend } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
-import { nativeChatSlotCopyText } from './native-chat-message-copy-text'
+import { nativeChatSlotCopyText, nativeChatSlotReplyBot } from './native-chat-message-copy-text'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import type { NativeChatInteractiveSend } from '../../session/terminal/send/use-native-chat-interactive-send'
 import type { NativeChatReplyBot } from '../../composer/reply/native-chat-reply-context'
@@ -117,7 +117,8 @@ export function useNativeChatMessageListHandle(
     scrollToBottom,
     onSent,
     revealFindMatch,
-    slots
+    slots,
+    replyBot = null
   }: Pick<NativeChatMessageListHandle, 'readerAtEnd' | 'revealFindMatch'> & {
     /** `returnToLive` is set while an older window shows: a send goes back to the live tail. */
     navigation: {
@@ -129,6 +130,8 @@ export function useNativeChatMessageListHandle(
     /** The reader answered, whether or not the view moves. */
     onSent: () => void
     slots: readonly NativeChatTranscriptSlot[]
+    /** This chat's bot, whom a Reply to one of its agent rows names; null outside a bot's Chat. */
+    replyBot?: NativeChatReplyBot | null
   }
 ): void {
   const { beginNavigation, revealItem, returnToLive } = navigation
@@ -151,8 +154,9 @@ export function useNativeChatMessageListHandle(
       readerAtEnd,
       revealFindMatch,
       revealFindRow: revealItem,
-      messageCopyText: (messageId) => nativeChatSlotCopyText(slots, messageId)
+      messageCopyText: (messageId) => nativeChatSlotCopyText(slots, messageId),
+      messageReplyBot: (messageId) => nativeChatSlotReplyBot(slots, messageId, replyBot)
     }),
-    [readerAtEnd, revealLatest, revealFindMatch, revealItem, slots]
+    [readerAtEnd, revealLatest, revealFindMatch, revealItem, slots, replyBot]
   )
 }

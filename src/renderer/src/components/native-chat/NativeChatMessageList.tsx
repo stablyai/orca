@@ -83,6 +83,7 @@ export function NativeChatMessageList({
   runtimeContext,
   botHome,
   turnBot,
+  replyBot,
   structuredAttachments = false,
   workerChip
 }: NativeChatMessageListProps): React.JSX.Element {
@@ -306,7 +307,8 @@ export function NativeChatMessageList({
     scrollToBottom,
     onSent: newRows.dismiss,
     revealFindMatch: readerInput.revealFindMatch,
-    slots: allSlots
+    slots: allSlots,
+    replyBot
   })
 
   const rowContext = useNativeChatTranscriptRowContext({

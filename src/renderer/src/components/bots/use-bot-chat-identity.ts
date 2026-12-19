@@ -7,6 +7,7 @@ import type { BotOutfitArt } from './bot-mascot-look'
 import { botFallback } from '../../../../shared/bots/bot-avatar-fallback'
 import { useNativeChatTabOwnerWorktreeId } from '../native-chat/pane/ownership/use-native-chat-tab-owner'
 import type { NativeChatStructuredViewProps } from '../native-chat/native-chat-view-types'
+import type { NativeChatReplyBot } from '../native-chat/composer/reply/native-chat-reply-context'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -69,5 +70,10 @@ export function useBotChatOwner(
     () => (name !== null && fallback !== null ? { name, src, outfit, fallback } : null),
     [name, src, outfit, fallback]
   )
-  return { ownerWorktreeId, turnBot: identity, bot: turnBot }
+  const botId = turnBot?.id ?? null
+  const replyBot = useMemo<NativeChatReplyBot | null>(
+    () => (botId !== null && name !== null ? { botId, botName: name } : null),
+    [botId, name]
+  )
+  return { ownerWorktreeId, turnBot: identity, bot: turnBot, replyBot }
 }

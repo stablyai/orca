@@ -17,12 +17,13 @@ import { usageLimitNoticeCopyText } from '../../usage/native-chat-usage-limit-co
 import { readWholeAgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureDetailText } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
 import { withoutNativeChatVisualDirectiveLines } from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
+import type { NativeChatReplyBot } from '../../composer/reply/native-chat-reply-context'
 
-/** The copy text of the transcript row drawing `messageId`, or null when no row draws it. */
-export function nativeChatSlotCopyText(
+/** The message the slot drawing `messageId` shows, or null when no row draws it. */
+function slotMessage(
   slots: readonly NativeChatTranscriptSlot[],
   messageId: string
-): string | null {
+): NativeChatMessage | null {
   for (const slot of slots) {
     if (slot.kind !== 'message' || !slot.drawsMessage) {
       continue
@@ -32,10 +33,32 @@ export function nativeChatSlotCopyText(
       (member) => member.id === messageId
     )
     if (message) {
-      return nativeChatRowCopyText(message)
+      return message
     }
   }
   return null
+}
+
+/** The copy text of the transcript row drawing `messageId`, or null when no row draws it. */
+export function nativeChatSlotCopyText(
+  slots: readonly NativeChatTranscriptSlot[],
+  messageId: string
+): string | null {
+  const message = slotMessage(slots, messageId)
+  return message ? nativeChatRowCopyText(message) : null
+}
+
+/** The bot a Reply to `messageId` names: the chat's bot, for every row but the owner's own words. */
+export function nativeChatSlotReplyBot(
+  slots: readonly NativeChatTranscriptSlot[],
+  messageId: string,
+  bot: NativeChatReplyBot | null
+): NativeChatReplyBot | null {
+  if (!bot) {
+    return null
+  }
+  const message = slotMessage(slots, messageId)
+  return message && message.role !== 'user' ? bot : null
 }
 
 /** What "Copy message" copies for a row drawing `message`. */
