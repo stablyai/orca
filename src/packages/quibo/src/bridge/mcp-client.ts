@@ -3,6 +3,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { z } from 'zod'
 import type { McpEndpoint } from '../hub/schema'
+import { isAgentAddress } from './agent-address'
 
 // The engine's own ceiling for `check`.
 export const MAX_WAIT_SECONDS = 600
@@ -98,6 +99,9 @@ export async function connectMessagesClient(
 
   return {
     async sendMessage(message) {
+      if (!isAgentAddress(message.to)) {
+        throw new McpToolError('send_message', 'Recipient is not an agent name, such as architect')
+      }
       return storedId('send_message', await call('send_message', message))
     },
     async checkInbox() {

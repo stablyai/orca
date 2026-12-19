@@ -61,6 +61,8 @@ export type Workers = {
   error: string | null
 }
 
+export type FocusAgentResult = { error: string | null }
+
 declare module 'orca' {
   // oxlint-disable-next-line typescript/consistent-type-definitions -- declaration merging needs an interface
   interface PluginRequests {
@@ -69,5 +71,6 @@ declare module 'orca' {
     closeIdle: { input: IdleTarget[]; output: CloseResult }
     workerAction: { input: ActionRequest; output: { error: string | null } }
     focusArchitect: { input: null; output: { error: string | null } }
+    focusAgent: { input: { name: string }; output: FocusAgentResult }
   }
 }
