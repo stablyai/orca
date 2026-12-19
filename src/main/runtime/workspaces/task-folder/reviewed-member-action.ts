@@ -108,13 +108,20 @@ export async function prepareReviewedCommit(
     if (!selected.size || [...selected].some((file) => !reviewed.has(file) || file.endsWith('/'))) {
       throw new Error('Select files from the current changes before committing.')
     }
-    for (const command of bulkPathspecCommands(
-      ['add', '--'],
-      [...selected],
-      member.checkoutPath,
-      {},
-      'git'
-    )) {
+    const untracked = new Set(status.changes.filter((c) => c.untracked).map((c) => c.path))
+    const addCommands = (args: string[], files: string[]) =>
+      bulkPathspecCommands(args, files, member.checkoutPath, {}, 'git')
+    // Plain add exits 1 for a tracked file inside an ignored folder; --update stages it cleanly.
+    for (const command of [
+      ...addCommands(
+        ['add', '--update', '--'],
+        [...selected].filter((f) => !untracked.has(f))
+      ),
+      ...addCommands(
+        ['add', '--'],
+        [...selected].filter((f) => untracked.has(f))
+      )
+    ]) {
       await assertMemberIdentity(member)
       await runTaskFolderGit(member.checkoutPath, command)
     }

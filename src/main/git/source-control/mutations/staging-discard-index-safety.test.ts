@@ -6,7 +6,7 @@ import * as path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runProcess } from '@orca/process-host'
 import type * as GitDiscardPathSafety from '../../../../shared/git/paths/git-discard-path-safety'
-import { bulkUnstageFiles, unstageFile } from './staging'
+import { bulkStageFiles, bulkUnstageFiles, stageFile, unstageFile } from './staging'
 import { bulkDiscardChanges, discardChanges } from './discard-changes'
 import { applyEmptyIndexRemovals } from './intent-to-add-discard'
 
@@ -264,6 +264,23 @@ describe('staging and discard preserve index authority', () => {
 
     expect(await git(['ls-files', '-z'])).toBe('keep.txt\0')
     expect(await readFile(path.join(repo, 'selected.txt'), 'utf8')).toBe('selected\n')
+  })
+
+  it('stages a tracked file inside an ignored folder without reporting failure', async () => {
+    await mkdir(path.join(repo, 'src', 'release'), { recursive: true })
+    await writeFile(path.join(repo, 'src', 'release', 'x.ts'), 'committed\n')
+    await writeFile(path.join(repo, '.gitignore'), 'release/\n')
+    await git(['add', '--force', '--', 'src/release/x.ts'])
+    gitCommit(repo, 'initial')
+    await writeFile(path.join(repo, 'src', 'release', 'x.ts'), 'edited\n')
+    await writeFile(path.join(repo, 'notes.txt'), 'notes\n')
+
+    await stageFile(repo, 'src/release/x.ts')
+    await writeFile(path.join(repo, 'src', 'release', 'x.ts'), 'edited again\n')
+    await bulkStageFiles(repo, ['src/release/x.ts', 'notes.txt'])
+
+    expect(await git(['status', '--porcelain'])).toBe('A  notes.txt\nM  src/release/x.ts\n')
+    expect(await git(['show', ':src/release/x.ts'])).toBe('edited again\n')
   })
 
   it.each(modes)('rejects an unresolved conflict on bulk=$bulk', async (mode) => {

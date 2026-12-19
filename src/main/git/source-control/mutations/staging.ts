@@ -22,8 +22,44 @@ import { withoutPathsInsideSubmodules } from '../submodules/submodule-paths'
 import { redoWriteForDriveCheckoutSuspects } from '../drive-checkout/drive-checkout-suspect-writes'
 import { runWithGitWorktreeOperationLock } from '../../../../shared/git/worktrees/git-worktree-operation-lock'
 import { trackGitOperationWriters } from '../../command-runner/git-writer-lifetime'
+import { listTrackedIndexEntries } from './intent-to-add-discard'
 
 const STAGE_WRITE = ['add', '--update'] as const
+
+// Plain add stages a tracked file inside an ignored folder but exits 1; --update does not.
+async function partitionTrackedStagePaths(
+  worktreePath: string,
+  filePaths: readonly string[],
+  options: GitRuntimeOptions
+): Promise<{ trackedPaths: string[]; untrackedPaths: string[] }> {
+  const indexPaths = new Set(
+    (await listTrackedIndexEntries(worktreePath, filePaths, options)).paths
+  )
+  // Exact entries only: a new file that replaced a tracked folder must still stage as untracked.
+  const isTracked = (filePath: string) =>
+    indexPaths.has(gitReportedPath(filePath, worktreePath, options))
+  return {
+    trackedPaths: filePaths.filter(isTracked),
+    untrackedPaths: filePaths.filter((filePath) => !isTracked(filePath))
+  }
+}
+
+async function addPathspecsFromStdin(
+  worktreePath: string,
+  flags: readonly string[],
+  filePaths: readonly string[],
+  options: GitRuntimeOptions
+): Promise<void> {
+  if (filePaths.length === 0) {
+    return
+  }
+  await gitExecFileAsync(['add', ...flags, '--pathspec-from-file=-', '--pathspec-file-nul'], {
+    ...gitOptionsForWorktree(worktreePath, options),
+    stdin: encodeGitPathspecs(
+      filePaths.map((filePath) => literalPathspec(filePath, worktreePath, options))
+    )
+  })
+}
 
 export async function stageFile(
   worktreePath: string,
@@ -32,8 +68,14 @@ export async function stageFile(
 ): Promise<void> {
   invalidateGitReadCaches()
   try {
+    const { trackedPaths } = await partitionTrackedStagePaths(worktreePath, [filePath], options)
     await gitExecFileAsync(
-      ['add', '--', literalPathspec(filePath, worktreePath, options)],
+      [
+        'add',
+        ...(trackedPaths.length > 0 ? ['--update'] : []),
+        '--',
+        literalPathspec(filePath, worktreePath, options)
+      ],
       gitOptionsForWorktree(worktreePath, options)
     )
     await redoWriteForDriveCheckoutSuspects(worktreePath, [filePath], STAGE_WRITE, options)
@@ -127,12 +169,13 @@ export async function bulkStageFiles(
     return
   }
   try {
-    await gitExecFileAsync(['add', '--pathspec-from-file=-', '--pathspec-file-nul'], {
-      ...gitOptionsForWorktree(worktreePath, options),
-      stdin: encodeGitPathspecs(
-        filePaths.map((filePath) => literalPathspec(filePath, worktreePath, options))
-      )
-    })
+    const { trackedPaths, untrackedPaths } = await partitionTrackedStagePaths(
+      worktreePath,
+      filePaths,
+      options
+    )
+    await addPathspecsFromStdin(worktreePath, ['--update'], trackedPaths, options)
+    await addPathspecsFromStdin(worktreePath, [], untrackedPaths, options)
     await redoWriteForDriveCheckoutSuspects(worktreePath, filePaths, STAGE_WRITE, options)
   } finally {
     invalidateGitReadCaches()
