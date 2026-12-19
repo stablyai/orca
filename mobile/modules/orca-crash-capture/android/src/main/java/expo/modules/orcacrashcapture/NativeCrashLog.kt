@@ -111,12 +111,14 @@ internal object NativeCrashLog {
     val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
     // Android keeps exits from before this version was installed; the first ask only marks the place.
     val lastSeen = preferences.getLong(LAST_EXIT_SEEN, -1)
-    preferences.edit().putLong(LAST_EXIT_SEEN, System.currentTimeMillis()).apply()
-    if (lastSeen < 0) return emptyList()
+    val asked = System.currentTimeMillis()
     val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
     // Every record Android kept (0): a WebView's sandboxed renderers are filed under this package too,
     // and the app outlives their deaths. Only the app's own process closing is a crash to report.
     val exits = manager?.getHistoricalProcessExitReasons(context.packageName, 0, 0) ?: return emptyList()
+    // Marked only once the history was read: a failed query leaves these exits for the next launch.
+    preferences.edit().putLong(LAST_EXIT_SEEN, asked).apply()
+    if (lastSeen < 0) return emptyList()
     return exits
       .filter { it.timestamp > lastSeen && it.processName == context.packageName }
       .take(MAX_EXITS)

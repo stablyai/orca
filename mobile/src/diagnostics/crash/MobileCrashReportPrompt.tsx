@@ -18,6 +18,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import {
   importNativeCrashes,
   mobileCrashStore,
+  settleHeldPageCrashes,
   submitMobileCrashReport
 } from './mobile-crash-capture'
 import {
@@ -72,6 +73,8 @@ export function MobileCrashReportPrompt() {
   }, [])
 
   useEffect(() => {
+    // A hold left by an earlier launch is a fault its page recovered from.
+    settleHeldPageCrashes(false)
     importNativeCrashes()
     askNext()
     const unsubscribe = mobileCrashStore.subscribe(askNext)

@@ -235,7 +235,7 @@ export function MobileWebShellScreen({
       ? router.replace(href)
       : router.push(href))
   }
-  useOfferPageCrashOnFailure(state.kind)
+  useOfferPageCrashOnFailure(state)
   const openTarget = usePageOpenTarget({
     route,
     sessionId: readySessionId,

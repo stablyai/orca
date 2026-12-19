@@ -146,12 +146,12 @@ export function recordPageCrash(
   }
 }
 
-/** The page did not recover: ask about the report its fault saved. */
-export function offerHeldPageCrashes(): void {
+/** Ends the holds on page-fault reports: `offer` when the page just failed for good, not at launch. */
+export function settleHeldPageCrashes(offer: boolean): void {
   try {
-    mobileCrashStore.offerHeld()
+    mobileCrashStore.settleHeld(offer)
   } catch (failure) {
-    console.warn('[crash-report] could not offer a page crash', failure)
+    console.warn('[crash-report] could not settle a page crash', failure)
   }
 }
 
