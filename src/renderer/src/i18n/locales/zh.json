@@ -5475,7 +5475,9 @@
             "532aea14ce": "取消",
             "767951265d": "创建工作树时出现问题",
             "cancelProvisioning": "取消",
-            "vmProvisioningLogEmpty": "正在等待环境模板输出…"
+            "vmProvisioningLogEmpty": "正在等待环境模板输出…",
+            "createInitialBranch": "创建初始分支",
+            "createNamedInitialBranch": "创建 {{branch}} 分支"
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "请重试创建工作树后再发送",
@@ -25708,7 +25710,13 @@
       "dropTooManyPaths": "拖放内容包含的路径过多",
       "dropPathsTooLarge": "拖放路径列表过大",
       "fileOwnerResolveFailed": "解析文件所属主机失败",
-      "redoDeleteKeptChanges": "“{{name}}”在撤销恢复后已发生更改，因此重做时已将其保留"
+      "redoDeleteKeptChanges": "“{{name}}”在撤销恢复后已发生更改，因此重做时已将其保留",
+      "unbornRepoTitle": "仓库尚无提交",
+      "unbornRepoTitleNamed": "仓库“{{name}}”尚无提交",
+      "unbornRepoHelp": "请先创建初始提交，再从中创建工作树。",
+      "unbornRepoHelpWithBranch": "请先在 {{branch}} 上创建初始提交，再从中创建工作树。",
+      "createInitialBranchUnsupportedHost": "请更新工作区主机上的 Orca，以自动创建初始分支。",
+      "createInitialBranchUnresolvedHost": "未能解析工作区主机。请选择主机后重试。"
     },
     "agentNotes": {
       "targetSelected": "所选",

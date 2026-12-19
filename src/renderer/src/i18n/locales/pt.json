@@ -23511,7 +23511,9 @@
             "532aea14ce": "Cancelar",
             "767951265d": "Algo deu errado ao criar a worktree.",
             "cancelProvisioning": "Cancelar",
-            "vmProvisioningLogEmpty": "Esperando a saída da receita…"
+            "vmProvisioningLogEmpty": "Esperando a saída da receita…",
+            "createInitialBranch": "Criar ramificação inicial",
+            "createNamedInitialBranch": "Criar ramificação {{branch}}"
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "Tente criar o worktree novamente para poder enviar",
@@ -28180,7 +28182,13 @@
       "dropTooManyPaths": "Os itens soltos contêm caminhos demais.",
       "dropPathsTooLarge": "A lista de caminhos soltos é grande demais.",
       "fileOwnerResolveFailed": "Falha ao resolver o dono do arquivo.",
-      "redoDeleteKeptChanges": "Ao refazer, '{{name}}' foi mantido porque foi alterado após ser restaurado ao desfazer."
+      "redoDeleteKeptChanges": "Ao refazer, '{{name}}' foi mantido porque foi alterado após ser restaurado ao desfazer.",
+      "unbornRepoTitle": "O repositório ainda não tem commits",
+      "unbornRepoTitleNamed": "O repositório \"{{name}}\" ainda não tem commits",
+      "unbornRepoHelp": "Crie um commit inicial para criar um worktree a partir dele.",
+      "unbornRepoHelpWithBranch": "Crie um commit inicial em {{branch}} para criar um worktree a partir dele.",
+      "createInitialBranchUnsupportedHost": "Atualize o Orca no host do espaço de trabalho para criar uma ramificação inicial automaticamente.",
+      "createInitialBranchUnresolvedHost": "O host do espaço de trabalho não foi resolvido. Escolha um host e tente novamente."
     },
     "agentNotes": {
       "targetSelected": "selecionado",

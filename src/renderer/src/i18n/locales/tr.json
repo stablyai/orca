@@ -6565,7 +6565,9 @@
             "532aea14ce": "İptal",
             "767951265d": "Worktree oluşturulurken bir şeyler ters gitti.",
             "cancelProvisioning": "İptal",
-            "vmProvisioningLogEmpty": "Kurulum çıktısı bekleniyor…"
+            "vmProvisioningLogEmpty": "Kurulum çıktısı bekleniyor…",
+            "createInitialBranch": "İlk branch’i oluştur",
+            "createNamedInitialBranch": "{{branch}} branch’ini oluştur"
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "Göndermek için worktree oluşturmayı yeniden deneyin",
@@ -26901,7 +26903,13 @@
       "dropTooManyPaths": "Tek seferde çok fazla dosya veya klasör bıraktınız.",
       "dropPathsTooLarge": "Bırakma yolu listesi çok büyük.",
       "fileOwnerResolveFailed": "Dosyanın sahibi belirlenemedi.",
-      "redoDeleteKeptChanges": "Geri alma ile geri yüklendikten sonra “{{name}}” değiştiği için yineleme sırasında korundu."
+      "redoDeleteKeptChanges": "Geri alma ile geri yüklendikten sonra “{{name}}” değiştiği için yineleme sırasında korundu.",
+      "unbornRepoTitle": "Depoda henüz commit yok",
+      "unbornRepoTitleNamed": "\"{{name}}\" deposunda henüz commit yok",
+      "unbornRepoHelp": "Bundan bir worktree oluşturmak için ilk commit’i oluşturun.",
+      "unbornRepoHelpWithBranch": "Bundan bir worktree oluşturmak için {{branch}} üzerinde ilk commit’i oluşturun.",
+      "createInitialBranchUnsupportedHost": "İlk branch’i otomatik oluşturmak için çalışma alanı ana bilgisayarındaki Orca’yı güncelleyin.",
+      "createInitialBranchUnresolvedHost": "Çalışma alanı ana bilgisayarı çözümlenemedi. Bir ana bilgisayar seçip yeniden deneyin."
     },
     "agentNotes": {
       "targetSelected": "seçili",

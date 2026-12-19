@@ -1,3 +1,4 @@
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { WorktreeSetupSteps } from './WorktreeSetupSteps'
 import { deriveWorktreeSetupSteps, type WorktreeSetupStep } from './worktree-setup-steps'
@@ -59,6 +60,34 @@ export const failed = frame(
   ),
   "fatal: couldn't find remote ref feature/missing-base"
 )
+
+export const unbornRepoFailed = defineFixture({
+  width: 560,
+  store: { settings: { ...getDefaultSettings('/tmp'), uiLanguage: 'en' } },
+  render: () => (
+    <div className="native-chat-appearance bg-chat-canvas p-4">
+      <WorktreeSetupSteps
+        steps={deriveWorktreeSetupSteps(
+          {
+            status: 'error',
+            phase: 'fetching',
+            indeterminate: false,
+            startedAt: T0,
+            phaseLog: [{ phase: 'fetching', at: T0 }]
+          },
+          NOW
+        )}
+        agentLabel="Claude Code"
+        error='Repository "mako" has no commits yet'
+        errorHelp="Create an initial commit on main to create a worktree from it."
+        initialBranchName="main"
+        onCreateInitialBranch={() => {}}
+        onRetry={() => {}}
+        onDismiss={() => {}}
+      />
+    </div>
+  )
+})
 
 export const indeterminate = frame(
   deriveWorktreeSetupSteps(

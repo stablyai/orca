@@ -1,12 +1,15 @@
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { getLocalWorktreeCatalogVersion } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import type {
+  CreateInitialBranchArgs,
+  CreateInitialBranchResult,
   CreateWorktreeArgs,
   CreateWorktreeResult,
   AdoptProvisionedRootArgs,
   RunApprovedWorktreeSetupArgs,
   RunApprovedWorktreeSetupResult
 } from '../../../../shared/worktree/create-types'
+import { createInitialBranchForRepo } from '../../../workspaces/creation/worktree-initial-branch'
 import { runApprovedCreatedWorktreeSetup } from '../../../runtime/workspaces/creation/created-worktree-approved-setup'
 import {
   addWorktreeCreatePhaseAttributes,
@@ -191,6 +194,29 @@ export function registerWorktreeCreateHandlers(
             ownerWindowKey
           }
         })
+      })
+    }
+  )
+
+  ipc.handle(
+    'worktrees:createInitialBranch',
+    async (_event, args: CreateInitialBranchArgs): Promise<CreateInitialBranchResult> => {
+      const repo = store.getRepo(args.repoId)
+      if (!repo) {
+        throw new Error(`Repo not found: ${args.repoId}`)
+      }
+      if (!isFolderRepo(repo)) {
+        const createRoute = requireWorktreeCreateRoute(repo)
+        if (createRoute.kind === 'ssh') {
+          throw new SshHostNotServedError(createRoute.connectionId)
+        }
+      }
+      return withProjectWorktreeCreate(repo, async () => {
+        const result = await createInitialBranchForRepo(store, repo, args.selectedGitMemberIds)
+        if (result.initializedCount > 0) {
+          notifyWorktreesChanged(mainWindow, repo.id)
+        }
+        return result
       })
     }
   )

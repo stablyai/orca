@@ -63,6 +63,8 @@ import {
   resolveBranchConflictOrFlatten
 } from '../../git/refs/resolution/repo-branch-conflict'
 import { readDefaultBaseRefWithLocalGit } from '../../git/refs/resolution/repo-default-base-ref'
+import { probeUnbornGitRepo } from '../../git/repositories/unborn-repo-initial-branch'
+import { formatUnbornRepoCreateError } from '../../../shared/worktree/creation/unborn-repo-error'
 import { WorktreeCreateCollisionError } from '../../../shared/new-workspace/worktree-create-collision'
 import { resolveLocalGitUsername } from '../../git/repositories/git-username'
 import {
@@ -1123,6 +1125,10 @@ async function performLocalWorktreeCreate(
   })
   const [username, resolvedBaseBranch] = await Promise.all([usernamePromise, baseBranchPromise])
   if (!resolvedBaseBranch) {
+    const unborn = await probeUnbornGitRepo(repo.path, localWorktreeGitOptions)
+    if (unborn) {
+      throw new Error(formatUnbornRepoCreateError(unborn.branchName))
+    }
     throw new Error(
       'Could not resolve a default base ref for this repo. Pick a base branch explicitly and try again.'
     )

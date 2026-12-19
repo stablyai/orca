@@ -6586,7 +6586,9 @@
             "532aea14ce": "Cancel",
             "767951265d": "Something went wrong while creating the worktree.",
             "cancelProvisioning": "Cancel",
-            "vmProvisioningLogEmpty": "Waiting for recipe output…"
+            "vmProvisioningLogEmpty": "Waiting for recipe output…",
+            "createInitialBranch": "Create initial branch",
+            "createNamedInitialBranch": "Create {{branch}} branch"
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "Retry creating the worktree to send",
@@ -26860,7 +26862,13 @@
       "baseBranchLookupFailedHelp": "Try again, or select a base branch in Create From.",
       "dropTooManyPaths": "Drop contains too many paths.",
       "dropPathsTooLarge": "Drop path list is too large.",
-      "fileOwnerResolveFailed": "Failed to resolve file owner."
+      "fileOwnerResolveFailed": "Failed to resolve file owner.",
+      "unbornRepoTitle": "Repository has no commits yet",
+      "unbornRepoTitleNamed": "Repository \"{{name}}\" has no commits yet",
+      "unbornRepoHelp": "Create an initial commit to create a worktree from it.",
+      "unbornRepoHelpWithBranch": "Create an initial commit on {{branch}} to create a worktree from it.",
+      "createInitialBranchUnsupportedHost": "Update Orca on the workspace host to create an initial branch automatically.",
+      "createInitialBranchUnresolvedHost": "The workspace host is unresolved. Choose a host and try again."
     },
     "agentNotes": {
       "targetSelected": "selected",

@@ -5475,7 +5475,9 @@
             "532aea14ce": "キャンセル",
             "767951265d": "ワークツリーの作成中に問題が発生しました。",
             "cancelProvisioning": "キャンセル",
-            "vmProvisioningLogEmpty": "レシピの出力を待っています…"
+            "vmProvisioningLogEmpty": "レシピの出力を待っています…",
+            "createInitialBranch": "初期ブランチを作成",
+            "createNamedInitialBranch": "{{branch}} ブランチを作成"
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "送信するにはワークツリーの作成を再試行してください",
@@ -25734,7 +25736,13 @@
       "dropTooManyPaths": "ドロップされたパスが多すぎます。",
       "dropPathsTooLarge": "ドロップされたパスのリストが大きすぎます。",
       "fileOwnerResolveFailed": "ファイルの所有者を解決できませんでした。",
-      "redoDeleteKeptChanges": "元に戻して復元した後に「{{name}}」が変更されたため、やり直しでも保持されました。"
+      "redoDeleteKeptChanges": "元に戻して復元した後に「{{name}}」が変更されたため、やり直しでも保持されました。",
+      "unbornRepoTitle": "リポジトリにまだコミットがありません",
+      "unbornRepoTitleNamed": "リポジトリ「{{name}}」にまだコミットがありません",
+      "unbornRepoHelp": "ワークツリーを作成するには、まず初回コミットを作成してください。",
+      "unbornRepoHelpWithBranch": "ワークツリーを作成するには、まず {{branch}} に初回コミットを作成してください。",
+      "createInitialBranchUnsupportedHost": "初期ブランチを自動作成するには、ワークスペースホストの Orca を更新してください。",
+      "createInitialBranchUnresolvedHost": "ワークスペースホストを解決できませんでした。ホストを選択してもう一度お試しください。"
     },
     "agentNotes": {
       "targetSelected": "選択中",

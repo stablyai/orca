@@ -311,6 +311,7 @@ export const EXECUTION_HOST_METHODS = [
   'terminal.wait',
   'worktree.activate',
   'worktree.create',
+  'worktree.createInitialBranch',
   'worktree.forceDeleteBranch',
   // Read-only: the Bots section lists the workspaces a bot's workers made from its home.
   'worktree.lineageList',

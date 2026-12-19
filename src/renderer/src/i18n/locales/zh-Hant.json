@@ -6558,7 +6558,9 @@
             "532aea14ce": "取消",
             "767951265d": "建立工作樹時出現問題。",
             "cancelProvisioning": "取消",
-            "vmProvisioningLogEmpty": "正在等待環境範本輸出…"
+            "vmProvisioningLogEmpty": "正在等待環境範本輸出…",
+            "createInitialBranch": "建立初始分支",
+            "createNamedInitialBranch": "建立 {{branch}} 分支"
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "請先選擇「重試」，才能傳送訊息",
@@ -26819,7 +26821,13 @@
       "dropTooManyPaths": "拖放包含過多路徑。",
       "dropPathsTooLarge": "拖放的路徑清單過大。",
       "fileOwnerResolveFailed": "無法確認此檔案屬於哪台主機。",
-      "redoDeleteKeptChanges": "「{{name}}」在復原後已有所變更，因此重做時已保留。"
+      "redoDeleteKeptChanges": "「{{name}}」在復原後已有所變更，因此重做時已保留。",
+      "unbornRepoTitle": "存放庫尚無提交",
+      "unbornRepoTitleNamed": "存放庫「{{name}}」尚無提交",
+      "unbornRepoHelp": "請先建立初始提交，再從中建立工作樹。",
+      "unbornRepoHelpWithBranch": "請先在 {{branch}} 上建立初始提交，再從中建立工作樹。",
+      "createInitialBranchUnsupportedHost": "請更新工作區主機上的 Orca，以自動建立初始分支。",
+      "createInitialBranchUnresolvedHost": "無法解析工作區主機。請選擇主機後重試。"
     },
     "agentNotes": {
       "targetSelected": "所選的",

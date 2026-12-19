@@ -160,6 +160,7 @@ export function continueBackgroundWorktreeCreation(
     startedAt: Date.now(),
     error: undefined,
     errorHelp: undefined,
+    errorRecovery: undefined,
     provisioningLog: undefined,
     checkoutProgress: undefined,
     request
@@ -185,7 +186,8 @@ export function retryBackgroundWorktreeCreation(creationId: string): void {
     store.updatePendingWorktreeCreation(creationId, {
       status: 'creating',
       error: undefined,
-      errorHelp: undefined
+      errorHelp: undefined,
+      errorRecovery: undefined
     })
     store.setActivePendingWorktreeCreation(creationId)
     store.setActiveView('terminal')
@@ -199,6 +201,7 @@ export function retryBackgroundWorktreeCreation(creationId: string): void {
     phase: getInitialWorktreeCreationPhase(entry.request),
     error: undefined,
     errorHelp: undefined,
+    errorRecovery: undefined,
     provisioningLog: undefined,
     environmentCheck: undefined,
     checkoutProgress: undefined,
@@ -209,6 +212,39 @@ export function retryBackgroundWorktreeCreation(creationId: string): void {
   store.setActiveView('terminal')
   store.setSidebarOpen(true)
   startWorktreeCreation(creationId, entry.request)
+}
+
+/** Initialize any unborn Git repository in a failed creation, then retry creation immediately. */
+export async function createInitialBranchAndRetryWorktreeCreation(
+  creationId: string
+): Promise<void> {
+  const initialStore = useAppStore.getState()
+  const entry = initialStore.pendingWorktreeCreations[creationId]
+  if (!entry) {
+    return
+  }
+  const originView = initialStore.activeView
+  try {
+    const { createInitialBranchForCreationRequest } =
+      await import('./worktree-creation-initial-branch')
+    await createInitialBranchForCreationRequest(entry.request)
+  } catch (error) {
+    const store = useAppStore.getState()
+    if (!store.pendingWorktreeCreations[creationId]) {
+      return
+    }
+    const formatted = formatWorkspaceCreateError(error)
+    // Preserve the recovery action so the user can retry one-click after fixing e.g. Git user config.
+    showWorktreeCreationError(store, creationId, originView, {
+      ...formatted,
+      recovery: formatted.recovery ?? entry.errorRecovery
+    })
+    return
+  }
+  if (!useAppStore.getState().pendingWorktreeCreations[creationId]) {
+    return
+  }
+  retryBackgroundWorktreeCreation(creationId)
 }
 
 async function retryCreatedWorktreeChat(
