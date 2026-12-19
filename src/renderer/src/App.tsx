@@ -26,6 +26,7 @@ import {
   WINDOW_CONTROLS_HEIGHT,
   WINDOW_CONTROLS_WIDTH,
   hasCustomWindowControls,
+  hasMacTrafficLights,
   isMac,
   supportsLinuxTilingWindowMode
 } from './app-shell/chrome/app-window-chrome'
@@ -157,6 +158,7 @@ function App(): React.JSX.Element {
       className="app-layout"
       data-landing={layout.showLanding || undefined}
       data-linux-tiling-window-mode={tilingWindowMode || undefined}
+      data-mac-native-fullscreen={(hasMacTrafficLights && layout.isFullScreen) || undefined}
       style={layoutStyle}
     >
       {/* Inheriting every native button width change from the root restyles the entire workspace. */}
