@@ -39,6 +39,7 @@ export type ActiveGitStatusPollingArgs = {
   worktreePath: string | null
   rightSidebarOpen: boolean
   rightSidebarTab: ActiveRightSidebarTab
+  rightSidebarSecondaryTab?: ActiveRightSidebarTab | null
   rightSidebarExplorerView?: RightSidebarExplorerView
   openFiles?: OpenFile[]
   userAgent?: string
@@ -48,11 +49,13 @@ export function hasInteractiveActiveGitStatusConsumer(args: ActiveGitStatusPolli
   if (!args.activeWorktreeId || !args.worktreePath) {
     return false
   }
+  const tabConsumesGit = (tab: ActiveRightSidebarTab | null | undefined): boolean =>
+    tab === 'source-control' ||
+    (tab === 'explorer' && args.rightSidebarExplorerView !== 'search') ||
+    tab === 'checks'
   return (
     (args.rightSidebarOpen &&
-      (args.rightSidebarTab === 'source-control' ||
-        (args.rightSidebarTab === 'explorer' && args.rightSidebarExplorerView !== 'search') ||
-        args.rightSidebarTab === 'checks')) ||
+      (tabConsumesGit(args.rightSidebarTab) || tabConsumesGit(args.rightSidebarSecondaryTab))) ||
     (args.openFiles ?? []).some((file) => file.worktreeId === args.activeWorktreeId)
   )
 }

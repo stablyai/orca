@@ -156,6 +156,25 @@ describe('useBotPanelMemory', () => {
     expect(pendingWrite()).toEqual({ rightSidebarTab: 'checks' })
   })
 
+  it('keeps a swapped lower split tab when a sidebar route leaves a bot page', () => {
+    launch(
+      makePersistedUI({
+        rightSidebarOpen: true,
+        rightSidebarTab: 'source-control',
+        rightSidebarSecondaryTab: 'checks'
+      }),
+      'ws'
+    )
+    navigate(BOT_HOME)
+    act(() => {
+      useAppStore.getState().setRightSidebarTab('checks')
+      useAppStore.setState({ activeWorktreeId: 'ws' })
+    })
+    expect(useAppStore.getState().rightSidebarTab).toBe('checks')
+    expect(useAppStore.getState().rightSidebarSecondaryTab).toBe('source-control')
+    expect(useAppStore.getState().rightSidebarSecondaryTabBeforeBots).toBeUndefined()
+  })
+
   it('shows the panel from before bots while a workspace is created from a bot page', () => {
     launch(makePersistedUI({ rightSidebarOpen: false }), 'ws')
     navigate(BOT_HOME)

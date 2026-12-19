@@ -3,10 +3,13 @@ import {
   evictHiddenPluginPanel,
   nextPluginPanelRetentionExpiry,
   NO_RETAINED_PLUGIN_PANELS,
+  NO_SPLIT_RETAINED_PLUGIN_PANELS,
   PLUGIN_PANEL_RETAIN_HIDDEN_TTL_MS,
   PLUGIN_PANEL_RETAIN_LIMIT,
   reconcilePluginPanelRetention,
-  type PluginPanelRetention
+  reconcileSplitPluginPanelRetention,
+  type PluginPanelRetention,
+  type SplitPluginPanelRetention
 } from './plugin-panel-retention'
 
 const OPTED = new Set(['plugin:a/p', 'plugin:b/p', 'plugin:c/p'])
@@ -120,5 +123,82 @@ describe('evictHiddenPluginPanel', () => {
 describe('nextPluginPanelRetentionExpiry', () => {
   it('is null with nothing hidden', () => {
     expect(nextPluginPanelRetentionExpiry(showInTurn(['plugin:a/p']))).toBeNull()
+  })
+})
+
+describe('reconcileSplitPluginPanelRetention', () => {
+  it('enforces one hidden panel across both split slots when the sidebar closes', () => {
+    let state: SplitPluginPanelRetention = NO_SPLIT_RETAINED_PLUGIN_PANELS
+    state = reconcileSplitPluginPanelRetention(state, {
+      primaryShown: 'plugin:a/p',
+      secondaryShown: 'plugin:b/p',
+      retainable,
+      now: 1000
+    })
+    expect(state).toEqual([
+      { tabKey: 'plugin:a/p', hiddenAt: null, slot: 'primary' },
+      { tabKey: 'plugin:b/p', hiddenAt: null, slot: 'secondary' }
+    ])
+
+    // Closing the sidebar hides both at once; shared limit of 1 retains primary and evicts secondary.
+    state = reconcileSplitPluginPanelRetention(state, {
+      primaryShown: null,
+      secondaryShown: null,
+      retainable,
+      now: 2000
+    })
+    expect(state).toEqual([{ tabKey: 'plugin:a/p', hiddenAt: 2000, slot: 'primary' }])
+  })
+
+  it('evicts the oldest hidden panel across hosts and keeps a lone lower panel across close', () => {
+    let state: SplitPluginPanelRetention = NO_SPLIT_RETAINED_PLUGIN_PANELS
+    state = reconcileSplitPluginPanelRetention(state, {
+      primaryShown: null,
+      secondaryShown: 'plugin:b/p',
+      retainable,
+      now: 1000
+    })
+    state = reconcileSplitPluginPanelRetention(state, {
+      primaryShown: null,
+      secondaryShown: null,
+      retainable,
+      now: 2000
+    })
+    expect(state).toEqual([{ tabKey: 'plugin:b/p', hiddenAt: 2000, slot: 'secondary' }])
+
+    // Opening a new panel in primary and then hiding it evicts the older hidden secondary panel.
+    state = reconcileSplitPluginPanelRetention(state, {
+      primaryShown: 'plugin:a/p',
+      secondaryShown: null,
+      retainable,
+      now: 3000
+    })
+    state = reconcileSplitPluginPanelRetention(state, {
+      primaryShown: 'plugin:c/p',
+      secondaryShown: null,
+      retainable,
+      now: 4000
+    })
+    expect(state).toEqual([
+      { tabKey: 'plugin:a/p', hiddenAt: 4000, slot: 'primary' },
+      { tabKey: 'plugin:c/p', hiddenAt: null, slot: 'primary' }
+    ])
+  })
+
+  it('deduplicates a retained panel moved to the sibling split slot', () => {
+    let state: SplitPluginPanelRetention = NO_SPLIT_RETAINED_PLUGIN_PANELS
+    state = reconcileSplitPluginPanelRetention(state, {
+      primaryShown: 'plugin:a/p',
+      secondaryShown: null,
+      retainable,
+      now: 1000
+    })
+    state = reconcileSplitPluginPanelRetention(state, {
+      primaryShown: null,
+      secondaryShown: 'plugin:a/p',
+      retainable,
+      now: 2000
+    })
+    expect(state).toEqual([{ tabKey: 'plugin:a/p', hiddenAt: null, slot: 'secondary' }])
   })
 })

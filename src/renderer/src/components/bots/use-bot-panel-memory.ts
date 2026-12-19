@@ -121,10 +121,27 @@ export function useBotPanelMemory(): void {
   // Why an effect: the panel follows navigation, which arrives from many places outside this hook.
   useEffect(() => {
     const current = { botId, open, tab, routeRequestId }
-    const { rightSidebarOpenBeforeBots: beforeBots, rightSidebarTabBeforeBots: tabBeforeBots } =
-      useAppStore.getState()
+    const {
+      rightSidebarOpenBeforeBots: beforeBots,
+      rightSidebarTabBeforeBots: tabBeforeBots,
+      rightSidebarSecondaryTab: secondaryTab,
+      rightSidebarSecondaryTabBeforeBots: secondaryTabBeforeBots
+    } = useAppStore.getState()
     const step = botPanelStep(last.current, current, beforeBots, readClosed())
     const tabStep = botTabStep(last.current, current, tabBeforeBots)
+    const routeRequested = current.routeRequestId !== last.current.routeRequestId
+    const nextSecondaryBeforeBots = current.botId
+      ? secondaryTabBeforeBots !== undefined
+        ? secondaryTabBeforeBots
+        : secondaryTab
+      : undefined
+    const restoredSecondaryTab =
+      !current.botId &&
+      !routeRequested &&
+      secondaryTabBeforeBots !== undefined &&
+      secondaryTabBeforeBots !== secondaryTab
+        ? secondaryTabBeforeBots
+        : undefined
     last.current = current
     if (step.remember) {
       rememberClosed(step.remember.botId, step.remember.closed)
@@ -133,14 +150,20 @@ export function useBotPanelMemory(): void {
       step.open !== undefined ||
       step.beforeBots !== beforeBots ||
       tabStep.tab !== undefined ||
-      tabStep.tabBeforeBots !== tabBeforeBots
+      tabStep.tabBeforeBots !== tabBeforeBots ||
+      nextSecondaryBeforeBots !== secondaryTabBeforeBots ||
+      restoredSecondaryTab !== undefined
     ) {
       // Why not setRightSidebarTab: a restore is no route request, so folder tab memory keeps its say.
       useAppStore.setState({
         rightSidebarOpenBeforeBots: step.beforeBots,
         rightSidebarTabBeforeBots: tabStep.tabBeforeBots,
+        rightSidebarSecondaryTabBeforeBots: nextSecondaryBeforeBots,
         ...(step.open !== undefined && { rightSidebarOpen: step.open }),
-        ...(tabStep.tab !== undefined && { rightSidebarTab: tabStep.tab })
+        ...(tabStep.tab !== undefined && { rightSidebarTab: tabStep.tab }),
+        ...(restoredSecondaryTab !== undefined && {
+          rightSidebarSecondaryTab: restoredSecondaryTab
+        })
       })
     }
   }, [botId, open, tab, routeRequestId])

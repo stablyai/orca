@@ -1,22 +1,15 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
-import { RightSidebarPendingBotChats } from './RightSidebarPendingBotChats'
-import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
 import { cn } from '@/lib/class-names'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
-import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip'
-import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { DndContext, useSensor, useSensors, closestCenter } from '@dnd-kit/core'
-import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { TabDragPointerSensor } from '../tab-group/drag/tab-drag-pointer-sensor'
 import { getTopActivityBarLayout } from './activity-bar/activity-bar-overflow'
 import { measureTabTitle } from './right-sidebar-tab-title-width'
-import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
-import { TopActivityOverflowMenu } from './activity-bar/activity-bar-buttons'
-import { SortableActivityButton } from './activity-bar/sortable-activity-button'
 import {
   activityOrderForPage,
   arrangeActivityItems,
@@ -24,7 +17,6 @@ import {
   reorderActivityOrders
 } from './activity-bar/activity-bar-arrangement'
 import { getActiveChecksStatus } from './checks-panel/status/active-checks-status'
-import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import {
   RIGHT_SIDEBAR_MIN_WIDTH,
   selectRightSidebarActivityBarWidth
@@ -32,22 +24,29 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { RightSidebarResizeHandle, useWidthReadout } from './layout/right-sidebar-resize-handle'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { RightSidebarPanelContent } from './right-sidebar-panel-content'
-import { useCancelVaultSearchFocusOnPress } from './ai-vault/use-cancel-vault-search-focus-on-press'
-import { RetainedPluginPanels } from './plugin-panels/RetainedPluginPanels'
 import { shownPluginPanelTab } from './plugin-panels/plugin-panel-retention'
 import { useMeasuredWidth } from './layout/right-sidebar-measured-width'
-import { RightSidebarGutterResizeProvider } from './layout/right-sidebar-gutter-resize'
 import { useRightSidebarSeamBand } from './layout/right-sidebar-seam-band'
 import {
   isPairedWebClientWindow,
   shouldRenderDesktopWindowChrome
 } from '@/app-shell/chrome/desktop-window-chrome'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
-import { ActivityBarPositionMenuHost } from './activity-bar/lazy-activity-bar-position-menu'
-import { useActivityBarContextPlugin } from './activity-bar/use-activity-bar-context-plugin'
 import { RightSidebarTopActivityBar } from './activity-bar/right-sidebar-top-activity-bar'
+import {
+  RightSidebarDragOverlay,
+  RightSidebarSideActivityBar
+} from './activity-bar/right-sidebar-side-activity-bar'
 import { RightSidebarPanelCard } from './layout/right-sidebar-panel-card'
+import { RightSidebarSplitBody } from './layout/right-sidebar-split-body'
+import {
+  RightSidebarCloseButton,
+  RightSidebarSplitToggleButton,
+  splitAwareCollisionDetection,
+  useRightSidebarSplitDrag,
+  useRightSidebarVaultFocus
+} from './layout/right-sidebar-split-controls'
+import { resolveRightSidebarSecondaryEffectiveTab } from './layout/right-sidebar-split-state'
 import { cancelActivityBarFocusHandoff } from './activity-bar/activity-bar-focus-handoff'
 import { activityBarDragAnnouncements } from './activity-bar/activity-bar-drag-announcements'
 import {
@@ -62,28 +61,23 @@ import { appStoreActions } from '@/store/actions'
 
 const RIGHT_SIDEBAR_POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } }
 
-// Tracked across unmounts so a route request fired while the lazy sidebar was closed still focuses vault search on first mount.
-let seenVaultFocusRouteRequestId = 0
-
 function RightSidebarInner(): React.JSX.Element {
   const t = useTranslate()
-  const contextPlugin = useActivityBarContextPlugin()
-  const [sideContextMenuOpen, setSideContextMenuOpen] = useState(false)
   useUiLanguageRevision()
   const hasDesktopWindowChrome = shouldRenderDesktopWindowChrome({
     platform: getRendererAppPlatform(),
     isWebClient: isPairedWebClientWindow()
   })
-  const rightSidebarShortcut = useShortcutLabel('sidebar.right.toggle')
   const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
-  const rightSidebarTab = useAppStoreKey('rightSidebarTab')
-  const routeRequestId = useAppStoreKey('rightSidebarRouteRequestId')
-  const routeFocusesVaultSearch = useAppStoreKey('rightSidebarRouteFocusesVaultSearch')
-  const settingsFocusRequested = useAppStoreKey('aiVaultSearchFocusRequested')
-  const lastRouteRequestId = useRef(seenVaultFocusRouteRequestId)
-  const [focusVaultSearch, setFocusVaultSearch] = useState(false)
+  const rightSidebarSecondaryTab = useAppStoreKey('rightSidebarSecondaryTab')
+  const rightSidebarSplitRatio = useAppStoreKey('rightSidebarSplitRatio')
   const setRightSidebarWidth = appStoreActions.setRightSidebarWidth
   const toggleRightSidebar = appStoreActions.toggleRightSidebar
+  const setRightSidebarSecondaryTab = appStoreActions.setRightSidebarSecondaryTab
+  const setRightSidebarSplitTabs = appStoreActions.setRightSidebarSplitTabs
+  const setRightSidebarSplitRatio = appStoreActions.setRightSidebarSplitRatio
+  const setRightSidebarSecondaryEffectiveTab = appStoreActions.setRightSidebarSecondaryEffectiveTab
+  const swapRightSidebarSplitTabs = appStoreActions.swapRightSidebarSplitTabs
   // Creation keeps the prior worktree active until handoff, so its panels would show that worktree.
   const creatingWorktree = useAppStore(selectWorktreeCreationSurfaceShown)
   const pendingBot = useSharedBotPendingBot()
@@ -130,7 +124,19 @@ function RightSidebarInner(): React.JSX.Element {
     () => orderedItems.filter((item) => !hidden.includes(item.id) || !item.pluginKey),
     [orderedItems, hidden]
   )
+  const secondaryEffectiveTab = useMemo(
+    () =>
+      resolveRightSidebarSecondaryEffectiveTab({
+        secondaryTab: rightSidebarSecondaryTab,
+        primaryEffectiveTab: effectiveTab,
+        visibleItems
+      }),
+    [rightSidebarSecondaryTab, effectiveTab, visibleItems]
+  )
   const tabTitle = orderedItems.find((item) => item.id === effectiveTab)?.title
+  const secondaryTabTitle = secondaryEffectiveTab
+    ? orderedItems.find((item) => item.id === secondaryEffectiveTab)?.title
+    : undefined
   const visibleItemIds = useMemo(() => visibleItems.map((item) => item.id), [visibleItems])
   const hiddenActiveItem = orderedItems.find(
     (item) => item.id === effectiveTab && hidden.includes(item.id) && item.pluginKey
@@ -138,35 +144,21 @@ function RightSidebarInner(): React.JSX.Element {
   // PointerSensor takes macOS full screen's one stray move after a press for a drag and eats the click (#49455).
   const sensors = useSensors(useSensor(TabDragPointerSensor, RIGHT_SIDEBAR_POINTER_SENSOR_OPTIONS))
   useEffect(() => cancelActivityBarFocusHandoff, [])
-
+  const showsPanels = rightSidebarOpen && !creatingWorktree && !pendingBot
   useEffect(() => {
-    if (lastRouteRequestId.current === routeRequestId) {
-      if (!rightSidebarOpen || creatingWorktree || effectiveTab !== 'vault') {
-        setFocusVaultSearch(false)
-      }
-      return
-    }
-    lastRouteRequestId.current = routeRequestId
-    seenVaultFocusRouteRequestId = routeRequestId
-    setFocusVaultSearch(
-      routeFocusesVaultSearch &&
-        rightSidebarOpen &&
-        !creatingWorktree &&
-        rightSidebarTab === 'vault' &&
-        effectiveTab === 'vault' &&
-        !settingsFocusRequested
-    )
-  }, [
-    routeRequestId,
-    rightSidebarOpen,
-    rightSidebarTab,
-    effectiveTab,
-    creatingWorktree,
-    settingsFocusRequested,
-    routeFocusesVaultSearch
-  ])
+    setRightSidebarSecondaryEffectiveTab(showsPanels ? secondaryEffectiveTab : null)
+  }, [showsPanels, secondaryEffectiveTab, setRightSidebarSecondaryEffectiveTab])
+  useEffect(
+    () => () => setRightSidebarSecondaryEffectiveTab(null),
+    [setRightSidebarSecondaryEffectiveTab]
+  )
 
-  useCancelVaultSearchFocusOnPress(focusVaultSearch, setFocusVaultSearch)
+  const { focusVaultSearch, clearVaultSearchFocus } = useRightSidebarVaultFocus({
+    rightSidebarOpen,
+    creatingWorktree,
+    effectiveTab,
+    secondaryEffectiveTab
+  })
 
   const activityBarSideWidth = selectRightSidebarActivityBarWidth({ activityBarPosition })
   const { maxWidth, renderedWidth: renderedRightSidebarWidth } = useRightSidebarPanelWidth()
@@ -209,33 +201,24 @@ function RightSidebarInner(): React.JSX.Element {
   // A shown plugin panel takes the panel space from RetainedPluginPanels, which sits outside the
   // open/closed switch so a kept panel survives closing the sidebar. A pending shared-agent open
   // takes the panel space instead, so the plugin panel is hidden (and kept if it opted in).
-  const showsPanels = rightSidebarOpen && !creatingWorktree && !pendingBot
+  const isSplit = showsPanels && secondaryEffectiveTab !== null
   const shownPluginPanel = shownPluginPanelTab(showsPanels, effectiveTab)
-  const panelContent = rightSidebarOpen ? (
-    <div className="flex flex-col flex-1 min-h-0 overflow-hidden scrollbar-sleek-parent">
-      {pendingBot ? (
-        <RightSidebarPendingBotChats bot={pendingBot} />
-      ) : creatingWorktree ? (
-        <div className="flex flex-1 items-center justify-center px-4 text-center text-[11px] text-muted-foreground">
-          {t(
-            'auto.components.right.sidebar.index.creatingWorkspace',
-            'Available when the workspace is ready'
-          )}
-        </div>
-      ) : (
-        // Keep panels mounted across worktree switches; remounts caused Windows IPC storms and multi-second freezes.
-        <RightSidebarGutterResizeProvider value={gutterResize}>
-          <RightSidebarPanelContent
-            effectiveTab={effectiveTab}
-            tabTitle={tabTitle}
-            rightSidebarOpen={rightSidebarOpen}
-            focusVaultSearch={focusVaultSearch}
-            onVaultSearchFocusHandled={() => setFocusVaultSearch(false)}
-          />
-        </RightSidebarGutterResizeProvider>
-      )}
-    </div>
-  ) : null
+  const shownSecondaryPluginPanel = secondaryEffectiveTab
+    ? shownPluginPanelTab(showsPanels, secondaryEffectiveTab)
+    : null
+
+  const canSplit = showsPanels && visibleItems.length >= 2
+  const splitButton = (
+    <RightSidebarSplitToggleButton
+      canSplit={canSplit}
+      isSplit={isSplit}
+      effectiveTab={effectiveTab}
+      secondaryEffectiveTab={secondaryEffectiveTab}
+      visibleItems={visibleItems}
+      setRightSidebarSecondaryTab={setRightSidebarSecondaryTab}
+      setRightSidebarSplitTabs={setRightSidebarSplitTabs}
+    />
+  )
 
   const topActivityLayout = useMemo(
     () =>
@@ -252,37 +235,9 @@ function RightSidebarInner(): React.JSX.Element {
     [visibleItems, topActivityStripWidth, effectiveTab, hasDesktopWindowChrome, hiddenActiveItem]
   )
 
-  const sideActivityBarIcons = visibleItems.map((item) => (
-    <SortableActivityButton
-      key={item.id}
-      item={item}
-      layout="side"
-      active={effectiveTab === item.id}
-      onClick={(fromKeyboard) => selectActivityTab(item.id, fromKeyboard)}
-      statusIndicator={item.id === 'checks' ? checksStatus : null}
-    />
-  ))
-
-  const closeButton = rightSidebarOpen ? (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          className="sidebar-toggle mr-1"
-          onClick={toggleRightSidebar}
-          {...keepPaneFocusPressProps}
-          aria-label={t('auto.components.right.sidebar.index.e8e2e4ce74', 'Toggle right sidebar')}
-        >
-          <SidebarToggleIcon side="right" size={16} />
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" sideOffset={6}>
-        {t('auto.components.right.sidebar.index.9fffaf17c1', 'Toggle right sidebar ({{value0}})', {
-          value0: rightSidebarShortcut
-        })}
-      </TooltipContent>
-    </Tooltip>
-  ) : null
+  const closeButton = (
+    <RightSidebarCloseButton rightSidebarOpen={rightSidebarOpen} onToggle={toggleRightSidebar} />
+  )
 
   const topActivityBarProps = {
     hasDesktopWindowChrome,
@@ -291,6 +246,7 @@ function RightSidebarInner(): React.JSX.Element {
     effectiveTab,
     onSelectTab: selectActivityTab,
     checksStatus,
+    splitButton,
     closeButton,
     activityBarPosition,
     onChangeActivityBarPosition: setActivityBarPosition,
@@ -299,35 +255,66 @@ function RightSidebarInner(): React.JSX.Element {
     isBotPage
   }
 
+  const handleStripReorder = useCallback(
+    (activeId: string, overId: string) => {
+      const strip = activityBarPosition === 'top' ? topActivityLayout.visibleItems : visibleItems
+      const next = moveStripActivity(
+        visibleItems.map((item) => item.id),
+        new Set(strip.map((item) => item.id)),
+        activeId,
+        overId
+      )
+      if (next) {
+        const orders = reorderActivityOrders({ order, botOrder }, isBotPage, next)
+        if (isBotPage) {
+          setBotOrder(orders.botOrder)
+        } else {
+          setOrder(orders.order)
+        }
+      }
+    },
+    [
+      activityBarPosition,
+      botOrder,
+      isBotPage,
+      order,
+      setBotOrder,
+      setOrder,
+      topActivityLayout.visibleItems,
+      visibleItems
+    ]
+  )
+
+  const { activeDragTab, onDragStart, onDragCancel, onDragEnd } = useRightSidebarSplitDrag({
+    canSplit,
+    visibleItems,
+    effectiveTab,
+    secondaryEffectiveTab,
+    setRightSidebarSplitTabs,
+    onStripReorder: handleStripReorder
+  })
+  const activeDragItem = activeDragTab
+    ? orderedItems.find((item) => item.id === activeDragTab)
+    : undefined
+
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={closestCenter}
-      modifiers={[
-        (args) => ({ ...args.transform, ...(activityBarPosition === 'top' ? { y: 0 } : { x: 0 }) })
-      ]}
+      collisionDetection={canSplit ? splitAwareCollisionDetection : closestCenter}
+      modifiers={
+        canSplit
+          ? undefined
+          : [
+              (args) => ({
+                ...args.transform,
+                ...(activityBarPosition === 'top' ? { y: 0 } : { x: 0 })
+              })
+            ]
+      }
       accessibility={{ announcements: activityBarDragAnnouncements(orderedItems, t) }}
-      onDragEnd={({ active, over }) => {
-        if (!over || active.id === over.id) {
-          return
-        }
-        // The strip's sortable tabs reorder among their strip slots; tabs under More follow in order.
-        const strip = activityBarPosition === 'top' ? topActivityLayout.visibleItems : visibleItems
-        const next = moveStripActivity(
-          visibleItems.map((item) => item.id),
-          new Set(strip.map((item) => item.id)),
-          String(active.id),
-          String(over.id)
-        )
-        if (next) {
-          const orders = reorderActivityOrders({ order, botOrder }, isBotPage, next)
-          if (isBotPage) {
-            setBotOrder(orders.botOrder)
-          } else {
-            setOrder(orders.order)
-          }
-        }
-      }}
+      onDragStart={onDragStart}
+      onDragCancel={onDragCancel}
+      onDragEnd={onDragEnd}
     >
       <div
         ref={containerRef}
@@ -353,7 +340,10 @@ function RightSidebarInner(): React.JSX.Element {
                 {tabTitle}
               </span>
               <TooltipProvider>
-                <div className="flex items-center">{closeButton}</div>
+                <div className="flex items-center">
+                  {splitButton}
+                  {closeButton}
+                </div>
               </TooltipProvider>
             </div>
           )}
@@ -362,8 +352,30 @@ function RightSidebarInner(): React.JSX.Element {
             {activityBarPosition === 'top' && hasDesktopWindowChrome ? (
               <RightSidebarTopActivityBar {...topActivityBarProps} placement="card" />
             ) : null}
-            {shownPluginPanel ? null : panelContent}
-            <RetainedPluginPanels shownTabKey={shownPluginPanel} />
+            <RightSidebarSplitBody
+              isSplit={isSplit}
+              canSplit={canSplit}
+              rightSidebarOpen={rightSidebarOpen}
+              splitRatio={rightSidebarSplitRatio}
+              onSplitRatioChange={setRightSidebarSplitRatio}
+              effectiveTab={effectiveTab}
+              tabTitle={tabTitle}
+              secondaryEffectiveTab={secondaryEffectiveTab}
+              secondaryTabTitle={secondaryTabTitle}
+              shownPluginPanel={shownPluginPanel}
+              shownSecondaryPluginPanel={shownSecondaryPluginPanel}
+              creatingWorktree={creatingWorktree}
+              pendingBot={pendingBot}
+              gutterResize={gutterResize}
+              focusVaultSearch={focusVaultSearch}
+              onVaultSearchFocusHandled={clearVaultSearchFocus}
+              visibleItems={visibleItems}
+              checksStatus={checksStatus}
+              onSelectSecondaryTab={setRightSidebarSecondaryTab}
+              onSwap={swapRightSidebarSplitTabs}
+              onCloseSplit={() => setRightSidebarSecondaryTab(null)}
+              activeDragTab={activeDragTab}
+            />
           </RightSidebarPanelCard>
         </div>
 
@@ -379,45 +391,22 @@ function RightSidebarInner(): React.JSX.Element {
         ) : null}
 
         {activityBarPosition === 'side' && (
-          <ContextMenu onOpenChange={setSideContextMenuOpen}>
-            <ContextMenuTrigger
-              asChild
-              onContextMenu={contextPlugin.onContextMenu}
-              onPointerDown={contextPlugin.onPointerDown}
-            >
-              <div className="flex flex-col items-center w-10 min-w-[40px] bg-app-canvas side-activity-bar-windows-inset">
-                <TooltipProvider>
-                  <SortableContext items={visibleItemIds} strategy={verticalListSortingStrategy}>
-                    {sideActivityBarIcons}
-                  </SortableContext>
-                  {hiddenActiveItem && (
-                    <TopActivityOverflowMenu
-                      items={[hiddenActiveItem]}
-                      activeTab={effectiveTab}
-                      onSelect={selectActivityTab}
-                      checksStatus={checksStatus}
-                      arrangementItems={orderedItems}
-                      activityBarPosition={activityBarPosition}
-                      onChangeActivityBarPosition={setActivityBarPosition}
-                      isBotPage={isBotPage}
-                    />
-                  )}
-                </TooltipProvider>
-              </div>
-            </ContextMenuTrigger>
-            <ActivityBarPositionMenuHost
-              open={sideContextMenuOpen}
-              currentPosition={activityBarPosition}
-              onChangePosition={setActivityBarPosition}
-              pluginKey={contextPlugin.pluginKey}
-              itemId={contextPlugin.itemId}
-              items={orderedItems}
-              isBotPage={isBotPage}
-            />
-          </ContextMenu>
+          <RightSidebarSideActivityBar
+            visibleItems={visibleItems}
+            visibleItemIds={visibleItemIds}
+            orderedItems={orderedItems}
+            effectiveTab={effectiveTab}
+            onSelectTab={selectActivityTab}
+            checksStatus={checksStatus}
+            hiddenActiveItem={hiddenActiveItem}
+            activityBarPosition={activityBarPosition}
+            onChangeActivityBarPosition={setActivityBarPosition}
+            isBotPage={isBotPage}
+          />
         )}
         {botBadgeSource}
       </div>
+      <RightSidebarDragOverlay activeDragItem={activeDragItem} />
     </DndContext>
   )
 }

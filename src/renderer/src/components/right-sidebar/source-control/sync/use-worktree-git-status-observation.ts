@@ -83,6 +83,7 @@ export function useWorktreeGitStatusObservation(
           worktreePath: activeWorktree?.path ?? null,
           rightSidebarOpen: selectRightSidebarPanelsShown(s),
           rightSidebarTab: s.rightSidebarEffectiveTab ?? s.rightSidebarTab,
+          rightSidebarSecondaryTab: s.rightSidebarSecondaryEffectiveTab,
           rightSidebarExplorerView: getExplorerTreeView(s),
           openFiles: s.openFiles
         })
@@ -95,6 +96,7 @@ export function useWorktreeGitStatusObservation(
           worktreePath: activeWorktree?.path ?? null,
           rightSidebarOpen: selectRightSidebarPanelsShown(s),
           rightSidebarTab: s.rightSidebarEffectiveTab ?? s.rightSidebarTab,
+          rightSidebarSecondaryTab: s.rightSidebarSecondaryEffectiveTab,
           rightSidebarExplorerView: getExplorerTreeView(s),
           openFiles: s.openFiles
         })

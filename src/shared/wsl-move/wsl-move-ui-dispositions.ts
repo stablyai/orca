@@ -88,6 +88,8 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'sidebarOpen',
   'rightSidebarOpen',
   'rightSidebarTab',
+  'rightSidebarSecondaryTab',
+  'rightSidebarSplitRatio',
   'rightSidebarExplorerView',
   'rightSidebarWidth',
   'activityBarPosition',

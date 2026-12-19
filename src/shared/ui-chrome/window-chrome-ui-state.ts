@@ -19,6 +19,8 @@ export const WINDOW_CHROME_LAYOUT_KEYS = [
   'rightSidebarOpen',
   'rightSidebarWidth',
   'rightSidebarTab',
+  'rightSidebarSecondaryTab',
+  'rightSidebarSplitRatio',
   'rightSidebarExplorerView',
   'activityBarPosition',
   'sidebarOpen',
@@ -121,6 +123,12 @@ export function pickWindowChromeLayoutUIState(
   }
   if (parsed.rightSidebarTab !== undefined) {
     out.rightSidebarTab = parsed.rightSidebarTab
+  }
+  if (parsed.rightSidebarSecondaryTab !== undefined) {
+    out.rightSidebarSecondaryTab = parsed.rightSidebarSecondaryTab
+  }
+  if (parsed.rightSidebarSplitRatio !== undefined) {
+    out.rightSidebarSplitRatio = parsed.rightSidebarSplitRatio
   }
   if (parsed.rightSidebarExplorerView !== undefined) {
     out.rightSidebarExplorerView = parsed.rightSidebarExplorerView

@@ -128,6 +128,8 @@ export function getDefaultUIState(): PersistedUIState {
     sidebarWidth: 280,
     rightSidebarOpen: true,
     rightSidebarTab: 'explorer',
+    rightSidebarSecondaryTab: null,
+    rightSidebarSplitRatio: 0.5,
     rightSidebarExplorerView: 'files',
     rightSidebarWidth: 350,
     activityBarPosition: 'top',
