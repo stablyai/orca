@@ -130,9 +130,9 @@ export function MobileModsProvider({
     () => act && { store: new MobileModSiteStore(act), Drawing: MobileModSiteDrawing },
     [act]
   )
-  const latest = useRef({ draft, draftKey, onToast, copy: clipboard.writeText })
+  const latest = useRef({ source, draft, draftKey, onToast, copy: clipboard.writeText })
   useLayoutEffect(() => {
-    latest.current = { draft, draftKey, onToast, copy: clipboard.writeText }
+    latest.current = { source, draft, draftKey, onToast, copy: clipboard.writeText }
   })
   useEffect(() => {
     if (!source || !sites) {
@@ -173,14 +173,18 @@ export function MobileModsProvider({
           return
         }
         case 'ask':
-          if (event.reader === null || event.reader === reader) {
+          // Until this stream stops, another chat may already be the one on screen.
+          if (
+            latest.current.source === source &&
+            (event.reader === null || event.reader === reader)
+          ) {
             const pressed = event.reader !== null
             const asked = latest.current.draftKey
             void asks.answer(
               event.askId,
               () =>
                 // Another chat's draft may stand in its place by now.
-                latest.current.draftKey === asked
+                latest.current.source === source && latest.current.draftKey === asked
                   ? answerMobileModAsk(
                       event.ask,
                       latest.current.draft,
