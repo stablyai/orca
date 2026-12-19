@@ -1,5 +1,10 @@
 import { groupedBy } from '../collections/grouped-by'
-import type { BotGroupMessage, BotGroupPostedReply } from './bot-group-schema'
+import {
+  botGroupTurnReplyText,
+  type BotGroupMessage,
+  type BotGroupPostedReply
+} from './bot-group-schema'
+import { botGroupTurnHasSavedEnd } from './bot-group-turn-end'
 
 type Line = Pick<BotGroupMessage, 'id' | 'sequence' | 'rootRequestId' | 'rootSequence'>
 
@@ -54,7 +59,11 @@ export function botGroupRoomTimeline(
       continue
     }
     for (const turn of message.turns) {
-      if (!turn.revoked && turn.reply?.trim()) {
+      if (
+        !turn.revoked &&
+        botGroupTurnHasSavedEnd(turn) &&
+        botGroupTurnReplyText(turn.reply, turn.answer)?.trim()
+      ) {
         completedHandoffs.add(message.id)
         handoffByOperation.set(turn.operationId, message.id)
       }
