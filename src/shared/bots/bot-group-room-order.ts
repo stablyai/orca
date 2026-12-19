@@ -7,8 +7,17 @@ type Line = Pick<BotGroupMessage, 'id' | 'sequence' | 'rootRequestId' | 'rootSeq
  *  hand-offs, the paused line) follows that post, in stored order. Lines whose post is on an
  *  earlier page lead the page, one post's lines together, oldest post first. */
 export function botGroupRoomOrder<T extends Line>(messages: readonly T[]): T[] {
-  const rootOf = (line: T) =>
-    line.rootRequestId !== undefined && line.rootRequestId !== line.id ? line.rootRequestId : null
+  return orderRoomMessages(messages, (line) => line.rootRequestId)
+}
+
+function orderRoomMessages<T extends Line>(
+  messages: readonly T[],
+  parent: (line: T) => string | undefined
+): T[] {
+  const rootOf = (line: T) => {
+    const id = parent(line)
+    return id !== undefined && id !== line.id ? id : null
+  }
   const loaded = new Set(messages.map((line) => line.id))
   const continuing = groupedBy(
     messages.filter((line) => rootOf(line) !== null),
@@ -36,7 +45,27 @@ export function botGroupRoomTimeline(
   messages: readonly BotGroupMessage[],
   replies: readonly BotGroupPostedReply[] = []
 ): BotGroupRoomRow[] {
-  const ordered = botGroupRoomOrder(messages)
+  const requestingOperationId = (message: BotGroupMessage) =>
+    message.id.startsWith('handoff:') ? message.id.slice(8, message.id.lastIndexOf(':')) : ''
+  const completedHandoffs = new Set<string>()
+  const handoffByOperation = new Map<string, string>()
+  for (const message of messages) {
+    if (!message.id.startsWith('handoff:')) {
+      continue
+    }
+    for (const turn of message.turns) {
+      if (!turn.revoked && turn.reply?.trim()) {
+        completedHandoffs.add(message.id)
+        handoffByOperation.set(turn.operationId, message.id)
+      }
+    }
+  }
+  // A finished hand-off stays in sequence. Its pending children must follow it, even across pages.
+  const ordered = orderRoomMessages(messages, (message) =>
+    completedHandoffs.has(message.id)
+      ? undefined
+      : (handoffByOperation.get(requestingOperationId(message)) ?? message.rootRequestId)
+  )
   if (!replies.length) {
     return ordered
   }
@@ -59,13 +88,10 @@ export function botGroupRoomTimeline(
         (a.order.tie ?? 0) - (b.order.tie ?? 0)
     )
   const detached = new Set(placed.map(({ turn }) => turn.operationId))
-  const handoffTo = (message: BotGroupMessage) =>
-    message.id.startsWith('handoff:') ? message.id.slice(8, message.id.lastIndexOf(':')) : ''
-  const handoffs = groupedBy(
-    ordered.filter((message) => detached.has(handoffTo(message))),
-    handoffTo
-  )
-  const visible = ordered.filter((message) => !handoffs.has(handoffTo(message)))
+  const followsReply = (message: BotGroupMessage) =>
+    !completedHandoffs.has(message.id) && detached.has(requestingOperationId(message))
+  const handoffs = groupedBy(ordered.filter(followsReply), requestingOperationId)
+  const visible = ordered.filter((message) => !followsReply(message))
   const positions = new Map(visible.map(({ sequence }, index) => [sequence, index]))
   let position = 0
   for (const { sequence } of messages) {
