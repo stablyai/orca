@@ -24,7 +24,7 @@ import { startLiveReload } from './live-reload'
 import { SampleNotice } from './sample-notice'
 import { openTicket, openTicketId, TicketDrawer } from './ticket-detail'
 import { OutageBanner, watchOutage } from './outage-banner'
-import { WorktreeButton } from './worktree-button'
+import { openWorktree, WorktreeButton } from './worktree-button'
 
 const POLL_MS = 10_000
 // Keeps the rendered tree small; a column says how many it left out.
@@ -51,12 +51,22 @@ export function setup(): void {
   startLiveReload(load, () => plugin.request('tickets-revision', null), POLL_MS)
 }
 
-function Card({ card, showPhase }: { card: TicketCard; showPhase?: boolean }) {
+// A review card goes straight to its diff; without a workspace it still opens the ticket.
+async function reviewTicket(id: string): Promise<void> {
+  const { status } = await openWorktree(id, true)
+  if (status === 'none') {
+    await openTicket(id)
+  }
+}
+
+type CardProps = { card: TicketCard; showPhase?: boolean; review?: boolean }
+
+function Card({ card, showPhase, review }: CardProps) {
   const { pr } = card
   return (
     <Box border radius="md" padding="xs" gap="xs" background="card">
       <List label={card.id}>
-        <ListItem onPress={() => void openTicket(card.id)}>
+        <ListItem onPress={() => void (review ? reviewTicket : openTicket)(card.id)}>
           <Row justify="between" wrap gap="xs">
             <Text size="sm" weight="semibold">
               {card.id}
@@ -93,14 +103,14 @@ function Card({ card, showPhase }: { card: TicketCard; showPhase?: boolean }) {
           {card.morePrs > 0 ? <Text size="xs" muted>{`+${card.morePrs}`}</Text> : null}
         </Row>
       ) : null}
-      <WorktreeButton id={card.id} />
+      <WorktreeButton id={card.id} reveal={review} />
     </Box>
   )
 }
 
-type ColumnProps = { title: string; cards: TicketCard[]; showPhase?: boolean }
+type ColumnProps = { title: string; cards: TicketCard[]; showPhase?: boolean; review?: boolean }
 
-function Column({ title, cards, showPhase }: ColumnProps) {
+function Column({ title, cards, showPhase, review }: ColumnProps) {
   return (
     <Stack gap="xs">
       <Row justify="between">
@@ -111,7 +121,7 @@ function Column({ title, cards, showPhase }: ColumnProps) {
       {cards.length > 0 ? (
         <Grid minItemWidth="lg" gap="xs">
           {cards.slice(0, VISIBLE_CARDS).map((card) => (
-            <Card key={card.id} card={card} showPhase={showPhase} />
+            <Card key={card.id} card={card} showPhase={showPhase} review={review} />
           ))}
         </Grid>
       ) : null}
@@ -195,7 +205,12 @@ function Columns({ columns, unmapped, labels }: ColumnsProps) {
         </Row>
       ) : null}
       {COLUMNS.map((column) => (
-        <Column key={column.id} title={column.title} cards={columns[column.id].filter(matches)} />
+        <Column
+          key={column.id}
+          title={column.title}
+          cards={columns[column.id].filter(matches)}
+          review={column.id === 'review'}
+        />
       ))}
       {other.length ? <Column title="Other phases" cards={other} showPhase /> : null}
     </Stack>
