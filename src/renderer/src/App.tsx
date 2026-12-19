@@ -43,6 +43,7 @@ import {
   type FloatingWorkspacePanelState
 } from './components/floating-terminal/workspace/use-floating-workspace-panel'
 import { useGlobalKeybindings } from './hooks/app-commands/use-global-keybindings'
+import { usePerforceFileChords } from './app-shell/use-perforce-file-chords'
 import { useOnboardingAndFeatureTips } from './app-shell/startup/use-onboarding-and-feature-tips'
 import { usePersistedUIWriter } from './app-shell/storage/use-persisted-ui-writer'
 import { useRuntimeGraphSync } from './runtime/sync-runtime-graph/use-runtime-graph-sync'
@@ -55,8 +56,13 @@ import { installActiveWorktreeRemovalSuccessor } from './lib/workspace/activatio
 import { isManagedAuthBlocked } from '../../shared/orca-profiles/orca-managed-auth-gate'
 import { ManagedSignInGateHost } from './components/orca-profiles/ManagedSignInGateHost'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { setRuntimeFileWriteGuard } from './runtime/files/mutations/runtime-file-mutation-client'
+import { checkoutPerforceFileBeforeWrite } from './lib/perforce-checkout-before-write'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { LazyBackgroundService } from './app-shell/LazyBackgroundService'
+
+// Both the desktop and the web entry load App, so every save in either one passes this guard.
+setRuntimeFileWriteGuard(checkoutPerforceFileBeforeWrite)
 
 const AppShellDeferredServices = lazy(() => import('./app-shell/AppShellDeferredServices'))
 // Headless toast driver: its skill-freshness reads need not ship in the boot graph.
@@ -129,6 +135,7 @@ function App(): React.JSX.Element {
   useRuntimeGraphSync()
   useDocumentAppearance()
   useWindowVisibilityEffects()
+  usePerforceFileChords()
   // App owns active-selection removal; the Space window only mirrors selection.
   useEffect(() => installActiveWorktreeRemovalSuccessor(), [])
 

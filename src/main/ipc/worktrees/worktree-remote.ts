@@ -977,7 +977,7 @@ export function emitCreateWorktreeProgress(
   mainWindow: BroadcastableWindow | null,
   phase: 'fetching' | 'creating',
   creationId?: string,
-  detail?: Pick<CreateWorktreeProgressEvent, 'checkout' | 'worktreeId'>
+  detail?: Pick<CreateWorktreeProgressEvent, 'checkout' | 'worktreeId' | 'detail'>
 ): void {
   const event: CreateWorktreeProgressEvent = { creationId, phase, ...detail }
   broadcastToFullWindowsOrFallback(mainWindow, 'createWorktree:progress', event)

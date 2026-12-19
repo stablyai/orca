@@ -12,6 +12,7 @@ import {
   createWorktreeRemovalRegistry,
   type WorktreeIpcContext
 } from './worktrees/worktree-ipc-context'
+import { registerPerforceCopyHandlers } from './worktrees/perforce-copies/register-perforce-copy-handlers'
 
 registerDetectedWorktreeScanInvalidation()
 
@@ -41,7 +42,8 @@ export function registerWorktreeHandlers(
     ...WORKTREE_HANDLER_CHANNELS,
     ...WORKTREE_HOOK_CHECK_CHANNELS,
     ...WORKTREE_HOOK_INSPECTION_CHANNELS,
-    ...WORKTREE_HOOK_FILE_CHANNELS
+    ...WORKTREE_HOOK_FILE_CHANNELS,
+    'perforce:runCopy'
   ]) {
     ipcMain.removeHandler(channel)
   }
@@ -62,6 +64,7 @@ export function registerWorktreeHandlers(
       getUserDataPath: () => app.getPath('userData')
     }
   })
+  registerPerforceCopyHandlers(context)
   registerLazyIpcHandleGroup(WORKTREE_HOOK_CHECK_CHANNELS, async (ipc) => {
     const { registerWorktreeHookCheckHandler } =
       await import('./hooks/register-worktree-hook-check-handler')

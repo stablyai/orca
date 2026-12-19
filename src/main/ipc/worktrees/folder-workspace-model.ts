@@ -3,8 +3,10 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import { DEFAULT_WORKSPACE_STATUS_ID } from '../../../shared/workspace/status/workspace-statuses'
 import {
   FOLDER_WORKSPACE_INSTANCE_SEPARATOR,
-  getRepoMainWorktreeId
+  getRepoMainWorktreeId,
+  splitWorktreeId
 } from '../../../shared/worktree/id'
+import { isPerforceCopyWorktreeIdForRepo } from '../../../shared/worktree/perforce-copy-worktree'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type { Worktree } from '../../../shared/worktree/types'
 import { normalizeWorkspaceCreatorProvenance } from '../../../shared/workspace/identity/workspace-creator-provenance'
@@ -32,6 +34,21 @@ export function isFolderWorkspaceIdForRepo(repo: Repo, worktreeId: string): bool
   )
 }
 
+/** Folder workspaces plus Perforce copies: every worktree a folder project lists. */
+export function isFolderRepoWorktreeIdForRepo(repo: Repo, worktreeId: string): boolean {
+  return (
+    isFolderWorkspaceIdForRepo(repo, worktreeId) ||
+    isPerforceCopyWorktreeIdForRepo(repo, worktreeId)
+  )
+}
+
+function folderRepoWorktreePath(repo: Repo, worktreeId: string, meta: WorktreeMeta): string {
+  // Why: a Perforce copy has its own folder; folder workspaces all share the project folder.
+  return isPerforceCopyWorktreeIdForRepo(repo, worktreeId)
+    ? (splitWorktreeId(worktreeId)?.worktreePath ?? repo.path)
+    : meta.taskFolderRoot || repo.path
+}
+
 export function mergeFolderWorkspace(repo: Repo, worktreeId: string, meta: WorktreeMeta): Worktree {
   const creatorProvenance = normalizeWorkspaceCreatorProvenance(meta.creatorProvenance)
   const taskFolderBranch =
@@ -48,7 +65,8 @@ export function mergeFolderWorkspace(repo: Repo, worktreeId: string, meta: Workt
     ...(meta.taskFolderId !== undefined ? { taskFolderId: meta.taskFolderId } : {}),
     ...(meta.taskFolderRoot !== undefined ? { taskFolderRoot: meta.taskFolderRoot } : {}),
     ...(meta.taskFolderMembers !== undefined ? { taskFolderMembers: meta.taskFolderMembers } : {}),
-    path: meta.taskFolderRoot || repo.path,
+    path: folderRepoWorktreePath(repo, worktreeId, meta),
+    ...(meta.perforceStream ? { perforceStream: meta.perforceStream } : {}),
     head: '',
     branch: taskFolderBranch,
     isBare: false,

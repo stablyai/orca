@@ -231,7 +231,8 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/native-chat/checkpoints/git-checkpoint-blocking-ancestor.test.ts',
   'src/main/native-chat/checkpoints/git-checkpoint-restore-preflight.test.ts',
   'src/main/managed-server/install/remote-windows-script-file.windows.test.ts',
-  'src/main/plugins/workers/plugin-host-entry.test.ts'
+  'src/main/plugins/workers/plugin-host-entry.test.ts',
+  'src/shared/perforce/workspace-copy/workspace-copy-remove-lock.test.ts'
 ]
 
 const WINDOWS_BOUNDARY_PREFIXES = [
