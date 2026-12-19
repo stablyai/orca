@@ -202,6 +202,8 @@ function SessionOptionPopover(props: {
       return
     }
     focusReturn.notePick()
+    // Return focus to the composer after the last available choice; `set` runs only while open.
+    setOpen(open && options.length > 0)
     if (
       descriptor.valueSource === 'unknown' ||
       descriptor.valueSource === 'default' ||

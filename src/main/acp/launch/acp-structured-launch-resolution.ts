@@ -107,12 +107,12 @@ async function readAcpLaunchInvocation(
     deps.chat !== undefined &&
     acpSpecRelays(spec) &&
     keptRunningProviderRelayPid(deps.chat) !== null
+  const launchCommand = spec.bundledProgram
+    ? await spec.bundledProgram(resolved.env)
+    : resolveAcpLaunchCommand(spec, resolved.env, { ...deps, commandSettings })
   let invocation: StructuredAgentCommand & { version?: string; kept?: contract.AcpKeptLaunch }
   try {
-    invocation = {
-      ...resolveAcpLaunchCommand(spec, resolved.env, { ...deps, commandSettings }),
-      ...(kept ? { kept: 'running' } : {})
-    }
+    invocation = { ...launchCommand, ...(kept ? { kept: 'running' } : {}) }
   } catch (error) {
     if (!kept) {
       throw error
