@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import {
@@ -80,7 +80,8 @@ function EditorPaneHarness({
   isVisible = true,
   ownsCommands = true,
   floating = false,
-  showRenameInput = false
+  showRenameInput = false,
+  children
 }: {
   file: OpenFile | null
   groupId?: string
@@ -88,6 +89,7 @@ function EditorPaneHarness({
   ownsCommands?: boolean
   floating?: boolean
   showRenameInput?: boolean
+  children?: React.ReactNode
 }): React.JSX.Element {
   const {
     panelRef,
@@ -127,6 +129,7 @@ function EditorPaneHarness({
         <button type="button" data-testid={`editor-focus-${groupId}`}>
           editor
         </button>
+        {children}
       </div>
     </div>
   )
@@ -538,6 +541,91 @@ describe('useEditorCopyPathShortcuts and toast integration', () => {
     expect(conflictPath.event.defaultPrevented).toBe(true)
     expect(writeClipboardText).toHaveBeenCalledWith('/repo/worktree-root')
   })
+
+  it('ignores auxiliary editable inputs inside the panel while firing on primary editor text surfaces', async () => {
+    const file = makeFile()
+    const view = render(
+      <EditorPaneHarness file={file}>
+        <input data-testid="csv-filter-input" />
+        <div className="monaco-editor">
+          <textarea className="inputarea" data-testid="monaco-inputarea" />
+          <div
+            className="native-edit-context"
+            contentEditable
+            suppressContentEditableWarning
+            data-testid="monaco-edit-context"
+          />
+          <div className="find-widget">
+            <textarea data-testid="monaco-find-textarea" />
+          </div>
+          <div className="view-zones">
+            <textarea data-testid="diff-note-textarea" />
+          </div>
+        </div>
+        <input data-testid="markdown-search-input" />
+        <div
+          className="ProseMirror"
+          contentEditable
+          suppressContentEditableWarning
+          data-testid="prosemirror-root"
+        >
+          <p data-testid="prosemirror-paragraph">hello</p>
+          <input data-testid="prosemirror-nested-input" />
+        </div>
+      </EditorPaneHarness>
+    )
+
+    const chords = [
+      { key: 'p', code: 'KeyP', metaKey: true, altKey: true, expected: '/repo/src/index.ts' },
+      {
+        key: 'c',
+        code: 'KeyC',
+        metaKey: true,
+        altKey: true,
+        shiftKey: true,
+        expected: 'src/index.ts'
+      }
+    ]
+
+    const auxiliaryTestIds = [
+      'csv-filter-input',
+      'monaco-find-textarea',
+      'diff-note-textarea',
+      'markdown-search-input',
+      'prosemirror-nested-input'
+    ]
+    for (const testId of auxiliaryTestIds) {
+      const target = view.getByTestId(testId)
+      for (const chord of chords) {
+        const result = dispatchChord(target, chord)
+        expect(result.event.defaultPrevented, `${testId} (${chord.code})`).toBe(false)
+      }
+    }
+    expect(writeClipboardText).not.toHaveBeenCalled()
+
+    const paragraphText = view.getByTestId('prosemirror-paragraph').firstChild
+    if (!paragraphText) {
+      throw new Error('Expected text node inside ProseMirror paragraph')
+    }
+    const primaryTargets: [string, EventTarget][] = [
+      ['monaco-inputarea', view.getByTestId('monaco-inputarea')],
+      ['monaco-edit-context', view.getByTestId('monaco-edit-context')],
+      ['prosemirror-root', view.getByTestId('prosemirror-root')],
+      ['prosemirror-paragraph', view.getByTestId('prosemirror-paragraph')],
+      ['prosemirror-text', paragraphText]
+    ]
+    for (const [label, target] of primaryTargets) {
+      for (const chord of chords) {
+        writeClipboardText.mockClear()
+        const result = dispatchChord(target, chord)
+        await act(async () => {
+          await Promise.resolve()
+        })
+        expect(result.event.defaultPrevented, `${label} (${chord.code})`).toBe(true)
+        expect(writeClipboardText).toHaveBeenCalledWith(chord.expected)
+      }
+    }
+  })
 })
 
 describe('menu shortcut hints for Copy Path and Copy Relative Path', () => {
@@ -550,10 +638,34 @@ describe('menu shortcut hints for Copy Path and Copy Relative Path', () => {
     return match
   }
 
-  it('omits shortcut badges when unbound and renders formatted hints when overrides exist', () => {
-    const file = makeFile()
-    useAppStore.setState({ keybindings: {} })
+  function makeTabMenuProps(file: OpenFile): React.ComponentProps<typeof EditorFileTabContextMenu> {
+    return {
+      file,
+      unifiedTabId: 'utab-1',
+      groupId: 'group-1',
+      isPinned: false,
+      isRenaming: false,
+      hasTabsToRight: false,
+      hasTabsToLeft: false,
+      tabCount: 1,
+      canRename: true,
+      canShowMarkdownPreview: false,
+      resolvedLanguage: 'typescript',
+      repoConnectionId: null,
+      skipMenuFocusRestoreRef: { current: false },
+      onActivate: vi.fn(),
+      onOpenRenameInput: vi.fn(),
+      onTogglePin: vi.fn(),
+      onClose: vi.fn(),
+      onCloseOthers: vi.fn(),
+      onCloseAll: vi.fn(),
+      onCloseToRight: vi.fn(),
+      onCloseToLeft: vi.fn(),
+      onOpenMarkdownPreview: vi.fn()
+    }
+  }
 
+  function renderLocationMenu(file: OpenFile): void {
     render(
       <DropdownMenu open modal={false}>
         <DropdownMenuTrigger>trigger</DropdownMenuTrigger>
@@ -562,14 +674,30 @@ describe('menu shortcut hints for Copy Path and Copy Relative Path', () => {
         </DropdownMenuContent>
       </DropdownMenu>
     )
+  }
 
-    expect(
-      findMenuItemByText('Copy Path').querySelector('[data-slot="dropdown-menu-shortcut"]')
-    ).toBeNull()
-    expect(
-      findMenuItemByText('Copy Relative Path').querySelector('[data-slot="dropdown-menu-shortcut"]')
-    ).toBeNull()
+  function renderTabContextMenu(file: OpenFile): void {
+    render(
+      <ContextMenu open>
+        <ContextMenuTrigger>tab</ContextMenuTrigger>
+        <EditorFileTabContextMenu {...makeTabMenuProps(file)} />
+      </ContextMenu>
+    )
+  }
 
+  function shortcutText(
+    label: string,
+    slot: 'dropdown-menu-shortcut' | 'context-menu-shortcut'
+  ): string | null {
+    return findMenuItemByText(label).querySelector(`[data-slot="${slot}"]`)?.textContent ?? null
+  }
+
+  it('omits shortcut badges when unbound and renders formatted hints when overrides exist', () => {
+    const file = makeFile()
+    useAppStore.setState({ keybindings: {} })
+    renderLocationMenu(file)
+    expect(shortcutText('Copy Path', 'dropdown-menu-shortcut')).toBeNull()
+    expect(shortcutText('Copy Relative Path', 'dropdown-menu-shortcut')).toBeNull()
     cleanup()
 
     const overrides = {
@@ -583,86 +711,68 @@ describe('menu shortcut hints for Copy Path and Copy Relative Path', () => {
       overrides
     )
 
-    render(
-      <DropdownMenu open modal={false}>
-        <DropdownMenuTrigger>trigger</DropdownMenuTrigger>
-        <DropdownMenuContent>
-          <EditorFileLocationMenuItems file={file} onCopyPath={() => {}} />
-        </DropdownMenuContent>
-      </DropdownMenu>
+    renderLocationMenu(file)
+    expect(shortcutText('Copy Path', 'dropdown-menu-shortcut')).toBe(expectedCopyPathLabel)
+    expect(shortcutText('Copy Relative Path', 'dropdown-menu-shortcut')).toBe(
+      expectedCopyRelativeLabel
     )
-
-    expect(
-      findMenuItemByText('Copy Path').querySelector('[data-slot="dropdown-menu-shortcut"]')
-        ?.textContent
-    ).toBe(expectedCopyPathLabel)
-    expect(
-      findMenuItemByText('Copy Relative Path').querySelector('[data-slot="dropdown-menu-shortcut"]')
-        ?.textContent
-    ).toBe(expectedCopyRelativeLabel)
-
     cleanup()
 
-    // EditorFileTabContextMenu: unbound
     useAppStore.setState({ keybindings: {} })
-    const skipRef = { current: false }
-    const tabProps: React.ComponentProps<typeof EditorFileTabContextMenu> = {
-      file,
-      unifiedTabId: 'utab-1',
-      groupId: 'group-1',
-      isPinned: false,
-      isRenaming: false,
-      hasTabsToRight: false,
-      hasTabsToLeft: false,
-      tabCount: 1,
-      canRename: true,
-      canShowMarkdownPreview: false,
-      resolvedLanguage: 'typescript',
-      repoConnectionId: null,
-      skipMenuFocusRestoreRef: skipRef,
-      onActivate: vi.fn(),
-      onOpenRenameInput: vi.fn(),
-      onTogglePin: vi.fn(),
-      onClose: vi.fn(),
-      onCloseOthers: vi.fn(),
-      onCloseAll: vi.fn(),
-      onCloseToRight: vi.fn(),
-      onCloseToLeft: vi.fn(),
-      onOpenMarkdownPreview: vi.fn()
-    }
-
-    render(
-      <ContextMenu open>
-        <ContextMenuTrigger>tab</ContextMenuTrigger>
-        <EditorFileTabContextMenu {...tabProps} />
-      </ContextMenu>
-    )
-
-    expect(
-      findMenuItemByText('Copy Path').querySelector('[data-slot="context-menu-shortcut"]')
-    ).toBeNull()
-    expect(
-      findMenuItemByText('Copy Relative Path').querySelector('[data-slot="context-menu-shortcut"]')
-    ).toBeNull()
-
+    renderTabContextMenu(file)
+    expect(shortcutText('Copy Path', 'context-menu-shortcut')).toBeNull()
+    expect(shortcutText('Copy Relative Path', 'context-menu-shortcut')).toBeNull()
     cleanup()
 
-    // EditorFileTabContextMenu: bound
     useAppStore.setState({ keybindings: overrides })
-    render(
-      <ContextMenu open>
-        <ContextMenuTrigger>tab</ContextMenuTrigger>
-        <EditorFileTabContextMenu {...tabProps} />
-      </ContextMenu>
+    renderTabContextMenu(file)
+    expect(shortcutText('Copy Path', 'context-menu-shortcut')).toBe(expectedCopyPathLabel)
+    expect(shortcutText('Copy Relative Path', 'context-menu-shortcut')).toBe(
+      expectedCopyRelativeLabel
     )
+  })
 
-    expect(
-      findMenuItemByText('Copy Path').querySelector('[data-slot="context-menu-shortcut"]')
-        ?.textContent
-    ).toBe(expectedCopyPathLabel)
-    expect(
-      findMenuItemByText('Copy Relative Path').querySelector('[data-slot="context-menu-shortcut"]')
-        ?.textContent
-    ).toBe(expectedCopyRelativeLabel)
+  it('gates shortcut hints on action eligibility while keeping menu items clickable', () => {
+    const overrides = {
+      'editor.copyPath': ['Mod+Alt+P'],
+      'editor.copyRelativePath': ['Mod+Alt+Shift+C']
+    }
+    useAppStore.setState({ keybindings: overrides })
+    const expectedCopyPathLabel = formatOptionalShortcutLabel('editor.copyPath', overrides)
+
+    const conflictFile = makeFile({
+      id: 'conflict-1',
+      mode: 'conflict-review',
+      filePath: '/repo/worktree-root',
+      relativePath: 'worktree-root'
+    })
+
+    renderLocationMenu(conflictFile)
+    expect(shortcutText('Copy Path', 'dropdown-menu-shortcut')).toBe(expectedCopyPathLabel)
+    expect(shortcutText('Copy Relative Path', 'dropdown-menu-shortcut')).toBeNull()
+    fireEvent.click(findMenuItemByText('Copy Relative Path'))
+    expect(writeClipboardText).toHaveBeenCalledWith('worktree-root')
+    cleanup()
+    writeClipboardText.mockClear()
+
+    renderTabContextMenu(conflictFile)
+    expect(shortcutText('Copy Path', 'context-menu-shortcut')).toBe(expectedCopyPathLabel)
+    expect(shortcutText('Copy Relative Path', 'context-menu-shortcut')).toBeNull()
+    cleanup()
+
+    const combinedDiffFile = makeFile({
+      id: 'diff-combined-all',
+      mode: 'diff',
+      diffSource: 'combined-all',
+      filePath: '/repo/all-changes',
+      relativePath: 'all-changes'
+    })
+    renderTabContextMenu(combinedDiffFile)
+    expect(shortcutText('Copy Path', 'context-menu-shortcut')).toBeNull()
+    expect(shortcutText('Copy Relative Path', 'context-menu-shortcut')).toBeNull()
+    fireEvent.click(findMenuItemByText('Copy Path'))
+    expect(writeClipboardText).toHaveBeenCalledWith('/repo/all-changes')
+    fireEvent.click(findMenuItemByText('Copy Relative Path'))
+    expect(writeClipboardText).toHaveBeenLastCalledWith('all-changes')
   })
 })

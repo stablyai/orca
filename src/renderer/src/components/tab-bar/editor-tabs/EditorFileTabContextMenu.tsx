@@ -22,6 +22,7 @@ import { TabWorkspaceLayoutMenuSection } from '../pane-actions/TabWorkspaceLayou
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
+import { getEditorCopyPathText } from '@/components/editor/panel/use-editor-copy-path-shortcuts'
 
 type EditorFileTabContextMenuProps = {
   file: OpenFile & { tabId?: string }
@@ -85,6 +86,8 @@ export function EditorFileTabContextMenu({
   const closeAllShortcut = useOptionalShortcutLabel('tab.closeAll')
   const copyPathShortcut = useOptionalShortcutLabel('editor.copyPath')
   const copyRelativePathShortcut = useOptionalShortcutLabel('editor.copyRelativePath')
+  const canCopyPathWithShortcut = getEditorCopyPathText(file, 'path') !== null
+  const canCopyRelativePathWithShortcut = getEditorCopyPathText(file, 'relativePath') !== null
   const revealOwner = useAppStore((s) =>
     getWorkspaceFileRevealOwner(s, file.worktreeId, {
       connectionId: file.externalSshTargetId ?? repoConnectionId,
@@ -196,7 +199,7 @@ export function EditorFileTabContextMenu({
           >
             <Copy className="size-3.5" />
             {t('auto.components.tab.bar.EditorFileTabContextMenu.5b85754786', 'Copy Path')}
-            {copyPathShortcut ? (
+            {canCopyPathWithShortcut && copyPathShortcut ? (
               <ContextMenuShortcut>{copyPathShortcut}</ContextMenuShortcut>
             ) : null}
           </ContextMenuItem>
@@ -207,7 +210,7 @@ export function EditorFileTabContextMenu({
           >
             <Copy className="size-3.5" />
             {t('auto.components.tab.bar.EditorFileTabContextMenu.52ce4f4605', 'Copy Relative Path')}
-            {copyRelativePathShortcut ? (
+            {canCopyRelativePathWithShortcut && copyRelativePathShortcut ? (
               <ContextMenuShortcut>{copyRelativePathShortcut}</ContextMenuShortcut>
             ) : null}
           </ContextMenuItem>

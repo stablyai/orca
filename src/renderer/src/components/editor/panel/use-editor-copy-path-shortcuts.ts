@@ -36,6 +36,34 @@ export function getEditorCopyPathText(file: OpenFile, kind: EditorCopyPathKind):
   return getEditorHeaderCopyState(file).copyText
 }
 
+function isEditorDocumentTextSurface(element: Element): boolean {
+  if (
+    element.closest('.monaco-editor') !== null &&
+    element.closest('.find-widget, .zone-widget, .view-zones') === null &&
+    (element.matches('textarea.inputarea') || element.closest('.native-edit-context') !== null)
+  ) {
+    return true
+  }
+  return (
+    element.closest('.ProseMirror') !== null && element.closest('input, textarea, select') === null
+  )
+}
+
+export function isEditorAuxiliaryEditableTarget(target: EventTarget | null): boolean {
+  const element =
+    target instanceof Element ? target : target instanceof Node ? target.parentElement : null
+  if (!element) {
+    return false
+  }
+  if (element.closest('[data-editor-header-rename-input]') !== null) {
+    return true
+  }
+  if (!isEditableTarget(element)) {
+    return false
+  }
+  return !isEditorDocumentTextSurface(element)
+}
+
 export function editorPanelOwnsCopyPathShortcut({
   root,
   target,
@@ -57,9 +85,7 @@ export function editorPanelOwnsCopyPathShortcut({
     return false
   }
   if (target instanceof Node && root.contains(target)) {
-    return !(
-      target instanceof Element && target.closest('[data-editor-header-rename-input]') !== null
-    )
+    return !isEditorAuxiliaryEditableTarget(target)
   }
   if (target instanceof Element) {
     const panelGroupId = root
