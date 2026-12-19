@@ -26,7 +26,7 @@ type RetryLaunchRuntime = Partial<
 >
 
 const REMOTE_LAUNCH_PREFERENCE_MESSAGE =
-  /launch-time model selection|only supports --model and --effort in Chat mode|needs a provider\/id model|does not support effort|requested launch preferences|^--effort requires --model\.$/
+  /launch-time model selection|only supports --model and --effort in Chat mode|needs a provider\/id model|does not support effort|Antigravity model catalog is unavailable|discovered Antigravity efforts cannot be verified|requested launch preferences|^--effort requires --model\.$/
 
 /** Rehydrates `--worktree`, `--agent`, `--model`, and `--effort` from a retried Dispatch when `--terminal` is absent. */
 export async function withRetryWorkerLaunchDefaults<

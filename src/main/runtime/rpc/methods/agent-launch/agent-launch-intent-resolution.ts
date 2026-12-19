@@ -11,6 +11,16 @@ import { assertTerminalLaunchAdmissible } from '../../../../agent-launch/agent-l
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { resolveAgentLaunchModeOnHost } from '../../../../agent-launch/agent-launch-mode'
 import { assertTuiAgentLaunchEnabled } from '../../../../agent-launch/disabled-agent-launch-refusal'
+import {
+  isAntigravityDiscoveredOnlyEffort,
+  isAntigravityEffortLevel
+} from '../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+import {
+  resolveAntigravityLaunchAcceptedEfforts,
+  type AntigravityLaunchTarget
+} from '../../../agent-session/model-catalog/antigravity-launch-effort'
+import { OrchestrationError } from '../../../orchestration/orchestration-error'
+import { worktreeCreateRepoSelector } from '../workspaces/worktree-create-args'
 
 import type { EarlyAgentLaunchTab } from './agent-launch-tab-publication'
 
@@ -18,36 +28,118 @@ type ResolvedAgentLaunchIntent = Omit<AgentLaunchIntent, 'sessionOptions'> & {
   sessionOptions?: Readonly<NonNullable<AgentLaunchParams['sessionOptions']>>
 }
 
-/** Resolve the selector once to avoid id:id: prefixes below the executor.
- * Use launch scope: floating workspaces have no Git worktree record, and folder rows are synthetic. */
-async function agentLaunchTarget(
-  params: AgentLaunchParams,
-  runtime: Pick<OrcaRuntimeService, 'showTerminalWorkspaceLaunchScope'>
-): Promise<AgentLaunchTarget> {
-  if (params.target.kind !== 'existing') {
-    return { kind: params.target.kind, create: { ...params.target.create } }
+function normalizeLaunchSessionOptions(
+  sessionOptions: AgentLaunchParams['sessionOptions']
+): Readonly<NonNullable<AgentLaunchParams['sessionOptions']>> | undefined {
+  if (!sessionOptions) {
+    return undefined
   }
-  const workspace = await runtime.showTerminalWorkspaceLaunchScope(params.target.worktree)
+  const model = sessionOptions.model?.trim()
+  const effort = sessionOptions.effort?.trim()
+  const modelChanged = Boolean(model) && model !== sessionOptions.model
+  const effortChanged = Boolean(effort) && effort !== sessionOptions.effort
+  if (!modelChanged && !effortChanged) {
+    return sessionOptions
+  }
   return {
-    kind: 'existing',
-    worktree: workspace.id,
-    workspacePath: workspace.path,
-    connectionId: workspace.connectionId
+    ...sessionOptions,
+    ...(modelChanged ? { model } : {}),
+    ...(effortChanged ? { effort } : {})
   }
 }
 
-async function agentLaunchIntent(
+/** Resolve the selector once to avoid id:id: prefixes below the executor.
+ * Use launch scope: floating workspaces have no Git worktree record, and folder rows are synthetic. */
+async function resolveAgentLaunchTarget(
+  params: AgentLaunchParams,
+  runtime: Pick<OrcaRuntimeService, 'showTerminalWorkspaceLaunchScope'>
+): Promise<{ target: AgentLaunchTarget; antigravityTarget: AntigravityLaunchTarget }> {
+  if (params.target.kind === 'existing') {
+    const workspace = await runtime.showTerminalWorkspaceLaunchScope(params.target.worktree)
+    return {
+      target: {
+        kind: 'existing',
+        worktree: workspace.id,
+        workspacePath: workspace.path,
+        connectionId: workspace.connectionId
+      },
+      antigravityTarget: { kind: 'workspace', scope: workspace }
+    }
+  }
+  if (params.target.kind === 'create-worktree') {
+    return {
+      target: { kind: params.target.kind, create: { ...params.target.create } },
+      antigravityTarget: {
+        kind: 'repo',
+        selector: worktreeCreateRepoSelector(params.target.create)
+      }
+    }
+  }
+  return {
+    target: { kind: params.target.kind, create: { ...params.target.create } },
+    antigravityTarget: {
+      kind: 'folder-create',
+      projectGroupId: params.target.create.projectGroupId,
+      folderPath: params.target.create.folderPath,
+      connectionId: params.target.create.connectionId
+    }
+  }
+}
+
+function assertValidAntigravityEffortSpelling(params: AgentLaunchParams): void {
+  if (params.reuseTerminal || params.agent !== 'antigravity') {
+    return
+  }
+  const model = params.sessionOptions?.model?.trim()
+  const effort = params.sessionOptions?.effort?.trim()
+  if (model && effort && !isAntigravityEffortLevel(effort)) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      `Agent antigravity model ${model} does not support effort ${effort}.`
+    )
+  }
+}
+
+async function resolveAgentLaunchAntigravityEfforts(
   params: AgentLaunchParams,
   runtime: OrcaRuntimeService,
+  antigravityTarget: AntigravityLaunchTarget
+): Promise<readonly string[] | undefined> {
+  if (params.reuseTerminal || params.agent !== 'antigravity') {
+    return undefined
+  }
+  const model = params.sessionOptions?.model?.trim()
+  const effort = params.sessionOptions?.effort?.trim()
+  if (!model || !isAntigravityDiscoveredOnlyEffort(effort)) {
+    return undefined
+  }
+  const checked = await resolveAntigravityLaunchAcceptedEfforts({
+    runtime,
+    agent: params.agent,
+    model,
+    effort,
+    target: antigravityTarget
+  })
+  if (checked.kind === 'refused') {
+    throw new OrchestrationError('invalid_argument', checked.message)
+  }
+  return checked.kind === 'accepted' ? checked.acceptedEfforts : undefined
+}
+
+function agentLaunchIntent(
+  params: AgentLaunchParams,
+  target: AgentLaunchTarget,
   /** The pane of a tab already shown for this launch; the spawn must land in it. */
-  publishedPaneKey: string | undefined
-): Promise<ResolvedAgentLaunchIntent> {
+  publishedPaneKey: string | undefined,
+  acceptedEfforts?: readonly string[]
+): ResolvedAgentLaunchIntent {
   const paneKey = publishedPaneKey ?? params.paneKey
+  const sessionOptions = normalizeLaunchSessionOptions(params.sessionOptions)
   return {
     agent: params.agent,
-    target: await agentLaunchTarget(params, runtime),
+    target,
     ...(params.prompt ? { prompt: params.prompt } : {}),
-    ...(params.sessionOptions ? { sessionOptions: params.sessionOptions } : {}),
+    ...(sessionOptions ? { sessionOptions } : {}),
     ...(params.chatOptions ? { chatOptions: params.chatOptions } : {}),
     ...(params.reuseTerminal ? { reuseTerminal: params.reuseTerminal } : {}),
     // `null` means "no arguments" and must survive; only absence falls back to the settings default.
@@ -60,7 +152,8 @@ async function agentLaunchIntent(
     ...(params.nativeChatDefault !== undefined
       ? { nativeChatDefault: params.nativeChatDefault }
       : {}),
-    ...(params.surface ? { surface: params.surface } : {})
+    ...(params.surface ? { surface: params.surface } : {}),
+    ...(acceptedEfforts ? { acceptedEfforts } : {})
   }
 }
 
@@ -104,7 +197,14 @@ export async function resolveUnlaunchedIntent(
       runtime.requireStore().getSettings().disabledTuiAgents
     )
   }
-  const intent = await agentLaunchIntent(params, runtime, early?.paneKey)
+  assertValidAntigravityEffortSpelling(params)
+  const { target, antigravityTarget } = await resolveAgentLaunchTarget(params, runtime)
+  const acceptedEfforts = await resolveAgentLaunchAntigravityEfforts(
+    params,
+    runtime,
+    antigravityTarget
+  )
+  const intent = agentLaunchIntent(params, target, early?.paneKey, acceptedEfforts)
   await validateReusedTerminal(intent, runtime)
   const preflight = decideAgentLaunchIntentMode({ intent, runtime, ...modeOptions })
   const decidedMode =

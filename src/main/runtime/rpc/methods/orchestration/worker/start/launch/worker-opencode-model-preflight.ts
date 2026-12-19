@@ -71,14 +71,22 @@ export async function resolveLocalWorkerStartLaunch(args: {
       }
     }
   }
-  const prepared = await prepareLocalWorkerStart({
-    params: probeDropWarning
-      ? { ...launchParams, model: undefined, effort: undefined, inheritedLaunchPreferences: false }
-      : launchParams,
-    createsWorktree,
-    runtime,
-    openCodeModelLaunchSupported
-  })
+  const prepared = await refuseUnmatchedWorkerSelector(targetLabel, () =>
+    prepareLocalWorkerStart({
+      params: probeDropWarning
+        ? {
+            ...launchParams,
+            model: undefined,
+            effort: undefined,
+            inheritedLaunchPreferences: false
+          }
+        : launchParams,
+      createsWorktree,
+      runtime,
+      openCodeModelLaunchSupported,
+      resolveTarget
+    })
+  )
   const warning = probeDropWarning ?? prepared.launch.warning
   return { ...prepared, ...(warning ? { warning } : {}) }
 }

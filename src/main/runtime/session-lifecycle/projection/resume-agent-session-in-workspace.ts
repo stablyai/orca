@@ -52,6 +52,8 @@ export abstract class OrcaRuntimeWithResumeAgentSessionInWorkspace extends OrcaR
       launchConfig?: SleepingAgentLaunchConfig
       /** Explicit launch model/effort to apply on resume (e.g. worker follow-up). */
       launchPreferences?: AgentLaunchPreferences
+      /** Host-verified efforts for this resume's model (e.g. Antigravity discovered catalog). */
+      acceptedEfforts?: readonly string[]
       signal?: AbortSignal
     }
   ): Promise<AgentSessionResumeResult> {
@@ -102,6 +104,7 @@ export abstract class OrcaRuntimeWithResumeAgentSessionInWorkspace extends OrcaR
       mutationId: string
       launchConfig?: SleepingAgentLaunchConfig
       launchPreferences?: AgentLaunchPreferences
+      acceptedEfforts?: readonly string[]
       signal?: AbortSignal
     },
     create: {
@@ -158,7 +161,8 @@ export abstract class OrcaRuntimeWithResumeAgentSessionInWorkspace extends OrcaR
       resume = this.resolveMobileSessionResumeCommand(workspace, {
         ...session,
         launchConfig: request.launchConfig ?? record?.launchConfig,
-        ...(request.launchPreferences ? { launchPreferences: request.launchPreferences } : {})
+        ...(request.launchPreferences ? { launchPreferences: request.launchPreferences } : {}),
+        ...(request.acceptedEfforts ? { acceptedEfforts: request.acceptedEfforts } : {})
       })
     } catch (error) {
       if (error instanceof WslHostWindowsOnlyAgentError) {

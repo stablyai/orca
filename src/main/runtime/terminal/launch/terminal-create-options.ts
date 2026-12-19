@@ -64,6 +64,8 @@ export type TerminalCreateOptions = {
   /** Options the planned launch command applies; set by the launch planner. */
   appliedSessionOptions?: Readonly<Record<string, SessionOptionValue>>
   launchPreferences?: AgentLaunchPreferences
+  /** Main-internal: host-verified efforts for this launch's model (e.g. Antigravity catalog). */
+  acceptedEfforts?: readonly string[]
   terminalKittyKeyboardProtocol?: boolean
   terminalImageViewerSupported?: boolean
   terminalColorQueryReplies?: TerminalOscColorQueryReplyColors

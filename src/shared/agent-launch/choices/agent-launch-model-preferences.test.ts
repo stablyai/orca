@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { checkAgentLaunchModelPreferences } from './agent-launch-model-preferences'
 import { resolveAgentSessionOptionLaunch } from '../../agent-session/options/launch/agent-session-option-launch'
 import { getAgentSessionOptionLaunchCatalog } from '../../agent-session/options/agent-session-option-catalog'
+import { resolveAgentLaunchCommand } from '../startup/tui-agent-launch-command'
 import { sourceControlActionOptions } from '../../source-control/ai/recipes/source-control-action-options'
 
 // Codex advertises these for gpt-6.3-astra; Orca's seed lists no such model, so its ladder is the whole vocabulary.
@@ -130,5 +131,102 @@ describe('checkAgentLaunchModelPreferences for OpenCode efforts', () => {
       openCodeModelLaunchSupported: true
     })
     expect('refusal' in duplicateVariant && duplicateVariant.refusal.code).toBe('invalid_argument')
+  })
+})
+
+describe('checkAgentLaunchModelPreferences for Antigravity discovered efforts', () => {
+  it('emits verified xhigh, composes leveled ids, strips --effort on resume, and keeps unverified callers on static fallback', () => {
+    const rejected = checkAgentLaunchModelPreferences({
+      agent: 'antigravity',
+      model: 'gemini-4-neon',
+      effort: 'xhigh'
+    })
+    expect('refusal' in rejected && rejected.refusal.code).toBe('invalid_argument')
+    expect(
+      resolveAgentSessionOptionLaunch(
+        'antigravity',
+        { model: 'gemini-4-neon', effort: 'xhigh' },
+        [],
+        false
+      )
+    ).toEqual({
+      args: ['--model', 'gemini-4-neon'],
+      appliedValues: { model: 'gemini-4-neon' }
+    })
+
+    const acceptedEfforts = ['low', 'medium', 'high', 'xhigh']
+    expect(
+      checkAgentLaunchModelPreferences({
+        agent: 'antigravity',
+        model: 'gemini-4-neon',
+        effort: 'xhigh',
+        acceptedEfforts
+      })
+    ).toEqual({ preferences: { model: 'gemini-4-neon', effort: 'xhigh' } })
+
+    const base = resolveAgentLaunchCommand({
+      agent: 'antigravity',
+      cmdOverrides: {},
+      platform: 'linux',
+      shell: 'posix',
+      sessionOptions: { model: 'gemini-4-neon', effort: 'xhigh' },
+      sessionOptionsOverrideAgentArgs: true,
+      acceptedEfforts
+    })
+    expect(base).toMatchObject({
+      ok: true,
+      command: "agy '--model' 'gemini-4-neon' '--effort' 'xhigh'",
+      resumeLaunch: {
+        agentCommand: "agy '--model' 'gemini-4-neon'",
+        agentArgs: "'--model' 'gemini-4-neon'"
+      },
+      appliedSessionOptions: { model: 'gemini-4-neon', effort: 'xhigh' }
+    })
+
+    const releveled = resolveAgentLaunchCommand({
+      agent: 'antigravity',
+      cmdOverrides: {},
+      platform: 'linux',
+      shell: 'posix',
+      sessionOptions: { model: 'gemini-4-neon-low', effort: 'xhigh' },
+      sessionOptionsOverrideAgentArgs: true,
+      acceptedEfforts
+    })
+    expect(releveled).toMatchObject({
+      ok: true,
+      command: "agy '--model' 'gemini-4-neon' '--effort' 'xhigh'",
+      resumeLaunch: { agentCommand: "agy '--model' 'gemini-4-neon'" }
+    })
+  })
+
+  it('defers known discovered efforts when opted in while refusing bogus spellings', () => {
+    for (const effort of ['none', 'minimal', 'xhigh', 'max']) {
+      expect(
+        checkAgentLaunchModelPreferences({
+          agent: 'antigravity',
+          model: 'gemini-4-neon',
+          effort,
+          deferAntigravityDiscoveredEffort: true
+        })
+      ).toEqual({ preferences: { model: 'gemini-4-neon', effort } })
+    }
+
+    const bogus = checkAgentLaunchModelPreferences({
+      agent: 'antigravity',
+      model: 'gemini-4-neon',
+      effort: 'turbo',
+      deferAntigravityDiscoveredEffort: true
+    })
+    expect('refusal' in bogus && bogus.refusal.code).toBe('invalid_argument')
+
+    const missingModel = checkAgentLaunchModelPreferences({
+      agent: 'antigravity',
+      effort: 'xhigh',
+      deferAntigravityDiscoveredEffort: true
+    })
+    expect('refusal' in missingModel && missingModel.refusal).toEqual({
+      code: 'invalid_argument',
+      message: '--effort requires --model.'
+    })
   })
 })

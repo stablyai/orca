@@ -20,6 +20,23 @@ export const ANTIGRAVITY_EFFORT_LEVELS = [
 
 export type AntigravityEffortLevel = (typeof ANTIGRAVITY_EFFORT_LEVELS)[number]
 
+const ANTIGRAVITY_STATIC_EFFORTS: ReadonlySet<string> = new Set(['low', 'medium', 'high'])
+
+export function isAntigravityEffortLevel(value: string): value is AntigravityEffortLevel {
+  return ANTIGRAVITY_EFFORT_LEVELS.some((level) => level === value)
+}
+
+/** Known agy effort levels outside the static fallback; require host catalog verification. */
+export function isAntigravityDiscoveredOnlyEffort(
+  value: string | undefined
+): value is AntigravityEffortLevel {
+  return (
+    typeof value === 'string' &&
+    isAntigravityEffortLevel(value) &&
+    !ANTIGRAVITY_STATIC_EFFORTS.has(value)
+  )
+}
+
 export const ANTIGRAVITY_LEVEL_SUFFIX = new RegExp(
   `^(.+)[-:](${ANTIGRAVITY_EFFORT_LEVELS.join('|')})$`
 )

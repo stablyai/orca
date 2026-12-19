@@ -33,6 +33,7 @@ export type RuntimeGroupFolderCreateInput = Omit<
     | 'startupCwd'
     | 'startupPaneKey'
     | 'startupAccountEnv'
+    | 'startupAcceptedEfforts'
     | 'terminalImageViewerSupported'
     | 'onStartupTerminalCreated'
     | 'onStartupPromptCarry'

@@ -6,7 +6,6 @@ import {
   structuredOnlyModelLaunchRefusal
 } from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import type { AgentLaunchSurface } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-surface'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { lazyZodSchema } from '../../../../../../../../shared/schema/lazy-zod-schema'
@@ -113,6 +112,7 @@ export function settleWorkerLaunchPreferencesForMode(
   launch: {
     preferences: AgentLaunchPreferences | undefined
     receipt: OrchestrationWorkerLaunchReceipt
+    acceptedEfforts?: readonly string[]
   },
   warning: string | undefined
 ) {
@@ -137,17 +137,14 @@ export function settleWorkerLaunchPreferencesForMode(
   }
 }
 
-export function resolveWorkerLaunchPreferences(args: {
-  agent: TuiAgent
-  openCodeModelLaunchSupported?: boolean
-  createsWorktree?: boolean
-  surface?: AgentLaunchSurface
-  model?: string
-  effort?: string
-  inheritedLaunchPreferences?: boolean
-}): {
+export function resolveWorkerLaunchPreferences(
+  args: Parameters<typeof checkAgentLaunchModelPreferences>[0] & {
+    inheritedLaunchPreferences?: boolean
+  }
+): {
   preferences: AgentLaunchPreferences | undefined
   receipt: OrchestrationWorkerLaunchReceipt
+  acceptedEfforts?: readonly string[]
   warning?: string
 } {
   const checked = checkAgentLaunchModelPreferences(args)
@@ -164,7 +161,8 @@ export function resolveWorkerLaunchPreferences(args: {
   const { preferences } = checked
   return {
     preferences,
-    receipt: createWorkerLaunchReceipt({ agent: args.agent, ...preferences })
+    receipt: createWorkerLaunchReceipt({ agent: args.agent, ...preferences }),
+    ...(args.acceptedEfforts ? { acceptedEfforts: args.acceptedEfforts } : {})
   }
 }
 
@@ -223,7 +221,8 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
       agent: tuiAgent,
       createsWorktree,
       model,
-      effort
+      effort,
+      deferAntigravityDiscoveredEffort: true
     })
     if ('refusal' in checked) {
       if (!params.inheritedLaunchPreferences) {
