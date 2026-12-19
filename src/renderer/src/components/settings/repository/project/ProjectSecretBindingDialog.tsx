@@ -2,7 +2,11 @@ import { useSubmitAttempt } from '@/components/ui/field-error'
 import { useRef, useState } from 'react'
 import { Lock } from 'lucide-react'
 import type { ProjectSecretConnectorsConfig } from '../../../../../../shared/project/project-types'
-import type { ProjectSecretProviderKind } from '../../../../../../shared/project/secrets/project-secret-types'
+import {
+  isProtonPassReference,
+  type ProjectSecretProviderKind
+} from '../../../../../../shared/project/secrets/project-secret-types'
+import type { SecretProviderDialogKind } from './ProjectSecretConnectorsSection'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { Button } from '../../../ui/button'
@@ -20,7 +24,7 @@ import { Label } from '../../../ui/label'
 import { ToggleGroup, ToggleGroupItem } from '../../../ui/toggle-group'
 import { PROJECT_ENV_NAME_RE } from './parse-dotenv-block'
 import { ProjectSecretBindingFields } from './ProjectSecretBindingFields'
-import { AwsBrandIcon, OnePasswordBrandIcon } from './SecretProviderIcons'
+import { AwsBrandIcon, OnePasswordBrandIcon, ProtonPassBrandIcon } from './SecretProviderIcons'
 
 export type SecretBindingSaveInput = Parameters<typeof window.api.projects.setSecretBinding>[0]
 
@@ -41,11 +45,13 @@ type ProjectSecretBindingDialogProps = {
   initialReference?: string
   onOpenChange: (open: boolean) => void
   onSave: (args: { name: string; binding: SecretBindingSaveInput | null }) => Promise<void>
-  onRequestProviderSetup: (provider: 'aws' | 'onepassword') => void
+  onRequestProviderSetup: (provider: NonNullable<SecretProviderDialogKind>) => void
 }
 
 function toProviderKind(v: string): SelectableSecretProviderKind {
-  return v === 'aws-secrets-manager' || v === 'onepassword' ? v : 'host-vault'
+  return v === 'aws-secrets-manager' || v === 'onepassword' || v === 'proton-pass'
+    ? v
+    : 'host-vault'
 }
 
 function splitAwsReference(ref: string | undefined): { secretId: string; jsonKey: string } {
@@ -79,12 +85,7 @@ export function ProjectSecretBindingDialog({
   const opConnected = connectors?.onepassword?.enabled === true
   const isCreate = mode === 'create'
 
-  const defaultKind: SelectableSecretProviderKind =
-    initialKind === 'aws-secrets-manager'
-      ? 'aws-secrets-manager'
-      : initialKind === 'onepassword'
-        ? 'onepassword'
-        : 'host-vault'
+  const defaultKind = toProviderKind(initialKind ?? '')
 
   const initialAws =
     defaultKind === 'aws-secrets-manager' ? splitAwsReference(initialReference) : null
@@ -95,6 +96,9 @@ export function ProjectSecretBindingDialog({
   const [primaryInput, setPrimaryInput] = useState(() => {
     if (defaultKind === 'aws-secrets-manager') {
       return initialAws?.secretId ?? ''
+    }
+    if (defaultKind === 'proton-pass') {
+      return initialReference ?? ''
     }
     if (defaultKind === 'onepassword') {
       if (initialReference) {
@@ -133,12 +137,16 @@ export function ProjectSecretBindingDialog({
 
   const providerNeedsSetup =
     (providerKind === 'aws-secrets-manager' && !awsConnected) ||
-    (providerKind === 'onepassword' && !opConnected)
+    (providerKind === 'onepassword' && !opConnected) ||
+    (providerKind === 'proton-pass' && !connectors?.protonPass?.enabled)
 
   const trimmedPrimary = primaryInput.trim()
   const isWhitespaceOnly = primaryInput.length > 0 && trimmedPrimary.length === 0
-  const opReferenceValid = providerKind !== 'onepassword' || OP_REFERENCE_RE.test(trimmedPrimary)
-  const hasValue = trimmedPrimary.length > 0 && opReferenceValid
+  const referenceValid =
+    providerKind === 'proton-pass'
+      ? isProtonPassReference(trimmedPrimary)
+      : providerKind !== 'onepassword' || OP_REFERENCE_RE.test(trimmedPrimary)
+  const hasValue = trimmedPrimary.length > 0 && referenceValid
   const allowEmptyValue = isCreate && providerKind === 'host-vault' && primaryInput.length === 0
   const [attempted, setAttempted] = useSubmitAttempt(open)
 
@@ -174,31 +182,33 @@ export function ProjectSecretBindingDialog({
     setSaving(true)
     setErrorText(null)
 
-    const binding: SecretBindingSaveInput | null = !hasValue
-      ? null
-      : providerKind === 'host-vault'
-        ? { projectId, name: normalizedName, kind: 'host-vault', literalValue: primaryInput }
-        : providerKind === 'aws-secrets-manager'
-          ? {
-              projectId,
-              name: normalizedName,
-              kind: 'aws-secrets-manager',
-              secretId: trimmedPrimary,
-              ...(awsJsonKey.trim() ? { jsonKey: awsJsonKey.trim() } : {}),
-              ...(awsRegion.trim() ? { region: awsRegion.trim() } : {}),
-              ...(connectors?.awsSecretsManager?.localProfile
-                ? { profile: connectors.awsSecretsManager.localProfile }
-                : {})
-            }
-          : {
-              projectId,
-              name: normalizedName,
-              kind: 'onepassword',
-              reference: trimmedPrimary,
-              ...(connectors?.onepassword?.account
-                ? { account: connectors.onepassword.account }
-                : {})
-            }
+    const target = { projectId, name: normalizedName }
+    let binding: SecretBindingSaveInput | null = null
+    if (providerKind === 'host-vault') {
+      if (hasValue) {
+        binding = { ...target, kind: providerKind, literalValue: primaryInput }
+      }
+    } else if (providerKind === 'aws-secrets-manager') {
+      binding = {
+        ...target,
+        kind: providerKind,
+        secretId: trimmedPrimary,
+        ...(awsJsonKey.trim() ? { jsonKey: awsJsonKey.trim() } : {}),
+        ...(awsRegion.trim() ? { region: awsRegion.trim() } : {}),
+        ...(connectors?.awsSecretsManager?.localProfile
+          ? { profile: connectors.awsSecretsManager.localProfile }
+          : {})
+      }
+    } else if (providerKind === 'onepassword') {
+      binding = {
+        ...target,
+        kind: providerKind,
+        reference: trimmedPrimary,
+        ...(connectors?.onepassword?.account ? { account: connectors.onepassword.account } : {})
+      }
+    } else {
+      binding = { ...target, kind: providerKind, reference: trimmedPrimary }
+    }
 
     void onSave({ name: normalizedName, binding }).then(
       () => {
@@ -273,7 +283,10 @@ export function ProjectSecretBindingDialog({
             </Label>
             <ToggleGroup
               type="single"
-              variant="segmented-pill"
+              variant="segmented-card"
+              className="max-[420px]:grid-cols-1"
+              aria-label={t('settings.project.secrets.sourceShort', 'Source')}
+              disabled={saving}
               value={providerKind}
               onValueChange={handleKindChange}
             >
@@ -288,6 +301,10 @@ export function ProjectSecretBindingDialog({
               <ToggleGroupItem value="onepassword">
                 <OnePasswordBrandIcon className="size-3.5" />
                 {t('settings.project.secrets.providerOnePassword', '1Password')}
+              </ToggleGroupItem>
+              <ToggleGroupItem value="proton-pass">
+                <ProtonPassBrandIcon className="size-3.5" />
+                {t('settings.project.connectors.protonTitle', 'Proton Pass')}
               </ToggleGroupItem>
             </ToggleGroup>
           </div>
@@ -305,7 +322,7 @@ export function ProjectSecretBindingDialog({
             saving={saving}
             missing={attempted && !allowEmptyValue && !trimmedPrimary}
             isWhitespaceOnly={isWhitespaceOnly}
-            opReferenceValid={opReferenceValid}
+            referenceValid={referenceValid}
             onPrimaryInputChange={(next) => {
               setPrimaryInput(next)
               if (errorText) {

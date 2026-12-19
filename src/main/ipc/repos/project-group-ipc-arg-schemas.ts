@@ -111,6 +111,7 @@ const ProjectSecretConnectorsIpcArgs = lazyZodSchema(() =>
         localProfile: z.string().optional()
       })
       .optional(),
+    protonPass: z.object({ enabled: z.boolean() }).optional(),
     onepassword: z
       .object({
         enabled: z.boolean(),

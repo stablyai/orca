@@ -14,7 +14,7 @@ import {
 } from '../../../ui/dropdown-menu'
 import { SettingsBadge } from '../../form-controls/SettingsFormControls'
 import { ProjectKeyValueRow } from './ProjectKeyValueRow'
-import { AwsBrandIcon, OnePasswordBrandIcon } from './SecretProviderIcons'
+import { AwsBrandIcon, OnePasswordBrandIcon, ProtonPassBrandIcon } from './SecretProviderIcons'
 
 type ProjectSecretRowProps = {
   name: string
@@ -90,10 +90,13 @@ export function ProjectSecretRow({
       )
     }
     const isAws = summary.kind === 'aws-secrets-manager'
+    const isProton = summary.kind === 'proton-pass'
     const isDisconnected = isAws
       ? !connectors?.awsSecretsManager?.enabled
-      : !connectors?.onepassword?.enabled
-    const prefix = isAws ? 'AWS' : '1Password'
+      : isProton
+        ? !connectors?.protonPass?.enabled
+        : !connectors?.onepassword?.enabled
+    const prefix = isAws ? 'AWS' : isProton ? 'Proton Pass' : '1Password'
     const refText = summary.referenceDisplay || ''
     return (
       <span
@@ -102,6 +105,8 @@ export function ProjectSecretRow({
       >
         {isAws ? (
           <AwsBrandIcon className="h-3.5 w-5 opacity-85" />
+        ) : isProton ? (
+          <ProtonPassBrandIcon className="size-4 opacity-85" />
         ) : (
           <OnePasswordBrandIcon className="size-4 opacity-85" />
         )}

@@ -9,6 +9,7 @@ import type {
 import type { OrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { useAppStore } from '@/store/index'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
+import type { SecretProviderDialogKind } from './ProjectSecretConnectorsSection'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
@@ -36,7 +37,7 @@ type ProjectSecretsSectionProps = {
     projectId: string,
     updates: ProjectUpdateArgs['updates']
   ) => void | Promise<unknown>
-  onRequestProviderSetup?: (provider: 'aws' | 'onepassword') => void
+  onRequestProviderSetup?: (provider: NonNullable<SecretProviderDialogKind>) => void
   forceVisible?: boolean
 }
 

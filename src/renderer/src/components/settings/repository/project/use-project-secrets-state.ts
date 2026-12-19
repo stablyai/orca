@@ -229,7 +229,9 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
       project &&
       latestConfig &&
       activeTarget?.isRemote &&
-      (input.kind === 'aws-secrets-manager' || input.kind === 'onepassword')
+      (input.kind === 'aws-secrets-manager' ||
+        input.kind === 'onepassword' ||
+        input.kind === 'proton-pass')
     ) {
       await syncProjectConfigToRemoteHost(project.id, latestConfig, activeHostId)
     }

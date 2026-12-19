@@ -4,7 +4,21 @@ export type ProjectSecretProviderKind =
   | 'host-vault'
   | 'aws-secrets-manager'
   | 'onepassword'
+  | 'proton-pass'
   | 'host-env'
+
+// Without a field, pass-cli item view prints the entire item.
+export function isProtonPassReference(reference: string): boolean {
+  if (typeof reference !== 'string' || reference.length > 512 || !reference.startsWith('pass://')) {
+    return false
+  }
+  const parts = reference.slice('pass://'.length).split('/')
+  return (
+    parts.length === 3 &&
+    !/[:@]/.test(parts[0]!) &&
+    parts.every((part) => part.length > 0 && part === part.trim() && !/[\p{Cc}?#%\\{}]/u.test(part))
+  )
+}
 
 export type HostSecretBindingValue =
   | {
@@ -27,10 +41,16 @@ export type HostSecretBindingValue =
       reference: string
       account?: string
     }
+  | { kind: 'proton-pass'; reference: string }
   | {
       kind: 'host-env'
       envVarName: string
     }
+
+export type SetProjectSecretBindingInput = { projectId: string; name: string } & (
+  | Exclude<HostSecretBindingValue, { kind: 'host-vault' }>
+  | { kind: 'host-vault'; literalValue: string }
+)
 
 /** Host-local binding mapping a Project's declared secret name to a host-resolvable source.
  * Stored strictly per execution host — never embedded on portable Project rows. */
@@ -90,6 +110,7 @@ export function summarizeSecretBinding(
         referenceDisplay: value.jsonKey ? `${value.secretId}#${value.jsonKey}` : value.secretId,
         updatedAt: binding.updatedAt
       }
+    case 'proton-pass':
     case 'onepassword':
       return {
         name: binding.name,

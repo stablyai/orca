@@ -4,7 +4,21 @@ type BrandIconProps = {
   className?: string
 }
 
-// Why: both icons use official vector paths with a small viewBox bleed margin so Chromium's
+export function ProtonPassBrandIcon({ className }: BrandIconProps): React.JSX.Element {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      className={cn('size-4 shrink-0', className)}
+    >
+      <path opacity=".55" d="M8 2Q12 -2 16 2L22 8Q26 12 22 16L16 22Q12 26 8 22L5 19V5Z" />
+      <path d="M7 3Q9.3 .7 11.6 3L18.3 9.7Q20.6 12 18.3 14.3L11.6 21Q9.3 23.3 7 21L2 16Q-2 12 2 8Z" />
+    </svg>
+  )
+}
+
+// Why: AWS and 1Password use official vector paths with a small viewBox bleed margin so Chromium's
 // anti-aliased edge pixels are never clipped by the SVG viewport. AwsBrandIcon uses a wider
 // 3:2 box (w-6 h-4) so the "aws" letters stay legible instead of collapsing to subpixel mush.
 

@@ -7,10 +7,12 @@ import type {
   ProjectSecretDeclaration
 } from '../../../shared/project/project-config-types'
 import {
+  isProtonPassReference,
   summarizeSecretBinding,
   type HostProjectSecretBinding,
   type HostSecretBindingValue,
   type ProjectSecretBindingSummary,
+  type SetProjectSecretBindingInput,
   type ProjectSecretCheckEntry
 } from '../../../shared/project/secrets/project-secret-types'
 import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/secret-store'
@@ -30,35 +32,7 @@ type PersistedSecretBindingsFile = {
   sealedBlobs: Record<string, string>
 }
 
-export type SetProjectSecretBindingInput =
-  | {
-      projectId: string
-      name: string
-      kind: 'host-vault'
-      literalValue: string
-    }
-  | {
-      projectId: string
-      name: string
-      kind: 'aws-secrets-manager'
-      secretId: string
-      jsonKey?: string
-      region?: string
-      profile?: string
-    }
-  | {
-      projectId: string
-      name: string
-      kind: 'onepassword'
-      reference: string
-      account?: string
-    }
-  | {
-      projectId: string
-      name: string
-      kind: 'host-env'
-      envVarName: string
-    }
+export type { SetProjectSecretBindingInput } from '../../../shared/project/secrets/project-secret-types'
 
 export type ProjectSecretsReadinessSummary = {
   ready: boolean
@@ -147,6 +121,9 @@ export class HostProjectSecretBindingStore {
       if (!name) {
         throw new Error('Secret name is required')
       }
+      if (input.kind === 'proton-pass' && connectors?.protonPass?.enabled !== true) {
+        throw new Error('Proton Pass is disconnected for this project')
+      }
       if (connectors !== undefined) {
         if (input.kind === 'aws-secrets-manager' && !connectors.awsSecretsManager?.enabled) {
           throw new Error('AWS Secrets Manager connector is disconnected for this project')
@@ -190,6 +167,11 @@ export class HostProjectSecretBindingStore {
           reference,
           ...(input.account?.trim() ? { account: input.account.trim() } : {})
         }
+      } else if (input.kind === 'proton-pass') {
+        if (!isProtonPassReference(input.reference)) {
+          throw new Error('Expected a pass://vault/item/field reference')
+        }
+        value = { kind: 'proton-pass', reference: input.reference }
       } else if (input.kind === 'host-env') {
         const envVarName = input.envVarName.trim()
         if (!envVarName) {
@@ -264,6 +246,9 @@ export class HostProjectSecretBindingStore {
           return false
         }
         if (entry.value.kind === 'aws-secrets-manager' && !awsConn?.enabled) {
+          return false
+        }
+        if (entry.value.kind === 'proton-pass' && args.connectors?.protonPass?.enabled !== true) {
           return false
         }
         if (entry.value.kind === 'onepassword' && !opConn?.enabled) {

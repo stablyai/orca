@@ -13,11 +13,12 @@ import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { ProjectAwsProviderDialog } from './ProjectAwsProviderDialog'
+import { ProjectProtonPassProviderDialog } from './ProjectProtonPassProviderDialog'
 import { ProjectKeyValueRow } from './ProjectKeyValueRow'
 import { ProjectOnePasswordProviderDialog } from './ProjectOnePasswordProviderDialog'
-import { AwsBrandIcon, OnePasswordBrandIcon } from './SecretProviderIcons'
+import { AwsBrandIcon, OnePasswordBrandIcon, ProtonPassBrandIcon } from './SecretProviderIcons'
 
-export type SecretProviderDialogKind = 'aws' | 'onepassword' | null
+export type SecretProviderDialogKind = 'aws' | 'onepassword' | 'proton-pass' | null
 
 type ProjectSecretConnectorsSectionProps = {
   project: Project | null
@@ -55,6 +56,7 @@ export function ProjectSecretConnectorsSection({
   const connectors = project.config?.secretConnectors
   const aws = connectors?.awsSecretsManager
   const onepassword = connectors?.onepassword
+  const protonEnabled = connectors?.protonPass?.enabled === true
 
   const handleSaveAws = async (config: ProjectAwsSecretsManagerConnector): Promise<void> => {
     await updateProject(project.id, {
@@ -122,7 +124,7 @@ export function ProjectSecretConnectorsSection({
           {
             key: 'settings.project.search.connector',
             fallback: 'connector',
-            aliases: ['oidc', 'aws', '1password', 'iam']
+            aliases: ['oidc', 'aws', '1password', 'proton pass', 'pass-cli', 'iam']
           },
           { key: 'auto.components.settings.accounts.search.9f70aa706c', fallback: 'provider' },
           { key: 'settings.project.search.secretsManager', fallback: 'secrets manager' },
@@ -252,7 +254,59 @@ export function ProjectSecretConnectorsSection({
             </Button>
           }
         />
+
+        <ProjectKeyValueRow
+          label={
+            <span className="flex min-w-0 items-center gap-2.5 text-sm font-medium text-foreground">
+              <span className="flex w-6 shrink-0 items-center justify-center">
+                <ProtonPassBrandIcon className="size-4.5 text-foreground/85" />
+              </span>
+              <span className="wrap-anywhere">
+                {t('settings.project.connectors.protonTitle', 'Proton Pass')}
+              </span>
+            </span>
+          }
+          value={
+            <span className="text-xs text-muted-foreground">
+              {protonEnabled
+                ? t('settings.project.connectors.protonEnabled', 'Enabled for this project')
+                : t('settings.project.connectors.notSetUp', 'Not set up')}
+            </span>
+          }
+          actions={
+            <Button
+              type="button"
+              size="xs"
+              variant={protonEnabled ? 'ghost' : 'outline'}
+              onClick={() => setOpenProvider('proton-pass')}
+            >
+              {protonEnabled
+                ? t('settings.project.connectors.manage', 'Manage')
+                : t('settings.project.connectors.setUp', 'Set up')}
+              <span className="sr-only">
+                {t('settings.project.connectors.protonTitle', 'Proton Pass')}
+              </span>
+            </Button>
+          }
+        />
       </SettingsGroup>
+
+      {openProvider === 'proton-pass' ? (
+        <ProjectProtonPassProviderDialog
+          key={project.id}
+          enabled={protonEnabled}
+          onClose={() => setOpenProvider(null)}
+          onChange={async (enabled) => {
+            const secretConnectors = { ...connectors }
+            if (enabled) {
+              secretConnectors.protonPass = { enabled: true }
+            } else {
+              delete secretConnectors.protonPass
+            }
+            return updateProject(project.id, { config: { ...project.config, secretConnectors } })
+          }}
+        />
+      ) : null}
 
       {openProvider === 'aws' ? (
         <ProjectAwsProviderDialog

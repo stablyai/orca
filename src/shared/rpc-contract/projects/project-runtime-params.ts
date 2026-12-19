@@ -112,6 +112,7 @@ const ProjectConfigRpc = lazyZodSchema(() =>
             localProfile: OptionalString
           })
           .optional(),
+        protonPass: z.object({ enabled: z.boolean() }).optional(),
         onepassword: z
           .object({
             enabled: z.boolean(),
@@ -235,6 +236,12 @@ export const ProjectSecretBindingSet = lazyZodSchema(() =>
       kind: z.literal('onepassword'),
       reference: requiredString('Missing 1Password reference'),
       account: OptionalString
+    }),
+    z.object({
+      projectId: requiredString('Missing project ID'),
+      name: requiredString('Missing secret name'),
+      kind: z.literal('proton-pass'),
+      reference: requiredString('Missing Proton Pass reference')
     }),
     z.object({
       projectId: requiredString('Missing project ID'),
