@@ -11,6 +11,7 @@ import { applyJournalDomainItem } from './journal-domain-item'
 import { readJournalDomainDispatchItem } from './journal-domain-dispatch-placement'
 import { readJournalSqlUsageLimitCut } from './journal-sql-status-cuts'
 import { JournalSqlStatusContext } from './journal-sql-status-context'
+import { readJournalDomainRestartCut } from './journal-sql-restart-cut'
 import { journalDomainSubmission } from './journal-domain-status-inputs'
 import { JournalSqlScope } from './journal-sql-scope'
 import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
@@ -138,7 +139,19 @@ function journal() {
   const answeringTurn = (id: string) =>
     journalDomainSubmission(new JournalSqlScope(db, target.sessionId, target.epoch), id)
       ?.answeredInTurn?.turnItemId
-  return { db, target, send, openTurn, acceptSteer, stopSteer, submission, scope, answeringTurn }
+  const movedOn = () => readJournalDomainRestartCut(db, target).movedOn
+  return {
+    db,
+    target,
+    send,
+    openTurn,
+    acceptSteer,
+    stopSteer,
+    submission,
+    scope,
+    answeringTurn,
+    movedOn
+  }
 }
 
 describe('a steer answered in a turn', () => {
@@ -208,5 +221,21 @@ describe('a steer a Stop cut off before the agent read it', () => {
     const itemId = agentJournalSubmissionKey('m2')
     expect(keys.omitted.has(itemId)).toBe(false)
     expect(keys.providerKey(itemId)).toBe(itemId)
+  })
+})
+
+describe('a restart cut of a turn that took steers', () => {
+  it('still offers the cut turn, until the person sends something it never took', () => {
+    // A Codex turn with follow-ups steered in mid-turn is one piece of work: a crash cuts it whole.
+    const chat = journal()
+    chat.send('m1')
+    chat.openTurn('t1', 'm1')
+    chat.send('m2')
+    chat.acceptSteer('m2', 't1')
+    chat.send('m3')
+    chat.acceptSteer('m3', 't1')
+    expect(chat.movedOn()).toBe(false)
+    chat.send('m4')
+    expect(chat.movedOn()).toBe(true)
   })
 })

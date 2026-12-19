@@ -45,6 +45,7 @@ import {
 } from './app-provider-relays'
 import { quitKeepsStructuredAgent } from '../native-chat/agent-session-wire/termination/structured-agent-session-quit-keeps-agent'
 import { installHostDaemonProviderRelayRoute } from './host-daemon-provider-relay-route'
+import { terminalDaemonIsEphemeral } from './ephemeral-terminal-daemon'
 import { tracksProviderRelayOwnership } from './provider-relay-ownership'
 import { providerRelayRoute } from './provider-relay-route'
 import type { ProviderRelayWorkMarkers } from './provider-relay-agent-markers'
@@ -170,6 +171,23 @@ describeUnix('installHostDaemonProviderRelayRoute', () => {
     })
     expect(wslInstalled).toBe(false)
     expect(providerRelayRoute()).toBeNull()
+
+    // A container's daemon dies with the server, so quit must stop chats with resume markers.
+    const ephemeralInstalled = installHostDaemonProviderRelayRoute({
+      daemonReady: () => Promise.resolve(),
+      appVersion: '1.4.290',
+      settings: () => ({}),
+      bots: () => [],
+      platform: 'linux',
+      isWslHost: () => false,
+      ephemeralDaemon: () => true
+    })
+    expect(ephemeralInstalled).toBe(false)
+    expect(providerRelayRoute()).toBeNull()
+    expect(terminalDaemonIsEphemeral({}, 1)).toBe(true)
+    expect(terminalDaemonIsEphemeral({ ORCA_EPHEMERAL_DAEMON: '1' }, 4242)).toBe(true)
+    expect(terminalDaemonIsEphemeral({ ORCA_EPHEMERAL_DAEMON: '0' }, 1)).toBe(false)
+    expect(terminalDaemonIsEphemeral({}, 4242)).toBe(false)
 
     const posixInstalled = installHostDaemonProviderRelayRoute({
       daemonReady: () => Promise.reject(new Error('daemon failed to start')),
