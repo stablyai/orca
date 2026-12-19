@@ -25,6 +25,7 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
   let destroyed = false
   let onAbandonedConnect: ((ptyId: string) => boolean) | undefined
   let ptyId: string | null = null
+  let incarnationId: string | null = null
   const localMetadata = createLocalPtySessionMetadataTracker({
     connectionId,
     cwd: opts.cwd,
@@ -85,8 +86,9 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
     },
     onPtyExit: opts.onPtyExit
   })
-  const bind = (id: string): void => {
+  const bind = (id: string, incarnation?: string): void => {
     ptyId = id
+    incarnationId = incarnation ?? null
     connected = true
     clearPtyDetachedFromWindow(id)
     localMetadata.onBind(id)
@@ -268,6 +270,27 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
 
     isConnected: () => connected,
     getPtyId: () => ptyId,
+    getPtyIncarnationId: () => (connected ? incarnationId : null),
+    async resolvePtyIncarnationId(expected) {
+      if (!connected || destroyed || !ptyId || incarnationId) {
+        return
+      }
+      const generation = lifecycleGeneration
+      const result = await window.api.pty
+        .inspectProcess(ptyId, { expectedIncarnationId: expected })
+        .catch(() => null)
+      const evidence = result?.foregroundProcessEvidence
+      if (
+        generation === lifecycleGeneration &&
+        connected &&
+        !destroyed &&
+        evidence?.verdict === 'live' &&
+        evidence.ptyId === ptyId &&
+        evidence.ptyIncarnationId === expected
+      ) {
+        incarnationId = expected
+      }
+    },
     getConnectionId: () => connectionId ?? null,
     getExecutionHostId: () => getConnectionExecutionHostId(connectionId),
     getRuntimeEnvironmentId: () => null,

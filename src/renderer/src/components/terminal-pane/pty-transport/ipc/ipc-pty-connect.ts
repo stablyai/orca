@@ -36,7 +36,7 @@ type IpcPtyConnectContext = {
   isExpectedExitCurrent: () => boolean
   ownsPtyId: (id: string) => boolean
   handleExplicitlyClosedConnect?: (id: string) => boolean
-  bind: (id: string) => void
+  bind: (id: string, incarnationId?: string) => void
   noteEffectiveShell?: (shell: string) => void
   isCurrent: (id: string) => boolean
   setCallbacks: (callbacks: PtyConnectOptions['callbacks']) => void
@@ -143,7 +143,7 @@ export async function connectIpcPty(
         rememberLocalPtyEffectiveShell(spawnResult.id, resolvedShell)
       }
     }
-    context.bind(spawnResult.id)
+    context.bind(spawnResult.id, spawnResult.incarnationId)
     if (!spawnResult.isReattach && !spawnResult.coldRestore) {
       // Older hosts and late or changed measurements still need a resize.
       if (!isWindows && !transportOptions.connectionId && options.cols && options.rows) {

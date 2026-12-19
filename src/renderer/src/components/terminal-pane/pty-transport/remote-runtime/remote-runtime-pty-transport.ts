@@ -4546,9 +4546,8 @@ export function createRemoteRuntimePtyTransport(
       return true
     },
 
-    getPtyId() {
-      return remotePtyId
-    },
+    getPtyId: () => remotePtyId,
+    getPtyIncarnationId: () => (connected ? authoritativePtyIncarnationId : null),
 
     getConnectionId() {
       return null
