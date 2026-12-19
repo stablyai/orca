@@ -6,17 +6,8 @@
 // (atomic-file-publication's guarded write is synchronous and repairs folder ACLs, which suits
 // Orca's own folders, not the user's home.)
 import { randomUUID } from 'node:crypto'
-import {
-  chmod,
-  copyFile,
-  link,
-  open,
-  readFile,
-  rm,
-  stat,
-  writeFile,
-  type FileHandle
-} from 'node:fs/promises'
+import { chmod, copyFile, link, open, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import type { FileHandle } from 'node:fs/promises'
 import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
@@ -35,7 +26,7 @@ import { lstatIfPresent, publishedPath } from './agent-config-published-path'
 
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
-/** Moves `source` over the rolling `.bak`, never through a symlinked one. */
+/** Moves `source` over a backup, never through a symlinked one. */
 async function replaceBackup(source: string, backup: string): Promise<void> {
   const previous = await lstatIfPresent(backup)
   if (previous?.isSymbolicLink()) {
@@ -165,7 +156,8 @@ async function withConfigHeldUnlocked(
 async function writeAgentConfigIfUnchangedUnlocked(
   target: string,
   contents: string,
-  computedFrom: string
+  computedFrom: string,
+  keepMoveBackup = false
 ): Promise<boolean> {
   await recoverStaleHeldConfigs(target)
   let mode: number
@@ -207,9 +199,16 @@ async function writeAgentConfigIfUnchangedUnlocked(
     if (!isBlankFileContent(computedFrom)) {
       await replaceBackup(backupTemp, `${target}.bak`)
     }
-    return await withConfigHeldUnlocked(target, computedFrom, () =>
-      linkWithoutReplacing(temp, target)
-    )
+    // The bridge sync immediately following Move rolls the ordinary .bak again.
+    if (keepMoveBackup) {
+      await writeFile(backupTemp, computedFrom, { mode, flag: 'wx', flush: true })
+    }
+    return await withConfigHeldUnlocked(target, computedFrom, async () => {
+      if (keepMoveBackup) {
+        await replaceBackup(backupTemp, `${target}.orca-move.bak`)
+      }
+      return linkWithoutReplacing(temp, target)
+    })
   } finally {
     // Best effort: a Windows scanner holding the published file's second name must not fail it.
     await Promise.all([temp, backupTemp].map((file) => rm(file, { force: true }).catch(() => {})))
@@ -223,11 +222,12 @@ async function writeAgentConfigIfUnchangedUnlocked(
 export async function writeAgentConfigIfUnchanged(
   path: string,
   contents: string,
-  computedFrom: string
+  computedFrom: string,
+  { keepMoveBackup = false }: { keepMoveBackup?: boolean } = {}
 ): Promise<boolean> {
   const target = await publishedPath(path)
   return oneAtATime(target, () =>
-    writeAgentConfigIfUnchangedUnlocked(target, contents, computedFrom)
+    writeAgentConfigIfUnchangedUnlocked(target, contents, computedFrom, keepMoveBackup)
   )
 }
 

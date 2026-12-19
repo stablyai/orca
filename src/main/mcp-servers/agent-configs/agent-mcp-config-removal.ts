@@ -3,6 +3,7 @@
 // published only while the file still holds what the edit was made from, with a rolling `.bak`.
 import { isDeepStrictEqual } from 'node:util'
 import { agentMcpServerMergeKey } from '../../../shared/mcp/agent-mcp-config-entry'
+import { MCP_FILE_AGENTS } from '../../../shared/mcp-servers/mcp-servers'
 import { splitByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { ConcurrentFileEditError } from '../../filesystem/concurrent-file-edit-guard'
 import {
@@ -124,13 +125,14 @@ async function removeFromFile(
   mergeKey: string,
   differing: RemovalOptions['differing']
 ): Promise<boolean> {
+  const keepMoveBackup = MCP_FILE_AGENTS.some((agent) => agent === sources[0]?.agent)
   for (let attempt = 0; attempt < PUBLISH_ATTEMPTS; attempt++) {
     const raw = await readAgentConfigText(path)
     const next = raw === null ? null : removalFrom(raw, sources, mergeKey, differing)
     if (raw === null || next === null) {
       return false
     }
-    if (await writeAgentConfigIfUnchanged(path, next, raw)) {
+    if (await writeAgentConfigIfUnchanged(path, next, raw, { keepMoveBackup })) {
       return true
     }
   }
