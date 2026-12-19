@@ -1,14 +1,26 @@
-import { ActivityIndicator, Pressable } from 'react-native'
+import { useEffect, useEffectEvent, useState } from 'react'
+import { ActivityIndicator, Platform, Pressable, Text, View } from 'react-native'
 import { Check, CircleAlert, Copy, ExternalLink } from 'lucide-react-native'
-import { agentCliManualUpdate } from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
+import {
+  agentCliManualUpdate,
+  type AgentCliUpdateAgent
+} from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
 import type { AgentCliUpdateHostRow } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
 import { AGENT_CLI_PRODUCT_NAMES } from '../../../../../src/shared/agent-launch/installation/agent-cli-product-names'
 import { ListRow } from '../../../components/list/ListGroup'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
 import { MobileBotTextButton } from '../../../bots/MobileBotTextButton'
+import { useAccessibilityAnnouncer } from '../../../platform/accessibility/accessibility-announcer'
 import { openExternalLink } from '../../../platform/external-links/external-link'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { spacing, type as textType } from '../../../theme/mobile-theme'
+import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import {
+  checkHostAgentCliUpdates,
+  dismissHostAgentCliOutcome,
+  type HostAgentCliUpdates
+} from './host-agent-cli-updates'
 
 /** One agent CLI on the computer: what's out, its update as it runs, or how to update it by hand. */
 export function HostAgentCliUpdateRow(props: {
@@ -79,6 +91,9 @@ export function HostAgentCliUpdateRow(props: {
         leading={leading}
         subtitle={t('host.updates.updateFailed', 'Update failed')}
         subtitleColor={colors.statusRed}
+        accessibilityLabel={t('host.updates.cliFailedTitle', '{{product}} update failed', {
+          product
+        })}
         onPress={props.onOpenFailure}
         accessory={
           update?.runnable ? (
@@ -152,6 +167,109 @@ export function HostAgentCliUpdateRow(props: {
       valueColor={colors.accentBlue}
       disabled={!props.online}
       onPress={props.onUpdate}
+    />
+  )
+}
+
+export function HostAgentCliUnknownOutcome({
+  agent,
+  state,
+  hostId,
+  client
+}: {
+  agent: AgentCliUpdateAgent
+  state: HostAgentCliUpdates
+  hostId: string
+  client: RpcClient | null
+}) {
+  const t = useMobileTranslation()
+  const colors = useMobileColors()
+  const product = AGENT_CLI_PRODUCT_NAMES[agent]
+  const announce = useAccessibilityAnnouncer()
+  const [checking, setChecking] = useState(false)
+  const [completed, setCompleted] = useState(0)
+  const [live, setLive] = useState(false)
+  const version =
+    state.updates.find((update) => update.agent === agent)?.installedVersion ??
+    state.channelLags?.find((lag) => lag.agent === agent)?.installedVersion
+  const result =
+    !state.checkFailed && version
+      ? t('host.updates.installedVersion', 'Installed version: {{version}}', { version })
+      : !state.checkFailed && state.current?.includes(agent)
+        ? t('host.updates.installCurrent', 'The current installation is up to date.')
+        : t('host.updates.versionUnavailable', 'Couldn’t verify the installed version.')
+
+  const checkVersion = async () => {
+    if (!client) {
+      return
+    }
+    setChecking(true)
+    setLive(false)
+    await checkHostAgentCliUpdates(hostId, client, { force: true })
+    setCompleted((count) => count + 1)
+    setChecking(false)
+  }
+
+  // Read the latest result, but speak only on completion of a user's check.
+  const announceResult = useEffectEvent(() => announce(result))
+  useEffect(() => {
+    if (!completed || checking || Platform.OS === 'android') {
+      return
+    }
+    let active = true
+    void announceResult().then((spoken) => {
+      if (active && !spoken) {
+        setLive(true)
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [completed, checking])
+  const check = t('host.updates.checkVersion', 'Check version')
+  const dismiss = t('host.updates.dismiss', 'Dismiss')
+  return (
+    <ListRow
+      title={product}
+      leading={<MobileAgentIcon agentId={agent} size={20} />}
+      leadingAlign="firstLine"
+      subtitle={t('host.updates.outcomeUnknown', 'Update outcome unknown')}
+      subtitleColor={colors.statusAmberText}
+      subtitleLines={4}
+      detail={
+        <>
+          {completed > 0 && !checking ? (
+            <Text
+              accessibilityLiveRegion={Platform.OS === 'android' || live ? 'polite' : 'none'}
+              style={[textType.rowSubtitle, { color: colors.textSecondary }]}
+            >
+              {result}
+            </Text>
+          ) : null}
+          <View
+            style={{
+              flexDirection: 'row',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: spacing.sm
+            }}
+          >
+            <MobileBotTextButton
+              accent
+              label={check}
+              accessibilityLabel={`${check}, ${product}`}
+              disabled={!client || checking}
+              onPress={() => void checkVersion()}
+            />
+            {checking ? <ActivityIndicator size="small" color={colors.textSecondary} /> : null}
+            <MobileBotTextButton
+              label={dismiss}
+              accessibilityLabel={`${dismiss}, ${product}`}
+              onPress={() => dismissHostAgentCliOutcome(hostId, agent)}
+            />
+          </View>
+        </>
+      }
     />
   )
 }

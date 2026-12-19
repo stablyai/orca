@@ -3257,10 +3257,17 @@
       "updateStepsServerOld": "Ce serveur utilise une ancienne version qui ne prend pas en charge les mises à jour entre machines. Mettez-le à jour une fois sur le serveur lui-même, puis vous pourrez le mettre à jour d’ici."
     },
     "updates": {
+      "outcomeUnknown": "Résultat de la mise à jour inconnu",
+      "checkVersion": "Vérifier la version",
+      "dismiss": "Masquer",
+      "installedVersion": "Version installée : {{version}}",
+      "installCurrent": "L’installation actuelle est à jour.",
+      "versionUnavailable": "Impossible de vérifier la version installée.",
       "cliFailedTitle": "Échec de la mise à jour de {{product}}",
       "copyCommand": "Copier {{command}}",
       "printedNothing": "La commande n'a rien affiché.",
-      "cliFailedHelp": "Exécutez-la vous-même sur l'ordinateur, ou corrigez le problème affiché et réessayez.",
+      "cliManualHelp": "Ces détails concernent la mise à jour qui a échoué. Pour l’installation actuelle, suivez les instructions dans Mises à jour.",
+      "cliFailedHelp": "Ces détails concernent la mise à jour qui a échoué. Sélectionnez « Réessayer » pour mettre à jour l’installation actuelle.",
       "tryAgain": "Réessayer",
       "updatedTo": "Mis à jour vers {{version}}",
       "updated": "Mis à jour",

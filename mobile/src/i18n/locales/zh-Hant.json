@@ -3174,10 +3174,17 @@
       "updateStepsServerOld": "此伺服器使用的是較舊版本，不支援跨機器更新。請在伺服器本機更新一次，之後即可從這裡更新。"
     },
     "updates": {
+      "outcomeUnknown": "更新結果未知",
+      "checkVersion": "檢查版本",
+      "dismiss": "關閉提示",
+      "installedVersion": "已安裝版本：{{version}}",
+      "installCurrent": "目前安裝的已是最新版本。",
+      "versionUnavailable": "無法確認已安裝的版本。",
       "cliFailedTitle": "{{product}} 更新失敗",
       "copyCommand": "複製 {{command}}",
       "printedNothing": "此命令沒有任何輸出。",
-      "cliFailedHelp": "請自行在電腦上執行，或修正其輸出所指的問題後再試。",
+      "cliManualHelp": "以上是上次更新失敗的詳細資料。若要更新目前安裝的版本，請依照「更新」中的指示操作。",
+      "cliFailedHelp": "以上是上次更新失敗的詳細資料。若要更新目前安裝的版本，請點選「重試」。",
       "tryAgain": "重試",
       "updatedTo": "已更新至 {{version}}",
       "updated": "已更新",

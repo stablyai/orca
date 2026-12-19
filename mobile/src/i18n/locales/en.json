@@ -323,10 +323,17 @@
       "updateStepsDesktop": "On the computer, open Orca and check for updates."
     },
     "updates": {
+      "outcomeUnknown": "Update outcome unknown",
+      "checkVersion": "Check version",
+      "dismiss": "Dismiss",
+      "installedVersion": "Installed version: {{version}}",
+      "installCurrent": "The current installation is up to date.",
+      "versionUnavailable": "Couldn’t verify the installed version.",
       "cliFailedTitle": "{{product}} update failed",
       "copyCommand": "Copy {{command}}",
       "printedNothing": "The command printed nothing.",
-      "cliFailedHelp": "Run it yourself on the computer, or fix what it printed and try again.",
+      "cliManualHelp": "These details are from the failed update. For the current installation, follow the instructions in Updates.",
+      "cliFailedHelp": "These details are from the failed update. Select “Try again” to update the current installation.",
       "tryAgain": "Try again",
       "updatedTo": "Updated to {{version}}",
       "updated": "Updated",

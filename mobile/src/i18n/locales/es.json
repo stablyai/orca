@@ -3257,10 +3257,17 @@
       "updateStepsServerOld": "Este servidor usa una versión anterior que no admite actualizaciones entre equipos. Actualízalo una vez en el propio servidor y después podrás actualizarlo desde aquí."
     },
     "updates": {
+      "outcomeUnknown": "Resultado de la actualización desconocido",
+      "checkVersion": "Comprobar versión",
+      "dismiss": "Descartar",
+      "installedVersion": "Versión instalada: {{version}}",
+      "installCurrent": "La instalación actual está al día.",
+      "versionUnavailable": "No se pudo verificar la versión instalada.",
       "cliFailedTitle": "Falló la actualización de {{product}}",
       "copyCommand": "Copiar {{command}}",
       "printedNothing": "El comando no imprimió nada.",
-      "cliFailedHelp": "Ejecútalo tú en el equipo, o corrige lo que indicó y vuelve a intentarlo.",
+      "cliManualHelp": "Estos datos corresponden a la actualización fallida. Para la instalación actual, sigue las instrucciones de Actualizaciones.",
+      "cliFailedHelp": "Estos datos corresponden a la actualización fallida. Selecciona «Reintentar» para actualizar la instalación actual.",
       "tryAgain": "Reintentar",
       "updatedTo": "Actualizado a {{version}}",
       "updated": "Actualizado",

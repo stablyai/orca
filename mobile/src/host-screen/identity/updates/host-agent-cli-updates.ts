@@ -9,8 +9,7 @@ import {
   AGENT_CLI_UPDATE_RUN_TIMEOUT_MS,
   agentCliUpdateRunAfter,
   callAgentCliUpdateRun,
-  type AgentCliUpdateRun,
-  type AgentCliUpdateRunAnswer
+  type AgentCliUpdateRun
 } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { agentCliUpdateRun, agentCliUpdatesCheck } from './agent-cli-update-operations'
@@ -23,21 +22,20 @@ import {
   reattachLostRuns,
   recheckAfterOwnRunAnswer,
   startActiveOwnRun,
-  stopFollowingLostRuns,
   subscribeUpdateFinishEvents,
-  type ActiveOwnRun,
   type CheckAttempt
 } from './host-agent-cli-lost-runs'
 import {
   applyHostCliCheckAnswer,
   applyHostCliRunSuccess,
   clearDoneUpdates,
+  clearUnknownOutcome,
   createHostEntry,
   EMPTY_HOST_AGENT_CLI_UPDATES,
   filterStaleCheckAnswer,
   isBusyRun,
-  settleLostRunsAfterCheck,
-  snapshotLostRuns,
+  markOutcomeUnknown,
+  snapshotCliRuns,
   withRunState,
   type HostAgentCliUpdates,
   type HostEntry,
@@ -151,7 +149,7 @@ function checkEntry(
   const sentClock = Date.now()
   entry.checkedAt = sentClock
   const sentAt = entry.revision
-  const lost = snapshotLostRuns(entry.events.unanswered)
+  const sent = snapshotCliRuns(entry)
   const promise = agentCliUpdatesCheck
     .request(
       client,
@@ -162,11 +160,16 @@ function checkEntry(
       const answer = agentCliUpdatesCheck.interpret(reply)
       attempt.phase = 'succeeded'
       const { updates, channelLags } = filterStaleCheckAnswer(answer, entry.updatedAt, sentAt)
-      if (settleLostRunsAfterCheck(entry.events.unanswered, lost, answer.current, sentClock)) {
-        stopFollowingLostRuns(entry.events)
-      }
       write(hostId, entry, (host) =>
-        applyHostCliCheckAnswer(host, answer.current, updates, channelLags, lost, sentClock)
+        applyHostCliCheckAnswer(
+          host,
+          entry.events,
+          answer.current,
+          updates,
+          channelLags,
+          sent,
+          sentClock
+        )
       )
     })
     .catch(() => {
@@ -175,6 +178,7 @@ function checkEntry(
       if (attempt.retryOnFailure) {
         attempt.retry = checkEntry(hostId, entry, entry.client ?? client, true).attempt
       }
+      write(hostId, entry, (host) => (host.checkFailed ? host : { ...host, checkFailed: true }))
     })
     .finally(() => {
       entry.check = null
@@ -245,58 +249,43 @@ export async function runHostAgentCliUpdate(
     return false
   }
   const settled = settleRun(hostId, entry, agent, result, target, activeRun.finishEventCheck)
-  if (late && settled) {
-    markUnanswered(hostId, entry, client, agent, settled, activeRun)
-    void late.then((answer) => {
-      const stillSameRun =
-        entries.get(hostId) === entry && entry.events.activeOwnRuns.get(agent) === activeRun
-      dropActiveOwnRun(entry.events, agent, activeRun)
-      if (!stillSameRun || !answer.answered) {
-        return
-      }
-      const currentRun = entry.state.runs[agent]
-      if (currentRun === settled || (currentRun === undefined && answer.result.ok)) {
-        settleAnswer(hostId, entry, client, agent, answer, target, activeRun)
-      }
-    })
-  } else if (!answered && settled) {
-    dropActiveOwnRun(entry.events, agent, activeRun)
-    markUnanswered(hostId, entry, client, agent, settled, activeRun)
-  } else {
-    dropActiveOwnRun(entry.events, agent, activeRun)
-    recheckAfterOwnRunAnswer(entry.events, agent, activeRun, forceCheckFor(hostId, entry, client))
-  }
-  return settled !== null && answered && !late
-}
-
-function settleAnswer(
-  hostId: string,
-  entry: HostEntry,
-  client: RpcClient,
-  agent: AgentCliUpdateAgent,
-  answer: AgentCliUpdateRunAnswer,
-  target: string,
-  activeRun: ActiveOwnRun
-): void {
-  forgetUnansweredRun(entry.events, agent)
-  settleRun(hostId, entry, agent, answer.result, target, activeRun.finishEventCheck)
-  recheckAfterOwnRunAnswer(entry.events, agent, activeRun, forceCheckFor(hostId, entry, client))
-}
-
-function markUnanswered(
-  hostId: string,
-  entry: HostEntry,
-  client: RpcClient,
-  agent: AgentCliUpdateAgent,
-  row: AgentCliUpdateRun,
-  activeRun: ActiveOwnRun
-): void {
-  if (entries.get(hostId) !== entry) {
-    return
-  }
   const recheck = forceCheckFor(hostId, entry, client)
-  const initialCheck = checkUnansweredRun(entry.events, agent, row, activeRun, recheck)
-  followLostRuns(entry.events, client, recheck, isCurrentEntry(hostId, entry), initialCheck)
+  if (answered || !settled) {
+    dropActiveOwnRun(entry.events, agent, activeRun)
+    recheckAfterOwnRunAnswer(entry.events, agent, activeRun, recheck)
+    return settled !== null
+  }
+  if (!late) {
+    dropActiveOwnRun(entry.events, agent, activeRun)
+  }
+  const initial = checkUnansweredRun(entry.events, agent, settled, activeRun, recheck, () => {
+    write(hostId, entry, (host) => markOutcomeUnknown(host, agent, settled))
+  })
+  followLostRuns(entry.events, client, recheck, isCurrentEntry(hostId, entry), initial)
+  void late?.then((answer) => {
+    dropActiveOwnRun(entry.events, agent, activeRun)
+    if (entries.get(hostId) !== entry || !answer.answered) {
+      return
+    }
+    const unknown = entry.state.unknown[agent] === settled
+    if (!unknown && entry.state.runs[agent] !== settled) {
+      return
+    }
+    forgetUnansweredRun(entry.events, agent)
+    settleRun(hostId, entry, agent, answer.result, target, activeRun.finishEventCheck)
+    // A new version read could immediately clear a confirmed failure on a different installation.
+    if (!unknown || answer.result.ok) {
+      recheckAfterOwnRunAnswer(entry.events, agent, activeRun, recheck)
+    }
+  })
+  return false
+}
+
+export function dismissHostAgentCliOutcome(hostId: string, agent: AgentCliUpdateAgent): void {
+  const entry = entries.get(hostId)
+  if (entry) {
+    write(hostId, entry, (host) => clearUnknownOutcome(host, agent))
+  }
 }
 
 /** Forgets a removed computer; a run still going settles into nothing. */
