@@ -144,7 +144,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
           terminals: this.localWorktreeTerminalPorts(args, activationCallbacks.local),
           invalidateResolvedWorktrees: () => this.invalidateResolvedWorktreeCache(),
           notifyWorktreesChanged: (repoId) => this.notifyWorktreesChanged(repoId),
-          emitCreated: (event) => this.emitWorktreeLifecycle(event),
+          emitCreated: (event) => this.emitWorktreeLifecycle({ ...event, workspaceKind: 'folder' }),
           activate: activationCallbacks.folder,
           setup: {
             runtimeTarget: () => this.getLocalGitExecutionOptionArgs(repo)[0],

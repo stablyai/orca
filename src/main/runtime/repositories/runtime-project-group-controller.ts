@@ -4,6 +4,7 @@ import type {
 } from './runtime-project-group-contract'
 export type { RuntimeProjectGroupDependencies } from './runtime-project-group-contract'
 import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { getEffectiveSetupRunPolicy } from '../../workspace-hooks/effective-hook-config'
 import { getSetupConfig } from '../../../shared/workspace-setup/hooks/orca-hook-setup-config'
 import type { FolderWorkspaceCreateResult } from '../../../shared/folder-workspaces/folder-workspace-create'
@@ -211,6 +212,14 @@ export class RuntimeProjectGroupController {
     )
     input.onWorkspaceCreated?.(`folder:${workspace.id}`)
     this.deps.notifyReposChanged()
+    this.deps.emitWorktreeLifecycle({
+      kind: 'created',
+      worktreeId: folderWorkspaceKey(workspace.id),
+      path: workspace.folderPath,
+      branch: '',
+      workspaceKind: 'folder',
+      ...(workspace.executionHostId ? { hostId: workspace.executionHostId } : {})
+    })
     try {
       return (
         (await this.deps.finishFolderCreation?.(input, group, workspace)) ?? {

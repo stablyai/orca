@@ -22,6 +22,7 @@ import {
   isWslMoveSourceHost
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
+import { removedWorktreeLifecycleEvent } from '../lifecycle/worktree-lifecycle-event'
 import type { ResolveWorktreeRemovalTargetOptions } from './runtime-worktree-removal-target'
 
 export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorkspaceMetadata {
@@ -87,12 +88,11 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
       return options.waitForBackgroundRemoval ? await pending : { removing: true }
     }
     // Identity read now: the purge drops the row before listeners hear `removed`.
-    const removed = {
-      kind: 'removed' as const,
-      worktreeId: removalTarget.id,
-      path: removalTarget.path,
-      ...worktreeHostIdentity(store, removalTarget.id, fenceHostId)
-    }
+    const removed = removedWorktreeLifecycleEvent(
+      removalTarget,
+      worktreeHostIdentity(store, removalTarget.id, fenceHostId),
+      repoOwner.kind === 'resolved' ? repoOwner.repo : undefined
+    )
     const emitRemoved = (): void => this.emitWorktreeLifecycle(removed)
     const cleanupScopeKey = preservedBranchCleanupScopeKey({
       worktreeId: removalTarget.id,
