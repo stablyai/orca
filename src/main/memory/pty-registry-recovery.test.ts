@@ -12,11 +12,19 @@ import {
 } from './hydrate-local-pty-registry'
 import { getRegisteredPtyPid, unregisterPty } from './pty-registry'
 
-const inventory = vi.hoisted(() => ({
-  provider: {},
-  listSessions: vi.fn<() => Promise<SessionInfo[]>>(),
-  listConnectedSessions: vi.fn<() => Promise<SessionInfo[]>>()
-}))
+const inventory = vi.hoisted(() => {
+  const listConnectedSessions = vi.fn<() => Promise<SessionInfo[]>>()
+  return {
+    provider: {},
+    listSessions: vi.fn<() => Promise<SessionInfo[]>>(),
+    listConnectedSessions,
+    observeConnectedSessions: () => ({
+      sessions: listConnectedSessions(),
+      isCurrent: () => true,
+      dispose: () => {}
+    })
+  }
+})
 vi.mock('../daemon/providers/lifecycle/daemon-provider-state', () => ({
   getDaemonProvider: () => inventory.provider
 }))

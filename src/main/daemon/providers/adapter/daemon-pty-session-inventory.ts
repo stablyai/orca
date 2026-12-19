@@ -11,6 +11,7 @@ import { cloneAgentSessionOwnerBinding } from '../../../../shared/agent-session/
 import { recordAuthenticatedInventory } from '../../observability/daemon-audit-classifier'
 import { isMissingWindowsNamedPipeError } from '../../endpoint/identity/daemon-endpoint-errors'
 import { DaemonPtyProcessInspection } from './daemon-pty-process-inspection'
+import type { ConnectedSessionObservation } from './daemon-pty-inventory-observation'
 import { remainingDaemonRequestTimeoutMs } from '../../launch/daemon-request-deadline'
 import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
@@ -153,24 +154,49 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
   }
 
   /** Observational recovery must not reconnect, reset adapter state or touch terminal sessions. */
-  async listConnectedSessions(signal: AbortSignal): Promise<SessionInfo[]> {
+  observeConnectedSessions(signal: AbortSignal): ConnectedSessionObservation {
+    signal.throwIfAborted()
     const generation = this.client.getAuthenticatedConnectionGeneration()
     if (generation === null) {
       throw new Error('Daemon connection is unavailable for session inventory')
     }
-    const result = await this.client.request<ListSessionsResult>(
-      'listSessions',
-      undefined,
-      undefined,
-      signal
-    )
-    if (
-      !this.client.isConnected() ||
-      generation !== this.client.getAuthenticatedConnectionGeneration()
-    ) {
-      throw new Error('Daemon changed during session inventory')
+    const observation = this.ptyInventory.beginReadObservation()
+    const isConnectionCurrent = () =>
+      this.client.isConnected() && generation === this.client.getAuthenticatedConnectionGeneration()
+    const dispose = () => {
+      this.ptyInventory.end(observation)
+      signal.removeEventListener('abort', dispose)
     }
-    return this.validatedLiveSessions(result.sessions)
+    signal.addEventListener('abort', dispose, { once: true })
+    const sessions = (async () => {
+      try {
+        const result = await this.client.request<ListSessionsResult>(
+          'listSessions',
+          undefined,
+          undefined,
+          signal
+        )
+        if (!isConnectionCurrent()) {
+          throw new Error('Daemon changed during session inventory')
+        }
+        return this.validatedLiveSessions(result.sessions)
+      } catch (error) {
+        dispose()
+        throw error
+      }
+    })()
+    return {
+      sessions,
+      isCurrent: (session) =>
+        !signal.aborted &&
+        isConnectionCurrent() &&
+        this.ptyInventory.isCurrentObservation(
+          observation,
+          session.sessionId,
+          session.incarnationId
+        ),
+      dispose
+    }
   }
 
   /** Live sessions plus the chat relays a restart would also end (zero on daemons before them). */

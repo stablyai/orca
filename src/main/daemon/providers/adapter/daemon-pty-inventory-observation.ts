@@ -1,3 +1,11 @@
+import type { SessionInfo } from '../../protocol/daemon-session-info'
+
+export type ConnectedSessionObservation = {
+  sessions: Promise<SessionInfo[]>
+  isCurrent: (session: SessionInfo) => boolean
+  dispose: () => void
+}
+
 type InventoryRequest = {
   sequence: number
   transportEpoch: number
@@ -39,10 +47,20 @@ export class DaemonPtyInventoryObservation {
   }
 
   begin(): InventoryRequest {
+    return this.beginPending(
+      new Map([...this.activeIds].map((id) => [id, this.incarnations.get(id)]))
+    )
+  }
+
+  beginReadObservation(): InventoryRequest {
+    return this.beginPending(new Map())
+  }
+
+  private beginPending(owners: Map<string, string | undefined>): InventoryRequest {
     const request: InventoryRequest = {
       sequence: ++this.sequence,
       transportEpoch: this.transportEpoch,
-      owners: new Map([...this.activeIds].map((id) => [id, this.incarnations.get(id)])),
+      owners,
       replacements: new Map(),
       retirements: new Map()
     }
@@ -52,6 +70,35 @@ export class DaemonPtyInventoryObservation {
 
   end(request: InventoryRequest): void {
     this.pending.delete(request)
+  }
+
+  isCurrentObservation(
+    request: InventoryRequest,
+    id: string,
+    incarnation: string | undefined
+  ): boolean {
+    if (
+      !this.pending.has(request) ||
+      request.transportEpoch !== this.transportEpoch ||
+      request.sequence <= this.committedSequence
+    ) {
+      return false
+    }
+    const current = this.currentIncarnation(id)
+    if (current !== undefined && incarnation !== undefined && current !== incarnation) {
+      return false
+    }
+    const retired = request.retirements.get(id)
+    return (
+      !(
+        retired &&
+        (incarnation === undefined || retired.has(undefined) || retired.has(incarnation))
+      ) &&
+      !(
+        request.replacements.has(id) &&
+        (incarnation === undefined || request.replacements.get(id) !== incarnation)
+      )
+    )
   }
 
   reset(): void {
