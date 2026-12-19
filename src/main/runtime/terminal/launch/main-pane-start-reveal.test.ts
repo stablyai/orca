@@ -305,4 +305,55 @@ describe('a main-held pane’s start', () => {
     expect(publishedStatus()).toBeUndefined()
     expect(fixture.ptyRecord('pty-early-rpc')).toBeDefined()
   })
+
+  it('does not restart a hibernated pane over its in-flight wake start', async () => {
+    const fixture = await setupMainOwnedWorkspace()
+    const { runtime } = fixture
+    const paneKey = `${TAB}:${LEAF}`
+    await runtime.applyLayoutCommand({
+      type: 'createTerminalTab',
+      workspace: WORKTREE_ID,
+      tabId: TAB,
+      leafId: LEAF
+    })
+    await runtime.applyLayoutCommand({
+      type: 'sleep',
+      workspace: WORKTREE_ID,
+      tabId: TAB,
+      paneKeys: [paneKey],
+      recordOnly: true,
+      records: [
+        {
+          paneKey,
+          tabId: TAB,
+          worktreeId: WORKTREE_ID,
+          agent: 'codex',
+          providerSession: { key: 'session_id', id: 's' },
+          prompt: 'p',
+          state: 'done',
+          capturedAt: 1,
+          updatedAt: 1,
+          origin: 'worktree-sleep',
+          restoreOnTabOpenOnly: true
+        }
+      ]
+    })
+    fixture.bindPane(TAB, LEAF, 'pty-woken')
+    runtime.registerPty('pty-woken', WORKTREE_ID, null, { tabId: TAB, leafId: LEAF })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a restore start marks its pane starting before it spawns.
+    const internals = runtime as unknown as {
+      showRestoredPaneStart: (key: string, start: 'starting') => void
+    }
+    internals.showRestoredPaneStart(paneKey, 'starting')
+
+    const reply = await runtime.applyLayoutCommand({
+      type: 'startPane',
+      workspace: WORKTREE_ID,
+      tabId: TAB,
+      paneKey
+    })
+
+    expect(reply.ok).toBe(true)
+    expect(fixture.session().terminalLayoutsByTabId[TAB]?.ptyIdsByLeafId?.[LEAF]).toBe('pty-woken')
+  })
 })

@@ -118,6 +118,8 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
             pty.connectionId === null &&
             !isRemoteRuntimePtyId(ptyId) &&
             pty.lastOutputAt == null &&
+            // An in-flight wake start already bound this pane; a repeat startPane must join it, not restart it.
+            this.paneStartStatuses.peek(paneKey)?.status !== 'starting' &&
             record !== undefined &&
             isHibernationDoneRecord(record)
           )
