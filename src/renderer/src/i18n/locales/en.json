@@ -28524,6 +28524,7 @@
       }
     },
     "remoteCodexAddFailed": "Could not add a Codex account on {{value0}}.",
+    "removedWithLeftovers": "Account removed with files left",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "Switching this host's WSL lane back to the system default isn't available from here yet.",
       "claudeSwitchesHostOnly": "Switches the host only. WSL keeps its current Claude account.",

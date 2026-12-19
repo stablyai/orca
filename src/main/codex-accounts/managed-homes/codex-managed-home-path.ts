@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { buildPosixStdoutFence } from '../../../shared/shell/launch/posix-stdout-fence'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
@@ -9,6 +10,8 @@ import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-ho
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import {
   assertOwnedHostCodexManagedHomePath,
+  isMissingManagedCodexHome,
+  MISSING_MANAGED_HOME_MESSAGE,
   readOwnedHostCodexManagedHome
 } from './host-codex-managed-home-ownership'
 
@@ -71,7 +74,7 @@ export class CodexManagedHomePath {
     try {
       return await this.assert(account.managedHomePath, account.id)
     } catch (error) {
-      if (!this.isMissingHomeError(error)) {
+      if (!isMissingManagedCodexHome(error)) {
         throw error
       }
       return this.recreateExpectedHostHome(account, error)
@@ -169,6 +172,12 @@ export class CodexManagedHomePath {
             'set -euo pipefail',
             `candidate=${quotePosixShell(wslInfo.linuxPath)}`,
             'managed_root="${HOME%/}/.local/share/orca/codex-accounts"',
+            // Prints nothing for a missing home, but only when its nearest visible folder is searchable;
+            // the walk stops at symlinks so one into an unsearchable folder is not read as absent.
+            'if [ ! -e "$candidate" ] && [ ! -L "$candidate" ]; then',
+            'parent=$(dirname -- "$candidate"); while [ ! -e "$parent" ] && [ ! -L "$parent" ]; do parent=$(dirname -- "$parent"); done',
+            '[ -d "$parent/" ] && [ -x "$parent/" ] || exit 1',
+            'else',
             'candidate_real=$(readlink -f -- "$candidate")',
             'managed_root_real=$(readlink -f -- "$managed_root")',
             'test -f "$candidate_real/.orca-managed-home"',
@@ -181,15 +190,19 @@ export class CodexManagedHomePath {
                   'test "$candidate_real" = "$managed_root_real/$expected_marker/home"',
                   'test "$(cat "$candidate_real/.orca-managed-home")" = "$expected_marker"',
                   'printf "%s\\n" "$candidate_real"'
-                ])
+                ]),
+            'fi'
           ].join('\n')
         )
       ).trim()
       if (!canonicalLinuxPath) {
-        throw new Error('Managed Codex home directory does not exist on disk.')
+        throw new Error(MISSING_MANAGED_HOME_MESSAGE)
       }
       return toWindowsWslPath(canonicalLinuxPath, wslInfo.distro)
     } catch (error) {
+      if (isMissingManagedCodexHome(error)) {
+        throw error
+      }
       throw new Error('Managed WSL Codex home is outside Orca account storage.', {
         cause: error
       })
@@ -204,8 +217,13 @@ export class CodexManagedHomePath {
     if (linuxPath.split('/').includes('..')) {
       throw new Error('Managed WSL Codex home is outside Orca account storage.')
     }
-    if (!existsSync(candidatePath)) {
-      throw new Error('Managed Codex home directory does not exist on disk.')
+    try {
+      statSync(candidatePath)
+    } catch (error) {
+      // Only a proven absence counts as missing; a permission or I/O failure must not drop the row.
+      throw isDefinitiveAbsence(error)
+        ? new Error(MISSING_MANAGED_HOME_MESSAGE)
+        : new Error('Could not read the managed WSL Codex home.', { cause: error })
     }
     const markerPath = join(candidatePath, '.orca-managed-home')
     if (!existsSync(markerPath)) {
@@ -218,13 +236,6 @@ export class CodexManagedHomePath {
       throw new Error('Managed WSL Codex home ownership marker does not match its account ID.')
     }
     return candidatePath
-  }
-
-  private isMissingHomeError(error: unknown): boolean {
-    return (
-      error instanceof Error &&
-      error.message === 'Managed Codex home directory does not exist on disk.'
-    )
   }
 
   private pathsEqual(left: string, right: string): boolean {

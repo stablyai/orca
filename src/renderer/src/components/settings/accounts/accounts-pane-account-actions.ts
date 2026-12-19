@@ -34,6 +34,15 @@ import { handleRunningClaudeSessionsAfterSwitch } from '@/lib/provider-accounts/
 import { createAccountRenameRunner, type AccountRenameContext } from './account-rename-runner'
 import { PartialAccountUpdateError, toRuntimeList } from './accounts-pane-partial-update'
 
+/** A removal that dropped the row but left sign-in files says where they are. */
+function showCleanupWarning(warning: string | undefined): void {
+  if (warning) {
+    toast.warning(translate('accounts.removedWithLeftovers', 'Account removed with files left'), {
+      description: warning
+    })
+  }
+}
+
 type CodexActionContext = {
   settings: GlobalSettings
   /** Host whose roster the action writes. */
@@ -136,7 +145,9 @@ export function createCodexAccountActionRunner(
   return async (action, operation, actionRuntime = accountRuntime): Promise<void> => {
     setCodexAction(action)
     try {
-      await applyCodexResult(action, await operation(), toRuntimeList(actionRuntime))
+      const { cleanupWarning, ...next } = await operation()
+      await applyCodexResult(action, next, toRuntimeList(actionRuntime))
+      showCleanupWarning(cleanupWarning)
     } catch (failure) {
       // Lanes that applied before a later one failed still need their roster and restart prompts.
       if (failure instanceof PartialAccountUpdateError) {
@@ -210,8 +221,9 @@ export function createClaudeAccountActionRunner(
     const previousActiveAccountId = getProviderAccountActiveIdForView(claudeAccounts, actionRuntime)
     setClaudeAction(action)
     try {
-      const { runningSessions, ...next } = await operation()
+      const { runningSessions, cleanupWarning, ...next } = await operation()
       await syncClaudeAccounts(next)
+      showCleanupWarning(cleanupWarning)
       recordFeatureInteraction('claude-account-switching')
       const nextActiveAccountId = getProviderAccountActiveIdForView(next, actionRuntime)
       const switched = previousActiveAccountId !== nextActiveAccountId

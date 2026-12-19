@@ -15,7 +15,10 @@ import { codexAuthIdentityContradictsAccount } from '../credentials/codex-auth-i
 import { hasStoredCodexSubscription } from '../credentials/managed-codex-auth-readiness'
 import type { CodexAccountServiceLifecycle } from './codex-account-service-types'
 import { toCodexManagedAccountSummary } from './codex-account-service-types'
+import { codexHomeEmailForRemoval, codexHomeLeftMessage } from './codex-removal-identity'
+import type { ManagedHomeRemoval } from '../managed-homes/codex-managed-home-lifecycle'
 import {
+  assertManagedAccountEmail,
   normalizeManagedAccountDisplayName,
   withManagedAccountDisplayName
 } from '../../../shared/agent-accounts/managed-account-display-names'
@@ -46,7 +49,16 @@ type CodexAccountSelectionDependencies = {
     expectedAccountId: string,
     validate?: (auth: string) => boolean
   ) => ResolvedCodexIdentity
-  removeManagedHome: (candidatePath: string, expectedAccountId: string) => Promise<void>
+  /** Ownership-checked read of any home, WSL included. */
+  readIdentityFromHome: (
+    managedHomePath: string,
+    expectedAccountId: string
+  ) => Promise<ResolvedCodexIdentity>
+  /** False when the home could stay on disk with its sign-in. */
+  removeManagedHome: (
+    candidatePath: string,
+    expectedAccountId: string
+  ) => Promise<ManagedHomeRemoval>
   discardResetAttempts: (accountId: string) => Promise<void>
 }
 
@@ -83,8 +95,12 @@ export class CodexAccountSelection {
     return account
   }
 
-  async remove(accountId: string): Promise<CodexRateLimitAccountsState> {
+  async remove(accountId: string, expectedEmail?: string): Promise<CodexRateLimitAccountsState> {
     const account = this.requireAccount(accountId)
+    if (expectedEmail !== undefined) {
+      const email = await codexHomeEmailForRemoval(this.dependencies.readIdentityFromHome, account)
+      assertManagedAccountEmail(expectedEmail, () => email)
+    }
     const settings = this.dependencies.store.getSettings()
     const nextAccounts = settings.codexManagedAccounts.filter((entry) => entry.id !== accountId)
     const previousSelection = normalizeCodexRuntimeSelection(settings)
@@ -115,7 +131,10 @@ export class CodexAccountSelection {
       this.dependencies.lifecycle.onHostSystemDefaultSelected?.()
     }
 
-    await this.dependencies.removeManagedHome(account.managedHomePath, account.id)
+    const homeRemoval = await this.dependencies.removeManagedHome(
+      account.managedHomePath,
+      account.id
+    )
     this.dependencies.rateLimits.evictInactiveCodexCache(accountId)
     this.dependencies.rateLimits.deleteAccountReadings?.('codex', accountId)
     try {
@@ -133,7 +152,10 @@ export class CodexAccountSelection {
         accountTarget
       )
     }
-    return this.snapshot()
+    const state = await this.snapshot()
+    return homeRemoval === 'removed'
+      ? state
+      : { ...state, cleanupWarning: codexHomeLeftMessage(account.managedHomePath, homeRemoval) }
   }
 
   /** Names only; the account's record, home and selection stay untouched. */

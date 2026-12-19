@@ -37,6 +37,8 @@ export const HOST_ACCOUNT_REAUTH_RUNTIME_CAPABILITY = 'accounts.host-sign-in-rea
 // Why separate: the two above shipped before phones could call the sign-in; Windows hosts never advertise it.
 export const MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY =
   'accounts.mobile-host-sign-in.v1' as const
+// Why: older hosts refuse a phone's accounts.removeClaude/removeCodex, so the phone hides Remove there.
+export const MOBILE_ACCOUNT_REMOVE_RUNTIME_CAPABILITY = 'accounts.mobile-remove.v1' as const
 
 export const ACCOUNT_RUNTIME_CAPABILITIES = [
   ACCOUNT_IMPORT_RUNTIME_CAPABILITY,
@@ -57,7 +59,8 @@ export const ACCOUNT_RUNTIME_CAPABILITIES = [
   USAGE_CREDENTIALS_RUNTIME_CAPABILITY,
   HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY,
   HOST_ACCOUNT_REAUTH_RUNTIME_CAPABILITY,
-  MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY
+  MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY,
+  MOBILE_ACCOUNT_REMOVE_RUNTIME_CAPABILITY
 ] as const
 
 export const USAGE_POLLER_REQUIRED_CAPABILITIES: ReadonlySet<string> = new Set([

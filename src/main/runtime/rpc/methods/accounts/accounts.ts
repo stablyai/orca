@@ -32,6 +32,17 @@ import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-f
 // Why 10s: well under the CLI's 60s request timeout even when several Codex homes probe slowly.
 const STALE_USAGE_WAIT_MS = 10_000
 
+/** A phone must name the login it confirmed removing; ID-only removal stays for desktop callers. */
+function removalExpectedEmail(
+  params: { expectedEmail?: string },
+  context: RpcContext
+): string | undefined {
+  if (params.expectedEmail === undefined && context.callerScope?.kind === 'mobile') {
+    throw new Error('Update Orca on this phone to remove accounts. Nothing was removed.')
+  }
+  return params.expectedEmail
+}
+
 const hostSignIns = new WeakMap<OrcaRuntimeService, HostAccountSignInFlows>()
 function hostSignInFlows(runtime: OrcaRuntimeService): HostAccountSignInFlows {
   let flows = hostSignIns.get(runtime)
@@ -197,13 +208,15 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     name: 'accounts.removeClaude',
     ...notShared('accounts-admin'),
     params: RemoveAccountParams,
-    handler: async (params, { runtime }) => runtime.removeClaudeAccount(params.accountId)
+    handler: async (params, context) =>
+      context.runtime.removeClaudeAccount(params.accountId, removalExpectedEmail(params, context))
   }),
   defineMethod({
     name: 'accounts.removeCodex',
     ...notShared('accounts-admin'),
     params: RemoveAccountParams,
-    handler: async (params, { runtime }) => runtime.removeCodexAccount(params.accountId)
+    handler: async (params, context) =>
+      context.runtime.removeCodexAccount(params.accountId, removalExpectedEmail(params, context))
   }),
   ...ACCOUNT_RENAME_METHODS,
   defineMethod({

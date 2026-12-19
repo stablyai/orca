@@ -67,6 +67,8 @@ export type CodexRateLimitAccountsState = {
   activeAccountIdsByRuntime?: CodexManagedAccountRuntimeSelection
   /** Host’s real ~/.codex identity; omitted where unresolved, such as per-distro WSL. */
   systemDefault?: CodexSystemDefaultIdentity
+  /** Set by a removal that dropped the row but left sign-in files on disk. */
+  cleanupWarning?: string
 }
 
 export type CodexManagedAccountRuntimeSelection = {
@@ -149,6 +151,8 @@ export type ClaudeRateLimitAccountsState = {
   systemDefaultMayBeCopied?: boolean
   /** The host's System default Claude login is missing, expired, or refused as signed out. */
   systemDefaultNeedsSignIn?: ClaudeSystemDefaultSignInIssue
+  /** Set by a removal that dropped the row but left sign-in files on disk. */
+  cleanupWarning?: string
 }
 
 /** A Claude switch made over runtime RPC, e.g. from the phone. */

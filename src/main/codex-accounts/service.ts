@@ -111,6 +111,7 @@ export class CodexAccountService {
           this.managedHomePaths.assertHostOwnership(path, accountId),
           validate
         ),
+      readIdentityFromHome: this.identity.readFromHome.bind(this.identity),
       removeManagedHome: this.managedHomes.safeRemove.bind(this.managedHomes),
       discardResetAttempts: (accountId) => this.resetCredits.discardForRemovedAccount(accountId)
     })
@@ -213,9 +214,12 @@ export class CodexAccountService {
     return this.serializeMutation(() => this.registration.reauthenticate(accountId, options))
   }
 
-  async removeAccount(accountId: string): Promise<CodexRateLimitAccountsState> {
+  async removeAccount(
+    accountId: string,
+    expectedEmail?: string
+  ): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.serializeMutation(() => this.selection.remove(accountId))
+    return this.serializeMutation(() => this.selection.remove(accountId, expectedEmail))
   }
 
   // Outside the mutation queue: a pending sign-in can hold it for minutes, and this
