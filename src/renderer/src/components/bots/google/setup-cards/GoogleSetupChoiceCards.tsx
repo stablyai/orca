@@ -230,15 +230,19 @@ export function GoogleSetupAccountCard({
 
 export function GoogleSetupServicesCard({
   bot,
-  run
+  run,
+  newest
 }: {
   bot: BotRef
   run: GoogleSetupRun
+  /** Replacing the Home writes this card again in the new Home; only the newest copy acts. */
+  newest: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const { reopened, reopen, busy, answer } = useAnswer(bot, 'services', run.id)
   const answered = googleSetupAnsweredServices(run)
   const locked = googleSetupChoiceLocked(run, answered !== null, reopened)
+  const moved = !newest && !locked
   const [kept, setPicked] = useNativeChatViewState<GoogleServiceChoice[] | null>(
     `google-setup:${run.id}:services:picked`,
     null,
@@ -252,7 +256,12 @@ export function GoogleSetupServicesCard({
         <div className="mt-0.5 text-sm font-medium text-foreground">
           {t('bots.googleSetup.services.title', 'Which Google services should I use?')}
         </div>
-        <fieldset disabled={locked || busy} className="mt-2 disabled:opacity-60">
+        {moved ? (
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {t('bots.googleSetup.movedDown', 'Continued further down.')}
+          </p>
+        ) : null}
+        <fieldset disabled={locked || moved || busy} className="mt-2 disabled:opacity-60">
           <GoogleServicePicker value={shown} onChange={setPicked} />
         </fieldset>
         <p className="mt-2 text-2xs text-muted-foreground">
@@ -261,7 +270,7 @@ export function GoogleSetupServicesCard({
             'With any of these, I can find people by name. You can add more later.'
           )}
         </p>
-        {locked ? null : (
+        {locked || moved ? null : (
           <div className="mt-2">
             <Button
               size="xs"
@@ -276,7 +285,7 @@ export function GoogleSetupServicesCard({
       {locked && answered ? (
         <GoogleSetupReceipt
           text={googleSetupReceiptChose(googleSetupServicesList(answered))}
-          onChange={googleSetupChoiceChangeable(run) ? reopen : undefined}
+          onChange={newest && googleSetupChoiceChangeable(run) ? reopen : undefined}
         />
       ) : null}
     </div>

@@ -45,7 +45,7 @@ export function GoogleSetupChatCard({
     case 'account':
       return <GoogleSetupAccountCard bot={bot} accounts={run.accounts ?? []} run={run} />
     case 'services':
-      return <GoogleSetupServicesCard bot={bot} run={run} />
+      return <GoogleSetupServicesCard bot={bot} run={run} newest={newest} />
     case 'progress':
       return <GoogleSetupProgressCard bot={bot} botName={bot.name} run={run} newest={newest} />
     case 'step':

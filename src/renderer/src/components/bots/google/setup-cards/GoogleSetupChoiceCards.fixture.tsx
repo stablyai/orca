@@ -32,7 +32,7 @@ export const servicesCard = defineFixture({
   render: () => (
     <ConfirmationDialogProvider>
       <div className="p-4">
-        <GoogleSetupServicesCard bot={{ hostId: 'local', id: 'ivy' }} run={run} />
+        <GoogleSetupServicesCard bot={{ hostId: 'local', id: 'ivy' }} run={run} newest />
       </div>
     </ConfirmationDialogProvider>
   )
