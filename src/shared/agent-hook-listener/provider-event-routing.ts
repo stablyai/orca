@@ -126,8 +126,10 @@ export function isTurnEndEvent(source: AgentHookSource, eventName: unknown): boo
       return eventName === 'stop' || eventName === 'Stop'
     case 'grok':
       return isGrokEvent(eventName, 'stop', 'stop_failure', 'stop_cancelled')
-    case 'copilot':
-      return normalizeCopilotEventName(eventName) === 'Stop'
+    case 'copilot': {
+      const normalizedEventName = normalizeCopilotEventName(eventName)
+      return normalizedEventName === 'Stop' || normalizedEventName === 'ErrorOccurred'
+    }
     case 'hermes':
       return eventName === 'post_llm_call'
     case 'jcode':
