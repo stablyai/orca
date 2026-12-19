@@ -92,8 +92,18 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
   }
   const menuTab = menu.visible ? menu.tab : renderedTab
   const workspaceOnPairedHost = useWorkspaceOnPairedHost()
-  const [claudeAccountMove, setClaudeAccountMove] =
-    useState<MobileTerminalClaudeAccountMove | null>(null)
+  const [claudeAccountMove, setClaudeAccountMove] = useState<{
+    move: MobileTerminalClaudeAccountMove
+    scopeKey: string
+  } | null>(null)
+  // A move belongs to the host and workspace it opened on; leaving them drops it.
+  if (claudeAccountMove && claudeAccountMove.scopeKey !== scopeKey) {
+    setClaudeAccountMove(null)
+  }
+  const openClaudeAccountMove = useCallback(
+    (move: MobileTerminalClaudeAccountMove) => setClaudeAccountMove({ move, scopeKey }),
+    [scopeKey]
+  )
   const closeClaudeAccountMove = useCallback(() => setClaudeAccountMove(null), [])
   // Hosts that can't take a phone's rename leave the row out.
   const renamesChats = useRouteCapability(AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY)
@@ -192,7 +202,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
         hostCapabilities: controller.hostCapabilities,
         workspaceOnPairedHost
       }),
-      onOpen: setClaudeAccountMove,
+      onOpen: openClaudeAccountMove,
       t
     }).map((action) => ({ ...action, disabled: tabActionsDisabled }))
     switch (tab.type) {
@@ -312,7 +322,8 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
         onClose={() => setHeaderMoreActionsTarget(null)}
       />
       <MobileClaudeAccountMoveSheet
-        move={claudeAccountMove}
+        key={scopeKey}
+        move={claudeAccountMove?.move ?? null}
         client={controller.client}
         showToast={controller.showToast}
         onClose={closeClaudeAccountMove}
