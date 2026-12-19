@@ -2,6 +2,8 @@ import { toast } from 'sonner'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { ensureDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
+import type { LaunchAgentInNewTabResult } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-host-agents'
+import { nameForkedStructuredChat } from '@/runtime/native-chat/naming/structured-chat-fork-name'
 
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { useAppStore } from '@/store/index'
@@ -42,6 +44,10 @@ type LaunchAgentSessionContinuationArgs = {
   sessionOptions?: Readonly<Record<string, string>>
   chatSessionOptions?: Readonly<Record<string, string>>
   agentArgs?: string | null
+  /** Leaves the prompt in the new session's composer for you to edit and send. */
+  keepPromptUnsent?: boolean
+  /** The new session's name, on its tab or as its chat's own name. */
+  name?: string
   replacedSessionId?: string
 }
 
@@ -105,10 +111,13 @@ async function ensureAgentAvailable(
 
 function resolveContinuationPromptDelivery(
   agent: TuiAgent,
-  route: AgentLaunchRoute
+  route: AgentLaunchRoute,
+  keepPromptUnsent: boolean | undefined
 ): NativeChatLaunchPromptDelivery {
   // An automatic Enter can accept Claude's TUI startup warning and exit it (#21912); native chat has no such screen.
-  return agent === 'claude' && route === 'terminal-tui' ? 'draft' : 'submit-after-ready'
+  return keepPromptUnsent || (agent === 'claude' && route === 'terminal-tui')
+    ? 'draft'
+    : 'submit-after-ready'
 }
 
 export async function launchAgentSessionContinuation({
@@ -123,6 +132,8 @@ export async function launchAgentSessionContinuation({
   sessionOptions,
   chatSessionOptions,
   agentArgs,
+  keepPromptUnsent,
+  name,
   replacedSessionId
 }: LaunchAgentSessionContinuationArgs): Promise<boolean> {
   const label = getAgentLabel(agent)
@@ -137,7 +148,7 @@ export async function launchAgentSessionContinuation({
     ...(groupId ? { groupId } : {}),
     prompt,
     // A chat the host declines reopens as a terminal with these arguments, so they keep its delivery.
-    promptDelivery: resolveContinuationPromptDelivery(agent, 'terminal-tui'),
+    promptDelivery: resolveContinuationPromptDelivery(agent, 'terminal-tui', keepPromptUnsent),
     launchSource,
     ...(initialCwd ? { initialCwd } : {}),
     onPromptDeliveryUnconfirmed: () => {
@@ -182,7 +193,7 @@ export async function launchAgentSessionContinuation({
     : planAgentSessionLaunch(useAppStore.getState(), request)
   const plan = adoptAgentSessionLaunchVerdict({
     ...planned,
-    promptDelivery: resolveContinuationPromptDelivery(agent, planned.route)
+    promptDelivery: resolveContinuationPromptDelivery(agent, planned.route, keepPromptUnsent)
   })
   // A dialog closed while detection ran must not start the session the user just left.
   if (!(await ensureAgentAvailable(agent, worktreeId, plan.route, signal)) || signal?.aborted) {
@@ -236,6 +247,9 @@ export async function launchAgentSessionContinuation({
         console.warn('[bots] Failed to settle continued Home Chat:', error)
       })
   }
+  if (name) {
+    nameContinuation(result, name, executionHostId)
+  }
 
   if (result.promptDeliveryResult) {
     void result.promptDeliveryResult
@@ -250,6 +264,25 @@ export async function launchAgentSessionContinuation({
       })
   }
   return true
+}
+
+/** A terminal tab this window opened takes the name; a chat saves it as its own name once created. */
+function nameContinuation(
+  result: NonNullable<LaunchAgentInNewTabResult>,
+  name: string,
+  executionHostId: string | undefined
+): void {
+  if (result.surface.kind === 'local-terminal') {
+    useAppStore
+      .getState()
+      .setTabCustomTitle(result.surface.tabId, name, { recordInteraction: false })
+    return
+  }
+  void result.structuredSettlement?.then((settled) => {
+    if (settled.kind === 'structured' && executionHostId) {
+      void nameForkedStructuredChat(executionHostId, settled.sessionId, name)
+    }
+  })
 }
 
 function notifyDeliveryFailed(agentLabel: string, prompt: string): void {
