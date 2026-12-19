@@ -1,4 +1,8 @@
-import type { RefObject } from 'react'
+import { useSyncExternalStore, type RefObject } from 'react'
+import {
+  getComposerMemberDraft,
+  subscribeComposerMemberBaseBranches
+} from '@/components/new-workspace/branch-selection/composer-member-base-branches-draft'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import type { GitHubWorkItem } from '../../../shared/github/work-items/work-item-types'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
@@ -84,8 +88,15 @@ export function useComposerState(options: UseComposerStateOptions): UseComposerS
   const submit = useComposerSubmitOrchestration(target, external, source)
   const model = assembleComposerModel(target, external, source, submit)
   const builtCard = buildComposerCardProps(model)
-  const cardProps: ComposerCardProps = builtCard.cardProps
-  const { createDisabled } = builtCard
+  const projectId =
+    builtCard.cardProps.selectedProjectId ?? builtCard.cardProps.selectedRepoProjectId
+  const emptySelection = useSyncExternalStore(
+    subscribeComposerMemberBaseBranches,
+    () => getComposerMemberDraft(projectId).selectedGitMemberIds?.length === 0,
+    () => false
+  )
+  const createDisabled = builtCard.createDisabled || emptySelection
+  const cardProps: ComposerCardProps = { ...builtCard.cardProps, createDisabled }
   return {
     cardProps,
     composerRef: model.composerRef,

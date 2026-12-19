@@ -58,6 +58,7 @@ export const reposApi = {
 
   searchBaseRefs: (args: {
     repoId: string
+    memberId?: string
     query: string
     limit?: number
     hostId?: ExecutionHostId
