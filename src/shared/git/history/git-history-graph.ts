@@ -127,11 +127,13 @@ export function appendGitHistoryViewModels(
     const historyItemId = historyItem.id
     const firstParentId = historyItem.parentIds[0]
     const kind = historyItemId === currentRef?.revision ? 'HEAD' : 'node'
-    const inputSwimlanes = state.frontier.map(cloneNode)
+    const inputSwimlanes = new Array<GitHistoryGraphNode>(state.frontier.length)
     const outputSwimlanes: GitHistoryGraphNode[] = []
     let firstParentAdded = false
 
-    for (const node of inputSwimlanes) {
+    for (let i = 0; i < state.frontier.length; i++) {
+      const node = state.frontier[i]!
+      inputSwimlanes[i] = cloneNode(node)
       if (node.id === historyItemId) {
         if (!firstParentAdded && firstParentId !== undefined) {
           outputSwimlanes.push({
@@ -165,20 +167,28 @@ export function appendGitHistoryViewModels(
       })
     }
 
-    const references = (historyItem.references ?? [])
-      .map((ref) => {
+    let fallbackColor: GitHistoryGraphColorId | undefined
+    const references: GitHistoryItemRef[] = []
+    if (historyItem.references?.length) {
+      for (const ref of historyItem.references) {
         let color = colorMap.get(ref.id)
         if (colorMap.has(ref.id) && color === undefined) {
-          color = resolveNodeColor(
+          fallbackColor ??= resolveNodeColor(
             historyItemId,
             firstParentId !== undefined,
             inputSwimlanes,
             outputSwimlanes
           )
+          color = fallbackColor
         }
-        return { ...ref, color }
-      })
-      .sort((ref1, ref2) => compareGitHistoryRefs(ref1, ref2, currentRef, remoteRef, baseRef))
+        references.push({ ...ref, color })
+      }
+    }
+    if (references.length > 1) {
+      references.sort((ref1, ref2) =>
+        compareGitHistoryRefs(ref1, ref2, currentRef, remoteRef, baseRef)
+      )
+    }
 
     state.frontier = outputSwimlanes
     viewModels.push({
@@ -202,21 +212,28 @@ export function buildGitHistoryViewModels(
   addOutgoingChanges?: boolean,
   mergeBase?: string
 ): GitHistoryItemViewModel[] {
+  let indexed = 0
   let historyItemsById: Map<string, GitHistoryItem> | undefined
   const viewModels = appendGitHistoryViewModels(
     historyItems,
     { colorIndex: -1, frontier: [] },
     (id) => {
       // Linear histories need no index; side-parent lookups retain first-wins ordering.
-      if (!historyItemsById) {
-        historyItemsById = new Map()
-        for (const item of historyItems) {
-          if (!historyItemsById.has(item.id)) {
-            historyItemsById.set(item.id, item)
-          }
+      historyItemsById ??= new Map()
+      const known = historyItemsById.get(id)
+      if (known) {
+        return known
+      }
+      while (indexed < historyItems.length) {
+        const item = historyItems[indexed++]!
+        if (!historyItemsById.has(item.id)) {
+          historyItemsById.set(item.id, item)
+        }
+        if (item.id === id) {
+          return item
         }
       }
-      return historyItemsById.get(id)
+      return undefined
     },
     colorMap,
     currentRef,
