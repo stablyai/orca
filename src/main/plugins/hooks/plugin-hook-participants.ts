@@ -57,6 +57,16 @@ function isSamePluginStillEnabled(
   )
 }
 
+function assertSamePluginStillEnabled(
+  plugin: ValidDiscoveredPlugin | undefined,
+  context: Pick<PluginHookHostContext, 'plugins' | 'isRuntimeApproved' | 'isEnabled'>,
+  message: string
+): asserts plugin is ValidDiscoveredPlugin {
+  if (!plugin || !isSamePluginStillEnabled(plugin, context)) {
+    throw new PluginHookParticipantGoneError(message)
+  }
+}
+
 export function createPluginHookRunner(context: PluginHookHostContext): PluginHookRunner {
   return {
     wants: (event) => context.isEnabled() && pluginHookParticipants(event, context).length > 0,
@@ -72,10 +82,14 @@ export function createPluginHookRunner(context: PluginHookHostContext): PluginHo
         start: async (pluginKey) => {
           const plugin = participants.get(pluginKey)
           // Why recheck: an earlier hook may have outlived this plugin's removal or disablement.
-          if (!plugin || !context.isRuntimeApproved(plugin)) {
-            throw new PluginHookParticipantGoneError('the plugin is no longer enabled')
+          assertSamePluginStillEnabled(plugin, context, 'the plugin is no longer enabled')
+          try {
+            workers.set(pluginKey, await context.ensureWorker(plugin))
+          } catch (error) {
+            assertSamePluginStillEnabled(plugin, context, 'the plugin is no longer enabled')
+            throw error
           }
-          workers.set(pluginKey, await context.ensureWorker(plugin))
+          assertSamePluginStillEnabled(plugin, context, 'the plugin is no longer enabled')
         },
         // Why the ready timeout: a start (normally done ahead by warming) is not handler time.
         startTimeoutMs: PLUGIN_WORKER_READY_TIMEOUT_MS,
@@ -85,13 +99,24 @@ export function createPluginHookRunner(context: PluginHookHostContext): PluginHo
           if (!worker || !plugin) {
             throw new Error('the worker is not running')
           }
-          const decision = await worker.runHook(event, current, timeoutMs)
-          // Why: a plugin disabled, removed or updated while it decided no longer speaks for Orca.
-          if (!isSamePluginStillEnabled(plugin, context)) {
-            throw new PluginHookParticipantGoneError(
+          let decision: unknown
+          try {
+            decision = await worker.runHook(event, current, timeoutMs)
+          } catch (error) {
+            // Why: deactivating stops the worker; that rejection must not trigger onError: deny.
+            assertSamePluginStillEnabled(
+              plugin,
+              context,
               'the plugin was disabled or changed while its hook ran'
             )
+            throw error
           }
+          // Why: a plugin disabled, removed or updated while it decided no longer speaks for Orca.
+          assertSamePluginStillEnabled(
+            plugin,
+            context,
+            'the plugin was disabled or changed while its hook ran'
+          )
           return decision
         },
         log: (pluginKey, line) => context.logWarning(pluginKey)(line),
