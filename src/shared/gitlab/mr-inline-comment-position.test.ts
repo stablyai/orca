@@ -23,3 +23,7 @@ it('maps only context rows to their old line across shifted hunks', () => {
     [1, 2, 3, 4, 5, 6, 7, 18, 19, 20].map((line) => getGitLabContextLineOldNumber(diff, line))
   ).toEqual([1, 4, undefined, undefined, 6, 7, undefined, undefined, 20, undefined])
 })
+
+it('does not create a context coordinate from a trailing blank separator', () => {
+  expect(getGitLabContextLineOldNumber('@@ -1 +1 @@\n-before\n+after\n\n', 2)).toBeUndefined()
+})

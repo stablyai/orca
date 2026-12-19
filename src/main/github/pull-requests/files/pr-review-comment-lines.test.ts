@@ -34,3 +34,8 @@ describe('getPRReviewCommentLineNumbersFromPatch', () => {
     expect(getPRReviewCommentLineNumbersFromPatch(patch)).toEqual([1])
   })
 })
+
+it('keeps empty context rows from Git with diff.suppressBlankEmpty', () => {
+  const patch = '@@ -1,3 +1,3 @@\n foo\n\n-bar\n+baz\n'
+  expect(getPRReviewCommentLineNumbersFromPatch(patch)).toEqual([1, 2, 3])
+})
