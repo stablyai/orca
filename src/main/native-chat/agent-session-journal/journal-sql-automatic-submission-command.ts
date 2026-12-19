@@ -63,7 +63,7 @@ export function applyJournalSqlAutomaticSubmissionCommand(
     return empty({ kind: 'needs-owed-work' })
   }
   const activeTurnOnly =
-    selected.card !== null && Reflect.get(selected.card, 'activeTurnOnly') === true
+    selected.card?.body.from !== undefined && Reflect.get(selected.card, 'activeTurnOnly') === true
   const liveTurnId =
     activeTurnOnly && selected.steer
       ? journalDomainInputEligibility(scope, selection.authority).activeTurnId

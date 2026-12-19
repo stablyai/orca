@@ -18,13 +18,13 @@ import * as C from '../structured-mail/structured-mail-coalesce'
 import { scanPassiveUnread } from '../../db/messages/undelivered-inbox-query'
 import * as Q from '../questions/question-reconcile'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { createQueuedMessageTestRig } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import * as R from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { OPENCODE_ACP_DIALECT } from '../../../../acp/acp-dialects/opencode-dialect'
 import { AcpStructuredLane } from '../../../../acp/journal/acp-structured-lane'
 import { providerTimelineSink } from '../../../../native-chat/agent-session-timeline/provider-timeline-plan'
 import { recordingStructuredAgentSessionLogger } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
-import { HOST_TEST_NOW } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import * as H from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 
 const sid = (n: number) =>
   testOrcaSessionId(`00000000-0000-4000-8000-${String(n).padStart(12, '0')}`)
@@ -70,8 +70,7 @@ type TestChat = ReturnType<typeof createChat>
 const drain = async (ms = 0) => {
   await vi.advanceTimersByTimeAsync(ms)
   for (let i = 0; i < 8; i++) {
-    await new Promise<void>((r) => setImmediate(r))
-    await vi.advanceTimersByTimeAsync(0)
+    await new Promise<void>((r) => setImmediate(r)).then(() => vi.advanceTimersByTimeAsync(0))
   }
 }
 
@@ -90,14 +89,10 @@ describe('structured mail wake-by-default passive lane', () => {
   const lane = (c = chat, m = MAILBOX, min = false) => makeLane(c.host(min), m, c.waiters)
   const box = (n: number, m = mbx(n), c = createChat()) => [m, c, lane(c, m)] as const
   const run = (l: Lane, m: string, ms = 0) => (l.deliverForHandle(m), drain(ms))
-  const handed = async (l: Lane, m: string, c: TestChat, ms = 0) => (
-    await run(l, m, ms),
-    c.handed()
-  )
+  const out = async (l: Lane, m: string, c: TestChat, ms = 0) => (await run(l, m, ms), c.handed())
   const rsvN = (id: string) => db.getStructuredMailSendsForMessages([id]).length
   const parked = (id: string, r = db.getMessageById(id)) => [r?.read, r?.delivered_at, rsvN(id)]
-  const unread = (m = MAILBOX, limit = 60) =>
-    db.getUndeliveredUnreadMessages(m, undefined, { limit })
+  const unread = (m = MAILBOX) => db.getUndeliveredUnreadMessages(m, undefined, { limit: 60 })
   const add = (s: string, type: MessageType = 'status', x?: Extra) =>
     db.insertMessage({ from: 'orca_session_id:peer', to: MAILBOX, subject: s, body: s, type, ...x })
   const addP = (s: string, x?: Extra) =>
@@ -111,8 +106,7 @@ describe('structured mail wake-by-default passive lane', () => {
     for (let i = from; i < n; i++) {
       seq = addP(`p-${i}`, { to }).sequence
     }
-    db.db.exec('COMMIT')
-    return seq
+    return (db.db.exec('COMMIT'), seq)
   }
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
@@ -123,7 +117,7 @@ describe('structured mail wake-by-default passive lane', () => {
   it('strips forged passive:true, rejects pre-upgrade caller payloads, and wakes every non-passive kind', async () => {
     const forged = add('forged', 'status', { payload: '{"passive":true,"keep":"yes"}' })
     expect([C.isPassive(forged), JSON.parse(forged.payload!)]).toEqual([false, { keep: 'yes' }])
-    expect(await handed(lane(), MAILBOX, chat, WAIT)).toEqual([[forged.id]])
+    expect(await out(lane(), MAILBOX, chat, WAIT)).toEqual([[forged.id]])
     type Case = [string, MessageType, Extra?, number?, string?]
     const side: Extra = { from: BOT_SIDE_CHAT_NOTICE_SENDER, orcaAuthored: 'side-chat-notice' }
     const kinds: MessageType[] = ['question', 'handoff', 'worker_done', 'escalation']
@@ -147,7 +141,7 @@ describe('structured mail wake-by-default passive lane', () => {
         const f = [C.isPassive(db.getMessageById(row.id)!), C.hasWakingUnread(db, m)]
         expect([...f, Q.hasPendingFollowUpMail(db, [m], [])], name).toEqual([false, true, true])
       }
-      expect(await handed(l, m, c, waitMs ?? 0), name).toEqual([[row.id]])
+      expect(await out(l, m, c, waitMs ?? 0), name).toEqual([[row.id]])
     }
     expect(C.isPassive(addItemP('item-p'))).toBe(true)
   })
@@ -156,25 +150,23 @@ describe('structured mail wake-by-default passive lane', () => {
     const delivery = lane()
     const [p1, p2] = [addP('s1'), addP('s2')]
     expect(C.isPassive(p1)).toBe(true)
-    const pOut = await handed(delivery, MAILBOX, chat, 60 * 60_000)
+    const pOut = await out(delivery, MAILBOX, chat, 60 * 60_000)
     expect([pOut, unread().map((m) => m.id)]).toEqual([[], [p1.id, p2.id]])
     ;[chat.idle, chat.queues] = [false, true]
-    chat.notify()
-    await drain()
+    await (chat.notify(), drain())
     expect(chat.handed()).toEqual([])
     chat.queues = false
     const wake = add('review', 'question')
     await run(delivery, MAILBOX)
     const p3 = addP('s3')
-    expect(await handed(delivery, MAILBOX, chat)).toEqual([[p1.id, p2.id, wake.id]])
+    expect(await out(delivery, MAILBOX, chat)).toEqual([[p1.id, p2.id, wake.id]])
     delivery.forgetSession(SESSION)
-    chat.canJoinTurn = true
-    await run(delivery, MAILBOX)
+    await ((chat.canJoinTurn = true), run(delivery, MAILBOX))
     const disp = addP('dispatch', { to: 'dispatch:ctx_1' })
-    const dOut = await handed(lane(chat, 'dispatch:ctx_1'), 'dispatch:ctx_1', chat)
+    const dOut = await out(lane(chat, 'dispatch:ctx_1'), 'dispatch:ctx_1', chat)
     expect(dOut).toEqual([[p1.id, p2.id, wake.id], [p3.id], [disp.id]])
     const [minChat, minMsg] = [createChat(), addP('minimal')]
-    expect(await handed(lane(minChat, MAILBOX, true), MAILBOX, minChat)).toEqual([[minMsg.id]])
+    expect(await out(lane(minChat, MAILBOX, true), MAILBOX, minChat)).toEqual([[minMsg.id]])
     const [rMbx, rChat, rLane] = box(44)
     const rBase = { mailbox_handle: rMbx, session_id: SESSION, minted_at_ms: Date.now() }
     const rsv = (message_id: string, operation_id: string) =>
@@ -183,29 +175,29 @@ describe('structured mail wake-by-default passive lane', () => {
     const [mP, mW] = [addP('mp', { to: rMbx }), add('mw', 'question', { to: rMbx })]
     db.markAsDelivered([aW.id, mP.id, mW.id], rMbx)
     rsv(aP.id, 'op-ap')
-    expect([await handed(rLane, rMbx, rChat), parked(aP.id)]).toEqual([[], [0, null, 0]])
+    expect([await out(rLane, rMbx, rChat), parked(aP.id)]).toEqual([[], [0, null, 0]])
     db.markAsUndelivered([aW.id])
     await run(rLane, rMbx)
     ;[mP, mW].forEach((m) => rsv(m.id, 'op-mix'))
-    const rOut = (await handed(rLane, rMbx, rChat)).map((x) => x.join())
+    const rOut = (await out(rLane, rMbx, rChat)).map((x) => x.join())
     expect(rOut).toEqual([`${aP.id},${aW.id}`, `${mP.id},${mW.id}`])
     const [fMbx, fChat, fLane] = box(45)
     bulk(fMbx, 0, 55)
     let fWake = ''
     fChat.onCanJoin = () => (fWake ||= add('f-wake', 'question', { to: fMbx }).id)
-    const fOut = await handed(fLane, fMbx, fChat)
+    const fOut = await out(fLane, fMbx, fChat)
     expect([fOut.map((c) => c.length), fOut.flat().includes(fWake)]).toEqual([[50, 6], true])
     const foldBox = (n: number, [m, c, l] = box(n)) =>
       [m, c, l, addItemP('p', m), add('q', 'question', { to: m })] as const
     const [okMbx, okChat, okLane, okP, okQ] = foldBox(46)
-    expect(await handed(okLane, okMbx, okChat)).toEqual([[okP.id], [okQ.id]])
+    expect(await out(okLane, okMbx, okChat)).toEqual([[okP.id], [okQ.id]])
     const [stMbx, stChat, stLane, stP, stQ] = foldBox(47)
     let took = 0
     stChat.onSend = () => (took++ ? undefined : markRead([stQ.id]))
-    const stOut = await handed(stLane, stMbx, stChat)
+    const stOut = await out(stLane, stMbx, stChat)
     expect([stOut, took > 0, parked(stP.id)]).toEqual([[], true, [0, null, 0]])
     const stQ2 = add('st-q2', 'question', { to: stMbx })
-    expect(await handed(stLane, stMbx, stChat)).toEqual([[stP.id], [stQ2.id]])
+    expect(await out(stLane, stMbx, stChat)).toEqual([[stP.id], [stQ2.id]])
   })
 
   it('cursor guards: paged owner hand-back, live typed waiter exclusion, and O(1) scan over 10k rows', async () => {
@@ -233,9 +225,8 @@ describe('structured mail wake-by-default passive lane', () => {
     const c4 = { deliverForHandle, notifyMessageArrived }
     type W = { typeFilter: string[] | undefined }
     const coord = new Coord<W>({ ...c1, ...c2, ...c3, ...c4 })
-    expect(await handed(laneB, mB, chat)).toEqual([])
-    coord.notifyMessageArrived(detached, 'question')
-    await drain()
+    expect(await out(laneB, mB, chat)).toEqual([])
+    await (coord.notifyMessageArrived(detached, 'question'), drain())
     expect(chat.handed()).toEqual([[q51.id, parkedB.id]])
     const scan = (m: string, after: number, ex: string[]) => scanPassiveUnread(db, m, after, ex)
     const bench = (m: string, targets: number[], ex: string[], fromSeq?: number) => {
@@ -259,9 +250,9 @@ describe('structured mail wake-by-default passive lane', () => {
     const [heldQ, p0] = [add('held', 'question', { to: wMbx }), addP('p0', { to: wMbx })]
     await run(wLane, wMbx)
     bench(wMbx, [100, 1_000], ['question'], p0.sequence)
-    expect(await handed(wLane, wMbx, wChat)).toEqual([])
+    expect(await out(wLane, wMbx, wChat)).toEqual([])
     wChat.waiters.delete(waiter)
-    expect((await handed(wLane, wMbx, wChat))[0]?.[0]).toBe(heldQ.id)
+    expect((await out(wLane, wMbx, wChat))[0]?.[0]).toBe(heldQ.id)
     const sMbx = mbx(33)
     const cur = bench(sMbx, [100, 1_000, 10_000], [])
     expect(C.hasWakingUnread(db, sMbx, [], cur)).toBe(false)
@@ -279,36 +270,29 @@ describe('structured mail wake-by-default passive lane', () => {
     expect(admitted.kind).toBe('sent')
     markRead([qId])
     bulk(MAILBOX, 0, 55)
-    const woke = () => [
-      C.hasWakingUnread(db, MAILBOX),
-      Q.hasPendingFollowUpMail(db, M, []),
-      Q.hasDeliverableFollowUpMail(db, M, [])
-    ]
+    const [hW, hP, hD] = [C.hasWakingUnread, Q.hasPendingFollowUpMail, Q.hasDeliverableFollowUpMail]
+    const woke = () => [hW(db, MAILBOX), hP(db, M, []), hD(db, M, [])]
     const facts = { running: no, mailboxes: () => M, handingOver: no, dispatchParty: nil }
     expect(woke()).toEqual([false, false, false])
-    expect(Q.reconcileQuestions(db, facts, () => 'told', taker)).toEqual([
-      { messageId: qId, taker, kind: 'bot' }
-    ])
+    const rec = Q.reconcileQuestions(db, facts, () => 'told', taker)
+    expect(rec).toEqual([{ messageId: qId, taker, kind: 'bot' }])
     add('wake #56', 'question', { payload: '{"botRequest":{"kind":"question"}}' })
     expect(woke()).toEqual([true, true, true])
   })
 
   it('real host parks behind failedTurn/prompt, joins steerable turn, skips queue-only, and aborts on all turn-end and stale-wake races', async () => {
     vi.useRealTimers()
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(HOST_TEST_NOW)
-    const rig = await createQueuedMessageTestRig({ sessionId: SESSION })
+      .useFakeTimers({ toFake: ['Date'] })
+      .setSystemTime(H.HOST_TEST_NOW)
+    const rig = await R.createQueuedMessageTestRig({ sessionId: SESSION })
     let acp: AcpStructuredLane | undefined
     try {
       setStructuredAgentSessionHost(rig.host)
       await rig.store.setSessionTabVisibility(SESSION, true)
       const { sessions } = rig.host.collaboratorsForTests()
       await eventually(() => expect(sessions.get(SESSION)?.child?.phase).toBe('ready'))
-      const [gen, events] = [sessions.get(SESSION)?.child?.generation, rig.providerEvents()]
-      const sink = providerTimelineSink(events)
-      if (!gen || !sink) {
-        throw new Error('expected attached provider')
-      }
+      const [gen, events] = [sessions.get(SESSION)!.child!.generation!, rig.providerEvents()]
+      const sink = providerTimelineSink(events)!
       const logger = recordingStructuredAgentSessionLogger().logger
       const a1 = { sink, sessionId: SESSION, agent: 'codex' as const, agentName: 'Bot', logger }
       const a2 = { generation: gen, providerSessionId: 't', dialect: OPENCODE_ACP_DIALECT }
@@ -328,8 +312,10 @@ describe('structured mail wake-by-default passive lane', () => {
       const dlv = makeLane(pointerHost)
       const once = () => new Promise<void>((r) => dlv.deliverForHandle(MAILBOX, undefined, r))
       let tick = 0
-      type Ev = Parameters<AcpStructuredLane['apply']>[0]
-      const apply = (ev: Ev) => (acp!.apply(ev), sink.written?.())
+      const apply = (ev: Parameters<AcpStructuredLane['apply']>[0]) => (
+        acp!.apply(ev),
+        sink.written?.()
+      )
       const endTurn = (turn: string, outcome: 'success' | 'failure') =>
         apply([{ type: 'turn.end', turn, state: 'completed', outcome, at: Date.now() + ++tick }])
       const openTurn = async (turn: string, key: string) => {
@@ -351,8 +337,9 @@ describe('structured mail wake-by-default passive lane', () => {
         const call = rig.dispatch.mock.calls[idx]![0]
         expect(idsOf(call.body)).toEqual(ids)
         await rig.settleAccepted(call.clientMessageId, key)
-        const read = () => ids.every((id) => db.getMessageById(id)?.read === 1)
-        await eventually(() => expect(read()).toBe(true))
+        await eventually(() =>
+          expect(ids.every((id) => db.getMessageById(id)?.read === 1)).toBe(true)
+        )
       }
       const sendP = async (s: string, id = addP(s).id) => (await once(), id)
       const sendQ = (s: string, id = add(s, 'question').id) => (dlv.deliverForHandle(MAILBOX), id)
@@ -396,8 +383,10 @@ describe('structured mail wake-by-default passive lane', () => {
       const fifth = await sendP('s5')
       const s5 = async () => [endOnJoin, ...(await settled(fifth))]
       await eventually(async () => expect(await s5()).toEqual([null, [], [0, null, 0]]))
-      const active = (await rig.host.currentWork(SESSION))?.activeTurnId()
-      expect([calls().length, active]).toEqual([6, null])
+      expect([calls().length, (await rig.host.currentWork(SESSION))?.activeTurnId()]).toEqual([
+        6,
+        null
+      ])
       await expectJoined(6, [fifth, sendQ('wake2')], 'mail-msg-4')
       await openTurn('owner-turn-4', 'owner-msg-4')
       let [overlap, wake3] = [false, '']
@@ -433,6 +422,23 @@ describe('structured mail wake-by-default passive lane', () => {
       const [left, sends] = [unread().length, db.getStructuredMailSends(MAILBOX).length]
       const read4 = db.getMessageById(wake4)?.read
       expect([calls().length, await rig.drafts(), left, sends, read4]).toEqual([9, [], 55, 0, 1])
+      markRead(unread().map((m) => m.id))
+      await openTurn('owner-turn-5', 'owner-msg-5')
+      let held = { messageId: '', fingerprint: '' }
+      hooks.admitted = async () => {
+        const c = (await rig.journal().queuedMessages.list()).at(-1)!
+        held = { messageId: c.messageId, fingerprint: c.fingerprint }
+        await rig.journal().queuedMessages.editLeases.acquire({ callerKey: 'c', editId: 'e' }, held)
+      }
+      await sendP('s-edit')
+      await endTurn('owner-turn-5', 'success')
+      const f = { messageId: held.messageId, expectedBodyFingerprint: held.fingerprint, text: 'ed' }
+      const envelope = rig.envelope(f, 'agentSession.queuedMessageUpdate', H.hostTestOperationId())
+      const uRes = await rig.host.queuedMessageUpdate(R.QUEUED_RIG_CALLER, { ...f, envelope })
+      expect(uRes).toMatchObject({ ok: true, value: { status: 'updated' } })
+      await eventually(() => expect(calls()).toHaveLength(11))
+      const ed = calls()[10]![0].body
+      expect([ed.blocks, ed.from]).toEqual([[{ type: 'text', text: 'ed' }], undefined])
     } finally {
       acp?.dispose()
       setStructuredAgentSessionHost(null)
