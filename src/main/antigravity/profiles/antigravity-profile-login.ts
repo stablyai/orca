@@ -1,3 +1,4 @@
+import { withFileTransactionLock } from '../../filesystem/file-transaction-lock'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { rename, rm, writeFile } from 'node:fs/promises'
@@ -7,23 +8,18 @@ import { profileCredential, publishProfileCredential } from './antigravity-profi
 import { lstatIfPresent } from '../../filesystem/merged-directory-link'
 import { scrubAgyOrcaHomeEnvironment } from '../antigravity-agy-orca-home-environment'
 import { antigravityUserHome } from '../antigravity-chat-user-skills'
-import type { AgyLoginFailureInfo } from '../antigravity-sign-in-failure'
+import type { AgyLoginFailureInfo as Failure } from '../antigravity-sign-in-failure'
 import {
   resolveAntigravityLoginEmail,
-  type AntigravityCredentialIdentity
+  type AntigravityCredentialIdentity as Verified
 } from '../native-credential-codec'
 import { probeAgyIsolationCapability } from './agy-isolation-capability'
-import {
-  withAntigravityProfileLock,
-  antigravityProfileDir,
-  hasPendingCommit,
-  requireAntigravityProfile,
-  reserveAntigravityProfile
-} from './antigravity-profile-paths'
+import * as paths from './antigravity-profile-paths'
 import { seedAntigravityProfile } from './antigravity-profile-setup'
 
 type Identity = Pick<AntigravityAccountSummary, 'id' | 'displayName' | 'email' | 'subject'>
-export type ManagedAntigravityAccount = Identity & {
+export type { Account as ManagedAntigravityAccount }
+type Account = Identity & {
   profileDir: string
   needsReauth: boolean
   updatedAt?: number
@@ -32,31 +28,22 @@ export type ManagedAntigravityAccount = Identity & {
 export function disconnectedAntigravityAccount(
   userDataDir: string,
   { id, displayName, email, subject }: Identity
-): ManagedAntigravityAccount {
-  const profileDir = antigravityProfileDir(userDataDir, id)
+): Account {
+  const profileDir = paths.antigravityProfileDir(userDataDir, id)
   return { id, displayName, email, subject, profileDir, needsReauth: true }
 }
 
+// Row writers share withFileTransactionLock(profileDir). Save runs inside that lock.
 export type ProfileLogin = {
   userDataDir: string
-  account?: ManagedAntigravityAccount
-  read: (id: string) => Promise<ManagedAntigravityAccount | undefined>
-  verifyIdentity: (
-    accessToken: string,
-    signal: AbortSignal
-  ) => Promise<AntigravityCredentialIdentity | null>
-  save: (
-    account: ManagedAntigravityAccount,
-    expected: ManagedAntigravityAccount | undefined
-  ) => Promise<void>
+  account?: Account
+  read: (id: string) => Promise<Account | undefined>
+  verifyIdentity: (accessToken: string, signal: AbortSignal) => Promise<Verified | null>
+  save: (account: Account, expected: Account | undefined) => Promise<void>
 }
 
 type Launch = { command: string; prefixArgs?: readonly string[]; env: Record<string, string> }
-type Login = (
-  command: string,
-  env: Record<string, string>,
-  dir: string
-) => Promise<AgyLoginFailureInfo | null>
+type Login = (command: string, env: Launch['env'], dir: string) => Promise<Failure | null>
 
 export function runProfileLogin(
   profile: ProfileLogin,
@@ -68,8 +55,8 @@ export function runProfileLogin(
   const { userDataDir, read, save } = profile
   const account = profile.account && { ...profile.account }
   const id = account?.id ?? randomUUID()
-  const target = antigravityProfileDir(userDataDir, id)
-  return withAntigravityProfileLock(target, async () => {
+  const target = paths.antigravityProfileDir(userDataDir, id)
+  return paths.withAntigravityProfileLock(target, async () => {
     const env = { ...launch.env }
     scrubAgyOrcaHomeEnvironment(env, {})
     for (const key of Object.keys(env)) {
@@ -89,9 +76,9 @@ export function runProfileLogin(
     }
     const prior =
       account && (!account.needsReauth || (await lstatIfPresent(target)))
-        ? await requireAntigravityProfile(userDataDir, id, userHome)
+        ? await paths.requireAntigravityProfile(userDataDir, id, userHome)
         : undefined
-    if (prior && account?.needsReauth && !(await hasPendingCommit(prior, id))) {
+    if (prior && account?.needsReauth && !(await paths.hasPendingCommit(prior, id))) {
       throw new Error('Occupied Antigravity profile.')
     }
     const checkTarget = async (promoted = false) => {
@@ -106,7 +93,8 @@ export function runProfileLogin(
     await checkTarget()
     const live = prior ? await profileCredential(prior, true) : undefined
     const wasUnified = live?.login.unified
-    const { dir, assertReserved, retired } = await reserveAntigravityProfile(userDataDir, userHome)
+    const reservation = await paths.reserveAntigravityProfile(userDataDir, userHome)
+    const { dir, assertReserved, retired } = reservation
     let cleanup: string | undefined = dir
     try {
       await seedAntigravityProfile(dir, userHome, signal, assertReserved, prior)
@@ -151,59 +139,53 @@ export function runProfileLogin(
       }
       const displayName = account?.displayName
       const next = { id, displayName, email, subject, profileDir: target, needsReauth: false }
-      await checkTarget()
       await assertReserved()
-      beginCommit()
-      const pending = '.orca-pending-commit.json'
-      const persist = async () => {
-        try {
-          await save(next, account)
-        } catch (error) {
-          const persisted = await read(id).catch(() => null)
-          if (!live && (persisted === null || persisted?.needsReauth === false)) {
+      return await withFileTransactionLock(target, async () => {
+        await checkTarget()
+        beginCommit()
+        const pending = '.orca-pending-commit.json'
+        await publishProfileCredential(staged, live)
+        if (!live) {
+          await assertReserved()
+          await checkTarget()
+          if (account) {
+            await writeFile(join(dir, pending), JSON.stringify({ accountId: id }), {
+              mode: 0o600,
+              flag: 'wx'
+            })
+          }
+          await rename(dir, target)
+          cleanup = target
+          await assertReserved(target)
+          if ((await profileCredential(target)).login.contents !== grant.contents) {
+            throw new Error('Antigravity login changed.')
+          }
+        }
+        if (!live || account?.needsReauth || !account?.subject) {
+          await checkTarget(true)
+          try {
+            await save(next, account)
+          } catch (error) {
+            const persisted = await read(id).catch(() => null)
+            if (!live && (persisted === null || persisted?.needsReauth === false)) {
+              cleanup = undefined
+            }
+            const actual = { ...persisted, updatedAt: undefined }
+            if (!persisted || !isDeepStrictEqual(actual, { ...next, updatedAt: undefined })) {
+              throw error
+            }
+          }
+          if (!live) {
             cleanup = undefined
           }
-          const actual = { ...persisted, updatedAt: undefined }
-          if (!persisted || !isDeepStrictEqual(actual, { ...next, updatedAt: undefined })) {
-            throw error
+          if (account?.needsReauth) {
+            await rm(join(target, pending)).catch(() =>
+              console.warn('[antigravity] Pending marker cleanup failed.')
+            )
           }
         }
-      }
-      if (live && !account?.needsReauth && !account?.subject) {
-        await live.assertCurrent()
-        await staged.assertCurrent()
-        await persist()
-      }
-      await publishProfileCredential(staged, live)
-      if (!live) {
-        await assertReserved()
-        await checkTarget()
-        if (account) {
-          await writeFile(join(dir, pending), JSON.stringify({ accountId: id }), {
-            mode: 0o600,
-            flag: 'wx'
-          })
-        }
-        await rename(dir, target)
-        cleanup = target
-        await assertReserved(target)
-        if ((await profileCredential(target)).login.contents !== grant.contents) {
-          throw new Error('Antigravity login changed.')
-        }
-      }
-      if (!live || account?.needsReauth) {
-        await checkTarget(true)
-        await persist()
-        if (!live) {
-          cleanup = undefined
-        }
-        if (account) {
-          await rm(join(target, pending)).catch(() =>
-            console.warn('[antigravity] Pending marker cleanup failed.')
-          )
-        }
-      }
-      return null
+        return null
+      })
     } finally {
       if (cleanup) {
         try {

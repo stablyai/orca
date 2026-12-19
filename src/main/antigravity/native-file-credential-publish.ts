@@ -207,11 +207,8 @@ export async function publishPosixCredentialFile(
         throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
       }
       const hasDisplacedMutation = async (): Promise<boolean> => {
-        if (metaBefore === undefined || !heldHandle) {
-          return false
-        }
-        const metaAfter = await heldHandle.stat({ bigint: true })
-        return metaAfter.size !== metaBefore.size || metaAfter.mtimeNs !== metaBefore.mtimeNs
+        const after = await heldHandle?.stat({ bigint: true })
+        return after?.size !== metaBefore?.size || after?.mtimeNs !== metaBefore?.mtimeNs
       }
       if (await lstatOrNull(path)) {
         if (await readValidLiveCredential(path, readRaw, parseCredential)) {
@@ -277,7 +274,9 @@ export async function publishPosixCredentialFile(
         if (!isCompromised()) {
           await heldHandle!.close()
           heldHandle = undefined
-          await rm(held, { force: true })
+          await rm(held, { force: true }).catch((error) => {
+            throw Object.assign(markPublishedError(error), { cleanupOnly: true })
+          })
         } else {
           await releaseHeldHandle(true)
         }

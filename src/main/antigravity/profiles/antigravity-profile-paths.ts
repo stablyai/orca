@@ -1,5 +1,5 @@
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { constants, type BigIntStats } from 'node:fs'
+import { constants, type BigIntStats, type Dir } from 'node:fs'
 import * as fs from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
@@ -245,9 +245,8 @@ export async function readAntigravityHostPointer(
 }
 
 const queues = new Map<string, Promise<void>>()
-export function withAntigravityProfileLock<T>(dir: string, operation: () => Promise<T>) {
-  return runKeyedSerializedOperation(queues, dir, operation)
-}
+export const withAntigravityProfileLock = <T>(dir: string, operation: () => Promise<T>) =>
+  runKeyedSerializedOperation(queues, dir, operation)
 
 export async function profileDirectoryIdentity(dir: string) {
   const entry = await fs.lstat(dir, { bigint: true })
@@ -261,20 +260,33 @@ export async function hasPendingCommit(dir: string, id: string) {
   return entry && JSON.parse(await readPointer(path, entry))?.accountId === id
 }
 
-async function reclaimRetired(root: string) {
-  let remaining = 16
-  for await (const entry of await fs.opendir(root)) {
-    const match = /^\.login-[a-z0-9]{6}\.discard-(\d+-\d+-\d+)$/i.exec(entry.name)
-    if (match && entry.isDirectory()) {
-      const path = join(root, entry.name)
-      if ((await profileDirectoryIdentity(path).catch(() => null)) === match[1]) {
-        await fs.rm(path, { recursive: true, force: true }).catch(() => {})
+let cursor: Dir | undefined
+function reclaimRetired(root: string) {
+  return runKeyedSerializedOperation(queues, 'reclaim', async () => {
+    const scan = cursor?.path === root ? cursor : await fs.opendir(root)
+    if (cursor !== scan) {
+      await cursor?.close()
+    }
+    cursor = undefined
+    try {
+      for (let i = 0; i < 16; i++) {
+        const entry = await scan.read()
+        if (!entry) {
+          return
+        }
+        const match = /^\.login-[a-z0-9]{6}\.discard-(\d+-\d+-\d+)$/i.exec(entry.name)
+        const path = join(root, entry.name)
+        if (match && (await profileDirectoryIdentity(path).catch(() => null)) === match[1]) {
+          await fs.rm(path, { recursive: true, force: true }).catch(() => {})
+        }
       }
-      if (!--remaining) {
-        break
+      cursor = scan
+    } finally {
+      if (!cursor) {
+        await scan.close()
       }
     }
-  }
+  })
 }
 
 export async function reserveAntigravityProfile(userDataDir: string, userHome: string) {
