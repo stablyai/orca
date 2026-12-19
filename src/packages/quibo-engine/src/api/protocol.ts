@@ -1,0 +1,19 @@
+import type { TicketEvent } from '../contracts'
+
+/** Wire protocol shared with clients; no server imports here. Bump on any incompatible change. */
+export const PROTOCOL_VERSION = 1
+export const PROTOCOL_HEADER = 'x-quibo-protocol'
+
+/** POST {method: '<group>.<method>', args} -> {result} | {error: {code, message}} */
+export const RPC_PATH = '/rpc'
+/** GET -> {protocol, schemaVersion, actor} */
+export const CONNECT_PATH = '/connect'
+/** WebSocket; `?since=<sequence>` resumes, without it only new events arrive. */
+export const EVENTS_PATH = '/events'
+
+/** The token stopped working or its rights changed: reconnect to find out which. */
+export const CLOSE_UNAUTHORIZED = 4401
+
+export type StreamMessage =
+  | { type: 'ready'; sequence: number }
+  | { type: 'event'; event: TicketEvent }

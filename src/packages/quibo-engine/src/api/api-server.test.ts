@@ -1,0 +1,161 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import WebSocket from 'ws'
+import { TEST_DSN_ENV, type Actor, type TicketEvent } from '../contracts'
+import {
+  createTemporaryDatabase,
+  type TemporaryDatabase
+} from '../db/__fixtures__/temporary-database'
+import { createEngine, type Engine } from '../engine'
+import { PROTOCOL_HEADER, PROTOCOL_VERSION, type StreamMessage } from './protocol'
+
+const engineActor: Actor = { kind: 'engine', memberId: null, machineId: null, role: 'owner' }
+
+describe.skipIf(!process.env[TEST_DSN_ENV])('engine API', () => {
+  let temp: TemporaryDatabase
+  let engine: Engine
+  let url: string
+  let owner: string
+  let cloud: string
+  let cloudMachine: string
+  const sockets: WebSocket[] = []
+
+  const headers = (token?: string, protocol = PROTOCOL_VERSION): Record<string, string> => ({
+    ...(token ? { authorization: `Bearer ${token}` } : {}),
+    [PROTOCOL_HEADER]: String(protocol)
+  })
+  const call = async (token: string, method: string, ...args: unknown[]) => {
+    const response = await fetch(`${url}/rpc`, {
+      method: 'POST',
+      headers: headers(token),
+      body: JSON.stringify({ method, args })
+    })
+    const body: { result?: { id: string } } = await response.json()
+    return { status: response.status, ...body }
+  }
+  const addProject = async (): Promise<string> => {
+    const made = await call(owner, 'members.addProject', { name: 'P', repoUrl: null })
+    return made.result!.id
+  }
+  const stream = (token: string, since: number): { events: TicketEvent[]; socket: WebSocket } => {
+    const socket = new WebSocket(`${url.replace('http', 'ws')}/events?since=${since}`, {
+      headers: headers(token)
+    })
+    sockets.push(socket)
+    const events: TicketEvent[] = []
+    socket.on('message', (data) => {
+      const message: StreamMessage = JSON.parse(String(data))
+      if (message.type === 'event') {
+        events.push(message.event)
+      }
+    })
+    return { events, socket }
+  }
+  const refusal = (token?: string): Promise<number | undefined> =>
+    new Promise((resolve) => {
+      const socket = new WebSocket(`${url.replace('http', 'ws')}/events`, {
+        headers: headers(token)
+      })
+      socket.on('unexpected-response', (request, response) => {
+        resolve(response.statusCode)
+        request.destroy()
+      })
+      socket.on('open', () => resolve(101))
+      socket.on('error', () => {})
+    })
+
+  beforeEach(async () => {
+    temp = await createTemporaryDatabase()
+    engine = createEngine({
+      dsn: temp.dsn,
+      host: '127.0.0.1',
+      port: 0,
+      runner: 'fake',
+      options: {}
+    })
+    await engine.db.migrate()
+    const boss = await engine.members.add(engineActor, 'Owner', 'owner')
+    const runner = await engine.members.add(engineActor, 'Cloud', 'cloud-runner')
+    const person: Actor = { kind: 'person', memberId: boss.id, machineId: null, role: 'owner' }
+    const laptop = await engine.machines.register(person, { name: 'laptop', kind: 'computer' })
+    owner = (await engine.machines.issueToken(person, laptop.id)).token
+    const box = await engine.machines.register(
+      { ...person, memberId: runner.id, role: 'cloud-runner' },
+      { name: 'box', kind: 'cloud' }
+    )
+    cloudMachine = box.id
+    cloud = (await engine.machines.issueToken(engineActor, box.id)).token
+    url = (await engine.api.listen()).url
+  })
+
+  afterEach(async () => {
+    for (const socket of sockets.splice(0)) {
+      socket.terminate()
+    }
+    await engine.api.close()
+    await engine.db.close()
+    await temp.drop()
+  })
+
+  it('answers 401 without a valid token and 426 to another protocol', async () => {
+    for (const token of [undefined, 'qbm_wrong']) {
+      for (const [path, method] of [
+        ['/connect', 'GET'],
+        ['/rpc', 'POST'],
+        ['/nothing', 'GET']
+      ]) {
+        const response = await fetch(`${url}${path}`, { method, headers: headers(token) })
+        expect(response.status, path).toBe(401)
+      }
+      expect(await refusal(token)).toBe(401)
+    }
+    const old = await fetch(`${url}/connect`, { headers: headers(owner, 0) })
+    expect(old.status).toBe(426)
+  })
+
+  it('refuses to listen on every interface', async () => {
+    await engine.api.close()
+    engine.config.host = '0.0.0.0'
+    await expect(engine.api.listen()).rejects.toThrow('only listens')
+  })
+
+  it('exposes no method outside the allowlist', async () => {
+    for (const method of ['claims.expired', 'db.query', 'tickets.constructor', '__proto__.x']) {
+      expect((await call(owner, method)).status, method).toBe(404)
+    }
+  })
+
+  it('streams to a cloud runner only tickets it holds, without gaps or repeats', async () => {
+    const projectId = await addProject()
+    const create = async (title: string): Promise<string> => {
+      const made = await call(owner, 'tickets.create', { projectId, title })
+      return made.result!.id
+    }
+    const mine = await create('mine')
+    const other = await create('other')
+    await engine.machines.setRunAgents(engineActor, cloudMachine, true)
+    await call(cloud, 'claims.claim', mine, cloudMachine)
+
+    const all = stream(owner, 0)
+    const own = stream(cloud, 0)
+    await call(owner, 'tickets.comment', other, 'secret')
+    await call(owner, 'tickets.comment', mine, 'for the runner')
+
+    const stored = await engine.events.since(0)
+    await expect.poll(() => all.events.length).toBe(stored.length)
+    expect(all.events.map((event) => event.sequence)).toEqual(stored.map((event) => event.sequence))
+    const expected = stored.filter((event) => event.ticketId === mine)
+    await expect.poll(() => own.events.length).toBe(expected.length)
+    expect(own.events.every((event) => event.ticketId === mine)).toBe(true)
+  })
+
+  it('stops a runner that no longer holds the claim from writing', async () => {
+    const projectId = await addProject()
+    const made = await call(owner, 'tickets.create', { projectId, title: 'T' })
+    const { id } = made.result!
+    await engine.machines.setRunAgents(engineActor, cloudMachine, true)
+    await call(cloud, 'claims.claim', id, cloudMachine)
+    expect((await call(cloud, 'tickets.comment', id, 'held')).status).toBe(200)
+    await engine.db.query('UPDATE claims SET expires_at = $1', [new Date(0)])
+    expect((await call(cloud, 'tickets.comment', id, 'lost')).status).toBe(409)
+  })
+})
