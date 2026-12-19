@@ -23,5 +23,10 @@ export const WORKTREE_HANDLER_GROUPS: readonly HandlerGroup[] = [
     name: 'workspace-cleanup',
     keys: ['workspace cleanup preview', 'workspace cleanup run', 'workspace cleanup report'],
     load: async () => (await import('./workspace-cleanup.js')).WORKSPACE_CLEANUP_HANDLERS
+  },
+  {
+    name: 'workspace-cleanup-rules',
+    keys: ['workspace cleanup rules', 'workspace cleanup rules set'],
+    load: async () => (await import('./workspace-cleanup-rules.js')).WORKSPACE_CLEANUP_RULE_HANDLERS
   }
 ]

@@ -6,7 +6,7 @@ import type {
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
-import { RuntimeClientError } from '../runtime/connection/types'
+import { RuntimeClientError, type RuntimeCallOptions } from '../runtime/connection/types'
 import {
   formatWorkspaceCleanupPreview,
   formatWorkspaceCleanupReport,
@@ -17,24 +17,40 @@ import {
 // Preview reads Git for every workspace; a run also re-checks and removes each match before it answers.
 const WORKSPACE_CLEANUP_EVALUATE_TIMEOUT_MS = 10 * 60_000
 
-async function callWorkspaceCleanup<TResult>(
+export async function callWorkspaceCleanup<TResult>(
   client: HandlerContext['client'],
-  method: 'workspaceCleanup.preview' | 'workspaceCleanup.runNow' | 'workspaceCleanup.report',
-  params?: unknown
+  method:
+    | 'workspaceCleanup.preview'
+    | 'workspaceCleanup.runNow'
+    | 'workspaceCleanup.report'
+    | 'workspaceCleanup.getRules'
+    | 'workspaceCleanup.applyRules',
+  params?: unknown,
+  options?: RuntimeCallOptions
 ): Promise<RuntimeRpcSuccess<TResult>> {
   try {
     return await client.call<TResult>(
       method,
       params,
-      method === 'workspaceCleanup.report'
-        ? undefined
-        : { timeoutMs: WORKSPACE_CLEANUP_EVALUATE_TIMEOUT_MS }
+      method === 'workspaceCleanup.report' || method === 'workspaceCleanup.getRules'
+        ? options
+        : { timeoutMs: WORKSPACE_CLEANUP_EVALUATE_TIMEOUT_MS, ...options }
     )
   } catch (error) {
     if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
       throw new RuntimeClientError(
         'incompatible_runtime',
-        'This Orca host does not support workspace cleanup commands yet. Update Orca on that host.'
+        'This Orca host does not support the requested workspace cleanup command. Update Orca on that host.'
+      )
+    }
+    if (
+      error instanceof RuntimeClientError &&
+      error.code === 'runtime_timeout' &&
+      method === 'workspaceCleanup.applyRules'
+    ) {
+      throw new RuntimeClientError(
+        'runtime_timeout',
+        'Stopped waiting for cleanup rules to be saved. The host may still apply them; read `orca workspace cleanup rules` before retrying.'
       )
     }
     if (
