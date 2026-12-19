@@ -17001,6 +17001,7 @@
           },
           "FileExplorerToolbar": {
             "d238264654": "Git Tarafından Yok Sayılan Dosyaları Göster",
+            "compactFolders": "Klasörleri Sıkışık Göster",
             "78f133232c": "Nokta Dosyalarını Göster",
             "31b4c3195d": "Diğer Gezgin İşlemleri",
             "d95e30fe28": "Gezgini Yenile",
