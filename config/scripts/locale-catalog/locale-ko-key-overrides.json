@@ -47,12 +47,6 @@
   "auto.components.GitHubItemDialog.829674460a": {
     "ko": "PR 커밋 SHA가 누락되어 diff를 사용할 수 없습니다."
   },
-  "auto.components.GitHubItemDialog.8b15a5e91c": {
-    "ko": "리뷰어 {{value0}} 삭제"
-  },
-  "auto.components.GitHubItemDialog.8c45901789": {
-    "ko": "리뷰어 {{value0}} 요청"
-  },
   "auto.components.GitHubItemDialog.9157d48ddb": {
     "ko": "체크 수정"
   },
@@ -107,14 +101,8 @@
   "auto.components.GitHubItemDialog.f4b1292569": {
     "ko": "이 체크에 기본 AI 에이전트 시작"
   },
-  "auto.components.GitHubItemDialog.fedc09eeb9": {
-    "ko": "{{value0}} 리뷰 요청 취소"
-  },
   "auto.components.GitLabItemDialog.00d0d25825": {
     "ko": "파일, 줄, 댓글이 필요합니다."
-  },
-  "auto.components.GitLabItemDialog.1b19cdc510": {
-    "ko": "리뷰어 {{value0}} 삭제"
   },
   "auto.components.GitLabItemDialog.4168eb2c51": {
     "ko": "해결"
@@ -236,12 +224,6 @@
   "auto.components.PullRequestPage.246b2c6456": {
     "ko": "체크를 새로고침하지 못했습니다."
   },
-  "auto.components.PullRequestPage.36b514a457": {
-    "ko": "{{value0}} 리뷰 요청 취소"
-  },
-  "auto.components.PullRequestPage.41d275d3ec": {
-    "ko": "리뷰어 {{value0}} 요청"
-  },
   "auto.components.PullRequestPage.45877f5089": {
     "ko": "체크를 찾을 수 없습니다."
   },
@@ -278,9 +260,6 @@
   "auto.components.PullRequestPage.a053bdd082": {
     "ko": "AI로 실패한 체크 수정"
   },
-  "auto.components.PullRequestPage.ae9a38fd4a": {
-    "ko": "리뷰어 {{value0}} 삭제"
-  },
   "auto.components.PullRequestPage.b8c6cbb8c4": {
     "ko": "PR {{value0}}에 실패했습니다."
   },
@@ -298,9 +277,6 @@
   },
   "auto.components.PullRequestPage.e04c027d98": {
     "ko": "체크 세부 정보를 로드하지 못했습니다."
-  },
-  "auto.components.PullRequestPage.f119e5f5ef": {
-    "ko": "답글"
   },
   "auto.components.QuickOpen.1cf8561ab4": {
     "ko": "빠르고 gitignore를 인식하는 목록을 활성화하려면 원격 호스트에서 다음을 수행하세요:"
@@ -991,9 +967,6 @@
   },
   "auto.components.github.PRFilterDropdowns.01f3f3d161": {
     "ko": "작성자"
-  },
-  "auto.components.github.PRFilterDropdowns.7f1ba66c3e": {
-    "ko": "리뷰한 사람"
   },
   "auto.components.github.PRFilterDropdowns.9d0f2eda6d": {
     "ko": "라벨"
@@ -5462,12 +5435,6 @@
   "auto.components.TaskPage.issueStateDuplicate": {
     "ko": "중복"
   },
-  "auto.components.GitHubItemDialog.f64dd90102": {
-    "ko": "답글"
-  },
-  "auto.components.right.sidebar.checks.panel.content.c1f6fc006a": {
-    "ko": "답글"
-  },
   "settings.bots.tidyUp.review": {
     "ko": "검토"
   },
@@ -5476,5 +5443,8 @@
   },
   "auto.components.status.bar.WorkspaceSpaceCompactPanel.6a5dc3c61a": {
     "ko": "검토"
+  },
+  "components.native-chat.reply.action": {
+    "ko": "답장"
   }
 }
