@@ -1,15 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'expo-router'
 import { ListRow } from '../components/list/ListGroup'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import {
+  DEFAULT_BROWSER_DRAWING,
   DEFAULT_LINK_OPEN_MODE,
+  loadBrowserDrawing,
   loadLinkOpenMode,
+  saveBrowserDrawing,
   saveLinkOpenMode,
+  type MobileBrowserDrawing,
   type MobileLinkOpenMode
 } from '../storage/preferences'
 import { SettingsNote, SettingsScreen, SettingsSection } from './settings-screen-frame'
+import { useSavedBrowserPreference } from './use-saved-browser-preference'
 
 function linkModeOptions(
   t: Translate
@@ -33,6 +37,37 @@ function linkModeOptions(
   ]
 }
 
+function drawingOptions(
+  t: Translate
+): { value: MobileBrowserDrawing; label: string; subtitle: string }[] {
+  return [
+    {
+      value: 'stream',
+      label: t('settings.browserSettingsScreen.streamDrawing', 'Stream from the host'),
+      subtitle: t(
+        'settings.browserSettingsScreen.streamDrawingDescription',
+        "Show pictures of the desktop's browser; the phone button still draws a tab here."
+      )
+    },
+    {
+      value: 'host',
+      label: t('settings.browserSettingsScreen.hostDrawing', 'Draw on the phone, through the host'),
+      subtitle: t(
+        'settings.browserSettingsScreen.hostNetworkDescription',
+        'Traffic goes out from your paired desktop, using its network and proxy settings.'
+      )
+    },
+    {
+      value: 'phone',
+      label: t('settings.browserSettingsScreen.phoneDrawing', 'Draw on the phone, on its network'),
+      subtitle: t(
+        'settings.browserSettingsScreen.phoneNetworkDescription',
+        'Traffic goes out from this phone, like any app on it.'
+      )
+    }
+  ]
+}
+
 export default function BrowserSettingsScreen({
   onBack
 }: {
@@ -40,58 +75,17 @@ export default function BrowserSettingsScreen({
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const router = useRouter()
-  const [linkMode, setLinkMode] = useState<MobileLinkOpenMode>(DEFAULT_LINK_OPEN_MODE)
-  const [error, setError] = useState<'load' | 'save' | null>(null)
-  const options = linkModeOptions(t)
-  const selectionRevision = useRef(0)
-  const failedSelectionRevision = useRef<number | null>(null)
-  const savedMode = useRef<MobileLinkOpenMode>(DEFAULT_LINK_OPEN_MODE)
-  const hasSaved = useRef(false)
-
-  useEffect(() => {
-    let active = true
-    void loadLinkOpenMode().then(
-      (mode) => {
-        if (!hasSaved.current) {
-          savedMode.current = mode
-        }
-        if (
-          active &&
-          (selectionRevision.current === 0 ||
-            failedSelectionRevision.current === selectionRevision.current)
-        ) {
-          setLinkMode(savedMode.current)
-        }
-      },
-      () => {
-        if (active) {
-          setError('load')
-        }
-      }
-    )
-    return () => {
-      active = false
-    }
-  }, [])
-
-  const selectLinkMode = useCallback((mode: MobileLinkOpenMode) => {
-    setError(null)
-    const revision = ++selectionRevision.current
-    setLinkMode(mode)
-    void saveLinkOpenMode(mode).then(
-      () => {
-        savedMode.current = mode
-        hasSaved.current = true
-      },
-      () => {
-        if (revision === selectionRevision.current) {
-          failedSelectionRevision.current = revision
-          setLinkMode(savedMode.current)
-          setError('save')
-        }
-      }
-    )
-  }, [])
+  const linkMode = useSavedBrowserPreference(
+    loadLinkOpenMode,
+    saveLinkOpenMode,
+    DEFAULT_LINK_OPEN_MODE
+  )
+  const drawing = useSavedBrowserPreference(
+    loadBrowserDrawing,
+    saveBrowserDrawing,
+    DEFAULT_BROWSER_DRAWING
+  )
+  const error = linkMode.error ?? drawing.error
 
   const errorNote = error ? (
     <SettingsNote error>
@@ -116,15 +110,39 @@ export default function BrowserSettingsScreen({
         first
         radioGroup
         title={t('settings.browserSettingsScreen.openLinks', 'Open links')}
-        footer={errorNote}
       >
-        {options.map((option) => (
+        {linkModeOptions(t).map((option) => (
           <ListRow
             key={option.value}
             title={option.label}
             subtitle={option.subtitle}
-            selected={linkMode === option.value}
-            onPress={() => selectLinkMode(option.value)}
+            selected={linkMode.value === option.value}
+            onPress={() => linkMode.select(option.value)}
+          />
+        ))}
+      </SettingsSection>
+      <SettingsSection
+        radioGroup
+        title={t('settings.browserSettingsScreen.showTabs', 'Show tabs')}
+        footer={
+          <>
+            <SettingsNote>
+              {t(
+                'settings.browserSettingsScreen.tabsDescription',
+                'Choose how browser tabs show on the phone, and the network pages drawn here use.'
+              )}
+            </SettingsNote>
+            {errorNote}
+          </>
+        }
+      >
+        {drawingOptions(t).map((option) => (
+          <ListRow
+            key={option.value}
+            title={option.label}
+            subtitle={option.subtitle}
+            selected={drawing.value === option.value}
+            onPress={() => drawing.select(option.value)}
           />
         ))}
       </SettingsSection>
