@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { offlineGitEnv } from '../git-environment/git-process-env'
-import { resolveGitCommand } from './git-command-resolution'
+import { resolveGitCommand, resolveWindowsHostGitBinaryAsync } from './git-command-resolution'
 import { resolveCommand } from './wsl-command-resolution'
 
 vi.mock('./wsl-git-read-environment', () => ({
@@ -286,5 +286,30 @@ describe('native Windows Git long paths', () => {
 
     Object.defineProperty(process, 'platform', { value: 'linux' })
     expect(resolveCommand('git', status, '/home/dev/repo').args).toEqual(status)
+  })
+})
+
+describe('pre-resolved host binary', () => {
+  it('uses resolvedBinary for the non-WSL route instead of re-resolving PATH', () => {
+    stubWin32Wsl()
+    const resolved = resolveCommand(
+      'git',
+      ['-c', 'core.longpaths=true', 'status'],
+      'C:\\work\\repo',
+      undefined,
+      { resolvedBinary: 'C:\\Custom\\git.exe' }
+    )
+    expect(resolved.binary).toBe('C:\\Custom\\git.exe')
+    expect(resolved.wsl).toBeNull()
+  })
+
+  it('resolveWindowsHostGitBinaryAsync returns undefined when the run routes into WSL', async () => {
+    stubWin32Wsl()
+    expect(
+      await resolveWindowsHostGitBinaryAsync({ cwd: 'C:\\work\\repo', wslDistro: 'Ubuntu' })
+    ).toBeUndefined()
+    expect(
+      await resolveWindowsHostGitBinaryAsync({ cwd: '\\\\wsl.localhost\\Ubuntu\\repo' })
+    ).toBeUndefined()
   })
 })

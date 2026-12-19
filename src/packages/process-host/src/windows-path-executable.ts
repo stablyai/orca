@@ -1,41 +1,23 @@
 import { lstatSync, statSync } from 'node:fs'
 import { win32 } from 'node:path'
-import { windowsSystem32Binary, windowsSystemRoot } from './windows-system-binary'
-
-// Match libuv uv__search_path: only native .com/.exe binaries (never .bat/.cmd, which Node rejects without a shell).
-const LIBUV_WINDOWS_EXTENSIONS = ['.com', '.exe'] as const
-// cmd.exe runs these and also searches cwd first, so an explicit bare shim name resolves by its exact name.
-const CMD_SHIM_EXTENSIONS = ['.cmd', '.bat'] as const
-const CACHE_LIMIT = 256
-const POSITIVE_CACHE_TTL_MS = 5_000
-const NEGATIVE_CACHE_TTL_MS = 5_000
-
-type CacheEntry = {
-  resolved: string | null
-  expiresAt: number
-}
-
-const executableCache = new Map<string, CacheEntry>()
-
-export function clearWindowsPathExecutableCache(): void {
-  executableCache.clear()
-}
-
-function pruneExecutableCache(now: number): void {
-  for (const [key, entry] of executableCache) {
-    if (now >= entry.expiresAt) {
-      executableCache.delete(key)
-    }
-  }
-  if (executableCache.size >= CACHE_LIMIT) {
-    executableCache.clear()
-  }
-}
-
-function firstEnvKey(env: NodeJS.ProcessEnv, name: string): string | undefined {
-  const lower = name.toLowerCase()
-  return Object.keys(env).find((key) => key.toLowerCase() === lower && env[key] !== undefined)
-}
+import {
+  absoluteWindowsPathEntries,
+  candidateNames,
+  clearExecutableResolutionCache,
+  deleteExecutableCacheEntry,
+  getCacheEpoch,
+  getExecutableCacheEntry,
+  isBareWindowsExecutable,
+  resolveWindowsPathEnv,
+  setExecutableCacheEntry
+} from './windows-path-executable-cache'
+import {
+  resolveWindowsPathExecutableAsync,
+  resolveWindowsPathExecutableIfPresentAsync,
+  type ResolveWindowsPathExecutableAsyncOptions,
+  type WindowsPathSlowProbeEvent
+} from './windows-path-executable-async'
+import { windowsSystem32Binary } from './windows-system-binary'
 
 function defaultIsFile(filePath: string): boolean {
   try {
@@ -54,24 +36,6 @@ function defaultIsFile(filePath: string): boolean {
   }
 }
 
-export function isBareWindowsExecutable(program: string): boolean {
-  return (
-    program.length > 0 &&
-    !program.includes('/') &&
-    !program.includes('\\') &&
-    !program.includes(':') &&
-    !program.includes('\0')
-  )
-}
-
-function candidateNames(program: string): string[] {
-  const lower = program.toLowerCase()
-  if ([...LIBUV_WINDOWS_EXTENSIONS, ...CMD_SHIM_EXTENSIONS].some((ext) => lower.endsWith(ext))) {
-    return [program]
-  }
-  return LIBUV_WINDOWS_EXTENSIONS.map((ext) => `${program}${ext}`)
-}
-
 function probeWindowsPath(
   program: string,
   pathValue: string,
@@ -79,14 +43,9 @@ function probeWindowsPath(
   isFile: (filePath: string) => boolean
 ): string | null {
   const names = candidateNames(program)
-  for (const rawEntry of pathValue.split(';')) {
-    const trimmed = rawEntry.trim().replace(/^"(.*)"$/, '$1')
-    // Skip empty and relative PATH entries (e.g. '.') so cwd is never searched.
-    if (!trimmed || !win32.isAbsolute(trimmed)) {
-      continue
-    }
+  for (const entry of absoluteWindowsPathEntries(pathValue)) {
     for (const name of names) {
-      const candidate = win32.join(trimmed, name)
+      const candidate = win32.join(entry, name)
       if (isFile(candidate)) {
         return candidate
       }
@@ -99,6 +58,10 @@ function probeWindowsPath(
     }
   }
   return null
+}
+
+export function clearWindowsPathExecutableCache(): void {
+  clearExecutableResolutionCache()
 }
 
 /**
@@ -115,17 +78,13 @@ export function resolveWindowsPathExecutableIfPresent(
   if (platform !== 'win32' || !isBareWindowsExecutable(program)) {
     return program
   }
-  const pathKey = firstEnvKey(env, 'PATH')
-  const fallbackPathKey = pathKey ? undefined : firstEnvKey(process.env, 'PATH')
-  const pathValue =
-    (pathKey ? env[pathKey] : fallbackPathKey ? process.env[fallbackPathKey] : undefined) ?? ''
-  const systemRootValue = windowsSystemRoot(env)
-
+  const { pathValue, systemRoot } = resolveWindowsPathEnv(env)
   const useCache = options?.cache ?? isFile === defaultIsFile
   const now = useCache ? (options?.now ? options.now() : Date.now()) : 0
-  const cacheKey = useCache ? `${program}\0${pathValue}\0${systemRootValue}` : ''
+  const cacheKey = useCache ? `${program}\0${pathValue}\0${systemRoot}` : ''
+  const epoch = getCacheEpoch()
   if (useCache) {
-    const cached = executableCache.get(cacheKey)
+    const cached = getExecutableCacheEntry(cacheKey)
     if (cached !== undefined) {
       if (now < cached.expiresAt) {
         if (cached.resolved === null) {
@@ -135,7 +94,7 @@ export function resolveWindowsPathExecutableIfPresent(
           return cached.resolved
         }
       }
-      executableCache.delete(cacheKey)
+      deleteExecutableCacheEntry(cacheKey)
     }
   }
 
@@ -143,13 +102,7 @@ export function resolveWindowsPathExecutableIfPresent(
   // Bound both positive and negative entries: avoids repeated sync PATH scans while still picking up
   // newly installed or higher-priority earlier-PATH binaries within the TTL.
   if (useCache) {
-    if (executableCache.size >= CACHE_LIMIT) {
-      pruneExecutableCache(now)
-    }
-    executableCache.set(cacheKey, {
-      resolved,
-      expiresAt: now + (resolved !== null ? POSITIVE_CACHE_TTL_MS : NEGATIVE_CACHE_TTL_MS)
-    })
+    setExecutableCacheEntry(cacheKey, resolved, now, epoch)
   }
   return resolved
 }
@@ -170,3 +123,10 @@ export function resolveWindowsPathExecutable(
   // Absent from PATH/System32: return a non-bare path so libuv fails with ENOENT instead of searching cwd.
   return resolved ?? windowsSystem32Binary(program, env)
 }
+
+export {
+  isBareWindowsExecutable,
+  resolveWindowsPathExecutableAsync,
+  resolveWindowsPathExecutableIfPresentAsync
+}
+export type { ResolveWindowsPathExecutableAsyncOptions, WindowsPathSlowProbeEvent }

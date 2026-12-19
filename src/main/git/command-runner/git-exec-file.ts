@@ -16,7 +16,8 @@ import {
   isQuietGitControlFlowExit,
   disableDirectWslGitAfterSuccessfulFallback,
   invalidateMissingDirectWslGit,
-  resolveGitCommand
+  resolveGitCommand,
+  resolveWindowsHostGitBinaryAsync
 } from './host-routing/git-command-resolution'
 import { prepareWindowsHostGitEnvironment } from './host-routing/windows-host-git-environment'
 import { buildNetworkSshPolicyEnv } from './git-environment/git-ssh-policy-env'
@@ -80,7 +81,17 @@ async function gitExecFileAsyncUnlocked(
           : options
       const hostPathBeforeEnvReady =
         process.platform === 'win32' ? (process.env.Path ?? process.env.PATH) : undefined
-      let resolved = resolveGitCommand(args, effectiveOptions, false, true)
+      // Re-resolve after the host environment refreshes PATH: the first binary may predate the refresh.
+      const resolveHostGit = async (gitOptions: GitExecOptions): Promise<ResolvedCommand> => {
+        const resolvedBinary = await resolveWindowsHostGitBinaryAsync({
+          cwd: gitOptions.cwd,
+          wslDistro: gitOptions.wslDistro,
+          env: gitOptions.env,
+          signal: options.signal
+        })
+        return resolveGitCommand(args, { ...gitOptions, resolvedBinary }, false, true)
+      }
+      let resolved = await resolveHostGit(effectiveOptions)
       const environmentReady = prepareWindowsHostGitEnvironment(
         resolved,
         effectiveOptions.env,
@@ -96,7 +107,7 @@ async function gitExecFileAsyncUnlocked(
           effectiveOptions = { ...effectiveOptions, env }
         }
         if (envChanged || hostPathChanged) {
-          resolved = resolveGitCommand(args, effectiveOptions, false, true)
+          resolved = await resolveHostGit(effectiveOptions)
         }
       }
       const isNetworkCommand =

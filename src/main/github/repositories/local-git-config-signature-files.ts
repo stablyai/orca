@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { access, readFile, realpath, stat } from 'node:fs/promises'
 import { delimiter, dirname, isAbsolute, join, normalize } from 'node:path'
-import { resolveWindowsPathExecutable } from '@orca/process-host/windows-path-executable'
+import { resolveWindowsPathExecutableAsync } from '@orca/process-host/windows-path-executable'
 import { findEnclosingGitDir, hasRelocatingGitEnv } from '../../git/source-control/resolve-git-dir'
 import {
   gitHomeDirectories,
@@ -62,10 +62,10 @@ function isGitConfigNoSystemEnabled(raw: string | undefined): boolean {
   return false
 }
 
-function windowsGitSystemConfigPaths(): string[] | null {
+async function windowsGitSystemConfigPaths(): Promise<string[] | null> {
   let gitExe: string
   try {
-    gitExe = resolveWindowsPathExecutable('git')
+    gitExe = await resolveWindowsPathExecutableAsync('git')
   } catch {
     return null
   }
@@ -225,7 +225,7 @@ export async function resolveGlobalAndSystemGitConfigRoots(
         systemPaths.push(process.env.GIT_CONFIG_SYSTEM)
       }
     } else if (process.platform === 'win32') {
-      const winSystem = windowsGitSystemConfigPaths()
+      const winSystem = await windowsGitSystemConfigPaths()
       if (!winSystem) {
         return null
       }

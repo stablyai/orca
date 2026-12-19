@@ -156,6 +156,8 @@ export function resolveCommand(
     wslShellCommand?: string
     /** Distinguish failed cd from rg's no-match exit 1. */
     cwdFailureExitCode?: number
+    /** Pre-resolved host binary from async Windows PATH resolution. */
+    resolvedBinary?: string
   } = {}
 ): ResolvedCommand {
   if (process.platform !== 'win32') {
@@ -171,7 +173,7 @@ export function resolveCommand(
     cwdWsl ?? (wslDistroOverride ? { distro: wslDistroOverride, linuxPath: '' } : null)
   if (!wsl) {
     return {
-      binary: resolveWindowsPathExecutable(command, options.env),
+      binary: options.resolvedBinary ?? resolveWindowsPathExecutable(command, options.env),
       command,
       args: command === 'git' ? withWindowsLongPathGitArgs(args) : args,
       cwd,
