@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
-import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 import { resolveRepoSlug } from '@/lib/workspace/catalog/repo-slug-index'
 import {
   readRepoSlugCache,
@@ -10,21 +9,15 @@ import {
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { hostRouteForAuthority } from '@/runtime/rpc/targets/runtime-client-target'
-import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import type { AppState } from '@/store/types'
-import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { FILE_LINK_CONTEXT_INPUT_KEYS } from '../actions/native-chat-file-link-context'
-import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
+import { parseHostAuthorityKey } from '../../../../../../shared/execution-host/host-authority'
 import {
-  authorityKey,
-  parseHostAuthorityKey
-} from '../../../../../../shared/execution-host/host-authority'
-import { githubPreviewRepoAuthorityKey } from './native-chat-github-route-repo'
+  repoRouteAuthorityKey,
+  resolveWorktreeOwnerRepo,
+  type WorktreeOwnerRepoState
+} from '@/lib/workspace/ownership/worktree-owner-repo'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import {
-  isUnresolvedOwnerHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { GitHubRepositoryIdentity } from '../../../../../../shared/github/repositories/repository-identity'
 import {
   githubHostFromIdentityKey,
@@ -66,7 +59,7 @@ function resolveReferenceSource(repo: Repo, originKey: string): Promise<string |
   if (lookup?.originKey === originKey && lookup.expiresAt > Date.now()) {
     return lookup.request
   }
-  const authority = parseHostAuthorityKey(githubPreviewRepoAuthorityKey(repo))
+  const authority = parseHostAuthorityKey(repoRouteAuthorityKey(repo))
   if (!authority) {
     return Promise.resolve(null)
   }
@@ -96,45 +89,6 @@ function resolveReferenceSource(repo: Repo, originKey: string): Promise<string |
   return request
 }
 
-type NativeChatRepoState = Pick<
-  AppState,
-  | 'repos'
-  | 'worktreesByRepo'
-  | 'detectedWorktreesByRepo'
-  | 'folderWorkspaces'
-  | 'floatingWorkspacePath'
-> &
-  WorktreeRuntimeOwnerState
-
-function resolveNativeChatRepo(
-  state: NativeChatRepoState,
-  worktreeId: string | undefined,
-  pinnedHostId: ExecutionHostId | undefined
-): Repo | null {
-  // The same owner the chat's file links route to; twins on other hosts must not answer for it.
-  const hostId = worktreeId
-    ? (pinnedHostId ?? getKnownExecutionHostIdForWorktree(state, worktreeId))
-    : null
-  if (!worktreeId || !hostId || isUnresolvedOwnerHostId(hostId)) {
-    return null
-  }
-  const worktree = findKnownWorktreeById(state, worktreeId, hostId)
-  if (!worktree) {
-    return null
-  }
-  const owner = resolveOwner(state, { workspaceId: worktreeId, hostId: pinnedHostId })
-  if (owner.kind !== 'resolved') {
-    return null
-  }
-  const owners = state.repos.filter(
-    (candidate) =>
-      candidate.id === worktree.repoId &&
-      githubPreviewRepoAuthorityKey(candidate) === authorityKey(owner.owner)
-  )
-  const found = owners.length === 1 ? owners[0] : null
-  return found && (!found.kind || found.kind === 'git') ? found : null
-}
-
 /** `hostId` pins the workspace's host when the caller knows it, over the active selection's twin. */
 export function createNativeChatRepoSelector(
   worktreeId: string | undefined,
@@ -143,10 +97,10 @@ export function createNativeChatRepoSelector(
   let inputs: unknown[] | null = null
   let repo: Repo | null = null
   // Retained chats all subscribe; unrelated store writes must not re-resolve the owner or scan repos.
-  return (state: NativeChatRepoState): Repo | null => {
+  return (state: WorktreeOwnerRepoState): Repo | null => {
     if (!inputs || FILE_LINK_CONTEXT_INPUT_KEYS.some((key, i) => state[key] !== inputs?.[i])) {
       inputs = FILE_LINK_CONTEXT_INPUT_KEYS.map((key) => state[key])
-      repo = resolveNativeChatRepo(state, worktreeId, hostId)
+      repo = resolveWorktreeOwnerRepo(state, worktreeId, hostId)
     }
     return repo
   }

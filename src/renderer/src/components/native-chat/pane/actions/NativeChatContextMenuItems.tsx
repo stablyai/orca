@@ -4,6 +4,7 @@ import {
   FileText,
   Globe,
   History,
+  MonitorUp,
   Quote,
   Reply,
   Search,
@@ -142,6 +143,9 @@ function NativeChatRewindMenuItem({
 }
 
 function LinkActionIcon({ action }: { action: LinkAction }): React.JSX.Element {
+  if (action.icon === 'open-in-orca') {
+    return <MonitorUp />
+  }
   if (action.external === true) {
     return <ExternalLink />
   }
