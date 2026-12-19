@@ -13,7 +13,7 @@ export function MobileNativeChatComposerSlot({
   const { reportComposerPresent } = useContext(MobileNativeChatRowOverlaysContext)
   useLayoutEffect(() => {
     reportComposerPresent?.(!hidden)
-    return () => reportComposerPresent?.(true)
+    return () => reportComposerPresent?.(false)
   }, [reportComposerPresent, hidden])
   return <View style={hidden ? styles.hidden : undefined}>{children}</View>
 }
