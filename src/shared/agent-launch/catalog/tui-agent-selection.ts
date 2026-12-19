@@ -60,6 +60,7 @@ export const TUI_AGENT_AUTO_PICK_ORDER = [
   'continue',
   'cursor',
   'droid',
+  'doubao',
   'kimi',
   'mistral-vibe',
   'qwen-code',

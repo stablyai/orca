@@ -29,6 +29,7 @@ export type TuiAgent =
   | 'continue'
   | 'cursor'
   | 'droid' // Factory Droid
+  | 'doubao'
   | 'kimi'
   | 'mistral-vibe'
   | 'qwen-code'
