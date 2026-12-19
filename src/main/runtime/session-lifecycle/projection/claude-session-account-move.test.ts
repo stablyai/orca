@@ -163,6 +163,7 @@ function setupRuntime(args: {
   accounts: ClaudeManagedAccount[]
   row: Partial<AgentStatusIpcPayload>
   wsl?: boolean
+  foreground?: string
 }) {
   const folder = tempDir('claude-session-move-ws-')
   const tab: TerminalTab = {
@@ -230,7 +231,8 @@ function setupRuntime(args: {
       spawned.push({ command, env })
       return { id: `pty-new-${spawned.length}` }
     }),
-    getForegroundProcess: async () => 'claude'
+    getForegroundProcess: async () => args.foreground ?? 'claude',
+    confirmForegroundProcess: async () => args.foreground ?? 'claude'
   })
   registerBoundPty(runtime, 'pty-1', WORKSPACE, null, { tabId: TAB, leafId: LEAF })
   if (args.wsl) {
@@ -536,6 +538,32 @@ describe('moveClaudeSessionToAccount', () => {
       await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
     ).toEqual({ ok: false, reason: 'busy' })
     expect(stopped).toEqual([])
+  })
+
+  it('refuses a move that would stop another program in front of the terminal, and stops nothing', async () => {
+    const a = managedAccount('account-a')
+    const b = managedAccount('account-b')
+    for (const [foreground, moves] of [
+      ['vim', false],
+      ['-zsh', true]
+    ] as const) {
+      const { runtime, stopped } = setupRuntime({
+        accounts: [a, b],
+        row: {
+          providerSession: {
+            key: 'session_id',
+            id: 's-a',
+            transcriptPath: sharedTranscript('s-a', a.managedAuthPath, b.managedAuthPath)
+          }
+        },
+        foreground
+      })
+      mockRouter({ prepared: b.managedAuthPath })
+      expect(
+        await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
+      ).toEqual(moves ? { ok: true } : { ok: false, reason: 'other_program' })
+      expect(stopped).toEqual(moves ? ['pty-1'] : [])
+    }
   })
 
   it('refuses an account whose folder cannot see the conversation, before the stop', async () => {

@@ -2,6 +2,7 @@ import { OrcaRuntimeWithClaudeRunningPaneAccountMove } from './claude-running-pa
 import { resolveHostClaudePaneFolder } from './claude-host-account-switch'
 import { isBusyAgentStatusRow } from './mcp-stale-terminal-pane-state'
 import { canReadClaudeTranscript } from './claude-transcript-access'
+import { readOtherProgramInFront } from './agent-pane-foreground-read'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
   claudeSystemDefaultHasOtherLogin,
@@ -202,6 +203,12 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
         }
         if (await systemDefaultSignedOut()) {
           refusal = 'needs_sign_in'
+        } else if (
+          // A turn keeps Claude in front, whatever its tools show as.
+          !isWorking() &&
+          (await readOtherProgramInFront(this.ptyController, pty.ptyId, 'claude'))
+        ) {
+          refusal = 'other_program'
         }
         return refusal === undefined
       },
