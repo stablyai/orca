@@ -27,6 +27,8 @@ export type HostStructuredAgentsStatuses = ReadonlyMap<string, RuntimeEnvironmen
 
 const entries = new Map<string, HostAgentsEntry>()
 const inflight = new Map<string, Promise<void>>()
+/** A forced read waiting on an older one, which may predate the settings it must see. */
+const queuedRereads = new Map<string, Promise<void>>()
 /** Host runtimes whose last read failed, keyed like `inflight`: unlearned but not loading. */
 const failed = new Set<string>()
 const listeners = new Set<() => void>()
@@ -97,15 +99,26 @@ export function loadHostStructuredAgents(
   reread = false
 ): Promise<void> {
   const host = parseExecutionHostId(executionHostId)
+  const key = hostRuntimeKey(executionHostId, runtimeId)
   if (
     (host?.kind !== 'local' && host?.kind !== 'runtime') ||
     !hostCapabilities?.includes(STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY) ||
-    (!reread && entries.get(executionHostId)?.runtimeId === runtimeId)
+    // A failed read keeps the older list but is retried.
+    (!reread && entries.get(executionHostId)?.runtimeId === runtimeId && !failed.has(key))
   ) {
     return Promise.resolve()
   }
-  const key = hostRuntimeKey(executionHostId, runtimeId)
   const pending = inflight.get(key)
+  if (pending && reread) {
+    const queued =
+      queuedRereads.get(key) ??
+      pending.then(() => {
+        queuedRereads.delete(key)
+        return loadHostStructuredAgents(executionHostId, hostCapabilities, runtimeId, true)
+      })
+    queuedRereads.set(key, queued)
+    return queued
+  }
   if (pending) {
     return pending
   }
@@ -146,7 +159,11 @@ export async function relearnHostStructuredAgents(
   statuses: HostStructuredAgentsStatuses
 ): Promise<void> {
   const runtimeId = currentRuntimeId(executionHostId, statuses)
-  if (runtimeId === undefined || readHostStructuredAgentsForRuntime(executionHostId, runtimeId)) {
+  if (
+    runtimeId === undefined ||
+    (readHostStructuredAgentsForRuntime(executionHostId, runtimeId) &&
+      !hostStructuredAgentsReadFailed(executionHostId, runtimeId))
+  ) {
     return
   }
   const capabilities =

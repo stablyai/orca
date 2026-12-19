@@ -50,6 +50,8 @@ export function CustomAcpAgentsSetting({ settings }: Props): React.JSX.Element {
   const saved = normalizeCustomAcpAgents(settings.customAcpAgents)
   const [draft, setDraft] = useState<CustomAcpAgentDraft | null>(null)
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'failed'>('idle')
+  // Each write starts from the rendered list, which updates only once the previous write lands.
+  const [writing, setWriting] = useState(false)
   const defaultId = savedCustomAcpDefaultAgent(settings)?.id ?? null
   // Settings keep only the first CUSTOM_ACP_AGENT_LIMITS.agents rows, so none is added past them.
   const atLimit = saved.length >= CUSTOM_ACP_AGENT_LIMITS.agents
@@ -57,6 +59,7 @@ export function CustomAcpAgentsSetting({ settings }: Props): React.JSX.Element {
   const save = async (next: CustomAcpAgent[]): Promise<boolean> => {
     // A removed default would otherwise come back if an agent with its id were added again.
     const keepsDefault = next.some(({ id }) => id === settings.defaultCustomAcpAgent)
+    setWriting(true)
     try {
       await updateSettings({
         customAcpAgents: next,
@@ -65,6 +68,8 @@ export function CustomAcpAgentsSetting({ settings }: Props): React.JSX.Element {
     } catch (error) {
       console.error('Failed to save custom ACP agents:', error)
       return false
+    } finally {
+      setWriting(false)
     }
     // New chats list this machine's agents from its runtime, which reads the saved settings.
     void reloadHostStructuredAgents()
@@ -130,7 +135,7 @@ export function CustomAcpAgentsSetting({ settings }: Props): React.JSX.Element {
           <CustomAcpAgentRow
             key={agent.id}
             agent={agent}
-            disabled={draft !== null}
+            disabled={draft !== null || writing}
             isDefault={agent.id === defaultId}
             onSetDefault={(isDefault) => setDefault(isDefault ? agent.id : null)}
             onEdit={() => openDraft(customAcpAgentDraftFrom(agent))}

@@ -16,7 +16,7 @@ import {
   type AcpRegistryHostSupport
 } from '../../../shared/agent-launch/custom-acp/acp-registry-agent-catalog'
 import { ManagedRuntimeInstallation } from '../../node-runtime/managed-runtime-installation'
-import type { ManagedRuntime, ManagedRuntimePin } from '../../node-runtime/managed-runtime-release'
+import type { ManagedRuntime } from '../../node-runtime/managed-runtime-release'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { stopStructuredAgentChats } from '../../runtime/agent-session/lifecycle/structured-agent-chat-stop'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
@@ -27,15 +27,21 @@ import {
   knownAcpRegistryAgent,
   type AcpRegistryAgent
 } from './acp-registry-catalog'
-import { acpRegistryReleasePin, acpRegistryTargetMember } from './acp-registry-managed-runtime'
+import { acpRegistryRelease, acpRegistryTargetMember } from './acp-registry-managed-runtime'
 
 type SettingsStore = Pick<RuntimeStore, 'getSettings' | 'updateSettings'>
+
+type Release = NonNullable<Awaited<ReturnType<typeof acpRegistryRelease>>>
 
 type Install = {
   installation: ManagedRuntimeInstallation
   runtime: ManagedRuntime
-  /** The operation whose outcome the settings already hold. */
+  /** The pinned release with the listing it came from, so the saved row launches what was installed. */
+  release: () => Release | null
+  /** The operation whose outcome the settings already hold, or failed to take. */
   saved: string | null
+  /** Why the settings refused that operation's outcome. */
+  settingsError?: string
 }
 
 const installs = new Map<string, Install>()
@@ -72,17 +78,12 @@ function saveAgents(store: SettingsStore, agents: CustomAcpAgent[]): void {
 /** Writes the installed release into the agent's settings row, keeping the person's own choices. */
 function saveInstalled(store: SettingsStore, registryId: string, install: Install): void {
   const id = acpRegistryCustomAgentId(registryId)
-  const pin = install.runtime.pin()
-  const listing = knownAcpRegistryAgent(registryId)
-  const key = acpRegistryTarget()
-  const target = key ? listing?.distribution.binary?.[key] : undefined
-  const member = pin && 'executables' in pin ? pin.executables[0] : undefined
-  if (!id || !pin || !member || !listing || !target) {
-    console.warn(
-      `[acp-registry] ${registryId} installed but its listing changed; not saved as an agent`
-    )
-    return
+  const release = install.release()
+  const member = release && 'executables' in release.pin ? release.pin.executables[0] : undefined
+  if (!id || !release || !member) {
+    throw new Error(`${registryId} installed but its listing changed; not saved as an agent.`)
   }
+  const { pin, listing, target } = release
   const folder = join(install.runtime.root(getProfileUserDataPath()), pin.version)
   const saved = savedAgents(store)
   const existing = saved.find((agent) => agent.id === id)
@@ -97,6 +98,10 @@ function saveInstalled(store: SettingsStore, registryId: string, install: Instal
     args: [...(target.args ?? [])],
     env: { ...target.env, ...existing?.env },
     registry: { id: registryId, version: pin.version }
+  }
+  // Normalizing drops a row past its limits, which would read as uninstalled; keep the old row.
+  if (normalizeCustomAcpAgents([agent]).length !== 1) {
+    throw new Error(`${registryId} ${pin.version} installed but its settings exceed Orca's limits.`)
   }
   saveAgents(
     store,
@@ -114,15 +119,15 @@ function installFor(registryId: string, store: SettingsStore): Install {
     throw new Error(`Orca can't save ${registryId} as an agent.`)
   }
   const label = knownAcpRegistryAgent(registryId)?.name ?? registryId
-  let pin: ManagedRuntimePin | null = null
+  let release: Release | null = null
   const runtime: ManagedRuntime = {
     label,
     root: (dataDirectory) => join(dataDirectory, 'agent-runtimes', 'acp-registry', registryId),
     // Read from the registry's own cache, so Update installs the version the catalog lists. Its
     // sha256 (or the one published beside the archive) still vouches for the download.
-    pin: () => pin,
+    pin: () => release?.pin ?? null,
     refreshPin: async (signal) => {
-      pin = await acpRegistryReleasePin(registryId, label, () => true, signal)
+      release = await acpRegistryRelease(registryId, label, () => true, signal)
     }
   }
   const installation = new ManagedRuntimeInstallation(agent, runtime, {
@@ -133,7 +138,7 @@ function installFor(registryId: string, store: SettingsStore): Install {
     updatesEnabled: () => false,
     fence: (work) => stopStructuredAgentChats(agent, label).then(work)
   })
-  const install: Install = { installation, runtime, saved: null }
+  const install: Install = { installation, runtime, release: () => release, saved: null }
   installation.subscribe(() => {
     void installation
       .status(false)
@@ -141,18 +146,25 @@ function installFor(registryId: string, store: SettingsStore): Install {
         if (operation?.phase !== 'succeeded' || install.saved === operation.id) {
           return
         }
-        install.saved = operation.id
-        if (operation.kind === 'install') {
-          saveInstalled(store, registryId, install)
-        } else {
-          saveAgents(
-            store,
-            savedAgents(store).filter((row) => row.id !== agent)
-          )
+        try {
+          if (operation.kind === 'install') {
+            saveInstalled(store, registryId, install)
+          } else {
+            saveAgents(
+              store,
+              savedAgents(store).filter((row) => row.id !== agent)
+            )
+          }
+          install.settingsError = undefined
+        } catch (error) {
+          console.warn(`[acp-registry] ${registryId} settings not updated:`, error)
+          install.settingsError = error instanceof Error ? error.message : String(error)
         }
+        // Only after the write, so a catalog read before it still shows the operation running.
+        install.saved = operation.id
       })
       .catch((error: unknown) => {
-        console.warn(`[acp-registry] ${registryId} settings not updated:`, error)
+        console.warn(`[acp-registry] ${registryId} status not read:`, error)
       })
   })
   installs.set(registryId, install)
@@ -187,8 +199,11 @@ export async function listAcpRegistryCatalog(
   signal?: AbortSignal
 ): Promise<AcpRegistryCatalog> {
   let error: string | undefined
-  const listings = await acpRegistryAgents(signal).catch((failure: unknown) => {
+  const noteError = (failure: unknown): void => {
     error = failure instanceof Error ? failure.message : String(failure)
+  }
+  const listings = await acpRegistryAgents(signal, noteError).catch((failure: unknown) => {
+    noteError(failure)
     return []
   })
   const states = await Promise.all(
@@ -196,9 +211,18 @@ export async function listAcpRegistryCatalog(
       const install = installs.get(listing.id)
       const state = (await install?.installation.status(false)) ?? null
       const operation = state?.operation
+      if (!state || operation?.phase !== 'succeeded') {
+        return state
+      }
       // Its settings row lands just after the operation ends; until then it reads as still running.
-      return state && operation?.phase === 'succeeded' && install?.saved !== operation.id
-        ? { ...state, operation: { ...operation, phase: 'verifying' as const } }
+      if (install?.saved !== operation.id) {
+        return { ...state, operation: { ...operation, phase: 'verifying' as const } }
+      }
+      return install.settingsError
+        ? {
+            ...state,
+            operation: { ...operation, phase: 'failed' as const, error: install.settingsError }
+          }
         : state
     })
   )

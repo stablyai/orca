@@ -1,4 +1,7 @@
-import type { ChatAgentId } from '../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
+import {
+  normalizeCustomAcpAgents,
+  type ChatAgentId
+} from '../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
 import { structuredAgentSessionCreateParams } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import type {
@@ -54,6 +57,19 @@ export type StructuredAgentSessionLaunchIntent = {
 
 type LaunchSeed = Readonly<Record<string, string>> | undefined
 
+/** A resumed chat keeps its own model: neither Settings defaults nor a custom agent's apply. */
+function withoutDefaultModels(settings: ReturnType<typeof useAppStore.getState>['settings']) {
+  return settings
+    ? {
+        ...settings,
+        agentLaunchChoices: undefined,
+        customAcpAgents: normalizeCustomAcpAgents(settings.customAcpAgents).map(
+          ({ defaultModel: _defaultModel, ...agent }) => agent
+        )
+      }
+    : settings
+}
+
 /** Seed local saved selection for local chats; paired hosts report their own admitted seed, absent on older servers. */
 function launchSeedOptions(
   state: ReturnType<typeof useAppStore.getState>,
@@ -65,7 +81,7 @@ function launchSeedOptions(
   const seedOptions =
     owner.target.kind === 'local'
       ? structuredLaunchSeedOptions(
-          resumeFrom ? { ...state.settings, agentLaunchChoices: undefined } : state.settings,
+          resumeFrom ? withoutDefaultModels(state.settings) : state.settings,
           agent,
           resumeFrom ? 'configured' : 'chat'
         )

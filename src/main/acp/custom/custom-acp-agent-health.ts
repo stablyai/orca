@@ -12,6 +12,7 @@ import { STRUCTURED_CHILD_ENV_TO_DELETE } from '../../runtime/agent-session/envi
 import { AcpAuthRequiredError } from '../transport/acp-errors'
 import type { AuthMethod } from '../generated/acp-protocol.generated'
 import {
+  isValidCustomAcpEnvName,
   normalizeCustomAcpAgents,
   type CustomAcpAgentId
 } from '../../../shared/agent-launch/custom-acp/custom-acp-agent'
@@ -22,6 +23,8 @@ import type {
 import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
+import { buildShellCommandFromArgv } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { quotePowerShellLiteral } from '../../../shared/shell/launch/powershell-native-argument'
 import {
   resolveHostStructuredAgentLaunchEnvironment,
   type LaunchEnvironmentSettings
@@ -37,20 +40,36 @@ export function lastCustomAcpAgentHealth(agent: CustomAcpAgentId): CustomAcpAgen
   return lastHealth.get(agent) ?? null
 }
 
+/** The sign-in as this host's terminal runs it: PowerShell on Windows, a POSIX shell elsewhere. */
+function terminalCommandLine(command: string, args: string[], env: Record<string, string>): string {
+  const shell = process.platform === 'win32' ? 'powershell' : 'posix'
+  const run = buildShellCommandFromArgv([command, ...args], shell)
+  const entries = Object.entries(env)
+  if (entries.length === 0) {
+    return run
+  }
+  if (shell === 'powershell') {
+    const sets = entries.map(([name, value]) => `$env:${name} = ${quotePowerShellLiteral(value)}`)
+    return [...sets, run].join('; ')
+  }
+  const assignments = entries.map(([name, value]) => `${name}=${value}`)
+  return `env ${buildShellCommandFromArgv([...assignments, command, ...args], shell)}`
+}
+
 function authMethod(method: AuthMethod, command: string): CustomAcpAuthMethod {
   const raw: Record<string, unknown> = method
-  const terminal =
-    raw.type === 'terminal'
-      ? {
-          command,
-          args: Array.isArray(raw.args) ? raw.args.filter((arg) => typeof arg === 'string') : [],
-          env: Object.fromEntries(
-            Object.entries(raw.env && typeof raw.env === 'object' ? raw.env : {}).filter(
-              (entry): entry is [string, string] => typeof entry[1] === 'string'
-            )
-          )
-        }
-      : undefined
+  let terminal: CustomAcpAuthMethod['terminal']
+  if (raw.type === 'terminal') {
+    const args = Array.isArray(raw.args) ? raw.args.filter((arg) => typeof arg === 'string') : []
+    // Names enter shell syntax, so only plain identifiers are kept.
+    const env = Object.fromEntries(
+      Object.entries(raw.env && typeof raw.env === 'object' ? raw.env : {}).filter(
+        (entry): entry is [string, string] =>
+          typeof entry[1] === 'string' && isValidCustomAcpEnvName(entry[0])
+      )
+    )
+    terminal = { command, args, env, commandLine: terminalCommandLine(command, args, env) }
+  }
   return {
     id: method.id,
     name: method.name,
@@ -100,16 +119,25 @@ export async function checkCustomAcpAgent(
     return health
   }
   const cwd = await mkdtemp(join(tmpdir(), 'orca-acp-check-'))
-  const connection = createAcpAgentConnection(
-    {
-      command: launch.command,
-      args: [...launch.prefixArgs, ...agent.args],
-      cwd,
-      env,
-      envToDelete: STRUCTURED_CHILD_ENV_TO_DELETE
-    },
-    { clientInfo: ORCA_ACP_CLIENT_INFO }
-  )
+  let connection: ReturnType<typeof createAcpAgentConnection>
+  try {
+    // Spawn throws synchronously on values such as a NUL in an argument.
+    connection = createAcpAgentConnection(
+      {
+        command: launch.command,
+        args: [...launch.prefixArgs, ...agent.args],
+        cwd,
+        env,
+        envToDelete: STRUCTURED_CHILD_ENV_TO_DELETE
+      },
+      { clientInfo: ORCA_ACP_CLIENT_INFO }
+    )
+  } catch (error) {
+    await removeTree(cwd).catch(() => undefined)
+    health.error = errorText(error)
+    lastHealth.set(agentId, health)
+    return health
+  }
   const answered = <T>(work: Promise<T>, ms: number): Promise<T> =>
     waitForPromiseWithSignal(work, AbortSignal.timeout(ms))
   try {
@@ -128,6 +156,10 @@ export async function checkCustomAcpAgent(
       authMethod(method, agent.command)
     )
     if (signIn) {
+      // The agent may have been changed since its sign-ins were shown; only one it offers now runs.
+      if (!health.authMethods.some(({ id }) => id === signIn)) {
+        throw new Error('The agent no longer offers that sign-in. Check it again.')
+      }
       await answered(connection.authenticate(signIn), SIGN_IN_MS)
     }
     await answered(connection.start({ cwd, mcpServers: [] }), ANSWER_MS)

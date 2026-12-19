@@ -7,7 +7,13 @@ export type CustomAcpAuthMethod = {
   name: string
   description?: string
   /** Signs in by running the agent's command with these arguments in a terminal, not over ACP. */
-  terminal?: { command: string; args: string[]; env: Record<string, string> }
+  terminal?: {
+    command: string
+    args: string[]
+    env: Record<string, string>
+    /** The whole sign-in, quoted for the host's terminal; absent from older hosts. */
+    commandLine?: string
+  }
 }
 
 export type CustomAcpAgentHealth = {

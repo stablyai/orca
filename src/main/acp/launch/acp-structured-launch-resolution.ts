@@ -1,3 +1,4 @@
+import { isBuiltinAcpAgent } from './acp-agent-id'
 import {
   antigravityChatAuthEnvironment,
   launchAntigravityChatAuth
@@ -167,11 +168,13 @@ export function acpStructuredLaunchPart(
     // Only a folder with skills: these agents read it once, so a later link reaches them as a list.
     const linkedRoot = linked.projects.length > 0 ? linked.root : null
     const roots = [...(visuals ? [visuals.skill] : []), ...(linkedRoot ? [linkedRoot] : [])]
+    // Only a skill loader reads the version; a custom agent has none, so skip its probe.
+    const wantVersion = roots.length > 0 && (isBuiltinAcpAgent(spec.agent) || !!spec.skillRoots)
     // PATH may have changed since chat creation; a kept-only reattach never runs the program.
     const versioned = await resolveAcpVersionedSpec(
       invocation,
       basis,
-      { cwd, chat: identity.sessionId, wantVersion: roots.length > 0 },
+      { cwd, chat: identity.sessionId, wantVersion },
       deps.probeVersion
     )
     const { probedVersion, launchedVersion, spec: effectiveSpec } = versioned

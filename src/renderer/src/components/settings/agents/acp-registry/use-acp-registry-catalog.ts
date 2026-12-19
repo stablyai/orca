@@ -40,14 +40,18 @@ async function readCatalog(target: RuntimeClientTarget): Promise<CatalogRead> {
 
 type CatalogView = { key: string; catalog: AcpRegistryCatalog | null; error: string | null }
 
+const targetKeyOf = (target: RuntimeClientTarget): string =>
+  target.kind === 'local' ? '' : target.environmentId
+
 /** The ACP Registry as `target` lists it, read while `open`, with Install and Remove on that host. */
 export function useAcpRegistryCatalog(target: RuntimeClientTarget, open: boolean) {
-  const targetKey = target.kind === 'local' ? '' : target.environmentId
+  const targetKey = targetKeyOf(target)
   const [view, setView] = useState<CatalogView>({ key: targetKey, catalog: null, error: null })
   const [loading, setLoading] = useState(false)
   const targetRef = useRef(target)
   const requestRef = useRef(0)
-  const installedRef = useRef<string | null>(null)
+  // Each host's installed set as last read, kept while hidden so a change made meanwhile still shows.
+  const installedRef = useRef(new Map<string, string>())
   // A view read for another host is not shown while this host's first read is out.
   const current = view.key === targetKey ? view : { catalog: null, error: null }
 
@@ -58,7 +62,7 @@ export function useAcpRegistryCatalog(target: RuntimeClientTarget, open: boolean
   const refresh = useCallback(async (): Promise<void> => {
     const request = ++requestRef.current
     const readTarget = targetRef.current
-    const key = readTarget.kind === 'local' ? '' : readTarget.environmentId
+    const key = targetKeyOf(readTarget)
     setLoading(true)
     const read = await readCatalog(readTarget)
     if (request !== requestRef.current) {
@@ -75,15 +79,15 @@ export function useAcpRegistryCatalog(target: RuntimeClientTarget, open: boolean
     }
     // New chat menus list the host's agents from their own read; an install or removal changes them.
     const installed = installedKey(read.catalog)
-    if (installedRef.current !== null && installedRef.current !== installed) {
+    const baseline = installedRef.current.get(key)
+    if (baseline !== undefined && baseline !== installed) {
       void reloadHostStructuredAgents(readTarget)
     }
-    installedRef.current = installed
+    installedRef.current.set(key, installed)
     setView({ key, catalog: read.catalog, error: null })
   }, [])
 
   useEffect(() => {
-    installedRef.current = null
     if (open) {
       void refresh()
     }
@@ -94,16 +98,38 @@ export function useAcpRegistryCatalog(target: RuntimeClientTarget, open: boolean
     if (!open || !running) {
       return
     }
-    return installWindowVisibilityInterval({ run: () => void refresh(), intervalMs: PROGRESS_MS })
+    // One read at a time: a read slower than the pace would otherwise be superseded by the next.
+    let reading = false
+    return installWindowVisibilityInterval({
+      run: () => {
+        if (reading) {
+          return
+        }
+        reading = true
+        void refresh().finally(() => {
+          reading = false
+        })
+      },
+      intervalMs: PROGRESS_MS
+    })
   }, [open, running, refresh])
 
   const act = useCallback(
     async (method: 'acpRegistry.install' | 'acpRegistry.remove', id: string): Promise<void> => {
+      const actTarget = targetRef.current
+      const key = targetKeyOf(actTarget)
       try {
-        await callRuntimeRpc(targetRef.current, method, { id })
+        await callRuntimeRpc(actTarget, method, { id })
       } catch (failure) {
+        if (targetKeyOf(targetRef.current) !== key) {
+          return
+        }
         const message = failure instanceof Error ? failure.message : String(failure)
-        setView((previous) => ({ ...previous, error: message }))
+        setView((previous) => ({
+          key,
+          catalog: previous.key === key ? previous.catalog : null,
+          error: message
+        }))
         return
       }
       await refresh()

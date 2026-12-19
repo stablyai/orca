@@ -222,7 +222,7 @@ function SignInMethodRow({
               )}
             </div>
             <div className="font-mono text-xs break-all text-foreground/90 select-text">
-              {customAcpAgentCommandLine(method.terminal)}
+              {method.terminal.commandLine ?? customAcpAgentCommandLine(method.terminal)}
             </div>
           </>
         ) : null}

@@ -19,6 +19,7 @@ import {
   acpRegistryAgent,
   acpRegistryTarget,
   knownAcpRegistryAgent,
+  type AcpRegistryAgent,
   type AcpRegistryBinaryTarget
 } from './acp-registry-catalog'
 
@@ -75,13 +76,18 @@ export function acpRegistryTargetMember(target: AcpRegistryBinaryTarget): string
   return archiveFormat(target.archive) ? releaseMember(target.cmd) : null
 }
 
-/** This host's release of `registryId`, unless `accepts` turns its version or command down. */
-export async function acpRegistryReleasePin(
+/** This host's release of `registryId` with the listing it came from, unless `accepts` turns its
+ *  version or command down. */
+export async function acpRegistryRelease(
   registryId: string,
   label: string,
   accepts: (version: string, member: string) => boolean,
   signal?: AbortSignal
-): Promise<ManagedRuntimePin | null> {
+): Promise<{
+  pin: ManagedRuntimePin
+  listing: AcpRegistryAgent
+  target: AcpRegistryBinaryTarget
+} | null> {
   const key = acpRegistryTarget()
   const listing = key ? await acpRegistryAgent(registryId, signal) : null
   const target = key ? listing?.distribution.binary?.[key] : undefined
@@ -104,12 +110,16 @@ export async function acpRegistryReleasePin(
     return null
   }
   return {
-    version,
-    url: target.archive,
-    archiveSha256: sha256,
-    archiveBytes: bytes,
-    format,
-    executables: [member]
+    pin: {
+      version,
+      url: target.archive,
+      archiveSha256: sha256,
+      archiveBytes: bytes,
+      format,
+      executables: [member]
+    },
+    listing,
+    target
   }
 }
 
@@ -117,7 +127,7 @@ function fetchRegistryPin(
   managed: AcpRegistryManagedAgent,
   signal?: AbortSignal
 ): Promise<ManagedRuntimePin | null> {
-  return acpRegistryReleasePin(
+  return acpRegistryRelease(
     managed.registryId,
     managed.label,
     (version, member) => {
@@ -129,7 +139,7 @@ function fetchRegistryPin(
       )
     },
     signal
-  )
+  ).then((release) => release?.pin ?? null)
 }
 
 /** Answers its version on the release line the registry lists (e.g. `2026.11.17-f532c45` for `2026.11.17`). */

@@ -72,13 +72,17 @@ async function fetchRegistry(signal?: AbortSignal): Promise<ReadonlyMap<string, 
 const registry = hourlyLookup(fetchRegistry)
 
 /** Looked up at most hourly; a failed lookup answers from the last known registry. */
-async function readRegistry(signal?: AbortSignal): Promise<ReadonlyMap<string, AcpRegistryAgent>> {
+async function readRegistry(
+  signal?: AbortSignal,
+  onStale?: (error: unknown) => void
+): Promise<ReadonlyMap<string, AcpRegistryAgent>> {
   await registry.refresh(signal).catch((error: unknown) => {
     throwIfSignalAborted(signal)
     if (!registry.latest()) {
       throw error
     }
     console.warn('[acp-registry] lookup failed; using the last known registry:', error)
+    onStale?.(error)
   })
   return registry.latest() ?? new Map()
 }
@@ -90,8 +94,12 @@ export async function acpRegistryAgent(
   return (await readRegistry(signal)).get(id) ?? null
 }
 
-export async function acpRegistryAgents(signal?: AbortSignal): Promise<AcpRegistryAgent[]> {
-  return [...(await readRegistry(signal)).values()]
+/** `onStale` hears why a refresh failed when the last known registry answers instead. */
+export async function acpRegistryAgents(
+  signal?: AbortSignal,
+  onStale?: (error: unknown) => void
+): Promise<AcpRegistryAgent[]> {
+  return [...(await readRegistry(signal, onStale)).values()]
 }
 
 /** The last known listing of `id` without a lookup; undefined before the registry was read. */
