@@ -6,15 +6,17 @@ import type {
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { deriveExpectedGitLabProjectRef } from '../../../../../shared/gitlab/gitlab-project-ref-provenance'
 import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
 import { resolveComposerManualBranchNameChange } from '../../../../../shared/new-workspace/composer-branch-selection'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import { resolveGitLabMrStartPointForRepo } from '@/lib/source-control/review/gitlab-mr-start-point'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { getSmartGitHubSubmitResolution } from '@/lib/work-items/github/smart-github-submit'
-import type {
-  PendingSmartGitHubSubmitResolution,
-  SmartGitLabMrStartPointSelection
+import {
+  requiresGitLabMrProjectVerification,
+  type PendingSmartGitHubSubmitResolution,
+  type SmartGitLabMrStartPointSelection
 } from './source-selection-decisions'
 
 export function toGitHubPrStartPointResolution(
@@ -109,6 +111,7 @@ export async function resolvePendingGitLabMrStartPoint(
   ) {
     return { kind: 'none' }
   }
+  const expectedProjectRef = deriveExpectedGitLabProjectRef(startPointSelection.item)
   const resolved: GitLabMrStartPoint =
     startPointSelection.resolved ??
     (await resolveGitLabMrStartPointForRepo({
@@ -124,9 +127,12 @@ export async function resolvePendingGitLabMrStartPoint(
       ...(startPointSelection.item.isCrossRepository !== undefined
         ? { isCrossRepository: startPointSelection.item.isCrossRepository }
         : {}),
-      ...(startPointSelection.item.projectRef
-        ? { expectedProjectRef: startPointSelection.item.projectRef }
-        : {})
+      ...(expectedProjectRef ? { expectedProjectRef } : {}),
+      requireProjectRefVerification: requiresGitLabMrProjectVerification(
+        startPointSelection.item,
+        selectedRepo,
+        startPointSelection.retargeted
+      )
     }))
   startPointSelection.resolved = resolved
   const rawLiveOverride =

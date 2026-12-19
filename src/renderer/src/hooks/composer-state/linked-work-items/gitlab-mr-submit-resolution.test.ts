@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
+import * as runtimeRpcCall from '@/runtime/rpc/calls/runtime-rpc-call'
+import * as runtimeCapabilityProof from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { GitLabMrStartPoint } from '../../../../../shared/worktree/types'
@@ -72,7 +74,8 @@ describe('GitLab MR submit resolution', () => {
     expect(retargetReviewStartPointSelection(withResolved, 'repo-2')).toEqual({
       kind: 'gitlab-mr',
       repoId: 'repo-2',
-      item: mrItem
+      item: mrItem,
+      retargeted: true
     })
     expect(
       getInitialGitLabMrStartPointSelection({
@@ -128,7 +131,7 @@ describe('GitLab MR submit resolution', () => {
         sourceBranch: 'TASK-123',
         targetBranch: 'main',
         isCrossRepository: false,
-        expectedProjectRef: mrItem.projectRef
+        expectedProjectRef: { ...mrItem.projectRef, subfolder: '' }
       })
       expect(first).toEqual({
         kind: 'gitlab-mr-start-point',
@@ -364,5 +367,118 @@ describe('GitLab MR submit resolution', () => {
         fallbackName: 'sea-otter'
       })
     ).toBe('mr-42')
+  })
+
+  it('requires project-verify capability on retargeted remote MR resolution while allowing older same-host calls', async () => {
+    const remoteRepo: Repo = {
+      ...repo,
+      id: 'repo-remote',
+      executionHostId: 'runtime:env-2'
+    }
+    const rpcSpy = vi.spyOn(runtimeRpcCall, 'callRuntimeRpc').mockResolvedValue({
+      baseBranch: 'origin/TASK-123',
+      compareBaseRef: 'refs/remotes/origin/main',
+      pushTarget: { remoteName: 'origin', branchName: 'TASK-123' },
+      branchNameOverride: 'TASK-123'
+    })
+    const proofSpy = vi
+      .spyOn(runtimeCapabilityProof, 'runtimeEnvironmentCapabilityProof')
+      .mockResolvedValueOnce({ supported: false, runtimeId: 'r1', pairingRevision: 7 })
+      .mockResolvedValueOnce({ supported: true, runtimeId: 'r2', pairingRevision: 9 })
+
+    try {
+      const retargeted = {
+        kind: 'gitlab-mr' as const,
+        repoId: remoteRepo.id,
+        item: mrItem,
+        retargeted: true
+      }
+      await expect(
+        resolvePendingGitLabMrStartPoint({
+          isProjectGroupTarget: false,
+          linkedWorkItem: { ...linkedWorkItem, repoId: remoteRepo.id },
+          selectedRepo: remoteRepo,
+          selectedRepoIsGit: true,
+          startPointSelection: retargeted,
+          getCurrentBranchNameOverride: () => undefined,
+          isCurrentSelection: () => true,
+          setters: createSetters()
+        })
+      ).rejects.toThrow('cannot verify')
+      expect(rpcSpy).not.toHaveBeenCalled()
+
+      await resolvePendingGitLabMrStartPoint({
+        isProjectGroupTarget: false,
+        linkedWorkItem: { ...linkedWorkItem, repoId: remoteRepo.id },
+        selectedRepo: remoteRepo,
+        selectedRepoIsGit: true,
+        startPointSelection: retargeted,
+        getCurrentBranchNameOverride: () => undefined,
+        isCurrentSelection: () => true,
+        setters: createSetters()
+      })
+      expect(rpcSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: 'environment', environmentId: 'env-2' }),
+        'worktree.resolveMrBase',
+        expect.objectContaining({
+          expectedProjectRef: { ...mrItem.projectRef, subfolder: '' }
+        }),
+        expect.objectContaining({ expectedEnvironmentPairingRevision: 9 })
+      )
+
+      rpcSpy.mockClear()
+      proofSpy.mockClear()
+      await resolvePendingGitLabMrStartPoint({
+        isProjectGroupTarget: false,
+        linkedWorkItem: { ...linkedWorkItem, repoId: remoteRepo.id },
+        selectedRepo: remoteRepo,
+        selectedRepoIsGit: true,
+        startPointSelection: {
+          kind: 'gitlab-mr',
+          repoId: remoteRepo.id,
+          item: { ...mrItem, repoId: remoteRepo.id, repoHostId: 'runtime:env-2' }
+        },
+        getCurrentBranchNameOverride: () => undefined,
+        isCurrentSelection: () => true,
+        setters: createSetters()
+      })
+      expect(proofSpy).not.toHaveBeenCalled()
+      expect(rpcSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      rpcSpy.mockRestore()
+      proofSpy.mockRestore()
+    }
+  })
+
+  it('uses resolved branch name on submit after cleared stale edit state', async () => {
+    const startPointSelection = {
+      kind: 'gitlab-mr' as const,
+      repoId: repo.id,
+      item: mrItem,
+      branchOverrideEdited: false,
+      resolved: {
+        baseBranch: 'origin/TASK-123',
+        compareBaseRef: 'refs/remotes/origin/main',
+        pushTarget: { remoteName: 'origin', branchName: 'TASK-123' },
+        branchNameOverride: 'TASK-123'
+      }
+    }
+    const resolution = await resolvePendingGitLabMrStartPoint({
+      isProjectGroupTarget: false,
+      linkedWorkItem,
+      selectedRepo: repo,
+      selectedRepoIsGit: true,
+      startPointSelection,
+      getCurrentBranchNameOverride: () => undefined,
+      isCurrentSelection: () => true,
+      setters: createSetters()
+    })
+    expect(resolution).toEqual({
+      kind: 'gitlab-mr-start-point',
+      baseBranch: 'origin/TASK-123',
+      compareBaseRef: 'refs/remotes/origin/main',
+      pushTarget: { remoteName: 'origin', branchName: 'TASK-123' },
+      branchNameOverride: 'TASK-123'
+    })
   })
 })

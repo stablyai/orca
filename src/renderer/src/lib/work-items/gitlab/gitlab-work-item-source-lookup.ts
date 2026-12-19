@@ -22,15 +22,20 @@ type GitLabWorkItemListLookupArgs = GitLabSourceLookupArgs & {
   query?: string
 }
 
-function withRendererRepoId(item: Omit<GitLabWorkItem, 'repoId'> | GitLabWorkItem, repoId: string) {
-  return { ...item, repoId } as GitLabWorkItem
+function withRendererRepoId(
+  item: Omit<GitLabWorkItem, 'repoId'> | GitLabWorkItem,
+  repoId: string,
+  hostId?: GitLabWorkItem['repoHostId']
+): GitLabWorkItem {
+  const repoHostId = item.repoHostId ?? hostId
+  return { ...item, repoId, ...(repoHostId ? { repoHostId } : {}) }
 }
 
 export async function lookupGitLabWorkItemByPathForSource(
   args: GitLabWorkItemByPathLookupArgs
 ): Promise<GitLabWorkItem | null> {
   const item = await gitLabApiFor(args).workItemByPath(args)
-  return item ? withRendererRepoId(item, args.repoId) : null
+  return item ? withRendererRepoId(item, args.repoId, args.sourceContext?.hostId) : null
 }
 
 export async function listGitLabWorkItemsForSource(
@@ -39,6 +44,8 @@ export async function listGitLabWorkItemsForSource(
   const result = await gitLabApiFor(args).listWorkItems(args)
   return {
     ...result,
-    items: result.items.map((item) => withRendererRepoId(item, args.repoId))
+    items: result.items.map((item) =>
+      withRendererRepoId(item, args.repoId, args.sourceContext?.hostId)
+    )
   }
 }

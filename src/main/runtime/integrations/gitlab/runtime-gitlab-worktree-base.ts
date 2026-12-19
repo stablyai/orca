@@ -42,25 +42,35 @@ function normalizeGitLabPathSegment(value: string | undefined): string {
 
 function canonicalizeGitLabProjectRef(
   ref: GitLabProjectRef,
-  localWorktreeGitOptions: ReturnType<typeof getLocalProjectWorktreeGitOptions>
+  localWorktreeGitOptions: ReturnType<typeof getLocalProjectWorktreeGitOptions>,
+  allowConfiguredSubfolderFallback: boolean
 ): { host: string; path: string; subfolder: string } {
   const host = ref.host.trim().toLowerCase()
-  const configuredSubfolder = getGlabHostSubfolder(ref.host, null, localWorktreeGitOptions)
+  const subfolder =
+    ref.subfolder !== undefined
+      ? normalizeGitLabPathSegment(ref.subfolder)
+      : allowConfiguredSubfolderFallback
+        ? normalizeGitLabPathSegment(getGlabHostSubfolder(ref.host, null, localWorktreeGitOptions))
+        : ''
   return {
     host,
     path: normalizeGitLabPathSegment(ref.path),
-    subfolder:
-      normalizeGitLabPathSegment(ref.subfolder) || normalizeGitLabPathSegment(configuredSubfolder)
+    subfolder
   }
 }
 
 function sameGitLabProjectRef(
   left: GitLabProjectRef,
   right: GitLabProjectRef,
-  localWorktreeGitOptions: ReturnType<typeof getLocalProjectWorktreeGitOptions>
+  localWorktreeGitOptions: ReturnType<typeof getLocalProjectWorktreeGitOptions>,
+  leftAllowConfiguredSubfolderFallback: boolean
 ): boolean {
-  const a = canonicalizeGitLabProjectRef(left, localWorktreeGitOptions)
-  const b = canonicalizeGitLabProjectRef(right, localWorktreeGitOptions)
+  const a = canonicalizeGitLabProjectRef(
+    left,
+    localWorktreeGitOptions,
+    leftAllowConfiguredSubfolderFallback
+  )
+  const b = canonicalizeGitLabProjectRef(right, localWorktreeGitOptions, true)
   return a.host === b.host && a.path === b.path && a.subfolder === b.subfolder
 }
 
@@ -129,11 +139,22 @@ async function resolveGitLabMrBaseInRepo(
     if (!projectRef) {
       return reviewStartPointFailure('gitlab.projectNotFound')
     }
-    if (
-      args.expectedProjectRef &&
-      !sameGitLabProjectRef(projectRef, args.expectedProjectRef, localWorktreeGitOptions)
-    ) {
-      return reviewStartPointFailure('gitlab.projectMismatch')
+    if (args.expectedProjectRef) {
+      const remoteUrl = await gitExec(['remote', 'get-url', remote]).then(
+        ({ stdout }) => stdout.trim(),
+        () => ''
+      )
+      const destinationIsHttp = /^https?:\/\//i.test(remoteUrl)
+      if (
+        !sameGitLabProjectRef(
+          projectRef,
+          args.expectedProjectRef,
+          localWorktreeGitOptions,
+          !destinationIsHttp
+        )
+      ) {
+        return reviewStartPointFailure('gitlab.projectMismatch')
+      }
     }
     if (!sourceBranch) {
       const item = await getWorkItemByProjectRef(

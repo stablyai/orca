@@ -30,6 +30,7 @@ type GitLabProviderSelectionInput = Pick<
 
 import { useCallback } from 'react'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
+import { deriveExpectedGitLabProjectRef } from '../../../../../shared/gitlab/gitlab-project-ref-provenance'
 import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import {
   buildGitLabWorkspaceSource as toGitLabLinkedWorkItem,
@@ -41,7 +42,10 @@ import { resolveGitLabMrStartPointForRepo } from '@/lib/source-control/review/gi
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import type { SmartGitLabMrStartPointSelection } from './source-selection-decisions'
+import {
+  requiresGitLabMrProjectVerification,
+  type SmartGitLabMrStartPointSelection
+} from './source-selection-decisions'
 
 export function useGitLabProviderSelection(input: GitLabProviderSelectionInput) {
   const {
@@ -122,6 +126,7 @@ export function useGitLabProviderSelection(input: GitLabProviderSelectionInput) 
       }
       smartSourceSelectionRef.current = startPointSelection
       // Picking an MR to create from is a user act: it may start the repo's stopped WSL distro.
+      const expectedProjectRef = deriveExpectedGitLabProjectRef(item)
       void resolveGitLabMrStartPointForRepo({
         repoId: runRepo.id,
         mrIid: item.number,
@@ -131,7 +136,8 @@ export function useGitLabProviderSelection(input: GitLabProviderSelectionInput) 
         ...(item.isCrossRepository !== undefined
           ? { isCrossRepository: item.isCrossRepository }
           : {}),
-        ...(item.projectRef ? { expectedProjectRef: item.projectRef } : {})
+        ...(expectedProjectRef ? { expectedProjectRef } : {}),
+        requireProjectRefVerification: requiresGitLabMrProjectVerification(item, runRepo)
       })
         .then((result) => {
           if (smartSourceSelectionRef.current !== startPointSelection) {
@@ -154,6 +160,8 @@ export function useGitLabProviderSelection(input: GitLabProviderSelectionInput) 
           if (smartSourceSelectionRef.current !== startPointSelection) {
             return
           }
+          startPointSelection.branchOverrideEdited = false
+          delete startPointSelection.editedBranchNameOverride
           setBaseBranch(undefined)
           setCompareBaseRef(undefined)
           setPushTarget(undefined)

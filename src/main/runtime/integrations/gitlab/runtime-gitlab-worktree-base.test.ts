@@ -8,6 +8,8 @@ import * as compareBaseRefFetch from '../../../git/remotes/compare-base-ref-fetc
 import * as gitlabKnownHostProbe from '../../../gitlab/projects/gitlab-known-host-probe'
 import * as gitlabProjectRefResolution from '../../../gitlab/projects/gitlab-project-ref-resolution'
 import { isAllowedPushTargetRemoteConflict } from '../reviews/selected-review-branch'
+import { deriveExpectedGitLabProjectRef } from '../../../../shared/gitlab/gitlab-project-ref-provenance'
+import { WorktreeResolveMrBase } from '../../../../shared/rpc-contract/workspaces/worktree-params'
 import { resolveCreateBranchName } from '../../workspaces/creation/runtime-worktree-create-git'
 import { resolveRuntimeGitLabWorktreeBase } from './runtime-gitlab-worktree-base'
 
@@ -306,5 +308,76 @@ describe('resolveRuntimeGitLabWorktreeBase', () => {
       branchNameOverride: 'TASK-123'
     })
     expect(fetchSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('distinguishes known web root subfolder="" from mounted subfolder across HTTP and SSH', async () => {
+    const { repo } = await createRepoFixture()
+    vi.spyOn(gitlabKnownHostProbe, 'getGlabKnownHosts').mockResolvedValue(['code.example.com'])
+    vi.spyOn(gitlabKnownHostProbe, 'getGlabHostSubfolder').mockImplementation((host) =>
+      host.trim().toLowerCase() === 'code.example.com' ? 'gitlab' : undefined
+    )
+    const fetchSpy = vi.spyOn(compareBaseRefFetch, 'fetchReviewHead')
+
+    expect(
+      deriveExpectedGitLabProjectRef({
+        projectRef: { host: 'code.example.com', path: 'group/repo' },
+        url: 'https://code.example.com/group/repo/-/merge_requests/42'
+      })
+    ).toEqual({ host: 'code.example.com', path: 'group/repo', subfolder: '' })
+    expect(
+      deriveExpectedGitLabProjectRef({
+        projectRef: { host: 'code.example.com', path: 'group/repo' },
+        url: 'https://code.example.com/gitlab/group/repo/-/merge_requests/42'
+      })
+    ).toEqual({ host: 'code.example.com', path: 'group/repo', subfolder: 'gitlab' })
+    expect(
+      WorktreeResolveMrBase.parse({
+        repo: `id:${repo.id}`,
+        mrIid: 42,
+        expectedProjectRef: { host: 'code.example.com', path: 'group/repo', subfolder: '' }
+      }).expectedProjectRef
+    ).toEqual({ host: 'code.example.com', path: 'group/repo', subfolder: '' })
+
+    vi.spyOn(gitlabProjectRefResolution, 'getProjectRefForRemote').mockImplementation(
+      async (_repoPath, remote) =>
+        remote === 'origin' ? { host: 'code.example.com', path: 'group/repo' } : null
+    )
+    const rootExpectedVsMountedSsh = await resolveRuntimeGitLabWorktreeBase(
+      {
+        repoSelector: `id:${repo.id}`,
+        mrIid: 42,
+        sourceBranch: 'TASK-123',
+        targetBranch: 'main',
+        isCrossRepository: false,
+        expectedProjectRef: { host: 'code.example.com', path: 'group/repo', subfolder: '' }
+      },
+      { store: {}, resolveRepo: async () => repo }
+    )
+    expect(rootExpectedVsMountedSsh).toEqual({
+      error: 'Selected GitLab MR belongs to a different GitLab project.',
+      errorCode: 'gitlab.projectMismatch'
+    })
+    expect(fetchSpy).not.toHaveBeenCalled()
+
+    await gitExecFileAsync(
+      ['remote', 'set-url', 'origin', 'https://code.example.com/group/repo.git'],
+      { cwd: repo.path }
+    )
+    const mountedExpectedVsRootHttp = await resolveRuntimeGitLabWorktreeBase(
+      {
+        repoSelector: `id:${repo.id}`,
+        mrIid: 42,
+        sourceBranch: 'TASK-123',
+        targetBranch: 'main',
+        isCrossRepository: false,
+        expectedProjectRef: { host: 'code.example.com', path: 'group/repo', subfolder: 'gitlab' }
+      },
+      { store: {}, resolveRepo: async () => repo }
+    )
+    expect(mountedExpectedVsRootHttp).toEqual({
+      error: 'Selected GitLab MR belongs to a different GitLab project.',
+      errorCode: 'gitlab.projectMismatch'
+    })
+    expect(fetchSpy).not.toHaveBeenCalled()
   })
 })

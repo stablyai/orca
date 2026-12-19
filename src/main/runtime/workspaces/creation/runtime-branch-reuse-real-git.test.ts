@@ -288,6 +288,43 @@ describe('explicit branch reuse with real Git', () => {
     expect(picked.worktreePath).toBe(join(f.workspaceRoot, 'My-workspace-2'))
     expect(picked.branchName).toBe(f.branch)
   })
+
+  it('never implicitly adopts an idle local branch for a commit-SHA base', async () => {
+    const f = await fixture()
+    const mrHeadSha = await git(f.repoPath, 'rev-parse', 'HEAD')
+    await git(f.repoPath, 'branch', 'TASK-123', mrHeadSha)
+    const pathClaim = openWorktreeCreatePathClaim()
+    let picked: Awaited<ReturnType<typeof resolveRuntimeLocalWorktreeCreateCandidate>>
+    try {
+      picked = await resolveRuntimeLocalWorktreeCreateCandidate({
+        request: {
+          repoSelector: 'repo',
+          name: 'MR 42',
+          baseBranch: mrHeadSha,
+          branchNameOverride: 'TASK-123'
+        },
+        repo: { id: 'repo', path: f.repoPath, displayName: 'Repo', badgeColor: '', addedAt: 0 },
+        settings: { workspaceDir: f.workspaceRoot, nestWorkspaces: false, branchPrefix: '' },
+        worktreePathSettings: { workspaceDir: f.workspaceRoot, nestWorkspaces: false },
+        workspaceRoot: f.workspaceRoot,
+        username: '',
+        baseBranch: mrHeadSha,
+        remoteTrackingBase: null,
+        localWorktreeGitOptions: {},
+        pathClaim
+      })
+    } finally {
+      pathClaim.release()
+    }
+    expect(picked.checkoutExistingBranch).toBe(false)
+    expect(picked.branchName).toBe('TASK-123-2')
+
+    await git(f.repoPath, 'checkout', '--quiet', 'TASK-123')
+    await git(f.repoPath, 'commit', '--quiet', '--allow-empty', '-m', 'concurrent move')
+    await git(f.repoPath, 'checkout', '--quiet', 'main')
+    await addWorktree(f.repoPath, picked.worktreePath, picked.branchName, mrHeadSha, false, false)
+    expect(await git(picked.worktreePath, 'rev-parse', 'HEAD')).toBe(mrHeadSha)
+  })
 })
 
 describe('cleanup ownership before candidate fallbacks', () => {

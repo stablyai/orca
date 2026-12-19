@@ -242,7 +242,7 @@ export function retargetReviewStartPointSelection(
   }
   return selection.kind === 'github-pr'
     ? { kind: 'github-pr', repoId, item: selection.item }
-    : { kind: 'gitlab-mr', repoId, item: selection.item }
+    : { kind: 'gitlab-mr', repoId, item: selection.item, retargeted: true }
 }
 
 export function getMatchingLinkedTaskSourceContext(

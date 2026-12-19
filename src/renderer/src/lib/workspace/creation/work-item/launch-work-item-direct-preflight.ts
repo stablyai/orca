@@ -31,6 +31,7 @@ import type { ProjectLaunchContext } from '../../../../../../shared/rpc-contract
 
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
+import { deriveExpectedGitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-project-ref-provenance'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type {
   GitHubPrStartPoint,
@@ -71,8 +72,10 @@ export async function resolveDirectMrStartPoint(
     baseRefName?: string
     isCrossRepository?: boolean
     projectRef?: GitLabProjectRef
+    url?: string
   } = {}
 ): Promise<GitLabMrStartPoint> {
+  const expectedProjectRef = deriveExpectedGitLabProjectRef(hints)
   return resolveGitLabMrStartPointForRepo({
     repoId,
     mrIid,
@@ -80,7 +83,7 @@ export async function resolveDirectMrStartPoint(
     sourceBranch: hints.branchName,
     targetBranch: hints.baseRefName,
     isCrossRepository: hints.isCrossRepository,
-    ...(hints.projectRef ? { expectedProjectRef: hints.projectRef } : {})
+    ...(expectedProjectRef ? { expectedProjectRef } : {})
   })
 }
 

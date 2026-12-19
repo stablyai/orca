@@ -42,6 +42,7 @@ import type {
   GitPushTarget,
   Worktree
 } from '../../../shared/worktree/types'
+import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
 import { getLocalGitHubPrForBranch } from '../../github/client/lookup/local-worktree-branch-pr'
 import { isGitHubHostAuthenticated } from '../../github/repositories/github-enterprise-repository'
 import { addWorktree } from '../../git/worktrees/creation/worktree-add'
@@ -1450,7 +1451,10 @@ async function performLocalWorktreeCreate(
         const preferExistingBranch = Boolean(
           args.branchNameOverride || selectedExistingLocalBranchName
         )
-        const allowImplicitReuse = args.branchIntent !== 'create-new' && !exactName
+        const allowImplicitReuse =
+          args.branchIntent !== 'create-new' &&
+          !exactName &&
+          (Boolean(remoteTrackingBase) || !isFullGitObjectId(namingBaseBranch))
         checkoutExistingBranch =
           allowImplicitReuse && preferExistingBranch && (await tryExistingBranch(branchName))
         if (exactName) {

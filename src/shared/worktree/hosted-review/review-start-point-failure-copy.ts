@@ -10,6 +10,8 @@ export const REVIEW_START_POINT_FAILURE_COPY = {
   'github.headShaEmpty': 'Empty SHA resolving PR #{{number}} head.',
   'gitlab.projectNotFound': 'No GitLab project found for this repository.',
   'gitlab.projectMismatch': 'Selected GitLab MR belongs to a different GitLab project.',
+  'gitlab.projectVerificationUnsupported':
+    'Destination host cannot verify that this GitLab MR belongs to the same project. Update the host or select the MR on that host.',
   'gitlab.mrNotFound': 'MR !{{number}} not found.',
   'gitlab.mrSourceBranchMissing': 'MR !{{number}} has no source branch.',
   'gitlab.forkHeadUnresolved': 'Could not resolve fork MR !{{number}} head after fetch.'

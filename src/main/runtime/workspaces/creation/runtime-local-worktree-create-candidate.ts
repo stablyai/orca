@@ -1,5 +1,6 @@
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { WorktreeCreateCollisionError } from '../../../../shared/new-workspace/worktree-create-collision'
+import { isFullGitObjectId } from '../../../git/refs/resolution/commit-object-ref'
 import { getLocalGitHubPrForBranch } from '../../../github/client/lookup/local-worktree-branch-pr'
 import {
   computeWorktreePath,
@@ -169,6 +170,7 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
       args.username,
       args.localWorktreeGitOptions
     )
+    const commitBasedBase = !args.remoteTrackingBase && isFullGitObjectId(args.baseBranch)
     const resolvedBranch = await resolveCandidateBranchConflict({
       repoPath: args.repo.path,
       branchName,
@@ -177,7 +179,8 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
       preferExistingBranch: Boolean(
         args.request.branchNameOverride || selectedExistingLocalBranchName
       ),
-      allowImplicitReuse: args.request.branchIntent !== 'create-new' && !exactName,
+      allowImplicitReuse:
+        args.request.branchIntent !== 'create-new' && !exactName && !commitBasedBase,
       gitOptions: args.localWorktreeGitOptions
     })
     branchName = resolvedBranch.branchName

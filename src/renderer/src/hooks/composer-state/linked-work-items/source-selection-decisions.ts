@@ -5,6 +5,11 @@ import type {
 } from '../../../../../shared/worktree/types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
+import {
+  getRepoExecutionHostId,
+  normalizeExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import type { Repo } from '../../../../../shared/repository/repo-types'
 import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import type { SmartGitHubSubmitResolution } from '@/lib/work-items/github/smart-github-submit'
@@ -45,6 +50,22 @@ export type SmartGitLabMrStartPointSelection = {
   resolved?: GitLabMrStartPoint
   branchOverrideEdited?: boolean
   editedBranchNameOverride?: string | undefined
+  retargeted?: boolean
+}
+
+export function requiresGitLabMrProjectVerification(
+  item: Pick<GitLabWorkItem, 'repoId' | 'repoHostId'>,
+  targetRepo: Repo,
+  retargeted?: boolean
+): boolean {
+  if (retargeted === true || item.repoId !== targetRepo.id) {
+    return true
+  }
+  return (
+    item.repoHostId !== undefined &&
+    normalizeExecutionHostId(item.repoHostId) !==
+      normalizeExecutionHostId(getRepoExecutionHostId(targetRepo))
+  )
 }
 
 export type SmartSourceSelection =

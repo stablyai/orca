@@ -217,7 +217,7 @@ export const WorktreeResolveMrBase = lazyZodSchema(() =>
       .object({
         host: z.string().min(1),
         path: z.string().min(1),
-        subfolder: OptionalString
+        subfolder: OptionalPlainString
       })
       .optional(),
     /** The user creating from the MR; older hosts drop it. */
