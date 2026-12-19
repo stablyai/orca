@@ -87,6 +87,8 @@ export function launchOrcaApp(): void {
     )
     spawnDetached(overrideExecutable, pinned.args, {
       ...getExecutableSpawnOptions(overrideExecutable),
+      // Why: the app outlives the caller's terminal; a deleted worktree cwd breaks its codex/Node children.
+      cwd: resolveAppChildCwd(userDataPath),
       env: pinned.env
     })
     return
@@ -109,7 +111,10 @@ export function launchOrcaApp(): void {
       appLaunchEnv(),
       userDataPath
     )
-    spawnDetached(process.execPath, pinned.args, { env: pinned.env })
+    spawnDetached(process.execPath, pinned.args, {
+      cwd: resolveAppChildCwd(userDataPath),
+      env: pinned.env
+    })
     return
   }
 
