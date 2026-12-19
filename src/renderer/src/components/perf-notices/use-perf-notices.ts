@@ -70,7 +70,10 @@ async function nextNotice(
 ): Promise<PerfNotice | null> {
   // Why: a notice that can't show (off, snoozed, capped) never pays for its reading.
   if (mayShow('disk-almost-full', now) || mayShow('memory-pressure', now)) {
-    const signals = await window.api.memory.readPerfNoticeSignals()
+    // Why: disk-off must not pay for (or wait on) a workspace disk scan for a memory-only warning.
+    const signals = await window.api.memory.readPerfNoticeSignals({
+      includeDisk: mayShow('disk-almost-full', now)
+    })
     if (blocked()) {
       return null
     }

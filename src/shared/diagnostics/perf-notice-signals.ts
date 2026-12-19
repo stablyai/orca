@@ -6,6 +6,9 @@ export type PerfNoticeSignals = {
 
 export type PerfNoticeDisk = { freeBytes: number; totalBytes: number }
 
+/** includeDisk false is a memory-only request: main must not start or wait for a disk scan. */
+export type PerfNoticeSignalRequest = { includeDisk?: boolean }
+
 /** On Windows the swap fields are the commit limit and its remaining headroom, not a swap file.
  *  Each field is null when its reading is unavailable, so a valid swap reading can still
  *  count when physical availability is unknown. */

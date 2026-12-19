@@ -4,6 +4,7 @@ import {
   isDiskAlmostFull,
   type PerfNoticeDisk,
   type PerfNoticeMemory,
+  type PerfNoticeSignalRequest,
   type PerfNoticeSignals
 } from '../../shared/diagnostics/perf-notice-signals'
 import { getLoadedBrowserHub, type BrowserHub } from '../browser/hub/browser-hub-loader'
@@ -92,9 +93,17 @@ function readMemorySignal(): PerfNoticeMemory | null {
   }
 }
 
-/** Cached for 10 minutes per set of roots. Callers share the scan and its deadline. */
-export function readPerfNoticeSignals(store: PerfNoticeSignalStore): Promise<PerfNoticeSignals> {
+/** Cached for 10 minutes per set of roots. Callers share the scan and its deadline.
+ *  A memory-only request (includeDisk false) returns immediately: it never starts,
+ *  joins, or waits for a disk scan, so a slow scan cannot delay the memory warning. */
+export function readPerfNoticeSignals(
+  store: PerfNoticeSignalStore,
+  request?: PerfNoticeSignalRequest
+): Promise<PerfNoticeSignals> {
   const memory = readMemorySignal()
+  if (request?.includeDisk === false) {
+    return Promise.resolve({ disk: null, memory })
+  }
   const roots = localWorktreeRoots(store)
   const key = [...roots.values()].join('\0')
   if (!topology || topology.key !== key) {

@@ -100,3 +100,16 @@ it('discards an in-flight reading from a volume removed from the workspace catal
     memory: null
   })
 })
+
+it('a memory-only request never starts or waits for a disk scan', async () => {
+  const { readPerfNoticeSignals } = await import('./perf-notice-signals')
+  // A hung volume: joined or started, this scan would hold the reply to its deadline.
+  statfs.mockImplementation(() => new Promise(() => {}))
+  const store = diskStore([hungWorkspace])
+
+  await expect(readPerfNoticeSignals(store, { includeDisk: false })).resolves.toEqual({
+    disk: null,
+    memory: null
+  })
+  expect(statfs).not.toHaveBeenCalled()
+})
