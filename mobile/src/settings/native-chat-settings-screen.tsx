@@ -2,6 +2,10 @@ import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Platform } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import { ComposerUsageDisplayPicker } from '../composer-usage/ComposerUsageDisplayPicker'
+import { ComposerUsageWindowPicker } from '../composer-usage/ComposerUsageWindowPicker'
+import { ComposerUsagePositionPicker } from '../composer-usage/ComposerUsagePositionPicker'
+import { UsagePaceColorThresholdsPicker } from '../composer-usage/UsagePaceColorThresholdsPicker'
 import { ListRow } from '../components/list/ListGroup'
 import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
@@ -124,6 +128,19 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
             />
           </SettingsSection>
         ) : null}
+
+        <SettingsSection
+          title={t('settings.nativeChatSettingsScreen.composerUsageHeading', 'USAGE METERS')}
+          footer={t(
+            'settings.nativeChatSettingsScreen.composerUsageDescription',
+            'Chat and agent terminal composers, and the side rail rings, show your chosen window as used or left. Tap a meter or ring for every window, reset times and pace.'
+          )}
+        >
+          <ComposerUsageWindowPicker inSettings />
+          <ComposerUsageDisplayPicker inSettings />
+          <ComposerUsagePositionPicker inSettings />
+          <UsagePaceColorThresholdsPicker inSettings />
+        </SettingsSection>
       </SettingsScreen>
     </GestureHandlerRootView>
   )
