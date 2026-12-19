@@ -19,5 +19,5 @@ export function noteWorktreeAgentActivity(state: AppState, worktreeId: string): 
   ) {
     return
   }
-  state.bumpWorktreeActivity(worktreeId)
+  state.bumpWorktreeActivity(worktreeId, { allowActiveReorder: true })
 }

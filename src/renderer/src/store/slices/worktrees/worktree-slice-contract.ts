@@ -263,7 +263,7 @@ export type WorktreeSlice = {
     link: TerminalGitHubPRLink,
     context?: WorkspaceReferenceObservationContext
   ) => void
-  bumpWorktreeActivity: (worktreeId: string) => void
+  bumpWorktreeActivity: (worktreeId: string, options?: { allowActiveReorder?: boolean }) => void
   /** User-activation-only recency stamp; ignore non-increasing timestamps (cmd-j-empty-query-ordering.md). */
   markWorktreeVisited: (
     worktreeId: string,
