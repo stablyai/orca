@@ -75,7 +75,7 @@ describe('pairing verification cancellation', () => {
     expect(await listEnvironments(userDataPath)).toEqual([])
   })
 
-  it('saves the accepted replacement when abort arrives as the host accepts the proposal', async () => {
+  it('still exchanges the ticket when an abort lands after the save committed', async () => {
     const userDataPath = mkdtempSync(join(tmpdir(), 'orca-pairing-commit-'))
     dirs.push(userDataPath)
     const controller = new AbortController()
@@ -107,18 +107,21 @@ describe('pairing verification cancellation', () => {
     expect(environments[0]?.endpoints[0]?.deviceToken).toBe(exchangedToken)
   })
 
-  it('returns cancelled and saves nothing when abort lands during the exchange proposal', async () => {
+  it('returns cancelled and saves nothing when abort lands during verification', async () => {
     const userDataPath = mkdtempSync(join(tmpdir(), 'orca-pairing-precommit-'))
     dirs.push(userDataPath)
     const controller = new AbortController()
     const stages: string[] = []
     socket.send.mockImplementation(async (_connection: unknown, method: string) => {
       if (method === 'status.get') {
+        await new Promise((_resolve, reject) => {
+          controller.signal.addEventListener(
+            'abort',
+            () => reject(Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' })),
+            { once: true }
+          )
+        })
         return { ok: true, result: HOST_STATUS }
-      }
-      if (method === 'pairing.exchangeTicket') {
-        controller.abort()
-        throw new Error('aborted')
       }
       throw new Error(`unexpected method ${method}`)
     })

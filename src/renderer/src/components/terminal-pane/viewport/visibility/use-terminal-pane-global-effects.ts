@@ -296,5 +296,5 @@ export function useTerminalPaneGlobalEffects({
 
   useTerminalProgrammaticPasteEvent({ tabId, managerRef, paneTransportsRef })
 
-  useTerminalDictationInsertEvent({ isActiveRef, managerRef, paneTransportsRef, tabId })
+  useTerminalDictationInsertEvent({ isActiveRef, managerRef, paneTransportsRef, tabId, worktreeId })
 }

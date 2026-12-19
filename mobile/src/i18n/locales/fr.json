@@ -556,7 +556,13 @@
       "scheduling": "Planification",
       "scheduled": "Planifié",
       "opensDetails": "Ouvre les détails",
-      "loadedSkill": "Skill {{value0}} chargée"
+      "loadedSkill": "Skill {{value0}} chargée",
+      "checkingSubagents": "Vérification des sous-agents",
+      "checkedSubagents": "Sous-agents vérifiés",
+      "stoppingSubagent": "Arrêt d’un sous-agent",
+      "stoppedSubagent": "Sous-agent arrêté",
+      "stoppingSubagents": "Arrêt de tous les sous-agents",
+      "stoppedSubagents": "Tous les sous-agents arrêtés"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Réessayer le message complet",
@@ -3134,7 +3140,8 @@
       "bots": "Bots",
       "chooseComputer": "{{desktop}}, choisir un autre ordinateur",
       "more": "Plus",
-      "activity": "Activité"
+      "activity": "Activité",
+      "sessions": "Sessions"
     },
     "usage": {
       "active": "Actif",
@@ -3182,7 +3189,15 @@
       "filterPaused": "En pause",
       "filterPausedLabel": "Afficher les bots en pause",
       "clearSearchAndFilters": "Effacer la recherche et les filtres",
-      "new": "Nouveau bot ou groupe"
+      "new": "Nouveau bot ou groupe",
+      "loading": "Chargement des bots…",
+      "unavailable": "Bots indisponibles",
+      "checkComputers": "Vérifiez les connexions de vos ordinateurs dans Activité.",
+      "openFeed": "Ouvrir Activité",
+      "pairTitle": "Vos bots sur mobile",
+      "firstBody": "Choisissez un modèle ou décrivez ce que votre bot doit faire.",
+      "discoveryFailed": "Impossible de charger les serveurs de {{host}}.",
+      "readFailed": "Impossible de charger les bots de {{host}}."
     },
     "computers": {
       "pairComputer": "Appairer un ordinateur"
@@ -3263,7 +3278,6 @@
       "versions": "{{installed}} → {{latest}}",
       "addsModels": "{{versions}} · ajoute {{models}}",
       "update": "Mettre à jour",
-      "commandCopied": "Commande copiée",
       "commandNotCopied": "Impossible de copier la commande",
       "title": "Mises à jour",
       "updateAll": "Tout mettre à jour",
@@ -4535,7 +4549,8 @@
       "securing": "Sécurisation"
     },
     "routeScreen": {
-      "openingWorkspace": "Ouverture de l'espace de travail"
+      "openingWorkspace": "Ouverture de l'espace de travail",
+      "openingItem": "Ouverture de l'élément"
     },
     "sheets": {
       "browser": "Navigateur",
@@ -7388,16 +7403,10 @@
       "workers_many": "{{count}} workers",
       "workers_one": "{{count}} worker",
       "workers_other": "{{count}} workers",
-      "noMatches": "Aucun agent ne correspond à « {{query}} »",
-      "emptyTitle": "Aucun agent en cours d'exécution",
-      "emptyBody": "Démarrez un agent dans n'importe quel espace de travail : il apparaîtra ici.",
       "unread": "Non lu",
       "hideWorkers": "Masquer {{workers}}",
       "showWorkers": "Afficher {{workers}}",
-      "pairComputer": "Appairez un ordinateur pour voir ses agents ici.",
       "noComputerTitle": "Aucun ordinateur connecté",
-      "noComputerBody": "Les agents s’affichent ici dès qu’un ordinateur se connecte.",
-      "loading": "Chargement des agents…",
       "showMore": "Afficher {{shown}} de plus",
       "remaining": "{{left}} restants",
       "showMoreWorkspaces_one": "Afficher {{count}} espace de travail de plus",
@@ -7438,9 +7447,6 @@
       "markAllRead": "Tout marquer comme lu",
       "clearFinished": "Retirer les agents terminés",
       "more": "Plus"
-    },
-    "search": {
-      "placeholder": "Rechercher des agents"
     },
     "sections": {
       "needsYou": "Nécessitent votre attention",
@@ -7511,10 +7517,7 @@
       "itemMissing": "Cet élément ne se trouve pas sur cet ordinateur."
     },
     "activity": {
-      "loading": "Chargement de l’activité…",
-      "unavailable": "L’activité est indisponible sur cet hôte.",
-      "readFailedTitle": "Impossible de charger l’activité",
-      "unavailableTitle": "Activité indisponible"
+      "loading": "Chargement de l’activité…"
     },
     "settings": {
       "remove": "Supprimer",
@@ -7552,7 +7555,6 @@
       "orcaAccount": "Compte Orca",
       "folder": "Dossier",
       "copyPath": "Copier le chemin",
-      "pathCopied": "Chemin copié",
       "withAccess": "{{service}} : {{people}} avec accès",
       "requests_one": "{{count}} demande",
       "requests_other": "{{count}} demandes",
@@ -8170,7 +8172,8 @@
         "planning": "Planification et documents",
         "ops": "Exploitation",
         "personal": "Assistant personnel"
-      }
+      },
+      "exampleReply": "Exemple de réponse"
     },
     "tidyUp": {
       "nowRunning": "Rangement déjà en cours.",
@@ -8463,10 +8466,11 @@
       },
       "empty": {
         "title": "Aucun élément pour le moment",
-        "body": "Lorsque {{bot}} prend en charge quelque chose pour vous, cela apparaît ici avec ce qu’il fait et ce dont il a besoin de votre part.",
         "needsYou": "Rien à traiter.",
         "allClear": "Rien à traiter",
-        "filtered": "Aucun élément ne correspond."
+        "filtered": "Aucun élément ne correspond.",
+        "work": "Les tâches et les questions de {{bot}} s’afficheront ici.",
+        "openHome": "Ouvrir le chat principal"
       },
       "toast": {
         "markedDone": "Marqué comme terminé : {{title}}",
@@ -8831,7 +8835,8 @@
       "title": "Nom et image",
       "mascot": "Mascotte",
       "choosePhoto": "Choisir dans Photos",
-      "slackToo": "Modifie aussi l’image de votre bot dans Slack."
+      "slackToo": "Modifie aussi l’image de votre bot dans Slack.",
+      "profile": "Profil du bot"
     },
     "agentSwitch": {
       "title": "Passer {{name}} à {{agent}} ?",
@@ -9084,13 +9089,11 @@
       "showFewer": "Afficher moins",
       "title": "Chats",
       "search": "Rechercher des chats et des workers",
-      "noMatch": "Aucun chat ni worker ne correspond.",
       "empty": "Les chats annexes, les fils Slack et Linear et les exécutions d’automatisation apparaissent ici, chacun avec les workers qu’il lance.",
       "newTag": "Nouveau",
       "olderStep": "Afficher 8 de plus · {{count}} plus anciens",
       "older": "Afficher les plus anciens ({{count}})",
       "terminalRunDesktopOnly": "Exécution dans le terminal · à ouvrir dans Automatisations sur l’ordinateur",
-      "searchFailed": "Impossible de rechercher dans les chats de ce bot.",
       "searchRetry": "Réessayer",
       "handedOverInline": "transmis",
       "fromClosedChatInline": "d’un chat fermé",
@@ -9113,7 +9116,15 @@
       "open": "Ouvrir",
       "delete": "Supprimer le chat",
       "noMessages": "Aucun message pour l’instant",
-      "kindConnector": "Chat {{source}}"
+      "kindConnector": "Chat {{source}}",
+      "noResults": "Essayez un autre nom de chat ou de worker.",
+      "searchFailedTitle": "Impossible de rechercher dans les chats",
+      "searching": "Recherche de chats et de workers…",
+      "loading": "Chargement des chats…",
+      "none": "Aucun chat pour l’instant",
+      "noneBody": "Vos conversations avec {{bot}} s’afficheront ici.",
+      "refreshFailed": "Impossible d’actualiser les chats",
+      "lastRead": "Les derniers chats disponibles sont affichés."
     },
     "panel": {
       "needYou_many": "{{count}} à traiter",
@@ -9345,7 +9356,6 @@
         "originAnonymous": "Depuis un lien partagé",
         "back": "Retour",
         "continue": "Continuer",
-        "linkPlaceholder": "https://app.orca.dev/bots/share/…",
         "link": "Lien",
         "paste": "Coller",
         "have": "Vous avez déjà ce bot",
@@ -9353,7 +9363,8 @@
         "open": "Ouvrir",
         "stopped": "Ce lien ne fonctionne plus",
         "stoppedDetail": "Demandez-en un nouveau à la personne qui l’a partagé.",
-        "sharedBot": "Bot partagé"
+        "sharedBot": "Bot partagé",
+        "invalidLink": "Collez un lien de bot valide."
       },
       "binaryFile": "Ce n’est pas du texte, il n’est donc pas affiché.",
       "linkCopied": "Lien copié",
@@ -9560,7 +9571,11 @@
       "checking": "Vérification…",
       "longerPurposeNeedsNewerOrca": "Son rôle dépasse 200 caractères. Raccourcissez-le, ou mettez à jour pour des textes plus longs.",
       "agentAsked": "{{bot}} a demandé {{agent}}.",
-      "agentAskedUnavailableOn": "{{bot}} a demandé {{agent}}, que {{computer}} ne peut pas exécuter."
+      "agentAskedUnavailableOn": "{{bot}} a demandé {{agent}}, que {{computer}} ne peut pas exécuter.",
+      "unreachable": "Impossible de joindre {{host}}.",
+      "template": "Modèle",
+      "removeTemplate": "Retirer le modèle",
+      "changeTemplate": "Changer le modèle « {{name}} »"
     },
     "chat": {
       "nothingToReport": "Rien à signaler",
@@ -9857,7 +9872,6 @@
         "install": "Orca n’est pas encore installé dans {{workspace}}. Un administrateur Linear l’installe une fois pour tout le monde.",
         "copyForAdmin": "Copier le lien pour l’administrateur",
         "installing": "En attente de l’installation…",
-        "copied": "Lien copié.",
         "connectTitle": "Connecter Linear",
         "close": "Fermer",
         "tryIt": "Essayez-le sur n’importe quelle issue Linear",
@@ -10387,14 +10401,11 @@
   },
   "activity": {
     "access": {
-      "title": "{{person}} souhaite solliciter {{bot}}",
-      "state": "Demande d’accès"
+      "title": "{{person}} souhaite solliciter {{bot}}"
     },
     "options": {
+      "localClear": "Effacé ici. Synchronisation avec les autres appareils non confirmée.",
       "clearRead": "Effacer les éléments lus"
-    },
-    "sections": {
-      "updates": "Mises à jour"
     },
     "empty": {
       "itemsFailed": "Impossible de charger certains éléments des bots",
@@ -10407,8 +10418,31 @@
       "body": "Vous trouverez ici les agents qui ont besoin de vous, les tours terminés et les demandes des bots."
     },
     "filter": {
-      "unread": "Non lus",
-      "all": "Tout"
+      "unread": "Non lus"
     }
+  },
+  "homeSessions": {
+    "search": "Rechercher des sessions",
+    "noMatches": "Aucune session ne correspond à « {{query}} »",
+    "emptyTitle": "Aucune session pour l'instant",
+    "pairComputer": "Appairez un ordinateur pour voir ses sessions ici.",
+    "loading": "Chargement des sessions…",
+    "noComputerBody": "Les sessions apparaissent ici dès qu'un ordinateur se connecte.",
+    "emptyBody": "Lancez un agent et sa session apparaîtra ici.",
+    "segments": {
+      "workspaces": "Espaces de travail"
+    }
+  },
+  "homeWorkspaces": {
+    "groupByComputer": "Ordinateur",
+    "noMatches": "Aucun espace de travail ne correspond à « {{query}} »",
+    "emptyTitle": "Aucun espace de travail",
+    "pairComputer": "Appairez un ordinateur pour voir ses espaces de travail ici.",
+    "loading": "Chargement des espaces de travail…",
+    "noComputerBody": "Les espaces de travail apparaissent ici dès qu'un ordinateur se connecte.",
+    "filteredTitle": "Aucun espace de travail ne correspond à ces filtres",
+    "clearFilters": "Réinitialiser les filtres",
+    "emptyBody": "Créez un espace de travail et il apparaîtra ici.",
+    "search": "Rechercher des espaces de travail"
   }
 }

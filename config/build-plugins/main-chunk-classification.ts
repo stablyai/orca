@@ -34,6 +34,7 @@ export type MainChunkGraphSets = {
   zodIsolatedWorkerIds: Set<string>
   zodIsolatedStaticIds: Set<string>
   daemonIds: Set<string>
+  nonDaemonIds: Set<string>
   cliIds: Set<string>
   profileIndexIds: Set<string>
   unpackedWorkerIds: Set<string>
@@ -166,7 +167,8 @@ export function classifyMainBuildModule(
     if (isMainStatic) {
       return `${UNPACKED_CHUNK_PREFIX}daemon-startup`
     }
-    return isDesktopStatic
+    // Only the two daemon entries may reach the bootstrap chunk. Shared helpers include the Firefox LZ4 decoder.
+    return sets.nonDaemonIds.has(id)
       ? `${UNPACKED_CHUNK_PREFIX}daemon-desktop`
       : `${UNPACKED_CHUNK_PREFIX}daemon`
   }

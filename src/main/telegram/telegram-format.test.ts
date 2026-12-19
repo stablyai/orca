@@ -119,6 +119,14 @@ describe('telegram-format', () => {
     )
   })
 
+  it('preserves an escaped pipe at the end of a table row', () => {
+    expect(
+      markdownToTelegramHtml(
+        'Topic | Explanation\n--- | ---\nMarkdown table | Start a row with \\|'
+      )
+    ).toBe('• <b>Markdown table</b>\n  Explanation: Start a row with |')
+  })
+
   it('keeps a header-only table and a delimiter row with a different cell count as text', () => {
     expect(markdownToTelegramHtml('| **a** | b |\n|-|-|\n\nnext')).toBe(
       '| <b>a</b> | b |\n|-|-|\n\nnext'
@@ -204,6 +212,9 @@ describe('telegram-format', () => {
     )
     expect(markdownToTelegramHtml('[x](https://a.example/(b) more')).toBe(
       '[x](https://a.example/(b) more'
+    )
+    expect(markdownToTelegramHtml('[d](<https://a.example/(b)>)')).toBe(
+      '<a href="https://a.example/(b)">d</a>'
     )
     expect(markdownToTelegramHtml('[cfg](C:\\Users\\me\\.config)')).toBe('cfg')
     expect(markdownToTelegramHtml('[see [docs](https://a.example/d)')).toBe(
