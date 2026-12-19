@@ -94,11 +94,17 @@ export async function applyWindowLayoutCommand(
   // Legacy relay reattach can leave one tab in two partitions; update every holder.
   const holders = hostIds.filter((hostId) => parseExecutionHostId(hostId)?.kind !== 'runtime')
   if (command.type === 'closeTabs') {
-    // Window closes already confirmed/stopped terminals: force removal without killing shared PTYs. Honor pinned-tab refusals from CLI/new phones.
+    // Window closes already confirmed/stopped terminals: force removal without killing shared PTYs. Honor pinned-tab and unsaved-draft refusals.
     // Read intent before close removes the record.
     const terminalTabId = terminalIdOf(store, hostIds[0], command.workspace, command.tabIds[0])
     const reply = await store.applyLayoutCommand(
-      { ...command, force: command.refusePinned ? command.force === true : true },
+      {
+        ...command,
+        force:
+          command.refusePinned || Boolean(command.dirtyTabIds?.length)
+            ? command.force === true
+            : true
+      },
       holders,
       run
     )
