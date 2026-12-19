@@ -1,5 +1,14 @@
 import React from 'react'
-import { Ellipsis, ListCollapse, Loader2, RefreshCw, Search } from 'lucide-react'
+import {
+  Ellipsis,
+  FilePlus,
+  FolderPlus,
+  ListCollapse,
+  Loader2,
+  RefreshCw,
+  Search,
+  type LucideIcon
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -32,6 +41,8 @@ type FileExplorerToolbarProps = {
     handleRefresh: () => void
   }
   canRefresh: boolean
+  canCreate: boolean
+  onStartNew: (type: 'file' | 'folder') => void
   canCollapseAll: boolean
   onCollapseAll: () => void
   showGitIgnoredFilesToggle: boolean
@@ -56,6 +67,58 @@ function formatOpenInAppLabel(appName: string): string {
   )
 }
 
+function CreateButton({
+  icon: Icon,
+  labelKey,
+  label,
+  enabled,
+  onClick
+}: {
+  icon: LucideIcon
+  labelKey: string
+  label: string
+  enabled: boolean
+  onClick: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          className={cn(
+            'text-muted-foreground hover:text-foreground',
+            !enabled && 'cursor-not-allowed'
+          )}
+          aria-label={t(labelKey, label)}
+          aria-disabled={!enabled}
+          // Native disabled buttons suppress Radix tooltip triggers in Chromium.
+          // Block mousedown focus so a disabled click doesn't blur the inline input.
+          onMouseDown={(event) => {
+            if (!enabled) {
+              event.preventDefault()
+            }
+          }}
+          onClick={(event) => {
+            if (!enabled) {
+              event.preventDefault()
+              return
+            }
+            onClick()
+          }}
+        >
+          <Icon className="size-3" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" sideOffset={4}>
+        {t(labelKey, label)}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
 export function FileExplorerToolbar({
   repoName,
   worktreePath,
@@ -66,6 +129,8 @@ export function FileExplorerToolbar({
   workspaceId,
   refresh,
   canRefresh,
+  canCreate,
+  onStartNew,
   canCollapseAll,
   onCollapseAll,
   showGitIgnoredFilesToggle,
@@ -121,6 +186,20 @@ export function FileExplorerToolbar({
             : searchLabel}
         </TooltipContent>
       </Tooltip>
+      <CreateButton
+        icon={FilePlus}
+        labelKey="auto.components.right.sidebar.FileExplorerBackgroundMenu.21fe46ed36"
+        label="New File"
+        enabled={canCreate}
+        onClick={() => onStartNew('file')}
+      />
+      <CreateButton
+        icon={FolderPlus}
+        labelKey="auto.components.right.sidebar.FileExplorerBackgroundMenu.3b5e2dcb8d"
+        label="New Folder"
+        enabled={canCreate}
+        onClick={() => onStartNew('folder')}
+      />
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
