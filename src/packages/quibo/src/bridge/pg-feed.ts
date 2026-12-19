@@ -4,7 +4,12 @@ import type { PgConnection } from './pg-dsn'
 const CONNECT_TIMEOUT_MS = 2000
 const IDLE_MS = 30_000
 
-type FeedClient = Pick<Client, 'connect' | 'query' | 'end' | 'on'>
+type FeedClient = {
+  connect: () => Promise<unknown>
+  query: (sql: string) => Promise<unknown>
+  end: () => Promise<unknown>
+  on: (event: 'notification' | 'error' | 'end', listener: () => void) => unknown
+}
 
 export type PgFeedOptions = {
   /** NOTIFY channel; Quibo only listens, whoever writes the database sends. */

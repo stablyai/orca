@@ -27,7 +27,7 @@ describe('createPgFeed', () => {
       connect: () => {
         const client = new FakeClient()
         clients.push(client)
-        return client as never
+        return client
       }
     })
 
