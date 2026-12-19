@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { RpcDispatcher } from '../../../dispatcher'
 import { eraseRpcMethods, isStreamingMethod, type RpcRequest } from '../../../core'
-import type { OrchestrationWorkerServer } from '../../../../orchestration/federation/environment-transport'
+import {
+  pairedOrchestrationPeers,
+  type OrchestrationWorkerServer
+} from '../../../../orchestration/federation/environment-transport'
 import { openRemoteRunLink } from '../../../../orchestration/db/remote-owned/remote-run-links'
 import {
   recordRemoteStart,
@@ -339,5 +342,182 @@ describe('orchestration.workerSettle dispatcher boundary', () => {
     expect(forwarded?.[4]).toMatchObject({
       orchestrationPeerRun: { runId: activeRunId }
     })
+  })
+
+  it('rechecks the originating supervisor at send time when a handover lands during server resolution', async () => {
+    const { db, runtime, ctx, activeRunId } = setupWorker()
+    const hostKey = Buffer.from('fixture-host-public-key').toString('base64')
+    const deviceToken = 'fixture-device-token'
+    const peers = pairedOrchestrationPeers(hostKey, deviceToken)
+    const guardedServer: OrchestrationWorkerServer = {
+      environmentId: 'env_server',
+      name: 'server',
+      peerFingerprint: peers.peerFingerprint,
+      homePeerFingerprint: peers.homePeerFingerprint,
+      pairingRevision: 1
+    }
+    const link = openRemoteRunLink(db, activeRunId!, guardedServer)
+    const remoteTaskId = 'task_0123456789ab'
+    const remoteDispatchId = 'ctx_remote000001'
+    reserveRemotePlacement(db, {
+      link,
+      taskId: remoteTaskId,
+      requestKey: 'remote-settle-guard-fixture',
+      create: { spec: 'remote review' },
+      creator: { kind: 'system' }
+    })
+    recordRemoteStart(db, {
+      conversationId: link.conversation_id,
+      taskId: remoteTaskId,
+      dispatchId: remoteDispatchId,
+      requestKey: 'remote-settle-guard-fixture',
+      peerRunId: 'run_peer'
+    })
+    let releaseResolution!: () => void
+    const resolutionGate = new Promise<void>((resolve) => {
+      releaseResolution = resolve
+    })
+    let resolutions = 0
+    vi.spyOn(runtime, 'resolveOrchestrationWorkerServer').mockImplementation(async () => {
+      resolutions += 1
+      await resolutionGate
+      return guardedServer
+    })
+    // The transport runs the send-time guard exactly as the socket path does: commit, then send.
+    let delivered = false
+    const connection = {
+      hostPublicKeyB64: hostKey,
+      credential: { kind: 'token', deviceToken }
+    }
+    const callServer = vi
+      .spyOn(runtime, 'callOrchestrationWorkerServer')
+      .mockImplementation(async (_env, _method, _params, _timeout, _envelope, send) => {
+        const commit = await send?.prepareGuard?.(connection as never)
+        if (commit?.() === false) {
+          throw new Error('send-time guard refused the frame')
+        }
+        delivered = true
+        return {
+          dispatchId: remoteDispatchId,
+          taskId: remoteTaskId,
+          outcome: 'succeeded',
+          state: 'succeeded',
+          alreadySettled: false
+        }
+      })
+    const method = eraseRpcMethods(ORCHESTRATION_METHODS).find(
+      (candidate) => candidate.name === 'orchestration.workerSettle'
+    )
+    if (!method || isStreamingMethod(method)) {
+      throw new Error('orchestration.workerSettle is registered')
+    }
+    const route = (from: string) => {
+      const params = {
+        dispatch: remoteDispatchId,
+        outcome: 'succeeded',
+        result: 'remote review passed',
+        from
+      }
+      return routeRemoteOwnedCall(
+        runtime,
+        method,
+        { id: 'remote_guard_call', authToken: 'local', method: method.name, params },
+        method.params ? method.params.parse(params) : params,
+        ctx
+      )
+    }
+
+    const handedOver = route('term_coord')
+    await vi.waitFor(() => expect(resolutions).toBeGreaterThan(0))
+    db.bindRun({
+      runId: activeRunId!,
+      coordinatorHandle: 'term_other',
+      coordinatorPaneKey: OTHER_PANE
+    })
+    releaseResolution()
+    await expect(handedOver).rejects.toMatchObject({
+      code: 'consumer_fenced',
+      data: { effectsApplied: false }
+    })
+    expect(delivered).toBe(false)
+    expect(callServer).toHaveBeenCalledTimes(1)
+  })
+
+  it('still sends a remote settlement through the guard when the supervisor is unchanged', async () => {
+    const { db, runtime, ctx, activeRunId } = setupWorker()
+    const hostKey = Buffer.from('fixture-host-public-key').toString('base64')
+    const deviceToken = 'fixture-device-token'
+    const peers = pairedOrchestrationPeers(hostKey, deviceToken)
+    const guardedServer: OrchestrationWorkerServer = {
+      environmentId: 'env_server',
+      name: 'server',
+      peerFingerprint: peers.peerFingerprint,
+      homePeerFingerprint: peers.homePeerFingerprint,
+      pairingRevision: 1
+    }
+    const link = openRemoteRunLink(db, activeRunId!, guardedServer)
+    const remoteTaskId = 'task_0123456789ab'
+    const remoteDispatchId = 'ctx_remote000002'
+    reserveRemotePlacement(db, {
+      link,
+      taskId: remoteTaskId,
+      requestKey: 'remote-settle-guard-ok-fixture',
+      create: { spec: 'remote review' },
+      creator: { kind: 'system' }
+    })
+    recordRemoteStart(db, {
+      conversationId: link.conversation_id,
+      taskId: remoteTaskId,
+      dispatchId: remoteDispatchId,
+      requestKey: 'remote-settle-guard-ok-fixture',
+      peerRunId: 'run_peer'
+    })
+    vi.spyOn(runtime, 'resolveOrchestrationWorkerServer').mockResolvedValue(guardedServer)
+    let delivered = false
+    const connection = {
+      hostPublicKeyB64: hostKey,
+      credential: { kind: 'token', deviceToken }
+    }
+    vi.spyOn(runtime, 'callOrchestrationWorkerServer').mockImplementation(
+      async (_env, _method, _params, _timeout, _envelope, send) => {
+        const commit = await send?.prepareGuard?.(connection as never)
+        if (commit?.() === false) {
+          throw new Error('send-time guard refused the frame')
+        }
+        delivered = true
+        return {
+          dispatchId: remoteDispatchId,
+          taskId: remoteTaskId,
+          outcome: 'succeeded',
+          state: 'succeeded',
+          alreadySettled: false
+        }
+      }
+    )
+    const method = eraseRpcMethods(ORCHESTRATION_METHODS).find(
+      (candidate) => candidate.name === 'orchestration.workerSettle'
+    )
+    if (!method || isStreamingMethod(method)) {
+      throw new Error('orchestration.workerSettle is registered')
+    }
+    const params = {
+      dispatch: remoteDispatchId,
+      outcome: 'succeeded',
+      result: 'remote review passed',
+      from: 'term_coord'
+    }
+    await expect(
+      routeRemoteOwnedCall(
+        runtime,
+        method,
+        { id: 'remote_guard_ok_call', authToken: 'local', method: method.name, params },
+        method.params ? method.params.parse(params) : params,
+        ctx
+      )
+    ).resolves.toMatchObject({
+      handled: true,
+      result: { dispatchId: remoteDispatchId, outcome: 'succeeded' }
+    })
+    expect(delivered).toBe(true)
   })
 })

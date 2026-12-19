@@ -32,7 +32,9 @@ function settleWorkerDispatch(
     dispatchId: params.dispatch,
     outcome: params.outcome,
     result: params.result,
-    supervisor: grant.supervisor
+    supervisor: grant.supervisor,
+    expectedConsumerGeneration: grant.expectedConsumerGeneration,
+    expectedProcessIncarnation: grant.expectedProcessIncarnation
   })
   followThroughWorkerReport(runtime, db, settled.dispatchId)
   return {

@@ -270,6 +270,25 @@ async function forwardToLink(
       timeoutMs: isOrchestrationMutation(method, params) ? FORWARD_TIMEOUT_MS : READ_TIMEOUT_MS,
       ...(forward ? { requestId: forward.key } : {}),
       ...(asPerson ? { asPerson: true } : {}),
+      // A handover during the awaits above must not let the former coordinator's settlement out.
+      ...(method === 'orchestration.workerSettle'
+        ? {
+            beforeSend: () => {
+              try {
+                authorizeWorkerSettleRun(ctx, link.run_id, stringField(values, 'from'))
+              } catch (error) {
+                if (error instanceof OrchestrationError) {
+                  const data = error.data && typeof error.data === 'object' ? { ...error.data } : {}
+                  throw new OrchestrationError(error.code, error.message, {
+                    ...data,
+                    effectsApplied: false
+                  })
+                }
+                throw error
+              }
+            }
+          }
+        : {}),
       whileLink: ['open']
     })
     seedNamedDispatches(db, subject, answer)

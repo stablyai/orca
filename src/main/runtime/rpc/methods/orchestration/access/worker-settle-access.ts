@@ -17,6 +17,9 @@ export type WorkerSettleGrant = {
   taskId: string
   runId: string
   supervisor: OrchestrationCoordinatorKey
+  /** The local assignment seen at authorization; absent for a remote-owned Dispatch the server rebinds against its own row. */
+  expectedConsumerGeneration?: number
+  expectedProcessIncarnation?: string | null
 }
 
 type SettleContext = Pick<
@@ -90,7 +93,9 @@ export function workerSettleAccessRule({
       dispatchId: dispatch.id,
       taskId: dispatch.task_id,
       runId: dispatch.run_id,
-      supervisor
+      supervisor,
+      expectedConsumerGeneration: dispatch.consumer_generation,
+      expectedProcessIncarnation: dispatch.process_incarnation
     }
   }
   const remote = getRemoteDispatch(db, params.dispatch)

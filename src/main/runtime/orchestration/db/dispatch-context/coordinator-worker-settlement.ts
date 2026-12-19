@@ -3,6 +3,7 @@ import { runBoundToCoordinator } from '../../addressing/orchestration-caller-ide
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { WorkerReportOutcome } from '../orchestration-records'
+import { WORKER_RESTART_RESUMED_STAGE } from '../worker-dispatch/worker-restart-resume'
 
 export type SupervisorWorkerSettlementResult = {
   dispatchId: string
@@ -18,6 +19,9 @@ export function settleWorkerDispatchAsSupervisor(
     outcome: WorkerReportOutcome
     result: string
     supervisor: OrchestrationCoordinatorKey
+    /** The assignment the authorizing access rule saw; a rebind since then voids this settlement. */
+    expectedConsumerGeneration?: number
+    expectedProcessIncarnation?: string | null
   }
 ): SupervisorWorkerSettlementResult {
   const dispatch = this.getDispatchContextById(params.dispatchId)
@@ -40,6 +44,17 @@ export function settleWorkerDispatchAsSupervisor(
     throw new OrchestrationError(
       'unsupported_remote_dispatch',
       `Dispatch ${params.dispatchId} runs on paired server ${federated.environment_name}; its legacy federated attachment cannot be settled from the home projection. Settle it on that server or stop the worker and retry it. No effects were applied.`,
+      { effectsApplied: false, dispatchId: params.dispatchId }
+    )
+  }
+  if (
+    params.expectedConsumerGeneration !== undefined &&
+    (dispatch.consumer_generation !== params.expectedConsumerGeneration ||
+      dispatch.process_incarnation !== (params.expectedProcessIncarnation ?? null))
+  ) {
+    throw new OrchestrationError(
+      'consumer_fenced',
+      `Dispatch ${params.dispatchId} was rebound to a new worker assignment since this settlement was authorized, so the verdict may not describe the current worker. Nothing changed.`,
       { effectsApplied: false, dispatchId: params.dispatchId }
     )
   }
@@ -83,6 +98,14 @@ export function settleWorkerDispatchAsSupervisor(
     throw new OrchestrationError(
       'dispatch_inactive',
       `Dispatch ${params.dispatchId} is stopping; wait for worker-stop to settle before settling it.`,
+      { effectsApplied: false, dispatchId: params.dispatchId }
+    )
+  }
+  if (worker.stage === WORKER_RESTART_RESUMED_STAGE) {
+    // A resumed worker runs a new incarnation; a verdict read before the resume may not describe it.
+    throw new OrchestrationError(
+      'dispatch_inactive',
+      `Dispatch ${params.dispatchId} resumed under a new worker assignment; let the resumed worker report its own verdict. Nothing changed.`,
       { effectsApplied: false, dispatchId: params.dispatchId }
     )
   }

@@ -6,6 +6,7 @@ import '../dispatch-row-writer'
 import '../attempt-outcome-projection'
 import { observeTerminalWorkerExit } from '../../workers/lifecycle/worker-exit-observation'
 import type { OrchestrationCoordinatorKey } from '../../addressing/orchestration-caller-identity'
+import { recordWorkerResumeSession } from './worker-follow-up-lineage'
 
 const COORDINATOR_PANE = 'tab_coord:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const WORKER_PANE = 'tab_worker:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
@@ -26,7 +27,7 @@ afterEach(() => {
   dbs.splice(0).forEach((db) => db.close())
 })
 
-function createExternalWorker(spec = 'review the diff') {
+function createExternalWorker(spec = 'review the diff', hostScope?: string) {
   const db = new OrchestrationDb(':memory:')
   dbs.push(db)
   const run = db.createRun({
@@ -49,7 +50,8 @@ function createExternalWorker(spec = 'review the diff') {
     worktreeId: 'repo::worktree',
     setupState: 'not_applicable',
     effects: [],
-    terminalOwnership: 'external'
+    terminalOwnership: 'external',
+    hostScope
   })
   db.markWorkerDispatchReady(dispatch.id)
   return { db, run, task, dispatch }
@@ -271,5 +273,96 @@ describe('supervising coordinator settlement', () => {
     expect(
       db.listFederationRelay({ dispatchId: dispatch.id, direction: 'to_home', afterSequence: 0 })
     ).toEqual([])
+  })
+
+  it('records the saved provider session as the output reference when the external terminal ends', () => {
+    const { db, dispatch } = createExternalWorker(
+      'review the diff',
+      JSON.stringify({ kind: 'local', hostId: 'local' })
+    )
+    expect(
+      db.settleWorkerDispatchAsSupervisor({
+        dispatchId: dispatch.id,
+        outcome: 'succeeded',
+        result: 'review passed',
+        supervisor: SUPERVISOR
+      })
+    ).toMatchObject({ alreadySettled: false })
+    const resource = db.getWorkerTerminalResourceByOwner(dispatch.id)!
+    recordWorkerResumeSession(db, resource.id, {
+      paneKey: WORKER_PANE,
+      processIncarnation: WORKER_INCARNATION,
+      connectionId: null,
+      agent: 'claude',
+      providerSession: { key: 'session_id', id: 'worker-session-1' },
+      observedAt: 1_700_000_000_000
+    })
+    expect(db.getWorkerTerminalArchive(dispatch.id)).toBeUndefined()
+
+    expect(closeExternalTerminal(db)).toBe(false)
+
+    const archive = db.getWorkerTerminalArchive(dispatch.id)
+    expect(archive?.kind).toBe('transcript_pin')
+    expect(archive?.content).toContain('worker-session-1')
+    expect(db.getWorkerTerminalResourceByOwner(dispatch.id)).toMatchObject({
+      ownership_state: 'released',
+      release_state: 'released',
+      archive_source: 'transcript',
+      archive_status: 'captured'
+    })
+  })
+
+  it('refuses to settle a worker that already resumed under a new assignment', () => {
+    const { db, task, dispatch } = createExternalWorker()
+    db.db
+      .prepare("UPDATE worker_dispatches SET stage = 'restart_resumed' WHERE dispatch_id = ?")
+      .run(dispatch.id)
+    expect(() =>
+      db.settleWorkerDispatchAsSupervisor({
+        dispatchId: dispatch.id,
+        outcome: 'succeeded',
+        result: 'review passed',
+        supervisor: SUPERVISOR
+      })
+    ).toThrowError(
+      expect.objectContaining({
+        code: 'dispatch_inactive',
+        data: expect.objectContaining({ effectsApplied: false })
+      })
+    )
+    expect(db.getDispatchContextById(dispatch.id)?.status).toBe('dispatched')
+    expect(db.getTask(task.id)?.status).toBe('dispatched')
+  })
+
+  it('binds first settlement to the assignment seen at authorization', () => {
+    const { db, task, dispatch } = createExternalWorker()
+    const seen = db.getDispatchContextById(dispatch.id)!
+    expect(() =>
+      db.settleWorkerDispatchAsSupervisor({
+        dispatchId: dispatch.id,
+        outcome: 'succeeded',
+        result: 'review passed',
+        supervisor: SUPERVISOR,
+        expectedConsumerGeneration: seen.consumer_generation + 1,
+        expectedProcessIncarnation: seen.process_incarnation
+      })
+    ).toThrowError(
+      expect.objectContaining({
+        code: 'consumer_fenced',
+        data: expect.objectContaining({ effectsApplied: false })
+      })
+    )
+    expect(db.getDispatchContextById(dispatch.id)?.status).toBe('dispatched')
+    expect(db.getTask(task.id)?.status).toBe('dispatched')
+    expect(
+      db.settleWorkerDispatchAsSupervisor({
+        dispatchId: dispatch.id,
+        outcome: 'succeeded',
+        result: 'review passed',
+        supervisor: SUPERVISOR,
+        expectedConsumerGeneration: seen.consumer_generation,
+        expectedProcessIncarnation: seen.process_incarnation
+      })
+    ).toMatchObject({ alreadySettled: false })
   })
 })
