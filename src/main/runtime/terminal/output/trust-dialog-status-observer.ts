@@ -6,8 +6,8 @@ import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground'
 import { startupDialogPrompt, startupDialogReason } from './startup-dialog-screen'
 
 // Cell-diff painters (Claude's Ink) replace spaces with cursor moves, so match one key-row word, not the phrase.
-const TRUST_KEYWORD_RE = /trust|confirm|continue|skip|reject/i
-const TRUST_KEYWORD_CARRY_CHARS = 'continue'.length - 1
+const TRUST_KEYWORD_RE = /trust|confirm|continue|skip|reject|code[ \t]*mode|\/feedback/i
+const TRUST_KEYWORD_CARRY_CHARS = '/feedback'.length - 1
 const TRUST_DIALOG_PAINT_BYTES = 4096
 /** Screen reads while our row is up are throttled to this; a working agent's output cannot hold the row. */
 const TRUST_DIALOG_READ_INTERVAL_MS = 400
