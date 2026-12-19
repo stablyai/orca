@@ -4,7 +4,7 @@ export const SIDEBAR_BOTS_MIN_HEIGHT = 88
 export const SIDEBAR_PROJECTS_MIN_LIST_HEIGHT = 120
 const SIDEBAR_BOTS_MAX_STORED_HEIGHT = 4000
 
-/** A saved Bots section cap in px, or null for the default content-sized 40% cap. */
+/** A saved Bots section height in px, or null for the default content-sized 40% cap. */
 export function normalizeSidebarBotsHeight(value: unknown): number | null {
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
     return null
