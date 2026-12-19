@@ -195,9 +195,8 @@ export class ConnectorTurnEvents {
   }
 
   /** Why the next watch's snapshot is taken, said just before that watch. */
-  expectSnapshot(expectation: ConnectorSnapshotExpectation): void {
+  readonly expectSnapshot = (expectation: ConnectorSnapshotExpectation): void =>
     this.trace.expect(expectation)
-  }
 
   /** Watches an events request carrying a snapshot, for its trace; undefined for any other. */
   requestsFor(batch: readonly ConnectorEvent[]): ConnectorCallObserver | undefined {
@@ -365,9 +364,10 @@ export class ConnectorTurnEvents {
     externalId: string
   }): boolean => this.outbox.holds((e) => isReplyOrTurnEndFor(e, conversation))
 
-  /** Delivery ids of replies refused as invalid under the current hello. */
-  readonly setAsideReplyIds = (): readonly string[] =>
-    this.setAside.size === 0 ? [] : [...this.setAside]
+  /** Delivery ids excluded from pending-reply checks: 400-refused or accepted awaiting `journal.sent`. */
+  readonly setAsideReplyIds = (): readonly string[] => [
+    ...new Set([...this.setAside, ...this.replies.sentPendingIds()])
+  ]
 
   readonly refused = (stamp: ConnectorStamp, failure?: ConnectorFailure): ConnectorEvent | null =>
     this.outbox.refused(stamp, failure)

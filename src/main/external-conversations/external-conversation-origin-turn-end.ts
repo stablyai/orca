@@ -1,9 +1,9 @@
 import { connectorReplyWords } from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
 import { connectorPostAttempts } from './connector-post-attempts'
+import type { ChatTurnsDeps } from './external-conversation-chat-turns-deps'
 import type { EndedChatTurn } from './external-conversation-ended-turn'
 import type { LinkedConversation } from './external-conversation-links'
-import type { ConversationReplyFill } from './external-conversation-reply-fill'
 import { conversationHeardTurn } from './external-conversation-restart-cuts'
 import {
   endAdoptedTurn,
@@ -19,7 +19,6 @@ import {
   opensConversationReport,
   reportClaimMatches
 } from './external-conversation-turn-opener'
-import { emitEndedTurn, type EnqueueLocalTurnReply } from './local-turn-reply-queue'
 
 /** Background-origin follow-up routing, reply words, and live-link claim check for an ended turn. */
 export function resolveOriginTurnEnd(input: {
@@ -94,14 +93,29 @@ export async function settleReadTurnEnd(input: {
   persistedAdopted: LinkedConversation['link']['adoptedTurn']
   mirrored: SlackMirrorTurn | null | undefined
   links: () => Promise<ConnectorWorkLink[]>
-  deps: {
-    replyFill?: () => ConversationReplyFill | null
-    linkedFor: (paneKey: string) => LinkedConversation | null
-    promptsAudience: () => boolean
-    enqueueLocalTurnReply?: EnqueueLocalTurnReply
-  }
+  emitEndedTurn: (input: {
+    end: ChatTurnEnd
+    turn: EndedChatTurn
+    endFields: ReturnType<typeof resolveOriginTurnEnd>['endFields']
+    words: string | null
+    workLinks: ConnectorWorkLink[]
+    mirrored: SlackMirrorTurn | null | undefined
+    enqueueLocalTurnReply?: ChatTurnsDeps['enqueueLocalTurnReply']
+  }) => Promise<void>
+  deps: Pick<ChatTurnsDeps, 'replyFill' | 'linkedFor' | 'promptsAudience' | 'enqueueLocalTurnReply'>
 }): Promise<void> {
-  const { end, linked, origin, paneKey, heard, persistedAdopted, mirrored, links, deps } = input
+  const {
+    end,
+    linked,
+    origin,
+    paneKey,
+    heard,
+    persistedAdopted,
+    mirrored,
+    links,
+    emitEndedTurn,
+    deps
+  } = input
   const turn = await end.news.readTurn()
   const originEnd = resolveOriginTurnEnd({ turn, linked, origin, paneKey, ended: end.ended })
   const reportLink = originEnd.reported ? () => deps.linkedFor(paneKey)?.link : undefined

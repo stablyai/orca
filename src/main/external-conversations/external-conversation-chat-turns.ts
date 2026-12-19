@@ -6,6 +6,7 @@ import { PromptTurns } from './external-conversation-prompt-turns'
 import type { LinkedConversation } from './external-conversation-links'
 import { conversationPane } from './external-conversation-types'
 import { settleReadTurnEnd } from './external-conversation-origin-turn-end'
+import { emitEndedTurn } from './local-turn-reply-queue'
 import { turnLeave } from './external-conversation-thread-leaves'
 import { ToldWorkLinks } from './external-conversation-told-work-links'
 import { ConversationWorkers } from './external-conversation-workers'
@@ -21,11 +22,11 @@ import {
 import {
   chatTurnFor,
   conversationOwnsTurn,
+  conversationWorking,
   leadOf,
   TurnEndSettler
 } from './external-conversation-turn-state'
-export { conversationOwnsTurn, leadOf }
-export { conversationWorking } from './external-conversation-turn-state'
+export { conversationOwnsTurn, conversationWorking, leadOf }
 
 /**
  * Chats' turn events: starts from the lead's state on the status row; prompts and ends from the host's
@@ -56,9 +57,7 @@ export class ChatTurns {
         this.startedAt.set(paneKey, at)
         this.dates.tookOver(paneKey, at, this.openerOf(paneKey))
         const row = deps.readHookRow(paneKey)
-        if (row) {
-          this.leadState.set(paneKey, leadOf(row).state)
-        }
+        void (row && this.leadState.set(paneKey, leadOf(row).state))
       }
     })
   }
@@ -81,19 +80,19 @@ export class ChatTurns {
   readonly turnBusy = (paneKey: string): boolean =>
     this.turnOf(paneKey) !== null || this.settling.has(paneKey)
 
-  private readonly notifySettled = (link: ExternalConversationLink | undefined): void =>
-    void (link?.source === 'slack' && this.deps.turnEndSettled?.(link.externalId))
+  private readonly notifySettled = (...links: (ExternalConversationLink | undefined)[]): void =>
+    new Set(links.flatMap((l) => (l?.source === 'slack' ? [l.externalId] : []))).forEach((id) =>
+      this.deps.turnEndSettled?.(id)
+    )
 
   /** Whether the conversation hears of the chat's current turn: its start, prompts, end, snapshot. */
-  hears(link: ExternalConversationLink): boolean {
-    return this.prompts.adoptedTurn(link)
+  readonly hears = (link: ExternalConversationLink): boolean =>
+    this.prompts.adoptedTurn(link)
       ? this.deps.promptsAudience()
       : this.told.has(link.paneKey) || this.owns(link)
-  }
 
-  shownPrompt(linked: LinkedConversation, tellStart: boolean): ConnectorPrompt | null {
-    return this.prompts.shownPrompt(linked, tellStart)
-  }
+  readonly shownPrompt = (linked: LinkedConversation, tellStart: boolean): ConnectorPrompt | null =>
+    this.prompts.shownPrompt(linked, tellStart)
 
   /** Why `hears` holds, for a snapshot's trace. */
   heardBy(link: ExternalConversationLink): 'told' | 'delivery' | 'report' | 'none' {
@@ -172,12 +171,8 @@ export class ChatTurns {
     this.leadState.set(paneKey, lead.state)
     const open = this.startedAt.get(paneKey)
     if (lead.state !== 'working') {
-      if (this.workers.hasTasks(paneKey)) {
-        void this.workers.check(paneKey, 'tasks')
-      }
-      if (previous === 'working' && !this.turnBusy(paneKey)) {
-        this.notifySettled(linked.link)
-      }
+      void (this.workers.hasTasks(paneKey) && this.workers.check(paneKey, 'tasks'))
+      void (previous === 'working' && !this.turnBusy(paneKey) && this.notifySettled(linked.link))
       return
     }
     if (
@@ -278,7 +273,10 @@ export class ChatTurns {
       at: news.at
     }
     const live = () => generation === this.generation
-    const settle = this.settling.begin(paneKey, () => live() && this.notifySettled(linked.link))
+    const settle = this.settling.begin(
+      paneKey,
+      () => live() && this.notifySettled(linked.link, this.deps.linkedFor(paneKey)?.link)
+    )
     try {
       this.startedAt.delete(paneKey)
       this.dates.endedTurn(paneKey)
@@ -323,6 +321,7 @@ export class ChatTurns {
           persistedAdopted,
           mirrored,
           links: readOnce(() => this.toldLinks.next(paneKey, linked.link)),
+          emitEndedTurn,
           deps: this.deps
         })
       )

@@ -305,12 +305,13 @@ it('keeps turnBusy across async settling, clear(), close, reset(), throws, idle 
   let row: Row = { state: 'working', stateStartedAt: SENT }
   let throwKeep = false
   const [noop, nil, yes, no] = [() => {}, () => null, () => true, () => false]
+  let currentLink = link
   const chats = new ChatTurns({
     setTimer: () => ({ cancel: noop }),
     now: () => ENDED,
     workerActivities: async () => null,
     linkedFor: () => ({
-      link: throwKeep ? { ...link, adoptedTurn: { itemId: 'op-1', at: SENT } } : link,
+      link: throwKeep ? { ...currentLink, adoptedTurn: { itemId: 'op-1', at: SENT } } : currentLink,
       workspace: { worktreeId: 'wt', sshHostId: null }
     }),
     emit: noop,
@@ -384,6 +385,16 @@ it('keeps turnBusy across async settling, clear(), close, reset(), throws, idle 
   expect([chats.turnBusy(paneKey), warn.mock.calls.length > 0]).toEqual([false, true])
   warn.mockRestore()
 
+  // Relinking pane from thread A to thread B mid-settle notifies both threads when settle finishes.
+  settled.length = 0
+  endWith(() => new Promise<EndedChatTurn>((r) => void (resolveTurn = r)), ENDED + 400)
+  const linkB: ExternalConversationLink = { ...link, externalId: 'T0TEAM:C0CHANNEL:2.0:U0BOT' }
+  currentLink = linkB
+  resolveTurn({ lastAssistantMessage: 'Finished for A.' })
+  await tick()
+  expect(settled).toEqual([link.externalId, linkB.externalId])
+  currentLink = link
+
   const settler = new TurnEndSettler()
   let doneCalls = 0
   const a = settler.begin(paneKey, () => void (doneCalls += 1))
@@ -428,6 +439,7 @@ it('keeps turnBusy across async settling, clear(), close, reset(), throws, idle 
     persistedAdopted: { itemId: 'adopted-op', at: SENT },
     mirrored: null,
     links: async () => [],
+    emitEndedTurn: async () => {},
     deps: { linkedFor: nil, promptsAudience: yes }
   })
   await new Promise((r) => setImmediate(r))

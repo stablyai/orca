@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { CONNECTOR_ITEM_ASK_CARD_FEATURE } from '../../shared/connector-cloud-features'
 import { CONNECTOR_REPLIES_OUTBOX_FEATURE } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorItemAskSyncRequest } from '../../shared/connector-item-ask-contract'
@@ -63,7 +63,7 @@ it('orders Slack cards behind live work, ChatTurns settlement, outbox delivery, 
             }
     }
   ) as BotItemsRemote
-  let [working, nowMs] = [false, 10_000]
+  let [working, nowMs, failSent] = [false, 10_000, false]
   const syncs: ConnectorItemAskSyncRequest[] = []
   const timers: { run: () => void; canceled: boolean }[] = []
   let drain!: BotItemSlackDrain
@@ -101,7 +101,12 @@ it('orders Slack cards behind live work, ChatTurns settlement, outbox delivery, 
       read: async () => [],
       readOwed: async (a, after, lim) => readOwedJournalConnectorReplies(db, a, after, lim),
       fillOutcomes: async () => false,
-      sent: async (keys) => sentJournalConnectorReplies(db, keys, 999)
+      sent: async (keys) => {
+        if (failSent) {
+          throw new Error('journal busy')
+        }
+        sentJournalConnectorReplies(db, keys, 999)
+      }
     }),
     onOwed: noop,
     onRepliesSettled: (id) => drain.onConversationSettled(id),
@@ -255,6 +260,35 @@ it('orders Slack cards behind live work, ChatTurns settlement, outbox delivery, 
       [uid1, uid2, uid3],
       []
     ])
+
+    // 4. Failed journal.sent() after cloud acceptance still lets the card post, then retries sent without resending.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(noop)
+    try {
+      failSent = true
+      replyRow('acct-1', 'd-sent-fail')
+      const uid4 = ask('Retry?')
+      await events.drainReplies()
+      await nudge()
+      expect(syncs.length).toBe(3)
+      events.accepted(events.next(1)!.stamp)
+      await tick()
+      expect([syncs.map((s) => s.itemUid), events.setAsideReplyIds()]).toEqual([
+        [uid1, uid2, uid3, uid4],
+        ['d-refused', 'd-sent-fail']
+      ])
+      failSent = false
+      await events.drainReplies()
+      expect([
+        events.next(1),
+        events.setAsideReplyIds(),
+        hasUnsentJournalConnectorReply(db, SESSION, LINK, undefined, {
+          account: 'acct-1',
+          excludeDeliveryIds: ['d-refused']
+        })
+      ]).toEqual([null, ['d-refused'], false])
+    } finally {
+      warn.mockRestore()
+    }
   } finally {
     events.clear()
     drain.dispose()
