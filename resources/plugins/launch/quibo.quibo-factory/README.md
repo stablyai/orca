@@ -72,6 +72,15 @@ with its `status`, `state` or `merged` field, the assigned agent, and the ticket
 from the `events` table in chronological order. PR status is what the database records; GitHub is not
 queried.
 
+The Inbox opens with the **Needs Omar** queue, each entry tagged with its reason, in this order:
+
+- **Escalation**: unread urgent mail addressed to the human (within the latest 100 messages).
+- **Spec approval**: a ticket that needs a human and is in the spec column, or has a gate naming `spec`.
+- **Blocked**: any other ticket that needs a human and is not done, and every factory worker herdr
+  reports as blocked.
+
+The "Needs Omar only" switch hides the rest of the Inbox.
+
 The panel searches ID, title, workflow and owner, and filters by workflow, owner and status. Active
 excludes the done column. A ticket needs a human when `body.humanGates` is not empty or
 `body.waitsOn` names one of the configured waiters. The canary filter appears once an ID pattern is set.
