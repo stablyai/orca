@@ -215,6 +215,23 @@ describe('an In progress item nothing runs for', () => {
     )?.text
     expect(multiple).toContain("worker-start --terminal <handle> --item <n> --spec '...'")
   })
+
+  it('re-emits once after compaction when recordedIdle is null even with a warm in-memory memo', () => {
+    const memo = new Map<string, Map<number, string>>()
+    const idle7 = [{ number: 7, key: 'e10', chatId: 'chat' }]
+    const sessionForChat = (id: string) => id
+    const first = botIdleItemsNote(memo, 'chat', idle7, sessionForChat, null)
+    expect(first?.text).toContain('Item 7')
+    first?.given()
+    expect(botIdleItemsNote(memo, 'chat', idle7, sessionForChat, first?.idleKey)).toBeNull()
+
+    const afterCompaction = botIdleItemsNote(memo, 'chat', idle7, sessionForChat, null)
+    expect(afterCompaction?.text).toContain('Item 7')
+    afterCompaction?.given()
+    expect(
+      botIdleItemsNote(memo, 'chat', idle7, sessionForChat, afterCompaction?.idleKey)
+    ).toBeNull()
+  })
 })
 
 describe('an owner chat whose own items are in Needs you', () => {
@@ -249,5 +266,26 @@ describe('an owner chat whose own items are in Needs you', () => {
     expect(say([asking(4, 'chat-home'), asking(5, 'chat-side')])).toBeNull()
     expect(say([asking(4, 'chat-home', 'e11')])).toContain('#4')
     expect(say([asking(5, 'chat-side')])).toBeNull()
+  })
+
+  it('persists a bounded needsYouKey across restarts and re-emits once when cleared by compaction', () => {
+    const memo = new Map<string, string>()
+    const needsYou = botActiveWorkSection([asking(4, 'chat-home')], []).needsYou!
+    const first = botNeedsYouInChatNote(memo, 'chat-home', needsYou, null)
+    expect(first?.text).toContain('#4 "Item 4"')
+    expect(first?.needsYouKey).toBeTruthy()
+    expect(first!.needsYouKey!.length).toBeLessThanOrEqual(128)
+    first?.given()
+
+    // Simulated restart with empty in-memory memo honors recordedNeedsYou.
+    expect(botNeedsYouInChatNote(new Map(), 'chat-home', needsYou, first?.needsYouKey)).toBeNull()
+
+    // Explicit compaction reset (null) re-emits once even when in-memory memo still holds the old key.
+    const afterCompaction = botNeedsYouInChatNote(memo, 'chat-home', needsYou, null)
+    expect(afterCompaction?.text).toContain('#4 "Item 4"')
+    afterCompaction?.given()
+    expect(
+      botNeedsYouInChatNote(memo, 'chat-home', needsYou, afterCompaction?.needsYouKey)
+    ).toBeNull()
   })
 })

@@ -19,9 +19,10 @@ import {
 } from './leases/agent-session-legacy-handoff-lease'
 /** Identity pins location, provider and account home independently of terminal tabs; the lease separately grants one process writer authority. */
 
+import type { AgentSessionBotContextKeys } from './records/agent-session-bot-context-keys'
 import type { AgentSessionLastTurn } from './records/agent-session-last-turn'
 import type { AgentSessionForkedFrom } from './records/agent-session-forked-from'
-export type { AgentSessionForkedFrom }
+export type { AgentSessionBotContextKeys, AgentSessionForkedFrom }
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import {
   isAgentSessionConversationCommandRecord,
@@ -51,7 +52,7 @@ import {
   isAgentSessionOptions,
   type AgentSessionProviderSwitchFields
 } from './provider-switch/agent-session-provider-switch'
-export { isAgentSessionOptions }
+export { isAgentSessionId, isAgentSessionOptions }
 export type { AgentSessionProviderConversationTitle }
 
 export const AGENT_SESSION_RECORD_SCHEMA_VERSION = 2 as const
@@ -122,9 +123,6 @@ export type AgentSessionLease = {
   deathEvidence: AgentSessionDeathEvidence | null
 }
 
-export type AgentSessionBotContextKeys = Partial<
-  Record<'soul' | 'memory' | 'recentChats' | 'idleItems' | 'personTurns', string>
->
 export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   schemaVersion: typeof AGENT_SESSION_RECORD_SCHEMA_VERSION
   sessionId: string
@@ -174,7 +172,7 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   forkedFrom?: AgentSessionForkedFrom
   /** Key of the host-owned instructions this provider context was confirmed to hold; absent: unknown. */
   instructionsKey?: string
-  /** Keys of home files, recent-chats digest, idle-item notes, and person-turn count this provider context holds. */
+  /** Keys of home files, recent-chats, live-work, idle-item, Needs-you, and person-turn state this provider context holds. */
   botContextKeys?: AgentSessionBotContextKeys
   lease: AgentSessionLease
   createdAt: number
@@ -186,7 +184,6 @@ const MAX_ID_LENGTH = 512
 export const MAX_AGENT_SESSION_DEATH_DETAIL_CHARS = MAX_ID_LENGTH
 const MAX_LAUNCH_ENV_ENTRIES = 256
 const MAX_LAUNCH_ENV_VALUE_LENGTH = 65_536
-export { isAgentSessionId }
 
 const isBoundedString = (value: unknown, max: number): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= max
@@ -320,33 +317,35 @@ export function isPersistedAgentSessionObservationRecord(
     return false
   }
   const record = value
-  if (!(
-    record.schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION &&
-    isAgentSessionId(record.sessionId) &&
-    isAgentSessionExecutionLocation(record.location) &&
-    isStructuredAgentId(record.provider) &&
-    isAgentSessionAccountHome(record.accountHome) &&
-    isOptionalAgentSessionLaunchedAccount(record.launchedAccount) &&
-    (record.launchDirectory === undefined ||
-      isBoundedString(record.launchDirectory, MAX_PATH_LENGTH)) &&
-    (record.options === undefined || isAgentSessionOptions(record.options)) &&
-    (record.permissionMode === undefined ||
-      isBoundedString(record.permissionMode, MAX_ID_LENGTH)) &&
-    isOptionalUsageLimitContinueCancel(record.usageLimitContinueCancel) &&
-    (record.rewind === undefined || isAgentSessionRewindRecord(record.rewind)) &&
-    (record.providerContextBoundary === undefined ||
-      isAgentSessionProviderContextBoundary(record.providerContextBoundary)) &&
-    (record.conversationCommand === undefined ||
-      isAgentSessionConversationCommandRecord(record.conversationCommand)) &&
-    hasValidOptionalConversationNamingFields(record) &&
-    (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
-    hasValidOptionalProviderSwitchFields(record) &&
-    !Object.hasOwn(record, 'launchEnv') &&
-    isPersistedAgentSessionObservationLease(record.lease) &&
-    record.lease.sessionId === record.sessionId &&
-    Number.isSafeInteger(record.createdAt) &&
-    Number.isSafeInteger(record.updatedAt)
-  )) {
+  if (
+    !(
+      record.schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION &&
+      isAgentSessionId(record.sessionId) &&
+      isAgentSessionExecutionLocation(record.location) &&
+      isStructuredAgentId(record.provider) &&
+      isAgentSessionAccountHome(record.accountHome) &&
+      isOptionalAgentSessionLaunchedAccount(record.launchedAccount) &&
+      (record.launchDirectory === undefined ||
+        isBoundedString(record.launchDirectory, MAX_PATH_LENGTH)) &&
+      (record.options === undefined || isAgentSessionOptions(record.options)) &&
+      (record.permissionMode === undefined ||
+        isBoundedString(record.permissionMode, MAX_ID_LENGTH)) &&
+      isOptionalUsageLimitContinueCancel(record.usageLimitContinueCancel) &&
+      (record.rewind === undefined || isAgentSessionRewindRecord(record.rewind)) &&
+      (record.providerContextBoundary === undefined ||
+        isAgentSessionProviderContextBoundary(record.providerContextBoundary)) &&
+      (record.conversationCommand === undefined ||
+        isAgentSessionConversationCommandRecord(record.conversationCommand)) &&
+      hasValidOptionalConversationNamingFields(record) &&
+      (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
+      hasValidOptionalProviderSwitchFields(record) &&
+      !Object.hasOwn(record, 'launchEnv') &&
+      isPersistedAgentSessionObservationLease(record.lease) &&
+      record.lease.sessionId === record.sessionId &&
+      Number.isSafeInteger(record.createdAt) &&
+      Number.isSafeInteger(record.updatedAt)
+    )
+  ) {
     return false
   }
   // The row holds stored handles; validate the chain they decode to.

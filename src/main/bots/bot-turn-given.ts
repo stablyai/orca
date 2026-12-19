@@ -1,6 +1,8 @@
 // What a bot chat's agent was given, as far as Orca knows: per session, in memory.
 import type { AgentSessionBotContextKeys } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { botContextNoteBody, type BotContextChange } from '../../shared/bots/bot-context-note'
+import { NOTHING_LIVE_KEY } from './bot-active-work'
+import type { BotRecentChatsSection } from './bot-recent-chats'
 import type { BotMemoryTopics } from './bot-turn-memory-update'
 import {
   botMemoryKnown,
@@ -38,8 +40,12 @@ export type BotTurnGiven = BotTurnSkills & {
   topicsAtStart: string | null
   /** The other chats' section the agent was given (its key); null: none yet. */
   recentChats: string | null
+  /** The live-work section the agent was given (its key); null: none yet. */
+  activeWork: string | null
   /** Persisted idle-item memo (`JSON.stringify([[number, lastEventId], ...])`); null: none yet. */
   idleItems: string | null
+  /** Persisted Needs-you note key for this chat; null: none yet. */
+  needsYou: string | null
   /** Persisted person-turn count for the unanswered-question reminder; null: none yet. */
   personTurns: string | null
   /** True once a turn carrying first-run rules was actually taken in this conversation. */
@@ -108,7 +114,9 @@ export function launchedBotTurnGiven(launch: {
     topics: resumed ? (prior?.topics ?? null) : null,
     topicsAtStart: null,
     recentChats: resumedKey('recentChats'),
+    activeWork: resumedKey('activeWork'),
     idleItems: resumedKey('idleItems'),
+    needsYou: resumedKey('needsYou'),
     personTurns: resumedKey('personTurns'),
     firstRunRulesGiven: kept?.firstRunRulesGiven ?? false,
     memoryRecord: launch.memoryRecord,
@@ -133,7 +141,9 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
     memory: null,
     memoryText: null,
     recentChats: null,
+    activeWork: null,
     idleItems: null,
+    needsYou: null,
     personTurns: null,
     firstRunRulesGiven: false,
     lastHad: {
@@ -187,6 +197,55 @@ export function botTurnHomeUpdate(
       topics
     })
   }
+}
+
+const NOTHING_LIVE_FINGERPRINT = fingerprint(NOTHING_LIVE_KEY)
+
+/** Pick only the per-turn sections whose content changed since the agent last saw them. */
+export function selectBotTurnSections(
+  entry: Pick<BotTurnGiven, 'recentChats' | 'activeWork'>,
+  recent: BotRecentChatsSection | null
+): {
+  updates: string[]
+  contextKeys?: Pick<AgentSessionBotContextKeys, 'recentChats' | 'activeWork'>
+  given: Pick<AgentSessionBotContextKeys, 'recentChats' | 'activeWork'>
+} {
+  if (!recent) {
+    return { updates: [], given: {} }
+  }
+  if (recent.sections === undefined) {
+    const key = fingerprint(recent.key)
+    return key === entry.recentChats
+      ? { updates: [], given: {} }
+      : { updates: [recent.text], contextKeys: { recentChats: key }, given: { recentChats: key } }
+  }
+  const updates: string[] = []
+  const next: Pick<AgentSessionBotContextKeys, 'recentChats' | 'activeWork'> = {}
+  const chats = recent.sections.recentChats
+  if (chats) {
+    const key = fingerprint(chats.key)
+    if (key !== entry.recentChats) {
+      updates.push(chats.text)
+      next.recentChats = key
+    }
+  }
+  const work = recent.sections.activeWork
+  if (work) {
+    if (work.key === NOTHING_LIVE_KEY) {
+      if (entry.activeWork !== null && entry.activeWork !== NOTHING_LIVE_FINGERPRINT) {
+        updates.push(work.text)
+        next.activeWork = NOTHING_LIVE_FINGERPRINT
+      }
+    } else {
+      const key = fingerprint(work.key)
+      if (key !== entry.activeWork) {
+        updates.push(work.text)
+        next.activeWork = key
+      }
+    }
+  }
+  const hasKeys = Object.keys(next).length > 0
+  return { updates, ...(hasKeys ? { contextKeys: next } : {}), given: next }
 }
 
 /** Waits briefly (default 2s) for an in-flight `turnEnded` before reading home files. */

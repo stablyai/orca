@@ -25,6 +25,7 @@ import {
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
+import { claudeCompactionRow } from '../claude/structured/journal/claude-journal-compactions'
 import { subscribeTurnContextFeeds } from '../runtime/agent-session/installation/structured-agent-session-turn-context-feeds'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { readBotActiveWork } from './bot-active-work-read'
@@ -33,6 +34,7 @@ import { botItemViewsFromRows } from './bot-item-views'
 import { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotItemRecord } from './bot-items-schema'
 import { BotItemsStore } from './bot-items-store'
+import { botRecentChatsSection, type BotRecentChat } from './bot-recent-chats'
 import { botSessionInstructions } from './bot-session-instructions'
 import { createBotTurnAudience } from './bot-turn-audience'
 import { createBotTurnContext } from './bot-turn-context'
@@ -93,6 +95,7 @@ async function setupWiredChat() {
   let homeDir = ''
   let turnSeq = 0
   let now = HOST_TEST_NOW
+  let otherChats: BotRecentChat[] = []
   const location = {
     ...HOST_TEST_LOCATION,
     workspaceId: folderWorkspaceKey(HOME_ID),
@@ -142,7 +145,8 @@ async function setupWiredChat() {
         lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
       }),
       agent: () => 'claude',
-      recentChats: async () => null,
+      recentChats: async (_botId, _sessionId, sessionAgent) =>
+        botRecentChatsSection(bot.name, otherChats, now, sessionAgent),
       activeWork: (botId, scope, sessionAgent) =>
         readBotActiveWork(runtime(), botId, scope, sessionAgent),
       bot: () => bot,
@@ -294,7 +298,30 @@ async function setupWiredChat() {
     wireFeeds()
   }
 
-  return { sendAndComplete, restartOrca, now: () => now }
+  const emitCompaction = async () => {
+    rig!.providerEvents().appendItem(
+      { provider: 'claude', sessionId: THREAD, uuid: `compact-${++turnSeq}` },
+      claudeCompactionRow({
+        type: 'system',
+        subtype: 'compact_boundary',
+        compact_metadata: { pre_tokens: 180_000, post_tokens: 40_000 }
+      }),
+      { turnScope: AGENT_JOURNAL_THREAD_SCOPE, lifecycle: true }
+    )
+    rig!.providerEvents().publish()
+    await rig!.host.flushStreamedEvents(SESSION)
+    await eventually(() => expect(rig!.store.getRecord(SESSION)?.botContextKeys).toBeUndefined())
+  }
+
+  return {
+    sendAndComplete,
+    restartOrca,
+    emitCompaction,
+    setOtherChats: (next: BotRecentChat[]) => {
+      otherChats = next
+    },
+    now: () => now
+  }
 }
 
 it('does not advance the unanswered-question counter on worker-report turns, and fires on the 5th person turn', async () => {
@@ -366,4 +393,211 @@ it('preserves the unanswered-question person-turn count across an Orca restart a
       BOT_UNANSWERED_QUESTION_NOTE
     )
   }
+})
+
+it('deduplicates other chats and live work independently across edits, emptying, compaction, and restart', async () => {
+  const chat = await setupWiredChat()
+  const otherChat = (lastSaid: string): BotRecentChat => ({
+    id: 'side-chat',
+    title: 'Release triage',
+    lastActivityAt: chat.now(),
+    lastSaid,
+    workers: [],
+    self: false
+  })
+  chat.setOtherChats([otherChat('Checked staging')])
+  const { uid } = items!.add(
+    {
+      ownerBotId: BOT_ID,
+      chatId: SESSION,
+      source: { kind: 'home', title: null },
+      title: 'Fix deploy script',
+      status: 'working',
+      links: []
+    },
+    BOT_ACTOR,
+    chat.now()
+  )
+
+  // Turn 1 sends both sections.
+  const first = await chat.sendAndComplete(personMsg('Status?'))
+  expect(first).toContain('your other chats active in the last 48 h')
+  expect(first).toContain('your live work now')
+
+  // Changing only other chats must NOT resend unchanged live work.
+  chat.setOtherChats([otherChat('Staging is green')])
+  const afterChatEdit = await chat.sendAndComplete(personMsg('Anything new?'))
+  expect(afterChatEdit).toContain('your other chats active in the last 48 h')
+  expect(afterChatEdit).toContain('Staging is green')
+  expect(afterChatEdit).not.toContain('your live work now')
+
+  // Changing only live work must NOT resend unchanged other chats.
+  const { uid: secondUid } = items!.add(
+    {
+      ownerBotId: BOT_ID,
+      chatId: SESSION,
+      source: { kind: 'home', title: null },
+      title: 'Audit alerts',
+      status: 'working',
+      links: []
+    },
+    BOT_ACTOR,
+    chat.now()
+  )
+  const afterWorkEdit = await chat.sendAndComplete(personMsg('Now?'))
+  expect(afterWorkEdit).not.toContain('your other chats active in the last 48 h')
+  expect(afterWorkEdit).toContain('your live work now')
+  expect(afterWorkEdit).toContain('Audit alerts')
+
+  // Emptying live work sends "no live work now" once, then stays silent.
+  items!.close(uid, 'done', 'Done', BOT_ACTOR, undefined, chat.now())
+  items!.close(secondUid, 'done', 'Done', BOT_ACTOR, undefined, chat.now())
+  const emptied = await chat.sendAndComplete(personMsg('All clear?'))
+  expect(emptied).toContain('you have no live work now')
+  expect(emptied).not.toContain('your other chats active in the last 48 h')
+  const stillEmpty = await chat.sendAndComplete(personMsg('Still clear?'))
+  expect(stillEmpty).not.toContain('you have no live work now')
+  expect(stillEmpty).not.toContain('your other chats active in the last 48 h')
+
+  // Add live work again, then compact: each present section resends once.
+  items!.add(
+    {
+      ownerBotId: BOT_ID,
+      chatId: SESSION,
+      source: { kind: 'home', title: null },
+      title: 'Follow up logs',
+      status: 'working',
+      links: []
+    },
+    BOT_ACTOR,
+    chat.now()
+  )
+  expect(await chat.sendAndComplete(personMsg('New item'))).toContain('Follow up logs')
+  await chat.emitCompaction()
+  const afterCompaction = await chat.sendAndComplete(personMsg('After compact'))
+  expect(afterCompaction).toContain('your other chats active in the last 48 h')
+  expect(afterCompaction).toContain('your live work now')
+  const steady = await chat.sendAndComplete(personMsg('Steady'))
+  expect(steady).not.toContain('your other chats active in the last 48 h')
+  expect(steady).not.toContain('your live work now')
+
+  // Across simulated Orca restart, neither section resends when unchanged.
+  await chat.restartOrca()
+  const afterRestart = await chat.sendAndComplete(personMsg('After restart'))
+  expect(afterRestart).not.toContain('your other chats active in the last 48 h')
+  expect(afterRestart).not.toContain('your live work now')
+})
+
+it('gates Needs you notes to owner turns, persists across restart, and re-sends once after compaction', async () => {
+  const chat = await setupWiredChat()
+  const { uid } = items!.add(
+    {
+      ownerBotId: BOT_ID,
+      chatId: SESSION,
+      source: { kind: 'home', title: null },
+      title: 'Approve migration',
+      status: 'working',
+      links: []
+    },
+    BOT_ACTOR,
+    chat.now()
+  )
+  items!.set(
+    uid,
+    {
+      expectedVersion: items!.get(uid)!.version,
+      status: 'needs_you',
+      comment: 'Need your sign-off',
+      decisions: [{ question: 'Run migration tonight?' }]
+    },
+    BOT_ACTOR,
+    chat.now()
+  )
+
+  // Worker mail and automation-run origin must NOT carry the owner Needs you note.
+  expect(
+    await chat.sendAndComplete(workerReportMsg('Worker finished'), { internal: true })
+  ).not.toContain('your items in Needs you from this chat')
+  const autoOriginMsg: AgentJournalMessageItem = {
+    ...personMsg('Scheduled check'),
+    origin: 'automation-run'
+  }
+  expect(await chat.sendAndComplete(autoOriginMsg, { internal: true })).not.toContain(
+    'your items in Needs you from this chat'
+  )
+
+  // Owner turn gets it once, then not on the next turn.
+  const firstOwner = await chat.sendAndComplete(personMsg('Checking in'))
+  expect(firstOwner).toContain('your items in Needs you from this chat')
+  expect(firstOwner).toContain('Approve migration')
+  expect(await chat.sendAndComplete(personMsg('Anything else?'))).not.toContain(
+    'your items in Needs you from this chat'
+  )
+
+  // Persists across simulated Orca restart without repeating.
+  await chat.restartOrca()
+  expect(await chat.sendAndComplete(personMsg('Back after restart'))).not.toContain(
+    'your items in Needs you from this chat'
+  )
+
+  // Compaction clears persisted + in-memory keys so it re-sends once, then stops.
+  await chat.emitCompaction()
+  expect(await chat.sendAndComplete(personMsg('After compaction'))).toContain(
+    'your items in Needs you from this chat'
+  )
+  expect(await chat.sendAndComplete(personMsg('Next turn'))).not.toContain(
+    'your items in Needs you from this chat'
+  )
+})
+
+it('re-sends the idle-item note once after compaction, then stops repeating', async () => {
+  const chat = await setupWiredChat()
+  items!.add(
+    {
+      ownerBotId: BOT_ID,
+      chatId: SESSION,
+      source: { kind: 'home', title: null },
+      title: 'Fix flaky deploy',
+      status: 'working',
+      links: []
+    },
+    BOT_ACTOR,
+    chat.now()
+  )
+
+  expect(await chat.sendAndComplete(personMsg('Start'))).toContain('Item 1 is In progress')
+  expect(await chat.sendAndComplete(personMsg('Again'))).not.toContain('Item 1 is In progress')
+
+  await chat.emitCompaction()
+  expect(await chat.sendAndComplete(personMsg('Post-compact'))).toContain('Item 1 is In progress')
+  expect(await chat.sendAndComplete(personMsg('Post-compact 2'))).not.toContain(
+    'Item 1 is In progress'
+  )
+})
+
+it('does not advance the unanswered-question counter on automation-run origin or background memorySource turns', async () => {
+  const chat = await setupWiredChat()
+  for (let i = 1; i <= 4; i += 1) {
+    expect(await chat.sendAndComplete(personMsg(`Person ${i}`))).not.toContain(
+      BOT_UNANSWERED_QUESTION_NOTE
+    )
+  }
+
+  const autoOriginMsg: AgentJournalMessageItem = {
+    ...personMsg('Cron ping'),
+    origin: 'automation-run'
+  }
+  const backgroundMsg: AgentJournalMessageItem = {
+    ...personMsg('Webhook update'),
+    memorySource: 'Webhook deploys'
+  }
+  expect(await chat.sendAndComplete(autoOriginMsg, { internal: true })).not.toContain(
+    BOT_UNANSWERED_QUESTION_NOTE
+  )
+  expect(await chat.sendAndComplete(backgroundMsg, { internal: true })).not.toContain(
+    BOT_UNANSWERED_QUESTION_NOTE
+  )
+
+  // Still fires on the 5th real person turn.
+  expect(await chat.sendAndComplete(personMsg('Person 5'))).toContain(BOT_UNANSWERED_QUESTION_NOTE)
 })

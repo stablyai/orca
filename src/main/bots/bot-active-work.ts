@@ -10,13 +10,15 @@ import {
   botItemStaleAgeDays,
   isBotItemSnoozed
 } from '../../shared/bots/bot-items'
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { BotAgent } from '../../shared/bot-types'
 import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
 import { fenceQuotedText, quotedFor } from '../../shared/quoted-text-fence'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { BOT_ORCA_CLI } from './bot-preamble'
 import { cleanBotWorkText } from './bot-work-turn-note'
+import { withNoteGiven, type BotTurnNote, type BotTurnNoteRead } from './bot-turn-note-types'
+
+export { withNoteGiven, type BotTurnNote, type BotTurnNoteRead }
 
 export const BOT_ACTIVE_WORK = { rows: 12, chars: 1_500, titleChars: 60, prsPerItem: 3 } as const
 /** The key of the section that says nothing is live. */
@@ -63,29 +65,6 @@ export type BotNeedsYouItem = BotItemInChat & { line: string }
 
 const IDLE_MEMO_MAX = 500
 
-/** A note for a turn, and what to record once the turn has it. */
-export type BotTurnNote = { text: string; idleKey?: string; turns?: string; given: () => void }
-
-/** A chat's notes for the turn starting now; `message` the person's message that opens it, if any. */
-export type BotTurnNoteRead = (
-  sessionId: string,
-  botId: string,
-  message?: Pick<AgentJournalMessageItem, 'typedBy' | 'automationRun' | 'from' | 'command'>,
-  clientMessageId?: string,
-  recorded?: { idleItems?: string | null; personTurns?: string | null }
-) => Promise<BotTurnNote | null>
-
-/** `given`, recording `note` as had too. */
-export function withNoteGiven<A extends unknown[]>(
-  note: BotTurnNote | null,
-  given: (...args: A) => void
-): (...args: A) => void {
-  return (...args) => {
-    note?.given()
-    given(...args)
-  }
-}
-
 function parseIdleMemo(raw?: string | null): Map<number, string> {
   try {
     const entries: unknown = raw ? JSON.parse(raw) : []
@@ -107,7 +86,10 @@ export function botIdleItemsNote(
   recordedIdle?: string | null
 ): BotTurnNote | null {
   const own = idle.filter((item) => sessionForChat(item.chatId) === sessionId)
-  const said = memo.get(sessionId) ?? parseIdleMemo(recordedIdle)
+  const said =
+    recordedIdle === null
+      ? new Map<number, string>()
+      : (memo.get(sessionId) ?? parseIdleMemo(recordedIdle))
   const fresh = own.filter((item) => said.get(item.number) !== item.key).map((item) => item.number)
   if (fresh.length === 0) {
     return null

@@ -59,4 +59,21 @@ describe('botRecentChatsSection', () => {
     const section = botRecentChatsSection('Bot', [chat(said)], now)
     expect(section?.text).toContain(`last reply: ${JSON.stringify(said)}`)
   })
+
+  it('derives its key from rendered fields so invisible truncation or quiet-marker changes keep the same key', () => {
+    const prefix = 'A'.repeat(160)
+    const truncatedA = botRecentChatsSection('Bot', [chat(`${prefix} tail-one`)], now)
+    const truncatedB = botRecentChatsSection('Bot', [chat(`${prefix} tail-two`)], now)
+    expect(truncatedA?.text).toBe(truncatedB?.text)
+    expect(truncatedA?.key).toBe(truncatedB?.key)
+
+    const quietA = botRecentChatsSection('Bot', [chat('NO_REPLY')], now)
+    const quietB = botRecentChatsSection('Bot', [chat('NO_REPLY\n')], now)
+    expect(quietA?.text).toBe(quietB?.text)
+    expect(quietA?.key).toBe(quietB?.key)
+
+    const changed = botRecentChatsSection('Bot', [chat('Shipped the patch.')], now)
+    expect(changed?.key).not.toBe(quietA?.key)
+    expect(changed?.key).not.toBe(truncatedA?.key)
+  })
 })
