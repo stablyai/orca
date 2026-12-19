@@ -21,9 +21,13 @@ const base: PluginSettingContribution = {
   default: 'manifest'
 }
 
-function pluginAt(rootDir = '/plugins/notes'): ValidDiscoveredPlugin {
+function pluginAt(
+  rootDir = '/plugins/notes',
+  key = pluginKey,
+  settings: PluginSettingContribution[] = [base]
+): ValidDiscoveredPlugin {
   return {
-    pluginKey,
+    pluginKey: key,
     rootDir,
     consentFingerprint: 'f',
     contentHash: 'h',
@@ -32,7 +36,7 @@ function pluginAt(rootDir = '/plugins/notes'): ValidDiscoveredPlugin {
       manifestVersion: 2,
       execution: 'trusted-worker',
       main: 'main.js',
-      contributes: { settings: [base] }
+      contributes: { settings }
     } as unknown as ValidDiscoveredPlugin['manifest']
   }
 }
@@ -170,5 +174,138 @@ describe('runtime plugin setting defaults', () => {
     })
     await stale
     expect(readRuntimeSettingDefaults(pluginB)).toEqual({ base: 'manifest', region: 'us' })
+  })
+
+  it('keeps remembered worker secret keys when resolutions fall back', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'orca-settings-'))
+    directories.push(directory)
+    const key = 'acme.fallback-secrets'
+    const manifestSecret: PluginSettingContribution = {
+      key: 'manifestSecret',
+      title: 'Manifest secret',
+      type: 'string',
+      secret: true
+    }
+    const plugin = pluginAt('/plugins/fallback', key, [base, manifestSecret])
+    const region: PluginSettingContribution = {
+      key: 'region',
+      title: 'Region',
+      type: 'string',
+      default: 'us'
+    }
+    const workerSecret: PluginSettingContribution = {
+      key: 'workerSecret',
+      title: 'Worker secret',
+      type: 'string',
+      secret: true
+    }
+    const ensureWorker = vi.fn(async () => ({
+      requestSettings: vi.fn(async () => ({ fields: [region, workerSecret], actions: [] }))
+    }))
+    const service = {
+      findValidPlugin: () => plugin,
+      findApprovedPlugin: () => plugin,
+      getGrantedCapabilities: () => ['settings:own', 'secrets:own'],
+      eventDelivery: { ensureWorker },
+      options: { userDataPath: directory }
+    } as unknown as PluginService
+
+    await resolvePluginSettings(service, key)
+    expect(readRuntimeSettingSecretKeys(plugin)).toEqual(['manifestSecret', 'workerSecret'])
+
+    const noGrant = { ...service, getGrantedCapabilities: () => [] } as unknown as PluginService
+    await resolvePluginSettings(noGrant, key)
+    expect(readRuntimeSettingDefaults(plugin)).toEqual({ base: 'manifest' })
+    expect(readRuntimeSettingSecretKeys(plugin)).toEqual(['manifestSecret', 'workerSecret'])
+
+    const noWorker = {
+      ...service,
+      eventDelivery: { ensureWorker: vi.fn(async () => null) }
+    } as unknown as PluginService
+    await resolvePluginSettings(noWorker, key)
+    expect(readRuntimeSettingSecretKeys(plugin)).toEqual(['manifestSecret', 'workerSecret'])
+  })
+
+  it('does not let an older resolution replace newer defaults', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'orca-settings-'))
+    directories.push(directory)
+    const key = 'acme.race-resolution'
+    const plugin = pluginAt('/plugins/race', key)
+    const region = (value: string): PluginSettingContribution => ({
+      key: 'region',
+      title: 'Region',
+      type: 'string',
+      default: value
+    })
+    let releaseOld: (value: { fields: PluginSettingContribution[]; actions: [] }) => void = () =>
+      undefined
+    const oldForm = new Promise<{ fields: PluginSettingContribution[]; actions: [] }>((resolve) => {
+      releaseOld = resolve
+    })
+    let call = 0
+    const ensureWorker = vi.fn(async () => {
+      const current = ++call
+      return {
+        requestSettings: vi.fn(async () =>
+          current === 1 ? oldForm : { fields: [region('new')], actions: [] }
+        )
+      }
+    })
+    const service = {
+      findValidPlugin: () => plugin,
+      findApprovedPlugin: () => plugin,
+      getGrantedCapabilities: () => ['settings:own'],
+      eventDelivery: { ensureWorker },
+      options: { userDataPath: directory }
+    } as unknown as PluginService
+
+    const older = resolvePluginSettings(service, key)
+    const newer = await resolvePluginSettings(service, key)
+    expect(newer.fields.map((field) => field.key)).toEqual(['base', 'region'])
+    expect(readRuntimeSettingDefaults(plugin)).toEqual({ base: 'manifest', region: 'new' })
+
+    releaseOld({ fields: [region('old')], actions: [] })
+    await older
+    expect(readRuntimeSettingDefaults(plugin)).toEqual({ base: 'manifest', region: 'new' })
+  })
+
+  it('does not let an older fallback replace newer defaults', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'orca-settings-'))
+    directories.push(directory)
+    const key = 'acme.race-fallback'
+    const plugin = pluginAt('/plugins/race-fallback', key)
+    const region: PluginSettingContribution = {
+      key: 'region',
+      title: 'Region',
+      type: 'string',
+      default: 'new'
+    }
+    let releaseOld: (value: null) => void = () => undefined
+    let call = 0
+    const ensureWorker = vi.fn(async () => {
+      if (++call === 1) {
+        return new Promise<null>((resolve) => {
+          releaseOld = resolve
+        })
+      }
+      return {
+        requestSettings: vi.fn(async () => ({ fields: [region], actions: [] }))
+      }
+    })
+    const service = {
+      findValidPlugin: () => plugin,
+      findApprovedPlugin: () => plugin,
+      getGrantedCapabilities: () => ['settings:own'],
+      eventDelivery: { ensureWorker },
+      options: { userDataPath: directory }
+    } as unknown as PluginService
+
+    const older = resolvePluginSettings(service, key)
+    await resolvePluginSettings(service, key)
+    expect(readRuntimeSettingDefaults(plugin)).toEqual({ base: 'manifest', region: 'new' })
+
+    releaseOld(null)
+    await older
+    expect(readRuntimeSettingDefaults(plugin)).toEqual({ base: 'manifest', region: 'new' })
   })
 })

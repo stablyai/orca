@@ -18,6 +18,7 @@ import {
 import type { PluginService } from '../plugin-service'
 import {
   forgetRuntimeSettingDefaults,
+  nextRuntimeSettingResolution,
   rememberRuntimeSettingDefaults
 } from './plugin-runtime-setting-defaults'
 
@@ -120,15 +121,16 @@ export async function resolvePluginSettings(
   pluginKey: string,
   onlyKey?: string
 ): Promise<Form> {
+  const order = nextRuntimeSettingResolution(pluginKey)
   const plugin = service.findValidPlugin(pluginKey)
   const declared = plugin?.manifest.contributes.settings ?? []
   const fallback = { fields: declared, actions: [] }
   if (!plugin) {
-    forgetRuntimeSettingDefaults(pluginKey)
+    forgetRuntimeSettingDefaults(pluginKey, order)
     return fallback
   }
   if (currentWorker(service, pluginKey) !== plugin) {
-    rememberRuntimeSettingDefaults(plugin, declared)
+    rememberRuntimeSettingDefaults(plugin, declared, order, true)
     return fallback
   }
   const worker = await withTimeout(service.eventDelivery.ensureWorker(plugin), FORM_TIMEOUT, null)
@@ -136,7 +138,7 @@ export async function resolvePluginSettings(
   const stillCurrent = currentWorker(service, pluginKey) === plugin
   if (!request || !stillCurrent) {
     if (stillCurrent) {
-      rememberRuntimeSettingDefaults(plugin, declared)
+      rememberRuntimeSettingDefaults(plugin, declared, order, true)
     }
     return fallback
   }
@@ -171,7 +173,7 @@ export async function resolvePluginSettings(
     }
   }
   if (!fields.some((field) => field.dynamicOptions)) {
-    rememberRuntimeSettingDefaults(plugin, fields)
+    rememberRuntimeSettingDefaults(plugin, fields, order)
     return { fields, actions }
   }
   const values =
@@ -241,7 +243,7 @@ export async function resolvePluginSettings(
   )
   if (currentWorker(service, pluginKey) === plugin) {
     const resolved = rows.flat()
-    rememberRuntimeSettingDefaults(plugin, resolved)
+    rememberRuntimeSettingDefaults(plugin, resolved, order)
     return { fields: resolved, actions }
   }
   return fallback

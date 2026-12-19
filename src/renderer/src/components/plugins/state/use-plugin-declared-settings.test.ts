@@ -181,4 +181,46 @@ describe('usePluginDeclaredSettings', () => {
     })
     expect(writes).toEqual(['old', 'new'])
   })
+
+  it('refreshes the active form when an earlier instance finishes a queued write', async () => {
+    let releaseAction: (status: 'success') => void = () => undefined
+    let saved = 'old'
+    const getSettings = vi.fn(async () => ({ settings: [], values: { same: saved } }))
+    const setSetting = vi.fn(async () => {
+      saved = 'new'
+      return { ok: true as const }
+    })
+    const runSettingAction = vi.fn(
+      () =>
+        new Promise<'success'>((resolve) => {
+          releaseAction = resolve
+        })
+    )
+    vi.stubGlobal('api', {
+      plugins: { getSettings, setSetting, runSettingAction }
+    })
+
+    const first = renderHook(() => usePluginDeclaredSettings(pluginKey))
+    await act(async () => {})
+    act(() => {
+      first.result.current.runAction('go')
+    })
+    await act(async () => {})
+    act(() => {
+      void first.result.current.write(setting('same'), 'old')
+    })
+    first.unmount()
+
+    const second = renderHook(() => usePluginDeclaredSettings(pluginKey))
+    await act(async () => {})
+    expect(second.result.current.snapshot?.values).toEqual({ same: 'old' })
+
+    await act(async () => {
+      releaseAction('success')
+      for (let index = 0; index < 16; index++) {
+        await Promise.resolve()
+      }
+    })
+    expect(second.result.current.snapshot?.values).toEqual({ same: 'new' })
+  })
 })

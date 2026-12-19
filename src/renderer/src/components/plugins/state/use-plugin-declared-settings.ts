@@ -7,6 +7,25 @@ import type { PluginJsonValue } from '../../../../../shared/plugins/workers/plug
 type SettingAction = { id: string; status: 'running' | 'success' | 'error' | 'timeout' }
 
 const pluginQueues = new Map<string, Promise<void>>()
+const pluginWatchers = new Map<string, Set<() => void>>()
+
+function watchPluginSettings(pluginKey: string, refresh: () => void): () => void {
+  const watchers = pluginWatchers.get(pluginKey) ?? new Set<() => void>()
+  watchers.add(refresh)
+  pluginWatchers.set(pluginKey, watchers)
+  return () => {
+    watchers.delete(refresh)
+    if (watchers.size === 0) {
+      pluginWatchers.delete(pluginKey)
+    }
+  }
+}
+
+function notifyPluginSettingsChanged(pluginKey: string): void {
+  for (const refresh of pluginWatchers.get(pluginKey) ?? []) {
+    refresh()
+  }
+}
 
 export type PluginDeclaredSettingsState = {
   snapshot: PluginDeclaredSettingsSnapshot | null
@@ -43,17 +62,21 @@ export function usePluginDeclaredSettings(pluginKey: string): PluginDeclaredSett
   useEffect(() => {
     const scope = session.current
     scope.closed = false
+    const unwatch = watchPluginSettings(pluginKey, () => {
+      void load()
+    })
     void load()
     return () => {
       scope.closed = true
       scope.generation++
+      unwatch()
     }
-  }, [load])
+  }, [load, pluginKey])
 
   // A click can commit the focused field on blur. Run the action after that write,
   // without waiting for (or accepting) a superseded form or options response.
   function enqueue<T>(run: () => Promise<T>, fallback: T): Promise<T> {
-    const request = ++session.current.generation
+    session.current.generation++
     if (!session.current.closed) {
       setRefreshing(true)
     }
@@ -62,14 +85,11 @@ export function usePluginDeclaredSettings(pluginKey: string): PluginDeclaredSett
     const settled = result.then(() => undefined)
     pluginQueues.set(pluginKey, settled)
     void settled.then(() => {
-      if (pluginQueues.get(pluginKey) === settled) {
-        pluginQueues.delete(pluginKey)
+      if (pluginQueues.get(pluginKey) !== settled) {
+        return
       }
-    })
-    void result.then(() => {
-      if (!session.current.closed && session.current.generation === request) {
-        void load()
-      }
+      pluginQueues.delete(pluginKey)
+      notifyPluginSettingsChanged(pluginKey)
     })
     return result
   }

@@ -12,6 +12,8 @@ type RuntimeDefaults = {
 }
 
 const runtimeDefaults = new Map<string, RuntimeDefaults>()
+const nextOrders = new Map<string, number>()
+const savedOrders = new Map<string, number>()
 
 function currentEntry(plugin: ValidDiscoveredPlugin): RuntimeDefaults | undefined {
   const entry = runtimeDefaults.get(plugin.pluginKey)
@@ -26,17 +28,33 @@ function currentEntry(plugin: ValidDiscoveredPlugin): RuntimeDefaults | undefine
   return entry
 }
 
+export function nextRuntimeSettingResolution(pluginKey: string): number {
+  const order = (nextOrders.get(pluginKey) ?? 0) + 1
+  nextOrders.set(pluginKey, order)
+  return order
+}
+
 export function rememberRuntimeSettingDefaults(
   plugin: ValidDiscoveredPlugin,
-  fields: readonly PluginSettingContribution[]
+  fields: readonly PluginSettingContribution[],
+  order: number,
+  keepSecretKeys = false
 ): void {
+  if (order < (savedOrders.get(plugin.pluginKey) ?? 0)) {
+    return
+  }
+  const previous = keepSecretKeys ? (currentEntry(plugin)?.secretKeys ?? []) : []
+  const secretKeys = [
+    ...new Set([...previous, ...fields.filter((field) => field.secret).map((field) => field.key)])
+  ]
   runtimeDefaults.set(plugin.pluginKey, {
     rootDir: plugin.rootDir,
     manifest: JSON.stringify(plugin.manifest),
     devRevision: plugin.devRevision ?? null,
     defaults: Object.freeze(pluginSettingDefaults(fields.filter((field) => !field.secret))),
-    secretKeys: Object.freeze(fields.filter((field) => field.secret).map((field) => field.key))
+    secretKeys: Object.freeze(secretKeys)
   })
+  savedOrders.set(plugin.pluginKey, order)
 }
 
 export function readRuntimeSettingDefaults(
@@ -53,10 +71,16 @@ export function readRuntimeSettingSecretKeys(plugin: ValidDiscoveredPlugin): rea
   return currentEntry(plugin)?.secretKeys ?? []
 }
 
-export function forgetRuntimeSettingDefaults(pluginKey?: string): void {
+export function forgetRuntimeSettingDefaults(pluginKey?: string, order?: number): void {
   if (pluginKey === undefined) {
     runtimeDefaults.clear()
   } else {
+    if (order !== undefined && order < (savedOrders.get(pluginKey) ?? 0)) {
+      return
+    }
     runtimeDefaults.delete(pluginKey)
+    if (order !== undefined) {
+      savedOrders.set(pluginKey, Math.max(savedOrders.get(pluginKey) ?? 0, order))
+    }
   }
 }
