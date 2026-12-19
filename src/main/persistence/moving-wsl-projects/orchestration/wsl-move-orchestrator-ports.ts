@@ -29,6 +29,22 @@ export type WslMoveInUseCheck = { droppingLostHold?: boolean }
 
 export type WslMoveHostReadiness = 'ready' | 'not-running' | 'unverifiable' | 'failed'
 
+/**
+ * `away`: Orca's own move may start. Otherwise why not: recent input with the window shown,
+ * an idle time the OS couldn't give, or the computer just woke (its idle time can't be trusted).
+ */
+export type WslMovePresence = 'away' | 'active' | 'idle-unreadable' | 'resumed'
+
+/** A row that is not a state change: a move waiting for the user, or its notice shown or seen. */
+export type WslMoveOrchestratorEvent =
+  | { kind: 'away-wait'; presence: Exclude<WslMovePresence, 'away'> }
+  | { kind: 'notice-shown' }
+  | { kind: 'notice-seen' }
+  | { kind: 'host-unverified' }
+
+/** A move's result, and whether it paused the user's terminals (only that spends an attempt). */
+export type WslMoveStartResult = WslMoveResult & { paused?: true }
+
 /** The newest finished move of a distro, as R38's check needs it. */
 export type WslMoveFinishedMove = { migrationId: string; distroGuid?: string }
 
@@ -53,11 +69,17 @@ export type WslMoveOrchestratorPorts = {
   hasHost: (distro: string) => boolean | Promise<boolean>
   /** Whether the distro's host connection is ready now; never connects. Gates timer steps. */
   isHostReady: (distro: string) => boolean
+  /**
+   * Whether the user is away (idle a while, or the window hidden): Orca's own move sleeps their
+   * terminals, so it starts only then. Cheap, no subprocess: it is asked on every automatic step.
+   */
+  presence: () => WslMovePresence
   /** `userAsked`: the user's own step may finish a committed earlier move now, reloading the window. */
   preview: (distro: string, userAsked: boolean) => Promise<WslMovePreview>
   /**
-   * Runs the move. `stillWanted` turns false once the user released or snoozed the distro; the
-   * port checks it after its own waits (the window's panes) and refuses rather than start.
+   * Runs the move. `stillWanted` turns false once the user released or snoozed the distro, or for
+   * Orca's own move once Stage 2 is switched off; the port checks it after its own waits (the
+   * window's panes) and refuses rather than start.
    */
   start: (
     distro: string,
@@ -68,7 +90,7 @@ export type WslMoveOrchestratorPorts = {
     initiator: WslMoveInitiator,
     /** Runs once the port's own waits are over and the move is still wanted, just before it starts. */
     prepare?: () => Promise<void>
-  ) => Promise<WslMoveResult>
+  ) => Promise<WslMoveStartResult>
   finishedMove: (distro: string) => WslMoveFinishedMove | null
   /** R38: reads the registry; never boots the distro. */
   checkMovedDistro: (distro: string, move: WslMoveFinishedMove) => Promise<WslMovedDistroVerdict>
@@ -92,7 +114,8 @@ export type WslMoveOrchestratorPorts = {
   track: (
     trigger: WslMoveOrchestratorTrigger,
     record: WslMoveOrchestratorRecord,
-    cause?: WslMovePreview | WslMoveResult
+    cause?: WslMovePreview | WslMoveResult,
+    event?: WslMoveOrchestratorEvent
   ) => void
   publish: (records: WslMoveOrchestratorRecord[], choicesLoaded: boolean) => void
   /** Runs a step the user asked for as their act on the distro (the WSL stopped-distro gates). */

@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getCodexHomePath } from '../providers/codex/codex-backend-auth'
+import { observeClaudeCredentialChange } from '../../claude-accounts/runtime-auth/claude-login-renewal-due'
 
 export type CredentialWatchedProvider = 'claude' | 'codex' | 'kimi'
 
@@ -214,6 +215,7 @@ export class CredentialChangeWatcher {
     if (signal?.aborted || this.tokens.get(provider) !== token || fingerprint === 'unreadable') {
       return
     }
+    observeClaudeCredentialChange(provider, this.entries.get(provider)?.fingerprint, fingerprint)
     this.entries.set(provider, { paths, fingerprint, token })
   }
 
@@ -268,6 +270,7 @@ export class CredentialChangeWatcher {
         ) {
           continue
         }
+        observeClaudeCredentialChange(provider, entry.fingerprint, current)
         entry.fingerprint = current
         ready.push(provider)
       }

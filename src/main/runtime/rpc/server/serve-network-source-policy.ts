@@ -1,6 +1,7 @@
 // Which source addresses `orca serve` accepts, decided once at startup.
 import { classifyRemotePairingHostname } from '../../../../shared/remote-runtime/pairing/remote-pairing-address'
 import { resolveAdvertisedPairingHostname } from './pairing/network/pairing-endpoint'
+import { isPairingWildcardHostname } from '../../../../shared/network/pairing-url'
 import { classifyNetworkSource } from '../transports/websocket/source-admission/network-source-class'
 import {
   PublicSourceRefusal,
@@ -51,7 +52,13 @@ export function resolveServeNetworkSourcePolicy(args: {
 /** Hostnames resolve elsewhere, so only a loopback, LAN or Tailscale IP literal counts as local. */
 function advertisesNonLocalAddress(pairingAddress: string | null): boolean {
   const hostname = resolveAdvertisedPairingHostname(pairingAddress)
-  if (hostname === null) {
+  // A wildcard is no address a client can dial; offers refuse it too.
+  if (hostname === null || isPairingWildcardHostname(hostname)) {
+    return false
+  }
+  // Why: the accept-side guard's own table first, so an address it admits peers from always counts as local.
+  const source = classifyNetworkSource(hostname)
+  if (source !== null && source !== 'public') {
     return false
   }
   const kind = classifyRemotePairingHostname(hostname)

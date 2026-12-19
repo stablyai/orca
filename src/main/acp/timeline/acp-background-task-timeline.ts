@@ -1,6 +1,7 @@
 import { BoundedMap } from '../../../shared/collections/bounded-map'
 import {
   backgroundTaskJournalBody,
+  canReplaceBackgroundTaskState,
   isSettledBackgroundTaskState
 } from '../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
 import type { NativeChatBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
@@ -9,13 +10,27 @@ import type {
   ProviderTimelineJoin
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import type { AcpBackgroundTaskUpdate } from '../acp-dialects/acp-dialect'
+import type { AcpBackgroundTaskUpdate, AcpDialect } from '../acp-dialects/acp-dialect'
+import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { acpBackgroundTaskRemovedEvidence } from './acp-background-task-child-work'
+import { UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS } from './acp-tool-background-handoff'
 import type { AcpToolTimeline } from './acp-tool-timeline'
+import type { AcpLocalPidProbe } from './acp-local-pid-probe'
+
+export {
+  probeLocalPid,
+  type AcpLocalPidProbe,
+  type AcpLocalPidProbeResult
+} from './acp-local-pid-probe'
 
 /** Retain running snapshots and bounded settled labels; the assembler owns durable placement. */
 export class AcpBackgroundTaskTimeline {
   private readonly running = new Map<string, NativeChatBackgroundTaskBlock>()
+  /** Tasks pinned from receipts without completion notices: taskId -> last confirming turn and bounded hold. */
+  private readonly wakePinned = new Map<
+    string,
+    { turn: string | undefined; holdUntil: number; pid?: number }
+  >()
   private readonly settled = new BoundedMap<string, NativeChatBackgroundTaskBlock>({
     maxEntries: 128,
     maxBytes: 1024 * 1024,
@@ -24,20 +39,100 @@ export class AcpBackgroundTaskTimeline {
   private readonly pendingRemovals: AgentChildWorkEvidence[] = []
 
   constructor(
-    private readonly tools: Pick<
-      AcpToolTimeline,
-      'join' | 'restateBackgrounded' | 'hidesBackgroundTaskFromChildWork' | 'backgrounded'
-    >
+    private readonly tools: Pick<AcpToolTimeline, 'join' | 'backgrounded'>,
+    private readonly probeLocalPid?: AcpLocalPidProbe
   ) {}
 
+  hasTask(taskId: string): boolean {
+    return this.running.has(taskId) || this.settled.peek(taskId) !== undefined
+  }
+
   /** Tasks still running, by the id their agent names them. */
+  /** True when at least one background task is live in the active turn (excludes demoted daemons). */
+  get hasLiveRunning(): boolean {
+    for (const id of this.running.keys()) {
+      if (!this.hidesFromChildWork(id)) {
+        return true
+      }
+    }
+    return false
+  }
+
   get runningIds(): string[] {
     return [...this.running.keys()]
   }
 
+  /** Running tasks pinned from receipts that settle when an unconfirmed reactive wake ends. */
+  get wakePinnedIds(): string[] {
+    return [...this.wakePinned.keys()].filter((id) => this.running.has(id))
+  }
+
+  /** Wake-pinned tasks not confirmed still running during `turn`. */
+  wakePinnedUnconfirmed(turn: string): string[] {
+    return [...this.wakePinned.entries()]
+      .filter(([id, entry]) => this.running.has(id) && entry.turn !== turn)
+      .map(([id]) => id)
+  }
+
+  /** Wake-pinned tasks whose observed-local OS process has since exited. */
+  wakePinnedExited(): string[] {
+    if (!this.probeLocalPid || this.wakePinned.size === 0) {
+      return []
+    }
+    const exited: string[] = []
+    for (const [id, entry] of this.wakePinned) {
+      if (
+        this.running.has(id) &&
+        entry.pid !== undefined &&
+        this.probeLocalPid(entry.pid) === 'exited'
+      ) {
+        exited.push(id)
+      }
+    }
+    return exited
+  }
+
+  /** Renew bounded holds while the chat itself stays active so quiet time counts from last turn. */
+  touchWakePinned(at: number): void {
+    const next = at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
+    for (const [id, entry] of this.wakePinned) {
+      if (this.running.has(id) && next > entry.holdUntil) {
+        entry.holdUntil = next
+      }
+    }
+    this.tools.backgrounded.touchRunningHolds(at)
+  }
+
+  /** Settle wake-pinned tasks whose bounded hold elapsed without poll or reactive wake. */
+  expireWakePinned(at: number, thread: string): ProviderTimelineEvent[] {
+    if (this.wakePinned.size === 0) {
+      return []
+    }
+    const expired: AcpBackgroundTaskUpdate[] = []
+    for (const [taskId, entry] of this.wakePinned) {
+      if (this.running.has(taskId) && at >= entry.holdUntil) {
+        expired.push({ taskId, state: 'unverifiable', settledAt: at })
+      }
+    }
+    if (expired.length === 0) {
+      return []
+    }
+    for (const settled of expired) {
+      this.tools.backgrounded.settleExternal(settled)
+    }
+    return this.translate(expired, { thread }, at)
+  }
+
+  clear(): void {
+    this.running.clear()
+    this.wakePinned.clear()
+    this.settled.clear()
+    this.pendingRemovals.length = 0
+  }
+
   /** Tasks inferred at turn end (or demoted once idle) stay out of live child work. */
   hidesFromChildWork(taskId: string): boolean {
-    return this.tools.hidesBackgroundTaskFromChildWork(taskId)
+    return this.tools.backgrounded.hidesFromChildWork(taskId)
   }
 
   /** Queue live-dock removals for in-turn tasks whose turn ended while they keep running. */
@@ -51,12 +146,23 @@ export class AcpBackgroundTaskTimeline {
 
   /** A task an earlier app saw start, as it saved it, still running; one Orca made of a call ends
    *  with that call again. Returns its update for the live work view; no row is written. */
-  restate(block: NativeChatBackgroundTaskBlock, thread: string): ProviderTimelineEvent | null {
+  restate(
+    block: NativeChatBackgroundTaskBlock,
+    thread: string,
+    wakePinned = false,
+    at = Date.now()
+  ): ProviderTimelineEvent | null {
     if (this.running.has(block.taskId) || isSettledBackgroundTaskState(block.state)) {
       return null
     }
     this.running.set(block.taskId, block)
-    this.tools.restateBackgrounded(block)
+    if (wakePinned) {
+      this.wakePinned.set(block.taskId, {
+        turn: undefined,
+        holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
+      })
+    }
+    this.tools.backgrounded.restate(block, wakePinned, at)
     return this.event(block, { thread })
   }
 
@@ -65,30 +171,106 @@ export class AcpBackgroundTaskTimeline {
     return this.translate([{ taskId, state: 'unverifiable', summary: '', error: '' }], { thread })
   }
 
+  /** Translate a handed-off call's task update plus any independent shell metadata it carried. */
+  translateBackgrounded(
+    backgrounded: AcpBackgroundTaskUpdate,
+    update: ToolCallUpdate,
+    dialect: Pick<AcpDialect, 'toolBackgroundTasks'>,
+    join: ProviderTimelineJoin,
+    at: number
+  ): ProviderTimelineEvent[] {
+    const tool = {
+      kind: 'tool-call' as const,
+      name: 'tool',
+      input: undefined,
+      state: 'completed' as const
+    }
+    const extra =
+      backgrounded.state !== 'working'
+        ? (dialect.toolBackgroundTasks?.(update, tool, at) ?? []).filter((t) => {
+            const target = this.tools.backgrounded.alias(t.taskId) ?? t.taskId
+            return target !== backgrounded.taskId && this.hasTask(target)
+          })
+        : []
+    return this.translate([backgrounded, ...extra], join, at)
+  }
+
   translate(
     updates: AcpBackgroundTaskUpdate[],
-    join: ProviderTimelineJoin
+    join: ProviderTimelineJoin,
+    at = Date.now()
   ): ProviderTimelineEvent[] {
-    return updates.map((update) => {
-      const { fallbackLabel, fallbackKind, ...fields } = update
-      const previous = this.running.get(update.taskId) ?? this.settled.get(update.taskId)
+    return updates.flatMap((update) => {
+      const { fallbackLabel, fallbackKind, knownOnly, wakePinned, pid, ...fields } = update
+      const aliased = this.tools.backgrounded.alias(update.taskId)
+      const taskId = aliased ?? update.taskId
+      const previous = this.running.get(taskId) ?? this.settled.get(taskId)
+      if (knownOnly && !this.running.has(taskId) && previous?.state !== 'unverifiable') {
+        return []
+      }
+      if (
+        previous &&
+        previous.state !== update.state &&
+        !canReplaceBackgroundTaskState(previous.state, update.state)
+      ) {
+        return []
+      }
+      const settled = isSettledBackgroundTaskState(update.state)
+      const keepOrigin = !settled && wakePinned === true && this.running.has(taskId)
       const block: NativeChatBackgroundTaskBlock = {
         type: 'background-task',
         ...previous,
         ...fields,
+        taskId,
+        ...(keepOrigin && previous?.parentToolUseId !== undefined
+          ? { parentToolUseId: previous.parentToolUseId }
+          : {}),
+        ...(keepOrigin && previous?.startedAt !== undefined
+          ? { startedAt: previous.startedAt }
+          : {}),
         kind: update.kind ?? previous?.kind ?? fallbackKind ?? 'unknown',
-        label: update.label ?? previous?.label ?? fallbackLabel ?? update.taskId,
+        label: update.label ?? previous?.label ?? fallbackLabel ?? taskId,
         state: update.state
       }
-      if (isSettledBackgroundTaskState(block.state)) {
+      if (settled) {
         this.running.delete(block.taskId)
+        this.wakePinned.delete(block.taskId)
         this.settled.set(block.taskId, block)
+        if (aliased !== undefined) {
+          this.tools.backgrounded.settleExternal({ ...fields, taskId })
+        }
       } else {
         this.settled.delete(block.taskId)
+        if (wakePinned) {
+          const existingPid = this.wakePinned.get(block.taskId)?.pid
+          const trackedPid = this.resolveTrackedLocalPid(pid, existingPid)
+          this.wakePinned.set(block.taskId, {
+            turn: join.turn,
+            holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS,
+            ...(trackedPid === undefined ? {} : { pid: trackedPid })
+          })
+        }
         this.running.set(block.taskId, block)
       }
-      return this.event(block, join)
+      return [this.event(block, join)]
     })
+  }
+
+  private resolveTrackedLocalPid(
+    pid: number | undefined,
+    existingPid: number | undefined
+  ): number | undefined {
+    if (!this.probeLocalPid) {
+      return undefined
+    }
+    if (pid === undefined) {
+      return existingPid
+    }
+    if (pid === existingPid) {
+      return pid
+    }
+    // Only track PIDs observed alive locally so remote/sandbox PIDs cannot trigger false ESRCH exits.
+    return this.probeLocalPid(pid) === 'alive' ? pid : undefined
   }
 
   private event(

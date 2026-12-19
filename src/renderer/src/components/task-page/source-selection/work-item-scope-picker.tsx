@@ -2,6 +2,7 @@ import type React from 'react'
 import { useRef, useState } from 'react'
 import { Check, ChevronsUpDown } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { composedCommandFilter } from '../../ui/command-composed-filter'
 import { Button } from '../../ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '../../ui/popover'
 import {
@@ -89,14 +90,14 @@ export function WorkItemScopePicker<T>({
         onCloseAutoFocus={(event) => {
           const shouldReturnFocus = returnFocusOnCloseRef.current
           returnFocusOnCloseRef.current = false
-          if (!shouldReturnFocus || !returnFocusRef?.current) {
+          if (event.defaultPrevented || !shouldReturnFocus || !returnFocusRef?.current) {
             return
           }
           event.preventDefault()
           returnFocusRef.current.focus({ preventScroll: true })
         }}
       >
-        <Command density={size === 'xs' ? 'menu' : 'default'}>
+        <Command filter={composedCommandFilter} density={size === 'xs' ? 'menu' : 'default'}>
           <CommandInput placeholder={searchPlaceholder} />
           <CommandList>
             <CommandEmpty>{emptyLabel}</CommandEmpty>

@@ -3,15 +3,20 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { MobileRelayMintFailure } from '../relay/mobile-relay-mint-failure'
 import type { MobilePairingConnectionMode } from './mobile-pairing-connection-mode'
 
-// Why: a paired desktop asks a remote or headless host for a phone pairing offer on that host,
-// and lists/revokes phones it added there. Only a top-level runtime-paired desktop may call these.
+// Why: a paired desktop or browser asks a remote or headless host for a phone pairing offer on that
+// host, and lists/revokes phones it added there. Only a top-level runtime pairing may call these.
 export const PAIRED_DESKTOP_CREATE_MOBILE_OFFER_METHOD = 'pairing.pairedDesktop.createMobileOffer'
 export const PAIRED_DESKTOP_LIST_MOBILE_METHOD = 'pairing.pairedDesktop.listMobile'
 export const PAIRED_DESKTOP_REVOKE_MOBILE_METHOD = 'pairing.pairedDesktop.revokeMobile'
+export const DESKTOP_OPEN_MOBILE_PAIRING_METHOD = 'desktop.openMobilePairing'
 
 // Older hosts lack these methods; Settings > Mobile gates remote phone pairing on this capability.
 export const PAIRED_DESKTOP_MOBILE_OFFER_RUNTIME_CAPABILITY =
   'pairing.paired-desktop-mobile-offers.v1' as const
+
+export const DesktopOpenMobilePairingParamsSchema = lazyZodSchema(() =>
+  z.object({ environmentId: z.string().min(1).max(256).optional() }).strict()
+)
 
 export const PairedDesktopCreateMobileOfferParamsSchema = lazyZodSchema(() =>
   z

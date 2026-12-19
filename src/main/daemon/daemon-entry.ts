@@ -1,5 +1,8 @@
-import '../memory/host-malloc-tunables-claim'
-import '../ipc/pty/host-env/inherited-orca-identity-claim'
+import {
+  claimHostMallocTunables,
+  dropInheritedOrcaIdentityEnv,
+  withHostProcessBootstrap
+} from '../ipc/pty/host-env/host-process-bootstrap'
 import { parseArgs } from './launch/daemon-command-arguments'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -9,7 +12,8 @@ import { createPtySubprocess } from './pty-subprocess/pty-subprocess'
 import { warmWindowsConptyOnce } from './pty-subprocess/windows-conpty-warmup'
 import {
   configureDetachedRustPtyHost,
-  shutdownSharedRustPtyHostClient
+  shutdownSharedRustPtyHostClient,
+  warmDetachedRustPtyHost
 } from '../pty/rust-pty-host/pty-backend'
 import { createDaemonFileLog, createNoopDaemonFileLog } from './observability/daemon-file-log'
 import { PROTOCOL_VERSION } from './protocol/daemon-protocol-version'
@@ -34,10 +38,13 @@ import {
   reportDaemonReady
 } from './endpoint/identity/daemon-ready-identity'
 import { publishDaemonPidFile } from './launch/daemon-spawner'
+import { readSystemBootId } from '../system/system-boot'
 import {
   initializeTerminalScopes,
-  setTerminalScopeHost
+  setTerminalScopeHost,
+  wrapProviderOwnerInTerminalScope
 } from './process-scopes/terminal-scopes-runtime'
+import { installProviderOwnerScope } from '../provider-process/provider-process-spawn'
 import {
   isNativePtyException,
   uncaughtExceptionLogDetails
@@ -49,6 +56,10 @@ import { createDaemonShutdownDeadline } from './launch/daemon-shutdown-deadline'
 import { setDaemonProcessName } from './daemon-process-name'
 
 async function main(): Promise<void> {
+  withHostProcessBootstrap('daemon-entry', (host) => {
+    claimHostMallocTunables(host)
+    dropInheritedOrcaIdentityEnv(host)
+  })
   // The parent closes startup stderr after readiness; later EPIPE errors must not kill the daemon.
   process.stderr.on('error', () => {})
   setDaemonProcessName()
@@ -68,7 +79,11 @@ async function main(): Promise<void> {
   const startedAtMs = Date.now() - process.uptime() * 1000
   // Keep the extracted AppImage generation alive after its launcher exits.
   void leaseAppImageGenerationForCurrentProcess()
-  const readyIdentity = await readCurrentDaemonReadyIdentity(startedAtMs)
+  // The boot id lets a later boot read this record as gone even when another process reuses its pid.
+  const [readyIdentity, bootId] = await Promise.all([
+    readCurrentDaemonReadyIdentity(startedAtMs),
+    readSystemBootId()
+  ])
   const daemonLog = logFilePath ? createDaemonFileLog(logFilePath) : createNoopDaemonFileLog()
   daemonLog.log('startup', { protocolVersion: PROTOCOL_VERSION, socketPath })
   // Log writes are async; every exit, including process.exit below, flushes the queued tail.
@@ -77,12 +92,15 @@ async function main(): Promise<void> {
   const log = (event: string, details?: Record<string, unknown>): void =>
     daemonLog.log(event, details)
   const processCeiling = initializeTerminalScopes(daemonScope, log)
+  // Relayed chat agents join the terminal slice too, so a heavy one cannot starve the daemon.
+  installProviderOwnerScope((file, args, env) => wrapProviderOwnerInTerminalScope(file, args, env))
   const runtimeDir = dirname(tokenPath)
-  const ownerFilePath = daemonScope ? terminalHostOwnerFilePath(runtimeDir) : null
+  const ownerFilePath = terminalHostOwnerFilePath(runtimeDir)
   startDaemonScopeDeathWatch({ daemonScope, ownerFilePath, log })
   // Detached orca-terminal-host lives alongside daemon endpoints in its own scope so PTYs survive upgrades.
   const hostScopeController = createTerminalHostScopeController({
     daemonScope,
+    ownerId: process.platform === 'linux' ? null : launchNonce,
     ownerFilePath,
     setSliceHost: setTerminalScopeHost,
     log
@@ -131,6 +149,14 @@ async function main(): Promise<void> {
     // Mark the stop before teardown: losing the AppImage mount to scope shutdown can interrupt it with SIGBUS.
     daemon?.recordStopRequested()
     deathWatch?.stop()
+  }
+
+  const finishHostShutdown = (): void => {
+    // Keep the original deadline while the PTY host detaches, even after the server has closed.
+    void shutdownSharedRustPtyHostClient().finally(() => {
+      shutdownDeadline.cancel()
+      process.exit(0)
+    })
   }
 
   const shutdown = async (reason: string): Promise<void> => {
@@ -233,6 +259,7 @@ async function main(): Promise<void> {
             const rebound = Boolean(pidPath && effectivePidPath !== pidPath)
             publishDaemonPidFile(effectivePidPath, {
               ...readyIdentity,
+              ...(bootId ? { bootId } : {}),
               ...(entryPath ? { entryPath } : {}),
               ...(appVersion ? { appVersion } : {}),
               ...(spawnerExecPath ? { spawnerExecPath } : {}),
@@ -264,22 +291,23 @@ async function main(): Promise<void> {
           : {})
       }),
     onIdleShutdown: () => {
-      shutdownDeadline.cancel()
       deathWatch?.stop()
       shuttingDown = true
       daemonLog.log('shutdown', { reason: 'idle' })
-      void shutdownSharedRustPtyHostClient().finally(() => process.exit(0))
+      finishHostShutdown()
     },
-    onRpcShutdown: () => {
-      shutdownDeadline.cancel()
-      void shutdownSharedRustPtyHostClient().finally(() => process.exit(0))
-    },
-    onShutdownRequested: beginShutdown
+    onRpcShutdown: finishHostShutdown,
+    onShutdownRequested: beginShutdown,
+    onParkWithoutExit: () => shutdownDeadline.cancel()
   })
   deathWatch?.start()
 
   reportDaemonReady(readyIdentity, daemonLog)
 
+  if (process.platform === 'linux' && daemonScope) {
+    // Warm the scoped detached Rust PTY host and bound slice off the first-terminal path.
+    void warmDetachedRustPtyHost()
+  }
   warmWindowsConptyOnce()
   // Log native-addon availability without stderr and pay dlopen cost before the first teardown.
   if (process.platform === 'win32') {

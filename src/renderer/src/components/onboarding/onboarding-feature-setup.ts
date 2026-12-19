@@ -13,6 +13,7 @@ import {
   BROWSER_USE_ENABLED_STORAGE_KEY
 } from '@/lib/browser/browser-use-setup-state'
 import { useAppStore } from '@/store/index'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { e2eConfig } from '@/app-shell/startup/e2e-config'
 import {
   ORCHESTRATION_ENABLED_STORAGE_KEY,
@@ -246,5 +247,5 @@ export async function runOnboardingFeatureSetup(
 }
 
 function formatFeatureSetupError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return readIpcErrorDetail(error) ?? String(error)
 }

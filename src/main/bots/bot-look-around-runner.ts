@@ -4,6 +4,7 @@
 import { botFailure, botFailureEnglishTable } from '../../shared/bots/bot-failure-copy'
 import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import { randomUUID } from 'node:crypto'
+import { yieldToEventLoop } from '../../shared/concurrency/event-loop-yield'
 import type { Bot } from '../../shared/bot-types'
 import { botLookAround, lookAroundSupported } from '../../shared/bots/bot-look-around'
 import type { BotTurnEnd } from './bot-run-turn-watch'
@@ -11,6 +12,7 @@ import type { LookUsageLimit } from './bot-background-run-history'
 import type { BotLookAroundRunnerDeps } from './bot-look-around-runner-deps'
 import {
   beginRun,
+  continuable,
   endRun,
   lookHistory,
   withoutBackgroundRun,
@@ -126,19 +128,14 @@ export class BotLookAroundRunner {
           }
           continue
         }
-        const slot = lookAroundDueAt(
-          setting,
-          state,
-          now,
-          true,
-          this.deps.selectedAccount?.(bot.agent)
-        )
+        const account = this.deps.selectedAccount?.(bot.agent)
+        const slot = lookAroundDueAt(setting, state, now, true, account)
         const limited = state.runs.findLast((run) => run.endedAt !== undefined)
         // Only the slot the limited look took finishes in its chat; later slots are their own.
         if (
           slot !== null &&
           !(
-            limited?.usageLimited &&
+            continuable(state, limited) &&
             limited.startedAt >= slot &&
             (await this.deps.usageLimitContinues(limited.sessionId).catch(() => false))
           )
@@ -149,7 +146,10 @@ export class BotLookAroundRunner {
       // Never in a dark wake, where the host sleeps again within seconds and the look is cut off.
       // On a Mac the full-wake check asks the system, so it runs only when a look is due.
       if (settled && due.length > 0 && (await this.deps.power.checkFullWake())) {
-        for (const { bot, slot } of due) {
+        for (const [index, { bot, slot }] of due.entries()) {
+          if (index > 0) {
+            await yieldToEventLoop()
+          }
           if (!this.isRunning(bot.id)) {
             void this.run(bot, slot)
           }

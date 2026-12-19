@@ -16,6 +16,7 @@ import {
 import type { Bot } from '../../../../src/shared/bot-types'
 import { botSharePersonName } from '../../../../src/shared/bots/bot-home-of'
 import type { BotItemEvent } from '../../../../src/shared/bots/bot-items'
+import { rereadBotItemViews } from '../../../../src/shared/bots/bot-item-view-rereads'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
@@ -33,7 +34,6 @@ export function usePhoneBotItemPendingComments({
   hostName,
   showToast,
   draftKey,
-  refresh,
   shareViewer
 }: {
   client: RpcClient | null
@@ -45,8 +45,6 @@ export function usePhoneBotItemPendingComments({
   showToast: (message: string) => void
   /** The item's comment box draft, which a refused reply's words go back to. */
   draftKey: string
-  /** Re-reads the item once the host refuses a reply to a replaced question. */
-  refresh: () => void
   shareViewer?: Bot['shareViewer']
 }) {
   const t = useMobileTranslation()
@@ -94,7 +92,9 @@ export function usePhoneBotItemPendingComments({
             : String(error)
       ),
     returnText: phoneBotItemReturnText(key, draftKey),
-    refresh,
+    // The host has a question the page hasn't read: the page open now (maybe not the one this was
+    // sent from, after Back and the item again) reads it, so its box stops naming the old one.
+    refresh: () => rereadBotItemViews(key),
     requestIds,
     questionIds,
     plain,

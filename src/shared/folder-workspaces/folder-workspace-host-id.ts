@@ -1,4 +1,4 @@
-import type { FolderWorkspace } from './folder-workspace-types'
+import type { FolderHostWorkspace } from './folder-workspace-execution-host'
 import type { ProjectGroup } from '../project/groups/project-group-types'
 import {
   getRepoExecutionHostId,
@@ -9,7 +9,7 @@ import {
 } from '../execution-host/execution-host'
 
 export function getFolderWorkspaceHostId(
-  workspace: FolderWorkspace,
+  workspace: FolderHostWorkspace,
   projectGroups: readonly ProjectGroup[]
 ): ExecutionHostId {
   const explicitHostId = parseExecutionHostId(workspace.executionHostId)?.id

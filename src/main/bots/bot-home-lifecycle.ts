@@ -1,5 +1,5 @@
-// A person's Home Chat over its life: opened as it is while it runs the agent's own CLI, else replaced by
-// a new one that takes over its queued messages and its Home name.
+// A person's Home Chat over its life: opened as it is while it belongs to the agent, else replaced by a
+// new one that takes over its queued messages and its Home name.
 import { randomUUID } from 'node:crypto'
 import { isBotAgent, type Bot } from '../../shared/bot-types'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
@@ -8,12 +8,35 @@ import {
   botHomeKey,
   botHomeOpenable,
   botHomes,
+  botHomeAgent,
   type BotHomeOf
 } from '../../shared/bots/bot-home-of'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import { isAgentChatPermissionChoice } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { BotHomeSave } from './bot-controller-store'
 import { carryQueuedMessages } from './bot-chat-queued-carry'
 import type { BotChatDependencies, BotChatHost } from './bot-chat-session'
 import { botHomeRootOf, nameNewHome } from './bot-home-chat-name'
+import { markChatClosingOnItsOwnTurn } from './bot-run-chat-own-close'
+import { writeInChatThrough } from './bot-chat-status-line'
+import { agentSessionHostStatusBody } from '../../shared/agent-session/view/agent-session-host-status-rows'
+import { CONTINUED_IN_NEW_HOME_ROW_PREFIX } from '../../shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
+
+function followedModeOf(mode: string | undefined): BotHomeSave['followedMode'] {
+  return mode === 'picked' || isAgentChatPermissionChoice(mode) ? mode : undefined
+}
+
+/** A continuation keeps following only if the Home it replaces did; on another agent it starts on
+ *  that agent's default, so a followed Home follows from its own mode. */
+function continuedFollow(
+  replaced: BotHomeSave['followedMode'],
+  next: { permissionMode?: string },
+  nextAgent: string | undefined
+): BotHomeSave['followedMode'] {
+  return followedModeOf(
+    replaced !== undefined && (replaced === 'picked' || !nextAgent) ? replaced : next.permissionMode
+  )
+}
 
 export function botHomeLifecycle(
   deps: Pick<
@@ -30,8 +53,14 @@ export function botHomeLifecycle(
     | 'homeOfChat'
   >
 ) {
-  /** Retired first, so a failure restores the old tab and leaves the agent pointing at its old Home. */
-  const replace = async (host: BotChatHost, bot: Bot, of: BotHomeOf): Promise<string> => {
+  /** Retired first, so a failure restores the old tab and leaves the agent pointing at its old Home.
+   *  `requestedBy`: the chat whose agent asked, when one did. */
+  const replace = async (
+    host: BotChatHost,
+    bot: Bot,
+    of: BotHomeOf,
+    requestedBy?: string
+  ): Promise<string> => {
     // A removed or declined teammate never gets a chat made for them.
     if (!botHomeOpenable(bot, of)) {
       throw new Error('bot_not_shared')
@@ -41,9 +70,16 @@ export function botHomeLifecycle(
     // Read before the close, which makes another tab its workspace's active one.
     const wasActive =
       hadOld && replaced !== null && of === 'owner' && deps.isTabActive?.(bot, replaced) === true
+    // The Home's own turn asked (`orca bot new-chat`), so the close cuts that turn as it asked.
+    const ownTurn = hadOld && replaced !== null && replaced === requestedBy
     if (hadOld && replaced) {
-      const closed = await deps.closeChat(replaced)
+      const unmark = ownTurn ? markChatClosingOnItsOwnTurn(replaced) : () => {}
+      const closed = await deps.closeChat(replaced).catch((error: unknown) => {
+        unmark()
+        throw error
+      })
       if (!closed.stopped) {
+        unmark()
         throw new Error(`bot_chat_close_failed: ${closed.reason ?? 'unknown'}`)
       }
     }
@@ -52,13 +88,25 @@ export function botHomeLifecycle(
     try {
       await deps.createChat(bot, sessionId, of)
       // Saved before anything else can fail, so the agent never loses a Home it made.
-      saved = await deps.bots.setHome(bot.id, of, sessionId)
+      saved = await deps.bots.setHome(bot.id, of, {
+        sessionId,
+        agent: bot.agent,
+        followedMode: followedModeOf(host.deps.store.getConversation(sessionId)?.permissionMode)
+      })
     } catch (error) {
       if (hadOld && replaced && of === 'owner') {
         const restore = wasActive && deps.activateTab ? deps.activateTab : deps.showTab
         await restore(bot, replaced).catch(() => undefined)
       }
       throw error
+    }
+    if (ownTurn) {
+      await writeInChatThrough(
+        host,
+        replaced,
+        agentSessionHostStatusBody('continued-in-new-home'),
+        CONTINUED_IN_NEW_HOME_ROW_PREFIX
+      )
     }
     if (wasActive) {
       await deps
@@ -176,7 +224,20 @@ export function botHomeLifecycle(
         : undefined
     let saved: Bot
     try {
-      saved = await deps.bots.setHome(bot.id, of, nextSessionId, nextAgent)
+      saved = await deps.bots.setHome(
+        bot.id,
+        of,
+        {
+          sessionId: nextSessionId,
+          agent: nextAgent ?? bot.agent,
+          followedMode: continuedFollow(
+            bot.homePermissionFollowed?.[currentHome],
+            nextRecord,
+            nextAgent
+          )
+        },
+        nextAgent
+      )
     } catch (error) {
       if (hadOld && of === 'owner') {
         const restore = wasActive && deps.activateTab ? deps.activateTab : deps.showTab
@@ -195,11 +256,24 @@ export function botHomeLifecycle(
     return saved
   }
 
-  /** The current Home, or a new one when it is gone or runs another CLI than the agent's. */
+  /** Existing Home Chats stay open across bot default changes; only a missing record replaces. */
   const open = (host: BotChatHost, bot: Bot, of: BotHomeOf): Promise<string> | string => {
     const home = botHome(bot, of)
     const record = home ? host.deps.store.getConversation(home) : null
-    return record?.provider === bot.agent ? record.sessionId : replace(host, bot, of)
+    if (!record) {
+      return replace(host, bot, of)
+    }
+    if (botHomeAgent(bot, of) !== undefined) {
+      return record.sessionId
+    }
+    const agent = isBotAgent(record.provider) ? record.provider : bot.agent
+    return deps.bots.setHome(bot.id, of, { sessionId: record.sessionId, agent }).then(
+      () => record.sessionId,
+      (error: unknown) => {
+        console.warn('[bots] the agent a Home Chat was kept for was not recorded:', error)
+        return record.sessionId
+      }
+    )
   }
 
   return { replace, adopt, open }

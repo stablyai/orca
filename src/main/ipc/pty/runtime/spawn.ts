@@ -8,8 +8,11 @@ import { commitRuntimePtySpawn } from './spawn-commit'
 import { createRuntimePtySpawnState, type RuntimePtySpawnArgs } from './spawn-state'
 import {
   rememberWindowsFallbackLockProvenPty,
+  type RuntimeCodexRestartEntry,
+  takeRuntimeCodexAccountRestart,
   takeRuntimeWindowsFallbackSpawn
 } from '../host-env/codex-restart-runtime'
+import { ptySpawnPaneFromIds } from '../host-env/spawn-pane-env'
 import { keepsAbsentBindingForSwap } from '../ipc/spawn-absent-binding-swap'
 import {
   commitRuntimeSpawnHiddenDelivery,
@@ -24,20 +27,40 @@ export async function spawnPtyFromRuntimeController(
 ) {
   const args = { ...request, sessionId: normalizePtySpawnSessionId(request.sessionId) }
   const ctx = createRuntimePtySpawnState(deps, args)
+  let launchSessionOptions = args.appliedSessionOptions
+  let pluginHookApplied = false
+  let codexAccountRestart: RuntimeCodexRestartEntry | undefined
   const outcome = await runPtySpawn({
     state: ctx,
     prepare: async () => {
-      ctx.args = await applyAgentLaunchPluginHook(ctx.args, deps.runtime)
-      await prepareRuntimePtySpawn(ctx)
+      if (!pluginHookApplied) {
+        pluginHookApplied = true
+        const planned = ctx.args.command
+        ctx.args = await applyAgentLaunchPluginHook(ctx.args, deps.runtime)
+        if (!ctx.args.connectionId && ctx.args.launchAgent === 'codex') {
+          codexAccountRestart = takeRuntimeCodexAccountRestart(
+            ptySpawnPaneFromIds(ctx.args)?.paneKey
+          )
+        }
+        // A plugin's own command may not apply the planned options.
+        if (ctx.args.command !== planned) {
+          launchSessionOptions = undefined
+        }
+      }
+      await prepareRuntimePtySpawn(ctx, codexAccountRestart)
       await buildRuntimePtySpawnOptions(ctx)
     },
     facts: () => ({
       sessionId: ctx.sessionId,
       savedResumePaneKey: ctx.spawnIdentityPaneKey,
       launchConfig: ctx.args.launchConfig,
+      launchSessionOptions,
       suppressRefusedLaunch: () => {
         ctx.launchCommand = undefined
+        launchSessionOptions = undefined
         ctx.env = ctx.spawnOptions.env
+        ctx.antigravityLaunchAccountId = undefined
+        ctx.antigravityLaunchSelectionRevision = undefined
       },
       paneKey: ctx.spawnIdentityPaneKey,
       preAllocatedHandle: args.preAllocatedHandle,

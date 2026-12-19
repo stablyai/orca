@@ -11,7 +11,7 @@ const CHANGE_STATUS: Record<string, GitBranchChangeStatus> = {
 
 /** One `git diff --raw` header field; the paths follow as their own NUL-delimited fields. */
 export const GIT_RAW_CHANGE_HEADER =
-  /^:(?<oldMode>[0-7]{6}) (?<newMode>[0-7]{6}) [0-9a-f]+ [0-9a-f]+ (?<code>[A-Z])\d*$/
+  /^:(?<oldMode>[0-7]{6}) (?<newMode>[0-7]{6}) [0-9a-f]+ (?<newOid>[0-9a-f]+) (?<code>[A-Z])\d*$/
 
 export function gitChangeListArgs(fromOid: string | null, toOid: string): string[] {
   const format = ['--raw', '--numstat', '-z', '-M', '-C']

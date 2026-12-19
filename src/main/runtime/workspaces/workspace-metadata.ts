@@ -4,6 +4,7 @@ import type {
 } from '../repositories/runtime-remote-fetch-controller'
 import type { WorktreeBaseStatusEvent } from '../../../shared/worktree/base-refs/base-ref-drift-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import type { MobileDiffReviewMutation } from '../../../shared/file-review/diff-comment-types'
 import type { GitPushTarget, WorkspaceBotOwner } from '../../../shared/worktree/types'
 import {
   persistRuntimeManagedWorktreeSortOrder,
@@ -22,6 +23,12 @@ import { WORKSPACE_RECORD_DOMAINS } from '../../persistence/profile-save-domains
 import { countUnreadWorkspaces } from './metadata/unread-workspace-count'
 import { ownsHostReadMarks } from '../../bots/team-share/teammate-rules'
 import type { RpcCallerScope } from '../rpc/callers/rpc-caller-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
+import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { gitReadOptionsForWorktree } from '../../git/command-runner/git-runtime-options'
+import { pushTargetWithLocalBranch } from '../../git/remotes/worktree-push-target-ownership'
+import { assertRuntimeReadWslDistroRunning } from '../integrations/git/runtime-wsl-background-read-gate'
 
 function writesWorkspaceRecords(domains: readonly string[] | undefined): boolean {
   return domains === undefined || WORKSPACE_RECORD_DOMAINS.some((d) => domains.includes(d))
@@ -101,7 +108,7 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
         noParent?: boolean
       }
       ifWorkspaceStatus?: string
-    },
+    } & MobileDiffReviewMutation,
     writer: RpcCallerScope | undefined
   ) {
     if (!this.store) {
@@ -139,9 +146,32 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
       this.notifyFolderWorkspaceChanged()
       return this.showManagedWorktree(worktreeSelector)
     }
+    let nextUpdates = updates
+    if (updates.pushTarget && !updates.pushTarget.localBranchName) {
+      const target = await this.resolveRuntimeGitTarget(worktreeSelector).catch(() => null)
+      const branch =
+        target?.executionHostId === LOCAL_EXECUTION_HOST_ID
+          ? await assertRuntimeReadWslDistroRunning(target, target.localGitOptions?.wslDistro)
+              .then(() =>
+                getGitCurrentBranchName((args) =>
+                  gitExecFileAsync(
+                    args,
+                    gitReadOptionsForWorktree(target.worktree.path, target.localGitOptions)
+                  )
+                )
+              )
+              .catch(() => null)
+          : (target?.worktree.branch ?? null)
+      if (branch) {
+        nextUpdates = {
+          ...updates,
+          pushTarget: pushTargetWithLocalBranch(updates.pushTarget, branch)
+        }
+      }
+    }
     return updateRuntimeManagedWorktreeMetadata({
       selector: worktreeSelector,
-      updates,
+      updates: nextUpdates,
       store: this.store,
       ports: {
         resolveWorktree: (selector) => this.resolveGitWorktreeSelector(selector),

@@ -38,7 +38,7 @@ import {
 type SessionOptionApplyContext = {
   mode: NativeChatSessionOptionMode
   catalog: AgentSessionOptionCatalog
-  getModels: () => CatalogModel[]
+  getModels: () => readonly CatalogModel[]
   getRecord: () => NativeChatSessionOptionRecord
   dispatchCommand: NativeChatSessionOptionDispatchCommand
   onAgentPicker?: () => void
@@ -78,7 +78,10 @@ function currentApply(
     return { apply: ctx.catalog.modelApply, modelId }
   }
   const option = modelId
-    ? findCatalogOption(findCatalogModel({ ...ctx.catalog, models }, modelId), optionId)
+    ? findCatalogOption(
+        findCatalogModel({ ...ctx.catalog, models: [...models] }, modelId),
+        optionId
+      )
     : nativeChatOptionsWithoutModel(ctx.catalog).find((candidate) => candidate.id === optionId)
   return option ? { apply: option.apply, modelId } : null
 }
@@ -167,7 +170,7 @@ async function dispatchLiveCommand(
         : undefined
   const expectedChoiceLabel =
     args.optionId === 'model' && typeof args.value === 'string'
-      ? (findCatalogModel({ ...ctx.catalog, models }, args.value)?.label ?? args.value)
+      ? (findCatalogModel({ ...ctx.catalog, models: [...models] }, args.value)?.label ?? args.value)
       : undefined
   return detectAgentInteraction
     ? await ctx.dispatchCommand(command, {

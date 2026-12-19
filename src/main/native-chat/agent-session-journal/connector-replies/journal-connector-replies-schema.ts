@@ -51,7 +51,10 @@ const ADDED_COLUMNS = [
   ['quiet_rule', 'TEXT'],
   ['tools_ran', 'INTEGER'],
   ['empty_retried', 'INTEGER'],
-  ['stop_covers_at', 'INTEGER']
+  ['stop_covers_at', 'INTEGER'],
+  ['directed_slack_ref', 'TEXT'],
+  ['ack_message_id', 'TEXT'],
+  ['acknowledgements', 'INTEGER']
 ] as const
 
 /** Creates the table, and adds the columns a table an earlier build made lacks. */
@@ -72,5 +75,11 @@ export function ensureJournalConnectorRepliesSchema(db: {
   db.exec(`CREATE INDEX IF NOT EXISTS journal_connector_replies_message
     ON journal_connector_replies(session_id, epoch, message_id) WHERE outcome IS NULL;
   CREATE INDEX IF NOT EXISTS journal_connector_replies_claim
-    ON journal_connector_replies(claim_message_id) WHERE claim_message_id IS NOT NULL`)
+    ON journal_connector_replies(claim_message_id) WHERE claim_message_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS journal_connector_replies_ack
+    ON journal_connector_replies(session_id, epoch, external_id)
+    WHERE directed_slack_ref IS NOT NULL AND outcome IS NULL;
+  CREATE INDEX IF NOT EXISTS journal_connector_replies_ack_message
+    ON journal_connector_replies(session_id, epoch, ack_message_id)
+    WHERE directed_slack_ref IS NOT NULL AND outcome IS NULL`)
 }

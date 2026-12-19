@@ -1,37 +1,33 @@
-import { installProviderProcessHost } from '../../provider-process/provider-process-spawn'
-import { configureKeptToolGrants } from '../../bots/tool-relay/kept-tool-grants'
-import {
-  adoptExistingLazyRelayClients,
-  ensureLazyRelayClient
-} from '../../daemon/provider-relay/lazy-relay-daemon-host'
-import { installProviderRelayRoute } from '../../provider-relay/app-provider-relays'
-import { connectedRelayClient } from '../../provider-relay/provider-relay-connected-client'
-import { nativeChatIdleStopMs } from '../../../shared/native-chat/settings/native-chat-idle-stop'
+import { initializeAppProviderOwnerScope } from '../../daemon/process-scopes/terminal-scopes-runtime'
 import { recordCodexMigrationPtySpawn } from '../../codex/history/backfill/desktop-codex-session-migration'
 import { app } from 'electron'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { isLocalExecutionHost } from '../../../shared/execution-host/execution-host'
-import { classifyError } from '../../telemetry/classify-error'
+import { registerDesktopDaemonRetry, reportDaemonError } from './desktop-daemon-retry'
 import { track } from '../../telemetry/client'
 import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
+import { getLocalPtyProvider } from '../../ipc/pty/provider/registry'
+import { hasInProcessTerminalSessions } from '../../ipc/pty/provider/kill-all'
 import {
-  getCurrentDaemonLastAuthenticatedIdentity,
-  getDaemonProvider,
+  getHostDaemonLaunchSignal,
+  isHostQuitPending,
+  isHostStoppingOrShuttingDown
+} from '../quit/host-shutdown-state'
+import {
   getDaemonEndpointFacts,
-  getProviderProcessHostClient,
-  getProviderRelayHostClient,
-  getProviderRelayHostClients,
-  listLiveDaemonPtyIds
+  getDaemonLifecycleEpoch,
+  getDaemonProvider,
+  listLiveDaemonPtyIds,
+  type DeferredDaemonInitContext
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
-import { reportDaemonPtyCwdVerdict } from '../../daemon/observability/daemon-adoption-telemetry-event'
+import { RetiredMacPrimaryBlockedError } from '../../daemon/executable-host/macos/macos-retired-primary'
 import { initDaemonPtyProvider } from '../../daemon/providers/lifecycle/daemon-provider-init'
-import { newerDaemonUnreachable } from '../../daemon/providers/routing/daemon-newer-protocol-relay-clients'
+import { repairExistingDaemonHistoryDirPermissions } from '../../daemon/launch/daemon-launch-paths'
+import { installDesktopDaemonProviderRoutes } from './daemon-provider-relay-binding'
+import { shouldDeferDesktopDaemonStartup } from './daemon-startup-probes'
 import { resolveTerminalSpawnAdmissionMode } from '../../daemon/admission/terminal-spawn-admission-mode'
-import {
-  hasAnyRecordedLegacyWslCodexPane,
-  hasRecordedManagedHostCodexPane,
-  reconcileCodexPaneAccountsWithLivePtys
-} from '../../codex/configuration/homes/codex-pane-account-registry'
+import { reconcileCodexPaneAccountsWithLivePtys } from '../../codex/configuration/homes/codex-pane-account-registry'
+import { inspectRecordedRetainedCodexPanes } from '../../codex/configuration/homes/codex-retained-pane-inspection'
 import type { CodexPaneHomeRoute } from '../../codex/configuration/homes/codex-pane-account-registry-types'
 import {
   isAgentStatusHooksEnabled,
@@ -100,8 +96,13 @@ export function handlePtyExit(id: string, exitSequence: number): void {
 /** Runs once provider and hook hydration settle, so targeted PTY liveness can answer. */
 async function sweepRestoredStatusesAgainstLocalPtys(): Promise<void> {
   const store = state.store
+  if (!store) {
+    return
+  }
   const provider = getDaemonProvider()
-  if (!store || !provider) {
+  if (!provider) {
+    state.core.runtime?.agentTransitions.seedRestoredRows()
+    await state.core.runtime?.sidebarFacts?.reconcileSortStampTiers(getLocalPtyProvider())
     return
   }
   const persistedPtyIdByPaneKey = indexPersistedPaneKeyPtyIds(
@@ -127,58 +128,139 @@ async function sweepRestoredStatusesAgainstLocalPtys(): Promise<void> {
 }
 
 export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServices {
+  const initializeProviderScope = (): void => {
+    if (process.platform === 'linux' && !state.isServeMode) {
+      void initializeAppProviderOwnerScope(getDaemonEndpointFacts()?.pidPath ?? null)
+    }
+  }
   // One inventory read serves hook acquisition and tmux status.
   agentHookServer.setTmuxManagedPtyResolver(
     createLocalTmuxManagedPtyResolver(installLocalHookRootEvidence(agentHookServer))
   )
-  logStartupMilestone('first-window-startup-services-start')
-  const startupServices = startFirstWindowStartupServices({
-    // Desktop/serve must adopt the persistent provider before terminals or renderers exist.
-    startDaemonPtyProvider: async (signal) => {
-      logStartupMilestone('startup-service-start', { service: 'daemon-pty-provider' })
-      // Only GUI macOS daemons follow login-session death; serve must survive SSH disconnect.
+  const runDaemonPtyProviderStartup = async (
+    options: Partial<DeferredDaemonInitContext> & { signal: AbortSignal; lazy: boolean }
+  ): Promise<void> => {
+    const { lazy, signal } = options
+    logStartupMilestone('startup-service-start', {
+      service: 'daemon-pty-provider',
+      ...(lazy ? { lazy: true } : {})
+    })
+    // Only GUI macOS daemons follow login-session death; serve must survive SSH disconnect.
+    try {
       await initDaemonPtyProvider(signal, {
         macosLoginSessionWatch: process.platform === 'darwin' && !state.isServeMode,
         // Desktop and serve share one per-machine restore budget (D1 Q1).
-        spawnAdmission: resolveTerminalSpawnAdmissionMode()
+        spawnAdmission: resolveTerminalSpawnAdmissionMode(),
+        manualRestart: options.manualRestart,
+        shouldInstall: options.shouldInstall,
+        shouldKillOnAbort: options.shouldKillOnAbort,
+        onCommitted: lazy ? options.onCommitted : undefined
       })
+    } finally {
+      // Failed and unscoped launches still need standalone provider isolation.
+      initializeProviderScope()
+    }
+    if (!getDaemonProvider()) {
+      return
+    }
+    if (!lazy) {
       const { restartLocalTerminalsAfterElevation } =
         await import('../../windows/windows-administrator-restart')
       await restartLocalTerminalsAfterElevation(signal)
-      // Retained shells keep their launch-time Codex home despite routing changes.
-      const hasRetainedManagedHostPane = hasRecordedManagedHostCodexPane()
-      if (
-        state.core.codexRuntimeHome &&
-        (hasRetainedManagedHostPane || hasAnyRecordedLegacyWslCodexPane())
-      ) {
-        const livePtyIds = await listLiveDaemonPtyIds()
-        if (livePtyIds) {
-          reconcileCodexPaneAccountsWithLivePtys(livePtyIds)
-          const settings = state.store?.getSettings()
-          // #16441: retained homes may each need an app-server grant; awaiting N sessions delays first paint, while shells cannot invoke Codex before provider readiness.
-          if (hasRetainedManagedHostPane) {
-            const runtimeHomePaths =
-              state.core.codexRuntimeHome.getRetainedHostCodexHookHomePaths(livePtyIds)
-            void Promise.all([
-              import('../../codex/hooks/installation/retained-codex-hook-state'),
-              import('../../codex/hooks/installation/hook-service')
-            ])
-              .then(([{ reconcileRetainedCodexHookHomes }, { codexHookService }]) =>
-                reconcileRetainedCodexHookHomes({
-                  hookService: codexHookService,
-                  hooksEnabled: isAgentStatusHooksEnabledForAgent(settings, 'codex'),
-                  runtimeHomePaths
-                })
-              )
-              .catch((error) =>
-                console.warn('[codex-hook-service] retained Codex home reconcile failed:', error)
-              )
-          }
+      options.onCommitted?.()
+    }
+    // Retained shells keep their launch-time Codex home despite routing changes.
+    const { hasRetainedManagedHostPane, hasAnyRetainedCodexPane } =
+      await inspectRecordedRetainedCodexPanes()
+    if (state.core.codexRuntimeHome && hasAnyRetainedCodexPane) {
+      const livePtyIds = await listLiveDaemonPtyIds()
+      if (livePtyIds) {
+        reconcileCodexPaneAccountsWithLivePtys(livePtyIds)
+        const settings = state.store?.getSettings()
+        // #16441: retained homes may each need an app-server grant; awaiting N sessions delays first paint, while shells cannot invoke Codex before provider readiness.
+        if (hasRetainedManagedHostPane) {
+          const runtimeHomePaths =
+            state.core.codexRuntimeHome.getRetainedHostCodexHookHomePaths(livePtyIds)
+          void Promise.all([
+            import('../../codex/hooks/installation/retained-codex-hook-state'),
+            import('../../codex/hooks/installation/hook-service')
+          ])
+            .then(([{ reconcileRetainedCodexHookHomes }, { codexHookService }]) =>
+              reconcileRetainedCodexHookHomes({
+                hookService: codexHookService,
+                hooksEnabled: isAgentStatusHooksEnabledForAgent(settings, 'codex'),
+                runtimeHomePaths
+              })
+            )
+            .catch((error) =>
+              console.warn('[codex-hook-service] retained Codex home reconcile failed:', error)
+            )
         }
       }
-      // Retained shells may invoke Codex as soon as the startup gate opens.
-      state.core.codexRuntimeHome?.reconcileLegacySharedHomeForRetainedPanes()
-      logStartupMilestone('startup-service-done', { service: 'daemon-pty-provider' })
+    }
+    // Retained shells may invoke Codex as soon as the startup gate opens.
+    state.core.codexRuntimeHome?.reconcileLegacySharedHomeForRetainedPanes()
+    logStartupMilestone('startup-service-done', {
+      service: 'daemon-pty-provider',
+      ...(lazy ? { lazy: true } : {})
+    })
+  }
+  logStartupMilestone('first-window-startup-services-start')
+  const startupServices = startFirstWindowStartupServices({
+    // Desktop/serve must adopt existing persistent providers before terminals or renderers exist;
+    // clean idle desktop profiles defer spawning `orcad` until first local PTY or relay demand.
+    startDaemonPtyProvider: async (signal) => {
+      const startupEpoch = getDaemonLifecycleEpoch()
+      const launchSignal = getHostDaemonLaunchSignal()
+      const hasRetainedCodexPane =
+        !state.isServeMode && state.store !== null
+          ? (await inspectRecordedRetainedCodexPanes()).hasAnyRetainedCodexPane
+          : false
+      const deferStartup = await shouldDeferDesktopDaemonStartup({
+        isServeMode: state.isServeMode,
+        store: state.store,
+        hasRetainedCodexPane
+      })
+      const armDeferredStartup = () =>
+        registerDesktopDaemonRetry(runDaemonPtyProviderStartup, deferStartup)
+      const eligible = (): boolean =>
+        !signal.aborted &&
+        startupEpoch === getDaemonLifecycleEpoch() &&
+        !getDaemonProvider() &&
+        !hasInProcessTerminalSessions()
+      const shouldInstall = (): boolean => {
+        if (!eligible()) {
+          return false
+        }
+        if (isHostQuitPending() || launchSignal.aborted) {
+          // A veto or a changed uninstall plan restores admission. Commit drops the initializer.
+          armDeferredStartup()
+          return false
+        }
+        return !isHostStoppingOrShuttingDown()
+      }
+      if (!shouldInstall()) {
+        return
+      }
+      if (deferStartup) {
+        initializeProviderScope()
+        void repairExistingDaemonHistoryDirPermissions()
+        armDeferredStartup()
+        return
+      }
+      try {
+        await runDaemonPtyProviderStartup({ signal, lazy: false, shouldInstall })
+      } catch (error) {
+        if (error instanceof RetiredMacPrimaryBlockedError && eligible()) {
+          armDeferredStartup()
+          throw error
+        }
+        // An aborted launcher may reject before it reaches the next installation check.
+        if (!launchSignal.aborted || !eligible()) {
+          throw error
+        }
+        armDeferredStartup()
+      }
     },
     // Restored PTYs need live ORCA_AGENT_HOOK_* endpoint state before reconnecting.
     startAgentHookServer: async () => {
@@ -197,14 +279,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       })
       logStartupMilestone('startup-service-done', { service: 'agent-hook-server' })
     },
-    onDaemonError: (error) => {
-      // Daemon failure silently loses persistence via local PTY fallback; retain fleet-level diagnostics.
-      const reason = error instanceof Error ? error.message : String(error)
-      console.error(
-        `[daemon] STARTUP FAILED — falling back to local PTYs; terminals will not persist across quit. Reason: ${reason}`
-      )
-      track('daemon_start_failed', classifyError(error))
-    },
+    onDaemonError: reportDaemonError,
     onAgentHookServerError: (error) => {
       // Hook status enriches the sidebar; loopback receiver failure must not block startup.
       console.error('[agent-hooks] Failed to start local hook server:', error)
@@ -225,82 +300,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
 export function bindTerminalRuntimeStartupServices(
   services: Promise<WindowsDesktopStartupServices>
 ): void {
-  if (process.platform === 'darwin' && !state.isServeMode) {
-    installProviderProcessHost(
-      async () => {
-        await state.localPtyProviderStartupReady
-        const primary = getProviderProcessHostClient()
-        if (!primary) {
-          return null
-        }
-        let identity = primary.getDaemonIdentity()
-        if (identity === null) {
-          const lastIdentity = getCurrentDaemonLastAuthenticatedIdentity()
-          if (lastIdentity !== null && !lastIdentity.providerSpawn) {
-            return ensureLazyRelayClient(getDaemonEndpointFacts()?.runtimeDir ?? null)
-          }
-          identity = (await connectedRelayClient(primary))?.getDaemonIdentity() ?? null
-          if (identity === null && lastIdentity?.providerSpawn) {
-            return primary
-          }
-        }
-        if (identity?.providerSpawn) {
-          return primary
-        }
-        return ensureLazyRelayClient(getDaemonEndpointFacts()?.runtimeDir ?? null)
-      },
-      (verdict) => {
-        void reportDaemonPtyCwdVerdict({
-          ...verdict,
-          pidPath: getDaemonEndpointFacts()?.pidPath ?? null
-        })
-      }
-    )
-  }
-  // Chat agents run under the terminal daemon so they outlive a restart.
-  if (!state.isServeMode) {
-    installProviderRelayRoute({
-      current: async () => {
-        await state.localPtyProviderStartupReady
-        const primary = getProviderRelayHostClient()
-        if (!primary) {
-          return null
-        }
-        let identity = primary.getDaemonIdentity()
-        if (identity === null) {
-          const lastIdentity = getCurrentDaemonLastAuthenticatedIdentity()
-          if (lastIdentity !== null && !lastIdentity.providerRelay) {
-            return ensureLazyRelayClient(getDaemonEndpointFacts()?.runtimeDir ?? null)
-          }
-          identity = (await connectedRelayClient(primary))?.getDaemonIdentity() ?? null
-          if (identity === null && lastIdentity?.providerRelay) {
-            return primary
-          }
-        }
-        if (identity?.providerRelay) {
-          return primary
-        }
-        return ensureLazyRelayClient(getDaemonEndpointFacts()?.runtimeDir ?? null)
-      },
-      all: async () => {
-        await state.localPtyProviderStartupReady
-        // Preserve disconnected clients (reconnecting adapters and newer-protocol daemons) so liveness can connect them.
-        const clients = getProviderRelayHostClients().filter((client) => {
-          const identity = client.getDaemonIdentity()
-          return identity === null || identity.providerRelay === true
-        })
-        const lazyClients = await adoptExistingLazyRelayClients(
-          getDaemonEndpointFacts()?.runtimeDir ?? null
-        )
-        return [...lazyClients.filter((client) => !clients.includes(client)), ...clients]
-      },
-      appVersion: app.getVersion(),
-      idleStopMs: () => nativeChatIdleStopMs(state.store?.getSettings()),
-      heldByNewerOrca: (instance) => newerDaemonUnreachable(instance)
-    })
-    // Bots' tool grants kept by the daemon for agents that outlive the app; deleted bots' are dropped.
-    configureKeptToolGrants({ bots: () => state.store?.getBots() ?? null })
-  }
+  installDesktopDaemonProviderRoutes()
   state.firstWindowStartupServicesReady = services.then((value) => value.firstWindowReady)
   state.localPtyStartupReady = services.then((value) => value.localPtyReady)
   state.localPtyProviderStartupReady = services.then((value) => value.localPtyProviderReady)

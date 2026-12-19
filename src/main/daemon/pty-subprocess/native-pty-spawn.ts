@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { PtyCreationDisposition } from '../../../shared/terminal/pty/lifecycle/pty-creation-disposition'
 import type { TerminalCreationWork } from '../terminal-host/terminal-creation-work'
 import { createDaemonPtyPhysicalOwner } from './daemon-pty-physical-owner'
@@ -52,6 +53,7 @@ export async function spawnNativeDaemonPty(args: {
   env: Record<string, string>
   cols: number
   rows: number
+  cell?: PtyCellSize
   windowsFallbackAttempts: WindowsShellSpawnAttempt[]
   /** The primary shell's argv is Orca's interactive default, so a respawn cannot repeat a command. */
   primaryArgsRespawnSafe?: boolean
@@ -70,13 +72,13 @@ export async function spawnNativeDaemonPty(args: {
     args.assertCreateAllowed?.()
     assertWslDistroAllowed(shellPath, shellArgs)
     const tcc = wrapShellSpawnForMacosTccAttribution(shellPath, shellArgs, args.env)
-    // Connect/launch the terminal host before wrapping so Linux terminal scopes bind to its slice.
-    const preparedRustHost = await prepareUnifiedPtyHost(args.signal)
-    const wrapped = wrapPtySpawnInTerminalScope(tcc.file, tcc.args, args.env)
-    // Establish the host job before spawning so Windows PTYs inherit membership.
+    // Establish the host job before any host launch so Windows hosts inherit kill-on-close membership.
     if (process.platform === 'win32') {
       assignHostProcessToKillOnCloseJob()
     }
+    // Connect/launch the terminal host before wrapping so Linux terminal scopes bind to its slice.
+    const preparedRustHost = await prepareUnifiedPtyHost(args.signal)
+    const wrapped = wrapPtySpawnInTerminalScope(tcc.file, tcc.args, args.env)
     args.signal?.throwIfAborted()
     args.assertCreateAllowed?.()
     const attempt = Promise.withResolvers<PtyCreationDisposition>()
@@ -87,6 +89,7 @@ export async function spawnNativeDaemonPty(args: {
         name: args.env.TERM ?? 'xterm-256color',
         cols: args.cols,
         rows: args.rows,
+        cell: args.cell,
         cwd,
         env: wrapped.env,
         preparedRustHost,

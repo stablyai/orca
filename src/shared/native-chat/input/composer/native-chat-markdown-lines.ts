@@ -52,14 +52,14 @@ export function openingFence(line: string): Fence | null {
   return { marker: match[2], column: columns(match[1]) }
 }
 
-/** Indented more than three columns past its opening fence, a fence line is code, not a close. */
-export function closesFence(line: string, open: Fence): boolean {
+/** A closer may sit three columns into its container, or as deep as its opening fence. */
+function closesFence(line: string, open: Fence, container: number): boolean {
   const match = /^([ \t]*)(`{3,}|~{3,})[ \t]*$/.exec(line)
   return (
     match !== null &&
     match[2][0] === open.marker[0] &&
     match[2].length >= open.marker.length &&
-    columns(match[1]) <= open.column + 3
+    columns(match[1]) <= Math.max(open.column, container + 3)
   )
 }
 
@@ -127,7 +127,7 @@ export function* fencedLines(text: string, from = 0): Generator<FencedLine> {
       block = null
     }
     if (block) {
-      const closes = closesFence(line.text, block.fence)
+      const closes = closesFence(line.text, block.fence, block.container)
       yield { line, index, block, closes }
       block = closes ? null : block
       paragraph = false
@@ -149,8 +149,17 @@ export function* fencedLines(text: string, from = 0): Generator<FencedLine> {
     if (item) {
       items.push(item)
     }
-    const fence = openingFence(line.text)
-    block = fence && { fence, open: line, container: items.at(-1)?.contentColumn ?? 0 }
+    const container = items.at(-1)?.contentColumn ?? 0
+    // A Python traceback can underline a call with ~~~~^^ in indented code.
+    let fence = openingFence(line.text)
+    if (
+      fence?.marker[0] === '~' &&
+      indent >= container + 4 &&
+      /^[ \t]*~{3,}\^[~^]*[ \t]*$/.test(line.text)
+    ) {
+      fence = null
+    }
+    block = fence && { fence, open: line, container }
     paragraph =
       !blank &&
       !item &&

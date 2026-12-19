@@ -136,6 +136,23 @@ export function withLocalDetectionContext(
     : `${AGENT_DETECTION_LOCAL_TARGET_KEY}:${encodeURIComponent(worktreeId)}:${encodeURIComponent(contextKey)}`
 }
 
+export function agentDetectionTargetForHost(
+  executionHostId: string | undefined,
+  worktreeId?: string | null
+): AgentDetectionTarget | undefined {
+  const host = executionHostId ? parseExecutionHostId(executionHostId) : null
+  if (!host) {
+    return undefined
+  }
+  if (host.kind === 'runtime') {
+    return { kind: 'runtime', environmentId: host.environmentId, worktreeId }
+  }
+  if (host.kind === 'ssh') {
+    return { kind: 'ssh', connectionId: host.targetId }
+  }
+  return { kind: 'local', worktreeId }
+}
+
 export function useAgentDetectionTargetForWorktree(
   worktreeId: string | null
 ): AgentDetectionTarget | undefined {

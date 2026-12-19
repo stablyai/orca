@@ -2,8 +2,8 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 import type { CompleteGitRepoAdd } from '../completion/use-complete-git-repo-add'
 import type { AddRepoDialogEntryRequest } from '../dialog/add-repo-dialog-types'
 import { useMemo } from 'react'
-import { useAppStore } from '@/store/index'
 import { markOnboardingProjectAdded } from '@/components/onboarding/onboarding-project-checklist'
+import { appStoreActions } from '@/store/actions'
 
 /** Nest Add Project in a host surface rather than replacing the store modal. */
 export type AddRepoDialogHostedController = {
@@ -18,6 +18,8 @@ export type AddRepoDialogHostedController = {
   onProjectGroupImported?: (groupId: string) => boolean | Promise<boolean>
   /** Let the host redirect focus because the opening combobox row may already be unmounted. */
   onCloseAutoFocus?: (event: Event) => void
+  /** A pre-picked path can still open nested review or a WSL prompt. */
+  onDialogShown?: () => void
 }
 
 export type AddRepoDialogProps = {
@@ -30,7 +32,7 @@ export function useAddRepoHostedController(hosted: AddRepoDialogHostedController
   closeForFolderHandoff: () => void
   finishProjectAdd: CompleteGitRepoAdd | undefined
 } {
-  const storeCloseModal = useAppStore((s) => s.closeModal)
+  const storeCloseModal = appStoreActions.closeModal
   const hostedOnOpenChange = hosted?.onOpenChange
   const hostedOnProjectAdded = hosted?.onProjectAdded
   const hostedOnProjectGroupImported = hosted?.onProjectGroupImported

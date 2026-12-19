@@ -1,7 +1,5 @@
-import { ipcMain, type WebContents } from 'electron'
+import { ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
-import { relaunchApp, type AppRelaunchReason } from '../../startup/quit/app-relaunch'
-import { quitProcess } from '../../startup/quit/process-quit-request'
 import type {
   CreateLocalOrcaProfileArgs,
   CreateLocalOrcaProfileResult,
@@ -9,6 +7,7 @@ import type {
   CreateCloudLinkedOrcaProfileResult,
   FindOrcaProfileProjectsByPathArgs,
   FindOrcaProfileProjectsByPathResult,
+  OrcaProfileAppExit,
   RefreshCurrentOrcaProfileAuthResult,
   SwitchOrcaProfileArgs,
   SwitchOrcaProfileResult,
@@ -42,6 +41,7 @@ import {
 import { cancelOrcaCloudSignIn } from '../../orca-profiles/cloud-auth/profile-cloud-sign-in-progress'
 import { isSignInRequiredByManagedPolicy } from '../../orca-profiles/managed-policy/managed-policy-state'
 import { profileIdFromArgs } from './orca-profile-id-arg'
+import { scheduleProfileRelaunch } from './orca-profile-relaunch'
 import { transferProjectArgsFromUnknown } from './orca-profile-project-transfer-args'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
@@ -120,39 +120,24 @@ async function runBeforeProfileRelaunch(
   }
 }
 
-type ProfileRelaunchReason = Extract<AppRelaunchReason, `profile-${string}`>
-
-function scheduleProfileRelaunch(reason: ProfileRelaunchReason, sender: WebContents): void {
-  if (!sender.isDestroyed()) {
-    sender.send('app:restart-committed')
-  }
-  setTimeout(() => {
-    relaunchApp(reason)
-    // Normal quit preserves renderer scrollback, PTY teardown, stats flush and final daemon checkpoints.
-    quitProcess()
-  }, 150)
-}
-
 export function registerOrcaProfileActionHandlers(
   store: Store,
   orcaAccount: OrcaAccountService,
   options: RegisterOrcaProfileHandlersOptions = {},
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
+  function initializeProfile(id: string): Promise<void> {
+    const settings = store.getSettings()
+    return initializeNewOrcaProfileState(id, settings.telemetry, getProfileUserDataPath(), settings)
+  }
+
   ipc.handle(
     'orcaProfiles:createLocal',
-    (_event, args?: CreateLocalOrcaProfileArgs): CreateLocalOrcaProfileResult => {
+    async (_event, args?: CreateLocalOrcaProfileArgs): Promise<CreateLocalOrcaProfileResult> => {
       if (isSignInRequiredByManagedPolicy()) {
         throw new Error('local_profile_disabled_by_managed_policy')
       }
-      const result = createLocalOrcaProfile(args)
-      initializeNewOrcaProfileState(
-        result.profile.id,
-        store.getSettings().telemetry,
-        undefined,
-        store.getSettings()
-      )
-      return result
+      return createLocalOrcaProfile(args, getProfileUserDataPath(), initializeProfile)
     }
   )
 
@@ -176,9 +161,9 @@ export function registerOrcaProfileActionHandlers(
       setActiveOrcaProfile(profileId)
       await runBeforeProfileRelaunch(options)
 
-      scheduleProfileRelaunch('profile-switch', event.sender)
-
-      return { status: 'relaunching' }
+      return {
+        status: scheduleProfileRelaunch('profile-switch', event.sender, 'profile-switched')
+      }
     }
   )
 
@@ -206,13 +191,14 @@ export function registerOrcaProfileActionHandlers(
         )
         if (result.status === 'transferred') {
           await runBeforeProfileRelaunch(options)
+          let appExit: OrcaProfileAppExit
           try {
             setActiveOrcaProfile(args.targetProfileId)
           } finally {
             // The source has already changed and its writer cannot resume.
-            scheduleProfileRelaunch('profile-transfer', event.sender)
+            appExit = scheduleProfileRelaunch('profile-transfer', event.sender, 'project-moved')
           }
-          return { ...result, willRelaunch: true }
+          return { ...result, appExit }
         }
         return result
       }
@@ -250,13 +236,9 @@ export function registerOrcaProfileActionHandlers(
       _event,
       rawArgs?: CreateCloudLinkedOrcaProfileArgs
     ): Promise<CreateCloudLinkedOrcaProfileResult> =>
-      orcaAccount.createCloudLinked(createCloudLinkedProfileArgsFromUnknown(rawArgs), (profileId) =>
-        initializeNewOrcaProfileState(
-          profileId,
-          store.getSettings().telemetry,
-          undefined,
-          store.getSettings()
-        )
+      orcaAccount.createCloudLinked(
+        createCloudLinkedProfileArgsFromUnknown(rawArgs),
+        initializeProfile
       )
   )
 

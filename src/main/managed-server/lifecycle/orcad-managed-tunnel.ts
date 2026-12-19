@@ -3,11 +3,11 @@ import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/ru
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
 import { probeManagedOrcadTunnel } from './orcad-managed-tunnel-resume'
+import { ensureManagedOrcadServing } from './orcad-managed-serving'
 import {
-  ensureManagedOrcadServing,
-  forgetManagedOrcadServingVerdict
-} from './orcad-managed-serving'
-import { getManagedOrcadCrashLoopBrake } from './orcad-managed-crash-loop'
+  noteManagedOrcadTunnelsLoaded,
+  onForgetManagedOrcadAutomaticFailures
+} from './orcad-managed-loaded-state'
 import { OrcadManagedTunnelManager } from './orcad-managed-tunnel-manager'
 import { buildOnBindableLocalPort } from './orcad-managed-tunnel-local-port'
 import { getRemoteRuntimeSharedControlAnsweredAt } from '../../ipc/runtime-environments/connections/runtime-environment-shared-control-answers'
@@ -114,15 +114,9 @@ export async function managedOrcadPairingFailureStands(
   )
 }
 
-/** Explicit connect clears recent repair failures and re-arms automatic starts. */
-export function forgetManagedOrcadAutomaticFailures(
-  userDataPath: string,
-  environmentId: string
-): void {
+onForgetManagedOrcadAutomaticFailures((userDataPath, environmentId) =>
   pairingRepairs.get(userDataPath)?.forgetFailures(environmentId)
-  getManagedOrcadCrashLoopBrake().forget(environmentId)
-  forgetManagedOrcadServingVerdict(environmentId)
-}
+)
 
 async function resolveEnvironmentOrNull(userDataPath: string, id: string) {
   try {
@@ -155,6 +149,12 @@ export function recoverOrcadManagedTunnelsAfterHostResume(
       await resolveEnvironmentOrNull(userDataPath, environmentId)
   })
 }
+
+noteManagedOrcadTunnelsLoaded({
+  shutdown: shutdownOrcadManagedTunnels,
+  close: (environmentId) => closeOrcadManagedTunnel(environmentId),
+  recoverAfterHostResume: recoverOrcadManagedTunnelsAfterHostResume
+})
 
 export function startOrcadManagedTunnel(
   environmentId: string,

@@ -1,0 +1,277 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  classifyWindowDropRelease,
+  dropOutsideWindow,
+  WINDOW_DROP_DETACH_MARGIN_PX
+} from './window-drop'
+import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
+
+function makePointerEvent(args: {
+  clientX: number
+  clientY: number
+  screenX?: number
+  screenY?: number
+  pointerType?: string
+}): PointerEvent {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dropOutsideWindow reads only pointerType and client/screen coordinates
+  return {
+    pointerType: args.pointerType ?? 'mouse',
+    clientX: args.clientX,
+    clientY: args.clientY,
+    screenX: args.screenX ?? args.clientX,
+    screenY: args.screenY ?? args.clientY
+  } as unknown as PointerEvent
+}
+
+describe('classifyWindowDropRelease', () => {
+  const viewportWidth = 1000
+  const viewportHeight = 800
+
+  it('returns local for coordinates inside the client viewport', () => {
+    expect(
+      classifyWindowDropRelease({ clientX: 0, clientY: 0, viewportWidth, viewportHeight })
+    ).toBe('local')
+    expect(
+      classifyWindowDropRelease({ clientX: 999, clientY: 799, viewportWidth, viewportHeight })
+    ).toBe('local')
+  })
+
+  it('returns cancel for near-miss edge overshoots inside the outside margin', () => {
+    const insideMargin = WINDOW_DROP_DETACH_MARGIN_PX - 1
+    expect(
+      classifyWindowDropRelease({ clientX: -1, clientY: 400, viewportWidth, viewportHeight })
+    ).toBe('cancel')
+    expect(
+      classifyWindowDropRelease({
+        clientX: -insideMargin,
+        clientY: 400,
+        viewportWidth,
+        viewportHeight
+      })
+    ).toBe('cancel')
+    expect(
+      classifyWindowDropRelease({
+        clientX: viewportWidth,
+        clientY: 400,
+        viewportWidth,
+        viewportHeight
+      })
+    ).toBe('cancel')
+    expect(
+      classifyWindowDropRelease({
+        clientX: viewportWidth + insideMargin,
+        clientY: 400,
+        viewportWidth,
+        viewportHeight
+      })
+    ).toBe('cancel')
+    expect(
+      classifyWindowDropRelease({
+        clientX: 400,
+        clientY: -insideMargin,
+        viewportWidth,
+        viewportHeight
+      })
+    ).toBe('cancel')
+    expect(
+      classifyWindowDropRelease({
+        clientX: 400,
+        clientY: viewportHeight + insideMargin,
+        viewportWidth,
+        viewportHeight
+      })
+    ).toBe('cancel')
+    expect(
+      classifyWindowDropRelease({
+        clientX: -insideMargin,
+        clientY: -insideMargin,
+        viewportWidth,
+        viewportHeight
+      })
+    ).toBe('cancel')
+  })
+
+  it('returns transfer once the release reaches or passes the detach margin on any edge', () => {
+    const margin = WINDOW_DROP_DETACH_MARGIN_PX
+    expect(
+      classifyWindowDropRelease({ clientX: -margin, clientY: 400, viewportWidth, viewportHeight })
+    ).toBe('transfer')
+    expect(
+      classifyWindowDropRelease({
+        clientX: viewportWidth + margin,
+        clientY: 400,
+        viewportWidth,
+        viewportHeight
+      })
+    ).toBe('transfer')
+    expect(
+      classifyWindowDropRelease({ clientX: 400, clientY: -margin, viewportWidth, viewportHeight })
+    ).toBe('transfer')
+    expect(
+      classifyWindowDropRelease({
+        clientX: 400,
+        clientY: viewportHeight + margin,
+        viewportWidth,
+        viewportHeight
+      })
+    ).toBe('transfer')
+  })
+})
+
+describe('dropOutsideWindow', () => {
+  const originalApi = window.api
+  const originalInnerWidth = window.innerWidth
+  const originalInnerHeight = window.innerHeight
+
+  afterEach(() => {
+    window.api = originalApi
+    Object.defineProperty(window, 'innerWidth', { value: originalInnerWidth, configurable: true })
+    Object.defineProperty(window, 'innerHeight', { value: originalInnerHeight, configurable: true })
+  })
+
+  function installViewportAndDropTarget(
+    dropTarget: (x: number, y: number) => Promise<string | null>
+  ) {
+    Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true })
+    Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dropOutsideWindow only reads window.api.ownership.dropTarget
+    window.api = { ownership: { dropTarget } } as unknown as typeof window.api
+  }
+
+  it('does not detach on an inside release (including re-entry before release) or touch input', () => {
+    const dropTarget = vi.fn(async () => null)
+    const move = vi.fn()
+    installViewportAndDropTarget(dropTarget)
+
+    expect(dropOutsideWindow(makePointerEvent({ clientX: 500, clientY: 300 }), move)).toBe(false)
+    expect(
+      dropOutsideWindow(
+        makePointerEvent({ clientX: -120, clientY: 300, pointerType: 'touch' }),
+        move
+      )
+    ).toBe(false)
+    expect(dropTarget).not.toHaveBeenCalled()
+    expect(move).not.toHaveBeenCalled()
+  })
+
+  it('cancels near-miss edge overshoots over empty desktop after hit-testing', async () => {
+    const dropTarget = vi.fn(async () => null)
+    const move = vi.fn()
+    installViewportAndDropTarget(dropTarget)
+
+    expect(
+      dropOutsideWindow(
+        makePointerEvent({ clientX: -1, clientY: 300, screenX: -1, screenY: 300 }),
+        move
+      )
+    ).toBe(true)
+    expect(
+      dropOutsideWindow(
+        makePointerEvent({
+          clientX: 1000 + WINDOW_DROP_DETACH_MARGIN_PX - 1,
+          clientY: 300,
+          screenX: 1000 + WINDOW_DROP_DETACH_MARGIN_PX - 1,
+          screenY: 300
+        }),
+        move
+      )
+    ).toBe(true)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(dropTarget).toHaveBeenCalledTimes(2)
+    expect(move).not.toHaveBeenCalled()
+  })
+
+  it('transfers a release within the 36 px edge margin when hit-testing lands on another Orca window', async () => {
+    const dropTarget = vi.fn(async () => 'win-b')
+    const move = vi.fn(async () => ({ ok: true as const, windowKey: 'win-b' }))
+    installViewportAndDropTarget(dropTarget)
+
+    // Adjacent maximized window on monitor B starts immediately at clientX = 1000.
+    const consumed = dropOutsideWindow(
+      makePointerEvent({
+        clientX: 1012,
+        clientY: 300,
+        screenX: 1012,
+        screenY: 300
+      }),
+      move
+    )
+    expect(consumed).toBe(true)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(dropTarget).toHaveBeenCalledWith(1012, 300)
+    expect(move).toHaveBeenCalledWith('win-b', { x: 1012, y: 300 })
+  })
+
+  it('cancels a release within the 36 px edge margin when hit-testing returns the current window or coordinates are non-finite', async () => {
+    const dropTarget = vi.fn(async () => MAIN_WINDOW_KEY)
+    const move = vi.fn()
+    installViewportAndDropTarget(dropTarget)
+
+    expect(
+      dropOutsideWindow(
+        makePointerEvent({ clientX: 1012, clientY: 300, screenX: 1012, screenY: 300 }),
+        move
+      )
+    ).toBe(true)
+    expect(
+      dropOutsideWindow(
+        makePointerEvent({ clientX: Number.NaN, clientY: 300, screenX: 1012, screenY: 300 }),
+        move
+      )
+    ).toBe(true)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(dropTarget).toHaveBeenCalledTimes(1)
+    expect(move).not.toHaveBeenCalled()
+  })
+
+  it('resolves the drop target and transfers when released past the detach margin', async () => {
+    const dropTarget = vi.fn(async () => null)
+    const move = vi.fn(async () => ({ ok: true as const, windowKey: 'win-new' }))
+    installViewportAndDropTarget(dropTarget)
+
+    const consumed = dropOutsideWindow(
+      makePointerEvent({
+        clientX: 1000 + WINDOW_DROP_DETACH_MARGIN_PX,
+        clientY: 250,
+        screenX: 1400,
+        screenY: 320
+      }),
+      move
+    )
+    expect(consumed).toBe(true)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(dropTarget).toHaveBeenCalledWith(1400, 320)
+    expect(move).toHaveBeenCalledWith(null, { x: 1400, y: 320 })
+  })
+
+  it('skips move when main reports the drop landed back on the current window', async () => {
+    const dropTarget = vi.fn(async () => MAIN_WINDOW_KEY)
+    const move = vi.fn()
+    installViewportAndDropTarget(dropTarget)
+
+    const consumed = dropOutsideWindow(
+      makePointerEvent({
+        clientX: -WINDOW_DROP_DETACH_MARGIN_PX - 20,
+        clientY: 200,
+        screenX: 10,
+        screenY: 200
+      }),
+      move
+    )
+    expect(consumed).toBe(true)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(dropTarget).toHaveBeenCalledWith(10, 200)
+    expect(move).not.toHaveBeenCalled()
+  })
+})

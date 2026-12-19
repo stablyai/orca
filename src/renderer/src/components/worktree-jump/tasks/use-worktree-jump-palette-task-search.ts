@@ -1,9 +1,10 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useGitHubTaskItems } from '@/lib/work-items/github/useGitHubTaskItems'
-import { useEffect, useEffectEvent, useMemo, useState } from 'react'
-import { useAppStore } from '@/store/index'
-import { useShallow } from 'zustand/react/shallow'
-import { forEachWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useShallow } from '@/store/shallow'
+import { forEachFairlyWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
 import { createCmdJTaskSearchRequests } from '../../cmd-j/task-search-requests'
 import {
   isCmdJTaskSearchQuery,
@@ -16,14 +17,20 @@ import type { WorktreeJumpPaletteLocalState } from '../state/use-worktree-jump-p
 import type { WorktreeJumpPaletteFilter } from '../results/use-worktree-jump-palette-filter'
 import {
   getRepoExecutionHostId,
+  parseExecutionHostId,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { isRuntimeHostKnownUnreachable } from '../../../runtime/hosts/connections/runtime-host-connection-state'
 import { translateHostDisplayLabel } from '../../../runtime/hosts/display/execution-host-label'
 const TASK_SEARCH_DEBOUNCE_MS = 600
 
-type Input = Pick<WorktreeJumpPaletteStoreState, 'visible' | 'repos' | 'settings'> &
-  Pick<WorktreeJumpPaletteLocalState, 'query' | 'filter'> &
-  Pick<WorktreeJumpPaletteFilter, 'hostOptions' | 'filterModel' | 'defaultHostId'>
+type Input = Pick<
+  WorktreeJumpPaletteStoreState,
+  'visible' | 'repos' | 'settings' | 'runtimeStatusByEnvironmentId'
+> &
+  Pick<WorktreeJumpPaletteLocalState, 'query'> &
+  Pick<WorktreeJumpPaletteFilter, 'filter' | 'hostOptions' | 'filterModel' | 'defaultHostId'>
 type SearchSnapshot = {
   key: string
   session: object
@@ -45,10 +52,12 @@ export function useWorktreeJumpPaletteTaskSearch({
   filter,
   hostOptions,
   filterModel,
-  defaultHostId
+  defaultHostId,
+  runtimeStatusByEnvironmentId
 }: Input) {
   const t = useTranslate()
-  const connectionScope = useAppStore(
+  const connectionScope = useAppStoreFields(
+    ['jiraConnectionRevisions', 'linearStatus', 'linearStatusContextKey'],
     useShallow((state) => ({
       jira: state.jiraConnectionRevisions,
       linear: state.linearStatus,
@@ -57,9 +66,22 @@ export function useWorktreeJumpPaletteTaskSearch({
   )
   const [snapshot, setSnapshot] = useState<SearchSnapshot | null>(null)
   const [retryNonce, setRetryNonce] = useState(0)
+  const forceHostRecheck = useRef(false)
   const hostLabels = useMemo(
     () => new Map(hostOptions.map((host) => [host.id, translateHostDisplayLabel(host, t)])),
     [hostOptions, t]
+  )
+  // Same skip as the Tasks page: a host still on its first check is asked.
+  const unreachableHostIds = useMemo(
+    () =>
+      new Set<string>(
+        [...runtimeStatusByEnvironmentId].flatMap(([environmentId, status]) =>
+          isRuntimeHostKnownUnreachable(status.snapshot)
+            ? [toRuntimeExecutionHostId(environmentId)]
+            : []
+        )
+      ),
+    [runtimeStatusByEnvironmentId]
   )
   const session = useMemo(() => ({ visible }), [visible])
   const effectiveFilter = {
@@ -86,6 +108,7 @@ export function useWorktreeJumpPaletteTaskSearch({
       repo.kind
     ]),
     connectionScope,
+    [...unreachableHostIds],
     retryNonce
   ])
   const buildRequests = useEffectEvent((signal: AbortSignal) =>
@@ -96,9 +119,24 @@ export function useWorktreeJumpPaletteTaskSearch({
       accountBackedTaskSourceHostId: defaultHostId,
       filter: effectiveFilter,
       hostLabels,
+      unreachableHostIds,
       signal
     })
   )
+  // The request a skipped host would have made was the dial that notices it came back; one status check stands in.
+  // `force` for a user's Retry, which must not wait out a failed host's backoff.
+  const recheckSkippedHosts = useEffectEvent((requests: readonly { hostId: ExecutionHostId }[]) => {
+    const force = forceHostRecheck.current ? ({ force: true } as const) : undefined
+    forceHostRecheck.current = false
+    for (const hostId of new Set(requests.map((request) => request.hostId))) {
+      const host = parseExecutionHostId(hostId)
+      if (host?.kind === 'runtime' && unreachableHostIds.has(hostId)) {
+        void useAppStore
+          .getState()
+          .refreshRuntimeEnvironmentStatus(host.environmentId, undefined, force)
+      }
+    }
+  })
   useEffect(() => {
     if (!searchEnabled) {
       return
@@ -140,32 +178,39 @@ export function useWorktreeJumpPaletteTaskSearch({
       publish()
     }, TASK_SEARCH_DEBOUNCE_MS + 200)
     const debounce = setTimeout(() => {
+      recheckSkippedHosts(requests)
       // Account sources go first so many repositories cannot hold their results behind a long queue.
       requests.sort(
         (a, b) =>
           Number(a.provider === 'github' || a.provider === 'gitlab') -
           Number(b.provider === 'github' || b.provider === 'gitlab')
       )
-      void forEachWithConcurrency(requests, 4, async (request) => {
-        if (controller.signal.aborted) {
-          return
-        }
-        try {
-          const results = await request.run()
-          resultsByRequest.set(request.id, results)
-        } catch {
-          if (!controller.signal.aborted) {
-            failures.push({
-              provider: request.provider,
-              hostId: request.hostId,
-              hostLabel: request.hostLabel
-            })
+      // Per-host fair share: a host whose searches hang cannot hold every worker from healthy hosts.
+      void forEachFairlyWithConcurrency(
+        requests,
+        4,
+        (request) => request.hostId,
+        async (request) => {
+          if (controller.signal.aborted) {
+            return
           }
-        } finally {
-          pending -= 1
-          publish()
+          try {
+            const results = await request.run()
+            resultsByRequest.set(request.id, results)
+          } catch {
+            if (!controller.signal.aborted) {
+              failures.push({
+                provider: request.provider,
+                hostId: request.hostId,
+                hostLabel: request.hostLabel
+              })
+            }
+          } finally {
+            pending -= 1
+            publish()
+          }
         }
-      }).then(() => {
+      ).then(() => {
         clearTimeout(loadingTimer)
         publish()
       })
@@ -221,7 +266,10 @@ export function useWorktreeJumpPaletteTaskSearch({
       ) ?? EMPTY_FAILURES,
     [current?.failures, hostLabels]
   )
-  const retryTaskSearch = (): void => setRetryNonce((value) => value + 1)
+  const retryTaskSearch = (): void => {
+    forceHostRecheck.current = true
+    setRetryNonce((value) => value + 1)
+  }
   return {
     taskItems,
     taskSearchLoading: current?.loading ?? false,

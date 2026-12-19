@@ -6,7 +6,7 @@ import { ensureProfileStateAuthorityMarker } from '../database/profile-state-aut
 import type { ProfileStateAuthorityInitialState } from '../../loading-store/profile-writing/profile-state-authority'
 import { openProfileStateDatabase } from '../database/profile-state-database'
 import { isSqliteAvailable as isProfileStateSqliteAvailable } from '../../../sqlite/sync-database'
-import { ProfileStateDatabaseOpenError } from '../database/profile-state-database-errors'
+import { isNonCorruptProfileStateOpenError } from '../database/profile-state-database-errors'
 import { ProfileStateSqliteAuthority } from '../profile-state-sqlite-authority'
 import { ProfileStateDocumentCorruptionError } from '../documents/profile-state-document-validation'
 import {
@@ -101,7 +101,7 @@ export function bootstrapProfileStateAuthority(
     authority.close()
     if (
       error instanceof ProfileStateAuthorityBootstrapError ||
-      (error instanceof ProfileStateDatabaseOpenError && error.code === 'newer-schema')
+      isNonCorruptProfileStateOpenError(error)
     ) {
       throw error
     }

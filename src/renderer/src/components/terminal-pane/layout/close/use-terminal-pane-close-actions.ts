@@ -9,7 +9,7 @@ import { retireUnboundRuntimeTerminalPane } from './retire-unbound-runtime-termi
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { closeWebRuntimeTerminal } from '@/runtime/hosted-terminals/actions/web-runtime-terminal-close'
 import { resolveLeafCloseCopyKind } from '../../../terminal/tab-lifecycle/terminal-close-copy-kind'
-import { RUNNING_CLOSE_PROBE_TIMEOUT_MS } from '../../../terminal/tab-lifecycle/running-terminal-close-guard'
+import { RUNNING_CLOSE_PROBE_TIMEOUT_MS } from '../../../terminal/tab-lifecycle/terminal-close-ptys'
 import { probePtyRunningWork } from '../../../terminal/tab-lifecycle/pty-running-work-probe'
 import { clearPaneTerminalError } from '../../errors/terminal-error-accumulation'
 import type { TerminalPaneBindingController } from '../ownership/use-terminal-pane-layout-bindings'
@@ -17,7 +17,6 @@ import { retireUnboundIpcTerminalPane } from './retire-unbound-ipc-terminal-pane
 import { capturePendingTerminalPaneClose } from './terminal-pane-close-admission'
 import { commitTerminalSurfaceClose } from '@/store/terminals/retirement/terminal-surface-close-intent'
 import { noteAgentLaunchPaneClosedByUser } from '../../../../lib/agent-session/launch/pane/agent-launch-pane-closes'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { sendUserPaneCloseToLayoutOwner } from './layout-owner-pane-close-command'
 import type { TerminalTabCloseIntent } from '../../../terminal/tab-lifecycle/terminal-tab-close-intent'
 import type { useTerminalPaneTabDetachActions } from '../detach/use-terminal-pane-tab-detach-actions'
@@ -127,9 +126,8 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
             getTransports: () => paneTransportsRef.current
           })
         : undefined
-      // Switch point: main closes the pane first; the window removes it when main's frame does.
+      // Main closes the pane first; the window removes it when main's frame does.
       if (
-        ORCA_LAYOUT_OWNER_IS_MAIN &&
         leafId &&
         sendUserPaneCloseToLayoutOwner(
           { worktreeId, tabId, leafId, paneId },

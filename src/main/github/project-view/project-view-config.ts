@@ -7,6 +7,7 @@ import type {
 } from '../../../shared/github/projects/project-types'
 import type { GitHubProjectViewError } from '../../../shared/github/projects/project-result-types'
 import { githubProjectHost } from '../../../shared/github/projects/project-identity'
+import { isDefaultGitHubHost } from '../../../shared/github/repositories/repository-identity-key'
 import { driftError, extractGraphqlErrors } from './project-error-classification'
 import { projectGhExecOptions } from './project-host-execution'
 import { runGraphql, type GraphqlVars } from './project-graphql'
@@ -43,6 +44,8 @@ export type RawProjectView = {
   }
 }
 
+type ProjectConfigResponse = Record<string, { projectV2?: RawProjectConfig | null } | null>
+
 // Older GHES hosts omit vertical grouping so one missing field cannot break all views.
 const hostsWithoutVerticalGroupBy = new Set<string>()
 
@@ -60,6 +63,20 @@ function errorsIndicateVerticalGroupBy(raw: { stderr: string; stdout: string }):
       /(?:doesn't exist|does not exist|cannot query field|unknown field|undefined field)/i.test(
         error.message ?? ''
       )
+  )
+}
+
+const GHES_GENERIC_SERVER_ERROR_PREFIX = 'Something went wrong while executing your query on '
+
+// Some GHES versions fail internally while resolving vertical grouping instead of naming it.
+function isGhesGenericServerError(
+  error: GitHubProjectViewError,
+  host: string | undefined
+): boolean {
+  return (
+    !isDefaultGitHubHost(host) &&
+    error.type === 'unknown' &&
+    error.message.startsWith(GHES_GENERIC_SERVER_ERROR_PREFIX)
   )
 }
 
@@ -86,7 +103,7 @@ export async function fetchProjectViewsPage(args: {
   const root = ownerQueryRoot(args.ownerType)
   const afterArg = args.after ? `, after: $after` : ''
   const afterVar = args.after ? `$after:String!, ` : ''
-  const buildQuery = (): string => `
+  const buildQuery = (includeVerticalGroupBy: boolean): string => `
     query(${afterVar}$owner:String!, $num:Int!) {
       ${root}(login:$owner) {
         projectV2(number:$num) {
@@ -100,7 +117,7 @@ export async function fetchProjectViewsPage(args: {
                 nodes { ...FieldConfig }
               }
               groupByFields(first:10) { nodes { ...FieldConfig } }
-              ${verticalGroupBySelection(args.host)}
+              ${includeVerticalGroupBy ? verticalGroupBySelection(args.host) : ''}
               sortByFields(first:10) {
                 nodes { direction field { ...FieldConfig } }
               }
@@ -115,18 +132,24 @@ export async function fetchProjectViewsPage(args: {
   if (args.after) {
     vars.after = args.after
   }
-  let res = await runGraphql<Record<string, { projectV2?: RawProjectConfig | null } | null>>(
-    buildQuery(),
-    vars,
-    projectGhExecOptions(args.host)
-  )
-  if (!res.ok && verticalGroupBySelection(args.host) && errorsIndicateVerticalGroupBy(res.raw)) {
-    hostsWithoutVerticalGroupBy.add(githubProjectHost(args.host))
-    res = await runGraphql<Record<string, { projectV2?: RawProjectConfig | null } | null>>(
-      buildQuery(),
+  const runConfigQuery = (includeVerticalGroupBy = true) =>
+    runGraphql<ProjectConfigResponse>(
+      buildQuery(includeVerticalGroupBy),
       vars,
       projectGhExecOptions(args.host)
     )
+  let res = await runConfigQuery()
+  if (!res.ok && verticalGroupBySelection(args.host)) {
+    if (errorsIndicateVerticalGroupBy(res.raw)) {
+      hostsWithoutVerticalGroupBy.add(githubProjectHost(args.host))
+      res = await runConfigQuery()
+    } else if (isGhesGenericServerError(res.error, args.host)) {
+      // A project-specific server error does not establish a host-wide schema limitation.
+      const fallback = await runConfigQuery(false)
+      if (fallback.ok) {
+        res = fallback
+      }
+    }
   }
   if (!res.ok) {
     return res

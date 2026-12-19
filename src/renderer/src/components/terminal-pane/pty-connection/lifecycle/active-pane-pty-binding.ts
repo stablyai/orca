@@ -68,6 +68,9 @@ export function installActivePanePtyBinding(session: ConnectPanePtySession): voi
     }
     session.windowsPtyModel.apply()
     session.setPanePtyFitBinding(ptyId)
+    if (session.handledExitPtyId === ptyId) {
+      session.handledExitPtyId = null
+    }
     session.activePanePtyBinding = ptyId
     session.reportPanePtyVisibility(ptyId, session.deps.isVisibleRef.current)
     // Why: record bind time on the spawn/attach chokepoint so the reconcile
@@ -152,6 +155,8 @@ export function installActivePanePtyBinding(session: ConnectPanePtySession): voi
     }
     session.remotePtyIncarnationId = incarnationId ?? null
     session.noteBoundProcessIncarnation(incarnationId)
+    session.predictiveEcho?.reset()
+    session.predictiveEcho?.setForegroundProgram(null)
     // Handle rotation replaces store identity within the same pane/session generation, without fresh-spawn exit semantics.
     session.bindActivePanePty(ptyId, { replacePtyId: replacedPtyId })
   }

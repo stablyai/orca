@@ -20,6 +20,7 @@ import type { ParsedAgentStatusPayload } from '../../../../shared/agent-status/c
 import { isAgentStatusHeldOpenByChildWork } from '../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import { lapsedProgramStatusChildHold } from '../../../../shared/program-status/agent-status-projector'
+import { createOsc133CommandFinishedScanner } from '../../../../shared/terminal/output/terminal-osc133-command-finished'
 
 // Why: programs report only changes, so a long `working` renews its row inside AGENT_STATUS_STALE_AFTER_MS.
 const PROGRAM_STATUS_LEASE_RENEWAL_MS = 10 * 60 * 1000
@@ -146,7 +147,13 @@ export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector
         }
       }
     }
-    for (const payload of chunk.payloads) {
+    // The finish mark's own scan (the daemon's runs ahead of these bytes) has retired the pane by
+    // now; a report the ended program wrote before the mark must not revive it.
+    const commandFinishedAt =
+      chunk.programStatusPayloads && chunk.cleanData?.includes('\x1b]133;D')
+        ? createOsc133CommandFinishedScanner(() => {}).scan(chunk.cleanData)
+        : -1
+    for (const [index, payload] of chunk.payloads.entries()) {
       if (chunk.programStatusPayloads?.has(payload)) {
         this.trackProgramStatusLease(ptyId, payload)
       }
@@ -171,6 +178,10 @@ export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector
             ...(chunk.programStatusPayloads?.has(payload) ? { fromProgramStatus: true } : {}),
             ...(chunk.programStatusRowRemovals?.has(payload)
               ? { removesProgramStatusRow: true }
+              : {}),
+            ...(chunk.programStatusEndProjections?.has(payload) ||
+            (chunk.payloadCleanOffsets?.[index] ?? Infinity) <= commandFinishedAt
+              ? { fromEndedProgram: true }
               : {})
           })
         } catch (err) {

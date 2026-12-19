@@ -179,7 +179,8 @@ export async function inspectTerminalHostProcess(args: {
     } else {
       const activity = paneActivity(session)
       const readStartedAt = Date.now()
-      if (windowsDecision || session.processNameIsSpawnFile) {
+      // Steady polls of a pane in a job read the tracker, as node-pty panes do: a fresh read can stall the daemon.
+      if (windowsDecision || (session.processNameIsSpawnFile && !session.hasRustPtyJob)) {
         foregroundProcess = await session.confirmForegroundProcess(
           windowsDecision ? { decision: true } : undefined
         )

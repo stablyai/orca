@@ -51,6 +51,7 @@ export const RELAYED_CHILD_DAEMON_DETACHED = 'daemonDetached'
 
 export class RelayedProviderChild extends EventEmitter implements ProviderChild {
   readonly pid: number
+  readonly relayId: string
   readonly stdout: Readable & { relayRecords: ProviderRelayRecordTaking } = Object.assign(
     new Readable({ read() {} }),
     {
@@ -92,6 +93,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   constructor(private readonly options: RelayedProviderChildOptions) {
     super()
     this.pid = options.pid
+    this.relayId = options.relayId
     this.exitCleanup = new RelayedProviderExitCleanup(options.channel, options.relayId)
     this.output = this.attachSnapshot.output({
       stdout: this.stdout,
@@ -121,10 +123,6 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     )
   }
 
-  get relayId(): string {
-    return this.options.relayId
-  }
-
   get exited(): ProviderRelayExit | null {
     return this.exitStatus
   }
@@ -143,6 +141,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   get handedOff(): boolean {
     return this.state === 'detached' || this.handingOff
   }
+  readonly closeState = () => this.exitCleanup
 
   /** Attaches from `fromSeq`; the spool after it and unanswered requests then arrive as stdout. */
   async start(fromSeq: number): Promise<ProviderRelayAttachResult> {
@@ -161,6 +160,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
           void this.reattach()
         }
       },
+      hostStopped: this.noteOwnerExited,
       unbound: () => {
         this.transportEpoch++
         this.output.stop()
@@ -229,7 +229,8 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
 
   async close(grace?: 'brief'): Promise<void> {
     this.releaseOutput()
-    if (this.state !== 'exited' && !this.handedOff) {
+    const shouldClose = this.state !== 'exited' || this.exitCleanup.isCloseUnproven
+    if (!this.handedOff && !this.outcomeLost && shouldClose) {
       await this.exitCleanup.close(grace)
     }
   }
@@ -252,9 +253,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     this.output.ackedThrough(this.attachResult?.replayThroughSeq ?? Infinity)
 
   /** After a hand-back: output held for a chat that never opened goes (the daemon keeps it). */
-  dropHeldOutput(): void {
-    this.output.restartAt()
-  }
+  dropHeldOutput = (): void => void this.output.restartAt()
 
   /** The agent keeps running under the daemon; this app stops seeing it. A policy given as a
    *  function is read once nothing more is read, so its open work covers every line handled. */
@@ -353,11 +352,8 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     this.stderr.push(null)
     this.stdout.push(null)
     this.stdin.destroy()
-    this.exitCleanup.finish(
-      this.output,
-      this.unbindRelay,
-      (event) => notifyProviderChild(this, event, exit.code, this.signalCode),
-      lost
-    )
+    const onEvent = (event: 'exit' | 'close') =>
+      notifyProviderChild(this, event, exit.code, this.signalCode)
+    this.exitCleanup.finish(this.output, this.unbindRelay, onEvent, lost)
   }
 }

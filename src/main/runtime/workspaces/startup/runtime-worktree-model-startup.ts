@@ -2,7 +2,9 @@ import { OrchestrationError } from '../../orchestration/orchestration-error'
 import {
   OPENCODE_MODEL_TRANSPORT_REFUSAL,
   OPENCODE_MODEL_CONFIG_REFUSAL,
-  OPENCODE_MODEL_VERSION_REFUSAL
+  OPENCODE_MODEL_NOT_FOUND_REFUSAL,
+  OPENCODE_MODEL_VERSION_REFUSAL,
+  OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
 } from '../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 import { prepareOpenCodeModelStartupInputs } from '../../../opencode/model-launch/opencode-model-startup-plan'
 
@@ -20,7 +22,9 @@ export async function prepareWorktreeModelStartupInputs(
       [
         OPENCODE_MODEL_TRANSPORT_REFUSAL,
         OPENCODE_MODEL_CONFIG_REFUSAL,
-        OPENCODE_MODEL_VERSION_REFUSAL
+        OPENCODE_MODEL_NOT_FOUND_REFUSAL,
+        OPENCODE_MODEL_VERSION_REFUSAL,
+        OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
       ].includes(error.message)
     ) {
       return { inputs: options.inputs }

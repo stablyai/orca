@@ -13,11 +13,11 @@ export type MarkdownExportPayload = {
 // Select only document DOM, excluding preview search and rich-editor toolbars, menus and bubbles.
 const DOCUMENT_SUBTREE_SELECTOR = '.ProseMirror, .markdown-body'
 
-// Remove in-document controls and transient highlights from the cloned export subtree.
+// Remove in-document controls from the cloned export subtree.
 const UI_ONLY_SELECTORS = [
   '.code-block-copy-btn',
   '.markdown-preview-search',
-  '[class*="rich-markdown-search"]',
+  '.rich-markdown-search',
   // Keep the explicit class fallback if export-hide attributes are stripped.
   '.markdown-annotation-controls',
   '[data-orca-export-hide]'
@@ -69,6 +69,10 @@ export async function getActiveMarkdownExportPayload({
     for (const node of clone.querySelectorAll(selector)) {
       node.remove()
     }
+  }
+  for (const match of clone.querySelectorAll('.rich-markdown-search-match')) {
+    match.classList.remove('rich-markdown-search-match')
+    match.removeAttribute('data-active')
   }
   // Inline renderer-owned blob images because the hidden PDF window cannot resolve their URLs.
   await inlineBlobImageSources(clone)

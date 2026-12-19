@@ -1,5 +1,11 @@
 import type Database from '../../sqlite/sync-database'
-import type { ClaudeJournalSnapshot } from '../../claude/subagents/claude-subagent-journaled-identities'
+import type {
+  ClaudeJournalSnapshot,
+  ClaudeUnansweredSend
+} from '../../claude/subagents/claude-subagent-journaled-identities'
+import { MAX_RETIRED_DISPATCH_WAITERS } from '../../claude/structured/dispatch/claude-structured-dispatch-waiters'
+import { SEND_HANDED_OVER_SQL } from './database/journal-submission-window-indexes'
+import { hasJournalTableIndex } from './journal-sql-index-presence'
 import {
   claudeBackgroundTaskIdentity,
   indexClaudeBackgroundTask,
@@ -10,7 +16,7 @@ import {
   parseAgentJournalItemKey
 } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalProducerLinkage } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { isOrcaWorkerStartTool } from '../../claude/background-tasks/claude-background-task-row-writer'
+import { isOrcaWorkerStartTool } from '../../../shared/cli/orca-cli-invocations'
 import { claudeToolIdentity } from '../../claude/structured/journal/claude-structured-item-translation'
 
 /** Selected scalars and name memberships only: the last alias per parent, the floored highest attempt, the roster. */
@@ -80,17 +86,21 @@ export function readJournalDomainClaudeIdentities(
   }
   const parents = new Map<string, Map<string | undefined, AgentJournalProducerLinkage>>()
   for (const row of db
-    .prepare(`SELECT placement_json FROM journal_items
+    .prepare(`WITH links AS (SELECT MAX(ordinal) AS last_seen,
+      MIN(MIN(ordinal)) OVER (PARTITION BY producer_agent_id) AS first_agent
+    FROM journal_items
     INDEXED BY journal_items_producer_attempt
     WHERE session_id=? AND epoch=? AND hidden=0 AND producer_agent_id IS NOT NULL
-    ORDER BY ordinal`)
-    .all(...prefix)) {
+    GROUP BY producer_agent_id, json_extract(placement_json,'$.providerParentRef'))
+    SELECT item.placement_json FROM links CROSS JOIN journal_items item INDEXED BY journal_items_ordinal
+    ON item.session_id=? AND item.epoch=? AND item.ordinal=links.last_seen
+    ORDER BY first_agent,last_seen`)
+    .all(...prefix, ...prefix)) {
     const linkage: AgentJournalProducerLinkage = JSON.parse(String(row.placement_json))
     if (linkage.agentId === undefined || linkage.producerKind !== 'agent') {
       continue
     }
     const runs = parents.get(linkage.agentId) ?? new Map()
-    runs.delete(linkage.providerParentRef)
     runs.set(linkage.providerParentRef, linkage)
     parents.set(linkage.agentId, runs)
   }
@@ -162,12 +172,56 @@ export function readJournalDomainClaudeIdentities(
     }
     return [key, root]
   })
+  const hasHandedOverIndex = hasJournalTableIndex(
+    db,
+    'journal_submission_attempts',
+    'journal_submission_unsettled_handed_over'
+  )
+  // Before the deferred index builds on an upgraded DB, bound the fallback to the newest unsettled rows.
+  let unansweredSends: ClaudeUnansweredSend[]
+  let unansweredSendsTruncated = false
+  if (hasHandedOverIndex) {
+    unansweredSends = db
+      .prepare(
+        `SELECT message_id, submitted_at FROM journal_submission_attempts
+    INDEXED BY journal_submission_unsettled_handed_over
+    WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state IN ('pending','unknown')
+      AND ${SEND_HANDED_OVER_SQL} IS NOT NULL
+    ORDER BY ordinal DESC, message_id DESC LIMIT ?`
+      )
+      .all(...prefix, MAX_RETIRED_DISPATCH_WAITERS + 1)
+      .toReversed()
+      .map((row) => ({
+        clientMessageId: String(row.message_id),
+        requestedAt: Number(row.submitted_at)
+      }))
+  } else {
+    const raw = db
+      .prepare(
+        `SELECT message_id, submitted_at, ${SEND_HANDED_OVER_SQL} AS handed_over_at
+      FROM journal_submission_attempts
+      INDEXED BY journal_submission_unsettled
+      WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state IN ('pending','unknown')
+      ORDER BY ordinal DESC, message_id DESC LIMIT ?`
+      )
+      .all(...prefix, MAX_RETIRED_DISPATCH_WAITERS + 1)
+    unansweredSendsTruncated = raw.length > MAX_RETIRED_DISPATCH_WAITERS
+    unansweredSends = raw
+      .filter((row) => row.handed_over_at !== null)
+      .toReversed()
+      .map((row) => ({
+        clientMessageId: String(row.message_id),
+        requestedAt: Number(row.submitted_at)
+      }))
+  }
   return {
     canonicalByToolUse,
     attemptByAgent,
     subagents,
     backgroundSubagents: [...backgroundSubagents],
     launchOriginByKey,
+    unansweredSends,
+    ...(unansweredSendsTruncated ? { unansweredSendsTruncated: true } : {}),
     parents: [...parents].map(([id, runs]) => [id, [...runs]]),
     backgrounds: [...backgrounds].map(([id, index]) => [
       id,

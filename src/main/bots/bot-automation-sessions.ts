@@ -3,6 +3,11 @@ import { randomUUID } from 'node:crypto'
 import type { Bot } from '../../shared/bot-types'
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import {
+  dispatchRejectedByTransientStartFailure,
+  wireRefusalIsTransientStartFailure
+} from '../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import { AutomationRetryableStartError } from '../automations/launch/automation-launch'
 import type { BotAutomationSessions } from '../automations/bot-automation-launch'
 import type { BotRunSend } from './bot-run-turn-watch'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -73,16 +78,55 @@ export function chatThatTookIt(sent: {
 }): BotRunSend {
   const { outcome } = sent
   if (outcome.kind === 'refused') {
+    if (wireRefusalIsTransientStartFailure(outcome.refusal)) {
+      throw new AutomationRetryableStartError(outcome.refusal.message)
+    }
     throw new Error(outcome.refusal.message)
   }
   if (outcome.kind === 'sent' && outcome.submission?.dispatchState === 'rejected') {
-    throw new Error(outcome.submission.reason ?? "The bot's Chat did not take the prompt.")
+    const message = outcome.submission.reason ?? "The bot's Chat did not take the prompt."
+    if (dispatchRejectedByTransientStartFailure(outcome.submission)) {
+      throw new AutomationRetryableStartError(message)
+    }
+    throw new Error(message)
   }
   return {
     sessionId: sent.sessionId,
     clientMessageId: outcome.clientMessageId,
     fingerprint: sent.fingerprint
   }
+}
+
+/** A run's result send to its Chat. Its id is the run's own, so a replay refused for a changed
+ *  payload (the automation was renamed since) was delivered when the Chat took that earlier send. */
+export async function chatTookRunResult(
+  sending: Promise<Parameters<typeof chatThatTookIt>[0]>,
+  messageId: string,
+  earlierTaken: (sessionId: string, messageId: string) => Promise<boolean> = chatTookEarlierSend
+): Promise<void> {
+  const sent = await sending
+  const { outcome } = sent
+  const reused =
+    outcome.kind === 'refused' &&
+    outcome.refusal.code === 'agent_session_operation_conflict' &&
+    outcome.refusal.details?.reason === 'operationIdReused'
+  if (!reused || !(await earlierTaken(sent.sessionId, messageId))) {
+    chatThatTookIt(sent)
+  }
+}
+
+/** Sent and not rejected, or still queued to send. */
+async function chatTookEarlierSend(sessionId: string, messageId: string): Promise<boolean> {
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    return false
+  }
+  const { journal } = await host.conversation(sessionId)
+  const [submission, card] = await Promise.all([
+    journal.reads.submission(messageId),
+    journal.queuedMessages.get(messageId)
+  ])
+  return submission ? submission.dispatchState !== 'rejected' : card !== null
 }
 
 /** The Home Chat may be linked to another conversation: a wait's answer for its gone chat's thread

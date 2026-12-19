@@ -1,3 +1,4 @@
+import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import {
   OFFICIAL_MARKETPLACE_OWNER,
   isOfficialMarketplaceGitSource,
@@ -12,6 +13,7 @@ import type {
   PluginMarketplaceStore
 } from './plugin-marketplace-store'
 import type { PluginImageCache } from '../media/plugin-image-cache'
+import { forgetRemovedCatalogs } from './plugin-catalog-read-state'
 
 export async function saveMarketplaceSnapshot(
   store: PluginMarketplaceStore,
@@ -88,6 +90,7 @@ export async function pruneMarketplaceImageCache(
     return
   }
   const sources = await store.listSources()
+  forgetRemovedCatalogs(new Set(sources.map(({ source }) => source.url)))
   const retain = new Set<string>()
   for (const source of sources) {
     // Abort pruning if any snapshot cannot be read so live catalog images are never evicted.
@@ -107,16 +110,17 @@ export async function cacheValidatedMarketplace(
 ): Promise<PluginMarketplaceFetchResult> {
   validateMarketplaceProvenance(source, fetched)
   if (cache) {
-    await Promise.all(
-      (fetched.images ?? []).map((image) =>
-        cache.put(image).catch((error: unknown) => {
-          console.warn('[plugins] could not cache marketplace image:', error)
-          return null
-        })
-      )
-    )
+    // A fresh catalog can contain thousands of images, each opening several files.
+    await forEachWithConcurrency(fetched.images ?? [], 16, async (image) => {
+      try {
+        await cache.put(image)
+      } catch (error) {
+        console.warn('[plugins] could not cache marketplace image:', error)
+      }
+    })
   }
-  return fetched
+  // Only metadata is persisted. Release the Git batch buffers before snapshot validation and I/O.
+  return { marketplaceCommit: fetched.marketplaceCommit, marketplace: fetched.marketplace }
 }
 
 export function validateMarketplaceProvenance(

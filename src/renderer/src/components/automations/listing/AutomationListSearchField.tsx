@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { RailPageSearch } from '@/components/rail-page/RailPageSearch'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import {
   isAutomationListArrowKey,
   shouldHandleAutomationListSearchArrowKey,
@@ -83,7 +84,7 @@ export function AutomationListSearchField({
               onEnter()
               return
             }
-            if (event.key !== 'Escape' || event.nativeEvent.isComposing) {
+            if (event.key !== 'Escape' || isImeOwnedKeyboardEvent(event)) {
               return
             }
             if (!hasText) {

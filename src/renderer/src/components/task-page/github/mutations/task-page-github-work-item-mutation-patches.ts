@@ -110,11 +110,17 @@ export function buildTaskPageGitHubWorkItemMutationPatch(
 ): TaskPageGitHubBuiltPatch {
   switch (intent.type) {
     case 'setState': {
+      const issue = baseItem.type === 'issue'
+      const stateReason =
+        intent.state === 'closed' ? (intent.closeAction?.stateReason ?? null) : null
       return {
         kind: 'whole',
         opKey: 'state',
-        previous: { state: baseItem.state },
-        next: { state: intent.state },
+        previous: {
+          state: baseItem.state,
+          ...(issue ? { stateReason: baseItem.stateReason } : {})
+        },
+        next: { state: intent.state, ...(issue ? { stateReason } : {}) },
         families: ['state']
       }
     }

@@ -4,7 +4,10 @@ import type { PublishedWorkspaceLayout } from './workspace-layout-published'
 import type { WorkspaceLayoutRecordChange } from './workspace-layout-records'
 
 /** Stream position after this frame; rises once per change during the host’s lifetime. layout.apply replies identify their effect’s position. Absent on older hosts. */
-type Sequenced = { seq?: number }
+type Sequenced = {
+  seq?: number
+  /** Upstream paired-server seq when fanned out by desktop main. */ sourceSeq?: number
+}
 
 export type WorkspaceLayoutEvent = (
   | { type: 'workspace'; key: string; layout: PublishedWorkspaceLayout }
@@ -17,6 +20,8 @@ export type WorkspaceLayoutRecordsFrame = {
   type: 'records'
   epoch: string
   seq: number
+  /** Upstream paired-server seq when fanned out by desktop main. */
+  sourceSeq?: number
   workspaces: WorkspaceLayoutRecordChange[]
 }
 
@@ -65,16 +70,33 @@ export function readWorkspaceLayoutFramePosition(value: unknown): number | undef
   return typeof seq === 'number' && Number.isSafeInteger(seq) && seq >= 0 ? seq : undefined
 }
 
+/** Upstream server position on desktop-main fanned-out frames; undefined for direct streams. */
+export function readWorkspaceLayoutFrameSourcePosition(value: unknown): number | undefined {
+  const seq = isRecord(value) ? value.sourceSeq : undefined
+  return typeof seq === 'number' && Number.isSafeInteger(seq) && seq >= 0 ? seq : undefined
+}
+
 function sequenced(value: Record<string, unknown>): Sequenced {
   const seq = readWorkspaceLayoutFramePosition(value)
-  return seq === undefined ? {} : { seq }
+  const sourceSeq = readWorkspaceLayoutFrameSourcePosition(value)
+  return {
+    ...(seq === undefined ? {} : { seq }),
+    ...(sourceSeq === undefined ? {} : { sourceSeq })
+  }
 }
 
 function isSnapshotEntry(value: unknown): value is WorkspaceLayoutSnapshotEntry {
   return isRecord(value) && isKey(value.key) && isPublishedWorkspaceLayout(value.layout)
 }
 
-const RECORD_KINDS = ['tabs', 'paneTrees', 'bindings', 'editorFiles', 'browserTabs'] as const
+const RECORD_KINDS = [
+  'tabs',
+  'paneTrees',
+  'bindings',
+  'editorFiles',
+  'editorDrafts',
+  'browserTabs'
+] as const
 
 const isKeyList = (value: unknown) =>
   value === undefined || (Array.isArray(value) && value.every(isKey))
@@ -114,12 +136,19 @@ function isRecordChange(value: unknown): value is WorkspaceLayoutRecordChange {
 
 function readRecordsFrame(value: Record<string, unknown>): WorkspaceLayoutRecordsFrame | null {
   const seq = readWorkspaceLayoutFramePosition(value)
+  const sourceSeq = readWorkspaceLayoutFrameSourcePosition(value)
   return typeof value.epoch === 'string' &&
     value.epoch.length > 0 &&
     seq !== undefined &&
     Array.isArray(value.workspaces) &&
     value.workspaces.every(isRecordChange)
-    ? { type: 'records', epoch: value.epoch, seq, workspaces: value.workspaces }
+    ? {
+        type: 'records',
+        epoch: value.epoch,
+        seq,
+        ...(sourceSeq !== undefined ? { sourceSeq } : {}),
+        workspaces: value.workspaces
+      }
     : null
 }
 

@@ -14,11 +14,17 @@ import { summarizeClaudeResetCredits } from '../../../../shared/agent-usage/rate
 import { classifyClaudeOAuthUsageError } from './claude-usage-error-classification'
 import { OAuthUsageError } from './claude-oauth-usage-error'
 import type { ClaudeRateLimitFetchOptions } from './claude-usage-fetch-options'
-import { abortedClaudeRateLimitResult, makeClaudeUsageResult } from './claude-usage-result'
+import {
+  abortedClaudeRateLimitResult,
+  CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE,
+  makeClaudeUsageResult
+} from './claude-usage-result'
 import { CLAUDE_PROFILE_MISSING_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-sign-in-link'
 import { withUsageReadingAccount } from '../usage-reading-account'
 import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
 import { findCopiedSystemDefaultMismatch } from './claude-copied-system-default'
+import { claudeUsesNonSubscriptionAuth } from './claude-non-subscription-auth'
 
 /** Usage observes the account; only a user-started Claude process may refresh its login. */
 export async function fetchActiveClaudeRateLimits(
@@ -38,7 +44,10 @@ async function readActiveClaudeRateLimits(
   if (usageError) {
     return makeClaudeUsageResult('error', usageError, {
       failureKind:
-        usageError === CLAUDE_PROFILE_MISSING_MESSAGE ? 'missing-credentials' : 'usage-unavailable',
+        usageError === CLAUDE_PROFILE_MISSING_MESSAGE ||
+        usageError === CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE
+          ? 'missing-credentials'
+          : 'usage-unavailable',
       attemptedSources: []
     })
   }
@@ -72,8 +81,16 @@ async function readActiveClaudeRateLimits(
           attemptedSources: []
         })
       }
+      if (await claudeUsesNonSubscriptionAuth(options?.authPreparation?.configDir)) {
+        return makeClaudeUsageResult('error', CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE, {
+          ...metadata,
+          failureKind: 'usage-unavailable',
+          attemptedSources: [],
+          apiKeyBilling: true
+        })
+      }
     }
-    return makeClaudeUsageResult('unavailable', 'No subscription plan — API key billing', {
+    return makeClaudeUsageResult('unavailable', CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE, {
       ...metadata,
       failureKind: 'missing-credentials',
       attemptedSources: []

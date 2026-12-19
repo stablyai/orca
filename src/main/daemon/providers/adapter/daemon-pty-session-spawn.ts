@@ -3,6 +3,7 @@ import type {
   PendingDaemonSpawnOperation
 } from './daemon-pty-runtime-state'
 import { reportDaemonPtyCwdVerdict } from '../../observability/daemon-adoption-telemetry-event'
+import { observeDaemonRustPtyHostLaunch } from '../../observability/daemon-rust-pty-host-telemetry-event'
 import {
   STABLE_PANE_ATTACH_ONLY_DAEMON_PROTOCOL_VERSION,
   AGENT_SESSION_CLAIM_DAEMON_PROTOCOL_VERSION
@@ -12,22 +13,14 @@ import { DaemonPtySpawnResult } from './daemon-pty-spawn-result'
 import type { DaemonPtySpawnContext } from './daemon-pty-spawn-request'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
 import { mintPtySessionId } from '../../sessions/pty-session-id'
-import {
-  shellPathSupportsPtyStartupBarrier,
-  resolvePtyShellPath
-} from '../../shell-readiness/shell-ready'
-import { shellReadyMarkerComesFromLineEditor } from '../../../../shared/terminal/output/shell-ready-marker-timing'
-import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
-import {
-  normalizeColdRestoreInfoCwd,
-  readHistorySeedSegmentsFromSource,
-  resolveHistorySeedSourceSessionId
-} from './daemon-pty-history-seed-source'
-import { buildExitedBeforeSpawnReplyResult } from './daemon-pty-spawn-exit'
+import { resolveDaemonPtyStartupBarrier } from './daemon-pty-startup-barrier-request'
+import { resolveHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
 
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
+import { normalizeWslColdRestoreCwd } from '../wsl/wsl-cold-restore-cwd'
 import { resolveWslSessionContext } from '../../pty-subprocess/wsl-session-context'
 import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
+import { probeRecoveredStartupCwdDirectory } from '../../../ipc/pty/host-env/startup-cwd-directory-exists'
 import { resolveUnixShellPath } from '../../../providers/local-pty/local-pty-executable-spawn'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
@@ -38,6 +31,7 @@ import {
 } from '../../../pty/history/terminal-history'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { holdPassiveRestoreOfStoppedWslDistro } from '../wsl/daemon-wsl-passive-restore-hold'
+import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 
 export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
   // Checked again in doSpawn: retirement can close admission while spawn awaits.
@@ -51,7 +45,6 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     this.assertSpawnAdmission()
     const spawnOpts = this.withHistoryIsolation(opts)
     const sessionId = spawnOpts.sessionId ?? mintPtySessionId(spawnOpts.worktreeId)
-    const historySeedFromSessionId = resolveHistorySeedSourceSessionId(spawnOpts, sessionId)
     const operation: PendingDaemonSpawnOperation = {
       exitsBySessionId: new Map(),
       ignoredExitIncarnationIds: new Set<string>(),
@@ -72,9 +65,10 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       return await this.withHistorySpawnLock(sessionId, () =>
         this.withDaemonRetry(() =>
           this.doSpawn(
-            { ...spawnOpts, sessionId, historySeedFromSessionId },
+            { ...spawnOpts, sessionId },
             operation,
-            historyRecovery
+            historyRecovery,
+            !spawnOpts.sessionId
           )
         )
       )
@@ -86,13 +80,6 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       operations.delete(operation)
       if (operations.size === 0) {
         this.pendingSpawnOperationsBySessionId.delete(sessionId)
-      }
-      if (historySeedFromSessionId) {
-        await this.withHistorySpawnLock(historySeedFromSessionId, () =>
-          this.completeShutdownWithHistoryLock(historySeedFromSessionId, {})
-        ).catch((err) =>
-          console.warn('[history] cleanup seeded source failed:', historySeedFromSessionId, err)
-        )
       }
     }
   }
@@ -138,7 +125,8 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
   protected async doSpawn(
     opts: PtySpawnOptions,
     operation: PendingDaemonSpawnOperation,
-    historyRecovery: HistoryRecoveryContext
+    historyRecovery: HistoryRecoveryContext,
+    minted = false
   ): Promise<PtySpawnResult> {
     this.assertSpawnAdmission()
     if (
@@ -198,7 +186,22 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       if (!restoreInfo) {
         return null
       }
-      return await normalizeColdRestoreInfoCwd(restoreInfo, opts.cwd, recoveryWslDistro)
+      const requestedCwd = opts.cwd ?? resolveSafePtyDefaultCwd()
+      const recoveredCwd = normalizeWslColdRestoreCwd({
+        recoveredCwd: restoreInfo.cwd,
+        requestedCwd,
+        wslDistro: recoveryWslDistro
+      })
+      // Keep an unverified recovered cwd; fall back when the folder probe proves it missing.
+      return {
+        ...restoreInfo,
+        // Why one probe for WSL too: a stat over \\wsl.localhost waits for a stopped distro and
+        // fails for reasons other than absence, which woke panes blank and at the root.
+        cwd:
+          recoveredCwd && (await probeRecoveredStartupCwdDirectory(recoveredCwd)) !== false
+            ? recoveredCwd
+            : requestedCwd
+      }
     }
 
     if (this.killedSessionTombstones.has(sessionId)) {
@@ -212,7 +215,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       await this.replaceSeveredMacTccDaemonBeforeNewPty()
     }
 
-    await this.ensureConnected()
+    await Promise.all([this.ensureConnected(), loadHeadlessEmulator()])
     // Clear stale background state before attach when the preserved daemon cannot safely thin or retract 2031 facts.
     if (!this.canDelegateBackgroundToDaemon) {
       this.setPtyBackgrounded(sessionId, false)
@@ -239,31 +242,9 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     let effectiveCols = restoreInfo?.cols ?? opts.cols
     let effectiveRows = restoreInfo?.rows ?? opts.rows
 
-    const cachedSourcePayload =
-      opts.historySeedFromSessionId &&
-      this.sleepRestoreSessionIds.has(opts.historySeedFromSessionId)
-        ? this.coldRestoreCache.get(opts.historySeedFromSessionId)
-        : undefined
-    const historySeedSegments = restoreInfo
-      ? getRecoveredHistorySeedSegments(restoreInfo)
-      : await readHistorySeedSegmentsFromSource(
-          this.historyReader,
-          opts.historySeedFromSessionId,
-          wslDistro,
-          effectiveRows,
-          cachedSourcePayload
-        )
-
-    const effectiveShellPath =
-      process.platform !== 'win32' && opts.command
-        ? resolveUnixShellPath(opts.shellOverride || resolvePtyShellPath(opts.env ?? {}))
-        : ''
-    const shellReadySupported = shellPathSupportsPtyStartupBarrier(effectiveShellPath)
-    const immediateMarker = shellReadyMarkerComesFromLineEditor(effectiveShellPath)
+    const barrier = resolveDaemonPtyStartupBarrier(opts, wslDistro, resolveUnixShellPath)
     const context: DaemonPtySpawnContext = {
-      // Older daemons also need the existing hint to enable their ready marker.
-      opts:
-        opts.command && immediateMarker ? { ...opts, startupCommandDelivery: 'shell-ready' } : opts,
+      opts: barrier.opts,
       operation,
       historyRecovery,
       requestedSessionId,
@@ -276,13 +257,14 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       effectiveCwd,
       effectiveCols,
       effectiveRows,
-      shellReadySupported,
+      shellReadySupported: barrier.shellReadySupported,
       shellReadyTimeoutMs: undefined,
-      historySeedSegments,
+      historySeedSegments: resolveHistorySeedSegments(restoreInfo, opts, minted, effectiveRows),
       detectColdRestore
     }
     activeSpawnContext = context
     const result = await this.createOrAttachSpawn(context, context.historySeedSegments)
+    observeDaemonRustPtyHostLaunch(this.client.getDaemonIdentity(), result.rustPtyHostLaunch)
     if (result.isNew && !attachOnly) {
       // Not awaited: the app-side read behind it can sit on an unanswered macOS folder prompt.
       void reportDaemonPtyCwdVerdict({
@@ -300,20 +282,37 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     result: CreateOrAttachResult,
     operation: PendingDaemonSpawnOperation
   ): PtySpawnResult | null {
-    return buildExitedBeforeSpawnReplyResult({
-      sessionId,
-      result,
-      operation,
-      knownIncarnationId: this.sessionIncarnations.get(sessionId),
-      onMatched: (code, incarnationId) => {
-        if (incarnationId) {
-          this.sessionIncarnations.set(sessionId, incarnationId)
-        }
-        this.clearExitedSessionState(sessionId, code, incarnationId)
-      }
-    })
+    const knownIncarnationId = this.sessionIncarnations.get(sessionId)
+    const matchingExit = (operation.exitsBySessionId.get(sessionId) ?? []).find(
+      (exit) =>
+        !(exit.incarnationId && operation.ignoredExitIncarnationIds.has(exit.incarnationId)) &&
+        ((exit.incarnationId === undefined &&
+          result.incarnationId === undefined &&
+          knownIncarnationId === undefined) ||
+          (exit.incarnationId !== undefined &&
+            result.incarnationId !== undefined &&
+            exit.incarnationId === result.incarnationId))
+    )
+    if (!matchingExit) {
+      return null
+    }
+    if (result.incarnationId) {
+      this.sessionIncarnations.set(sessionId, result.incarnationId)
+    }
+    this.clearExitedSessionState(sessionId, matchingExit.code, result.incarnationId)
+    // Exit can beat control or recovery work; return its proof without republishing dead session state.
+    const exitedResult: PtySpawnResult = {
+      id: sessionId,
+      exitedBeforeSpawnReply: true,
+      ...(matchingExit.cause ? { exitCause: matchingExit.cause } : {}),
+      ...(result.incarnationId ? { incarnationId: result.incarnationId } : {}),
+      ...(result.agentSessionEnsure ? { agentSessionEnsure: result.agentSessionEnsure } : {}),
+      ...(!result.isNew ? { isReattach: true } : {})
+    }
+    return exitedResult
   }
 
-  didExitBeforeSpawnReply = (result: PtySpawnResult): boolean =>
-    result.exitedBeforeSpawnReply === true
+  didExitBeforeSpawnReply(result: PtySpawnResult): boolean {
+    return result.exitedBeforeSpawnReply === true
+  }
 }

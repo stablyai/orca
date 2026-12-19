@@ -1,3 +1,4 @@
+import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -5,8 +6,8 @@ import {
   ignoresSharedSetupScripts,
   type SetupScriptPromptInspection
 } from '@/runtime/repo-hooks/setup-script-prompt'
-import { findRepoForHost } from '@/store/repos/repo-host-identity'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
+import { findRepoForHost, repoOwnsWorktreeHost } from '@/store/repos/repo-host-identity'
 
 export type SetupScriptPromptState = SetupScriptPromptInspection & {
   repoHostIdentity: string
@@ -28,22 +29,24 @@ export function findSetupScriptPromptRepo(input: {
   activeWorktree: Pick<Worktree, 'hostId' | 'repoId' | 'runtimeOwnerEnvironmentId'> | null
   settings: Pick<GlobalSettings, 'activeRuntimeEnvironmentId'> | null
 }): Repo | null {
-  const { activeRepoId, activeWorktree, repos, settings } = input
+  const { activeRepoId, activeWorktree, settings } = input
   if (!activeRepoId) {
     return null
   }
-  // Why: runtime-relayed SSH worktrees expose their transport host separately from the repo catalog owner.
-  const runtimeOwnerEnvironmentId = activeWorktree?.runtimeOwnerEnvironmentId?.trim()
-  const activeWorktreeHostId =
-    activeWorktree?.repoId === activeRepoId
-      ? runtimeOwnerEnvironmentId
-        ? toRuntimeExecutionHostId(runtimeOwnerEnvironmentId)
-        : activeWorktree.hostId
-      : undefined
-  return findRepoForHost(repos, activeRepoId, {
-    settings,
-    ...(activeWorktreeHostId ? { hostId: activeWorktreeHostId } : {})
-  })
+  const repos = getIndexedReposById(input.repos, activeRepoId)
+  if (
+    activeWorktree?.repoId === activeRepoId &&
+    (activeWorktree.hostId || activeWorktree.runtimeOwnerEnvironmentId)
+  ) {
+    const owner = repos.find((repo) => repoOwnsWorktreeHost(repo, activeWorktree))
+    if (!owner) {
+      return null
+    }
+    // Setup inspection and saves address a repo by host and id, without a nested SSH target.
+    const key = getRepoHostIdentity(owner)
+    return repos.some((repo) => repo !== owner && getRepoHostIdentity(repo) === key) ? null : owner
+  }
+  return findRepoForHost(repos, activeRepoId, { settings })
 }
 
 export function markSetupScriptPromptSaved(
@@ -75,4 +78,21 @@ export function getRenderedSetupScriptPromptState(input: {
 
 export function isSharedSetupIgnored(state: SetupScriptPromptState, repo: Repo): boolean {
   return state.status === 'ok' && state.candidate === null && ignoresSharedSetupScripts(repo)
+}
+
+/** A setup script first matters once the repo has a worktree beyond its main checkout on this host. */
+export function hasSecondWorktreeForRepo(
+  worktrees:
+    | readonly Pick<
+        Worktree,
+        'hostId' | 'isBare' | 'isMainWorktree' | 'runtimeOwnerEnvironmentId'
+      >[]
+    | undefined,
+  repo: Repo
+): boolean {
+  // Why not a count of two: a bare repo's main entry is bare, so its first linked worktree already qualifies.
+  return (
+    worktrees?.some((wt) => !wt.isBare && !wt.isMainWorktree && repoOwnsWorktreeHost(repo, wt)) ??
+    false
+  )
 }
