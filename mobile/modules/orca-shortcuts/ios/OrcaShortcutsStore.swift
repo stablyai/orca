@@ -28,6 +28,8 @@ public struct OrcaShortcutSend: Codable, Sendable {
   public let createdAt: Double
   /// The chat an unanswered try went to: the computer may already have the message.
   public var triedSessionId: String?
+  /// Whether that try asked to queue behind a busy bot; a retry must ask the same.
+  public var triedQueued: Bool?
 }
 
 public enum OrcaShortcutsStore {
@@ -94,12 +96,13 @@ public enum OrcaShortcutsStore {
     return String(decoding: try JSONEncoder().encode(readSends()), as: UTF8.self)
   }
 
-  static func noteTry(id: String, sessionId: String?) throws {
+  static func noteTry(id: String, sessionId: String?, queued: Bool?) throws {
     lock.lock()
     defer { lock.unlock() }
     var sends = try readSends()
     guard let index = sends.firstIndex(where: { $0.id == id }) else { return }
     sends[index].triedSessionId = sessionId
+    sends[index].triedQueued = queued
     try writeSends(sends)
   }
 

@@ -8,10 +8,9 @@ const storage = vi.hoisted(() => new Map<string, string>())
 vi.mock('../../modules/orca-shortcuts/src/index', () => ({
   OrcaShortcuts: {
     pendingSends: () => JSON.stringify(saved.sends),
-    noteTry: (id: string, sessionId: string | null) => {
-      saved.sends = saved.sends.map((send) =>
-        send.id === id ? { ...send, triedSessionId: sessionId ?? undefined } : send
-      )
+    noteTry: (id: string, sessionId: string | null, queued: boolean | null) => {
+      const tried = { triedSessionId: sessionId ?? undefined, triedQueued: queued ?? undefined }
+      saved.sends = saved.sends.map((send) => (send.id === id ? { ...send, ...tried } : send))
     },
     finishSend: (id: string) => {
       saved.sends = saved.sends.filter((send) => send.id !== id)
@@ -34,6 +33,7 @@ vi.mock('expo-secure-store', () => ({
 }))
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 
+import { AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { publishHostBots } from '../bots/host-bot-store'
 import type { PhoneBot } from '../bots/host-bots-operations'
 import { createFakeRpcClient } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
@@ -48,11 +48,11 @@ const DAY = 24 * 60 * 60 * 1000
 const BOTS = [{ id: 'ada' }, { id: 'bea' }] as PhoneBot[]
 const openParams = z.object({ botId: z.string() })
 const sendParams = z.object({
-  envelope: z.object({ clientOperationId: z.string() }),
+  envelope: z.object({ clientOperationId: z.string(), payloadFingerprint: z.string() }),
   body: z.object({ blocks: z.tuple([z.object({ text: z.string() })]) })
 })
 type Heard = 'taken' | 'lost' | 'receipt-unread' | 'withdrawn' | 'rejected'
-type Received = { text: string; operation: string }
+type Received = { text: string; operation: string; fingerprint: string }
 
 function queue(botId: string, text: string): void {
   saved.sends.push({
@@ -77,7 +77,9 @@ function queue(botId: string, text: string): void {
 function computer(answer: (text: string) => Heard | Promise<Heard> = () => 'taken') {
   const client = createFakeRpcClient()
   const received: Received[] = []
-  const host = { client, received, answer, homeOf: (botId: string) => `home-${botId}` }
+  const capabilities: string[] = []
+  const homeOf = (botId: string) => `home-${botId}`
+  const host = { client, received, answer, capabilities, homeOf }
   const ok = (result: unknown): RpcResponse => ({
     id: 'rpc',
     ok: true,
@@ -86,15 +88,15 @@ function computer(answer: (text: string) => Heard | Promise<Heard> = () => 'take
   })
   client.sendRequest = async (method: string, params?: unknown) => {
     if (method === 'status.get') {
-      return ok({ capabilities: [] })
+      return ok({ capabilities: host.capabilities })
     }
     if (method === 'bots.chat.open') {
       return ok({ sessionId: host.homeOf(openParams.parse(params).botId) })
     }
     const send = sendParams.parse(params)
-    const operation = send.envelope.clientOperationId
+    const { clientOperationId: operation, payloadFingerprint: fingerprint } = send.envelope
     const [{ text }] = send.body.blocks
-    received.push({ text, operation })
+    received.push({ text, operation, fingerprint })
     const heard = await host.answer(text)
     if (heard === 'lost') {
       throw markRpcDeliveryUnknown(new Error('timed out'))
@@ -288,4 +290,33 @@ it('should not send when the computer is unpaired while the Home Chat is opening
   await vi.advanceTimersByTimeAsync(0)
   expect(host.received).toEqual([])
   expect(finished).toEqual(['hello: unpaired'])
+})
+
+it.each([
+  ['gains', [], [AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY]],
+  ['loses', [AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY], []]
+])('should retry the same request when the computer %s its message queue', async (_, was, now) => {
+  const host = computer(() => (host.received.length > 1 ? 'taken' : 'lost'))
+  host.capabilities = was
+  run(host)
+  queue('ada', 'hello')
+  await vi.advanceTimersByTimeAsync(0)
+  stop()
+  host.capabilities = now
+  const finished = run(host)
+  refreshShortcutSends()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(finished).toEqual(['hello: delivered'])
+  expect(host.received[1]).toEqual(host.received[0])
+})
+
+it('should still send a message an older build saved after a lost answer', async () => {
+  const host = computer()
+  const finished = run(host)
+  queue('ada', 'hello')
+  saved.sends = saved.sends.map((send) => ({ ...send, triedSessionId: 'home-ada' }))
+  refreshShortcutSends()
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(host.received).toHaveLength(1)
+  expect(finished).toEqual(['hello: delivered'])
 })

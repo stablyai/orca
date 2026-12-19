@@ -94,7 +94,11 @@ export async function deliverShortcutSend(
     }
     // One id for every try, so a computer that has the message answers without taking it twice.
     const clientOperationId = createStructuredAgentSessionOperationId(() => send.id, send.createdAt)
-    noteShortcutSendTried(send.id, sessionId)
+    const queued =
+      send.triedQueued ??
+      capabilities?.includes(AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY) ??
+      false
+    noteShortcutSendTried(send.id, { sessionId, queued })
     const result = await requestStructuredAgentSessionMutation<AgentSessionSendResult>({
       client,
       method: 'agentSession.send',
@@ -103,11 +107,7 @@ export async function deliverShortcutSend(
       expectedRuntimeFence: null,
       fields: {
         body,
-        ...agentSessionSendControlFields(
-          capabilities?.includes(AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY)
-            ? { delivery: 'queue-if-active' }
-            : {}
-        )
+        ...agentSessionSendControlFields(queued ? { delivery: 'queue-if-active' } : {})
       },
       clientOperationId,
       timeoutMs: DELIVERY_TIMEOUT_MS

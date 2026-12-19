@@ -11,8 +11,9 @@ declare class OrcaShortcutsModule extends NativeModule<OrcaShortcutsEvents> {
   saveBots(json: string): void
   /** Unfinished sends as a JSON array; this and the two below throw while the phone is locked. */
   pendingSends(): string
-  /** Records the chat a send is being tried in; null once the computer is known not to have it. */
-  noteTry(id: string, sessionId: string | null): void
+  /** Records the chat a send is being tried in, and whether it asked to queue there; null once the
+   *  computer is known not to have it. */
+  noteTry(id: string, sessionId: string | null, queued: boolean | null): void
   finishSend(id: string): void
 }
 

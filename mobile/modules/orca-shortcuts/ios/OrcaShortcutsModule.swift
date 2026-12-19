@@ -36,8 +36,8 @@ public class OrcaShortcutsModule: Module {
       try OrcaShortcutsStore.pendingSendsJson()
     }
 
-    Function("noteTry") { (id: String, sessionId: String?) throws in
-      try OrcaShortcutsStore.noteTry(id: id, sessionId: sessionId)
+    Function("noteTry") { (id: String, sessionId: String?, queued: Bool?) throws in
+      try OrcaShortcutsStore.noteTry(id: id, sessionId: sessionId, queued: queued)
     }
 
     Function("finishSend") { (id: String) throws in

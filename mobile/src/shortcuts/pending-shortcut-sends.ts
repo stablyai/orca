@@ -7,7 +7,9 @@ const shortcutSendSchema = z.object({
   bot: shortcutBotSchema,
   text: z.string().min(1),
   createdAt: z.number(),
-  triedSessionId: z.string().min(1).optional()
+  triedSessionId: z.string().min(1).optional(),
+  // Missing from a try saved before it was kept.
+  triedQueued: z.boolean().optional()
 })
 
 const sendIdSchema = z.object({ id: z.string().min(1) })
@@ -66,13 +68,13 @@ export function refreshShortcutSends(): void {
 }
 
 /** Saved before the message goes, so a lost answer is remembered even if Orca is closed. */
-export function noteShortcutSendTried(id: string, sessionId: string | null): void {
-  OrcaShortcuts?.noteTry(id, sessionId)
-  changed(
-    sends.map((send) =>
-      send.id === id ? { ...send, triedSessionId: sessionId ?? undefined } : send
-    )
-  )
+export function noteShortcutSendTried(
+  id: string,
+  tried: { sessionId: string; queued: boolean } | null
+): void {
+  OrcaShortcuts?.noteTry(id, tried?.sessionId ?? null, tried?.queued ?? null)
+  const noted = { triedSessionId: tried?.sessionId, triedQueued: tried?.queued }
+  changed(sends.map((send) => (send.id === id ? { ...send, ...noted } : send)))
 }
 
 export function finishShortcutSend(id: string): void {
