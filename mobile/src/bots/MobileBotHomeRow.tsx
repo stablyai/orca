@@ -198,11 +198,7 @@ export function MobileBotGroupRow({
 }) {
   const t = useMobileTranslation()
   const now = useSharedNow(30_000)
-  const line = mobileBotGroupLine(
-    facts.group,
-    facts.members.length + (facts.group.remoteMembers?.length ?? 0),
-    t
-  )
+  const line = mobileBotGroupLine(facts.group, facts.members.length, t)
   const down = facts.host?.word !== undefined
   return (
     <MobileBotRowView

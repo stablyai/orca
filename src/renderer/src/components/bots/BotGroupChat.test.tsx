@@ -134,6 +134,7 @@ vi.mock('./use-bot-transcript-follow', () => ({
 }))
 vi.mock('../native-chat/use-native-chat-surface', () => ({
   useNativeChatSurface: () => ({
+    find: { isOpen: false },
     onLinkClick: vi.fn(),
     requestLinkActions: vi.fn(),
     rootRef: { current: null }

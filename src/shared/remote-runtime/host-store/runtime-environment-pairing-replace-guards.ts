@@ -52,7 +52,7 @@ export function assertPairingReplaceableByAdd(
         : null
     throw pairedCode ? remoteServerPairingStoreError(pairedCode, named) : error
   }
-  // Why: only the app holding this server's connections can switch them to a new pairing.
+  // Why: only a caller that just verified the code with the host may replace a working pairing.
   if (!refreshable) {
     throw remoteServerPairingStoreError('alreadyPairedAddAgain', named)
   }

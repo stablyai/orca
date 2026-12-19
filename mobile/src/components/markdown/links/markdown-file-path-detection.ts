@@ -1,6 +1,12 @@
 // Prefer precise chat file paths over recall: missed link is tolerable, false prose/version tap is broken navigation.
 
 import { parseFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
+import {
+  FILE_PATH_CANDIDATE_PATTERN,
+  INVALID_CODE_SPAN_NAME_CHAR,
+  isValidFilePathLeadingBoundary,
+  isValidFilePathTrailingBoundary
+} from './markdown-file-path-boundaries'
 
 export type FilePathSegment =
   | { type: 'text'; value: string }
@@ -100,11 +106,7 @@ const FILE_EXTENSIONS = [
 
 const EXTENSION_SET = new Set<string>(FILE_EXTENSIONS)
 
-// Accept host-native Windows drives/UNC/POSIX paths regardless of phone OS, plus bounded trailing :line(:col).
-const CANDIDATE_PATTERN =
-  /(?:(?:[A-Za-z]:[\\/]|\\\\|[\\/]|\.{1,2}[\\/])(?:[\w.@~+-]+[\\/])*|(?:[\w.@~+-]+[\\/])+)[\w.@+-]+\.[A-Za-z0-9]+(?::[1-9]\d*(?::[1-9]\d*)?(?![\w@%]))?/g
-
-// Skip overlong inline runs to bound candidate regex’s super-linear backtracking.
+// Skip overlong inline runs to bound candidate regex scanning.
 const MAX_DETECTION_LENGTH = 2000
 
 // Mid-token @ marks email/git URL; segment-leading @scope remains eligible package path.
@@ -162,20 +164,26 @@ export function normalizeFilePath(path: string): string {
 
 // Return ordered path/plain-text segments preserving every input character, or one plain segment on no match.
 export function detectFilePathSegments(text: string): FilePathSegment[] {
-  // Skip regex without dot or above length cap; all valid names need dot and long runs risk super-linear backtracking.
-  if (text.length > MAX_DETECTION_LENGTH || !text.includes('.')) {
+  // Skip regex without dot, separator, or above length cap; all valid paths need both and long runs risk backtracking.
+  if (
+    text.length > MAX_DETECTION_LENGTH ||
+    !text.includes('.') ||
+    (!text.includes('/') && !text.includes('\\'))
+  ) {
     return [{ type: 'text', value: text }]
   }
   const segments: FilePathSegment[] = []
   let lastIndex = 0
   let match: RegExpExecArray | null
-  CANDIDATE_PATTERN.lastIndex = 0
+  FILE_PATH_CANDIDATE_PATTERN.lastIndex = 0
 
-  while ((match = CANDIDATE_PATTERN.exec(text))) {
+  while ((match = FILE_PATH_CANDIDATE_PATTERN.exec(text))) {
     const candidate = match[0]
-    // Exclude scheme/domain/preceding-slash URL remnants; genuine absolute path’s leading slash is already in match.
-    const prev = match.index > 0 ? text[match.index - 1]! : ''
-    if (prev === ':' || prev === '/' || prev === '\\' || /[\w.@]/.test(prev)) {
+    // Exclude URL remnants, mid-word tails, and partial suffixes after non-ASCII/unspaced folders.
+    if (!isValidFilePathLeadingBoundary(text, match.index, candidate)) {
+      continue
+    }
+    if (!isValidFilePathTrailingBoundary(text, match.index + candidate.length, EXTENSION_SET)) {
       continue
     }
     if (!isOpenablePath(candidate)) {
@@ -220,8 +228,8 @@ export function isFilePathCodeSpan(code: string): boolean {
   }
   const name = path.slice(0, dot)
   const ext = path.slice(dot + 1).toLowerCase()
-  if (/[^\w.@+-]/.test(name)) {
+  if (!EXTENSION_SET.has(ext)) {
     return false
   }
-  return EXTENSION_SET.has(ext)
+  return !INVALID_CODE_SPAN_NAME_CHAR.test(name)
 }
