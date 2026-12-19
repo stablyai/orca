@@ -1,3 +1,4 @@
+import { useSessionLiveActivity } from '../live-activities/use-session-live-activity'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { hostReadClient } from '../query/host-read-client'
 import { readHostSettingsReply } from '../query/host-settings-query'
@@ -115,6 +116,7 @@ export function useMobileSessionController() {
   const tabSwitching = Object.assign(keyboardState, useMobileSessionTabSwitching(keyboardState))
   const openNativeSession = useMobileStructuredSessionOpening(tabSwitching)
   useNotificationPaneNavigation({ ...tabSwitching, openNativeSession })
+  useSessionLiveActivity(tabSwitching)
   useMarkViewedAgentRead(tabSwitching.client, tabSwitching.connState, tabSwitching.activeSessionTab)
   // Read terminal preferences through the shared settings.get cache instead of a standalone RPC.
   const [terminalHostSettings, setTerminalHostSettings] = useState<TerminalHostSettings>()

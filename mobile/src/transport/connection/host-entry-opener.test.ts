@@ -13,6 +13,9 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} }
 }))
 vi.mock('../../notifications/push-registration', () => ({ attachPushRegistration: () => () => {} }))
+vi.mock('../../live-activities/live-activity-sync', () => ({
+  attachLiveActivityHost: () => () => {}
+}))
 vi.mock('../../host-descriptors/host-descriptor-recorder', () => ({
   recordHostDescriptorFromStatus: () => {}
 }))

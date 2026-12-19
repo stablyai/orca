@@ -6,6 +6,11 @@ import type {
 } from '../workspace-layout/tab-groups/tab-types'
 import type { WorkspaceSessionState } from './workspace-session-state-types'
 import { forgetDesktopRelayKeys } from './desktop-relay-ownership'
+import { findUnifiedTerminalTabs } from './workspace-session-terminal-ownership'
+export {
+  findUnifiedTerminalTabs,
+  workspaceSessionListsTerminalTab
+} from './workspace-session-terminal-ownership'
 
 export type WorkspaceSessionTerminalTabCloseResult = {
   session: WorkspaceSessionState
@@ -78,16 +83,6 @@ function collectTabPtyIds(
     ids.add(remoteSessionId)
   }
   return ids
-}
-
-export function findUnifiedTerminalTabs(
-  session: WorkspaceSessionState,
-  worktreeId: string,
-  tabId: string
-): Tab[] {
-  return (session.unifiedTabs?.[worktreeId] ?? []).filter(
-    (tab) => tab.contentType === 'terminal' && (tab.entityId === tabId || tab.id === tabId)
-  )
 }
 
 function deriveActiveSurface(
@@ -164,18 +159,6 @@ function deriveActiveSurface(
     }
   }
   return { terminalTabId: terminalFallback, browserTabId: null, fileId: null, type: 'terminal' }
-}
-
-/** Whether this session holds the terminal tab, as a row or a unified tab. */
-export function workspaceSessionListsTerminalTab(
-  session: WorkspaceSessionState,
-  worktreeId: string,
-  tabId: string
-): boolean {
-  return (
-    session.tabsByWorktree[worktreeId]?.some((tab) => tab.id === tabId) === true ||
-    findUnifiedTerminalTabs(session, worktreeId, tabId).length > 0
-  )
 }
 
 export function closeTerminalTabInWorkspaceSession(

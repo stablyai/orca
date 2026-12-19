@@ -41,6 +41,9 @@ const taskFileMethods = [
 export const MOBILE_TASK_FILE_METHODS: ReadonlySet<string> = new Set(taskFileMethods)
 
 export const EXECUTION_HOST_METHODS = [
+  'notifications.resolveLiveActivitySession',
+  'notifications.registerLiveActivity',
+  'notifications.unregisterLiveActivity',
   ...MOBILE_ORCA_ACCOUNT_RPC_METHODS,
   // A relayed phone asks the server itself for its own pairing; the server refuses any other caller.
   'pairing.delegatedMobileDevice.createOffer',
