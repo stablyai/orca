@@ -25,10 +25,11 @@ type NavBarButtonProps = {
   icon: ComponentType<IconProps>
   accessibilityLabel: string
   onPress: () => void
-  size?: number
   /** The screen or panel this button opens is showing. */
   active?: boolean
   disabled?: boolean
+  /** Drawn size. The header stays at 36; a Duo rail control passes the 44pt target. */
+  size?: number
   /** Work it started is still running, e.g. a refresh; screen readers say so. */
   busy?: boolean
   /** The icon's colour, e.g. a PR state's. */
@@ -61,6 +62,7 @@ export function NavBarButton({
       ]}
       onPress={onPress}
       disabled={disabled}
+      hitSlop={size >= 44 ? 0 : 4}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled, selected: active, busy }}

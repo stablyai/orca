@@ -342,6 +342,8 @@ export const typography = {
   titleSize: 19,
   bodySize: 15,
   metaSize: 13,
+  /** Dense secondary readouts that must fit beside controls, like the composer usage meter. */
+  captionSize: 11,
   monoFamily: codeFontFamily
 } as const
 

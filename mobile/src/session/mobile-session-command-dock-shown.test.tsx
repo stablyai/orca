@@ -13,6 +13,7 @@ const shellRailShownCalls: boolean[] = []
 
 vi.mock('react-native', () => ({
   View: 'View',
+  TextInput: 'TextInput',
   Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios },
   StyleSheet: { create: (x: unknown) => x, hairlineWidth: 1 },
   useWindowDimensions: () => ({ width: 390, height: 844 }),
@@ -52,6 +53,7 @@ vi.mock('../terminal/session/accessory-keys/shell-terminal-key-rail', () => ({
   }
 }))
 vi.mock('../components/composer-input/TextField', () => ({ TextField: 'TextField' }))
+vi.mock('../components/composer-input/MessageBox', () => ({ MessageBox: 'MessageBox' }))
 vi.mock('../terminal/session/input-controls/MobileTerminalLiveInputStatus', () => ({
   MobileTerminalLiveInputStatus: 'LiveStatus'
 }))

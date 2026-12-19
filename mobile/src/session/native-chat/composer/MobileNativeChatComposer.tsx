@@ -6,7 +6,6 @@ import {
   pruneMobileNativeChatDraftSkills,
   useMobileComposerFocus
 } from './drafts/mobile-native-chat-draft-inputs'
-import { MobileNativeChatComposerAllocation } from './field/MobileNativeChatComposerAllocation'
 import { useRef } from 'react'
 import { Keyboard, View, type HostInstance, type TextInputInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
@@ -46,6 +45,8 @@ import { useMobileNativeChatComposerGoalMode } from './commands/use-mobile-nativ
 import { useMobileNativeChatOrcaCommands } from './commands/use-mobile-native-chat-orca-commands'
 import type { MobileNativeChatComposerProps } from './mobile-native-chat-composer-props'
 import { MobileNativeChatMcpTray } from '../mcp/MobileNativeChatMcpTray'
+import { ComposerUsageStrip } from '../../../composer-usage/ComposerUsageMeter'
+import { MobileNativeChatActionGap } from './MobileNativeChatActionGap'
 import { MobileNativeChatEdgeTabs } from './hidden-characters/MobileNativeChatEdgeTabs'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { useThemedStyles } from '../../../theme/themed-styles'
@@ -102,6 +103,8 @@ export function MobileNativeChatComposer({
   onNeedSkills,
   stop = null,
   sendFollowUp = null,
+  fitScreenCorners = false,
+  widthToggle = null,
   steerHead
 }: Props): React.JSX.Element {
   const inputStyles = useThemedStyles(inputStylesSheet)
@@ -264,6 +267,7 @@ export function MobileNativeChatComposer({
     composerIdle &&
     !focused &&
     !dictationFailed &&
+    widthToggle == null &&
     pickerState[0] == null &&
     !mobileNativeChatContextNearLimit(modes.context.usage)
   const collapse = useMobileNativeChatComposerCollapse(collapsed)
@@ -285,26 +289,31 @@ export function MobileNativeChatComposer({
     composerIdle && !disabled && !offline && !sendDisabled && !sending && !goal.chip && !stop
       ? promptSuggestion
       : null
-  const content = (
+  return (
     <View ref={groupRef} testID="native-chat-composer-group">
       <MobileNativeChatComposerSuggestions
         anchorRef={groupRef}
-        rows={menu.rows}
-        onPick={menu.pick}
-        onOpenBotChats={menu.openBotChats}
+        {...{ rows: menu.rows, onPick: menu.pick, onOpenBotChats: menu.openBotChats }}
         nestedScrollEnabled={editSession ? true : undefined}
       />
-      <View style={styles.composerInset} testID="native-chat-composer-inset">
+      <View
+        style={fitScreenCorners ? styles.composerInsetCornerFit : styles.composerInset}
+        testID="native-chat-composer-inset"
+      >
         {editSession ? null : <MobileNativeChatMcpTray panel={structured?.mcpPanel} />}
         {orca.usageSheet}
         {goal.strip}
         <MobileNativeChatEdgeTabs {...{ value, onChangeText, fieldRef, hidden, editSession }} />
-        <Animated.View style={[styles.bar, collapse.frame]} testID="native-chat-composer">
+        <Animated.View
+          style={[styles.bar, fitScreenCorners && styles.barCornerFit, collapse.frame]}
+          testID="native-chat-composer"
+        >
           <View
             style={[styles.barContent, collapsed && styles.barContentPill]}
             onLayout={collapse.onContentLayout}
           >
             {collapsed ? null : <MobileNativeChatContextLimitLine {...modes.context} />}
+            {collapsed || editSession ? null : <ComposerUsageStrip agent={agent} spanSideStrip />}
             <MobileNativeChatComposerAttachments
               {...{ images: attachments, files, imageSource }}
               onRemoveImage={editSession?.locked ? undefined : onRemoveAttachment}
@@ -358,30 +367,25 @@ export function MobileNativeChatComposer({
                 {...{ micActive, micStarting, micProcessing, cancelRef }}
               >
                 <MobileNativeChatComposerAttachButton
-                  onAttachImage={onAttachImage}
-                  onAttachFiles={structured?.onAttachFiles}
-                  structured={structured !== null}
-                  isAttaching={isAttaching}
+                  {...{ onAttachImage, isAttaching, menu, plan: modes.plan, onGoal: modes.onGoal }}
+                  {...{ onAttachFiles: structured?.onAttachFiles, structured: structured !== null }}
                   disabled={disabled || offline}
-                  menu={menu}
-                  plan={modes.plan}
-                  onGoal={modes.onGoal}
                 />
                 {collapsed ? null : (
                   <MobileNativeChatComposerModeRow
-                    fade={collapse.fade}
-                    roomReplies={roomReplies}
-                    sessionOptions={sessionOptions}
+                    {...{ roomReplies, sessionOptions, focused, fieldRef, picker: pickerState }}
+                    {...{ fade: collapse.fade, context: modes.context, goalChip: goal.chip }}
                     title={tuiAgentDisplayName(agent ?? '') ?? undefined}
-                    context={modes.context}
                     sendInFlight={sending || isAttaching}
-                    picker={pickerState}
-                    focused={focused}
-                    fieldRef={fieldRef}
-                    goalChip={goal.chip}
                   />
                 )}
               </MobileNativeChatDictationLeading>
+              {collapsed ? null : (
+                <MobileNativeChatActionGap
+                  agent={editSession ? null : agent}
+                  toggle={widthToggle}
+                />
+              )}
               {editSession ? mic : null}
               {editSession ? (
                 <MobileNativeChatEditActions
@@ -394,9 +398,11 @@ export function MobileNativeChatComposer({
                 <MobileNativeChatComposerSendSlot
                   {...{ value, draftScopeKey, attachmentCount, followUp, canSend, sending, stop }}
                   {...{ mic, micLive, sendDisabled, steerChord, steerHead: headChord }}
-                  attaching={isAttaching || filesUploading || micLive}
+                  {...{
+                    attaching: isAttaching || filesUploading || micLive,
+                    onWidth: collapse.onSlotWidth
+                  }}
                   onSend={(intent, keepFocus) => void handleSend(intent, keepFocus)}
-                  onWidth={collapse.onSlotWidth}
                 />
               )}
             </View>
@@ -405,14 +411,5 @@ export function MobileNativeChatComposer({
         {editSession ? null : <MobileSlackMirrorItem />}
       </View>
     </View>
-  )
-  return (
-    <MobileNativeChatComposerAllocation
-      anchorRef={groupRef}
-      fieldRef={fieldRef}
-      hasMenu={menu.rows.length > 0}
-    >
-      {content}
-    </MobileNativeChatComposerAllocation>
   )
 }

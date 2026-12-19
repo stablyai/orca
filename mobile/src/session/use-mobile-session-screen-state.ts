@@ -25,12 +25,13 @@ import type {
 import type { MobileDisplayMode } from '../terminal/session/mobile-terminal-model'
 import type { TerminalRecord as Terminal } from '../terminal/session/inventory/mobile-terminal-records'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
+import { useTerminalMessageMode } from './use-terminal-message-mode'
 import type { MobileSessionHeaderMenuTarget } from './mobile-header-menu-target'
 import type { MobileSessionFoundationModel } from './use-mobile-session-foundation'
 import { createBotItemsPageSlot } from '../bots/bot-items-page-host'
 
 export function useMobileSessionScreenState(scope: MobileSessionFoundationModel) {
-  const { worktreeId, initialCreateWarning } = scope
+  const { hostId, worktreeId, initialCreateWarning } = scope
   const [botItemsPageSlot] = useState(createBotItemsPageSlot)
   const terminalSplitLayout = useTerminalSplitLayout()
   const [terminals, setTerminals] = useState<Terminal[]>([])
@@ -50,6 +51,7 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
   const [liveInputCapture] = useState(createLiveInputCapture)
   const [activeHandle, setActiveHandle] = useState<string | null>(null)
   const [coveredStreamRevision, setCoveredStreamRevision] = useState(0)
+  const terminalMessageMode = useTerminalMessageMode({ hostId, worktreeId, activeHandle })
   const [activeSessionTabId, setActiveSessionTabId] = useState<string | null>(null)
   const activeSessionTabIdRef = useRef<string | null>(null)
   // Preserve an explicit phone tab pick while a host snapshot is transiently incomplete.
@@ -208,6 +210,7 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
     toast,
     setToast,
     toastHideTimerRef,
+    ...terminalMessageMode,
     botItemsPageSlot
   }
 }

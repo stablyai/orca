@@ -3919,7 +3919,9 @@
       "moreKeys": "その他のキーと操作",
       "latchWithState": "{{key}}、{{state}}",
       "showKeyboard": "キーボードを表示",
-      "pasteFromClipboard": "クリップボードから貼り付け"
+      "pasteFromClipboard": "クリップボードから貼り付け",
+      "keysMode": "キー",
+      "messageMode": "メッセージ"
     },
     "activeContent": {
       "creatingTab": "作成中…",
@@ -4024,8 +4026,12 @@
     },
     "commandDock": {
       "liveInputHint": "入力したテキストは、選択中のターミナルに直接送信されます。",
-      "typeIntoTerminal": "ターミナルに入力",
-      "liveInputLabel": "ターミナルへのリアルタイム入力"
+      "liveInputLabel": "ターミナルへのリアルタイム入力",
+      "sendCommand": "コマンドを送信",
+      "messageAgentPlaceholder": "{{agent}}にメッセージ",
+      "theAgent": "Agent",
+      "writeCommandPlaceholder": "コマンドを入力して送信",
+      "typeIntoTerminal": "ターミナルに入力"
     },
     "contentRow": {
       "dismissCreationWarning": "ワークスペース作成の警告を閉じる",

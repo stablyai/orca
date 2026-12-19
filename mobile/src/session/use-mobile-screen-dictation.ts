@@ -1,14 +1,8 @@
 import { translate } from '../i18n/mobile-i18n'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore
-} from 'react'
+import * as React from 'react'
 import { useFocusEffect, useNavigation } from 'expo-router'
+import { insertDictationText } from '../dictation/mobile-dictation-text-insertion'
 import { useMobileSessionDictationSetup } from './use-mobile-session-dictation-setup'
 import { triggerError } from '../platform/haptics/haptics'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
@@ -54,7 +48,9 @@ export function useMobileScreenDictation(
     flushPendingLiveInputBeforeExternalSend,
     canSend,
     showToast,
-    router
+    router,
+    terminalMessageMode = false,
+    setTerminalDraft
   } = scope
   const { showNativeChat, showNativeChatRef } = nativeChatController
   const host = useMobileDictationHost()
@@ -62,10 +58,10 @@ export function useMobileScreenDictation(
   const { start: startHost } = host
   const sessionKey = route.key
   const routeName = route.name
-  const [instance] = useState(() => ({}))
-  const [inFront, setInFront] = useState(true)
+  const [instance] = React.useState(() => ({}))
+  const [inFront, setInFront] = React.useState(true)
   useFocusEffect(
-    useCallback(() => {
+    React.useCallback(() => {
       setInFront(true)
       return () => setInFront(false)
     }, [])
@@ -75,18 +71,18 @@ export function useMobileScreenDictation(
     inFront: inFront || ownPageInFront
   })
   // Only the screen showing the dictation re-renders on its every word; the rest see one idle object and whether it is busy.
-  const dictation = useSyncExternalStore(
+  const dictation = React.useSyncExternalStore(
     host.subscribe,
     shown ? host.getDictation : host.getIdleDictation
   )
-  const busyElsewhere = useSyncExternalStore(host.subscribe, host.getUnderway) && !shown
+  const busyElsewhere = React.useSyncExternalStore(host.subscribe, host.getUnderway) && !shown
   // The screen's own navigation: bringing it back pops what was pushed over it, never another session's screen.
   const navigation = useNavigation()
 
   // A refusal only a newer Orca fixes names this screen's computer, or the server it runs on.
   const hostUpdate = useHostUpdateToast(hostId)
   // Share dictation error handling for start rejection and live errors so disabled host setup always opens the setup sheet.
-  const reportDictationFailure = useCallback(
+  const reportDictationFailure = React.useCallback(
     (err: unknown) => {
       const message = err instanceof Error ? err.message : String(err)
       if (isDictationSetupRequiredError(message)) {
@@ -129,6 +125,12 @@ export function useMobileScreenDictation(
       }
       return true
     }
+    const messageHandle = destination.messageHandle()
+    if (messageHandle) {
+      dictationRouteContextRef.current = null
+      setTerminalDraft?.(messageHandle, (current) => insertDictationText(current, text, null).text)
+      return true
+    }
     const routeContext = dictationRouteContextRef.current
     const insertHandle = routeContext?.handle ?? activeHandleRef.current
     // Another terminal is in front: the host types the words into the one the dictation started in.
@@ -150,17 +152,17 @@ export function useMobileScreenDictation(
     return true
   }
 
-  const navigationRef = useRef(navigation)
-  useLayoutEffect(() => {
+  const navigationRef = React.useRef(navigation)
+  React.useLayoutEffect(() => {
     navigationRef.current = navigation
   })
-  const screenRef = useRef({
+  const screenRef = React.useRef({
     shown,
     insert: insertHere,
     reportFailure: reportDictationFailure,
     showToast
   })
-  useLayoutEffect(() => {
+  React.useLayoutEffect(() => {
     screenRef.current = {
       shown,
       insert: insertHere,
@@ -169,7 +171,7 @@ export function useMobileScreenDictation(
     }
   })
   const { attach, refresh } = host
-  useEffect(
+  React.useEffect(
     () =>
       attach({
         instance,
@@ -198,7 +200,7 @@ export function useMobileScreenDictation(
     [attach, dictationRouteContextRef, instance, routeName, sessionKey]
   )
   // The pill reads shown() on the host's render.
-  useEffect(() => refresh(), [refresh, shown])
+  React.useEffect(() => refresh(), [refresh, shown])
 
   const {
     phoneDictation,
@@ -214,11 +216,11 @@ export function useMobileScreenDictation(
     ? connState === 'connected' || phoneDictation.ready
     : canSend
 
-  const leaveKeepsPage = useCallback(() => router.canGoBack(), [router])
+  const leaveKeepsPage = React.useCallback(() => router.canGoBack(), [router])
   const dictationLeaveHold = useMobileDictationLeaveHold(dictation, leaveKeepsPage)
   const previews = useMobileDictationPreviews(destination, dictation, activeHandle)
 
-  const startDictation = useCallback(() => {
+  const startDictation = React.useCallback(() => {
     if (busyElsewhere) {
       // One dictation per phone: the pill for the other one is on screen.
       triggerError()
@@ -234,7 +236,7 @@ export function useMobileScreenDictation(
     }
     const routeContext = activeHandle ? { handle: activeHandle } : null
     dictationRouteContextRef.current = routeContext
-    const target = destination.captureDestination(showNativeChat, activeHandle)
+    const target = destination.captureDestination(showNativeChat, activeHandle, terminalMessageMode)
     // A refused start comes back through this screen's reportFailure while it is shown, or the host's toast.
     void startHost({
       instance,
@@ -246,7 +248,10 @@ export function useMobileScreenDictation(
           ? target.scope === null
             ? null
             : { field: 'chat', scope: target.scope }
-          : target,
+          : target?.field === 'message'
+            ? // A terminal's message draft lives on its screen; away, the words fall back to the clipboard.
+              null
+            : target,
       title: route.title,
       paneKey: route.paneKey,
       href: route.href,
@@ -279,16 +284,17 @@ export function useMobileScreenDictation(
     sessionKey,
     setShowDictationSetup,
     showNativeChat,
+    terminalMessageMode,
     worktreeId
   ])
 
   const stopDictation = host.stop
-  const cancelDictation = useCallback(() => {
+  const cancelDictation = React.useCallback(() => {
     dictationRouteContextRef.current = null
     void dictation.cancel()
   }, [dictationRouteContextRef, dictation])
 
-  const handleDictationToggle = useCallback(() => {
+  const handleDictationToggle = React.useCallback(() => {
     if (dictation.isProcessing) {
       // Ignore toggles until finish settles; a tap must not discard what was said.
     } else if (dictation.isStarting || dictation.isRecording) {
@@ -298,13 +304,13 @@ export function useMobileScreenDictation(
     }
   }, [dictation, startDictation, stopDictation])
 
-  const handleDictationPressIn = useCallback(() => {
+  const handleDictationPressIn = React.useCallback(() => {
     if (!dictation.isStarting && !dictation.isRecording && !dictation.isProcessing) {
       startDictation()
     }
   }, [dictation, startDictation])
 
-  const handleDictationPressOut = useCallback(() => {
+  const handleDictationPressOut = React.useCallback(() => {
     // Speech is held from the press, so a release while starting finishes once the host answers.
     if (dictation.isStarting || dictation.isRecording) {
       stopDictation()

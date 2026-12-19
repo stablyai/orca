@@ -19,12 +19,16 @@ export const COMPOSER_PILL_GAP = COMPOSER_PILL_INSET
 // The field's 2 pt text inset sits inside this, so its line centres on the 38 pt row.
 const PILL_FIELD_TOP = COMPOSER_PILL_GAP + (COMPOSER_CONTROL_SIZE - COMPOSER_LINE_HEIGHT) / 2 - 2
 
+const composerInset = {
+  paddingHorizontal: spacing.lg,
+  paddingTop: COMPOSER_INSET_TOP,
+  paddingBottom: spacing.sm
+}
+
 export const mobileNativeChatComposerStylesSheet = themedStyleSheet((colors, scheme) => ({
-  composerInset: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: COMPOSER_INSET_TOP,
-    paddingBottom: spacing.sm
-  },
+  composerInset,
+  composerInsetCornerFit: { ...composerInset, paddingBottom: 10 },
+  barCornerFit: { borderBottomLeftRadius: 34, borderBottomRightRadius: 34 },
   // The box draws its look and holds its height; the content inside sets the padding.
   bar: { ...composerInputStylesSheet.resolve(scheme).box, padding: 0, justifyContent: 'flex-end' },
   // The controls sit on the pill's inset in both states, so expanding moves only the field.
