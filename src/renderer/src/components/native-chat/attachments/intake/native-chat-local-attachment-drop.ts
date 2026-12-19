@@ -205,13 +205,21 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
     const failedNames = draftScopeKey
       ? failedImages
       : [...failedImages, ...unreadable.map(basename)]
+    const publishFailureNotice = () => {
+      if (!isAbandoned() && ownerStillCurrent()) {
+        setNotice(nativeChatAttachFailedNotice(failedNames))
+      }
+    }
     if (readable.length === 0) {
       if (failedImages.length > 0) {
-        setNotice(nativeChatAttachFailedNotice(failedNames))
+        publishFailureNotice()
       } else if (!draftScopeKey || refused.length === 0) {
         setNotice(nativeChatAttachmentUnreadableNotice())
       }
       return
+    }
+    if (failedImages.length > 0) {
+      publishFailureNotice()
     }
     const prepared = pending.splice(0)
     const retainedPaths = new Set<string>()
@@ -254,8 +262,8 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
             if (owner.kind === 'runtime-session') {
               uploads.forEach((paths, s) => void startNativeChatStagedUploads(s, owner, paths))
             }
-            if (failedImages.length === 0 && failedNames.length > 0) {
-              queueMicrotask(() => setNotice(nativeChatAttachFailedNotice(failedNames)))
+            if (failedNames.length > 0) {
+              queueMicrotask(publishFailureNotice)
             }
             return attached
           },
@@ -268,9 +276,6 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
         }
       }
     )
-    if (failedImages.length) {
-      setNotice(nativeChatAttachFailedNotice(failedNames))
-    }
   } catch {
     setNotice(nativeChatAttachmentUnreadableNotice())
   } finally {

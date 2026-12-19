@@ -2722,7 +2722,7 @@
     "artifacts": {
       "teamDisabled": "Das Teilen von Artefakten ist vom Team ausgeschaltet.",
       "hostReadFailed": "Die Einstellungen zur Veröffentlichung von Artefakten konnten von {{host}} nicht geladen werden.",
-      "hostUnsupported": "Auf {{host}} ist das Veröffentlichen von Artefakten nicht verfügbar."
+      "hostUnsupported": "{{host}} braucht eine neuere Orca-Version, um Artefakte zu veröffentlichen. Aktualisiere Orca auf {{host}}."
     },
     "navigation": {
       "browse": "Einstellungen durchsuchen",
@@ -3066,7 +3066,7 @@
     },
     "shareSkills": {
       "hostReadFailed": "Einstellungen zum Veröffentlichen von Skills konnten nicht von {{host}} geladen werden.",
-      "hostUnsupported": "Das Veröffentlichen von Skills ist auf {{host}} nicht verfügbar."
+      "hostUnsupported": "{{host}} braucht eine neuere Orca-Version, um Skills zu teilen. Aktualisiere Orca auf {{host}}."
     },
     "linkedAccounts": {
       "unlink": "Verknüpfung aufheben",
@@ -22322,7 +22322,7 @@
           "2fc727c831": "Artefakt aktualisiert",
           "fbb5018602": "Diese Datei ist leer.",
           "6112db5a1c": "Dieses Artefakt ist zu groß zum Teilen.",
-          "e2ed5acd8c": "Orca konnte diese Datei nicht lesen. Die Datei in einem Arbeitsbereich öffnen und erneut versuchen.",
+          "e2ed5acd8c": "Orca konnte diese Datei nicht lesen. Prüfe, ob sie noch existiert und sich öffnen lässt, und versuche es erneut.",
           "visualUnreadable": "Diese Visualisierung konnte nicht zum Teilen gelesen werden.",
           "6d475e9b25": "Nur lokale HTML- und Markdown-Dateien können als Artefakte geteilt werden.",
           "29a406be09": "Artefakte müssen Text enthalten."

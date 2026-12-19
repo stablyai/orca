@@ -1516,7 +1516,7 @@
     "artifacts": {
       "teamDisabled": "Tu equipo desactivó el uso compartido de artefactos.",
       "hostReadFailed": "No se pudo cargar desde {{host}} la configuración de publicación de artefactos.",
-      "hostUnsupported": "La publicación de artefactos no está disponible en {{host}}."
+      "hostUnsupported": "{{host}} necesita una versión más reciente de Orca para publicar artefactos. Actualiza Orca en {{host}}."
     },
     "navigation": {
       "browse": "Explorar ajustes",
@@ -2041,7 +2041,7 @@
     },
     "shareSkills": {
       "hostReadFailed": "No se pudo cargar la configuración de publicación de habilidades desde {{host}}.",
-      "hostUnsupported": "La publicación de habilidades no está disponible en {{host}}."
+      "hostUnsupported": "{{host}} necesita una versión más reciente de Orca para compartir habilidades. Actualiza Orca en {{host}}."
     },
     "linkedAccounts": {
       "unlink": "Desvincular",
@@ -21518,7 +21518,7 @@
           "2fc727c831": "Artefacto actualizado",
           "fbb5018602": "Este archivo está vacío.",
           "6112db5a1c": "Este artefacto es demasiado grande para compartirlo.",
-          "e2ed5acd8c": "Orca no pudo leer este archivo. Ábrelo desde un espacio de trabajo e inténtalo de nuevo.",
+          "e2ed5acd8c": "Orca no pudo leer este archivo. Comprueba que todavía existe y que puedes abrirlo, e inténtalo de nuevo.",
           "visualUnreadable": "No se pudo leer esta visualización para compartirla.",
           "6d475e9b25": "Solo los archivos HTML y Markdown locales se pueden compartir como artefactos.",
           "29a406be09": "Los artefactos deben contener texto."
