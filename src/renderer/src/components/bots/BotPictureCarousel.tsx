@@ -65,6 +65,7 @@ function ArrowButton({
 /** The current picture large with its wrapped neighbours dimmed beside it; arrows, clicks or ←/→ move,
  *  and a click, Enter or Space on the current picture picks it. */
 export function BotPictureCarousel({
+  ref,
   faces,
   index,
   description,
@@ -73,6 +74,7 @@ export function BotPictureCarousel({
   onIndexChange,
   onPick
 }: {
+  ref?: React.Ref<HTMLDivElement>
   faces: readonly BotPictureFace[]
   index: number
   /** A picture is dragged in: the current face shows the drop target. */
@@ -134,6 +136,7 @@ export function BotPictureCarousel({
   )
   return (
     <div
+      ref={ref}
       role="group"
       aria-roledescription="carousel"
       aria-label={t('bots.new.picture', 'Picture')}

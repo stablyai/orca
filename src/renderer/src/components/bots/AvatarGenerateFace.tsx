@@ -20,6 +20,7 @@ import {
   type FieldNote
 } from './AvatarGenerateFieldNote'
 import { BotPictureRowFold } from './BotPictureRowFold'
+import { useAvatarCapability } from './avatar-generation-capability-store'
 import { useAvatarGeneration } from './use-avatar-generation'
 import type { GeneratedAvatar, GenerateFaceOptions } from './use-avatar-generation'
 
@@ -288,11 +289,13 @@ export function GenerateField({
     setLastNote(note)
   }
   const shownNote = note ?? lastNote
+  // No agents known yet is not none found: the line waits for the first check's answer.
+  const noAgent = useAvatarCapability() !== null && face.agents.length === 0
   return (
     // The carousel's 4px of slack under its tiles plus pt-2 makes the gap above 12px.
     <div className="pt-2">
       <DescriptionField face={face} onClose={onClose} onSignIn={signIn} />
-      {face.agents.length === 0 ? (
+      {noAgent ? (
         <p className="mt-1.5 text-xs text-muted-foreground">
           {t('bots.avatar.generate.needsAgent', 'Needs Codex or Grok signed in.')}
         </p>
