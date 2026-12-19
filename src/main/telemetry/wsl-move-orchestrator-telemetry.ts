@@ -64,7 +64,8 @@ function parkReason(reason: WslMoveOrchestratorParkReason): Props['park_reason']
 const EVENT_TRANSITION: Record<WslMoveOrchestratorEvent['kind'], Props['transition']> = {
   'away-wait': 'away_wait',
   'notice-shown': 'notice_shown',
-  'notice-seen': 'notice_seen'
+  'notice-seen': 'notice_seen',
+  'host-unverified': 'host_unverified'
 }
 
 function attemptBucket(attempts: number): Props['attempt_bucket'] {

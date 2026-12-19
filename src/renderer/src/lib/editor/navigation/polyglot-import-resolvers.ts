@@ -6,6 +6,7 @@ export type PolyglotImportMatch = {
   importedName: string
   isModuleTarget?: boolean
   searchAllExisting?: boolean
+  pythonSubmoduleCandidates?: string[]
   isWildcard?: boolean
 }
 
@@ -32,15 +33,6 @@ function pushUniqueCandidate(out: string[], seen: Set<string>, rawPath: string):
   }
 }
 
-export function isPythonSubmodulePath(relPath: string, name: string): boolean {
-  return (
-    relPath === `${name}.py` ||
-    relPath.endsWith(`/${name}.py`) ||
-    relPath === `${name}/__init__.py` ||
-    relPath.endsWith(`/${name}/__init__.py`)
-  )
-}
-
 export function stripPythonTripleQuotedStrings(sourceText: string): string {
   if (!sourceText.includes('"""') && !sourceText.includes("'''")) {
     return sourceText
@@ -59,12 +51,13 @@ export function findPythonAbsoluteSymbolImport(
   if (!symbolName || !importText.includes(symbolName)) {
     return null
   }
-  const addModulePaths = (out: string[], seen: Set<string>, dotted: string): void => {
+  const addModulePaths = (out: string[], dotted: string): void => {
+    const seen = new Set<string>()
     const slashPath = dotted.replace(/\./g, '/')
-    pushUniqueCandidate(out, seen, `${slashPath}.py`)
     pushUniqueCandidate(out, seen, `${slashPath}/__init__.py`)
-    pushUniqueCandidate(out, seen, `src/${slashPath}.py`)
+    pushUniqueCandidate(out, seen, `${slashPath}.py`)
     pushUniqueCandidate(out, seen, `src/${slashPath}/__init__.py`)
+    pushUniqueCandidate(out, seen, `src/${slashPath}.py`)
   }
 
   for (const match of importText.matchAll(PY_ABS_FROM_IMPORT)) {
@@ -82,17 +75,10 @@ export function findPythonAbsoluteSymbolImport(
         continue
       }
       const candidates: string[] = []
-      const seen = new Set<string>()
-      // Python checks package attributes (`pkg/__init__.py`) before falling back to a submodule (`pkg/thing.py`).
-      const baseSlash = modPath.replace(/\./g, '/')
-      pushUniqueCandidate(candidates, seen, `${baseSlash}.py`)
-      pushUniqueCandidate(candidates, seen, `src/${baseSlash}.py`)
-      pushUniqueCandidate(candidates, seen, `${baseSlash}/__init__.py`)
-      pushUniqueCandidate(candidates, seen, `src/${baseSlash}/__init__.py`)
-      addModulePaths(candidates, seen, `${modPath}.${importedName}`)
-      if (candidates.length > 0) {
-        return { candidates, importedName, searchAllExisting: true }
-      }
+      const pythonSubmoduleCandidates: string[] = []
+      addModulePaths(candidates, modPath)
+      addModulePaths(pythonSubmoduleCandidates, `${modPath}.${importedName}`)
+      return { candidates, importedName, pythonSubmoduleCandidates }
     }
   }
 
@@ -108,8 +94,7 @@ export function findPythonAbsoluteSymbolImport(
       const localName = alias ? alias[2] : dotted.split('.')[0]
       if (localName === symbolName) {
         const candidates: string[] = []
-        const seen = new Set<string>()
-        addModulePaths(candidates, seen, alias ? dotted : localName)
+        addModulePaths(candidates, alias ? dotted : localName)
         if (candidates.length > 0) {
           return { candidates, importedName: symbolName, isModuleTarget: true }
         }

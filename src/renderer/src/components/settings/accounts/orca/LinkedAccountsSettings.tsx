@@ -18,7 +18,10 @@ import {
 import { refreshConnectorLinks, useConnectorLinks } from '@/lib/connector-links-state'
 import { BOT_DISCORD_OFF } from '../../../../../../shared/connector-bot-discord-contract'
 import { BOT_SLACK_SIGN_IN_OFF } from '../../../../../../shared/connector-bot-slack-contract'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import type { ConnectorConnectSource } from '../../../../../../shared/connectors/connector-cloud-contract'
 import {
   CONNECTOR_LINK_SOURCES,
@@ -128,7 +131,10 @@ function LinkedAccountsSection({
   // A second account of a service lets the person pick another one there.
   const link = (source: ConnectorLinkSource): void => {
     const another = view.links.some((entry) => entry.source === source)
-    void startConnectorConnect(hostId, source, { switchAccount: another })
+    void startConnectorConnect(hostId, source, {
+      switchAccount: another,
+      ...(hostId !== LOCAL_EXECUTION_HOST_ID ? { destination: 'regular' } : {})
+    })
   }
   const cancel = (source: ConnectorLinkSource): void => cancelConnectorConnect(hostId, source)
   // The list confirms in place before it asks to unlink.

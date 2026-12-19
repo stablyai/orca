@@ -7,7 +7,7 @@ export const getWslHostsSearchEntry = createLocalizedCatalog((): SettingsSearchE
   title: translate('auto.components.settings.wslHostsExperimental.title', 'WSL distros as hosts'),
   description: translate(
     'auto.components.settings.wslHosts.settingDescription',
-    'Orca runs its server inside each WSL 2 distro you add, so git, files and terminals there run natively in Linux. Turn off to stop adding hosts and moving projects; saved hosts keep serving their projects.'
+    'Run Git and terminals and access files inside WSL 2. Turning this off blocks new hosts and project moves. Existing hosts keep running.'
   ),
   keywords: [
     ...translateSearchKeyword('auto.components.settings.wslHostsExperimental.keywordWsl', 'wsl'),

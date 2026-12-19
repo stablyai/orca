@@ -1,7 +1,6 @@
 // Commit action receipts with effects so lost replies replay without ledger admission.
 // Published cards own rendered text; mutation answers carry none.
 
-import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { isSystemMailWithdrawalCaller } from '../../agent-session-journal/writing/mail-withdrawal-receipts'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -143,35 +142,36 @@ export async function sendQueuedStructuredAgentMessage(
       if (row.body.command && work.working()) {
         return invalid("A command can't be sent while the agent is working.")
       }
-      const picksOtherAgent = queuedPick.queuedCardPicksOtherAgent(context, record, row)
-      const pickRefusal = picksOtherAgent
-        ? queuedPick.queuedSendPickRefusal(caller, record, row, work)
-        : null
-      if (pickRefusal) {
-        return invalid(pickRefusal)
+      const prepared = await queuedPick.prepareQueuedSendDispatch({
+        context,
+        caller,
+        sessionId: ctx.sessionId,
+        record,
+        row,
+        work,
+        journal: ctx.journal
+      })
+      if (prepared.kind === 'refused') {
+        return { ok: false, refusal: prepared.refusal }
       }
-      if (
-        await queuedPick.queuedSendWaits(context, ctx.sessionId, record, work, row, picksOtherAgent)
-      ) {
-        const card =
-          (await ctx.journal.queuedMessages.steerWhenReady(messageId, picksOtherAgent)) ?? row
-        interruptTurnId = await queuedPick.turnToInterrupt(ctx.journal, row, picksOtherAgent, work)
-        return { ok: true, value: { clientMessageId: operationId, queued: queuedReceipt(card) } }
+      if (prepared.kind === 'wait') {
+        interruptTurnId = prepared.interruptTurnId
+        return {
+          ok: true,
+          value: { clientMessageId: operationId, queued: queuedReceipt(prepared.card) }
+        }
       }
       const submissionId = operationId
-      const released =
-        context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
       try {
         const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
-        const effectiveOptions = queuedPick.queuedSendOptions(context, record, row, picksOtherAgent)
         await ctx.journal.appendSubmission(
           {
             clientMessageId: submissionId,
             origin: 'client',
             payloadFingerprint: row.fingerprint,
             body: row.body,
-            ...(effectiveOptions ? { options: effectiveOptions } : {}),
-            ...(released && row.targetSelection ? { targetSelection: row.targetSelection } : {}),
+            ...(prepared.options ? { options: prepared.options } : {}),
+            ...(prepared.targetSelection ? { targetSelection: prepared.targetSelection } : {}),
             fence: ctx.fence,
             handoverRecorded: true
           },

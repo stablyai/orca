@@ -115,13 +115,14 @@ export function WorktreeSymlinksSection({
       keywords={sharedPathsSearch.keywords}
     >
       <SettingsGroup
+        wrapAction
         title={t(
           'auto.components.settings.WorktreeSymlinksSection.a995ebf5ab',
           'Worktree shared paths'
         )}
         description={t(
           'auto.components.settings.WorktreeSymlinksSection.7ff265071d',
-          'When a new worktree is created, each path listed here is APFS clone-copied on macOS when possible, otherwise symlinked from the primary checkout.'
+          'On macOS, new worktrees copy these paths using APFS clones when possible. Otherwise, they link to the primary checkout.'
         )}
         action={
           <Popover open={open} onOpenChange={setOpen}>

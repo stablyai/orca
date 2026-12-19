@@ -15,7 +15,7 @@ vi.mock('./worktree-list-reader', () => ({
   readTranslatedWorktreeGraph
 }))
 
-vi.mock('../../../ipc/worktrees/worktree-remote', () => ({
+vi.mock('../../../ipc/worktrees/worktree-change-notifications', () => ({
   notifyWorktreesChanged: vi.fn()
 }))
 

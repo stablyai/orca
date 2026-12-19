@@ -30,7 +30,7 @@ import { readWslMoveNewHostWhenReady } from './wsl-move-new-host-ready'
 import { readWslDistroRunningState } from '../../wsl/discovery/wsl-background-distro-gate'
 import { isNoBootRefusal } from '../../wsl/orcad/wsl-orcad-connection-errors'
 import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
-import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-deploy'
+import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-environment-id'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import {
   holdWslMoveWindowWrites,

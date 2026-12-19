@@ -93,7 +93,8 @@ export function BotPicturePicker({
   footer,
   generate: sharedFace,
   onIntakeStart,
-  onOpenSignIn
+  onOpenSignIn,
+  onDone
 }: {
   value: BotPictureValue
   custom: BotPictureCustom | null
@@ -122,6 +123,8 @@ export function BotPicturePicker({
   onIntakeStart?: () => () => void
   /** Closes the host popover or dialog before navigating to Settings › Accounts for sign-in. */
   onOpenSignIn?: (open: () => void) => void
+  /** The current picture was clicked to pick it: closes the host popover. */
+  onDone?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const rootRef = useRef<HTMLDivElement>(null)
@@ -235,10 +238,10 @@ export function BotPicturePicker({
           <Button
             type="button"
             variant="disclosure"
-            size="xs"
+            size="sm"
             onClick={() => fileRef.current?.click()}
           >
-            <ImageUp />
+            <ImageUp className="size-3.5" />
             {t('bots.new.upload', 'Upload')}
           </Button>
         </TooltipTrigger>
@@ -252,17 +255,20 @@ export function BotPicturePicker({
         <Button
           type="button"
           variant="disclosure"
-          size="xs"
+          size="sm"
           ref={generateRef}
           aria-pressed={generating}
           onClick={() => {
             setGenerating(!generating)
             if (!generating) {
+              if (line.kind === 'error') {
+                intake.dismiss()
+              }
               face.focusField()
             }
           }}
         >
-          <Sparkles className="text-ai-action-accent" />
+          <Sparkles className="size-3.5 text-ai-action-accent" />
           {t('bots.avatar.generate.button', 'Generate')}
         </Button>
       ) : null}
@@ -300,6 +306,14 @@ export function BotPicturePicker({
             ) : null
           }
           onIndexChange={(index) => select(order[index])}
+          onPick={
+            onDone &&
+            (() => {
+              // Picked as shown, so a picture still being read can't replace it after the close.
+              intake.dismiss()
+              onDone()
+            })
+          }
         />
         {/* The description field takes the swatches' place; the rows cross-fade. */}
         <BotPictureRowFold open={!generating}>

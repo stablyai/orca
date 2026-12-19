@@ -6,11 +6,15 @@ import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-
 import ColumnResizeHandle from './ColumnResizeHandle'
 import ProjectGroupHeader from '../ProjectGroupHeader'
 import ProjectRow from './ProjectRow'
+import type { VisibleProjectTable } from '../view/project-row-filtering'
 import { ProjectItemsEmptyState } from '../view/ProjectViewStates'
 import { groupRows, sortRows } from '../../../../../shared/github/projects/project-group-sort'
 import { getAvailableColumns, loadHiddenColumns, saveHiddenColumns } from './columns'
 import {
   ACTION_COLUMN_WIDTH,
+  resizeColumns,
+  type ColumnLayout,
+  type ResizeColumnPair,
   loadColumnWidths,
   MIN_COLUMN_WIDTH,
   resolveWidth,
@@ -39,15 +43,15 @@ function buildProjectGridTemplate(
   // Frozen columns need deterministic pixel widths for the second column’s sticky offset.
   const cols = fields.map((field, index) =>
     index < 2
-      ? `${resolveWidth(field, widths)}px`
-      : `minmax(${MIN_COLUMN_WIDTH}px, ${resolveWidth(field, widths)}fr)`
+      ? `${resolveWidth(field, index, widths)}px`
+      : `minmax(${MIN_COLUMN_WIDTH}px, ${resolveWidth(field, index, widths)}fr)`
   )
   cols.push(`${ACTION_COLUMN_WIDTH}px`)
   return cols.join(' ')
 }
 
 type Props = {
-  table: GitHubProjectTable
+  table: VisibleProjectTable
   onOpenDialog?: (row: GitHubProjectRow) => void
   onEditField?: (
     row: GitHubProjectRow,
@@ -96,18 +100,17 @@ export default function ProjectViewList({
 
   const persistedWidths = useMemo(() => loadColumnWidths(scopeKey), [scopeKey])
   const [widthsByScope, setWidthsByScope] = useState<
-    Readonly<Record<string, Readonly<Record<string, number>> | undefined>>
+    Readonly<Record<string, ColumnLayout | undefined>>
   >({})
-  const widths = widthsByScope[scopeKey] ?? persistedWidths
+  const { widths } = widthsByScope[scopeKey] ?? persistedWidths
 
-  const setColumnPair = useCallback(
-    (fieldId: string, width: number, nextFieldId: string, nextWidth: number): void => {
+  const setColumnPair = useCallback<ResizeColumnPair>(
+    (pair, delta) => {
       setWidthsByScope((prev) => {
         const currentWidths = prev[scopeKey] ?? persistedWidths
-        const updated = {
-          ...currentWidths,
-          [fieldId]: Math.max(MIN_COLUMN_WIDTH, Math.round(width)),
-          [nextFieldId]: Math.max(MIN_COLUMN_WIDTH, Math.round(nextWidth))
+        const updated = resizeColumns(currentWidths, pair, delta)
+        if (updated === currentWidths) {
+          return prev
         }
         saveColumnWidths(scopeKey, updated)
         return { ...prev, [scopeKey]: updated }
@@ -175,7 +178,7 @@ export default function ProjectViewList({
   }
 
   if (table.rows.length === 0) {
-    return <ProjectItemsEmptyState filter={table.selectedView.filter} />
+    return <ProjectItemsEmptyState table={table} />
   }
 
   const activeSort: SortOverride | null = sortOverride
@@ -209,7 +212,8 @@ export default function ProjectViewList({
         {groups.map((g) => {
           const expanded = !collapsed.has(g.key)
           return (
-            <div key={g.key}>
+            // Keep frozen cells and resize handles from painting over the sticky header.
+            <div key={g.key} className="isolate">
               {table.selectedView.groupByFields[0] ? (
                 <ProjectGroupHeader
                   group={g}
@@ -277,7 +281,7 @@ function ProjectHeaderRow({
   onSortClick: (fieldId: string) => void
   widths: Readonly<Record<string, number>>
   gridTemplate: string
-  onResizeColumn: (fieldId: string, width: number, nextFieldId: string, nextWidth: number) => void
+  onResizeColumn: ResizeColumnPair
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -296,10 +300,11 @@ function ProjectHeaderRow({
             key={f.id}
             className={cn(
               'flex min-w-0 items-center',
-              !frozen && 'relative',
+              !frozen && 'relative z-0',
               frozen &&
                 cn(
-                  'relative z-20 backdrop-blur before:absolute before:-left-3 before:top-0 before:bottom-0 before:w-3 before:bg-inherit',
+                  idx === 0 ? 'z-30' : 'z-20',
+                  'relative backdrop-blur before:absolute before:-left-3 before:top-0 before:bottom-0 before:w-3 before:bg-inherit',
                   PROJECT_FROZEN_COLUMN_HEADER_SURFACE_CLASS
                 ),
               idx === 1 && 'border-r border-border/50'
@@ -331,10 +336,12 @@ function ProjectHeaderRow({
             </button>
             {next ? (
               <ColumnResizeHandle
+                columnIndex={idx}
+                fieldName={f.name}
                 fieldId={f.id}
                 nextFieldId={next.id}
-                currentWidth={resolveWidth(f, widths)}
-                nextWidth={resolveWidth(next, widths)}
+                currentWidth={resolveWidth(f, idx, widths)}
+                nextWidth={resolveWidth(next, idx + 1, widths)}
                 onResize={onResizeColumn}
               />
             ) : null}

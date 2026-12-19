@@ -15,7 +15,8 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ORCA_AGENT_SESSION_TOOL_TOKEN_ENV,
-  SHARED_TOOL_PROCESS_BOT_FIELD
+  SHARED_TOOL_PROCESS_BOT_FIELD,
+  SHARED_TOOL_PROCESS_VISUALS_PROMPT_FIELD
 } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { createAgentHomeSessionFileEntry } from './agent-home-session-file-cleanup'
 import { createChatFileCleanup, type ChatFileCleanupRecord } from './chat-file-cleanup'
@@ -146,7 +147,13 @@ describe('agent-home session file cleanup ownership boundary', () => {
     const deadCustom = join(customHermesSessions, 'sess-custom-dead.json')
     const deadAgy = join(agySessions, 'conv-agy-dead.json')
     const oldBotStub = join(hermesSessions, 'bot-old-stub.json')
-    writeFileSync(deadHermes, makeOrcaSessionJson(stateDir, 'tok-dead-1'))
+    writeFileSync(
+      deadHermes,
+      makeOrcaSessionJson(stateDir, 'tok-dead-1', {
+        ORCA_CHAT_SCRATCH_DIR: '/scratch/dead-1',
+        [SHARED_TOOL_PROCESS_VISUALS_PROMPT_FIELD]: '## Inline visuals'
+      })
+    )
     writeFileSync(deadHermesTmp, makeOrcaSessionJson(stateDir, 'tok-dead-2'))
     writeFileSync(deadProfile, makeOrcaSessionJson(stateDir, 'tok-dead-3'))
     writeFileSync(deadCustom, makeOrcaSessionJson(stateDir, 'tok-dead-4'))

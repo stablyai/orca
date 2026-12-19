@@ -25,7 +25,16 @@ export function acpReplyNoticeFailure(
   readable?: (
     notice: string
   ) =>
-    | Partial<Pick<AcpTurnEnding, 'failureDetail' | 'failureFrame' | 'stopReason' | 'usageLimit'>>
+    | Partial<
+        Pick<
+          AcpTurnEnding,
+          | 'failureDetail'
+          | 'failureFrame'
+          | 'stopReason'
+          | 'usageLimit'
+          | 'predictionPermissionDenied'
+        >
+      >
     | undefined,
   options?: {
     provisional?: boolean

@@ -25,4 +25,6 @@ export type MobileNativeChatToolRunProps = {
   fontScale?: number
   /** Thumbnails of the images the run's reads returned, drawn under its header. */
   viewedImages?: React.ReactNode
+  /** In an opened turn the turn's line already says what the run did, so its steps list without a header. */
+  flat?: boolean
 }

@@ -1,3 +1,5 @@
+import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
+import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { DndContext } from '@dnd-kit/core'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
@@ -49,6 +51,8 @@ let runtimeBeforeCase: PropertyDescriptor | undefined
 
 function recordBotRpcs(targetBot: Bot = bot): void {
   sentRpcs.length = 0
+  // This computer runs agent chats, as the app's own host does.
+  setLocalRuntimeCapabilitiesForTests([STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY])
   runtimeBeforeCase = Object.getOwnPropertyDescriptor(window.api, 'runtime')
   stubBots([targetBot], undefined, {
     results: { 'bots.session.start': { sessionId: 'side-chat' } },
@@ -206,15 +210,17 @@ export const oneAgent = searchCase(
   { agents: ['claude'] }
 )
 
-/** 20+ agents with a long bot name in a narrow window: header truncates and list scrolls. */
+/** Every agent installed, a long bot name, a narrow window: unsearched it lists only the agents
+ *  whose side chat can start now, as the + menu does. */
 export const manyNarrowLong = searchCase(
   '',
   () => {
-    const scroller = document.querySelector<HTMLElement>('[data-agent-picker-results]')
-    const items = [...document.querySelectorAll('[data-agent-picker-results] [role="menuitem"]')]
+    const items = [...document.querySelectorAll('[role="menuitem"]')]
+      .filter((item) => !item.hasAttribute('data-disabled'))
+      .map((item) => item.textContent?.trim() ?? '')
     expect(
-      items.length >= 20 && Boolean(scroller && scroller.scrollHeight > scroller.clientHeight),
-      `20+ agents scroll in narrow view (count=${items.length})`
+      items.includes('Claude Code') && items.includes('Codex'),
+      `Startable side chats list (items: ${JSON.stringify(items)})`
     )
   },
   { bot: longNameBot, agents: ALL_AGENTS, width: 260, height: 480 }

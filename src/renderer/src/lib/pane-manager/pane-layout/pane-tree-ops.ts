@@ -1,6 +1,13 @@
 import type { DropZone, ManagedPane, ManagedPaneInternal } from '../pane-manager-types'
 import { createDivider, disposeDivider } from './pane-divider'
-import { disposeWebgl, attachWebgl } from '../terminal-rendering/pane-webgl-renderer'
+import {
+  captureFocusedElementIn,
+  clearPendingReparentBatch,
+  preparePanesForReparent,
+  restoreFocusAfterReparent,
+  scheduleReparentReattach
+} from './pane-reparent-reattach'
+export { clearPendingReparentBatch }
 import { safeFit } from '../terminal-fit/pane-fit'
 
 import '../terminal-scroll/pane-scroll'
@@ -8,6 +15,7 @@ import './pane-tree-equalization'
 
 type TreeOpsCallbacks = {
   getRoot: () => HTMLElement
+  getPanes?: () => Map<number, ManagedPaneInternal>
   safeFit: (pane: ManagedPane) => void
   refitPanesUnder: (el: HTMLElement) => void
   onLayoutChanged?: () => void
@@ -117,11 +125,10 @@ export function insertPaneNextTo(
   applyPaneFlexStyle(source.container)
   applyPaneFlexStyle(targetContainer)
 
-  // Dispose WebGL before reparenting to free GPU slots; reattach after layout settles, as splitPane does.
-  const sourceHadWebgl = !!source.webglAddon
-  const targetHadWebgl = !!target.webglAddon
-  disposeWebgl(source)
-  disposeWebgl(target)
+  // Dispose WebGL before reparenting to free GPU slots; reattach once after layout settles.
+  const root = callbacks.getRoot()
+  const focusedBefore = captureFocusedElementIn(root)
+  preparePanesForReparent(root, [source, target])
 
   parent.replaceChild(split, targetContainer)
 
@@ -135,22 +142,8 @@ export function insertPaneNextTo(
     split.appendChild(source.container)
   }
 
-  const requestReparentFrame =
-    callbacks.requestPaneReparentFrame ??
-    ((callback: FrameRequestCallback) => requestAnimationFrame(callback))
-  requestReparentFrame(() => {
-    if (callbacks.isDestroyed?.()) {
-      return
-    }
-    if (sourceHadWebgl && source.gpuRenderingEnabled && !source.webglDisabledAfterContextLoss) {
-      attachWebgl(source)
-    }
-    if (targetHadWebgl && target.gpuRenderingEnabled && !target.webglDisabledAfterContextLoss) {
-      attachWebgl(target)
-    }
-    callbacks.safeFit(source)
-    callbacks.safeFit(target)
-  })
+  restoreFocusAfterReparent(focusedBefore)
+  scheduleReparentReattach(callbacks)
 }
 
 /**

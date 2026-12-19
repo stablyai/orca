@@ -14,7 +14,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { continuesAfterUsageLimit } from '../../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import {
   openUsageLimitContinueSetting,
@@ -204,10 +204,9 @@ function UsageLimitResumeMenuTool({
   portalOwnerId
 }: UsageLimitAutoContinueToolProps): React.JSX.Element {
   const t = useTranslate()
-  const switchingOn = useAppStore((s) => s.settings?.automaticAccountSwitching === true)
-  const autoContinueOn = useAppStore(
-    (s) => s.settings?.nativeChatAutoContinueAfterUsageLimit === true
-  )
+  const switchingOn = useAppStoreKey('settings', (s) => s?.automaticAccountSwitching === true)
+  const autoContinueOn =
+    useAppStoreKey('settings', (s) => s?.nativeChatAutoContinueAfterUsageLimit) === true
   const [menuOpen, setMenuOpen] = useState(false)
   const [tooltipOpen, setTooltipOpen] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -350,7 +349,7 @@ export function UsageLimitAutoContinueTool({
   portalOwnerId
 }: UsageLimitAutoContinueToolProps): React.JSX.Element {
   const t = useTranslate()
-  const settingOn = useAppStore((state) => continuesAfterUsageLimit(state.settings))
+  const settingOn = useAppStoreKey('settings', (settings) => continuesAfterUsageLimit(settings))
   if (canAutoSwitch) {
     return (
       <UsageLimitResumeMenuTool

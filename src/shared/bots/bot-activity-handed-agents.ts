@@ -23,6 +23,8 @@ export type BotHandedAgentObservation = {
   title?: string
   /** The paired computer it runs on; absent on this computer. */
   hostId?: `runtime:${string}`
+  /** Durable bot chat session that created this workspace, when stamped on a paired workspace. */
+  originChatSessionId?: string
 }
 
 export function handedAgentRows(agents: readonly BotHandedAgentObservation[]): BotWorkerRow[] {

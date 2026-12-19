@@ -7,7 +7,7 @@ import { englishTranslate, type CopyTranslate } from '../../../i18n/english-tran
 import { agentChoiceCliApply } from '../../../agent-launch/choices/agent-choice-cli-apply'
 import { parseGrokModelList } from '../model-catalog/grok-model-list-probe'
 
-// Omit none (untranslated), minimal and max (never advertised by a grok menu) from the canonical effort ladder.
+// Omit none (untranslated), minimal and max (no seeded grok model advertises it) from the canonical effort ladder.
 const GROK_EFFORT_CHOICES = [
   { value: 'low', label: 'Low' },
   { value: 'medium', label: 'Medium' },
@@ -90,8 +90,10 @@ export const GROK_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
     // agent-picker replaces the list and never persists a model, preventing -m emission.
     midSession: { kind: 'command', build: (value) => `/model ${String(value)}` }
   },
-  // Supply effort for IDs absent from the launch seed. Use the widest menu: unsupported tiers warn, withheld tiers are unreachable.
+  // Supply the picker menu for IDs absent from the launch seed; unsupported tiers warn.
   unknownModelOptions: [grokEffort('xhigh')],
+  // Custom BYOK models can advertise max; grok parses it and warns, never fails, where a model lacks it.
+  unknownModelLaunchOnlyEfforts: ['max'],
   // Authoritative discovery must retire stale IDs because grok fails launch on them.
   discoveredModelsAreAuthoritative: true,
   // Match the CLI's reported Default model and (default) row marker.

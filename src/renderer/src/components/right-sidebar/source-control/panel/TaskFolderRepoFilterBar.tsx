@@ -2,6 +2,7 @@ import { Check, ChevronDown, RefreshCw } from 'lucide-react'
 import type { MultiRepoRepositoryStatus } from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -15,6 +16,7 @@ type TaskFolderRepoFilterBarProps = {
   totalChanges: number
   selectedRepoRoot: string
   onSelectRepoRoot: (root: string) => void
+  refreshing?: boolean
   onRefresh: () => void
   rightSlot?: React.ReactNode
 }
@@ -24,6 +26,7 @@ export function TaskFolderRepoFilterBar({
   totalChanges,
   selectedRepoRoot,
   onSelectRepoRoot,
+  refreshing,
   onRefresh,
   rightSlot
 }: TaskFolderRepoFilterBarProps): React.JSX.Element {
@@ -86,15 +89,23 @@ export function TaskFolderRepoFilterBar({
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {rightSlot}
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          onClick={onRefresh}
-          aria-label={t('sourceControl.multiRepo.refresh', 'Refresh repositories')}
-        >
-          <RefreshCw className="size-3" />
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              disabled={refreshing}
+              onClick={onRefresh}
+              aria-label={t('sourceControl.multiRepo.refresh', 'Refresh repositories')}
+            >
+              <RefreshCw className={cn('size-3', refreshing && 'motion-safe:animate-spin')} />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>
+            {t('sourceControl.multiRepo.refresh', 'Refresh repositories')}
+          </TooltipContent>
+        </Tooltip>
       </div>
     </div>
   )

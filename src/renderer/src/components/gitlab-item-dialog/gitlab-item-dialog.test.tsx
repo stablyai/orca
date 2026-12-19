@@ -37,13 +37,13 @@ const dialog = (item: GitLabWorkItem | null) => (
 const openTab = (name: RegExp) =>
   fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0 })
 
-const draftBox = () => screen.findByPlaceholderText<HTMLTextAreaElement>('Inline comment')
+const draftBox = () => screen.findByLabelText<HTMLTextAreaElement>('Inline comment')
 
 async function writeInlineComment(body: string): Promise<void> {
   openTab(/Files/)
   fireEvent.change(await draftBox(), { target: { value: body } })
-  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'a.ts' } })
-  fireEvent.change(screen.getByPlaceholderText('Line'), { target: { value: '1' } })
+  fireEvent.change(screen.getByRole('combobox', { name: 'File' }), { target: { value: 'a.ts' } })
+  fireEvent.change(screen.getByLabelText('Line'), { target: { value: '1' } })
 }
 
 const submitButton = () => screen.getAllByRole<HTMLButtonElement>('button', { name: 'Comment' })[0]
@@ -129,4 +129,19 @@ it('sends only the edited fields after a failed save rereads a teammate change',
     addLabels: ['bug'],
     removeLabels: ['ready']
   })
+})
+
+it('names the editable title, description and labels fields', async () => {
+  api.workItemDetails.mockResolvedValueOnce({
+    item: { ...mergeRequest(2), labels: ['bug'] },
+    body: 'Body text',
+    comments: []
+  })
+  render(dialog(mergeRequest(2)))
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+  expect(screen.getByLabelText<HTMLInputElement>('Title', { selector: 'input' }).value).toBe('MR 2')
+  expect(
+    screen.getByLabelText<HTMLTextAreaElement>('Description', { selector: 'textarea' }).value
+  ).toBe('Body text')
+  expect(screen.getByLabelText<HTMLInputElement>('Labels', { selector: 'input' }).value).toBe('bug')
 })

@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { performance } from 'node:perf_hooks'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import pg from 'pg'
 import { RELAY_REGIONS } from '@orca-cloud/relay-contract/relay-regions'
 import {
@@ -798,11 +798,62 @@ function postgresTransactionErrorPhase(error: unknown): string {
     : 'transaction'
 }
 
+const SQLITE_BUSY_TIMEOUT_MS = 5_000
+const SQLITE_STATEMENT_CACHE_MAX = 256
+const SQLITE_PRAGMAS =
+  'PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA journal_size_limit = 8388608; PRAGMA temp_store = MEMORY;'
+const POSTGRES_KEEPALIVE_INITIAL_DELAY_MS = 10_000
+
+type CloseableStatementSync = StatementSync & { close?: () => void }
+
+function isCacheableSqliteSql(sql: string): boolean {
+  return !/^\s*(create|alter|drop|pragma|begin|commit|rollback|vacuum)\b/i.test(sql)
+}
+
+class SqliteStatementCache {
+  private readonly cache = new Map<string, CloseableStatementSync>()
+
+  constructor(private readonly database: DatabaseSync) {}
+
+  prepare(sql: string): { statement: CloseableStatementSync; cached: boolean } {
+    if (!isCacheableSqliteSql(sql)) {
+      return { statement: this.database.prepare(sql) as CloseableStatementSync, cached: false }
+    }
+    const existing = this.cache.get(sql)
+    if (existing) {
+      this.cache.delete(sql)
+      this.cache.set(sql, existing)
+      return { statement: existing, cached: true }
+    }
+    const statement = this.database.prepare(sql) as CloseableStatementSync
+    this.cache.set(sql, statement)
+    if (this.cache.size > SQLITE_STATEMENT_CACHE_MAX) {
+      const oldestKey = this.cache.keys().next().value
+      if (oldestKey !== undefined) {
+        const evicted = this.cache.get(oldestKey)
+        this.cache.delete(oldestKey)
+        evicted?.close?.()
+      }
+    }
+    return { statement, cached: true }
+  }
+
+  clear(): void {
+    for (const statement of this.cache.values()) {
+      statement.close?.()
+    }
+    this.cache.clear()
+  }
+}
+
 class SqliteTransaction implements RelayDatabase {
   readonly dialect = 'sqlite' as const
   private held: { fromMs: number; site: CellLockHoldSite } | undefined
 
-  constructor(protected readonly database: DatabaseSync) {}
+  constructor(
+    protected readonly database: DatabaseSync,
+    protected readonly statements: SqliteStatementCache
+  ) {}
 
   consumeHold(): MeasuredHold | undefined {
     if (this.held === undefined) return undefined
@@ -818,11 +869,19 @@ class SqliteTransaction implements RelayDatabase {
   }
 
   async query(sql: string, params: unknown[] = []): Promise<SqlRow[]> {
-    const statement = this.database.prepare(sql)
+    const { statement, cached } = this.statements.prepare(sql)
     const bound = params.map((value) => (value === undefined ? null : value)) as never[]
-    if (returnsRows(sql)) return statement.all(...bound) as SqlRow[]
-    const result = statement.run(...bound)
-    return [{ changes: Number(result.changes) }]
+    try {
+      if (returnsRows(sql)) {
+        return statement.all(...bound) as SqlRow[]
+      }
+      const result = statement.run(...bound)
+      return [{ changes: Number(result.changes) }]
+    } finally {
+      if (!cached) {
+        statement.close?.()
+      }
+    }
   }
 
   async queryLocked(
@@ -849,13 +908,24 @@ class SqliteDatabase extends SqliteTransaction {
   private tail: Promise<void> = Promise.resolve()
   private readonly holds = new CellInventoryHoldSamples()
 
+  constructor(database: DatabaseSync) {
+    super(database, new SqliteStatementCache(database))
+  }
+
   consumeHoldCounts(): CellInventoryHoldCounts {
     return this.holds.consumeCounts()
   }
 
   override async query(sql: string, params: unknown[] = []): Promise<SqlRow[]> {
-    await this.tail
-    return await super.query(sql, params)
+    const previous = this.tail
+    let release!: () => void
+    this.tail = new Promise((resolve) => (release = resolve))
+    await previous
+    try {
+      return await super.query(sql, params)
+    } finally {
+      release()
+    }
   }
 
   override async transaction<T>(operation: (transaction: RelayDatabase) => Promise<T>): Promise<T> {
@@ -865,14 +935,16 @@ class SqliteDatabase extends SqliteTransaction {
     await previous
     try {
       this.database.exec('BEGIN IMMEDIATE')
-      const transaction = new SqliteTransaction(this.database)
+      const transaction = new SqliteTransaction(this.database, this.statements)
       try {
         const result = await operation(transaction)
         this.database.exec('COMMIT')
         recordMeasuredHold(this.holds, transaction)
         return result
       } catch (error) {
-        this.database.exec('ROLLBACK')
+        if (this.database.isTransaction) {
+          this.database.exec('ROLLBACK')
+        }
         throw error
       }
     } finally {
@@ -882,6 +954,7 @@ class SqliteDatabase extends SqliteTransaction {
 
   override async close(): Promise<void> {
     await this.tail
+    this.statements.clear()
     this.database.close()
   }
 }
@@ -1548,7 +1621,9 @@ export async function openRelayDatabase(input: RelayDatabaseOpenInput): Promise<
       idle_in_transaction_session_timeout: POSTGRES_IDLE_TRANSACTION_TIMEOUT_MS,
       // Bounds a backend whose client was destroyed outside a transaction (after a lost
       // reply on an autocommit write or COMMIT). pg-pool closes healthy idle clients at 10 s.
-      options: `-c idle_session_timeout=${POSTGRES_IDLE_SESSION_TIMEOUT_MS}`
+      options: `-c idle_session_timeout=${POSTGRES_IDLE_SESSION_TIMEOUT_MS}`,
+      keepAlive: true,
+      keepAliveInitialDelayMillis: POSTGRES_KEEPALIVE_INITIAL_DELAY_MS
     })
     absorbPostgresIdleClientErrors(pool)
     keepPostgresClientErrorsHandled(pool)
@@ -1566,8 +1641,10 @@ export async function openRelayDatabase(input: RelayDatabaseOpenInput): Promise<
     )
   } else {
     mkdirSync(input.dataDir, { recursive: true })
-    const sqlite = new DatabaseSync(join(input.dataDir, 'orca-relay.sqlite'))
-    sqlite.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;')
+    const sqlite = new DatabaseSync(join(input.dataDir, 'orca-relay.sqlite'), {
+      timeout: SQLITE_BUSY_TIMEOUT_MS
+    })
+    sqlite.exec(SQLITE_PRAGMAS)
     database = new SqliteDatabase(sqlite)
   }
   try {

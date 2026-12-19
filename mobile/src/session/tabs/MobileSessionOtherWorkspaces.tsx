@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
 import { Text } from 'react-native'
 import { FolderGit2 } from 'lucide-react-native'
-import { NavBarBadge } from '../../components/nav-bar/NavBarButton'
+import { CountBadge } from '../../components/feedback/CountBadge'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { useCachedHostWorktrees } from './use-cached-host-worktrees'
@@ -48,7 +48,6 @@ export function MobileSessionOtherWorkspaces({
   sidebar: MobileSessionSidebar
 }) {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const rowStyles = useThemedStyles(sidebarRowStylesSheet)
   const t = useMobileTranslation()
   const router = useRouteHandoff()
@@ -141,17 +140,17 @@ export function MobileSessionOtherWorkspaces({
           <SidebarRowText title={row.name} unread={row.needsYou > 0} multiline>
             {row.needsYou > 0 ? (
               <SidebarRowAsk
-                row={{ stateWord: row.stateWord, content: row.ask, dotState: undefined }}
+                row={{
+                  stateWord: row.stateWord,
+                  askWord: row.askWord,
+                  content: row.ask,
+                  dotState: undefined
+                }}
               />
             ) : null}
           </SidebarRowText>
           {row.needsYou > 0 ? (
-            <NavBarBadge
-              count={row.needsYou}
-              color={colors.agentQuestion}
-              ringColor="transparent"
-              style={styles.badge}
-            />
+            <CountBadge count={row.needsYou} />
           ) : row.activityAt !== null ? (
             <Text style={rowStyles.trailingMeta}>{formatTimeAgo(row.activityAt, now, t)}</Text>
           ) : null}
@@ -160,7 +159,3 @@ export function MobileSessionOtherWorkspaces({
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  badge: { position: 'relative', top: 0, right: 0 }
-}))

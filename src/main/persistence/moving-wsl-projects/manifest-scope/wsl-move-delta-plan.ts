@@ -38,7 +38,7 @@ import {
 } from '../cutover-recovery/wsl-move-retained-source'
 import { collectWslMoveScope, type WslMoveScope, type WslMoveScopeDrives } from './wsl-move-scope'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
-import { wslMoveHostPathConflicts } from './wsl-move-host-path-conflicts'
+import { wslMoveHostPathConflicts } from '../../../../shared/wsl-move/wsl-move-host-path-conflicts'
 
 type WslMovePlanState = {
   repos: readonly Repo[]

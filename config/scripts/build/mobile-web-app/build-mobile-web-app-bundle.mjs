@@ -45,6 +45,11 @@ import {
 } from './mobile-web-app-page-styles.mjs'
 import { PAGE_GLOBALS_BANNER, bannerOnlyWhereScriptsRunFirst } from './page-globals-banner.mjs'
 import {
+  buildWithSourceMaps,
+  shippedSourceMapsOrNone,
+  writeMobileWebSourceMaps
+} from './mobile-web-source-maps.mjs'
+import {
   ROUTE_ENTRY_NAMESPACE,
   entryStaticClosure,
   isScriptOutput,
@@ -303,7 +308,7 @@ export function mobileWebAppBuildOptions(
     mainFields: ['browser', 'module', 'main'],
     charset: 'utf8',
     legalComments: 'none',
-    // Omit maps carrying absolute checkout paths; keep unhashed/unwritten metafile for output/import classification.
+    // No maps here: the shipped build adds external ones (buildWithSourceMaps). Keep unhashed/unwritten metafile for output/import classification.
     sourcemap: false,
     metafile: true,
     logLevel: 'silent',
@@ -313,7 +318,10 @@ export function mobileWebAppBuildOptions(
     alias: {
       'react-native': 'react-native-web',
       '@react-native-async-storage/async-storage': PAGE_ASYNC_STORAGE_MODULE,
-      zod: MOBILE_ZOD_PACKAGE
+      zod: MOBILE_ZOD_PACKAGE,
+      // Shared composer helpers import the editor too; one copy, or its schema and selections disagree.
+      '@tiptap/core': join(mobileDir, 'node_modules', '@tiptap', 'core'),
+      '@tiptap/pm': join(mobileDir, 'node_modules', '@tiptap', 'pm')
     },
     plugins: [
       ...(catalogKeep ? [localeCatalogScopePlugin(localeCatalogDir, catalogKeep)] : []),
@@ -535,7 +543,7 @@ export async function buildMobileWebAppScripts(routes) {
   const sharedModules = sharedModulesToMerge(split.metafile, entryOutputPath)
   const anchoredLazyModules = lazyModulesToAnchor(split.metafile, entryOutputPath)
   const catalogKeep = catalogKeyFilter(await pageCatalogKeyEvidence(split.metafile, mobileDir))
-  const result = await esbuild.build(
+  const result = await buildWithSourceMaps(
     mobileWebAppBuildOptions(routes, sharedModules, anchoredLazyModules, catalogKeep)
   )
   return { ...result, catalogKeep }
@@ -549,6 +557,7 @@ export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
   const entryOutputPath = entryOutput(result.metafile)
   const outputFiles = bannerOnlyWhereScriptsRunFirst(result.metafile, result.outputFiles)
   const renamed = renameOutputsByContent(result.metafile, outputFiles)
+  const sourceMaps = shippedSourceMapsOrNone(result, outputFiles, renamed, projectDir)
   const entry = renamed.get(basename(entryOutputPath))
   const byName = (left, right) => (left.name < right.name ? -1 : 1)
   const others = [...renamed.entries()]
@@ -562,6 +571,7 @@ export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
   const catalogOutputs = localeCatalogOutputs(result.metafile)
   return {
     script: entry.bytes,
+    sourceMaps,
     chunks,
     images,
     catalogChunks: chunks.filter(({ emittedName }) => catalogOutputs.has(emittedName)),
@@ -614,7 +624,7 @@ export async function buildMobileWebAppBundle({
     desktopVersion,
     protocolWindow,
     // scriptFacts: entryStaticBytes, entryStaticAssets, chunkCount and routeChunks, returned as they are.
-    { script, chunks, images, catalogChunks, routeKeys, catalogKeep, ...scriptFacts },
+    { script, sourceMaps, chunks, images, catalogChunks, routeKeys, catalogKeep, ...scriptFacts },
     scrollbarStyle
   ] = await Promise.all([
     readDesktopVersion(),
@@ -664,6 +674,7 @@ export async function buildMobileWebAppBundle({
   })
   return {
     manifest,
+    sourceMaps,
     outDir,
     routeKeys,
     ...scriptFacts,
@@ -682,8 +693,12 @@ if (isDirectInvocation(import.meta.url, process.argv[1])) {
     process.exit(1)
   }
   try {
-    const { manifest, outDir, routeKeys, entryStaticBytes, chunkCount } =
+    const { manifest, sourceMaps, outDir, routeKeys, entryStaticBytes, chunkCount } =
       await buildMobileWebAppBundle({ brotli: true })
+    await writeMobileWebSourceMaps({ outDir, sourceMaps, manifest, projectDir }).catch((error) => {
+      // Maps are published for crash reports; the page ships without them.
+      console.warn(`[build-mobile-web-app-bundle] no source maps written: ${error.message}`)
+    })
     console.log(
       `[build-mobile-web-app-bundle] OK — ${String(routeKeys.length)} route(s), ` +
         `${String(chunkCount)} chunk(s), ${String(entryStaticBytes)} bytes before the first route, ` +

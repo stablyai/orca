@@ -240,8 +240,6 @@ export function closeBrowserMemoryPage(pageId: string): void {
   }
 }
 
-export const browserMemoryGeneration = (pageId: string) => pages.get(pageId)?.generation
-
 export async function waitForBrowserPageReady(
   pageId: string,
   guest: Electron.WebContents,

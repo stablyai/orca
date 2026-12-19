@@ -159,7 +159,11 @@ describe('supervised server channel', () => {
     try {
       installOrcadShutdownSignals(stop, 1_000, { exit: (code) => exited.resolve(code) })
       expect(stop).not.toHaveBeenCalled()
-      process.emit('disconnect')
+      const addedDisconnectListeners = process
+        .listeners('disconnect')
+        .filter((listener) => !disconnectListeners.includes(listener))
+      expect(addedDisconnectListeners).toHaveLength(1)
+      addedDisconnectListeners[0]()
       expect(await exited.promise).toBe(0)
       expect(stop).toHaveBeenCalledTimes(1)
     } finally {

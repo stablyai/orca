@@ -4,7 +4,8 @@ import {
 } from '../../../../../../shared/bots/bot-share-rpc-methods'
 // Do not gate queued-card actions on queued-messages.v2: hosts without it still publish unsent cards. Older pre-queue/edit hosts lack the methods.
 
-import { defineMethod } from '../../../core'
+import { defineMethod, type RpcContext } from '../../../core'
+import type { StructuredAgentSessionCaller } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import {
   requireStructuredSessionHost as requireSessionHost,
   requireStructuredCleanupHost,
@@ -25,6 +26,11 @@ import {
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 import { typedByOf } from '../../../callers/rpc-caller-typed-by'
 import { readsQueuedImageCards } from '../attachments/structured-agent-session-queued-image-capability'
+
+// A card picked for another agent switches the chat to it, so this client must use it too.
+function sendCallerFor(ctx: RpcContext): StructuredAgentSessionCaller {
+  return { ...callerFor(ctx), readsAgent: (agent) => clientReadsStructuredSessionAgent(ctx, agent) }
+}
 
 export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
   defineMethod({
@@ -66,8 +72,7 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
     params: QueuedMessageActionParams,
     handler: async (params, ctx) =>
       requireSessionHost(ctx, params.envelope.sessionId).queuedMessageSend(
-        // A card picked for another agent switches the chat to it, so this client must use it too.
-        { ...callerFor(ctx), readsAgent: (agent) => clientReadsStructuredSessionAgent(ctx, agent) },
+        sendCallerFor(ctx),
         params
       )
   }),
@@ -78,7 +83,7 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
     params: QueuedMessagesSendAllParams,
     handler: async (params, ctx) =>
       requireSessionHost(ctx, params.envelope.sessionId).queuedMessagesSendAll(
-        callerFor(ctx),
+        sendCallerFor(ctx),
         params
       )
   }),

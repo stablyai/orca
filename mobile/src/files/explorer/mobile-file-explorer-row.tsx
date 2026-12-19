@@ -26,6 +26,7 @@ import {
   type FileExplorerRow,
   type FolderPagingNode,
   isMarkdownPath,
+  type ToggleDirectory,
   type TreeNode
 } from './file-tree'
 import type { FolderPagingStatus } from './use-mobile-file-explorer-paging'
@@ -54,7 +55,7 @@ type Props = {
   ) => void
   onOpenSymlink?: (node: TreeNode) => void
   onRetryDirectory: (relativePath: string) => void
-  onToggleDirectory: (relativePath: string) => void
+  onToggleDirectory: ToggleDirectory
   onOpenActions: (node: TreeNode) => void
   pagingStatus: FolderPagingStatus | undefined
   onShowMore: (relativePath: string) => void
@@ -96,7 +97,9 @@ export function useFileExplorerRowRenderer({
       <MobileFileExplorerRow
         item={item}
         maximumIndentation={maximumIndentation}
-        isExpanded={item.kind === 'directory' && expanded.has(item.relativePath)}
+        isExpanded={
+          item.kind === 'directory' && expanded.has(item.folderChain?.[0] ?? item.relativePath)
+        }
         decorate={decorate}
         onPreviewFile={onPreviewFile}
         onOpenSymlink={onOpenSymlink}
@@ -165,6 +168,7 @@ const MobileFileExplorerRow = memo(function MobileFileExplorerRow(props: Props) 
         <Pressable
           style={({ pressed }) => [styles.inlineRetryButton, pressed && styles.rowPressed]}
           onPress={() => onRetryDirectory(item.relativePath)}
+          accessibilityRole="button"
           accessibilityLabel={t('files.fileExplorerRow.retryLoading', 'Retry loading {{path}}', {
             path: item.relativePath
           })}
@@ -243,6 +247,7 @@ function FolderPagingRow(props: {
         <Pressable
           style={({ pressed }) => [styles.inlineRetryButton, pressed && styles.rowPressed]}
           onPress={() => onShowMore(item.relativePath)}
+          accessibilityRole="button"
           accessibilityLabel={t('files.fileExplorerRow.retryLoading', 'Retry loading {{path}}', {
             path: item.relativePath
           })}
@@ -257,6 +262,7 @@ function FolderPagingRow(props: {
     <Pressable
       style={({ pressed }) => [styles.row, { paddingLeft }, pressed && styles.rowPressed]}
       disabled={busy}
+      accessibilityRole="button"
       onPress={() => onShowMore(item.relativePath)}
     >
       <View style={styles.iconSlot}>
@@ -292,7 +298,7 @@ function TreeRow(props: {
   decorate: DecorateFileRow
   onPreviewFile: (relativePath: string, displayName: string) => void
   onOpenSymlink?: (node: TreeNode) => void
-  onToggleDirectory: (relativePath: string) => void
+  onToggleDirectory: ToggleDirectory
   onOpenActions: (node: TreeNode) => void
 }) {
   const styles = useThemedStyles(fileExplorerStylesSheet)
@@ -309,6 +315,9 @@ function TreeRow(props: {
     onToggleDirectory,
     onOpenActions
   } = props
+  const displayName = item.folderChain
+    ? item.relativePath.slice(item.folderChain[0].lastIndexOf('/') + 1)
+    : item.name
   const isDirectory = item.kind === 'directory'
   const { status, ignored } = decorate(item.relativePath, isDirectory)
   const previewable =
@@ -332,8 +341,10 @@ function TreeRow(props: {
         pressed && !disabled && styles.rowPressed,
         disabled && styles.rowDisabled
       ]}
+      accessibilityRole="button"
       // Unpreviewable files still long-press for their actions, so the row stays enabled.
-      accessibilityState={{ disabled, expanded: isDirectory ? isExpanded : undefined }}
+      accessibilityState={{ disabled, expanded: isDirectory && !result ? isExpanded : undefined }}
+      aria-expanded={isDirectory && !result ? isExpanded : undefined}
       onLongPress={() => {
         triggerMediumImpact()
         onOpenActions(item)
@@ -343,7 +354,7 @@ function TreeRow(props: {
         if (isDirectory) {
           // Expanding a folder toggles in place; opening a file navigates and stays quiet.
           triggerSelection()
-          onToggleDirectory(item.relativePath)
+          onToggleDirectory(item.relativePath, item.folderChain)
         } else if (item.isSymlink && onOpenSymlink) {
           onOpenSymlink(item)
         } else if (!disabled) {
@@ -352,7 +363,7 @@ function TreeRow(props: {
       }}
       accessibilityLabel={
         isDirectory
-          ? t('files.fileExplorerRow.openFolder', 'Open folder {{name}}', { name: item.name })
+          ? t('files.fileExplorerRow.openFolder', 'Open folder {{name}}', { name: displayName })
           : disabled
             ? t('files.fileExplorerRow.fileUnavailable', '{{name}} unavailable on mobile', {
                 name: item.name
@@ -377,7 +388,7 @@ function TreeRow(props: {
       </View>
       <View style={styles.rowTextBlock}>
         <MiddleCutFileName
-          name={item.name}
+          name={displayName}
           style={[styles.rowTitle, ignored && styles.rowTitleIgnored]}
         />
         {result && item.folder ? (

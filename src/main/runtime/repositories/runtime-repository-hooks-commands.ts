@@ -5,7 +5,7 @@ import {
 import { scopeHooksToRepoKind } from '../../../shared/folder-workspaces/folder-workspace-hooks'
 import { projectGroupIdFromRepoId } from '../../../shared/folder-workspaces/folder-workspace-worktree'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import type { WorkspaceHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { OrcaHooks } from '../../../shared/workspace-setup/orca-yaml-hook-types'
@@ -138,23 +138,40 @@ export class RuntimeRepositoryHooksCommands<TRepo extends WorkspaceHookOwner = R
   async inspectRepoSetupScriptImports(repoSelector: string) {
     const repo = await this.deps.resolveRepo(repoSelector)
     // A stopped distro's `\\wsl.localhost` paths would boot it for a background inspection (E9).
-    if (isFolderRepo(repo) || (await blockedWslDistroForPath(repo.path))) {
+    if (
+      isFolderRepo(repo) ||
+      getRepoDialableSshTargetId(repo) ||
+      (await blockedWslDistroForPath(repo.path))
+    ) {
       return []
     }
-    return inspectSetupScriptImportCandidates(async (relativePath) => {
-      const filePath = windowsFsPath(joinWorktreeRelativePath(repo.path, relativePath))
-      if (getRepoDialableSshTargetId(repo)) {
-        return null
-      }
-      try {
-        return await readFile(filePath, 'utf-8')
-      } catch (error) {
-        if (!isENOENT(error)) {
-          console.warn('[runtime] Failed to inspect setup script import candidate:', error)
+    return inspectSetupScriptImportCandidates(
+      async (relativePath) => {
+        const filePath = windowsFsPath(joinWorktreeRelativePath(repo.path, relativePath))
+        try {
+          return await readFile(filePath, 'utf-8')
+        } catch (error) {
+          if (!isENOENT(error)) {
+            console.warn('[runtime] Failed to inspect setup script import candidate:', error)
+          }
+          return null
         }
-        return null
+      },
+      {
+        fileExists: async (relativePath) => {
+          const filePath = windowsFsPath(joinWorktreeRelativePath(repo.path, relativePath))
+          try {
+            const fileStat = await stat(filePath)
+            return !fileStat.isDirectory()
+          } catch (error) {
+            if (!isENOENT(error)) {
+              console.warn('[runtime] Failed to stat setup script import candidate:', error)
+            }
+            return false
+          }
+        }
       }
-    })
+    )
   }
 }
 

@@ -40,6 +40,7 @@ export type WslMoveOrchestratorEvent =
   | { kind: 'away-wait'; presence: Exclude<WslMovePresence, 'away'> }
   | { kind: 'notice-shown' }
   | { kind: 'notice-seen' }
+  | { kind: 'host-unverified' }
 
 /** A move's result, and whether it paused the user's terminals (only that spends an attempt). */
 export type WslMoveStartResult = WslMoveResult & { paused?: true }

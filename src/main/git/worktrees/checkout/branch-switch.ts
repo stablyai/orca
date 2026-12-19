@@ -18,7 +18,6 @@ import {
   type GitRuntimeOptions
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
 import { parseCheckoutSkippedPaths } from './checkout-skipped-paths'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 
@@ -117,10 +116,10 @@ async function firstHiddenSubmoduleEdit(
   worktreePath: string,
   options: GitRuntimeOptions
 ): Promise<string | null> {
-  const execution = {
-    ...gitOptionsForWorktree(worktreePath, { ...options, admissionTier: 'interactive' }),
-    env: gitOptionalLocksDisabledEnv()
-  }
+  const execution = gitOptionsForWorktree(worktreePath, {
+    ...options,
+    admissionTier: 'interactive'
+  })
   // No gitlink in the index, nothing hidden: skip a second working-tree walk on every switch.
   // The index decides, not `.gitmodules` on disk (sparse checkout can omit it while git still
   // reads submodule config from the index). Modes only keep large indexes under the output cap;

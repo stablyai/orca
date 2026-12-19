@@ -209,6 +209,10 @@ const BOT_REQUEST_COLUMNS = everyColumnOf<BotRequestRow>()([
   'send_key'
 ])
 
+export const BOT_REQUEST_QUALIFIED_COLUMNS = `${BOT_REQUEST_COLUMNS.split(', ')
+  .map((column) => `r.${column}`)
+  .join(', ')}, r.taken_by, r.awaiting`
+
 export function getBotRequest(this: OrchestrationDb, messageId: string): BotRequestRow | undefined {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: BOT_REQUEST_COLUMNS names every column of BotRequestRow.
   return this.db

@@ -42,6 +42,7 @@ import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/t
 import { WorktreeIdRequiresFullPathError } from '../../workspaces/lineage/worktree-id-requires-full-path-error'
 import { triggerTerminalSpawnPushTargetMaterialization } from './runtime-terminal-spawn-push-target-materialization'
 import { resolveCreatedWorktreeTerminalTarget } from './runtime-created-worktree-terminal-target'
+import { ephemeralSetupTerminalSelectorId } from '../../../../shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
 const AGENT_HOOK_RUNTIME_ENV_KEYS = [
   'ORCA_AGENT_HOOK_PORT',
   'ORCA_AGENT_HOOK_TOKEN',
@@ -104,8 +105,7 @@ export abstract class OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktr
   }
 
   protected async resolveEmulatorCleanupWorkspaceId(selector: string): Promise<string> {
-    const workspaceSelector = selector.startsWith('id:') ? selector.slice(3) : selector
-    const parsed = parseWorkspaceKey(workspaceSelector)
+    const parsed = parseWorkspaceKey(selector.startsWith('id:') ? selector.slice(3) : selector)
     return parsed?.type === 'folder'
       ? folderWorkspaceKey(parsed.folderWorkspaceId)
       : this.resolveEmulatorWorkspaceId(selector)
@@ -160,12 +160,13 @@ export abstract class OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktr
     resolvedFolder?: FolderWorkspace,
     checkPath = true
   ): Promise<ResolvedTerminalWorkspaceLaunchTarget> {
-    if (isFloatingWorkspaceSelector(selector)) {
-      // Why no managed worktree: the floating sentinel has no repo or worktree record behind it.
+    const setupTerminalId = ephemeralSetupTerminalSelectorId(selector)
+    if (setupTerminalId || isFloatingWorkspaceSelector(selector)) {
+      // No repo/worktree row behind either; setup panels open in home, like their own window spawn.
       return {
         scope: {
-          id: FLOATING_TERMINAL_WORKTREE_ID,
-          path: await this.resolveFloatingWorkspacePath(),
+          id: setupTerminalId ?? FLOATING_TERMINAL_WORKTREE_ID,
+          path: setupTerminalId ? homedir() : await this.resolveFloatingWorkspacePath(),
           connectionId: null,
           repo: null,
           folderWorkspace: null
@@ -212,7 +213,7 @@ export abstract class OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktr
     return {
       scope: {
         id: worktree.id,
-        path: worktree.path,
+        path: worktree.taskFolderRoot ?? worktree.path,
         connectionId: resolution.connectionId,
         repo,
         folderWorkspace: null

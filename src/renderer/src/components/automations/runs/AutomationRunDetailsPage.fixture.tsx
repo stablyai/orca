@@ -113,6 +113,7 @@ function renderRunPage(runId: string, scenario: Scenario = {}) {
   return (
     <div className="bg-background text-foreground">
       <AutomationRunDetailsPage
+        back={{ label: 'Back', onBack: () => {} }}
         nav={null}
         automation={automation}
         run={run}
@@ -127,6 +128,7 @@ function renderRunPage(runId: string, scenario: Scenario = {}) {
           workspaceRemoved
         })}
         workspaceActionLabel={actionLabel}
+        linkTarget={null}
         canRerun={canRerunAutomationRun({ automation, run })}
         isRerunPending={scenario.isRerunPending ?? false}
         onRerun={noop}

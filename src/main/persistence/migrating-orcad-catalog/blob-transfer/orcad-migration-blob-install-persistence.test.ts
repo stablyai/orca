@@ -12,6 +12,7 @@ import type * as NodeFsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { ORCAD_MIGRATION_MANIFEST_VERSION } from '../../../../shared/orcad-migration/orcad-migration-manifest-validation'
 import type { OrcadMigrationImportReceipt } from '../../../../shared/orcad-migration/orcad-migration-manifest'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
@@ -70,6 +71,38 @@ const checkpoint = {
   checkpointedAt: '2026-11-30T00:00:00.000Z'
 }
 
+function importReceipt(): OrcadMigrationImportReceipt {
+  return {
+    version: ORCAD_MIGRATION_MANIFEST_VERSION,
+    migrationId: `migration-${randomUUID()}`,
+    manifestSha256: 'a'.repeat(64),
+    source: {
+      kind: 'local-wsl',
+      distro: 'Ubuntu',
+      scopeRepoIds: [],
+      scopeFolderWorkspaceIds: [],
+      generation: 1
+    },
+    importedAt: '2026-11-30T00:00:00.000Z',
+    repositoryIds: [],
+    projectGroupIds: [],
+    folderWorkspaceIds: []
+  }
+}
+
+function terminalTab(id: string, worktreeId: string): TerminalTab {
+  return {
+    id,
+    ptyId: null,
+    worktreeId,
+    title: 'Terminal 1',
+    customTitle: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 0
+  }
+}
+
 describe('OrcadMigrationBlobInstallPersistence terminal history', () => {
   let root: string
 
@@ -85,22 +118,7 @@ describe('OrcadMigrationBlobInstallPersistence terminal history', () => {
 
   // #53168: the history must be durable before its blob goes, and a first start must wait for it.
   it('makes the moved session durable before deleting its blob, and a first start claims it', async () => {
-    const migration: OrcadMigrationImportReceipt = {
-      version: ORCAD_MIGRATION_MANIFEST_VERSION,
-      migrationId: `migration-${randomUUID()}`,
-      manifestSha256: 'a'.repeat(64),
-      source: {
-        kind: 'local-wsl',
-        distro: 'Ubuntu',
-        scopeRepoIds: [],
-        scopeFolderWorkspaceIds: [],
-        generation: 1
-      },
-      importedAt: '2026-11-30T00:00:00.000Z',
-      repositoryIds: [],
-      projectGroupIds: [],
-      folderWorkspaceIds: []
-    }
+    const migration = importReceipt()
     const worktreeId = `repo::${join(root, 'workspace')}`
     const tabId = `tab-${randomUUID()}`
     const leafId = randomUUID()
@@ -121,16 +139,7 @@ describe('OrcadMigrationBlobInstallPersistence terminal history', () => {
         checkpoint
       })
     )
-    const tab: TerminalTab = {
-      id: tabId,
-      ptyId: null,
-      worktreeId,
-      title: 'Terminal 1',
-      customTitle: null,
-      color: null,
-      sortOrder: 0,
-      createdAt: 0
-    }
+    const tab = terminalTab(tabId, worktreeId)
     const defaults = getDefaultPersistedState(root)
     const runtime: ConstructorParameters<typeof OrcadMigrationBlobInstallPersistence>[0] = {
       state: {
@@ -152,14 +161,16 @@ describe('OrcadMigrationBlobInstallPersistence terminal history', () => {
     syscalls.length = 0
 
     persistence.installPendingOrcadMigrationReceivedBlobs()
-    const claimed = await claimMovedPaneHistorySession(
-      async () => ({ connectionId: null }),
-      persistence,
-      { worktreeId, tabId, leafId }
-    )
+    const claimed = await claimMovedPaneHistorySession({
+      worktreeId,
+      tab: { parentTabId: tabId, leafId },
+      session: runtime.state.workspaceSession,
+      resolveLaunchScope: async () => ({ connectionId: null }),
+      store: persistence
+    })
 
     const sessionId = movedPaneHistorySessionId(worktreeId, paneKey)
-    expect(claimed).toBe(sessionId)
+    expect(claimed.sessionId).toBe(sessionId)
     const sessionDir = join(historyRoot, getHistorySessionDirName(sessionId))
     const firstSteps = [
       ...new Set(
@@ -186,5 +197,70 @@ describe('OrcadMigrationBlobInstallPersistence terminal history', () => {
     })
     expect(readdirSync(sessionDir).sort()).toEqual(['checkpoint.json', 'meta.json'])
     expect(existsSync(blob)).toBe(false)
+  })
+
+  // #73147: history without its own cwd opens at the workspace root, not the raw workspace key.
+  it.each([
+    ['folder:f1', '/home/user/folder'],
+    ['repo-1::/home/user/proj::workspace:00000000-0000-4000-8000-000000000001', '/home/user/proj']
+  ])('installs cwd-less moved history for %s at its workspace root', async (worktreeId, cwd) => {
+    const migration = importReceipt()
+    const tabId = `tab-${randomUUID()}`
+    const paneKey = makePaneKey(tabId, randomUUID())
+    const blob = getOrcadMigrationReceivedBlobPath(root, migration, {
+      blobKind: 'terminal-history',
+      key: orcadMigrationTerminalHistoryKey(paneKey)
+    })
+    mkdirSync(dirname(blob), { recursive: true })
+    writeFileSync(
+      blob,
+      JSON.stringify({ version: 1, paneKey, cwd: null, cols: 80, rows: 24, checkpoint })
+    )
+    const defaults = getDefaultPersistedState(root)
+    const folder: FolderWorkspace = {
+      id: 'f1',
+      projectGroupId: 'group-1',
+      name: 'Folder',
+      folderPath: '/home/user/folder',
+      linkedTask: null,
+      comment: '',
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 0,
+      createdAt: 0,
+      updatedAt: 0
+    }
+    const persistence = new OrcadMigrationBlobInstallPersistence({
+      state: {
+        ...defaults,
+        orcadMigrationImportReceipts: [migration],
+        folderWorkspaces: [folder],
+        workspaceSession: {
+          ...defaults.workspaceSession,
+          tabsByWorktree: { [worktreeId]: [terminalTab(tabId, worktreeId)] }
+        }
+      },
+      orcadMigrationBlobRoot: root,
+      orcadTerminalRestoreHints: new OrcadTerminalRestoreHintStore(root),
+      paneShellPath: () => '/bin/bash',
+      deferredShellHistoryWorktreeIds: new Set<string>(),
+      writeGeneration: 0,
+      lastDurableWriteGeneration: 0,
+      orcadMigrationCommitWriteGenerations: new Map<string, number>()
+    })
+
+    persistence.installPendingOrcadMigrationReceivedBlobs()
+    await persistence.whenOrcadMigrationTerminalHistoryInstalled()
+
+    const sessionDir = join(
+      getDaemonHistoryDir(),
+      getHistorySessionDirName(movedPaneHistorySessionId(worktreeId, paneKey))
+    )
+    expect(JSON.parse(readFileSync(join(sessionDir, 'checkpoint.json'), 'utf8'))).toEqual({
+      ...checkpoint,
+      cwd
+    })
   })
 })

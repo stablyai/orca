@@ -40,14 +40,12 @@ function truncateDetail(detail: string): string {
 }
 
 // Why: main's normalized message can be Git's `error:` cause line; it ranks below fatal: and remote: lines in raw stderr.
-// Callers pass a message already stripped of ANSI sequences and credentials.
+// Callers pass a message already IPC-unwrapped and stripped of ANSI sequences and credentials.
 function extractPublishFailureDetail(message: string): string | null {
   let remoteDetail: string | null = null
   let errorDetail: string | null = null
-  // Why: local IPC errors arrive as "Error invoking remote method ...: Error: <line>", so no line starts with a prefix.
-  const unwrapped = unwrapIpcErrorMessage(message) ?? ''
 
-  for (const rawLine of iterateRemoteErrorLines(unwrapped)) {
+  for (const rawLine of iterateRemoteErrorLines(message)) {
     const line = rawLine.trim()
     if (!line) {
       continue
@@ -125,6 +123,19 @@ export type RemoteOperationErrorOptions = {
   isRebase?: boolean
 }
 
+export class SyncRequiresReviewError extends Error {
+  // Whitespace-twin stops pass the next step; exact-copy stops keep the generic copy.
+  constructor(message?: string) {
+    super(
+      message ??
+        translate(
+          'sourceControl.remoteError.syncRequiresReview',
+          'Sync stopped. Review the diverged branches before pushing.'
+        )
+    )
+  }
+}
+
 export function markSyncPushStageError<T>(error: T): T {
   if (error instanceof Error) {
     Object.defineProperty(error, SYNC_PUSH_STAGE_ERROR, {
@@ -168,11 +179,16 @@ export function resolveRemoteOperationErrorMessage(
   error: unknown,
   options?: RemoteOperationErrorOptions
 ): string {
+  if (error instanceof SyncRequiresReviewError) {
+    return error.message
+  }
   if (!(error instanceof Error)) {
     return translate('sourceControl.remoteError.operationFailed', 'Remote operation failed')
   }
 
-  const message = stripCredentialsFromMessage(stripAnsiEscapeSequences(error.message))
+  const message = stripCredentialsFromMessage(
+    stripAnsiEscapeSequences(unwrapIpcErrorMessage(error.message) ?? error.message)
+  )
 
   const pullLikeOperation: PullLikeOperation = options?.isRebase
     ? 'rebase'

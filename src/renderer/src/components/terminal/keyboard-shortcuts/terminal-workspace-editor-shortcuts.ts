@@ -7,6 +7,7 @@ import {
 import { getEditorCmdSaveFileId } from '../../editor/save/commands/editor-cmd-save-target'
 import { runAfterEditorFramesFlush } from '../../editor/save/flush/editor-pending-flush'
 import { canToggleChangesModeForFile } from '../../editor/view-mode/editor-panel-file-mode'
+import { fileHasGitBaseline } from '../../editor/view-mode/changes-mode-git-baseline'
 
 type EditorShortcutContext = {
   event: KeyboardEvent
@@ -66,7 +67,7 @@ export function handleTerminalWorkspaceEditorShortcut({
     const state = useAppStore.getState()
     const fileId = getEditorCmdSaveFileId(state, floatingWorkspaceFocused)
     const file = fileId ? state.openFiles.find((candidate) => candidate.id === fileId) : undefined
-    if (file && canToggleChangesModeForFile(file)) {
+    if (file && canToggleChangesModeForFile(file) && fileHasGitBaseline(state, file)) {
       // Why: Monaco ignores defaultPrevented, so a chord like Mod+Z would also run its own command.
       event.preventDefault()
       event.stopPropagation()
