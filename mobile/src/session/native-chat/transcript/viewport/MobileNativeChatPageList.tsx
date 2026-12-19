@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: the page list integrates pinch zoom anchoring and WKWebView page-zoom guarding beside row scrolling. */
 import type { MobileNativeChatItemJump } from './use-mobile-native-chat-item-navigation'
 import { useMobileNativeChatPageItemJump } from './use-mobile-native-chat-page-item-jump'
 import {
@@ -22,6 +23,8 @@ import type {
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { MobileNativeChatRowKeys } from '../projection/mobile-native-chat-row-keys'
 import { MobileNativeChatPageScroll } from './MobileNativeChatPageScroll'
+import type { MobileNativeChatPinchAnchor } from './mobile-native-chat-pinch-anchor'
+import { guardMobileNativeChatAgainstPageZoom } from './mobile-native-chat-page-zoom-guard'
 import {
   mobileNativeChatRowBoxProps,
   type MobileNativeChatScrollNode
@@ -79,6 +82,7 @@ type Props = {
   emptyStateView: ReactElement | null
   onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
   onNearTop?: () => void
+  pinchAnchor?: MobileNativeChatPinchAnchor
 }
 
 // End anchoring preserves position when history prepends; restore after below-reader changes only at rest or on regroup.
@@ -100,7 +104,8 @@ export function MobileNativeChatPageList({
   footer: liveFooter,
   emptyStateView,
   onScroll,
-  onNearTop
+  onNearTop,
+  pinchAnchor
 }: Props): ReactElement {
   const scroll = useRef<ScrollViewInstance>(null)
   const rowsBoxRef = useRef<HTMLDivElement | null>(null)
@@ -289,6 +294,16 @@ export function MobileNativeChatPageList({
     },
     []
   )
+  useEffect(() => {
+    pinchAnchor?.bindScroller(scroller)
+    const unguard = guardMobileNativeChatAgainstPageZoom(scroller())
+    return () => {
+      unguard()
+      pinchAnchor?.bindScroller(null)
+    }
+  }, [pinchAnchor, scroller])
+
+  const laidOut = useRef(layoutKey)
   useLayoutEffect(() => {
     const s = scroller()
     if (!s) {
@@ -299,6 +314,9 @@ export function MobileNativeChatPageList({
     if (unchanged && heldRef.current !== null) {
       return
     }
+    // A pinch's mark is read as its size draws, before any place is read.
+    const pinched = laidOut.current === layoutKey ? null : (pinchAnchor?.settle() ?? null)
+    laidOut.current = layoutKey
     // Chromium keeps a touch scroll's offset from the top, so rows drawn or cut above would carry the reader with them; a write hands the scroll the end-anchored offset.
     if (keys[first] !== drawnBounds.current.h) {
       drawnBounds.current.h = keys[first]
@@ -312,6 +330,12 @@ export function MobileNativeChatPageList({
     const tailMounted = bottomSpacerHeight < drawnBounds.current.s
     drawnBounds.current.s = bottomSpacerHeight
     const freshTail = keepPlace(s, tailMounted && !scrollWritesStopMomentum())
+    // Off the tail, the text under the fingers stays put through the rewrap.
+    const drift = pinched && !isFollowing() ? pinched() : 0
+    if (Math.abs(drift) >= 0.5) {
+      write(s, s.scrollTop + drift)
+      notePlace(s)
+    }
     drawAndFetch(s, freshTail, true)
   })
 
