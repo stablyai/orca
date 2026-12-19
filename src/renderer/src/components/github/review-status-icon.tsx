@@ -3,7 +3,10 @@ import { createElement } from 'react'
 import { GitMerge } from 'lucide-react'
 import type { HostedReviewProvider } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { cn } from '@/lib/class-names'
-import { PullRequestIcon } from '@/components/sidebar/workspace-card/identity/worktree-card-glyphs'
+import {
+  MergeQueueIcon,
+  PullRequestIcon
+} from '@/components/sidebar/workspace-card/identity/worktree-card-glyphs'
 import {
   getReviewIconTone,
   getReviewStateIcon,
@@ -29,7 +32,10 @@ export function ReviewIcon({
 }): React.JSX.Element {
   const providerIcon =
     variant === 'provider' && review.provider === 'gitlab' ? GitMerge : PullRequestIcon
-  const Icon = getReviewStateIcon(review.state, review.inMergeQueue) ?? providerIcon
+  const Icon =
+    review.state === 'open' && review.inMergeQueue
+      ? MergeQueueIcon
+      : (getReviewStateIcon(review.state) ?? providerIcon)
   return createElement(Icon, {
     className: cn(className, getReviewIconTone(review, { showChecks })),
     ...(ariaHidden !== undefined ? { 'aria-hidden': ariaHidden } : {})
