@@ -46,6 +46,9 @@ export function MobileCrashReportPrompt() {
   const open = useRef(false)
   // A failed send leaves its report for the next launch, whatever closes the sheet.
   const keptForRetry = useRef(false)
+  // A sheet closed during a send hides at once; the send's answer then settles the report.
+  const sendInFlight = useRef(false)
+  const closedDuringSend = useRef(false)
   const askNext = useCallback((): void => {
     try {
       // A launch in the background (a push, on iOS) shows no sheet; ask when someone is looking.
@@ -54,7 +57,7 @@ export function MobileCrashReportPrompt() {
       }
       // One a failed send kept is not offered twice in a launch, and must not hold back the others.
       const next = mobileCrashStore.pending().find((saved) => !asked.current.has(saved.id))
-      if (!next || open.current) {
+      if (!next || open.current || sendInFlight.current) {
         return
       }
       asked.current.add(next.id)
@@ -87,6 +90,12 @@ export function MobileCrashReportPrompt() {
 
   // Asked once: a report the user closed the sheet on does not come back at the next launch.
   const close = (): void => {
+    if (sendInFlight.current) {
+      closedDuringSend.current = true
+      open.current = false
+      setVisible(false)
+      return
+    }
     if (report && !keptForRetry.current) {
       mobileCrashStore.dismiss(report.id)
     }
@@ -101,15 +110,28 @@ export function MobileCrashReportPrompt() {
   }
 
   const send = (): void => {
-    if (!report || sending) {
+    if (!report || sendInFlight.current) {
       return
     }
+    sendInFlight.current = true
+    closedDuringSend.current = false
     setSending(true)
     setFailed(false)
     void submitMobileCrashReport(report, notes)
       .catch(() => ({ ok: false as const }))
       .then((result) => {
+        sendInFlight.current = false
         setSending(false)
+        if (closedDuringSend.current) {
+          // Closed mid-send: a failed report stays for the next launch, a sent one is done.
+          closedDuringSend.current = false
+          if (result.ok) {
+            mobileCrashStore.markSent(report.id)
+            toast.showToast(t('crashReport.sent', 'Crash report sent.'))
+          }
+          askNext()
+          return
+        }
         if (!result.ok) {
           // Kept for the next launch, when the phone may be back online.
           keptForRetry.current = true
