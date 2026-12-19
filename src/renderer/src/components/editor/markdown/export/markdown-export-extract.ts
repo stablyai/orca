@@ -3,7 +3,7 @@ import { encodeBase64Bytes } from '@/lib/base64-bytes'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { expandMarkdownImageCarouselsForExport } from '../../document-images/markdown-image-carousel-export'
 import { buildMarkdownExportHtml } from './markdown-export-html'
-import { pinMermaidColors } from '../../../../../../shared/document-preview/mermaid-diagram'
+import { collectKatexExportCss } from './katex-export-css'
 
 export type MarkdownExportPayload = {
   title: string
@@ -16,6 +16,7 @@ const DOCUMENT_SUBTREE_SELECTOR = '.ProseMirror, .markdown-body'
 // Remove in-document controls and transient highlights from the cloned export subtree.
 const UI_ONLY_SELECTORS = [
   '.code-block-copy-btn',
+  '.rich-markdown-code-block-lang',
   '.markdown-preview-search',
   '[class*="rich-markdown-search"]',
   // Keep the explicit class fallback if export-hide attributes are stripped.
@@ -60,10 +61,6 @@ export async function getActiveMarkdownExportPayload({
   }
 
   const clone = subtree.cloneNode(true) as Element
-  // Diagrams take their colours from the app's stylesheet, which the export document doesn't have.
-  const liveDiagrams = subtree.querySelectorAll<SVGSVGElement>('svg.pele')
-  const diagrams = liveDiagrams.length ? clone.querySelectorAll<SVGSVGElement>('svg.pele') : []
-  liveDiagrams.forEach((svg, index) => pinMermaidColors(svg, diagrams[index]))
   await expandMarkdownImageCarouselsForExport(subtree, clone, readBlobImageAsDataUrl)
   for (const selector of UI_ONLY_SELECTORS) {
     for (const node of clone.querySelectorAll(selector)) {
@@ -72,6 +69,9 @@ export async function getActiveMarkdownExportPayload({
   }
   // Inline renderer-owned blob images because the hidden PDF window cannot resolve their URLs.
   await inlineBlobImageSources(clone)
+  const extraCss = clone.querySelector('.katex')
+    ? await collectKatexExportCss(subtree.ownerDocument)
+    : undefined
 
   const renderedHtml = clone.innerHTML.trim()
   if (!renderedHtml) {
@@ -79,7 +79,7 @@ export async function getActiveMarkdownExportPayload({
   }
 
   const title = basenameWithoutExt(activeFile.relativePath || activeFile.filePath)
-  const html = buildMarkdownExportHtml({ title, renderedHtml })
+  const html = buildMarkdownExportHtml({ title, renderedHtml, extraCss })
   return { title, html }
 }
 

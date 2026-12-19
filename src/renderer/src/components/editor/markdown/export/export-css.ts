@@ -107,6 +107,24 @@ html, body {
   font-size: inherit;
 }
 
+.orca-export-root .orca-hl {
+  color: var(--orca-hl-light);
+}
+
+.orca-export-root svg.pele {
+  --pele-bg: #ffffff;
+  --pele-fg: #1f2328;
+  --pele-fg-on-light: #1f2328;
+  --pele-fg-on-dark: #ffffff;
+  --pele-muted: #57606a;
+  --pele-line: #57606a;
+  --pele-surface: #f6f8fa;
+  --pele-surface-alt: #eaeef2;
+  --pele-border: #d0d7de;
+  --pele-accent: #0969da;
+  --pele-critical: #cf222e;
+}
+
 .orca-export-root table {
   border-collapse: collapse;
   width: 100%;
@@ -136,6 +154,135 @@ html, body {
   margin-right: 0.4em;
 }
 
+.orca-export-root ul[data-type="taskList"] { padding-left: 0; list-style: none; }
+.orca-export-root ul[data-type="taskList"] ul[data-type="taskList"] { padding-left: 0.75em; }
+.orca-export-root ul[data-type="taskList"] > li { display: flex; align-items: flex-start; gap: 6px; }
+.orca-export-root ul[data-type="taskList"] > li > label {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  height: 1.55em;
+}
+.orca-export-root ul[data-type="taskList"] > li > label input[type="checkbox"] {
+  appearance: none;
+  position: relative;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  border: 1.5px solid #8c959f;
+  border-radius: 3px;
+  background: #ffffff;
+  flex-shrink: 0;
+}
+.orca-export-root ul[data-type="taskList"] > li > label input[type="checkbox"]:checked {
+  background: #1f2328;
+  border-color: #1f2328;
+}
+.orca-export-root ul[data-type="taskList"] > li > label input[type="checkbox"]:checked::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  width: 4px;
+  height: 8px;
+  border: solid #ffffff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.orca-export-root ul[data-type="taskList"] > li > div { flex: 1; min-width: 0; }
+.orca-export-root ul[data-type="taskList"] > li > div > p { margin: 0; }
+.orca-export-root ul[data-type="taskList"] > li[data-checked="true"] > div {
+  text-decoration: line-through;
+  color: #57606a;
+}
+
+.orca-export-root .orca-details { margin: 0.85em 0; }
+.orca-export-root details.orca-details { padding-left: 0.75em; }
+.orca-export-root .orca-details[data-type="details"] { position: relative; padding-left: 1.65em; }
+.orca-export-root details.orca-details > summary,
+.orca-export-root .orca-details[data-type="details"] summary {
+  position: relative;
+  list-style: none;
+  min-height: 1.6em;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.orca-export-root details.orca-details > summary > :is(h1, h2, h3, h4, h5, h6) {
+  display: inline;
+  margin: 0;
+}
+.orca-export-root details.orca-details > summary::marker,
+.orca-export-root details.orca-details > summary::-webkit-details-marker,
+.orca-export-root .orca-details[data-type="details"] summary::-webkit-details-marker {
+  content: "";
+  display: none;
+}
+.orca-export-root details.orca-details > summary::after {
+  display: inline-block;
+  margin-inline-start: 0.35em;
+  color: #57606a;
+  content: "\\203A";
+  font-size: 1.25em;
+  line-height: 1;
+}
+.orca-export-root details.orca-details[open] > summary::after { transform: rotate(90deg); }
+.orca-export-root .orca-details[data-type="details"] > button {
+  position: absolute;
+  top: 0;
+  left: 0.15em;
+  display: flex;
+  width: 1.2em;
+  height: 1.6em;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: #57606a;
+}
+.orca-export-root .orca-details[data-type="details"] > button::before {
+  content: "\\203A";
+  font-size: 1.25em;
+  line-height: 1;
+}
+.orca-export-root .orca-details[data-type="details"].is-open > button::before {
+  transform: rotate(90deg);
+}
+.orca-export-root details.orca-details > div[data-type="detailsContent"],
+.orca-export-root .orca-details[data-type="details"] div[data-type="detailsContent"] {
+  padding-left: 0.15em;
+}
+.orca-export-root details.orca-details[data-orca-toggle="heading-1"] > summary,
+.orca-export-root .orca-details[data-type="details"][data-orca-toggle="heading-1"] > div > summary {
+  font-size: 1.85em;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.3;
+}
+.orca-export-root .orca-details[data-type="details"][data-orca-toggle="heading-1"] > button { height: 2.405em; }
+.orca-export-root details.orca-details[data-orca-toggle="heading-2"] > summary,
+.orca-export-root .orca-details[data-type="details"][data-orca-toggle="heading-2"] > div > summary {
+  font-size: 1.4em;
+  line-height: 1.3;
+}
+.orca-export-root .orca-details[data-type="details"][data-orca-toggle="heading-2"] > button { height: 1.82em; }
+.orca-export-root details.orca-details[data-orca-toggle="heading-3"] > summary,
+.orca-export-root .orca-details[data-type="details"][data-orca-toggle="heading-3"] > div > summary {
+  font-size: 1.15em;
+  line-height: 1.3;
+}
+.orca-export-root details.orca-details[data-orca-toggle="heading-4"] > summary,
+.orca-export-root .orca-details[data-type="details"][data-orca-toggle="heading-4"] > div > summary {
+  font-size: 1em;
+  line-height: 1.3;
+}
+.orca-export-root details.orca-details[data-orca-toggle="heading-5"] > summary,
+.orca-export-root .orca-details[data-type="details"][data-orca-toggle="heading-5"] > div > summary {
+  font-size: 0.92em;
+  color: #57606a;
+  line-height: 1.3;
+}
+
 .orca-export-root hr {
   border: 0;
   border-top: 1px solid #d0d7de;
@@ -147,6 +294,7 @@ html, body {
    and preview annotation controls can still leak. Hide the well-known
    offenders as a belt-and-suspenders defense on top of DOM scrubbing. */
 .code-block-copy-btn,
+.rich-markdown-code-block-lang,
 .markdown-preview-search,
 .markdown-annotation-controls,
 .rich-markdown-toolbar,
@@ -154,7 +302,10 @@ html, body {
   display: none !important;
 }
 
-.code-block-wrapper { position: static !important; }
+.code-block-wrapper,
+.rich-markdown-code-block-wrapper {
+  position: static !important;
+}
 
 @media print {
   pre, code, table, img, svg { page-break-inside: avoid; }
