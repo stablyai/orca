@@ -20,6 +20,37 @@ Turn off **Reconnect on launch** for machines that are often asleep.
   `orca worktree create --host ssh:<target-id>` with the usual repo arguments. The first connection
   installs Orca's managed server on the runner.
 
+## Tunnel to the factory database and MCP server
+
+Quibo on a laptop reaches the runner's Postgres and MCP server through saved SSH port forwards. The runner keeps both services on `127.0.0.1`, and the laptop end of a forward binds to `127.0.0.1` only.
+
+1. Connect to the runner, then add two forwards in the Ports panel. They are saved on the SSH target (`SshTarget.portForwards`) and reopen on every connect.
+
+   | Service  | Local port | Remote host and port |
+   | -------- | ---------- | -------------------- |
+   | Postgres | 5432       | `127.0.0.1:5432`     |
+   | MCP      | 7733       | `127.0.0.1:7733`     |
+
+2. Point the project's `workspace.local.json` at the local ends. The DSN and token stay secret references.
+
+   ```json
+   {
+     "postgres": { "dsn": { "env": "FACTORY_DATABASE_URL" } },
+     "mcp": {
+       "transport": "http",
+       "url": "http://127.0.0.1:7733/mcp",
+       "token": { "env": "FACTORY_MCP_TOKEN" }
+     }
+   }
+   ```
+
+Use the same MCP port on both ends: the factory MCP server rejects a `Host` header that names another port. If the laptop already uses 5432, pick another local port and use it in the DSN.
+
+Reconnect:
+
+- A lost SSH connection is reconnected by Orca, which then reopens the saved forwards.
+- A forward that drops while the connection stays up is retried after 30 s, doubling to 10 min.
+
 ## Gaps
 
 - No runner profile: an SSH target has no role, capacity or tag fields.
@@ -33,6 +64,5 @@ Turn off **Reconnect on launch** for machines that are often asleep.
 ## Follow-ups
 
 - Q-096 (done): the Add SSH host form lists Tailscale peers with OS, status and SSH-port latency; picking one fills host and label.
-- Q-097: build on `src/main/ssh/port-forwarding/` and `SshTarget.portForwards`.
 - Q-098: key the health card by SSH target id.
 - Q-099: add a host selector (`ssh:<target-id>`) to `HostStartRequest` and the `orca` adapter.
