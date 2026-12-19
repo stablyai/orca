@@ -251,6 +251,15 @@ describe('empty selector flags', () => {
     ['worktree create', 'reference', ['worktree', 'create'], [['name', 'api']]],
     ['worktree create', 'base-branch', ['worktree', 'create'], [['name', 'api']]],
     ['worktree create', 'base-branch', ['worktree', 'create'], [['name', 'api']], '   '],
+    // A blank --sparse folder used to be dropped, checking out the whole repo instead.
+    ['worktree create', 'sparse', ['worktree', 'create'], [['name', 'api']]],
+    [
+      'worktree create (blank among sparse folders)',
+      'sparse',
+      ['worktree', 'create'],
+      [['name', 'api']],
+      `docs${REPEATED_FLAG_SEPARATOR}`
+    ],
     [
       'worktree create (blank among references)',
       'reference',

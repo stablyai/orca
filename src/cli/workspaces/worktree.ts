@@ -57,6 +57,7 @@ import { getOptionalLinearIssueLinkFlag } from './worktree-linear-issue-link'
 import { getWorktreeReadFlags } from './worktree-unread-flag'
 import { getReviewTargetLinkFlags } from './worktree-review-link-flags'
 import { getOptionalSetupDecision } from './worktree-setup-decision-recovery'
+import { getSparseCheckoutFlag } from './worktree-sparse-checkout-flag'
 import {
   createWorktreeIdempotently,
   readWorktreeCreateRetryRequestFlag
@@ -111,6 +112,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
   'worktree create': async (context) => {
     const { flags, client, cwd, json, rawArgs } = context
     const referenceInputs = getCreateReferenceInputs(flags)
+    const sparseCheckout = getSparseCheckoutFlag(flags)
     assertWorktreeParentFlagsCompatible(flags)
     assertWorkspaceTargetFlagsCompatible(flags)
     const branchNameOverride = getPresentStringFlag(flags, 'branch')
@@ -176,6 +178,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       ...reviewLinks,
       ...linearIssueLink,
       ...(linkedItems ? { linkedItems } : {}),
+      ...sparseCheckout,
       comment: getOptionalStringFlag(flags, 'comment'),
       runHooks: flags.get('run-hooks') === true,
       activate,
