@@ -4,6 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { EditorSlotVisibilityContext } from '../editor/monaco/use-monaco-overflow-widgets'
 import { scheduleParkedEditorModelDisposal } from '../editor/model-lifetime/retention/parked-editor-model-disposal'
 import {
   EDITOR_PARK_SCOPE_ATTR,
@@ -223,13 +224,15 @@ export function TabGroupEditorSlot({
             </div>
           }
         >
-          <EditorPanel
-            activeFileId={activeFileId}
-            activeViewStateId={activeViewStateId}
-            isVisible={isVisible}
-            isCmdSaveOwner={isFocused}
-            markdownAnnotationsEnabled={markdownAnnotationsEnabled}
-          />
+          <EditorSlotVisibilityContext value={isVisible}>
+            <EditorPanel
+              activeFileId={activeFileId}
+              activeViewStateId={activeViewStateId}
+              isVisible={isVisible}
+              isCmdSaveOwner={isFocused}
+              markdownAnnotationsEnabled={markdownAnnotationsEnabled}
+            />
+          </EditorSlotVisibilityContext>
         </Suspense>
         <EditorRevealFlash viewStateId={activeViewStateId} />
       </PaneCard>

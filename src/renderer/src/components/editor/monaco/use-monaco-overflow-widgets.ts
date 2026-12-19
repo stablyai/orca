@@ -1,8 +1,11 @@
-import { useContext, useState } from 'react'
+import { createContext, useContext, useLayoutEffect, useState } from 'react'
 import type { editor } from 'monaco-editor'
 import { OverlayFocusScope } from '@/components/ui/use-overlay-focus-scope'
 
+export const EditorSlotVisibilityContext = createContext(true)
+
 export function useMonacoOverflowWidgetOptions() {
+  const isVisible = useContext(EditorSlotVisibilityContext)
   const overlay = useContext(OverlayFocusScope)
   const [options] = useState(() => {
     // Keep widgets inside the overlay's focus and pointer boundary.
@@ -13,6 +16,11 @@ export function useMonacoOverflowWidgetOptions() {
     host.className = 'monaco-editor fixed! top-0 left-0 z-40 size-0 titlebar-no-drag'
     return { overflowWidgetsDomNode: host, fixedOverflowWidgets: true }
   })
+  // The external host no longer inherits display:none from a hidden editor slot.
+  useLayoutEffect(() => {
+    options?.overflowWidgetsDomNode.toggleAttribute('hidden', !isVisible)
+  }, [isVisible, options])
+
   return options
 }
 
