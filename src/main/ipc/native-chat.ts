@@ -31,6 +31,7 @@ export type NativeChatReadSessionArgs = {
   wakeWslDistro?: boolean
   /** Provider row cursor for an older page; absent reads the newest window. */
   beforeOffset?: number
+  beforeSource?: string
 }
 
 const isTranscriptCursor = (value: unknown): value is number =>
@@ -48,6 +49,7 @@ async function readSession(args: NativeChatReadSessionArgs) {
     transcriptPath,
     limit,
     beforeOffset: isTranscriptCursor(args.beforeOffset) ? args.beforeOffset : undefined,
+    beforeSource: args.beforeSource,
     sourceOrder: true
   })
 }

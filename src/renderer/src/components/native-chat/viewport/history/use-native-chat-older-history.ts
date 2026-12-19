@@ -119,11 +119,15 @@ export function useNativeChatOlderHistory({
         })
 
     // Reads one page strictly before the oldest held row, so cost stays flat with depth.
-    const readPageBefore = (before: number): Promise<NativeChatOlderPageResult> =>
+    const readPageBefore = (
+      before: number,
+      beforeSource?: string
+    ): Promise<NativeChatOlderPageResult> =>
       transport
         .readSession(agent, sessionId, NATIVE_CHAT_PAGE, transcriptPath ?? undefined, {
           ...USER_PAGING,
-          beforeOffset: before
+          beforeOffset: before,
+          beforeSource
         })
         .then((result): Promise<NativeChatOlderPageResult> | NativeChatOlderPageResult => {
           if (!isCurrent()) {
@@ -135,7 +139,8 @@ export function useNativeChatOlderHistory({
           const held = heldRef.current
           if (
             held.phase !== 'ready' ||
-            nativeChatHistoryCursor(agent, held.messages[0]) !== before
+            nativeChatHistoryCursor(agent, held.messages[0]) !== before ||
+            held.messages[0]?.transcriptSource !== beforeSource
           ) {
             return 'superseded'
           }
@@ -155,15 +160,18 @@ export function useNativeChatOlderHistory({
         })
 
     const heldAtRequest = heldRef.current
+    const oldest = heldAtRequest.phase === 'ready' ? heldAtRequest.messages[0] : undefined
     const cursor =
       transport.pagesByCursor &&
       heldAtRequest.phase === 'ready' &&
       nativeChatLiveTailJoinsBase(agent, heldAtRequest.messages, liveTailRef.current.list)
-        ? nativeChatHistoryCursor(agent, heldAtRequest.messages[0])
+        ? nativeChatHistoryCursor(agent, oldest)
         : undefined
 
     setLoadingEarlier(true)
-    const promise = (cursor === undefined ? reread() : readPageBefore(cursor))
+    const promise = (
+      cursor === undefined ? reread() : readPageBefore(cursor, oldest?.transcriptSource)
+    )
       // Keep loaded history when pagination rejects.
       .catch((): NativeChatOlderPageResult => 'failed')
       .finally(() => {

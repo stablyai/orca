@@ -96,6 +96,7 @@ export const NATIVE_CHAT_METHODS = [
           ),
           limit,
           beforeOffset: params.beforeOffset,
+          beforeSource: params.beforeSource,
           sourceOrder: params.capabilities?.transcriptSourceOrder === 1
         },
         signal

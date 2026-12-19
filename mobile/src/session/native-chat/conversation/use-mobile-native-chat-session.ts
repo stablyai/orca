@@ -271,6 +271,7 @@ export function useMobileNativeChatSession(args: {
       }
       const { nextLimit, pageLimit } = page
       const beforeOffset = beforeOffsetRef.current
+      const beforeSource = mergerRef.current.list[0]?.transcriptSource
       const response = await nativeChatSessionPageRead.request(
         client,
         {
@@ -278,7 +279,7 @@ export function useMobileNativeChatSession(args: {
           sessionId,
           limit: beforeOffset === null ? nextLimit : pageLimit,
           capabilities: { transcriptSourceOrder: 1 },
-          ...(beforeOffset === null ? {} : { beforeOffset }),
+          ...(beforeOffset === null ? {} : { beforeOffset, beforeSource }),
           ...(transcriptPath ? { transcriptPath } : {})
         },
         { timeoutMs, budgetSpansConnect: true }
@@ -298,7 +299,8 @@ export function useMobileNativeChatSession(args: {
       if (
         !isCurrent() ||
         sessionIdRef.current !== requestSessionId ||
-        beforeOffsetRef.current !== beforeOffset
+        beforeOffsetRef.current !== beforeOffset ||
+        (beforeOffset !== null && mergerRef.current.list[0]?.transcriptSource !== beforeSource)
       ) {
         return 'end'
       }

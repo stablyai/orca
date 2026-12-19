@@ -9,7 +9,7 @@ import {
   transcriptFileStat
 } from '../transcript-filesystem/wsl-transcript-fs-access'
 import { transcriptFallbackId } from './transcript-fallback-id'
-import { inTranscriptFileOrder } from './transcript-file-order'
+import { inTranscriptFileOrder, transcriptSourceToken } from './transcript-file-order'
 import { splitTranscriptStreamLines } from './transcript-stream-lines'
 import {
   MAX_ZSTD_TRANSCRIPT_DECOMPRESSED_BYTES,
@@ -160,6 +160,7 @@ export async function readZstdNativeChatTranscriptTailFile<L = NativeChatTurnLif
         : undefined
     return slicePage(hit, limit, endOffset, false, lc)
   }
+  const transcriptSource = sourceOrder ? transcriptSourceToken(filePath, decode) : undefined
   const raw = openTranscriptReadStream(filePath, {}, 'exact', signal)
   const stream = zstdTranscriptStream(raw, maxBytes)
   let entries: DecodedScan['entries'] = []
@@ -209,7 +210,12 @@ export async function readZstdNativeChatTranscriptTailFile<L = NativeChatTurnLif
       }
       const message = decode(line, id)
       if (message && (caching || limit > 0)) {
-        const ordered = inTranscriptFileOrder(message, latest, sourceOrder ? offset : undefined)
+        const ordered = inTranscriptFileOrder(
+          message,
+          latest,
+          sourceOrder ? offset : undefined,
+          transcriptSource
+        )
         latest = ordered.latest
         entries.push({ message: ordered.message, offset })
         if (!caching && entries.length > cap * 2) {

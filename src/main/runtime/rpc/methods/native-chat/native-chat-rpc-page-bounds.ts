@@ -17,6 +17,7 @@ function oversizedRow(message: NativeChatMessage): NativeChatMessage {
     timestamp: message.timestamp,
     source: message.source,
     ...(message.transcriptOrder !== undefined ? { transcriptOrder: message.transcriptOrder } : {}),
+    ...(message.transcriptSource ? { transcriptSource: message.transcriptSource } : {}),
     ...(message.transcriptOffset !== undefined
       ? { transcriptOffset: message.transcriptOffset }
       : {})

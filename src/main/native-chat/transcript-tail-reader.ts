@@ -1,19 +1,23 @@
 import { readOpenCodeNativeChatTranscriptTail } from './transcript-history/opencode/transcript-opencode'
 import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containment'
-import type { AgentType } from '../../shared/agent-status/contracts/agent-status-types'
 import type {
   NativeChatMessage,
   NativeChatTurnLifecycle
 } from '../../shared/native-chat/native-chat-types'
 import { resolveNativeChatTranscriptAgent } from '../../shared/native-chat/native-chat-agent-support'
-import type { ResolveSessionFileOptions } from './session-file-resolver'
-import { chatTranscriptOptions, resolveSessionFilePath } from './session-file-resolver'
+import {
+  resolveTranscriptPageSource,
+  type TranscriptPageRequest
+} from './transcript-discovery/transcript-page-source'
 import {
   nativeChatLineDecoderForAgent,
   type NativeChatLineDecoder
 } from './transcript-decoding/transcript-line-decoder-for-agent'
 import { transcriptFallbackId } from './transcript-streaming/transcript-fallback-id'
-import { inTranscriptFileOrder } from './transcript-streaming/transcript-file-order'
+import {
+  inTranscriptFileOrder,
+  transcriptSourceToken
+} from './transcript-streaming/transcript-file-order'
 import { extendTranscriptBoundary } from './transcript-watching/transcript-file-version'
 import { nativeChatTurnLifecycleDecoderForAgent } from './transcript-decoding/transcript-turn-lifecycle'
 import {
@@ -27,7 +31,6 @@ import {
   readTranscriptFile,
   transcriptFileStat
 } from './transcript-filesystem/wsl-transcript-fs-access'
-import { wslTranscriptFsRefusal } from './transcript-filesystem/wsl-transcript-fs-error'
 import { isZstdTranscriptPath } from './transcript-streaming/transcript-zstd-decompression'
 import { readZstdNativeChatTranscriptTailFile } from './transcript-streaming/transcript-zstd-tail-reader'
 import { HOST_COPY } from '../../shared/host-copy/host-copy'
@@ -155,11 +158,13 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
       decodeLine(0, newestFirst)
     }
     let latest = Number.NEGATIVE_INFINITY
+    const transcriptSource = sourceOrder ? transcriptSourceToken(filePath, decode) : undefined
     const chronological = newestFirst.toReversed().map((entry) => {
       const ordered = inTranscriptFileOrder(
         entry.message,
         latest,
-        sourceOrder ? entry.offset : undefined
+        sourceOrder ? entry.offset : undefined,
+        transcriptSource
       )
       latest = ordered.latest
       return { message: ordered.message, offset: entry.offset }
@@ -237,15 +242,7 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
 }
 
 export async function readNativeChatTranscriptTail(
-  args: ResolveSessionFileOptions & {
-    agent: AgentType
-    sessionId: string
-    transcriptPath?: string
-    filePath?: string
-    limit: number
-    beforeOffset?: number
-    sourceOrder?: boolean
-  },
+  args: TranscriptPageRequest,
   signal?: AbortSignal
 ): Promise<
   | {
@@ -268,21 +265,11 @@ export async function readNativeChatTranscriptTail(
   if (!decode) {
     return { error: HOST_COPY.transcriptUnavailable }
   }
-  let filePath: string | null
-  try {
-    const opts = chatTranscriptOptions(args)
-    filePath =
-      args.filePath ?? (await resolveSessionFilePath(args.agent, args.sessionId, opts, signal))
-  } catch (error) {
-    signal?.throwIfAborted()
-    // Gate refusal is unavailable, never proof of a missing transcript.
-    return { error: wslTranscriptFsRefusal(error).message }
+  const source = await resolveTranscriptPageSource(args, decode, signal)
+  if ('error' in source) {
+    return source
   }
-  signal?.throwIfAborted()
-  // Session IDs can arrive before the first flush; missing paths stay retryable.
-  if (!filePath) {
-    return { error: HOST_COPY.transcriptUnavailable, notFound: true }
-  }
+  const { filePath } = source
   try {
     const result = await readNativeChatTranscriptTailFile(
       filePath,

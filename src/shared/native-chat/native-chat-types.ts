@@ -267,6 +267,8 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   transcriptOffset?: number
   /** Canonical display position: JSONL record byte start or database provider sequence, independent of clocks/cursors. */
   transcriptOrder?: number
+  /** Opaque id of the Codex file `transcriptOrder` indexes; echoed back so a cursor never pages another file. */
+  transcriptSource?: string
   /** Model id that produced an assistant response, as the provider API names it. */
   model?: string
   /** The agent's provider that served `model`, where the agent records one. */
