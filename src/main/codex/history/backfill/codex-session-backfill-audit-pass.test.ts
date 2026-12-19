@@ -24,6 +24,7 @@ vi.mock('../../app-server/codex-app-server-session', () => ({}))
 vi.mock('../../configuration/homes/codex-home-paths', () => ({
   resolveOrcaManagedCodexHomePath: () => join(root, 'managed'),
   getOrcaManagedCodexHomePath: () => join(root, 'managed'),
+  getImplicitCodexHomePath: () => join(root, 'system'),
   getSystemCodexHomePath: () => join(root, 'system'),
   getCodexSessionBackfillStateDirPath: () => root
 }))

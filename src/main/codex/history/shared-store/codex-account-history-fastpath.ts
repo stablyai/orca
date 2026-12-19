@@ -1,5 +1,5 @@
 import type { Dirent } from 'node:fs'
-import { mkdir, realpath, writeFile } from 'node:fs/promises'
+import { mkdir, realpath, stat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
@@ -10,7 +10,8 @@ import {
 import {
   isLinkedDirectory,
   lstatIfPresent,
-  MERGE_PENDING_SUFFIX
+  MERGE_PENDING_SUFFIX,
+  removeDirectoryLink
 } from '../../../filesystem/merged-directory-link'
 import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
 import { HISTORY_CLEANUP_MANIFEST } from './codex-account-history-cleanup-manifest'
@@ -197,6 +198,94 @@ export async function isCodexAccountHistoryCleanlyLinked(
   if (!linked.every(Boolean)) {
     return false
   }
+  for (const entry of accountEntries) {
+    if (
+      entry.isSymbolicLink() &&
+      isSharedDirectoryName(entry.name) &&
+      !directoriesToCheck.has(entry.name) &&
+      (await isDirectoryLinkToOtherTarget(
+        join(args.accountHome, entry.name),
+        join(args.storeHome, entry.name),
+        false
+      ))
+    ) {
+      return false
+    }
+  }
 
   return hasExpectedSharedSqliteHome(args.accountHome, args.sqliteHome)
+}
+
+async function isDirectoryLinkToOtherTarget(
+  link: string,
+  expectedTarget: string,
+  isKnownDir: boolean
+): Promise<boolean> {
+  if (!(await lstatIfPresent(link))?.isSymbolicLink()) {
+    return false
+  }
+  try {
+    if (!(await stat(link)).isDirectory()) {
+      return false
+    }
+    const [actualReal, expectedReal] = await Promise.all([
+      realpath(link),
+      realpath(expectedTarget).catch((error: unknown) =>
+        isDefinitiveAbsence(error) ? null : Promise.reject(error)
+      )
+    ])
+    return actualReal !== expectedReal
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return isKnownDir
+    }
+    if (!isKnownDir) {
+      return false
+    }
+    throw error
+  }
+}
+
+/** Removes directory links at the lock folder and shared slots not resolving into `storeHome`, locks first. */
+export async function removeStaleHistoryLinks(args: {
+  accountHome: string
+  storeHome: string
+  beforeRemove?: (name: string) => Promise<void>
+  onWarning: (error: unknown) => void
+}): Promise<{ complete: boolean; locksFailed: boolean }> {
+  const [accountEntries, storeEntries] = await Promise.all([
+    readEntries(args.accountHome),
+    readEntries(args.storeHome)
+  ])
+  const knownDirs = new Set<string>([WRITER_LOCKS, ...STORE_DIRECTORIES])
+  for (const entry of storeEntries) {
+    if (entry.isDirectory() && isSharedDirectoryName(entry.name)) {
+      knownDirs.add(entry.name)
+    }
+  }
+  const candidates = accountEntries
+    .filter((entry) => entry.isSymbolicLink() && isSharedDirectoryName(entry.name))
+    .map((entry) => entry.name)
+    .sort((left, right) => (left === WRITER_LOCKS ? -1 : right === WRITER_LOCKS ? 1 : 0))
+
+  let complete = true
+  for (const name of candidates) {
+    const link = join(args.accountHome, name)
+    try {
+      if (
+        !(await isDirectoryLinkToOtherTarget(link, join(args.storeHome, name), knownDirs.has(name)))
+      ) {
+        continue
+      }
+      await args.beforeRemove?.(name)
+      await removeDirectoryLink(link)
+    } catch (error) {
+      complete = false
+      args.onWarning(error)
+      if (name === WRITER_LOCKS) {
+        return { complete: false, locksFailed: true }
+      }
+    }
+  }
+  return { complete, locksFailed: false }
 }

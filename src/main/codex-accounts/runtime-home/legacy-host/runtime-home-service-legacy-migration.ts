@@ -15,7 +15,7 @@ import { writeFileAtomically } from '../../../filesystem/atomic-file-publication
 import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { migrateLegacySharedAuthToPerAccountHome } from './legacy-shared-auth-migration'
 import { normalizeCodexRuntimeSelection } from '../../account-management/runtime-selection'
-import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
+import { getImplicitCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import { CodexRuntimeHomePaths } from '../runtime-home-service-paths'
 import {
   legacySessionPassDue,
@@ -41,7 +41,7 @@ export abstract class CodexRuntimeHomeLegacyMigration extends CodexRuntimeHomePa
         managedAccountsRoot: this.getManagedAccountsRoot(),
         metadataDir: this.getRuntimeMetadataDir(),
         sharedRuntimeHome: this.getRuntimeHomePath(),
-        systemCodexHome: getSystemCodexHomePath()
+        systemCodexHome: getImplicitCodexHomePath()
       })
     } catch (error) {
       // Leave completion unmarked on inconclusive results so the next startup can retry.

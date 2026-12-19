@@ -1,6 +1,6 @@
 import {
   getOrcaManagedCodexHomePath,
-  getSystemCodexHomePath
+  getImplicitCodexHomePath
 } from '../../../codex/configuration/homes/codex-home-paths'
 import { syncSystemConfigIntoLegacySharedCodexHome } from '../../../codex/configuration/settings/codex-config-mirror'
 
@@ -15,7 +15,7 @@ export function syncLegacySharedCodexConfigForRetainedPanes(
   try {
     const resolvedPaths = paths ?? {
       sharedRuntimeHome: getOrcaManagedCodexHomePath(),
-      systemCodexHome: getSystemCodexHomePath()
+      systemCodexHome: getImplicitCodexHomePath()
     }
     syncSystemConfigIntoLegacySharedCodexHome({
       runtimeHomePath: resolvedPaths.sharedRuntimeHome,

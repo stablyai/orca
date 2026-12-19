@@ -3,7 +3,7 @@ import {
   getCodexSessionBackfillStateDirPath,
   getOrcaManagedCodexHomePath,
   resolveOrcaManagedCodexHomePath,
-  getSystemCodexHomePath
+  getImplicitCodexHomePath
 } from '../../configuration/homes/codex-home-paths'
 import type { CodexSessionBackfillPaths } from './codex-session-backfill-types'
 
@@ -19,7 +19,7 @@ export function resolveBackgroundBackfillPaths(
   const stateDir = getCodexSessionBackfillStateDirPath()
   return {
     managedSessionsRoot: join(managedHome, 'sessions'),
-    systemSessionsRoot: join(systemCodexHomePathOverride || getSystemCodexHomePath(), 'sessions'),
+    systemSessionsRoot: join(systemCodexHomePathOverride || getImplicitCodexHomePath(), 'sessions'),
     auditLogPath: join(stateDir, 'audit.jsonl'),
     markerPath: join(stateDir, 'backfill-complete.json')
   }

@@ -32,6 +32,7 @@ import {
   isSharedDirectoryName,
   markHomeLinked,
   recordIndexPending,
+  removeStaleHistoryLinks,
   sharedDirectoryNames
 } from './codex-account-history-fastpath'
 import { setAsideCodexDatabases } from './codex-account-databases-set-aside'
@@ -126,17 +127,25 @@ export async function shareCodexAccountHistory(
   }
   const accountLocks = join(args.accountHome, WRITER_LOCKS)
   const storeLocks = join(args.storeHome, WRITER_LOCKS)
-  await Promise.all(
-    [WRITER_LOCKS, ...STORE_DIRECTORIES].map((name) =>
-      mkdir(join(args.storeHome, name), { recursive: true })
-    )
-  )
   let failed = false
   const onWarning = (error: unknown): void => {
     // A kept conflict is final; anything else left an entry behind for a later pass.
     failed ||= !(error instanceof DirectoryLinkError && error.code === 'retained-conflict')
     args.onWarning(error)
   }
+  const stale = await removeStaleHistoryLinks({
+    accountHome: args.accountHome,
+    storeHome: args.storeHome,
+    onWarning
+  })
+  if (stale.locksFailed) {
+    return 'private'
+  }
+  await Promise.all(
+    [WRITER_LOCKS, ...STORE_DIRECTORIES].map((name) =>
+      mkdir(join(args.storeHome, name), { recursive: true })
+    )
+  )
   const link = (name: string) =>
     mergeDirectoryIntoLink({
       source: join(args.accountHome, name),
@@ -231,8 +240,9 @@ export async function unshareCodexAccountHistory(args: {
   platform?: NodeJS.Platform
   onWarning: (error: unknown) => void
 }): Promise<boolean> {
+  const sameHome = await isSameDirectory(args.accountHome, args.storeHome)
   let memoriesMigrated = true
-  if (!(await isSameDirectory(args.accountHome, args.storeHome))) {
+  if (!sameHome) {
     memoriesMigrated = await migrateStaleMemoriesLinks({
       accountHome: args.accountHome,
       storeHome: args.storeHome,
@@ -242,6 +252,30 @@ export async function unshareCodexAccountHistory(args: {
   }
   let unlinked = false
   let unshareComplete = true
+  const markUnsharePending = async (): Promise<void> => {
+    if (!unlinked) {
+      await writeFile(join(args.accountHome, UNSHARE_PENDING), '')
+      unlinked = true
+    }
+  }
+  if (!sameHome) {
+    const stale = await removeStaleHistoryLinks({
+      accountHome: args.accountHome,
+      storeHome: args.storeHome,
+      beforeRemove: async (name) => {
+        if (!name.endsWith('-locks')) {
+          await markUnsharePending()
+        }
+      },
+      onWarning: args.onWarning
+    })
+    if (stale.locksFailed) {
+      return false
+    }
+    if (!stale.complete) {
+      unshareComplete = false
+    }
+  }
   for (const entry of await readEntries(args.accountHome)) {
     const link = join(args.accountHome, entry.name)
     if (
@@ -253,12 +287,9 @@ export async function unshareCodexAccountHistory(args: {
       continue
     }
     try {
-      if (!unlinked) {
-        await writeFile(join(args.accountHome, UNSHARE_PENDING), '')
-      }
+      await markUnsharePending()
       await removeDirectoryLink(link)
       await mkdir(link)
-      unlinked = true
     } catch (error) {
       unshareComplete = false
       args.onWarning(error)
