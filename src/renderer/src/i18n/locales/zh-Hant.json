@@ -2287,7 +2287,10 @@
         "ownShort": "自有技能",
         "showMore": "顯示另外 {{count}} 個",
         "notLoaded": "沒有代理程式載入此技能",
-        "count_one": "{{count}} 個技能"
+        "count_one": "{{count}} 個技能",
+        "searchList": "搜尋技能",
+        "noSkillsMatch": "沒有相符的技能",
+        "showLess": "收合"
       },
       "whoCanAsk": "誰可以向 {{bot}} 提問",
       "addConnector": "新增連接器",
@@ -23599,7 +23602,8 @@
         "sendTemporarilyBlocked": "暫時無法傳送，請等目前的操作完成",
         "uploadNotSent": "未傳送：無法連線至 {{host}}。",
         "uploadHostUnreachable": "無法連線至 {{host}}。",
-        "uploadIncomplete": "{{name}} 未完成上傳。{{reason}}"
+        "uploadIncomplete": "{{name}} 未完成上傳。{{reason}}",
+        "searchBotChats": "搜尋聊天"
       },
       "tool": {
         "exitCode": "結束碼 {{value0}}",
@@ -30989,7 +30993,6 @@
         "signedOut": "{{agent}} 尚未登入。請先登入，然後再試一次。",
         "signIn": "登入",
         "signInAgent": "登入 {{agent}}",
-        "signInToGenerate": "登入以產生…",
         "usageLimit": "{{agent}} 已達使用上限。請稍後再試。",
         "noImage": "{{agent}} 沒有產生圖片。請試著換個方式描述。",
         "timedOut": "{{agent}} 耗時過久。請再試一次。",
@@ -30997,7 +31000,8 @@
         "failed": "{{agent}} 無法產生圖片。請再試一次。",
         "face": "產生圖片",
         "agent": "使用 {{agent}} 產生",
-        "setupAgents": "設定 Codex、Grok 或 Antigravity 以產生圖片。"
+        "setupAgents": "設定 Codex、Grok 或 Antigravity 以產生圖片。",
+        "signInForPicture": "登入以產生圖片"
       }
     },
     "linear": {
@@ -31899,7 +31903,11 @@
       "agentAsked": "{{bot}} 要求使用 {{agent}}。",
       "agentAskedUnavailable": "{{bot}} 要求使用 {{agent}}，但這台電腦無法執行。",
       "offerUnavailable": "無法在 {{host}} 上接受此提議。請在該主機上檢查機器人的名稱、代理程式與帳戶。",
-      "staysBehind": "留在發起提議的主機上"
+      "staysBehind": "留在發起提議的主機上",
+      "noProjectsOnHost": "這台主機上沒有專案",
+      "addOrStandalone": "新增專案，或讓這個機器人維持獨立。",
+      "templateBack": "返回",
+      "useName": "使用「{{name}}」"
     },
     "apps": {
       "close": "關閉",
@@ -32234,7 +32242,6 @@
         "chat": "聊天",
         "description": "說明",
         "doneMeans": "完成的定義",
-        "doneMeansLower": "完成的定義",
         "title": "標題",
         "assignee": "負責人"
       },
@@ -32371,11 +32378,11 @@
       },
       "readMoreClosedFailed": "無法讀取更多已關閉的項目",
       "wait": {
-        "titleOne": "{{title}} 在等待什麼？",
         "titleMany": "這 {{count}} 個項目在等待什麼？",
         "placeholder": "等待的事項",
         "keep": "取消",
-        "confirm": "設為等待中"
+        "confirm": "設為等待中",
+        "title": "這個項目在等待什麼？"
       },
       "chatDeletedFallback": "原始聊天已刪除。將開啟 Home Chat。",
       "assignee": {
@@ -33170,7 +33177,10 @@
       "notSignedInOnHost": "{{agent}} 尚未在 {{host}} 上登入。",
       "notSignedInOnBotComputer": "{{agent}} 尚未在執行此機器人的電腦上登入。",
       "notSignedInOnWindows": "{{agent}} 尚未在 Windows 上登入。是在 WSL 內登入的嗎？請改在你的 WSL 主機上建立此機器人。",
-      "notSignedInHere": "{{agent}} 尚未在這台電腦上登入。"
+      "notSignedInHere": "{{agent}} 尚未在這台電腦上登入。",
+      "copied": "已複製",
+      "copyFailed": "複製失敗",
+      "copyDetails": "複製詳細資料"
     },
     "lookSteps": {
       "slackThread": "一個 Slack 討論串",
@@ -33829,12 +33839,10 @@
       "accountChecking": "檢查中…",
       "noHome": "無法在這裡開啟 {{name}} 的靈魂與記憶。它們保存在其資料夾 {{path}} 中。",
       "unreadOffline": "{{host}} 恢復連線後即可開啟 {{file}}。",
-      "items": "項目",
       "itemsStale": {
         "days": "{{days}} 天",
         "never": "永不",
-        "title": "項目無活動多久後標為停滯",
-        "shortTitle": "多久後標記為停滯"
+        "title": "項目無活動多久後標為停滯"
       },
       "memoryFiles_one": "{{count}} 個檔案",
       "memoryFiles_other": "{{count}} 個檔案",
@@ -33857,8 +33865,6 @@
       "openAsFile": "以檔案開啟",
       "backToSettings": "返回設定",
       "project": "專案",
-      "boundProject": "繫結的專案",
-      "boundProjectDetail": "選填。若不設定，此機器人將維持為獨立的資料夾機器人。",
       "standaloneBot": "無（獨立）",
       "secretGrantDetail": "允許此機器人在擁有者核准的執行期間使用此專案機密。",
       "tidyUpShort": {
@@ -34308,7 +34314,9 @@
       "deleteDescription": "它們的資料夾連同靈魂和記憶會保留在磁碟上：{{names}}。",
       "deleteConfirm_one": "刪除 {{count}} 個機器人",
       "deleteConfirm_other": "刪除 {{count}} 個機器人",
-      "andMore": "{{names}} 和另外 {{count}} 個"
+      "andMore": "{{names}} 和另外 {{count}} 個",
+      "muteCount": "將 {{count}} 個機器人的通知設為靜音",
+      "unmuteCount": "恢復 {{count}} 個機器人的通知"
     },
     "discord": {
       "errors": {

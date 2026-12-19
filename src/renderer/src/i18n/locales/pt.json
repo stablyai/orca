@@ -3589,7 +3589,10 @@
         "title": "Skills",
         "listedTitle": "{{agent}} não pode carregar essas skills diretamente.",
         "listedBody": "{{bot}} recebe uma lista delas nas instruções e lê uma quando for pertinente. Elas não aparecem no menu / dele.",
-        "remoteSsh": "Em {{host}} via SSH. {{bot}} é executado neste computador, então ainda não pode carregá-las."
+        "remoteSsh": "Em {{host}} via SSH. {{bot}} é executado neste computador, então ainda não pode carregá-las.",
+        "searchList": "Buscar skills",
+        "noSkillsMatch": "Nenhuma skill corresponde à busca",
+        "showLess": "Mostrar menos"
       },
       "memoryAlreadySaved": "Essa informação já está na memória.",
       "memoryNoFact": "Escreva algumas palavras primeiro.",
@@ -24607,7 +24610,8 @@
         "sendTemporarilyBlocked": "Não é possível enviar agora — aguarde a ação atual terminar",
         "uploadNotSent": "Não enviada: não é possível acessar {{host}}.",
         "uploadHostUnreachable": "Não é possível acessar {{host}}.",
-        "uploadIncomplete": "O upload de {{name}} não foi concluído. {{reason}}"
+        "uploadIncomplete": "O upload de {{name}} não foi concluído. {{reason}}",
+        "searchBotChats": "Buscar chats"
       },
       "tool": {
         "exitCode": "saída {{value0}}",
@@ -31516,7 +31520,6 @@
         "signedOut": "{{agent}} não está conectado. Entre nele e tente de novo.",
         "signIn": "Entrar",
         "signInAgent": "Entrar em {{agent}}",
-        "signInToGenerate": "Entre para gerar…",
         "usageLimit": "{{agent}} atingiu o limite de uso. Tente mais tarde.",
         "noImage": "{{agent}} não gerou uma imagem. Tente reformular a descrição.",
         "timedOut": "{{agent}} demorou demais. Tente de novo.",
@@ -31524,7 +31527,8 @@
         "failed": "{{agent}} não conseguiu gerar uma imagem. Tente de novo.",
         "face": "Gerar uma imagem",
         "agent": "Gerar com {{agent}}",
-        "setupAgents": "Configure o Codex, o Grok ou o Antigravity para gerar imagens."
+        "setupAgents": "Configure o Codex, o Grok ou o Antigravity para gerar imagens.",
+        "signInForPicture": "Entre para gerar uma imagem"
       },
       "intake": {
         "tooBig": "Essa imagem tem mais de 10 MB.",
@@ -32279,7 +32283,11 @@
       "agentAsked": "{{bot}} pediu {{agent}}.",
       "agentAskedUnavailable": "{{bot}} pediu {{agent}}, que este computador não consegue executar.",
       "offerUnavailable": "Não foi possível aceitar a oferta em {{host}}. Verifique o nome, o agente e a conta lá.",
-      "staysBehind": "Permanecer no host proponente"
+      "staysBehind": "Permanecer no host proponente",
+      "noProjectsOnHost": "Nenhum projeto neste host",
+      "addOrStandalone": "Adicione um projeto ou deixe este bot independente.",
+      "templateBack": "Voltar",
+      "useName": "Usar {{name}}"
     },
     "googleSetup": {
       "receipt": {
@@ -32816,11 +32824,11 @@
       "tab": "Início",
       "readMoreClosedFailed": "Não foi possível ler mais itens fechados",
       "wait": {
-        "titleOne": "O que {{title}} está aguardando?",
         "titleMany": "O que {{count}} itens estão aguardando?",
         "placeholder": "Aguardando",
         "keep": "Cancelar",
-        "confirm": "Marcar como Aguardando"
+        "confirm": "Marcar como Aguardando",
+        "title": "O que este item está aguardando?"
       },
       "cancel": {
         "confirmMany": "Cancelar {{count}}",
@@ -32841,7 +32849,6 @@
         "chat": "Chat",
         "description": "descrição",
         "doneMeans": "Concluído significa",
-        "doneMeansLower": "concluído significa",
         "title": "título",
         "assignee": "Responsável"
       },
@@ -33732,13 +33739,10 @@
     },
     "settingsView": {
       "project": "Projeto",
-      "boundProject": "Projeto vinculado",
-      "boundProjectDetail": "Opcional. Deixe sem definir para manter este bot como um bot de pasta autônomo.",
       "standaloneBot": "Nenhum (autônomo)",
       "secretGrantDetail": "Permitir que este bot use este segredo do projeto em execuções aprovadas pelo proprietário do bot.",
       "backToItems": "Voltar para Início",
       "itemsStale": {
-        "shortTitle": "Parados após",
         "days": "{{days}} dias",
         "never": "Nunca",
         "title": "Marcar itens como parados após"
@@ -33785,7 +33789,6 @@
       "accountChecking": "Verificando…",
       "noHome": "Não é possível abrir a alma e a memória de {{name}} aqui. Elas ficam na pasta dele, em {{path}}.",
       "unreadOffline": "{{file}} abre quando {{host}} voltar.",
-      "items": "Itens",
       "tidyUpShort": {
         "day": "Todos os dias",
         "sevenDays": "A cada 7 dias"
@@ -34675,7 +34678,10 @@
       "notSignedInOnHost": "{{agent}} não está conectado em {{host}}.",
       "notSignedInOnBotComputer": "{{agent}} não está conectado no computador que executa este bot.",
       "notSignedInOnWindows": "{{agent}} não está conectado no Windows. Conectado dentro do WSL? Crie o bot no seu host WSL em vez disso.",
-      "notSignedInHere": "{{agent}} não está conectado neste computador."
+      "notSignedInHere": "{{agent}} não está conectado neste computador.",
+      "copied": "Copiado",
+      "copyFailed": "Falha ao copiar",
+      "copyDetails": "Copiar detalhes"
     },
     "toolApp": {
       "address": "Endereço",
@@ -35384,7 +35390,9 @@
       "deleteConfirm_one": "Excluir {{count}} bot",
       "deleteConfirm_many": "Excluir {{count}} bots",
       "deleteConfirm_other": "Excluir {{count}} bots",
-      "andMore": "{{names}} e mais {{count}}"
+      "andMore": "{{names}} e mais {{count}}",
+      "muteCount": "Silenciar notificações ({{count}})",
+      "unmuteCount": "Reativar notificações ({{count}})"
     },
     "sideChats": "Chats paralelos",
     "imessage": {

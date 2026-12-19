@@ -1542,7 +1542,10 @@
         "ownNone": "还没有自己的技能",
         "ownShort": "自有技能",
         "showMore": "再显示 {{count}} 个",
-        "notLoaded": "没有智能体加载它"
+        "notLoaded": "没有智能体加载它",
+        "searchList": "搜索技能",
+        "noSkillsMatch": "没有匹配的技能",
+        "showLess": "收起"
       },
       "notifyCouldNotFinishOnHostDescription": "当自动化运行或工作者失败时。只有与 {{host}} 配对的手机会收到通知",
       "group": {
@@ -22291,7 +22294,8 @@
         "sendTemporarilyBlocked": "暂时无法发送，请等待当前操作完成",
         "uploadNotSent": "未发送：无法连接到 {{host}}。",
         "uploadHostUnreachable": "无法连接到 {{host}}。",
-        "uploadIncomplete": "{{name}} 未完成上传。{{reason}}"
+        "uploadIncomplete": "{{name}} 未完成上传。{{reason}}",
+        "searchBotChats": "搜索聊天"
       },
       "tool": {
         "result": "结果",
@@ -31520,7 +31524,11 @@
       "addProject": "添加项目…",
       "manageProjects": "管理项目",
       "agentAsked": "{{bot}} 要求使用 {{agent}}。",
-      "agentAskedUnavailable": "{{bot}} 要求使用 {{agent}}，但这台电脑无法运行它。"
+      "agentAskedUnavailable": "{{bot}} 要求使用 {{agent}}，但这台电脑无法运行它。",
+      "noProjectsOnHost": "此主机上没有项目",
+      "addOrStandalone": "添加项目，或让此 bot 保持独立。",
+      "templateBack": "返回",
+      "useName": "使用“{{name}}”"
     },
     "googleSetup": {
       "otherAccount": "切换账号",
@@ -32081,7 +32089,6 @@
         "chat": "聊天",
         "description": "描述",
         "doneMeans": "完成标准",
-        "doneMeansLower": "完成标准",
         "title": "标题",
         "assignee": "负责人"
       },
@@ -32222,7 +32229,7 @@
         "keep": "取消",
         "placeholder": "在等待…",
         "titleMany": "{{count}} 个事项在等待什么？",
-        "titleOne": "{{title}} 在等待什么？"
+        "title": "此事项在等待什么？"
       },
       "chatDeletedFallback": "原聊天已删除。将打开主聊天。",
       "assignee": {
@@ -32332,7 +32339,10 @@
       "notSignedInOnHost": "{{agent}} 未在 {{host}} 上登录。",
       "notSignedInOnBotComputer": "{{agent}} 未在运行此 bot 的电脑上登录。",
       "notSignedInOnWindows": "{{agent}} 未在 Windows 上登录。如果已在 WSL 内登录，请改在你的 WSL 主机上创建 bot。",
-      "notSignedInHere": "{{agent}} 未在此电脑上登录。"
+      "notSignedInHere": "{{agent}} 未在此电脑上登录。",
+      "copied": "已复制",
+      "copyFailed": "复制失败",
+      "copyDetails": "复制详情"
     },
     "chat": {
       "emptySubtitle": "向 {{name}} 提出任何问题。它会在各个聊天之间记住重要的事",
@@ -33069,8 +33079,6 @@
     },
     "settingsView": {
       "project": "项目",
-      "boundProject": "绑定项目",
-      "boundProjectDetail": "可选。留空则将此 bot 保留为独立的文件夹 bot。",
       "standaloneBot": "无（独立）",
       "secretGrantDetail": "允许此 bot 在所有者批准的运行中使用此项目密钥。",
       "computerOnHostFoot": "它的连接器、工具和文件位于 {{host}} 上。可在设置 › Bots 中找到 {{host}} 上所有 bots 的设置",
@@ -33102,12 +33110,10 @@
       "accountChecking": "检查中…",
       "noHome": "无法在此打开 {{name}} 的灵魂与记忆。它们保存在其文件夹 {{path}} 中",
       "unreadOffline": "{{host}} 恢复连接后即可打开 {{file}}",
-      "items": "事项",
       "itemsStale": {
         "days": "{{days}} 天",
         "never": "从不",
-        "title": "多久后将事项标记为长期无活动",
-        "shortTitle": "多久算长期无活动"
+        "title": "多久后将事项标记为长期无活动"
       },
       "memoryFiles_other": "{{count}} 个文件",
       "lookAroundShort": {
@@ -33652,7 +33658,6 @@
         "signedOut": "{{agent}} 未登录。请先登录，然后重试",
         "signIn": "登录",
         "signInAgent": "登录 {{agent}}",
-        "signInToGenerate": "登录以生成…",
         "usageLimit": "{{agent}} 已达到使用上限。请稍后重试",
         "noImage": "{{agent}} 未生成图片。请尝试换一种描述方式",
         "timedOut": "{{agent}} 耗时过长。请重试",
@@ -33662,7 +33667,8 @@
         "agent": "使用 {{agent}} 生成",
         "closeAnytime": "可随时关闭",
         "failedFor": "无法为 {{name}} 生成头像",
-        "setupAgents": "请设置 Codex、Grok 或 Antigravity 以生成图片。"
+        "setupAgents": "请设置 Codex、Grok 或 Antigravity 以生成图片。",
+        "signInForPicture": "登录以生成头像"
       }
     },
     "section": {
@@ -34743,7 +34749,9 @@
       "deleteDescription": "它们的文件夹会保留在磁盘上，其中包含灵魂与记忆：{{names}}。",
       "deleteConfirm_one": "删除 {{count}} 个 bot",
       "deleteConfirm_other": "删除 {{count}} 个 bot",
-      "andMore": "{{names}} 及另外 {{count}} 个"
+      "andMore": "{{names}} 及另外 {{count}} 个",
+      "muteCount": "将 {{count}} 个 bot 的通知静音",
+      "unmuteCount": "恢复 {{count}} 个 bot 的通知"
     },
     "sideChats": "支线聊天",
     "imessage": {
