@@ -1,5 +1,7 @@
 import { EventEmitter } from 'node:events'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as ChildProcess from 'node:child_process'
 
@@ -16,7 +18,7 @@ vi.mock('../windows/windows-native-registry', () => ({
   })
 }))
 
-import { runHook } from './hooks'
+import { getSetupCommandSourceAsync, readHooksFileAsync, runHook } from './hooks'
 import { getEffectiveHooksFromConfig } from './effective-hook-config'
 import { makeHookTestRepo } from './hooks-test-fixtures'
 import { parseOrcaYaml } from '../../shared/workspace-setup/orca-yaml'
@@ -147,5 +149,50 @@ describe('runHook output on a Windows OEM code page', () => {
     const result = await runHookWithOutput(platform, { stdout, stderr })
 
     expect(result).toEqual({ success: true, output: expected })
+  })
+})
+
+describe('readHooksFileAsync', () => {
+  const tempDirs: string[] = []
+
+  afterEach(() => {
+    for (const dir of tempDirs.splice(0)) {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  function makeTempRepo(): string {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-hooks-async-'))
+    tempDirs.push(dir)
+    return dir
+  }
+
+  it('returns exists=false and hooks=null on ENOENT', async () => {
+    const repoDir = makeTempRepo()
+
+    await expect(readHooksFileAsync(repoDir)).resolves.toEqual({ exists: false, hooks: null })
+  })
+
+  it('returns exists=true and hooks=null when orca.yaml is unreadable (non-ENOENT)', async () => {
+    const repoDir = makeTempRepo()
+    // Directory at orca.yaml yields EISDIR, not ENOENT, on every platform.
+    mkdirSync(join(repoDir, 'orca.yaml'))
+
+    await expect(readHooksFileAsync(repoDir)).resolves.toEqual({ exists: true, hooks: null })
+  })
+
+  it('returns exists=true and parsed hooks for a valid orca.yaml', async () => {
+    const repoDir = makeTempRepo()
+    writeFileSync(join(repoDir, 'orca.yaml'), 'scripts:\n  setup: echo hi\n', 'utf-8')
+
+    const result = await readHooksFileAsync(repoDir)
+    expect(result.exists).toBe(true)
+    expect(result.hooks?.scripts.setup).toBe('echo hi')
+
+    const repo = { ...makeHookTestRepo(), path: repoDir }
+    await expect(getSetupCommandSourceAsync(repo)).resolves.toEqual({
+      source: 'yaml',
+      command: 'echo hi'
+    })
   })
 })

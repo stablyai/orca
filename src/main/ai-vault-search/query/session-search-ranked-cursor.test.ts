@@ -1,8 +1,10 @@
 import { expect, it } from 'vitest'
+import { AI_VAULT_SEARCH_NAMED_SESSIONS_MAX } from '../../../shared/ai-vault/search/ai-vault-search-title-match'
 import { addSyntheticSession, openSessionSearchHarness } from './session-search-engine-test-fixture'
 import { SessionSearchCursorError } from './session-search-page-cursor'
 import { SESSION_SEARCH_MESSAGE_CANDIDATES } from './session-search-postings'
 import {
+  SESSION_SEARCH_MAX_CANDIDATES,
   decodeRankedSessionSearchCursor,
   encodeRankedSessionSearchCursor
 } from './session-search-ranked-cursor'
@@ -32,7 +34,7 @@ it('pages past a hit that folds every admitted duplicate', async () => {
   }
 })
 
-it('rejects a duplicate count above the message candidate cap', () => {
+it('rejects a duplicate count above the message, title and named candidate caps', () => {
   const raw = encodeRankedSessionSearchCursor({
     v: 2,
     i: 'inc',
@@ -40,7 +42,18 @@ it('rejects a duplicate count above the message candidate cap', () => {
     r: 1,
     k: 'key',
     o: 0,
-    hits: [{ s: 1, m: null, score: 1, d: SESSION_SEARCH_MESSAGE_CANDIDATES + 1 }],
+    hits: [
+      {
+        s: 1,
+        m: null,
+        score: 1,
+        d:
+          SESSION_SEARCH_MESSAGE_CANDIDATES +
+          SESSION_SEARCH_MAX_CANDIDATES +
+          AI_VAULT_SEARCH_NAMED_SESSIONS_MAX +
+          1
+      }
+    ],
     retrieval: null,
     incomplete: false,
     queryTruncated: false

@@ -2,6 +2,7 @@ import {
   isEmptyLinearIssueAttributeFilter,
   type LinearIssueAttributeFilter
 } from '../../../shared/linear/issue-attribute-filter'
+import { LINEAR_CLOSED_STATE_TYPES } from '../../../shared/linear/issue-types'
 import type { LinearListFilter } from './linear-issue-listing'
 
 // Structural SDK filter subset; merge facets before pagination so hasMore describes the filtered set.
@@ -18,10 +19,10 @@ export type LinearGraphQLIssueFilter = {
 }
 
 const ACTIVE_STATE_FILTER: LinearGraphQLIssueFilter = {
-  state: { type: { nin: ['completed', 'canceled'] } }
+  state: { type: { nin: [...LINEAR_CLOSED_STATE_TYPES] } }
 }
 const COMPLETED_STATE_FILTER: LinearGraphQLIssueFilter = {
-  state: { type: { in: ['completed', 'canceled'] } }
+  state: { type: { in: [...LINEAR_CLOSED_STATE_TYPES] } }
 }
 
 function listFilterForState(filter: LinearListFilter): LinearGraphQLIssueFilter | undefined {

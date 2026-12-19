@@ -1,14 +1,10 @@
-import { app, Notification } from 'electron'
+import { Notification } from 'electron'
 import {
   getEffectiveNotificationSoundId,
   type NotificationDispatchRequest,
   type NotificationDispatchResult,
   type NotificationSettings
 } from '../../../shared/notifications/notification-settings-types'
-import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
-import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import {
   scopeSharedFolderWorkspaceKey,
   shareIdOfSharedHostId
@@ -22,7 +18,14 @@ import {
   trackNotificationDisplay
 } from './native-notification-lifecycle'
 import { recordNotificationDeliveryOutcome } from './notification-permission-probe'
-import { getTrustedUIRendererWindow } from '../ui'
+import {
+  resolveNotificationWorkspace,
+  type NotificationWorkspaceRuntime
+} from './notification-owner-routing'
+import {
+  openNotificationClickRoute,
+  resolveNotificationClickRoute
+} from './notification-click-route'
 import {
   cancelPendingDesktopNotification,
   closeDesktopNotification,
@@ -32,7 +35,8 @@ import {
 export function deliverNativeNotification(
   args: NotificationDispatchRequest,
   notificationOptions: ReturnType<typeof buildNotificationOptions>,
-  settings: NotificationSettings
+  settings: NotificationSettings,
+  runtime?: NotificationWorkspaceRuntime
 ): NotificationDispatchResult | Promise<NotificationDispatchResult> {
   if (getEffectiveNotificationSoundId(settings) !== 'system') {
     notificationOptions.silent = true
@@ -41,8 +45,9 @@ export function deliverNativeNotification(
     ...notificationOptions,
     ...macosNotificationIdentity(args)
   })
-  if (args.notificationId) {
-    const previous = activeNotificationsById.get(args.notificationId)
+  const { notificationId, source } = args
+  if (notificationId) {
+    const previous = activeNotificationsById.get(notificationId)
     if (previous) {
       closeDesktopNotification(previous.notification)
       previous.release()
@@ -55,7 +60,7 @@ export function deliverNativeNotification(
   const displayConfirmation = args.requireDisplayConfirmation
     ? trackNotificationDisplay(notification)
     : undefined
-  const entryForId: { notification: Notification; release: () => void } | null = args.notificationId
+  const entryForId: { notification: Notification; release: () => void } | null = notificationId
     ? { notification, release: () => {} }
     : null
   const release = retainNotificationUntilRelease(notification, () => {
@@ -69,18 +74,18 @@ export function deliverNativeNotification(
       notification.removeListener('failed', failedHandler)
       failedHandler = null
     }
-    if (args.notificationId && activeNotificationsById.get(args.notificationId) === entryForId) {
-      activeNotificationsById.delete(args.notificationId)
+    if (notificationId && activeNotificationsById.get(notificationId) === entryForId) {
+      activeNotificationsById.delete(notificationId)
     }
   })
-  if (entryForId && args.notificationId) {
+  if (entryForId && notificationId) {
     entryForId.release = release
-    activeNotificationsById.set(args.notificationId, entryForId)
+    activeNotificationsById.set(notificationId, entryForId)
   }
 
   failedHandler = (_event, error) => {
-    // Release immediately on macOS delivery/signing failure instead of waiting for retention expiry.
-    logNativeNotificationFailure(args.source, error)
+    // Release immediately on macOS delivery/signing failure instead of holding a history slot.
+    logNativeNotificationFailure(source, error)
     // Feed permission-card fallback evidence.
     recordNotificationDeliveryOutcome('failed')
     release()
@@ -95,46 +100,16 @@ export function deliverNativeNotification(
     args.worktreeId && sharedNotificationShareId
       ? scopeSharedFolderWorkspaceKey(sharedNotificationShareId, args.worktreeId)
       : args.worktreeId
-  const paneTarget = args.paneKey ? parsePaneKey(args.paneKey) : null
-  // Structured chat keys have synthetic leaves; reveal their unified tab instead of a nonexistent PTY pane.
-  const chatTarget = args.surface === 'agent-session' ? paneTarget : null
-  // Repo-less folder/floating workspaces still bind clicks through their pane target.
-  const repoId = worktreeId?.includes('::') ? getRepoIdFromWorktreeId(worktreeId) : null
-  if (worktreeId && (repoId !== null || paneTarget)) {
+  const workspaceIdentity = resolveNotificationWorkspace(args, runtime)
+  const clickRoute = resolveNotificationClickRoute(
+    worktreeId,
+    args.paneKey,
+    args.surface === 'agent-session'
+  )
+  if (clickRoute && workspaceIdentity) {
     clickHandler = () => {
       release()
-      const win = getTrustedUIRendererWindow()
-      if (!win || win.isDestroyed()) {
-        return
-      }
-      if (process.platform === 'darwin' && !isBackgroundLaunch()) {
-        app.focus({ steal: true })
-      }
-      safelyRevealWindow(win)
-      if (repoId !== null) {
-        win.webContents.send('ui:activateWorktree', { repoId, worktreeId })
-      }
-      if (chatTarget) {
-        win.webContents.send('ui:focusEditorTab', {
-          tabId: chatTarget.tabId,
-          worktreeId,
-          paneKey: args.paneKey,
-          userInitiated: true
-        })
-        return
-      }
-      if (!paneTarget) {
-        return
-      }
-      // Stable leaf IDs select the exact split pane.
-      win.webContents.send('ui:focusTerminal', {
-        tabId: paneTarget.tabId,
-        worktreeId,
-        leafId: paneTarget.leafId,
-        ackPaneKeyOnSuccess: args.paneKey,
-        flashFocusedPane: true,
-        scrollToBottomIfOutputSinceLastView: true
-      })
+      void openNotificationClickRoute(clickRoute, workspaceIdentity)
     }
     notification.on('click', clickHandler)
   }

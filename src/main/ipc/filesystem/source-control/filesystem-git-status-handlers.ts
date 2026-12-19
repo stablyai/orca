@@ -30,7 +30,7 @@ import {
   getLocalGitOptionsForRepo,
   getLocalRepoForRegisteredWorktree
 } from '../../worktrees/local-worktree-runtime-options'
-import { getWorktreeSharedLinkPaths } from '../../../git/worktrees/content-paths/worktree-shared-directories'
+import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { applyGitStatusUpstreamRefWatchRequest } from '../../worktrees/git/git-status-upstream-ref-watch-request'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import {
@@ -47,13 +47,11 @@ import {
   runAsWslUserAct
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
-export async function registerFilesystemGitStatusHandlers(
+export function registerFilesystemGitStatusHandlers(
   context: FilesystemHandlerContext,
   ipc: IpcHandleRegistrar = ipcMain
-): Promise<void> {
+): void {
   const { store, gitStatusCancellations } = context
-  const { registerFilesystemGitHistoryHandlers } = await import('./filesystem-git-history-handlers')
-  registerFilesystemGitHistoryHandlers(context, ipc)
   ipc.handle(
     'git:status',
     async (
@@ -64,6 +62,7 @@ export async function registerFilesystemGitStatusHandlers(
         admissionTier?: GitAdmissionTier
         includeIgnored?: boolean
         includeLineStats?: boolean
+        includeUpstreamStatus?: boolean
         bypassEffectiveUpstreamNegativeCache?: boolean
         reuseLineStats?: boolean
         branchLineTotalMergeBase?: string
@@ -77,6 +76,7 @@ export async function registerFilesystemGitStatusHandlers(
         includeIgnored: args.includeIgnored ?? false,
         admissionTier: args.admissionTier ?? ('status' as const),
         ...(args.includeLineStats === false ? { includeLineStats: false } : {}),
+        ...(args.includeUpstreamStatus === false ? { includeUpstreamStatus: false } : {}),
         ...(args.reuseLineStats === true ? { reuseLineStats: true } : {}),
         ...(args.branchLineTotalMergeBase === undefined
           ? {}
@@ -92,6 +92,7 @@ export async function registerFilesystemGitStatusHandlers(
         const wakeDistros = args.wakeWslDistro
           ? await wslWakeDistrosForWorktree(store, args.worktreePath)
           : []
+        const actStartedAt = performance.now()
         const status = await runAsWslUserAct(wakeDistros, async () => {
           // Background poll: its Git or UNC read would boot a stopped WSL distro (E9).
           await assertWslUncPathRunning(args.worktreePath)
@@ -100,7 +101,7 @@ export async function registerFilesystemGitStatusHandlers(
           const repo = getLocalRepoForRegisteredWorktree(store, args.worktreePath, worktreePath)
           const gitOptions = getLocalGitOptionsForRepo(store, repo)
           await assertWslUncPathRunning(worktreePath, gitOptions.wslDistro)
-          const sharedLinkPaths = repo ? getWorktreeSharedLinkPaths(repo) : []
+          const sharedLinkPaths = repo ? await getWorktreeSharedLinkPathsAsync(repo) : []
           return getStatus(worktreePath, {
             ...options,
             ...gitOptions,
@@ -108,7 +109,7 @@ export async function registerFilesystemGitStatusHandlers(
           })
         })
         for (const distro of wakeDistros) {
-          noteWslDistroWokenForPath(args.worktreePath, distro)
+          noteWslDistroWokenForPath(args.worktreePath, distro, actStartedAt)
         }
         return status
       } catch (error) {

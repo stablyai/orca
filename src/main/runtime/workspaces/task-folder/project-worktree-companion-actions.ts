@@ -1,27 +1,24 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
-import { readLocalFilePrefix } from '../../../filesystem/local-file-io/local-regular-file-read'
+import {
+  assertMemberIdentity,
+  reviewedStatus,
+  prepareReviewedCommit
+} from './reviewed-member-action'
+import { gitReportedPath, literalPathspec } from '../../../git/source-control/git-pathspec'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
 import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/git-push-target-resolution'
-import { normalizeForgeWebHost } from '../../../../shared/git/remotes/git-remote-host-alias'
+import { buildComparePrUrl } from './companion-compare-url'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { assertSafeGitArg, runTaskFolderGit } from './task-folder-git'
+import { readUntrackedTextPreview } from './companion-untracked-text-preview'
 
 const MAX_DIFF_PREVIEW_BYTES = 48_000
 // Desktop Store or a host runtime's store: both answer host-qualified worktree metadata.
 type CompanionMetaStore = Parameters<typeof readWorktreeMetaForHost>[0]
-
-async function readUntrackedTextPreview(filePath: string): Promise<string | null> {
-  const fh = await fs.open(filePath, 'r')
-  try {
-    const prefix = await readLocalFilePrefix(fh, MAX_DIFF_PREVIEW_BYTES)
-    return isBinaryBuffer(prefix) ? null : prefix.toString('utf8')
-  } finally {
-    await fh.close()
-  }
-}
 
 /** A Git member checkout recorded in this host's Task Folder workspace, matched by its root path. */
 export function findCompanionGitMember(
@@ -42,6 +39,8 @@ export async function commitCompanionMember(args: {
   worktreeId: string
   memberRootPath: string
   message: string
+  expectedStatus?: string
+  selectedPaths?: string[]
   stageAllIfIndexEmpty?: boolean
 }): Promise<{ commitHash: string; committedStagedOnly: boolean }> {
   const trimmedMessage = args.message.trim()
@@ -53,86 +52,11 @@ export async function commitCompanionMember(args: {
     throw new Error('Companion repository not found in this workspace')
   }
 
-  const stagedNames = (
-    await runTaskFolderGit(member.checkoutPath, ['diff', '--cached', '--name-only'])
-  )
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-
-  let committedStagedOnly = true
-  if (stagedNames.length === 0) {
-    if (args.stageAllIfIndexEmpty === false) {
-      throw new Error('No staged changes to commit')
-    }
-    await runTaskFolderGit(member.checkoutPath, ['add', '-A'])
-    committedStagedOnly = false
-  }
-
+  const committedStagedOnly = await prepareReviewedCommit(member, args)
+  await assertMemberIdentity(member)
   await runTaskFolderGit(member.checkoutPath, ['commit', '-m', trimmedMessage])
-  const hash = (
-    await runTaskFolderGit(member.checkoutPath, ['rev-parse', '--short', 'HEAD'])
-  ).trim()
+  const hash = await runTaskFolderGit(member.checkoutPath, ['rev-parse', '--short', 'HEAD'])
   return { commitHash: hash, committedStagedOnly }
-}
-
-function normalizeRepoPath(rawPath: string): string {
-  return rawPath.replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '')
-}
-
-function buildComparePrUrl(remoteUrl: string, branch: string): string | null {
-  const trimmed = remoteUrl.trim().replace(/^git\+/i, '')
-  let protocol: 'http:' | 'https:' = 'https:'
-  let host: string | undefined
-  let repoPath: string | undefined
-
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
-    try {
-      const parsed = new URL(trimmed)
-      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-        protocol = parsed.protocol
-        // Use parsed.host (never userinfo) so embedded HTTPS credentials never leak into browser URLs.
-        host = parsed.host.toLowerCase()
-      } else if (parsed.protocol === 'ssh:' || parsed.protocol === 'git:') {
-        host = normalizeForgeWebHost(parsed.hostname)
-      } else {
-        return null
-      }
-      repoPath = normalizeRepoPath(parsed.pathname)
-    } catch {
-      return null
-    }
-  } else {
-    // Reject `@`, `?`, `#`, `\` inside host/path so malformed SCP remotes cannot inject userinfo or queries.
-    const sshMatch = /^[^@/\s]+@(\[[^\]]+\]|[^:@/?#\\\s]+):([^?#\\\s]+)$/.exec(trimmed)
-    host = sshMatch?.[1] ? normalizeForgeWebHost(sshMatch[1]) : undefined
-    repoPath = sshMatch?.[2] ? normalizeRepoPath(sshMatch[2]) : undefined
-  }
-  if (!host || !repoPath) {
-    return null
-  }
-  const encodedBranch = encodeURIComponent(branch)
-  let candidate: string
-  if (host.includes('gitlab')) {
-    candidate = `${protocol}//${host}/${repoPath}/-/merge_requests/new?merge_request[source_branch]=${encodedBranch}`
-  } else if (host.includes('bitbucket')) {
-    candidate = `${protocol}//${host}/${repoPath}/pull-requests/new?source=${encodedBranch}`
-  } else {
-    candidate = `${protocol}//${host}/${repoPath}/compare/${encodedBranch}?expand=1`
-  }
-  try {
-    const validated = new URL(candidate)
-    if (
-      (validated.protocol !== 'https:' && validated.protocol !== 'http:') ||
-      validated.username ||
-      validated.password
-    ) {
-      return null
-    }
-    return validated.toString()
-  } catch {
-    return null
-  }
 }
 
 async function readGitConfigValue(checkoutPath: string, key: string): Promise<string> {
@@ -193,37 +117,38 @@ export async function pushCompanionMember(args: {
   store: CompanionMetaStore
   worktreeId: string
   memberRootPath: string
+  expectedStatus?: string
 }): Promise<{ branch: string; remote: string; compareUrl: string | null }> {
   const member = findCompanionGitMember(args.store, args.worktreeId, args.memberRootPath)
   if (!member) {
     throw new Error('Companion repository not found in this workspace')
   }
-  const branch = (
-    await runTaskFolderGit(member.checkoutPath, ['rev-parse', '--abbrev-ref', 'HEAD'])
-  ).trim()
-  if (!branch || branch === 'HEAD') {
+  await assertMemberIdentity(member)
+  const runMemberGit = async (gitArgs: string[]): Promise<{ stdout: string }> => ({
+    stdout: await runTaskFolderGit(member.checkoutPath, gitArgs)
+  })
+  const branch = await getGitCurrentBranchNameStrict(runMemberGit)
+  if (!branch) {
     throw new Error('Cannot push detached HEAD; checkout a branch first')
   }
 
-  const resolution = await resolveConfiguredGitPushTarget(async (gitArgs) => ({
-    stdout: await runTaskFolderGit(member.checkoutPath, gitArgs)
-  }))
+  const resolution = await resolveConfiguredGitPushTarget(runMemberGit)
   if (resolution.kind === 'rejected') {
     throw new Error(resolution.message)
   }
 
+  const status = await reviewedStatus(member, args.expectedStatus)
+  if (branch !== status.branch) {
+    throw new Error('The branch changed. Refresh before pushing.')
+  }
+  const sourceRef = `refs/heads/${branch}`
   let effectiveRemote: string
+  const pushFlags: string[] = []
   let destinationBranch = assertSafeGitArg(branch, 'branch')
   if (resolution.kind === 'target') {
     effectiveRemote = assertSafeGitArg(resolution.remote, 'remote')
     const safeRefspec = assertSafeGitArg(resolution.refspec, 'refspec')
     destinationBranch = extractDestinationBranch(safeRefspec, destinationBranch)
-    await runTaskFolderGit(member.checkoutPath, [
-      'push',
-      '--end-of-options',
-      effectiveRemote,
-      safeRefspec
-    ])
   } else {
     effectiveRemote = assertSafeGitArg(
       resolution.remote ??
@@ -233,12 +158,21 @@ export async function pushCompanionMember(args: {
     const shouldSetUpstream =
       Boolean(resolution.remote) ||
       !(await hasConfiguredUpstream(member.checkoutPath, destinationBranch))
-    const pushArgs = shouldSetUpstream
-      ? ['push', '-u', '--end-of-options', effectiveRemote, `HEAD:refs/heads/${destinationBranch}`]
-      : ['push', '--end-of-options', effectiveRemote, `HEAD:${destinationBranch}`]
-    await runTaskFolderGit(member.checkoutPath, pushArgs)
+    if (shouldSetUpstream) {
+      pushFlags.push('-u')
+    }
+    if (resolution.requireAbsentRemoteBranch) {
+      pushFlags.push(`--force-with-lease=refs/heads/${resolution.requireAbsentRemoteBranch}:`)
+    }
   }
-
+  await assertMemberIdentity(member)
+  await runTaskFolderGit(member.checkoutPath, [
+    'push',
+    ...pushFlags,
+    '--end-of-options',
+    effectiveRemote,
+    `${sourceRef}:refs/heads/${destinationBranch}`
+  ])
   const pushUrl = (
     await runTaskFolderGit(member.checkoutPath, [
       'remote',
@@ -265,18 +199,9 @@ export async function pushCompanionMember(args: {
   }
 }
 
-export async function getCompanionFileDiff(args: {
-  store: CompanionMetaStore
-  worktreeId: string
-  memberRootPath: string
-  filePath: string
-  untracked?: boolean
-}): Promise<{ diff: string }> {
-  const member = findCompanionGitMember(args.store, args.worktreeId, args.memberRootPath)
-  if (!member) {
-    throw new Error('Repository not found in this workspace')
-  }
-  const normalizedRel = args.filePath.replaceAll('\\', '/').replace(/^\.\//, '')
+function checkedDiffPath(filePath: string, root: string): string {
+  // Status paths are Git-reported; a POSIX backslash is part of the name, not a separator.
+  const normalizedRel = gitReportedPath(filePath, root, {}).replace(/^\.\//, '')
   if (
     !normalizedRel ||
     normalizedRel.startsWith('/') ||
@@ -285,29 +210,85 @@ export async function getCompanionFileDiff(args: {
     throw new Error('Invalid file path')
   }
 
+  return normalizedRel
+}
+
+export async function getCompanionFileDiff(args: {
+  store: CompanionMetaStore
+  worktreeId: string
+  memberRootPath: string
+  filePath: string
+  oldPath?: string
+  untracked?: boolean
+}): Promise<{ diff: string }> {
+  const member = findCompanionGitMember(args.store, args.worktreeId, args.memberRootPath)
+  if (!member) {
+    throw new Error('Repository not found in this workspace')
+  }
+  await assertMemberIdentity(member)
+  const normalizedRel = checkedDiffPath(args.filePath, member.checkoutPath)
   if (args.untracked) {
     const rootReal = await fs.realpath(member.checkoutPath)
     const candidate = path.join(rootReal, ...normalizedRel.split('/'))
-    const fileReal = await fs.realpath(candidate)
+    // Resolve parent links for containment, but preview a final symlink as Git stores it.
+    const parent = await fs.realpath(path.dirname(candidate))
+    const fileReal = path.join(parent, path.basename(candidate))
     const rel = path.relative(rootReal, fileReal)
-    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+    if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
       throw new Error('File path outside repository root')
     }
-    const stat = await fs.stat(fileReal)
-    const text = stat.isDirectory() ? null : await readUntrackedTextPreview(fileReal)
+    const stat = await fs.lstat(fileReal)
+    const truncated = stat.size > MAX_DIFF_PREVIEW_BYTES
+    const text = stat.isSymbolicLink()
+      ? await fs.readlink(fileReal)
+      : stat.isFile()
+        ? await readUntrackedTextPreview(fileReal, MAX_DIFF_PREVIEW_BYTES, truncated, stat)
+        : null
     if (text === null) {
       return { diff: '' }
     }
-    const suffix = stat.size > MAX_DIFF_PREVIEW_BYTES ? '\n... (file preview truncated)' : ''
+    const suffix = truncated ? '\n... (file preview truncated)' : ''
     const lines = text.split('\n').map((line) => `+${line}`)
     return { diff: `--- /dev/null\n+++ b/${normalizedRel}\n${lines.join('\n')}${suffix}` }
   }
 
+  const pathspec = literalPathspec(normalizedRel, member.checkoutPath, {})
+  const stagedPaths = [pathspec]
+  if (args.oldPath) {
+    stagedPaths.push(
+      literalPathspec(checkedDiffPath(args.oldPath, member.checkoutPath), member.checkoutPath, {})
+    )
+  }
   const [stagedDiff, unstagedDiff] = await Promise.all([
-    runTaskFolderGit(member.checkoutPath, ['diff', '--cached', '--', normalizedRel]).catch(
-      () => ''
-    ),
-    runTaskFolderGit(member.checkoutPath, ['diff', '--', normalizedRel]).catch(() => '')
+    runTaskFolderGit(member.checkoutPath, [
+      '-c',
+      'core.quotePath=false',
+      '-c',
+      'diff.mnemonicPrefix=false',
+      '-c',
+      'diff.noprefix=false',
+      'diff',
+      '--no-ext-diff',
+      '--no-textconv',
+      '--no-color',
+      '--cached',
+      '--',
+      ...stagedPaths
+    ]),
+    runTaskFolderGit(member.checkoutPath, [
+      '-c',
+      'core.quotePath=false',
+      '-c',
+      'diff.mnemonicPrefix=false',
+      '-c',
+      'diff.noprefix=false',
+      'diff',
+      '--no-ext-diff',
+      '--no-textconv',
+      '--no-color',
+      '--',
+      pathspec
+    ])
   ])
   const diff =
     stagedDiff.trim() && unstagedDiff.trim()
@@ -317,7 +298,7 @@ export async function getCompanionFileDiff(args: {
         : unstagedDiff
   const trimmed =
     diff.length > MAX_DIFF_PREVIEW_BYTES
-      ? `${diff.slice(0, MAX_DIFF_PREVIEW_BYTES)}\n... (diff truncated)`
+      ? `${sliceAtCodeUnitLimit(diff, MAX_DIFF_PREVIEW_BYTES)}\n... (diff truncated)`
       : diff
   return { diff: trimmed }
 }

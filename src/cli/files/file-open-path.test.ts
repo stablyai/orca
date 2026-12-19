@@ -37,6 +37,8 @@ const ROOT_TARGET_ERROR = 'The selected worktree root is a directory, not a file
 
 it.each([
   { isRemote: false, typedPath: './App.tsx', expected: 'src/App.tsx' },
+  { isRemote: false, typedPath: '../README.md', expected: 'README.md' },
+  { isRemote: false, typedPath: '..', expected: ROOT_TARGET_ERROR },
   { isRemote: true, typedPath: './App.tsx', expected: 'App.tsx' },
   { isRemote: true, typedPath: '.', expected: ROOT_TARGET_ERROR },
   { isRemote: true, typedPath: './', expected: ROOT_TARGET_ERROR }

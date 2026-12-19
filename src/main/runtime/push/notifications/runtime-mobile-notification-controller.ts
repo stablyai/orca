@@ -1,4 +1,3 @@
-import { agentSessionExecutionLocationsEqual } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   NotificationAttentionReadFrontiers,
   notificationWasAcknowledged
@@ -11,9 +10,10 @@ import {
 import { reserveNotificationCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type {
-  StructuredAttentionOrigin,
-  StructuredAttentionState
+import {
+  structuredPromptNoLongerPending,
+  type StructuredAttentionOrigin,
+  type StructuredAttentionState
 } from '../../../../shared/agent-session/view/agent-session-attention'
 import type {
   MobilePushTestResult,
@@ -28,6 +28,7 @@ import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-sur
 import { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
 import { DesktopClientPresenceTracker } from './desktop-client-presence-tracker'
 import type { DeliveredNotificationIdentity } from '../../../../shared/notifications/mobile-notification-identity'
+import { unscopeSharedFolderWorkspaceKey } from '../../../../shared/workspace/identity/shared-folder-workspace-id'
 
 export type MobileNotificationDispatchEvent = {
   type: 'notification'
@@ -79,9 +80,10 @@ export type OwnerNotice = {
   id: string
   title: string
   body: string
-  /** Where a phone opens on tap. */
+  /** Where a tap on a phone or a click on the desktop banner opens; with `botId`, that bot's item or home. */
   worktreeId?: string
   paneKey?: string
+  botId?: string
   /** False when the phone already hears it another way, like a failed turn's own push. */
   phone?: false
   /** False when this host's windows already show it, like an access request's toast. */
@@ -265,15 +267,14 @@ export class RuntimeMobileNotificationController {
   }
 
   reconcileStructuredPromptAttention(state: StructuredAttentionState): void {
-    const pending = new Set(state.pendingPromptIds)
+    const workspaceId = unscopeSharedFolderWorkspaceKey(state.scope.workspaceId)
+    const next =
+      workspaceId === state.scope.workspaceId
+        ? state
+        : { ...state, scope: { ...state.scope, workspaceId } }
     for (const delivery of this.dismissalStore?.liveDeliveries() ?? []) {
-      const origin = delivery.structuredOrigin
       if (
-        origin?.cause.kind === 'prompt' &&
-        origin.sessionId === state.sessionId &&
-        agentSessionExecutionLocationsEqual(origin.scope, state.scope) &&
-        delivery.executionHost === state.executionHost &&
-        !pending.has(origin.cause.promptId)
+        structuredPromptNoLongerPending(delivery.structuredOrigin, delivery.executionHost, next)
       ) {
         this.retireDelivery(delivery)
       }
@@ -301,15 +302,7 @@ export class RuntimeMobileNotificationController {
    * A banner here and a push to phones, under the notifications switch, once per cooldown for each id.
    * Phones get the 'plugin' source, which every gateway takes and which carries no agent state.
    */
-  dispatchOwnerNotice(
-    notice: OwnerNotice,
-    settings:
-      | Pick<
-          NotificationSettings,
-          'enabled' | 'customSoundId' | 'customSoundPath' | 'customSoundVolume'
-        >
-      | undefined
-  ): void {
+  dispatchOwnerNotice(notice: OwnerNotice, settings: NotificationSettings | undefined): void {
     const now = Date.now()
     if (
       settings?.enabled === false ||
@@ -317,14 +310,21 @@ export class RuntimeMobileNotificationController {
     ) {
       return
     }
-    const { id, title, body, worktreeId, paneKey } = notice
+    const { id, title, body, worktreeId, paneKey, botId } = notice
     if (notice.desktop !== false) {
       const sound = settings && {
         id: getEffectiveNotificationSoundId(settings),
         volume: settings.customSoundVolume
       }
       try {
-        getRuntimeDesktopSurface().showNotification({ title, body, sound })
+        getRuntimeDesktopSurface().showNotification({
+          title,
+          body,
+          sound,
+          worktreeId,
+          paneKey,
+          botId
+        })
       } catch {
         // Headless runtimes still relay the notice to phones.
       }

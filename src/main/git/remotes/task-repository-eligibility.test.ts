@@ -102,6 +102,12 @@ it.each([
     authFailure: undefined
   },
   {
+    reason: 'a userless SSH alias with a leading slash that could not be expanded',
+    origin: gitLabOrigin,
+    mirror: 'orca-fixture-unexpanded-alias:/acme/widgets.git',
+    authFailure: undefined
+  },
+  {
     reason: 'an enterprise auth inventory without output',
     origin: gitLabOrigin,
     mirror,

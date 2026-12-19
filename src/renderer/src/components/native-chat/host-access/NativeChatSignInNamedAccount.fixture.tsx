@@ -45,6 +45,25 @@ function NamedAccountNotices() {
     <div className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} space-y-5 p-3`}>
       <section className="space-y-2">
         <h3 className="text-2xs font-semibold tracking-wide text-muted-foreground uppercase">
+          Named host · Claude not signed in on Local Windows
+        </h3>
+        <Composer
+          agentLabel="Claude"
+          account="system"
+          setup={{
+            ...managedBase,
+            signIn: {
+              signingIn: false,
+              signedIn: false,
+              signIn: () => {},
+              loginCommand: 'claude /login'
+            },
+            hostLabel: 'Local Windows'
+          }}
+        />
+      </section>
+      <section className="space-y-2">
+        <h3 className="text-2xs font-semibold tracking-wide text-muted-foreground uppercase">
           Named account · Claude not signed in
         </h3>
         <Composer

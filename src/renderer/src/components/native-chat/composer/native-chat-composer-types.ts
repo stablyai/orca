@@ -40,7 +40,10 @@ export function nativeChatMentionValue(mention: NativeChatRoomMention): string {
 }
 
 export type NativeChatComposerRoom = {
-  replies?: (draft: string) => React.ReactNode
+  replies?: {
+    label: (draft: string) => string
+    render: (label: string) => React.ReactNode
+  }
   mentions: readonly NativeChatRoomMention[]
   placeholder: string
   withFiles?: true
@@ -141,5 +144,11 @@ export type NativeChatComposerHandle = {
    *  send it to the agent as a message. */
   notesBlocked?: () => 'unavailable' | 'images' | 'editing' | 'goal' | 'command' | null
   /** Attaches an image Orca drew as a chip, like a paste; resolves its attachment id. */
-  attachGeneratedImage?: (image: Blob) => Promise<string | null>
+  attachGeneratedImage?: (
+    image: Blob,
+    generated?: NativeChatGeneratedImageBytes
+  ) => Promise<string | null>
 }
+
+/** An image Orca drew, read ahead: its PNG bytes, and the file name it is saved under. */
+export type NativeChatGeneratedImageBytes = { png?: Uint8Array; fileName?: string }

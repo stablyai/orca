@@ -11,6 +11,7 @@ import { pushSearchMatch, sortedSearchFiles } from './text-search-match-accumula
 import {
   splitSearchGlobPatterns,
   toGitGlobPathspecs,
+  toRgExcludeGlobs,
   toRgIncludeGlobs
 } from './text-search-glob-patterns'
 import {
@@ -55,26 +56,19 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
     '--json',
     '--hidden',
     '--max-filesize',
-    `${Math.floor(SEARCH_MAX_FILE_SIZE / 1024 / 1024)}M`
+    `${Math.floor(SEARCH_MAX_FILE_SIZE / 1024 / 1024)}M`,
+    ...(!opts.caseSensitive ? ['--ignore-case'] : []),
+    ...(opts.wholeWord ? ['--word-regexp'] : []),
+    ...ripgrepPatternModeArgs(query, opts.useRegex),
+    ...toRgIncludeGlobs(opts.includePattern ?? '').flatMap((glob) => ['--glob', glob]),
+    ...toRgExcludeGlobs(opts.excludePattern ?? '').flatMap((glob) => ['--glob', glob]),
+    // Last so a broad include like `*` cannot re-include VCS metadata; later rg globs win.
+    '--glob',
+    '!{.git,.jj}',
+    '--',
+    query,
+    target
   ]
-  if (!opts.caseSensitive) {
-    args.push('--ignore-case')
-  }
-  if (opts.wholeWord) {
-    args.push('--word-regexp')
-  }
-  args.push(...ripgrepPatternModeArgs(query, opts.useRegex))
-  for (const glob of toRgIncludeGlobs(opts.includePattern ?? '')) {
-    args.push('--glob', glob)
-  }
-  if (opts.excludePattern) {
-    for (const pat of splitSearchGlobPatterns(opts.excludePattern, 'rg')) {
-      args.push('--glob', `!${pat}`)
-    }
-  }
-  // Last so a broad include like `*` cannot re-include VCS metadata; later rg globs win.
-  args.push('--glob', '!{.git,.jj}')
-  args.push('--', query, target)
   return args
 }
 
@@ -157,21 +151,14 @@ export function buildGitGrepArgs(query: string, opts: SearchOptionsLike): string
     '--null',
     '--no-color',
     '--untracked',
-    '--no-recurse-submodules'
+    '--no-recurse-submodules',
+    ...(!opts.caseSensitive ? ['-i'] : []),
+    ...(opts.wholeWord ? ['-w'] : []),
+    opts.useRegex ? '--extended-regexp' : '--fixed-strings',
+    '-e',
+    query,
+    '--'
   ]
-  if (!opts.caseSensitive) {
-    gitArgs.push('-i')
-  }
-  if (opts.wholeWord) {
-    gitArgs.push('-w')
-  }
-  if (!opts.useRegex) {
-    gitArgs.push('--fixed-strings')
-  } else {
-    gitArgs.push('--extended-regexp')
-  }
-
-  gitArgs.push('-e', query, '--')
 
   let hasPathspecs = false
   let hasIncludePathspecs = false

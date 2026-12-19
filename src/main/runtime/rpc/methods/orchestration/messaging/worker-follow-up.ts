@@ -5,11 +5,8 @@ import {
 /** A message to a worker that finished becomes its next Task: worker-start run for the sender, on that same worker.
  *  Open workers take it in place, closed ones reopen in their saved conversation, and agents that keep none start fresh. */
 
-import { dispatchItemUid } from '../../../../../bots/bot-item-dispatch-facts'
-import { resolveItem } from '../../bots-items-write-support'
 import { BOT_ITEM_ORIGIN_PREFIX } from '../../bots-items-worker-origin'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import { parseWorkerTerminalPriorOwnerIds } from '../../../../orchestration/db/pane-key-match'
 import {
   carryWorkerResumeSession,
   resolveWorkerLineage
@@ -29,6 +26,13 @@ import {
   chooseWorkerFollowUpPlacement,
   type WorkerFollowUpDelivery
 } from '../worker/follow-up/worker-follow-up-choice'
+import { assertSameItem } from './worker-follow-up-item'
+
+export {
+  assertFollowUpForItem,
+  dropWorkingWorkerSameItem,
+  splitForItem
+} from './worker-follow-up-item'
 
 export type WorkerFollowUpPlan =
   | { kind: 'steer'; dispatchId: string }
@@ -64,96 +68,6 @@ export function planWorkerFollowUp(
     (id) => Boolean(db.getFederatedDispatch(id)),
     (id) => Boolean(db.getWorkerDispatch(id))
   )
-}
-
-/** `send --to dispatch:<id> --item <n>`: new work for that item, which only a follow-up can take, so
- *  the item leaves the mail's params; item mail's `--file` never goes with it. */
-export function splitForItem<P extends { item?: string; files?: string[] }>(
-  to: string,
-  params: P
-): { forItem: string | undefined; params: P } {
-  const forItem = to.startsWith('dispatch:') ? params.item : undefined
-  if (forItem === undefined) {
-    return { forItem, params }
-  }
-  if (params.files?.length) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      "--file goes with --to bot:<name> --item <n>. A worker's new work names its files in --body. Nothing was sent.",
-      { effectsApplied: false }
-    )
-  }
-  return { forItem, params: { ...params, item: undefined } }
-}
-
-/** `send --to dispatch: --item`: only a finished worker's follow-up takes work for an item; a working
- *  worker's report would answer for both. Refused before anything is sent. */
-export function assertFollowUpForItem(forItem: string | undefined, followsUp: boolean): void {
-  if (forItem !== undefined && !followsUp) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      "--item gives a finished worker on this computer a follow-up for that item, and this one can't take one now: it is still working, runs on another computer, or another send just gave it work. Wait for its report, or start one with `orchestration worker-start --item <n>`. Nothing was sent.",
-      { effectsApplied: false }
-    )
-  }
-}
-
-/** A worker on one item, by its start or a link to any of its steps, never takes another's: its
- *  lineage would then speak for both items. */
-async function assertSameItem(
-  ctx: FollowUpContext,
-  db: OrchestrationDb,
-  plan: Extract<WorkerFollowUpPlan, { kind: 'start' }>,
-  forItem: string
-): Promise<void> {
-  const store = ctx.runtime.botItems.store()
-  const item = await resolveItem(store, forItem)
-  // Walk every step in this worker's lineage (addressed, latest, and earlier terminal owners);
-  // cycle-safe via `steps` so long-lived single-item workers never hit an arbitrary step ceiling.
-  const steps = new Set<string>()
-  let elsewhere = false
-  let unchecked = false
-  const walk = (start: string): void => {
-    let id: string | null = start
-    for (; id && !steps.has(id) && !elsewhere;) {
-      steps.add(id)
-      elsewhere = (dispatchItemUid(db, id) ?? item.uid) !== item.uid
-      id = db.getDispatchContextById(id)?.follow_up_of_dispatch_id ?? null
-    }
-  }
-  walk(plan.addressed)
-  walk(plan.latest.id)
-  const savedOwners = plan.resource?.prior_owner_dispatch_ids ?? '[]'
-  const owners = elsewhere ? [] : parseWorkerTerminalPriorOwnerIds(savedOwners)
-  // An unreadable list, as the terminal's release treats it, can't be checked.
-  unchecked ||= owners === null
-  if (owners) {
-    for (const owner of owners) {
-      walk(owner)
-      if (elsewhere) {
-        break
-      }
-    }
-  }
-  if (unchecked && !elsewhere) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      `This worker's history is too long to check that it worked only for item ${item.number}. Start one for it with \`orchestration worker-start --item ${item.number}\`. Nothing was sent.`,
-      { effectsApplied: false }
-    )
-  }
-  const allSteps = [...steps]
-  for (let offset = 0; offset < allSteps.length && !elsewhere; offset += 500) {
-    const chunk = allSteps.slice(offset, offset + 500)
-    elsewhere = (await store.itemsLinking('dispatch', chunk, 2)).some((uid) => uid !== item.uid)
-  }
-  if (elsewhere) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      `This worker has worked for another item, so it can't take work for item ${item.number}. Start one for it with \`orchestration worker-start --item ${item.number}\`. Nothing was sent.`,
-      { effectsApplied: false }
-    )
-  }
 }
 
 export async function startWorkerFollowUp(args: {
@@ -210,8 +124,8 @@ export async function startWorkerFollowUp(args: {
             ...placement,
             ...(reopen
               ? {
-                  reopen: async (dispatchId: string) => {
-                    const reopened = await reopen(dispatchId)
+                  reopen: async (dispatchId, launchPreferences) => {
+                    const reopened = await reopen(dispatchId, launchPreferences)
                     freshInstead = reopened === null
                     return reopened
                   }

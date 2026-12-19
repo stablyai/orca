@@ -24,6 +24,10 @@ import { SourceControlTextActionAgentPicker } from '../source-control/text-actio
 import { replayGlobalTextModelEdits } from '../source-control/text-actions/source-control-text-action-model-replay'
 import { VoiceCleanupConsentDialog } from './VoiceCleanupConsentDialog'
 import { VoiceCleanupInstructionsSetting } from './VoiceCleanupInstructionsSetting'
+import {
+  dictationCleanupActionAgentId,
+  planVoiceCleanupAgentChange
+} from './voice-cleanup-agent-change'
 
 const DEFAULT_AGENT_VALUE = '__default_agent__'
 
@@ -79,23 +83,25 @@ export function VoiceCleanupSettings({
   const writeAgent = (selection: string | null): Promise<void> =>
     writeSourceControlAiSettings((current) => ({
       actions: setSourceControlActionDefault(current.actions, 'dictationCleanup', {
-        agentId: selection === null ? null : isTuiAgent(selection) ? selection : CUSTOM_AGENT_ID
+        agentId: dictationCleanupActionAgentId(selection)
       })
     }))
 
+  const showNoAgent = (): void => {
+    toast.error(
+      t('components.settings.voice.cleanup.noAgent', 'No agent can run AI cleanup. Pick one below.')
+    )
+  }
+
   const pickAgent = (value: string): void => {
     const selection = value === DEFAULT_AGENT_VALUE ? null : value
-    const next = resolveDictationCleanupAgent({
-      ...settings,
-      sourceControlAi: {
-        ...config,
-        actions: setSourceControlActionDefault(config.actions, 'dictationCleanup', {
-          agentId: selection === null || isTuiAgent(selection) ? selection : CUSTOM_AGENT_ID
-        })
-      }
-    })
-    if (on && next && next !== voiceSettings.aiCleanupConsentAgent) {
-      setPending({ agentId: next, selection })
+    const plan = planVoiceCleanupAgentChange({ settings, voiceSettings, selection })
+    if (plan.kind === 'confirm') {
+      setPending({ agentId: plan.agentId, selection })
+      return
+    }
+    if (plan.kind === 'unavailable') {
+      showNoAgent()
       return
     }
     void writeAgent(selection).catch(saveFailed)
@@ -109,12 +115,7 @@ export function VoiceCleanupSettings({
     } else if (agentId) {
       setPending({ agentId, selection: selectedAgent })
     } else {
-      toast.error(
-        t(
-          'components.settings.voice.cleanup.noAgent',
-          'No agent can run AI cleanup. Pick one below.'
-        )
-      )
+      showNoAgent()
     }
   }
 
@@ -143,7 +144,7 @@ export function VoiceCleanupSettings({
           label={t('components.settings.voice.cleanup.label', 'AI cleanup')}
           description={t(
             'components.settings.voice.cleanup.description',
-            'Fixes punctuation, numbers and spoken corrections before text lands. Sends the text to {{agent}}, never audio.',
+            'Send text, never audio, to {{agent}} to fix punctuation, numbers and spoken corrections.',
             { agent: agentLabel || t('components.settings.voice.cleanup.anAgent', 'an AI agent') }
           )}
           checked={on}
@@ -201,7 +202,7 @@ export function VoiceCleanupSettings({
               }}
               description={t(
                 'settings.chat.names.customCommandDescription',
-                'Command line shared by recipes that select Custom command. Use {prompt} to pass the input as an argument; otherwise it is piped to stdin.'
+                'Shared by Custom command recipes. Pass input with {prompt} or omit it to use stdin.'
               )}
             />
           </div>

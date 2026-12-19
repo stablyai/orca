@@ -8,9 +8,14 @@ import {
 } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION,
+  AGENT_SESSION_MODEL_SWITCHED_PRESENTATION,
   providerSwitchDividerItemId,
   type AgentSessionProviderHandoff
 } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { getAgentSessionOptionLaunchCatalog } from '../../../../shared/agent-session/options/agent-session-option-catalog'
+import { unlistedModelLabel } from '../../../../shared/agent-session/options/model-catalog/model-id-label'
+import { listedModelDescribing } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
+import { savedAgentSessionCatalogModels } from '../options/structured-agent-session-pick-reply'
 import {
   encodePersistedAgentSessionProviderHandleChain,
   type StructuredAgentId
@@ -22,10 +27,12 @@ import { isAgentChatPermissionChoice } from '../../../../shared/agent-launch/per
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import {
   agentChatPermissionModes,
+  chatAsksNoApprovals,
   savedChatPermissionMode
 } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { projectStructuredAgentSessionMessages } from '../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { buildAgentSessionHandoffContext } from '../../../../shared/native-chat/transcript/agent-session-handoff-context'
+import { formatAgentSessionHandoffState } from '../../../../shared/native-chat/transcript/agent-session-handoff-state'
 import { projectSavedChatContextItems } from '../../conversation-context/agent-session-saved-prompt-text'
 import {
   readMissingContinuedExcerpts,
@@ -162,8 +169,13 @@ export function queuedPickApprovalRefusal(
 export function queuedPickPermissionMode(
   agent: StructuredAgentId,
   pickedMode: string | undefined,
-  currentMode: string | undefined
+  current: AgentSessionRecord,
+  configuredMode?: (agent: StructuredAgentId, record: AgentSessionRecord) => string | null
 ): string | undefined {
+  // An agent that asks no approvals has no mode to carry, so `agent` gets its configured default.
+  const currentMode = chatAsksNoApprovals(current.provider)
+    ? (configuredMode?.(agent, current) ?? undefined)
+    : current.permissionMode
   const picked = resolveCompatiblePermissionMode(agent, pickedMode, currentMode)
   const breadth = (mode: string | undefined) => PERMISSION_BREADTH.indexOf(mode ?? '')
   return breadth(picked) > Math.max(breadth(currentMode), 0)
@@ -171,30 +183,21 @@ export function queuedPickPermissionMode(
     : picked
 }
 
-export async function appendHarnessSwitchDivider(
-  journal: AgentSessionJournal,
-  args: {
-    dividerItemId: string
-    fromProvider: StructuredAgentId
-    toProvider: StructuredAgentId
-    toModel?: string
-    fence: number
-  }
-): Promise<void> {
-  await journal.appendItem(
-    { provider: 'orca', clientMessageId: args.dividerItemId },
-    {
-      kind: 'status',
-      presentation: AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION,
-      text: `Switched from ${providerDisplayName(args.fromProvider)} to ${providerDisplayName(args.toProvider)}`,
-      harnessSwitch: {
-        fromAgent: args.fromProvider,
-        toAgent: args.toProvider,
-        ...(args.toModel ? { toModel: args.toModel } : {})
-      }
-    },
-    { fence: args.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-  )
+export async function resolveSwitchModelDisplayLabel(
+  deps: Parameters<typeof savedAgentSessionCatalogModels>[0],
+  agent: StructuredAgentId,
+  modelId: string | undefined,
+  sessionId?: string,
+  workspacePath?: string | null
+): Promise<string | undefined> {
+  type R = { id: string; label?: string; isDefault?: boolean; resolvedModel?: string | null }
+  const pick = (r?: readonly R[]) =>
+    (modelId ? listedModelDescribing(r ?? [], undefined, modelId) : r?.find((m) => m.isDefault))
+      ?.label
+  const live = await savedAgentSessionCatalogModels(deps, agent, sessionId, workspacePath, false)
+  const seed = getAgentSessionOptionLaunchCatalog(agent)?.models
+  const raw = pick(live) ?? pick(seed) ?? (modelId ? unlistedModelLabel(agent, modelId) : undefined)
+  return raw ? raw.slice(0, 512) : undefined
 }
 
 /** Writes the divider the record's last switch owes when the journal lacks it. Idempotent. */
@@ -213,13 +216,16 @@ export async function writeOwedProviderSwitchDivider(
   if (await journal.reads.itemBody(agentJournalItemKey(identity))) {
     return false
   }
-  await appendHarnessSwitchDivider(journal, {
-    dividerItemId: identity.clientMessageId,
-    fromProvider: divider.fromAgent,
-    toProvider: divider.toAgent,
-    toModel: divider.toModel,
-    fence: record.lease.runtimeFence
-  })
+  await journal.appendItem(
+    identity,
+    {
+      kind: 'status',
+      presentation: AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION,
+      text: `Switched from ${providerDisplayName(divider.fromAgent)} to ${providerDisplayName(divider.toAgent)}`,
+      harnessSwitch: divider
+    },
+    { fence: record.lease.runtimeFence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
   return true
 }
 
@@ -276,7 +282,8 @@ export async function buildStructuredAgentSessionProviderHandoffText(
       item.itemId !== currentItemId &&
       !(
         item.body.kind === 'status' &&
-        item.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
+        (item.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION ||
+          item.body.presentation === AGENT_SESSION_MODEL_SWITCHED_PRESENTATION)
       )
   )
   if (priorItems.length === 0) {
@@ -285,15 +292,37 @@ export async function buildStructuredAgentSessionProviderHandoffText(
   const priorSubmissions = context.submissions.filter(
     (submission) => submission.clientMessageId !== currentClientMessageId
   )
-  const messages = projectStructuredAgentSessionMessages(
-    priorItems,
-    [],
-    priorSubmissions,
-    projectSavedChatContextItems
-  )
-  const excerpt = buildAgentSessionHandoffContext(messages).trim()
-  if (!excerpt) {
+  const project = (entries: typeof priorItems) =>
+    projectStructuredAgentSessionMessages(
+      entries,
+      [],
+      priorSubmissions,
+      projectSavedChatContextItems
+    )
+  const stateMessages = project(priorItems)
+  const excerptItems = priorItems.filter((item) => item.body.kind !== 'status')
+  const excerptMessages =
+    excerptItems.length === priorItems.length ? stateMessages : project(excerptItems)
+  const goalSource = await journal.reads.threadGoalSource()
+  const id = goalSource.row?.identity
+  const goalProvider =
+    id?.provider === 'legacy' ? id.agent : id && id.provider !== 'orca' ? id.provider : null
+  const stateHeader = formatAgentSessionHandoffState({
+    goal: goalSource.goal,
+    goalProvider,
+    messages: stateMessages
+  })
+  const excerpt = buildAgentSessionHandoffContext(
+    excerptMessages,
+    stateHeader ? stateHeader.length + 2 : 0
+  ).trim()
+  if (!excerpt && !stateHeader) {
     return null
   }
-  return [PROVIDER_HANDOFF_PREAMBLE, excerpt, PROVIDER_HANDOFF_CLOSER].join('\n\n')
+  return [
+    PROVIDER_HANDOFF_PREAMBLE,
+    ...(stateHeader ? [stateHeader] : []),
+    ...(excerpt ? [excerpt] : []),
+    PROVIDER_HANDOFF_CLOSER
+  ].join('\n\n')
 }

@@ -1,3 +1,5 @@
+import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-path-decoration'
+import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { useMemo } from 'react'
 import { getRelativePathInsideRoot } from '@/lib/path'
 import { normalizeRelativePath } from '../../../../../../shared/file-access/cross-platform-path'
@@ -18,6 +20,7 @@ type UseRichMarkdownReviewDataOptions = {
   markdownAnnotationFilePath?: string
   markdownAnnotationsEnabled: boolean
   markdownReviewContent: string
+  worktreeId: string
   worktreeRoot: string | null
 }
 
@@ -27,6 +30,7 @@ export function useRichMarkdownReviewData({
   markdownAnnotationFilePath,
   markdownAnnotationsEnabled,
   markdownReviewContent,
+  worktreeId,
   worktreeRoot
 }: UseRichMarkdownReviewDataOptions): {
   canAnnotateRichMarkdown: boolean
@@ -39,24 +43,28 @@ export function useRichMarkdownReviewData({
   const languageRevision = useUiLanguageRevision()
   const sourceRelativePath = useMemo(
     () =>
+      // Git paths use '/'; only a Windows file path's backslashes are separators.
       markdownAnnotationFilePath
-        ? normalizeRelativePath(markdownAnnotationFilePath)
+        ? normalizeRelativePath(markdownAnnotationFilePath, filePath)
         : getRelativePathInsideRoot(filePath, worktreeRoot),
     [filePath, markdownAnnotationFilePath, worktreeRoot]
   )
   const canAnnotateRichMarkdown = Boolean(markdownAnnotationsEnabled && sourceRelativePath !== null)
   // Why: stored notes stay intact; disabled review tools just stop surfacing them.
-  const markdownComments = useMemo(
-    () =>
-      markdownAnnotationsEnabled
-        ? (allDiffComments ?? []).filter(
-            (comment) => comment.filePath === sourceRelativePath && isMarkdownComment(comment)
-          )
-        : [],
-    [allDiffComments, markdownAnnotationsEnabled, sourceRelativePath]
-  )
+  const markdownComments = useMemo(() => {
+    if (!markdownAnnotationsEnabled || sourceRelativePath === null) {
+      return []
+    }
+    const matchesPath = pathSpellingMatcher(
+      sourceRelativePath,
+      lazyWorktreeHostFoldsUnicodeSpellings(worktreeId)
+    )
+    return (allDiffComments ?? [])
+      .filter((comment) => matchesPath(comment.filePath))
+      .filter(isMarkdownComment)
+  }, [allDiffComments, markdownAnnotationsEnabled, sourceRelativePath, worktreeId])
   const markdownReviewNotes = useMemo(
-    () => sortMarkdownReviewNotes(markdownComments as MarkdownReviewNote[]),
+    () => sortMarkdownReviewNotes(markdownComments),
     [markdownComments]
   )
   const unsentMarkdownReviewScope = useMemo<NotesSendMenuScope<MarkdownReviewNote>[]>(() => {

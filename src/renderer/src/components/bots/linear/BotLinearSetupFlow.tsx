@@ -1,8 +1,9 @@
 // @protected-copy: drawn inside the security-surface setup dialog
 // The steps of "Add <bot> to Linear" inside its dialog: sign in, pick a workspace, install, turn on.
 import React, { useEffect, useState } from 'react'
-import { Copy, ExternalLink, Loader2 } from 'lucide-react'
+import { ExternalLink, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
@@ -47,6 +48,7 @@ import {
 import { LinkedPeople } from './LinearSetupParts'
 import { botLinearSetupStep, withLinearWorkspace } from './linear-setup-step'
 import { OrcaCloudSignInDialogBody, orcaCloudSignInReason } from '../orca-cloud-sign-in'
+import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 
 export const LINEAR = { id: 'linear', Icon: LinearIcon } as const
 
@@ -332,18 +334,15 @@ export function BotLinearSetupFlow({
             {/* The label lives in the text above: inside a button, a long one pushed this off the dialog. */}
             <DialogFooter>
               {closeButton}
-              <Button
+              <CopyTextButton
                 variant="outline"
-                onClick={() => {
-                  void window.api.ui.writeClipboardText(step.installUrl).then(() => {
-                    void awaitLinearChange(bot.hostId)
-                    toast.success(t('bots.linear.setup.copied', 'Link copied.'))
-                  })
-                }}
-              >
-                <Copy />
-                {t('bots.linear.setup.copyForAdmin', 'Copy admin link')}
-              </Button>
+                size="default"
+                text={step.installUrl}
+                showLabel
+                writeText={copyLinkText}
+                label={t('bots.linear.setup.copyForAdmin', 'Copy admin link')}
+                onCopied={() => void awaitLinearChange(bot.hostId)}
+              />
             </DialogFooter>
           </div>
         )

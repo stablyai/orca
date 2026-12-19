@@ -16,8 +16,21 @@ import type { NativeChatEditPatch } from '../native-chat-types'
 
 // NotebookEdit has only new cell text; diff cards would falsely mark unchanged cells added. Keep the generic view.
 const CLAUDE_EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'str_replace'])
-/** Command tools can quote patches without applying them. */
-const COMMAND_PATCH_TOOLS = new Set(['exec', 'shell', 'local_shell'])
+/** Codex rollouts drop the success flag of these command results, so only apply_patch's own
+ * success line in their output proves the patch landed. */
+export const LANDED_PATCH_OUTPUT_TOOLS: ReadonlySet<string> = new Set([
+  'exec_command',
+  'shell_command'
+])
+/** Every landed apply_patch, intercepted by Codex or run as the real binary, prints this line on
+ * stdout (after Codex's `Output:` header where present); a command that only prints a patch never does. */
+export const APPLY_PATCH_SUCCESS_LINE = 'Success. Updated the following files:'
+const APPLY_PATCH_SUCCESS = new RegExp(
+  `(?:^|\\nOutput:\\n)${APPLY_PATCH_SUCCESS_LINE.replaceAll('.', '\\.')}(?:\\n|$)`
+)
+/** Command tools can quote patches without applying them; LANDED_PATCH_OUTPUT_TOOLS also need
+ * APPLY_PATCH_SUCCESS in their output. */
+const COMMAND_PATCH_TOOLS = new Set(['exec', 'shell', 'local_shell', ...LANDED_PATCH_OUTPUT_TOOLS])
 /** Dedicated patch tools apply their envelope; general command tools must explicitly apply it. */
 const PATCH_ENVELOPE_TOOLS = new Set(['apply_patch', ...COMMAND_PATCH_TOOLS])
 /** Diff carries patch text only in its result; its journal call contains just a path. */
@@ -203,6 +216,14 @@ function codexChangeFiles(changes: unknown[]): NativeChatEditFile[] {
   })
 }
 
+export function isLandedPatchToolOutput(toolName: string, output: string): boolean {
+  return LANDED_PATCH_OUTPUT_TOOLS.has(toolName) && APPLY_PATCH_SUCCESS.test(output)
+}
+
+function patchLanded(toolName: string, output: string | undefined): boolean {
+  return !LANDED_PATCH_OUTPUT_TOOLS.has(toolName) || APPLY_PATCH_SUCCESS.test(output ?? '')
+}
+
 export function editFilesFromToolPair(pair: {
   name: string
   input: unknown
@@ -237,7 +258,10 @@ export function editFilesFromToolPair(pair: {
     const envelope = unwrapBeginPatch(pair.input, {
       requireApplyCommand: COMMAND_PATCH_TOOLS.has(pair.name)
     })
-    const files = envelope ? editFilesFromBeginPatch(envelope) : []
+    const files =
+      envelope && patchLanded(pair.name, pair.result?.output)
+        ? editFilesFromBeginPatch(envelope)
+        : []
     if (files.length > 0) {
       return files
     }

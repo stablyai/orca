@@ -64,7 +64,10 @@ vi.mock('../../text-generation/commit-message-text-generation', () => ({
   resolveCommitMessageSettings: () => ({ ok: true, params: { agentId: 'claude' } }),
   generateBranchNameFromContext: async () => ({ success: false, canceled: true, error: 'x' })
 }))
-vi.mock('./first-work-generation-target', () => ({ resolveGenerationTarget: async () => ({}) }))
+vi.mock('./first-work-generation-target', () => ({
+  stoppedGenerationDistro: async () => null,
+  prepareGenerationTarget: async () => ({ kind: 'ready', target: {} })
+}))
 vi.mock('../server/agent-hook-server', () => ({
   agentHookServer: {
     subscribeEnrichedStatus: (listener: (event: unknown) => void) => {
@@ -92,9 +95,12 @@ const deps: FirstWorkRetryDeps = {
     connectionId: repoConnectionId
   }),
   getAgentEnvResolvers: () => undefined,
+  getGenerationRuntime: () => ({ kind: 'host' }),
   getCurrentDisplayName: () => undefined,
   canRenameOrcaCreatedBranch: () => true,
   setDisplayName: () => {},
+  getTaskFolder: () => undefined,
+  setTaskFolderMembers: () => {},
   setRenameError: (_id, error) => {
     renameErrors.push(error)
   },

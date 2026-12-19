@@ -2,11 +2,12 @@ import {
   appendDiagnosticBundleLines,
   type CrashReportDiagnosticBundle
 } from './crash-reporting-diagnostic-bundle'
-import { appendMinidumpSignatureLines } from './crash-report-signature-lines'
+import { appendCrashReportSignatureLines } from './crash-report-signature-lines'
 import { formatCrashReportExitCode } from './crash-report-exit-code'
 import { appendBoundaryAttributionLines } from './crash-report-attribution-lines'
 import type { CrashReportAttribution } from './react-update-depth-attribution'
 import { sanitizeCrashReportString } from './crash-report-redaction'
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
 export type CrashReportStatus = 'pending' | 'sent' | 'dismissed'
 export type CrashReportSource = 'renderer' | 'child'
@@ -161,16 +162,17 @@ function appendUserNotesLines(lines: string[], notes: string | undefined): void 
     return
   }
   const inputWasClamped = notes.length > MAX_USER_NOTES_SANITIZE_LENGTH
-  const boundedNotes = notes.slice(0, MAX_USER_NOTES_SANITIZE_LENGTH).trim()
+  const boundedNotes = sliceAtCodeUnitLimit(notes, MAX_USER_NOTES_SANITIZE_LENGTH).trim()
   if (!boundedNotes) {
     return
   }
   const sanitized = sanitizeCrashReportString(boundedNotes, MAX_USER_NOTES_SANITIZE_LENGTH)
   const wasTruncated = inputWasClamped || sanitized.length > MAX_USER_NOTES_LENGTH
   const formattedNotes = wasTruncated
-    ? `${sanitized
-        .slice(0, MAX_USER_NOTES_LENGTH - USER_NOTES_TRUNCATION_SUFFIX.length)
-        .trimEnd()}${USER_NOTES_TRUNCATION_SUFFIX}`
+    ? `${sliceAtCodeUnitLimit(
+        sanitized,
+        MAX_USER_NOTES_LENGTH - USER_NOTES_TRUNCATION_SUFFIX.length
+      ).trimEnd()}${USER_NOTES_TRUNCATION_SUFFIX}`
     : sanitized
   // Indentation prevents user text from impersonating line-oriented machine sections.
   lines.push(
@@ -187,24 +189,42 @@ export function formatCrashReportText(
   notes?: string,
   diagnosticBundle?: CrashReportDiagnosticBundle
 ): string {
-  const lines = [
-    '[Crash Report]',
-    '',
-    `Report ID: ${report.id}`,
-    `Created: ${report.createdAt}`,
-    `Status: ${report.status}`,
-    `Source: ${report.source}`,
-    `Process: ${report.processType}`,
-    `Reason: ${report.reason}`,
-    `Exit code: ${formatCrashReportExitCode(report)}`,
-    `App version: ${report.appVersion}`,
-    `Platform: ${report.platform} ${report.osRelease} ${report.arch}`,
-    `Electron: ${report.electronVersion}`,
-    `Chrome: ${report.chromeVersion}`
-  ]
+  return formatCrashReportTextWithHeader(
+    [
+      `Report ID: ${report.id}`,
+      `Created: ${report.createdAt}`,
+      `Status: ${report.status}`,
+      `Source: ${report.source}`,
+      `Process: ${report.processType}`,
+      `Reason: ${report.reason}`,
+      `Exit code: ${formatCrashReportExitCode(report)}`,
+      `App version: ${report.appVersion}`,
+      `Platform: ${report.platform} ${report.osRelease} ${report.arch}`,
+      `Electron: ${report.electronVersion}`,
+      `Chrome: ${report.chromeVersion}`
+    ],
+    report,
+    notes,
+    diagnosticBundle,
+    report
+  )
+}
+
+/** The report under a caller's own header lines; Orca Mobile has no Electron or exit code to name. */
+export function formatCrashReportTextWithHeader(
+  header: string[],
+  report: Pick<CrashReportRecord, 'details' | 'breadcrumbs'>,
+  notes?: string,
+  diagnosticBundle?: CrashReportDiagnosticBundle,
+  // The desktop's exit-code and minidump signature; a phone's report has neither.
+  signatureSubject?: Parameters<typeof appendCrashReportSignatureLines>[1]
+): string {
+  const lines = ['[Crash Report]', '', ...header]
 
   appendUserNotesLines(lines, notes)
-  appendMinidumpSignatureLines(lines, report.details)
+  if (signatureSubject) {
+    appendCrashReportSignatureLines(lines, signatureSubject)
+  }
   appendBoundaryAttributionLines(lines, report.details)
   appendDiagnosticBundleLines(lines, diagnosticBundle, sanitizeCrashReportString)
 
@@ -265,5 +285,5 @@ function truncateFormattedCrashReport(text: string): string {
   }
   // The report cap leaves Slack-specific attachment handling to the feedback service.
   const budget = MAX_FORMATTED_REPORT_LENGTH - FORMATTED_REPORT_TRUNCATION_SUFFIX.length
-  return `${text.slice(0, Math.max(0, budget)).trimEnd()}${FORMATTED_REPORT_TRUNCATION_SUFFIX}`
+  return `${sliceAtCodeUnitLimit(text, budget).trimEnd()}${FORMATTED_REPORT_TRUNCATION_SUFFIX}`
 }

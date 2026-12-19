@@ -199,13 +199,13 @@ export function buildImportedHookSettings(
     ...defaults,
     ...current,
     setupRunPolicy: current?.setupRunPolicy ?? defaults.setupRunPolicy,
-    // Imported local commands need authority unless a shared hook exists, in which case run-both preserves it.
+    // Why: leave local-only implicit so clearing the imported script falls back to orca.yaml.
     commandSourcePolicy:
       current?.commandSourcePolicy === 'local-only'
         ? 'local-only'
         : hasSharedHooks
           ? 'run-both'
-          : 'local-only',
+          : undefined,
     scripts: {
       ...defaults.scripts,
       ...current?.scripts,
@@ -277,7 +277,13 @@ export function formatCandidateProvenance(candidate: SetupScriptImportCandidate)
     return primaryFile
   }
   if (rest.length === 0) {
-    return `${primaryFile} and ${secondaryFile}`
+    return translate('auto.runtime.repoHooks.candidateProvenanceTwo', '{{first}} and {{second}}', {
+      first: primaryFile,
+      second: secondaryFile
+    })
   }
-  return `${primaryFile} +${rest.length + 1} more`
+  return translate('auto.runtime.repoHooks.candidateProvenanceMore', '{{first}} +{{count}} more', {
+    first: primaryFile,
+    count: rest.length + 1
+  })
 }

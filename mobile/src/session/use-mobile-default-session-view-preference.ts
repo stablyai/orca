@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { subscribeMirroredKey } from '../storage/mirrored-storage-keys'
 import {
   DEFAULT_SESSION_VIEW,
-  loadDefaultSessionView,
-  saveDefaultSessionView,
+  DEFAULT_SESSION_VIEW_KEY,
+  NEW_AGENT_SURFACE_KEY,
+  loadSettingsDefaultSessionView,
+  saveSettingsDefaultSessionView,
   type MobileSessionView
 } from '../storage/session-view-preferences'
 
@@ -14,37 +17,40 @@ export type MobileDefaultSessionViewPreference = {
 /** Owns the optimistic Settings value while keeping AsyncStorage writes ordered. */
 export function useMobileDefaultSessionViewPreference(): MobileDefaultSessionViewPreference {
   const [defaultView, setDefaultViewState] = useState<MobileSessionView>(DEFAULT_SESSION_VIEW)
-  const mountedRef = useRef(false)
   const mutationRevisionRef = useRef(0)
 
-  useEffect(() => {
-    mountedRef.current = true
-    const loadRevision = mutationRevisionRef.current
-    let stale = false
-    void loadDefaultSessionView().then((view) => {
-      // Why: a fast toggle is authoritative over the older storage read.
-      if (!stale && mutationRevisionRef.current === loadRevision) {
+  const refresh = useCallback(() => {
+    const revision = ++mutationRevisionRef.current
+    void loadSettingsDefaultSessionView().then((view) => {
+      if (mutationRevisionRef.current === revision) {
         setDefaultViewState(view)
       }
     })
-    return () => {
-      stale = true
-      mountedRef.current = false
-    }
   }, [])
 
-  const setDefaultView = useCallback((view: MobileSessionView) => {
-    const revision = mutationRevisionRef.current + 1
-    mutationRevisionRef.current = revision
-    setDefaultViewState(view)
-    // Enqueue persistence at event time so writes stay ordered across route unmount/remount.
-    void saveDefaultSessionView(view).catch(async () => {
-      const persisted = await loadDefaultSessionView()
-      if (mountedRef.current && mutationRevisionRef.current === revision) {
-        setDefaultViewState(persisted)
-      }
-    })
-  }, [])
+  useEffect(() => {
+    const stopSurface = subscribeMirroredKey(NEW_AGENT_SURFACE_KEY, refresh)
+    const stopView = subscribeMirroredKey(DEFAULT_SESSION_VIEW_KEY, refresh)
+    refresh()
+    return () => {
+      mutationRevisionRef.current++
+      stopSurface()
+      stopView()
+    }
+  }, [refresh])
+
+  const setDefaultView = useCallback(
+    (view: MobileSessionView) => {
+      const revision = ++mutationRevisionRef.current
+      setDefaultViewState(view)
+      void saveSettingsDefaultSessionView(view).catch(() => {
+        if (mutationRevisionRef.current === revision) {
+          refresh()
+        }
+      })
+    },
+    [refresh]
+  )
 
   return { defaultView, setDefaultView }
 }

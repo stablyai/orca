@@ -26,6 +26,7 @@ import {
 import {
   deferUntilWslDistroRunning,
   noteWslDistroMayHaveStopped,
+  WSL_STOP_CONFIRM_MS,
   noteWslDistroWoken
 } from '../discovery/wsl-background-distro-gate'
 import { resolveRunningWslDistros } from '../discovery/wsl-running-distro-cache'
@@ -131,8 +132,13 @@ describe('the held "stopped" answer for background WSL readers', () => {
     await resolveRunningWslDistros(async () => [distro])
     await ask()
     expect(reads.count).toBe(1)
+    // `wsl --terminate` takes seconds: a list naming it 2 s on may still be the stop in progress.
+    vi.advanceTimersByTime(2_000)
+    await resolveRunningWslDistros(async () => [distro])
+    await ask()
+    expect(reads.count).toBe(1)
 
-    vi.advanceTimersByTime(1_000)
+    vi.advanceTimersByTime(WSL_STOP_CONFIRM_MS)
     await resolveRunningWslDistros(async () => [distro])
     await ask()
     expect(reads.count).toBe(2)

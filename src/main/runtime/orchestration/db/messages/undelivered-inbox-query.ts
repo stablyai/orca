@@ -1,4 +1,5 @@
 import type { MessageType } from '../orchestration-records'
+import type { OrchestrationDb } from '../orchestration-db'
 import { runOwnsDirectMessageSql } from '../runs/run-coordinator-mail-routing'
 
 export type UndeliveredInboxOptions = {
@@ -47,4 +48,16 @@ export function undeliveredInboxQuery(
     sql: `FROM messages WHERE ${conditions.join(' AND ')} ORDER BY sequence${options?.newestFirst ? ' DESC' : ''}${limitSql}`,
     params
   }
+}
+
+/** Selects only deliverable message IDs, avoiding body/payload hydration on boolean wake checks. */
+export function selectUndeliveredUnreadMessageIds(
+  db: OrchestrationDb,
+  toHandle: string,
+  options?: UndeliveredInboxOptions
+): string[] {
+  const query = undeliveredInboxQuery(toHandle, undefined, options)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects only the messages.id TEXT column.
+  const rows = db.db.prepare(`SELECT id ${query.sql}`).all(...query.params) as { id: string }[]
+  return rows.map((row) => row.id)
 }

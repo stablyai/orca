@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
 import { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import { botItemActivity, botItemWorkerStopReason } from '../../shared/bots/bot-item-activity'
 import { BotItemShowReadSchema } from '../../shared/bots/bot-item-schema'
+import { botItemWorkerRow } from '../../shared/bots/bot-item-link-rows'
 import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
 import type { BotItemLinkView } from '../../shared/bots/bot-items'
 
@@ -12,7 +14,10 @@ let db: OrchestrationDb
 beforeEach(() => {
   db = new OrchestrationDb(':memory:')
 })
-afterEach(() => db.close())
+afterEach(() => {
+  vi.restoreAllMocks()
+  db.close()
+})
 
 function failedWorker(
   error: string,
@@ -86,6 +91,38 @@ describe('item worker links', () => {
     ])
   })
 
+  it('preserves remote host environment id through link projection, schema parsing and worker row mapping', async () => {
+    const task = db.createTask({ runId: 'run_legacy_local', spec: 'Same worker title' })
+    const { dispatch } = db.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: 10,
+      taskId: task.id,
+      startOptions: { agent: 'codex' },
+      federation: {
+        environmentId: 'env_paired_1',
+        environmentName: 'Same server name',
+        peerFingerprint: 'peer_1',
+        protocolVersion: 3
+      }
+    })
+    const remote = await itemLink(dispatch.id)
+    const malformed = { ...remote, ref: 'ctx_malformed', hostEnvironmentId: ['env_paired_1'] }
+    const { item } = BotItemShowReadSchema.parse({
+      item: { ...makeTestBotItem(1), links: [remote, malformed] },
+      events: []
+    })
+    const rows = item.links.flatMap((link) =>
+      link.kind === 'dispatch' ? [botItemWorkerRow(link)] : []
+    )
+    expect(rows).toHaveLength(2)
+    expect([rows[0]?.dispatchId, rows[0]?.hostId, rows[0]?.host]).toEqual([
+      dispatch.id,
+      'runtime:env_paired_1',
+      'remote'
+    ])
+    expect([rows[1]?.dispatchId, rows[1]?.host]).toEqual(['ctx_malformed', undefined])
+  })
+
   it('show the reason the worker strip shows for a worker that stopped without a report', async () => {
     const link = await itemLink(failedWorker('Agent process exited with code 137'))
     expect(link.state).toBe('failed')
@@ -147,6 +184,25 @@ describe('item worker links', () => {
     await itemLinkKept(id, join)
     db.updateTaskStatus(taskId, 'failed', report(`a${'y'.repeat(100)}a`))
     expect((await itemLink(id, join)).report?.body).toBe(`a${'y'.repeat(100)}a`)
+  })
+
+  it('leaves linked workers unknown when off-thread report and reason reads fail', async () => {
+    const id = failedWorker('Agent process exited with code 1')
+    const join = newJoin()
+    const reader = orchestrationReader()
+    const originalRead = reader.read.bind(reader)
+    vi.spyOn(reader, 'read').mockImplementation(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: generic signature of reader.read cannot narrow inside mockImplementation.
+      ((dbArg, readName, args, signal) => {
+        if (readName === 'linkedWorkerReportsAndReasons') {
+          return Promise.reject(new Error('reader busy'))
+        }
+        return originalRead(dbArg, readName, args, signal)
+      }) as typeof reader.read
+    )
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const reads = await join.readLinkedWorkers([id])
+    expect(reads.size).toBe(0)
   })
 })
 

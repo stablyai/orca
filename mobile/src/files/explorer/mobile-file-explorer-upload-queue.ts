@@ -57,8 +57,6 @@ let jobs: readonly Job[] = []
 const batches = new Map<string, Batch>()
 const listeners = new Set<() => void>()
 const rowsByScope = new Map<string, readonly UploadRow[]>()
-// Only scopes with jobs: what the route says about reaching the workspace's host.
-const unreachable = new Set<string>()
 let keepAlive: ReturnType<typeof setInterval> | null = null
 let running = false
 let nextId = 0
@@ -66,15 +64,14 @@ let nextId = 0
 function publish(next: readonly Job[]): void {
   jobs = next
   // Per-scope state lives only as long as the scope has jobs.
-  for (const scope of [...rowsByScope.keys(), ...unreachable]) {
+  for (const scope of rowsByScope.keys()) {
     if (!jobs.some((job) => job.scope === scope)) {
       rowsByScope.delete(scope)
-      unreachable.delete(scope)
     }
   }
   watchClientsForReconnect(
     new Set(jobs.filter((job) => job.status === 'offline').map((job) => job.client)),
-    (client) => resume((job) => job.client === client && !unreachable.has(job.scope))
+    (client) => resume((job) => job.client === client)
   )
   // Only while a transfer runs and others wait behind it: a stalled queue lets its files lapse after
   // the shell's five minutes, so the page's few picked-file slots free up for chat attachments.
@@ -183,19 +180,6 @@ export function enqueueUploads(args: {
   void pump()
 }
 
-/** The route's word on reaching the workspace's host: a relayed server can drop while the paired computer stays up. */
-export function noteUploadHostReachable(scope: string, reachable: boolean): void {
-  if (!jobs.some((job) => job.scope === scope)) {
-    return
-  }
-  if (!reachable) {
-    unreachable.add(scope)
-    return
-  }
-  unreachable.delete(scope)
-  resume((job) => job.scope === scope)
-}
-
 /** Keep Both or Skip for one clash, or for every clash of its pick. */
 export function resolveClash(id: string, choice: 'keepBoth' | 'skip', applyToAll: boolean): void {
   const clash = jobs.find((job) => job.id === id)
@@ -236,7 +220,7 @@ export function dismissUpload(id: string): void {
 }
 
 function reachable(job: Job): boolean {
-  return !unreachable.has(job.scope) && job.client.getState() === 'connected'
+  return job.client.getState() === 'connected'
 }
 
 async function pump(): Promise<void> {

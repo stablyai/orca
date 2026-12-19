@@ -3,7 +3,10 @@ import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { DSH_ACP_DIALECT } from '../acp/acp-dialects/dsh-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
-import { isValidEnvironmentVariableName } from '../../shared/shell/launch/environment-overlay'
+import {
+  isValidEnvironmentVariableName,
+  readEnvironmentVariable
+} from '../../shared/shell/launch/environment-overlay'
 import { deliverDshInstructions } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { ACP_CHAT_COMMAND_IGNORING_TERMINAL } from '../../shared/agent-launch/catalog/acp-chat-command-display'
@@ -12,6 +15,7 @@ import {
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { DSH_TRANSCRIPT_IMPORT } from './dsh-transcript-import'
+import { readDshConfiguredModel, resolveDshHomeForEnv } from './dsh-configured-model'
 
 // Chats and terminals share DSH's session store under `$DSH_HOME/sessions`; `--resume` reopens by id.
 const DSH_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -22,11 +26,6 @@ const DSH_SESSION_HISTORY: StructuredAgentSessionHistory = {
       targetless: [],
       markers: ['-r', '--resume']
     })
-}
-
-function resolveDshHomeForEnv(env: Readonly<Record<string, string>>, homePath: string): string {
-  const configured = env.DSH_HOME?.trim()
-  return configured ? configured : join(homePath, '.dsh')
 }
 
 function dshInstallDirectories(input: {
@@ -52,8 +51,9 @@ function dshInstallDirectories(input: {
     ]
   }
   if (process.platform === 'win32') {
-    const localAppData = env.LOCALAPPDATA?.trim() || join(homePath, 'AppData', 'Local')
-    const programFiles = env.ProgramFiles?.trim() || 'C:\\Program Files'
+    const localAppData =
+      readEnvironmentVariable(env, 'LOCALAPPDATA')?.trim() || join(homePath, 'AppData', 'Local')
+    const programFiles = readEnvironmentVariable(env, 'ProgramFiles')?.trim() || 'C:\\Program Files'
     return [
       join(localAppData, 'Programs', 'DeepSeek Harness', 'resources', 'runtime', 'cli', 'bin'),
       join(programFiles, 'DeepSeek Harness', 'resources', 'runtime', 'cli', 'bin')
@@ -62,11 +62,11 @@ function dshInstallDirectories(input: {
   return [join(homePath, '.local', 'bin'), '/usr/local/bin']
 }
 
-/** Redirects a listing session's persistence to Orca's temp folder so user history stays untouched. */
-async function dshListingSessionFolderArgs(folder: string, args: string[]): Promise<string[]> {
+/** Keeps a listing or tool-free session's files in its own Orca run folder, out of user history. */
+async function dshSessionFolderArgs(folder: string, args: string[]): Promise<string[]> {
   const sessionsRoot = join(folder, 'sessions')
   await mkdir(sessionsRoot, { recursive: true, mode: 0o700 })
-  const patchPath = join(folder, 'listing-persistence.patch.json')
+  const patchPath = join(folder, 'session-persistence.patch.json')
   const patch = JSON.stringify([
     { id: 'session-persistence-jsonl', config: { root: sessionsRoot } },
     { id: 'session-query-sqlite', disabled: true }
@@ -118,12 +118,13 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   account: directoryAccountBinding('DSH_HOME', (homePath) => join(homePath, '.dsh')),
   installDirectories: dshInstallDirectories,
   minimumVersions: ['0.2.0'],
+  configuredModel: (env) => readDshConfiguredModel(env),
   modelDiscovery: {
     kind: 'session',
     listingNamesConfiguredModel: false,
     inPrivateFolder: true,
     listsOnDemand: true,
-    argsInSessionFolder: dshListingSessionFolderArgs
+    argsInSessionFolder: dshSessionFolderArgs
   },
   modelConfigFiles: ({ env, homePath }) => {
     const dshHome = resolveDshHomeForEnv(env, homePath)
@@ -137,7 +138,8 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
       join(dshHome, 'settings.yaml'),
       join(dshHome, 'storages', 'settings.json'),
       join(dshHome, 'profiles', 'acp', 'cordis.patch.yml'),
-      join(dshHome, 'profiles', 'acp', 'package.json')
+      join(dshHome, 'profiles', 'acp', 'package.json'),
+      join(dshHome, 'profiles', 'desktop', 'cordis.patch.yml')
     ]
   },
   instructions: deliverDshInstructions,
@@ -146,5 +148,6 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   sessionHistory: DSH_SESSION_HISTORY,
   // DSH ACP implements session/resume without transcript replay and has no session/delete.
   resumePreference: 'resume',
-  keepsEverySession: true
+  keepsEverySession: true,
+  toolFreeSessionStoreArgs: (folder) => dshSessionFolderArgs(folder, [])
 }

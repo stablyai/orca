@@ -70,7 +70,9 @@ async function leavingChat() {
     daemon: { instance: INSTANCE, pid: process.pid, startedAtMs },
     workload: conn.id
   })
-  const rig = await createQueuedMessageTestRig()
+  const rig = await createQueuedMessageTestRig({
+    acquiredProcess: { pid: process.pid, processStartTimeMs: startedAtMs }
+  })
   rigs.push(rig)
   const store = rig.store
   const partsEnded: Promise<unknown>[] = []

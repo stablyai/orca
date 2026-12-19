@@ -207,7 +207,11 @@ export function useBotSlackSetup(
         return
       }
       if (view.status !== 'ready') {
-        setStep({ kind: 'failed', code: view.status === 'failed' ? view.error : '' })
+        setStep({
+          kind: 'failed',
+          code: view.status === 'failed' ? view.error : '',
+          ...(view.status === 'failed' && view.detail ? { detail: view.detail } : {})
+        })
         return
       }
       const signal = mount.admission.signal
@@ -239,7 +243,7 @@ export function useBotSlackSetup(
         setStep({
           kind: 'token',
           reconnect,
-          error: botSlackErrorMessage(grant.error, mine ? null : hostName),
+          error: botSlackErrorMessage(grant, mine ? null : hostName),
           ...(step.teamId ? { teamId: step.teamId } : {}),
           ...(mine ? { mine } : {}),
           ...(step.unsure ? { unsure: step.unsure } : {})

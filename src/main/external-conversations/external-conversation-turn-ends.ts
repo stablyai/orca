@@ -42,14 +42,14 @@ export function endAdoptedTurn(
   end: ChatTurnEnd,
   promptsAudience: () => boolean,
   read?: EndedChatTurn
-): void {
+): Promise<void> {
   const failed = end.news.outcome === 'failure'
   const reading: Promise<EndedChatTurn> = read
     ? Promise.resolve(read)
     : failed
       ? end.news.readTurn()
       : (end.news.readAttribution?.() ?? Promise.resolve({}))
-  void reading.then(async (turn) => {
+  return reading.then(async (turn) => {
     if (!end.current()) {
       return
     }
@@ -61,7 +61,8 @@ export function endAdoptedTurn(
       ...end.ended,
       ...end.turnFor(turn),
       origin: 'local',
-      ...(failed ? { failure: connectorFailure(turn.failure, end.agent) } : {})
+      adopted: true,
+      ...(failed ? { failure: connectorFailure(turn.failure, end.agent, end.news.sessionId) } : {})
     })
   })
 }
@@ -72,8 +73,8 @@ export function endMirroredTurn(
   end: ChatTurnEnd,
   mirrored: SlackMirrorTurn,
   link: ExternalConversationLink
-): void {
-  void end.news.readTurn().then(async (read) => {
+): Promise<void> {
+  return end.news.readTurn().then(async (read) => {
     if (!end.current()) {
       return
     }
@@ -89,7 +90,7 @@ export function endMirroredTurn(
       mirror: true,
       ...(message ? { lastAssistantMessage: message } : {}),
       ...(end.news.outcome === 'failure'
-        ? { failure: connectorFailure(read.failure, end.agent) }
+        ? { failure: connectorFailure(read.failure, end.agent, end.news.sessionId) }
         : {})
     })
     // Its line posts on its own once its end is let go and taken, kept owed until it posts.
@@ -173,6 +174,9 @@ export async function endRepliedTurn(
     // A leave line owed at this end would post before a retry's answer: no retry then.
     ...(end.leave.owed ? { left: true as const } : { live: true as const }),
     ...(turn.turnAnsweredOthers ? {} : retryAskerOf(turn.opener?.body, stamps)),
+    ...(turn.supersededEmpty?.size ? { supersededEmpty: turn.supersededEmpty } : {}),
+    ...(turn.nonLiveMessageIds?.size ? { nonLiveMessageIds: turn.nonLiveMessageIds } : {}),
+    ...(turn.startedMessageIds?.size ? { startedMessageIds: turn.startedMessageIds } : {}),
     bot: Boolean(link.bot),
     links: link.bot && !reportUsageLimit ? await links() : [],
     ...turnTimesOf(end.ended),
@@ -251,7 +255,7 @@ export function turnFailure(
   turn: EndedChatTurn
 ): { failure?: ReturnType<typeof connectorFailure> } {
   return end.news.outcome === 'failure'
-    ? { failure: connectorFailure(turn.failure, end.agent) }
+    ? { failure: connectorFailure(turn.failure, end.agent, end.news.sessionId) }
     : {}
 }
 

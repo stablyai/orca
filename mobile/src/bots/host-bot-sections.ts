@@ -13,10 +13,15 @@ import { composeWorktreeHostIdentity } from '../../../src/shared/worktree/host-q
 import type {
   BotsListEndLine,
   Section,
+  WorkspaceListItem,
   Worktree
 } from '../worktree/workspace-list/workspace-list-types'
 import { resolveWorktreeHostId } from '../worktree/row-presentation/worktree-host-context-labels'
-import type { HostBotListing, ListedHostBots } from './host-bot-listing'
+import {
+  hostBotUnreachableLine,
+  type HostBotListing,
+  type ListedHostBots
+} from './host-bot-listing'
 import {
   drawHostBotEntries,
   type BotHostNames,
@@ -59,7 +64,10 @@ export function defaultNewBotHostId(listings: readonly HostBotListing[]): Execut
  *  which the project list leaves out as the desktop's does. */
 export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSections {
   const { listings, t } = inputs
-  if (listings.length === 0) {
+  const loading = inputs.loading === true
+  const showLoading = inputs.showLoading ?? loading
+  const discoveryFailed = inputs.discoveryFailed === true
+  if (listings.length === 0 && !showLoading && !discoveryFailed) {
     return NO_BOTS
   }
   const local = listings.find((listing) => listing.hostId === LOCAL_EXECUTION_HOST_ID)
@@ -130,22 +138,20 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
       continue
     }
     if (listing.kind === 'read-failed') {
-      unlisted(
-        listing.hostId,
-        t('bots.list.readFailed', 'Couldn’t load the bots on {{host}}.', { host }),
-        false
-      )
+      const text = t('bots.list.readFailed', 'Couldn’t load bots on {{host}}. Pull to retry.', {
+        host
+      })
+      if (listing.keepFoldersInProjects) {
+        // A ready server's failed read keeps its folders in Projects while surfacing pull-to-retry.
+        endLines.push({ key: `unlisted:${listing.hostId}`, text })
+      } else {
+        unlisted(listing.hostId, text, true)
+      }
       continue
     }
     if (listing.kind === 'unreachable') {
-      // Its bots aren't listed until it connects, and their homes don't show as folders meanwhile.
-      unlisted(
-        listing.hostId,
-        t('bots.list.cantReach', 'Can’t reach {{host}}. Its bots show when it’s back.', {
-          host
-        }),
-        true
-      )
+      // Marked bot homes stay out of Projects during relay unavailability.
+      unlisted(listing.hostId, hostBotUnreachableLine(listing.reason, host, t), true)
       continue
     }
     const hostRows = inputs.rows.filter((row) => hostOf(row) === listing.hostId)
@@ -155,8 +161,15 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
     total += drawnHost.total
     groupHomes(listing, hostRows).forEach((identity) => listedIdentities.add(identity))
   }
-  const newBotHostId = defaultNewBotHostId(listings)
-  if (total === 0 && !newBotHostId && endLines.length === 0) {
+  if (discoveryFailed) {
+    endLines.push({
+      key: 'relay-discovery-failed',
+      text: t('bots.list.discoveryFailed', 'Couldn’t check servers. Pull to retry.')
+    })
+  }
+  const suppressEmptyActions = total === 0 && loading
+  const newBotHostId = suppressEmptyActions ? null : defaultNewBotHostId(listings)
+  if (total === 0 && !newBotHostId && endLines.length === 0 && !showLoading) {
     return { sections: [], listedIdentities }
   }
   // The paired computer's Bot options order and filter every computer's bots: Manual keeps this
@@ -183,39 +196,79 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
       ? [{ key: 'paused-matches', text: pausedMatchesLine(pausedMatches, t) }]
       : []
     : [
-        ...(total === 0 && newBotHostId
+        ...(total === 0 && newBotHostId && !loading && endLines.length === 0
           ? [{ key: 'no-bots', text: t('bots.list.noBotsYet', 'No bots yet.') }]
           : []),
         ...endLines
       ]
-  const entryRows = inputs.collapsedGroups.has(BOTS_GROUP_KEY)
-    ? []
-    : arranged.map((entry, index) => ({
-        entry,
-        // Each bot or group after the first draws the divider above it.
-        items: entry.items.map((item, at) =>
-          index > 0 && at === 0
-            ? { row: item.row, view: { ...item.view, botDivider: true as const } }
-            : item
-        )
-      }))
+  // Paused bots fold into one section after the rest; a search lists its matches in place.
+  const isPaused = ({ entry }: DrawnBotEntry) => entry.kind === 'bot' && entry.bot.paused
+  const paused = searching ? [] : arranged.filter(isPaused)
+  const active = paused.length > 0 ? arranged.filter((entry) => !isPaused(entry)) : arranged
+  const sectionFolded = inputs.collapsedGroups.has(BOTS_GROUP_KEY)
+  const entryRows = sectionFolded ? [] : withBotDividers(active)
+  const pausedOpen = inputs.pausedOpen === true
+  const pausedItems =
+    sectionFolded || paused.length === 0
+      ? []
+      : [
+          pausedHeader(paused, pausedOpen),
+          ...(pausedOpen ? withBotDividers(paused).flatMap(({ items }) => items) : [])
+        ]
   // A search shows every match.
-  const capped = searching ? null : capHostBotEntries(entryRows, Date.now())
+  const cap = searching ? null : capHostBotEntries(entryRows, Date.now())
+  const capped = cap ? { ...cap, data: [...cap.data, ...pausedItems] } : null
   return {
     sections: [
       botsSection(t, {
         // What the list shows: rows the options hide leave the count, as on the desktop; a search counts its matches.
         count: arranged.length,
         lines,
+        ...(showLoading && !searching ? { loading: true } : {}),
         ...(newBotHostId ? { newBotHostId } : {}),
         // Groups are this computer's: New group counts its bots alone, whatever the search hides.
         botCount: local?.kind === 'listed' ? local.bots.length : 0,
         botPreview: arranged.flatMap(({ preview }) => preview ?? []),
-        data: entryRows.flatMap(({ items }) => items)
+        data: [...entryRows.flatMap(({ items }) => items), ...pausedItems]
       })
     ],
     listedIdentities,
     ...(capped ? { capped } : {})
+  }
+}
+
+/** Each bot or group after the first draws the divider above it. */
+function withBotDividers(
+  entries: readonly DrawnBotEntry[]
+): { entry: DrawnBotEntry; items: WorkspaceListItem[] }[] {
+  return entries.map((entry, index) => ({
+    entry,
+    items: entry.items.map((item, at) =>
+      index > 0 && at === 0
+        ? { row: item.row, view: { ...item.view, botDivider: true as const } }
+        : item
+    )
+  }))
+}
+
+/** The Paused section's header: how many, the first few faces, and what they need. */
+function pausedHeader(paused: readonly DrawnBotEntry[], open: boolean): WorkspaceListItem {
+  const first = paused[0].items[0]
+  return {
+    // The row it borrows is never drawn; not active, so the list's scroll never targets it.
+    row: { ...first.row, isActive: false },
+    view: {
+      sectionListKey: 'bots-paused',
+      botsPaused: {
+        count: paused.length,
+        open,
+        faces: paused.slice(0, 3).flatMap(({ items }) => {
+          const facts = items[0]?.view.botFacts
+          return facts ? [{ id: facts.botId, avatar: facts.avatar }] : []
+        }),
+        needs: paused.flatMap(({ preview }) => (preview ? [preview.needs] : []))
+      }
+    }
   }
 }
 
@@ -224,6 +277,7 @@ function botsSection(
   parts: {
     count: number
     lines: BotsListEndLine[]
+    loading?: boolean
     newBotHostId?: ExecutionHostId
     botCount?: number
     botPreview?: NonNullable<Section['botPreview']>

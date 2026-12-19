@@ -18,7 +18,8 @@ const rowHashesByServer = new Map<string, WorktreeCatalogRowHashes>()
 function serverRowHashes(hostId: string): WorktreeCatalogRowHashes {
   let rowHashes = rowHashesByServer.get(hostId)
   if (!rowHashes) {
-    rowHashes = new WorktreeCatalogRowHashes()
+    // Relayed rows are never mutated once cached, so a row the desktop hands back as the same object is unchanged.
+    rowHashes = new WorktreeCatalogRowHashes({ trustRowIdentity: true })
     rowHashesByServer.set(hostId, rowHashes)
   }
   return rowHashes
@@ -58,8 +59,12 @@ export const MOBILE_RELAY_HOSTS_METHODS = [
       const reader = capablePhone(ctx, `relay-host-rows:${params.hostId}`)
       // Why: like worktree.ps, snapshot pollers get coarse activity so server terminal output does not move the id every poll.
       const snapshotPoll = params.afterSnapshotId !== undefined || params.acceptRowDelta === true
-      const result = (await (snapshotPoll
-        ? ctx.mobileRelayHosts?.worktrees(params.hostId, reader, { coarseActivity: true })
+      const options = {
+        ...(snapshotPoll ? { coarseActivity: true as const } : {}),
+        ...(params.retryTooLarge ? { retryTooLarge: true as const } : {})
+      }
+      const result = (await (snapshotPoll || params.retryTooLarge
+        ? ctx.mobileRelayHosts?.worktrees(params.hostId, reader, options)
         : ctx.mobileRelayHosts?.worktrees(params.hostId, reader))) ?? { worktrees: null }
       // Why: a server without rows yet gets the plain reply.
       if (!result.worktrees) {

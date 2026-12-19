@@ -236,6 +236,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       chatTabPeople: () => [],
       chatTabPersonOf: () => 'no-one' as const,
       closeChatTabs: async () => ({ hostList: true }),
+      getExistingOrchestrationDb: () => d,
       getOrchestrationDb: () => d,
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
       botItems: { existingStore: async () => asyncItemsRemote(store) },
@@ -443,6 +444,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       chatTabPeople: () => [],
       chatTabPersonOf: () => 'no-one' as const,
       closeChatTabs: async () => ({ hostList: true }),
+      getExistingOrchestrationDb: () => db!,
       getOrchestrationDb: () => db!,
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
       currentLocalStructuredSessionPresentation: () => null,
@@ -469,6 +471,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       },
       closeChat: (id) => closeReplacedBotChat(runtime, id),
       handOverRuns: (b, of, prev, next) => handOverReplacedBotChatRuns(runtime, b, prev, next, of),
+      moveRunChat: async () => {},
       dropUnreadMail: async () => {}
     })
     const nextHome = await sessions.reset(bot.id, 'owner')
@@ -482,7 +485,9 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       .mockRejectedValueOnce(new Error('disk full'))
       .mockResolvedValueOnce(undefined)
     flushImpl = failFlush
-    await expect(bots.setHome(bot.id, 'owner', OTHER_CHAT)).rejects.toThrow('disk full')
+    await expect(
+      bots.setHome(bot.id, 'owner', { sessionId: OTHER_CHAT, agent: bot.agent })
+    ).rejects.toThrow('disk full')
     expect([currentBot.chatSessionId, failFlush.mock.calls.length]).toEqual([nextHome, 2])
     const { run: suppressedRun } = addDispatchedRun(db, 'deleting bot', IDLE_SIDE, 'term_sup')
     const opts = {
@@ -517,6 +522,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
     const lookCalls = vi.fn(() => null)
     const gateRt = asRuntime({
       bots: { list: () => [bot] },
+      getExistingOrchestrationDb: () => db!,
       getOrchestrationDb: () => db!,
       lookAround: { botOfLook: lookCalls, botOfTidyUp: lookCalls }
     })

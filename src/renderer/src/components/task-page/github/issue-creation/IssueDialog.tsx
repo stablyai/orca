@@ -1,5 +1,5 @@
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { getGitHubRuntimeRepoId } from '@/lib/work-items/github/github-source-runtime-context'
 import {
   Dialog,
@@ -35,6 +35,8 @@ export function TaskPageGitHubIssueDialog({
   model: TaskPageComposerActionsModel
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const projectSelectId = useId()
+  const titleInputId = useId()
   const {
     setIssueSourcePreference,
     submitShortcutLabel,
@@ -157,7 +159,10 @@ export function TaskPageGitHubIssueDialog({
         <div className="flex flex-col gap-3">
           {selectedRepos.length > 1 ? (
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-medium text-muted-foreground">
+              <label
+                htmlFor={projectSelectId}
+                className="text-[11px] font-medium text-muted-foreground"
+              >
                 {t('auto.components.TaskPage.00022ec0ba', 'Project')}
               </label>
               <Select
@@ -171,7 +176,7 @@ export function TaskPageGitHubIssueDialog({
                 }}
                 disabled={newIssueSubmitting}
               >
-                <SelectTrigger>
+                <SelectTrigger id={projectSelectId}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -185,10 +190,11 @@ export function TaskPageGitHubIssueDialog({
             </div>
           ) : null}
           <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-medium text-muted-foreground">
+            <label htmlFor={titleInputId} className="text-[11px] font-medium text-muted-foreground">
               {t('auto.components.TaskPage.16cba35bee', 'Title')}
             </label>
             <Input
+              id={titleInputId}
               autoFocus
               value={newIssueTitle}
               onChange={(e) => setNewIssueTitle(e.target.value)}
@@ -235,6 +241,7 @@ export function TaskPageGitHubIssueDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             <GitHubIssueLabelSelector
               labels={newIssueRepoLabels.data}
+              labelColors={newIssueRepoLabels.labelColors}
               selectedLabels={newIssueLabels}
               loading={newIssueRepoLabels.loading}
               error={newIssueRepoLabels.error}
