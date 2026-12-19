@@ -196,11 +196,13 @@ export class AutomationService {
     }
   }
 
-  async runPrecheck(automationId: string, runId: string): Promise<AutomationPrecheckResult | null> {
+  async runPrecheck(
+    automationId: string,
+    runId: string,
+    signal: AbortSignal
+  ): Promise<AutomationPrecheckResult | null> {
     const { runAutomationRequestPrecheck } = await import('./dispatch/automation-dispatch-request')
-    return runAutomationRequestPrecheck(this.store, automationId, runId, (automation) =>
-      this.resolveTarget(automation)
-    )
+    return runAutomationRequestPrecheck(this.store, automationId, runId, this.resolveTarget, signal)
   }
 
   async markDispatchResult(
@@ -274,7 +276,7 @@ export class AutomationService {
         )
         return describeScheduledTickRefusal(this.store, { target, canDispatch })
       },
-      resolveTarget: (automation) => this.resolveTarget(automation),
+      resolveTarget: this.resolveTarget,
       dispatch: (automation, run, target) =>
         this.requestDispatch(automation, run, target, generation),
       launch: (automation, run, target, afterCreate) =>
@@ -283,7 +285,7 @@ export class AutomationService {
     }
   }
 
-  private resolveTarget(automation: Automation): AutomationRunTargetResult {
+  private readonly resolveTarget = (automation: Automation): AutomationRunTargetResult => {
     return resolveAutomationRunTarget(this.store, automation, {
       allowRemoteHostScheduling: this.allowRemoteHostScheduling
     })
@@ -318,10 +320,10 @@ export class AutomationService {
             this.allowRemoteHostScheduling || this.availableLauncher()
               ? (this.opts.chatDispatcher ?? null)
               : null,
-          resolveTarget: (current) => this.resolveTarget(current),
+          resolveTarget: this.resolveTarget,
           ...(this.opts.onRunRefused ? { onRunRefused: this.opts.onRunRefused } : {}),
           onLaunchTimedOut: () => this.opts.onRunNotLaunched?.(automation),
-          runPrecheck: () => this.runPrecheck(automation.id, run.id),
+          runPrecheck: (signal) => this.runPrecheck(automation.id, run.id, signal),
           markDispatchResult: (result) => this.markDispatchResult(result),
           watchRun: (dispatched) => this.completionWatcher?.watch(dispatched)
         },
