@@ -5,8 +5,12 @@ export type ModPanePress = { plugin: string; handle: number; key?: string }
 /** Claude Code's theme keys, as the chat's own state colors. */
 export type ModPaneTone = 'default' | 'accent' | 'faint' | 'success' | 'danger' | 'warning'
 
+/** A tone of the chat's, or the mod's own CSS color. */
+export type ModPaneColor = { tone: ModPaneTone } | { css: string }
+
 export type ModPaneTextStyle = {
-  tone: ModPaneTone | null
+  color: ModPaneColor | null
+  background: ModPaneColor | null
   weight: 'regular' | 'medium' | 'semibold' | 'bold' | null
   size: 'caption' | 'footnote' | 'body' | 'heading' | 'title' | null
   italic: boolean
@@ -55,9 +59,8 @@ export type ModPaneBoxLayout = {
   height: ModPaneLength | null
   minWidth: ModPaneLength | null
   minHeight: ModPaneLength | null
-  border: { dashed: boolean; tone: ModPaneTone | null } | null
-  /** backgroundColor, as a theme tone. */
-  surface: ModPaneTone | null
+  border: { dashed: boolean; color: ModPaneColor | null } | null
+  surface: ModPaneColor | null
   /** Out of the flow at these cells from its parent's edges (`position: "absolute"`). */
   place: ModPanePlace | null
   clips: boolean
@@ -93,6 +96,9 @@ export type ModPaneNode = { id: string } & (
       label: ModPaneInline[]
       variant: 'default' | 'primary' | 'secondary' | 'plain' | 'dismiss'
       dim: boolean
+      hotkey: string | null
+      /** A button drawn as a card; null when its label is words. */
+      card: ModPaneNode[] | null
       press: ModPanePress | null
     }
   | { kind: 'markdown'; key: string | null; text: string; dim: boolean }
@@ -124,12 +130,17 @@ export type ModPaneNode = { id: string } & (
     }
   | { kind: 'code'; key: string | null; source: string }
   /** Where a chat site's mod put Orca's own drawing (its `await next(e)`). */
+  | { kind: 'image'; key: string | null; src: string; alt: string; columns: number; rows: number }
   | { kind: 'engine' }
+  /** An element Orca can't draw, by its tag. */
+  | { kind: 'unsupported'; element: string }
   | {
       kind: 'svg'
       key: string | null
       /** Always `data:image/svg+xml;base64,...`. */
       src: string
+      /** The markup, for a picture that reacts to the pointer. */
+      interactive: string | null
       alt: string
       width: number | null
       height: number | null

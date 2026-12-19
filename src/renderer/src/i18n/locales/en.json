@@ -24823,7 +24823,8 @@
         "hide": "Hide plugin panes",
         "close": "Close {{title}}",
         "submit": "Submit",
-        "drawFailed": "This pane could not be drawn."
+        "drawFailed": "This pane could not be drawn.",
+        "unsupported": "Orca can't show this part yet"
       },
       "splitDown": "Split Down",
       "sideChat": {

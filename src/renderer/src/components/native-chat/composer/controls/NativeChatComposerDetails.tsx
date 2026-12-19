@@ -11,7 +11,7 @@ export const NativeChatComposerDetails = memo(function NativeChatComposerDetails
     (settings) => settings?.nativeChatComposerDetails === true
   )
   return (
-    <NativeChatModFooter>
+    <NativeChatModFooter isWorking={props.isWorking}>
       {shown ? <NativeChatComposerWorkspace {...props} /> : null}
     </NativeChatModFooter>
   )

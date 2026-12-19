@@ -1,5 +1,6 @@
 import type {
   ModPaneBoxLayout,
+  ModPaneColor,
   ModPaneLength,
   ModPaneSides,
   ModPaneSpace,
@@ -33,6 +34,14 @@ const TONES: ReadonlyMap<string, ModPaneTone> = new Map([
   ['suggestion', 'accent'],
   ['claude', 'accent'],
   ['permission', 'accent'],
+  ['remember', 'accent'],
+  ['merged', 'accent'],
+  ['planMode', 'accent'],
+  ['autoAccept', 'accent'],
+  ['bashBorder', 'accent'],
+  ['ide', 'accent'],
+  ['promptBorder', 'faint'],
+  ['userMessageBackground', 'faint'],
   ['inactive', 'faint'],
   ['subtle', 'faint'],
   ['success', 'success'],
@@ -46,9 +55,16 @@ const TONES: ReadonlyMap<string, ModPaneTone> = new Map([
   ['warning', 'warning']
 ])
 
-// A raw color (`#hex`, `red`) or a key Orca has no tone for draws in the default color.
-function tone(value: unknown): ModPaneTone | null {
-  return typeof value === 'string' ? (TONES.get(value) ?? null) : null
+// Values only: no `url()`, `var()` or a second declaration can pass.
+const CSS_COLOR =
+  /^(?:#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})|(?:rgb|hsl)a?\([\d\s.,%/+-]{1,48}\)|[a-z]{3,24})$/i
+
+function color(value: unknown): ModPaneColor | null {
+  if (typeof value !== 'string') {
+    return null
+  }
+  const tone = TONES.get(value)
+  return tone ? { tone } : CSS_COLOR.test(value) ? { css: value } : null
 }
 
 function readSpace(value: unknown): ModPaneSpace | null {
@@ -126,10 +142,10 @@ export function readBoxLayout(props: Record<string, unknown>): ModPaneBoxLayout 
     border: borderStyle
       ? {
           dashed: borderStyle === 'dashed',
-          tone: props.borderDimColor === true ? 'faint' : tone(props.borderColor)
+          color: props.borderDimColor === true ? { tone: 'faint' } : color(props.borderColor)
         }
       : null,
-    surface: tone(props.backgroundColor),
+    surface: color(props.backgroundColor),
     place:
       props.position === 'absolute'
         ? {
@@ -149,7 +165,8 @@ export function readTextStyle(props: Record<string, unknown>): ModPaneTextStyle 
   const wrap = text(props.wrap)
   const maxLines = finite(props.maxLines, 1, 1000)
   return {
-    tone: props.dimColor === true ? 'faint' : tone(props.color),
+    color: props.dimColor === true ? { tone: 'faint' } : color(props.color),
+    background: color(props.backgroundColor),
     weight:
       oneOf(props.weight, ['regular', 'medium', 'semibold', 'bold'] as const) ??
       (props.bold === true ? 'semibold' : null),
@@ -165,3 +182,8 @@ export function readTextStyle(props: Record<string, unknown>): ModPaneTextStyle 
 }
 
 export const PLAIN_STYLE: ModPaneTextStyle = readTextStyle({})
+
+/** The most room an `Image` takes, its columns and rows as a Box's are counted. */
+export function readCells(props: Record<string, unknown>): { columns: number; rows: number } {
+  return { columns: finite(props.columns, 1, 255) ?? 1, rows: finite(props.rows, 1, 255) ?? 1 }
+}

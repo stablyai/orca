@@ -30,6 +30,7 @@ const SAMPLE_TREE = {
         { type: 'Svg', props: { source: PILL, alt: '3 of 5 done' } }
       ]
     },
+    { type: 'Client', props: { module: './map.tsx' } },
     { type: 'Progress', props: { label: 'Checklist', value: 3, max: 5, valueText: '3 of 5' } },
     {
       type: 'Markdown',

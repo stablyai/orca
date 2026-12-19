@@ -5,6 +5,7 @@ import type {
   OnUserDialog,
   Options as ClaudeAgentSdkOptions
 } from '@anthropic-ai/claude-agent-sdk'
+import type { ClaudeUiHost } from '../sdk-transport/claude-ui-control-request'
 import { CLAUDE_AGENT_ENDED_ABORT } from '../claude-agent-ended-abort'
 
 type ControlRequest = { request_id: string; request: Record<string, unknown> }
@@ -125,7 +126,8 @@ export class ClaudeKeptAgentResponder {
   constructor(
     private readonly handlers: ClaudeKeptAgentHandlers,
     hooks: ClaudeAgentSdkOptions['hooks'] | undefined,
-    private readonly write: (line: string) => void
+    private readonly write: (line: string) => void,
+    private readonly query: { uiHost: ClaudeUiHost | null } = { uiHost: null }
   ) {
     this.hooks = claudeHookCallbacksById(hooks)
   }
@@ -269,6 +271,15 @@ export class ClaudeKeptAgentResponder {
         { signal, requestId: message.request_id }
       )
       return result === null ? SILENT : result
+    }
+    const host = this.query.uiHost
+    const ask =
+      host &&
+      { ui_copy: host.copy, ui_prompt_fill: host.promptFill, ui_prompt_read: host.promptRead }[
+        String(subtype)
+      ]
+    if (ask) {
+      return ask(request, { signal })
     }
     throw new Error(`Unsupported control request subtype: ${String(subtype)}`)
   }

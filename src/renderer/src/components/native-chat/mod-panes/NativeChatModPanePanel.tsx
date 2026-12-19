@@ -5,6 +5,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatModPaneTree } from './NativeChatModPaneTree'
+import { pressModHotkey } from './native-chat-mod-hotkey'
 import { readModPaneTree } from './mod-pane-tree'
 import type { ModPaneNode } from './mod-pane-tree-model'
 import type { NativeChatModPanes } from './use-native-chat-mod-panes'
@@ -188,6 +189,7 @@ function NativeChatModPanePanel({
       // While a pane holds the keyboard, typing stays with it rather than moving to the composer.
       data-native-chat-typing-redirect-ignore="true"
       className="flex h-full w-[min(24rem,45cqw)] min-w-56 shrink-0 flex-col border-l border-border bg-chat-pane pt-(--orca-pane-title-height) focus:outline-none"
+      onKeyDown={pressModHotkey}
       onFocus={(event) => {
         if (event.target === event.currentTarget || roster.focusedId === shownId) {
           return

@@ -122,7 +122,8 @@ export function useNativeChatSurface({
     target: modPaneTarget ?? null,
     sessionId,
     isVisible,
-    isFocusedGroup
+    isFocusedGroup,
+    composerRef
   })
   const contextMenu = useNativeChatContextMenu({
     fileLinkContext,

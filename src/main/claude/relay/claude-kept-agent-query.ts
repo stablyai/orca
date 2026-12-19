@@ -6,6 +6,7 @@ import {
   QUERY_CLOSED_MESSAGE,
   type ClaudeControlQuery
 } from '../sdk-transport/claude-agent-sdk-control-requests'
+import type { ClaudeUiHost } from '../sdk-transport/claude-ui-control-request'
 
 type ControlAnswer = { subtype?: unknown; response?: unknown; error?: unknown }
 type ControlRequest = Record<string, unknown> & { subtype: string }
@@ -171,6 +172,8 @@ class ClaudeKeptAgentControlMethods implements ClaudeControlQuery {
 }
 
 export class ClaudeKeptAgentQuery extends ClaudeKeptAgentControlMethods {
+  /** Answers the agent's `ui_*` asks, set as the SDK's query is. */
+  uiHost: ClaudeUiHost | null = null
   private readonly pending = new Map<string, PendingControl>()
   private writesInFlight = 0
   private closed: Error | null = null
@@ -182,6 +185,10 @@ export class ClaudeKeptAgentQuery extends ClaudeKeptAgentControlMethods {
   ) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the CLI's own initialize answer, which the SDK returns as is.
     super((request) => this.request(request), Promise.resolve(initialization as Initialization))
+  }
+
+  setUiHost(host: ClaudeUiHost): void {
+    this.uiHost = host
   }
 
   withControlRequestTimeout(timeoutMs: number): ClaudeControlQuery {

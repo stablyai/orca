@@ -26,10 +26,14 @@ export const EMPTY_AGENT_SESSION_MOD_PANE_ROSTER: AgentSessionModPaneRoster = {
 /** The parts of the chat itself a mod may draw over or around (`ui.render` components). */
 export const AGENT_SESSION_MOD_SITE_COMPONENTS = [
   'AbovePrompt',
+  'BesidePrompt',
+  'PromptHint',
   'SessionMode',
+  'Spinner',
   'UserMessage',
   'AssistantMessage',
-  'ToolUse'
+  'ToolUse',
+  'ToolResult'
 ] as const
 export type AgentSessionModSiteComponent = (typeof AGENT_SESSION_MOD_SITE_COMPONENTS)[number]
 
@@ -39,6 +43,14 @@ export type AgentSessionModSite = { component: AgentSessionModSiteComponent; ins
 /** A mod's one-line `$.ui.status`. */
 export type AgentSessionModStatusLine = { plugin: string; text: string }
 
+/** What a mod's handler asks of the app: `$.ui.copy`, `$.prompt.fill` and `$.prompt.read`. */
+export type AgentSessionModAsk =
+  | { kind: 'copy'; text: string }
+  | { kind: 'fill'; text: string; mode: 'replace' | 'append' | 'insert'; cursor: number | null }
+  | { kind: 'read' }
+
+export type AgentSessionModAskAnswer = { done: boolean; text?: string; cursor?: number }
+
 export type AgentSessionModPaneEvent =
   | { type: 'roster'; roster: AgentSessionModPaneRoster }
   /** Draw these panes and chat sites again; null means every one. */
@@ -46,6 +58,8 @@ export type AgentSessionModPaneEvent =
   /** `live` while the agent answers for the chat's sites. Sent once on subscribe, then on change. */
   | { type: 'chrome'; live: boolean; status: AgentSessionModStatusLine[] }
   | { type: 'toast'; plugin: string; text: string; timeoutMs: number | null }
+  /** `reader` is who pressed the button this comes from; null when no press did. */
+  | { type: 'ask'; askId: string; reader: string | null; ask: AgentSessionModAsk }
 
 /** What a drawn element carries so the agent can run its handler. */
 export type AgentSessionModPaneHandle = { plugin: string; handle: number; key?: string }
@@ -60,7 +74,9 @@ export type AgentSessionModPaneOperation =
       columns: number
       rows: number
     } & AgentSessionModSite)
-  | ({ action: 'press'; href?: string } & AgentSessionModPaneHandle)
+  /** `reader` names the window pressing, which then answers what the press's handler asks. */
+  | ({ action: 'press'; href?: string; reader?: string } & AgentSessionModPaneHandle)
+  | ({ action: 'answer'; askId: string } & AgentSessionModAskAnswer)
   /** With a `component`, `paneId` is that site's instance id. */
   | ({
       action: 'input'

@@ -13,6 +13,7 @@ import type {
 import { cn } from '@/lib/class-names'
 import { ModSiteEngineContext, NativeChatModPaneTree } from './NativeChatModPaneTree'
 import { readModSiteTree } from './mod-pane-tree'
+import { pressModHotkey } from './native-chat-mod-hotkey'
 import { NativeChatModSitesContext } from './native-chat-mod-panes-context'
 import type { ModSiteAnswer } from './mod-site-store'
 import type { ModPaneAct } from './NativeChatModPaneFields'
@@ -102,6 +103,7 @@ export function NativeChatModSite({
           className
         )}
         style={CELLS}
+        onKeyDown={pressModHotkey}
       >
         <NativeChatModPaneTree tree={tree} paneId={instanceId} act={act} />
       </div>

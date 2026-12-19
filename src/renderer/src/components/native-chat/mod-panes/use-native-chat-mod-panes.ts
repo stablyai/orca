@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { useLatestHandler } from '@/lib/use-latest-handler'
+import type { NativeChatComposerHandle } from '../composer/native-chat-composer-types'
+import { answerNativeChatModAsk } from './native-chat-mod-ask'
 import { AGENT_SESSION_MOD_PANES_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
   EMPTY_AGENT_SESSION_MOD_PANE_ROSTER,
@@ -39,12 +43,14 @@ export function useNativeChatModPanes({
   target,
   sessionId,
   isVisible,
-  isFocusedGroup
+  isFocusedGroup,
+  composerRef
 }: {
   target: RuntimeClientTarget | null
   sessionId: string | null
   isVisible: boolean
   isFocusedGroup: boolean
+  composerRef: RefObject<NativeChatComposerHandle | null>
 }): NativeChatModPanes {
   const environmentId = target?.kind === 'environment' ? target.environmentId : null
   const host = useMemo<RuntimeClientTarget>(
@@ -71,18 +77,20 @@ export function useNativeChatModPanes({
     lines: AgentSessionModStatusLine[]
   } | null>(null)
   const status = statusRead !== null && statusRead.scope === scope ? statusRead.lines : NO_STATUS
+  const active = isVisible && isFocusedGroup
+  const [reader] = useState(() => createNonSecureContextUuid())
   const act = useCallback(
     (operation: AgentSessionModPaneOperation): Promise<AgentSessionModPaneResult> =>
       sessionId === null
         ? Promise.resolve({ status: 'not-running' })
         : callStructuredAgentSession<AgentSessionModPaneResult>(host, 'agentSession.modPane', {
             sessionId,
-            operation
+            operation: operation.action === 'press' ? { ...operation, reader } : operation
           }).catch((error: unknown): AgentSessionModPaneResult => ({
             status: 'failed',
             message: error instanceof Error ? error.message : null
           })),
-    [host, sessionId]
+    [host, reader, sessionId]
   )
   const sites = useMemo(() => new ModSiteStore(act), [act])
   const [revisions, setRevisions] = useState<{ all: number; byPane: Record<string, number> }>({
@@ -94,6 +102,18 @@ export function useNativeChatModPanes({
     scope: null,
     paneIds: new Set()
   })
+
+  const onAsk = useLatestHandler(
+    (event: Extract<AgentSessionModPaneEvent, { type: 'ask' }>): void => {
+      // The window that pressed answers; with no press, the one the person is in.
+      if (event.reader === null ? !active : event.reader !== reader) {
+        return
+      }
+      void answerNativeChatModAsk(event.ask, composerRef.current, event.reader !== null)
+        .catch(() => ({ done: false }))
+        .then((answer) => act({ action: 'answer', askId: event.askId, ...answer }))
+    }
+  )
 
   useEffect(() => {
     if (!reads || scope === null || sessionId === null) {
@@ -112,6 +132,10 @@ export function useNativeChatModPanes({
       }
       if (event.type === 'toast') {
         showNativeChatModToast(sessionId, event)
+        return
+      }
+      if (event.type === 'ask') {
+        onAsk(event)
         return
       }
       if (event.type === 'invalidate') {
@@ -139,12 +163,11 @@ export function useNativeChatModPanes({
       setRead({ scope, roster: next })
     }
     return openNativeChatModPaneStream(host, sessionId, { onEvent, onOpened })
-  }, [host, reads, scope, sessionId, sites])
+  }, [host, onAsk, reads, scope, sessionId, sites])
   const revisionOf = useCallback(
     (paneId: string) => revisions.all + (revisions.byPane[paneId] ?? 0),
     [revisions]
   )
-  const active = isVisible && isFocusedGroup
   const focusRequest = roster.focusRequestedId
   return useMemo(
     () => ({ roster, revisionOf, act, hidden, setHidden, focusRequest, active, sites, status }),

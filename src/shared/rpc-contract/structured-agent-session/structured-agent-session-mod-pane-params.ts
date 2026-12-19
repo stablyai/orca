@@ -38,7 +38,21 @@ export const AgentSessionModPaneParams = lazyZodSchema(() => {
           })
           .strict(),
         z
-          .object({ action: z.literal('press'), ...handle, href: z.string().max(2048).optional() })
+          .object({
+            action: z.literal('press'),
+            ...handle,
+            href: z.string().max(2048).optional(),
+            reader: z.string().min(1).max(64).optional()
+          })
+          .strict(),
+        z
+          .object({
+            action: z.literal('answer'),
+            askId: z.string().min(1).max(64),
+            done: z.boolean(),
+            text: z.string().max(1_000_000).optional(),
+            cursor: z.number().int().min(0).optional()
+          })
           .strict(),
         z
           .object({

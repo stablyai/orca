@@ -1,5 +1,6 @@
 import {
   EMPTY_AGENT_SESSION_MOD_PANE_ROSTER,
+  type AgentSessionModAsk,
   type AgentSessionModPaneEvent,
   type AgentSessionModPaneOperation,
   type AgentSessionModPaneResult,
@@ -93,6 +94,20 @@ export class ClaudeModPaneHub implements ClaudeModPaneHubPort {
     if (this.surfaces.get(surface.sessionId) === surface) {
       this.emit(surface.sessionId, { type: 'toast', ...toast })
     }
+  }
+
+  ask(
+    surface: ClaudeModPaneSurface,
+    askId: string,
+    reader: string | null,
+    ask: AgentSessionModAsk
+  ): boolean {
+    const { sessionId } = surface
+    if (this.surfaces.get(sessionId) !== surface || !this.listeners.has(sessionId)) {
+      return false
+    }
+    this.emit(sessionId, { type: 'ask', askId, reader, ask })
+    return true
   }
 
   attached(surface: ClaudeModPaneSurface): void {

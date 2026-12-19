@@ -5,7 +5,8 @@ import {
   useNativeChatHeldReveals
 } from '../../markdown/native-chat-reply-reveals'
 import type { NativeChatTranscriptRowContext } from '../rows/NativeChatTranscriptRow'
-import { useId } from 'react'
+import { NativeChatModSite } from '../../mod-panes/NativeChatModSite'
+import { useId, useMemo } from 'react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
@@ -97,6 +98,24 @@ function retryStatusLabel(
   }
 }
 
+/** The line's words as a mod rewrote them; null when none did. */
+function modSpinnerLabel(
+  props: Record<string, unknown> | null,
+  own: { word: string; message: null; suffix: string } | null
+): string | null {
+  if (
+    props === null ||
+    own === null ||
+    (props.word === own.word && props.message === null && props.suffix === own.suffix)
+  ) {
+    return null
+  }
+  const words = typeof props.message === 'string' ? props.message : props.word
+  return typeof words === 'string'
+    ? `${words}${typeof props.suffix === 'string' ? props.suffix : ''}`
+    : null
+}
+
 /** Keep the clock in the turn bar; this tail shows activity or discloses open reasoning. */
 export function NativeChatTurnActivityLine({
   line,
@@ -111,7 +130,7 @@ export function NativeChatTurnActivityLine({
   const retryAt = resolved.source === 'retry' ? resolved.retry.retryAt : undefined
   const remainingSeconds = useRetryCountdownSeconds(retryAt)
   const retryTooltip = resolved.source === 'retry' ? resolved.retry.rawMessage : undefined
-  const label =
+  const ownLabel =
     resolved.source === 'retry'
       ? retryStatusLabel(resolved.retry, remainingSeconds, t)
       : resolved.source === 'activity'
@@ -127,6 +146,20 @@ export function NativeChatTurnActivityLine({
           : resolved.source === 'compacting'
             ? t('components.native-chat.status.compacting', 'Compacting context…')
             : statusLabel(resolved.key, t)
+  // Only what the turn is doing is a mod's to reword: never a retry, a stop or a wait.
+  const word =
+    resolved.source === 'activity' || (resolved.source === 'status' && resolved.key !== 'stopping')
+      ? ownLabel.replace(/(?:…|\.{3})$/, '')
+      : null
+  const mode = line.thinking
+    ? 'thinking'
+    : resolved.source === 'activity'
+      ? 'tool-use'
+      : 'responding'
+  const modProps = useMemo(
+    () => (word === null ? null : { word, message: null, suffix: '…', mode }),
+    [mode, word]
+  )
   const { reasoning } = line
   // The finished row reads this key too, so a block opened here lands open once it ends.
   const disclosureKey = reasoning
@@ -141,7 +174,7 @@ export function NativeChatTurnActivityLine({
   if (resolved.source === 'compacting') {
     return (
       <div aria-live="polite" aria-atomic="true" data-native-chat-turn-activity="true">
-        <NativeChatCompactionRow state="running" label={label} />
+        <NativeChatCompactionRow state="running" label={ownLabel} />
       </div>
     )
   }
@@ -149,7 +182,7 @@ export function NativeChatTurnActivityLine({
     resolved.source === 'retry'
       ? 'min-w-0 truncate tabular-nums text-chat-foreground'
       : 'min-w-0 truncate text-chat-foreground'
-  return (
+  const draw = (label: string): React.JSX.Element => (
     <Collapsible open={open} onOpenChange={disclosure.setOpen}>
       {/* Keep one live region so label changes announce; overlay its trigger and place reasoning outside it. */}
       <div
@@ -214,5 +247,10 @@ export function NativeChatTurnActivityLine({
         </CollapsibleContent>
       ) : null}
     </Collapsible>
+  )
+  return (
+    <NativeChatModSite component="Spinner" instanceId="spinner" props={modProps}>
+      {(props) => draw(modSpinnerLabel(props, modProps) ?? ownLabel)}
+    </NativeChatModSite>
   )
 }

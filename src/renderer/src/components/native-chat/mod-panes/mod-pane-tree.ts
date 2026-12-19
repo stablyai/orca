@@ -8,14 +8,14 @@ import {
   isRecord,
   oneOf,
   readBoxLayout,
+  readCells,
   readTextStyle,
   text
 } from './mod-pane-tree-props'
+import { modPanePngDataUrl, modPaneSvgDataUrl } from './mod-pane-picture'
 
 const MAX_DEPTH = 32
 const MAX_NODES = 4000
-const MAX_SVG_SOURCE = 131_072
-const SVG_DOCUMENT = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<svg[\s>]/i
 type Budget = { nodes: number; engine: boolean }
 type WireNode = {
   type: string
@@ -61,29 +61,6 @@ export function modPaneLinkHref(value: unknown): string | null {
  *  address the chat's own replies may use. */
 export function modPaneMarkdownUrlTransform(value: string, key: string): string {
   return key === 'href' ? (modPaneLinkHref(value) ?? '') : ''
-}
-
-function base64(bytes: Uint8Array): string {
-  let binary = ''
-  for (let start = 0; start < bytes.length; start += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000))
-  }
-  return btoa(binary)
-}
-
-/** An `<img>` never runs an SVG's scripts or loads what it links; without the namespace it draws
- *  nothing, so one is added where the document left it out. */
-export function modPaneSvgDataUrl(source: string): string | null {
-  if (source.length > MAX_SVG_SOURCE || !SVG_DOCUMENT.test(source)) {
-    return null
-  }
-  const svgStart = source.search(/<svg[\s>]/i)
-  const openTagEnd = source.indexOf('>', svgStart)
-  const openTag = source.slice(svgStart, openTagEnd)
-  const document = /\sxmlns\s*=/.test(openTag)
-    ? source
-    : `${source.slice(0, svgStart + 4)} xmlns="http://www.w3.org/2000/svg"${source.slice(svgStart + 4)}`
-  return `data:image/svg+xml;base64,${base64(new TextEncoder().encode(document))}`
 }
 
 function readInlines(
@@ -150,6 +127,12 @@ function readChildren(
   })
 }
 
+const CARD_ELEMENTS: ReadonlySet<string> = new Set(['Box', 'Svg', 'Image'])
+
+function readHotkey(value: unknown): string | null {
+  return typeof value === 'string' && /^[!-@[-~]$/.test(value) ? value : null
+}
+
 function readNode(value: unknown, depth: number, budget: Budget, id: string): ModPaneNode | null {
   if (budget.nodes <= 0 || depth > MAX_DEPTH) {
     return null
@@ -204,6 +187,9 @@ function readNode(value: unknown, depth: number, budget: Budget, id: string): Mo
     case 'Button': {
       const label = text(props.label)
       const role = props.role === 'dismiss' ? 'dismiss' : null
+      const drawsCard =
+        label === null &&
+        node.children.some((child) => CARD_ELEMENTS.has(readWireNode(child)?.type ?? ''))
       return {
         id,
         kind: 'button',
@@ -211,7 +197,11 @@ function readNode(value: unknown, depth: number, budget: Budget, id: string): Mo
         label:
           label !== null
             ? [{ id: `${id}.0`, kind: 'string', text: label }]
-            : readInlines(node.children, depth + 1, budget, id),
+            : drawsCard
+              ? []
+              : readInlines(node.children, depth + 1, budget, id),
+        card: drawsCard ? readChildren(node.children, depth + 1, budget, id) : null,
+        hotkey: readHotkey(props.hotkey),
         variant:
           role ??
           (props.plain === true
@@ -292,10 +282,19 @@ function readNode(value: unknown, depth: number, budget: Budget, id: string): Mo
             kind: 'svg',
             key,
             src,
+            interactive: props.isInteractive === true ? source : null,
             alt: text(props.alt) ?? '',
             width: finite(props.width, 1, 4096),
             height: finite(props.height, 1, 4096)
           }
+    }
+    case 'Image': {
+      const src = modPanePngDataUrl(props.source)
+      const alt = text(props.alt) ?? ''
+      const style = { ...PLAIN_STYLE, color: { tone: 'faint' as const } }
+      return src === null
+        ? { id, kind: 'text', key, style, children: [{ id: `${id}.0`, kind: 'string', text: alt }] }
+        : { id, kind: 'image', key, src, alt, ...readCells(props) }
     }
     case 'engine': {
       // Orca's own drawing goes in once: a second copy would mount the same row twice.
@@ -303,9 +302,9 @@ function readNode(value: unknown, depth: number, budget: Budget, id: string): Mo
       budget.engine = false
       return place ? { id, kind: 'engine' } : null
     }
-    // `Client`, `Shader`, `Raster`, `Image` and anything newer.
+    // `Client`, `Shader`, `Raster` and anything newer: say so, not leave a hole.
     default:
-      return null
+      return { id, kind: 'unsupported', element: node.type }
   }
 }
 

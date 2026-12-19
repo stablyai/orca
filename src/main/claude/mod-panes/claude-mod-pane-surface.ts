@@ -1,5 +1,6 @@
 import {
   EMPTY_AGENT_SESSION_MOD_PANE_ROSTER,
+  type AgentSessionModAsk,
   type AgentSessionModPaneOperation,
   type AgentSessionModPaneResult,
   type AgentSessionModPaneRoster
@@ -15,6 +16,7 @@ import type {
 } from '../sdk-transport/claude-ui-control-request'
 import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
 import { isProviderRecord } from '../../provider-process/provider-json-record'
+import { CLAUDE_MOD_ASKS, ClaudeModAsks } from './claude-mod-asks'
 import {
   CLAUDE_UI_SURFACE_CAPABILITY,
   isClaudeModPaneRosterFrame,
@@ -35,7 +37,7 @@ const SETUP_ATTEMPTS = 3
 const SETUP_RETRY_MS = 1_000
 const ROSTER_RETRY_MAX_MS = 30_000
 
-export type ClaudeModPaneConnection = Pick<ClaudeControlSurface, 'uiRequest'> & {
+export type ClaudeModPaneConnection = Pick<ClaudeControlSurface, 'uiRequest' | 'answerUiAsks'> & {
   readonly closed: boolean
   readonly exited?: Promise<unknown>
 }
@@ -47,12 +49,22 @@ export type ClaudeModPaneHubPort = {
     surface: ClaudeModPaneSurface,
     toast: NonNullable<ReturnType<typeof readClaudeModToast>>
   ) => void
+  /** False when no window reads this chat. */
+  ask: (
+    surface: ClaudeModPaneSurface,
+    askId: string,
+    reader: string | null,
+    ask: AgentSessionModAsk
+  ) => boolean
   /** The attach answered: the agent now draws the chat's sites. */
   attached: (surface: ClaudeModPaneSurface) => void
   ended: (surface: ClaudeModPaneSurface) => void
 }
 
-function paneRequest(operation: AgentSessionModPaneOperation): ClaudeRawControlRequest {
+function paneRequest(
+  operation: Exclude<AgentSessionModPaneOperation, { action: 'answer' }>,
+  pressId?: string
+): ClaudeRawControlRequest {
   switch (operation.action) {
     case 'render':
       return {
@@ -81,6 +93,7 @@ function paneRequest(operation: AgentSessionModPaneOperation): ClaudeRawControlR
         handle: operation.handle,
         ...(operation.key === undefined ? {} : { key: operation.key }),
         ...(operation.href === undefined ? {} : { href: operation.href }),
+        ...(pressId === undefined ? {} : { press_id: pressId }),
         surface: SURFACE,
         client_id: CLIENT_ID
       }
@@ -116,6 +129,9 @@ export class ClaudeModPaneSurface {
   private readonly ending = new AbortController()
   private current: AgentSessionModPaneRoster = EMPTY_AGENT_SESSION_MOD_PANE_ROSTER
   private rosterPushes = 0
+  private readonly asks = new ClaudeModAsks((askId, reader, ask) =>
+    this.hub.ask(this, askId, reader, ask)
+  )
 
   constructor(
     readonly sessionId: string,
@@ -150,12 +166,16 @@ export class ClaudeModPaneSurface {
   // An attach that fails every try ends the surface; another attach from this client replaces it,
   // so a retry after a lost answer is safe.
   private async setUp(send: ClaudeUiRequest): Promise<void> {
+    const answers = this.connection.answerUiAsks?.((subtype, request, signal) =>
+      this.asks.take(subtype, request, signal)
+    )
     const attach = {
       subtype: 'ui_attach',
       surface: SURFACE,
       client_id: CLIENT_ID,
       viewport: ATTACH_VIEWPORT,
-      draws: DRAWS
+      draws: DRAWS,
+      ...(answers ? { answers: CLAUDE_MOD_ASKS } : {})
     }
     const attached = await this.attachWithRetries(() =>
       send(attach, { timeoutMs: REQUEST_TIMEOUT_MS })
@@ -257,13 +277,23 @@ export class ClaudeModPaneSurface {
   }
 
   async act(operation: AgentSessionModPaneOperation): Promise<AgentSessionModPaneResult> {
+    if (operation.action === 'answer') {
+      this.asks.answer(operation.askId, operation)
+      return { status: 'ok' }
+    }
     const { connection } = this
     const send = connection.uiRequest
     if (!this.live || !send || connection.closed) {
       return { status: 'not-running' }
     }
     try {
-      const answer = await send(paneRequest(operation), { timeoutMs: REQUEST_TIMEOUT_MS })
+      const pressId =
+        operation.action === 'press' && operation.reader
+          ? this.asks.pressed(operation.reader)
+          : undefined
+      const answer = await send(paneRequest(operation, pressId), {
+        timeoutMs: REQUEST_TIMEOUT_MS
+      })
       if (operation.action === 'render-site') {
         return isProviderRecord(answer)
           ? {
@@ -294,6 +324,7 @@ export class ClaudeModPaneSurface {
     this.live = false
     this.unansweredFocus = null
     this.ending.abort()
+    this.asks.end()
     this.current = EMPTY_AGENT_SESSION_MOD_PANE_ROSTER
     this.hub.ended(this)
   }

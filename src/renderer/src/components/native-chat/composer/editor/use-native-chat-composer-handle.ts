@@ -28,6 +28,8 @@ export function useNativeChatComposerHandle(
   const { textareaRef, isComposing, setDraft, setActiveSuggestion, ...pasteArgs } = args
   const {
     insertTypedText,
+    readDraft,
+    writeDraft,
     appendText: appendPlainText,
     acceptsText,
     insertPastedText,
@@ -105,6 +107,9 @@ export function useNativeChatComposerHandle(
       insertTypedText,
       insertPastedText: insertPastedTextOrFile,
       acceptsText,
+      readDraft,
+      writeDraft: (text, cursor) =>
+        writeDraft(stripNativeChatAddedText(attachmentScopeKey, text), cursor),
       appendText,
       handlePasteEvent,
       pasteFromClipboard,
@@ -119,6 +124,9 @@ export function useNativeChatComposerHandle(
       insertTypedText,
       insertPastedTextOrFile,
       acceptsText,
+      attachmentScopeKey,
+      readDraft,
+      writeDraft,
       appendText,
       handlePasteEvent,
       pasteFromClipboard,

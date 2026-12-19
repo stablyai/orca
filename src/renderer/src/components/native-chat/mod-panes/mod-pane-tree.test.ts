@@ -20,7 +20,11 @@ describe('readModPaneTree', () => {
       id: '0',
       kind: 'box',
       key: null,
-      layout: expect.objectContaining({ direction: 'column', surface: null, place: null }),
+      layout: expect.objectContaining({
+        direction: 'column',
+        surface: { css: '#ff0000' },
+        place: null
+      }),
       onHover: false,
       children: [
         {
@@ -28,6 +32,7 @@ describe('readModPaneTree', () => {
           kind: 'svg',
           key: null,
           src: `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')}`,
+          interactive: null,
           alt: 'pill',
           width: null,
           height: null
@@ -60,6 +65,7 @@ describe('readModPaneTree', () => {
             }
           ]
         },
+        { id: '0.4', kind: 'unsupported', element: 'Client' },
         { id: '0.6', kind: 'markdown', key: null, text: '<b>hi</b>', dim: false }
       ]
     })
@@ -71,5 +77,17 @@ describe('readModPaneTree', () => {
     expect(modPaneMarkdownUrlTransform('notes/pane-note.md', 'href')).toBe('')
     expect(modPaneMarkdownUrlTransform('javascript:alert(1)', 'href')).toBe('')
     expect(modPaneMarkdownUrlTransform('https://example.com/pixel.png', 'src')).toBe('')
+  })
+
+  it('passes a plain CSS color and nothing that could load or add a declaration', () => {
+    const colorOf = (value: string): unknown => {
+      const node = readModPaneTree({ type: 'Box', props: { backgroundColor: value }, children: [] })
+      return node?.kind === 'box' ? node.layout.surface : undefined
+    }
+    expect(colorOf('rgb(10, 20, 30)')).toEqual({ css: 'rgb(10, 20, 30)' })
+    expect(colorOf('tomato')).toEqual({ css: 'tomato' })
+    for (const bad of ['url(https://x.test/a)', 'var(--background)', 'red;position:fixed', '#12']) {
+      expect(colorOf(bad)).toBeNull()
+    }
   })
 })

@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react'
 import { cn } from '@/lib/class-names'
 import type {
   ModPaneBoxLayout,
+  ModPaneColor,
   ModPaneLength,
   ModPanePlace,
   ModPaneSides,
@@ -61,6 +62,8 @@ function placed(place: ModPanePlace): CSSProperties {
 export function boxStyle(layout: ModPaneBoxLayout): CSSProperties {
   return {
     ...(layout.place && placed(layout.place)),
+    backgroundColor: cssOf(layout.surface),
+    borderColor: cssOf(layout.border?.color ?? null),
     flexDirection: layout.direction,
     flexWrap: layout.wrap ?? undefined,
     flexGrow: layout.grow ?? undefined,
@@ -80,6 +83,11 @@ export function boxStyle(layout: ModPaneBoxLayout): CSSProperties {
   }
 }
 
+const toneOf = (color: ModPaneColor | null): ModPaneTone | null =>
+  color !== null && 'tone' in color ? color.tone : null
+const cssOf = (color: ModPaneColor | null): string | undefined =>
+  color !== null && 'css' in color ? color.css : undefined
+
 const TEXT_TONES: Record<ModPaneTone, string> = {
   default: 'text-chat-foreground',
   accent: 'text-(--chat-link)',
@@ -89,7 +97,7 @@ const TEXT_TONES: Record<ModPaneTone, string> = {
   warning: 'text-chat-warning'
 }
 
-export const SURFACE_TONES: Record<ModPaneTone, string> = {
+const SURFACE_TONES: Record<ModPaneTone, string> = {
   default: '',
   accent: 'bg-(--chat-link)/10',
   faint: 'bg-muted',
@@ -98,7 +106,7 @@ export const SURFACE_TONES: Record<ModPaneTone, string> = {
   warning: 'bg-chat-warning/10'
 }
 
-export const BORDER_TONES: Record<ModPaneTone, string> = {
+const BORDER_TONES: Record<ModPaneTone, string> = {
   default: 'border-border',
   accent: 'border-(--chat-link)',
   faint: 'border-border',
@@ -107,9 +115,28 @@ export const BORDER_TONES: Record<ModPaneTone, string> = {
   warning: 'border-chat-warning'
 }
 
-export function textClasses(style: ModPaneTextStyle): string {
+export function boxClasses({ border, surface }: ModPaneBoxLayout): string {
+  const tone = toneOf(surface)
   return cn(
-    style.tone && TEXT_TONES[style.tone],
+    border && 'rounded-md border',
+    border?.dashed && 'border-dashed',
+    border && BORDER_TONES[toneOf(border.color) ?? 'default'],
+    tone && SURFACE_TONES[tone],
+    surface && tone !== 'default' && 'rounded-md'
+  )
+}
+
+/** The mod's own colors, which no class names. */
+export function textColors(style: ModPaneTextStyle): CSSProperties {
+  return { color: cssOf(style.color), backgroundColor: cssOf(style.background) }
+}
+
+export function textClasses(style: ModPaneTextStyle): string {
+  const tone = toneOf(style.color)
+  const surface = toneOf(style.background)
+  return cn(
+    tone && TEXT_TONES[tone],
+    surface && SURFACE_TONES[surface],
     style.size === 'caption' && 'text-2xs',
     style.size === 'footnote' && 'text-xs',
     (style.size === 'body' || style.size === 'heading' || style.size === 'title') && 'text-sm',

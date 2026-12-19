@@ -5,16 +5,13 @@ import { Progress } from '@/components/ui/progress'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
+import { useTranslate } from '@/i18n/use-translate'
 import { useNativeChatLinkClick } from '../links/actions/native-chat-link-click-context'
 import type { ModPaneInline, ModPaneNode } from './mod-pane-tree-model'
 import { modPaneMarkdownUrlTransform } from './mod-pane-tree'
-import {
-  BORDER_TONES,
-  SURFACE_TONES,
-  boxStyle,
-  lineClamp,
-  textClasses
-} from './mod-pane-tree-style'
+import { boxClasses, boxStyle, lineClamp, textClasses, textColors } from './mod-pane-tree-style'
+import { modHotkeyAttributes } from './native-chat-mod-hotkey'
+import { NativeChatModSvg } from './NativeChatModSvg'
 import { ModPaneField, ModPaneSelect, type ModPaneAct } from './NativeChatModPaneFields'
 
 function ModPaneLink({
@@ -58,7 +55,11 @@ function ModPaneInlines({ inlines }: { inlines: ModPaneInline[] }): React.JSX.El
           )
         }
         return (
-          <span key={inline.id} className={textClasses(inline.style)}>
+          <span
+            key={inline.id}
+            className={textClasses(inline.style)}
+            style={textColors(inline.style)}
+          >
             <ModPaneInlines inlines={inline.children} />
           </span>
         )
@@ -109,11 +110,7 @@ function ModPaneBox({
       <div
         className={cn(
           'relative flex min-w-0',
-          layout.border && 'rounded-md border',
-          layout.border?.dashed && 'border-dashed',
-          layout.border && BORDER_TONES[layout.border.tone ?? 'default'],
-          layout.surface && SURFACE_TONES[layout.surface],
-          layout.surface && layout.surface !== 'default' && 'rounded-md',
+          boxClasses(layout),
           layout.clips && 'overflow-hidden',
           layout.scrollsX && 'scrollbar-sleek overflow-x-auto',
           layout.mono && 'font-mono'
@@ -125,6 +122,18 @@ function ModPaneBox({
         <ModPaneChildren nodes={node.children} paneId={paneId} act={act} />
       </div>
     </ModPaneHoverContext>
+  )
+}
+
+function ModPaneUnsupported({ element }: { element: string }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <span
+      title={element}
+      className="w-fit max-w-full truncate rounded-md border border-dashed border-border px-1.5 text-2xs text-chat-foreground-faint"
+    >
+      {t('components.native-chat.modPanes.unsupported', "Orca can't show this part yet")}
+    </span>
   )
 }
 
@@ -145,12 +154,14 @@ function ModPaneNodeView({
       return (
         <div
           className={cn(
-            'min-w-0 break-words whitespace-pre-wrap',
+            'max-w-full break-words whitespace-pre-wrap',
+            // In a tight row words wrap whole; only text that truncates gives up more.
+            node.style.truncate ? 'min-w-0' : 'min-w-min',
             compact ? 'text-2xs' : 'text-sm',
-            node.style.tone === null && 'text-chat-foreground',
+            node.style.color === null && 'text-chat-foreground',
             textClasses(node.style)
           )}
-          style={lineClamp(node.style)}
+          style={{ ...textColors(node.style), ...lineClamp(node.style) }}
         >
           <ModPaneInlines inlines={node.children} />
         </div>
@@ -164,16 +175,21 @@ function ModPaneNodeView({
           size={compact ? 'xs-compact' : node.variant === 'plain' ? 'xs' : 'sm'}
           disabled={node.press === null}
           // Its own width, as on Claude Code's other surfaces, even in a stretching column.
-          className="w-fit max-w-full justify-start"
+          className={cn('w-fit max-w-full justify-start', node.card && 'h-auto py-1 text-left')}
+          {...modHotkeyAttributes(node.hotkey, node.press?.plugin)}
           onClick={() => {
             if (node.press) {
               void act({ action: 'press', ...node.press })
             }
           }}
         >
-          <span className="truncate">
-            <ModPaneInlines inlines={node.label} />
-          </span>
+          {node.card ? (
+            <ModPaneChildren nodes={node.card} paneId={paneId} act={act} />
+          ) : (
+            <span className="truncate">
+              <ModPaneInlines inlines={node.label} />
+            </span>
+          )}
         </Button>
       )
     case 'markdown':
@@ -219,15 +235,19 @@ function ModPaneNodeView({
     case 'engine':
       return <ModSiteEngine />
     case 'svg':
+      return <NativeChatModSvg node={node} />
+    case 'image':
       return (
         <img
           src={node.src}
           alt={node.alt}
           draggable={false}
-          className="max-w-full"
-          style={{ width: node.width ?? undefined, height: node.height ?? undefined }}
+          className="w-auto max-w-full object-contain"
+          style={{ maxWidth: `min(100%, ${node.columns}ch)`, maxHeight: `${node.rows}lh` }}
         />
       )
+    case 'unsupported':
+      return <ModPaneUnsupported element={node.element} />
   }
 }
 

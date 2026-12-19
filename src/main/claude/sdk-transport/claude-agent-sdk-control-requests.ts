@@ -9,7 +9,7 @@ import {
   withProviderDiagnostic
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import * as appControls from './claude-agent-sdk-mcp-app-controls'
-import { claudeUiRequest, type ClaudeUiControls } from './claude-ui-control-request'
+import * as uiControls from './claude-ui-control-request'
 
 export class ClaudeControlRequestError extends Error {
   constructor(
@@ -224,7 +224,7 @@ function createClaudeMcpControls(run: RunControl): ClaudeMcpControls {
   }
 }
 
-export type ClaudeControlSurface = ClaudeUiControls & {
+export type ClaudeControlSurface = uiControls.ClaudeUiControls & {
   interrupt: (
     options?: ClaudeControlOptions & { cancelQueued?: boolean }
   ) => Promise<SDKControlInterruptResponse | undefined>
@@ -271,7 +271,8 @@ export function createClaudeControlSurface(query: ClaudeControlQuery): ClaudeCon
   }
   return {
     mcp: createClaudeMcpControls(run),
-    uiRequest: claudeUiRequest(run, missingClaudeControl),
+    uiRequest: uiControls.claudeUiRequest(run, missingClaudeControl),
+    answerUiAsks: uiControls.claudeUiAnswering(query),
     interrupt: (options) =>
       run(
         'interrupt',

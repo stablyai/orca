@@ -205,9 +205,8 @@ export async function openKeptClaudeAgentConnection(
   const initialization = keptInitialization(child.initializeLine)
   const keptQuery = new KeptQuery(write, initialization)
   query = keptQuery
-  const responder = new ClaudeKeptAgentResponder(handlers, launch.options.hooks, (line) => {
-    void write(line).catch(inputBroke)
-  })
+  const reply = (line: string): void => void write(line).catch(inputBroke)
+  const responder = new ClaudeKeptAgentResponder(handlers, launch.options.hooks, reply, keptQuery)
   const inbox = createClaudeUserMessageQueue()
   const deliver = (line: string): void => {
     let message: unknown
