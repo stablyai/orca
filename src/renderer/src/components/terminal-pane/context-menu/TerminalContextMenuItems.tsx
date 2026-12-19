@@ -8,10 +8,13 @@ import type { TerminalContextMenuProps } from './TerminalContextMenu'
 import {
   Clipboard,
   Copy,
+  CornerUpLeft,
   Eraser,
   GitFork,
   Maximize2,
   MessageSquare,
+  MessageSquarePlus,
+  MessageSquareQuote,
   Minimize2,
   PanelBottomClose,
   PanelsTopLeft,
@@ -63,6 +66,7 @@ export function TerminalContextMenuItems({
   canResumeInNewNativeChat,
   onResumeInNewNativeChat,
   onCopyAgentSessionContext,
+  sideChat,
   quickCommandHosts,
   quickCommandHostLoadFailed,
   quickCommandHostOwnershipPending,
@@ -80,6 +84,8 @@ export function TerminalContextMenuItems({
   agentIdCopy
 }: TerminalContextMenuProps): React.JSX.Element {
   const t = useTranslate()
+  // Items mount only while the menu is open, so the pane under it is resolved per opening.
+  const sideChatMode = sideChat?.sideChatMode() ?? null
   // Why: one primary binding prevents Windows/Linux shortcut labels from forcing row wraps.
   const shortcuts = useMemo(
     () => ({
@@ -94,7 +100,8 @@ export function TerminalContextMenuItems({
       clearPaneTitle: formatPrimaryShortcutLabel('terminal.clearPaneTitle', keybindings),
       copySessionId: formatOptionalPrimaryShortcutLabel('terminal.copySessionId', keybindings),
       close: formatPrimaryShortcutLabel('terminal.closePane', keybindings),
-      nativeChat: formatOptionalPrimaryShortcutLabel('terminal.toggleNativeChat', keybindings)
+      nativeChat: formatOptionalPrimaryShortcutLabel('terminal.toggleNativeChat', keybindings),
+      sideChat: formatOptionalPrimaryShortcutLabel('terminal.toggleSideChat', keybindings)
     }),
     [keybindings]
   )
@@ -137,6 +144,30 @@ export function TerminalContextMenuItems({
       />
       {canContinueAgentSessionInNewSession ? (
         <AgentSessionContinuationMenuItem onSelect={onContinueAgentSessionInNewSession} />
+      ) : null}
+      {sideChat && sideChatMode === 'open' ? (
+        <DropdownMenuItem onSelect={sideChat.onToggleSideChat}>
+          <MessageSquarePlus />
+          {t('components.sideChat.open', 'Open Side Chat')}
+          {shortcuts.sideChat ? (
+            <DropdownMenuShortcut>{shortcuts.sideChat}</DropdownMenuShortcut>
+          ) : null}
+        </DropdownMenuItem>
+      ) : null}
+      {sideChat && sideChatMode === 'open' && sideChat.menuPaneHasSelection() ? (
+        <DropdownMenuItem onSelect={sideChat.onAskInSideChat}>
+          <MessageSquareQuote />
+          {t('components.sideChat.askSelection', 'Ask in Side Chat')}
+        </DropdownMenuItem>
+      ) : null}
+      {sideChat && sideChatMode === 'return' ? (
+        <DropdownMenuItem onSelect={sideChat.onToggleSideChat}>
+          <CornerUpLeft />
+          {t('components.sideChat.returnToMain', 'Back to Main Chat')}
+          {shortcuts.sideChat ? (
+            <DropdownMenuShortcut>{shortcuts.sideChat}</DropdownMenuShortcut>
+          ) : null}
+        </DropdownMenuItem>
       ) : null}
       <DropdownMenuItem onSelect={onForkAgentSession}>
         <GitFork />

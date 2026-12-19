@@ -6,6 +6,7 @@ import { refusalActsAsToday } from '@/runtime/workspace-layout/commands/layout-a
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { TerminalLeafId } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { expectPaneToMountFocused } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { useAppStore } from '@/store/index'
 import { recordCreatedTerminalPaneSplit } from './terminal-pane-split-completion'
@@ -22,8 +23,12 @@ export type SplitInMainRequest = {
   initialSize?: { cols: number; rows: number }
   command?: string
   env?: Record<string, string>
+  /** The new pane's id when the caller tracks it before main draws it; minted otherwise. */
+  newLeafId?: TerminalLeafId
   /** The user's split; startup splits record no interaction. */
   telemetry?: { source: TerminalPaneSplitSource }
+  /** Main refused the split, possibly keeping a pane that shows why; a refusal the caller's window split took over is not one. */
+  onFailed?: () => void
   /** Focus stays on the source pane when the new pane mounts, as a startup split's does. */
   keepSourceFocused?: true
 }
@@ -73,7 +78,7 @@ function sendPaneSplit(
   refusedAsToday: (message: string) => boolean
 ): void {
   const { worktreeId, tabId, sourceLeafId, direction, telemetry } = request
-  const newLeafId = mintStablePaneId()
+  const newLeafId = request.newLeafId ?? mintStablePaneId()
   const forgetFocus = request.keepSourceFocused
     ? () => {}
     : expectPaneToMountFocused(tabId, newLeafId)
@@ -103,6 +108,7 @@ function sendPaneSplit(
       }
       // A start that failed keeps its pane, which shows why; anything else left no pane.
       console.warn('[layout-owner] split refused:', message)
+      request.onFailed?.()
     }
   )
 }

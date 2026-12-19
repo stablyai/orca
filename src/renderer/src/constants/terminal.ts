@@ -8,6 +8,7 @@ export const SPLIT_TERMINAL_PANE_EVENT = 'orca-split-terminal-pane'
 export const REQUEST_ACTIVE_TERMINAL_PANE_SPLIT_EVENT = 'orca-request-active-terminal-pane-split'
 export const CLOSE_TERMINAL_PANE_EVENT = 'orca-close-terminal-pane'
 export const SET_TERMINAL_PANE_TITLE_EVENT = 'orca-set-terminal-pane-title'
+export const OPEN_SIDE_CHAT_EVENT = 'orca-open-side-chat'
 export const REQUEST_ACTIVE_TERMINAL_PANE_CLOSE_EVENT = 'orca-request-active-terminal-pane-close'
 export const BACKGROUND_MOUNT_TERMINAL_WORKTREE_EVENT = 'orca-background-mount-terminal-worktree'
 
@@ -61,6 +62,8 @@ export type CloseTerminalPaneDetail = {
   retireSurface?: boolean
   expectedPtyId?: string
 }
+
+export type OpenSideChatDetail = { tabId: string }
 
 export type SetTerminalPaneTitleDetail = {
   tabId: string
