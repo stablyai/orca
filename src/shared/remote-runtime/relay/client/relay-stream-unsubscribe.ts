@@ -64,6 +64,12 @@ export function buildStreamUnsubscribe(
         }
       : null
   }
+  if (method === 'terminal.subscribeClaudePromptSuggestion') {
+    // The host releases it by the request that opened it, on this connection; the id is unused then.
+    return requestId
+      ? { method: 'terminal.unsubscribe', params: { subscriptionId: requestId, requestId } }
+      : null
+  }
   if (method === 'nativeChat.subscribe') {
     const subscriptionId = (params as { subscriptionId?: unknown }).subscriptionId
     if (typeof subscriptionId === 'string') {

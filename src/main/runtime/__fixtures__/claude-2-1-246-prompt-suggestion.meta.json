@@ -1,0 +1,12 @@
+{
+  "capturedWith": "Claude Code 2.1.246 (claude) in a 100x30 PTY",
+  "note": "Real Claude TUI against a local stand-in for the Messages API that answers every suggestion request with a fixed prompt; scratch config, cwd /private/tmp/orca-psug-demo. marks are byte offsets of settled screens.",
+  "cols": 100,
+  "rows": 30,
+  "marks": {
+    "startup": 2157,
+    "suggestion": 4584,
+    "typed": 4750,
+    "slash-hint": 8384
+  }
+}
