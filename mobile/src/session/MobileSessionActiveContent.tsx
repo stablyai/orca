@@ -38,7 +38,7 @@ import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { FileReader } from '../files/session-documents/MobileSessionFileReader'
 import { MobileSessionContentState } from './MobileSessionContentState'
 import { MobileStateView } from '../components/feedback/MobileStateView'
-import { MarkdownReader } from '../files/session-documents/MobileSessionMarkdownReader'
+import { MobileSessionMarkdownPane } from '../files/session-documents/MobileSessionMarkdownReader'
 import { workspaceDraftRowKey } from '../drafts/durable-draft-rows'
 
 export function MobileSessionActiveContent(props: {
@@ -85,16 +85,11 @@ export function MobileSessionActiveContent(props: {
     handleDictationToggle,
     handleDictationPressIn,
     handleDictationPressOut,
-    readMarkdownTab,
     addDiffCommentForFile,
     deleteDiffCommentForFile,
     copyDiffCommentsToClipboard,
     sendDiffCommentsToAgent,
     sendingDiffCommentIds,
-    updateMarkdownLocalContent,
-    copyMarkdownText,
-    discardMarkdownLocalContent,
-    saveMarkdownTab,
     setTerminalWebViewRef,
     releaseTerminalDocument,
     handleTerminalWebReady,
@@ -178,17 +173,11 @@ export function MobileSessionActiveContent(props: {
       />
     ) : activeMarkdownTab ? (
       <View style={styles.markdownFrame}>
-        <MarkdownReader
+        <MobileSessionMarkdownPane
+          controller={controller}
           tab={activeMarkdownTab}
-          session={{ client, hostId, executionHost, worktreeId }}
-          doc={controller.markdownDocs.get(activeMarkdownTab.id)}
-          onRefresh={() => void readMarkdownTab(activeMarkdownTab)}
-          onChange={(content) => updateMarkdownLocalContent(activeMarkdownTab.id, content)}
-          onSave={() => void saveMarkdownTab(activeMarkdownTab)}
-          onCopy={(text) => void copyMarkdownText(text)}
-          onDiscard={() => discardMarkdownLocalContent(activeMarkdownTab)}
+          executionHost={executionHost}
           onOpenLink={openUrlInOrca}
-          onOpenFileFailed={showToast}
           keyboardLift={keyboardLift}
         />
         {toast}

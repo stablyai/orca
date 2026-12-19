@@ -217,7 +217,7 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
     return '--agent <id>           Account provider: claude, codex, opencode, or devin (default claude)'
   }
   if (command === 'agent models' && flag === 'agent') {
-    return '--agent <id>           Agent ID from orca agent installed'
+    return '--agent <id>           Agent ID from orca agent installed (omit to list all installed agents)'
   }
   if (command.startsWith('account ') && flag === 'agent') {
     return '--agent <id>           Account provider: claude, codex, opencode, devin, or antigravity'

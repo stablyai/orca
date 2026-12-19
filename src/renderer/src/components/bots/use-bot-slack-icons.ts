@@ -5,7 +5,7 @@
 // changing, its host coming back, bots turned back on, the window focused, or a reload. Nothing here runs
 // on a timer.
 import { useEffect } from 'react'
-import { readBotsEnabled, subscribeToBotChanges, useBotsEnabled } from '@/lib/bot-catalog'
+import { readBotsEnabled, subscribeToBotChanges } from '@/lib/bot-catalog'
 import { onBotHostCameBack } from '@/lib/bot-host-link-read'
 import { BOTS_CHANGED_EVENT } from '@/lib/bots-changed-window-event'
 import {
@@ -320,11 +320,7 @@ function hostSettingsChanged(event: Event): void {
 
 /** For the window: follows the bots list another surface loaded, and never loads it itself. */
 export function useBotSlackIcons(): void {
-  const enabled = useBotsEnabled()
   useEffect(() => {
-    if (!enabled) {
-      return
-    }
     // Another client may have replaced icons while bots were off here: every look is asked about again.
     publishLooks(true)
     const run = (): void => publishLooks()
@@ -345,5 +341,5 @@ export function useBotSlackIcons(): void {
       failures.clear()
       pending.clear()
     }
-  }, [enabled])
+  }, [])
 }

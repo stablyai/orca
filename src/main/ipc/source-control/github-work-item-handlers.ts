@@ -164,7 +164,6 @@ export function registerGitHubWorkItemHandlers(store: Store, ipc: IpcHandleRegis
         number: number
         type: 'issue' | 'pr'
         preview?: boolean
-        budgeted?: boolean
       }
     ) => {
       const repo = assertRegisteredGitHubRepo(args, store)
@@ -175,7 +174,7 @@ export function registerGitHubWorkItemHandlers(store: Store, ipc: IpcHandleRegis
         args.type,
         getGitHubRepoConnectionId(repo),
         getGitHubLocalGitOptionArgs(store, repo)[0],
-        { preview: args.preview === true, budgeted: args.budgeted === true }
+        { preview: args.preview === true }
       )
     }
   )

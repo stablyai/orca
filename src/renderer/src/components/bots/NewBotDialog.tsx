@@ -1,6 +1,6 @@
 // @protected-copy scope=file
 // Its copy is fixed: a bot from someone else's link is made here, on the security surface.
-import React, { useId, useImperativeHandle, useRef, useState } from 'react'
+import React, { useImperativeHandle, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
 import { useManageProjectsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
@@ -18,8 +18,9 @@ import { useHostBots } from '@/lib/bot-catalog'
 import { handleScreenFormSubmitKey } from '@/lib/keyboard/screen-submit-shortcut'
 import { BOT_NAME_MAX_LENGTH, type Bot } from '../../../../shared/bot-types'
 import { botCreateErrorMessage } from './bot-presentation'
+import { useBotNameError } from './use-bot-name-error'
 import { BotRunsOnPicker } from './BotRunsOnPicker'
-import { NewBotDialogFooter, NewBotTopBand } from './NewBotDialogFooter'
+import { BotNameSuggestion, NewBotDialogFooter, NewBotTopBand } from './NewBotDialogFooter'
 import { BotImportNudge } from './BotImportNudge'
 import { openCreatedBot } from './bot-create-open'
 import { NewBotPictureButton } from './NewBotPictureButton'
@@ -39,7 +40,7 @@ import { botTemplateWord } from '../../../../shared/bots/bot-template-text'
 import { NewBotTemplateParts } from './NewBotTemplateParts'
 import { NewBotProposalFields, NewBotTakesOver } from './NewBotProposalFields'
 import { NewBotPurposeField } from './NewBotPurposeField'
-import { BARE_HEADING_CLASS, FIELD_ERROR } from './new-bot-bare-fields'
+import { BARE_HEADING_CLASS } from './new-bot-bare-fields'
 import { openBotTemplates } from './templates/bot-templates-open'
 import { pictureTintFor } from './avatar-picture-tint'
 import {
@@ -69,10 +70,7 @@ import { NewBotDialogShell, useNewBotFocusReturn } from './NewBotDialogShell'
 import type { NewBotDialogProps } from './new-bot-dialog-types'
 import { useShareOrigin } from './sharing/NewBotFromShareParts'
 
-export function NewBotDialog(props: NewBotDialogProps): React.JSX.Element {
-  return <NewBotDialogBody {...props} />
-}
-
+export const NewBotDialog = NewBotDialogBody
 export function NewBotDialogBody({
   dismissRef,
   open,
@@ -94,7 +92,6 @@ export function NewBotDialogBody({
   offerAcceptance
 }: NewBotDialogProps & { dismissRef?: BotDialogDismissRef }): React.JSX.Element {
   const t = useTranslate()
-  const nameErrorId = useId()
   const nameRef = useBotDialogNameRef(Boolean(dismissRef))
   const formRef = useRef<HTMLFormElement>(null)
   // A link's name is only suggested until the owner types one: free on the picked computer.
@@ -128,12 +125,9 @@ export function NewBotDialogBody({
   const { intake, face } = useNewBotDialogPicture(picture, creating)
   const shownIdentity = shownTemplateIdentity(proposal, t)
   const purposeTooLong = identityTooLong(proposal, draft, t)
-  const nameInvalid = submitted && !trimmedName
+  const nameField = useBotNameError(hostId, trimmedName, submitted)
   // From Bot templates itself (Blank bot), the row would only lead back to it.
-  const fromTemplates = useAppStoreKey(
-    'activeModal',
-    (activeModal) => activeModal === 'bot-templates'
-  )
+  const fromTemplates = useAppStoreKey('activeModal', (m) => m === 'bot-templates')
   // From a template: what it comes with, its skills kept unless switched off; an older host takes the seed only.
   const template = botTemplate(proposal?.templateId)
   const templatePackages = useBotHostHas(hostId, BOTS_TEMPLATES_RUNTIME_CAPABILITY)
@@ -166,6 +160,7 @@ export function NewBotDialogBody({
 
   const close = (made?: Bot): void => {
     setSubmitted(false)
+    nameField.clear()
     setName(fromShare ? null : (proposal?.name ?? ''))
     setAddHostMode(null)
     projectField.reset()
@@ -247,6 +242,10 @@ export function NewBotDialogBody({
     } catch (error) {
       createInFlight.current = false
       setCreating(false)
+      if (nameField.report(error)) {
+        nameRef.current?.focus()
+        return
+      }
       toast.error(
         fromShare ? botShareErrorMessage(error) : botCreateErrorMessage(error, made?.purpose, label)
       )
@@ -304,8 +303,7 @@ export function NewBotDialogBody({
                   'aria-invalid:px-2 aria-invalid:ring-1 aria-invalid:ring-destructive aria-invalid:outline-destructive'
                 )}
                 aria-label={t('bots.new.name', 'Name')}
-                aria-invalid={nameInvalid || undefined}
-                aria-describedby={nameInvalid ? nameErrorId : undefined}
+                {...nameField.props}
                 autoComplete="off"
                 spellCheck={false}
                 value={name}
@@ -313,10 +311,12 @@ export function NewBotDialogBody({
                 placeholder={t('bots.new.name', 'Name')}
                 onChange={(event) => setName(event.target.value)}
               />
-              {nameInvalid ? (
-                <p id={nameErrorId} role="alert" className={FIELD_ERROR}>
-                  {t('bots.new.validation.addName', 'Add a name')}
-                </p>
+              {nameField.hint}
+              {nameField.taken ? (
+                <BotNameSuggestion
+                  name={freeBotName(trimmedName, [{ name: trimmedName }, ...hostBots])}
+                  onUse={setName}
+                />
               ) : null}
             </NewBotPictureButton>
             {fromShare ? null : (
@@ -376,6 +376,7 @@ export function NewBotDialogBody({
           ) : null}
         </div>
         <NewBotDialogFooter
+          onTemplateBack={fromTemplates ? () => handleOpenChange(false) : undefined}
           onTemplate={showTemplateLink ? () => leaveDialog(openBotTemplates) : undefined}
           shareSource={fromShare}
           onShareBack={fromShare ? () => confirmIfIdle(fromShare.onBack) : undefined}
