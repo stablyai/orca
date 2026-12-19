@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { getRuntimeGitHistory } from '@/runtime/source-control/git/runtime-git-status-client'
 import { getRuntimeGitCommitCompare } from '@/runtime/source-control/git/runtime-git-diff-client'
 import { resolveDeleteTargetGitContext } from '../sidebar/workspace-actions/deletion/use-delete-worktree-status-hydration'
@@ -21,7 +22,7 @@ const EMPTY: AgentStatus = {}
 const targets = new Map<string, { target: AgentStatusTarget; count: number }>()
 const statuses = new Map<string, AgentStatus>()
 const listeners = new Set<() => void>()
-let timer: ReturnType<typeof setInterval> | null = null
+let stopPolling: (() => void) | null = null
 let polling = false
 
 function update(messageId: string, patch: AgentStatus): void {
@@ -94,7 +95,7 @@ async function findFixCommit({ factory, filePath, worktreeId }: AgentStatusTarge
 }
 
 async function poll(): Promise<void> {
-  if (polling || targets.size === 0 || document.hidden) {
+  if (polling || targets.size === 0) {
     return
   }
   polling = true
@@ -115,7 +116,7 @@ function watch(target: AgentStatusTarget): () => void {
   const entry = targets.get(id) ?? { target, count: 0 }
   entry.count += 1
   targets.set(id, entry)
-  timer ??= setInterval(() => void poll(), POLL_MS)
+  stopPolling ??= installWindowVisibilityInterval({ run: () => void poll(), intervalMs: POLL_MS })
   // Deferred so cards mounted together share one request.
   setTimeout(() => void poll(), 0)
   return () => {
@@ -123,9 +124,9 @@ function watch(target: AgentStatusTarget): () => void {
     if (entry.count === 0) {
       targets.delete(id)
     }
-    if (targets.size === 0 && timer) {
-      clearInterval(timer)
-      timer = null
+    if (targets.size === 0) {
+      stopPolling?.()
+      stopPolling = null
     }
   }
 }

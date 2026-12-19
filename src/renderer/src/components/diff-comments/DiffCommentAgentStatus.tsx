@@ -1,7 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useEffectEvent } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import {
   openFixCommit,
   useAgentStatus,
@@ -14,12 +14,13 @@ export function DiffCommentAgentStatus({
   onContentResize,
   ...target
 }: Props): React.JSX.Element | null {
+  const t = useTranslate()
   const { reply, fix } = useAgentStatus(target)
+  // The callback is recreated on every render; resize only when the content changes.
+  const resize = useEffectEvent(onContentResize)
 
   useEffect(() => {
-    onContentResize()
-    // Resize only when the content changes; the callback is recreated on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    resize()
   }, [reply?.text, fix?.commitId])
 
   if (!reply && !fix) {
@@ -34,7 +35,7 @@ export function DiffCommentAgentStatus({
     if (failure !== null) {
       toast.error(
         failure ||
-          translate(
+          t(
             'auto.components.diff.comments.DiffCommentAgentStatus.openFailed',
             'Could not open the commit'
           )
@@ -47,8 +48,8 @@ export function DiffCommentAgentStatus({
       <div className="flex items-center gap-2">
         <span className="font-medium">
           {fix
-            ? translate('auto.components.diff.comments.DiffCommentAgentStatus.resolved', 'Resolved')
-            : translate('auto.components.diff.comments.DiffCommentAgentStatus.replied', 'Replied')}
+            ? t('auto.components.diff.comments.DiffCommentAgentStatus.resolved', 'Resolved')
+            : t('auto.components.diff.comments.DiffCommentAgentStatus.replied', 'Replied')}
         </span>
         {reply && <span className="text-muted-foreground">{reply.sender}</span>}
         {fix && (
