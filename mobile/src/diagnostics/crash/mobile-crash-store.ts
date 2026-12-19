@@ -34,12 +34,13 @@ export type MobileCrashStore = {
   record: (input: MobileCrashReportInput, options?: { hold?: boolean }) => MobileCrashReport | null
   /** Newest first, without the held ones. */
   pending: () => MobileCrashReport[]
-  /** Offers the reports recorded on hold: what they describe turned out not to recover. */
-  offerHeld: () => void
+  /**
+   * Ends every hold. With `offer`, the reports saved in the last two minutes are offered: what they
+   * describe did not recover. The rest are forgotten, so the same crash is recorded afresh next time.
+   */
+  settleHeld: (offer: boolean) => void
   dismiss: (id: string) => void
   markSent: (id: string) => void
-  /** A send failed: ask again at the next launch. */
-  markPending: (id: string) => void
   /**
    * True once per fatal JS error saved up to a day before the period ended: the native crash that
    * period reports is that error's own abort.
@@ -47,6 +48,13 @@ export type MobileCrashStore = {
   takeNativeEcho: (period: { from: number; to: number }) => boolean
   /** Called with each report recorded while the app keeps running. */
   subscribe: (listener: (report: MobileCrashReport) => void) => () => void
+}
+
+// A fault and the failure screen it leads to are seconds apart; an older hold is another occasion's.
+const HELD_OFFER_WINDOW_MS = 2 * 60 * 1000
+
+function seenKeyOf(report: MobileCrashReport): string | null {
+  return report.signature === null ? null : `${mobileCrashBuild(report)} ${report.signature}`
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -125,15 +133,19 @@ export function createMobileCrashStore(deps: {
         ...(options?.hold ? { held: true } : {})
       }
       const file = read()
-      const seenKey =
-        report.signature === null ? null : `${mobileCrashBuild(report)} ${report.signature}`
+      const seenKey = seenKeyOf(report)
       // Even a repeat ends in an abort that iOS will report.
       const awaitingNativeEcho =
         report.reason === 'fatal-js-error'
           ? [...file.awaitingNativeEcho, Date.parse(report.createdAt)].slice(-MAX_REPORTS)
           : file.awaitingNativeEcho
       if (seenKey !== null && file.seen.includes(seenKey)) {
-        if (awaitingNativeEcho !== file.awaitingNativeEcho) {
+        // A fault repeating while its report is on hold is the one being decided on now.
+        const onHold = file.reports.find((saved) => saved.held && seenKeyOf(saved) === seenKey)
+        if (onHold) {
+          onHold.createdAt = report.createdAt
+        }
+        if (onHold || awaitingNativeEcho !== file.awaitingNativeEcho) {
           deps.file.write(JSON.stringify({ ...file, awaitingNativeEcho } satisfies CrashFile))
         }
         return null
@@ -154,17 +166,29 @@ export function createMobileCrashStore(deps: {
       return report
     },
     pending: () => read().reports.filter((report) => report.status === 'pending' && !report.held),
-    offerHeld() {
+    settleHeld(offer) {
       const file = read()
+      const now = (deps.now?.() ?? new Date()).getTime()
       const held = file.reports.filter((report) => report.held)
+      const offered = held.filter(
+        (report) => offer && now - Date.parse(report.createdAt) < HELD_OFFER_WINDOW_MS
+      )
       if (held.length === 0) {
         return
       }
-      for (const report of held) {
+      const forgotten = held.filter((report) => !offered.includes(report))
+      const forgottenKeys = forgotten.map(seenKeyOf)
+      for (const report of offered) {
         delete report.held
       }
-      deps.file.write(JSON.stringify(file))
-      for (const report of held) {
+      deps.file.write(
+        JSON.stringify({
+          ...file,
+          reports: file.reports.filter((report) => !forgotten.includes(report)),
+          seen: file.seen.filter((key) => !forgottenKeys.includes(key))
+        } satisfies CrashFile)
+      )
+      for (const report of offered) {
         for (const listener of listeners) {
           listener(report)
         }
@@ -172,7 +196,6 @@ export function createMobileCrashStore(deps: {
     },
     dismiss: (id) => setStatus(id, 'dismissed'),
     markSent: (id) => setStatus(id, 'sent'),
-    markPending: (id) => setStatus(id, 'pending'),
     takeNativeEcho(period) {
       try {
         const file = read()

@@ -71,7 +71,7 @@ export function mobileCrashSignature(input: MobileCrashReportInput): string | nu
   if (input.source === 'mobile-native') {
     // Every abort ends in the same system frames; only the whole stack tells two apart.
     return typeof native_stack === 'string' && native_stack !== ''
-      ? hash([input.processType, input.reason, name, native_stack].join('\u0000'))
+      ? hash([input.processType, input.reason, name, message, native_stack].join('\u0000'))
       : null
   }
   const top = typeof error_stack === 'string' ? error_stack.split('\n').slice(0, 3).join('\n') : ''
