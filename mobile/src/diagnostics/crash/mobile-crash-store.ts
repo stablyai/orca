@@ -29,15 +29,28 @@ export type MobileCrashStoreFile = {
 
 export type MobileCrashStore = {
   /** Null for a crash this build was already asked about. */
-  record: (input: MobileCrashReportInput) => MobileCrashReport | null
-  /** Newest first. */
+  record: (input: MobileCrashReportInput, options?: { hold?: boolean }) => MobileCrashReport | null
+  /** Newest first, without the held ones. */
   pending: () => MobileCrashReport[]
+  /**
+   * Ends every hold. With `offer`, the hold of the last held fault recorded (a repeat included) is
+   * offered if under two minutes old: it is the fault that just failed. The rest recovered and are
+   * forgotten, so they are recorded afresh.
+   */
+  settleHeld: (offer: boolean) => void
   dismiss: (id: string) => void
   markSent: (id: string) => void
   /** True once per fatal JS error saved in the last week: the native crash being read is that error's own abort. */
   takeNativeEcho: () => boolean
   /** Called with each report recorded while the app keeps running. */
   subscribe: (listener: (report: MobileCrashReport) => void) => () => void
+}
+
+// A fault and the failure screen it leads to are seconds apart; an older hold is another occasion's.
+const HELD_OFFER_WINDOW_MS = 2 * 60 * 1000
+
+function seenKeyOf(report: MobileCrashReport): string | null {
+  return report.signature === null ? null : `${mobileCrashBuild(report)} ${report.signature}`
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -54,6 +67,24 @@ function isStoredReport(value: unknown): value is MobileCrashReport {
   )
 }
 
+/** At most MAX_REPORTS, newest first; a hold, never yet offered, gives way before an unsent report. */
+function keepWithinCap(reports: MobileCrashReport[]): MobileCrashReport[] {
+  const kept = [...reports]
+  const rank = (report: MobileCrashReport): number =>
+    report.status !== 'pending' ? 0 : report.held ? 1 : 2
+  while (kept.length > MAX_REPORTS) {
+    // The oldest of the lowest rank goes, a new hold included.
+    let drop = kept.length - 1
+    for (let index = kept.length - 1; index >= 0; index--) {
+      if (rank(kept[index]!) < rank(kept[drop]!)) {
+        drop = index
+      }
+    }
+    kept.splice(drop, 1)
+  }
+  return kept
+}
+
 export function createMobileCrashStore(deps: {
   file: MobileCrashStoreFile
   environment: () => MobileCrashEnvironment
@@ -61,6 +92,8 @@ export function createMobileCrashStore(deps: {
   now?: () => Date
 }): MobileCrashStore {
   const listeners = new Set<(report: MobileCrashReport) => void>()
+  // The last held fault this launch, repeat or not: the one a page failure is about.
+  let lastHeldKey: string | null = null
 
   function read(): CrashFile {
     try {
@@ -98,7 +131,7 @@ export function createMobileCrashStore(deps: {
   }
 
   return {
-    record(input) {
+    record(input, options) {
       const details = sanitizeCrashReportDetails(input.details)
       const report: MobileCrashReport = {
         ...deps.environment(),
@@ -111,38 +144,86 @@ export function createMobileCrashStore(deps: {
         ...(input.desktopVersion ? { desktopVersion: input.desktopVersion } : {}),
         ...(input.pageBuildId ? { pageBuildId: input.pageBuildId } : {}),
         signature: mobileCrashSignature({ ...input, details }),
-        details
+        details,
+        ...(options?.hold ? { held: true } : {})
       }
       const file = read()
-      const seenKey =
-        report.signature === null ? null : `${mobileCrashBuild(report)} ${report.signature}`
+      const seenKey = seenKeyOf(report)
+      if (options?.hold) {
+        lastHeldKey = seenKey
+      }
       // Even a repeat ends in an abort that iOS will report.
       const awaitingNativeEcho =
         report.reason === 'fatal-js-error'
           ? [...file.awaitingNativeEcho, Date.parse(report.createdAt)].slice(-MAX_REPORTS)
           : file.awaitingNativeEcho
       if (seenKey !== null && file.seen.includes(seenKey)) {
-        if (awaitingNativeEcho !== file.awaitingNativeEcho) {
-          deps.file.write(JSON.stringify({ ...file, awaitingNativeEcho } satisfies CrashFile))
+        // A fault repeating while its report is on hold is the one being decided on now.
+        const onHold = file.reports.find((saved) => saved.held && seenKeyOf(saved) === seenKey)
+        // The latest occurrence is the one a failure would offer: its details, the hold's id.
+        const reports = onHold
+          ? [{ ...report, id: onHold.id }, ...file.reports.filter((saved) => saved !== onHold)]
+          : file.reports
+        if (onHold || awaitingNativeEcho !== file.awaitingNativeEcho) {
+          deps.file.write(
+            JSON.stringify({ ...file, reports, awaitingNativeEcho } satisfies CrashFile)
+          )
         }
         return null
       }
+      const kept = keepWithinCap([report, ...file.reports])
+      // A held report pushed out was never offered; its fault must count as new if it returns.
+      const evictedHeldKeys = [report, ...file.reports]
+        .filter((saved) => saved.held && !kept.includes(saved))
+        .map(seenKeyOf)
+      const seen = [...file.seen, ...(seenKey === null ? [] : [seenKey])].filter(
+        (key) => !evictedHeldKeys.includes(key)
+      )
       deps.file.write(
         JSON.stringify({
-          reports: [report, ...file.reports].slice(0, MAX_REPORTS),
-          seen: (seenKey === null ? file.seen : [...file.seen, seenKey]).slice(-MAX_SEEN),
+          reports: kept,
+          seen: seen.slice(-MAX_SEEN),
           awaitingNativeEcho
         } satisfies CrashFile)
       )
       // The process is ending after any other crash; it is offered at the next launch.
-      if (isContainedMobileCrash(report)) {
+      if (isContainedMobileCrash(report) && !report.held) {
         for (const listener of listeners) {
           listener(report)
         }
       }
       return report
     },
-    pending: () => read().reports.filter((report) => report.status === 'pending'),
+    pending: () => read().reports.filter((report) => report.status === 'pending' && !report.held),
+    settleHeld(offer) {
+      const file = read()
+      const now = (deps.now?.() ?? new Date()).getTime()
+      const held = file.reports.filter((report) => report.held)
+      if (held.length === 0) {
+        return
+      }
+      // Only the fault that just failed is offered; every other hold is one its page recovered from.
+      const failed = held.find((report) => seenKeyOf(report) === lastHeldKey)
+      const offered =
+        offer && failed && now - Date.parse(failed.createdAt) < HELD_OFFER_WINDOW_MS ? [failed] : []
+      const forgotten = held.filter((report) => !offered.includes(report))
+      const forgottenKeys = forgotten.map(seenKeyOf)
+      for (const report of offered) {
+        delete report.held
+      }
+      deps.file.write(
+        JSON.stringify({
+          ...file,
+          reports: file.reports.filter((report) => !forgotten.includes(report)),
+          seen: file.seen.filter((key) => !forgottenKeys.includes(key))
+        } satisfies CrashFile)
+      )
+      for (const report of offered) {
+        for (const listener of listeners) {
+          listener(report)
+        }
+      }
+    },
     dismiss: (id) => setStatus(id, 'dismissed'),
     markSent: (id) => setStatus(id, 'sent'),
     takeNativeEcho() {

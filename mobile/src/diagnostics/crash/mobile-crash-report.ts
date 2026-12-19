@@ -36,6 +36,8 @@ export type MobileCrashReport = MobileCrashEnvironment & {
   pageBuildId?: string
   /** One per distinct crash; the store asks about each once per build. */
   signature: string | null
+  /** Saved without asking: a page fault the shell may still recover from on its own. */
+  held?: boolean
   details: Record<string, CrashReportDetailValue>
 }
 

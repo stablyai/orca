@@ -148,8 +148,85 @@ describe('mobile crash reports', () => {
     store.dismiss(first!.id)
     expect(store.record(page)).toBeNull()
     expect(store.pending()).toEqual([])
+    // A fault saved on hold is not asked about until the page is known not to recover.
+    const held = store.record({ ...page, pageBuildId: 'build-held' }, { hold: true })
+    const offered: string[] = []
+    store.subscribe((report) => offered.push(report.id))
+    expect(store.pending()).toEqual([])
+    store.settleHeld(true)
+    expect(offered).toEqual([held!.id])
+    expect(store.pending().map((report) => report.id)).toEqual([held!.id])
+    store.dismiss(held!.id)
+    // One the page recovered from is forgotten at the next launch, and counts as new if it returns.
+    expect(store.record({ ...page, pageBuildId: 'build-recovered' }, { hold: true })).not.toBeNull()
+    store.settleHeld(false)
+    expect(offered).toHaveLength(1)
+    expect(store.pending()).toEqual([])
+    expect(store.record({ ...page, pageBuildId: 'build-recovered' }, { hold: true })).not.toBeNull()
+    store.settleHeld(false)
     // The same crash from a page the desktop rebuilt is a new one.
     expect(store.record({ ...page, pageBuildId: 'build-b' })).not.toBeNull()
+  })
+
+  it('offers only the held fault that failed, not one its page recovered from', () => {
+    let clock = Date.parse('2026-12-19T12:00:00Z')
+    let text: string | null = null
+    let id = 0
+    const store = createMobileCrashStore({
+      file: { read: () => text, write: (next) => (text = next) },
+      environment: () => ({
+        appVersion: '0.0.40',
+        appBuild: '212',
+        platform: 'android',
+        osRelease: '35',
+        device: 'Pixel 8'
+      }),
+      newId: () => `report-${++id}`,
+      now: () => new Date(clock)
+    })
+    const fault = (message: string, route = 'tasks') => ({
+      source: 'mobile-page' as const,
+      processType: 'webview',
+      reason: 'page-fault' as const,
+      pageBuildId: 'build-a',
+      desktopVersion: '1.4.297',
+      details: {
+        error_name: 'TypeError',
+        error_message: message,
+        error_stack: 'at Rv (a.js:1:2)',
+        route
+      }
+    })
+    const failing = store.record(fault('failing'), { hold: true })
+    clock += 30_000
+    store.record(fault('recovered'), { hold: true })
+    // The failing fault's repeat on the reload wins even in the same millisecond as another,
+    // and the offer describes that latest occurrence.
+    expect(store.record(fault('failing', 'session'), { hold: true })).toBeNull()
+    store.settleHeld(true)
+    expect(store.pending().map((report) => report.id)).toEqual([failing!.id])
+    expect(store.pending()[0]!.details.route).toBe('session')
+    store.dismiss(failing!.id)
+
+    // A fault already asked about failing again offers nothing, not a recovered hold.
+    store.record(fault('recovered-2'), { hold: true })
+    expect(store.record(fault('failing'), { hold: true })).toBeNull()
+    store.settleHeld(true)
+    expect(store.pending()).toEqual([])
+    // The recovered one is forgotten, so it is new if it returns.
+    expect(store.record(fault('recovered'), { hold: true })).not.toBeNull()
+
+    // A hold pushed out by newer reports was never offered, so its fault counts as new.
+    for (const n of [1, 2, 3, 4, 5]) {
+      store.record(fault(`other ${n}`))
+    }
+    expect(store.record(fault('recovered'), { hold: true })).not.toBeNull()
+
+    // A hold gives way before an unsent report, even as the newest.
+    const unsent = store.pending().map((report) => report.id)
+    expect(unsent).toHaveLength(5)
+    store.record(fault('one more hold'), { hold: true })
+    expect(store.pending().map((report) => report.id)).toEqual(unsent)
   })
 
   it('keeps a fatal crash for the next launch', () => {

@@ -15,7 +15,11 @@ import { SettingsNote } from '../../settings/settings-screen-frame'
 import { radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { mobileCrashStore, submitMobileCrashReport } from './mobile-crash-capture'
+import {
+  mobileCrashStore,
+  settleHeldPageCrashes,
+  submitMobileCrashReport
+} from './mobile-crash-capture'
 import {
   formatMobileCrashReportText,
   isContainedMobileCrash,
@@ -71,6 +75,8 @@ export function MobileCrashReportPrompt() {
   }, [])
 
   useEffect(() => {
+    // A hold left by an earlier launch is a fault its page recovered from.
+    settleHeldPageCrashes(false)
     askNext()
     const unsubscribe = mobileCrashStore.subscribe(askNext)
     const appState = AppState.addEventListener('change', askNext)
