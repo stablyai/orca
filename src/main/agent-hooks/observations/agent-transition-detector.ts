@@ -89,6 +89,7 @@ export class AgentTransitionDetector {
       resolveTabWorktreeId: (tabId: string) => string | undefined
       subscribeToPtyExit: (ptyId: string, listener: () => void) => () => void
       now: () => number
+      isOwnerWorkPane?: (paneKey: string, worktreeId: string | null | undefined) => boolean
     }
   ) {}
 
@@ -302,18 +303,25 @@ export class AgentTransitionDetector {
     return latest
   }
 
+  /** Whether a pane belongs to the owner's host lists, using this detector's configured gate. */
+  isHostListPane(paneKey: string, worktreeId: string | null | undefined): boolean {
+    return (
+      isHostListAgentPane(paneKey, worktreeId) &&
+      (this.deps.isOwnerWorkPane?.(paneKey, worktreeId) ?? true)
+    )
+  }
+
   /** Whether `row` belongs to the owner's host lists, using the same rule as `subscribeHostLists`. */
   isHostListRow(
     row: Pick<AgentStatusIpcPayload, 'paneKey' | 'worktreeId' | 'orchestration' | 'connectionId'>
   ): boolean {
     const worktreeId = resolveAgentStatusWorktreeId(row, { get: this.deps.resolveTabWorktreeId })
-    return isHostListAgentPane(row.paneKey, worktreeId)
+    return this.isHostListPane(row.paneKey, worktreeId)
   }
 
   private emit(change: AgentPaneChange): void {
-    // A chat's change is the owner's; a terminal's when filed under a workspace not a teammate's own.
-    // One no one can place is no one's news.
-    const hostList = isHostListAgentPane(change.paneKey, change.workspace?.worktreeId)
+    // Only the owner's panes reach host lists (sidebar, alerts, badge); unplaced or teammate panes do not.
+    const hostList = this.isHostListPane(change.paneKey, change.workspace?.worktreeId)
     for (const [listener, hostListsOnly] of this.listeners) {
       if (hostListsOnly && !hostList) {
         continue

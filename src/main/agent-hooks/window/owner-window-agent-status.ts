@@ -7,10 +7,11 @@ import { windowHearsPty } from '../../runtime/client/events/window-relay-guard'
 import { windowOwns } from '../../runtime/session-tabs/person/person-workspace-target'
 import { isTeammatePty } from '../../runtime/terminal/records/pty-audience'
 import type { RuntimePtyWorktreeRecord } from '../../runtime/terminal/records/runtime-terminal-state-records'
+import { isOwnerWorkPane, type WorkPersonPaneSources } from '../../bots/team-share/work-person'
 
 export type OwnerWindowAgentStatusRuntime = {
   ptyOfStatusPane(paneKey: string): Pick<RuntimePtyWorktreeRecord, 'ptyId' | 'worktreeId'> | null
-}
+} & WorkPersonPaneSources
 
 /** A status names its workspace (a row is filed under its terminal's as it arrives), its terminal,
  *  or its pane: the terminal bound to it now, or kept after it ended. Any of them a teammate's keeps
@@ -26,6 +27,9 @@ export function ownerWindowShowsAgentPane(
   const pty = paneKey ? runtime?.ptyOfStatusPane?.(paneKey) : null
   // The pane's terminal is judged by its own record too, guard set or not.
   if (pty && isTeammatePty(pty.ptyId, pty)) {
+    return false
+  }
+  if (paneKey && runtime && !isOwnerWorkPane(runtime, paneKey, identity.worktreeId)) {
     return false
   }
   const ptyIds = [identity.ptyId, paneKey ? getPtyIdForPaneKey(paneKey) : null, pty?.ptyId]

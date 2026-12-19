@@ -22,6 +22,10 @@ export type BotHostPerBotRead<T> = {
   useAll: (enabled?: boolean) => ReadonlyMap<ExecutionHostId, ByBot<T>>
   /** Outside React and never reading: the bot's value only while it is current, else undefined. */
   peek: (bot: BotRef) => { value: T | undefined } | undefined
+  /** Current map of all hosts' last answers; referentially stable until a host's answer changes. */
+  snapshot: () => ReadonlyMap<ExecutionHostId, ByBot<T>>
+  /** Passive observer notified when a host's answer updates; never starts reads or keeps polling alive. */
+  observe: (listener: () => void) => () => void
   /** Reads the host's values again now. */
   read: (hostId: ExecutionHostId) => Promise<void>
 }
@@ -59,6 +63,7 @@ export function createBotHostPerBotRead<T, Answer>(args: {
   // Bots skipped while owned by another window; caught up once they return here.
   const skippedByHost = new Map<ExecutionHostId, Set<string>>()
   const listeners = new Set<() => void>()
+  const observers = new Set<() => void>()
   let stopListening: (() => void) | null = null
   // Moves whenever listening starts or stops: an answer is current only within the listen it was
   // asked in, since changes in a gap go unheard.
@@ -110,6 +115,7 @@ export function createBotHostPerBotRead<T, Answer>(args: {
       }
       byHost = new Map(byHost).set(hostId, values)
       listeners.forEach((listener) => listener())
+      observers.forEach((observer) => observer())
     } catch {
       owesAll.add(hostId)
     }
@@ -245,6 +251,13 @@ export function createBotHostPerBotRead<T, Answer>(args: {
         !owesAll.has(bot.hostId) &&
         !reads.has(bot.hostId)
       return current ? { value: values[bot.id] } : undefined
+    },
+    snapshot,
+    observe: (listener) => {
+      observers.add(listener)
+      return () => {
+        observers.delete(listener)
+      }
     },
     read
   }

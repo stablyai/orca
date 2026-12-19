@@ -8,6 +8,7 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import type { BotOwnerNoticeDeps } from './bot-could-not-finish'
 import type { BotItemEventRecord } from './bot-items-schema'
 import { botOwnerNoticeText } from './bot-owner-notice-copy'
+import { isOwnerWork, itemWorkPerson } from './team-share/work-person'
 
 /** `write`: the events of the agent's write; one that moved the item to Needs you asks. Its move is
  *  its last event, and an earlier ask in the same millisecond can share the group. */
@@ -15,10 +16,17 @@ export function notifyBotItemQuestion(
   deps: BotOwnerNoticeDeps,
   bot: Bot | undefined,
   item: BotItem,
-  write: readonly BotItemEventRecord[]
+  write: readonly BotItemEventRecord[],
+  actsForAccounts: readonly string[] | null = null
 ): void {
   const asked = write.findLast((event) => event.kind === 'status' && event.data.to === 'needs_you')
-  if (!bot || bot.paused || !bot.notifications.needsPermission || !asked) {
+  if (
+    !bot ||
+    bot.paused ||
+    !bot.notifications.needsPermission ||
+    !asked ||
+    !isOwnerWork(itemWorkPerson({ actsForAccounts }))
+  ) {
     return
   }
   const question = item.question

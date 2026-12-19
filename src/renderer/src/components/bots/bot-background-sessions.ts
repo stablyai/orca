@@ -3,6 +3,7 @@
 // A group member's session never gets one: it stands in where its room lives, the group's home.
 import { readHostBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { ownBotHost } from '@/lib/bot-hosts'
+import { observeBotOwnWork, readBotOthersWorkPaneKeys } from '@/lib/bot-own-work'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { watchBotGroups } from '@/lib/bot-group-list'
 import {
@@ -50,6 +51,7 @@ type StandIn = {
   unifiedTabsByWorktree: Record<string, Tab[]>
   ownershipSnapshot: WindowOwnershipSnapshot
   windowKey: string
+  othersPaneKeys: ReadonlySet<string>
   place: (summary: AgentSessionStatusSummary) => string | null
 }
 let standIn: StandIn | null = null
@@ -61,12 +63,14 @@ function readStandIn(): StandIn {
   const { unifiedTabsByWorktree } = useAppStore.getState()
   const ownershipSnapshot = getWindowOwnershipSnapshot()
   const windowKey = currentWindowKey()
+  const othersPaneKeys = readBotOthersWorkPaneKeys(ownBotHost().hostId)
   if (
     standIn?.bots !== bots ||
     standIn.groups !== groups ||
     standIn.unifiedTabsByWorktree !== unifiedTabsByWorktree ||
     standIn.ownershipSnapshot !== ownershipSnapshot ||
-    standIn.windowKey !== windowKey
+    standIn.windowKey !== windowKey ||
+    standIn.othersPaneKeys !== othersPaneKeys
   ) {
     standIn = {
       bots,
@@ -74,10 +78,17 @@ function readStandIn(): StandIn {
       unifiedTabsByWorktree,
       ownershipSnapshot,
       windowKey,
-      place: botSessionStandIn(bots, groups, unifiedTabsByWorktree, {
-        snapshot: ownershipSnapshot,
-        windowKey
-      })
+      othersPaneKeys,
+      place: botSessionStandIn(
+        bots,
+        groups,
+        unifiedTabsByWorktree,
+        {
+          snapshot: ownershipSnapshot,
+          windowKey
+        },
+        othersPaneKeys
+      )
     }
   }
   return standIn
@@ -147,6 +158,7 @@ function watch(): () => void {
   }
   const stops = [
     subscribeToBotChanges(follow),
+    observeBotOwnWork(recompute),
     subscribeWindowOwnershipSnapshot(recompute),
     useAppStore.subscribe((state, previous) => {
       if (state.unifiedTabsByWorktree !== previous.unifiedTabsByWorktree) {

@@ -2,7 +2,7 @@
 // the work that is someone else's. Read once per host for every agent's row (then only for the agents
 // a change names). Every status count of an agent reads it through here, so it shows only the
 // reader's own work; lists and opening don't, and show everyone's.
-import { useMemo } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import type { BotRowLineChat } from '../../../shared/bots/bot-row-line'
 import {
   botOthersWorkScope,
@@ -14,7 +14,7 @@ import { BOT_CHATS_OWN_MAX_IDS } from '../../../shared/rpc-contract/bots-params'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../../../shared/worktree/types'
-import { readHostBots } from './bot-catalog-snapshot'
+import { readBots, readHostBots, subscribeToBotChanges } from './bot-catalog-snapshot'
 import { createBotHostPerBotRead } from './bot-host-per-bot-read'
 import type { BotRef } from './bot-hosts'
 import { isWorkspaceOwnedByThisWindow } from './workspace/ownership/window-ownership-client'
@@ -123,3 +123,45 @@ export function useBotsStatusWorkers<W extends Pick<Worktree, 'id' | 'hostId'>>(
 
 export const readBotOthersWorkScope = (bot: BotRef) =>
   botOthersWorkScope(ownWork.lastValue(bot)?.others)
+
+const EMPTY_PANE_KEYS: ReadonlySet<string> = new Set()
+const paneKeysByHost = new WeakMap<Readonly<Record<string, BotOwnWork>>, ReadonlySet<string>>()
+
+function hostOthersPaneKeys(values?: Readonly<Record<string, BotOwnWork>>): ReadonlySet<string> {
+  if (!values) {
+    return EMPTY_PANE_KEYS
+  }
+  const cached = paneKeysByHost.get(values)
+  if (cached) {
+    return cached
+  }
+  const collected = new Set(Object.values(values).flatMap((e) => e.others?.paneKeys ?? []))
+  const keys = collected.size > 0 ? collected : EMPTY_PANE_KEYS
+  paneKeysByHost.set(values, keys)
+  return keys
+}
+
+function collectOthersPaneKeys(
+  all: ReadonlyMap<ExecutionHostId, Readonly<Record<string, BotOwnWork>>>,
+  hostId?: ExecutionHostId
+): ReadonlySet<string> {
+  if (hostId !== undefined || all.size <= 1) {
+    return hostOthersPaneKeys(hostId !== undefined ? all.get(hostId) : all.values().next().value)
+  }
+  const combined = new Set([...all.values()].flatMap((v) => [...hostOthersPaneKeys(v)]))
+  return combined.size > 0 ? combined : EMPTY_PANE_KEYS
+}
+
+export const readBotOthersWorkPaneKeys = (hostId?: ExecutionHostId): ReadonlySet<string> =>
+  collectOthersPaneKeys(ownWork.snapshot(), hostId)
+export const observeBotOwnWork = ownWork.observe
+
+export function useAllBotOthersWorkPaneKeys(): ReadonlySet<string> {
+  const hasBots = useSyncExternalStore(
+    subscribeToBotChanges,
+    () => readBots().length > 0,
+    () => false
+  )
+  const all = ownWork.useAll(hasBots)
+  return useMemo(() => (hasBots ? collectOthersPaneKeys(all) : EMPTY_PANE_KEYS), [hasBots, all])
+}
