@@ -19,8 +19,10 @@ import type { AgentSessionChangeOrigin } from '../../../../shared/agent-session/
 import {
   buildProviderSwitchHandoff,
   hasConversationHistorySinceClear,
-  resolveSwitchModelDisplayLabel,
-  writeOwedProviderSwitchDivider
+  providerSwitchPermissionStillCurrent,
+  resolveProviderSwitchDivider,
+  writeOwedProviderSwitchDivider,
+  type ProviderSwitchTargetPermission
 } from './structured-agent-session-provider-handoff'
 import {
   childWorkOpenForProviderSwitch,
@@ -34,7 +36,8 @@ export type ProviderSwitchedHook = (
   record: AgentSessionRecord,
   previousProvider: StructuredAgentId,
   typedBy?: AgentJournalMessageItem['typedBy'],
-  source?: ProviderSwitchSource
+  source?: ProviderSwitchSource,
+  permissionModeAssignedByHost?: boolean
 ) => Promise<void> | void
 
 export type ProviderSwitchHostContext = Pick<
@@ -163,13 +166,12 @@ export async function commitProviderSwitchOnRecord(
     provider: StructuredAgentId
     accountHome: AgentSessionAccountHome
     options?: Record<string, string>
-    permissionMode?: string
     clientMessageId?: string
     typedBy?: AgentJournalMessageItem['typedBy']
     source?: ProviderSwitchSource
     changedBy?: AgentSessionChangeOrigin
-  }
-): Promise<AgentSessionRecord> {
+  } & ProviderSwitchTargetPermission
+): Promise<AgentSessionRecord | null> {
   // An earlier switch's divider lands first, so a new switch never replaces one still owed.
   await writeOwedProviderSwitchDivider(session.journal, record)
   const now = context.now()
@@ -197,15 +199,15 @@ export async function commitProviderSwitchOnRecord(
           now
         })
       : undefined
-  const fromModel = record.options?.model
-  const model = target.options?.model
-  const label = (agent: StructuredAgentId, m?: string) => {
-    const sid = agent === record.provider ? sessionId : undefined
-    return resolveSwitchModelDisplayLabel(context.deps, agent, m, sid, record.launchDirectory)
+  const divider = hasHistory
+    ? await resolveProviderSwitchDivider(context.deps, sessionId, record, target)
+    : undefined
+  if (
+    !providerSwitchPermissionStillCurrent(context.deps.store, sessionId, record.provider, target)
+  ) {
+    return null
   }
-  const [fromModelLabel, toModelLabel] = hasHistory
-    ? await Promise.all([label(record.provider, fromModel), label(target.provider, model)])
-    : [undefined, undefined]
+  const assigned = target.permissionModeAssignedByHost
   // The record commit is the switch; its divider row is derived from it, here or at next open.
   const updated = await context.deps.store.updateRecord(sessionId, {
     kind: 'commit-provider-switch',
@@ -214,20 +216,9 @@ export async function commitProviderSwitchOnRecord(
       accountHome: target.accountHome,
       options: target.options,
       permissionMode: target.permissionMode,
+      ...(assigned !== undefined ? { permissionModeAssignedByHost: assigned } : {}),
       handoff,
-      ...(hasHistory
-        ? {
-            divider: {
-              fromAgent: record.provider,
-              toAgent: target.provider,
-              ...(fromModel ? { fromModel } : {}),
-              ...(model ? { toModel: model } : {}),
-              ...(fromModelLabel ? { fromModelLabel } : {}),
-              ...(toModelLabel ? { toModelLabel } : {}),
-              ...(target.changedBy ? { changedBy: target.changedBy } : {})
-            }
-          }
-        : {}),
+      ...(divider ? { divider } : {}),
       ...(restorePrevious ? { restorePrevious: true } : { switchBoundaryOperationId }),
       now
     }
@@ -258,7 +249,8 @@ export async function commitProviderSwitchOnRecord(
     context.publish(sessionId, session.journal)
   }
   context.publishWorkChanged(sessionId)
-  if (context.deps.onProviderSwitched) {
+  const { onProviderSwitched } = context.deps
+  if (onProviderSwitched) {
     try {
       const submitted =
         target.typedBy === undefined && target.clientMessageId
@@ -266,7 +258,7 @@ export async function commitProviderSwitchOnRecord(
           : undefined
       const typedBy =
         target.typedBy ?? (submitted?.kind === 'message' ? submitted.typedBy : undefined)
-      await context.deps.onProviderSwitched(updated, record.provider, typedBy, target.source)
+      await onProviderSwitched(updated, record.provider, typedBy, target.source, assigned)
     } catch (error: unknown) {
       console.warn('[agent-session] onProviderSwitched failed:', error)
     }

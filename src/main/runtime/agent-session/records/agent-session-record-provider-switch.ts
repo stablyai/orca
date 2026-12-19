@@ -22,6 +22,7 @@ export type AgentSessionProviderSwitchCommit = {
   accountHome: AgentSessionAccountHome
   options?: Record<string, string>
   permissionMode?: string
+  permissionModeAssignedByHost?: boolean
   handoff?: AgentSessionProviderHandoff
   /** The transcript divider this switch owes; absent when the chat had no history. */
   divider?: AgentSessionHarnessSwitchRow
@@ -86,7 +87,8 @@ export function commitAgentSessionProviderSwitch(
     acquiredAccount: _acquiredAccount,
     launchArgs: _launchArgs,
     options: _previousOptions,
-    permissionMode: _previousPermissionMode,
+    permissionMode: previousPermissionMode,
+    permissionModeSwitchedFrom: previousSwitchedFrom,
     providerSwitchDivider: _previousDivider,
     providerConversationTitle: _previousProviderTitle,
     stagedTargetSelection: previousStaged,
@@ -103,6 +105,18 @@ export function commitAgentSessionProviderSwitch(
   const nextFence = nextAgentSessionFence(record.lease)
   const nextLease = { ...record.lease, runtimeFence: nextFence, provenHandleLinkId: null }
   const divider = commit.divider ? { providerSwitchDivider: commit.divider } : {}
+  const switchedFromModes = commit.permissionModeAssignedByHost
+    ? [
+        ...new Set(
+          [...(previousSwitchedFrom ?? []), previousPermissionMode].filter(
+            (mode): mode is string =>
+              typeof mode === 'string' && mode.length > 0 && mode !== commit.permissionMode
+          )
+        )
+      ]
+    : []
+  const switchedFrom =
+    switchedFromModes.length > 0 ? { permissionModeSwitchedFrom: switchedFromModes } : {}
   if (
     commit.restorePrevious &&
     previousHandoff &&
@@ -122,6 +136,7 @@ export function commitAgentSessionProviderSwitch(
       lease: nextLease,
       ...(cleanOptions ? { options: cleanOptions } : {}),
       ...(commit.permissionMode ? { permissionMode: commit.permissionMode } : {}),
+      ...switchedFrom,
       ...keptStaged,
       ...divider,
       updatedAt: commit.now
@@ -143,6 +158,7 @@ export function commitAgentSessionProviderSwitch(
     lease: nextLease,
     ...(cleanOptions ? { options: cleanOptions } : {}),
     ...(commit.permissionMode ? { permissionMode: commit.permissionMode } : {}),
+    ...switchedFrom,
     ...(commit.handoff ? { providerHandoff: commit.handoff } : {}),
     ...keptStaged,
     ...divider,

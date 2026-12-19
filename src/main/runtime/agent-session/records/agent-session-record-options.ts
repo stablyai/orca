@@ -45,7 +45,24 @@ export function replaceAgentSessionRecordOptions(
       updatedAt: replacement.now
     }
   }
-  return { ...record, permissionMode: replacement.permissionMode, updatedAt: replacement.now }
+  const { permissionModeSwitchedFrom: prevSwitchedFrom, ...rest } = record
+  if (!replacement.preserveSwitchedFrom) {
+    return { ...rest, permissionMode: replacement.permissionMode, updatedAt: replacement.now }
+  }
+  const switchedFrom = [
+    ...new Set(
+      [...(prevSwitchedFrom ?? []), record.permissionMode].filter(
+        (mode): mode is string =>
+          typeof mode === 'string' && mode.length > 0 && mode !== replacement.permissionMode
+      )
+    )
+  ].slice(-8)
+  return {
+    ...rest,
+    permissionMode: replacement.permissionMode,
+    ...(switchedFrom.length > 0 ? { permissionModeSwitchedFrom: switchedFrom } : {}),
+    updatedAt: replacement.now
+  }
 }
 
 export type AtRestAgentSessionOptionsReplacement = AgentSessionOptionsReplacement & {

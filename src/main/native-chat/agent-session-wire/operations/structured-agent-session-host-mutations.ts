@@ -253,6 +253,7 @@ export async function setStructuredAgentSessionOption(
       conversationWrite: true,
       run: async (ctx) => {
         const picked = await recordStructuredAgentSessionOptionIntent(context.deps, ctx, params, {
+          ...caller,
           readsWithoutModel: caller.readsOptionsWithoutModel !== false
         })
         if (picked.ok && params.key === 'model' && params.value) {

@@ -15,14 +15,14 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
-  isAgentChatPermissionChoice,
   isAgentChatPermissionMode,
-  type AgentChatPermissionMode
+  newChatPermissionMode,
+  resolveConfiguredChatPermissionForSettings,
+  resolveQueuedSwitchedChatPermissionMode,
+  type AgentChatPermissionMode,
+  type NewChatPermissionSettings
 } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import {
-  agentChatPermissionModes,
-  savedChatPermissionMode
-} from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { agentChatPermissionModes } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { agentPermissionSettingsSourceName } from '../../../../../../../shared/agent-launch/permissions/agent-permission-settings-source'
 import { nativeChatPermissionSettingsHint } from './native-chat-permission-settings-hint'
 import type {
@@ -297,12 +297,18 @@ export function NativeChatComposerPermissionPicker({
   surface,
   snapshot,
   agent,
-  switchAgent
+  switchAgent,
+  switchPermissionSettings,
+  switchPinnedPermissionMode,
+  switchPermissionMode
 }: {
   surface: SessionOptionsSurface | null
   snapshot: readonly SessionOptionDescriptor[]
   agent?: string
   switchAgent?: string
+  switchPermissionSettings?: NewChatPermissionSettings | null
+  switchPinnedPermissionMode?: AgentChatPermissionMode
+  switchPermissionMode?: string
 }): React.JSX.Element | null {
   const descriptor = snapshot.find((entry) => entry.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID)
   const current = descriptor?.kind.type === 'select' ? descriptor.kind.currentValue : undefined
@@ -317,18 +323,36 @@ export function NativeChatComposerPermissionPicker({
   if (modes.length === 0) {
     return null
   }
+  const pinnedTargetMode =
+    switchAgent && switchPinnedPermissionMode
+      ? newChatPermissionMode(switchAgent, switchPinnedPermissionMode)
+      : undefined
+  const switchConfigured =
+    switchAgent && switchPinnedPermissionMode
+      ? pinnedTargetMode
+        ? { mode: pinnedTargetMode, agentOverride: false }
+        : undefined
+      : switchAgent && switchPermissionSettings
+        ? resolveConfiguredChatPermissionForSettings(switchAgent, switchPermissionSettings)
+        : undefined
+  const displayedCurrent =
+    switchAgent && switchSupport
+      ? resolveQueuedSwitchedChatPermissionMode(
+          agent ?? descriptor.kind.settingsAgent ?? '',
+          current,
+          switchAgent,
+          switchPermissionMode,
+          switchConfigured
+        ).mode
+      : current
   return (
     <NativeChatPermissionModePicker
-      current={
-        switchSupport && isAgentChatPermissionChoice(current)
-          ? savedChatPermissionMode(switchSupport, current)
-          : current
-      }
+      current={displayedCurrent}
       reported={switchSupport ? undefined : descriptor.kind.reportedValue}
       appearance="icon"
       modes={modes}
       activeValue={descriptor.valueSource === 'dispatched' ? descriptor.activeValue : undefined}
-      agent={agent ?? descriptor.kind.settingsAgent ?? null}
+      agent={switchAgent ?? agent ?? descriptor.kind.settingsAgent ?? null}
       disabled={!descriptor.settable}
       onSelect={(mode) => {
         // The report can match a new explicit pick while the chat still follows agent settings.

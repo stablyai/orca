@@ -16,10 +16,7 @@ import type {
 import type { createStructuredAgentSessionConversationLifetime } from '../termination/structured-agent-session-conversation-lifetime'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import type { AgentSessionStopOutcome } from '../providers/structured-agent-session-adapter-stop'
-import type {
-  StructuredAgentSessionIdleDeath,
-  StructuredAgentSessionRequestFailure
-} from '../observations/structured-agent-session-request-failures'
+import type * as RequestFailures from '../observations/structured-agent-session-request-failures'
 import type { StructuredAgentSessionCommandHandoverContext } from '../operations/structured-agent-session-command-turn'
 import type { ProviderSwitchedHook } from '../operations/structured-agent-session-provider-switch-commit'
 import type { StructuredAgentSessionAcquireAborts } from '../startup/structured-agent-session-acquire-aborts'
@@ -68,6 +65,7 @@ import type { StructuredAgentId } from '../../../../shared/agent-session/lifecyc
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import type { StructuredAgentSessionStartupLimits } from '../startup/structured-agent-session-startup-attempt-contract'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { ConfiguredPermissionModeReader } from '../operations/structured-agent-session-provider-switch-permission'
 import type { AgentSessionSwitchResult } from '../../../../shared/agent-session/requests/agent-session-switch-execution'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { StructuredAgentSessionTurnContext } from '../structured-agent-session-turn-context'
@@ -83,6 +81,10 @@ export type StructuredAgentSessionCaller = {
   readsOptionsWithoutModel?: boolean
   /** Whether this client can use `agent`; absent means it can use any. */
   readsAgent?: (agent: string) => boolean
+  /** Internal host callers only: keep host-switch permission origin across sync writes. */
+  preservePermissionOrigin?: boolean
+  /** Internal host callers only: revalidate permission ownership right before committing. */
+  authorizePermissionWrite?: (record: AgentSessionRecord) => boolean
 }
 
 /** Reveal record-authoritative identity; unreadable chats retain tabs for failure display and Retry. */
@@ -283,9 +285,9 @@ export type StructuredAgentSessionHostDeps = {
   /** Where every failure the host carries on past is reported. Required: a host without one would
    *  drop exactly the failures nobody sees in the UI. */
   logger: StructuredAgentSessionLogger
-  onRequestFailure?: (failure: StructuredAgentSessionRequestFailure) => void
+  onRequestFailure?: (failure: RequestFailures.StructuredAgentSessionRequestFailure) => void
   /** A provider died on its own with no running or failed request to carry the news. */
-  onIdleProviderDeath?: (death: StructuredAgentSessionIdleDeath) => void
+  onIdleProviderDeath?: (death: RequestFailures.StructuredAgentSessionIdleDeath) => void
   /** A person's close ended a running provider; must not throw. */
   onUserClosedProvider?: (closed: { sessionId: string; fence: number }) => void
   /** A chat's provider switched on disk; failures are caught and logged so switching never breaks. */
@@ -296,7 +298,7 @@ export type StructuredAgentSessionHostDeps = {
   ) => StructuredAgentSessionTargetSelection | undefined
   /** The mode `agent` starts this chat in when nothing sets one: its bot's Permissions, else the
    *  Settings default. Absent: Ask. */
-  configuredPermissionMode?: (agent: StructuredAgentId, record: AgentSessionRecord) => string | null
+  configuredPermissionMode?: ConfiguredPermissionModeReader
   onChildEnded?: (sessionId: string) => Promise<void>
   /** Every committed journal batch, after request-failure observation; must not throw. */
   observeCommittedRows?: (

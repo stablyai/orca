@@ -97,7 +97,7 @@ async function createBotHarness(initial: Bot) {
 }
 
 function switchRecord(
-  partial: Pick<AgentSessionRecord, 'sessionId' | 'provider' | 'options'> & {
+  partial: Pick<AgentSessionRecord, 'sessionId' | 'provider' | 'options' | 'permissionMode'> & {
     location: Pick<AgentSessionRecord['location'], 'workspaceId'>
   }
 ): AgentSessionRecord {
@@ -348,6 +348,48 @@ describe('bot composer harness switch default sync', () => {
     )
     expect(env.bot().agent).toBe('claude')
     expect(env.agentChangedCalls).toHaveLength(0)
+  })
+
+  it('records picked when a switch commits an accepted explicit permission pick', async () => {
+    const { permissionMode: _pinned, ...base } = makeTestBot({
+      id: 'bot-pick',
+      agent: 'claude',
+      folderWorkspaceId: 'home-bot-pick',
+      chatSessionId: 'owner-home',
+      chatAgent: 'claude'
+    })
+    const followedEnv = await createBotHarness({
+      ...base,
+      homePermissionFollowed: { 'owner-home': 'full-access' }
+    })
+    await followedEnv.wiring.onProviderSwitched(
+      switchRecord({
+        sessionId: 'owner-home',
+        provider: 'codex',
+        permissionMode: 'ask',
+        location: { workspaceId: folderWorkspaceKey(base.folderWorkspaceId) }
+      }),
+      'claude',
+      undefined,
+      undefined,
+      false
+    )
+    expect(followedEnv.bot().homePermissionFollowed).toEqual({ 'owner-home': 'picked' })
+
+    const unrecordedEnv = await createBotHarness(base)
+    await unrecordedEnv.wiring.onProviderSwitched(
+      switchRecord({
+        sessionId: 'owner-home',
+        provider: 'codex',
+        permissionMode: 'ask',
+        location: { workspaceId: folderWorkspaceKey(base.folderWorkspaceId) }
+      }),
+      'claude',
+      undefined,
+      undefined,
+      false
+    )
+    expect(unrecordedEnv.bot().homePermissionFollowed).toEqual({ 'owner-home': 'picked' })
   })
 
   it('catches and logs onProviderSwitched errors without failing the switch commit', async () => {

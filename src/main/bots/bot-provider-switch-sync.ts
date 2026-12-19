@@ -11,8 +11,10 @@ import { botHomeFolder } from './bot-home'
 import { linkBotOwnSkills } from './bot-own-skills'
 import { botEffectiveLaunchOptions } from './bot-start-options'
 import {
+  isAgentChatPermissionChoice,
   newChatPermissionMode,
-  newChatPermissionModeForSettings,
+  resolveConfiguredChatPermissionForSettings,
+  type ConfiguredChatPermission,
   type NewChatPermissionSettings
 } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 
@@ -32,7 +34,8 @@ export function createBotProviderSwitchSync(
     record: AgentSessionRecord,
     _previousProvider?: string,
     typedBy?: AgentJournalMessageItem['typedBy'],
-    source?: ProviderSwitchSource
+    source?: ProviderSwitchSource,
+    permissionModeAssignedByHost?: boolean
   ): Promise<void> => {
     deps.onSessionObserved?.(record)
     const bot = deps.botOfRecord(record)
@@ -40,6 +43,15 @@ export function createBotProviderSwitchSync(
       return
     }
     const rootOf = deps.rootOfSession ?? ((id: string) => id)
+    const switchedFollowMode =
+      !bot.permissionMode && bot.homePermissionFollowed?.[record.sessionId] !== 'picked'
+        ? permissionModeAssignedByHost === false
+          ? ('picked' as const)
+          : permissionModeAssignedByHost === true &&
+              isAgentChatPermissionChoice(record.permissionMode)
+            ? record.permissionMode
+            : undefined
+        : undefined
     if (source === 'default-follow') {
       if (botHomeOfSession(bot, record.sessionId, rootOf) !== 'owner') {
         return
@@ -47,7 +59,8 @@ export function createBotProviderSwitchSync(
       await deps.bots.setHome(bot.id, 'owner', {
         sessionId: record.sessionId,
         agent: record.provider,
-        onlyIfSameHomeRoot: rootOf
+        onlyIfSameHomeRoot: rootOf,
+        ...(switchedFollowMode ? { followedMode: switchedFollowMode } : {})
       })
       return
     }
@@ -67,7 +80,11 @@ export function createBotProviderSwitchSync(
     const updated = await deps.bots.setHome(
       bot.id,
       'owner',
-      { sessionId: record.sessionId, agent: record.provider },
+      {
+        sessionId: record.sessionId,
+        agent: record.provider,
+        ...(switchedFollowMode ? { followedMode: switchedFollowMode } : {})
+      },
       { agent: record.provider, launch }
     )
     await linkBotOwnSkills(botHomeFolder(updated), {
@@ -120,11 +137,13 @@ export function createConfiguredPermissionMode(deps: {
   botOfRecord: (record: AgentSessionRecord) => Bot | null
   getSettings: () => NewChatPermissionSettings
 }) {
-  return (agent: string, record: AgentSessionRecord): string | null => {
+  return (agent: string, record: AgentSessionRecord): ConfiguredChatPermission | null => {
     const pinned = deps.botOfRecord(record)?.permissionMode
-    return pinned
-      ? newChatPermissionMode(agent, pinned)
-      : newChatPermissionModeForSettings(agent, deps.getSettings())
+    if (pinned) {
+      const mode = newChatPermissionMode(agent, pinned)
+      return mode ? { mode, agentOverride: false } : null
+    }
+    return resolveConfiguredChatPermissionForSettings(agent, deps.getSettings())
   }
 }
 

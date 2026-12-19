@@ -3,6 +3,7 @@ import type { Bot } from '../../shared/bot-types'
 import type { BotHomeFollowChanges } from './bot-controller-store'
 import { botHomes } from '../../shared/bots/bot-home-of'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
+import { BoundedMap } from '../../shared/collections/bounded-map'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -19,6 +20,8 @@ const permissionSyncQueues = new Map<string, Promise<void>>()
 const defaultPassQueue = new Map<string, Promise<void>>()
 /** Counts each bot's syncs asked for: a pass drops what it found for a bot synced since it looked. */
 const syncRequests = new Map<string, number>()
+let nextManualPickSeq = 1
+const manualPickVersions = new BoundedMap<string, number>({ maxEntries: 2_000 })
 
 function botById(
   bots: Pick<HomePermissionRuntime['bots'], 'list'>,
@@ -85,18 +88,49 @@ async function applyBotHomePermission(
       if (!mode) {
         continue
       }
-      // On a mode Orca didn't give it (allowing provider-handoff conversion): picked in that chat, so it keeps it.
+      // On a mode Orca didn't give it (allowing provider-handoff conversion or recorded host-switch provenance): picked in that chat, so it keeps it.
       const expected =
         entry !== undefined
           ? (resolveCompatiblePermissionMode(record.provider, undefined, entry) ?? entry)
           : undefined
-      if (expected !== undefined && record.permissionMode !== expected) {
+      const matchesSwitchedOrigin =
+        entry !== undefined &&
+        !bot.permissionMode &&
+        record.permissionModeSwitchedFrom?.includes(entry) === true
+      if (expected !== undefined && record.permissionMode !== expected && !matchesSwitchedOrigin) {
         changes.entries[sessionId] = 'picked'
         continue
       }
+      const observedMode = record.permissionMode
+      const observedPickVersion = manualPickVersions.get(sessionId) ?? 0
+      const authorizePermissionWrite = followOnly
+        ? (current: { permissionMode?: string }) => {
+            const latestBot = botById(runtime.bots, bot.id)
+            return (
+              current.permissionMode === observedMode &&
+              (manualPickVersions.get(sessionId) ?? 0) === observedPickVersion &&
+              Boolean(
+                latestBot &&
+                !latestBot.permissionMode &&
+                latestBot.homePermissionFollowed?.[sessionId] !== 'picked'
+              )
+            )
+          }
+        : undefined
       const moved =
-        record.permissionMode === mode || (await setHomeMode(host, bot, sessionId, record, mode))
-      changes.entries[sessionId] = moved ? mode : null
+        record.permissionMode === mode ||
+        (await setHomeMode(host, bot, sessionId, record, mode, authorizePermissionWrite))
+      if (moved) {
+        changes.entries[sessionId] = mode
+      } else if (
+        followOnly &&
+        ((manualPickVersions.get(sessionId) ?? 0) !== observedPickVersion ||
+          botById(runtime.bots, bot.id)?.homePermissionFollowed?.[sessionId] === 'picked')
+      ) {
+        changes.entries[sessionId] = 'picked'
+      } else {
+        changes.entries[sessionId] = null
+      }
     }
   } catch (error: unknown) {
     console.warn('[bots] could not apply the bot permission to its Home chats', bot.id, error)
@@ -120,7 +154,8 @@ async function setHomeMode(
   bot: Bot,
   sessionId: string,
   record: { lease: { runtimeFence: number | null } },
-  mode: string
+  mode: string,
+  authorizePermissionWrite?: (current: { permissionMode?: string }) => boolean
 ): Promise<boolean> {
   const [
     { AGENT_CHAT_PERMISSION_MODE_OPTION_ID },
@@ -134,7 +169,11 @@ async function setHomeMode(
   const fields = { key: AGENT_CHAT_PERMISSION_MODE_OPTION_ID, value: mode }
   const result = await host.mutations
     .setOption(
-      { callerKey: `bot:${bot.id}` },
+      {
+        callerKey: `bot:${bot.id}`,
+        preservePermissionOrigin: true,
+        ...(authorizePermissionWrite ? { authorizePermissionWrite } : {})
+      },
       {
         // The read fence: a chat that switched agents since refuses the pick.
         envelope: {
@@ -176,6 +215,7 @@ export function noteBotHomePermissionPicked(
     if (!bot || bot.permissionMode) {
       return
     }
+    manualPickVersions.set(sessionId, nextManualPickSeq++)
     void bots
       .setHomePermissionFollowed(new Map([[bot.id, { entries: { [sessionId]: 'picked' } }]]))
       .catch((error: unknown) =>

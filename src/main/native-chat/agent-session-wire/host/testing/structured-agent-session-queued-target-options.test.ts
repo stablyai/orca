@@ -240,3 +240,41 @@ it.each([
     expect(configuredPermissionMode).toHaveBeenCalledWith('codex', expect.anything())
   }
 )
+
+it('applies an explicit per-agent own override when switching a full-access Claude chat to Codex (#74102)', async () => {
+  const resolve = vi.fn(async () => codexHome)
+  rig = await createQueuedMessageTestRig({
+    agent: 'claude',
+    restartable: true,
+    hostDeps: {
+      isProviderSwitchReleased: () => gate.released,
+      resolveSwitchAccountHome: resolve,
+      configuredPermissionMode: () => ({ mode: 'own', agentOverride: true })
+    }
+  })
+  const current = rig
+  await current.store.replaceSessionOptions({
+    sessionId: SESSION,
+    fence: current.store.getConversation(SESSION)!.currentFence,
+    permissionMode: 'full-access',
+    now: 1_700_000_000_000
+  })
+
+  const sent = current.send('Move to Codex', undefined, {
+    targetSelection: { agent: 'codex' }
+  })
+  expect(await sent.result).toMatchObject({ ok: true })
+  await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('codex'))
+  expect(resolve).toHaveBeenCalledWith('codex', expect.anything(), 'own')
+  expect(current.store.getRecord(SESSION)?.permissionMode).toBe('own')
+  expect(current.store.getRecord(SESSION)?.permissionModeSwitchedFrom).toEqual(['full-access'])
+
+  await current.store.replaceSessionOptions({
+    sessionId: SESSION,
+    fence: current.store.getConversation(SESSION)!.currentFence,
+    permissionMode: 'auto',
+    now: 1_700_000_000_100
+  })
+  expect(current.store.getRecord(SESSION)?.permissionMode).toBe('auto')
+  expect(current.store.getRecord(SESSION)?.permissionModeSwitchedFrom).toBeUndefined()
+})

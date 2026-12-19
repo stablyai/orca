@@ -147,6 +147,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   options?: Record<string, string>
   /** The permission mode the user chose; Orca's, so a provider's options answer never replaces it. */
   permissionMode?: string
+  /** Prior modes retained across host-assigned provider switches so Bot Home recovery tracks provenance. */
+  permissionModeSwitchedFrom?: readonly string[]
   usageLimitContinueCancel?: { turnItemId: string; resetsAt: number }
   /** The newest async question row the person skipped; it and every earlier question stop
    *  waiting on them, on every device. A malformed one is dropped on read. */
@@ -283,6 +285,12 @@ function isStoredRecordObject(value: unknown): value is Record<string, unknown> 
   return typeof value === 'object' && value !== null
 }
 
+const isId = (v: unknown): v is string => isBoundedString(v, MAX_ID_LENGTH)
+const isOpt = <T>(v: unknown, check: (x: unknown) => x is T): v is T | undefined =>
+  v === undefined || check(v)
+const isModeList = (v: unknown): v is readonly string[] =>
+  Array.isArray(v) && v.length <= 8 && v.every(isId)
+
 function isPersistedAgentSessionObservationLease(
   lease: unknown
 ): lease is PersistedAgentSessionObservationLease {
@@ -296,17 +304,11 @@ function isPersistedAgentSessionObservationLease(
     (lease.handoffStage === null || isPersistedAgentSessionHandoffStage(lease.handoffStage)) &&
     (lease.provenHandleLinkId === null || isBoundedString(lease.provenHandleLinkId, 128)) &&
     (lease.ownerProcess === null || isAgentSessionProcessIdentity(lease.ownerProcess)) &&
-    (lease.reservedSpawnToken === null ||
-      isBoundedString(lease.reservedSpawnToken, MAX_ID_LENGTH)) &&
+    [lease.reservedSpawnToken, lease.handoffOperationId].every((v) => v === null || isId(v)) &&
     Number.isSafeInteger(lease.leaseDeadlineAt) &&
     Number.isSafeInteger(lease.lastRenewedAt) &&
-    (lease.handoffOperationId === null ||
-      isBoundedString(lease.handoffOperationId, MAX_ID_LENGTH)) &&
     isBoundedString(lease.claimKeyId, MAX_ID_LENGTH) &&
-    (lease.claimStatus === 'reserved' ||
-      lease.claimStatus === 'live' ||
-      lease.claimStatus === 'conflicted' ||
-      lease.claimStatus === 'released') &&
+    ['reserved', 'live', 'conflicted', 'released'].some((s) => s === lease.claimStatus) &&
     typeof lease.unreconciled === 'boolean' &&
     (lease.deathEvidence === null || isAgentSessionDeathEvidence(lease.deathEvidence))
   )
@@ -329,17 +331,15 @@ export function isPersistedAgentSessionObservationRecord(
     isOptionalAgentSessionLaunchedAccount(record.launchedAccount) &&
     (record.launchDirectory === undefined ||
       isBoundedString(record.launchDirectory, MAX_PATH_LENGTH)) &&
-    (record.options === undefined || isAgentSessionOptions(record.options)) &&
-    (record.permissionMode === undefined ||
-      isBoundedString(record.permissionMode, MAX_ID_LENGTH)) &&
+    isOpt(record.options, isAgentSessionOptions) &&
+    isOpt(record.permissionMode, isId) &&
+    isOpt(record.permissionModeSwitchedFrom, isModeList) &&
     isOptionalUsageLimitContinueCancel(record.usageLimitContinueCancel) &&
-    (record.rewind === undefined || isAgentSessionRewindRecord(record.rewind)) &&
-    (record.providerContextBoundary === undefined ||
-      isAgentSessionProviderContextBoundary(record.providerContextBoundary)) &&
-    (record.conversationCommand === undefined ||
-      isAgentSessionConversationCommandRecord(record.conversationCommand)) &&
+    isOpt(record.rewind, isAgentSessionRewindRecord) &&
+    isOpt(record.providerContextBoundary, isAgentSessionProviderContextBoundary) &&
+    isOpt(record.conversationCommand, isAgentSessionConversationCommandRecord) &&
     hasValidOptionalConversationNamingFields(record) &&
-    (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
+    isOpt(record.launchArgs, isAgentSessionLaunchArgs) &&
     hasValidOptionalProviderSwitchFields(record) &&
     !Object.hasOwn(record, 'launchEnv') &&
     isPersistedAgentSessionObservationLease(record.lease) &&

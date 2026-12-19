@@ -36,6 +36,7 @@ import {
   queuedAgentSwitch,
   type QueuedMessageCard
 } from '../../../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import type { AgentChatPermissionMode } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 
 export type NativeChatHarnessSwitchControl = {
   /** Currently active harness of this chat on the host. */
@@ -71,6 +72,8 @@ export type NativeChatHarnessSwitchControl = {
   unavailable?: NativeChatHarnessSwitchUnavailable
   /** Suppress pre-work switch banners/tooltips when no turn has started yet. */
   hidePendingSwitchNotice?: boolean
+  /** Bot's pinned Permissions choice, so the switch preview matches the host reader. */
+  pinnedPermissionMode?: AgentChatPermissionMode
 }
 
 export function useNativeChatHarnessSwitch(args: {

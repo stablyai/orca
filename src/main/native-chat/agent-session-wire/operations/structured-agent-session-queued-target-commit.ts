@@ -15,7 +15,8 @@ import {
 } from './structured-agent-session-provider-switch-commit'
 import {
   filterSupportedSwitchOptions,
-  queuedPickPermissionMode
+  queuedPickPermissionMode,
+  queuedSwitchPermissionResolver
 } from './structured-agent-session-provider-handoff'
 import { flushPendingModelChange } from './structured-agent-session-target-selection'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
@@ -273,21 +274,24 @@ export function createHostSwitchHandoverHooks(
           ? st.changedBy
           : undefined
       const source = derived || admittedExternal ? ('default-follow' as const) : undefined
-      await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {
+      const recheck = queuedSwitchPermissionResolver(target, ctx.deps.configuredPermissionMode)
+      const resolvedPermission = recheck(latest)
+      if (resolvedPermission.mode !== mode) {
+        return 'continue'
+      }
+      return (await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {
         provider: target.agent,
         accountHome: existing.accountHome,
         options: opts,
-        permissionMode: queuedPickPermissionMode(
-          target.agent,
-          target.permissionMode,
-          latest,
-          ctx.deps.configuredPermissionMode
-        ),
+        permissionMode: resolvedPermission.mode,
+        permissionModeAssignedByHost: resolvedPermission.assignedByHost,
+        recheckPermission: recheck,
         clientMessageId: submission.clientMessageId,
         ...(source && { source }),
         ...(changedBy && { changedBy })
-      })
-      return 'ready'
+      }))
+        ? 'ready'
+        : 'continue'
     },
     clearSession: (sessionId: string) => void lookups.delete(sessionId),
     dispose: () => {

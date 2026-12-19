@@ -117,11 +117,16 @@ export async function saveBotHomeChange(
   }
   const now = Date.now()
   const placed = { ...updatedBot, ...withBotHome(updatedBot, of, pointer, now) }
+  const keepHomeFollow =
+    previousHome === pointer.sessionId &&
+    (!homeAgentChanged ||
+      followedMode === undefined ||
+      placed.homePermissionFollowed?.[pointer.sessionId] === 'picked')
   const next: Bot = {
     ...placed,
     homePermissionFollowed: homesFollowed(
       placed,
-      placed.permissionMode || previousHome === pointer.sessionId
+      placed.permissionMode || keepHomeFollow
         ? undefined
         : { entries: { [pointer.sessionId]: followedMode ?? null } }
     ),

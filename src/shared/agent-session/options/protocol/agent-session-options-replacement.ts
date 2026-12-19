@@ -14,5 +14,5 @@ export type AgentSessionOptionsReplacement = {
       /** Present only when an update records, merges, or explicitly clears a pending same-agent model change. */
       pendingModelChange?: AgentSessionPendingModelChange | null
     }
-  | { permissionMode: string }
+  | { permissionMode: string; preserveSwitchedFrom?: boolean }
 )

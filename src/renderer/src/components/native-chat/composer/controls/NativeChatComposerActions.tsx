@@ -20,6 +20,7 @@ import {
 import { NativeChatSessionOptionPickers } from '../../session/options/controls/NativeChatSessionOptionPickers'
 import type { NativeChatHarnessSwitchControl } from '../../session/options/structured/use-native-chat-harness-switch'
 import { NativeChatComposerPermissionPicker } from '../../session/options/controls/NativeChatPermissionModePicker'
+import { useComposerSwitchPermissionSettings } from '../../session/options/controls/use-composer-switch-permission-settings'
 import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
 import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButton'
 import { NativeChatAttachButton } from './NativeChatAttachButton'
@@ -220,6 +221,13 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       onHoldEnd={onDictationHoldEnd}
     />
   )
+  const switchAgent = harnessSwitch?.pendingSwitch?.agent
+  const switchPinnedPermissionMode = harnessSwitch?.pinnedPermissionMode
+  const switchPermissionMode = harnessSwitch?.pickedTargetSelection?.permissionMode
+  const switchPermissionSettings = useComposerSwitchPermissionSettings(
+    harnessSwitch?.target,
+    !launchPrompt && Boolean(switchAgent) && !switchPinnedPermissionMode
+  )
   if (launchPrompt) {
     return (
       <div className="flex w-full items-center justify-between text-muted-foreground">
@@ -240,7 +248,10 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           surface={sessionOptionsSurface}
           snapshot={sessionOptionsSnapshot}
           {...(agent ? { agent } : {})}
-          switchAgent={harnessSwitch?.pendingSwitch?.agent}
+          switchAgent={switchAgent}
+          switchPermissionSettings={switchPermissionSettings}
+          switchPinnedPermissionMode={switchPinnedPermissionMode}
+          switchPermissionMode={switchPermissionMode}
         />
       )
     },

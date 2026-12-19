@@ -10,6 +10,7 @@ import { refuse } from '../../../../shared/agent-session/failures/agent-session-
 import type { AgentSessionOptionResult } from '../../../../shared/agent-session/agent-session-wire'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { agentChatPermissionModes } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import type {
@@ -70,7 +71,10 @@ export async function recordStructuredAgentSessionOptionIntent(
     key: string
     value: string
   },
-  reader: StructuredAgentSessionOptionsReader = IN_PROCESS_OPTIONS_READER
+  reader: StructuredAgentSessionOptionsReader & {
+    preservePermissionOrigin?: boolean
+    authorizePermissionWrite?: (record: AgentSessionRecord) => boolean
+  } = IN_PROCESS_OPTIONS_READER
 ): Promise<TurnOutcome<AgentSessionOptionResult>> {
   const { sessionId, fence } = ctx
   const record = deps.store.getRecord(sessionId)
@@ -125,8 +129,24 @@ export async function recordStructuredAgentSessionOptionIntent(
         )
       }
     }
+    if (reader.authorizePermissionWrite && !reader.authorizePermissionWrite(record)) {
+      return {
+        ok: false,
+        refusal: refuse(
+          'agent_session_checkpoint_stale',
+          { reason: 'fenceStale', currentFence: record.lease.runtimeFence },
+          'The chat permission mode changed before the automatic sync applied.'
+        )
+      }
+    }
     const permissionMode = input.value
-    await deps.store.replaceSessionOptions({ sessionId, fence, permissionMode, now: ctx.now() })
+    await deps.store.replaceSessionOptions({
+      sessionId,
+      fence,
+      permissionMode,
+      ...(reader.preservePermissionOrigin ? { preserveSwitchedFrom: true } : {}),
+      now: ctx.now()
+    })
     if (
       record.stagedTargetSelection &&
       queuedPickApprovalRefusal(record.stagedTargetSelection.agent, {
