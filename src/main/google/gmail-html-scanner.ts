@@ -1,60 +1,57 @@
 // Linear WHATWG HTML5-faithful body scanner for closing </body>, unclosed trailing markup, and
 // visible body-root attribution paragraphs.
 import { decodeHtmlEntities } from '../../shared/text/html-entities'
+import { ForeignTagStack, HtmlScopeStack } from './gmail-html-scope-stack'
+
+export const FORCED_VISIBLE_ATTRIBUTION_STYLE =
+  'display:block!important;visibility:visible!important;opacity:1!important'
 
 export type HtmlBodyScanResult = {
   closingBodyIndex: number
   unclosedMarkupIndex: number
+  closingTagsAtTarget: string
   hasRootAttribution: boolean
+  hasStyleBlock: boolean
 }
 
-type ScannedTag = {
-  end: number
-  tagName: string
-  hasAttributes: boolean
-  selfClosing: boolean
-  closed: boolean
-}
+type ScannedTag = { end: number; tagName: string; hasAttributes: boolean; selfClosing: boolean }
 
-type ScanState = {
-  result: HtmlBodyScanResult
-  foreignStack: ('svg' | 'math')[]
-  openTags: string[]
-  templateDepth: number
-  inHead: boolean
-  normalizedAttribution: string
-}
-
+const FORCED_VISIBLE_OPEN_P = `<p style="${FORCED_VISIBLE_ATTRIBUTION_STYLE}">`
 const RAW_TEXT_TAGS = new Set(
   'iframe noembed noframes noscript style textarea title xmp'.split(' ')
 )
 const VOID_HTML_TAGS = new Set(
   'area base br col embed hr img input link meta param source track wbr'.split(' ')
 )
-
 const isAsciiLetter = (c: number): boolean => (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
 const isHtmlSpace = (c: number): boolean => c === 9 || c === 10 || c === 12 || c === 13 || c === 32
 const isTagNameDelimiter = (c: number): boolean => isHtmlSpace(c) || c === 47 || c === 62
-const toLowerAscii = (c: number): number => (c >= 65 && c <= 90 ? c + 32 : c)
+const abruptCommentLen = (html: string, i: number): number =>
+  html.startsWith('<!-->', i) ? 5 : html.startsWith('<!--->', i) ? 6 : 0
+
+const createScanState = (attributionLine?: string | null) => ({
+  closingBodyIndex: -1,
+  unclosedMarkupIndex: -1,
+  hasStyleBlock: false,
+  foreignStack: new ForeignTagStack(),
+  scopeStack: new HtmlScopeStack(),
+  templateDepth: 0,
+  inHead: false,
+  normalizedAttribution: attributionLine?.trim().toLowerCase() ?? '',
+  hasBareRootAttribution: false,
+  hasForcedVisibleRootAttribution: false,
+  needsBodyCloseContainers: false
+})
+
+type ScanState = ReturnType<typeof createScanState>
 
 function isTagPrefix(html: string, index: number, lowerTagName: string): boolean {
-  const afterName = index + lowerTagName.length
-  if (afterName >= html.length || !isTagNameDelimiter(html.charCodeAt(afterName))) {
-    return false
-  }
-  for (let j = 0; j < lowerTagName.length; j += 1) {
-    if (toLowerAscii(html.charCodeAt(index + j)) !== lowerTagName.charCodeAt(j)) {
-      return false
-    }
-  }
-  return true
-}
-
-function popStackTo<T extends string>(stack: T[], target: T): void {
-  const index = stack.lastIndexOf(target)
-  if (index !== -1) {
-    stack.length = index
-  }
+  const end = index + lowerTagName.length
+  return (
+    end < html.length &&
+    isTagNameDelimiter(html.charCodeAt(end)) &&
+    html.slice(index, end).toLowerCase() === lowerTagName
+  )
 }
 
 function scanTag(html: string, nameStart: number): ScannedTag {
@@ -67,11 +64,10 @@ function scanTag(html: string, nameStart: number): ScannedTag {
   let expectAttrValue = false
   let hasAttributes = false
   let selfClosing = false
-
   while (pos < len) {
     const code = html.charCodeAt(pos)
     if (code === 62) {
-      return { end: pos + 1, tagName, hasAttributes, selfClosing, closed: true }
+      return { end: pos + 1, tagName, hasAttributes, selfClosing }
     }
     selfClosing = false
     if (isHtmlSpace(code)) {
@@ -80,10 +76,7 @@ function scanTag(html: string, nameStart: number): ScannedTag {
       expectAttrValue = false
       if (code === 34 || code === 39) {
         const closeQuote = html.indexOf(code === 34 ? '"' : "'", pos + 1)
-        if (closeQuote === -1) {
-          break
-        }
-        pos = closeQuote + 1
+        pos = closeQuote === -1 ? len : closeQuote + 1
       } else {
         while (pos < len && !isHtmlSpace(html.charCodeAt(pos)) && html.charCodeAt(pos) !== 62) {
           pos += 1
@@ -98,43 +91,41 @@ function scanTag(html: string, nameStart: number): ScannedTag {
       pos += 1
     }
   }
-  return { end: len, tagName, hasAttributes, selfClosing: false, closed: false }
+  return { end: -1, tagName, hasAttributes, selfClosing: false }
 }
 
-function skipSpecialMarkup(
-  html: string,
-  start: number,
-  nextCode: number,
-  inForeign: boolean
-): number {
-  if (nextCode === 33 && html.startsWith('<!--', start)) {
-    if (html.startsWith('<!-->', start) || html.startsWith('<!--->', start)) {
-      return start + (html.charCodeAt(start + 4) === 62 ? 5 : 6)
+function skipSpecialMarkup(html: string, start: number, next: number, inForeign: boolean): number {
+  if (next === 33 && html.startsWith('<!--', start)) {
+    const abrupt = abruptCommentLen(html, start)
+    if (abrupt > 0) {
+      return start + abrupt
     }
-    const standardEnd = html.indexOf('-->', start + 4)
-    const bangEnd = html.indexOf('--!>', start + 4)
-    if (standardEnd === -1 && bangEnd === -1) {
-      return -1
+    for (let pos = start + 4; pos < html.length;) {
+      const dashes = html.indexOf('--', pos)
+      if (dashes === -1) {
+        return -1
+      }
+      const after = html.charCodeAt(dashes + 2)
+      if (after === 62 || (after === 33 && html.charCodeAt(dashes + 3) === 62)) {
+        return dashes + (after === 62 ? 3 : 4)
+      }
+      pos = dashes + 1
     }
-    return bangEnd !== -1 && (standardEnd === -1 || bangEnd < standardEnd)
-      ? bangEnd + 4
-      : standardEnd + 3
+    return -1
   }
-  const isForeignCdata = nextCode === 33 && inForeign && html.startsWith('<![CDATA[', start)
-  const end = isForeignCdata ? html.indexOf(']]>', start + 9) : html.indexOf('>', start + 2)
-  return end === -1 ? -1 : end + (isForeignCdata ? 3 : 1)
+  const cdata = next === 33 && inForeign && html.startsWith('<![CDATA[', start)
+  const end = cdata ? html.indexOf(']]>', start + 9) : html.indexOf('>', start + 2)
+  return end === -1 ? -1 : end + (cdata ? 3 : 1)
 }
 
 function skipRawTextElement(html: string, start: number, lowerTagName: string): number {
-  let i = start
-  while (i < html.length) {
+  for (let i = start; i < html.length;) {
     const next = html.indexOf('</', i)
     if (next === -1) {
       return -1
     }
     if (isTagPrefix(html, next + 2, lowerTagName)) {
-      const endTag = scanTag(html, next + 2)
-      return endTag.closed ? endTag.end : -1
+      return scanTag(html, next + 2).end
     }
     i = next + 2
   }
@@ -142,45 +133,41 @@ function skipRawTextElement(html: string, start: number, lowerTagName: string): 
 }
 
 function skipScriptElement(html: string, start: number): number {
-  let state: 'normal' | 'escaped' | 'doubleEscaped' = 'normal'
-  let i = start
-
-  while (i < html.length) {
-    if (state === 'normal') {
-      const lt = html.indexOf('<', i)
-      if (lt === -1) {
+  let depth = 0
+  for (let i = start; i < html.length;) {
+    if (depth === 0) {
+      i = html.indexOf('<', i)
+      if (i === -1) {
         return -1
       }
-      i = lt
-      if (html.startsWith('<!-->', i) || html.startsWith('<!--->', i)) {
-        i += html.charCodeAt(i + 4) === 62 ? 5 : 6
+      const abrupt = abruptCommentLen(html, i)
+      if (abrupt > 0) {
+        i += abrupt
       } else if (html.startsWith('<!--', i)) {
-        state = 'escaped'
+        depth = 1
         i += 4
       } else if (html.charCodeAt(i + 1) === 47 && isTagPrefix(html, i + 2, 'script')) {
-        const endTag = scanTag(html, i + 2)
-        return endTag.closed ? endTag.end : -1
+        return scanTag(html, i + 2).end
       } else {
         i += 1
       }
-      continue
-    }
-    const code = html.charCodeAt(i)
-    if (code === 45 && html.startsWith('-->', i)) {
-      state = 'normal'
-      i += 3
-    } else if (code === 60 && state === 'escaped' && isTagPrefix(html, i + 1, 'script')) {
-      state = 'doubleEscaped'
-      i += 7
-    } else if (code === 60 && html.charCodeAt(i + 1) === 47 && isTagPrefix(html, i + 2, 'script')) {
-      if (state === 'escaped') {
-        const endTag = scanTag(html, i + 2)
-        return endTag.closed ? endTag.end : -1
-      }
-      state = 'escaped'
-      i += 8
     } else {
-      i += 1
+      const c = html.charCodeAt(i)
+      if (c === 45 && html.startsWith('-->', i)) {
+        depth = 0
+        i += 3
+      } else if (c === 60 && depth === 1 && isTagPrefix(html, i + 1, 'script')) {
+        depth = 2
+        i += 7
+      } else if (c === 60 && html.charCodeAt(i + 1) === 47 && isTagPrefix(html, i + 2, 'script')) {
+        if (depth === 1) {
+          return scanTag(html, i + 2).end
+        }
+        depth = 1
+        i += 8
+      } else {
+        i += 1
+      }
     }
   }
   return -1
@@ -192,10 +179,13 @@ function matchesRootAttribution(html: string, textStart: number, normalized: str
     nextLt !== -1 &&
     html.charCodeAt(nextLt + 1) === 47 &&
     isTagPrefix(html, nextLt + 2, 'p') &&
-    scanTag(html, nextLt + 2).closed &&
+    scanTag(html, nextLt + 2).end !== -1 &&
     decodeHtmlEntities(html.slice(textStart, nextLt)).trim().toLowerCase() === normalized
   )
 }
+
+const formatOpenContainersClosing = (state: ScanState): string =>
+  `${state.foreignStack.closingTagsHtml()}${'</template>'.repeat(state.templateDepth)}${state.inHead ? '</head>' : ''}${state.scopeStack.closingTagsHtml()}`
 
 function handleCloseTag(html: string, start: number, state: ScanState): number {
   const code = html.charCodeAt(start + 2)
@@ -206,114 +196,116 @@ function handleCloseTag(html: string, start: number, state: ScanState): number {
     const end = html.indexOf('>', start + 2)
     return end === -1 ? -1 : end + 1
   }
-  const tag = scanTag(html, start + 2)
-  if (!tag.closed) {
+  const { end, tagName } = scanTag(html, start + 2)
+  if (end === -1) {
     return -1
   }
-  if (tag.tagName === 'svg' || tag.tagName === 'math') {
-    popStackTo(state.foreignStack, tag.tagName)
-  } else if (state.foreignStack.length === 0) {
-    if (tag.tagName === 'template' && state.templateDepth > 0) {
-      state.templateDepth -= 1
-    } else if (state.templateDepth === 0) {
-      if (tag.tagName === 'body') {
-        state.result.closingBodyIndex = start
-      } else if (tag.tagName === 'head') {
-        state.inHead = false
-      } else if (!state.inHead) {
-        popStackTo(state.openTags, tag.tagName)
-      }
+  if (state.foreignStack.isActive()) {
+    state.foreignStack.close(tagName)
+  } else if (tagName === 'template' && state.templateDepth > 0) {
+    state.templateDepth -= 1
+  } else if (state.templateDepth === 0) {
+    if (tagName === 'body') {
+      state.closingBodyIndex = start
+      state.needsBodyCloseContainers = !state.scopeStack.isEmpty() || state.inHead
+    } else if (tagName === 'head') {
+      state.inHead = false
+    } else if (!state.inHead) {
+      state.scopeStack.close(tagName)
     }
   }
-  return tag.end
+  return end
 }
 
 function handleOpenTag(html: string, start: number, state: ScanState): number {
-  const tag = scanTag(html, start + 1)
-  if (!tag.closed) {
+  const { end, tagName, hasAttributes, selfClosing } = scanTag(html, start + 1)
+  if (end === -1 || state.foreignStack.handleOpen(tagName, selfClosing)) {
+    return end
+  }
+  if (tagName === 'plaintext') {
     return -1
   }
-  if (tag.tagName === 'svg' || tag.tagName === 'math') {
-    if (!tag.selfClosing) {
-      state.foreignStack.push(tag.tagName)
+  if (tagName === 'script' || RAW_TEXT_TAGS.has(tagName)) {
+    if (tagName === 'style' && state.templateDepth === 0) {
+      state.hasStyleBlock = true
     }
-    return tag.end
+    return tagName === 'script'
+      ? skipScriptElement(html, end)
+      : skipRawTextElement(html, end, tagName)
   }
-  if (state.foreignStack.length > 0) {
-    return tag.end
-  }
-  if (tag.tagName === 'plaintext') {
-    return -1
-  }
-  if (tag.tagName === 'script' || RAW_TEXT_TAGS.has(tag.tagName)) {
-    return tag.tagName === 'script'
-      ? skipScriptElement(html, tag.end)
-      : skipRawTextElement(html, tag.end, tag.tagName)
-  }
-  if (tag.tagName === 'template') {
+  if (tagName === 'template') {
     state.templateDepth += 1
   } else if (state.templateDepth === 0) {
-    if (tag.tagName === 'head' || tag.tagName === 'body') {
-      state.inHead = tag.tagName === 'head'
-    } else if (!state.inHead && tag.tagName === 'p') {
-      if (state.openTags.at(-1) === 'p') {
-        state.openTags.pop()
+    if (tagName === 'head' || tagName === 'body') {
+      state.inHead = tagName === 'head'
+    } else if (!state.inHead && tagName === 'p') {
+      state.scopeStack.push('p')
+      if (state.normalizedAttribution && state.scopeStack.isRootOnly('p')) {
+        const forced =
+          hasAttributes && html.slice(start, end).toLowerCase() === FORCED_VISIBLE_OPEN_P
+        const wantBare = !hasAttributes && !state.hasBareRootAttribution
+        const wantForced = forced && !state.hasForcedVisibleRootAttribution
+        if (
+          (wantBare || wantForced) &&
+          matchesRootAttribution(html, end, state.normalizedAttribution)
+        ) {
+          state.hasBareRootAttribution ||= wantBare
+          state.hasForcedVisibleRootAttribution ||= wantForced
+        }
       }
-      if (
-        state.normalizedAttribution &&
-        !state.result.hasRootAttribution &&
-        state.openTags.length === 0 &&
-        !tag.hasAttributes &&
-        matchesRootAttribution(html, tag.end, state.normalizedAttribution)
-      ) {
-        state.result.hasRootAttribution = true
-      }
-      state.openTags.push('p')
-    } else if (!state.inHead && tag.tagName !== 'html' && !VOID_HTML_TAGS.has(tag.tagName)) {
-      state.openTags.push(tag.tagName)
+    } else if (!state.inHead && tagName !== 'html' && !VOID_HTML_TAGS.has(tagName)) {
+      state.scopeStack.push(tagName)
     }
   }
-  return tag.end
+  return end
 }
 
-export function scanHtmlBodyContext(
-  html: string,
-  attributionLine?: string | null
-): HtmlBodyScanResult {
-  const state: ScanState = {
-    result: { closingBodyIndex: -1, unclosedMarkupIndex: -1, hasRootAttribution: false },
-    foreignStack: [],
-    openTags: [],
-    templateDepth: 0,
-    inHead: false,
-    normalizedAttribution: attributionLine?.trim().toLowerCase() ?? ''
-  }
-
-  let i = 0
-  while (i < html.length) {
+function scanHtmlBodyState(html: string, attributionLine?: string | null): ScanState {
+  const state = createScanState(attributionLine)
+  for (let i = 0; i < html.length;) {
     const lt = html.indexOf('<', i)
     if (lt === -1 || lt + 1 >= html.length) {
       break
     }
     i = lt
     const next = html.charCodeAt(i + 1)
-    let end: number
-    if (next === 33 || next === 63) {
-      end = skipSpecialMarkup(html, i, next, state.foreignStack.length > 0)
-    } else if (next === 47) {
-      end = handleCloseTag(html, i, state)
-    } else if (isAsciiLetter(next)) {
-      end = handleOpenTag(html, i, state)
-    } else {
-      i += 1
-      continue
-    }
+    const end =
+      next === 33 || next === 63
+        ? skipSpecialMarkup(html, i, next, state.foreignStack.isActive())
+        : next === 47
+          ? handleCloseTag(html, i, state)
+          : isAsciiLetter(next)
+            ? handleOpenTag(html, i, state)
+            : i + 1
     if (end === -1) {
-      state.result.unclosedMarkupIndex = i
+      state.unclosedMarkupIndex = i
       break
     }
     i = end
   }
+  return state
+}
 
-  return state.result
+export function scanHtmlBodyContext(
+  html: string,
+  attributionLine?: string | null
+): HtmlBodyScanResult {
+  const state = scanHtmlBodyState(html, attributionLine)
+  const closingTagsAtTarget =
+    state.closingBodyIndex === -1
+      ? formatOpenContainersClosing(state)
+      : state.needsBodyCloseContainers
+        ? formatOpenContainersClosing(
+            scanHtmlBodyState(html.slice(0, state.closingBodyIndex), null)
+          )
+        : ''
+  return {
+    closingBodyIndex: state.closingBodyIndex,
+    unclosedMarkupIndex: state.unclosedMarkupIndex,
+    closingTagsAtTarget,
+    hasRootAttribution: state.hasStyleBlock
+      ? state.hasForcedVisibleRootAttribution
+      : state.hasBareRootAttribution || state.hasForcedVisibleRootAttribution,
+    hasStyleBlock: state.hasStyleBlock
+  }
 }

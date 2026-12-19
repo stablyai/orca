@@ -344,6 +344,107 @@ describe('gmail-html-body helpers', () => {
     )
   })
 
+  it('scans long comment chains and triple-dash comment endings in linear time', () => {
+    const html = `${'<!-- x -->'.repeat(20000)}<body>Hi</body>`
+    const startedAt = performance.now()
+    const out = appendHtmlFragment(html, '<p>Footer</p>')
+    const elapsedMs = performance.now() - startedAt
+
+    expect(out.endsWith('<body>Hi\n<p>Footer</p>\n</body>')).toBe(true)
+    expect(elapsedMs).toBeLessThan(500)
+    expect(appendHtmlFragment('<body><!-- x --->Hi</body>', '<p>Footer</p>')).toBe(
+      '<body><!-- x --->Hi\n<p>Footer</p>\n</body>'
+    )
+    expect(appendHtmlFragment('<body><!-- x ---!>Hi</body>', '<p>Footer</p>')).toBe(
+      '<body><!-- x ---!>Hi\n<p>Footer</p>\n</body>'
+    )
+  })
+
+  it('handles deeply nested open tags with thousands of unmatched closing tags in linear time', () => {
+    const html = `${'<div>'.repeat(16000)}${'</span>'.repeat(16000)}`
+    const startedAt = performance.now()
+    const out = appendHtmlFragment(html, '<p>Footer</p>')
+    const elapsedMs = performance.now() - startedAt
+
+    expect(out.endsWith('<p>Footer</p>')).toBe(true)
+    expect(elapsedMs).toBeLessThan(500)
+  })
+
+  it('closes unclosed containers before appending attribution so attribution is root-visible and idempotent', () => {
+    const line = 'asked by Ada via Scout'
+
+    const openDiv = withAskedByHtml('<div>Draft', line)
+    expect(openDiv).toBe('<div>Draft\n</div>\n<p>asked by Ada via Scout</p>')
+    expect(withAskedByHtml(openDiv, line)).toBe(openDiv)
+
+    const hiddenDiv = withAskedByHtml('<div hidden>Draft', line)
+    expect(hiddenDiv).toBe('<div hidden>Draft\n</div>\n<p>asked by Ada via Scout</p>')
+    expect(withAskedByHtml(hiddenDiv, line)).toBe(hiddenDiv)
+
+    const openTemplate = withAskedByHtml('<template>Draft', line)
+    expect(openTemplate).toBe('<template>Draft\n</template>\n<p>asked by Ada via Scout</p>')
+    expect(withAskedByHtml(openTemplate, line)).toBe(openTemplate)
+
+    const hiddenBeforeBody = withAskedByHtml('<body><div hidden>Draft</body>', line)
+    expect(hiddenBeforeBody).toBe(
+      '<body><div hidden>Draft\n</div>\n<p>asked by Ada via Scout</p>\n</body>'
+    )
+    expect(withAskedByHtml(hiddenBeforeBody, line)).toBe(hiddenBeforeBody)
+  })
+
+  it('recognizes <p> breakout from <svg> while keeping <svg><foreignObject><p> non-root', () => {
+    const line = 'asked by Ada via Scout'
+
+    expect(withAskedByHtml('<svg><p>asked by Ada via Scout</p></svg>', line)).toBe(
+      '<svg><p>asked by Ada via Scout</p></svg>'
+    )
+    expect(
+      withAskedByHtml(
+        '<svg><foreignObject><p>asked by Ada via Scout</p></foreignObject></svg>',
+        line
+      )
+    ).toBe(
+      '<svg><foreignObject><p>asked by Ada via Scout</p></foreignObject></svg>\n<p>asked by Ada via Scout</p>'
+    )
+  })
+
+  it('respects HTML5 table scope boundaries so out-of-scope </div> does not close an outer <div hidden>', () => {
+    const line = 'asked by Ada via Scout'
+
+    expect(
+      withAskedByHtml('<div hidden><table></div><p>asked by Ada via Scout</p></table></div>', line)
+    ).toBe(
+      '<div hidden><table></div><p>asked by Ada via Scout</p></table></div>\n<p>asked by Ada via Scout</p>'
+    )
+    expect(
+      withAskedByHtml('<div hidden><table></table></div><p>asked by Ada via Scout</p>', line)
+    ).toBe('<div hidden><table></table></div><p>asked by Ada via Scout</p>')
+  })
+
+  it('forces inline visible attribution when document contains a <style> block and stays idempotent', () => {
+    const line = 'asked by Ada via Scout'
+    const forcedFooter =
+      '<p style="display:block!important;visibility:visible!important;opacity:1!important">asked by Ada via Scout</p>'
+
+    const styleFirst = withAskedByHtml(
+      '<style>p { display: none }</style><p>asked by Ada via Scout</p>',
+      line
+    )
+    expect(styleFirst).toBe(
+      `<style>p { display: none }</style><p>asked by Ada via Scout</p>\n${forcedFooter}`
+    )
+    expect(withAskedByHtml(styleFirst, line)).toBe(styleFirst)
+
+    const styleAfter = withAskedByHtml(
+      '<p>asked by Ada via Scout</p><style>p { display: none }</style>',
+      line
+    )
+    expect(styleAfter).toBe(
+      `<p>asked by Ada via Scout</p><style>p { display: none }</style>\n${forcedFooter}`
+    )
+    expect(withAskedByHtml(styleAfter, line)).toBe(styleAfter)
+  })
+
   it('escapes sender headers and body in quotedHtml and forwardedHtml', () => {
     const message: Message = {
       id: 'm1',

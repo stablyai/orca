@@ -1,7 +1,11 @@
 // Pure HTML helpers for Gmail drafts: entity escaping, body-closing insertion, attribution, and
 // XSS-safe quoted/forwarded blocks.
 import { header, type Message } from './google-gmail-message'
-import { scanHtmlBodyContext } from './gmail-html-scanner'
+import {
+  FORCED_VISIBLE_ATTRIBUTION_STYLE,
+  scanHtmlBodyContext,
+  type HtmlBodyScanResult
+} from './gmail-html-scanner'
 
 const HTML_ESCAPES: Record<string, string> = {
   '&': '&amp;',
@@ -15,22 +19,17 @@ export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (char) => HTML_ESCAPES[char] ?? char)
 }
 
-function insertHtmlFragment(
-  html: string,
-  fragment: string,
-  closingBodyIndex: number,
-  unclosedMarkupIndex: number
-): string {
-  const target = closingBodyIndex !== -1 ? closingBodyIndex : unclosedMarkupIndex
+function insertHtmlFragment(html: string, fragment: string, ctx: HtmlBodyScanResult): string {
+  const payload = ctx.closingTagsAtTarget ? `${ctx.closingTagsAtTarget}\n${fragment}` : fragment
+  const target = ctx.closingBodyIndex !== -1 ? ctx.closingBodyIndex : ctx.unclosedMarkupIndex
   return target === -1
-    ? `${html}\n${fragment}`
-    : `${html.slice(0, target)}\n${fragment}\n${html.slice(target)}`
+    ? `${html}\n${payload}`
+    : `${html.slice(0, target)}\n${payload}\n${html.slice(target)}`
 }
 
 /** Inserts a fragment right before the last closing `</body>` tag, or appends it when none exists. */
 export function appendHtmlFragment(html: string, fragment: string): string {
-  const ctx = scanHtmlBodyContext(html)
-  return insertHtmlFragment(html, fragment, ctx.closingBodyIndex, ctx.unclosedMarkupIndex)
+  return insertHtmlFragment(html, fragment, scanHtmlBodyContext(html))
 }
 
 export function withAskedByHtml(html: string, line: string | null): string {
@@ -41,12 +40,10 @@ export function withAskedByHtml(html: string, line: string | null): string {
   if (ctx.hasRootAttribution) {
     return html
   }
-  return insertHtmlFragment(
-    html,
-    `<p>${escapeHtml(line)}</p>`,
-    ctx.closingBodyIndex,
-    ctx.unclosedMarkupIndex
-  )
+  const footer = ctx.hasStyleBlock
+    ? `<p style="${FORCED_VISIBLE_ATTRIBUTION_STYLE}">${escapeHtml(line)}</p>`
+    : `<p>${escapeHtml(line)}</p>`
+  return insertHtmlFragment(html, footer, ctx)
 }
 
 export function quotedHtml(message: Message, plainBody: string): string {
