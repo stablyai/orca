@@ -12,6 +12,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export function OrchestrationSkillPromptDialog(props: {
   command: string
@@ -33,12 +34,11 @@ export function OrchestrationSkillPromptDialog(props: {
     } catch (error) {
       setCopied(false)
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.OrchestrationSkillPromptDialog.d3dc559225',
-              'Failed to copy install command.'
-            )
+        readIpcErrorDetail(error) ??
+          t(
+            'auto.components.settings.OrchestrationSkillPromptDialog.d3dc559225',
+            'Failed to copy install command.'
+          )
       )
     }
   }
