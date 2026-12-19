@@ -297,3 +297,61 @@ it('keeps turn dates only for chats still linked when a watch starts', () => {
   expect(dates.isEnded('kept', 1)).toBe(true)
   expect(dates.isEnded('gone', 1)).toBe(false)
 })
+
+it('keeps turnBusy true across async turn-end settling and notifies turnEndSettled on finish and close', async () => {
+  const settled: string[] = []
+  let resolveTurn!: (turn: EndedChatTurn) => void
+  let row: Row = { state: 'working', stateStartedAt: SENT }
+  const chats = new ChatTurns({
+    setTimer: () => ({ cancel: () => {} }),
+    now: () => ENDED,
+    workerActivities: async () => null,
+    linkedFor: () => ({ link, workspace: { worktreeId: 'wt', sshHostId: null } }),
+    emit: () => {},
+    readHookRow: () => statusRow(row),
+    pendingPrompt: () => null,
+    chatTurnOrigin: () => 'local',
+    chatTurnDelivered: () => false,
+    chatTurnDelivery: () => undefined,
+    chatTurnWaiting: () => false,
+    runningTurnReported: () => true,
+    workLinks: async () => [],
+    promptsAudience: () => true,
+    turnOpener: () => openerItem('report-1'),
+    keepAdoptedTurn: () => {},
+    turnStartedAt: () => null,
+    turnEndSettled: (externalId) => settled.push(externalId)
+  })
+  chats.observe(paneKey)
+  expect(chats.turnBusy(paneKey)).toBe(true)
+
+  row = { state: 'done', stateStartedAt: ENDED }
+  chats.news({
+    kind: 'turn-ended',
+    sessionId,
+    outcome: 'success',
+    readTurn: () =>
+      new Promise<EndedChatTurn>((resolve) => {
+        resolveTurn = resolve
+      }),
+    at: ENDED
+  })
+  // startedAt was deleted, but async readTurn/emit is still settling so turnBusy remains true.
+  expect(chats.turnOf(paneKey)).toBeNull()
+  expect(chats.turnBusy(paneKey)).toBe(true)
+  expect(settled).toEqual([])
+
+  resolveTurn({ lastAssistantMessage: 'Worker finished.' })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(chats.turnBusy(paneKey)).toBe(false)
+  expect(settled).toEqual([link.externalId])
+
+  // Closing mid-turn also clears turnBusy and wakes turnEndSettled synchronously.
+  row = { state: 'working', stateStartedAt: ENDED + 100 }
+  chats.observe(paneKey)
+  expect(chats.turnBusy(paneKey)).toBe(true)
+  row = { state: 'done', stateStartedAt: ENDED + 200 }
+  chats.news({ kind: 'closed', sessionId })
+  expect(chats.turnBusy(paneKey)).toBe(false)
+  expect(settled).toEqual([link.externalId, link.externalId])
+})

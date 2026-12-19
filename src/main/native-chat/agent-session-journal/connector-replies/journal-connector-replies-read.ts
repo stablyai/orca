@@ -77,14 +77,27 @@ export function readJournalConnectorReplies(
   return rows.map(replyRowOf)
 }
 
-/** Whether a turn's answer to one conversation may still be unsent: one indexed probe. A row with
- *  no turn yet (not filled, or filled by recovery, which can't name it) may be that answer. */
+/** Whether an answer to one conversation may still be unsent: one indexed probe. With `turnStartedAt`,
+ *  checks that turn (or an unfilled/recovered row without one); without it, checks any open row except
+ *  an unfilled usage-limit pause. */
 export function hasUnsentJournalConnectorReply(
   db: Database.Database,
   sessionId: string,
   conversation: { source: string; externalId: string },
-  turnStartedAt: number
+  turnStartedAt?: number
 ): boolean {
+  if (turnStartedAt === undefined) {
+    return (
+      db
+        .prepare(
+          `SELECT 1 FROM journal_connector_replies
+            WHERE session_id=? AND sent_at IS NULL AND source=? AND external_id=?
+              AND (outcome IS NOT NULL OR cut_kind IS NULL OR cut_kind!='usage_limit')
+            LIMIT 1`
+        )
+        .get(sessionId, conversation.source, conversation.externalId) !== undefined
+    )
+  }
   return (
     db
       .prepare(

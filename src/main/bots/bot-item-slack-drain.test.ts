@@ -577,4 +577,99 @@ describe('durable Slack item-ask drain and path sanitization', () => {
     expect(requests).toHaveLength(2)
     ;[drain, reopened].forEach((x) => x.dispose())
   })
+
+  it('defers open intents while replyPending, ignores unrelated settles, posts all after settle, and never defers terminal intents', async () => {
+    const { store } = openDb({ slackIntentsEnabled: true })
+    const uid1 = addItem(store, 'First question', ORIGIN, 1000)
+    const uid2 = addItem(store, 'Second question', ORIGIN, 1050)
+    store.set(uid1, { status: 'needs_you', comment: 'Ship A?' }, BOT, 1100)
+    store.set(uid2, { status: 'needs_you', comment: 'Ship B?' }, BOT, 1150)
+
+    let pending = true
+    let probes = 0
+    const { drain, clock, requests } = makeDrain(() => store, {
+      replyPending: () => {
+        probes += 1
+        return pending
+      }
+    })
+
+    drain.nudge()
+    await flush()
+    expect(requests).toEqual([])
+    expect(store.slackIntentsDirty()).toHaveLength(2)
+    expect(clock.active()).toBe(0)
+    const probesAfterDefer = probes
+
+    // Unrelated externalId is an O(1) no-op and does not wake the drain.
+    drain.onConversationSettled('T1:C1:9999.9:UBOT1')
+    await flush()
+    expect(probes).toBe(probesAfterDefer)
+    expect(requests).toEqual([])
+
+    // Terminal retirement is never blocked even while replyPending is true.
+    const termUid = addItem(store, 'Retire immediately', ORIGIN, 1200)
+    store.set(termUid, { status: 'needs_you', comment: 'Old?' }, BOT, 1250)
+    const termCycle = store.get(termUid)!.questionEvent!
+    store.ackSlackIntent(termUid, termCycle, 1)
+    store.set(termUid, { status: 'done' }, BOT, 1300)
+    drain.nudge()
+    await flush()
+    expect(requests).toEqual([
+      expect.objectContaining({ itemUid: termUid, cycle: termCycle, state: 'terminal' })
+    ])
+
+    // Once the reply settles, waking the deferred thread posts both open cards.
+    pending = false
+    drain.onConversationSettled(THREAD_ID)
+    await flush()
+    expect(
+      requests
+        .filter((r) => r.state === 'open')
+        .map((r) => r.itemUid)
+        .sort()
+    ).toEqual([uid1, uid2].sort())
+    expect(store.slackIntentsDirty()).toEqual([])
+    ;[drain, store].forEach((x) => x.dispose())
+  })
+
+  it('does not post early when replyPending throws and still wakes when settle races mid-probe', async () => {
+    const { store } = openDb({ slackIntentsEnabled: true })
+    const uid = addItem(store, 'Probe error and race', ORIGIN, 1000)
+    store.set(uid, { status: 'needs_you', comment: 'Proceed?' }, BOT, 1100)
+
+    let phase: 'throw' | 'race' | 'ready' = 'throw'
+    let releaseRace: ((value: boolean) => void) | null = null
+    const { drain, clock, requests } = makeDrain(() => store, {
+      replyPending: () => {
+        if (phase === 'throw') {
+          return Promise.reject(new Error('sqlite busy'))
+        }
+        if (phase === 'race') {
+          return new Promise<boolean>((resolve) => {
+            releaseRace = resolve
+          })
+        }
+        return false
+      }
+    })
+
+    // A throwing probe does not jump ahead of the reply; it backs off and retries cleanly.
+    drain.nudge()
+    await flush()
+    expect(requests).toEqual([])
+    expect(clock.active()).toBe(1)
+
+    // Mid-probe settle race: reply settles while the probe is still awaiting a stale `true`.
+    phase = 'race'
+    await clock.advance(100)
+    expect(releaseRace).not.toBeNull()
+    phase = 'ready'
+    drain.onConversationSettled(THREAD_ID)
+    releaseRace!(true)
+    await flush()
+    expect(requests).toEqual([expect.objectContaining({ itemUid: uid, state: 'open' })])
+    expect(store.slackIntentsDirty()).toEqual([])
+    ;[drain, store].forEach((x) => x.dispose())
+  })
 })

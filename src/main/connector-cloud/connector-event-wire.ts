@@ -183,3 +183,24 @@ export function answerFor(
   }
   return event
 }
+
+/** Unique Slack externalIds whose reply or turn-end settled in `events`. */
+export const settledSlackExternalIds = (events: readonly ConnectorEvent[]): string[] => [
+  ...new Set(
+    events
+      .filter(
+        (e): e is Extract<ConnectorEvent, { kind: 'reply' | 'turn-ended' }> =>
+          (e.kind === 'reply' || e.kind === 'turn-ended') && e.conversation.source === 'slack'
+      )
+      .map((e) => e.conversation.externalId)
+  )
+]
+
+/** Whether `event` is a reply or turn-end belonging to `conversation`. */
+export const isReplyOrTurnEndFor = (
+  event: ConnectorEvent,
+  conversation: { source: string; externalId: string }
+): boolean =>
+  (event.kind === 'reply' || event.kind === 'turn-ended') &&
+  event.conversation.source === conversation.source &&
+  event.conversation.externalId === conversation.externalId

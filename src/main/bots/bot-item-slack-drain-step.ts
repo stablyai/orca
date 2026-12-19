@@ -156,12 +156,33 @@ export async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<b
     ev.actor.botId !== i.botId ||
     ev.actor.chatId !== i.rootChatId ||
     ev.data.suppressSlackOriginCard === true
-  if (badItem || !botItemLinkMatchesOrigin(link, i) || badEv) {
+  if (!link || badItem || !botItemLinkMatchesOrigin(link, i) || badEv) {
     return await retire(
       ctx,
       i,
       badItem && (item.status === 'done' || item.status === 'canceled') ? item.status : 'moved_on'
     )
+  }
+  if (rt.deps.replyPending) {
+    rt.deferred.add(i.externalId)
+    let pending: boolean
+    try {
+      pending = await rt.deps.replyPending(link)
+    } catch {
+      if (!rt.stale(epoch, signal)) {
+        recordRetry(rt, rKey, null)
+      }
+      return false
+    }
+    if (rt.stale(epoch, signal)) {
+      return false
+    }
+    if (pending) {
+      rt.deferred.add(i.externalId)
+      ctx.deferredInPass.add(i.externalId)
+      rt.retries.delete(rKey)
+      return false
+    }
   }
   const clean = sanitizeSlackItemAskPayload({ title: item.title, questionData: ev.data })
   if (!clean.ok) {

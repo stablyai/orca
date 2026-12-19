@@ -1,14 +1,25 @@
 import { connectorReplyWords } from '../../shared/agent-session/journal/journal-connector-reply-turn'
+import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
 import { connectorPostAttempts } from './connector-post-attempts'
 import type { EndedChatTurn } from './external-conversation-ended-turn'
 import type { LinkedConversation } from './external-conversation-links'
+import type { ConversationReplyFill } from './external-conversation-reply-fill'
 import { conversationHeardTurn } from './external-conversation-restart-cuts'
-import { legacyTurnWords, turnReply, type RepliedTurnEnd } from './external-conversation-turn-ends'
+import {
+  endAdoptedTurn,
+  endRepliedTurn,
+  legacyTurnWords,
+  turnReply,
+  type ChatTurnEnd,
+  type RepliedTurnEnd,
+  type SlackMirrorTurn
+} from './external-conversation-turn-ends'
 import {
   openerAnswerDeliveryId,
   opensConversationReport,
   reportClaimMatches
 } from './external-conversation-turn-opener'
+import { emitEndedTurn, type EnqueueLocalTurnReply } from './local-turn-reply-queue'
 
 /** Background-origin follow-up routing, reply words, and live-link claim check for an ended turn. */
 export function resolveOriginTurnEnd(input: {
@@ -71,4 +82,53 @@ export function resolveOriginTurnEnd(input: {
           current.link.externalId === link.externalId &&
           conversationHeardTurn(current, turn.originOpener, { requireActiveMirror: true })))
   }
+}
+
+/** Finishes a read turn end: fills reply outbox rows or emits the legacy/report turn end. */
+export async function settleReadTurnEnd(input: {
+  end: ChatTurnEnd
+  turn: EndedChatTurn
+  linked: LinkedConversation
+  origin: 'delivery' | 'local'
+  paneKey: string
+  heard: boolean
+  persistedAdopted: LinkedConversation['link']['adoptedTurn']
+  mirrored: SlackMirrorTurn | null | undefined
+  links: () => Promise<ConnectorWorkLink[]>
+  replyFill: ConversationReplyFill | null | undefined
+  currentLink: () => LinkedConversation | null
+  promptsAudience: () => boolean
+  enqueueLocalTurnReply?: EnqueueLocalTurnReply
+}): Promise<void> {
+  const { end, turn, linked, origin, paneKey, heard, persistedAdopted, mirrored, links } = input
+  const originEnd = resolveOriginTurnEnd({ turn, linked, origin, paneKey, ended: end.ended })
+  const reportLink = originEnd.reported ? () => input.currentLink()?.link : undefined
+  const replied = await endRepliedTurn(end, turn, linked.link, links, input.replyFill, reportLink)
+  if (replied === 'told') {
+    return
+  }
+  const words = originEnd.words(replied)
+  if (!heard && !originEnd.reported) {
+    if (persistedAdopted && turn.opener?.itemId === persistedAdopted.itemId) {
+      end.ended.turnId = persistedAdopted.at
+      await endAdoptedTurn(end, input.promptsAudience, turn)
+    }
+    return end.leave.settle()
+  }
+  const [workLinks] = await Promise.all([links(), end.workersChecked()])
+  // Check both captured destination and live link synchronously right before emitting.
+  if (!end.current() || !originEnd.matches(input.currentLink() ?? undefined)) {
+    return end.current() ? end.leave.settle() : undefined
+  }
+  // Owner words steered in and posted to the thread go before the answer.
+  await emitEndedTurn({
+    end,
+    turn,
+    endFields: originEnd.endFields,
+    words,
+    workLinks,
+    mirrored,
+    enqueueLocalTurnReply: input.enqueueLocalTurnReply
+  })
+  end.leave.settle(mirrored ? 'held' : 'end')
 }

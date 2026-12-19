@@ -10,6 +10,7 @@ import {
 import { SIGNED_OUT, type ConnectorResult } from '../connector-cloud/connector-cloud-request'
 import type { ConnectorReplyBody } from '../connector-cloud/connector-replies'
 import { findLinkForSession } from '../external-conversations/external-conversation-links'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botChatMailReach, botChatTakingMail } from '../runtime/rpc/methods/bots-chats'
@@ -103,6 +104,25 @@ export function runtimeBotItemSlackDrain(runtime: OrcaRuntimeService): BotItemSl
       return reach.kind === 'reachable'
         ? (findLinkForSession(runtime.requireStore(), reach.sessionId)?.link ?? null)
         : null
+    },
+    replyPending: async (link) => {
+      const host = getStructuredAgentSessionHost()
+      const work = link.sessionId ? host?.publishedWork(link.sessionId) : undefined
+      if (work?.working || work?.activeTurn != null) {
+        return true
+      }
+      if (link.paneKey && runtime.getExternalConversationSeam()?.turnBusy(link.paneKey)) {
+        return true
+      }
+      if (runtime.getConnectorCloud()?.replyOrTurnEndPending(link)) {
+        return true
+      }
+      if (!link.sessionId) {
+        return false
+      }
+      return (
+        (await host?.deps.store.connectorReplies()?.unsentAnswer(link.sessionId, link)) === true
+      )
     },
     sync: async (request, signal) =>
       (await runtime

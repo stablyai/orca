@@ -164,6 +164,8 @@ export class ConnectorReplyOutbox {
       /** The running client and its hello's capability as they are now: read at each send. A null
        *  client (none runs) or an undefined capability (no hello yet) only counts the rows. */
       route: () => ConnectorReplyRoute
+      /** A Slack reply row was marked sent on the kill-switch `/replies` path. */
+      settled?: (externalId: string) => void
     }
   ) {}
 
@@ -322,6 +324,9 @@ export class ConnectorReplyOutbox {
         return null
       }
       this.setWaiting(kept + (left -= 1))
+      if (row.conversation.source === 'slack') {
+        this.hooks.settled?.(row.conversation.externalId)
+      }
     }
     return left
   }

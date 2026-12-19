@@ -21,7 +21,13 @@ import {
   type ConnectorSnapshotExpectation
 } from './connector-snapshot-trace'
 import { ConnectorPromptPublications } from './connector-prompt-publications'
-import { answerFor, answerTextFor, toConnectorEvent } from './connector-event-wire'
+import {
+  answerFor,
+  answerTextFor,
+  isReplyOrTurnEndFor,
+  settledSlackExternalIds,
+  toConnectorEvent
+} from './connector-event-wire'
 import { slackReplyBody } from './connector-slack-text'
 import { installedLeaveLines } from '../external-conversations/external-conversation-leave-lines'
 import type { ConnectorCallObserver } from './connector-transport'
@@ -48,6 +54,8 @@ export type ConnectorTurnEventsReplies = Pick<ConnectorReplyClient, 'post' | 'ho
   journal: () => ConnectorReplyJournal | null
   /** Whether anything is owed changed, e.g. a cold start's filled rows. */
   onOwed: () => void
+  /** A Slack reply or turn-end settled (accepted after journal.sent, or dropped). */
+  onRepliesSettled?: (externalId?: string) => void
 }
 
 const NO_REPLIES: ConnectorTurnEventsReplies = {
@@ -140,7 +148,8 @@ export class ConnectorTurnEvents {
     this.replies = new ConnectorReplyOutbox(account, replyDeps.journal, {
       owed: replyDeps.onOwed,
       wake: () => void this.drainReplies(),
-      route: () => this.replyRoute()
+      route: () => this.replyRoute(),
+      settled: (externalId) => replyDeps.onRepliesSettled?.(externalId)
     })
     this.outbox = new ConnectorOutbox<ConnectorEvent>({
       headSize: eventsHeadSize,
@@ -158,7 +167,10 @@ export class ConnectorTurnEvents {
       onAccepted: (batch, stamp) => {
         this.trace.accepted(batch, stamp)
         // A leave's line follows its turn's answer, once the cloud took it and its rows are sent.
-        void this.replies.accepted(batch).then(() => installedLeaveLines()?.turnEndsTaken(batch))
+        void this.replies.accepted(batch).then(() => {
+          installedLeaveLines()?.turnEndsTaken(batch)
+          settledSlackExternalIds(batch).forEach((id) => this.replyDeps.onRepliesSettled?.(id))
+        })
       },
       onSplit: (batch) => this.trace.split(batch),
       onDropped: (item, stamp, failure) => {
@@ -167,6 +179,7 @@ export class ConnectorTurnEvents {
         if (isTurnEnded(item)) {
           installedLeaveLines()?.turnEndsTaken([item])
         }
+        settledSlackExternalIds([item]).forEach((id) => this.replyDeps.onRepliesSettled?.(id))
         // A reply refused as invalid can't succeed as sent under this hello: it stays in flight
         // until the next one (its row stays unsent). Any other refusal (a 413, or a 503 outcome
         // that doesn't stand yet) goes again later.
@@ -241,9 +254,8 @@ export class ConnectorTurnEvents {
   }
 
   /** A new hello rebuilds the snapshot; other work cannot be dropped when a setup hold ends. */
-  hasWorkBeyondSnapshot(): boolean {
-    return this.replies.owed > 0 || this.outbox.holds((event) => event.kind !== 'snapshot')
-  }
+  readonly hasWorkBeyondSnapshot = (): boolean =>
+    this.replies.owed > 0 || this.outbox.holds((event) => event.kind !== 'snapshot')
 
   /** Events not yet accepted by the cloud, and filled replies not yet handed to it. */
   get owed(): number {
@@ -251,19 +263,13 @@ export class ConnectorTurnEvents {
   }
 
   /** The running client's flush, or null once it stops. */
-  useReplyFlush(flush: (() => void) | null): void {
-    this.replyFlush = flush
-  }
+  readonly useReplyFlush = (flush: (() => void) | null): void => void (this.replyFlush = flush)
 
   /** The account whose outbox admits deliveries under the current hello; null for the legacy way. */
-  replyAccount(): string | null {
-    return this.repliesOutbox ? this.account : null
-  }
+  readonly replyAccount = (): string | null => (this.repliesOutbox ? this.account : null)
 
   /** Sends the journal's filled, unsent replies the way the current hello takes them. */
-  drainReplies(): Promise<void> {
-    return this.replies.drain()
-  }
+  readonly drainReplies = (): Promise<void> => this.replies.drain()
 
   private replyRoute(): ConnectorReplyRoute {
     const flush = this.replyFlush
@@ -345,24 +351,22 @@ export class ConnectorTurnEvents {
     )
   }
 
-  accepted(stamp: ConnectorStamp): void {
-    this.outbox.accepted(stamp)
-  }
+  readonly accepted = (stamp: ConnectorStamp): void => this.outbox.accepted(stamp)
 
   /** Whether `turnId`'s end in `conversation` still waits for the cloud to take it. */
-  turnEndPending(conversation: ConnectorConversation, turnId: number): boolean {
-    return this.outbox.holds(
-      (event) =>
-        isTurnEnded(event) &&
-        event.turnId === turnId &&
-        event.conversation.source === conversation.source &&
-        event.conversation.externalId === conversation.externalId
+  readonly turnEndPending = (conversation: ConnectorConversation, turnId: number): boolean =>
+    this.outbox.holds(
+      (e) => isTurnEnded(e) && e.turnId === turnId && isReplyOrTurnEndFor(e, conversation)
     )
-  }
 
-  refused(stamp: ConnectorStamp, failure?: ConnectorFailure): ConnectorEvent | null {
-    return this.outbox.refused(stamp, failure)
-  }
+  /** Whether any reply or turn-end in `conversation` still waits in the outbox. */
+  readonly replyOrTurnEndPending = (conversation: {
+    source: string
+    externalId: string
+  }): boolean => this.outbox.holds((e) => isReplyOrTurnEndFor(e, conversation))
+
+  readonly refused = (stamp: ConnectorStamp, failure?: ConnectorFailure): ConnectorEvent | null =>
+    this.outbox.refused(stamp, failure)
 
   /** Drops everything, file included: no other account can report these turns. */
   clear(): void {
@@ -374,12 +378,9 @@ export class ConnectorTurnEvents {
   }
 
   /** The same, before any owner exists in this process. */
-  static clearStored(userDataPath: string): void {
+  static readonly clearStored = (userDataPath: string): void =>
     ConnectorTurnEndFile.clearAt(join(userDataPath, TURN_OUTBOX_FILE))
-  }
 
   /** Every queued save of pending turn ends, landed; for quit. */
-  static settled(): Promise<void> {
-    return ConnectorTurnEndFile.settled()
-  }
+  static readonly settled = (): Promise<void> => ConnectorTurnEndFile.settled()
 }

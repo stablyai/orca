@@ -58,7 +58,7 @@ export type JournalSqlDatabaseRead =
       kind: 'connector-reply-unsent'
       sessionId: string
       conversation: { source: string; externalId: string }
-      turnStartedAt: number
+      turnStartedAt?: number
     }
   | { kind: 'stored-output-prepare-oversized'; rowid: number }
   | { kind: 'usage-limit-chats'; sessionIds: readonly string[] }

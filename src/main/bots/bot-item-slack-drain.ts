@@ -17,6 +17,7 @@ import type { BotItemSlackIntentRecord } from './bot-item-slack-origin'
 
 export type {
   BotItemSlackDrainDeps,
+  SlackDrainLiveLink,
   SlackDrainUnlinkedBinding
 } from './bot-item-slack-drain-confirm'
 
@@ -48,6 +49,7 @@ export class BotItemSlackDrain {
       retries: new Map(),
       receipts: new Map(),
       noted: new Set(),
+      deferred: new Set(),
       confirmTimers: new Map(),
       confirmGen: new Map()
     }
@@ -63,6 +65,18 @@ export class BotItemSlackDrain {
       this.backoff = null
       this.nudge()
     }
+  }
+
+  onConversationSettled(externalId?: string): void {
+    if (this.disposed || this.rt.deferred.size === 0) {
+      return
+    }
+    if (externalId === undefined) {
+      this.rt.deferred.clear()
+    } else if (!this.rt.deferred.delete(externalId)) {
+      return
+    }
+    this.nudge()
   }
 
   nudge(): void {
@@ -99,7 +113,7 @@ export class BotItemSlackDrain {
           await store.retireSlackIntents({ hostId, all: true }, 'continue_in_orca', this.rt.now())
         }
       } else {
-        await reconcileUnlinkedOpenIntents({ rt: this.rt, store, accountId: '', epoch, signal })
+        await reconcileUnlinkedOpenIntents({ rt: this.rt, store, epoch, signal })
       }
       if (!this.rt.stale(epoch, signal)) {
         this.nudge()
@@ -180,7 +194,8 @@ export class BotItemSlackDrain {
       this.rt.confirmGen,
       this.rt.retries,
       this.rt.receipts,
-      this.rt.noted
+      this.rt.noted,
+      this.rt.deferred
     ].forEach((c) => c.clear())
     this.rerun = false
   }
@@ -195,7 +210,14 @@ export class BotItemSlackDrain {
     if (!store || !hostId || this.rt.stale(epoch, signal)) {
       return
     }
-    const ctx: DrainPassCtx = { rt: this.rt, store, accountId, epoch, signal }
+    const ctx: DrainPassCtx = {
+      rt: this.rt,
+      store,
+      accountId,
+      epoch,
+      signal,
+      deferredInPass: new Set()
+    }
     const seen = new Set<string>()
     for (let afterUid = '', afterCycle = 0; ;) {
       const page = await store.slackIntentsDirtyPage(accountId, hostId, afterUid, afterCycle, 100)
@@ -252,6 +274,13 @@ export class BotItemSlackDrain {
     }
     if (this.rt.stale(epoch, signal)) {
       return
+    }
+    if (!this.rerun) {
+      for (const ext of this.rt.deferred) {
+        if (!ctx.deferredInPass.has(ext)) {
+          this.rt.deferred.delete(ext)
+        }
+      }
     }
     const now = this.rt.now()
     let next = Infinity

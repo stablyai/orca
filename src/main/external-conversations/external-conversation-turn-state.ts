@@ -103,3 +103,32 @@ function journalTurnOpening({
   }
   return body?.kind === 'message' && stamps ? 'local' : 'unknown'
 }
+
+/** Tracks asynchronously settling turn ends per pane without leaking across watch clears. */
+export class TurnEndSettler {
+  private clearGen = 0
+  private readonly counts = new Map<string, number>()
+
+  has = (paneKey: string): boolean => this.counts.has(paneKey)
+
+  begin(paneKey: string, onDone: () => void): () => void {
+    const gen = this.clearGen
+    this.counts.set(paneKey, (this.counts.get(paneKey) ?? 0) + 1)
+    return () => {
+      if (gen === this.clearGen) {
+        const next = (this.counts.get(paneKey) ?? 0) - 1
+        if (next > 0) {
+          this.counts.set(paneKey, next)
+        } else {
+          this.counts.delete(paneKey)
+        }
+      }
+      onDone()
+    }
+  }
+
+  clear(): void {
+    this.clearGen += 1
+    this.counts.clear()
+  }
+}

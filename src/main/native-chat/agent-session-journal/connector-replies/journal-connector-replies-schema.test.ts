@@ -4,7 +4,10 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import Database from '../../../sqlite/sync-database'
 import { recordJournalConnectorReplies } from './journal-connector-replies'
-import { readJournalConnectorReplies } from './journal-connector-replies-read'
+import {
+  hasUnsentJournalConnectorReply,
+  readJournalConnectorReplies
+} from './journal-connector-replies-read'
 import { ensureJournalConnectorRepliesSchema } from './journal-connector-replies-schema'
 
 let dir = ''
@@ -38,4 +41,65 @@ it('reads a row an older build left as the older quiet rule, and records new row
   )
   db.close()
   expect(rules).toEqual({ old: null, new: 'trailing' })
+})
+
+it('probes unsent replies without turnStartedAt while excluding unfilled usage-limit pauses', () => {
+  dir = mkdtempSync(join(tmpdir(), 'orca-reply-unsent-'))
+  const db = new Database(join(dir, 'journal.db'))
+  ensureJournalConnectorRepliesSchema(db)
+  const insert = db.prepare(`INSERT INTO journal_connector_replies
+    (account,delivery_id,source,external_id,session_id,epoch,message_id,queued,outcome,cut_kind,sent_at,turn_started_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`)
+  const conv = (ext: string) => ({ source: 'slack', externalId: ext })
+
+  // Unfilled active turn -> true.
+  insert.run('a', 'd-active', 'slack', 'T1:C1:1', 's1', 'e', 'm1', 0, null, null, null, null)
+  // Filled unsent -> true.
+  insert.run('a', 'd-filled', 'slack', 'T1:C1:2', 's1', 'e', 'm2', 0, 'answered', null, null, 100)
+  // Unfilled restart cut -> true.
+  insert.run('a', 'd-restart', 'slack', 'T1:C1:3', 's1', 'e', 'm3', 0, null, 'restart', null, null)
+  // Unfilled usage-limit pause -> false (must not starve an asked question card).
+  insert.run(
+    'a',
+    'd-limit',
+    'slack',
+    'T1:C1:4',
+    's1',
+    'e',
+    'm4',
+    0,
+    null,
+    'usage_limit',
+    null,
+    null
+  )
+  // Filled usage-limit row (outcome ready to send) -> true.
+  insert.run(
+    'a',
+    'd-limit-filled',
+    'slack',
+    'T1:C1:5',
+    's1',
+    'e',
+    'm5',
+    0,
+    'failed',
+    'usage_limit',
+    null,
+    200
+  )
+  // Already sent -> false.
+  insert.run('a', 'd-sent', 'slack', 'T1:C1:6', 's1', 'e', 'm6', 0, 'answered', null, 999, 300)
+
+  expect(hasUnsentJournalConnectorReply(db, 's1', conv('T1:C1:1'))).toBe(true)
+  expect(hasUnsentJournalConnectorReply(db, 's1', conv('T1:C1:2'))).toBe(true)
+  expect(hasUnsentJournalConnectorReply(db, 's1', conv('T1:C1:3'))).toBe(true)
+  expect(hasUnsentJournalConnectorReply(db, 's1', conv('T1:C1:4'))).toBe(false)
+  expect(hasUnsentJournalConnectorReply(db, 's1', conv('T1:C1:5'))).toBe(true)
+  expect(hasUnsentJournalConnectorReply(db, 's1', conv('T1:C1:6'))).toBe(false)
+  expect(hasUnsentJournalConnectorReply(db, 's2', conv('T1:C1:1'))).toBe(false)
+  // Existing turnStartedAt overload stays exact.
+  expect(hasUnsentJournalConnectorReply(db, 's1', conv('T1:C1:2'), 100)).toBe(true)
+  expect(hasUnsentJournalConnectorReply(db, 's1', conv('T1:C1:2'), 999)).toBe(false)
+  db.close()
 })
