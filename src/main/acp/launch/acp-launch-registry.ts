@@ -51,6 +51,7 @@ import { DEVIN_LAUNCH_SPEC } from '../../devin/devin-acp-launch-spec'
 import { CODEBUDDY_LAUNCH_SPEC } from '../../codebuddy/codebuddy-acp-launch-spec'
 import { DSH_LAUNCH_SPEC } from '../../dsh/dsh-acp-launch-spec'
 import { QODER_CN_LAUNCH_SPEC } from '../../qoder-cn/qoder-cn-acp-launch-spec'
+import { OURO_LAUNCH_SPEC } from '../../ouro/ouro-acp-launch-spec'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import { OPENCODE_MINIMUM_VERSIONS, OPENCODE2_MINIMUM_VERSIONS } from './acp-minimum-versions'
 
@@ -166,7 +167,7 @@ const OMP_LAUNCH_SPEC: AcpLaunchSpec = {
     ...(model ? ['--model', model] : [])
   ],
   // ACP takes listed provider/id values only; the CLI also resolves roles, fallbacks and :level.
-  launchesWithModel: true,
+  launchesWithModel: 'new',
   // Answering forms marks the session as having a UI, so `pty: true` bash would open a TUI
   // overlay ACP cannot draw and fail; OMP's own headless modes set this too.
   env: { PI_NO_PTY: '1' },
@@ -223,7 +224,8 @@ export const ACP_LAUNCH_SPECS: readonly AcpLaunchSpec[] = [
   DEVIN_LAUNCH_SPEC,
   CODEBUDDY_LAUNCH_SPEC,
   DSH_LAUNCH_SPEC,
-  QODER_CN_LAUNCH_SPEC
+  QODER_CN_LAUNCH_SPEC,
+  OURO_LAUNCH_SPEC
 ]
 
 export function acpLaunchSpecFor(agent: string): AcpLaunchSpec | null {

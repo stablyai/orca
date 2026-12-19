@@ -24,7 +24,9 @@ const CHAT_AGENT_NAMING_HISTORY_PROVIDERS: ReadonlySet<string> = new Set([
   'devin',
   'codebuddy',
   'dsh',
-  'qoder-cn'
+  'qoder-cn',
+  // An Ouro agent is live: a naming prompt would be a real turn of its conversation.
+  'ouro'
 ])
 
 export function usesChatAgentForNaming(

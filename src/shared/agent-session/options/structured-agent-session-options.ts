@@ -51,6 +51,7 @@ export type StructuredAgentSessionOptionState = AgentSessionChildPermissionField
   sessionNeverStarted?: boolean
   /** The view opened this chat as a new one; says so before the host's first answer does. */
   newChat?: true
+  holdsProviderConversation?: boolean
   /** Latest catalog observation, separate from static old-host seed knowledge. */
   catalogNamesConfiguredModel?: boolean
   acceptedInputSources?: Partial<
@@ -213,6 +214,7 @@ export function applyStructuredAgentSessionOptions(
     acceptedInputsStale: undefined,
     interactionModeSupported: current.interactionMode !== undefined,
     sessionNeverStarted: result.sessionNeverStarted,
+    holdsProviderConversation: result.holdsProviderConversation,
     reportedEffort: state.record.agent === 'pi' ? current.reportedEffort : undefined,
     fallbackModel: current.fallbackModel,
     catalog: keepCatalog ? state.catalog : answeredCatalog,

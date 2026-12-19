@@ -9,6 +9,8 @@ import {
 } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { agentSessionHoldsProviderConversation } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { modelNamesServingAgent } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 
 export type LaunchOptionsStageTarget = {
   sessionId: string
@@ -31,6 +33,21 @@ export function replaceAgentSessionRecordOptions(
     (exp !== undefined && !shallowOptionsEqual(record.options ?? {}, exp))
   if (stale) {
     return record
+  }
+  // Every reopen serves the saved agent, so a conversation one agent holds can't pass to another.
+  const servingAgent = record.options?.model
+  if (
+    'options' in replacement &&
+    modelNamesServingAgent(record.provider) &&
+    agentSessionHoldsProviderConversation(record) &&
+    servingAgent !== undefined &&
+    replacement.options.model !== servingAgent
+  ) {
+    throw agentSessionRefusalError(
+      'agent_session_operation_invalid',
+      { reason: 'optionRejected' },
+      `this ${record.provider} chat stays with ${servingAgent}; start a new chat for another agent`
+    )
   }
   if ('options' in replacement) {
     const { pendingModelChange: existingPending, ...rest } = record

@@ -30,6 +30,7 @@ import { structuredAgentSessionPermissionDescriptor } from '../permissions/struc
 import { structuredAgentSessionInteractionDescriptor } from '../permissions/agent-session-interaction-mode'
 import type { StructuredAgentSessionOptionState } from '../structured-agent-session-options'
 import { modelPlaceholder } from './structured-agent-session-model-placeholder'
+import { optionHeldByChat, withServingAgentLock } from './structured-agent-session-option-locks'
 
 /** A session that lists no models picks one itself; display-only, so Send never captures it. */
 const AGENT_CHOSEN_MODEL: SessionOptionDescriptor = {
@@ -263,7 +264,7 @@ export function structuredAgentSessionOptionSnapshot(
   state: StructuredAgentSessionOptionState
 ): SessionOptionDescriptor[] {
   const permission = structuredAgentSessionPermissionDescriptor(state)
-  const options = modelOptionSnapshot(state).map((option) =>
+  const options = withServingAgentLock(state, modelOptionSnapshot(state)).map((option) =>
     state.fastModeRestricted && option.id === 'fastMode'
       ? { ...option, settable: false }
       : option.id === 'model' && state.fallbackModel
@@ -294,7 +295,7 @@ export function canSetStructuredAgentSessionOption(
   interactionReady = true,
   pending = false
 ): boolean {
-  if (!interactionReady || pending || (id === 'fastMode' && state.fastModeRestricted)) {
+  if (!interactionReady || pending || optionHeldByChat(state, id)) {
     return false
   }
   if (id === 'permissionMode' || id === 'interactionMode') {
