@@ -83,6 +83,7 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
   protected async attemptConnect(connectGeneration = ++this.connectGeneration): Promise<void> {
     this.credentialAbortController.abort()
     this.credentialAbortController = new AbortController()
+    const { signal } = this.credentialAbortController
     this.setState('connecting')
     this.killProxy()
     this.ssh2AgentForwardEnabled = false
@@ -92,11 +93,15 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
     const resolved = await resolveWithSshG(this.target.configHost || this.target.label).catch(
       () => null
     )
+    if (!this.isCurrentConnectAttempt(connectGeneration)) {
+      throw createCancelledConnectAttemptError()
+    }
     this.hostKeyResolvedConfig = resolved
     const usesConfiguredSystemTransport = shouldUseSystemSshTransport(this.target, resolved)
     const requiresSecurityKeyTransport = await requiresSystemSshForSecurityKey(
       this.target,
-      resolved
+      resolved,
+      signal
     )
     if (!this.isCurrentConnectAttempt(connectGeneration)) {
       throw createCancelledConnectAttemptError()

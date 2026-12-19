@@ -2,7 +2,11 @@ import { codeBlockMarkdown } from './html-code-block-markdown'
 import { endsSourceBreak } from './html-emphasis-delimiter'
 import { inlineNodesMarkdown, LINE_BREAK_TAG, trailingLineBreaks } from './html-inline-markdown'
 import { escapeFenceLikeLines } from './markdown-code-fence'
-import { WRAP_INDENT_ATTRIBUTE } from './markdown-inline-render'
+import {
+  BLANK_BEFORE_ATTRIBUTE,
+  ITEM_BLOCKS_ATTRIBUTE,
+  WRAP_INDENT_ATTRIBUTE
+} from './markdown-inline-render'
 import { escapeBulletRuleText } from './markdown-list-parse'
 
 // Only a wrap break writes a newline here; an empty line between two would end the item, so it is dropped.
@@ -47,8 +51,8 @@ function hasOwnedCodeBlock(item: Element): boolean {
 
 // An item's paragraphs and code blocks as Markdown lines, or null when the one-line writer applies.
 // Headings, quotes, tables and rules also fall back to that writer rather than lose their markers here.
-function listItemCodeBlocks(item: Element, isTask: boolean): string | null {
-  if (!hasOwnedCodeBlock(item)) {
+function listItemBlockMarkdown(item: Element, isTask: boolean): string | null {
+  if (!item.hasAttribute(ITEM_BLOCKS_ATTRIBUTE) && !hasOwnedCodeBlock(item)) {
     return null
   }
   let body = ''
@@ -67,10 +71,11 @@ function listItemCodeBlocks(item: Element, isTask: boolean): string | null {
   let inline: Node[] = []
   let nested = false
   const flush = () => {
-    const markdown = itemInlineMarkdown(inline)
+    const nodes = inline
+    const markdown = itemInlineMarkdown(nodes)
     inline = []
-    // A paragraph holding only the caret placeholder saves as nothing, as it does outside lists.
-    if (markdown && markdown !== LINE_BREAK_TAG) {
+    // A paragraph holding only the caret placeholder saves as nothing, as it does outside lists; an authored <br> stays.
+    if (markdown && (markdown !== LINE_BREAK_TAG || endsSourceBreak(nodes))) {
       push(markdown, false)
     }
   }
@@ -168,29 +173,32 @@ export function listMarkdown(element: Element, indent = '', legacyChildIndent = 
       if (item.tagName.toLowerCase() !== 'li') {
         return ''
       }
-      let marker: string
-      if (isTask) {
-        const input = item.querySelector<HTMLInputElement>('input[type="checkbox"]')
-        marker = `- [${input && input.checked ? 'x' : ' '}] `
-      } else {
-        // `||` rather than `??`: an empty attribute is no number, and the next source answers.
-        const listNumber = item.getAttribute('data-list-number') || item.getAttribute('value')
-        marker = tag === 'ol' ? `${listNumber || orderedStart + index}. ` : '- '
-      }
-      const blocks = listItemCodeBlocks(item, isTask)
-      const continuation = indent + ' '.repeat(tag === 'ol' ? marker.length : 2)
-      const text = escapeRuleText(marker, blocks ?? listItemText(item), indent)
+      // `||` rather than `??`: an empty attribute is no number, and the next source answers.
+      const listNumber = item.getAttribute('data-list-number') || item.getAttribute('value')
+      const itemNumber = isTask
+        ? listNumber
+        : tag === 'ol'
+          ? listNumber || String(orderedStart + index)
+          : null
+      const itemMarker = itemNumber ? `${itemNumber}. ` : '- '
+      const marker = isTask
+        ? `${itemMarker}[${item.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked ? 'x' : ' '}] `
+        : itemMarker
+      const blockMarkdown = listItemBlockMarkdown(item, isTask)
+      const continuation = indent + ' '.repeat(itemMarker.length)
+      const text = escapeRuleText(marker, blockMarkdown ?? listItemText(item), indent)
       // Outside a code block only a wrap break writes a newline, so a one-line item skips the lookup.
       const followingIndent =
-        !blocks && text.includes('\n') ? wrappedLineIndent(item, continuation) : continuation
+        !blockMarkdown && text.includes('\n') ? wrappedLineIndent(item, continuation) : continuation
       const line = itemLine(indent + marker, indentFollowingLines(text, followingIndent), isTask)
       const childIndent =
-        legacyChildIndent && tag === 'ol' && !blocks ? `${indent}  ` : continuation
+        legacyChildIndent && tag === 'ol' && !blockMarkdown ? `${indent}  ` : continuation
       const nested = directNestedLists(item)
         .map((list) => listMarkdown(list, childIndent, legacyChildIndent))
         .filter(Boolean)
         .join('\n')
-      return nested ? `${line}\n${nested}` : line
+      const gap = indent && item.hasAttribute(BLANK_BEFORE_ATTRIBUTE) ? '\n' : ''
+      return gap + (nested ? `${line}\n${nested}` : line)
     })
     .filter(Boolean)
     .join('\n')

@@ -44,11 +44,9 @@ export function filterRestorableStartupChatTabChanges(
     return []
   }
   const localUnified = store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.unifiedTabs
-  const registeredRepoIds = store?.getLoadValidRepoIds
-    ? store.getLoadValidRepoIds()
-    : store?.getRepos
-      ? new Set(store.getRepos().map((repo) => repo.id))
-      : null
+  const loadValidRepoIds = store?.getLoadValidRepoIds?.()
+  const registeredRepoIds =
+    loadValidRepoIds ?? (store?.getRepos ? new Set(store.getRepos().map((repo) => repo.id)) : null)
   const canRestoreOpen = (worktreeId: string): boolean => {
     if (!store || worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
       return true
@@ -59,7 +57,8 @@ export function filterRestorableStartupChatTabChanges(
         !store.getFolderWorkspace || store.getFolderWorkspace(scope.folderWorkspaceId) !== undefined
       )
     }
-    if (!registeredRepoIds && !store.getRepo) {
+    // Null: load purged no repo's layout, so no open can resurrect one.
+    if (loadValidRepoIds === null || (!registeredRepoIds && !store.getRepo)) {
       return true
     }
     const normalized = normalizeWorkspaceSessionKeyToWorkspaceId(worktreeId)

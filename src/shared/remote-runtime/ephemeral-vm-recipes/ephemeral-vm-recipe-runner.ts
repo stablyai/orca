@@ -143,10 +143,10 @@ export async function runEphemeralVmRecipeStart(
 export async function runEphemeralVmRecipeCleanup(
   args: EphemeralVmRecipeCleanupArgs
 ): Promise<EphemeralVmRecipeCleanupResult> {
-  validateRepoPath(args.repoPath)
   if (args.recipe.destroyDisabled || !args.recipe.destroy) {
     return { ok: true, skipped: true, stdout: '', stderr: '', exitCode: null, signal: null }
   }
+  validateRepoPath(args.repoPath)
 
   const payload = buildEphemeralVmRecipeCleanupPayload(args)
   const processResult = await runRecipeStep(

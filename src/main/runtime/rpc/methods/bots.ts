@@ -167,10 +167,17 @@ export const BOT_METHODS = [
     permission: 'workspace',
     share: SHARE_BY_BOT,
     params: BotAvatarRead,
-    handler: async (params, { runtime }) =>
-      params.catalogRevision === undefined
-        ? { png: (await runtime.bots.readAvatarImage(params.botId))?.toString('base64') ?? null }
-        : runtime.bots.generationRevision(params.botId, params.catalogRevision, params.catalogEpoch)
+    handler: async (params, { runtime }) => {
+      if (params.catalogRevision !== undefined) {
+        return runtime.bots.generationRevision(
+          params.botId,
+          params.catalogRevision,
+          params.catalogEpoch
+        )
+      }
+      const { png, avatar } = await runtime.bots.readAvatarUpload(params.botId)
+      return { png: png ? png.toString('base64') : null, avatar }
+    }
   }),
   defineMethod({
     name: 'bots.avatar.slackIcon.wanted',

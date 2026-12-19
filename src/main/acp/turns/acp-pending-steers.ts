@@ -36,7 +36,7 @@ export function acpSteerCommand(session: AcpStructuredSession, body: AgentJourna
     return undefined
   }
   return () => {
-    if (!options.hasSteerCommand || !connection.steerCommand) {
+    if (!options.hasSteerCommand || !connection.sideCommand) {
       return undefined
     }
     const receipt = options.dialect.steerCommand?.receipt(text)
@@ -47,7 +47,7 @@ export function acpSteerCommand(session: AcpStructuredSession, body: AgentJourna
       }
     }
     try {
-      return connection.steerCommand(text, clear).finally(clear)
+      return connection.sideCommand(`/steer ${text}`, 30_000, clear).finally(clear)
     } catch (error) {
       clear()
       throw error

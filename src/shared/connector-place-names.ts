@@ -13,7 +13,8 @@ export const LEGACY_PLACE_WORDS: Record<PlaceSource, string> = {
 
 // A name in place of an id would never match, so the rule would silently never start.
 const LEGACY_PLACE_PATTERNS: Record<PlaceSource, RegExp> = {
-  slack: /^[CGD][A-Z0-9]+$/i,
+  // An id has a digit or is a full-length upper-case id, so names like general aren't (dev2 still is).
+  slack: /^(?:[CGD][A-Z0-9]{8,}|[CGDcgd][A-Za-z]*\d[A-Za-z0-9]*)$/,
   github: /^[\w.-]+\/[\w.-]+$/,
   linear: /^[A-Za-z0-9]{1,16}$/
 }
