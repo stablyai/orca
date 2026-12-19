@@ -1,7 +1,9 @@
 import { open, stat } from 'node:fs/promises'
 import { buildImageDataUri } from '../../shared/file-preview/image-data-uri'
+import { readRasterImageDimensions } from '../../shared/file-preview/raster-image-dimensions'
 import {
   MAX_REPO_ICON_UPLOAD_BYTES,
+  sanitizeRepoIcon,
   type RepoIcon
 } from '../../shared/repository/appearance/repo-icon'
 import {
@@ -10,36 +12,11 @@ import {
 } from '../filesystem/local-file-io/local-regular-file-read'
 import type { ExecutionHostFilesystemRoute } from '../providers/execution-host-provider-dispatch'
 import { detectImageFileSignature } from '../../shared/file-content/image-file-signature'
+import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 import { extractIconHref } from './repo-icon-source-href'
 import { iconHrefCandidates } from './repo-icon-href-candidates'
 import { joinWorktreeRelativePath } from '../runtime/files/paths/runtime-relative-paths'
-
-// Keep add-repo probes limited to conventional paths.
-const REPO_ICON_FILE_STEMS = [
-  'favicon',
-  'public/favicon',
-  'app/favicon',
-  'app/icon',
-  'src/favicon',
-  'src/app/icon',
-  'assets/favicon',
-  'assets/icon',
-  'static/favicon',
-  'logo',
-  'public/logo',
-  'public/icon',
-  // Tauri bundle icon.
-  'src-tauri/icons/icon',
-  'app-icon',
-  'icon'
-] as const
-
-const REPO_ICON_FILE_EXTENSIONS = ['.png', '.webp'] as const
-const REPO_ICON_FILE_PROBE_CONCURRENCY = 6
-
-export const REPO_ICON_FILE_CANDIDATES = REPO_ICON_FILE_STEMS.flatMap((stem) =>
-  REPO_ICON_FILE_EXTENSIONS.map((extension) => `${stem}${extension}`)
-)
+import { MAX_REPO_ICON_CANDIDATE_BYTES, scanRepoIconCandidates } from './repo-icon-scan'
 
 const REPO_ICON_SOURCE_FILE_CANDIDATES = [
   'index.html',
@@ -53,35 +30,9 @@ const REPO_ICON_SOURCE_FILE_CANDIDATES = [
 
 // Avoid reading large entrypoints just to find a favicon href.
 const MAX_REPO_ICON_SOURCE_BYTES = 256 * 1024
-
-type DetectedImageFormat = {
-  mimeType: 'image/png' | 'image/webp'
-}
-
-function detectImageFormat(buffer: Buffer): DetectedImageFormat | null {
-  const signature = detectImageFileSignature(buffer)
-  if (signature?.mimeType === 'image/png' || signature?.mimeType === 'image/webp') {
-    return { mimeType: signature.mimeType }
-  }
-  return null
-}
-
-function repoIconFromImageBuffer(buffer: Buffer, relativePath: string): RepoIcon | null {
-  const format = detectImageFormat(buffer)
-  if (!format) {
-    return null
-  }
-  const src = buildImageDataUri(format.mimeType, buffer.toString('base64'))
-  if (!src) {
-    return null
-  }
-  return {
-    type: 'image',
-    src,
-    source: 'file',
-    label: relativePath
-  }
-}
+const STORED_REPO_ICON_EDGE_PX = 128
+// Decode-bomb cap: a 2 MB file can still declare enormous dimensions.
+const MAX_REPO_ICON_DECODE_EDGE_PX = 4096
 
 export async function readLocalIconFile(
   repoPath: string,
@@ -106,66 +57,61 @@ export async function readLocalIconFile(
   }
 }
 
-async function readLocalImageIcon(
-  repoPath: string,
-  relativePath: string
-): Promise<RepoIcon | null> {
-  const buffer = await readLocalIconFile(repoPath, relativePath, MAX_REPO_ICON_UPLOAD_BYTES)
-  return buffer ? repoIconFromImageBuffer(buffer, relativePath) : null
-}
-
-async function detectConventionalImageIcon(
-  readIcon: (relativePath: string) => Promise<RepoIcon | null>
-): Promise<RepoIcon | null> {
-  // Probe slow WSL/network mounts concurrently without flooding the filesystem.
-  for (
-    let offset = 0;
-    offset < REPO_ICON_FILE_CANDIDATES.length;
-    offset += REPO_ICON_FILE_PROBE_CONCURRENCY
+function rasterIconDataUri(bytes: Buffer): string | null {
+  const encode = getRuntimeDesktopSurface().encodeRepoIconPng
+  if (!encode) {
+    // Node hosts have no image decoder; only a PNG small enough to store as-is survives.
+    return detectImageFileSignature(bytes)?.mimeType === 'image/png' &&
+      bytes.byteLength <= MAX_REPO_ICON_UPLOAD_BYTES
+      ? buildImageDataUri('image/png', bytes.toString('base64'))
+      : null
+  }
+  const size = readRasterImageDimensions(bytes)
+  if (
+    !size ||
+    size.width > MAX_REPO_ICON_DECODE_EDGE_PX ||
+    size.height > MAX_REPO_ICON_DECODE_EDGE_PX
   ) {
-    const batch = REPO_ICON_FILE_CANDIDATES.slice(offset, offset + REPO_ICON_FILE_PROBE_CONCURRENCY)
-    const icons = await Promise.all(
-      batch.map(async (relativePath) => {
-        try {
-          return await readIcon(relativePath)
-        } catch {
-          return null
-        }
-      })
-    )
-    const icon = icons.find((candidate): candidate is RepoIcon => candidate !== null)
-    if (icon) {
-      return icon
-    }
+    return null
   }
-  return null
+  const png = encode(bytes, STORED_REPO_ICON_EDGE_PX)
+  return png && png.byteLength <= MAX_REPO_ICON_UPLOAD_BYTES
+    ? buildImageDataUri('image/png', Buffer.from(png).toString('base64'))
+    : null
 }
 
-async function detectLocalImageIcon(repoPath: string): Promise<RepoIcon | null> {
-  const conventionalIcon = await detectConventionalImageIcon((relativePath) =>
-    readLocalImageIcon(repoPath, relativePath)
-  )
-  if (conventionalIcon) {
-    return conventionalIcon
+async function readLocalRepoIcon(repoPath: string, relativePath: string): Promise<RepoIcon | null> {
+  try {
+    const svg = /\.svg$/i.test(relativePath)
+    const bytes = await readLocalIconFile(
+      repoPath,
+      relativePath,
+      svg ? MAX_REPO_ICON_UPLOAD_BYTES : MAX_REPO_ICON_CANDIDATE_BYTES
+    )
+    if (!bytes) {
+      return null
+    }
+    const src = svg
+      ? `data:image/svg+xml;base64,${bytes.toString('base64')}`
+      : rasterIconDataUri(bytes)
+    // The hydration validator decides, so a stored icon is never one it would later drop.
+    return src
+      ? (sanitizeRepoIcon({ type: 'image', src, source: 'file', label: relativePath }) ?? null)
+      : null
+  } catch {
+    return null
   }
+}
+
+async function detectLinkedIcon(repoPath: string): Promise<RepoIcon | null> {
   for (const sourceFile of REPO_ICON_SOURCE_FILE_CANDIDATES) {
     try {
       const source = await readLocalIconFile(repoPath, sourceFile, MAX_REPO_ICON_SOURCE_BYTES)
-      if (!source) {
-        continue
-      }
-      const href = extractIconHref(source.toString('utf8'))
-      if (!href) {
-        continue
-      }
-      for (const relativePath of iconHrefCandidates(href, sourceFile)) {
-        try {
-          const icon = await readLocalImageIcon(repoPath, relativePath)
-          if (icon) {
-            return icon
-          }
-        } catch {
-          // Missing or unreadable icon; try the next href.
+      const href = source ? extractIconHref(source.toString('utf8')) : null
+      for (const relativePath of href ? iconHrefCandidates(href, sourceFile) : []) {
+        const icon = await readLocalRepoIcon(repoPath, relativePath)
+        if (icon) {
+          return icon
         }
       }
     } catch {
@@ -173,6 +119,16 @@ async function detectLocalImageIcon(repoPath: string): Promise<RepoIcon | null> 
     }
   }
   return null
+}
+
+async function detectLocalImageIcon(repoPath: string): Promise<RepoIcon | null> {
+  for (const candidate of await scanRepoIconCandidates(repoPath)) {
+    const icon = await readLocalRepoIcon(repoPath, candidate.relativePath)
+    if (icon) {
+      return icon
+    }
+  }
+  return detectLinkedIcon(repoPath)
 }
 
 export function detectRepoFileIcon(
