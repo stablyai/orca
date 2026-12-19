@@ -63,7 +63,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
             codexSignal.aborted
               ? providerDisabledUsageSnapshot('codex')
               : fetchCodexRateLimits({
-                  codexHomePath,
+                  ...this.codexProbeOptions(codexHomePath),
                   readingAccount: codexHome.readingAccount,
                   networkProxySettings: this.networkProxySettingsResolver?.(),
                   signal: codexSignal

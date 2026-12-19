@@ -228,7 +228,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       allowClaudeUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
       codexDisabled,
       codexFetchGated,
-      codexHomePath,
+      codexProbeOptions: this.codexProbeOptions(codexHomePath),
       codexReadingAccount: codexHome.readingAccount,
       missingWslCodexHome,
       opencodeSkipped,
