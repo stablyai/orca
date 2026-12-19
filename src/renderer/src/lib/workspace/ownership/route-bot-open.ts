@@ -38,7 +38,8 @@ export function runFromOwnerRouting<T>(fn: () => T): T {
 export function routeBotOpen(
   bot: RoutableBotHome,
   target: BotOpenTarget,
-  onResult?: (ok: boolean) => void
+  onResult?: (ok: boolean) => void,
+  fallbackToWorkspace = true
 ): boolean {
   if (ownerRoutingDepth > 0) {
     return false
@@ -65,7 +66,7 @@ export function routeBotOpen(
       reason: target.kind === 'web' ? 'delivery_failed' : reason
     })
     // Keep the sender's link error visible.
-    if (target.kind !== 'file' && target.kind !== 'web') {
+    if (fallbackToWorkspace && target.kind !== 'file' && target.kind !== 'web') {
       routeWorkspaceSelectionToOwner(homeWorkspaceKey, bot.hostId)
     }
     onResult?.(false)
@@ -103,7 +104,7 @@ export async function routeBotHomeTabToOwner(
   bot: RoutableBotHome & { readonly chatSessionId?: string | null },
   resolveSessionId: () => Promise<string | null>,
   isCurrent?: () => boolean,
-  options?: { readonly draft?: string; readonly itemId?: string }
+  options?: { readonly draft?: string; readonly itemId?: string; readonly requireHome?: boolean }
 ): Promise<boolean | null> {
   if (isBotHomeTabOwnedLocally(bot)) {
     return null
@@ -113,18 +114,25 @@ export async function routeBotHomeTabToOwner(
   if (isCurrent?.() === false) {
     return false
   }
+  if (isBotHomeTabOwnedLocally({ ...bot, chatSessionId })) {
+    return null
+  }
   const draft = options?.draft && options.draft.length > 0 ? options.draft : undefined
   const itemId = options?.itemId && options.itemId.length > 0 ? options.itemId : undefined
-  if (
-    chatSessionId &&
-    routeBotOpen(bot, {
+  if (chatSessionId) {
+    const target: BotOpenTarget = {
       kind: 'chat',
       sessionId: chatSessionId,
       ...(draft ? { draft } : {}),
       ...(itemId ? { itemId } : {})
-    })
-  ) {
-    return true
+    }
+    if (options?.requireHome) {
+      // The main-process receipt only confirms delivery or buffering, not Home activation.
+      routeBotOpen(bot, target, undefined, false)
+      return false
+    } else if (routeBotOpen(bot, target)) {
+      return true
+    }
   }
-  return routeWorkspaceSelectionToOwner(homeWorkspaceKey, bot.hostId)
+  return !options?.requireHome && routeWorkspaceSelectionToOwner(homeWorkspaceKey, bot.hostId)
 }

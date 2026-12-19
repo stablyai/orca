@@ -146,25 +146,41 @@ export async function openBotWorkspace(
 export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Promise<boolean> {
   // A shared agent its host hasn't listed yet has no home to open: it opens once listed.
   if (isSharedBotPlaceholder(bot)) {
-    return rememberSharedBotOpen(bot, (listed, current) =>
-      openBotHomeTab(listed, { ...options, current })
-    )
+    const open = (listed: Bot, current: () => boolean): Promise<boolean> =>
+      openBotHomeTab(listed, {
+        ...options,
+        current: () => current() && options?.current?.() !== false
+      })
+    if (options?.requireHome) {
+      const result = Promise.withResolvers<boolean>()
+      return rememberSharedBotOpen(bot, open, result.resolve) ? result.promise : false
+    }
+    return rememberSharedBotOpen(bot, open)
   }
   cancelPendingBotThreadOpen()
+  let sessionLookup: Promise<string | null> | undefined
   const readChatSessionId = (): Promise<string | null> =>
-    openBotChat(bot, options?.rpc).catch((error: unknown) => {
+    (sessionLookup ??= openBotChat(bot, options?.rpc).catch((error: unknown) => {
       if (options?.rpc) {
         throw error
       }
       console.error('Failed to open the bot chat:', error)
       return null
-    })
+    }))
   if (!isBotHomeTabOwnedLocally(bot)) {
-    const routed = await routeBotHomeTabToOwner(bot, readChatSessionId, options?.current, {
-      draft: options?.draft
-    })
-    if (routed !== null) {
-      return routed
+    const routingIntent = options?.requireHome ? watchChatOpenIntent() : undefined
+    try {
+      const routed = await routeBotHomeTabToOwner(
+        bot,
+        readChatSessionId,
+        () => options?.current?.() !== false && !routingIntent?.moved(),
+        { draft: options?.draft, requireHome: options?.requireHome }
+      )
+      if (routed !== null) {
+        return routed
+      }
+    } finally {
+      routingIntent?.stop()
     }
   }
   const intent = watchChatOpenIntent()
@@ -208,6 +224,24 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
   // host decides whose: a shared agent's opens this account's own Home there.
   try {
     const chatSessionId = await readChatSessionId()
+    if (options?.requireHome && !chatSessionId) {
+      // The early workspace switch isn't proof that Home is shown. The catalog can already
+      // know the exact Home even when this open's host lookup did not return a session.
+      const cachedBot = readHostBots(bot.hostId).find((entry) => entry.id === bot.id) ?? bot
+      const cachedHomeId = cachedBot.chatSessionId
+      pickFence.setSessionId(cachedHomeId)
+      const state = useAppStore.getState()
+      const active = selectActiveTabForWorktree(state, worktreeId)
+      return (
+        homeOpened &&
+        cachedHomeId !== null &&
+        stillWanted(cachedHomeId) &&
+        state.activeWorktreeId === worktreeId &&
+        active?.contentType === 'agent-session' &&
+        active.entityId === cachedHomeId &&
+        isTabOwnedByThisWindow(worktreeId, active.id, bot.hostId)
+      )
+    }
     pickFence.setSessionId(chatSessionId)
     if (!stillWanted(chatSessionId)) {
       return false

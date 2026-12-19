@@ -7,6 +7,11 @@ import { useSidebarResize } from '@/hooks/useSidebarResize'
 import SidebarHeader from './chrome/SidebarHeader'
 import SidebarNav from './chrome/SidebarNav'
 import { ScopedWindowSidebarHost } from './chrome/TabWindowSidebarHost'
+import {
+  MainSidebarBotsSection,
+  SidebarBotsSection,
+  SidebarBotShortcuts
+} from './SidebarBotSections'
 import { SidebarResizeSeam } from './chrome/SidebarResizeSeam'
 export { WORKTREE_SIDEBAR_RESIZE_HANDLE_CLASS_NAME } from './chrome/SidebarResizeSeam'
 import {
@@ -60,18 +65,6 @@ import { setWorkspaceListRegionPresent } from '@/components/app-rail/workspace-l
 import { SidebarModalHost } from './SidebarModalHost'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { appStoreActions } from '@/store/actions'
-
-const MainSidebarBotsSection = lazyWithPreload(() =>
-  import('@/components/bots/SidebarBotsSectionGate').then((module) => ({
-    default: module.SidebarBotsSectionGate
-  }))
-)
-
-const SidebarBotsSection = lazyWithPreload(() =>
-  import('@/components/bots/SidebarBotsSection').then((module) => ({
-    default: module.SidebarBotsSection
-  }))
-)
 
 const AgentDashboardSidebarHost = lazyWithPreload(
   () => import('../dashboard/sidebar/AgentDashboardSidebarHost')
@@ -307,6 +300,21 @@ function Sidebar({
     </React.Fragment>
   )
   const sections = projectsFirst ? [projectsSection, botsSection] : [botsSection, projectsSection]
+  const scopedSidebar = (
+    <ScopedWindowSidebarHost
+      {...{ visible: sidebarOpen, shortcutsOnly: !rowsMounted, isTab: tabWindow }}
+      projectRepoId={projectClaim?.repoId}
+      onOpenBot={closeWorkspaceBoard}
+      {...{ worktreeScrollOffsetRef, worktreeScrollAnchorRef, workspaceBoardOpen }}
+      onWorktreeCardClick={closeWorkspaceBoard}
+      onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
+      onWorkspaceBoardDragPreviewStart={previewWorkspaceBoardFromDrag}
+      onWorkspaceBoardDragPreviewCommit={solidifyWorkspaceBoardFromDrag}
+      onWorkspaceBoardDragPreviewCancel={cancelWorkspaceBoardDragPreview}
+      projectsCollapseTarget={collapseTarget}
+      onProjectsCollapseTargetChange={setCollapseTarget}
+    />
+  )
 
   return (
     <TooltipProvider>
@@ -325,7 +333,7 @@ function Sidebar({
           aria-hidden={hiddenByRailPage || undefined}
           {...(setScoped ? {} : dropHandlers)}
         >
-          {rowsMounted && (
+          {rowsMounted ? (
             <>
               <DndContext
                 sensors={sidebarSectionDragSensors}
@@ -345,22 +353,7 @@ function Sidebar({
                       windowScoped
                     />
                   ) : workspaceScoped || projectScoped ? (
-                    <ScopedWindowSidebarHost
-                      visible={sidebarOpen}
-                      isTab={tabWindow}
-                      projectRepoId={projectClaim?.repoId}
-                      onOpenBot={closeWorkspaceBoard}
-                      worktreeScrollOffsetRef={worktreeScrollOffsetRef}
-                      worktreeScrollAnchorRef={worktreeScrollAnchorRef}
-                      workspaceBoardOpen={workspaceBoardOpen}
-                      onWorktreeCardClick={closeWorkspaceBoard}
-                      onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
-                      onWorkspaceBoardDragPreviewStart={previewWorkspaceBoardFromDrag}
-                      onWorkspaceBoardDragPreviewCommit={solidifyWorkspaceBoardFromDrag}
-                      onWorkspaceBoardDragPreviewCancel={cancelWorkspaceBoardDragPreview}
-                      projectsCollapseTarget={collapseTarget}
-                      onProjectsCollapseTargetChange={setCollapseTarget}
-                    />
+                    scopedSidebar
                   ) : (
                     <>
                       {/* The inbox lists only what needs you; workspace search stays with Workspaces. */}
@@ -390,6 +383,10 @@ function Sidebar({
                 </div>
               )}
             </>
+          ) : tabWindow && !botScoped ? (
+            scopedSidebar
+          ) : (
+            <SidebarBotShortcuts {...{ botScoped, botsShown }} onOpenBot={closeWorkspaceBoard} />
           )}
 
           {!setScoped && sidebarOpen && affordance.visible ? (

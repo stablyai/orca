@@ -6,6 +6,7 @@ import type * as SharedBotChatOpenModule from '@/lib/agent-session/open/shared-b
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
 
 const mocks = vi.hoisted(() => {
@@ -132,6 +133,100 @@ afterEach(() => {
 })
 
 describe('bot sidebar and workspace open', () => {
+  it.each([null, 'home-chat'])(
+    'settles a numbered Home request after ownership changes during lookup (%s)',
+    async (sessionId) => {
+      const bot = { ...BOT, chatSessionId: null }
+      const lookup = Promise.withResolvers<{ sessionId: string }>()
+      mocks.rpc.mockImplementation(async (_host, method) => {
+        if (method === 'bots.chat.open') {
+          return lookup.promise
+        }
+        return method === 'bots.list' ? { bots: [bot] } : {}
+      })
+      const previousApi = window.api
+      const select = vi.fn().mockResolvedValue(true)
+      Object.defineProperty(window, 'api', {
+        configurable: true,
+        value: { ...previousApi, ownership: { select } }
+      })
+      try {
+        useAppStore.setState({ activeWorktreeId: HOME_KEY, activeView: 'terminal' })
+        const home = useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
+          entityId: 'home-chat',
+          label: 'Home',
+          activate: false
+        })
+        const thread = useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
+          entityId: 'thread',
+          label: 'Thread',
+          activate: true
+        })
+        setWindowOwnershipSnapshot(
+          {
+            claims: [],
+            ownerByWorkspace: { [workspaceIdentityOf('local', HOME_KEY)]: 'bot-win-1' }
+          },
+          { hydrated: true }
+        )
+        const opening = openBotHomeTab(bot, { requireHome: true })
+        if (sessionId) {
+          setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: true })
+          lookup.resolve({ sessionId })
+        } else {
+          lookup.reject(new Error('Home is unavailable'))
+        }
+        await expect(opening).resolves.toBe(sessionId !== null)
+        expect(useAppStore.getState().getActiveTab(HOME_KEY)?.id).toBe(
+          sessionId ? home.id : thread.id
+        )
+        expect(select).not.toHaveBeenCalled()
+      } finally {
+        Object.defineProperty(window, 'api', { configurable: true, value: previousApi })
+      }
+    }
+  )
+
+  it.each([true, false])(
+    'does not complete numbered Home from a delivery receipt (newer navigation: %s)',
+    async (superseded) => {
+      const bot = { ...BOT, chatSessionId: null }
+      const lookup = Promise.withResolvers<{ sessionId: string }>()
+      mocks.rpc.mockImplementation(async (_host, method) =>
+        method === 'bots.chat.open' ? lookup.promise : { bots: [bot] }
+      )
+      const previousApi = window.api
+      const openBot = vi.fn().mockResolvedValue({ ok: true })
+      Object.defineProperty(window, 'api', {
+        configurable: true,
+        value: { ...previousApi, ownership: { openBot } }
+      })
+      try {
+        useAppStore.setState({ activeWorktreeId: HOME_KEY, activeView: 'terminal' })
+        setWindowOwnershipSnapshot(
+          {
+            claims: [],
+            ownerByWorkspace: { [workspaceIdentityOf('local', HOME_KEY)]: 'bot-win-1' }
+          },
+          { hydrated: true }
+        )
+        const opening = openBotHomeTab(bot, { requireHome: true })
+        if (superseded) {
+          useAppStore.setState({ activeWorktreeId: OTHER_HOME_KEY })
+        }
+        lookup.resolve({ sessionId: 'home-chat' })
+
+        await expect(opening).resolves.toBe(false)
+        expect(openBot).toHaveBeenCalledTimes(superseded ? 0 : 1)
+        if (superseded) {
+          expect(useAppStore.getState().activeWorktreeId).toBe(OTHER_HOME_KEY)
+        }
+      } finally {
+        Object.defineProperty(window, 'api', { configurable: true, value: previousApi })
+      }
+    }
+  )
+
   it('preserves a bot’s open non-Home chat when switching to another bot and back from the sidebar', async () => {
     mocks.rpc.mockImplementation(async () => ({}))
     useAppStore.setState({
@@ -504,6 +599,51 @@ describe('bot sidebar and workspace open', () => {
     await expect(opening).resolves.toBe(true)
     expect(useAppStore.getState().getActiveTab(HOME_KEY)?.entityId).toBe('created-home-chat')
   })
+
+  it.each(['home', 'side', 'uncached', 'superseded'] as const)(
+    'only completes numbered Home on a confirmed cached tab when lookup fails (%s)',
+    async (surface) => {
+      const staleBot = { ...BOT, chatSessionId: null }
+      const lookup = Promise.withResolvers<never>()
+      mocks.rpc.mockImplementation(async (_host, method) =>
+        method === 'bots.chat.open' ? lookup.promise : {}
+      )
+      publishBots([BOT])
+      try {
+        if (surface === 'uncached') {
+          useAppStore.setState({ folderWorkspaces: [] })
+        } else {
+          useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
+            entityId: 'home-chat',
+            label: 'Home',
+            activate: surface !== 'side'
+          })
+          if (surface === 'side') {
+            useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
+              entityId: 'side-chat',
+              label: 'Home',
+              activate: true
+            })
+          }
+        }
+        const opening = openBotHomeTab(staleBot, { requireHome: true })
+        if (surface === 'superseded') {
+          useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
+            entityId: 'newer-chat',
+            label: 'Newer chat',
+            activate: true
+          })
+        }
+        lookup.reject(new Error('Home lookup unavailable'))
+        await expect(opening).resolves.toBe(surface === 'home')
+        if (surface === 'superseded') {
+          expect(useAppStore.getState().getActiveTab(HOME_KEY)?.entityId).toBe('newer-chat')
+        }
+      } finally {
+        publishBots([])
+      }
+    }
+  )
 
   it('switches to the bot workspace and cached Home tab immediately on explicit Home open, and yields to a newer tab pick', async () => {
     const openChat = Promise.withResolvers<{ sessionId: string }>()
