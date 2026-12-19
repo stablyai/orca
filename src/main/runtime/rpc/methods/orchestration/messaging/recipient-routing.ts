@@ -239,6 +239,8 @@ export function resolveBareOrchestrationRecipient(params: {
   /** `resolveTerminalAgentRecipient(handle)`, awaited first; omit only where the handle cannot
    *  name a terminal agent. */
   terminalRecipient?: TerminalAgentRecipient
+  /** An explicitly named bot chat must still take mail before its Run can take the request. */
+  requireChatReach?: boolean
   /** For mail coming home to this Orca's own sender, whose routing this refusal must not change. */
   keepLegacyAttachedRouting?: true
 }): BareRecipientResolution {
@@ -247,6 +249,12 @@ export function resolveBareOrchestrationRecipient(params: {
   const session = readSessionRecipient(params.handle, sessionStore, terminal)
   if (session && 'code' in session) {
     return refused(params.handle, session)
+  }
+  if (session && params.requireChatReach) {
+    const refusal = refuseUndeliverableSessionRecipient(session, sessionStore, db, terminal)
+    if (refusal) {
+      return refused(params.handle, refusal)
+    }
   }
   const party = resolveOrchestrationParty(session?.address ?? params.handle, db)
   const handle = party.address
