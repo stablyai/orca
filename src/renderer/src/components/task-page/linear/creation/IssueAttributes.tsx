@@ -13,6 +13,7 @@ export function TaskPageLinearIssueAttributes({
   const {
     newLinearIssueSubmitting,
     newLinearIssueStateId,
+    newLinearIssueStateTouched,
     setNewLinearIssueStateId,
     newLinearIssueAssigneeId,
     setNewLinearIssueAssigneeId,
@@ -39,7 +40,10 @@ export function TaskPageLinearIssueAttributes({
             className="flex items-center gap-1.5 px-2 py-1 rounded-md text-xs border border-border/80 bg-muted/15 hover:bg-muted/50 active:bg-muted transition-colors text-foreground/80 cursor-pointer disabled:opacity-50"
           >
             {(() => {
-              const selectedState = newLinearStates.data.find((s) => s.id === newLinearIssueStateId)
+              // Untouched status inherits the template/default instead of the auto-selected picker value.
+              const selectedState = newLinearIssueStateTouched
+                ? newLinearStates.data.find((s) => s.id === newLinearIssueStateId)
+                : undefined
               return (
                 <>
                   <span
@@ -67,25 +71,28 @@ export function TaskPageLinearIssueAttributes({
             </div>
           ) : (
             <div>
-              {newLinearStates.data.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setNewLinearIssueStateId(s.id)}
-                  className={`w-full flex items-center justify-between text-left px-2 py-1.5 text-xs rounded-sm hover:bg-muted transition-colors ${newLinearIssueStateId === s.id ? 'bg-muted font-medium text-foreground' : 'text-foreground/80'}`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="size-2 rounded-full flex-shrink-0"
-                      style={{
-                        backgroundColor: s.color || '#a3a3a3'
-                      }}
-                    />
-                    <span>{s.name}</span>
-                  </div>
-                  {newLinearIssueStateId === s.id && <Check className="size-3 text-foreground" />}
-                </button>
-              ))}
+              {newLinearStates.data.map((s) => {
+                const isSelected = newLinearIssueStateTouched && newLinearIssueStateId === s.id
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setNewLinearIssueStateId(s.id)}
+                    className={`w-full flex items-center justify-between text-left px-2 py-1.5 text-xs rounded-sm hover:bg-muted transition-colors ${isSelected ? 'bg-muted font-medium text-foreground' : 'text-foreground/80'}`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="size-2 rounded-full flex-shrink-0"
+                        style={{
+                          backgroundColor: s.color || '#a3a3a3'
+                        }}
+                      />
+                      <span>{s.name}</span>
+                    </div>
+                    {isSelected && <Check className="size-3 text-foreground" />}
+                  </button>
+                )
+              })}
             </div>
           )}
         </PopoverContent>

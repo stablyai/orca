@@ -5,7 +5,7 @@ export type LinearCreateFieldIntent = {
   estimate?: number | null
   dueDate?: string | null
   labelIds?: string[]
-  projectId?: string
+  projectId?: string | null
   templateApplied?: boolean
 }
 

@@ -194,6 +194,59 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
     })
   })
 
+  it('forwards explicit null clears to the create mutation', async () => {
+    const commands = createCommands()
+    vi.spyOn(commands, 'resolveLinearCreateTeam').mockResolvedValue({
+      id: 'team-1',
+      key: 'ENG',
+      name: 'Engineering',
+      workspaceId: 'workspace-1'
+    })
+    createIssueForAgentMock.mockResolvedValue(createdIssue([]))
+
+    const result = await commands.linearIssueCreate({
+      title: 'Title',
+      teamInput: 'ENG',
+      assignee: null,
+      estimate: null,
+      dueDate: null,
+      projectInput: null
+    })
+
+    expect(result.issue.id).toBe('issue-1')
+    expect(createIssueForAgentMock).toHaveBeenCalledWith(
+      'team-1',
+      'Title',
+      undefined,
+      'workspace-1',
+      expect.objectContaining({
+        assigneeId: null,
+        estimate: null,
+        dueDate: null,
+        projectId: null
+      })
+    )
+  })
+
+  it('leaves clearable fields unset on create so template defaults can apply', async () => {
+    const commands = createCommands()
+    vi.spyOn(commands, 'resolveLinearCreateTeam').mockResolvedValue({
+      id: 'team-1',
+      key: 'ENG',
+      name: 'Engineering',
+      workspaceId: 'workspace-1'
+    })
+    createIssueForAgentMock.mockResolvedValue(createdIssue([]))
+
+    await commands.linearIssueCreate({ title: 'Title', teamInput: 'ENG' })
+
+    const options = createIssueForAgentMock.mock.calls[0]?.[4] as Record<string, unknown>
+    expect(options).not.toHaveProperty('assigneeId')
+    expect(options).not.toHaveProperty('estimate')
+    expect(options).not.toHaveProperty('dueDate')
+    expect(options).not.toHaveProperty('projectId')
+  })
+
   it('pins --no-default-template into the unconfirmed retry command', async () => {
     const commands = createCommands()
     stubCreateResolution(commands)

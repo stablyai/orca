@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type {
   LinearTeam,
@@ -8,6 +8,8 @@ import type {
 import { clearLinearMetadataCache } from '@/lib/work-items/linear/useIssueMetadata'
 import { useTaskPageLinearCreationState } from './use-task-page-linear-creation-state'
 import { useTaskPageLinearIssueCreation } from './use-task-page-linear-issue-creation'
+import { TaskPageLinearIssueAttributes } from './IssueAttributes'
+import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import type { TaskPageLinearProjectCreationModel } from './use-task-page-linear-project-creation'
 
 const states = vi.hoisted(() => new Map<string, Promise<LinearWorkflowState[]>>())
@@ -91,6 +93,7 @@ it('omits the auto-selected status of the new team when the user has not chosen 
     result.current.setNewLinearIssueTitle('Fix it')
   })
   await waitFor(() => expect(result.current.newLinearIssueStateId).toBe('a-todo'))
+  expect(result.current.newLinearIssueStateTouched).toBe(false)
 
   // Team A's states stay rendered for one pass after the switch, while team B's are in flight.
   act(() => result.current.setNewLinearIssueTeamId('B'))
@@ -168,4 +171,39 @@ it('omits untouched picker defaults and sends explicit overrides', async () => {
     projectId: null,
     labelIds: ['label-1']
   })
+})
+
+function attributesModel(touched: boolean): TaskPageComposerActionsModel {
+  const noop = () => {}
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields IssueAttributes reads are provided.
+  return {
+    newLinearIssueSubmitting: false,
+    newLinearIssueStateId: 'a-todo',
+    newLinearIssueStateTouched: touched,
+    setNewLinearIssueStateId: noop,
+    newLinearIssueAssigneeId: undefined,
+    setNewLinearIssueAssigneeId: noop,
+    newLinearIssuePriority: null,
+    setNewLinearIssuePriority: noop,
+    newLinearIssueProjectId: undefined,
+    setNewLinearIssueProjectId: noop,
+    newLinearIssueLabelIds: [],
+    setNewLinearIssueLabelIds: noop,
+    newLinearIssueProjects: [],
+    newLinearIssueProjectsLoading: false,
+    newLinearStates: { data: [todo('a-todo')], loading: false },
+    newLinearMembers: { data: [], loading: false },
+    newLinearLabels: { data: [], loading: false }
+  } as unknown as TaskPageComposerActionsModel
+}
+
+it('shows the Status placeholder while the auto-selected status is untouched', () => {
+  const untouched = render(<TaskPageLinearIssueAttributes model={attributesModel(false)} />)
+  expect(screen.getByText('Status')).toBeTruthy()
+  expect(screen.queryByText('Todo')).toBeNull()
+  untouched.unmount()
+
+  render(<TaskPageLinearIssueAttributes model={attributesModel(true)} />)
+  expect(screen.getByText('Todo')).toBeTruthy()
+  expect(screen.queryByText('Status')).toBeNull()
 })

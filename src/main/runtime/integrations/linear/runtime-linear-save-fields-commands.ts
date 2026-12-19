@@ -65,12 +65,12 @@ export class RuntimeLinearSaveFieldCommands extends RuntimeLinearTaskFieldComman
   public async resolveLinearCreateFields(
     params: {
       state?: string
-      assignee?: string
+      assignee?: string | null
       priority?: number
-      estimate?: number
-      dueDate?: string
+      estimate?: number | null
+      dueDate?: string | null
       labels?: string[]
-      projectInput?: string
+      projectInput?: string | null
       templateId?: string
       useDefaultTemplate?: boolean
     },
@@ -93,7 +93,9 @@ export class RuntimeLinearSaveFieldCommands extends RuntimeLinearTaskFieldComman
       }
       fields.stateId = state.id
     }
-    if (params.assignee) {
+    if (params.assignee === null) {
+      fields.assigneeId = null
+    } else if (params.assignee) {
       fields.assigneeId = await this.resolveLinearAssignee(
         params.assignee,
         team.id,
@@ -119,7 +121,9 @@ export class RuntimeLinearSaveFieldCommands extends RuntimeLinearTaskFieldComman
       )
       fields.labelIds = labels.map((label) => label.id)
     }
-    if (params.projectInput) {
+    if (params.projectInput === null) {
+      fields.projectId = null
+    } else if (params.projectInput) {
       const project = await this.resolveLinearCreateProject(params.projectInput, team, signal)
       fields.projectId = project.id
     }
