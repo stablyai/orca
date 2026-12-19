@@ -5348,6 +5348,28 @@
       "waitingOnCommands_other": "Waiting on {{count}} commands",
       "waitingOnTasks_one": "Waiting on {{count}} background task",
       "waitingOnTasks_other": "Waiting on {{count}} background tasks"
+    },
+    "annotations": {
+      "editor": {
+        "editTitle": "Edit annotation",
+        "addTitle": "Add annotation",
+        "collapseQuote": "Collapse quoted text",
+        "expandQuote": "Expand quoted text",
+        "quotedPassage": "Quoted passage",
+        "placeholder": "Add your comment…",
+        "inputLabel": "Annotation comment"
+      },
+      "count_one": "{{count}} annotation",
+      "count_other": "{{count}} annotations",
+      "sendAllCount": "Send all ({{count}})",
+      "clearAll": "Clear all",
+      "editItem": "Edit annotation {{index}}",
+      "deleteItem": "Delete annotation {{index}}",
+      "sendAll": "Send all",
+      "openReviewHint": "Review, edit, or remove saved annotations",
+      "sendAllHint": "Sends all saved annotations as one message",
+      "commentAction": "Comment",
+      "commentHint": "Adds a comment on the selected passage without leaving your place"
     }
   },
   "sourceControl": {

@@ -176,6 +176,11 @@ it('keeps the dictation mic visible next to Send for typed text, quotes, and att
   expect(buttonsByLabel(renderer.root, 'Dictate')).toHaveLength(1)
   expect(buttonsByLabel(renderer.root, 'Send message')).toHaveLength(1)
 
+  // Annotation-only draft: mic stays visible beside Send even with an empty composer.
+  renderSlot({ value: '', attachmentCount: 0, annotationCount: 2, canSend: true })
+  expect(buttonsByLabel(renderer.root, 'Dictate')).toHaveLength(1)
+  expect(buttonsByLabel(renderer.root, 'Send message')).toHaveLength(1)
+
   // Dictation disabled: mic stays hidden and Send renders normally.
   renderSlot({ value: 'Draft text', canSend: true, mic: null })
   expect(buttonsByLabel(renderer.root, 'Dictate')).toHaveLength(0)

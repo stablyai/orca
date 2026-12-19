@@ -8,6 +8,7 @@ import {
   readMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs
 } from '../drafts/mobile-native-chat-draft-inputs'
+import { consumeSubmittedMobileAnnotations } from '../annotations/mobile-native-chat-annotations'
 import {
   readMobileNativeChatPickedSkills,
   readMobileNativeChatSkillOrigin,
@@ -153,12 +154,18 @@ export function useMobileNativeChatOfflineQueue(args: {
         ...(targetSelection ? { targetSelection } : {})
       })
       if (!own) {
+        const submittedText = intent?.annotations ? intent.annotations.composerText : text
+        const submittedNotes = intent?.annotations?.items ?? []
         updateMobileNativeChatDraftInputs(scope, (current) => ({
           ...current,
           images: [],
-          files: []
+          files: [],
+          annotations:
+            submittedNotes.length > 0
+              ? consumeSubmittedMobileAnnotations(current.annotations, submittedNotes)
+              : current.annotations
         }))
-        setMobileNativeChatDraftText(scope, (current) => (current === text ? '' : current))
+        setMobileNativeChatDraftText(scope, (current) => (current === submittedText ? '' : current))
       }
       // A queued message is a sent one to the user, so the terminal's History offers it too.
       recordTerminalInputHistory(text, 'chat')

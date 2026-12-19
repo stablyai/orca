@@ -1,6 +1,7 @@
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { PendingNativeChatImage } from '../attachments/mobile-native-chat-image-attachment'
 import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
+import type { MobileNativeChatDraftAnnotation } from '../annotations/mobile-native-chat-annotations'
 import { isRpcDeliveryUnknown } from '../../../../transport/rpc/rpc-delivery-ambiguity'
 import { isLogicalClientCutoverError } from '../../../../transport/connection/logical-client-cutover-error'
 import {
@@ -61,6 +62,11 @@ export type MobileNativeChatSendIntent = {
   carried?: {
     images: readonly PendingNativeChatImage[]
     files: readonly PendingNativeChatFile[]
+  }
+  /** Annotations composed into this send, with the raw composer prose before composition. */
+  annotations?: {
+    readonly items: readonly MobileNativeChatDraftAnnotation[]
+    readonly composerText: string
   }
   /** A cross-agent target snapshotted for this send (e.g. from the offline queue). */
   targetSelection?: StructuredAgentSessionTargetSelection

@@ -199,7 +199,8 @@ export function seedMobileQueuedEditInputs(
   updateMobileNativeChatDraftInputs(scopeKey, () => ({
     skills: body.skills ?? [],
     files: [],
-    images: queuedEditKeptImages(body).map(({ id, block }) => mobileDraftImageOfBlock(id, block))
+    images: queuedEditKeptImages(body).map(({ id, block }) => mobileDraftImageOfBlock(id, block)),
+    annotations: []
   }))
 }
 

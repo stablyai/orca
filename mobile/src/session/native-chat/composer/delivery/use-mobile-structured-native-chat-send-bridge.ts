@@ -16,6 +16,10 @@ import {
   restoreMobileNativeChatPickedSkills
 } from '../drafts/mobile-native-chat-draft-store'
 import {
+  composerDraftTextForSend,
+  restoreMobileNativeChatIntentAnnotations
+} from '../annotations/mobile-native-chat-draft-annotations'
+import {
   beginMobileNativeChatInFlightSend,
   settleMobileNativeChatInFlightSend
 } from './mobile-native-chat-in-flight-sends'
@@ -87,11 +91,12 @@ export function useMobileStructuredNativeChatSendBridge(args: {
             }
             // A queued message never sat in the composer, so its send leaves the composer alone.
             const queued = intent?.queued
+            const composerDraftText = composerDraftTextForSend(text, intent)
             const skills = queued
               ? [...queued.skills]
               : readMobileNativeChatPickedSkills(origin.draftKey)
             if (!queued) {
-              clearDraftForSend(origin, text)
+              clearDraftForSend(origin, composerDraftText)
             }
             // Saved, journal id included, in the same write as the clear, so a kill mid-send can be checked against the journal.
             const clientMessageId = structuredSessionOperationId()
@@ -113,8 +118,9 @@ export function useMobileStructuredNativeChatSendBridge(args: {
               if (queued) {
                 return
               }
-              restoreRejectedDraft(origin, text)
+              restoreRejectedDraft(origin, composerDraftText)
               restoreMobileNativeChatPickedSkills(origin.draftDestination, skills)
+              restoreMobileNativeChatIntentAnnotations(origin.draftDestination, intent)
             }
             if (outcome === 'unknown' && created.clientMessageId) {
               // Uncertain input stays an ordinary bubble until the journal records its id, else it returns to the composer.
@@ -132,7 +138,10 @@ export function useMobileStructuredNativeChatSendBridge(args: {
               if (queued) {
                 intent?.onHandBack?.()
               } else {
-                restoreRejectedDraft(origin, text, { preserveConversationCommands: true })
+                restoreRejectedDraft(origin, composerDraftText, {
+                  preserveConversationCommands: true
+                })
+                restoreMobileNativeChatIntentAnnotations(origin.draftDestination, intent)
               }
               return outcome
             }

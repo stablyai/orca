@@ -8,6 +8,8 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { paddedIconButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { queuedMessageStylesSheet } from '../../input/queued-messages/mobile-native-chat-queued-message-styles'
 import { MobileNativeChatQuoteTab, quoteTabStylesSheet } from '../quotes/MobileNativeChatQuoteTab'
+import { MobileNativeChatAnnotationsTab } from '../annotations/MobileNativeChatAnnotationsTab'
+import type { MobileNativeChatAnnotationSelection } from '../annotations/mobile-native-chat-annotations'
 import type { MobileNativeChatHiddenCharacters } from './use-mobile-native-chat-hidden-characters'
 import { hiddenCharacterRemovalNotice } from '../../../../../../src/shared/text/prompt-hidden-characters'
 
@@ -18,7 +20,8 @@ export function MobileNativeChatEdgeTabs({
   onChangeText,
   fieldRef,
   hidden,
-  editSession
+  editSession,
+  annotations
 }: {
   value: string
   onChangeText: (text: string) => void
@@ -26,6 +29,13 @@ export function MobileNativeChatEdgeTabs({
   hidden: MobileNativeChatHiddenCharacters
   /** A queued message being edited offers no quote. */
   editSession?: object
+  annotations?: {
+    count: number
+    canSend: boolean
+    onComment?: (selection: MobileNativeChatAnnotationSelection) => void
+    onOpenReview: () => void
+    onSendAll: () => void
+  }
 }): React.JSX.Element {
   const colors = useMobileColors()
   const queuedMessageStyles = useThemedStyles(queuedMessageStylesSheet)
@@ -38,8 +48,17 @@ export function MobileNativeChatEdgeTabs({
           value={value}
           fieldRef={fieldRef}
           onChangeText={(next) => onChangeText(hidden.stripEdit(value, next))}
+          onComment={annotations?.onComment}
         />
       )}
+      {!editSession && annotations && annotations.count > 0 ? (
+        <MobileNativeChatAnnotationsTab
+          count={annotations.count}
+          canSend={annotations.canSend}
+          onOpenReview={annotations.onOpenReview}
+          onSendAll={annotations.onSendAll}
+        />
+      ) : null}
       {hidden.removal ? (
         <View
           style={[queuedMessageStyles.box, queuedMessageStyles.composerTab]}

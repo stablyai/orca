@@ -1,0 +1,472 @@
+// @vitest-environment happy-dom
+import { act, type ReactNode, useRef, useState } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+const keyboardDismiss = vi.hoisted(() => vi.fn())
+const hapticsSelection = vi.hoisted(() => vi.fn())
+
+vi.mock('react-native', async () => {
+  // @ts-expect-error TS7016: react-native-web ships no type declarations.
+  const rnw = await import('react-native-web')
+  return {
+    ...rnw,
+    Platform: { OS: 'web', select: (opts: Record<string, unknown>) => opts.web ?? opts.default },
+    Keyboard: { ...rnw.Keyboard, dismiss: keyboardDismiss },
+    useWindowDimensions: () => ({ width: 390, height: 844 })
+  }
+})
+vi.mock('@react-native-async-storage/async-storage', async () => {
+  const { createInMemoryAsyncStorage } =
+    await import('../../../../test-support/in-memory-async-storage')
+  return { default: createInMemoryAsyncStorage() }
+})
+vi.mock('expo-localization', () => ({
+  getLocales: () => [{ languageCode: 'en', languageTag: 'en-US' }]
+}))
+vi.mock('../../../../i18n/use-mobile-translation', () => ({
+  useMobileTranslation:
+    () => (_key: string, fallback: string, params?: Record<string, string | number>) =>
+      params
+        ? fallback.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(params[name] ?? ''))
+        : fallback
+}))
+vi.mock('../../../../platform/haptics/haptics', () => ({
+  triggerSelection: hapticsSelection
+}))
+vi.mock('../../../../components/bottom-drawer/BottomDrawer', () => ({
+  BottomDrawer: ({
+    visible,
+    children,
+    footer
+  }: {
+    visible: boolean
+    children: ReactNode
+    footer?: ReactNode
+  }) =>
+    visible ? (
+      <div data-testid="mock-bottom-drawer">
+        {children}
+        {footer}
+      </div>
+    ) : null
+}))
+vi.mock('react-native-reanimated', async () => {
+  // @ts-expect-error TS7016: react-native-web ships no type declarations.
+  const rnw = await import('react-native-web')
+  return {
+    default: { View: rnw.View },
+    useSharedValue: (v: number) => ({ value: v }),
+    useAnimatedStyle: () => ({}),
+    withTiming: (v: number) => v,
+    Easing: { bezier: () => (t: number) => t },
+    ReduceMotion: { Never: 'never' }
+  }
+})
+vi.mock('lucide-react-native', () => {
+  const icon = () => null
+  return {
+    ArrowUp: icon,
+    ChevronDown: icon,
+    ChevronLeft: icon,
+    ChevronUp: icon,
+    CornerDownRight: icon,
+    EyeOff: icon,
+    Goal: icon,
+    ListEnd: icon,
+    MessageSquareText: icon,
+    Mic: icon,
+    Paperclip: icon,
+    Pencil: icon,
+    Plus: icon,
+    Quote: icon,
+    RotateCcw: icon,
+    Square: icon,
+    Trash2: icon,
+    X: icon
+  }
+})
+vi.mock(
+  '../quotes/use-mobile-native-chat-selection-quote',
+  async () => import('../quotes/use-mobile-native-chat-selection-quote.web')
+)
+vi.mock('../field/MobileNativeChatComposerAllocation', () => ({
+  MobileNativeChatComposerAllocation: ({ children }: { children: ReactNode }) => <>{children}</>,
+  useMobileNativeChatComposerAllocation: () => null
+}))
+vi.mock('../field/use-mobile-native-chat-composer-collapse', () => ({
+  useMobileNativeChatComposerCollapse: () => ({
+    frame: {},
+    field: {},
+    fade: {},
+    onContentLayout: () => {},
+    onSlotWidth: () => {}
+  })
+}))
+vi.mock('../field/MobileNativeChatComposerPromptSuggestionSurface', () => ({
+  MobileNativeChatComposerPromptSuggestionSurface: ({
+    ref,
+    value,
+    onChangeText
+  }: {
+    ref?: React.Ref<{ focus: () => void }>
+    value: string
+    onChangeText: (text: string) => void
+  }) => (
+    <textarea
+      data-testid="main-composer-input"
+      value={value}
+      ref={(el) => {
+        if (ref && typeof ref === 'object' && 'current' in ref) {
+          ;(ref as { current: { focus: () => void } | null }).current = el
+            ? { focus: () => el.focus() }
+            : null
+        }
+      }}
+      onChange={(e) => onChangeText(e.target.value)}
+    />
+  )
+}))
+vi.mock('../field/MobileNativeChatComposerModeRow', () => ({
+  MobileNativeChatComposerModeRow: () => null
+}))
+vi.mock('../attachments/MobileNativeChatComposerAttachments', () => ({
+  MobileNativeChatComposerAttachments: () => null
+}))
+vi.mock('../attachments/MobileNativeChatComposerAttachButton', () => ({
+  MobileNativeChatComposerAttachButton: () => null
+}))
+vi.mock('../menus/MobileNativeChatComposerMenu', () => ({
+  MobileNativeChatComposerSuggestions: () => null
+}))
+vi.mock('../menus/use-mobile-native-chat-mention-bots', () => ({
+  useMobileNativeChatMentionBots: () => undefined
+}))
+vi.mock('../../mcp/MobileNativeChatMcpTray', () => ({
+  MobileNativeChatMcpTray: () => null
+}))
+vi.mock('../../slack-mirror/MobileSlackMirrorItem', () => ({
+  MobileSlackMirrorItem: () => null
+}))
+vi.mock('../../usage/MobileNativeChatAccountUsageSheet', () => ({
+  MobileNativeChatAccountUsageSheet: () => null
+}))
+
+import type { TextInputInstance } from 'react-native'
+import { MobileNativeChatComposer } from '../MobileNativeChatComposer'
+import type { MobileNativeChatSendIntent } from '../delivery/mobile-native-chat-send'
+import {
+  closeMobileNativeChatTabDraft,
+  readMobileNativeChatDraftText,
+  returnMobileNativeChatInFlightSend,
+  setMobileNativeChatDraftText,
+  useMobileNativeChatDraft
+} from '../drafts/mobile-native-chat-draft-store'
+import { readMobileNativeChatDraftInputs } from '../drafts/mobile-native-chat-draft-inputs'
+import { beginMobileNativeChatInFlightSend } from '../delivery/mobile-native-chat-in-flight-sends'
+import { mobileNativeChatDraftDestination } from '../drafts/mobile-native-chat-draft-inputs'
+import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
+
+const roots: Root[] = []
+const openedScopes: string[] = []
+
+afterEach(() => {
+  keyboardDismiss.mockClear()
+  hapticsSelection.mockClear()
+  document.getSelection()?.removeAllRanges()
+  while (roots.length > 0) {
+    act(() => roots.pop()?.unmount())
+  }
+  while (openedScopes.length > 0) {
+    const scope = openedScopes.pop()
+    if (scope) {
+      closeMobileNativeChatTabDraft(scope)
+    }
+  }
+  document.body.replaceChildren()
+})
+
+function selectTextIn(element: Element): void {
+  const textNode = element.firstChild
+  if (!textNode) {
+    throw new Error('Expected text node inside element')
+  }
+  const range = document.createRange()
+  range.selectNodeContents(textNode)
+  const selection = document.getSelection()
+  act(() => {
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+    document.dispatchEvent(new Event('selectionchange'))
+  })
+}
+
+function click(el: Element | null): void {
+  if (!(el instanceof HTMLElement)) {
+    throw new Error('Expected clickable HTMLElement')
+  }
+  act(() => {
+    el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+    el.click()
+  })
+}
+
+function setTextareaValue(el: Element | null, value: string): void {
+  if (!(el instanceof HTMLTextAreaElement)) {
+    throw new Error('Expected HTMLTextAreaElement')
+  }
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
+  act(() => {
+    setter?.call(el, value)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
+function mountComposer(opts: {
+  scope: string
+  onSend: (text: string, intent?: MobileNativeChatSendIntent) => Promise<boolean>
+  initialText?: string
+  editSession?: { cancel: () => void; refuseCommand: (text: string) => boolean; locked: boolean }
+}) {
+  openedScopes.push(opts.scope)
+  if (opts.initialText !== undefined) {
+    act(() => {
+      setMobileNativeChatDraftText(opts.scope, opts.initialText!)
+    })
+  }
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  roots.push(root)
+  const mainFocusSpy = vi.fn()
+
+  function Harness() {
+    const value = useMobileNativeChatDraft(opts.scope)
+    const [editGeneration, setEditGeneration] = useState(0)
+    const inputRef = useRef<TextInputInstance | null>(null)
+    const wrappedRef = useRef<TextInputInstance | null>({
+      focus: mainFocusSpy
+    } as unknown as TextInputInstance)
+
+    return (
+      <div>
+        <div {...NATIVE_CHAT_QUOTE_SOURCE_PROPS} data-reply-id="reply-1">
+          <p data-testid="passage-1">safe to run during deployment</p>
+          <p data-testid="passage-2">affects all workspaces</p>
+        </div>
+        <MobileNativeChatComposer
+          draftScopeKey={opts.scope}
+          sendSurfaceId={opts.scope}
+          inputRef={opts.editSession ? inputRef : wrappedRef}
+          editSession={opts.editSession}
+          value={value}
+          onChangeText={(next) => {
+            setEditGeneration((n) => n + 1)
+            setMobileNativeChatDraftText(opts.scope, next)
+          }}
+          onSend={opts.onSend}
+          getSendCompletionGeneration={() => 0}
+          getComposerEditGeneration={() => editGeneration}
+        />
+      </div>
+    )
+  }
+
+  act(() => {
+    root.render(<Harness />)
+  })
+
+  return { container, mainFocusSpy }
+}
+
+describe('MobileNativeChatAnnotations end-to-end flow', () => {
+  it('supports multi-passage Comment -> Save in place -> Review/Edit/Delete -> Send all as one message', async () => {
+    const sent: Array<{ text: string; intent?: MobileNativeChatSendIntent }> = []
+    const onSend = vi.fn(async (text: string, intent?: MobileNativeChatSendIntent) => {
+      sent.push({ text, intent })
+      return true
+    })
+    const { container, mainFocusSpy } = mountComposer({
+      scope: 'host\0wt\0tab-e2e',
+      onSend
+    })
+
+    // Step 1: Select first passage and tap Comment.
+    selectTextIn(container.querySelector('[data-testid="passage-1"]')!)
+    expect(container.querySelector('[data-testid="selection-quote-tab"]')).not.toBeNull()
+    click(container.querySelector('[data-testid="selection-comment-button"]'))
+
+    // Selection is cleared, editor opens, main composer is NOT focused.
+    expect(document.getSelection()?.isCollapsed ?? true).toBe(true)
+    expect(container.querySelector('[data-testid="annotation-editor-sheet"]')).not.toBeNull()
+    expect(mainFocusSpy).not.toHaveBeenCalled()
+
+    // Save requires non-empty comment.
+    const saveButton = container.querySelector('[aria-label="Save"]')
+    expect(saveButton?.getAttribute('aria-disabled')).toBe('true')
+    setTextareaValue(
+      container.querySelector('[data-testid="annotation-editor-input"]'),
+      'Verify no table locks.'
+    )
+    click(container.querySelector('[aria-label="Save"]'))
+
+    // Editor closes, keyboard dismisses, main composer stays unfocused, tray shows 1 annotation.
+    expect(container.querySelector('[data-testid="annotation-editor-sheet"]')).toBeNull()
+    expect(keyboardDismiss).toHaveBeenCalled()
+    expect(mainFocusSpy).not.toHaveBeenCalled()
+    expect(container.querySelector('[data-testid="annotations-tray-tab"]')?.textContent).toContain(
+      '1 annotation'
+    )
+
+    // Step 2: Select second passage and save a second annotation.
+    selectTextIn(container.querySelector('[data-testid="passage-2"]')!)
+    click(container.querySelector('[data-testid="selection-comment-button"]'))
+    setTextareaValue(
+      container.querySelector('[data-testid="annotation-editor-input"]'),
+      'Scope to runtime workspace.'
+    )
+    click(container.querySelector('[aria-label="Save"]'))
+    expect(container.querySelector('[data-testid="annotations-tray-tab"]')?.textContent).toContain(
+      '2 annotations'
+    )
+
+    // Step 3: Open review sheet, edit #2, add a 3rd then delete #1, and Send all.
+    click(container.querySelector('[data-testid="annotations-tray-open"]'))
+    expect(container.querySelector('[data-testid="annotations-review-sheet"]')).not.toBeNull()
+    expect(container.querySelector('[data-testid="annotation-item-0"]')?.textContent).toContain(
+      'Verify no table locks.'
+    )
+    expect(container.querySelector('[data-testid="annotation-item-1"]')?.textContent).toContain(
+      'Scope to runtime workspace.'
+    )
+
+    click(container.querySelector('[data-testid="annotation-edit-1"]'))
+    expect(container.querySelector('[data-testid="annotation-editor-sheet"]')).not.toBeNull()
+    setTextareaValue(
+      container.querySelector('[data-testid="annotation-editor-input"]'),
+      'Scope strictly to the new runtime workspace.'
+    )
+    click(container.querySelector('[aria-label="Save"]'))
+
+    // Returns to review sheet with updated comment; delete item #0.
+    expect(container.querySelector('[data-testid="annotations-review-sheet"]')).not.toBeNull()
+    expect(container.querySelector('[data-testid="annotation-item-1"]')?.textContent).toContain(
+      'Scope strictly to the new runtime workspace.'
+    )
+    click(container.querySelector('[data-testid="annotation-delete-0"]'))
+    expect(container.querySelectorAll('[data-testid^="annotation-item-"]')).toHaveLength(1)
+
+    // Add optional prose in main composer and click Send all (1).
+    act(() => {
+      setMobileNativeChatDraftText('host\0wt\0tab-e2e', 'Please update this:')
+    })
+    await act(async () => {
+      click(container.querySelector('[data-testid="annotations-sheet-send-all"]'))
+    })
+
+    expect(onSend).toHaveBeenCalledTimes(1)
+    expect(sent[0]?.text).toBe(
+      [
+        'Please update this:',
+        '> affects all workspaces',
+        'Scope strictly to the new runtime workspace.'
+      ].join('\n\n')
+    )
+    expect(sent[0]?.intent?.annotations?.composerText).toBe('Please update this:')
+    expect(readMobileNativeChatDraftInputs('host\0wt\0tab-e2e').annotations).toHaveLength(0)
+    expect(container.querySelector('[data-testid="annotations-tray-tab"]')).toBeNull()
+  })
+
+  it('exempts slash commands and queued-edit mode from consuming or showing pending annotations', async () => {
+    const scope = 'host\0wt\0tab-command'
+    const onSend = vi.fn(async () => true)
+    const { container } = mountComposer({ scope, onSend })
+
+    // Create one annotation first.
+    selectTextIn(container.querySelector('[data-testid="passage-1"]')!)
+    click(container.querySelector('[data-testid="selection-comment-button"]'))
+    setTextareaValue(
+      container.querySelector('[data-testid="annotation-editor-input"]'),
+      'Keep this note.'
+    )
+    click(container.querySelector('[aria-label="Save"]'))
+    expect(readMobileNativeChatDraftInputs(scope).annotations).toHaveLength(1)
+
+    // Type /compact and press the main Send button -> annotation must NOT be attached or consumed.
+    act(() => {
+      setMobileNativeChatDraftText(scope, '/compact')
+    })
+    await act(async () => {
+      click(container.querySelector('[aria-label="Send message"]'))
+    })
+
+    expect(onSend).toHaveBeenCalledTimes(1)
+    expect(onSend).toHaveBeenCalledWith('/compact')
+    expect(readMobileNativeChatDraftInputs(scope).annotations).toHaveLength(1)
+
+    // Queued-edit composer must neither render the tray nor attach annotations.
+    const editSend = vi.fn(async () => true)
+    const editMount = mountComposer({
+      scope,
+      onSend: editSend,
+      initialText: 'Edited queued message',
+      editSession: { cancel: vi.fn(), refuseCommand: () => false, locked: false }
+    })
+    expect(editMount.container.querySelector('[data-testid="annotations-tray-tab"]')).toBeNull()
+  })
+
+  it('preserves annotations on rejected send and restores cleanly on in-flight return without duplicating Markdown into composerText', async () => {
+    const scope = 'host\0wt\0tab-rollback'
+    const onSend = vi.fn(async () => false)
+    const { container } = mountComposer({ scope, onSend, initialText: 'Keep my prose' })
+
+    selectTextIn(container.querySelector('[data-testid="passage-1"]')!)
+    click(container.querySelector('[data-testid="selection-comment-button"]'))
+    setTextareaValue(
+      container.querySelector('[data-testid="annotation-editor-input"]'),
+      'Do not lose this comment.'
+    )
+    click(container.querySelector('[aria-label="Save"]'))
+
+    await act(async () => {
+      click(container.querySelector('[data-testid="annotations-tray-send-all"]'))
+    })
+
+    // Rejected send leaves both original prose and annotation intact.
+    expect(onSend).toHaveBeenCalledTimes(1)
+    expect(readMobileNativeChatDraftText(scope)).toBe('Keep my prose')
+    const notes = readMobileNativeChatDraftInputs(scope).annotations
+    expect(notes).toHaveLength(1)
+
+    // Simulate an in-flight send returned after disconnect/reopen: prose restores raw, not expanded Markdown.
+    const inFlightId = beginMobileNativeChatInFlightSend(
+      {
+        draftKey: scope,
+        draftDestination: mobileNativeChatDraftDestination(scope),
+        draftEditGeneration: 0,
+        pendingKey: null,
+        normalizedText:
+          'Keep my prose\n\n> safe to run during deployment\n\nDo not lose this comment.',
+        boundary: { afterMessageId: null, afterMessageTimestamp: null },
+        sentAt: 1_000
+      },
+      'structured',
+      'Keep my prose\n\n> safe to run during deployment\n\nDo not lose this comment.',
+      {
+        intent: {
+          annotations: { items: notes, composerText: 'Keep my prose' }
+        }
+      }
+    )
+    act(() => {
+      setMobileNativeChatDraftText(scope, '')
+      returnMobileNativeChatInFlightSend(inFlightId!)
+    })
+
+    expect(readMobileNativeChatDraftText(scope)).toBe('Keep my prose')
+    expect(readMobileNativeChatDraftInputs(scope).annotations).toHaveLength(1)
+    expect(readMobileNativeChatDraftInputs(scope).annotations[0]?.comment).toBe(
+      'Do not lose this comment.'
+    )
+  })
+})

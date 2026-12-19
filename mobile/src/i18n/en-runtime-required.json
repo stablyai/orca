@@ -583,6 +583,10 @@
     }
   },
   "chat": {
+    "annotations": {
+      "count_one": "{{count}} annotation",
+      "count_other": "{{count}} annotations"
+    },
     "approval": {
       "allow": "Allow",
       "allowForSession": "Allow for this session",
