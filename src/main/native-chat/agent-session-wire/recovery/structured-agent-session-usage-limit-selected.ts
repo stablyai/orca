@@ -131,7 +131,7 @@ export class SelectedAccountChats {
       )
     }
     if (!cut || !eligible(id, cut)) {
-      if (!cut || !current() || this.context.available(id)) {
+      if (!cut || !current()) {
         finish()
       }
       return

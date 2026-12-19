@@ -287,9 +287,8 @@ it('excludes dispatched chat and terminal workers from offers and supports direc
       switchedAt: NOW + 1000,
       cutIds: new Set([rows[0].cutId])
     })
-    expect(
-      (await journal.reads.pendingSubmissions()).filter((x) => x.origin === 'host')
-    ).toHaveLength(1)
+    const pending = await journal.reads.pendingSubmissions()
+    expect(pending.filter((x) => x.origin === 'host')).toHaveLength(1)
   } finally {
     await rig.dispose()
   }
@@ -494,10 +493,8 @@ it.each([100, 1000])(
       updatedAt: 1,
       lastAuthenticatedAt: 1
     }))
-    expect(await usageLimitedAgents(runtime, query)).toMatchObject({
-      action: 'continue',
-      agents: []
-    })
+    const result = await usageLimitedAgents(runtime, query)
+    expect(result).toMatchObject({ action: 'continue', agents: [] })
     expect(scan).not.toHaveBeenCalled()
     await usageLimitedAgents(runtime, query, { switchedAt: 200 })
     expect([
@@ -588,7 +585,7 @@ function chatBatch(ids: string[], defer = new Set<string>()) {
   return { controller, active, sends, readCount: () => reads }
 }
 
-it('drains untouched selections before retrying two busy chats', async () => {
+it('drains untouched selections first and retries busy chats when room returns', async () => {
   const ids = ['one', 'two', 'three', 'four']
   const defer = new Set(ids.slice(0, 2))
   const { controller, sends, active } = chatBatch(ids, defer)
@@ -597,16 +594,19 @@ it('drains untouched selections before retrying two busy chats', async () => {
     const list = () => selected.list('codex', NOW, choice.current)
     await list()
     const cuts = (await list()).map((row) => row.cutId)
-    const pick = (values: string[]) => selected.enqueue({ ...choice, cutIds: new Set(values) })
-    await pick(cuts.slice(0, 3))
+    let room = true
+    const cutIds = new Set(cuts.slice(0, 3))
+    await selected.enqueue({ ...choice, cutIds, usable: () => room })
     expect(active.size).toBe(2)
     active.clear()
-    await pick(cuts.slice(3))
+    await selected.enqueue({ ...choice, cutIds: new Set(cuts.slice(3)) })
     expect(sends).toEqual(['three', 'four'])
-    await controller.tick()
-    await controller.tick()
     defer.clear()
     active.clear()
+    room = false
+    await controller.tick()
+    expect(sends).toEqual(['three', 'four'])
+    room = true
     await controller.tick()
     expect(sends.sort()).toEqual(ids.sort())
   } finally {
