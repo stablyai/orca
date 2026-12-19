@@ -49,6 +49,7 @@ const DEEPSEEK_CREDENTIALS_CHANNELS = [
   'deepseekCredentials:clearApiKey'
 ] as const
 
+const QUIBO_PROVIDER_CHANNELS = ['quiboProviders:getStatus'] as const
 const GROK_ACCOUNT_CHANNELS = ['grokAccounts:getStatus'] as const
 
 const CURSOR_ACCOUNT_CHANNELS = ['cursorAccounts:getStatus'] as const
@@ -99,6 +100,10 @@ export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimi
     registerDeepSeekCredentialsHandlers(rateLimits, ipc)
   })
 
+  registerLazyIpcHandleGroup(QUIBO_PROVIDER_CHANNELS, async (ipc) => {
+    const { registerQuiboProviderHandlers } = await import('../accounts/quibo-providers')
+    registerQuiboProviderHandlers(ipc)
+  })
   registerLazyIpcHandleGroup(GROK_ACCOUNT_CHANNELS, async (ipc) => {
     const { registerGrokAccountHandlers } = await import('../accounts/grok-accounts')
     registerGrokAccountHandlers(ipc)

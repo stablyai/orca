@@ -7,6 +7,7 @@ import type {
   CursorAccountsApi,
   DeepSeekCredentialsApi,
   GrokAccountsApi,
+  QuiboProvidersApi,
   MinimaxCredentialsApi,
   ZcodePlanCredentialsApi
 } from './api/agent-accounts/agent-account-api'
@@ -203,6 +204,7 @@ export type PreloadApi = {
   zcodePlanCredentials: ZcodePlanCredentialsApi
   deepseekCredentials: DeepSeekCredentialsApi
   grokAccounts: GrokAccountsApi
+  quiboProviders: QuiboProvidersApi
   cursorAccounts: CursorAccountsApi
   copilotAccounts: CopilotAccountsApi
   ssh: SshApi

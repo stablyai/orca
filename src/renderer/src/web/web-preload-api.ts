@@ -159,6 +159,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     zcodePlanCredentials: createZcodePlanCredentialsApi(),
     deepseekCredentials: createDeepSeekCredentialsApi(),
     grokAccounts: createGrokAccountsApi(),
+    quiboProviders: { getStatus: () => Promise.resolve(null) },
     cursorAccounts: createCursorAccountsApi(),
     copilotAccounts: createCopilotAccountsApi(),
     codexAccounts: createCodexAccountsApi(),
