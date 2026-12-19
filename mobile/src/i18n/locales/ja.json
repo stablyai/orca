@@ -10321,6 +10321,7 @@
     "closedSummary": "修正に役立つ、プライバシーに配慮したレポートを送信してください。",
     "uiErrorNotesPlaceholder": "任意: この UI エラーの前に何をしていましたか？",
     "closedNotesQuestion": "何をしていましたか?（任意）",
+    "notSent": "クラッシュレポートが送信されませんでした。接続を確認して、もう一度お試しください。",
     "details": "詳細",
     "sendReport": "レポートを送信",
     "dontSend": "送信しない"

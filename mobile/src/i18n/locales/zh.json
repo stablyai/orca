@@ -10321,6 +10321,7 @@
     "closedSummary": "发送保护隐私的报告，帮助我们修复问题",
     "uiErrorNotesPlaceholder": "可选：出现此界面错误前你在做什么？",
     "closedNotesQuestion": "你当时在做什么？（可选）",
+    "notSent": "错误报告未发送。请检查网络连接，然后重试",
     "details": "详情",
     "sendReport": "发送报告",
     "dontSend": "不发送"

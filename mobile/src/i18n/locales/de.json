@@ -10325,6 +10325,7 @@
     "closedSummary": "Sende einen datenschutzfreundlichen Bericht, damit wir das beheben können.",
     "uiErrorNotesPlaceholder": "Optional: Welche Aktionen wurden vor diesem Fehler in der Benutzeroberfläche ausgeführt?",
     "closedNotesQuestion": "Was hast du gerade gemacht? (optional)",
+    "notSent": "Absturzbericht nicht gesendet. Prüfe deine Verbindung und versuche es erneut.",
     "sendReport": "Bericht senden",
     "dontSend": "Nicht senden"
   }

@@ -10538,6 +10538,7 @@
     "closedSummary": "Envie um relatório que protege sua privacidade para podermos corrigir isso.",
     "uiErrorNotesPlaceholder": "Opcional: o que você estava fazendo antes deste erro de UI?",
     "closedNotesQuestion": "O que você estava fazendo? (opcional)",
+    "notSent": "O relatório de falha não foi enviado. Verifique sua conexão e tente novamente.",
     "details": "Detalhes",
     "sendReport": "Enviar relatório",
     "dontSend": "Não enviar"
