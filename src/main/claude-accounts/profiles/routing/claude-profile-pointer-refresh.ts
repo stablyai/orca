@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { renameSync, writeSync } from 'node:fs'
 import { open, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { writePluginFileAtomically } from '../../../plugins/installation/plugin-atomic-file-write'
-import { retryWindowsRenameWithBackoff } from '../../../../shared/file-write/windows-retry-file-operations'
+import {
+  renameFileWithWindowsRetry,
+  retryWindowsRenameWithBackoff
+} from '../../../../shared/file-write/windows-retry-file-operations'
 import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '../../../../shared/agent-accounts/agent-account-pin'
 import type { ClaudeProjectPinRouter } from './claude-profile-project-pin'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
@@ -125,7 +127,15 @@ export async function refreshPinnedClaudePointers(
         let found = current
         let home = await refreshedHome(router, accountId)
         while (!retired && found !== home) {
-          if (await publishUnlessNewer(pointer, home, epoch)) {
+          const since = epoch
+          const commit = (temporary: string): boolean =>
+            renameFileWithWindowsRetry(
+              temporary,
+              pointer,
+              () => pointerEpochs.get(pointer) === since,
+              1
+            )
+          if (await publishUnlessNewer(pointer, home, commit)) {
             break
           }
           // A launch published meanwhile; recheck from what it wrote.
@@ -212,24 +222,18 @@ async function retiredByUnfinishedRemoval(
   )
 }
 
-/** The epoch check and the rename run in one synchronous step, like a launch's publication, so a
+/** `commit` checks the epoch and renames in one synchronous step, like a launch's publication, so a
  *  newer one is never overwritten by this older route, even briefly; Windows retry waits are async. */
 async function publishUnlessNewer(
   pointer: string,
   home: string,
-  epoch: number | undefined
+  commit: (temporary: string) => boolean
 ): Promise<boolean> {
   const temporary = `${pointer}.${process.pid}.${randomUUID()}.tmp`
   let published = false
   try {
     await writeFile(temporary, home, { encoding: 'utf8', mode: 0o600 })
-    published = await retryWindowsRenameWithBackoff(() => {
-      if (pointerEpochs.get(pointer) !== epoch) {
-        return false
-      }
-      renameSync(temporary, pointer)
-      return true
-    })
+    published = await retryWindowsRenameWithBackoff(() => commit(temporary))
     return published
   } finally {
     if (!published) {
@@ -251,9 +255,9 @@ async function refuseUnrefreshedPointer(pointer: string, epoch: number | undefin
   try {
     const handle = await open(pointer, 'r+')
     try {
-      // Checked and written in one step: an empty route a launch published since is legitimate.
+      // Checked as the write is issued: an empty route a launch published since is legitimate.
       if ((await handle.stat()).size === 0 && pointerEpochs.get(pointer) === epoch) {
-        writeSync(handle.fd, UNREFRESHED_POINTER, 0)
+        await handle.write(UNREFRESHED_POINTER, 0)
       }
     } finally {
       await handle.close()
