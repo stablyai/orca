@@ -109,6 +109,29 @@ describe('the local copies of moved automations', () => {
     expect(local.flushPendingOrThrowAsync).not.toHaveBeenCalled()
   })
 
+  it('advances the next run of each copy it turns back on, and only those', async () => {
+    const here = new Map([
+      ['auto-1', false],
+      ['auto-2', true]
+    ])
+    const advanced: string[] = []
+    await applyWslMoveAutomationStatesHere(
+      {
+        listHere: () => [...here].map(([id, enabled]) => ({ id, enabled })),
+        setHere: (updates) => {
+          for (const { id, enabled } of updates) {
+            here.set(id, enabled)
+          }
+          return { applied: [...updates] }
+        },
+        advanceHere: (ids) => advanced.push(...ids),
+        flushHere: async () => {}
+      },
+      { 'auto-1': true, 'auto-2': false }
+    )
+    expect(advanced).toEqual(['auto-1'])
+  })
+
   it('reverts local writes and rejects when flushing local automations fails', async () => {
     const here = new Map([
       ['auto-1', false],
