@@ -65,8 +65,10 @@ export function renderListItems(
           (item.blankBefore ? ` ${BLANK_BEFORE_ATTRIBUTE}=""` : '')
         if (kind === 'task') {
           const checked = item.task === true
+          const numberAttr =
+            item.orderedNumber === null ? '' : ` data-list-number="${item.orderedNumber}"`
           return (
-            `<li data-checked="${String(checked)}"${blockAttrs}><label contenteditable="false">` +
+            `<li data-checked="${String(checked)}"${numberAttr}${blockAttrs}><label contenteditable="false">` +
             `<input type="checkbox" ${checked ? 'checked ' : ''}${scope.editable ? '' : 'disabled '}/>` +
             `</label><div>${itemContent(item, renderBlocks)}${children}</div></li>`
           )

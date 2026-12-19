@@ -847,7 +847,8 @@
     "import": {
       "unavailableInWeb": "Web istemcisinde tarayıcı verileri içe aktarılamaz.",
       "menuItem": "Tarayıcı verilerini içe aktar…",
-      "fileImported": "Dosyadan {{count}} çerez içe aktarıldı.",
+      "fileImported_one": "Dosyadan {{count}} çerez içe aktarıldı.",
+      "fileImported_other": "Dosyadan {{count}} çerez içe aktarıldı.",
       "category": {
         "passwords": "Kayıtlı parolalar",
         "cookies": "Çerezler",
@@ -21013,9 +21014,10 @@
             "3ccd29d771": "{{value0}} profiline geçildi",
             "569bce8eb1": "Oluştur",
             "bf648471c5": "Oluşturuluyor…",
-            "53bbe3dab4": "Dosyadan {{value0}} çerez içe aktarıldı.",
-            "c5f0e4d3b2a1": "{{value1}} ({{value2}}) konumundan {{value0}} çerez içe aktarıldı.",
-            "d6a1f5e4c3b2": "{{value1}} konumundan {{value0}} çerez içe aktarıldı.",
+            "c5f0e4d3b2a1_one": "{{value1}} ({{value2}}) konumundan {{value0}} çerez içe aktarıldı.",
+            "c5f0e4d3b2a1_other": "{{value1}} ({{value2}}) konumundan {{value0}} çerez içe aktarıldı.",
+            "d6a1f5e4c3b2_one": "{{value1}} konumundan {{value0}} çerez içe aktarıldı.",
+            "d6a1f5e4c3b2_other": "{{value1}} konumundan {{value0}} çerez içe aktarıldı.",
             "zoom": "Yakınlaştırma",
             "zoomOut": "Uzaklaştır",
             "zoomIn": "Yakınlaştır",
@@ -28790,9 +28792,8 @@
   },
   "mediaPreview": {
     "frameLimit": "En fazla 8 kare. Başka bir kareyi işaretlemek için bir karedeki notları kaldırın.",
-    "notesCount": "Notlar ({{count}})",
-    "saveAndReturn": "Kaydet ve sekmeye dön",
-    "tabNotes": "Notlar bu sekmeyi kapatana kadar burada kalır.",
+    "notesCount": "Notları düzenle ({{count}})",
+    "saveAndSend": "Notları kaydet ve gönder",
     "unavailable": "Bu medya dosyası oynatılamıyor. Dosya kullanılamıyor olabilir veya desteklenmeyen bir codec kullanıyor olabilir."
   },
   "workspace": {
@@ -30185,11 +30186,14 @@
       "move": "{{distro}} ana bilgisayarına taşı…",
       "remove": "Orca'dan kaldır…",
       "refusal": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın.",
-      "folderTurnOnWhy": "Orca artık WSL klasörlerini Windows üzerinden açmıyor. WSL ana bilgisayarlarını açın, ardından kullanmaya devam etmek için bu klasör çalışma alanlarını {{distro}} ana bilgisayarına taşıyın veya Orca’dan kaldırın. Dosyalarınız olduğu yerde kalır.",
-      "turnOnWhy": "Orca artık WSL projelerini Windows’tan açmıyor. WSL ana bilgisayarlarını açın, ardından kullanmaya devam etmek için bu projeyi {{distro}} ana bilgisayarına taşıyın veya Orca’dan kaldırın. Dosyalarınız olduğu yerde kalır.",
+      "folderRestartWhy": "WSL ana bilgisayarları kapalı. Bu klasör çalışma alanlarını yeniden Windows’tan açmak için Orca’yı yeniden başlatın veya Orca’dan kaldırın. Dosyalarınız olduğu yerde kalır.",
+      "restartWhy": "WSL ana bilgisayarları kapalı. Bu projeyi yeniden Windows’tan açmak için Orca’yı yeniden başlatın veya Orca’dan kaldırın. Dosyalarınız olduğu yerde kalır.",
       "folderWsl1": "{{distro}}, Orca ana bilgisayarı çalıştıramayan WSL 1’i kullanıyor. {{command}} ile dönüştürün, ardından bu klasör çalışma alanlarını ana bilgisayarına taşıyın veya Orca’dan kaldırın.",
       "folderPausedWhy": "Orca artık WSL klasörlerini Windows üzerinden açmıyor ve WSL ana bilgisayarlarına taşıma şu an duraklatıldı. Bu klasör çalışma alanlarını Orca’dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
-      "pausedWhy": "Orca artık WSL projelerini Windows’tan açmıyor ve WSL ana bilgisayarlarına taşıma şu an duraklatıldı. Bu projeyi Orca’dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır."
+      "pausedWhy": "Orca artık WSL projelerini Windows’tan açmıyor ve WSL ana bilgisayarlarına taşıma şu an duraklatıldı. Bu projeyi Orca’dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
+      "wayBack": "WSL projelerini şimdilik Windows’tan açmak için Ayarlar’da WSL ana bilgisayarlarını kapatın, ardından Orca’yı yeniden başlatın.",
+      "restart": "Orca’yı yeniden başlat",
+      "openSettings": "WSL ana bilgisayarı ayarlarını aç"
     },
     "undo": {
       "spawnFenced": "Bu proje bu bilgisayara geri taşınıyor; terminalleri burada başlar."

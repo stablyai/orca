@@ -33,26 +33,31 @@ function admit(state: HookListenerState, entry: ReturnType<typeof compatibleHook
   })
 }
 
-it.each(['codebuddy', 'qoder', 'qoder-cn'] as const)(
-  'keeps the StopFailure verdict when %s emits idle_prompt or SessionEnd',
-  (source) => {
+it.each(
+  (['codebuddy', 'qoder', 'qoder-cn'] as const).flatMap((source) => [
+    { source, end: { hook_event_name: 'StopFailure' }, verdict: 'failure' },
+    { source, end: { hook_event_name: 'Stop', is_interrupt: true }, verdict: 'cancellation' }
+  ])
+)(
+  'keeps the $verdict verdict when $source emits idle_prompt or SessionEnd',
+  ({ source, end, verdict }) => {
     const state = createHookListenerState()
-    const failed = compatibleHook(state, source, { hook_event_name: 'StopFailure' })
-    expect(agentMainAgentVerdict(failed.payload)).toBe('failure')
-    admit(state, failed)
+    const ended = compatibleHook(state, source, end)
+    expect(agentMainAgentVerdict(ended.payload)).toBe(verdict)
+    admit(state, ended)
 
     const idlePrompt = compatibleHook(state, source, {
       hook_event_name: 'Notification',
       notification_type: 'idle_prompt'
     })
-    expect(agentMainAgentVerdict(idlePrompt.payload)).toBe('failure')
+    expect(agentMainAgentVerdict(idlePrompt.payload)).toBe(verdict)
     admit(state, idlePrompt)
 
     const sessionEnd = compatibleHook(state, source, {
       hook_event_name: 'SessionEnd',
       reason: 'prompt_input_exit'
     })
-    expect(agentMainAgentVerdict(sessionEnd.payload)).toBe('failure')
+    expect(agentMainAgentVerdict(sessionEnd.payload)).toBe(verdict)
   }
 )
 

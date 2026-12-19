@@ -53,7 +53,9 @@ export async function openBotGroup(group: BotGroup, roomId?: string): Promise<bo
   cancelPendingBotThreadOpen()
   const intent = watchChatOpenIntent()
   const label = botGroupRoomLabel(group, roomId === group.id ? undefined : roomId)
-  return openBotGroupRoom(group, roomId, label, () => !intent.moved()).finally(intent.stop)
+  return openBotGroupRoom(group, roomId, label, () => !intent.moved(), undefined, 'shown').finally(
+    intent.stop
+  )
 }
 
 /** A new thread in the group, opened in its own room tab beside the others. */
@@ -77,7 +79,7 @@ export async function startBotGroupThread(group: BotGroup): Promise<void> {
       return
     }
     if (!roomTab(useAppStore.getState(), saved, threadId)) {
-      addRoomTab(saved, threadId, label, false)
+      await addRoomTab(saved, threadId, label, false)
     }
   } finally {
     intent.stop()
@@ -100,7 +102,8 @@ export async function openBotGroupRoom(
   requestedRoomId: string | undefined,
   label: string,
   current: () => boolean,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  completion: 'submitted' | 'shown' = 'submitted'
 ): Promise<boolean> {
   try {
     await waitForPromiseWithSignal(
@@ -147,13 +150,19 @@ export async function openBotGroupRoom(
       : roomTab(state, group, roomId)
   if (existing) {
     showRoomTab(workspace, existing.id, group.hostId)
-  } else {
-    addRoomTab(group, roomId, label, true)
+    return true
   }
-  return true
+  return addRoomTab(group, roomId, label, true, signal, completion)
 }
 
-function addRoomTab(group: BotGroup, roomId: string, label: string, activate: boolean): void {
+async function addRoomTab(
+  group: BotGroup,
+  roomId: string,
+  label: string,
+  activate: boolean,
+  signal?: AbortSignal,
+  completion: 'submitted' | 'shown' = 'submitted'
+): Promise<boolean> {
   const workspace = folderWorkspaceKey(group.folderWorkspaceId)
   const state = useAppStore.getState()
   const drawHere = (select: boolean, tabId?: string): string =>
@@ -170,7 +179,7 @@ function addRoomTab(group: BotGroup, roomId: string, label: string, activate: bo
     const tabId = createBrowserUuid()
     // Workspace activation ends the lookup intent. Keep the tab's focus request live until its frame arrives.
     const focus = activate ? watchChatOpenIntent() : null
-    const shouldFocus = () => focus !== null && !focus.moved()
+    const shouldFocus = () => focus !== null && !focus.moved() && !signal?.aborted
     const sent = openContentTabThroughLayoutOwner(state, {
       worktreeId: workspace,
       entityId: roomId,
@@ -187,19 +196,29 @@ function addRoomTab(group: BotGroup, roomId: string, label: string, activate: bo
           showRoomTab(workspace, shownId, group.hostId)
         }
       },
-      drawHere: () => drawHere(shouldFocus(), tabId)
+      drawHere: () => (signal?.aborted ? null : drawHere(shouldFocus(), tabId))
     })
+    if (sent && completion === 'shown') {
+      const pending = new Promise<string | null>((resolve) => afterPendingTab(tabId, resolve))
+      try {
+        const shownId = await waitForPromiseWithSignal(pending, signal)
+        return shownId !== null && shouldFocus()
+      } finally {
+        focus?.stop()
+      }
+    }
     if (focus) {
       afterPendingTab(tabId, focus.stop)
     }
     if (sent) {
-      return
+      return true
     }
   }
   const drawn = drawHere(activate)
   if (activate) {
     showRoomTab(workspace, drawn, group.hostId)
   }
+  return true
 }
 
 /** The room in front, the group's or a thread's, for the sidebar's current row. */

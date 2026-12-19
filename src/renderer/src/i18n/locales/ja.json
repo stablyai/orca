@@ -19919,9 +19919,8 @@
             "3ccd29d771": "{{value0}} プロファイルに切り替えました",
             "569bce8eb1": "作成",
             "bf648471c5": "作成中…",
-            "53bbe3dab4": "ファイルから {{value0}} 個の Cookie をインポートしました。",
-            "c5f0e4d3b2a1": "{{value1}} ({{value2}}) から {{value0}} 件の Cookie をインポートしました。",
-            "d6a1f5e4c3b2": "{{value1}} から {{value0}} 件の Cookie をインポートしました。",
+            "c5f0e4d3b2a1_other": "{{value1}} ({{value2}}) から {{value0}} 件の Cookie をインポートしました。",
+            "d6a1f5e4c3b2_other": "{{value1}} から {{value0}} 件の Cookie をインポートしました。",
             "zoom": "ズーム",
             "zoomOut": "縮小",
             "zoomIn": "拡大",
@@ -26401,7 +26400,7 @@
     "import": {
       "unavailableInWeb": "Web クライアントではブラウザーのデータをインポートできません。",
       "menuItem": "ブラウザーのデータをインポート…",
-      "fileImported": "ファイルから {{count}} 件の Cookie をインポートしました。",
+      "fileImported_other": "ファイルから {{count}} 件の Cookie をインポートしました。",
       "category": {
         "passwords": "保存済みのパスワード",
         "cookies": "Cookie",
@@ -28620,9 +28619,8 @@
   },
   "mediaPreview": {
     "frameLimit": "最大8フレームです。別のフレームにメモを付けるには、いずれかのフレームのメモを削除してください。",
-    "notesCount": "メモ ({{count}})",
-    "saveAndReturn": "保存してタブに戻る",
-    "tabNotes": "このタブを閉じるまでメモは保持されます。",
+    "notesCount": "メモを編集 ({{count}})",
+    "saveAndSend": "メモを保存して送信",
     "unavailable": "このメディアファイルを再生できません。ファイルが利用できないか、コーデックが対応していない可能性があります。"
   },
   "projectBoard": {
@@ -30272,11 +30270,14 @@
       "move": "{{distro}} ホストに移動…",
       "remove": "Orca から削除…",
       "refusal": "Windows から開いている {{distro}} のプロジェクトはオフラインです。{{distro}} ホストに移動するか、Orca から削除してください。",
-      "folderTurnOnWhy": "Orca は Windows から WSL のフォルダーを開かなくなりました。引き続き使うには、WSL ホストをオンにしてからこれらのフォルダーワークスペースを {{distro}} ホストに移動するか、Orca から削除してください。ファイルはそのまま残ります。",
-      "turnOnWhy": "Orca は WSL プロジェクトを Windows から開かなくなりました。引き続き使うには、WSL ホストをオンにしてからこのプロジェクトを {{distro}} ホストに移動するか、Orca から削除してください。ファイルはそのまま残ります。",
+      "folderRestartWhy": "WSL ホストはオフです。Orca を再起動すると、これらのフォルダーワークスペースを再び Windows から開けます。Orca から削除することもできます。ファイルはそのまま残ります。",
+      "restartWhy": "WSL ホストはオフです。Orca を再起動すると、このプロジェクトを再び Windows から開けます。Orca から削除することもできます。ファイルはそのまま残ります。",
       "folderWsl1": "{{distro}} は WSL 1 を使用しているため、Orca ホストを実行できません。{{command}} で変換してからこれらのフォルダーワークスペースをホストに移動するか、Orca から削除してください。",
       "folderPausedWhy": "Orca は Windows から WSL のフォルダーを開かなくなりました。WSL ホストへの移動は現在一時停止しています。これらのフォルダーワークスペースは Orca から削除できます。ファイルはそのまま残ります。",
-      "pausedWhy": "Orca は WSL プロジェクトを Windows から開かなくなりました。WSL ホストへの移動は現在一時停止しています。このプロジェクトは Orca から削除できます。ファイルはそのまま残ります。"
+      "pausedWhy": "Orca は WSL プロジェクトを Windows から開かなくなりました。WSL ホストへの移動は現在一時停止しています。このプロジェクトは Orca から削除できます。ファイルはそのまま残ります。",
+      "wayBack": "当面 WSL プロジェクトを Windows から開くには、設定で WSL ホストをオフにしてから Orca を再起動してください。",
+      "restart": "Orca を再起動",
+      "openSettings": "WSL ホストの設定を開く"
     },
     "undo": {
       "spawnFenced": "このプロジェクトはこのコンピュータへ戻している途中です。ターミナルはここで起動されます。"
