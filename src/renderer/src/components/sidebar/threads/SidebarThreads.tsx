@@ -244,7 +244,6 @@ export default function SidebarThreads({
         }}
         actions={
           <>
-            <ThreadDisplayMenu />
             <NewThreadButton busy={busy} launch={launch} />
             <ThreadDestinationPicker
               store={storeData}
@@ -252,6 +251,7 @@ export default function SidebarThreads({
               isBot={isBotWorkspace}
               launch={launch}
             />
+            <ThreadDisplayMenu />
           </>
         }
       />

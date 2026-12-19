@@ -33,9 +33,9 @@ export const rows = defineFixture({
         sectionId="threads"
         actions={
           <>
-            <ThreadDisplayMenu />
             <NewThreadButton busy={false} launch={() => {}} />
             <SamplePicker />
+            <ThreadDisplayMenu />
           </>
         }
       />
