@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { JiraProjectReference } from '../../../../../shared/jira/jira-project-reference'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -24,8 +24,13 @@ export function RepositoryJiraProjectSection({
   const source = useMemo(() => taskSourceRuntimeTarget({ hostId }), [hostId])
   const inventory = useJiraProjectInventory(source, true)
   const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
   const [error, setError] = useState<string | null>(null)
   const applyProject = async (project: JiraProjectReference | null) => {
+    if (savingRef.current) {
+      return
+    }
+    savingRef.current = true
     setSaving(true)
     setError(null)
     try {
@@ -57,6 +62,7 @@ export function RepositoryJiraProjectSection({
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught))
     } finally {
+      savingRef.current = false
       setSaving(false)
     }
   }
