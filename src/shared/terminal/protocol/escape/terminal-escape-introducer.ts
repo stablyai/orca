@@ -28,7 +28,7 @@ export function classifyTerminalEscapeIntroducer(code: number): TerminalEscapeIn
   return 'final'
 }
 
-/** The index of the sequence's last code unit, or -1 when the input ends first. */
+/** The last consumed code unit, or -1 when the input ends before the sequence does. */
 export function findTerminalEscapeSequenceEnd(
   value: string,
   escapeIndex: number,
@@ -54,6 +54,19 @@ export function findTerminalEscapeSequenceEnd(
       }
     }
     return -1
+  }
+  if (introducer === 'intermediate') {
+    let index = escapeIndex + 2
+    let code = value.charCodeAt(index)
+    while (code >= 0x20 && code <= 0x2f) {
+      index += 1
+      code = value.charCodeAt(index)
+    }
+    if (index === value.length) {
+      return -1
+    }
+    // Leave an interrupting ESC or control byte for the caller to process.
+    return code >= 0x30 && code <= 0x7e ? index : index - 1
   }
   return escapeIndex + 1
 }

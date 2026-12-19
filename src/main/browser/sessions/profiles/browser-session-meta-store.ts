@@ -18,6 +18,7 @@ export type PendingBrowserCookieImport =
 // Retain per-profile userAgentMode for rollback.
 export type BrowserSessionMeta = {
   defaultSource: BrowserSessionProfile['source']
+  defaultProfileId: string | null
   pendingCookieDbPath: string | null
   pendingCookieImports: Record<string, PendingBrowserCookieImport>
   profiles: BrowserSessionProfile[]
@@ -74,6 +75,7 @@ function copyIdLists(byProfileId: Record<string, string[]>): Record<string, stri
 function emptyBrowserSessionMeta(): BrowserSessionMeta {
   return {
     defaultSource: null,
+    defaultProfileId: null,
     pendingCookieDbPath: null,
     pendingCookieImports: {},
     profiles: [],
@@ -137,8 +139,15 @@ function parseBrowserSessionMeta(
   if (legacyPendingCookieDbPath && !pendingCookieImports[defaultPartition]) {
     pendingCookieImports[defaultPartition] = legacyPendingCookieDbPath
   }
+  const defaultProfileId =
+    typeof data?.defaultProfileId === 'string' &&
+    data.defaultProfileId.length > 0 &&
+    data.defaultProfileId !== 'default'
+      ? data.defaultProfileId
+      : null
   const meta: BrowserSessionMeta = {
     defaultSource: data?.defaultSource ?? null,
+    defaultProfileId,
     pendingCookieDbPath: legacyPendingCookieDbPath,
     pendingCookieImports,
     profiles: Array.isArray(data?.profiles) ? data.profiles : [],
@@ -317,6 +326,7 @@ export function forgetBrowserSessionProfileMeta(
   delete pinnedExtensionIdsByProfileId[profile.id]
   return {
     profiles: meta.profiles.filter((entry) => entry?.id !== profile.id),
+    ...(meta.defaultProfileId === profile.id ? { defaultProfileId: null } : {}),
     ...forgetPendingBrowserCookieImport(meta, profile.partition, defaultPartition),
     enabledExtensionIdsByProfileId,
     pinnedExtensionIdsByProfileId

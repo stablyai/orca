@@ -69,4 +69,26 @@ describe('mobileNativeChatStepCommandDetail', () => {
     expect(label.target).not.toBe(inner)
     expect(mobileNativeChatStepCommandDetail(label)).toBe(inner)
   })
+
+  it('opens a generic row to the full command it carries, so its chevron never leads to an empty sheet', () => {
+    const command = 'echo '.padEnd(160, 'x')
+    const label = nativeChatToolLineLabel({
+      type: 'tool-call',
+      name: 'Run long shell',
+      input: { command },
+      state: 'running'
+    })
+    expect(label.command).toBe(false)
+    expect(label.target).not.toBe(command)
+    expect(mobileNativeChatStepCommandDetail(label)).toBe(command)
+
+    const plain = nativeChatToolLineLabel({
+      type: 'tool-call',
+      name: 'Run long shell',
+      input: { query: 'nothing to run' },
+      state: 'running'
+    })
+    expect(plain.commandDetail).toBeNull()
+    expect(mobileNativeChatStepCommandDetail(plain)).toBeNull()
+  })
 })

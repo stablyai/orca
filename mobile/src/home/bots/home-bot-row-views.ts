@@ -2,7 +2,6 @@
 import type { BotGroup } from '../../../../src/shared/bots/bot-group-schema'
 import { botGroupStatusOf } from '../../../../src/shared/bots/bot-group-status'
 import { foldBotStatus, type BotRowStatus } from '../../../../src/shared/bots/bot-row-status'
-import { botGroupMemberBots } from '../../../../src/shared/bots/bot-sidebar-entries'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -12,7 +11,7 @@ import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/ca
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
 import { agentStatusGroup, listedAgentVerdict } from '../../agents/agent-list-rows'
 import type { BotComputerAnswer } from '../../bots/bot-link-host-reads'
-import { mobileBotAvatarSource, type MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
+import { mobileBotGroupFaces, type MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import type { PhoneBot } from '../../bots/host-bots-operations'
 import {
   mobileBotGroupLine,
@@ -119,11 +118,9 @@ export function ownAgentsByPane(
 
 const NO_REPO_HOSTS: ReadonlyMap<string, ExecutionHostId> = new Map()
 
-/** One paired computer's bots' own workers' counts by home worktree id, from Home's worktree read:
- *  its own rows only, so a relayed server's bot, and a worker on a server, count none here. */
-export function workersByHome(
-  info: HostWorktreeInfo | undefined
-): (homeWorktreeId: string, others?: BotOthersWork) => BotWorkspaceLiveCounts | undefined {
+/** One paired computer's bots' own workers' counts by home worktree id, from Home's worktree read.
+ *  Passes lineage stores so stamped and cross-machine workers match the phone's Bots list. */
+export function workersByHome(info: HostWorktreeInfo | undefined, ownInstallationId?: string) {
   const rows = info?.rows ?? []
   const hostOf = (row: Worktree) => resolveWorktreeHostId(row, NO_REPO_HOSTS)
   const homes = new Map(
@@ -131,13 +128,13 @@ export function workersByHome(
   )
   const lineageOf = lazyHostBotLineage(
     rows,
-    undefined,
+    ownInstallationId ? { ownInstallationId, servers: [] } : undefined,
     hostOf,
     new Map([[LOCAL_EXECUTION_HOST_ID, info?.workspaceLineage ?? {}]])
   )
-  return (homeWorktreeId, others) => {
+  return (homeWorktreeId: string, bot: PhoneBot, others?: BotOthersWork) => {
     const home = homes.get(homeWorktreeId)
-    return home && hostBotWorkerCounts(home, lineageOf(), others)
+    return home && hostBotWorkerCounts(home, bot.folderWorkspaceId, lineageOf(), bot.id, others)
   }
 }
 
@@ -251,18 +248,14 @@ export function botRow(
 export function groupRow(
   place: Place,
   group: BotGroup,
-  bots: readonly PhoneBot[] | ReadonlyMap<string, PhoneBot>,
+  bots: readonly PhoneBot[],
   agentOf: (paneKey: string) => RuntimeWorktreeAgentRow | undefined,
   unread: boolean,
   now: number,
   t: Translate
 ): HomeBotRow {
-  const faces = botGroupMemberBots(group, bots).map((bot) => ({
-    id: bot.id,
-    name: bot.name,
-    avatar: mobileBotAvatarSource(bot, place.computerKey)
-  }))
-  const line = mobileBotGroupLine(group, faces.length + (group.remoteMembers?.length ?? 0), t)
+  const faces = mobileBotGroupFaces(group, bots, place.computerKey)
+  const line = mobileBotGroupLine(group, faces.length, t)
   return {
     kind: 'group',
     key: `${place.placeKey}\ngroup:${group.id}`,
@@ -315,7 +308,6 @@ export function keptRows(
     }
   }
   const bots = answer.bots
-  const botsById = groups.length > 0 ? new Map(bots.map((bot) => [bot.id, bot])) : undefined
   return [
     ...bots.map((bot): HomeBotRow => ({
       ...kept(`${place.placeKey}\nbot:${bot.id}`, bot.name),
@@ -329,11 +321,7 @@ export function keptRows(
       ...kept(`${place.placeKey}\ngroup:${group.id}`, group.name),
       kind: 'group',
       group,
-      faces: botGroupMemberBots(group, botsById ?? bots).map((bot) => ({
-        id: bot.id,
-        name: bot.name,
-        avatar: mobileBotAvatarSource(bot, place.computerKey)
-      })),
+      faces: mobileBotGroupFaces(group, bots, place.computerKey),
       dot: null
     }))
   ]

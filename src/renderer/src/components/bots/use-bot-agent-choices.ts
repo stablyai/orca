@@ -39,7 +39,8 @@ export function useBotAgentMenu(
       : target
   }, [hostId])
   const { model, preferences } = useAgentMenuObservation(home, open, detection, {
-    offerAgentSetup: true
+    offerAgentSetup: true,
+    includeChatOnlyInstalled: true
   })
   const hostDefault = preferences.defaultTuiAgent
   return {
