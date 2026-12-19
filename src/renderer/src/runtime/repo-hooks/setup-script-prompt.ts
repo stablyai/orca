@@ -229,13 +229,13 @@ export function buildImportedHookSettings(
     ...defaults,
     ...current,
     setupRunPolicy: current?.setupRunPolicy ?? defaults.setupRunPolicy,
-    // Imported local commands need authority unless a shared hook exists, in which case run-both preserves it.
+    // Why: leave local-only implicit so clearing the imported script falls back to orca.yaml.
     commandSourcePolicy:
       current?.commandSourcePolicy === 'local-only'
         ? 'local-only'
         : hasSharedHooks
           ? 'run-both'
-          : 'local-only',
+          : undefined,
     scripts: {
       ...defaults.scripts,
       ...current?.scripts,

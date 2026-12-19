@@ -18,6 +18,17 @@ import {
 } from '../runtime/agent-session/launch/structured-agent-launch-support'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
+import { agentCliPackageManager, type AgentCliPackageManager } from './agent-cli-package-manager'
+import { systemPackageFor } from './agent-cli-system-package'
+import { nixConfigurationPackage } from './agent-cli-nix-configuration'
+import {
+  isMiseBinary,
+  isMiseShim,
+  miseShimTarget,
+  miseToolFor,
+  type MiseTool
+} from './agent-cli-mise-tool'
+import { voltaShim } from './agent-cli-volta-package'
 
 export type AgentCliUpdateSettings = LaunchEnvironmentSettings &
   Partial<
@@ -27,10 +38,20 @@ export type AgentCliUpdateSettings = LaunchEnvironmentSettings &
     >
   >
 
+/** What its package manager says of an install: its version, the one on offer, and the upgrade. */
+export type ManagedPackage = Omit<MiseTool, 'installedVersion'> & {
+  /** Absent when the manager names the command itself, so versions needn't match to prove it. */
+  installedVersion?: string
+  /** The manager's shim dispatches this command directly, so it always owns the plan and release check. */
+  ownsCommand?: true
+}
+
 export type OwnAgentCli = {
   program: string
   /** The installed file behind any PATH link, which says how it was installed. */
   realPath: string
+  /** The npm or bun that owns it, when its own link leads to it. */
+  packageManager?: AgentCliPackageManager
   env: Record<string, string>
   /** The command name the user types. */
   command: string
@@ -38,14 +59,20 @@ export type OwnAgentCli = {
   version: { prefixArgs: readonly string[]; env: Record<string, string> }
   /** The folder holding the installed file, when this account can't write to it. */
   unwritableDirectory?: string
+  /** Set when mise, Volta, a Nix configuration or a Linux system package manager owns the installed file. */
+  managedPackage?: ManagedPackage
 }
 
 // A WSL host can't run a Windows-drive copy, so it isn't the user's own install there.
 const WINDOWS_DRIVE_MOUNT = /^\/mnt\/[a-z]\//i
 
 // A package manager's .cmd shim names the file it runs; a hand-written wrapper is the installed file itself.
-async function installedFile(program: string): Promise<string | null> {
-  const realPath = await realpath(program).catch(() => null)
+async function packagedFile(
+  program: string,
+  knownRealPath?: string | null
+): Promise<string | null> {
+  const realPath =
+    knownRealPath !== undefined ? knownRealPath : await realpath(program).catch(() => null)
   if (!realPath || !/\.cmd$/i.test(realPath)) {
     return realPath
   }
@@ -54,6 +81,19 @@ async function installedFile(program: string): Promise<string | null> {
     return realPath
   }
   return win32.resolve(win32.dirname(realPath), shim.kind === 'node' ? shim.script : shim.target)
+}
+
+async function installedFile(
+  program: string,
+  programRealPath: string | null,
+  findMise: () => Promise<string>,
+  env: Record<string, string>
+): Promise<string | null> {
+  if (programRealPath && isMiseShim(program, programRealPath, env)) {
+    const target = await miseShimTarget(program, await findMise(), env)
+    return target ? packagedFile(target) : programRealPath
+  }
+  return packagedFile(program, programRealPath)
 }
 
 export async function findOwnAgentCli(
@@ -90,7 +130,20 @@ export async function findOwnAgentCli(
   ) {
     return null
   }
-  const realPath = await installedFile(program)
+  const programRealPath = await realpath(program).catch(() => null)
+  let misePath: Promise<string> | undefined
+  const findMise = () =>
+    (misePath ??=
+      programRealPath && isMiseBinary(programRealPath)
+        ? Promise.resolve(programRealPath)
+        : resolveCliCommandAsync('mise', {
+            pathEnv: effectivePathEnv,
+            ...(homePath ? { homePath } : {})
+          }))
+  const volta = await voltaShim(agent, program, programRealPath ?? '', env)
+  const realPath =
+    (volta && (await packagedFile(volta.target))) ??
+    (await installedFile(program, programRealPath, findMise, env))
   // Orca's own copies live in its data folder and update without asking.
   if (
     !realPath ||
@@ -99,18 +152,40 @@ export async function findOwnAgentCli(
     return null
   }
   const unwritableDirectory = await unwritableInstallDirectory(realPath)
+  const managedPackage =
+    volta?.managedPackage ??
+    (await miseToolFor(realPath, findMise, env)) ??
+    (managedElsewhere(realPath)
+      ? null
+      : ((await nixConfigurationPackage(
+          program,
+          realPath,
+          // The PATH the command was found on, as the lookup falls back to Orca's own.
+          effectivePathEnv ?? process.env.PATH ?? process.env.Path ?? ''
+        )) ?? (await systemPackageOf(realPath))))
+  const packageManager = await agentCliPackageManager(program, realPath, env)
   return {
     program,
     realPath,
+    ...(packageManager ? { packageManager } : {}),
     env,
     command,
     version: { prefixArgs: spec?.versionArgs ?? [], env: { ...env, ...spec?.env } },
-    ...(unwritableDirectory ? { unwritableDirectory } : {})
+    ...(unwritableDirectory ? { unwritableDirectory } : {}),
+    ...(managedPackage ? { managedPackage } : {})
   }
 }
 
-// A mise or Volta shim on PATH resolves to that manager's own binary; the CLI it runs lives elsewhere.
+async function systemPackageOf(realPath: string): Promise<ManagedPackage | null> {
+  const found = await systemPackageFor(realPath)
+  return found && { ...found, candidateVersion: async () => found.candidateVersion }
+}
+
+// A shim its manager has no version for resolves to that manager's own binary.
 const SHIM_LAUNCHER = /\/(?:mise|volta-shim)$/
+
+const managedElsewhere = (realPath: string): boolean =>
+  /\/(?:Cellar|Caskroom)\//.test(realPath) || SHIM_LAUNCHER.test(realPath)
 
 // A self-updater replaces the installed file, which takes write access to its folder. Homebrew
 // keeps its own kegs writable only to itself, and Windows ACLs aren't what access() reads.
@@ -118,11 +193,7 @@ export async function unwritableInstallDirectory(
   realPath: string,
   platform: NodeJS.Platform = process.platform
 ): Promise<string | undefined> {
-  if (
-    platform === 'win32' ||
-    /\/(?:Cellar|Caskroom)\//.test(realPath) ||
-    SHIM_LAUNCHER.test(realPath)
-  ) {
+  if (platform === 'win32' || managedElsewhere(realPath)) {
     return undefined
   }
   const directory = dirname(realPath)

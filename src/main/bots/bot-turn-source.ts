@@ -273,3 +273,41 @@ export function writesHomeFile(
     editedPaths(body).some((path) => matchesHomeTarget(folder, path, target))
   )
 }
+
+const wholeFileContent = (body: AgentJournalItemBody): string | null =>
+  body.kind === 'tool-call' &&
+  DIRECT_PATH_TOOLS.has(body.name) &&
+  stringField(body.input, 'old_string') === null &&
+  stringField(body.input, 'oldString') === null
+    ? (stringField(body.input, 'content') ?? stringField(body.input, 'file_text'))
+    : null
+
+/** Home file edit outcome for a turn: null if untouched; `{ text }` if edited (`text` null when partial). */
+export function writtenHomeFileText(
+  turn: readonly AgentJournalRenderItem[],
+  folder: string,
+  name: 'SOUL.md' | 'MEMORY.md'
+): { text: string | null } | null {
+  let edited = false
+  let written: string | null = null
+  let writtenCallId: string | null = null
+  for (const item of turn) {
+    const { body } = item
+    if (!writesHomeFile(body, folder, name)) {
+      continue
+    }
+    edited = true
+    if (body.kind === 'diff') {
+      const owner = companionDiffCallIdForItemId(item.itemId)
+      if (owner !== null && owner === writtenCallId) {
+        continue
+      }
+      written = null
+      writtenCallId = null
+      continue
+    }
+    written = wholeFileContent(body)
+    writtenCallId = written !== null && body.kind === 'tool-call' ? (body.callId ?? null) : null
+  }
+  return edited ? { text: written } : null
+}

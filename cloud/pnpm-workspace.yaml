@@ -4,15 +4,28 @@ packages:
 
 minimumReleaseAge: 4320
 minimumReleaseAgeExclude:
-  - 'tsrs@7.1.0-rc.3'
-  - '@tsrs/darwin-arm64@7.1.0-rc.3'
-  - '@tsrs/darwin-x64@7.1.0-rc.3'
-  - '@tsrs/linux-arm64-gnu@7.1.0-rc.3'
-  - '@tsrs/linux-arm64-musl@7.1.0-rc.3'
-  - '@tsrs/linux-x64-gnu@7.1.0-rc.3'
-  - '@tsrs/linux-x64-musl@7.1.0-rc.3'
-  - '@tsrs/win32-arm64@7.1.0-rc.3'
-  - '@tsrs/win32-x64@7.1.0-rc.3'
+  - 'tsrs@7.1.0-rc.4'
+  - '@tsrs/darwin-arm64@7.1.0-rc.4'
+  - '@tsrs/darwin-x64@7.1.0-rc.4'
+  - '@tsrs/linux-arm64-gnu@7.1.0-rc.4'
+  - '@tsrs/linux-arm64-musl@7.1.0-rc.4'
+  - '@tsrs/linux-x64-gnu@7.1.0-rc.4'
+  - '@tsrs/linux-x64-musl@7.1.0-rc.4'
+  - '@tsrs/win32-arm64@7.1.0-rc.4'
+  - '@tsrs/win32-x64@7.1.0-rc.4'
+  - 'bun@1.5.0'
+  - '@oven/bun-darwin-aarch64@1.5.0'
+  - '@oven/bun-darwin-x64@1.5.0'
+  - '@oven/bun-freebsd-aarch64@1.5.0'
+  - '@oven/bun-freebsd-x64@1.5.0'
+  - '@oven/bun-linux-aarch64@1.5.0'
+  - '@oven/bun-linux-aarch64-android@1.5.0'
+  - '@oven/bun-linux-aarch64-musl@1.5.0'
+  - '@oven/bun-linux-x64@1.5.0'
+  - '@oven/bun-linux-x64-android@1.5.0'
+  - '@oven/bun-linux-x64-musl@1.5.0'
+  - '@oven/bun-windows-aarch64@1.5.0'
+  - '@oven/bun-windows-x64@1.5.0'
 engineStrict: false
 
 # pnpm 10 skipped this unlisted build script; keep the binary-only install it produced.

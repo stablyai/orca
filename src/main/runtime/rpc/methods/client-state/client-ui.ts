@@ -212,10 +212,12 @@ export const CLIENT_UI_METHODS = [
     params: NativeChatSessionOptionsMutation,
     handler: async (params, { runtime }) => {
       const mutation = withoutSendCheckedEffortPicks(params)
-      if (mutation.type === 'apply-picks' && mutation.picks.length === 0) {
-        return { ok: true as const }
+      if (mutation.type === 'apply-picks' && mutation.sessionId && mutation.picks.length) {
+        const bot = await keepSessionPicksOnBot(runtime.bots, mutation)
+        if (!bot && mutation.agent === 'codex') {
+          runtime.updateClientNativeChatSessionOptions(mutation)
+        }
       }
-      await keepSessionPicksOnBot(runtime.bots, mutation)
       return { ok: true as const }
     }
   }),
@@ -291,12 +293,8 @@ export const CLIENT_UI_METHODS = [
       } else {
         delete next[worktreeId]
       }
-      return {
-        ui: uiForCaller(
-          context.runtime.updateUIState({ notificationsMutedByWorktree: next }),
-          context
-        )
-      }
+      const ui = context.runtime.updateUIState({ notificationsMutedByWorktree: next })
+      return { ui: uiForCaller(ui, context) }
     }
   }),
   defineMethod({

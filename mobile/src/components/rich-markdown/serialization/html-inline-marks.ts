@@ -19,7 +19,7 @@ import {
   type InlineLineBreaks
 } from './html-inline-elements'
 import { finalizeMarks } from './html-mark-boundaries'
-import { encodeLinkLabelText, encodeLiteralEntitiesOutsideCode } from './markdown-escaping'
+import { encodeInlineText } from './markdown-escaping'
 import { UNDERSCORE_DELIMITER_ATTRIBUTE } from './markdown-inline-render'
 
 const PART_PLAIN = 0
@@ -32,8 +32,8 @@ const M_PRESERVED = 2
 const M_BLOCKED = 4
 
 // Single-pass closure serializer: keeps all state in lexical locals (zero per-call state object).
-// `spell` writes brackets as references, for a link label the reader would not take back as written.
-export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks, spell = false): string {
+// `flags`: bit 1 = emphasis, bit 2 = brackets/backticks.
+export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks, flags = 0): string {
   const parts: string[] = []
   const kinds: number[] = []
   let marks: number[] | null = null
@@ -102,7 +102,7 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks, spell
       return
     }
     // Before oneLine: the `&lt;br>` it writes is markup, not text to encode.
-    const literal = spell ? encodeLinkLabelText(raw) : encodeLiteralEntitiesOutsideCode(raw)
+    const literal = encodeInlineText(raw, flags)
     let value = breaks === 'newline' ? literal : oneLine(literal)
     if (underDepth > 0 && value.includes('_') && hasRawUnder(value)) {
       hasUnder = true
@@ -274,12 +274,13 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks, spell
         )
       } else if (tag === 'img') {
         flushPending()
-        emitChunk(imgMd(child, spell), false, false, PART_OTHER)
+        emitChunk(imgMd(child, (flags & 2) !== 0), false, false, PART_OTHER)
       } else if (tag === 'a') {
         flushPending()
         const [md, resetBsAt] = anchorMd(
           child,
-          (spell) => runInline(child.childNodes, breaks, spell),
+          (labelFlags) => runInline(child.childNodes, breaks, labelFlags),
+          breaks !== 'newline',
           parts,
           kinds,
           !ws && !(prevBlock && emitted && !prevBreak),
@@ -290,7 +291,7 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks, spell
         }
         emitChunk(md, false, false, PART_OTHER)
       } else if (breaks === 'item' && (tag === 'p' || tag === 'div')) {
-        const md = runInline(child.childNodes, breaks, spell).trim()
+        const md = runInline(child.childNodes, breaks, flags).trim()
         if (md) {
           flushPending()
           emitChunk(md, true, endsBreak(child), PART_OTHER)

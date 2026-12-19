@@ -14,7 +14,7 @@ import { AgentLaunchInstallPrompt } from './AgentLaunchInstallPrompt'
 import { AgentLaunchSetupSearchInput } from './AgentLaunchSetupSearchInput'
 import { useScrollRevealScrollbar } from './agent-picker-rail-scroll'
 import { offeredSurface } from './AgentLaunchOpenIn'
-import { AgentPickerCatalogStatus } from './AgentPickerCatalogStatus'
+import { AgentPickerCatalogStatus, AgentPickerModelSkeleton } from './AgentPickerCatalogStatus'
 import {
   AgentPickerChoiceRows,
   AgentPickerEmptySearch,
@@ -196,11 +196,13 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
     />
   )
   const catalogBannerOutsideList = Boolean(isSwitcher && catalogMessage && !searching && hasModels)
-  const catalogStatus = catalogMessage ? (
+  const catalogStatus = !catalogMessage ? null : isSwitcher && catalogPending ? (
+    <AgentPickerModelSkeleton label={catalogMessage} />
+  ) : (
     <AgentPickerCatalogStatus
       {...{ entry, message: catalogMessage, retryable: state.catalogRetryable }}
     />
-  ) : null
+  )
   return (
     <div
       className={`flex w-full flex-col ${frame === unframed ? 'min-h-0' : 'shrink-0'}`}
