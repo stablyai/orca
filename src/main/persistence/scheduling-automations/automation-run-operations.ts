@@ -269,7 +269,6 @@ export function updateAutomationRun(
   }
   const prev = operations.state.automationRuns
   const { nextRuns, delta } = runTracker.replaceAutomationRunById(prev, result.runId, updated)
-  runSignals.carryAutomationRunFinished(guarded.previous, updated)
   operations.state.automationRuns = nextRuns
   operations.recordAutomationRunsDelta?.(delta, prev, nextRuns)
   if (!isFinalAutomationRunStatus(current.status) && isFinalAutomationRunStatus(updated.status)) {

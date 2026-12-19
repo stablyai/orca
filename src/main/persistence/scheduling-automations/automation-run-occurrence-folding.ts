@@ -9,7 +9,6 @@ import {
   type AutomationRunEvent
 } from '../../../shared/automation-event-triggers'
 import {
-  carryAutomationRunFinished,
   markAutomationRunFinished,
   markAutomationRunResultIgnored
 } from './automation-run-ignored-results'
@@ -67,7 +66,6 @@ export function foldOccurrence(
   const nextRuns = previousRuns.map((entry) =>
     entry.id === run.id ? ((replacedCount += 1), updated) : entry
   )
-  carryAutomationRunFinished(run, updated)
   operations.state.automationRuns = nextRuns
   operations.recordAutomationRunsDelta?.(
     replacedCount === 1 ? { updates: [updated] } : null,

@@ -41,18 +41,6 @@ export function markAutomationRunFinished(
   finishedRunResults.set(run, { finishedAt, scheduledFor })
 }
 
-export function hasAutomationRunFinished(run: AutomationRun): boolean {
-  return finishedRunResults.has(run)
-}
-
-export function carryAutomationRunFinished(from: AutomationRun, to: AutomationRun): void {
-  const finished = finishedRunResults.get(from)
-  if (finished) {
-    finishedRunResults.delete(from)
-    finishedRunResults.set(to, finished)
-  }
-}
-
 export function takeAutomationRunFinished(run: AutomationRun): AutomationRunFinishedMeta | null {
   const finished = finishedRunResults.get(run) ?? null
   finishedRunResults.delete(run)

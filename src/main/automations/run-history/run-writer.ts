@@ -2,7 +2,6 @@ import type { Store } from '../../persistence/loading-store/store'
 import {
   automationRunResultIgnored,
   clearAutomationRunUnflushed,
-  hasAutomationRunFinished,
   isAutomationRunUnflushed,
   markAutomationRunUnflushed,
   takeAutomationRunFinished
@@ -24,6 +23,8 @@ export type AutomationRunFinishedNotice = {
   finishedAt: number
   scheduledFor: number
 }
+
+type PendingFinishNotice = AutomationRunFinishedNotice & { requiredGeneration: number }
 
 export type OnAutomationRunFinished = (event: AutomationRunFinishedNotice) => void
 
@@ -55,7 +56,7 @@ export function createAutomationRunWriter(
   publish: PublishAutomationsChanged | null,
   onRunFinished: OnAutomationRunFinished | null = null
 ): AutomationRunWriter {
-  const pendingRecovery = new Map<string, { run: AutomationRun; requiredGeneration: number }>()
+  const pendingNotices = new Set<PendingFinishNotice>()
   let stopRecovery: (() => void) | null = null
   // Scope to the run’s host; missing records fall back to an authority-wide event.
   const announce = (automationId: string, reason: 'run' | 'usage'): void => {
@@ -65,19 +66,22 @@ export function createAutomationRunWriter(
     const selector = store.automationChangeSelector(automationId)
     publish({ reason, ...(selector ? { selector } : {}) })
   }
-  const notifyFinished = (run: AutomationRun): void => {
-    const finished = takeAutomationRunFinished(run)
-    if (!finished || !onRunFinished) {
+  const deliverNotice = (notice: PendingFinishNotice): void => {
+    if (!pendingNotices.delete(notice) || !onRunFinished) {
       return
     }
     try {
-      onRunFinished({ run, ...finished })
+      onRunFinished({
+        run: notice.run,
+        finishedAt: notice.finishedAt,
+        scheduledFor: notice.scheduledFor
+      })
     } catch (error) {
       console.warn('[automations] failed to notify about finished run:', error)
     }
   }
   function syncRecoverySubscription(): void {
-    if (pendingRecovery.size === 0) {
+    if (pendingNotices.size === 0) {
       stopRecovery?.()
       stopRecovery = null
       return
@@ -87,57 +91,92 @@ export function createAutomationRunWriter(
     }
   }
   function drainRecovered(durableGeneration: number): void {
-    for (const [runId, entry] of Array.from(pendingRecovery)) {
-      if (durableGeneration < entry.requiredGeneration) {
-        continue
+    for (const notice of Array.from(pendingNotices)) {
+      if (durableGeneration >= notice.requiredGeneration) {
+        deliverNotice(notice)
       }
-      pendingRecovery.delete(runId)
-      clearAutomationRunUnflushed(entry.run)
-      announce(entry.run.automationId, 'run')
-      notifyFinished(entry.run)
     }
     syncRecoverySubscription()
   }
-  const recordPendingRecovery = (run: AutomationRun, requiredGeneration: number): void => {
-    if (!onRunFinished || !hasAutomationRunFinished(run)) {
+  const captureFinishedNotice = (
+    run: AutomationRun,
+    beforeGen: number,
+    beforeDurable: number
+  ): PendingFinishNotice | null => {
+    const finished = takeAutomationRunFinished(run)
+    if (!finished || !onRunFinished) {
+      return null
+    }
+    const requiredGeneration = store.getWriteGeneration
+      ? (() => {
+          const afterGen = store.getWriteGeneration()
+          return afterGen > beforeGen ? afterGen : Math.max(afterGen, beforeDurable) + 1
+        })()
+      : 0
+    return { run, ...finished, requiredGeneration }
+  }
+  const queueForRecovery = (notice: PendingFinishNotice | null): void => {
+    if (!notice) {
       return
     }
-    pendingRecovery.set(run.id, { run, requiredGeneration })
+    pendingNotices.add(notice)
     if (
+      store.getWriteGeneration &&
       store.getDurableWriteGeneration &&
-      store.getDurableWriteGeneration() >= requiredGeneration
+      store.getDurableWriteGeneration() >= notice.requiredGeneration
     ) {
       drainRecovered(store.getDurableWriteGeneration())
       return
     }
     syncRecoverySubscription()
   }
+  const deliverOnFlushSuccess = (
+    notice: PendingFinishNotice | null,
+    flushedGeneration: number
+  ): void => {
+    for (const pending of Array.from(pendingNotices)) {
+      if (pending.requiredGeneration <= flushedGeneration) {
+        deliverNotice(pending)
+      }
+    }
+    if (notice) {
+      pendingNotices.add(notice)
+      deliverNotice(notice)
+    }
+    syncRecoverySubscription()
+  }
   const folded = async (
     automationId: string,
-    run: AutomationRun | null
+    mutate: () => AutomationRun | null
   ): Promise<AutomationRun | null> => {
+    const beforeGen = store.getWriteGeneration?.() ?? 0
+    const beforeDurable = store.getDurableWriteGeneration?.() ?? -1
+    const run = mutate()
+    const notice = run ? captureFinishedNotice(run, beforeGen, beforeDurable) : null
+    const afterGen = store.getWriteGeneration?.() ?? 0
     if (!run || (automationRunResultIgnored(run) && !isAutomationRunUnflushed(run))) {
       return run
     }
-    const requiredGeneration = store.getWriteGeneration?.() ?? 0
     markAutomationRunUnflushed(run)
-    pendingRecovery.delete(run.id)
-    syncRecoverySubscription()
     try {
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
     } catch (error) {
-      recordPendingRecovery(run, requiredGeneration)
+      queueForRecovery(notice)
       throw error
     }
+    const flushedGeneration = store.getDurableWriteGeneration?.() ?? afterGen
     if (clearAutomationRunUnflushed(run)) {
       announce(automationId, 'run')
-      notifyFinished(run)
     }
+    deliverOnFlushSuccess(notice, flushedGeneration)
     return run
   }
   const commitRun: AutomationRunWriter['commitRun'] = async (result, onAccepted) => {
+    const beforeGen = store.getWriteGeneration?.() ?? 0
+    const beforeDurable = store.getDurableWriteGeneration?.() ?? -1
     const run = store.updateAutomationRun(result)
-    const requiredGeneration = store.getWriteGeneration?.() ?? 0
+    const notice = captureFinishedNotice(run, beforeGen, beforeDurable)
+    const afterGen = store.getWriteGeneration?.() ?? 0
     // Skip flushing only when an ignored result's run state is already durable on disk.
     const ignored = automationRunResultIgnored(run)
     if (ignored && !isAutomationRunUnflushed(run)) {
@@ -152,19 +191,18 @@ export function createAutomationRunWriter(
         console.warn('[automations] failed to notify about accepted run:', error)
       }
     }
-    pendingRecovery.delete(run.id)
-    syncRecoverySubscription()
     try {
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
     } catch (error) {
-      recordPendingRecovery(run, requiredGeneration)
+      queueForRecovery(notice)
       throw error
     }
+    const flushedGeneration = store.getDurableWriteGeneration?.() ?? afterGen
     const committed = clearAutomationRunUnflushed(run)
     if (committed) {
       announce(run.automationId, result.usage ? 'usage' : 'run')
-      notifyFinished(run)
     }
+    deliverOnFlushSuccess(notice, flushedGeneration)
     return { run, committed }
   }
   return {
@@ -190,11 +228,10 @@ export function createAutomationRunWriter(
       (await commitRun(result)).run,
     commitRun,
     repeatSkip: (automationId, error, scheduledFor, event) =>
-      folded(
-        automationId,
+      folded(automationId, () =>
         store.recordRepeatedAutomationSkip(automationId, error, scheduledFor, event)
       ),
     foldEvent: (automationId, event) =>
-      folded(automationId, store.foldAutomationEvent(automationId, event))
+      folded(automationId, () => store.foldAutomationEvent(automationId, event))
   }
 }
