@@ -20,16 +20,27 @@ const sendRecordedRead = bindDeferredRpcOperation(
 
 const REQUEST_OPTIONS = { timeoutMs: 10_000, budgetSpansConnect: true }
 
-/** Whether the host recorded a send its loaded pages don't show; any failure is "not proven". */
-export function readMobileStructuredSendRecorded(
+/** Whether the host recorded a send; a refusal is "no", and it rejects when the host didn't answer. */
+export async function askMobileStructuredSendRecorded(
   client: RpcClient,
   sessionId: string,
   clientMessageId: string
 ): Promise<boolean> {
-  return sendRecordedRead
-    .request(client, { sessionId, clientMessageId }, REQUEST_OPTIONS)
-    .then((reply) => sendRecordedRead.interpret(reply)?.recorded === true)
-    .catch(() => false)
+  const reply = await sendRecordedRead.request(
+    client,
+    { sessionId, clientMessageId },
+    REQUEST_OPTIONS
+  )
+  return sendRecordedRead.interpret(reply)?.recorded === true
+}
+
+/** Whether the host recorded a send its loaded pages don't show; any failure is "not proven". */
+function readMobileStructuredSendRecorded(
+  client: RpcClient,
+  sessionId: string,
+  clientMessageId: string
+): Promise<boolean> {
+  return askMobileStructuredSendRecorded(client, sessionId, clientMessageId).catch(() => false)
 }
 
 /** Bound to the chat when a send is held; support is read when its deadline fires, since a

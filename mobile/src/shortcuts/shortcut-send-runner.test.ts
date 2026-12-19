@@ -44,8 +44,9 @@ import type { SendRequestOptions } from '../transport/rpc/unvalidated-rpc-reques
 import { refreshShortcutSends } from './pending-shortcut-sends'
 import { startShortcutSendRunner } from './shortcut-send-runner'
 
-const START = Date.UTC(2026, 11, 18)
 const DAY = 24 * 60 * 60 * 1000
+// Each test starts after the one before, as a removed computer is remembered by when it went.
+let start = Date.UTC(2026, 11, 18)
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a send reads only a listed bot's id.
 const BOTS = [{ id: 'ada' }, { id: 'bea' }] as PhoneBot[]
 const openParams = z.object({ botId: z.string() })
@@ -64,12 +65,12 @@ type Heard =
   | 'not-ready'
 type Received = { text: string; operation: string; fingerprint: string }
 
-function queue(botId: string, text: string): void {
+function queue(botId: string, text: string, pairedHostId = 'mac'): void {
   saved.sends.push({
     id: randomUUID(),
     bot: {
       id: botId,
-      pairedHostId: 'mac',
+      pairedHostId,
       executionHostId: 'local',
       botId,
       name: botId,
@@ -98,7 +99,10 @@ function computer(answer: (text: string) => Heard | Promise<Heard> = () => 'take
     capabilities,
     recorded,
     homeOf,
-    conflict: 'operationIdReused'
+    conflict: 'operationIdReused',
+    /** Whether a lookup of an earlier send goes unanswered. */
+    deaf: false,
+    opened: 0
   }
   const ok = (result: unknown): RpcResponse => ({
     id: 'rpc',
@@ -107,10 +111,11 @@ function computer(answer: (text: string) => Heard | Promise<Heard> = () => 'take
     _meta: { runtimeId: 'test' }
   })
   client.sendRequest = async (method: string, params?: unknown, options?: SendRequestOptions) => {
-    if (method === 'agentSession.send') {
-      options?.beforeSend?.()
-    }
+    options?.beforeSend?.()
     if (method === 'agentSession.sendRecorded') {
+      if (host.deaf) {
+        throw new Error('timed out')
+      }
       const { sessionId, clientMessageId } = recordedParams.parse(params)
       return ok({ recorded: host.recorded.includes(`${sessionId} ${clientMessageId}`) })
     }
@@ -118,6 +123,7 @@ function computer(answer: (text: string) => Heard | Promise<Heard> = () => 'take
       return ok({ capabilities: host.capabilities })
     }
     if (method === 'bots.chat.open') {
+      host.opened += 1
       return ok({ sessionId: host.homeOf(openParams.parse(params).botId) })
     }
     const send = sendParams.parse(params)
@@ -161,7 +167,9 @@ let stop = () => {}
 function run(host: ReturnType<typeof computer>) {
   const finished: string[] = []
   stop = startShortcutSendRunner({
-    openHome: () => {},
+    openHome: () => {
+      host.opened += 1
+    },
     client: () => host.client,
     isConnected: () => true,
     subscribeHost: () => () => {},
@@ -173,20 +181,23 @@ function run(host: ReturnType<typeof computer>) {
   return finished
 }
 
-const listBots = () => publishHostBots('mac\nlocal', { bots: [...BOTS], hideBotCreated: false })
+const listBots = (hostId = 'mac') =>
+  publishHostBots(`${hostId}\nlocal`, { bots: [...BOTS], hideBotCreated: false })
+
+const paired = {
+  id: 'mac',
+  name: 'Test Mac',
+  endpoint: 'ws://10.0.0.2:6768',
+  publicKeyB64: 'a2V5',
+  lastConnected: 0
+}
 
 beforeEach(async () => {
-  vi.useFakeTimers({ now: START })
+  start += 3 * DAY
+  vi.useFakeTimers({ now: start })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   saved.sends = []
   refreshShortcutSends()
-  const paired = {
-    id: 'mac',
-    name: 'Test Mac',
-    endpoint: 'ws://10.0.0.2:6768',
-    publicKeyB64: 'a2V5',
-    lastConnected: 0
-  }
   await mutateStoredHosts(() => [paired])
   listBots()
 })
@@ -228,7 +239,7 @@ it('should say it may have been sent when a lost answer is a day old at the next
   queue('ada', 'hello')
   await vi.advanceTimersByTimeAsync(0)
   stop()
-  vi.setSystemTime(START + DAY + 1000)
+  vi.setSystemTime(start + DAY + 1000)
   const finished = run(host)
   refreshShortcutSends()
   await vi.advanceTimersByTimeAsync(0)
@@ -434,6 +445,75 @@ it('should not send when the computer is unpaired just before the message goes',
   connection.resolve()
   await vi.advanceTimersByTimeAsync(0)
   expect(host.received).toEqual([])
+  expect(finished).toEqual(['hello: unpaired'])
+})
+
+it('should keep looking for a lost message when the computer does not answer the lookup', async () => {
+  const host = computer(() => 'lost')
+  const finished = run(host)
+  queue('ada', 'hello')
+  await vi.advanceTimersByTimeAsync(0)
+  host.recorded.push(`home-ada ${host.received[0].operation}`)
+  host.homeOf = () => 'new-home'
+  host.deaf = true
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(finished).toEqual([])
+  host.deaf = false
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(finished).toEqual(['hello: in-earlier-chat'])
+  expect(host.received).toHaveLength(1)
+})
+
+it('should still send a message to a new Home Chat when its first try never went', async () => {
+  const host = computer()
+  const connection = Promise.withResolvers<void>()
+  const { sendRequest } = host.client
+  host.client.sendRequest = async (...args: Parameters<typeof sendRequest>) => {
+    if (args[0] === 'agentSession.send') {
+      await connection.promise
+    }
+    return sendRequest(...args)
+  }
+  run(host)
+  queue('ada', 'hello')
+  await vi.advanceTimersByTimeAsync(0)
+  stop()
+  connection.resolve()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(host.received).toEqual([])
+  host.homeOf = () => 'new-home'
+  refreshShortcutSends()
+  const finished = run(host)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(finished).toEqual(['hello: delivered'])
+})
+
+it('should not send a message from before its computer was removed when it is paired again', async () => {
+  const host = computer(() => 'not-ready')
+  const finished = run(host)
+  queue('ada', 'hello')
+  await vi.advanceTimersByTimeAsync(0)
+  await mutateStoredHosts(() => [])
+  await mutateStoredHosts(() => [paired])
+  host.answer = () => 'taken'
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(host.received).toHaveLength(1)
+  expect(finished).toEqual(['hello: unpaired'])
+  queue('ada', 'since')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(finished).toEqual(['hello: unpaired', 'since: delivered'])
+})
+
+it('should not open a Home Chat on a computer removed while its bots were being read', async () => {
+  await mutateStoredHosts(() => [{ ...paired, id: 'unread' }])
+  const host = computer()
+  const finished = run(host)
+  queue('ada', 'hello', 'unread')
+  await vi.advanceTimersByTimeAsync(0)
+  await mutateStoredHosts(() => [])
+  listBots('unread')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(host.opened).toBe(0)
   expect(finished).toEqual(['hello: unpaired'])
 })
 

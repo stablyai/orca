@@ -15,7 +15,7 @@ import {
 } from '../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import { SHARED_BOT_HOST_ERRORS } from '../../../src/shared/bots/shared-bot-hosts'
 import { structuredAgentSessionBlocksTooLarge } from '../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
-import { hostWasRemoved } from '../host-catalog/host-list-mutation-queue'
+import { hostWasRemovedSince } from '../host-catalog/host-list-mutation-queue'
 import { loadStoredHostProfiles } from '../host-catalog/host-metadata-store'
 import { openBotHomeChat } from '../bots/host-bots-read'
 import { translate } from '../i18n/mobile-i18n'
@@ -26,7 +26,7 @@ import {
   type StructuredAgentSessionMutationCallResult
 } from '../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
 import { mobileStructuredSendDelivery } from '../session/native-chat/composer/delivery/mobile-structured-send-delivery'
-import { readMobileStructuredSendRecorded } from '../session/native-chat/composer/delivery/mobile-structured-send-recorded-read'
+import { askMobileStructuredSendRecorded } from '../session/native-chat/composer/delivery/mobile-structured-send-recorded-read'
 import { readProbedHostCapabilities } from '../transport/connection/host-status-probe-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { noteShortcutSendTried, type ShortcutSend } from './pending-shortcut-sends'
@@ -57,6 +57,17 @@ function isFinalRefusal(failure: AgentSessionWriteFailure): boolean {
   )
 }
 
+/** As `shortcutSendStopped`, without waiting to read the saved pairings. */
+export function shortcutSendStoppedNow(
+  send: ShortcutSend,
+  signal: AbortSignal
+): ShortcutDelivery | null {
+  if (signal.aborted) {
+    return { kind: 'waiting' }
+  }
+  return hostWasRemovedSince(send.bot.pairedHostId, send.createdAt) ? { kind: 'unpaired' } : null
+}
+
 /** What stops a send before it goes: Orca closing, or its computer no longer being paired. */
 export async function shortcutSendStopped(
   send: ShortcutSend,
@@ -64,8 +75,12 @@ export async function shortcutSendStopped(
 ): Promise<ShortcutDelivery | null> {
   // The saved pairings, not the usable ones: a key the keychain won't give up yet is still paired.
   const paired = await loadStoredHostProfiles().catch(() => null)
-  if (!paired || signal.aborted) {
+  if (!paired) {
     return { kind: 'waiting' }
+  }
+  const stopped = shortcutSendStoppedNow(send, signal)
+  if (stopped) {
+    return stopped
   }
   return paired.some((host) => host.id === send.bot.pairedHostId) ? null : { kind: 'unpaired' }
 }
@@ -106,8 +121,16 @@ export async function deliverShortcutSend(
     return { kind: 'refused', reason }
   }
   const options = { timeoutMs: DELIVERY_TIMEOUT_MS, budgetSpansConnect: true }
+  const late: { stop: ShortcutDelivery | null } = { stop: null }
+  // The last look, as a request may have waited for the computer to connect.
+  const beforeSend = () => {
+    late.stop = shortcutSendStoppedNow(send, signal)
+    if (late.stop) {
+      throw new Error('Shortcut send stopped')
+    }
+  }
   try {
-    const opened = await openBotHomeChat(client, send.bot.botId, options)
+    const opened = await openBotHomeChat(client, send.bot.botId, { ...options, beforeSend })
     if ('refusal' in opened) {
       return { kind: 'waiting', reason: opened.refusal }
     }
@@ -116,7 +139,7 @@ export async function deliverShortcutSend(
     const clientOperationId = createStructuredAgentSessionOperationId(() => send.id, send.createdAt)
     if (send.triedSessionId && send.triedSessionId !== sessionId) {
       // Only asks: sending to either chat now could deliver it twice.
-      const recorded = await readMobileStructuredSendRecorded(
+      const recorded = await askMobileStructuredSendRecorded(
         client,
         send.triedSessionId,
         clientOperationId
@@ -133,8 +156,6 @@ export async function deliverShortcutSend(
       send.triedQueued ??
       capabilities?.includes(AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY) ??
       false
-    noteShortcutSendTried(send.id, { sessionId, queued })
-    const late: { stop: ShortcutDelivery | null } = { stop: null }
     const ask = (queue: boolean) =>
       requestStructuredAgentSessionMutation<AgentSessionSendResult>({
         client,
@@ -148,16 +169,10 @@ export async function deliverShortcutSend(
         },
         clientOperationId,
         timeoutMs: DELIVERY_TIMEOUT_MS,
-        // The last look, as the request may have waited for the computer to connect.
+        // Only now is it a try: one that never went leaves nothing in doubt.
         beforeSend: () => {
-          if (signal.aborted) {
-            late.stop = { kind: 'waiting' }
-          } else if (hostWasRemoved(send.bot.pairedHostId)) {
-            late.stop = { kind: 'unpaired' }
-          }
-          if (late.stop) {
-            throw new Error('Shortcut send stopped')
-          }
+          beforeSend()
+          noteShortcutSendTried(send.id, { sessionId, queued: queue })
         }
       })
     let result = await ask(queued)
@@ -206,6 +221,9 @@ export async function deliverShortcutSend(
     // Only the computer's own refusal says more than "can't reach it".
     return result.failure.kind === 'refused' ? { kind: 'waiting', reason } : { kind: 'waiting' }
   } catch (error) {
+    if (late.stop) {
+      return late.stop
+    }
     console.warn('[shortcuts] message not sent', error)
     return { kind: 'waiting' }
   }

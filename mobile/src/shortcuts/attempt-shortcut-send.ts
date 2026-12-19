@@ -9,6 +9,7 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import {
   deliverShortcutSend,
   shortcutSendStopped,
+  shortcutSendStoppedNow,
   type ShortcutDelivery
 } from './deliver-shortcut-send'
 import type { ShortcutSend } from './pending-shortcut-sends'
@@ -68,8 +69,9 @@ export async function attemptShortcutSend(
     return { kind: 'too-old' }
   }
   const listed = await waitForListing(send, signal)
-  if (signal.aborted) {
-    return { kind: 'waiting' }
+  const stoppedSince = shortcutSendStoppedNow(send, signal)
+  if (stoppedSince) {
+    return stoppedSince
   }
   const place = botPlaceOf(send)
   if (listed === false || !place) {

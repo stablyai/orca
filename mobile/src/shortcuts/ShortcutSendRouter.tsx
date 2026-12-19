@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { Alert, AppState } from 'react-native'
 import { OrcaShortcuts } from '../../modules/orca-shortcuts/src/index'
 import { botPlaceClient, useOpenBotHome } from '../bots/use-open-bot-home'
+import { hostWasRemovedSince } from '../host-catalog/host-list-mutation-queue'
 import { translate } from '../i18n/mobile-i18n'
 import { readWorkspaceRouteExecutionHost } from '../navigation/route-param-reader'
 import { workspaceOnScreen } from '../notifications/delivery-policy/notification-viewing-policy'
@@ -70,10 +71,10 @@ function tellFinished(send: ShortcutSend, outcome: ShortcutSendOutcome): void {
   }
   if (outcome.kind === 'in-earlier-chat') {
     Alert.alert(
-      translate('shortcuts.send.earlierChatTitle', 'Message is in an earlier chat'),
+      translate('shortcuts.send.earlierChatTitle', 'Check the earlier chat'),
       translate(
         'shortcuts.send.earlierChat',
-        '{{computer}} has your message, but {{bot}} has a new Home chat since. Look in the earlier chat before you send it again.',
+        '{{computer}} got your message, but {{bot}} has a new Home chat since, so Orca can’t tell if the bot took it. Look in the earlier chat before you send it again.',
         { computer: send.bot.computerName, bot: send.bot.name }
       )
     )
@@ -156,7 +157,20 @@ export function ShortcutSendRouter() {
         const place = botPlaceOf(send)
         if (place) {
           const { botId: id, name, folderWorkspaceId } = send.bot
-          app.current.openBotHome(place, { id, name, folderWorkspaceId }, { current, opened })
+          const stillPaired = () => !hostWasRemovedSince(place.pairedHostId, send.createdAt)
+          app.current.openBotHome(
+            place,
+            { id, name, folderWorkspaceId },
+            {
+              current: () => current() && stillPaired(),
+              beforeSend: () => {
+                if (!stillPaired()) {
+                  throw new Error('Computer was removed')
+                }
+              },
+              opened
+            }
+          )
         }
       },
       onScreen: () => app.current.onScreen()
