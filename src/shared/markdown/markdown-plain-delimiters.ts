@@ -26,9 +26,9 @@ export function indexCodeSpans(text: string): Map<number, number> {
   const runsByLength = new Map<number, number[]>()
   const runs: { start: number; length: number; escaped: boolean }[] = []
   for (let i = 0; i < text.length;) {
-    if (text[i] !== '`') {
-      i += 1
-      continue
+    i = text.indexOf('`', i)
+    if (i < 0) {
+      break
     }
     const start = i
     let backslashes = 0
@@ -110,6 +110,9 @@ export function findDunderEnd(text: string, start: number): number {
 
 export function classifyDelimiter(text: string, start: number, end: number, char: '*' | '_' | '~') {
   const count = end - start
+  if (char === '~' && count !== 2) {
+    return null
+  }
   const prev = adjacentChar(text, start, -1)
   const next = adjacentChar(text, end, 1)
   const prevIsSpace = !prev || WHITESPACE.test(prev)
@@ -120,9 +123,6 @@ export function classifyDelimiter(text: string, start: number, end: number, char
   const right = !prevIsSpace && (!prevIsPunct || nextIsSpace || nextIsPunct || CJK.test(next))
   let canOpen = left
   let canClose = right
-  if (char === '~' && count !== 2) {
-    return null
-  }
   if (char === '_') {
     canOpen = left && !WORD_CHAR.test(prev) && (!right || prevIsPunct)
     canClose = right && !WORD_CHAR.test(next) && (!left || nextIsPunct)
