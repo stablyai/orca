@@ -16,6 +16,11 @@ import {
 
 export { trimZeroOverlapFormulaEndpoints }
 
+type SelectionSources = {
+  buttons: ReadonlySet<Element>
+  text: ReadonlyMap<Text, string>
+}
+
 /** A selection's text with each `[data-math-source]` formula as its TeX, not KaTeX's duplicated
  *  visual and MathML text; null when the selection holds no formula. Desktop and mobile chat copy it. */
 export function markdownMathSelectionText(selection: Selection, root: Element): string | null {
@@ -26,19 +31,28 @@ export function markdownMathSelectionText(selection: Selection, root: Element): 
 }
 
 /** Range-level entry point for callers that already bounded an overshoot range without mutating `Selection`. */
-export function markdownMathRangeText(sourceRange: Range, root: Element): string | null {
-  return serializeSelectionRange(sourceRange, root, true)
+export function markdownMathRangeText(
+  sourceRange: Range,
+  root: Element,
+  sources?: SelectionSources
+): string | null {
+  return serializeSelectionRange(sourceRange, root, true, sources)
 }
 
 /** Serializes a DOM range's visible text, preserving block separators, `<pre>` newlines, and formula TeX while skipping hidden/secret/select-none subtrees. */
-export function serializeVisibleRangeText(sourceRange: Range, root: Element): string {
-  return serializeSelectionRange(sourceRange, root, false) ?? ''
+export function serializeVisibleRangeText(
+  sourceRange: Range,
+  root: Element,
+  sources?: SelectionSources
+): string {
+  return serializeSelectionRange(sourceRange, root, false, sources) ?? ''
 }
 
 function serializeSelectionRange(
   sourceRange: Range,
   root: Element,
-  requireFormula: boolean
+  requireFormula: boolean,
+  sources?: SelectionSources
 ): string | null {
   if (sourceRange.collapsed) {
     return null
@@ -61,7 +75,7 @@ function serializeSelectionRange(
   if (requireFormula && !formulas.length) {
     return null
   }
-  return serializeRangeWithFormulas(range, container, formulas, caches)
+  return serializeRangeWithFormulas(range, container, formulas, caches, sources)
 }
 
 /** Puts the selection on the clipboard as {@link markdownMathSelectionText} when it holds a formula. */
@@ -111,7 +125,8 @@ function serializeRangeWithFormulas(
   range: Range,
   container: Element,
   formulas: readonly HTMLElement[],
-  caches: StyleCaches
+  caches: StyleCaches,
+  sources?: SelectionSources
 ): string {
   const first = formulas.at(0)
   const last = formulas.at(-1)
@@ -127,6 +142,7 @@ function serializeRangeWithFormulas(
     lineBreaks: 0,
     space: false,
     admittedFormulas: new Set(formulas),
+    sources,
     caches
   }
   if (isClosedDetails(container)) {
@@ -172,7 +188,7 @@ const LINE_BLOCK_TAGS = new Set([
 ])
 
 const HIDDEN_SELECTOR =
-  '.select-none, .sr-only, [aria-hidden="true"], [hidden], [data-native-chat-secret], button, input, textarea, script, style, svg'
+  '.select-none, .sr-only, [aria-hidden="true"], [hidden], [data-native-chat-secret], input, textarea, script, style, svg'
 
 /** Separators are held as pending state so adjacent block edges share one break, like native copy. */
 type SelectionText = {
@@ -181,6 +197,7 @@ type SelectionText = {
   lineBreaks: number
   space: boolean
   admittedFormulas: Set<Element>
+  sources?: SelectionSources
   caches: StyleCaches
 }
 
@@ -211,6 +228,15 @@ function appendSelectionText(
     }
     const end = node === range.endContainer ? range.endOffset : undefined
     const data = node.data.slice(node === range.startContainer ? range.startOffset : 0, end)
+    const source = out.sources?.text.get(node)
+    const button = out.sources?.buttons.size && parent?.closest('button')
+    if (button && out.sources?.buttons.has(button)) {
+      out.space = true
+    }
+    if (source && data === node.data) {
+      appendText(out, source)
+      return
+    }
     // Text without whitespace reads the same either way, so it skips the style lookup.
     if (!/[\t\n\f\r ]/.test(data) || (parent && elementPreservesNewlines(parent, out.caches))) {
       appendText(out, data)
@@ -238,7 +264,11 @@ function appendSelectionText(
     out.lineBreaks = Math.max(out.lineBreaks, lineBreaks)
     return
   }
-  if (node.matches(HIDDEN_SELECTOR) || isOwnSubtreeHidden(node, out.caches)) {
+  if (
+    (node.tagName === 'BUTTON' && !out.sources?.buttons.has(node)) ||
+    node.matches(HIDDEN_SELECTOR) ||
+    isOwnSubtreeHidden(node, out.caches)
+  ) {
     return
   }
   if (node.tagName === 'BR') {

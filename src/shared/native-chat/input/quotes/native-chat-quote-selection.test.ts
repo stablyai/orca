@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { nativeChatCommandPreviewRef } from './native-chat-command-selection'
 import {
   copyNativeChatSelection,
   isSelectionChangeFromCopyClamp,
@@ -70,6 +71,54 @@ function makeCopyEvent(target?: EventTarget | null) {
 }
 
 describe('nativeChatSelectionText and copyNativeChatSelection', () => {
+  it('recovers the original shell text only for the whole selected command preview', () => {
+    const command = `  printf "%s  %s" "left  side" "right side"\n  echo "A long command ending after the preview limit"  `
+    const label = `printf "%s %s" "left side" "right side" echo "A long command ending after the p…`
+    const root = document.createElement('div')
+    const preview = document.createElement('span')
+    preview.textContent = label
+    root.append(label, ' then ', preview, ' · 1 failed')
+    document.body.append(root)
+    nativeChatCommandPreviewRef({ cmd: ['/bin/zsh', '-lc', `'${command}'`] })(preview)
+
+    const selection = document.getSelection()!
+    const text = firstText(preview)
+    selection.setBaseAndExtent(text, 0, text, text.length)
+    const whole = makeCopyEvent()
+    copyNativeChatSelection(whole.event, root)
+    expect(whole.data.get('text/plain')).toBe(command)
+    expect(nativeChatSelectionText(selection, root)).toBe(command)
+
+    selection.selectAllChildren(root)
+    expect(nativeChatSelectionText(selection, root)).toBe(`${label} then ${command} · 1 failed`)
+
+    selection.setBaseAndExtent(text, 0, text, 6)
+    const partial = makeCopyEvent()
+    copyNativeChatSelection(partial.event, root)
+    expect(partial.prevented).toBe(false)
+    expect(nativeChatSelectionText(selection, root)).toBe('printf')
+  })
+
+  it('keeps selected command fragments and TeX while omitting secrets from mixed selections', () => {
+    const root = document.createElement('div')
+    root.innerHTML = `
+      <div><button><span>echo first</span></button></div>
+      <div><button><span>echo hello</span></button></div>
+      <span data-native-chat-secret>private</span><span data-math-source="$x$">xx</span>
+    `
+    document.body.append(root)
+    const [first, second] = root.querySelectorAll<HTMLElement>('button span')
+    nativeChatCommandPreviewRef({ command: 'echo  first' })(first)
+    nativeChatCommandPreviewRef({ command: 'echo hello' })(second)
+    const selection = document.getSelection()!
+    selection.setBaseAndExtent(firstText(first), 5, root, root.childNodes.length)
+    const copy = makeCopyEvent()
+    copyNativeChatSelection(copy.event, root)
+    expect(copy.data.get('text/plain')).toBe('first\necho hello\n$x$')
+    expect(copy.data.get('text/html')).toBe('')
+    expect(nativeChatSelectionText(selection, root)).toBe('first\necho hello\n$x$')
+  })
+
   it('strips spurious trailing newlines (LF and CRLF) when a range overshoots past selectable text', () => {
     const root = document.createElement('div')
     root.innerHTML = `

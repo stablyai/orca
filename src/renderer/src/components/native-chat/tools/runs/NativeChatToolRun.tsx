@@ -16,8 +16,12 @@ import {
 import { isRenderableSubagentGroup } from '../../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import type { NativeChatDiffReveal } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import { nativeChatToolRunSentence } from './native-chat-tool-run-label'
-import { NATIVE_CHAT_TOOL_ACTIVITY_COPY } from '../../../../../../shared/native-chat/tools/native-chat-tool-activity'
+import {
+  isCommandToolName,
+  NATIVE_CHAT_TOOL_ACTIVITY_COPY
+} from '../../../../../../shared/native-chat/tools/native-chat-tool-activity'
 import { nativeChatToolRunHeader } from '../../../../../../shared/native-chat/tools/native-chat-tool-run-header'
+import { nativeChatCommandPreviewRef } from '../../../../../../shared/native-chat/input/quotes/native-chat-command-selection'
 import { nativeChatAskRunSubject } from '../../../../../../shared/native-chat/input/questions/native-chat-ask-row'
 import { NativeChatAwaitingInputRow } from '../../prompts/NativeChatAwaitingInputRow'
 import { NativeChatBackgroundTaskRun } from '../tasks/NativeChatBackgroundTaskRun'
@@ -134,6 +138,8 @@ export function NativeChatToolRun({
   const hasAskCall = asks.length > 0
   const askSubject = hasAskCall ? nativeChatAskRunSubject(asks) : null
   const showsHeader = !hasAskCall || callCount > 0
+  const calls = headerBlocks.filter(isToolCallBlock)
+  const latestCall = calls.at(-1)
   // A single command is more recognizable than its category summary. Its words read translate(), so key it on `t`.
   const runSentence = recomputeOn([t], () => nativeChatToolRunSentence(headerBlocks, { live }))
   const fallbackLabel =
@@ -191,6 +197,9 @@ export function NativeChatToolRun({
             ) : null}
             {/* Keep the collapsed header bounded; the tool detail carries the full command. */}
             <span
+              ref={
+                !live && callCount === 1 ? nativeChatCommandPreviewRef(calls[0]?.input) : undefined
+              }
               className={cn(
                 'min-w-0 line-clamp-2 whitespace-normal break-words text-sm leading-relaxed transition-colors',
                 live
@@ -211,12 +220,19 @@ export function NativeChatToolRun({
               </span>
             ) : null}
             {latestCallLabel ? (
-              <span className="min-w-0 truncate font-sans text-xs text-chat-foreground-faint">
+              <span
+                ref={
+                  latestCall && isCommandToolName(latestCall.name)
+                    ? nativeChatCommandPreviewRef(latestCall.input)
+                    : undefined
+                }
+                className="min-w-0 truncate font-sans text-xs text-chat-foreground-faint"
+              >
                 {latestCallLabel}
               </span>
             ) : null}
           </button>
-          <NativeChatBrowserRunPageButton calls={headerBlocks.filter(isToolCallBlock)} />
+          <NativeChatBrowserRunPageButton calls={calls} />
         </div>
       )}
       {/* A read's result is the image the agent saw, so it shows without opening the run. */}

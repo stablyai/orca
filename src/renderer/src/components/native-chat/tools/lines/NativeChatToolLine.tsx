@@ -18,6 +18,7 @@ import { NativeChatToolFileTarget } from './NativeChatToolFileTarget'
 import { NativeChatDiffView } from '../diffs/NativeChatDiffView'
 import { NativeChatHighlightedCode } from '../../markdown/code/NativeChatHighlightedCode'
 import { nativeChatToolRowVerb } from './native-chat-tool-line-label'
+import { nativeChatCommandPreviewRef } from '../../../../../../shared/native-chat/input/quotes/native-chat-command-selection'
 import { NATIVE_CHAT_TOOL_ACTIVITY_COPY } from '../../../../../../shared/native-chat/tools/native-chat-tool-activity'
 import { nativeChatToolLineView } from '../../../../../../shared/native-chat/tools/native-chat-tool-line-view'
 import type { NativeChatWebSearchResult } from '../../../../../../shared/native-chat/tools/native-chat-tool-identity'
@@ -159,7 +160,11 @@ export function NativeChatToolLine({
               className={TARGET_CLASS}
             />
           ) : (label?.target ?? resultPreview) ? (
-            <span className={TARGET_CLASS} title={label?.title ?? resultPreview}>
+            <span
+              ref={isCall && label?.command ? nativeChatCommandPreviewRef(block.input) : undefined}
+              className={TARGET_CLASS}
+              title={label?.title ?? resultPreview}
+            >
               {label?.target ?? resultPreview}
             </span>
           ) : null}

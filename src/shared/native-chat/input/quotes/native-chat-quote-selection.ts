@@ -1,9 +1,9 @@
 import {
   markdownMathRangeText,
-  markdownMathSelectionText,
   serializeVisibleRangeText,
   trimZeroOverlapFormulaEndpoints
 } from '../../../markdown/markdown-math-selection'
+import { expandSelectedCommands, selectedCommandSources } from './native-chat-command-selection'
 import {
   clampSelectionForCopy,
   trimmedOvershootSelectionText
@@ -75,27 +75,12 @@ const SECRET_SELECTOR = '[data-native-chat-secret]'
 /** The selection's text as the transcript reads it, with any secret-bearing control left out. */
 export function nativeChatSelectionText(selection: Selection, root: Element): string {
   const range = selection.rangeCount > 0 ? selection.getRangeAt(0) : null
-  const common = range?.commonAncestorContainer
-  const commonElement = common instanceof Element ? common : (common?.parentElement ?? null)
-  // Wholly inside one: a clone of the range wouldn't carry the marker to strip.
-  if (commonElement?.closest(SECRET_SELECTOR)) {
-    return ''
-  }
-  const secrets = range
-    ? [...root.querySelectorAll(SECRET_SELECTOR)].filter((node) => range.intersectsNode(node))
-    : []
-  if (range && secrets.length > 0) {
-    const bounded = root.contains(range.commonAncestorContainer)
-      ? range
-      : (boundedRangeInRoot(range, root) ?? range)
-    return serializeVisibleRangeText(bounded, root)
-  }
   if (!range) {
     return selection.toString()
   }
-  const math = readMathSelectionText(selection, root)
-  if (math !== null) {
-    return math
+  const source = readSelectionSource(selection, range, root)
+  if (source !== null) {
+    return source
   }
   const formulaTrim = trimZeroOverlapFormulaEndpoints(range)
   if (formulaTrim) {
@@ -114,7 +99,7 @@ export function nativeChatSelectionText(selection: Selection, root: Element): st
   return trimmedOvershootSelectionText(selection, root, raw) ?? raw
 }
 
-/** Handles `copy` in a transcript: extracts TeX for math, or clamps range overshoot so native copy keeps CRLF and HTML. */
+/** Copy original commands and TeX, or clamp overshoot so native copy keeps CRLF and HTML. */
 export function copyNativeChatSelection(
   event: {
     defaultPrevented: boolean
@@ -131,9 +116,9 @@ export function copyNativeChatSelection(
   if (!selection || selection.isCollapsed || selection.rangeCount !== 1) {
     return
   }
-  const math = readMathSelectionText(selection, root)
-  if (math !== null) {
-    event.clipboardData.setData('text/plain', math)
+  const source = readSelectionSource(selection, selection.getRangeAt(0), root)
+  if (source !== null) {
+    event.clipboardData.setData('text/plain', source)
     event.clipboardData.setData('text/html', '')
     event.preventDefault()
     return
@@ -240,16 +225,33 @@ export function appendNativeChatQuote(draft: string, quote: string): string {
   return kept === '' ? quote : `${kept}\n\n${quote}`
 }
 
-function readMathSelectionText(selection: Selection, root: Element): string | null {
-  if (selection.isCollapsed || selection.rangeCount !== 1) {
-    return null
+function readSelectionSource(selection: Selection, range: Range, root: Element): string | null {
+  const common = range.commonAncestorContainer
+  const container = common instanceof Element ? common : common.parentElement
+  if (container?.closest(SECRET_SELECTOR)) {
+    return ''
   }
-  const range = selection.getRangeAt(0)
-  if (root.contains(range.commonAncestorContainer)) {
-    return markdownMathSelectionText(selection, root)
+  const bounded = root.contains(common) ? range : boundedRangeInRoot(range, root)
+  const sensitive = [...root.querySelectorAll(SECRET_SELECTOR)].some((node) =>
+    range.intersectsNode(node)
+  )
+  if (!bounded || selection.isCollapsed || selection.rangeCount !== 1) {
+    return sensitive ? serializeVisibleRangeText(bounded ?? range, root) : null
   }
-  const bounded = boundedRangeInRoot(range, root)
-  return bounded ? markdownMathRangeText(bounded, root) : null
+  const commands = selectedCommandSources(bounded)
+  if (sensitive) {
+    return serializeVisibleRangeText(bounded, root, commands)
+  }
+  const math = markdownMathRangeText(bounded, root, commands)
+  if (math !== null || commands.text.size === 0) {
+    return math
+  }
+  const raw = selection.toString()
+  const text = trimmedOvershootSelectionText(selection, root, raw) ?? raw
+  return (
+    expandSelectedCommands(bounded, text, commands.text) ??
+    serializeVisibleRangeText(bounded, root, commands)
+  )
 }
 
 function toNativePlainClipboardText(text: string, doc: Document): string {
