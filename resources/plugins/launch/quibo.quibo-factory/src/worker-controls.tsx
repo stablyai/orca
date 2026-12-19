@@ -1,4 +1,5 @@
 import { atom, Button, Card, plugin, read, RelativeTime, Row, set, Stack, Text } from 'orca'
+import type { EngineActionResult, EngineActions } from './engine-actions-protocol'
 import type { ActionRequest, AuditEntry, Worker } from './workers-protocol'
 
 type Reload = () => Promise<void>
@@ -87,6 +88,117 @@ export function WorkerControls({
         </Row>
       )}
       {failed?.paneId === worker.paneId ? (
+        <Text size="sm" tone="danger">
+          {failed.text}
+        </Text>
+      ) : null}
+    </Stack>
+  )
+}
+
+const TICKET_POLL_MS = 2000
+
+const engineActions = atom<EngineActions | null>(null)
+const ticketActing = atom<string | null>(null)
+const ticketError = atom<{ ticketId: string; text: string } | null>(null)
+
+async function loadTicketActions(ticketIds: string[]): Promise<void> {
+  try {
+    set(engineActions, await plugin.request('engine-actions', { ticketIds }))
+  } catch {
+    const last = read(engineActions)
+    if (last) {
+      set(engineActions, { ...last, online: false, error: 'The plugin worker did not answer' })
+    }
+  }
+}
+
+/** Call from a panel's setup with the tickets whose actions are on screen. */
+export function watchTicketActions(visible: () => (string | null)[]): void {
+  let busy = false
+  setInterval(() => {
+    const ticketIds = [...new Set(visible().filter((id): id is string => Boolean(id)))]
+    if (busy || ticketIds.length === 0) {
+      return
+    }
+    busy = true
+    void loadTicketActions(ticketIds).finally(() => (busy = false))
+  }, TICKET_POLL_MS)
+}
+
+async function ticketAction(
+  ticketId: string,
+  send: () => Promise<EngineActionResult>
+): Promise<void> {
+  set(ticketError, null)
+  set(ticketActing, ticketId)
+  try {
+    const { error } = await send()
+    set(ticketError, error === null ? null : { ticketId, text: error })
+  } catch {
+    set(ticketError, { ticketId, text: 'The plugin worker did not answer' })
+  }
+  await loadTicketActions(Object.keys(read(engineActions)?.tickets ?? { [ticketId]: true }))
+  set(ticketActing, null)
+}
+
+/** Launch, approve and allow once. Renders nothing without an engine. */
+export function TicketActions({ ticketId }: { ticketId: string }) {
+  const state = read(engineActions)
+  const actions = state?.tickets[ticketId]
+  const failed = read(ticketError)
+  const offline = state?.online === false
+  const disabled = offline || read(ticketActing) !== null
+  if (!actions || (!actions.launch && !actions.approvalId && actions.allowOnce.length === 0)) {
+    return null
+  }
+  const { approvalId } = actions
+  const decide = (approved: boolean) =>
+    approvalId &&
+    void ticketAction(ticketId, () =>
+      plugin.request('engine-approve', { ticketId, approvalId, approved })
+    )
+  return (
+    <Stack gap="xs">
+      <Row wrap gap="xs">
+        {actions.launch ? (
+          <Button
+            disabled={disabled}
+            onPress={() =>
+              void ticketAction(ticketId, () => plugin.request('engine-launch', { ticketId }))
+            }
+          >
+            Launch
+          </Button>
+        ) : null}
+        {approvalId ? (
+          <Button disabled={disabled} onPress={() => decide(true)}>
+            Approve
+          </Button>
+        ) : null}
+        {approvalId ? (
+          <Button tone="danger" disabled={disabled} onPress={() => decide(false)}>
+            Reject
+          </Button>
+        ) : null}
+        {actions.allowOnce.map((machine) => (
+          <Button
+            key={machine.id}
+            disabled={disabled}
+            onPress={() =>
+              void ticketAction(ticketId, () =>
+                plugin.request('engine-allow-machine', { ticketId, machineId: machine.id })
+              )
+            }
+          >{`Allow ${machine.name} once`}</Button>
+        ))}
+      </Row>
+      {offline ? (
+        <Text muted size="sm">
+          Offline: nothing can be changed or launched
+        </Text>
+      ) : null}
+      {failed?.ticketId === ticketId ? (
         <Text size="sm" tone="danger">
           {failed.text}
         </Text>

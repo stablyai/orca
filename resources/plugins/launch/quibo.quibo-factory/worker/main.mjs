@@ -33,7 +33,8 @@ export default async function activate(orca) {
   bindProjects(projects.session)
   registerInbox(orca)
   watchUnread(orca)
-  watchNeedsOmar(orca, registerNeedsOmar(orca))
+  const engine = createEngineSource(orca)
+  watchNeedsOmar(orca, registerNeedsOmar(orca, engine.openTickets))
   // Sends what was still queued when the worker last stopped.
   const compose = registerCompose(orca, projects.session)
   void compose.flush().catch(() => {})
@@ -46,7 +47,6 @@ export default async function activate(orca) {
   registerAgents(orca, projects.session)
   const monitor = startHealthStatus(orca, projects.health)
   const ticketFeed = createPgFeed({ channel: 'tickets' })
-  const engine = createEngineSource(orca)
   registerMachineLabels(orca, engine)
   registerMachines(orca, engine)
   startEngineConnectionStatus(orca, engine)

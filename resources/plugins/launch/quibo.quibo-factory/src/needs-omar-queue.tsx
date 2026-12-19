@@ -1,5 +1,6 @@
 import { Badge, Button, Heading, Row, Separator, Stack, Text } from 'orca'
 import type { NeedsOmar, NeedsOmarItem } from './needs-omar-protocol'
+import { TicketActions } from './worker-controls'
 
 const REASONS = {
   escalation: { label: 'Escalation', tone: 'warning' },
@@ -32,6 +33,7 @@ export function NeedsOmarQueue(props: {
             ) : null}
           </Row>
           <Text muted>{item.detail}</Text>
+          {item.key.startsWith('ticket:') ? <TicketActions ticketId={item.ticket} /> : null}
         </Stack>
       ))}
       {queue.total > queue.items.length ? (

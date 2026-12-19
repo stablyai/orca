@@ -24,6 +24,7 @@ import type { Board, TicketCard } from './protocol'
 import { startLiveReload } from './live-reload'
 import { SampleNotice } from './sample-notice'
 import { openTicket, openTicketId, TicketDrawer } from './ticket-detail'
+import { watchTicketActions } from './worker-controls'
 import { OutageBanner, watchOutage } from './outage-banner'
 import { openWorktree, WorktreeButton } from './worktree-button'
 
@@ -58,6 +59,7 @@ async function load(): Promise<void> {
 
 export function setup(): void {
   watchOutage(load)
+  watchTicketActions(() => [openTicketId()])
   void load()
   startLiveReload(load, () => plugin.request('tickets-revision', null), POLL_MS)
 }

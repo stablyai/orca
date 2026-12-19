@@ -17,6 +17,7 @@ import { Compose } from './inbox-compose'
 import type { Inbox } from './inbox-protocol'
 import { startLiveReload } from './live-reload'
 import { openThread, Threads } from './inbox-threads'
+import { watchTicketActions } from './worker-controls'
 import { RouterStatus, watchRouter } from './router-status'
 import { openTicketId, TicketDrawer } from './ticket-detail'
 import type { NeedsOmar } from './needs-omar-protocol'
@@ -66,6 +67,7 @@ export function setup(): void {
   watchOutage(load)
     watchOutbox(load)
   watchRouter()
+  watchTicketActions(() => [openTicketId(), ...(read(queue)?.items ?? []).map((item) => item.ticket)])
   void load()
   startLiveReload(load, () => plugin.request('messages-revision', null), 5_000)
 }
