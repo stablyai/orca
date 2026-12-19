@@ -76,7 +76,9 @@ describe('Bot options saved and relayed values', () => {
       ...old,
       hideSleepingBots: false,
       hideSharedBots: false,
-      hidePoppedOutBots: false
+      hidePoppedOutBots: false,
+      compactRows: false,
+      hideBotChats: true
     })
     expect(normalizeBotSidebarView({ sortBy: 'future', hideSleepingBots: 'yes' })).toEqual(
       DEFAULT_BOT_SIDEBAR_VIEW
@@ -84,6 +86,47 @@ describe('Bot options saved and relayed values', () => {
     expect(normalizeBotSidebarView(undefined)).toEqual(DEFAULT_BOT_SIDEBAR_VIEW)
     // A client from before the field still writes its options.
     expect(BotSidebarViewParam.safeParse(old).success).toBe(true)
+  })
+
+  it('preserves the bot chat opt-out across saved and relayed compact view settings', () => {
+    const compact = {
+      sortBy: 'manual',
+      hidePausedBots: false,
+      hideSleepingBots: false,
+      hideSharedBots: false,
+      hideSleepingWorkers: false,
+      compactRows: true
+    }
+    expect(normalizeBotSidebarView(compact)).toEqual({
+      ...compact,
+      hidePoppedOutBots: false,
+      hideBotChats: true
+    })
+    expect(
+      normalizeBotSidebarView({
+        sortBy: 'name',
+        hidePausedBots: false,
+        hideSleepingBots: true,
+        hideSleepingWorkers: true
+      })
+    ).toEqual({
+      sortBy: 'name',
+      hidePausedBots: false,
+      hideSleepingBots: true,
+      hideSharedBots: false,
+      hidePoppedOutBots: false,
+      hideSleepingWorkers: true,
+      compactRows: false,
+      hideBotChats: true
+    })
+    expect(normalizeBotSidebarView({ ...compact, compactRows: 'yes' })).toEqual({
+      ...compact,
+      hidePoppedOutBots: false,
+      compactRows: false,
+      hideBotChats: true
+    })
+    const optedOut = { ...compact, hidePoppedOutBots: true, hideBotChats: false }
+    expect(normalizeBotSidebarView(BotSidebarViewParam.parse(optedOut))).toEqual(optedOut)
   })
 
   it('Hide sleeping bots drops asleep bots only, and an old value hides none', () => {

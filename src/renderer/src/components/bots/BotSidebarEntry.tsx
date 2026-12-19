@@ -21,6 +21,7 @@ import { BotRow } from './BotRow'
 import type { BotSidebarRowSelection } from './BotSidebarRow'
 import { BotSidebarChats } from './BotSidebarChats'
 import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
+import { shouldHideBotSidebarChats } from '../../../../shared/bots/bot-sidebar-view'
 import type { BotLineLive } from '../../../../shared/bots/bot-sidebar-chat-groups'
 import { useBotOwnChatTree } from './use-bot-chat-tree'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
@@ -93,6 +94,7 @@ export function BotSidebarEntry({
   const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
   const { ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
     useBotSidebarEntryWorkspaces(bot, home, ignoreSleepingWorkers)
+  const hideChats = useAppStoreKey('botSidebarView', shouldHideBotSidebarChats)
   // The fold lists every worker; its counts are the viewer's own work alone.
   const statusWorkspaces = useBotStatusWorkers(windowMarkerKey ? null : bot, workspaces)
   const workspaceIds = useMemo(
@@ -100,7 +102,9 @@ export function BotSidebarEntry({
     [statusWorkspaces]
   )
   const entryKey = botSidebarEntryKey(bot)
-  const listsUnderRow = !windowMarkerKey && botListsUnderRow({ folded, hostDown: offline })
+  const canFold = !hideChats && !windowMarkerKey && !offline
+  const listsUnderRow =
+    !hideChats && !windowMarkerKey && botListsUnderRow({ folded, hostDown: offline })
   useBotEntryShortcutWorkersLifecycle(onShortcutWorkersChange, entryKey, listsUnderRow)
   useEffect(() => {
     setBotSidebarChildren(entryKey, {
@@ -124,13 +128,15 @@ export function BotSidebarEntry({
     const changed = observeBotActiveLine(groupKey, activeLineId, listedOnlyHere)
     if (
       changed &&
+      !hideChats &&
       listedOnlyHere &&
       activeLineId &&
       useAppStore.getState().collapsedGroups.has(groupKey)
     ) {
       toggleCollapsedGroup(groupKey)
     }
-  }, [activeLineId, groupKey, listedOnlyHere, toggleCollapsedGroup, windowMarkerKey])
+  }, [activeLineId, groupKey, hideChats, listedOnlyHere, toggleCollapsedGroup, windowMarkerKey])
+  useBotsRevealSettle(entryKey, hideChats)
   return (
     <BotSidebarDragFrame id={entryKey} drag={frameDrag} rowRef={rowRef}>
       <BotRow
@@ -143,20 +149,18 @@ export function BotSidebarEntry({
         beginRename={beginRename}
         onBeginRenameConsumed={onBeginRenameConsumed}
         selection={selection}
-        // A popped-out bot or down host's bot is its row alone, so it has nothing to fold.
         fold={
-          alwaysExpanded || offline || windowMarkerKey
-            ? null
-            : {
+          !alwaysExpanded && canFold
+            ? {
                 folded,
                 total: workspaces.length,
                 counts: countLiveBotWorkspaces(statuses.values()),
                 onToggle: () => toggleCollapsedGroup(groupKey)
               }
+            : null
         }
       />
-      {/* Folded or popped out to another window, the bot reads nothing from its host. */}
-      {!listsUnderRow ? null : (
+      {listsUnderRow ? (
         <div
           className={cn(
             // Nested workspace rows' spacing, so a selected row's highlight clears its neighbours.
@@ -182,7 +186,7 @@ export function BotSidebarEntry({
             onShortcutWorkersChange={onShortcutWorkersChange}
           />
         </div>
-      )}
+      ) : null}
     </BotSidebarDragFrame>
   )
 }

@@ -1,5 +1,13 @@
 import React from 'react'
-import { GitBranch, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
+import {
+  GitBranch,
+  List,
+  MessageSquareOff,
+  Moon,
+  Pause,
+  SquareArrowOutUpRight,
+  Users
+} from 'lucide-react'
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { FilterToggleRow } from '@/components/sidebar/worktree-list/controls/FilterToggleRow'
@@ -136,6 +144,21 @@ export function BotSidebarOptionsMenu({
         value={view.sortBy}
         onChange={(sortBy) => setView({ sortBy })}
       />
+      <FilterToggleRow
+        icon={<List className="size-3.5" />}
+        label={t('bots.options.compactRows', 'Compact view')}
+        checked={view.compactRows === true}
+        onChange={(compactRows) => setView({ compactRows })}
+      />
+      {view.compactRows === true ? (
+        <FilterToggleRow
+          icon={<MessageSquareOff className="size-3.5" />}
+          label={t('bots.options.hideBotChats', 'Hide bot chats')}
+          checked={view.hideBotChats !== false}
+          onChange={(hideBotChats) => setView({ hideBotChats })}
+          indented
+        />
+      ) : null}
       <DropdownMenuSeparator />
       <SectionHeading section="filters" />
       <FilterToggleRow

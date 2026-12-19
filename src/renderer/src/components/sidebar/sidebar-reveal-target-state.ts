@@ -40,6 +40,7 @@ import {
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import { botSidebarHostShown } from '../../../../shared/bots/bot-sidebar-host-filter'
+import { shouldHideBotSidebarChats } from '../../../../shared/bots/bot-sidebar-view'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
   buildBotWorkerOwners,
@@ -203,7 +204,7 @@ function targetFrom(
     state.activeWorkspaceKey,
     state.activeWorktreeId
   )
-  return resolveSidebarRevealTarget({
+  const target = resolveSidebarRevealTarget({
     ...ownerInputs(state, statuses, bots, groups),
     activeView: state.activeView,
     activeWorkspaceId,
@@ -211,6 +212,11 @@ function targetFrom(
     frontTab: selectFrontTab(state),
     activeIsArchived: activeWorkspaceId ? activeIsArchived(state, activeWorkspaceId) : false
   })
+  if (target.section === 'bots' && shouldHideBotSidebarChats(state.botSidebarView)) {
+    delete target.chatId
+    delete target.worker
+  }
+  return target
 }
 
 /** What "Reveal current" points at right now, for a click or a command. */

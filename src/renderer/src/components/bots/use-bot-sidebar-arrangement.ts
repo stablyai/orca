@@ -67,7 +67,7 @@ export type BotHomeWorkersEntry = {
  *  workers' statuses are its viewer's own work alone, a group's all of them. */
 export function useBotHomeWorkers(
   homes: readonly { home: FolderWorkspace; bot: BotRef | null }[]
-): BotHomeWorkersEntry[] {
+): (BotHomeWorkersEntry & { allWorkers: readonly Worktree[] })[] {
   const childrenByParent = useAppStoreWithHostStatuses(selectSidebarChildrenByParentIdentity)
   const stampedRows = useAppStore(selectStampedBotWorktrees)
   const installationKey = useAppStoreWithHostStatuses((s, statuses) =>
@@ -117,13 +117,14 @@ export function useBotHomeWorkers(
         const flags = feedFlags.get(homeKey)
         return {
           own: flags ? rankWorktreeStatus(localStatus, flags) : localStatus,
+          allWorkers: workersByHome[index]!,
           workers: statusWorkersByHome[index]!,
           workerStatuses: statusWorkersByHome[index]!.map(
             (worker) => workerStatuses.get(worker.id) ?? 'inactive'
           )
         }
       }),
-    [homes, statusWorkersByHome, own, feedFlags, workerStatuses]
+    [homes, workersByHome, statusWorkersByHome, own, feedFlags, workerStatuses]
   )
 }
 

@@ -176,7 +176,7 @@ export function SidebarBotsSectionContent({
   if (collapsed && newMenuOpen) {
     setNewMenuOpen(false)
   }
-  const collapseAll = useBotCollapseAll(entries, savedEntries)
+  const collapseAll = useBotCollapseAll(entries, savedEntries, homeWorkers)
   pending.useDropInactiveBotsReveal()
   // Remember the line at fold time, even if its row hasn't mounted yet.
   const toggleAll = (): void => {

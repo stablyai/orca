@@ -381,6 +381,27 @@ describe('bot window shortcut targets match rendered rows (renderer#4)', () => {
       wIdle.id
     ])
 
+    act(() => {
+      const { botSidebarView } = useAppStore.getState()
+      useAppStore.setState({
+        botSidebarView: { ...botSidebarView, compactRows: true, hideBotChats: true }
+      })
+    })
+    expect(getVisibleWorktreeShortcutTargets().map((t) => t.id)).toEqual([
+      folderWorkspaceKey(home1.id)
+    ])
+
+    await act(async () => {
+      const { botSidebarView } = useAppStore.getState()
+      useAppStore.setState({ botSidebarView: { ...botSidebarView, hideBotChats: false } })
+    })
+    expect(getVisibleWorktreeShortcutTargets().map((t) => t.id)).toEqual([
+      folderWorkspaceKey(home1.id),
+      wWorking.id,
+      wChild.id,
+      wIdle.id
+    ])
+
     // Collapsing Working's lineage group hides Child from shortcut targets.
     await act(async () => {
       useAppStore.setState({
