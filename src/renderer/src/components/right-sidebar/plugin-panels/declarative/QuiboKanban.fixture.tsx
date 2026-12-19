@@ -60,7 +60,23 @@ const columns = Object.fromEntries(
   ])
 )
 
+// Claimed or pinned cards; the rest are unclaimed, or claimed by a worker on this machine.
+const MACHINES = {
+  here: 'MacBook',
+  labels: {
+    'DEMO-101': 'mini',
+    'DEMO-102': 'cloud',
+    'DEMO-104': 'mini',
+    'DEMO-105': 'cloud',
+    'DEMO-110': 'mini',
+    'DEMO-113': 'cloud'
+  }
+}
+
 async function answer(name: string): Promise<unknown> {
+  if (name === 'machine-labels') {
+    return MACHINES
+  }
   if (name === 'tickets') {
     const statusLabels = { needsHuman: 'Needs human', canary: null }
     return { columns, unmapped: [], error: null, statusLabels }
