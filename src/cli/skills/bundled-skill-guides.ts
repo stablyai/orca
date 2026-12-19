@@ -3987,7 +3987,7 @@ const ORCA_PLUGIN_AUTHORING_HOST_API_REFERENCE_MARKDOWN = [
   "",
   "- `workspace.readContext` (capability `workspace:read`; worker, panel, editor; since 1.0): Id, branch, name and terminal ids of the focused workspace, or null when none is focused.",
   "  `(params?: {}) => { workspaceId?: string; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null`",
-  "- `terminal.sendText` (capability `terminal:send`; worker; since 1.0): Types text into one terminal named by id, optionally pressing Enter.",
+  "- `terminal.sendText` (capability `terminal:send`; worker; since 1.0): Types text into one terminal named by id, optionally pressing Enter: a terminal of the focused workspace, or one this plugin opened (`terminal.create`, `agent.launch`) wherever it is. Any other terminal is refused with `action_failed`. Typing into a terminal this plugin opened outside the focused workspace needs an Orca release after 1.4.310; older ones refuse it like any other, and `api.minor` does not tell them apart.",
   "  `(params: { terminalId: string; text: string; enter?: boolean }) => { accepted: boolean }`",
   "- `notifications.show` (capability `notifications:show`; worker, panel, editor; since 1.0): Shows a desktop notification.",
   "  `(params: { title: string; body?: string }) => { delivered: boolean }`",

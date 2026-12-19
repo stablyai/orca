@@ -13,7 +13,7 @@ Methods whose capability is `none` need no capability but still need the plugin 
 | Method | Capability | Surfaces | Mutation | Since | Summary |
 | --- | --- | --- | --- | --- | --- |
 | [`workspace.readContext`](#workspacereadcontext) | `workspace:read` | worker, panel, editor | no | 1.0 | Id, branch, name and terminal ids of the focused workspace, or null when none is focused. |
-| [`terminal.sendText`](#terminalsendtext) | `terminal:send` | worker | yes | 1.0 | Types text into one terminal named by id, optionally pressing Enter. |
+| [`terminal.sendText`](#terminalsendtext) | `terminal:send` | worker | yes | 1.0 | Types text into one terminal named by id, optionally pressing Enter: a terminal of the focused workspace, or one this plugin opened (`terminal.create`, `agent.launch`) wherever it is. Any other terminal is refused with `action_failed`. Typing into a terminal this plugin opened outside the focused workspace needs an Orca release after 1.4.310; older ones refuse it like any other, and `api.minor` does not tell them apart. |
 | [`notifications.show`](#notificationsshow) | `notifications:show` | worker, panel, editor | yes | 1.0 | Shows a desktop notification. |
 | [`storage.get`](#storageget) | `storage:own` | worker, panel, editor | no | 1.0 | Reads a JSON value from the plugin's private store; null when absent. |
 | [`storage.set`](#storageset) | `storage:own` | worker, panel, editor | yes | 1.0 | Writes a JSON value to the plugin's private store. |
@@ -65,7 +65,7 @@ Id, branch, name and terminal ids of the focused workspace, or null when none is
 
 ### `terminal.sendText`
 
-Types text into one terminal named by id, optionally pressing Enter.
+Types text into one terminal named by id, optionally pressing Enter: a terminal of the focused workspace, or one this plugin opened (`terminal.create`, `agent.launch`) wherever it is. Any other terminal is refused with `action_failed`. Typing into a terminal this plugin opened outside the focused workspace needs an Orca release after 1.4.310; older ones refuse it like any other, and `api.minor` does not tell them apart.
 
 ```ts
 (params: { terminalId: string; text: string; enter?: boolean }) => { accepted: boolean }
