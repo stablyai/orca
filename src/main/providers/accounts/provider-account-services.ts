@@ -9,6 +9,7 @@ import { CodexAccountService } from '../../codex-accounts/service'
 import { ClaudeRuntimeAuthService } from '../../claude-accounts/runtime-auth-service'
 import { ClaudeAccountService } from '../../claude-accounts/service'
 import { getInitialCodexRateLimitTarget } from '../../rate-limits/providers/codex/codex-rate-limit-target'
+import { pruneClaudeUsageLogins } from '../../rate-limits/providers/claude/claude-usage-logins'
 import { getInitialClaudeRateLimitTarget } from '../../rate-limits/providers/claude/claude-rate-limit-target'
 import { resolveKimiHome } from '../../kimi/kimi-runtime-home'
 import { resolveLocalAccountUsageTarget } from '../../../shared/agent-accounts/local-account-runtime'
@@ -49,6 +50,7 @@ export function createProviderAccountServices(
   }
 ): ProviderAccountServices {
   const agentView = getClaudeAgentViewService()
+  pruneClaudeUsageLogins(store.getSettings().claudeManagedAccounts)
   void agentView.reconcile(store.getSettings())
   const rateLimits = new RateLimitService()
   if (options.readingsFilePath) {
@@ -129,6 +131,9 @@ export function createProviderAccountServices(
     store.getSettings()
   )
   store.onSettingsChanged((updates, settings) => {
+    if ('claudeManagedAccounts' in updates) {
+      pruneClaudeUsageLogins(settings.claudeManagedAccounts)
+    }
     void agentView.reconcile(settings)
     if (
       'disabledTuiAgents' in updates ||
