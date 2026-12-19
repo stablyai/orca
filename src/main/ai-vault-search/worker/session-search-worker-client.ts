@@ -32,6 +32,8 @@ export function sessionSearchWorkerFactory(options: { reader?: boolean } = {}) {
 export class SessionSearchOperationError extends Error {}
 
 const MAX_PENDING_REQUESTS = 1024
+const STARTUP_FAILURE =
+  'Session search worker could not start. Check the Orca logs on the search host for [session-search].'
 
 type PendingCall = { resolve(value: SearchWorkerResponse): void; reject(error: Error): void }
 
@@ -45,6 +47,7 @@ export class SessionSearchWorkerClient {
   private retirement = Promise.resolve()
   private idleTimer: ReturnType<typeof setTimeout> | null = null
   private idleRetired = false
+  private receivedReply = false
   epoch = 0
 
   constructor(
@@ -54,6 +57,16 @@ export class SessionSearchWorkerClient {
     private readonly idleTeardownMs = 0,
     reader = false
   ) {
+    let reportedStartupFailure = false
+    const reportStartupFailure = (error: unknown) => {
+      if (!reportedStartupFailure) {
+        reportedStartupFailure = true
+        console.warn(
+          '[session-search] Worker failed to start:',
+          sanitizeCrashReportString(errorMessage(error))
+        )
+      }
+    }
     this.host = new LazyWorkerThreadHost({
       factory: factory ?? (() => sessionSearchWorkerFactory({ reader })),
       idleTeardownMs: 0,
@@ -69,6 +82,7 @@ export class SessionSearchWorkerClient {
         if (!call) {
           return
         }
+        this.receivedReply = true
         this.pending.delete(value.id)
         this.postHeld()
         if (this.idleTeardownMs > 0 && this.pending.size === 0 && this.held.length === 0) {
@@ -80,13 +94,17 @@ export class SessionSearchWorkerClient {
           call.resolve(value)
         }
       },
-      onError: (error) => this.stop(error),
+      onError: (error) => {
+        // Module loading can fail asynchronously after the worker constructor returns.
+        if (!this.receivedReply) {
+          reportStartupFailure(error)
+          this.stop(new Error(STARTUP_FAILURE))
+          return
+        }
+        this.stop(error)
+      },
       onExit: () => this.stop(new Error('Session search worker exited')),
-      onUnavailable: (error) =>
-        console.warn(
-          '[session-search] Worker failed to start:',
-          sanitizeCrashReportString(errorMessage(error))
-        )
+      onUnavailable: reportStartupFailure
     })
   }
   get retiring(): boolean {
@@ -125,7 +143,7 @@ export class SessionSearchWorkerClient {
     if (!worker) {
       const message = this.host.isRetiring
         ? 'The previous session search worker is still exiting. Retry the search in a moment.'
-        : 'Session search worker could not start. Check the Orca logs on the search host for [session-search].'
+        : STARTUP_FAILURE
       call.reject(new Error(message))
       return
     }
@@ -156,6 +174,7 @@ export class SessionSearchWorkerClient {
   }
   stop(error = new Error('Session search read cancelled'), fromIdle = false): void {
     this.clearIdleTimer()
+    this.receivedReply = false
     this.idleRetired = fromIdle
     this.epoch++
     for (const call of this.pending.values()) {
