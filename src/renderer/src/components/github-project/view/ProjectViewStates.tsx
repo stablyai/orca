@@ -1,5 +1,11 @@
 import React from 'react'
-import { ExternalLink, KanbanSquare, Map as MapIcon, Table as TableIcon } from 'lucide-react'
+import {
+  CalendarDays,
+  ExternalLink,
+  KanbanSquare,
+  Map as MapIcon,
+  Table as TableIcon
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { cn } from '@/lib/class-names'
@@ -19,24 +25,50 @@ const ORCA_FEATURE_REQUEST_URL = 'https://github.com/stablyai/orca/issues/new'
 
 export function ProjectViewTabStrip({
   views,
+  calendarActive,
+  onCalendar,
   activeViewId,
   onPick
 }: {
   views: GitHubProjectViewSummary[]
+  calendarActive: boolean
+  onCalendar: () => void
   activeViewId: string | null
   onPick: (viewId: string) => void
 }): React.JSX.Element {
+  const t = useTranslate()
+  const roadmap = views.findLastIndex((view) => view.layout === 'ROADMAP_LAYOUT')
+  const insertAfter = roadmap === -1 ? views.length - 1 : roadmap
   return (
     <div className="project-view-tab-strip flex min-h-[41px] min-w-0 flex-none items-end gap-1 overflow-x-auto overflow-y-hidden border-b border-border/50 bg-muted/20 px-3 pt-3">
-      {views.map((view) => (
-        <ProjectViewTab
-          key={view.id}
-          view={view}
-          active={view.id === activeViewId}
-          onPick={onPick}
-        />
+      {views.map((view, index) => (
+        <React.Fragment key={view.id}>
+          <ProjectViewTab view={view} active={view.id === activeViewId} onPick={onPick} />
+          {index === insertAfter && (
+            <button
+              type="button"
+              onClick={onCalendar}
+              aria-pressed={calendarActive}
+              className={tabClass(calendarActive)}
+            >
+              <CalendarDays className="size-3.5 shrink-0 text-muted-foreground" />
+              <span className={cn(calendarActive && 'font-medium')}>
+                {t('projectViews.layout.calendar', 'Calendar')}
+              </span>
+            </button>
+          )}
+        </React.Fragment>
       ))}
     </div>
+  )
+}
+
+function tabClass(active: boolean): string {
+  return cn(
+    'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-t-md border-x border-t px-3 py-1.5 text-xs',
+    active
+      ? '-mb-px border-border/60 bg-background text-foreground'
+      : 'border-transparent text-muted-foreground hover:bg-background/40 hover:text-foreground'
   )
 }
 
@@ -80,10 +112,7 @@ function ProjectViewTab({
             )
       }
       className={cn(
-        'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-t-md border-x border-t px-3 py-1.5 text-xs',
-        active
-          ? '-mb-px border-border/60 bg-background text-foreground'
-          : 'border-transparent text-muted-foreground hover:bg-background/40 hover:text-foreground',
+        tabClass(active),
         !supported &&
           'pointer-events-none cursor-not-allowed opacity-50 hover:bg-transparent hover:text-muted-foreground'
       )}

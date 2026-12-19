@@ -28759,6 +28759,7 @@
     },
     "layout": {
       "board": "Board",
+      "calendar": "Calendar",
       "roadmap": "Roadmap",
       "table": "Table"
     },

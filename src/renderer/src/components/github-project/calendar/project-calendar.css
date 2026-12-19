@@ -1,0 +1,66 @@
+[data-project-calendar] .sx__calendar-wrapper {
+  height: auto;
+  min-height: 100%;
+  min-width: 40rem;
+  --sx-calendar-week-grid-padding-left: 0px;
+}
+[data-project-calendar] .sx__calendar {
+  height: auto;
+  min-width: 0;
+}
+[data-project-calendar] .sx__calendar-wrapper,
+[data-project-calendar] .sx__date-picker-wrapper {
+  --sx-internal-color-text: var(--foreground);
+  --sx-color-background: var(--background);
+  --sx-color-on-background: var(--foreground);
+  --sx-color-surface: var(--popover);
+  --sx-color-on-surface: var(--popover-foreground);
+  --sx-color-surface-container: var(--muted);
+  --sx-color-surface-container-low: var(--muted);
+  --sx-color-surface-container-high: var(--accent);
+  --sx-color-primary: var(--primary);
+  --sx-color-on-primary: var(--primary-foreground);
+  --sx-color-primary-container: var(--secondary);
+  --sx-color-on-primary-container: var(--secondary-foreground);
+  --sx-color-outline: var(--muted-foreground);
+  --sx-color-outline-variant: var(--border);
+  --sx-border: 1px solid var(--border);
+}
+[data-project-calendar] .sx__view-container {
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+}
+[data-project-calendar] .sx__month-grid-wrapper {
+  height: auto;
+  flex: 1;
+}
+[data-project-calendar] .sx__month-grid-week {
+  min-height: 6rem;
+  flex: 1 0 auto;
+}
+[data-project-calendar] .sx__month-grid-day {
+  min-width: 0;
+}
+[data-project-calendar] .sx__week-grid,
+[data-project-calendar] .sx__week-header-border {
+  display: none;
+}
+[data-project-calendar] .sx__month-grid-day__events,
+[data-project-calendar] .sx__date-grid-day {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+[data-project-calendar] .sx__month-grid-event,
+[data-project-calendar] .sx__date-grid-event {
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+[data-project-calendar] .sx__date-grid-event-text {
+  position: static;
+  width: 100%;
+  white-space: normal;
+  overflow: visible;
+}

@@ -22,6 +22,11 @@ export function reactPluginOptions(): Options {
   }
   return {
     compiler: REACT_COMPILER_OPTIONS,
-    exclude: [/\/node_modules\//, reactCompilerExcludePattern()]
+    // Vite serves optimized Schedule-X outside node_modules; its Preact hooks must stay uncompiled.
+    exclude: [
+      /\/node_modules\//,
+      /\/\.cache\/vite\/[^/]+\/deps\/@schedule-x_/,
+      reactCompilerExcludePattern()
+    ]
   }
 }

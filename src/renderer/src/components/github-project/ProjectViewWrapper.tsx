@@ -26,6 +26,8 @@ import { taskSourceRuntimeTarget } from '@/lib/work-items/task-source-runtime-ta
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { appStoreActions } from '@/store/actions'
 
+const ProjectCalendar = React.lazy(() => import('./calendar/ProjectCalendar'))
+
 type Props = {
   selectedRepoIds: ReadonlySet<string>
   /** Row-less source host (shared with Linear and Jira): the board, picker and unmatched rows read from it. */
@@ -61,7 +63,9 @@ export default function ProjectViewWrapper({
       {tableState.activeProject ? (
         <ProjectViewTabStrip
           views={tableState.views}
-          activeViewId={tableState.viewId ?? null}
+          activeViewId={tableState.calendarActive ? null : (tableState.viewId ?? null)}
+          calendarActive={tableState.calendarActive}
+          onCalendar={tableState.showCalendar}
           onPick={(viewId) => void tableState.switchView(viewId)}
         />
       ) : null}
@@ -164,6 +168,13 @@ function ProjectViewBody({
   }
   if (!visibleTable) {
     return null
+  }
+  if (tableState.calendarActive) {
+    return (
+      <React.Suspense fallback={<ProjectTableSkeleton />}>
+        <ProjectCalendar table={visibleTable} onOpenDialog={rowActions.openDialog} />
+      </React.Suspense>
+    )
   }
   const list = (
     <ProjectViewList
