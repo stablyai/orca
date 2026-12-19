@@ -21,6 +21,7 @@ export function publishedQueueCardList(
 ) {
   const published: AgentSessionQueuedMessage[] = []
   const missing: number[] = []
+  let hasWriterRetry = false
   for (const row of rows) {
     if (row.state !== 'waiting' && row.state !== 'returned') {
       continue
@@ -36,6 +37,7 @@ export function publishedQueueCardList(
     const returnedRejection = row.state === 'returned' ? row.returnedRejection : null
     const retryRevision =
       row.retryRevision && isWriterConflictCard(row) ? row.retryRevision : undefined
+    hasWriterRetry ||= retryRevision !== undefined
     if (row.missingWriterTarget) {
       missing.push(published.length)
     }
@@ -65,11 +67,12 @@ export function publishedQueueCardList(
     published[0]!.batchRevision = queueBatchRevision(journal.physicalCursor().epoch, rows, pauses)
   }
   // The same journal can be read before and after a change in Bot ownership.
-  const localList = missing.length ? published.slice() : undefined
-  if (localList) {
+  let localWriterList = hasWriterRetry ? published : undefined
+  if (missing.length) {
+    localWriterList = published.slice()
     for (const index of missing) {
-      localList[index] = { ...published[index]!, writerRetryBlocked: 'missingDestination' }
+      localWriterList[index] = { ...published[index]!, writerRetryBlocked: 'missingDestination' }
     }
   }
-  return { list: published, localList }
+  return { list: published, localWriterList }
 }

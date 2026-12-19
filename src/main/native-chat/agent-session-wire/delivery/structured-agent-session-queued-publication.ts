@@ -98,7 +98,7 @@ type ListMemo = {
   serialized: string
   list: AgentSessionQueuedMessage[]
   rows: QueuedMessageRow[]
-  localList?: AgentSessionQueuedMessage[]
+  localWriterList?: AgentSessionQueuedMessage[]
   pauses: DerivedQueuePause[]
 }
 /** Stable identity avoids repeated serialization on token frames. */
@@ -179,15 +179,15 @@ async function publishedQueueRows(journal: AgentSessionJournal): Promise<ListMem
   }
   const rows = await journal.queuedMessages.list()
   const pauses = await structuredQueuePauses(journal)
-  const { list, localList } = publishedQueueCardList(journal, rows, pauses, picksApply)
-  const serialized = JSON.stringify(localList ?? list)
+  const { list, localWriterList } = publishedQueueCardList(journal, rows, pauses, picksApply)
+  const serialized = JSON.stringify(localWriterList ?? list)
   const reuse = memo?.serialized === serialized
   const next = {
     key,
     floor,
     serialized,
     list: reuse ? memo.list : list,
-    localList: reuse ? memo.localList : localList,
+    localWriterList: reuse ? memo.localWriterList : localWriterList,
     rows,
     pauses
   }
@@ -240,14 +240,16 @@ export async function readQueuePublication(
         : null
     const nextQueuedMessageId = input.selected?.messageId ?? null
     const record = input.record
+    const writerList =
+      memo.localWriterList && isLocalBotQueue(input, record) ? memo.localWriterList : undefined
     const batchBlock = !record
       ? 'unavailable'
-      : isBotGroupMemberSession(record.sessionId)
+      : writerList || isBotGroupMemberSession(record.sessionId)
         ? 'separate'
         : journal.queuedMessages.editLeases.hasActiveLease()
           ? 'editing'
           : undefined
-    const list = memo.localList && isLocalBotQueue(input, record) ? memo.localList : memo.list
+    const list = writerList ?? memo.list
     const queuedMessages = publishBatchBlock(list, cardRows, resumable !== null, record, batchBlock)
     const previous = publications.get(journal)
     if (

@@ -25,7 +25,6 @@ import { createWaitingAgentMailRows } from '../../../../../../src/shared/agent-s
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
   mobileQueuedMessageCards,
-  mobileWriterRetryBlock,
   type MobileQueuedMessageCard
 } from './mobile-structured-queued-message-cards'
 import {
@@ -290,7 +289,13 @@ export function useMobileStructuredQueuedMessageControls(args: {
   return {
     cards: allCards,
     send,
-    sendAll: sendAll && allCards.some(mobileWriterRetryBlock) ? undefined : sendAll,
+    sendAll:
+      sendAll &&
+      allCards.some(
+        (card) => card.retryRevision !== undefined || card.writerRetryBlocked !== undefined
+      )
+        ? undefined
+        : sendAll,
     delete: deleteDraft,
     clear,
     clearIds,

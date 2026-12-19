@@ -1,12 +1,15 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { queueBatchCompatibility } from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
+import { QUEUE_BATCH_BLOCK_COPY } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import { batchRequest } from './structured-agent-session-queue-batch.test-fixture'
 import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import {
   hostTestOperationId,
+  hostTestMessage,
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION
 } from './structured-agent-session-host-test-data.test-fixture'
@@ -161,6 +164,42 @@ it('keeps a returned card without its original destination blocked only while th
   expect(await current.submission(op)).toBeUndefined()
   botHome = false
   expect(await published()).toEqual(ordinary)
+})
+
+it('publishes the same separate-only rule that protects a versioned writer draft from Send all', async () => {
+  const { current, id } = await writerRefusal(() => true)
+  const journal = current.journal()
+  const { options, optionsAgent } = (await card(current, id))!
+  await current.host.serialize(SESSION, async () => {
+    await journal.queuedMessages.insert({
+      messageId: hostTestOperationId(),
+      body: hostTestMessage('waiting'),
+      deliveryMode: 'queue',
+      unattended: false,
+      options,
+      optionsAgent
+    })
+    await journal.markQueueReopen(runtimeFence(current), 'close')
+  })
+  const result = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+  if (!result.ok) {
+    throw new Error('History refused')
+  }
+  const cards = result.page.queuedMessages ?? []
+  expect(cards).toHaveLength(2)
+  expect(cards.find((entry) => entry.messageId === id)?.retryRevision).toBeDefined()
+  expect(cards[0]!.batchBlock).toBe('separate')
+  const batch = {
+    revision: cards[0]!.batchRevision!,
+    messageIds: cards.map((entry) => entry.messageId)
+  }
+  const op = hostTestOperationId()
+  expect(await batchRequest(current, batch, op)()).toMatchObject({
+    ok: false,
+    refusal: { code: 'agent_session_operation_invalid', message: QUEUE_BATCH_BLOCK_COPY.separate }
+  })
+  expect(await current.submission(op)).toBeUndefined()
+  expect(current.dispatch).not.toHaveBeenCalled()
 })
 
 it('pins a Bot writer retry to Codex and replays the original handoff after a double send', async () => {

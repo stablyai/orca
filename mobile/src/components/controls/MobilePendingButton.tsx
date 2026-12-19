@@ -29,6 +29,7 @@ export function MobilePendingButton({
   disabled = false,
   onPress,
   onPressStart,
+  onPressEnd,
   onLongPress,
   style,
   labelStyle,
@@ -51,6 +52,8 @@ export function MobilePendingButton({
   onPress: () => void
   /** Bind the action before a pointer release or keyup can see a changed target. */
   onPressStart?: () => void
+  /** Discard a captured touch even when the gesture ends without a press. */
+  onPressEnd?: () => void
   onLongPress?: () => void
   style: StyleProp<ViewStyle>
   labelStyle?: StyleProp<TextStyle>
@@ -80,12 +83,32 @@ export function MobilePendingButton({
       aria-busy={pending}
       disabled={off}
       onPress={onPress}
-      // RN Web delays pointer onPressIn, but starts a keyboard press immediately.
+      // Pressability repeats onPressIn on re-entry and may delay onPressOut past the next touch.
+      onTouchStart={
+        Platform.OS !== 'web' && onPressStart
+          ? (event) => {
+              if (event.nativeEvent.touches.length === 1) {
+                onPressStart()
+              }
+            }
+          : undefined
+      }
+      onTouchEnd={
+        Platform.OS !== 'web' && onPressEnd
+          ? (event) => {
+              if (event.nativeEvent.touches.length === 0) {
+                onPressEnd()
+              }
+            }
+          : undefined
+      }
+      onTouchCancel={onPressEnd}
       onPointerDown={Platform.OS === 'web' ? onPressStart : undefined}
+      onPointerCancel={Platform.OS === 'web' ? onPressEnd : undefined}
       onPressIn={
         onPressStart &&
         ((event) => {
-          if (Platform.OS !== 'web' || event.type === 'keydown') {
+          if (event.type === 'keydown') {
             onPressStart()
           }
         })

@@ -259,6 +259,9 @@ function QueuedMessageCardContents({
               onPressStart={() => {
                 pressedSend.current = returned ? onSend : null
               }}
+              onPressEnd={() => {
+                pressedSend.current = null
+              }}
               onPress={() => {
                 const send = pressedSend.current ?? onSend
                 pressedSend.current = null
