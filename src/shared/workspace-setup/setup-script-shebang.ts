@@ -6,6 +6,8 @@ const SET_OPTION_FLAG_PATTERN = /^[-+][abefhkmnptuvxBCHP]+$/
 // Require a name after -o/-euo or set would print its option table into the terminal.
 const SET_LONG_OPTION_FLAG_PATTERN = /^[-+][abefhkmnptuvxBCHP]*o$/
 const SHELL_OPTION_NAME_PATTERN = /^[a-z_]+$/
+// `env [OPTION]... [-] [NAME=VALUE]... COMMAND` sets variables before naming the interpreter.
+const ENV_ASSIGNMENT_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*=/
 const EXECUTION_SUPPRESSING_SHORT_FLAGS = /[nt]/g
 const EXECUTION_SUPPRESSING_LONG_OPTIONS = new Set(['noexec', 'onecmd'])
 
@@ -59,10 +61,15 @@ export function stripLeadingShebangLine(script: string): string {
 }
 
 function findInterpreterIndex(tokens: string[]): number {
+  let sawEnv = false
   for (let index = 0; index < tokens.length; index++) {
     const basename = executableBasename(tokens[index])
     // Why: `env` (and its `-S` split-string form) only forwards to the real interpreter.
     if (basename === '' || basename === 'env' || basename.startsWith('-')) {
+      sawEnv ||= basename === 'env'
+      continue
+    }
+    if (sawEnv && ENV_ASSIGNMENT_PATTERN.test(tokens[index])) {
       continue
     }
     return index
