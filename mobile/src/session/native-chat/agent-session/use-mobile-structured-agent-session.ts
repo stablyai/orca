@@ -219,7 +219,8 @@ export function useMobileStructuredAgentSession(
     queueCurrent: state.status !== 'loading' && savedAt === null,
     nextWhileMonitoring:
       liveQueue && backgroundTasks.view.isMonitoring ? state.nextQueuedMessageId : null,
-    batchWorking: busy || sendsOut.sending(),
+    batchWorking: busy,
+    batchTurn: { turnId, queueSendsNext, sendsOut, sends },
     batchPromptOpen: approvalPrompt !== null || questionPrompt !== null,
     batchStopping: turnIndicator.stopping,
     queuedMessages,

@@ -11,7 +11,7 @@ async function listPairedRuntimeEnvironmentsForStartup() {
     return await window.api.runtimeEnvironments.list()
   } catch (err) {
     console.warn('Failed to list runtime session hosts for startup:', err)
-    return []
+    return null
   }
 }
 
@@ -31,6 +31,7 @@ async function listSharedWorkspaceHostEnvironmentIdsForStartup(): Promise<string
 export async function listRuntimeSessionHostsForStartup(): Promise<{
   hostIds: ExecutionHostId[]
   sshHostIdByRuntimeHostId: Map<ExecutionHostId, ExecutionHostId>
+  registeredEnvironmentIds?: ReadonlySet<string>
 }> {
   const sshHostIdByRuntimeHostId = new Map<ExecutionHostId, ExecutionHostId>()
   const hostIds = new Set<ExecutionHostId>()
@@ -38,7 +39,10 @@ export async function listRuntimeSessionHostsForStartup(): Promise<{
     listPairedRuntimeEnvironmentsForStartup(),
     listSharedWorkspaceHostEnvironmentIdsForStartup()
   ])
-  for (const environment of environments) {
+  const registeredEnvironmentIds = environments
+    ? new Set(environments.map((environment) => environment.id))
+    : undefined
+  for (const environment of environments ?? []) {
     const hostId = toRuntimeExecutionHostId(environment.id)
     const sshTargetId = getRuntimeSshAccess(environment)?.sshTargetId
     if (sshTargetId) {
@@ -49,5 +53,9 @@ export async function listRuntimeSessionHostsForStartup(): Promise<{
   for (const environmentId of sharedEnvironmentIds) {
     hostIds.add(toRuntimeExecutionHostId(environmentId))
   }
-  return { hostIds: [...hostIds], sshHostIdByRuntimeHostId }
+  return {
+    hostIds: [...hostIds],
+    sshHostIdByRuntimeHostId,
+    ...(registeredEnvironmentIds ? { registeredEnvironmentIds } : {})
+  }
 }

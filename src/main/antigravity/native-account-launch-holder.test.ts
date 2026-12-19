@@ -13,7 +13,7 @@ async function driftedToB() {
   const b = (await h.service.addCurrentAccount()).activeAccountId!
   await h.service.selectAccount(a)
   h.setDriftingAccounts([b])
-  h.setNative(refreshedWithoutIdToken(3, 'refresh-2'))
+  h.setNative(refreshedWithoutIdToken(3, 'refresh-2', 'b@example.invalid'))
   return { h, a, b }
 }
 

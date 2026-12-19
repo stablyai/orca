@@ -20,6 +20,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
     activeSessionTabId,
     markdownDocs,
     fileDocs,
+    orphanedMarkdownTabIdsRef,
     terminalUnsubsRef,
     subscribingHandlesRef,
     terminalDiagnosticsRef,
@@ -160,7 +161,11 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       }
       activeHandleRef.current = null
       setActiveHandle(null)
-      if (client && options?.activate !== false) {
+      if (
+        client &&
+        options?.activate !== false &&
+        !orphanedMarkdownTabIdsRef?.current.has(tab.id)
+      ) {
         void activateMobileSessionTab(client, {
           worktree: `id:${worktreeId}`,
           tabId: tab.id,
@@ -179,6 +184,9 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
         return
       }
       if (tab.type === 'agent-session') {
+        return
+      }
+      if (orphanedMarkdownTabIdsRef?.current.has(tab.id)) {
         return
       }
       const cached = markdownDocs.get(tab.id)

@@ -48,7 +48,9 @@ export async function withoutRemovedWslMovedProjects(
   userDataPath: string
 ): Promise<WslMovedProject[]> {
   const records =
-    currentWslMoveOrchestrator()?.list() ?? (await readWslMoveOrchestratorRecords(userDataPath))
+    currentWslMoveOrchestrator()?.list() ??
+    (await readWslMoveOrchestratorRecords(userDataPath)) ??
+    []
   return filterRemovedWslMovedProjects(projects, records)
 }
 
@@ -94,6 +96,7 @@ type NewHostStore = Pick<
   | 'updateAutomations'
   | 'advanceAutomationNextRuns'
   | 'flushPendingOrThrowAsync'
+  | 'setHostRepoCatalogSnapshot'
 >
 
 type AutomationsHere = Pick<
@@ -179,8 +182,11 @@ export function releaseWslMovesForNewHostNow(
       }),
     readRegistrations: () => readWslDistroRegistrations(),
     foldersPresent: (environmentId, paths) => readWslFoldersPresent(environmentId, distro, paths),
-    adoptDistroGuid: (environmentId, distroGuid) =>
-      setWslHostDistroId(userDataPath, environmentId, distroGuid),
+    adoptDistroGuid: async (environmentId, distroGuid) => {
+      await setWslHostDistroId(userDataPath, environmentId, distroGuid)
+      // The saved catalog was the replaced distro's; the new one's next answer saves its own.
+      store.setHostRepoCatalogSnapshot(environmentId, null)
+    },
     localRowKeys: () =>
       new Set([
         ...store

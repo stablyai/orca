@@ -29,6 +29,8 @@ export type GitHubItemDialogProps = {
   sourceContext?: TaskSourceContext | null
   initialTab?: ItemDialogTab
   backLabel?: string
+  /** `owner/repo` named beside the number, for a list that mixes repos. */
+  repoLabel?: string | null
   onUse: (item: GitHubWorkItem) => void
   onReviewRequestsChange?: (
     itemKey: { id: string; repoId: string },

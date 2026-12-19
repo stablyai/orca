@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   FlatList,
@@ -168,6 +168,15 @@ export function SmartWorkspaceSourceDrawer({
     onClose()
   }
 
+  // A switch lookup can finish after the user replaces the URL or leaves the drawer.
+  const activePrompt = useRef(crossRepoPrompt)
+  useLayoutEffect(() => {
+    activePrompt.current = crossRepoPrompt
+    return () => {
+      activePrompt.current = null
+    }
+  }, [crossRepoPrompt])
+
   async function handleAcceptCrossRepo(): Promise<void> {
     if (!client || !crossRepoPrompt) {
       return
@@ -181,13 +190,15 @@ export function SmartWorkspaceSourceDrawer({
         link.number,
         link.type
       )
-      if (item) {
+      if (item && activePrompt.current === crossRepoPrompt) {
         onRepoChange(matchingRepo.id)
         composer.handleSmartGitHubItemSelect(item)
         onClose()
       }
     } catch {
-      dismissCrossRepoPrompt()
+      if (activePrompt.current === crossRepoPrompt) {
+        dismissCrossRepoPrompt()
+      }
     }
   }
 

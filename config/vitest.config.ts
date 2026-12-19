@@ -10,7 +10,10 @@ import {
   UNIT_SETUP_FILES
 } from './scripts/ci/unit-selection/dependency-graph/ci-unit-files.mjs'
 import TimingSequencer from './scripts/ci/sharding/ci-unit-sequencer.mjs'
-import { filesSafeToShareWorker } from './scripts/test-runtime/execution-policy/vitest-shared-worker-files.mjs'
+import {
+  filesSafeToShareWorker,
+  sharedWorkerPatterns
+} from './scripts/test-runtime/execution-policy/vitest-shared-worker-files.mjs'
 import { gitSigningOffEnv } from './scripts/test-runtime/environment/vitest-git-signing-env.mjs'
 import RuntimeSequencer from './scripts/test-runtime/execution-policy/vitest-runtime-sequencer.mjs'
 import { getNodeRuntimeInclude } from './scripts/test-runtime/sqlite-admission/vitest-node-runtime-files.mjs'
@@ -52,12 +55,12 @@ const transforms = {
           const restored = vitest.projects.map((project) => {
             const { include, exclude } = project.config
             if (include && include.length > UNIT_INCLUDE.length) {
-              project.config.include = [`(${include.length} worker-routed files)`]
+              project.config.include = [`(${include.length} worker routing patterns)`]
             }
             if (exclude && exclude.length > testOptions.exclude.length) {
               project.config.exclude = [
                 ...testOptions.exclude,
-                `(${exclude.length - testOptions.exclude.length} worker-routed files)`
+                `(${exclude.length - testOptions.exclude.length} worker routing patterns)`
               ]
             }
             return () => {
@@ -242,15 +245,16 @@ export default defineConfig(() => {
             { find: '@', replacement: resolve('src/renderer/src') }
           ]
         )
+  const sharedPatterns = sharedWorkerPatterns(sharedWorkerFiles)
   const sharedProjects =
-    sharedWorkerFiles.length > 0
+    sharedPatterns.length > 0
       ? [
           {
             ...runtimeProject,
             test: {
               ...runtimeProject.test,
               name: `${runtimeProject.test.name}-shared`,
-              include: sharedWorkerFiles,
+              include: sharedPatterns,
               isolate: false,
               runner: resolve(
                 'config/scripts/test-runtime/execution-policy/vitest-shared-worker-setup-runner.mjs'
@@ -267,7 +271,7 @@ export default defineConfig(() => {
       : []
   runtimeProject.test.exclude = [
     ...(runtimeProject.test.exclude ?? testOptions.exclude),
-    ...sharedWorkerFiles
+    ...sharedPatterns
   ]
   const projects = [...(process.versions.bun ? [bunProject] : []), nodeProject, ...sharedProjects]
 

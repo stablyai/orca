@@ -69,9 +69,11 @@ export function throwPreflightPreserveError(params: {
   throw params.error
 }
 
+/** Last-instant recheck for an owner first seen after `settleLaunchGuardsBeforeSpawn` resolved the known ones. */
 export function assertNoLiveGuardBeforeSpawn(
   getKnownOwner: (() => DaemonPidOwner | null) | undefined,
-  onIncumbentReplaced?: OnIncumbentReplacedCallback
+  onIncumbentReplaced?: OnIncumbentReplacedCallback,
+  settled: readonly DaemonPidOwner[] = []
 ): void {
   if (!getKnownOwner) {
     return
@@ -79,7 +81,7 @@ export function assertNoLiveGuardBeforeSpawn(
   const cleared = new Set<string>()
   for (let i = 0; i < 64; i++) {
     const latestGuard = getKnownOwner()
-    if (!latestGuard) {
+    if (!latestGuard || settled.some((prev) => sameEndpointIdentity(prev, latestGuard))) {
       return
     }
     const key = `${latestGuard.pid}:${latestGuard.startedAtMs ?? ''}:${latestGuard.launchNonce ?? ''}`

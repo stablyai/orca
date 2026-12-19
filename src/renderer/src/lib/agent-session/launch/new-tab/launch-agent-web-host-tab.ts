@@ -53,8 +53,8 @@ export async function launchAgentInWebHostTab(args: {
   viewMode?: Tab['viewMode']
   /** False opens the host's tab without selecting it. */
   activate?: boolean
-  autoFocus?: boolean
   onPromptDelivered?: () => void
+  onPromptDeliveryUnconfirmed?: () => void
   selectWorktree?: boolean
   isCancelled?: () => boolean
 }): Promise<{ delivered: boolean; failureNotified: boolean } & AgentTerminalLaunchCompletion> {
@@ -118,7 +118,6 @@ export async function launchAgentInWebHostTab(args: {
       ...(args.trustWorktreeId ? { trustWorktreeId: args.trustWorktreeId } : {}),
       targetGroupId: groupId,
       activate: args.activate !== false,
-      autoFocus: args.autoFocus,
       ...(args.activate === false ? { selectWorktree: false } : {}),
       ...(args.selectWorktree !== undefined ? { selectWorktree: args.selectWorktree } : {}),
       ...(cwd?.trim() ? { cwd } : {}),
@@ -252,6 +251,7 @@ export async function launchAgentInWebHostTab(args: {
     (await deliverCreatedWebRuntimeAgentSessionPrompt(created, {
       agent,
       beforePaste: () => !args.isCancelled?.(),
+      onUnconfirmedDelivery: args.onPromptDeliveryUnconfirmed,
       ...hostedAgentPromptDelivery(startup, prompt, promptDelivery)
     }))
   if (args.isCancelled?.()) {
