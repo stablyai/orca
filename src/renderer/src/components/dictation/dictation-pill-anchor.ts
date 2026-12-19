@@ -18,12 +18,17 @@ export type DictationPillAnchor = {
 /** Fixed-position box: `left` is the pill's centre, `bottom` its distance from the window's bottom edge. */
 type DictationPillBox = { left: number; bottom: number; width: number }
 
+/** `overPopover`: the anchor is inside a popover, so the pill stacks over it. */
+type DictationPillPlace = { box: DictationPillBox | null; overPopover: boolean }
+
 const PILL_MAX_WIDTH = 440
 const PANE_INSET = 16
 const OVER_GAP = 12
 const ABOVE_GAP = 8
 const ANCHOR_PANE_SELECTOR = '[data-structured-agent-session-overlay-tab-id], .pane[data-pane-id]'
 const ANCHOR_COLUMN_SELECTOR = '[data-app-page-column]'
+const POPOVER_SELECTOR = '[data-slot="popover-content"]'
+const UNPLACED: DictationPillPlace = { box: null, overPopover: false }
 
 const selectActiveView = <T>(value: T): T => value
 
@@ -132,7 +137,7 @@ function sameElements(a: readonly HTMLElement[], b: readonly HTMLElement[]): boo
 
 function observeAnchor(
   anchor: DictationPillAnchor,
-  onBoxChange: (box: DictationPillBox | null) => void
+  onPlaceChange: (place: DictationPillPlace) => void
 ): () => void {
   let observed: HTMLElement[] = []
   const observer = new ResizeObserver(update)
@@ -152,31 +157,45 @@ function observeAnchor(
   function update(): void {
     const element = resolveAnchorElement(anchor)
     syncObserved(element)
-    onBoxChange(element ? readPillBox(element, anchor.placement) : null)
+    onPlaceChange({
+      box: element ? readPillBox(element, anchor.placement) : null,
+      overPopover: Boolean(element?.closest(POPOVER_SELECTOR))
+    })
+  }
+
+  // A popover reopening around the anchor is transparent and scaled until its entrance ends.
+  function onAnimationEnd({ target }: AnimationEvent): void {
+    if (target instanceof Node && target.contains(observed[0] ?? null)) {
+      update()
+    }
   }
 
   const unsubscribe = anchor.subscribe?.(update)
   update()
   window.addEventListener('resize', update)
+  document.addEventListener('animationend', onAnimationEnd)
   return () => {
     unsubscribe?.()
     observer.disconnect()
     window.removeEventListener('resize', update)
+    document.removeEventListener('animationend', onAnimationEnd)
   }
 }
 
 /** Follows the anchor pane's size; once it's hidden or gone, null puts the pill at the window's bottom centre. */
-export function useDictationPillBox(anchor: DictationPillAnchor | null): DictationPillBox | null {
-  const [box, setBox] = useState<DictationPillBox | null>(null)
+export function useDictationPillPlace(anchor: DictationPillAnchor | null): DictationPillPlace {
+  const [place, setPlace] = useState(UNPLACED)
   const activeView = useAppStoreKeyWhen(Boolean(anchor), 'activeView', selectActiveView, null)
   useLayoutEffect(() => {
     if (!anchor) {
-      setBox(null)
+      setPlace(UNPLACED)
       return
     }
     return observeAnchor(anchor, (next) => {
-      setBox((prev) => (samePillBox(prev, next) ? prev : next))
+      setPlace((prev) =>
+        samePillBox(prev.box, next.box) && prev.overPopover === next.overPopover ? prev : next
+      )
     })
   }, [anchor, activeView])
-  return box
+  return place
 }
