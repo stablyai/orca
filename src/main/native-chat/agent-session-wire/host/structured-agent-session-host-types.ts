@@ -13,7 +13,6 @@ import type {
   OpenedStructuredAgentSessionConversation,
   StructuredAgentSessionConversationOpenOptions
 } from './structured-agent-session-conversation-open'
-import type { createStructuredAgentSessionConversationLifetime } from '../termination/structured-agent-session-conversation-lifetime'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import type { AgentSessionStopOutcome } from '../providers/structured-agent-session-adapter-stop'
 import type {
@@ -200,6 +199,7 @@ export type StructuredAgentSessionHostDeps = {
   claimKeyId: string
   probeOwner?: (record: AgentSessionRecord) => Promise<OwnerProbe>
   probeOwners?: (records: readonly AgentSessionRecord[]) => Promise<Map<string, OwnerProbe>>
+  observeRecordedRelayExit?: (record: AgentSessionRecord) => Promise<'gone' | 'kept' | 'unknown'>
   /** Request recovery exit only; lease release needs a later proven-absent probe. */
   stopOwnerProcess?: (pid: number, signal: 'SIGTERM' | 'SIGKILL') => void
   /** null means process enumeration is unsupported, never empty. */
@@ -401,10 +401,6 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   accountRefreshDue?: (signal?: AbortSignal) => Promise<boolean>
 }
 
-export type StructuredAgentSessionConversationLifetime = ReturnType<
-  typeof createStructuredAgentSessionConversationLifetime
->
-
 export type StructuredAgentSessionConversationDelivery = {
   loop: StructuredAgentSessionDeliveryLoop
   /** The chat closed: a run it waited on stops being asked about for it. */
@@ -433,4 +429,5 @@ export type AdmittedMessage = {
 }
 
 export type { StructuredAgentSessionLifetimeContext } from '../termination/structured-agent-session-host-lifetime'
+export type { StructuredAgentSessionConversationLifetime } from '../termination/structured-agent-session-conversation-lifetime-host'
 export type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'

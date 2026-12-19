@@ -34,6 +34,7 @@ import {
 } from '../ownership/structured-agent-session-owner-probe'
 import { installProviderRelayDurability } from '../../../provider-relay/app-provider-relays'
 import { installProviderRelayRecords } from '../../../provider-relay/provider-relay-placed-records'
+import { observeRecordedProviderRelayExit } from '../../../provider-relay/provider-relay-recorded-exit'
 import type { StructuredAgentAdapterContext } from './structured-agent-runtime-registration-types'
 import { STRUCTURED_AGENT_RUNTIME_REGISTRATIONS } from './structured-agent-runtime-registrations'
 import { createStructuredAgentSessionLifecycleDelivery } from '../lifecycle/structured-agent-session-lifecycle-delivery'
@@ -112,6 +113,7 @@ export async function installOnJournal(
     ...(deps.idleCompaction ? { idleCompaction: deps.idleCompaction } : {}),
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
+    observeRecordedRelayExit: observeRecordedProviderRelayExit,
     resolveWorkspacePath: deps.resolveWorkspacePath,
     ...(deps.isWorkspaceGone ? { isWorkspaceGone: deps.isWorkspaceGone } : {}),
     ...(deps.resolveSwitchAccountHome

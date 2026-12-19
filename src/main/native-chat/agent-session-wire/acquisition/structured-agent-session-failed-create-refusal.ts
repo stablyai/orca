@@ -1,4 +1,7 @@
-import { keptProviderRelayUnreachableWithin } from '../../../provider-relay/provider-relay-kept-rebind'
+import {
+  KeptProviderRelayPreSpawnRefusalError,
+  keptProviderRelayUnreachableWithin
+} from '../../../provider-relay/provider-relay-kept-rebind'
 import {
   isAgentSessionWireRefusalCode,
   refuse,
@@ -77,7 +80,14 @@ export function failedAcquisitionSettlement(
   exitProof: AgentSessionAcquisitionExitProof
   outcome: Extract<AgentSessionOperationOutcome, { status: 'failed' }>
 } {
-  if (error instanceof AgentSessionAcquisitionExitUnprovenError) {
+  // Cleanup can wrap a pre-spawn refusal in either exit result. A combined cleanup failure
+  // does not carry that proof, and the recorded relay still needs its own exit evidence.
+  const relayPreSpawn =
+    error instanceof KeptProviderRelayPreSpawnRefusalError ||
+    ((error instanceof AgentSessionAcquisitionExitProvenError ||
+      error instanceof AgentSessionAcquisitionExitUnprovenError) &&
+      error.cause instanceof KeptProviderRelayPreSpawnRefusalError)
+  if (error instanceof AgentSessionAcquisitionExitUnprovenError && !relayPreSpawn) {
     const outcome = {
       code: 'agent_session_ownership_unknown',
       details: { reason: 'ownerUnproven' as const },
@@ -86,15 +96,17 @@ export function failedAcquisitionSettlement(
     return { exitProof: 'unproven', outcome: { status: 'failed', ...outcome } }
   }
   // An unreachable kept agent is unknown, not exited: no death evidence may resettle its last run.
-  const exitProof = keptProviderRelayUnreachableWithin(error)
-    ? 'unproven'
-    : isAgentSessionPreSpawnError(error)
-      ? 'processless'
-      : error instanceof AgentSessionAcquisitionRootExitObservedError
-        ? error.deathEvidenceKind === 'kill-delivered'
-          ? 'kill-delivered'
-          : 'root-exit-observed'
-        : 'exit-proven'
+  const exitProof = relayPreSpawn
+    ? 'relay-pre-spawn'
+    : keptProviderRelayUnreachableWithin(error)
+      ? 'unproven'
+      : isAgentSessionPreSpawnError(error)
+        ? 'processless'
+        : error instanceof AgentSessionAcquisitionRootExitObservedError
+          ? error.deathEvidenceKind === 'kill-delivered'
+            ? 'kill-delivered'
+            : 'root-exit-observed'
+          : 'exit-proven'
   const raw = error instanceof Error ? error.message : String(error)
   const details = failedAcquisitionDetails(error)
   const message =

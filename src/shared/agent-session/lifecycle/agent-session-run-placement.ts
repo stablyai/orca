@@ -34,6 +34,9 @@ export type AgentSessionRunPlacement =
       rootExited?: true
       /** Relay connection dropped before exit was observed (`hostFault`/`outcomeLost`); never infer exit from deathEvidence. */
       outcomeLost?: true
+      /** A newer reservation at this fence was refused before reattach or spawn: no process started
+       *  after this run, once its own exit is proven. */
+      preSpawnRefusedFence?: number
     }
 
 /** What a launch knows before the process commit adds the fence and the agent's identity. */
@@ -103,7 +106,10 @@ export function agentSessionRunPlacement(record: {
         agent: placement.agent,
         ...(shortString(placement.workload) ? { workload: placement.workload } : {}),
         ...(placement.rootExited === true ? { rootExited: true as const } : {}),
-        ...(placement.outcomeLost === true ? { outcomeLost: true as const } : {})
+        ...(placement.outcomeLost === true ? { outcomeLost: true as const } : {}),
+        ...(positiveInt(placement.preSpawnRefusedFence)
+          ? { preSpawnRefusedFence: placement.preSpawnRefusedFence }
+          : {})
       }
     : null
 }
@@ -161,6 +167,23 @@ export function withRelayedRunOutcomeLost<R extends { lastRunPlacement?: unknown
     placement.rootExited !== true &&
     placement.outcomeLost !== true
     ? { ...record, lastRunPlacement: { ...placement, outcomeLost: true as const } }
+    : record
+}
+
+/** Record that the one reservation after this run was refused before reattach or spawn. Only the
+ *  contiguous successor (`placement.fence + 2`) carries it: a wider gap stays ambiguous, since an
+ *  earlier reservation may have spawned. */
+export function withRelayedRunPreSpawnRefused<R extends { lastRunPlacement?: unknown }>(
+  record: R,
+  fence: number
+): R {
+  const placement = agentSessionRunPlacement(record)
+  return placement?.kind === 'relayed' &&
+    !placement.workload &&
+    placement.fence === fence - 2 &&
+    placement.outcomeLost !== true &&
+    placement.preSpawnRefusedFence === undefined
+    ? { ...record, lastRunPlacement: { ...placement, preSpawnRefusedFence: fence } }
     : record
 }
 

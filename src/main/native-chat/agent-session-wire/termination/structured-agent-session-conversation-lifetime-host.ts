@@ -3,6 +3,7 @@ import { sameProviderChild } from '../host/structured-agent-session-provider-chi
 import { closeStructuredAgentSessionHandovers } from '../delivery/structured-agent-session-handing-over'
 import type { StructuredAgentSessionLifetimeContext } from './structured-agent-session-host-lifetime'
 import type { StructuredAgentSessionConversations } from '../host/structured-agent-session-conversations'
+import type { createStructuredAgentSessionConversationLifetime } from './structured-agent-session-conversation-lifetime'
 import type {
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChildIdentity
@@ -21,6 +22,10 @@ export type StructuredAgentSessionConversationLifetimeHost = {
   childWorkOpen: (sessionId: string) => boolean
   viewed: (sessionId: string) => boolean
 }
+
+export type StructuredAgentSessionConversationLifetime = ReturnType<
+  typeof createStructuredAgentSessionConversationLifetime
+>
 
 export function createStructuredAgentSessionStopStartingChild(
   host: StructuredAgentSessionConversationLifetimeHost

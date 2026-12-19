@@ -20,6 +20,7 @@ import {
   type createAgentSessionOwnerProof
 } from '../ownership/agent-session-owner-proof'
 import { recordAgentSessionAcquisitionExit } from '../ownership/agent-session-acquisition-exit-transition'
+import { recordReleasedRelayExit } from '../ownership/agent-session-released-relay-exit-transition'
 import {
   commitAgentSessionProcessIdentity,
   evictAgentSessionOwner,
@@ -122,6 +123,7 @@ export type AgentSessionRecordCommand =
       deathEvidenceKind?: 'kill-delivered'
     }
   | { kind: 'exit-observed'; fence: number; observedAt: number }
+  | ({ kind: 'released-relay-exit-observed' } & Parameters<typeof recordReleasedRelayExit>[1])
   | { kind: 'pooled-run-part-ended'; workload: string }
   | AgentSessionProviderSwitchCommand
 
@@ -254,6 +256,9 @@ export function applyAgentSessionRecordCommand(
         command.now,
         command.deathEvidenceKind
       )
+      break
+    case 'released-relay-exit-observed':
+      next = recordReleasedRelayExit(record, command)
       break
     case 'pooled-run-part-ended':
       next = withEndedPooledRunPart(record, command.workload)

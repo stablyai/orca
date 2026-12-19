@@ -6,17 +6,20 @@ import {
 import { nextAgentSessionFence } from '../../../../shared/agent-session/lifecycle/leases/agent-session-next-fence'
 import type { AgentSessionDeathEvidence } from '../../../../shared/agent-session/lifecycle/leases/agent-session-death-evidence'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { withRelayedRunPreSpawnRefused } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import { assertFence, withLease } from './agent-session-lease-transitions'
 import type { AgentSessionStoreState } from '../records/agent-session-store-state'
 
 /** Cleanup evidence: exit-proven follows provider tree-close proof (Windows may use stdin EOF/root exit or taskkill /T).
  * root-exit-observed proves only the lease root died; processless means no process existed.
- * unproven sends recorded owners to recovery; ownerless reservations release after adapter stdio cleanup. */
+ * unproven sends recorded owners to recovery; ownerless reservations release after adapter stdio cleanup.
+ * relay-pre-spawn records a launch-barrier refusal before reattach/spawn with no death evidence. */
 export type AgentSessionAcquisitionExitProof =
   | 'exit-proven'
   | 'root-exit-observed'
   | 'kill-delivered'
   | 'processless'
+  | 'relay-pre-spawn'
   | 'unproven'
 
 export type AgentSessionFailedAcquisitionSettlement = {
@@ -75,7 +78,7 @@ export function settleFailedAgentSessionPostAcquisitionAttachment(
     throw new Error('agent_session_ownership_unknown')
   }
   const next =
-    args.exitProof === 'unproven'
+    args.exitProof === 'unproven' || args.exitProof === 'relay-pre-spawn'
       ? {
           ...withLease(record, {
             ...record.lease,
@@ -121,7 +124,10 @@ function settleFailedLease(
   ) {
     throw new Error('agent_session_ownership_unknown')
   }
-  if (args.exitProof === 'unproven' && record.lease.ownerProcess) {
+  if (
+    (args.exitProof === 'unproven' || args.exitProof === 'relay-pre-spawn') &&
+    record.lease.ownerProcess
+  ) {
     // Recovery is not liveness proof; retain the spawn's last renewal.
     return {
       ...withLease(record, {
@@ -133,7 +139,7 @@ function settleFailedLease(
       updatedAt: args.now
     }
   }
-  return withLease(record, {
+  const released = withLease(record, {
     ...record.lease,
     runtimeFence: nextAgentSessionFence(record.lease),
     handoffStage: null,
@@ -144,6 +150,11 @@ function settleFailedLease(
     handoffOperationId: null,
     deathEvidence: acquisitionDeathEvidence(args.exitProof, args.now, record.lease.runtimeFence)
   })
+  // A pre-spawn refusal started no process after the recorded relay; carry that proof forward
+  // without death evidence, which stays null until the relay itself is proven gone.
+  return args.exitProof === 'relay-pre-spawn'
+    ? withRelayedRunPreSpawnRefused(released, args.fence)
+    : released
 }
 
 /** Record only cleanup evidence actually observed; never upgrade root exit into tree death. */
@@ -152,7 +163,7 @@ function acquisitionDeathEvidence(
   observedAt: number,
   ownerFence: number
 ): AgentSessionDeathEvidence | null {
-  if (exitProof === 'unproven') {
+  if (exitProof === 'unproven' || exitProof === 'relay-pre-spawn') {
     return null
   }
   const proof = { observedAt, ownerFence }
