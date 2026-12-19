@@ -5,8 +5,13 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getRuntimeGitBlame } from '@/runtime/source-control/git/runtime-git-blame-client'
 import type { GitBlameResult } from '../../../../../shared/git/blame/git-blame-types'
-import { canUseChangesModeForFile } from '../view-mode/editor-panel-file-mode'
-import { mapBufferLinesToHead, splitBlameLines, UNCOMMITTED_LINE } from './blame-line-mapping'
+import { isWorkspaceRelativeFile } from '../view-mode/editor-panel-file-mode'
+import {
+  commitIndexForHeadLine,
+  mapBufferLinesToHead,
+  splitBlameLines,
+  UNCOMMITTED_LINE
+} from './blame-line-mapping'
 import {
   releaseFocusedLineBlame,
   getFocusedLineBlame,
@@ -15,7 +20,7 @@ import {
 } from './git-blame-line-store'
 import { blameHoverMarkdown, formatLineBlameSummary } from './git-blame-presentation'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
-import { resolveGitBlameTarget, type GitBlameTarget } from './git-blame-target'
+import { resolveGitBlameTarget, showsHeadBlame, type GitBlameTarget } from './git-blame-target'
 
 type ReadyBlame = Extract<GitBlameResult, { kind: 'ready' }>
 type LoadedBlame = { blame: ReadyBlame; headLines: string[]; target: GitBlameTarget }
@@ -24,38 +29,22 @@ type LoadedBlame = { blame: ReadyBlame; headLines: string[]; target: GitBlameTar
 // flush with the code. Non-breaking spaces never render as `renderWhitespace` dots.
 const INLINE_BLAME_GAP = '\u00a0'.repeat(5)
 
-function commitIndexForHeadLine(ranges: number[], headLine: number): number {
-  const line = headLine + 1
-  let low = 0
-  let high = ranges.length / 3 - 1
-  while (low <= high) {
-    const mid = (low + high) >> 1
-    const start = ranges[mid * 3]
-    if (line < start) {
-      high = mid - 1
-    } else if (line >= start + ranges[mid * 3 + 1]) {
-      low = mid + 1
-    } else {
-      return ranges[mid * 3 + 2]
-    }
-  }
-  return -1
-}
-
 /**
  * Blame for the cursor line: an inline annotation when enabled, and the focused-line store the
  * status bar reads. Git runs once per HEAD; edits remap the buffer onto the HEAD text instead.
+ * Focus in `siblingEditor` (a diff's Original side) counts as leaving `mountedEditor`.
  */
 export function useMonacoGitBlame(params: {
-  mountedEditor: editor.IStandaloneCodeEditor | null
-  fileId: string
-  passiveMirror: boolean | undefined
+  mountedEditor: editor.ICodeEditor | null
+  fileId: string | null
+  passiveMirror?: boolean
   inlineEnabled: boolean
+  siblingEditor?: editor.ICodeEditor | null
 }): void {
-  const { mountedEditor, fileId, passiveMirror, inlineEnabled } = params
+  const { mountedEditor, fileId, passiveMirror, inlineEnabled, siblingEditor } = params
   const eligible = useAppStoreKey('openFiles', (openFiles) => {
-    const file = openFileIndex(openFiles).get(fileId)
-    return !!file && canUseChangesModeForFile(file)
+    const file = fileId ? openFileIndex(openFiles).get(fileId) : undefined
+    return !!file && showsHeadBlame(file) && isWorkspaceRelativeFile(file)
   })
   const statusBarEnabled = useAppStoreFields(
     ['statusBarVisible', 'statusBarItems'],
@@ -68,13 +57,13 @@ export function useMonacoGitBlame(params: {
 
   useEffect(() => {
     const ed = mountedEditor
-    if (!ed || !enabled) {
+    if (!ed || !enabled || !fileId) {
       loadedRef.current = null
       return
     }
     const ownerId = ed.getId()
     const decorations = ed.createDecorationsCollection()
-    let mapping: { versionId: number; lines: Int32Array | null } | null = null
+    let mapping: { modelId: string; versionId: number; lines: Int32Array | null } | null = null
     let typing = false
     let loading = true
     let disposed = false
@@ -90,8 +79,10 @@ export function useMonacoGitBlame(params: {
         return null
       }
       const versionId = model.getAlternativeVersionId()
-      if (mapping?.versionId !== versionId) {
+      // Diffs swap models, and two models can share a version id.
+      if (mapping?.modelId !== model.id || mapping.versionId !== versionId) {
         mapping = {
+          modelId: model.id,
           versionId,
           lines: mapBufferLinesToHead(loaded.headLines, model.getLinesContent())
         }
@@ -115,6 +106,9 @@ export function useMonacoGitBlame(params: {
     // The focused pane is active; the active file also takes over from another file or a closed
     // tab, but never from a live split pane of itself.
     const isActivePane = (): boolean => {
+      if (siblingEditor?.hasTextFocus()) {
+        return false
+      }
       const current = getFocusedLineBlame()
       return (
         ed.hasTextFocus() ||
@@ -265,7 +259,15 @@ export function useMonacoGitBlame(params: {
       ed.onDidFocusEditorText(() => {
         update()
         load(loadOwed ? 'status' : 'focus')
-      })
+      }),
+      ...(siblingEditor
+        ? [
+            siblingEditor.onDidFocusEditorText(() => {
+              decorations.clear()
+              releaseFocusedLineBlame(ownerId)
+            })
+          ]
+        : [])
     ]
     const unsubscribeHead = useAppStore.subscribe((state, previous) => {
       if (isFrontFile(state) && !isFrontFile(previous)) {
@@ -296,5 +298,5 @@ export function useMonacoGitBlame(params: {
       // Dimmed, not cleared: the next active editor takes it over without the status bar shifting.
       releaseFocusedLineBlame(ownerId)
     }
-  }, [mountedEditor, enabled, fileId, inlineEnabled])
+  }, [mountedEditor, enabled, fileId, inlineEnabled, siblingEditor])
 }

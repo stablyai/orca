@@ -43,6 +43,7 @@ import {
 } from './diff-model-line-ending'
 import { useOpenFileNewModelLineEnding } from '../../model-lifetime/buffer-text/editor-new-model-line-ending'
 import { useDiffViewerEditorOptions } from './use-diff-viewer-editor-options'
+import { useMonacoGitBlame } from '../../blame/use-monaco-git-blame'
 import { useDiffViewerOptionSync } from './use-diff-viewer-option-sync'
 import { diffModelContents } from './diff-model-file-text'
 import { appStoreActions } from '@/store/actions'
@@ -73,6 +74,7 @@ export default function DiffViewer({
   onSave,
   largeDiffRenderLimit,
   largeDiffSaveContentAvailable,
+  blameFileId,
   disposeModelsOnUnmount = false
 }: DiffViewerProps): React.JSX.Element {
   const t = useTranslate()
@@ -107,6 +109,14 @@ export default function DiffViewer({
     diffWordWrapRef.current = diffWordWrap
   }, [diffWordWrap])
   const [modifiedEditor, setModifiedEditor] = useState<editor.IStandaloneCodeEditor | null>(null)
+  const [originalEditor, setOriginalEditor] = useState<editor.ICodeEditor | null>(null)
+  // The large-diff fallback unmounts Monaco, which nulls the editors and so turns blame off.
+  useMonacoGitBlame({
+    mountedEditor: modifiedEditor,
+    fileId: blameFileId ?? null,
+    inlineEnabled: useAppStoreKey('settings', (s) => s?.editorInlineBlame === true),
+    siblingEditor: originalEditor
+  })
   const editableFileId = editable ? modelOwnerKey : undefined
   const newModelLineEnding = useOpenFileNewModelLineEnding(editableFileId)
   useDiffModelLineEnding(editable ? modifiedEditor : null, newModelLineEnding, language)
@@ -226,8 +236,7 @@ export default function DiffViewer({
     pendingScrollCommentId: pendingScrollForThisViewer
   })
 
-  const handleEnterLargeDiffFallback = useCallback(() => {
-    // Fallback disposes Monaco; clear refs before decorators or save handlers can use them.
+  const clearDiffEditor = useCallback(() => {
     lineNumberOptionsSubRef.current?.dispose()
     lineNumberOptionsSubRef.current = null
     cancelAnimationFrame(wordWrapMountFrameRef.current)
@@ -237,12 +246,13 @@ export default function DiffViewer({
     diffHistoryCleanupRef.current = null
     viewStateRestoreRef.current = null
     // Capture the exact instance before clearing; unregister ignores stale identities.
-    const fallenBackEditor = diffEditorRef.current
+    const mountedDiffEditor = diffEditorRef.current
     diffEditorRef.current = null
-    if (fallenBackEditor) {
-      unregisterDiffEditor(fallenBackEditor)
+    if (mountedDiffEditor) {
+      unregisterDiffEditor(mountedDiffEditor)
     }
     setModifiedEditor(null)
+    setOriginalEditor(null)
   }, [unregisterDiffEditor])
 
   const { setupCopy, toastNode } = useContextualCopySetup()
@@ -254,7 +264,7 @@ export default function DiffViewer({
     originalModelKey,
     modifiedModelKey,
     diffEditorRef,
-    onEnterFallback: handleEnterLargeDiffFallback
+    onEnterFallback: clearDiffEditor
   })
 
   const handleMount: DiffOnMount = useCallback(
@@ -278,20 +288,9 @@ export default function DiffViewer({
       const originalEditor = diffEditor.getOriginalEditor()
       const modifiedEditor = diffEditor.getModifiedEditor()
       modifiedEditor.onDidDispose(() => {
-        if (diffEditorRef.current !== diffEditor) {
-          return
+        if (diffEditorRef.current === diffEditor) {
+          clearDiffEditor()
         }
-        cancelAnimationFrame(wordWrapMountFrameRef.current)
-        lineNumberOptionsSubRef.current?.dispose()
-        lineNumberOptionsSubRef.current = null
-        wordWrapOptionsSubRef.current?.dispose()
-        wordWrapOptionsSubRef.current = null
-        diffHistoryCleanupRef.current?.()
-        diffHistoryCleanupRef.current = null
-        viewStateRestoreRef.current = null
-        unregisterDiffEditor(diffEditor)
-        diffEditorRef.current = null
-        setModifiedEditor(null)
       })
       diffEditor.onDidDispose(preserveDiffViewStateAcrossModelSwaps(diffEditor).dispose)
       // Before the content listener attaches, so reconciling never reads as a user edit.
@@ -302,6 +301,7 @@ export default function DiffViewer({
       diffHistoryCleanupRef.current?.()
       diffHistoryCleanupRef.current = installMonacoDiffHistoryBindings(diffEditor)
       setModifiedEditor(modifiedEditor)
+      setOriginalEditor(originalEditor)
 
       if (editable) {
         const readText = () => propsRef.current.fileText(modifiedEditor.getValue())
@@ -344,7 +344,7 @@ export default function DiffViewer({
       filePath,
       sideBySide,
       registerDiffEditor,
-      unregisterDiffEditor
+      clearDiffEditor
     ]
   )
 

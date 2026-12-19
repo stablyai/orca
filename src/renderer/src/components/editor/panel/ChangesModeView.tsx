@@ -99,6 +99,7 @@ export function ChangesModeView({
           noteSource={activeFile}
           onContentChange={onContentChange}
           onSave={onSave}
+          blameFileId={activeFile.id}
         />
       </div>
     </div>
