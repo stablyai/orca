@@ -16,6 +16,14 @@ const M_CLOSE = 1
 const M_FIRST = 3
 const M_LAST = 4
 
+function endsWithUrl(s: string): boolean {
+  let i = s.length
+  while (i > 0 && !/\s/.test(s[i - 1]!)) {
+    i--
+  }
+  return s.includes('http://', i) || s.includes('https://', i)
+}
+
 function explicitLinkLabel(link: string): string {
   return oddBsAt(link, link.length) ? `${link.slice(0, -1)}&#92;` : link
 }
@@ -74,7 +82,7 @@ export function finalizeMarks(
         (partKinds[beforeClose] === PART_CODE && partKinds[afterOpen] === PART_PLAIN) ||
         (partKinds[beforeClose] === PART_PLAIN &&
           partKinds[afterOpen] === PART_CODE &&
-          !/https?:\/\/\S*$/.test(left))
+          !endsWithUrl(left))
       const collide =
         (left.endsWith('`') && right.startsWith('`') && !oneCodePlain) ||
         (beforeClose !== -1 &&
