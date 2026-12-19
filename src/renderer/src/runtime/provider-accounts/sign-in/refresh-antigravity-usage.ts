@@ -6,6 +6,7 @@ import { isAntigravityDistroTarget } from '@/components/status-bar/usage/use-wsl
 import type { ProviderAccountsSnapshot } from '../observations/runtime-provider-accounts-client'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
+import { readAgyListState } from './agy-account-list-store'
 
 /** Re-reads quota for the section's own target, including the unsaved current agy login.
  *  A local WSL section forces its dedicated distro lane unless that distro is already the
@@ -15,10 +16,18 @@ export function refreshAntigravityUsage(
   target: AntigravityAccountTarget
 ): void {
   if (owner.kind === 'local') {
-    const distro = target.runtime === 'wsl' ? target.wslDistro?.trim() : ''
-    if (distro && !isAntigravityDistroTarget(useAppStore.getState().rateLimits, distro)) {
-      void requestWslAntigravityOwnerUsage(distro, true).catch(() => {})
-      return
+    if (target.runtime === 'wsl') {
+      // A default-distro section resolves through the same list snapshot the WSL read uses;
+      // unresolved, it must not silently refresh the global lane for the wrong distro.
+      const distro =
+        target.wslDistro?.trim() || readAgyListState(owner, target)?.resolvedWslDistro?.trim() || ''
+      if (!distro) {
+        return
+      }
+      if (!isAntigravityDistroTarget(useAppStore.getState().rateLimits, distro)) {
+        void requestWslAntigravityOwnerUsage(distro, true).catch(() => {})
+        return
+      }
     }
     void appStoreActions.refreshProviderUsage('antigravity')
     return

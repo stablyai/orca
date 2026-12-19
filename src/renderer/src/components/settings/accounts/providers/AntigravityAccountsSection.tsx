@@ -179,7 +179,7 @@ export function AntigravityAccountsSection({
       async () => {
         try {
           if (action === 'List') {
-            await refresh({ fresh: true, quiet: keepShown })
+            await refresh({ fresh: true, quiet: keepShown, invalidateWslCache: true })
             return
           }
           const startedAt = captureSequence()

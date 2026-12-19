@@ -7,6 +7,7 @@ import type {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAgyLoginChange } from '@/components/settings/accounts/providers/use-agy-login-change'
 import { callAntigravityAccounts } from './runtime-antigravity-accounts-client'
+import { reconcileRenames, withDisplayName, type CommittedRename } from './agy-account-list-renames'
 import { translate } from '@/i18n/i18n'
 import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
 
@@ -16,9 +17,12 @@ export type AgyAccountIdFallback = {
   activeAccountId?: string | null
   selectedAccountId?: string | null
 }
-export type RefreshAgyAccountListOptions = { fresh?: boolean; quiet?: boolean }
+export type RefreshAgyAccountListOptions = {
+  fresh?: boolean
+  quiet?: boolean
+  invalidateWslCache?: boolean
+}
 
-type CommittedRename = { afterSequence: number; displayName: string | null }
 type Entry = {
   snapshot: AgyAccountListSnapshot
   fullListeners: number
@@ -67,39 +71,6 @@ const pruneIfUnused = (key: string, entry: Entry): void => {
   }
 }
 
-const withDisplayName = (
-  current: AntigravityAccountState,
-  accountId: string,
-  displayName: string | null
-): AntigravityAccountState =>
-  current.accounts.some((a) => a.id === accountId)
-    ? {
-        ...current,
-        accounts: current.accounts.map((a) =>
-          a.id !== accountId
-            ? a
-            : displayName
-              ? { ...a, displayName }
-              : (({ displayName: _prev, ...rest }) => rest)(a)
-        )
-      }
-    : current
-
-function reconcileRenames(
-  state: AntigravityAccountState,
-  startedAt: number | undefined,
-  committedRenames: Map<string, CommittedRename>
-): AntigravityAccountState {
-  if (committedRenames.size === 0 || startedAt === undefined) {
-    return state
-  }
-  return [...committedRenames].reduce(
-    (acc, [id, rename]) =>
-      startedAt <= rename.afterSequence ? withDisplayName(acc, id, rename.displayName) : acc,
-    state
-  )
-}
-
 function commit(entry: Entry, next: AgyAccountListSnapshot): void {
   entry.snapshot = next
   entry.listeners.forEach((listener) => listener())
@@ -130,7 +101,7 @@ export function refreshAgyAccountList(
   queueMicrotask(() => {
     entry.coalescingTick = false
   })
-  const request = callAntigravityAccounts(owner, target, 'List')
+  const request = callAntigravityAccounts(owner, target, 'List', undefined, options)
     .then(
       (next) => {
         if (entry.writeSequence === sequence) {
@@ -219,6 +190,11 @@ export function applyAgyAccountRename(
     commit(entry, { ...entry.snapshot })
   }
   pruneIfUnused(key, entry)
+}
+
+/** The last committed full-list state for a key, without subscribing or fetching. */
+export function readAgyListState(owner: RuntimeClientTarget, target: AntigravityAccountTarget) {
+  return entries.get(agyAccountListKey(owner, target))?.snapshot.state ?? null
 }
 
 export function useAgyAccountList(

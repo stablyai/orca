@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   invalidateWsl: vi.fn(),
   callRuntimeRpc: vi.fn().mockResolvedValue({ rateLimits: {} }),
   isLiveDistro: vi.fn().mockReturnValue(false),
+  readListState: vi.fn().mockReturnValue(null),
   rateLimits: { antigravityTarget: { runtime: 'host', wslDistro: null } }
 }))
 
@@ -24,6 +25,9 @@ vi.mock('@/components/status-bar/usage/use-wsl-antigravity-owner-usage', () => (
 vi.mock('../../rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: mocks.callRuntimeRpc,
   callRuntimeRpcResponse: vi.fn()
+}))
+vi.mock('./agy-account-list-store', () => ({
+  readAgyListState: mocks.readListState
 }))
 vi.mock('../observations/wsl-antigravity-owner-usage-store', () => ({
   requestWslAntigravityOwnerUsage: mocks.requestWsl,
@@ -42,6 +46,7 @@ const WSL = { runtime: 'wsl', wslDistro: 'Ubuntu' } as const
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.isLiveDistro.mockReturnValue(false)
+  mocks.readListState.mockReturnValue(null)
   mocks.callRuntimeRpc.mockResolvedValue({ accounts: [], resolvedWslDistro: 'Ubuntu' })
 })
 
@@ -56,6 +61,20 @@ describe('refreshAntigravityUsage routing', () => {
   it('forces the dedicated WSL distro lane for a local WSL section', () => {
     refreshAntigravityUsage(LOCAL, WSL)
     expect(mocks.requestWsl).toHaveBeenCalledWith('Ubuntu', true)
+    expect(mocks.refreshProviderUsage).not.toHaveBeenCalled()
+    expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
+  })
+
+  it('resolves a default-distro WSL section through the list snapshot', () => {
+    mocks.readListState.mockReturnValue({ resolvedWslDistro: 'Ubuntu' })
+    refreshAntigravityUsage(LOCAL, { runtime: 'wsl', wslDistro: null })
+    expect(mocks.requestWsl).toHaveBeenCalledWith('Ubuntu', true)
+    expect(mocks.refreshProviderUsage).not.toHaveBeenCalled()
+  })
+
+  it('never falls through to the global lane for an unresolved WSL section', () => {
+    refreshAntigravityUsage(LOCAL, { runtime: 'wsl', wslDistro: null })
+    expect(mocks.requestWsl).not.toHaveBeenCalled()
     expect(mocks.refreshProviderUsage).not.toHaveBeenCalled()
     expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
   })
@@ -101,8 +120,14 @@ describe('callAntigravityAccounts WSL cache invalidation', () => {
 
   it('invalidates the distro cache after a section List', async () => {
     mocks.callRuntimeRpc.mockResolvedValue(listed)
-    await callAntigravityAccounts(LOCAL, WSL, 'List')
+    await callAntigravityAccounts(LOCAL, WSL, 'List', undefined, { invalidateWslCache: true })
     expect(mocks.invalidateWsl).toHaveBeenCalledWith('Ubuntu')
+  })
+
+  it('does not invalidate the distro cache for a plain full List', async () => {
+    mocks.callRuntimeRpc.mockResolvedValue(listed)
+    await callAntigravityAccounts(LOCAL, WSL, 'List')
+    expect(mocks.invalidateWsl).not.toHaveBeenCalled()
   })
 
   it('does not invalidate the distro cache for a usage-menu List', async () => {

@@ -46,6 +46,8 @@ export const ANTIGRAVITY_LIST_TIMEOUT_MS = 20_000
 export type CallAntigravityAccountsOptions = {
   usageMenu?: boolean
   timeoutMs?: number
+  /** Section-originated Lists only: invalidate the WSL distro usage cache after listing. */
+  invalidateWslCache?: boolean
 }
 
 export async function callAntigravityAccounts(
@@ -90,7 +92,7 @@ export async function callAntigravityAccounts(
     (action === 'Select' ||
       action === 'AddCurrent' ||
       action === 'Remove' ||
-      (action === 'List' && options?.usageMenu !== true))
+      (action === 'List' && options?.invalidateWslCache === true))
   ) {
     invalidateWslAntigravityOwnerUsage(target.wslDistro ?? result.resolvedWslDistro ?? null)
   }
