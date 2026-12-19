@@ -124,6 +124,14 @@ export function isNpmInstall(realPath: string): boolean {
   return /[/\\]node_modules[/\\]/.test(realPath)
 }
 
+const DSH_NPM: AgentCliReleaseSource = { kind: 'npm', package: '@deepseek-ai/dsh' }
+
+function isDshDesktopAppBinaryPath(realPath: string): boolean {
+  return /\/DeepSeek Harness(?:\.app\/Contents)?\/Resources\/runtime\/cli\//i.test(
+    realPath.replaceAll('\\', '/')
+  )
+}
+
 function isUnifiedGrokBinary(realPath: string): boolean {
   return /(?:^|[/\\])agent-host(?:-[^/\\]+)?(?:\.exe)?$/i.test(realPath)
 }
@@ -288,14 +296,17 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   },
   // Official `dsh` ships via npm or bundled inside the DeepSeek Harness Desktop app.
   dsh: {
-    latest: () => npm('@deepseek-ai/dsh'),
+    latest: (installed, realPath) =>
+      isDshDesktopAppBinaryPath(realPath)
+        ? { kind: 'bundled', installed, release: DSH_NPM }
+        : DSH_NPM,
     plan: (_installed, realPath) => {
       const normalized = realPath.replaceAll('\\', '/')
       const owner = homebrewOwner(normalized)
       if (owner?.keg === 'deepseek-harness') {
         return { runnable: false, command: homebrewUpgradeCommand(owner) }
       }
-      if (/\/DeepSeek Harness(?:\.app\/Contents)?\/Resources\/runtime\/cli\//i.test(normalized)) {
+      if (isDshDesktopAppBinaryPath(normalized)) {
         return { runnable: false, command: 'https://deepseek-harness.github.io/deepseek-harness/' }
       }
       return { runnable: false, command: 'npm install -g @deepseek-ai/dsh@latest' }

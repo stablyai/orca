@@ -753,6 +753,23 @@ describe.skipIf(process.platform === 'win32')('where an updater starts', () => {
     expect(await checkAgentCliUpdates({}, ['codex'])).toEqual(desktop)
   })
 
+  it('keeps a linked desktop DeepSeek Harness off the standalone npm release', async () => {
+    const { checkAgentCliUpdates } = await import('./agent-cli-update-service')
+    const bundled = 'DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh'
+    await file(bundled, '#!/bin/sh\necho dsh 0.2.2\n')
+    await link(join(dir, bundled), 'bin/dsh')
+    fetchMock.mockImplementation(async (url: string) =>
+      Response.json(
+        url.startsWith('https://registry.npmjs.org/') ? { version: '0.3.0' } : { models: [] }
+      )
+    )
+    launchEnv.PATH = join(dir, 'bin')
+    expect(await checkAgentCliUpdates({}, ['dsh'])).toMatchObject({
+      updates: [],
+      current: ['dsh']
+    })
+  })
+
   const OTHER = 'other/bin'
   it.each([
     ["npm's link", ['nvm/bin', OTHER], 'nvm/bin', false],
