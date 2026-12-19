@@ -20,11 +20,13 @@ export type Board = {
   error: string | null
   /** Absent on an error board; `canary` is null when no ID pattern is set. */
   statusLabels?: { needsHuman: string; canary: string | null }
+  sample?: boolean
 }
 
 declare module 'orca' {
   // oxlint-disable-next-line typescript/consistent-type-definitions -- declaration merging needs an interface
   interface PluginRequests {
     tickets: { input: null; output: Board }
+    'sample-data': { input: { on: boolean }; output: null }
   }
 }

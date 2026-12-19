@@ -6,6 +6,7 @@ import {
   McpToolError,
   resolveHubPath
 } from './quibo-core.mjs'
+import { sendBlocked } from './sample-mode.mjs'
 
 const MESSAGE_MAX_LENGTH = 8000
 
@@ -27,6 +28,10 @@ function messageText(value) {
 
 /** @param {import('orca/worker').OrcaWorker} orca */
 async function withMessages(orca, deliver) {
+  // Before any hub config is read, so sample mode cannot reach an MCP server.
+  if (await sendBlocked(orca)) {
+    throw new SendRefused('Sample data: nothing is sent. Turn it off and refresh the Inbox.')
+  }
   const folder = String((await orca.settings.get('hubFolder')) ?? '').trim()
   // No discovery: it could find another project's hub and send there.
   if (!folder) {
@@ -80,6 +85,9 @@ export function registerCompose(orca) {
     try {
       const id = String(required(String(input?.id ?? ''), 'Message id'))
       const text = messageText(input?.text)
+      if (Number(id) < 0) {
+        throw new SendRefused('This is a sample message. Refresh the Inbox.')
+      }
       await withMessages(orca, (client) => client.reply(id, text))
       return { error: null }
     } catch (error) {

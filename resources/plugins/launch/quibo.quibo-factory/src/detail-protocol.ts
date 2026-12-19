@@ -25,7 +25,11 @@ export type TicketDetail = {
   truncated: boolean
 }
 
-export type TicketDetailResult = { ticket: TicketDetail | null; error: string | null }
+export type TicketDetailResult = {
+  ticket: TicketDetail | null
+  error: string | null
+  sample?: boolean
+}
 
 declare module 'orca' {
   // oxlint-disable-next-line typescript/consistent-type-definitions -- declaration merging needs an interface

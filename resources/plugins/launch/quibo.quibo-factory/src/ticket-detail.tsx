@@ -136,6 +136,11 @@ export function TicketDrawer() {
       </Row>
       {result === null ? <Text muted>Loading ticket</Text> : null}
       {result?.error ? <Text muted>{result.error}</Text> : null}
+      {result?.sample ? (
+        <Row justify="start">
+          <Badge>Sample data</Badge>
+        </Row>
+      ) : null}
       {result?.ticket ? <Body ticket={result.ticket} /> : null}
     </Stack>
   )

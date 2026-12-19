@@ -1,5 +1,6 @@
 import { PgReaderError } from './quibo-core.mjs'
 import { MissingDsnError, openReader } from './reader.mjs'
+import { sampleMode } from './sample-mode.mjs'
 import { isRecord, pullRequest, text } from './ticket-card.mjs'
 
 // Matches the board's window, so every card it shows can be opened.
@@ -71,8 +72,9 @@ export function registerDetail(orca) {
   orca.panels.handle('ticket', async (input) => {
     const id = text(input?.id)
     const envFile = String((await orca.settings.get('envFile')) ?? '').trim()
+    const sample = await sampleMode(orca)
     try {
-      const reader = await openReader(envFile)
+      const reader = await openReader(envFile, sample)
       try {
         const row = (await reader.tickets(TICKET_LIMIT)).find((ticket) => ticket.id === id)
         if (!row) {
@@ -80,7 +82,7 @@ export function registerDetail(orca) {
         }
         // Newest first, one extra to tell whether older ones exist.
         const events = await reader.events({ ticketId: row.id, limit: EVENT_LIMIT + 1 })
-        return { ticket: toDetail(row, events), error: null }
+        return { ticket: toDetail(row, events), error: null, sample }
       } finally {
         await reader.close()
       }

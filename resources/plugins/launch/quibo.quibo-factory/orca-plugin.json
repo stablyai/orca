@@ -30,9 +30,16 @@
     ],
     "settings": [
       {
+        "key": "sampleData",
+        "title": "Sample data",
+        "description": "Shows invented tickets and messages in Kanban and Inbox instead of the factory database. Messages are not sent.",
+        "type": "boolean",
+        "default": false
+      },
+      {
         "key": "envFile",
         "title": "Database env file",
-        "description": "Path to a file with DATABASE_URL or LH_FACTORY_DB. Empty uses the macOS Keychain entry quibo-factory-dsn.",
+        "description": "Path to a file with DATABASE_URL or LH_FACTORY_DB.",
         "type": "string",
         "default": ""
       },

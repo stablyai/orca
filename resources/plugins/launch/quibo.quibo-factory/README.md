@@ -19,6 +19,12 @@ nothing is typed into agent sessions. Set
 server that writes to the same database the Inbox reads. The server decides the sender identity, so set it in
 `mcp.env` if it needs one. A failed send keeps the draft and shows the error.
 
+**Sample data** (setting `sampleData`, or **Show sample data** on a panel that cannot load) makes Kanban, the
+ticket view and Inbox show invented rows from `worker/sample-data.mjs` without opening any database, and marks
+them as sample data. Send and reply are refused before the MCP hub is read. The Workers panel is unaffected.
+Without sample data, set **Database env file**; on macOS only, an empty setting falls back to the Keychain
+entry `quibo-factory-dsn`.
+
 After editing any file here, update this plugin's `contentHash` in `../bundled-plugins.json`.
 
 Cards show the ticket's `id`, `title` and `flow`, plus whatever its `body` JSON carries: `worker` (or
