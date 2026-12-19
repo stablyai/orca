@@ -44,8 +44,8 @@ export async function reclaimTypecheckCaches({
       tsrsTypecheckCacheParent(canonical),
       bunTypecheckCacheParent(canonical)
     ]) {
-      const parentInfo = await lstat(parent).catch(() => null)
-      if (!parentInfo?.isDirectory()) {
+      // A linked .cache or typecheck ancestor can redirect the entire sweep outside this worktree.
+      if ((await realpath(parent).catch(() => null)) !== parent) {
         continue
       }
       const names = await readdir(parent).catch(() => [])
@@ -61,13 +61,20 @@ export async function reclaimTypecheckCaches({
           continue
         }
         if (apply) {
+          if ((await realpath(path).catch(() => null)) !== path) {
+            continue
+          }
+          const current = await lstat(path).catch(() => null)
+          if (!current?.isDirectory() || current.ino !== info.ino || current.mtimeMs > cutoff) {
+            continue
+          }
           await rm(path, { recursive: true, force: true, maxRetries: 3 })
         }
         removed += 1
         removedInWorktree += 1
         report(`${apply ? 'removed' : 'would remove'} typecheck cache ${JSON.stringify(path)}`)
       }
-      if (apply && removedInWorktree > 0) {
+      if (apply && removedInWorktree > 0 && (await realpath(parent).catch(() => null)) === parent) {
         await rmdir(parent).catch(() => {})
         await rmdir(join(canonical, '.cache', 'typecheck')).catch(() => {})
       }
