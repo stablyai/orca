@@ -13,6 +13,8 @@ export type ClaudeSessionMoveRefusal =
   | 'session_changed'
   /** Claude is mid-turn: a move stops that work, so the caller must ask with `stopWork`. */
   | 'working'
+  /** Claude exited and another program is in front of the terminal, which a move would stop. */
+  | 'other_program'
   /** The conversation already runs on that account. */
   | 'already_there'
   /** The conversation is in a Claude folder Orca does not manage, so no account can resume it. */
