@@ -6,8 +6,8 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import { useTranslate } from '../../../../i18n/use-translate'
 import { useNativeChatPaneMountedRef } from '../../pane/ownership/native-chat-pane-lifetime'
 import {
-  useStructuredAgentSessionHostExecutionPhase,
-  useStructuredAgentSessionProviderUpdate
+  useStructuredAgentSessionProviderUpdate,
+  useStructuredAgentSessionRunsNoAgent
 } from '../../session/status/structured-agent-session-status-hooks'
 import {
   nativeChatNoticeFromError,
@@ -17,8 +17,8 @@ import {
 // Each press names its chat: a reused pane must not show one chat's answer in another.
 type Restart = { chat: string } & (
   | { phase: 'restarting' }
-  | { phase: 'answered'; outcome: RestartAgentOutcome; installedVersion: string }
-  | { phase: 'failed'; error: unknown; installedVersion: string }
+  | { phase: 'answered'; outcome: RestartAgentOutcome }
+  | { phase: 'failed'; error: unknown }
 )
 
 /** Says when the host has a newer agent installed than this chat runs, and restarts it on request. */
@@ -37,7 +37,7 @@ export function useNativeChatProviderUpdateNotice({
 }): NativeChatComposerNotice | null {
   const t = useTranslate()
   const update = useStructuredAgentSessionProviderUpdate(sessionId, target)
-  const agentPhase = useStructuredAgentSessionHostExecutionPhase(sessionId, target)
+  const runsNoAgent = useStructuredAgentSessionRunsNoAgent(sessionId, target)
   const chat = target.kind === 'local' ? sessionId : `${target.environmentId}\n${sessionId}`
   // The installed version each chat's notice was dismissed for, kept per chat for a return to it.
   const [dismissed, setDismissed] = useState<Readonly<Record<string, string>>>({})
@@ -51,13 +51,13 @@ export function useNativeChatProviderUpdateNotice({
     setRestart(null)
   }
   const program = agentPermissionSettingsSourceName(agent)
-  // A press with no answer (a timeout, say) still settled once the host runs no agent for the chat;
-  // a dropped update alone is no proof, since a rollback drops it from a live agent too.
+  // A press with no answer (a timeout, say) still settled once the host, in live contact, runs no
+  // agent for the chat; a dropped update alone is no proof, since a rollback drops it too.
+  // Neither names a version: the next launch runs whatever is installed by then.
   if (
     (restart?.phase === 'answered' && restart.outcome !== 'busy') ||
-    (restart?.phase === 'failed' && !update && agentPhase === null)
+    (restart?.phase === 'failed' && !update && runsNoAgent)
   ) {
-    const installed = { program, installed: restart.installedVersion }
     return {
       key: 'provider-update',
       kind: 'update',
@@ -65,13 +65,13 @@ export function useNativeChatProviderUpdateNotice({
         restart.phase === 'answered' && restart.outcome === 'stopped'
           ? t(
               'components.native-chat.providerUpdate.restarted',
-              'Restarted. Your next message runs {{program}} {{installed}} and continues this conversation.',
-              installed
+              'Restarted. Your next message starts the installed {{program}} and continues this conversation.',
+              { program }
             )
           : t(
               'components.native-chat.providerUpdate.notRunning',
-              'Your next message starts {{program}} {{installed}} and continues this conversation.',
-              installed
+              'Your next message starts the installed {{program}} and continues this conversation.',
+              { program }
             ),
       onDismiss: () => setRestart(null)
     }
@@ -80,7 +80,6 @@ export function useNativeChatProviderUpdateNotice({
     return null
   }
   const run = (): void => {
-    const { installedVersion } = update
     const pressed: Restart = { chat, phase: 'restarting' }
     setRestart(pressed)
     // Only the press still on screen takes the answer; a retired or newer one drops it.
@@ -91,8 +90,8 @@ export function useNativeChatProviderUpdateNotice({
       'agentSession.restartAgent',
       { sessionId }
     ).then(
-      ({ outcome }) => settle({ chat, phase: 'answered', outcome, installedVersion }),
-      (error: unknown) => settle({ chat, phase: 'failed', error, installedVersion })
+      ({ outcome }) => settle({ chat, phase: 'answered', outcome }),
+      (error: unknown) => settle({ chat, phase: 'failed', error })
     )
   }
   const versions = {

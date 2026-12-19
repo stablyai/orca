@@ -125,6 +125,21 @@ export function useStructuredAgentSessionProviderUpdate(
   )
 }
 
+/** The host, in live contact, runs no agent for this chat; lost contact proves nothing either way. */
+export function useStructuredAgentSessionRunsNoAgent(
+  sessionId: string,
+  target: RuntimeClientTarget
+): boolean {
+  const { feed, subscribe } = useSessionFeed(sessionId, target)
+  return useSyncExternalStore(
+    subscribe,
+    () =>
+      feed.getSessionObservation(sessionId) === 'live' &&
+      !feed.getSnapshot().get(sessionId)?.hostExecutionOwned,
+    () => false
+  )
+}
+
 /** Whether the host says this chat runs on its program's own login; an older host never does. */
 export function useStructuredAgentSessionOwnLogin(
   sessionId: string,
