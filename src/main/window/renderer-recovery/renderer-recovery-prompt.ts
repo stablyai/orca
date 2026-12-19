@@ -166,6 +166,9 @@ export async function presentRendererRecoveryPrompt(
       title: translateMain('rendererRecovery.title', 'Orca keeps failing to load'),
       ...content
     })
+    if (deps.isQuitting()) {
+      return
+    }
     if (response === 1 && diagnosis) {
       await deps.copyToClipboard(diagnosis.commands.join('\r\n'))
       continue

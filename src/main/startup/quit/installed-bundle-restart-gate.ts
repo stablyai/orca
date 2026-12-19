@@ -105,14 +105,19 @@ export function createInstalledBundleRestartGate(
     )
   }
 
+  const isBlocked = (checkSuppressed = false): boolean => {
+    if (terminalHold) {
+      triggerTerminalPrompt(terminalHold)
+      return true
+    }
+    return (checkSuppressed && reloadSuppressed) || quitting || deps.isQuitting()
+  }
+
   const applyVerdict = (verdict: InstalledBundleRecoveryVerdict): boolean => {
     if (verdict.status === 'ok') {
       return true
     }
-    if (terminalHold || quitting || deps.isQuitting()) {
-      if (terminalHold) {
-        triggerTerminalPrompt(terminalHold)
-      }
+    if (isBlocked()) {
       return false
     }
     if (verdict.status === 'incomplete' || verdict.status === 'stale') {
@@ -140,39 +145,26 @@ export function createInstalledBundleRestartGate(
     if (isStillValid?.() === false) {
       return Promise.resolve(true)
     }
-    if (terminalHold) {
-      triggerTerminalPrompt(terminalHold)
-      return Promise.resolve(false)
-    }
-    if (reloadSuppressed || quitting || deps.isQuitting()) {
+    if (isBlocked(true)) {
       return Promise.resolve(false)
     }
     if (inFlightCheck) {
       return inFlightCheck
     }
-    const generation = checkGeneration
-    const checkPromise = inspectBounded().then((verdict) => {
-      if (inFlightCheck === checkPromise) {
+    const gen = checkGeneration
+    const check = inspectBounded().then((verdict) => {
+      if (inFlightCheck === check) {
         inFlightCheck = null
       }
-      // Drop verdicts whose recovery generation was superseded by load success, close, or a new window.
-      return generation !== checkGeneration || isStillValid?.() === false
-        ? true
-        : applyVerdict(verdict)
+      return gen !== checkGeneration || isStillValid?.() === false ? true : applyVerdict(verdict)
     })
-    inFlightCheck = checkPromise
-    return checkPromise
+    return (inFlightCheck = check)
   }
 
   const requestRestart = async (): Promise<void> => {
-    if (terminalHold) {
-      triggerTerminalPrompt(terminalHold)
+    if (isBlocked()) {
       return
     }
-    if (quitting || deps.isQuitting()) {
-      return
-    }
-    // Latch before async revalidation so concurrent clicks or deaths cannot race.
     quitting = true
     const verdict = await inspectBounded()
     // Require positive replaced revalidation; never relaunch on timeout, ok, stale, or incomplete.

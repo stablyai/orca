@@ -22,13 +22,10 @@ afterEach(() => vi.useRealTimers())
 function setupWatchdog(isRecoveryPending = () => false) {
   const observers: MainWindowLoadObserver[] = []
   const retries: (() => void)[] = []
+  const releases: (() => void)[] = []
+  const outcomes: { status: string; afterPrompt?: boolean }[] = []
   let resolveCheck: (allowed: boolean) => void = () => undefined
-  const canRecoverRenderer = vi.fn(
-    () =>
-      new Promise<boolean>((resolve) => {
-        resolveCheck = resolve
-      })
-  )
+  const canRecoverRenderer = vi.fn(() => new Promise<boolean>((r) => (resolveCheck = r)))
   const webContents = Object.assign(new EventEmitter(), { id: 1 })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: watchdog reads only webContents and isDestroyed.
   const mainWindow = { webContents, isDestroyed: () => false } as unknown as BrowserWindow
@@ -36,7 +33,16 @@ function setupWatchdog(isRecoveryPending = () => false) {
     isRecoveryPending,
     isWindowClosing: () => false,
     mainWindow,
-    opts: { canRecoverRenderer, onRendererRecoveryExhausted: ({ retry }) => retries.push(retry) },
+    opts: {
+      canRecoverRenderer,
+      onRecoveryReloadOutcome: (outcome) => outcomes.push(outcome),
+      onRendererRecoveryExhausted: ({ retry, releasePrompt }) => {
+        retries.push(retry)
+        if (releasePrompt) {
+          releases.push(releasePrompt)
+        }
+      }
+    },
     reloadMainWindow: (observer) => observers.push(observer),
     rendererWebContentsId: 1
   })
@@ -44,6 +50,8 @@ function setupWatchdog(isRecoveryPending = () => false) {
     watchdog,
     observers,
     retries,
+    releases,
+    outcomes,
     canRecoverRenderer,
     resolve: (ok: boolean) => resolveCheck(ok)
   }
@@ -81,16 +89,18 @@ it('watchdog fail() and retryFrom() probe canRecoverRenderer, hold prompt across
   await Promise.resolve()
   expect(retryCase.observers).toHaveLength(0)
 
-  // Manual Reload after stalled attempt 2 resets attempt to 1 and keeps its automatic retry budget.
-  const retryBudget = setupWatchdog()
+  // Manual Reload after stalled attempt 2 resets attempt to 1; late load clears prompt with afterPrompt.
   const err = Object.assign(new Error('ERR_FAILED'), { code: 'ERR_FAILED' })
-  retryBudget.watchdog.issue(details, 1)
-  retryBudget.observers[0]?.onError?.(err)
-  retryBudget.resolve(true)
-  await Promise.resolve()
-  retryBudget.observers[1]?.onError?.(err)
-  retryBudget.resolve(true)
-  await Promise.resolve()
+  const stallTwo = async (c: ReturnType<typeof setupWatchdog>) => {
+    c.watchdog.issue(details, 1)
+    for (const i of [0, 1]) {
+      c.observers[i]?.onError?.(err)
+      c.resolve(true)
+      await Promise.resolve()
+    }
+  }
+  const retryBudget = setupWatchdog()
+  await stallTwo(retryBudget)
   expect(retryBudget.retries).toHaveLength(1)
   retryBudget.retries[0]?.()
   retryBudget.resolve(true)
@@ -101,6 +111,21 @@ it('watchdog fail() and retryFrom() probe canRecoverRenderer, hold prompt across
   await Promise.resolve()
   expect(retryBudget.observers).toHaveLength(4)
   expect(retryBudget.retries).toHaveLength(1)
+
+  const late = setupWatchdog()
+  await stallTwo(late)
+  expect(late.retries).toHaveLength(1)
+  late.observers[1]?.onLoaded?.()
+  expect(late.outcomes.at(-1)).toMatchObject({ status: 'loaded', afterPrompt: true })
+  late.watchdog.escalate({ details, recentRecoveryCount: 2 }, 'crash-loop')
+  expect(late.retries).toHaveLength(2)
+  late.releases[1]?.()
+  late.watchdog.escalate({ details, recentRecoveryCount: 3 }, 'crash-loop')
+  expect(late.retries).toHaveLength(3)
+  late.retries[2]?.()
+  late.releases[2]?.()
+  late.watchdog.escalate({ details, recentRecoveryCount: 4 }, 'crash-loop')
+  expect(late.retries).toHaveLength(3)
 })
 
 it('waits for ACL verdict, preserves ACL actions, and skips fallback when state clears during wait', async () => {
@@ -110,6 +135,8 @@ it('waits for ACL verdict, preserves ACL actions, and skips fallback when state 
   let stale = false
   let resolveAclVerdict: () => void = () => undefined
   const shown: MessageBoxOptions[] = []
+  const copyToClipboard = vi.fn()
+  const reload = vi.fn()
   const quit = vi.fn()
   const baseDeps = (): RendererRecoveryPromptDeps => ({
     recentRecoveryCount: 3,
@@ -118,16 +145,13 @@ it('waits for ACL verdict, preserves ACL actions, and skips fallback when state 
     isQuitting: () => stale,
     diagnose: () => diagnosis,
     isInstallDirAclSuspect: () => suspect,
-    waitForInstallDirAclVerdict: () =>
-      new Promise((resolve) => {
-        resolveAclVerdict = resolve
-      }),
+    waitForInstallDirAclVerdict: () => new Promise((r) => (resolveAclVerdict = r)),
     showMessageBox: (options) => {
       shown.push(options)
       return Promise.resolve({ response: options.buttons!.length - 1, checkboxChecked: false })
     },
-    copyToClipboard: () => undefined,
-    reload: () => undefined,
+    copyToClipboard,
+    reload,
     quit
   })
 
@@ -152,11 +176,27 @@ it('waits for ACL verdict, preserves ACL actions, and skips fallback when state 
   suspect = true
   const staleRun = presentRendererRecoveryPrompt(baseDeps())
   stale = true
-  sigActive = false
-  suspect = false
+  sigActive = suspect = false
   resolveAclVerdict()
   await staleRun
   expect(shown).toHaveLength(0)
+  expect(quit).toHaveBeenCalledTimes(2)
+
+  // Stale generation while dialog is open blocks Copy Commands, Reload, and Quit responses.
+  for (const response of [0, 1, 2]) {
+    stale = sigActive = false
+    diagnosis = { detail: 'ACL poisoned', commands: ['icacls ...'] }
+    let resolveBox: (v: { response: number; checkboxChecked: boolean }) => void = () => undefined
+    const pending = presentRendererRecoveryPrompt({
+      ...baseDeps(),
+      showMessageBox: () => new Promise((r) => (resolveBox = r))
+    })
+    stale = true
+    resolveBox({ response, checkboxChecked: false })
+    await pending
+  }
+  expect(copyToClipboard).not.toHaveBeenCalled()
+  expect(reload).not.toHaveBeenCalled()
   expect(quit).toHaveBeenCalledTimes(2)
 })
 
@@ -171,10 +211,11 @@ it('matches packaged Windows pre-document 0x80000003 + ERR_FAILED in both orders
   errFirst.recordRendererDeath(bp(-2147483645), preDoc)
   expect(errFirst.matchesExhaustedSignature('crash-loop')).toBe(false)
   errFirst.recordRendererDeath(bp(0x80000003), preDoc)
-  expect(errFirst.matchesExhaustedSignature('crash-loop')).toBe(true)
-  expect(errFirst.matchesExhaustedSignature('reload-stalled')).toBe(true)
-  expect(errFirst.matchesExhaustedSignature('low-commit')).toBe(false)
-  expect(errFirst.matchesExhaustedSignature('launch-failed')).toBe(false)
+  expect(
+    (['crash-loop', 'reload-stalled', 'low-commit', 'launch-failed'] as const).map((c) =>
+      errFirst.matchesExhaustedSignature(c)
+    )
+  ).toEqual([true, true, false, false])
   errFirst.recordLoadSucceeded()
   expect(errFirst.matchesExhaustedSignature('crash-loop')).toBe(false)
 

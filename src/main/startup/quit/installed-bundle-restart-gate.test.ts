@@ -12,12 +12,14 @@ function setup({
   quitting = () => false,
   registerRelaunch = () => undefined,
   quitForRelaunch = () => Promise.resolve(),
+  showTerminalPrompt,
   checkTimeoutMs
 }: {
   inspect?: () => Promise<InstalledBundleRecoveryVerdict>
   quitting?: () => boolean
   registerRelaunch?: () => void
   quitForRelaunch?: () => Promise<void>
+  showTerminalPrompt?: (kind: InstalledBundleTerminalKind) => Promise<void>
   checkTimeoutMs?: number
 } = {}) {
   const counts = { relaunches: 0, quits: 0, resumes: 0, inspects: 0 }
@@ -38,7 +40,7 @@ function setup({
     },
     showTerminalPrompt: (kind) => {
       prompts.push(kind)
-      return Promise.resolve()
+      return showTerminalPrompt ? showTerminalPrompt(kind) : Promise.resolve()
     },
     recordRendererExitBreadcrumb: () => undefined,
     checkTimeoutMs
@@ -206,5 +208,19 @@ it('keeps terminalHold latched on quit veto and routes failed requestRestart rev
   expect(await pending).toBe(true)
   expect(invalidated.counts).toMatchObject({ relaunches: 0, quits: 0 })
   expect(invalidated.gate.getTerminalHold()).toBeNull()
-  expect(invalidated.prompts).toEqual([])
+  // Rejected terminal dialog resets terminalPromptShown so later recovery checks can reoffer it.
+  let failOnce = true
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  const rejected = setup({
+    inspect: () => Promise.resolve({ status: 'incomplete', reason: 'missing-files' }),
+    showTerminalPrompt: () =>
+      failOnce
+        ? ((failOnce = false), Promise.reject(new Error('dialog failed')))
+        : Promise.resolve()
+  })
+  expect(await rejected.gate.onRendererFailure()).toBe(false)
+  await Promise.resolve()
+  expect(await rejected.gate.canRecoverRenderer()).toBe(false)
+  expect(rejected.prompts).toEqual(['incomplete', 'incomplete'])
+  warn.mockRestore()
 })

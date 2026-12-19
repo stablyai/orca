@@ -54,28 +54,26 @@ export type RendererRecoveryReloadWatchdog = {
   clear: () => void
 }
 
-export type RecoveryPromptSubject = {
+type RecoveryReload = {
+  attempt: number
   details: Electron.RenderProcessGoneDetails
   recentRecoveryCount: number
-}
-type RecoveryReloadSeed = RecoveryPromptSubject & { attempt: number }
-type RecoveryReload = RecoveryReloadSeed & {
+  /** Never rewritten: the elapsedMs a crash bundle reads has to stay time-since-issue. */
   issuedAt: number
+  /** Absolute deadline. A suspend pushes it out; a milestone cannot. */
   capAt: number
   milestone: RecoveryReloadMilestone
   progressedSinceArm: boolean
+  /** Chromium aborted this load for a later navigation, which now owns the outcome. */
   superseded: boolean
 }
 
+type RecoveryReloadSeed = Pick<RecoveryReload, 'attempt' | 'details' | 'recentRecoveryCount'>
+/** Breaker escalation has no load attempt, only the crash that exhausted recovery. */
+export type RecoveryPromptSubject = Pick<RecoveryReload, 'details' | 'recentRecoveryCount'>
+
 /** Bounds stalled recovery reloads while still observing success after escalation. */
-export function createRendererRecoveryReloadWatchdog({
-  isRecoveryPending,
-  isWindowClosing,
-  mainWindow,
-  opts,
-  reloadMainWindow,
-  rendererWebContentsId
-}: {
+export function createRendererRecoveryReloadWatchdog(args: {
   /** True when a renderer death has already queued its own recovery, which then owns the next load. */
   isRecoveryPending: () => boolean
   isWindowClosing: () => boolean
@@ -84,6 +82,14 @@ export function createRendererRecoveryReloadWatchdog({
   reloadMainWindow: (observer: MainWindowLoadObserver) => void
   rendererWebContentsId: number
 }): RendererRecoveryReloadWatchdog {
+  const {
+    isRecoveryPending,
+    isWindowClosing,
+    mainWindow,
+    opts,
+    reloadMainWindow,
+    rendererWebContentsId
+  } = args
   // Cache before teardown: accessing a destroyed window's webContents throws.
   const rendererWebContents = mainWindow.webContents
   let inFlight: RecoveryReload | null = null
@@ -97,9 +103,7 @@ export function createRendererRecoveryReloadWatchdog({
   let timer: ReturnType<typeof setTimeout> | null = null
 
   const isShutdown = (): boolean =>
-    cleared ||
-    isWindowClosing() ||
-    opts?.getIsQuitting?.() === true ||
+    Boolean(cleared || isWindowClosing() || opts?.getIsQuitting?.()) ||
     mainWindow.isDestroyed() ||
     isSystemSessionEnding()
 
@@ -117,23 +121,14 @@ export function createRendererRecoveryReloadWatchdog({
         retryChecking = false
         prompt = null
       }
-      if (
-        allowed &&
-        !isShutdown() &&
-        !documentLanded &&
-        latest === expected &&
-        !inFlight &&
-        !prompt &&
-        !retryChecking &&
-        !isRecoveryPending() &&
-        opts?.shouldRecoverRenderer?.(details, rendererWebContentsId) !== false
-      ) {
+      const ok = allowed && !isShutdown() && !documentLanded && latest === expected
+      const idle = !inFlight && !prompt && !retryChecking && !isRecoveryPending()
+      if (ok && idle && opts?.shouldRecoverRenderer?.(details, rendererWebContentsId) !== false) {
         onAllowed()
       }
     }
     if (!opts?.canRecoverRenderer) {
-      finish(true)
-      return
+      return finish(true)
     }
     retryChecking ||= holdRetry
     void opts.canRecoverRenderer().then(finish, () => finish(true))
@@ -199,7 +194,8 @@ export function createRendererRecoveryReloadWatchdog({
     if (reload !== latest) {
       return
     }
-    latest = null
+    const afterPrompt = prompt !== null
+    latest = prompt = null
     documentLanded = true
     if (reload === inFlight) {
       inFlight = null
@@ -210,7 +206,7 @@ export function createRendererRecoveryReloadWatchdog({
       attempt: reload.attempt,
       elapsedMs: Math.max(0, Date.now() - reload.issuedAt),
       // Record late recovery even if the prompt has already appeared.
-      ...(prompt ? { afterPrompt: true } : {}),
+      ...(afterPrompt ? { afterPrompt: true } : {}),
       // Replacement timings must be excluded from recovery-load budget analysis.
       ...(reload.superseded ? { superseded: true } : {})
     })
@@ -220,11 +216,14 @@ export function createRendererRecoveryReloadWatchdog({
   const onLoadRejected = (reload: RecoveryReload, errorCode: string): void => {
     if (errorCode !== 'ERR_ABORTED') {
       fail(reload, errorCode)
-    } else if (latest === reload) {
-      reload.superseded = true
-      if (inFlight === reload) {
-        armTimer(reload)
-      }
+      return
+    }
+    if (latest !== reload) {
+      return
+    }
+    reload.superseded = true
+    if (inFlight === reload) {
+      armTimer(reload)
     }
   }
 
@@ -262,7 +261,12 @@ export function createRendererRecoveryReloadWatchdog({
       cause,
       ...(lowCommit ? { lowCommit } : {}),
       // Watch manual retries too, so another stall can offer recovery again.
-      retry: () => retryFrom(subject)
+      retry: () => retryFrom(subject),
+      releasePrompt: () => {
+        if (prompt === subject && !retryChecking) {
+          prompt = null
+        }
+      }
     })
   }
 
@@ -289,9 +293,9 @@ export function createRendererRecoveryReloadWatchdog({
       // Restart only loads with no document; preserve progress until the user chooses Reload.
       if (reload.attempt < RENDERER_RECOVERY_LOAD_ATTEMPTS && reload.milestone === 'none') {
         start({ ...reload, attempt: reload.attempt + 1 }, 'automatic')
-        return
+      } else {
+        escalate(reload, 'reload-stalled')
       }
-      escalate(reload, 'reload-stalled')
     })
   }
 

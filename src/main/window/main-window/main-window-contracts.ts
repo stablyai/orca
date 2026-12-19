@@ -49,6 +49,8 @@ export type CreateMainWindowOptions = {
     lowCommit?: LowCommitOomVerdict
     /** Watch manual retries too so a second stall can raise the prompt again. */
     retry: () => void
+    /** Releases this prompt slot if presentation was cancelled or dismissed without retrying. */
+    releasePrompt?: () => void
   }) => void
   /** Defer renderer load until IPC handlers are registered, or eager renderer calls race into missing channels. */
   deferLoad?: boolean

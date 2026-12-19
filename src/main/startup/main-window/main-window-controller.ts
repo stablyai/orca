@@ -25,8 +25,7 @@ import { setTrayAttention } from '../../tray/system-tray'
 import { createSystemTrayDeferred } from './main-window-actions'
 import {
   createMainWindowBundleRecovery,
-  isCurrentRecoveryMainWindow,
-  showRendererRecoveryPrompt
+  isCurrentRecoveryMainWindow
 } from './main-window-renderer-recovery-prompt'
 import { installMainWindowAgentStatusListeners } from './main-window-agent-status'
 import { mainProcessState as state } from '../main-process-state'
@@ -155,8 +154,8 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
       }),
     ...(app.isPackaged ? { canRecoverRenderer: bundleRecovery.canRecoverRenderer } : {}),
     subscribeRendererRecoveryResume: installedBundleRestart.onReloadHoldReleased,
-    onRendererRecoveryExhausted: ({ details, recentRecoveryCount, cause, lowCommit, retry }) => {
-      // Name non-breaker failures separately so diagnostics do not misreport an opened breaker.
+    onRendererRecoveryExhausted: (info) => {
+      const { details, recentRecoveryCount, cause, lowCommit } = info
       recordDurableCrashBreadcrumb(
         cause === 'reload-stalled'
           ? 'renderer_recovery_reload_exhausted'
@@ -172,14 +171,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
           ...lowCommit
         }
       )
-      void showRendererRecoveryPrompt(
-        recentRecoveryCount,
-        cause,
-        retry,
-        lowCommit?.availableCommitMB,
-        () => bundleRecovery.matchesExhaustedSignature(cause),
-        rendererWebContentsId
-      )
+      void bundleRecovery.showExhaustedPrompt(info)
     },
     deferLoad: true,
     ...(options.revealOnDidFinishLoad === true ? { revealOnDidFinishLoad: true } : {}),

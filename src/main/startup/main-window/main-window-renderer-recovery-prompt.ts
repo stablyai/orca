@@ -1,7 +1,10 @@
 import { app, clipboard } from 'electron'
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { isWindowlessLaunch } from '../../window/activation/foreground-activation-policy'
-import type { MainWindowLoadObserver } from '../../window/main-window/main-window-contracts'
+import type {
+  CreateMainWindowOptions,
+  MainWindowLoadObserver
+} from '../../window/main-window/main-window-contracts'
 import { mainWindowLoadErrorCode } from '../../window/renderer-recovery/main-window-load-error-code'
 import { probeRendererLaunchCapacity } from '../../window/renderer-recovery/renderer-launch-failure-probe'
 import type { RendererLivenessAtDeath } from '../../window/renderer-recovery/renderer-liveness-at-death'
@@ -9,8 +12,7 @@ import {
   createWindowsPreDocumentCrashSignatureTracker,
   presentInstalledBundleTerminalPrompt,
   presentRendererRecoveryPrompt,
-  type InstalledBundleTerminalPromptKind,
-  type RendererRecoveryPromptFailure
+  type InstalledBundleTerminalPromptKind
 } from '../../window/renderer-recovery/renderer-recovery-prompt'
 import { mainWindow } from '../../window/app-window-registry'
 import {
@@ -30,8 +32,12 @@ let promptQueue: Promise<void> = Promise.resolve()
 let activeGen = 0
 let activeWebContentsId: number | null = null
 
-const enqueuePrompt = (run: () => Promise<void>): Promise<void> =>
-  (promptQueue = promptQueue.then(run, run).catch(() => undefined))
+const enqueuePrompt = (run: () => Promise<void>): Promise<void> => {
+  const next = promptQueue.then(run, run)
+  // Keep the queue advancing while propagating rejections to the caller (e.g. terminal prompt latch).
+  promptQueue = next.catch(() => undefined)
+  return next
+}
 const isPromptSuppressed = (): boolean => isQuittingOrUpdating() || isWindowlessLaunch()
 const isGenActive = (gen: number, id: number | null): boolean =>
   gen === activeGen && (id === null || isCurrentRecoveryMainWindow(id))
@@ -62,57 +68,49 @@ function showInstalledBundleTerminalPrompt(kind: InstalledBundleTerminalPromptKi
       )
 }
 
+type ExhaustedPromptInfo = Parameters<
+  NonNullable<CreateMainWindowOptions['onRendererRecoveryExhausted']>
+>[0]
+
 // After automatic recovery stops, only main-process dialogs can offer retry/quit on a blank window.
 export async function showRendererRecoveryPrompt(
-  recentRecoveryCount: number,
-  failure: RendererRecoveryPromptFailure | undefined,
-  retry: () => void,
-  availableCommitMB?: number,
-  windowsCrashSignature?: () => boolean,
-  webContentsId?: number
+  info: ExhaustedPromptInfo,
+  windowsCrashSignature?: () => boolean
 ): Promise<void> {
-  const [gen, targetId] = [activeGen, webContentsId ?? activeWebContentsId]
+  const [gen, targetId] = [activeGen, info.webContentsId]
   const stale = (): boolean =>
     isPromptSuppressed() ||
     installedBundleRestart.isReloadSuppressed() ||
     !isGenActive(gen, targetId)
-  if (
-    windowsCrashSignature?.() &&
-    failure !== 'launch-failed' &&
-    failure !== 'low-commit' &&
-    isInstallDirAclSuspect()
-  ) {
-    await waitForInstallDirAclVerdict()
-  }
-  if (stale()) {
-    return
-  }
-  await enqueuePrompt(() =>
-    presentRendererRecoveryPrompt({
-      recentRecoveryCount,
-      failure,
-      availableCommitMB,
-      windowsPreDocumentCrashSignature: windowsCrashSignature,
-      isQuitting: stale,
-      diagnose: describeInstallDirAclPoison,
-      isInstallDirAclSuspect,
-      probeLaunchCapacity: probeRendererLaunchCapacity,
-      showMessageBox: showMessageBoxOnMainWindow,
-      copyToClipboard: (text) => clipboard.writeText(text),
-      reload: () => {
-        if (isPromptSuppressed() || !isGenActive(gen, targetId)) {
-          return
-        }
-        if (installedBundleRestart.isReloadSuppressed()) {
-          void installedBundleRestart.canRecoverRenderer()
-        } else {
+  try {
+    await enqueuePrompt(() =>
+      presentRendererRecoveryPrompt({
+        recentRecoveryCount: info.recentRecoveryCount,
+        failure: info.cause,
+        availableCommitMB: info.lowCommit?.availableCommitMB,
+        windowsPreDocumentCrashSignature: windowsCrashSignature,
+        isQuitting: stale,
+        diagnose: describeInstallDirAclPoison,
+        isInstallDirAclSuspect,
+        waitForInstallDirAclVerdict,
+        probeLaunchCapacity: probeRendererLaunchCapacity,
+        showMessageBox: showMessageBoxOnMainWindow,
+        copyToClipboard: (text) => clipboard.writeText(text),
+        reload: () => {
           recordDurableCrashBreadcrumb('renderer_recovery_manual_retry')
-          retry()
-        }
-      },
-      quit: quitFromUserCommand
-    })
-  )
+          info.retry()
+        },
+        quit: quitFromUserCommand
+      })
+    )
+  } catch (error) {
+    console.warn(
+      '[window] Recovery prompt failed:',
+      error instanceof Error ? error.name : typeof error
+    )
+  } finally {
+    info.releasePrompt?.()
+  }
 }
 
 export function isCurrentRecoveryMainWindow(id: number): boolean {
@@ -150,7 +148,8 @@ export function createMainWindowBundleRecovery() {
       boundId = activeWebContentsId = id
     },
     dispose: invalidateRecovery,
-    matchesExhaustedSignature: sig.matchesExhaustedSignature,
+    showExhaustedPrompt: (info: ExhaustedPromptInfo): Promise<void> =>
+      showRendererRecoveryPrompt(info, () => sig.matchesExhaustedSignature(info.cause)),
     canRecoverRenderer: (): Promise<boolean> =>
       installedBundleRestart.canRecoverRenderer(
         () => boundId !== null && isCurrentRecoveryMainWindow(boundId)
