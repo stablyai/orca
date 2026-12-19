@@ -37,14 +37,15 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('budget', () => {
 
   afterEach(() => temp.drop())
 
-  it('refuses a claim once recorded spend reaches the limit, and says why', async () => {
+  it('refuses only a cloud runner once spend reaches the limit, and says why', async () => {
     const budget = service()
     await budget.set(owner, { scope: { kind: 'project', id: 'p' }, tiers: [0.1], limit: 0.3 })
     await budget.record(runner, { ticketId: 't', machineId: 'm1', amount: 0.1 })
     await expect(budget.mayClaim(owner, 'u', 'm2')).resolves.toEqual({ allowed: true })
     // 0.1 + 0.2 must land exactly on 0.3, across another ticket and machine of the project.
     await budget.record(owner, { ticketId: 'u', machineId: 'm2', amount: 0.2 })
-    await expect(budget.mayClaim(runner, 't', 'm1')).resolves.toEqual({
+    await expect(budget.mayClaim(runner, 't', 'm1')).resolves.toEqual({ allowed: true })
+    await expect(budget.mayClaim(owner, 't', 'm2')).resolves.toEqual({
       allowed: false,
       reason: 'The project budget is used up: 0.3 spent of 0.3'
     })
