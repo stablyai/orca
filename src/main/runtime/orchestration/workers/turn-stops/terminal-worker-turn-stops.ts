@@ -37,6 +37,7 @@ import {
 import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
 import { terminalRequestError, type TerminalAdapterLimitMatch } from './terminal-request-error'
 import type { TerminalLimitSwitchOutcome } from '../../../terminal/recovery/terminal-usage-limit'
+import type { CursorTerminalScreen } from '../../../terminal/recovery/cursor-terminal-usage-limit'
 export { resolveTerminalWorkerDispatch }
 
 export type TerminalWorkerTurnStopsDeps = WorkerTurnStopReportDeps & {
@@ -174,9 +175,11 @@ export class TerminalWorkerTurnStops {
     // A failure the agent typed is worded as chat workers word it; Cursor's quota notice may live only on the screen.
     const at = stop.row.mainAgent?.stateStartedAt ?? Date.now()
     let screenRead = false
+    let screen: CursorTerminalScreen | undefined
     let screenText: string | undefined
     if (reason === 'errored' && stop.row.agentType === 'cursor') {
-      screenText = await this.readStopScreen(stopped.handle)
+      screen = await this.readStopScreenView(stopped.handle)
+      screenText = screen?.lines.join('\n')
       screenRead = true
     }
     const requestError =
@@ -185,7 +188,7 @@ export class TerminalWorkerTurnStops {
             adapterLimit: this.deps.classifyLimit?.(stop.row, at),
             reasonText: switchOutcome?.outcome === 'unmoved' ? switchOutcome.reasonText : undefined,
             ...(stop.row.agentType === 'cursor' ? { cursorRow: latest } : {}),
-            ...(screenText !== undefined ? { screenText } : {})
+            ...(screen !== undefined ? { screen } : {})
           })
         : null
     // A clean finish has the agent's own last words; an error or prompt is on the screen.
@@ -241,12 +244,18 @@ export class TerminalWorkerTurnStops {
   }
 
   /** A prompt's dialog can paint after its hook or OSC 7501 signal posts. */
-  private async readStopScreen(
+  private async readStopScreenView(
     handle: string,
     awaitDialogFor?: string
-  ): Promise<string | undefined> {
+  ): Promise<CursorTerminalScreen | undefined> {
     const read = () =>
-      this.deps.readScreen(handle).then((view) => redactWorkerTerminalView(view).tail)
+      this.deps.readScreen(handle).then((view) => {
+        const redacted = redactWorkerTerminalView(view)
+        return {
+          lines: redacted.tail,
+          ...(view.tailRows ? { tailRows: view.tailRows } : {})
+        }
+      })
     const showsDialog =
       awaitDialogFor === 'claude'
         ? showsClaudeDialog
@@ -255,10 +264,17 @@ export class TerminalWorkerTurnStops {
           : null
     const dialog = showsDialog
       ? await firstWithin(this.deps.setTimer, () =>
-          read().then((tail) => (showsDialog(tail) ? tail : null))
+          read().then((view) => (showsDialog(view.lines) ? view : null))
         )
       : null
-    return (dialog ?? (await read().catch(() => undefined)))?.join('\n')
+    return dialog ?? (await read().catch(() => undefined))
+  }
+
+  private async readStopScreen(
+    handle: string,
+    awaitDialogFor?: string
+  ): Promise<string | undefined> {
+    return (await this.readStopScreenView(handle, awaitDialogFor))?.lines.join('\n')
   }
 
   private stillStopped(stop: PreparedStop, moved: boolean) {

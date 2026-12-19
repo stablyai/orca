@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPaneChange } from '../../../../agent-hooks/observations/agent-transition-detector'
+import type { HeadlessTerminalRow } from '../../../../daemon/emulation/headless-terminal-rows'
+import { projectTerminalRows } from '../../../../daemon/emulation/terminal-screen-projection'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { TerminalWorkerTurnStops } from './terminal-worker-turn-stops'
 
@@ -67,10 +69,24 @@ describe('Cursor terminal worker quota stops', () => {
       stateStartedAt: NOW - 1000,
       mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: NOW - 1000 }
     }
+    const projected = projectTerminalRows(
+      [
+        '  Cursor Agent',
+        '  Working on task',
+        '',
+        '  → Plan, search, build anything',
+        '  Error: Weekly usage limit reached. It resets in 1 day.'
+      ].map((text): HeadlessTerminalRow => ({
+        text,
+        metadata: { wrapped: false, trailingSpaces: 0 }
+      })),
+      15
+    )
     const readScreen = vi.fn(async () => ({
       handle: PTY_ID,
       status: 'running' as const,
-      tail: ['  Cursor Agent', 'Error: Weekly usage limit reached. It resets in 1 day.', '  → '],
+      tail: projected.lines,
+      tailRows: projected.tailRows,
       truncated: false,
       nextCursor: null
     }))
@@ -98,6 +114,7 @@ describe('Cursor terminal worker quota stops', () => {
 
     expect(readScreen).toHaveBeenCalledTimes(1)
     expect(readScreen).toHaveBeenCalledWith(PTY_ID)
+    expect(projected.lines).not.toContain('')
     const report: unknown = JSON.parse(reports()[0]?.payload ?? '{}')
     expect(report).toMatchObject({
       failureKind: 'usageLimitReached',
@@ -131,10 +148,20 @@ describe('Cursor terminal worker quota stops', () => {
     }
     let currentRow = workingRow
     const timers: (() => void)[] = []
+    const projected = projectTerminalRows(
+      ['  Cursor Agent', '', '  Error: command failed', '  → Plan, search, build anything'].map(
+        (text): HeadlessTerminalRow => ({
+          text,
+          metadata: { wrapped: false, trailingSpaces: 0 }
+        })
+      ),
+      15
+    )
     const readScreen = vi.fn(async () => ({
       handle: PTY_ID,
       status: 'running' as const,
-      tail: ['  Cursor Agent', 'Error: command failed', '  → '],
+      tail: projected.lines,
+      tailRows: projected.tailRows,
       truncated: false,
       nextCursor: null
     }))

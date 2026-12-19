@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { HeadlessTerminalRow } from '../../../daemon/emulation/headless-terminal-rows'
+import { projectTerminalRows } from '../../../daemon/emulation/terminal-screen-projection'
 import { terminalRequestError } from '../../orchestration/workers/turn-stops/terminal-request-error'
-import { detectCursorTerminalUsageLimit } from './cursor-terminal-usage-limit'
+import {
+  detectCursorTerminalUsageLimit,
+  type CursorTerminalScreen
+} from './cursor-terminal-usage-limit'
 import { detectTerminalUsageLimit } from './terminal-usage-limit-detect'
 
 const NOW = Date.UTC(2026, 11, 8, 18, 0, 0)
@@ -20,6 +25,15 @@ const cursorRow = (overrides: Partial<AgentStatusIpcPayload> = {}): AgentStatusI
   ...overrides
 })
 
+function projectRows(raw: readonly (string | HeadlessTerminalRow)[]): CursorTerminalScreen {
+  const rows = raw.map((entry): HeadlessTerminalRow =>
+    typeof entry === 'string'
+      ? { text: entry, metadata: { wrapped: false, trailingSpaces: 0 } }
+      : entry
+  )
+  return projectTerminalRows(rows, 15)
+}
+
 describe('Cursor terminal usage limits', () => {
   it('reads the weekly quota notice and reset wait from the hook row', () => {
     const row = cursorRow({
@@ -35,19 +49,22 @@ describe('Cursor terminal usage limits', () => {
     })
   })
 
-  it('reads the notice from the stop screen when the hook row carries no message', () => {
-    const screen = [
+  it('reads the notice from the projected stop screen when the hook row carries no message', () => {
+    const screen = projectRows([
       '  Cursor Agent',
-      'Error: Weekly usage limit reached. It resets in 3 days. Buy credits to keep going now.',
-      '  → '
-    ].join('\n')
+      '  Working on task',
+      '',
+      '  → Plan, search, build anything',
+      '  Error: Weekly usage limit reached. It resets in 3 days. Buy credits to keep going now.'
+    ])
+    expect(screen.lines).not.toContain('')
     const row = cursorRow()
     expect(detectCursorTerminalUsageLimit(row, NOW, screen)).toMatchObject({
       limit: { window: 'weekly', resetsAt: NOW + 3 * DAY_MS },
       detail: expect.stringContaining('Weekly usage limit reached')
     })
 
-    const error = terminalRequestError(row, { screenText: screen })
+    const error = terminalRequestError(row, { screen })
     expect(error).toMatchObject({
       kind: 'usageLimitReached',
       usageLimit: { resetsAt: NOW + 3 * DAY_MS },
@@ -61,6 +78,23 @@ describe('Cursor terminal usage limits', () => {
     expect(error?.detail).toContain('Weekly usage limit reached. It resets in 3 days.')
   })
 
+  it('unwraps the notice across projected wrapped rows using tailRows', () => {
+    const screen = projectRows([
+      '  Cursor Agent',
+      '  → Plan, search, build anything',
+      '  Error: Weekly usage limit reached. It res',
+      {
+        text: 'ets in 2 days.',
+        metadata: { wrapped: true, trailingSpaces: 0 }
+      }
+    ])
+    expect(screen.tailRows?.[3]?.wrapped).toBe(true)
+    expect(detectCursorTerminalUsageLimit(cursorRow(), NOW, screen)).toEqual({
+      limit: { window: 'weekly', resetsAt: NOW + 2 * DAY_MS },
+      detail: 'Error: Weekly usage limit reached. It resets in 2 days.'
+    })
+  })
+
   it('keeps the weekly window when the notice names no reset time', () => {
     const row = cursorRow({ lastAssistantMessage: 'Weekly usage limit reached.' })
     expect(detectCursorTerminalUsageLimit(row, NOW)).toEqual({
@@ -71,10 +105,10 @@ describe('Cursor terminal usage limits', () => {
 
   it('reads reset timing from a later source when the first notice names none', () => {
     const row = cursorRow({ lastAssistantMessage: 'Weekly usage limit reached.' })
-    const screen = 'Weekly usage limit reached. It resets in 2 days.'
+    const screen = projectRows(['Weekly usage limit reached. It resets in 2 days.'])
     expect(detectCursorTerminalUsageLimit(row, NOW, screen)).toEqual({
       limit: { window: 'weekly', resetsAt: NOW + 2 * DAY_MS },
-      detail: screen
+      detail: 'Weekly usage limit reached. It resets in 2 days.'
     })
   })
 
@@ -89,7 +123,28 @@ describe('Cursor terminal usage limits', () => {
     })
   })
 
-  it('ignores non-quota stops and quota wording from tool output', () => {
+  it('reads the final screen notice when the hook message is tool output', () => {
+    const row = cursorRow({
+      lastAssistantMessage: 'quoted tool output',
+      lastAssistantMessageIsToolOutput: true
+    })
+    const screen = projectRows([
+      '  Cursor Agent',
+      '  Weekly usage limit reached. It resets in 5 days.',
+      '  → Plan, search, build anything',
+      '  Error: Weekly usage limit reached. It resets in 1 day.'
+    ])
+    expect(detectCursorTerminalUsageLimit(row, NOW, screen)).toEqual({
+      limit: { window: 'weekly', resetsAt: NOW + DAY_MS },
+      detail: 'Error: Weekly usage limit reached. It resets in 1 day.'
+    })
+    expect(terminalRequestError(row, { screen })).toMatchObject({
+      kind: 'usageLimitReached',
+      usageLimit: { resetsAt: NOW + DAY_MS }
+    })
+  })
+
+  it('ignores non-quota rows and stale or tool-quoted screen notices above the bottom lines', () => {
     const unrelated = cursorRow({ lastAssistantMessage: 'Finished the task.' })
     expect(detectCursorTerminalUsageLimit(unrelated, NOW)).toBeNull()
     expect(terminalRequestError(unrelated)).toBeNull()
@@ -99,8 +154,20 @@ describe('Cursor terminal usage limits', () => {
       lastAssistantMessage: notice,
       lastAssistantMessageIsToolOutput: true
     })
-    expect(detectCursorTerminalUsageLimit(toolOutput, NOW, notice)).toBeNull()
+    expect(detectCursorTerminalUsageLimit(toolOutput, NOW)).toBeNull()
     expect(detectTerminalUsageLimit(toolOutput, NOW)).toBeNull()
-    expect(terminalRequestError(toolOutput, { screenText: notice })).toBeNull()
+
+    const stale = projectRows([
+      notice,
+      '  generic output 1',
+      '  generic output 2',
+      '  generic output 3',
+      '  generic output 4',
+      '  generic output 5',
+      '  Error: command failed',
+      '  → Plan, search, build anything'
+    ])
+    expect(detectCursorTerminalUsageLimit(toolOutput, NOW, stale)).toBeNull()
+    expect(terminalRequestError(toolOutput, { screen: stale })).toBeNull()
   })
 })

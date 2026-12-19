@@ -10,7 +10,10 @@ import type {
   AutomaticSwitchProvider,
   AutomaticSwitchTerminalLimit
 } from '../../../../providers/accounts/automatic-switch-adapter'
-import { detectCursorTerminalUsageLimit } from '../../../terminal/recovery/cursor-terminal-usage-limit'
+import {
+  detectCursorTerminalUsageLimit,
+  type CursorTerminalScreen
+} from '../../../terminal/recovery/cursor-terminal-usage-limit'
 import { failureRequestError } from './chat-worker-error-words'
 import { redactFailure } from './worker-turn-stop-wording'
 import type { WorkerRequestError } from './worker-turn-stop-report'
@@ -27,7 +30,7 @@ export function terminalRequestError(
   options?: {
     adapterLimit?: TerminalAdapterLimitMatch | null
     reasonText?: string
-    screenText?: string
+    screen?: CursorTerminalScreen
     cursorRow?: AgentStatusIpcPayload
   }
 ): WorkerRequestError | null {
@@ -41,7 +44,7 @@ export function terminalRequestError(
       ? detectCursorTerminalUsageLimit(
           cursorRow,
           cursorRow.mainAgent?.stateStartedAt ?? row.mainAgent?.stateStartedAt ?? Date.now(),
-          options?.screenText
+          options?.screen
         )
       : null
   // A time-only reset is read against when the turn stopped: a pane restored later keeps that day.

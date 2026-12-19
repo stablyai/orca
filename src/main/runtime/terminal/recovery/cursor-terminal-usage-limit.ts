@@ -1,5 +1,6 @@
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { usageLimitResetsAt } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
+import type { RuntimeTerminalRowMetadata } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { providerResetWaitMs } from '../../../acp/acp-dialects/provider-reset-wait'
 import type { AutomaticSwitchTerminalLimit } from '../../../providers/accounts/automatic-switch-adapter'
 
@@ -7,33 +8,83 @@ import type { AutomaticSwitchTerminalLimit } from '../../../providers/accounts/a
 const CURSOR_USAGE_LIMIT_NOTICE =
   /(?:^|\r?\n)[ \t]*(?:Error:\s*)?(?:(?:Weekly|Daily|Monthly)\s+usage\s+limit\s+reached\b|usage\s+limit\s+reached\.?\s+It\s+resets\s+in\b)/i
 
+// Projection drops blank rows, so the notice is bounded to the bottom lines around the composer/footer.
+const CURSOR_SCREEN_NOTICE_LINES = 6
+
+export type CursorTerminalScreen = {
+  lines: readonly string[]
+  tailRows?: readonly RuntimeTerminalRowMetadata[]
+}
+
 export type CursorTerminalUsageLimitMatch = {
   limit: AutomaticSwitchTerminalLimit
   detail: string
 }
 
+function unwrapScreenLines(
+  lines: readonly string[],
+  rows: readonly RuntimeTerminalRowMetadata[] | undefined
+): string[] {
+  if (
+    !rows ||
+    rows.length !== lines.length ||
+    !rows.every((row) => typeof row?.wrapped === 'boolean')
+  ) {
+    return [...lines]
+  }
+  const logical: string[] = []
+  let trailingSpace = false
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i]
+    if (logical.length > 0 && rows[i].wrapped) {
+      logical[logical.length - 1] += `${trailingSpace ? ' ' : ''}${line}`
+    } else {
+      logical.push(line)
+    }
+    trailingSpace = rows[i].trailingSpaces > 0
+  }
+  return logical
+}
+
+function recentScreenText(screen: CursorTerminalScreen): string | undefined {
+  const logical = unwrapScreenLines(screen.lines, screen.tailRows)
+  if (logical.length === 0) {
+    return undefined
+  }
+  return logical.slice(-CURSOR_SCREEN_NOTICE_LINES).join('\n')
+}
+
+function lastNoticeMatch(text: string): RegExpExecArray | null {
+  const pattern = new RegExp(CURSOR_USAGE_LIMIT_NOTICE.source, 'gi')
+  let match: RegExpExecArray | null = null
+  for (const candidate of text.matchAll(pattern)) {
+    match = candidate
+  }
+  return match
+}
+
 export function detectCursorTerminalUsageLimit(
   row: AgentStatusIpcPayload,
   now: number,
-  screenText?: string
+  screen?: CursorTerminalScreen
 ): CursorTerminalUsageLimitMatch | null {
   if (row.agentType !== 'cursor') {
     return null
   }
-  if (screenText === undefined && row.mainAgent?.outcome !== 'failure' && !row.mainAgent?.failure) {
+  if (!screen && row.mainAgent?.outcome !== 'failure' && !row.mainAgent?.failure) {
     return null
   }
   const texts = [
     row.mainAgent?.failure?.message,
     row.lastAssistantMessageIsToolOutput ? undefined : row.lastAssistantMessage,
-    row.lastAssistantMessageIsToolOutput ? undefined : screenText
+    screen ? recentScreenText(screen) : undefined
   ]
   let fallback: CursorTerminalUsageLimitMatch | null = null
   for (const text of texts) {
     if (!text) {
       continue
     }
-    const match = CURSOR_USAGE_LIMIT_NOTICE.exec(text)
+    const match = lastNoticeMatch(text)
     if (!match) {
       continue
     }
