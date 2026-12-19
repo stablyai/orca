@@ -45,6 +45,18 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
     teardownRuntimeHomeTest()
   })
 
+  it('reads System default quota from a custom host home while launches retain the mirror', async () => {
+    const store = createStore(createSettings())
+    const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
+    const service = new CodexRuntimeHomeService(asStore(store))
+    expect(service.isHostSystemDefaultRealHomeSelected()).toBe(false)
+    await expect(service.prepareForRateLimitFetch()).resolves.toMatchObject({
+      kind: 'ready',
+      codexHomePath: process.env.CODEX_HOME,
+      readingAccount: { accountId: null, runtime: 'host' }
+    })
+  })
+
   it('resolves polled rate-limit, inactive, and status homes asynchronously without sync verdict calls', async () => {
     const homeA = createManagedAuth(
       testState.userDataDir,

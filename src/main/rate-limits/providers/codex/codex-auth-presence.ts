@@ -46,7 +46,7 @@ function getAuthPresenceProbe(authPath: string): SharedAuthFilesystemOperation<C
   return probe
 }
 
-// Avoid spawning background Codex for never-signed-in users; its auth.json gates usage probes.
+// Check file presence separately so only eligible host usage reads can fall back to the keyring.
 export async function probeCodexAuthPresence(
   codexHomePath?: string | null,
   options: CodexAuthPresenceOptions = {}

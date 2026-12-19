@@ -10,12 +10,16 @@ import {
   resolveCodexHomeProcessLockKey,
   withCodexHomeProcessLock
 } from '../../../codex-cli/codex-home-process-lock'
-import { readCodexStateDbBackfillPendingStateOffMain } from '../../../codex/history/index/codex-state-db-off-main'
+import {
+  readCodexStateDbBackfillOffMain,
+  readCodexStateDbBackfillPendingStateOffMain
+} from '../../../codex/history/index/codex-state-db-off-main'
 import {
   codexAuthPresenceFailureMessage,
   resolveManagedCodexAuthFallback,
   runCodexProbeWithProxyPlan
 } from './codex-rpc-proxy-env'
+import { getCodexHomePath } from './codex-backend-auth'
 import { probeCodexAuthPresence } from './codex-auth-presence'
 import {
   codexProbeKey,
@@ -40,7 +44,10 @@ import {
   supplementBackendMetadata
 } from './codex-app-server-spawn'
 import { codexUnavailable, stoppedWslHomeRefusal } from './codex-rate-limit-unavailable'
-import { readUnselectedSystemDefaultCodexUsage } from './codex-usage-routing'
+import {
+  readUnselectedSystemDefaultCodexUsage,
+  systemDefaultUsesKeyring
+} from './codex-usage-routing'
 
 const RPC_TIMEOUT_MS = 10_000
 const REDEEM_RPC_TIMEOUT_MS = 20_000
@@ -145,7 +152,12 @@ export async function consumeCodexRateLimitResetCredit(options: {
 export async function fetchCodexRateLimits(
   options?: CodexRateLimitFetchOptions
 ): Promise<ProviderRateLimits> {
-  return withUsageReadingAccount(await readCodexRateLimits(options), options?.readingAccount)
+  // Pin implicit reads too, so the child cannot inherit a nested Orca pane's managed home.
+  const resolved =
+    options?.codexHomePath == null && process.env.ORCA_CODEX_HOME
+      ? { ...options, codexHomePath: getCodexHomePath() }
+      : options
+  return withUsageReadingAccount(await readCodexRateLimits(resolved), options?.readingAccount)
 }
 
 async function readCodexRateLimits(
@@ -157,13 +169,18 @@ async function readCodexRateLimits(
   const authPresence = await probeCodexAuthPresence(options?.codexHomePath, {
     signal: options?.signal
   })
+  const probeKeyring =
+    authPresence === 'absent' &&
+    !options?.backendUsageOnly &&
+    (await systemDefaultUsesKeyring(options?.codexHomePath ?? undefined, options?.signal))
   if (options?.signal?.aborted) {
     return abortedCodexRateLimitResult()
   }
-  if (authPresence !== 'present') {
+  if (authPresence !== 'present' && !probeKeyring) {
+    const failure = probeKeyring === undefined ? 'unavailable' : authPresence
     return codexUnavailable(
-      codexAuthPresenceFailureMessage(authPresence),
-      authPresence === 'absent' ? 'unavailable' : 'error'
+      codexAuthPresenceFailureMessage(failure),
+      failure === 'absent' ? 'unavailable' : 'error'
     )
   }
 
@@ -171,7 +188,7 @@ async function readCodexRateLimits(
     return readUnselectedSystemDefaultCodexUsage(options, fetchViaRpc)
   }
 
-  const home = options?.codexHomePath
+  const home = probeKeyring ? getCodexHomePath(options?.codexHomePath) : options?.codexHomePath
   const wslHome = home && parseWslUncPath(home) ? home : null
   const wslBackendResult = wslHome
     ? await fetchBackendUsage({ ...options, withoutRefreshRetry: true })
@@ -203,7 +220,22 @@ async function readCodexRateLimits(
 
   let rpcFailure: ProviderRateLimits
   try {
-    const rpcResult = (await fetchViaRpc(options)) ?? codexUnavailable('RPC failed', 'error')
+    // Proxy selection and home-lock contention can outlast the initial rebuild check.
+    let rebuilding = false
+    const result = await fetchViaRpc(
+      options,
+      probeKeyring && home
+        ? async () => {
+            rebuilding =
+              (await readCodexStateDbBackfillOffMain(home, { fresh: true })).pending === 'pending'
+            return !rebuilding
+          }
+        : undefined
+    )
+    if (rebuilding && home && !options?.signal?.aborted) {
+      return readCodexUsageDuringStateDbBackfill(home, wslHome, wslBackendResult, options)
+    }
+    const rpcResult = result ?? codexUnavailable('RPC failed', 'error')
     if (options?.signal?.aborted) {
       return abortedCodexRateLimitResult()
     }
