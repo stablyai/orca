@@ -1,4 +1,7 @@
+import { formatPaxRecord } from './pax-record'
+
 export const USTAR_BLOCK_BYTES = 512
+export const PAX_PLACEHOLDER_NAME = 'pax-file'
 
 export type UstarEntry = {
   path: string
@@ -49,7 +52,7 @@ function splitTarPath(path: string): { name: string; prefix: string } | null {
   return null
 }
 
-export function buildUstarEntryHeader(entry: UstarEntry, errorPrefix: string): Buffer {
+function buildUstarEntryHeader(entry: UstarEntry, errorPrefix: string): Buffer {
   const header = tryBuildUstarEntryHeader(entry, errorPrefix)
   if (!header) {
     throw new Error(`${errorPrefix}-tar-path-limit`)
@@ -58,7 +61,7 @@ export function buildUstarEntryHeader(entry: UstarEntry, errorPrefix: string): B
 }
 
 // Fixed ownership and mtime make archives reproducible.
-export function tryBuildUstarEntryHeader(entry: UstarEntry, errorPrefix: string): Buffer | null {
+function tryBuildUstarEntryHeader(entry: UstarEntry, errorPrefix: string): Buffer | null {
   const fields = splitTarPath(entry.path)
   if (!fields) {
     return null
@@ -85,4 +88,22 @@ export function tryBuildUstarEntryHeader(entry: UstarEntry, errorPrefix: string)
 
 export function ustarPaddingBytes(size: number): number {
   return (USTAR_BLOCK_BYTES - (size % USTAR_BLOCK_BYTES)) % USTAR_BLOCK_BYTES
+}
+
+/** Returns a single ustar header, or a PAX path record plus placeholder entry when the path cannot split. */
+export function buildUstarOrPaxEntryHeaders(entry: UstarEntry, errorPrefix: string): Buffer[] {
+  const header = tryBuildUstarEntryHeader(entry, errorPrefix)
+  if (header) {
+    return [header]
+  }
+  const pathRecord = Buffer.from(formatPaxRecord('path', entry.path))
+  return [
+    buildUstarEntryHeader(
+      { path: 'pax-header', size: pathRecord.length, mode: 0o644, type: 'pax' },
+      errorPrefix
+    ),
+    pathRecord,
+    Buffer.alloc(ustarPaddingBytes(pathRecord.length)),
+    buildUstarEntryHeader({ ...entry, path: PAX_PLACEHOLDER_NAME }, errorPrefix)
+  ]
 }

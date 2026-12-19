@@ -14,7 +14,7 @@ import {
   type LocalUploadPlan
 } from '../../ssh/system-transport/file-transfer/system-ssh-file-transfer'
 import {
-  buildUstarEntryHeader,
+  buildUstarOrPaxEntryHeaders,
   USTAR_BLOCK_BYTES,
   ustarPaddingBytes
 } from '../../archive/ustar-entry-header'
@@ -123,7 +123,7 @@ const TAR_ERROR_PREFIX = 'wsl-upload'
 async function* tarStream(plan: LocalUploadPlan, signal?: AbortSignal): AsyncGenerator<Buffer> {
   for (const directory of plan.directories) {
     if (directory !== '.') {
-      yield buildUstarEntryHeader(
+      yield* buildUstarOrPaxEntryHeaders(
         { path: directory, size: 0, mode: 0o755, type: 'directory' },
         TAR_ERROR_PREFIX
       )
@@ -136,7 +136,7 @@ async function* tarStream(plan: LocalUploadPlan, signal?: AbortSignal): AsyncGen
       const stat = await handle.stat()
       // Windows lacks execute bits; match /mnt-copy mode with 0755.
       const mode = process.platform === 'win32' ? 0o755 : stat.mode & 0o777
-      yield buildUstarEntryHeader(
+      yield* buildUstarOrPaxEntryHeaders(
         { path: file.remotePath, size: stat.size, mode, type: 'file' },
         TAR_ERROR_PREFIX
       )

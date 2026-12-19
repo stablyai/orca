@@ -8,14 +8,12 @@ import { SKILL_PACKAGE_MAX_COMPRESSED_BYTES } from '../../../shared/skills/packa
 import { createDeterministicGzipStore } from './skill-package-deterministic-gzip'
 import { formatPaxRecord } from '../../archive/pax-record'
 import {
-  buildUstarEntryHeader,
-  tryBuildUstarEntryHeader,
+  buildUstarOrPaxEntryHeaders,
+  PAX_PLACEHOLDER_NAME,
   USTAR_BLOCK_BYTES,
-  ustarPaddingBytes,
-  type UstarEntry
+  ustarPaddingBytes
 } from '../../archive/ustar-entry-header'
 const TAR_EXPANDED_LIMIT = 40 * 1024 * 1024
-const PAX_FILE_NAME = 'pax-file'
 const TAR_ERROR_PREFIX = 'skill-package'
 
 export type SkillTarWriteEntry = {
@@ -33,26 +31,15 @@ export type SkillTarReadEntry = {
 }
 
 function tarHeaders(entry: SkillTarWriteEntry): Buffer[] {
-  const file: UstarEntry = {
-    path: entry.path,
-    size: entry.size,
-    mode: entry.executable ? 0o755 : 0o644,
-    type: 'file'
-  }
-  const header = tryBuildUstarEntryHeader(file, TAR_ERROR_PREFIX)
-  if (header) {
-    return [header]
-  }
-  const pathRecord = Buffer.from(formatPaxRecord('path', entry.path))
-  return [
-    buildUstarEntryHeader(
-      { path: 'pax-header', size: pathRecord.length, mode: 0o644, type: 'pax' },
-      TAR_ERROR_PREFIX
-    ),
-    pathRecord,
-    Buffer.alloc(ustarPaddingBytes(pathRecord.length)),
-    buildUstarEntryHeader({ ...file, path: PAX_FILE_NAME }, TAR_ERROR_PREFIX)
-  ]
+  return buildUstarOrPaxEntryHeaders(
+    {
+      path: entry.path,
+      size: entry.size,
+      mode: entry.executable ? 0o755 : 0o644,
+      type: 'file'
+    },
+    TAR_ERROR_PREFIX
+  )
 }
 
 export async function writeSkillTarGzip(
@@ -237,7 +224,7 @@ export async function readSkillTarFileHeader(
     throw new Error('skill-package-tar-pax-path-invalid')
   }
   const file = parseSkillTarHeader(await reader.readExact(USTAR_BLOCK_BYTES))
-  if (file?.path !== PAX_FILE_NAME) {
+  if (file?.path !== PAX_PLACEHOLDER_NAME) {
     throw new Error('skill-package-tar-pax-path-invalid')
   }
   return { ...file, path: expectedPath }
