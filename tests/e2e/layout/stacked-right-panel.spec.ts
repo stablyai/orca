@@ -23,6 +23,22 @@ async function shot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: path.join(SHOT_DIR, `${name}.png`) })
 }
 
+/** Fixes every window's content size, so the stacked travel does not depend on the display's work area. */
+async function setWindowContentSize(
+  app: ElectronApplication,
+  width: number,
+  height: number
+): Promise<void> {
+  await app.evaluate(
+    ({ BrowserWindow }, size) => {
+      for (const win of BrowserWindow.getAllWindows()) {
+        win.setContentSize(size.width, size.height)
+      }
+    },
+    { width, height }
+  )
+}
+
 type PanelState = {
   share: number
   width: number
@@ -83,12 +99,16 @@ async function readRenderedSplit(page: Page): Promise<{ height: number; ratio: n
   })
 }
 
-/** Drag the stacked edge toward `prefer` (1 = down); flip when the panel is already at that limit, so the drag always moves it. */
+/**
+ * Drag the stacked edge toward `prefer` (1 = down), by at most `magnitude` and at most the travel the panel has left.
+ * The other way is used when the preferred one has no room. With no travel at all (minimum equals maximum, as in a
+ * very short window) the split is fixed, so nothing moves and `moved` is false.
+ */
 async function dragStackedWithRoom(
   page: Page,
   magnitude: number,
   prefer: 1 | -1
-): Promise<{ before: number; after: number }> {
+): Promise<{ before: number; after: number; moved: boolean }> {
   const handle = page.locator('[data-right-sidebar-open] [role="separator"]').first()
   const [now, min, max] = await Promise.all(
     ['aria-valuenow', 'aria-valuemin', 'aria-valuemax'].map(async (name) => {
@@ -97,22 +117,25 @@ async function dragStackedWithRoom(
       return Number(raw)
     })
   )
-  const fits = (size: number): boolean => size >= min && size <= max
-  const direction = fits(now + prefer * magnitude) ? prefer : (-prefer as 1 | -1)
-  expect(
-    fits(now + direction * magnitude),
-    `no room to drag ${magnitude}px from ${now} (range ${min}-${max})`
-  ).toBe(true)
   const before = (await readRenderedSplit(page)).height
-  await dragStackedHandle(page, direction * magnitude)
+  const travel = (direction: 1 | -1): number => (direction === 1 ? max - now : now - min)
+  const direction = travel(prefer) > 0 ? prefer : (-prefer as 1 | -1)
+  const distance = Math.min(magnitude, travel(direction))
+  if (distance <= 0) {
+    expect(min, `no travel from ${now} but the range is ${min}-${max}`).toBe(max)
+    return { before, after: before, moved: false }
+  }
+  await dragStackedHandle(page, direction * distance)
   await expect.poll(async () => (await readRenderedSplit(page)).height).not.toBe(before)
-  return { before, after: (await readRenderedSplit(page)).height }
+  return { before, after: (await readRenderedSplit(page)).height, moved: true }
 }
 
 test('stacked right panel: a drag cancelled by a placement change leaves no stuck drag or loading screen', async ({
-  orcaPage
+  orcaPage,
+  electronApp
 }) => {
   await waitForSessionReady(orcaPage)
+  await setWindowContentSize(electronApp, 1200, 800)
   await stackPanel(orcaPage)
   const before = await readPanelState(orcaPage)
   await shot(orcaPage, 'flow1-1-stacked-before-drag')
@@ -136,16 +159,19 @@ test('stacked right panel: a drag cancelled by a placement change leaves no stuc
   await expect(orcaPage.locator('[data-right-sidebar-open] [role="separator"]')).toBeVisible()
   await shot(orcaPage, 'flow1-3-after-cancel-right')
   await orcaPage.evaluate(() => window.__store!.getState().setRightSidebarPlacement('top'))
-  await dragStackedWithRoom(orcaPage, 40, 1)
-  const resized = await readPanelState(orcaPage)
-  expect(resized.share).not.toBe(before.share)
+  const again = await dragStackedWithRoom(orcaPage, 40, 1)
+  if (again.moved) {
+    expect((await readPanelState(orcaPage)).share).not.toBe(before.share)
+  }
   await shot(orcaPage, 'flow1-4-drag-works-again')
 })
 
 test('stacked right panel: a drag still moves the panel when it starts at its largest or smallest height', async ({
-  orcaPage
+  orcaPage,
+  electronApp
 }) => {
   await waitForSessionReady(orcaPage)
+  await setWindowContentSize(electronApp, 1200, 800)
   await stackPanel(orcaPage)
   const handle = orcaPage.locator('[data-right-sidebar-open] [role="separator"]').first()
   for (const [share, prefer] of [
@@ -168,12 +194,57 @@ test('stacked right panel: a drag still moves the panel when it starts at its la
       })
       .toBe(true)
     const savedBefore = (await readPanelState(orcaPage)).share
-    const { before, after } = await dragStackedWithRoom(orcaPage, 60, prefer)
-    expect(after).not.toBe(before)
-    expect((await readPanelState(orcaPage)).share).not.toBe(savedBefore)
+    const { before, after, moved } = await dragStackedWithRoom(orcaPage, 60, prefer)
+    if (moved) {
+      expect(after).not.toBe(before)
+      expect((await readPanelState(orcaPage)).share).not.toBe(savedBefore)
+    }
     await shot(orcaPage, `flow1-5-drag-from-${prefer === 1 ? 'max' : 'min'}`)
   }
 })
+
+for (const contentHeight of [400, 560]) {
+  test(`stacked right panel: drags and a cancelled drag work in a ${contentHeight}px tall window`, async ({
+    orcaPage,
+    electronApp
+  }) => {
+    await waitForSessionReady(orcaPage)
+    await setWindowContentSize(electronApp, 1200, contentHeight)
+    // The window's own minimum height can round one pixel up.
+    await expect
+      .poll(async () =>
+        Math.abs((await orcaPage.evaluate(() => window.innerHeight)) - contentHeight)
+      )
+      .toBeLessThanOrEqual(2)
+    await stackPanel(orcaPage)
+    const handle = orcaPage.locator('[data-right-sidebar-open] [role="separator"]').first()
+    const range = await Promise.all(
+      ['aria-valuemin', 'aria-valuemax'].map(async (name) =>
+        Number(await handle.getAttribute(name))
+      )
+    )
+    console.log(`short window ${contentHeight}px: handle range ${range.join('-')}`)
+    await shot(orcaPage, `flow4-${contentHeight}-stacked`)
+
+    const before = await readPanelState(orcaPage)
+    for (const prefer of [1, -1] as const) {
+      const result = await dragStackedWithRoom(orcaPage, 60, prefer)
+      if (!result.moved) {
+        expect(range[0]).toBe(range[1])
+      }
+    }
+    // A drag cancelled by a placement change leaves nothing stuck, whatever the room.
+    await dragStackedHandle(orcaPage, 20, async () => {
+      await orcaPage.evaluate(() => window.__store!.getState().setRightSidebarPlacement('right'))
+      await expect(orcaPage.locator('[data-shell-card][data-right-sidebar-stacked]')).toHaveCount(0)
+    })
+    await expect(orcaPage.locator('.panel-drag-handle.is-dragging')).toHaveCount(0)
+    expect(await orcaPage.evaluate(() => document.body.style.cursor)).toBe('')
+    expect((await readPanelState(orcaPage)).width).toBe(before.width)
+    await expect(orcaPage.locator('[data-right-sidebar-open]')).toBeVisible()
+    await shot(orcaPage, `flow4-${contentHeight}-after-cancel`)
+  })
+}
 
 test('stacked right panel: collapsed left controls do not overlap the panel header', async ({
   orcaPage
@@ -253,6 +324,7 @@ test('stacked right panel: each window keeps its own split and gets it back afte
     await popPage.waitForLoadState('domcontentloaded')
     await waitForSessionReady(popPage)
 
+    await setWindowContentSize(app, 1200, 800)
     await stackPanel(mainPage)
     await stackPanel(popPage)
     const mainStart = await readPanelState(mainPage)
@@ -261,9 +333,11 @@ test('stacked right panel: each window keeps its own split and gets it back afte
     await shot(popPage, 'flow3-1-pop-start')
 
     // Resize only the pop-out window with a real drag.
-    await dragStackedWithRoom(popPage, 70, 1)
+    const popDrag = await dragStackedWithRoom(popPage, 70, 1)
     const popResized = await readPanelState(popPage)
-    expect(popResized.share).not.toBe(popStart.share)
+    if (popDrag.moved) {
+      expect(popResized.share).not.toBe(popStart.share)
+    }
     await expect
       .poll(async () => (await readPanelState(mainPage)).share, {
         timeout: 5_000
@@ -273,10 +347,14 @@ test('stacked right panel: each window keeps its own split and gets it back afte
     await shot(popPage, 'flow3-2-pop-after-resize')
 
     // Then resize main differently; the pop-out keeps its own value.
-    await dragStackedWithRoom(mainPage, 40, -1)
+    const mainDrag = await dragStackedWithRoom(mainPage, 40, -1)
     const mainResized = await readPanelState(mainPage)
-    expect(mainResized.share).not.toBe(mainStart.share)
-    expect(mainResized.share).not.toBe(popResized.share)
+    if (mainDrag.moved) {
+      expect(mainResized.share).not.toBe(mainStart.share)
+      if (popDrag.moved) {
+        expect(mainResized.share).not.toBe(popResized.share)
+      }
+    }
     expect((await readPanelState(popPage)).share).toBe(popResized.share)
     console.log('flow3 shares', JSON.stringify({ mainStart, popStart, mainResized, popResized }))
 
