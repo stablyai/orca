@@ -1,12 +1,15 @@
+import { useGlobalSearchParams } from 'expo-router'
 import { useEffect, useRef } from 'react'
 import { Alert, AppState } from 'react-native'
 import { OrcaShortcuts } from '../../modules/orca-shortcuts/src/index'
 import { botPlaceClient, useOpenBotHome } from '../bots/use-open-bot-home'
 import { translate } from '../i18n/mobile-i18n'
+import { hostParamMatches } from '../navigation/host-stack-route-match'
 import { useRpcClientContext } from '../transport/connection/client-context'
 import { botPlaceOf, type ShortcutSendOutcome } from './attempt-shortcut-send'
 import { refreshShortcutSends, type ShortcutSend } from './pending-shortcut-sends'
 import { startShortcutBotSnapshot } from './shortcut-bot-snapshot'
+import { createShortcutHomeOpens } from './shortcut-home-opens'
 import { startShortcutSendRunner } from './shortcut-send-runner'
 
 function notSentLine(send: ShortcutSend, outcome: ShortcutSendOutcome): string | null {
@@ -103,46 +106,34 @@ function tellWaiting(send: ShortcutSend, connected: boolean, reason: string | un
 export function ShortcutSendRouter() {
   const openBotHome = useOpenBotHome()
   const clients = useRpcClientContext()
+  const { hostId: hostOnScreen } = useGlobalSearchParams()
   // The newest of each, so the sends under way don't restart when one changes.
-  const app = useRef({ openBotHome, clients })
+  const app = useRef({ openBotHome, clients, hostOnScreen })
   useEffect(() => {
-    app.current = { openBotHome, clients }
-  }, [openBotHome, clients])
+    app.current = { openBotHome, clients, hostOnScreen }
+  }, [openBotHome, clients, hostOnScreen])
 
   useEffect(() => {
     if (!OrcaShortcuts) {
       return
     }
-    // Once per send each launch, so a retry neither repeats the alert nor takes the user off another screen.
+    // Once per send each launch, so a retry doesn't repeat the alert.
     const told = new Set<string>()
     const toldKey = (send: ShortcutSend) => `${send.id} ${send.triedSessionId ? 'tried' : ''}`
-    const homeOpened = new Set<string>()
-    let newest: ShortcutSend | null = null
-    const openHome = (send: ShortcutSend) => {
-      const place = botPlaceOf(send)
-      if (!place || homeOpened.has(send.id)) {
-        return
-      }
-      homeOpened.add(send.id)
-      // With sends to two bots, the later one's Home stays on screen.
-      if (newest && newest.createdAt > send.createdAt) {
-        return
-      }
-      newest = send
-      app.current.openBotHome(
-        place,
-        {
-          id: send.bot.botId,
-          name: send.bot.name,
-          folderWorkspaceId: send.bot.folderWorkspaceId
-        },
-        { current: () => newest === send }
-      )
-    }
+    const homes = createShortcutHomeOpens({
+      open: (send, current, opened) => {
+        const place = botPlaceOf(send)
+        if (place) {
+          const { botId: id, name, folderWorkspaceId } = send.bot
+          app.current.openBotHome(place, { id, name, folderWorkspaceId }, { current, opened })
+        }
+      },
+      onScreen: (send) => hostParamMatches(app.current.hostOnScreen, send.bot.pairedHostId)
+    })
     const isConnected = (hostId: string) =>
       app.current.clients.getKnownState(hostId) === 'connected'
     const stopRunner = startShortcutSendRunner({
-      openHome,
+      openHome: homes.open,
       client: (place) => {
         const paired = app.current.clients
           .getAllClients()
@@ -156,11 +147,16 @@ export function ShortcutSendRouter() {
         const latest = untold.find((send) => send.triedSessionId) ?? untold.at(-1)
         if (latest) {
           sends.forEach((send) => told.add(toldKey(send)))
-          openHome(latest)
+          homes.open(latest)
           tellWaiting(latest, isConnected(latest.bot.pairedHostId), reason)
         }
       },
-      finished: tellFinished
+      finished: (send, outcome) => {
+        if (outcome.kind === 'delivered') {
+          homes.delivered(send)
+        }
+        tellFinished(send, outcome)
+      }
     })
     const stopSnapshot = startShortcutBotSnapshot(app.current.clients)
     const queued = OrcaShortcuts.addListener('onSendQueued', refreshShortcutSends)

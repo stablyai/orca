@@ -30,6 +30,8 @@ export function botPlaceClient(paired: RpcClient, place: BotHomePlace): RpcClien
 type OpenBotHomeOptions = {
   homeDraft?: string
   current?: () => boolean
+  /** Called once Home Chat's open has gone through, with whether there was a chat to show. */
+  opened?: (chat: boolean) => void
   item?: number
   accessRequestId?: string
   /** An existing pane in the bot's home (such as the side chat or thread a row previewed); opens it directly without ensuring Home Chat. */
@@ -58,6 +60,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
       const {
         homeDraft,
         current,
+        opened,
         item,
         accessRequestId,
         paneKey,
@@ -98,6 +101,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
           return
         }
         openHome()
+        opened?.(false)
         return
       }
       const scoped = botPlaceClient(client, place)
@@ -119,6 +123,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
       void ensureBotHomeChat(scoped, bot.id).then(({ sessionId }) => {
         if (current?.() !== false) {
           openHome(sessionId ? chatPaneKey(sessionId) : null)
+          opened?.(Boolean(sessionId))
         }
       })
     },
