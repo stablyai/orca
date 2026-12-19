@@ -123,11 +123,8 @@ it('resumes only a checked conversation and leaves the manual floor in place for
   const offer = await usageLimitedAgents(runtime, query)
   expect(offer.action).toBe('offer')
   expect(offer.agents.filter((a) => a.eligible).map((a) => a.id)).toEqual(['one', 'two'])
-  const choose = () =>
-    usageLimitedAgents(runtime, query, {
-      switchedAt: offer.switchedAt,
-      cutIds: offer.agents.slice(1).map((a) => a.cutId)
-    })
+  const cutIds = offer.agents.slice(1).map((a) => a.cutId)
+  const choose = () => usageLimitedAgents(runtime, query, { switchedAt: offer.switchedAt, cutIds })
   settings.codexShareHistoryAcrossAccounts = false
   await choose()
   expect(sent).toEqual([])
@@ -156,7 +153,7 @@ function assignWorkers(db: OrchestrationDb, key: string, count = 1) {
 it.each([100, 1000])(
   'lists workers once and uses keyed reads for %i manual restarts with as many workers',
   async (n) => {
-    const { runtime, terminal, panes, sent } = setup(false)
+    const { runtime, terminal, panes, sent, onMove, settings } = setup(false)
     const db = new OrchestrationDb(':memory:')
     assignWorkers(db, 'old:11111111-1111-4111-8111-111111111111', n)
     const load = vi
@@ -180,14 +177,16 @@ it.each([100, 1000])(
       expect(runtime.getExistingOrchestrationDb).toHaveBeenCalledTimes(1)
       expect(prepare).toHaveBeenCalledTimes(1)
       prepare.mockClear()
-      await usageLimitedAgents(runtime, query, {
-        switchedAt: 200,
-        cutIds: result.agents.map((a) => a.cutId)
-      })
+      const selection = { switchedAt: 200, cutIds: result.agents.map((a) => a.cutId) }
+      await usageLimitedAgents(runtime, query, selection)
       expect(sent).toHaveLength(n)
       expect(prepare.mock.calls.length).toBeGreaterThanOrEqual(n)
       expect(prepare.mock.calls.length).toBeLessThanOrEqual(5 * n)
       expect(prepare.mock.calls.every(([sql]) => sql.includes('LIMIT 1'))).toBe(true)
+      const reads = vi.spyOn(runtime.getAutomaticSwitchRuntime(), 'readCooldowns')
+      onMove.mockImplementationOnce(() => settings.automaticAccountSwitchFloors.codex++)
+      await usageLimitedAgents(runtime, query, selection)
+      expect(reads).toHaveBeenCalledTimes(1)
     } finally {
       load.mockRestore()
       db.close()

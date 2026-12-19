@@ -24,7 +24,6 @@ import { isOwnerFiled } from '../../terminal/records/pty-audience'
 type Selection = { provider: limited.SwitchProvider; accountId: string | null }
 type Choice = { switchedAt: number; cutIds?: string[] }
 const paneId = (key: string) => parsePaneKey(key)?.leafId ?? `pane:${key}`
-
 function workerCheck(runtime: Runtime, listing: boolean) {
   const keys = new Set<string>()
   const root = createChatOrcaSessionIdResolver()
@@ -70,7 +69,6 @@ function workerCheck(runtime: Runtime, listing: boolean) {
     )
   }
 }
-
 async function stoppedTerminals(
   runtime: Runtime,
   provider: limited.SwitchProvider,
@@ -238,6 +236,9 @@ export async function usageLimitedAgents(
     }
     if (choice) {
       for (const pane of panes) {
+        if (!current()) {
+          break
+        }
         const allowed = () => usable(pane.source, pane.model, pane.group) && !worker?.(pane.paneKey)
         if (pane.eligible && (!cutIds || cutIds.has(pane.cutId))) {
           await pane.run(allowed)
