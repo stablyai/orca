@@ -107,6 +107,7 @@ export function createUpdateWorktreeMeta(
             ...(executionHostId ? { hostId: executionHostId } : {})
           })
         : null
+    const initiatingBranch = existingWorktree?.branch.replace(/^refs\/heads\//, '')
     const resolvedPushTarget =
       pushTargetOwner && existingWorktree && linkedPrForPushTarget !== null
         ? await resolveGitHubReviewPushTarget(
@@ -124,7 +125,11 @@ export function createUpdateWorktreeMeta(
       worktreeForUpdate?.linkedPR
     )
     const currentResolvedPushTarget =
-      normalizedUpdates.linkedPR === linkedPrForPushTarget ? resolvedPushTarget : undefined
+      normalizedUpdates.linkedPR === linkedPrForPushTarget &&
+      (!initiatingBranch ||
+        worktreeForUpdate?.branch.replace(/^refs\/heads\//, '') === initiatingBranch)
+        ? resolvedPushTarget
+        : undefined
     const existingHostedReviewPushTargetLookup = worktreeForUpdate
       ? getHostedReviewPushTargetLookup(worktreeForUpdate)
       : null

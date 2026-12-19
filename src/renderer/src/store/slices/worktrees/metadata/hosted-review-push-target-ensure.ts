@@ -20,6 +20,7 @@ export function createEnsureHostedReviewPushTarget(
     if (!lookup || hostedReviewPushTargetLookupsInFlight.has(lookup.key)) {
       return
     }
+    const initiatingBranch = canonicalHostedReviewBranchIdentity(worktree.branch)
     hostedReviewPushTargetLookupsInFlight.add(lookup.key)
     try {
       // Why: an ambiguous owner is a skip, not a crash — this runs as fire-and-forget background restoration.
@@ -39,11 +40,14 @@ export function createEnsureHostedReviewPushTarget(
       if (currentLookup?.key !== lookup.key) {
         return
       }
+      const currentBranch = canonicalHostedReviewBranchIdentity(current.branch)
+      if (initiatingBranch && currentBranch !== initiatingBranch) {
+        return
+      }
       // Why: restore the review head push target so push/status stay aligned after metadata loss.
-      const localBranchName = canonicalHostedReviewBranchIdentity(current.branch)
       await get().updateWorktreeMeta(worktreeId, {
-        pushTarget: localBranchName
-          ? { ...resolvedPushTarget, localBranchName }
+        pushTarget: initiatingBranch
+          ? { ...resolvedPushTarget, localBranchName: initiatingBranch }
           : resolvedPushTarget
       })
     } finally {

@@ -148,8 +148,7 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
     if (updates.pushTarget && !updates.pushTarget.localBranchName) {
       const target = await this.resolveRuntimeGitTarget(worktreeSelector).catch(() => null)
       const branch =
-        target?.worktree.branch ||
-        (target?.executionHostId === LOCAL_EXECUTION_HOST_ID
+        target?.executionHostId === LOCAL_EXECUTION_HOST_ID
           ? await assertRuntimeReadWslDistroRunning(target, target.localGitOptions?.wslDistro)
               .then(() =>
                 getGitCurrentBranchName((args) =>
@@ -160,7 +159,7 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
                 )
               )
               .catch(() => null)
-          : null)
+          : (target?.worktree.branch ?? null)
       if (branch) {
         nextUpdates = {
           ...updates,

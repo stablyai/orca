@@ -1,4 +1,8 @@
+import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
+import { canonicalHostedReviewBranchIdentity } from '../../../../shared/worktree/hosted-review/hosted-review-links'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
+import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
+import { gitReadOptionsForWorktree } from '../../../git/command-runner/git-runtime-options'
 import {
   pushTargetWithLocalBranch,
   resolveDefaultWorktreePushTarget
@@ -61,7 +65,11 @@ export async function prepareRuntimeRemoteSync(
         target.worktree.pushTarget,
         gitOptions
       )
-  const effective = pushTarget ?? defaulted?.pushTarget
+  const effective =
+    pushTarget ??
+    (defaulted?.pushTarget && defaulted.currentBranch
+      ? pushTargetWithLocalBranch(defaulted.pushTarget, defaulted.currentBranch)
+      : defaulted?.pushTarget)
   let materialized = effective
     ? await materializeWorktreePushTargetRemote(
         target.worktree.path,
@@ -71,6 +79,18 @@ export async function prepareRuntimeRemoteSync(
         gitOptions
       )
     : undefined
+  if (materialized && defaulted?.currentBranch) {
+    const liveBranch = await getGitCurrentBranchNameStrict((args) =>
+      gitExecFileAsync(args, gitReadOptionsForWorktree(target.worktree.path, gitOptions))
+    )
+    if (
+      !liveBranch ||
+      canonicalHostedReviewBranchIdentity(liveBranch) !==
+        canonicalHostedReviewBranchIdentity(defaulted.currentBranch)
+    ) {
+      throw new Error('Checked-out branch changed while preparing the fork remote.')
+    }
+  }
   const stored = target.worktree.pushTarget
   const matchesStored =
     materialized !== undefined &&

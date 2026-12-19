@@ -184,7 +184,6 @@ async function runGetStatus(
   let isTargetedPushTarget = false
   if (
     statusSucceeded &&
-    !didHitLimit &&
     options.includeUpstreamStatus !== false &&
     options.pushTarget &&
     doesBranchOwnPushTargetSync({
