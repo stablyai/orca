@@ -106,8 +106,8 @@ it('keeps both concurrent version answers and preserves zero-wait launch before 
       getCodexHookTrustMemoPath(),
       JSON.stringify({
         versions: {
-          'codex-cli first-fixture': { command, hashes },
-          'codex-cli second-fixture': { command, hashes }
+          [`codex-cli first-fixture${windows ? '/startup-30' : ''}`]: { command, hashes },
+          [`codex-cli second-fixture${windows ? '/startup-30' : ''}`]: { command, hashes }
         }
       })
     )
