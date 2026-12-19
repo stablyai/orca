@@ -230,15 +230,17 @@ it('retries a stopped attempt that ran here onto a server that owns its workers'
   })
 })
 
-it("keeps a bot item's attempt on this computer instead of moving its retry to a server", async () => {
+it("carries a bot item's origin_ref onto the paired server when retrying a local attempt with --on", async () => {
   await withStoppedAttemptHere(async ({ home, stopped, retryOnServer }) => {
     home.db.db
       .prepare('UPDATE dispatch_contexts SET origin_ref = ? WHERE id = ?')
-      .run('item_1', stopped.dispatchId)
+      .run('bot-item:uid_1', stopped.dispatchId)
 
-    await expect(retryOnServer('req_item')).rejects.toThrow("its retry can't use --on")
-    expect(home.runtime.callOrchestrationWorkerServer).not.toHaveBeenCalled()
-    expect(home.db.getTask(stopped.taskId)?.status).toBe('blocked')
+    const retried = await retryOnServer('req_item')
+    expect(retried).toMatchObject({ state: 'ready', taskId: stopped.taskId })
+    const dispatchId = (retried as { dispatchId: string }).dispatchId
+    expect(getRemoteDispatch(home.db, dispatchId)?.origin_ref).toBe('bot-item:uid_1')
+    expect(lastServerStartPayload(home)).not.toHaveProperty('origin')
   })
 })
 

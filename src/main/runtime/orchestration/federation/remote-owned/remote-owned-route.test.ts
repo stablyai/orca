@@ -1,53 +1,207 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { BotItemsStore } from '../../../../bots/bot-items-store'
 import { OrchestrationDb } from '../../db/orchestration-db'
+import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
+import { getRemotePlacement } from '../../db/remote-owned/remote-placement-hold'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { eraseRpcMethods, type RpcContext } from '../../../rpc/core'
-import {
-  ORCHESTRATION_WORKER_START_METHODS,
-  startWorker
-} from '../../../rpc/methods/orchestration/worker/worker-start-method'
-import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
+import { ORCHESTRATION_WORKER_START_METHODS } from '../../../rpc/methods/orchestration/worker/worker-start-method'
+import type { OrchestrationWorkerServer } from '../environment-transport'
 import { routeRemoteOwnedCall } from './remote-owned-route'
+
+vi.mock('../../../rpc/methods/bots-items-caller', () => ({
+  itemsWriter: (sessionId: string) => ({ bot: { id: sessionId ?? 'bot-1' } })
+}))
+
+const SERVER: OrchestrationWorkerServer = {
+  environmentId: 'env_studio',
+  name: 'Mac Studio',
+  peerFingerprint: 'fp_studio',
+  homePeerFingerprint: 'fp_home',
+  pairingRevision: 1
+}
 
 describe('worker-start --item --on', () => {
   let db: OrchestrationDb
-  const resolveServer = vi.fn()
+  let itemsStore: BotItemsStore
+  let openUid: string
+  let closedUid: string
+  const resolveServer = vi.fn(async () => SERVER)
   const callServer = vi.fn()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this path reads only the stubbed members.
-  const runtime = {
-    getOrchestrationDb: () => db,
-    resolveOrchestrationWorkerServer: resolveServer,
-    callOrchestrationWorkerServer: callServer
-  } as unknown as OrcaRuntimeService
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a local CLI caller; the route and the refusal read only runtime and caller.
-  const ctx = { runtime } as unknown as RpcContext
-  const params = { from: 'term_bot', spec: 'work', on: 'Windows', origin: 'bot-item:1' }
+
+  function makeRuntime(): OrcaRuntimeService {
+    const remote = {
+      byNumber: async (n: number) => itemsStore.byNumber(n),
+      get: async (uid: string) => itemsStore.get(uid),
+      links: async (uid: string) => itemsStore.links(uid)
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this path reads only the stubbed members.
+    return {
+      getOrchestrationDb: () => db,
+      resolveOrchestrationWorkerServer: resolveServer,
+      callOrchestrationWorkerServer: callServer,
+      getRuntimeId: () => 'runtime_home',
+      readMachineName: () => 'home',
+      ensureOrchestrationFederationRelay: () => {},
+      notifyMessageArrived: () => {},
+      cancelMessageWaiters: () => {},
+      getExternalConversationSeam: () => undefined,
+      getTerminalPaneKey: () => null,
+      getTerminalAuthority: () => undefined,
+      bots: { assertEnabled: () => {}, list: () => [] },
+      botItems: { store: () => remote, owningChat: () => ({ title: 'Home' }) }
+    } as unknown as OrcaRuntimeService
+  }
 
   beforeEach(() => {
     db = new OrchestrationDb(':memory:')
-    resolveServer.mockReset()
+    itemsStore = BotItemsStore.open(':memory:')
+    const actor = { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' } as const
+    openUid = itemsStore.add(
+      {
+        ownerBotId: 'bot-1',
+        chatId: 'chat-1',
+        source: { kind: 'home', title: 'Home' },
+        title: 'Build on Studio',
+        status: 'planned',
+        links: []
+      },
+      actor
+    ).uid
+    closedUid = itemsStore.add(
+      {
+        ownerBotId: 'bot-1',
+        chatId: 'chat-1',
+        source: { kind: 'home', title: 'Home' },
+        title: 'Already done',
+        status: 'working',
+        links: []
+      },
+      actor
+    ).uid
+    itemsStore.close(closedUid, 'done', undefined, actor)
+    resolveServer.mockReset().mockResolvedValue(SERVER)
     callServer.mockReset()
   })
-  afterEach(() => db.close())
 
-  it('stays local without asking the paired server', async () => {
+  afterEach(() => {
+    itemsStore.dispose()
+    db.close()
+  })
+
+  it('routes to the paired server, strips origin on the wire, records origin_ref locally, and returns linkedItem', async () => {
+    callServer.mockImplementation(async (_envId: string, method: string) => {
+      if (method === 'status.get') {
+        return {
+          runtimeId: 'runtime_studio',
+          capabilities: [ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY]
+        }
+      }
+      if (method === 'orchestration.workerStart') {
+        return {
+          dispatchId: 'ctx_remote_item_1',
+          run: { id: 'run_peer_1' },
+          agent: 'codex',
+          state: 'ready'
+        }
+      }
+      throw new Error(`unexpected method ${method}`)
+    })
+    const runtime = makeRuntime()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: local bot session caller.
+    const ctx = {
+      runtime,
+      orchestrationCaller: {
+        kind: 'session',
+        sessionId: 'bot-1',
+        paneKey: null,
+        workspaceId: 'folder:home-1'
+      }
+    } as unknown as RpcContext
+    const params = {
+      from: 'orca_session_id:bot-1',
+      spec: 'run tests on Studio',
+      on: 'Mac Studio',
+      worktree: 'id:repo::/wt',
+      agent: 'codex',
+      origin: 'bot-item:1'
+    }
+
     const routed = await routeRemoteOwnedCall(
       runtime,
       eraseRpcMethods(ORCHESTRATION_WORKER_START_METHODS)[0]!,
-      { id: 'r1', authToken: '', method: 'orchestration.workerStart', params },
+      {
+        id: 'r1',
+        authToken: '',
+        method: 'orchestration.workerStart',
+        params,
+        orchestrationRequestId: 'req_item_remote'
+      },
       params,
       ctx
     )
 
-    expect(routed).toEqual({ handled: false })
-    expect(resolveServer).not.toHaveBeenCalled()
-    expect(callServer).not.toHaveBeenCalled()
+    expect(routed.handled).toBe(true)
+    if (!routed.handled) {
+      throw new Error('expected handled')
+    }
+    expect(routed.result).toMatchObject({
+      dispatchId: 'ctx_remote_item_1',
+      linkedItem: { number: 1, title: 'Build on Studio', chatTitle: 'Home' }
+    })
+    const startCall = callServer.mock.calls.find(
+      ([, method]) => method === 'orchestration.workerStart'
+    )
+    expect(startCall).toBeDefined()
+    expect(startCall?.[2]).not.toHaveProperty('origin')
+
+    const remote = getRemoteDispatch(db, 'ctx_remote_item_1')
+    expect(remote?.origin_ref).toBe(`bot-item:${openUid}`)
+    expect(getRemotePlacement(db, remote!.task_id)?.origin_ref).toBe(`bot-item:${openUid}`)
   })
 
-  it('is refused by the ordinary start', async () => {
-    await expect(startWorker(WorkerStartParams.parse(params), ctx)).rejects.toMatchObject({
-      code: 'invalid_argument',
-      message: expect.stringContaining("--item can't be combined with --on")
+  it('refuses a closed item before sending workerStart to the paired server', async () => {
+    callServer.mockImplementation(async (_envId: string, method: string) => {
+      if (method === 'status.get') {
+        return {
+          runtimeId: 'runtime_studio',
+          capabilities: [ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY]
+        }
+      }
+      throw new Error(`unexpected method ${method}`)
     })
+    const runtime = makeRuntime()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: local bot session caller.
+    const ctx = {
+      runtime,
+      orchestrationCaller: {
+        kind: 'session',
+        sessionId: 'bot-1',
+        paneKey: null,
+        workspaceId: 'folder:home-1'
+      }
+    } as unknown as RpcContext
+    const params = {
+      from: 'term_bot',
+      spec: 'work',
+      on: 'Mac Studio',
+      worktree: 'id:repo::/wt',
+      agent: 'codex',
+      origin: 'bot-item:2'
+    }
+
+    await expect(
+      routeRemoteOwnedCall(
+        runtime,
+        eraseRpcMethods(ORCHESTRATION_WORKER_START_METHODS)[0]!,
+        { id: 'r2', authToken: '', method: 'orchestration.workerStart', params },
+        params,
+        ctx
+      )
+    ).rejects.toThrow(/is done/)
+    expect(
+      callServer.mock.calls.filter(([, method]) => method === 'orchestration.workerStart')
+    ).toHaveLength(0)
   })
 })
