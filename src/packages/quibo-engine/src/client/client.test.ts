@@ -62,5 +62,6 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('engine client', () => {
     const stored = await client.tickets.list()
     expect(stored.map((ticket) => ticket.title).sort()).toEqual(['before', 'missed'])
     client.close()
+    // Waits out a real server restart and the client's backoff.
   }, 30_000)
 })

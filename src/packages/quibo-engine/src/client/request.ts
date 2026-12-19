@@ -1,7 +1,13 @@
 import { PROTOCOL_HEADER, PROTOCOL_VERSION } from '../api/protocol'
 import { EngineError, type ClientOptions, type EngineErrorCode } from '../contracts'
 
-type Reply = { result?: unknown; error?: { code: EngineErrorCode; message: string } }
+type Reply = {
+  result?: unknown
+  protocol?: unknown
+  error?: { code: EngineErrorCode; message: string }
+}
+
+const isReply = (value: unknown): value is Reply => typeof value === 'object' && value !== null
 
 export function requestHeaders(options: ClientOptions): Record<string, string> {
   return {
@@ -12,14 +18,14 @@ export function requestHeaders(options: ClientOptions): Record<string, string> {
 }
 
 /** Sends once; the engine's refusals keep their code, anything else is 'offline'. */
-export async function request<T>(
+export async function request(
   options: ClientOptions,
   path: string,
   timeoutMs: number,
   call?: { method: string; args: unknown[] }
-): Promise<T> {
+): Promise<Reply> {
   let ok: boolean
-  let body: Reply
+  let body: unknown
   try {
     const response = await fetch(new URL(path, options.url), {
       method: call ? 'POST' : 'GET',
@@ -28,14 +34,17 @@ export async function request<T>(
       signal: AbortSignal.timeout(timeoutMs)
     })
     ok = response.ok
-    body = (await response.json()) as Reply
+    body = await response.json()
   } catch {
     throw new EngineError('offline', 'The engine did not answer')
   }
-  if (!ok) {
-    throw body.error
-      ? new EngineError(body.error.code, body.error.message)
-      : new EngineError('offline', 'The engine did not answer')
+  if (isReply(body)) {
+    if (ok) {
+      return body
+    }
+    if (body.error) {
+      throw new EngineError(body.error.code, body.error.message)
+    }
   }
-  return body as T
+  throw new EngineError('offline', 'The engine did not answer')
 }

@@ -122,7 +122,7 @@ export function createEngineClient(options: ClientOptions): EngineClient {
         if (own !== session) {
           return
         }
-        const message = JSON.parse(String(data)) as StreamMessage
+        const message: StreamMessage = JSON.parse(String(data))
         if (message.type === 'ready') {
           ready = true
           cursor ??= message.sequence
@@ -153,7 +153,7 @@ export function createEngineClient(options: ClientOptions): EngineClient {
     })
 
   const open = async (own: number): Promise<void> => {
-    const hello = await request<{ protocol: number }>(options, CONNECT_PATH, CONNECT_TIMEOUT_MS)
+    const hello = await request(options, CONNECT_PATH, CONNECT_TIMEOUT_MS)
     if (hello.protocol !== PROTOCOL_VERSION) {
       throw new EngineError('update-required', 'This app and the engine differ: update Quibo')
     }
@@ -191,7 +191,7 @@ export function createEngineClient(options: ClientOptions): EngineClient {
     }
     const used = socket
     try {
-      const reply = await request<{ result?: unknown }>(options, RPC_PATH, CALL_TIMEOUT_MS, {
+      const reply = await request(options, RPC_PATH, CALL_TIMEOUT_MS, {
         method,
         args
       })
@@ -206,6 +206,7 @@ export function createEngineClient(options: ClientOptions): EngineClient {
     }
   }
 
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: METHODS is type-checked to list every operation
   const operations = Object.fromEntries(
     Object.entries(METHODS).map(([group, methods]) => [
       group,
