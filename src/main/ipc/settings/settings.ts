@@ -19,6 +19,7 @@ import {
   sharedCodexServersEnabled,
   withEffectiveSharedCodexServersSetting
 } from '../../codex/app-server/shared-servers/codex-shared-server-rollout'
+import { registerSettingsGetSyncHandler } from './settings-get-sync-handler'
 
 const registryRoot = getRuntimeEnvironmentRegistryRoot
 
@@ -119,11 +120,11 @@ export function registerSettingsHandlers(
   )
 
   // PTYs can bind before hydration; transport authority selection needs persisted settings synchronously.
-  ipcMain.on('settings:get-sync', async (event) => {
-    event.returnValue = withEffectiveSharedCodexServersSetting(
+  registerSettingsGetSyncHandler(async () =>
+    withEffectiveSharedCodexServersSetting(
       await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
     )
-  })
+  )
 
   ipcMain.handle('settings:set', async (event, args: Partial<GlobalSettings>) => {
     const { handleSettingsSet } = await import('./settings-set-handler')

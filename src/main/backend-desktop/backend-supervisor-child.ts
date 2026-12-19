@@ -26,6 +26,7 @@ import {
   isBackendProcessAlive,
   isBackendReadyMessage,
   isBackendStartupProgressMessage,
+  stopBackendUtilityChild,
   terminateBackendChild,
   type BackendChildMessage
 } from './backend-desktop-capabilities'
@@ -215,5 +216,14 @@ export function spawnBackendChild(args: {
   child.on('error', () => (failed(new Error(msg.startFailed)), killAndWatch()))
   child.once('exit', (code) => finalizeExit(code))
   closeOwnerWatch = sendBackendBootstrap(child, port2, () => args.isCurrent(child), args.role)
-  return { child, control, ready, exited }
+  const stop = (deadlineMs: number): Promise<void> =>
+    stopBackendUtilityChild({
+      child,
+      control,
+      closeOwnerWatch,
+      exited,
+      isCurrentChild: args.isCurrent,
+      deadlineMs
+    })
+  return { child, control, ready, exited, stop }
 }

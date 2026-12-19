@@ -136,6 +136,7 @@ vi.mock('./backend-bootstrap', () => ({
 }))
 
 import { BackendSupervisor } from './backend-supervisor'
+import { stopBackendUtilityChild } from './backend-desktop-capabilities'
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
 import {
   BACKEND_CONNECTION_CHANGED,
@@ -572,5 +573,84 @@ describe('BackendSupervisor runtime role state machine', () => {
     } finally {
       vi.unstubAllEnvs()
     }
+  })
+})
+
+describe('stopBackendUtilityChild explicit stop and kill escalation', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('posts explicit stop and closes ownerWatch immediately, resolving on graceful exit without kill', async () => {
+    const child = new state.FakeChild()
+    let resolveExit!: () => void
+    const exited = new Promise<void>((resolve) => {
+      resolveExit = resolve
+    })
+    const events: string[] = []
+    child.postMessage = vi.fn((message: unknown) => {
+      events.push(`post:${JSON.stringify(message)}`)
+    })
+    const closeOwnerWatch = vi.fn(() => {
+      events.push('closeOwnerWatch')
+    })
+    const control = {
+      close: vi.fn(() => {
+        events.push('closeControl')
+      })
+    }
+
+    const stopPromise = stopBackendUtilityChild({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeChild implements UtilityProcess methods exercised by stopBackendUtilityChild.
+      child: child as unknown as Electron.UtilityProcess,
+      control,
+      closeOwnerWatch,
+      exited,
+      isCurrentChild: () => true,
+      deadlineMs: 5_000
+    })
+
+    expect(events).toEqual(['post:{"type":"stop"}', 'closeOwnerWatch', 'closeControl'])
+    expect(child.kill).not.toHaveBeenCalled()
+    resolveExit()
+    await stopPromise
+    expect(child.kill).not.toHaveBeenCalled()
+  })
+
+  it('still escalates to kill when the child ignores explicit stop and control close', async () => {
+    const child = new state.FakeChild()
+    let resolveExit!: () => void
+    const exited = new Promise<void>((resolve) => {
+      resolveExit = resolve
+    })
+    child.kill = vi.fn(() => {
+      resolveExit()
+      return true
+    })
+    const closeOwnerWatch = vi.fn()
+    const control = { close: vi.fn() }
+
+    const stopPromise = stopBackendUtilityChild({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeChild implements UtilityProcess methods exercised by stopBackendUtilityChild.
+      child: child as unknown as Electron.UtilityProcess,
+      control,
+      closeOwnerWatch,
+      exited,
+      isCurrentChild: () => true,
+      deadlineMs: 5_000
+    })
+
+    expect(child.postMessage).toHaveBeenCalledWith({ type: 'stop' })
+    expect(closeOwnerWatch).toHaveBeenCalledTimes(1)
+    expect(control.close).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(4_999)
+    expect(child.kill).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    await stopPromise
+    expect(child.kill).toHaveBeenCalledTimes(1)
   })
 })

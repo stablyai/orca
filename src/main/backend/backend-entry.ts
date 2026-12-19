@@ -81,6 +81,7 @@ const bootstrapDeadline =
 
 function stop(): Promise<void> {
   stopping ??= (async () => {
+    clearTimeout(bootstrapDeadline)
     const deadline = setTimeout(() => process.exit(1), ORCAD_SHUTDOWN_DEADLINE_MS)
     abort.abort(new Error('Backend is stopping.'))
     documents.closeAll()
@@ -268,7 +269,12 @@ parent.on('message', (event) => {
   for (const extra of surplus) {
     extra.close()
   }
-  if (message?.type === 'bootstrap' && port) {
+  if (message?.type === 'stop') {
+    port?.close()
+    void stop()
+    return
+  }
+  if (message?.type === 'bootstrap' && port && !stopping) {
     startup = bootstrap(message.config, port)
     void startup.catch((error: unknown) => {
       const code = error instanceof Error && 'code' in error ? ` (${String(error.code)})` : ''
