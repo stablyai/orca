@@ -7,6 +7,7 @@ import {
   type GuestSessionCdpSender,
   type ProbeWait
 } from './guest-frame-input-sessions'
+import { noteFramePointerInput } from '../../guest-lifecycle/input/browser-guest-frame-pointer'
 import {
   flushCrossSiteFrameWheelIfNeeded,
   invalidateWheelRouteCache,
@@ -180,6 +181,7 @@ async function prepareForRoute(
     if (captured && wait === 'long' && params.type !== 'mousePressed' && (await sendFrameDrag())) {
       return {}
     }
+    noteFramePointerInput(webContents, 'Input.dispatchMouseEvent', frameParams)
     const result = await sendInput('Input.dispatchMouseEvent', frameParams, sessionId)
     await flushCrossSiteFrameWheelIfNeeded(webContents, sendInput, sessionId, params, at)
     return result
