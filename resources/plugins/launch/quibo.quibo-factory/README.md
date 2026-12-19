@@ -108,3 +108,12 @@ tickets show **Auto close** and tickets on any other workflow show **Manual clos
 In the Inbox, a ticket ID opens that ticket's drawer and an agent name focuses its herdr pane. Each message shows
 its delivery status: queued, notified (only when the engine records `notified_at`), acked or replied. The router
 badge follows the project heartbeat whose name contains `router` or `dispatch`; without one it reads "not monitored".
+
+## Costs
+
+The Costs panel adds up tokens and estimated USD/EUR cost by account, ticket and day, with CSV
+export. It reads local Claude Code and Codex transcripts with the app's usage parsers and prices;
+an account is an agent home folder (the defaults plus the `usageAccounts` setting). A session belongs
+to a ticket when its folder or branch names the ticket ID. Tickets without a local transcript (remote
+hosts, other machines) show the totals the engine reported. Accounts managed by the app are not
+listed separately.

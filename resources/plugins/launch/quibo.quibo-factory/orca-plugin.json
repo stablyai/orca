@@ -46,6 +46,13 @@
         "ui": "components"
       },
       {
+        "id": "costs",
+        "title": "Costs",
+        "icon": "activity",
+        "entry": "src/costs-panel.tsx",
+        "ui": "components"
+      },
+      {
         "id": "projects",
         "title": "Projects",
         "icon": "folder",
@@ -185,6 +192,28 @@
         "key": "quietHoursEnd",
         "title": "Quiet hours end",
         "description": "24-hour local time such as 08:00.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "usageAccounts",
+        "title": "Usage accounts",
+        "description": "Extra agent homes to count in Costs, one name=folder per line, such as work=~/.claude-work. The default Claude and Codex homes are always counted.",
+        "type": "string",
+        "multiline": true,
+        "default": ""
+      },
+      {
+        "key": "usageDays",
+        "title": "Usage window (days)",
+        "description": "Days of transcripts the Costs panel reads. Empty uses 30.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "eurPerUsd",
+        "title": "EUR per USD",
+        "description": "Rate for the EUR column, such as 0.92. Empty uses 0.92.",
         "type": "string",
         "default": ""
       },
