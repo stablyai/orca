@@ -81,7 +81,7 @@ function DeleteOrcaChatsSwitch(props: HistorySettingProps): React.JSX.Element {
             <TooltipContent side="bottom" className="max-w-72">
               {t(
                 'components.settings.agents.deleteHistoryWithWorkspace.orcaChatHistoryTooltip',
-                'Space Orca uses for its chat history on {{host}}, including chats from workspaces you still have.',
+                'Total Orca chat history on {{host}}, including current workspaces.',
                 { host: hostLabel }
               )}
             </TooltipContent>
@@ -145,12 +145,12 @@ function DeleteCliHistorySwitch(props: HistorySettingProps): React.JSX.Element {
               {diskUsage.complete
                 ? t(
                     'components.settings.agents.deleteHistoryWithWorkspace.codexHistoryTooltip',
-                    'Space Codex uses for its own chat history on {{host}}, including chats from workspaces you still have.',
+                    'Total Codex history on {{host}}, including current workspaces.',
                     { host: hostLabel }
                   )
                 : t(
                     'components.settings.agents.deleteHistoryWithWorkspace.codexHistoryTooltipAtLeast',
-                    'Codex uses at least this much space for its own chat history on {{host}}, including chats from workspaces you still have.',
+                    'Minimum space used by Codex history on {{host}}, including current workspaces.',
                     { host: hostLabel }
                   )}
             </TooltipContent>
@@ -181,11 +181,11 @@ function LegacyCombinedHistorySwitch(props: HistorySettingProps): React.JSX.Elem
         ...search,
         title: t(
           'components.settings.agents.deleteHistoryWithWorkspace.legacyTitle',
-          'Delete agent history when a workspace is deleted'
+          'Delete agent chats with workspaces'
         ),
         description: t(
           'components.settings.agents.deleteHistoryWithWorkspace.legacyDescription',
-          "Orca, Claude Code and Codex chats from deleted workspaces are removed automatically to free disk space. They can't be recovered."
+          'Permanently delete Orca, Claude Code and Codex chats when you delete a workspace.'
         )
       }}
       confirmTitle={t(

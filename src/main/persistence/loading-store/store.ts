@@ -23,14 +23,19 @@ import { trackIndexedWorktreeMetaState } from './worktree-metadata/worktree-meta
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../restoring-sessions/invalid-workspace-layout-purge'
 import { repairPersistedTabTerminalPanes } from '../restoring-sessions/tab-terminal-pane-binding-repair'
 import { enqueuePrimaryStateOperation } from './profile-writing/primary-state-writes'
+import { isMissingWorkerBundleError } from '../profile-state/writer/profile-state-writer-errors'
 import { scheduleFullProfileSave, scheduleSave } from './profile-writing/write-scheduling'
-import { initializeLoadedDurableSessionDomains } from './profile-writing/primary-state-write-runtime'
+import {
+  initializeLoadedDurableSessionDomains,
+  retireWorkerAuthorityForMissingBundle
+} from './profile-writing/primary-state-write-runtime'
 import {
   migrateLegacyOpenCodeGoApiKey,
   type OpenCodeGoApiKeyTarget
 } from './profile-loading/legacy-opencode-go-api-key-migration'
 import type { ProfileStateDatabaseQuarantine } from '../profile-state/recovery/profile-state-database-quarantine'
-import { createInitialHomeWorkspaceState } from './profile-loading/initial-home-workspace'
+import type { Repo } from '../../../shared/repository/repo-types'
+import { createInitialFolderWorkspaceState } from '../../../shared/folder-workspaces/initial-folder-workspace-state'
 import { registerLoadedPaneIdentity } from './profile-loading/register-loaded-pane-identity'
 import {
   beginProfileStateMaintenance,
@@ -46,7 +51,7 @@ import type {
 } from './profile-writing/profile-state-authority'
 
 export type StoreOptions = StoreRuntimeOptions & {
-  initializeHomeWorkspace?: boolean
+  initialHomeProject?: Repo
   assignOnboardingAgentSurfaceCohort?: () => OnboardingAgentSurfaceCohort
   serializedState?: string
   collectUnboundPaneAlias?: (entry: ProfileStateStartupPaneAlias) => void
@@ -130,8 +135,8 @@ export class Store {
     const movedReadMarks = moveChatReadMarksAtLoad(normalized.state)
     let initialState = movedReadMarks
     // Only a missing desktop profile document receives initial data; empty saved profiles stay empty.
-    if (options.initializeHomeWorkspace && !profileDocumentExisted) {
-      initialState = createInitialHomeWorkspaceState(initialState)
+    if (options.initialHomeProject && !profileDocumentExisted) {
+      initialState = createInitialFolderWorkspaceState(initialState, options.initialHomeProject)
       this.runtime.loadNeedsSave = true
     }
     this.state = initialState
@@ -216,7 +221,19 @@ export class Store {
       if (!authority?.assertCurrentRevision || this.runtime.writesFrozen) {
         throw new Error('Profile revision unavailable')
       }
-      await authority.assertCurrentRevision()
+      try {
+        await authority.assertCurrentRevision()
+      } catch (error) {
+        if (
+          authority.asynchronous &&
+          isMissingWorkerBundleError(error) &&
+          (await retireWorkerAuthorityForMissingBundle(this.runtime, authority))
+        ) {
+          // initializeFromRevision() already verified the on-disk revision during retirement.
+          return
+        }
+        throw error
+      }
     })
   }
 

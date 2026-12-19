@@ -1,5 +1,8 @@
 import { createLinearClient, type LinearClient } from '../requests/linear-sdk'
-import { ResponseUnreadableLinearError } from '../requests/linear-graphql-errors'
+import {
+  RateLimitedLinearError,
+  ResponseUnreadableLinearError
+} from '../requests/linear-graphql-errors'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
 import { isAuthError, type LinearClientForWorkspace } from '../accounts/linear-account-client'
@@ -10,7 +13,12 @@ import type {
   LinearIssueByUuidResponse
 } from './linear-issue-query-documents'
 
-export type LinearWriteFailureKind = 'duplicate_id' | 'failed' | 'network' | 'unconfirmed'
+export type LinearWriteFailureKind =
+  | 'duplicate_id'
+  | 'failed'
+  | 'network'
+  | 'rate_limited'
+  | 'unconfirmed'
 
 export class LinearWriteFailure extends Error {
   readonly kind: LinearWriteFailureKind
@@ -89,6 +97,14 @@ export function classifyLinearWriteFailure(error: unknown): LinearWriteFailure {
   }
   if (error instanceof ResponseUnreadableLinearError) {
     return new LinearWriteFailure('unconfirmed', linearWriteMessage(error), error)
+  }
+  if (error instanceof RateLimitedLinearError) {
+    // A partial GraphQL response can include a successful mutation.
+    return new LinearWriteFailure(
+      error.data != null ? 'unconfirmed' : 'rate_limited',
+      error.message,
+      error
+    )
   }
   if (isDuplicateIdError(error)) {
     return new LinearWriteFailure('duplicate_id', linearWriteMessage(error), error)

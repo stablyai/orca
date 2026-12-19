@@ -229,9 +229,8 @@ export function VoicePane({
       toast.success(t('auto.components.settings.VoicePane.37aba8bb63', 'OpenAI API key cleared'))
     } catch (err) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : t('auto.components.settings.VoicePane.62d2a84d31', 'Failed to clear OpenAI API key')
+        readIpcErrorMessage(err) ??
+          t('auto.components.settings.VoicePane.62d2a84d31', 'Failed to clear OpenAI API key')
       )
     } finally {
       if (mountedRef.current) {

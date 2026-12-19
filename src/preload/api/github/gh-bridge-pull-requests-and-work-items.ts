@@ -1,5 +1,6 @@
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import { ipcRenderer } from 'electron'
+import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../shared/backend/desktop-core-owner-switch'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { GitHubReactionContent } from '../../../shared/github/comments/comment-types'
 import {
@@ -75,7 +76,7 @@ export const ghPullRequestsAndWorkItemsApi = {
     prRefreshBackendReadyListeners.add(listener)
     if (prRefreshBackendIncarnation) {
       listener()
-    } else {
+    } else if (ORCA_DESKTOP_CORE_OWNER_IS_BACKEND) {
       // A window that loads after the ready notification still needs the current incarnation.
       const version = prRefreshBackendStatusVersion
       void ipcRenderer.invoke(PR_REFRESH_BACKEND_INCARNATION).then(

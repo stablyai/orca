@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest'
 import {
   deleteIpynbCell,
   insertIpynbCell,
+  moveIpynbCell,
   updateIpynbCellKind,
-  updateIpynbCellSource
+  updateIpynbCellRun,
+  updateIpynbCellSource,
+  withIpynbCellIds
 } from './ipynb-cell-mutations'
 import { parseIpynb } from './ipynb-parse'
 import { BYTE_ORDER_MARK } from '../../../../../../shared/text/byte-order-mark'
@@ -75,4 +78,32 @@ describe('ipynb cell mutations language metadata', () => {
     ])
     expect(cellAt(updateIpynbCellKind(content, 0, 'code'), 0).metadata).toEqual({})
   })
+})
+
+it('edits and runs the visible cell without changing skipped notebook records', () => {
+  const extension = { cell_type: 'extension', source: ['leave me alone'] }
+  const code = { cell_type: 'code', source: ['a'], id: 'code' }
+  const text = { cell_type: 'raw', source: ['b'], id: 'raw' }
+  const original = bashNotebook([extension, code, extension, text])
+  const edited = updateIpynbCellSource(original, 0, 'ls')
+  const executed = updateIpynbCellRun(withIpynbCellIds(edited), 0, [], 2)
+  const moved = moveIpynbCell(executed, 0, 1)
+  expect(JSON.parse(moved).cells).toEqual([
+    extension,
+    text,
+    extension,
+    { ...code, source: ['ls'], outputs: [], execution_count: 2 }
+  ])
+})
+
+it('preserves every byte outside the edited cell source, including exact numbers', () => {
+  const content = String.raw`{"cells": [
+      {"cell_type":"code","source":["old"],"metadata":{"scale":2.0},
+        "outputs":[{"text":["]}","{\"","\\\\"]}]},
+      {"cell_type":"raw","source":[],"metadata":{"id":12345678901234567890}}
+    ],
+    "metadata":{"tolerance":1e-05}
+  }`
+  const edited = updateIpynbCellSource(content, 0, 'changed')
+  expect(edited).toBe(content.replace('["old"]', '["changed"]'))
 })

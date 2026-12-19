@@ -5,8 +5,17 @@ import {
 import { encodeStars, isBareUrl } from './html-emphasis-delimiter'
 import { createParenCloseLookup, scanLink } from './markdown-inline-scanners'
 import { codeFenceFor } from './markdown-code-fence'
-import { encodeImageAltText, encodeLiteralEntities } from './markdown-escaping'
-import { WORKSPACE_IMAGE_PATH_ATTRIBUTE } from './markdown-inline-render'
+import {
+  encodeImageAltText,
+  encodeLiteralEntities,
+  encodeLiteralEntitiesOutsideCode
+} from './markdown-escaping'
+import {
+  BARE_URL_TAIL_ATTRIBUTE,
+  WORKSPACE_IMAGE_PATH_ATTRIBUTE,
+  bareUrlHtml,
+  renderInline
+} from './markdown-inline-render'
 
 export type InlineLineBreaks = 'newline' | 'cell' | 'item'
 export const LINE_BREAK_TAG = '<br />'
@@ -79,14 +88,13 @@ export function imgMd(el: Element, spell: boolean): string {
   return `![${alt}](${encodeLiteralEntities(path)}${titleMarkdown(el)})`
 }
 
-/** Whether the reader would take all of this text back as one link's label. */
-function readsAsLinkLabel(label: string): boolean {
-  const text = `[${label}](x)`
+/** Whether the reader would take all of this text back as one link's label, with all of the address after it. */
+export function readsAsLinkLabel(label: string, address = 'x'): boolean {
+  const text = `[${label}](${address})`
   let codeSpans: MarkdownCodeSpanScanner | undefined
   const getCodeSpans = () => (codeSpans ??= createRawMarkdownCodeSpanScanner(text))
-  return (
-    scanLink(text, 0, getCodeSpans, createParenCloseLookup(text), null)[0]?.[0] === label.length + 1
-  )
+  const link = scanLink(text, 0, getCodeSpans, createParenCloseLookup(text), null)[0]
+  return link?.[0] === label.length + 1 && link[1] === text.length - 1
 }
 
 // A label is written as it is, or with its brackets spelled out when the reader would not take it back whole.
@@ -121,6 +129,77 @@ export function anchorMd(
     text = label(true)
   }
   return [`[${text}](${href}${titleMarkdown(el)})`, resetBsAt]
+}
+
+// Each bare URL with a `*`, `_` or `~` tail in the write in progress, as the reader must show it again.
+let closableTails: string[] = []
+// Whether this write leaves those tails as text, where the usual escaping applies.
+let tailsAsText = false
+// Numbers each of those URLs for the read-back, so a typed copy of one cannot stand in for it. The page drops a NUL from text.
+const TAIL_MARK = /(:\/\/)\0\d+\//g
+
+/**
+ * A text node's text, less the punctuation the reader left after the bare URL before it. That punctuation goes back
+ * on the URL just written, as the source had it and ahead of any escaping, unless either was edited since.
+ */
+export function textAfterBareUrl(node: Node, parts: string[]): string {
+  const text = node.textContent ?? ''
+  const link = node.previousSibling
+  const tail = link instanceof Element && link.getAttribute(BARE_URL_TAIL_ATTRIBUTE)
+  if (!tail || !text.startsWith(tail) || !isBareUrl(link)) {
+    return text
+  }
+  const url = link.textContent ?? ''
+  if (parts.at(-1) !== encodeLiteralEntitiesOutsideCode(url)) {
+    return text
+  }
+  if (!/[*_~]/.test(tail)) {
+    parts[parts.length - 1] = encodeLiteralEntitiesOutsideCode(url + tail)
+    return text.slice(tail.length)
+  }
+  const at = url.indexOf('//') + 2
+  const mark = `\0${closableTails.length}/`
+  closableTails.push(bareUrlHtml(url.slice(0, at) + mark + url.slice(at), tail))
+  const written = encodeLiteralEntitiesOutsideCode(tailsAsText ? url : url + tail)
+  parts[parts.length - 1] = written.slice(0, at) + mark + written.slice(at)
+  return tailsAsText ? text : text.slice(tail.length)
+}
+
+/**
+ * Runs a write, and runs it again with emphasis characters after bare URLs left as text when the reader would not
+ * take one of them back as that URL's tail: formatting added since the note was read can let it close a mark.
+ * When neither way reads back, the tails stay on their URLs.
+ */
+export function keepingBareUrlTails(write: () => string, breaks: InlineLineBreaks): string {
+  const readsBack = (written: string): boolean => {
+    const html = renderInline(written, breaks !== 'newline')
+    let from = 0
+    for (const tail of closableTails) {
+      from = html.indexOf(tail, from)
+      if (from === -1) {
+        return false
+      }
+      from += tail.length
+    }
+    return true
+  }
+  closableTails = []
+  try {
+    const onUrls = write()
+    if (closableTails.length === 0) {
+      return onUrls
+    }
+    if (readsBack(onUrls)) {
+      return onUrls.replace(TAIL_MARK, '$1')
+    }
+    closableTails = []
+    tailsAsText = true
+    const asText = write()
+    return (readsBack(asText) ? asText : onUrls).replace(TAIL_MARK, '$1')
+  } finally {
+    closableTails = []
+    tailsAsText = false
+  }
 }
 
 export function encodeStarRun(
