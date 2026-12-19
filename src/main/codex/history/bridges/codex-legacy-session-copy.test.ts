@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import {
   closeSync,
   existsSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -19,6 +20,11 @@ import { spawn, spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import type * as NodeFsPromises from 'node:fs/promises'
+import {
+  aiVaultTerminalResumeResult,
+  type AiVaultPrepareSessionResumeArgs
+} from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+import { ManagedCodexHomeTemporarilyUnavailableError } from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
 import { syncSystemCodexSessionsIntoManagedHomeIncrementally } from './codex-session-bridge'
 import {
   protectLegacySessionCopy,
@@ -141,6 +147,74 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs()
   rmSync(root, { recursive: true, force: true })
+})
+
+describe('shared Codex history resume', () => {
+  it('repins a system-home row only once the selected account has its rollout', async () => {
+    const home = join(root, 'codex-accounts', 'selected', 'home')
+    const target = join(home, 'sessions', RELATIVE_PATH)
+    const row: AiVaultPrepareSessionResumeArgs = {
+      agent: 'codex',
+      executionHostId: 'local',
+      filePath: sourcePath,
+      codexHome: null
+    }
+    const prepare = () =>
+      prepareLegacySharedCodexSessionResume(row, {
+        systemCodexHomePath: systemHome,
+        isHostSystemDefaultRealHomeSelected: () => false,
+        getSelectedHostAccountCodexHomePath: () => home
+      })
+    writeFile(sourcePath, OLD_TURNS)
+    expect(await prepare()).toEqual({ useRealCodexHome: false })
+
+    mkdirSync(dirname(target), { recursive: true })
+    linkSync(sourcePath, target)
+    expect(aiVaultTerminalResumeResult(row, await prepare())).toEqual({
+      useRealCodexHome: false,
+      substituteCodexHome: home
+    })
+  })
+
+  it('uses the selected system home only when it already holds the managed rollout', async () => {
+    const home = join(root, 'codex-accounts', 'previous', 'home')
+    const filePath = join(home, 'sessions', RELATIVE_PATH)
+    const prepare = () =>
+      prepareLegacySharedCodexSessionResume(
+        { agent: 'codex', executionHostId: 'local', filePath, codexHome: home },
+        {
+          systemCodexHomePath: systemHome,
+          isHostSystemDefaultRealHomeSelected: () => true,
+          getSelectedHostAccountCodexHomePath: () => null
+        }
+      )
+    writeFile(filePath, OLD_TURNS)
+    expect(await prepare()).toEqual({ useRealCodexHome: false })
+
+    mkdirSync(dirname(sourcePath), { recursive: true })
+    linkSync(filePath, sourcePath)
+    expect(await prepare()).toEqual({ useRealCodexHome: true })
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'refuses a system-home fallback on a selected sessions link loop',
+    async () => {
+      const home = join(root, 'codex-accounts', 'selected', 'home')
+      writeFile(sourcePath, OLD_TURNS)
+      mkdirSync(home, { recursive: true })
+      symlinkSync('sessions', join(home, 'sessions'))
+      await expect(
+        prepareLegacySharedCodexSessionResume(
+          { agent: 'codex', executionHostId: 'local', filePath: sourcePath, codexHome: null },
+          {
+            systemCodexHomePath: systemHome,
+            isHostSystemDefaultRealHomeSelected: () => false,
+            getSelectedHostAccountCodexHomePath: () => home
+          }
+        )
+      ).rejects.toBeInstanceOf(ManagedCodexHomeTemporarilyUnavailableError)
+    }
+  )
 })
 
 describe('legacy session copy swap', () => {
