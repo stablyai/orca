@@ -29,17 +29,17 @@ function readReason(body: string): string {
 }
 
 export function apnsBody(delivery: PushDelivery): string {
-  return JSON.stringify({
-    aps:
-      delivery.orca.kind === 'dismiss'
-        ? { 'content-available': 1 }
+  const aps =
+    delivery.orca.kind === 'dismiss'
+      ? { 'content-available': 1 }
+      : delivery.orca.kind === 'badge'
+        ? { ...(delivery.badge === undefined ? {} : { badge: delivery.badge }) }
         : {
             alert: { title: delivery.title, body: delivery.body },
             ...(delivery.sound === false ? {} : { sound: 'default' }),
             'thread-id': delivery.hostFingerprint
-          },
-    orca: delivery.orca
-  })
+          }
+  return JSON.stringify({ aps, orca: delivery.orca })
 }
 
 export class ApnsClient {

@@ -39,7 +39,10 @@ export function fcmMessageBody(input: {
       // Notification payloads collapse offline; Expo renders these data messages natively.
       data: {
         ...orcaDataStrings(delivery.orca),
-        ...(delivery.orca.kind === 'dismiss'
+        ...(delivery.orca.kind === 'badge' && delivery.badge !== undefined
+          ? { badge: String(delivery.badge) }
+          : {}),
+        ...(delivery.orca.kind === 'dismiss' || delivery.orca.kind === 'badge'
           ? {}
           : {
               title: delivery.title,

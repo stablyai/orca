@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { PushNotification } from '@orca-cloud/push-contract/send-messages'
 
 export type PushOrcaData = {
-  kind?: 'alert' | 'dismiss'
+  kind?: 'alert' | 'dismiss' | 'badge'
   hostFingerprint: string
   worktreeId?: string
   paneKey?: string
@@ -17,6 +17,7 @@ export type PushOrcaData = {
 export type PushDelivery = {
   expiresAt: number
   sound?: boolean
+  badge?: number
   registrationId: string
   hostFingerprint: string
   title: string
@@ -44,6 +45,7 @@ export function buildPushDelivery(input: {
   const { notification, hostFingerprint } = input
   return {
     ...(notification.sound === false ? { sound: false } : {}),
+    ...(notification.badge === undefined ? {} : { badge: notification.badge }),
     expiresAt: input.expiresAt,
     registrationId: input.registrationId,
     hostFingerprint,

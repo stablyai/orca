@@ -19,7 +19,9 @@ export const PushNotificationSchema = z
     notificationEpoch: OpaqueIdSchema,
     source: PushNotificationSourceSchema,
     sound: z.boolean().optional(),
-    kind: z.enum(['alert', 'dismiss']).optional(),
+    kind: z.enum(['alert', 'dismiss', 'badge']).optional(),
+    // App icon count for badge pushes; 0 clears the badge.
+    badge: z.number().int().min(0).optional(),
     expiresAt: z.number().int().positive().optional(),
     agentState: PushAgentStateSchema.nullable(),
     title: z.string().min(1).max(PUSH_LIMITS.titleMaxChars),
@@ -37,6 +39,14 @@ export const PushNotificationSchema = z
   .refine(
     (notification) => notification.kind !== 'dismiss' || Boolean(notification.notificationId),
     { message: 'dismiss requires notificationId' }
+  )
+  .refine(
+    (notification) => notification.kind !== 'badge' || notification.badge !== undefined,
+    { message: 'badge push requires badge' }
+  )
+  .refine(
+    (notification) => notification.badge === undefined || notification.kind === 'badge',
+    { message: 'badge is only valid for badge pushes' }
   )
   .refine(
     (notification) => new TextEncoder().encode(JSON.stringify(notification)).byteLength <= 3000,
