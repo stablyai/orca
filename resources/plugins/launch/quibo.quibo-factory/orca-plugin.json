@@ -18,7 +18,8 @@
         "icon": "layers",
         "entry": "src/panel.tsx",
         "ui": "components"
-      }
+      },
+      { "id": "inbox", "title": "Inbox", "icon": "bell", "entry": "src/inbox-panel.tsx", "ui": "components" }
     ],
     "settings": [
       {
