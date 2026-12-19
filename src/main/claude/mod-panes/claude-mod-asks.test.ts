@@ -7,7 +7,7 @@ it('lets a mod write the clipboard only as the result of a press, in the window 
   const asked: { reader: string | null; ask: AgentSessionModAsk }[] = []
   const asks = new ClaudeModAsks((askId, reader, ask) => {
     asked.push({ reader, ask })
-    queueMicrotask(() => asks.answer(askId, { done: true }))
+    queueMicrotask(() => asks.answer(askId, asks.claim(askId) ?? '', { done: true }))
     return true
   }, vi.fn())
   const { signal } = new AbortController()
@@ -30,13 +30,16 @@ it('lets one window act on an ask, and none once it is nearly over', async () =>
   const asks = new ClaudeModAsks((askId) => ids.push(askId) > 0, vi.fn())
   const { signal } = new AbortController()
   const first = asks.take('ui_prompt_fill', { text: 'a' }, signal)
-  expect([asks.claim(ids[0]), asks.claim(ids[0])]).toEqual([true, false])
-  asks.answer(ids[0], { done: true })
+  const claimId = asks.claim(ids[0]) ?? ''
+  expect([claimId !== '', asks.claim(ids[0])]).toEqual([true, undefined])
+  // Only the window that holds it may say how it went.
+  asks.answer(ids[0], 'another', { done: false })
+  asks.answer(ids[0], claimId, { done: true })
   expect(await first).toEqual({ filled: true })
 
   const late = asks.take('ui_prompt_fill', { text: 'b' }, signal)
   vi.advanceTimersByTime(3_000)
-  expect(asks.claim(ids[1])).toBe(false)
+  expect(asks.claim(ids[1])).toBeUndefined()
   vi.advanceTimersByTime(1_500)
   expect(await late).toEqual({ filled: false })
   vi.useRealTimers()
@@ -53,14 +56,14 @@ it('keeps a window from acting on an ask cancelled while its claim is answered',
     const cancel = new AbortController()
     const window = openModAsks(async (operation) => {
       if (operation.action === 'claim') {
-        const handled = asks.claim(operation.askId)
+        const claimId = asks.claim(operation.askId)
         if (cancels) {
           cancel.abort()
         }
-        return { status: 'ok', handled }
+        return { status: 'ok', claimId }
       }
       if (operation.action === 'answer') {
-        asks.answer(operation.askId, operation)
+        asks.answer(operation.askId, operation.claimId, operation)
       }
       return { status: 'ok' }
     })

@@ -65,6 +65,7 @@ export const AgentSessionModPaneParams = lazyZodSchema(() => {
           .object({
             action: z.literal('answer'),
             askId: z.string().min(1).max(64),
+            claimId: z.string().min(1).max(64),
             done: z.boolean(),
             text: z.string().max(1_000_000).optional(),
             cursor: z.number().int().min(0).optional()

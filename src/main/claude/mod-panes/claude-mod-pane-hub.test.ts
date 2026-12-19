@@ -34,7 +34,10 @@ it('tells what a press asks for to the window that pressed, and to no other read
   const asked = heard.pressed.find((event) => event.type === 'ask')
   expect(asked).toMatchObject({ reader: 'pressed', ask: { kind: 'copy', text: 'secret' } })
   expect(JSON.stringify([heard.other, heard.unnamed])).not.toContain('secret')
-  await hub.act('chat', { action: 'answer', askId: asked?.askId ?? '', done: true })
+  const askId = asked?.askId ?? ''
+  const claim = await hub.act('chat', { action: 'claim', askId })
+  const claimId = claim.status === 'ok' ? (claim.claimId ?? '') : ''
+  await hub.act('chat', { action: 'answer', askId, claimId, done: true })
   expect(await copied).toEqual({ copied: true })
 
   // The window that pressed has gone: nobody else is asked in its place.

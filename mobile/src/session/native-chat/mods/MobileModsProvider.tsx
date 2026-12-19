@@ -28,6 +28,8 @@ import { openMobileModStream } from './mobile-mod-stream'
 import { modColumns } from './mobile-mod-tree-style'
 
 const MIN_TOAST_MS = 1_000
+// With no press to say where the person is, a desktop chat in use answers first.
+const YIELD_MS = 500
 const MAX_TOAST_MS = 60_000
 
 type ChatMods = {
@@ -171,13 +173,22 @@ export function MobileModsProvider({
           return
         }
         case 'ask':
-          if (event.reader === reader) {
+          if (event.reader === null || event.reader === reader) {
+            const pressed = event.reader !== null
             const asked = latest.current.draftKey
-            void asks.answer(event.askId, () =>
-              // Another chat's draft may stand in its place by now.
-              latest.current.draftKey === asked
-                ? answerMobileModAsk(event.ask, latest.current.draft, latest.current.copy)
-                : Promise.resolve({ done: false })
+            void asks.answer(
+              event.askId,
+              () =>
+                // Another chat's draft may stand in its place by now.
+                latest.current.draftKey === asked
+                  ? answerMobileModAsk(
+                      event.ask,
+                      latest.current.draft,
+                      latest.current.copy,
+                      pressed
+                    )
+                  : Promise.resolve({ done: false }),
+              pressed ? 0 : YIELD_MS
             )
           }
           return

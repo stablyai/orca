@@ -125,9 +125,10 @@ export type AgentSessionModPaneOperation =
       reader?: string
       surface?: AgentSessionModSurface
     } & AgentSessionModPaneHandle)
-  /** Sent before acting on an ask: `handled` is true for the first window, while it still counts. */
+  /** Sent before acting on an ask: the first window gets a `claimId`, while it still counts. */
   | { action: 'claim'; askId: string }
-  | ({ action: 'answer'; askId: string } & AgentSessionModAskAnswer)
+  /** `claimId` is the claim's, so only the window that holds the ask ends it. */
+  | ({ action: 'answer'; askId: string; claimId: string } & AgentSessionModAskAnswer)
   /** With a `component`, `paneId` is that site's instance id. */
   | ({
       action: 'input'
@@ -177,9 +178,10 @@ export type AgentSessionModPaneResult =
       clientModules?: Record<string, string>
       /** Answers `client-module`, unchecked. */
       module?: unknown
-      /** Answers `client-message` and `client-press`: false when the plugin did not take it; and
-       *  `claim`: false when the ask is another window's or over. */
+      /** Answers `client-message` and `client-press`: false when the plugin did not take it. */
       handled?: boolean
+      /** Answers `claim`; absent when the ask is another window's or over. */
+      claimId?: string
     }
   | { status: 'not-running' }
   | { status: 'unsupported' }

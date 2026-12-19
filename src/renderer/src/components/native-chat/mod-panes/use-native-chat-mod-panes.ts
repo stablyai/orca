@@ -129,14 +129,18 @@ export function useNativeChatModPanes({
     shown.current = scope
   }, [scope])
   const onAsk = useLatestHandler(
-    (event: Extract<AgentSessionModPaneEvent, { type: 'ask' }>, asks: ModAsks): void => {
+    (
+      event: Extract<AgentSessionModPaneEvent, { type: 'ask' }>,
+      asks: ModAsks,
+      askedIn: string
+    ): void => {
       // The window that pressed answers; with no press, the one the person is in.
       if (event.reader === null ? !active : event.reader !== reader) {
         return
       }
       void asks.answer(event.askId, () =>
         // Another chat may have taken this one's place, and its composer.
-        shown.current === scope
+        shown.current === askedIn
           ? answerNativeChatModAsk(event.ask, composerRef.current, event.reader !== null)
           : Promise.resolve({ done: false })
       )
@@ -164,7 +168,7 @@ export function useNativeChatModPanes({
         return
       }
       if (event.type === 'ask') {
-        onAsk(event, asks)
+        onAsk(event, asks, scope)
         return
       }
       if (event.type === 'ask-ended') {

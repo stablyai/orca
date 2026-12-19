@@ -56,6 +56,7 @@ export class ClaudeModAsks {
   >()
   // Until when each ask no window has claimed may be.
   private readonly unclaimed = new Map<string, number>()
+  private readonly claimed = new Map<string, string>()
 
   /** `emit` is false when the window asked, or any when none is named, does not read this chat. */
   constructor(
@@ -95,15 +96,22 @@ export class ClaudeModAsks {
     return wireAnswer(subtype, await this.ask(reader, ask, signal))
   }
 
-  /** True once for each ask, while there is time to act on it. */
-  claim(askId: string): boolean {
+  /** Once for each ask, while there is time to act on it: what its answer must name. */
+  claim(askId: string): string | undefined {
     const until = this.unclaimed.get(askId)
     this.unclaimed.delete(askId)
-    return until !== undefined && performance.now() < until
+    if (until === undefined || performance.now() >= until) {
+      return undefined
+    }
+    const claimId = randomUUID()
+    this.claimed.set(askId, claimId)
+    return claimId
   }
 
-  answer(askId: string, answer: AgentSessionModAskAnswer): void {
-    this.waiting.get(askId)?.settle(answer)
+  answer(askId: string, claimId: string, answer: AgentSessionModAskAnswer): void {
+    if (this.claimed.get(askId) === claimId) {
+      this.waiting.get(askId)?.settle(answer)
+    }
   }
 
   end(): void {
@@ -130,6 +138,7 @@ export class ClaudeModAsks {
         signal.removeEventListener('abort', giveUp)
         this.waiting.delete(askId)
         this.unclaimed.delete(askId)
+        this.claimed.delete(askId)
         resolve(answer)
       }
       this.waiting.set(askId, { settle, giveUp })

@@ -11,7 +11,12 @@ const CLAIM_REPLY_MS = 1_500
 
 export type ModAsks = {
   /** Does what a mod asked, once this window holds the ask; one lost, late or ended does nothing. */
-  answer: (askId: string, run: () => Promise<AgentSessionModAskAnswer>) => Promise<void>
+  answer: (
+    askId: string,
+    run: () => Promise<AgentSessionModAskAnswer>,
+    /** Lets another window claim it first. */
+    waitMs?: number
+  ) => Promise<void>
   /** The host gave up on the ask. */
   ended: (askId: string) => void
   /** The window left the chat these came from. */
@@ -24,16 +29,22 @@ export function openModAsks(
 ): ModAsks {
   const open = new Set<string>()
   return {
-    answer: async (askId, run) => {
-      const sentAt = performance.now()
+    answer: async (askId, run, waitMs = 0) => {
       open.add(askId)
+      if (waitMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, waitMs))
+        if (!open.has(askId)) {
+          return
+        }
+      }
+      const sentAt = performance.now()
       const claim = await act({ action: 'claim', askId })
       const stands = open.delete(askId) && performance.now() - sentAt <= CLAIM_REPLY_MS
-      if (claim.status !== 'ok' || claim.handled !== true) {
+      if (claim.status !== 'ok' || claim.claimId === undefined) {
         return
       }
       const answer = stands ? await run().catch(() => ({ done: false })) : { done: false }
-      await act({ action: 'answer', askId, ...answer })
+      await act({ action: 'answer', askId, claimId: claim.claimId, ...answer })
     },
     ended: (askId) => void open.delete(askId),
     close: () => open.clear()

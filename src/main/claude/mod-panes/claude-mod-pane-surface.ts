@@ -223,10 +223,11 @@ export class ClaudeModPaneSurface {
 
   async act(operation: AgentSessionModPaneOperation): Promise<AgentSessionModPaneResult> {
     if (operation.action === 'claim') {
-      return { status: 'ok', handled: this.asks.claim(operation.askId) }
+      const claimId = this.asks.claim(operation.askId)
+      return { status: 'ok', ...(claimId === undefined ? {} : { claimId }) }
     }
     if (operation.action === 'answer') {
-      this.asks.answer(operation.askId, operation)
+      this.asks.answer(operation.askId, operation.claimId, operation)
       return { status: 'ok' }
     }
     const { connection } = this
