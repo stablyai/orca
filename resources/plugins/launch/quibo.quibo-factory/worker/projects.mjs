@@ -113,5 +113,5 @@ export function createProjects(orca) {
   orca.panels.handle('switchProject', select)
   orca.panels.handle('health', health)
 
-  return { session, selected }
+  return { session, selected, health }
 }
