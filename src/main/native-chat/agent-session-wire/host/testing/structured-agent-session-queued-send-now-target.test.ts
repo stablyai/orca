@@ -100,7 +100,7 @@ async function dividers(current: QueuedMessageTestRig) {
     : []
 }
 
-it('pins a Bot writer retry to Codex and replays the original handoff after a double send', async () => {
+async function writerRefusal(isBotHome: () => boolean) {
   const current = (rig = await createQueuedMessageTestRig({
     restartable: true,
     probeOwner: async () => ({ outcome: 'pid-absent' }),
@@ -111,7 +111,7 @@ it('pins a Bot writer retry to Codex and replays the original handoff after a do
       wslDistro: null
     },
     hostDeps: {
-      isBotHome: () => true,
+      isBotHome,
       isProviderSwitchReleased: () => true,
       resolveSwitchAccountHome: async () => ({
         variable: 'CLAUDE_CONFIG_DIR',
@@ -134,6 +134,37 @@ it('pins a Bot writer retry to Codex and replays the original handoff after a do
       returnedRejection: { kind: 'conversationOpenElsewhere' }
     })
   )
+  return { current, id }
+}
+
+it('keeps a returned card without its original destination blocked only while this is a local Bot queue', async () => {
+  let botHome = false
+  const { current, id } = await writerRefusal(() => botHome)
+  const published = async () => {
+    const result = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+    if (!result.ok) {
+      throw new Error('History refused')
+    }
+    return result.page.queuedMessages?.find((message) => message.messageId === id)
+  }
+
+  const ordinary = await published()
+  expect(ordinary).toMatchObject({ state: 'returned', messageId: id })
+  expect(ordinary).not.toHaveProperty('writerRetryBlocked')
+  botHome = true
+  const protectedCard = await published()
+  expect(protectedCard).toMatchObject({ writerRetryBlocked: 'missingDestination' })
+  expect(protectedCard).not.toHaveProperty('retryRevision')
+  expect(protectedCard).not.toHaveProperty('writerTarget')
+  const op = hostTestOperationId()
+  expect(await current.sendNow(id, op)).toMatchObject({ ok: false })
+  expect(await current.submission(op)).toBeUndefined()
+  botHome = false
+  expect(await published()).toEqual(ordinary)
+})
+
+it('pins a Bot writer retry to Codex and replays the original handoff after a double send', async () => {
+  const { current, id } = await writerRefusal(() => true)
   expect(await stageTarget(current, { agent: 'claude' })).toMatchObject({ ok: true })
   expect(await current.sendNow(id)).toMatchObject({ ok: false })
   expect((await card(current, id))?.state).toBe('returned')

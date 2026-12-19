@@ -8,6 +8,8 @@ import type { BotItemOwner } from '../../bots/bot-item-owner'
 /** The draft could not be converted into a send; an explicit Send retries it. */
 export const QUEUED_MESSAGE_PAUSED_SEND_FAILED = 'send_failed' as const
 
+export const WRITER_RETRY_REVISION_PATTERN = /^v1\.[a-f0-9]{64}$/
+
 export type AgentSessionQueuedMessagePausedReason = typeof QUEUED_MESSAGE_PAUSED_SEND_FAILED
 
 /** Stop/failure pause automatic sends until Resume or a new turn starts; other agents' mail still runs, except after a usage limit. A restart holds the person's earlier cards until Resume or their next send, while other agents' mail runs. Send-now delivers one card; others wait for that turn. /clear holds are unpublished. Unknown reasons render a plain pause. */
@@ -79,6 +81,8 @@ export type AgentSessionQueuedMessageMoveResult = {
 export type AgentSessionQueuedMessage = {
   /** When present, echo this version of the displayed writer-conflict card on Retry. */
   retryRevision?: string
+  /** Only the host can distinguish a missing destination from an older, unversioned card. */
+  writerRetryBlocked?: 'missingDestination'
   messageId: string
   position: number
   body: AgentJournalMessageItem

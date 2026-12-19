@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -27,6 +28,7 @@ export function MobilePendingButton({
   pending = false,
   disabled = false,
   onPress,
+  onPressStart,
   onLongPress,
   style,
   labelStyle,
@@ -47,6 +49,8 @@ export function MobilePendingButton({
   pending?: boolean
   disabled?: boolean
   onPress: () => void
+  /** Bind the action before a pointer release or keyup can see a changed target. */
+  onPressStart?: () => void
   onLongPress?: () => void
   style: StyleProp<ViewStyle>
   labelStyle?: StyleProp<TextStyle>
@@ -76,6 +80,16 @@ export function MobilePendingButton({
       aria-busy={pending}
       disabled={off}
       onPress={onPress}
+      // RN Web delays pointer onPressIn, but starts a keyboard press immediately.
+      onPointerDown={Platform.OS === 'web' ? onPressStart : undefined}
+      onPressIn={
+        onPressStart &&
+        ((event) => {
+          if (Platform.OS !== 'web' || event.type === 'keydown') {
+            onPressStart()
+          }
+        })
+      }
       onLongPress={
         onLongPress
           ? () => {

@@ -32,8 +32,13 @@ export function createQueueBatchCardSource() {
       revision &&
       source?.[0]?.batchRevision === revision &&
       source.length === cards?.length &&
+      // Per-card retry restrictions can change without a batch revision.
       (source === cards ||
-        cards.every((card, index) => card.retryRevision === source?.[index]?.retryRevision))
+        cards.every(
+          (card, index) =>
+            card.retryRevision === source?.[index]?.retryRevision &&
+            card.writerRetryBlocked === source?.[index]?.writerRetryBlocked
+        ))
     ) {
       return source
     }

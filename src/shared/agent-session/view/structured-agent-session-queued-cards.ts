@@ -53,6 +53,7 @@ export type QueuedMessageCard = Pick<
   'messageId' | 'position' | 'state' | 'returnedReason' | 'returnedRejection' | 'itemOwner'
 > & {
   retryRevision?: string
+  writerRetryBlocked?: AgentSessionQueuedMessage['writerRetryBlocked']
   text: string
   displayText?: string
   /** The draft's images, which an edit of its text keeps. */
@@ -155,7 +156,7 @@ export function projectQueuedMessageCards(
   let agent = chatAgent
   const cards = ordered.map((message) => {
     const resumeEligible = message.state === 'waiting' && !message.paused
-    const { targetAgent, returnedRejection, retryRevision } = message
+    const { targetAgent, returnedRejection, retryRevision, writerRetryBlocked } = message
     const targetsOtherAgent =
       targetAgent !== undefined && chatAgent !== undefined && targetAgent !== chatAgent
     let switchesTo: string | undefined
@@ -183,10 +184,8 @@ export function projectQueuedMessageCards(
     const itemOwner = rawOwner ? normalizeBotItemOwner(rawOwner.botId, rawOwner.name) : null
     const typist = from ? undefined : personTypistOf(message.body.typedBy)
     // A queued automation run reads as its automation, never as the owner's prompt.
-    const run =
-      message.body.origin === 'automation-run'
-        ? readAutomationRunMessage(message.body.automationRun)
-        : undefined
+    const automated = message.body.origin === 'automation-run'
+    const run = automated ? readAutomationRunMessage(message.body.automationRun) : undefined
     const content = queuedMessageCardContent(message.body, chatAgent)
     return {
       messageId: message.messageId,
@@ -215,11 +214,12 @@ export function projectQueuedMessageCards(
       ...(targetsOtherAgent ? { targetsOtherAgent: true as const } : {}),
       ...(message.pausedReason !== undefined ? { pausedReason: message.pausedReason } : {}),
       ...(message.returnedReason !== undefined ? { returnedReason: message.returnedReason } : {}),
-      ...(retryRevision ? { retryRevision } : {}),
+      ...(retryRevision !== undefined ? { retryRevision } : {}),
+      ...(writerRetryBlocked !== undefined ? { writerRetryBlocked } : {}),
       ...(returnedRejection !== undefined ? { returnedRejection } : {}),
       ...(from ? { from } : {}),
       ...(itemOwner ? { itemOwner } : {}),
-      ...(message.body.origin === 'automation-run' ? { automationRun: true as const } : {}),
+      ...(automated ? { automationRun: true as const } : {}),
       ...(typist ? { typist } : {})
     }
   })

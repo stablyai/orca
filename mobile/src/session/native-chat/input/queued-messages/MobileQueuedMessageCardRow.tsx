@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useSyncExternalStore } from 'react'
+import { useRef, useSyncExternalStore } from 'react'
 import { Text, View, type LayoutRectangle } from 'react-native'
 import {
   AlertCircle,
@@ -12,10 +12,12 @@ import {
 } from 'lucide-react-native'
 import { isTuiAgent } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-config'
 import { queuedMessageCardSendNowAction } from '../../../../../../src/shared/agent-session/view/queued-message-send-now-action'
-import { queuedMessageCardOffersSend } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
 import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/bot-item-owner'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
+import {
+  mobileCardOffersSend,
+  type MobileQueuedMessageCard
+} from './mobile-structured-queued-message-cards'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
 import { MobileQueuedMessageComposer } from './MobileQueuedMessageComposer'
 import { MobileQueuedCardText } from './MobileQueuedCardText'
@@ -113,6 +115,8 @@ function QueuedMessageCardContents({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const returned = card.state === 'returned'
+  // Pressable can replace onPress as a new version arrives under the user's finger.
+  const pressedSend = useRef<(() => void) | null>(null)
   const typist = usePhoneOtherPersonTypist(card.typist)
   // A card that needs attention offers its retry unless sending now would cancel the running turn.
   const busy = busyControl !== undefined
@@ -207,7 +211,7 @@ function QueuedMessageCardContents({
           ) : null}
         </View>
         <View style={styles.iconColumns}>
-          {!queuedMessageCardOffersSend(card, agentWorking) ? null : (
+          {!mobileCardOffersSend(card, agentWorking) ? null : (
             <MobilePendingButton
               label={
                 interrupts
@@ -252,7 +256,14 @@ function QueuedMessageCardContents({
               spinnerColor={lit ? colors.bgBase : colors.textPrimary}
               pending={busyControl === 'send'}
               disabled={busy || steerHeld}
-              onPress={onSend}
+              onPressStart={() => {
+                pressedSend.current = returned ? onSend : null
+              }}
+              onPress={() => {
+                const send = pressedSend.current ?? onSend
+                pressedSend.current = null
+                send()
+              }}
             />
           )}
           <MobilePendingButton

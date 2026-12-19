@@ -19,12 +19,13 @@ import type {
   AgentSessionQueuedMessagesResumeResult,
   AgentSessionQueuePause
 } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
-import type { AgentSessionSendResult } from '../../../../../../src/shared/agent-session/agent-session-wire'
+import { useMobileQueuedCardSend, type MobileQueuedCardSend } from './use-mobile-queued-card-send'
 import { queuedMessagesQueuePause } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
 import { createWaitingAgentMailRows } from '../../../../../../src/shared/agent-session/view/structured-agent-session-waiting-agent-mail'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
   mobileQueuedMessageCards,
+  mobileWriterRetryBlock,
   type MobileQueuedMessageCard
 } from './mobile-structured-queued-message-cards'
 import {
@@ -48,7 +49,7 @@ export type MobileQueuedMessageEdit = (messageId: string, onCopied?: () => void)
 export type MobileStructuredQueuedMessageControls = {
   /** Every message the host holds, other agents' waiting mail included, in queue order. */
   cards: MobileQueuedMessageCard[]
-  send: (messageId: string) => Promise<boolean>
+  send: MobileQueuedCardSend
   sendAll?: QueueBatchControl
   delete: (messageId: string) => Promise<boolean>
   clear: (messageIds: string[]) => Promise<boolean>
@@ -170,19 +171,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
     },
     [onActionResolved]
   )
-  const send = useCallback(
-    async (messageId: string): Promise<boolean> =>
-      resolved(
-        (
-          await mutate<AgentSessionSendResult>(
-            'agentSession.queuedMessageSend',
-            'agentSession.queuedMessageSend',
-            { messageId }
-          )
-        ).status === 'accepted'
-      ),
-    [mutate, resolved]
-  )
+  const send = useMobileQueuedCardSend(args, allCards, resolved, orderedMessages === queuedMessages)
   const sendAll = useMobileQueuedBatch(args, {
     cards: allCards,
     current: args.queueCurrent && args.enabled && orderedMessages === queuedMessages,
@@ -301,7 +290,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
   return {
     cards: allCards,
     send,
-    sendAll,
+    sendAll: sendAll && allCards.some(mobileWriterRetryBlock) ? undefined : sendAll,
     delete: deleteDraft,
     clear,
     clearIds,
