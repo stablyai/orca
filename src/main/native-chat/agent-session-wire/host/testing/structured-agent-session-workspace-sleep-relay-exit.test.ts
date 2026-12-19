@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import {
   installProviderRelayRunGate,
   launchRelayedProviderProcess
@@ -59,7 +59,7 @@ async function releasedRelay(
 }
 
 it.skipIf(process.platform === 'win32')(
-  'sleeps a released chat whose old relay processes have exited and persists the proof',
+  'refuses sleep when only the released chat’s old relay processes have exited',
   async () => {
     const { rest, workspaceId } = await releasedRelay({
       ...relayed(exitedPid(), exitedPid(), 'sleep-exited-daemon'),
@@ -67,20 +67,31 @@ it.skipIf(process.platform === 'win32')(
     })
 
     expect(await rest.host.sleepWorkspace(workspaceId, true)).toEqual({
-      stoppedSessionIds: [SESSION]
+      stoppedSessionIds: [],
+      failures: [{ sessionId: SESSION, reason: 'stop-unverifiable' }]
     })
     const persisted = await readPersistedTestAgentSessionStore(rest.root)
     expect(persisted.records[SESSION]).toMatchObject({
-      sleptAt: HOST_TEST_NOW,
-      lease: {
-        runtimeFence: 5,
-        claimStatus: 'released',
-        deathEvidence: { kind: 'exit-observed', ownerFence: 4, observedAt: HOST_TEST_NOW }
-      },
-      lastRunPlacement: { fence: 4, rootExited: true }
+      lease: { runtimeFence: 5, claimStatus: 'released', deathEvidence: null },
+      lastRunPlacement: { fence: 4 }
     })
   }
 )
+
+it('refuses sleep when the released chat’s relay outcome was lost', async () => {
+  const placement = {
+    ...relayed(process.pid, process.pid, 'sleep-outcome-lost-daemon'),
+    outcomeLost: true as const
+  }
+  installGoneRelayRoute(placement)
+  const { rest, workspaceId } = await releasedRelay(placement)
+
+  expect(await rest.host.sleepWorkspace(workspaceId, true)).toEqual({
+    stoppedSessionIds: [],
+    failures: [{ sessionId: SESSION, reason: 'stop-unverifiable' }]
+  })
+  expect(rest.store.getRecord(SESSION)?.lease.deathEvidence).toBeNull()
+})
 
 it('refuses sleep when the released chat’s relay exit cannot be proven', async () => {
   const { rest, workspaceId } = await releasedRelay(
@@ -94,6 +105,28 @@ it('refuses sleep when the released chat’s relay exit cannot be proven', async
     failures: [{ sessionId: SESSION, reason: 'stop-unverifiable' }]
   })
   expect(rest.store.getRecord(SESSION)).toEqual(before)
+})
+
+it('refuses sleep when an older daemon returns an empty relay inventory', async () => {
+  const placement = relayed(process.pid, process.pid, 'sleep-legacy-daemon')
+  const client = daemon(placement.daemon.instance, () => [])
+  vi.spyOn(client, 'request').mockResolvedValueOnce({
+    daemonInstance: placement.daemon.instance,
+    relays: []
+  })
+  installProviderRelayRoute({
+    current: async () => client,
+    all: async () => [client],
+    appVersion: 'test',
+    idleStopMs: () => null
+  })
+  const { rest, workspaceId } = await releasedRelay(placement)
+
+  expect(await rest.host.sleepWorkspace(workspaceId, true)).toEqual({
+    stoppedSessionIds: [],
+    failures: [{ sessionId: SESSION, reason: 'stop-unverifiable' }]
+  })
+  expect(rest.store.getRecord(SESSION)?.lease.deathEvidence).toBeNull()
 })
 
 it('refuses sleep when the original daemon reports an exited relay with unproven tree closure', async () => {

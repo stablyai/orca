@@ -56,7 +56,11 @@ export function daemon(
         return Promise.reject(new Error('relayList timed out'))
       }
       return listed
-        ? Promise.resolve({ relays: listed, daemonInstance: instance })
+        ? Promise.resolve({
+            relays: listed,
+            daemonInstance: instance,
+            inventoryAuthoritative: true as const
+          })
         : new Promise(() => {})
     }
   }
