@@ -18,10 +18,6 @@ import {
   buildDiffEditorWordWrapOptions,
   syncDiffEditorOriginalWordWrap
 } from '../monaco-view/diff-editor-word-wrap-options'
-import {
-  useMonacoOverflowWidgetOptions,
-  mountMonacoOverflowWidgets
-} from '../../monaco/use-monaco-overflow-widgets'
 import { monacoFindOptions } from '../../monaco/monaco-find-options'
 import { buildEditorUnicodeHighlightOptions } from '../../monaco/editor-unicode-highlight-options'
 import { installDiffEditorHorizontalWheelScroll } from '../monaco-view/diff-editor-horizontal-wheel-scroll'
@@ -85,7 +81,6 @@ export function DiffSectionBody({
   const wordWrapOptionsSubRef = useRef<{ dispose: () => void } | null>(null)
   const wordWrapMountFrameRef = useRef(0)
   const diffWordWrapRef = useRef(diffWordWrap)
-  const widgetOptions = useMonacoOverflowWidgetOptions()
   // Why: @monaco-editor/react calls updateOptions whenever this object's identity changes.
   const editorOptions = useMemo<editor.IDiffEditorConstructionOptions>(
     () => ({
@@ -106,11 +101,10 @@ export function DiffSectionBody({
       renderOverviewRuler: false,
       scrollbar: combinedDiffSectionScrollbarOptions,
       hideUnchangedRegions: { enabled: true },
-      ...widgetOptions,
       find: monacoFindOptions,
       unicodeHighlight: buildEditorUnicodeHighlightOptions(language)
     }),
-    [widgetOptions, isEditable, sideBySide, typography, diffWordWrap, diffShowWhitespace, language]
+    [isEditable, sideBySide, typography, diffWordWrap, diffShowWhitespace, language]
   )
   useLayoutEffect(() => {
     diffWordWrapRef.current = diffWordWrap
@@ -123,11 +117,9 @@ export function DiffSectionBody({
     ? diffModelText(section.modifiedContent, diffSectionHasBom(section))
     : section.modifiedContent
   const handleEditorMount: DiffOnMount = (diffEditor, monaco) => {
-    const modifiedEditor = diffEditor.getModifiedEditor()
-    mountMonacoOverflowWidgets(modifiedEditor, widgetOptions?.overflowWidgetsDomNode)
     diffEditorRef.current = diffEditor
     if (isEditable) {
-      restoreDiffLeadingCharacter(modifiedEditor.getModel(), modified)
+      restoreDiffLeadingCharacter(diffEditor.getModifiedEditor().getModel(), modified)
     }
     applyModelLanguage(
       [diffEditor.getModel()?.original, diffEditor.getModel()?.modified],
@@ -136,7 +128,7 @@ export function DiffSectionBody({
     )
     const cleanupHorizontalWheelScroll = installDiffEditorHorizontalWheelScroll(diffEditor)
     const cleanupCursorReveal = installCombinedDiffCursorReveal(diffEditor)
-    modifiedEditor.onDidDispose(() => {
+    diffEditor.getModifiedEditor().onDidDispose(() => {
       cleanupHorizontalWheelScroll()
       cleanupCursorReveal()
       if (diffEditorRef.current !== diffEditor) {

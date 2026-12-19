@@ -4904,6 +4904,15 @@ details[open]::details-content {
   color: var(--muted-foreground);
 }
 
+/* Keep the isolated pane above sidebar handles (20) but below the auto-hidden rail trigger (30). */
+[data-tab-group-body-id]:has(.monaco-resizable-hover[monaco-visible-content-widget]) {
+  z-index: 25;
+}
+
+.monaco-resizable-hover {
+  -webkit-app-region: no-drag;
+}
+
 .monaco-editor .find-widget,
 .monaco-editor .find-widget .monaco-inputbox,
 .monaco-editor .find-widget .matchesCount {

@@ -9,10 +9,6 @@ import { withProgrammaticContentSync } from '../model-lifetime/buffer-text/monac
 import { createMarkdownDocLinkDecorationController } from '../markdown-source-tools/monaco/monaco-markdown-doc-link-decorations'
 import { ensureMarkdownDocCompletionProvider } from '../markdown-source-tools/monaco/monaco-markdown-doc-completions'
 import { clampMonacoAutoHeight } from './monaco-auto-height'
-import {
-  mountMonacoOverflowWidgets,
-  useMonacoOverflowWidgetOptions
-} from './use-monaco-overflow-widgets'
 import { installMonacoE2EProbe } from './monaco-e2e-probe'
 import { modelRevealPosition } from './monaco-reveal-range'
 import { useEditorAutoFocusOwnerRef } from '../commands/editor-command-owner-context'
@@ -34,7 +30,7 @@ import {
 function ignoreCursorLine(): void {}
 
 // Read changing inputs through refs so retained Monaco listeners do not require remounts.
-export function useMonacoEditorMount(params: MonacoEditorMountParams) {
+export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
   const {
     fileId,
     filePath,
@@ -83,23 +79,28 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams) {
     fileIdRef.current = fileId
   }, [fileId])
 
-  const widgetOptions = useMonacoOverflowWidgetOptions()
-  const handleMount = useCallback<OnMount>(
+  return useCallback<OnMount>(
     (editorInstance, monaco) => {
-      mountMonacoOverflowWidgets(editorInstance, widgetOptions?.overflowWidgetsDomNode)
       editorRef.current = editorInstance
       setMountedEditor(editorInstance)
       const uninstallE2EProbe = installMonacoE2EProbe(editorInstance, filePath)
       let autoHeightSub: { dispose: () => void } | null = null
       let autoHeightFrame: number | null = null
       const updateAutoHeight = (): void => {
-        if (!autoHeight || autoHeightFrame !== null) {
+        if (!autoHeight) {
+          return
+        }
+        if (autoHeightFrame !== null) {
           return
         }
         autoHeightFrame = window.requestAnimationFrame(() => {
           autoHeightFrame = null
-          const height = Math.ceil(editorInstance.getContentHeight()) + 1
-          setAutoHeightContentHeight(clampMonacoAutoHeight(height, autoHeightLineHeight))
+          setAutoHeightContentHeight(
+            clampMonacoAutoHeight(
+              Math.ceil(editorInstance.getContentHeight()) + 1,
+              autoHeightLineHeight
+            )
+          )
         })
       }
       if (autoHeight) {
@@ -273,7 +274,6 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams) {
       }
     },
     [
-      widgetOptions,
       queueReveal,
       setupCopy,
       fileId,
@@ -313,5 +313,4 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams) {
       setGutterMenuSelection
     ]
   )
-  return { handleMount, widgetOptions }
 }
