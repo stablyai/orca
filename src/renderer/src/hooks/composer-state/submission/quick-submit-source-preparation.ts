@@ -48,23 +48,29 @@ export function useQuickSubmitSourcePreparation(input: QuickSubmitSourcePreparat
       requestedAgent: TuiAgent | null,
       workspaceNameSeed: string
     ) => {
-      const submitLinkedWorkItem =
-        smartGitHubResolution.kind === 'none'
-          ? linkedWorkItem
-          : smartGitHubResolution.linkedWorkItem
+      const isGitHubSmartResolution =
+        smartGitHubResolution.kind === 'metadata-only' ||
+        smartGitHubResolution.kind === 'pr-start-point'
+      const hasResolvedStartPoint =
+        smartGitHubResolution.kind === 'pr-start-point' ||
+        smartGitHubResolution.kind === 'gitlab-mr-start-point'
+
+      const submitLinkedWorkItem = isGitHubSmartResolution
+        ? smartGitHubResolution.linkedWorkItem
+        : linkedWorkItem
 
       const agent =
         requestedAgent && isTuiAgentEnabled(requestedAgent, disabledTuiAgents)
           ? requestedAgent
           : null
 
-      const submitLinkedIssueNumber =
-        smartGitHubResolution.kind === 'none'
-          ? parsedLinkedIssueNumber
-          : smartGitHubResolution.linkedIssueNumber
+      const submitLinkedIssueNumber = isGitHubSmartResolution
+        ? smartGitHubResolution.linkedIssueNumber
+        : parsedLinkedIssueNumber
 
-      const submitLinkedPR =
-        smartGitHubResolution.kind === 'none' ? effectiveLinkedPR : smartGitHubResolution.linkedPR
+      const submitLinkedPR = isGitHubSmartResolution
+        ? smartGitHubResolution.linkedPR
+        : effectiveLinkedPR
 
       // Why: must match the seed shown in the name field, or an auto-managed Jira name reverts to lowercase on submit.
       const submitTitleName = submitLinkedWorkItem
@@ -74,26 +80,24 @@ export function useQuickSubmitSourcePreparation(input: QuickSubmitSourcePreparat
       const nameIsAutoManaged = !isExplicitWorkspaceNameInput({
         name,
         lastAutoName: lastAutoNameRef.current,
-        lookupTextIsQuery: !linkedWorkItem && smartGitHubResolution.kind !== 'none'
+        lookupTextIsQuery: !linkedWorkItem && isGitHubSmartResolution
       })
 
-      const smartGitHubCreateNames =
-        smartGitHubResolution.kind === 'none'
-          ? { workspaceName: workspaceNameSeed, displayName: undefined }
-          : resolveSmartGitHubCreateNames({
-              resolutionKind: smartGitHubResolution.kind,
-              smartWorkspaceName: smartGitHubResolution.workspaceName,
-              smartDisplayName: smartGitHubResolution.displayName,
-              fallbackWorkspaceName: workspaceNameSeed,
-              nameIsAutoManaged
-            })
+      const smartGitHubCreateNames = isGitHubSmartResolution
+        ? resolveSmartGitHubCreateNames({
+            resolutionKind: smartGitHubResolution.kind,
+            smartWorkspaceName: smartGitHubResolution.workspaceName,
+            smartDisplayName: smartGitHubResolution.displayName,
+            fallbackWorkspaceName: workspaceNameSeed,
+            nameIsAutoManaged
+          })
+        : { workspaceName: workspaceNameSeed, displayName: undefined }
 
-      const workspaceName =
-        smartGitHubResolution.kind === 'none'
-          ? nameIsAutoManaged && submitTitleName
-            ? submitTitleName.seedName
-            : workspaceNameSeed
-          : smartGitHubCreateNames.workspaceName
+      const workspaceName = isGitHubSmartResolution
+        ? smartGitHubCreateNames.workspaceName
+        : nameIsAutoManaged && submitTitleName
+          ? submitTitleName.seedName
+          : workspaceNameSeed
 
       if (!workspaceName) {
         return null
@@ -102,34 +106,30 @@ export function useQuickSubmitSourcePreparation(input: QuickSubmitSourcePreparat
       // Retire only Orca-generated names, not user-entered creature words; linked-item seeds require identity checks absent from mobile’s blank-name path. Keep both submit policies aligned.
       const nameWasGenerated = !name.trim() && workspaceName === fallbackCreatureName
 
-      const smartSubmitBaseBranch =
-        smartGitHubResolution.kind === 'pr-start-point'
-          ? smartGitHubResolution.baseBranch
-          : smartGitHubResolution.kind === 'metadata-only' &&
-              (effectiveLinkedPR !== null || linkedGitLabMR !== null)
-            ? undefined
-            : baseBranch
+      const smartSubmitBaseBranch = hasResolvedStartPoint
+        ? smartGitHubResolution.baseBranch
+        : smartGitHubResolution.kind === 'metadata-only' &&
+            (effectiveLinkedPR !== null || linkedGitLabMR !== null)
+          ? undefined
+          : baseBranch
 
-      const submitCompareBaseRef =
-        smartGitHubResolution.kind === 'pr-start-point'
-          ? smartGitHubResolution.compareBaseRef
-          : smartGitHubResolution.kind === 'none'
-            ? compareBaseRef
-            : undefined
+      const submitCompareBaseRef = hasResolvedStartPoint
+        ? smartGitHubResolution.compareBaseRef
+        : smartGitHubResolution.kind === 'none'
+          ? compareBaseRef
+          : undefined
 
-      const submitPushTarget =
-        smartGitHubResolution.kind === 'pr-start-point'
-          ? smartGitHubResolution.pushTarget
-          : smartGitHubResolution.kind === 'none'
-            ? pushTarget
-            : undefined
+      const submitPushTarget = hasResolvedStartPoint
+        ? smartGitHubResolution.pushTarget
+        : smartGitHubResolution.kind === 'none'
+          ? pushTarget
+          : undefined
 
-      const submitBranchNameOverride =
-        smartGitHubResolution.kind === 'pr-start-point'
-          ? smartGitHubResolution.branchNameOverride
-          : smartGitHubResolution.kind === 'none'
-            ? branchNameOverride
-            : undefined
+      const submitBranchNameOverride = hasResolvedStartPoint
+        ? smartGitHubResolution.branchNameOverride
+        : smartGitHubResolution.kind === 'none'
+          ? branchNameOverride
+          : undefined
 
       return {
         submitLinkedWorkItem,
@@ -144,7 +144,8 @@ export function useQuickSubmitSourcePreparation(input: QuickSubmitSourcePreparat
         smartSubmitBaseBranch,
         submitCompareBaseRef,
         submitPushTarget,
-        submitBranchNameOverride
+        submitBranchNameOverride,
+        includeGitLabLinks: !isGitHubSmartResolution
       }
     },
     [

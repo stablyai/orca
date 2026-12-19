@@ -14,7 +14,10 @@ import {
   resolvePrHeadErrorMessage,
   unavailableAgentErrorMessage
 } from '@/lib/workspace/creation/work-item/launch-work-item-direct-messages'
-import type { GitHubPrStartPoint } from '../../../../../../shared/worktree/types'
+import type {
+  GitHubPrStartPoint,
+  GitLabMrStartPoint
+} from '../../../../../../shared/worktree/types'
 import {
   getDirectWorkItemIdentity,
   getDirectWorkItemWorkspaceNames
@@ -22,6 +25,7 @@ import {
 import { getLaunchableWorkItemDraftContent } from '@/lib/work-items/linked-work-item-context'
 import {
   directWorkItemAgentArgsError,
+  resolveDirectMrStartPoint,
   resolveDirectPrStartPoint,
   prepareDirectLaunchContext,
   planDirectWorkItemLaunch,
@@ -75,11 +79,11 @@ export async function launchWorkItemDirect(
       itemType,
       itemNumber
     )
-    let prStart: GitHubPrStartPoint | undefined
+    let reviewStart: GitHubPrStartPoint | GitLabMrStartPoint | undefined
     if (!baseBranch && itemType === 'pr' && itemNumber) {
       try {
         // Direct Use PR bypasses the picker but still needs its resolved head before git worktree add.
-        prStart = await resolveDirectPrStartPoint(repoId, itemNumber, context.target, item)
+        reviewStart = await resolveDirectPrStartPoint(repoId, itemNumber, context.target, item)
       } catch {
         if (args.signal?.aborted) {
           return 'cancelled'
@@ -88,8 +92,19 @@ export async function launchWorkItemDirect(
         openModalFallback()
         return false
       }
+    } else if (!baseBranch && itemType === 'mr' && itemNumber) {
+      try {
+        reviewStart = await resolveDirectMrStartPoint(repoId, itemNumber, context.target, item)
+      } catch (error) {
+        if (args.signal?.aborted) {
+          return 'cancelled'
+        }
+        reportFailure(readIpcErrorDetail(error) ?? 'Failed to resolve MR base.')
+        openModalFallback()
+        return false
+      }
     }
-    const resolvedBaseBranch = prStart?.baseBranch ?? baseBranch
+    const resolvedBaseBranch = reviewStart?.baseBranch ?? baseBranch
     // Approve the orca.yaml at the start point the create checks out, so a PR's own setup is what's reviewed.
     const confirmedSetup = await confirmDirectWorkItemSetup(
       repo,
@@ -175,7 +190,7 @@ export async function launchWorkItemDirect(
       item,
       itemType,
       itemNumber,
-      prStart,
+      reviewStart,
       executionHostId: context.executionHostId
     })
     const { id: worktreeId, path: worktreePath } = result.worktree

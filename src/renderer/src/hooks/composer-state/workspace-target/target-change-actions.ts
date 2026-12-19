@@ -90,7 +90,7 @@ export function useTargetChangeActions(input: TargetChangeActionsInput) {
     smartSourceSelectionRef,
     userSelectedHostRef
   } = input
-  const { retargetGitHubPrStartPointSelection } = decisions
+  const { retargetReviewStartPointSelection } = decisions
 
   const handleRepoChange = useCallback(
     (
@@ -139,9 +139,13 @@ export function useTargetChangeActions(input: TargetChangeActionsInput) {
         setSelectedProjectHostSetupOverrideId(null)
         setSelectedProjectHostSetupOverrideHostId(null)
       }
-      // Why: only a GitHub PR re-resolves on the new host; other review bases are kept as before.
-      if (options.preserveStartFrom && smartSourceSelectionRef.current?.kind === 'github-pr') {
-        smartSourceSelectionRef.current = retargetGitHubPrStartPointSelection(
+      // Why: PR/MR review bases re-resolve on the new host; other review bases are kept as before.
+      if (
+        options.preserveStartFrom &&
+        (smartSourceSelectionRef.current?.kind === 'github-pr' ||
+          smartSourceSelectionRef.current?.kind === 'gitlab-mr')
+      ) {
+        smartSourceSelectionRef.current = retargetReviewStartPointSelection(
           smartSourceSelectionRef.current,
           value
         )
@@ -188,7 +192,7 @@ export function useTargetChangeActions(input: TargetChangeActionsInput) {
       baseBranch,
       linkedWorkItem,
       repoId,
-      retargetGitHubPrStartPointSelection,
+      retargetReviewStartPointSelection,
       setRepoId,
       branchAutoNameRef,
       setBaseBranch,

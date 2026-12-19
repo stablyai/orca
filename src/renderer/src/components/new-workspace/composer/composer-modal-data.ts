@@ -6,6 +6,7 @@ import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agen
 import type { DirectWorkItemSetupRequest } from '@/lib/workspace/creation/work-item/direct-work-item-setup'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
 import type { WorkspaceStatus } from '../../../../../shared/worktree/types'
@@ -28,6 +29,7 @@ export type ComposerModalData = {
   initialProjectGroupId?: string
   linkedWorkItem?: LinkedWorkItemSummary | null
   initialGitHubWorkItem?: GitHubWorkItem | null
+  initialGitLabWorkItem?: GitLabWorkItem | null
   taskSourceContext?: TaskSourceContext | null
   initialWorkspaceTarget?: WorkspaceCreationTargetHint | null
   /** Fix the project (and host) in project windows so created workspaces always belong to this window. */
@@ -40,6 +42,28 @@ export type ComposerModalData = {
   telemetrySource?: WorkspaceCreateTelemetrySource
   contextualTourSource?: string
   setupGuideTourRequestId?: string
+}
+
+export function getComposerModalInitialOptions(modalData: ComposerModalData) {
+  return {
+    initialName: modalData.prefilledName ?? '',
+    // Quick create ignores legacy prompt-prefill payloads.
+    initialPrompt: '',
+    initialNote: modalData.recovery?.note,
+    initialLinkedWorkItem: modalData.linkedWorkItem ?? null,
+    initialGitHubWorkItem: modalData.initialGitHubWorkItem ?? null,
+    initialGitLabWorkItem: modalData.initialGitLabWorkItem ?? null,
+    initialTaskSourceContext: modalData.taskSourceContext ?? null,
+    initialWorkspaceTarget: modalData.initialWorkspaceTarget ?? null,
+    initialRepoId: modalData.initialRepoId,
+    initialEphemeralVmRecipeId: modalData.initialEphemeralVmRecipeId,
+    initialProjectGroupId: modalData.initialProjectGroupId,
+    initialWorkspaceStatus: modalData.initialWorkspaceStatus,
+    initialParentWorktreeId: modalData.initialParentWorktreeId,
+    ...(modalData.initialBaseBranch ? { initialBaseBranch: modalData.initialBaseBranch } : {}),
+    ...(modalData.telemetrySource ? { telemetrySource: modalData.telemetrySource } : {}),
+    enableIssueAutomation: modalData.enableIssueAutomation === true
+  }
 }
 
 export function hasComposerModalUnsavedDraft(

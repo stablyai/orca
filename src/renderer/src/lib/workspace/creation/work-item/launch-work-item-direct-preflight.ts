@@ -20,6 +20,7 @@ import {
 } from '../../../agent-session/launch/routing/agent-session-launch-plan'
 import type { AgentSessionLaunchRequest } from '../../../agent-session/launch/routing/agent-session-launch-plan'
 import { resolveGitHubPrStartPointForRepo } from '@/lib/source-control/review/github-pr-start-point'
+import { resolveGitLabMrStartPointForRepo } from '@/lib/source-control/review/gitlab-mr-start-point'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -29,8 +30,12 @@ import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui
 import type { ProjectLaunchContext } from '../../../../../../shared/rpc-contract/preflight/preflight-params'
 
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { GitHubPrStartPoint } from '../../../../../../shared/worktree/types'
+import type {
+  GitHubPrStartPoint,
+  GitLabMrStartPoint
+} from '../../../../../../shared/worktree/types'
 import type {
   DirectWorkItemLaunchInputs,
   LaunchWorkItemDirectArgs
@@ -54,6 +59,28 @@ export async function resolveDirectPrStartPoint(
     headRefName: hints.headRefName ?? hints.branchName,
     baseRefName: hints.baseRefName,
     isCrossRepository: hints.isCrossRepository
+  })
+}
+
+export async function resolveDirectMrStartPoint(
+  repoId: string,
+  mrIid: number,
+  target: RuntimeClientTarget | null,
+  hints: {
+    branchName?: string
+    baseRefName?: string
+    isCrossRepository?: boolean
+    projectRef?: GitLabProjectRef
+  } = {}
+): Promise<GitLabMrStartPoint> {
+  return resolveGitLabMrStartPointForRepo({
+    repoId,
+    mrIid,
+    target,
+    sourceBranch: hints.branchName,
+    targetBranch: hints.baseRefName,
+    isCrossRepository: hints.isCrossRepository,
+    ...(hints.projectRef ? { expectedProjectRef: hints.projectRef } : {})
   })
 }
 

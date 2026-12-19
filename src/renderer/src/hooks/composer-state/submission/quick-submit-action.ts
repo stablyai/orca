@@ -28,6 +28,7 @@ type QuickSubmitActionInput = Pick<
   | 'fallbackCreatureName'
   | 'isProjectGroupTarget'
   | 'isSubmissionCancelled'
+  | 'linkedGitLabMR'
   | 'linkedPR'
   | 'linkedWorkItem'
   | 'name'
@@ -45,6 +46,7 @@ type QuickSubmitActionInput = Pick<
   | 'setCreating'
   | 'setupDecision'
   | 'showProjectRequiredError'
+  | 'smartSourceSelectionRef'
   | 'sourceIntentBlocksCreate'
   | 'sparseError'
   | 'submitFolderTarget'
@@ -59,6 +61,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
     fallbackCreatureName,
     isProjectGroupTarget,
     isSubmissionCancelled,
+    linkedGitLabMR,
     linkedPR,
     linkedWorkItem,
     name,
@@ -76,6 +79,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
     setCreating,
     setupDecision,
     showProjectRequiredError,
+    smartSourceSelectionRef,
     sourceIntentBlocksCreate,
     sparseError,
     submitFolderTarget,
@@ -95,6 +99,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
         prompt: '',
         linkedIssueNumber: parsedLinkedIssueNumber,
         linkedPR,
+        linkedGitLabMR,
         fallbackName: fallbackCreatureName
       })
 
@@ -165,6 +170,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
           ?.projectId ??
         null
       const memberDraft = getComposerMemberDraft(activeProjectId)
+      const initialReviewSelection = smartSourceSelectionRef.current
 
       setCreating(true)
       const handoff = scheduleComposerCreateHandoff({
@@ -212,6 +218,11 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
             prefilledName: name,
             initialRepoId: repoId,
             ...(reopenTarget ? { initialWorkspaceTarget: reopenTarget } : {}),
+            ...(initialReviewSelection?.kind === 'github-pr'
+              ? { initialGitHubWorkItem: initialReviewSelection.item }
+              : initialReviewSelection?.kind === 'gitlab-mr'
+                ? { initialGitLabWorkItem: initialReviewSelection.item }
+                : {}),
             linkedWorkItem,
             taskSourceContext,
             telemetrySource
@@ -257,6 +268,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       fallbackCreatureName,
       isProjectGroupTarget,
       isSubmissionCancelled,
+      linkedGitLabMR,
       linkedPR,
       linkedWorkItem,
       name,
@@ -274,6 +286,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       setCreating,
       setupDecision,
       showProjectRequiredError,
+      smartSourceSelectionRef,
       sourceIntentBlocksCreate,
       sparseError,
       submitFolderTarget,

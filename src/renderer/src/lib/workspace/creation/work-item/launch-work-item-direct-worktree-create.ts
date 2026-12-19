@@ -1,6 +1,9 @@
 import { pickApprovedSetupHashes } from '../../../../../../shared/worktree/creation/approved-setup-hashes'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { GitHubPrStartPoint } from '../../../../../../shared/worktree/types'
+import type {
+  GitHubPrStartPoint,
+  GitLabMrStartPoint
+} from '../../../../../../shared/worktree/types'
 import type { WorkspaceSource } from '../../../../../../shared/workspace/creation/workspace-source'
 import type { SetupDecision } from '../../../../../../shared/worktree/create-types'
 import type { AppState } from '@/store/types'
@@ -19,10 +22,10 @@ export function createDirectWorkItemWorktree(args: {
   readonly item: LaunchableWorkItem
   readonly itemType: LaunchableWorkItem['type']
   readonly itemNumber: number | null
-  readonly prStart?: GitHubPrStartPoint
+  readonly reviewStart?: GitHubPrStartPoint | GitLabMrStartPoint
   readonly executionHostId?: ExecutionHostId
 }) {
-  const { store, item, itemType, itemNumber, prStart } = args
+  const { store, item, itemType, itemNumber, reviewStart } = args
   return store.createWorktree(
     args.repoId,
     args.workspaceName,
@@ -33,10 +36,10 @@ export function createDirectWorkItemWorktree(args: {
     args.displayName,
     itemType === 'issue' && itemNumber ? itemNumber : undefined,
     itemType === 'pr' && itemNumber ? itemNumber : undefined,
-    prStart?.pushTarget,
+    reviewStart?.pushTarget,
     undefined,
     item.linearIdentifier,
-    prStart?.branchNameOverride,
+    reviewStart?.branchNameOverride,
     undefined,
     itemType === 'mr' && itemNumber ? itemNumber : undefined,
     gitLabIssueNumber({ ...item, type: itemType, number: itemNumber }),
@@ -48,7 +51,7 @@ export function createDirectWorkItemWorktree(args: {
     undefined,
     undefined,
     undefined,
-    prStart?.compareBaseRef,
+    reviewStart?.compareBaseRef,
     {
       executionHostId: args.executionHostId,
       ...pickApprovedSetupHashes(args.confirmedSetup)

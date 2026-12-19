@@ -1,5 +1,6 @@
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
-import type { GitHubPrStartPoint, GitPushTarget } from '../../../../shared/worktree/types'
+import type { GitLabProjectRef } from '../../../../shared/gitlab/gitlab-types'
+import type { GitHubPrStartPoint, GitLabMrStartPoint } from '../../../../shared/worktree/types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
@@ -113,19 +114,18 @@ export function registerReviewBaseHandlers(
         sourceBranch?: string
         targetBranch?: string
         isCrossRepository?: boolean
+        expectedProjectRef?: GitLabProjectRef
         /** The user creating from the MR: it may start a stopped WSL distro. */
         wakeWslDistro?: boolean
       }
-    ): Promise<
-      | { baseBranch: string; compareBaseRef?: string; pushTarget?: GitPushTarget }
-      | { error: string }
-    > => {
+    ): Promise<GitLabMrStartPoint | { error: string }> => {
       return runtime.resolveManagedMrBase({
         repoSelector: `id:${args.repoId}`,
         mrIid: args.mrIid,
         sourceBranch: args.sourceBranch,
         targetBranch: args.targetBranch,
         isCrossRepository: args.isCrossRepository,
+        expectedProjectRef: args.expectedProjectRef,
         wakeWslDistro: args.wakeWslDistro
       })
     }

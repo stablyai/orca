@@ -104,6 +104,7 @@ export function useTaskPageWorkspaceActions<Model extends TaskPageWorkspaceActio
       }
       openModal('new-workspace-composer', {
         linkedWorkItem,
+        initialGitLabWorkItem: item,
         taskSourceContext: getTaskPageRepoSourceContext(
           getWorkItemRepo(repos, item),
           'gitlab',

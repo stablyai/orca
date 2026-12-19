@@ -213,6 +213,7 @@ export const WORKTREE_METHODS = [
         sourceBranch: params.sourceBranch,
         targetBranch: params.targetBranch,
         isCrossRepository: params.isCrossRepository,
+        expectedProjectRef: params.expectedProjectRef,
         wakeWslDistro: params.wakeWslDistro
       })
   }),

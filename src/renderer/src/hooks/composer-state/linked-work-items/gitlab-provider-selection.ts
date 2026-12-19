@@ -37,12 +37,11 @@ import {
 } from '../../../../../shared/new-workspace/workspace-source'
 import { getLinkedItemDisplayName } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
 import { runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtime-owner'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { GitPushTarget } from '../../../../../shared/worktree/types'
+import { resolveGitLabMrStartPointForRepo } from '@/lib/source-control/review/gitlab-mr-start-point'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { reviewStartPointErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import type { SmartGitLabMrStartPointSelection } from './source-selection-decisions'
 
 export function useGitLabProviderSelection(input: GitLabProviderSelectionInput) {
   const {
@@ -116,56 +115,34 @@ export function useGitLabProviderSelection(input: GitLabProviderSelectionInput) 
         setCompareBaseRef(undefined)
         return
       }
-      const startPointSelection = { kind: 'gitlab-mr', repoId: runRepo.id, item } as const
+      const startPointSelection: SmartGitLabMrStartPointSelection = {
+        kind: 'gitlab-mr',
+        repoId: runRepo.id,
+        item
+      }
       smartSourceSelectionRef.current = startPointSelection
       // Picking an MR to create from is a user act: it may start the repo's stopped WSL distro.
-      const resolveMrBase =
-        target.kind === 'local'
-          ? window.api.worktrees.resolveMrBase({
-              repoId: runRepo.id,
-              mrIid: item.number,
-              wakeWslDistro: true,
-              ...(item.branchName ? { sourceBranch: item.branchName } : {}),
-              ...(item.baseRefName ? { targetBranch: item.baseRefName } : {}),
-              ...(item.isCrossRepository !== undefined
-                ? { isCrossRepository: item.isCrossRepository }
-                : {})
-            })
-          : callRuntimeRpc<
-              | { baseBranch: string; compareBaseRef?: string; pushTarget?: GitPushTarget }
-              | { error: string }
-            >(
-              target,
-              'worktree.resolveMrBase',
-              {
-                repo: runRepo.id,
-                mrIid: item.number,
-                wakeWslDistro: true,
-                ...(item.branchName ? { sourceBranch: item.branchName } : {}),
-                ...(item.baseRefName ? { targetBranch: item.baseRefName } : {}),
-                ...(item.isCrossRepository !== undefined
-                  ? { isCrossRepository: item.isCrossRepository }
-                  : {})
-              },
-              { timeoutMs: 30_000 }
-            )
-      void resolveMrBase
+      void resolveGitLabMrStartPointForRepo({
+        repoId: runRepo.id,
+        mrIid: item.number,
+        target,
+        ...(item.branchName ? { sourceBranch: item.branchName } : {}),
+        ...(item.baseRefName ? { targetBranch: item.baseRefName } : {}),
+        ...(item.isCrossRepository !== undefined
+          ? { isCrossRepository: item.isCrossRepository }
+          : {}),
+        ...(item.projectRef ? { expectedProjectRef: item.projectRef } : {})
+      })
         .then((result) => {
           if (smartSourceSelectionRef.current !== startPointSelection) {
             return
           }
-          if ('error' in result) {
-            // Surface base lookup failures and clear stale state instead of silently using repo default.
-            setBaseBranch(undefined)
-            setCompareBaseRef(undefined)
-            setPushTarget(undefined)
-            toast.error(reviewStartPointErrorText(result))
-            return
-          }
+          startPointSelection.resolved = result
           handleBaseBranchMrSelect(
             result.baseBranch,
             item,
             result.pushTarget,
+            result.branchNameOverride,
             result.compareBaseRef,
             { sourceAlreadyLinked: true }
           )
@@ -177,6 +154,8 @@ export function useGitLabProviderSelection(input: GitLabProviderSelectionInput) 
           setBaseBranch(undefined)
           setCompareBaseRef(undefined)
           setPushTarget(undefined)
+          setBranchNameOverride(undefined)
+          setBranchNameOverridePreservesNameEdits(false)
           toast.error(
             readIpcErrorDetail(error) ??
               translate('auto.hooks.useComposerState.5f3d2c8a1b', 'Failed to resolve MR base.')

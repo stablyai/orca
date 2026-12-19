@@ -1,5 +1,6 @@
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
@@ -31,6 +32,7 @@ export type ComposerTargetStoreModel = {
   initialPrompt: string
   initialLinkedWorkItem: LinkedWorkItemSummary | null
   initialGitHubWorkItem: GitHubWorkItem | null
+  initialGitLabWorkItem: GitLabWorkItem | null
   initialTaskSourceContext: TaskSourceContext | null
   initialWorkspaceTarget: WorkspaceCreationTargetHint | null
   initialWorkspaceStatus: WorkspaceStatus | undefined

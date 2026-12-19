@@ -27,6 +27,7 @@ export type QuickSubmitSource = {
   submitCompareBaseRef: string | undefined
   submitPushTarget: GitPushTarget | undefined
   submitBranchNameOverride: string | undefined
+  includeGitLabLinks: boolean
 }
 
 export type PreparedQuickSubmit = QuickSubmitSource & {
