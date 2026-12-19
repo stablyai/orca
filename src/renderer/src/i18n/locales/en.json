@@ -2254,6 +2254,8 @@
           "transport": "Streamable HTTP · localhost means this bot’s computer.",
           "headers": "Headers",
           "authHint": "If the server needs browser sign-in, Sign in appears after its native check.",
+          "allowPrivateAuthServer": "Allow private sign-in server",
+          "allowPrivateAuthServerHint": "Lets Orca reach this tool’s sign-in server even when it resolves to a private address while the tool looks public. Only enable this for an app on your organization’s network.",
           "executable": "Executable",
           "commandPlaceholder": "npx",
           "args": "Arguments",
@@ -34390,6 +34392,7 @@
       "signInFailure": {
         "unsupported": "This app isn’t supported yet.",
         "unavailable": "Can’t reach this app. Check the address, then try again.",
+        "privateEndpoint": "The sign-in server resolved to a private address, which Orca blocks for an app on the public internet. If this is your organization’s internal sign-in server, add or edit the tool with Allow private sign-in server.",
         "noTool": "This bot no longer has that tool.",
         "desktopOnly": "Sign in from Orca on {{host}}.",
         "denied": "Access wasn’t allowed.",

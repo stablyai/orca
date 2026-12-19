@@ -7,14 +7,20 @@ import { BoundedMap } from '../../../shared/collections/bounded-map'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
 import {
+  botToolCredentialsReader,
   botToolCredentialsTransaction,
-  type BotToolCredentialsReader
+  commitBotToolOAuth,
+  readBotToolOAuth,
+  type BotToolCredentialsReader,
+  type BotToolOAuthEntry
 } from '../bot-tool-credentials'
 import { commitBotToolOAuthAsync } from '../bot-tool-credentials-async'
-import { botToolUrlOf } from '../bot-tools-path'
+import { botToolAuthOf } from '../bot-tools-path'
 import { announceBotToolSignInChanged } from '../bot-tool-sign-in-changed'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { BotToolSignInError, discoveryOptions, now } from './bot-tool-oauth'
+import { signedOutOAuthRecord, withPrivateAuthTrust } from './bot-tool-oauth-record'
+import { syncPrivateAuthTrust } from './bot-tool-oauth-trust'
 import { isSecureOAuthEndpoint } from './secure-oauth-fetch'
 
 export type BotToolLostLogin = 'missing' | 'unreadable'
@@ -59,13 +65,16 @@ type CachedFix = {
 }
 const fixes = new BoundedMap<string, CachedFix>({ maxEntries: 256 })
 
-async function probeLostBotToolLoginFix(url: string): Promise<BotToolLostLoginFix> {
+async function probeLostBotToolLoginFix(
+  url: string,
+  allowPrivateAuthServer?: boolean
+): Promise<BotToolLostLoginFix> {
   const deadline = AbortSignal.timeout(probeDeadlineMs)
   let release: (() => void) | undefined
   try {
     release = await probeSlots.acquire(0, deadline)
     const need = await discoverBotToolAuth(url, {
-      ...discoveryOptions(deadline),
+      ...discoveryOptions(deadline, allowPrivateAuthServer),
       clientRefusalIsUnsupported: true
     })
     return need.kind === 'oauth' ? 'sign-in' : need.kind === 'unavailable' ? null : 'key'
@@ -84,8 +93,9 @@ function isInsecureOAuthUrl(url: string): boolean {
   }
 }
 
-function cachedFix(url: string): CachedFix {
-  const kept = fixes.get(url)
+function cachedFix(url: string, allowPrivateAuthServer?: boolean): CachedFix {
+  const key = `${url}\0${allowPrivateAuthServer ? 'private-auth' : ''}`
+  const kept = fixes.get(key)
   if (kept && now() - kept.at < kept.ttl) {
     return kept
   }
@@ -94,14 +104,14 @@ function cachedFix(url: string): CachedFix {
   const entry: CachedFix = {
     at: now(),
     ttl: FIX_TTL_MS,
-    fix: probeLostBotToolLoginFix(url),
+    fix: probeLostBotToolLoginFix(url, allowPrivateAuthServer),
     shown,
     listed: new Set(kept?.listed)
   }
-  fixes.set(url, entry)
+  fixes.set(key, entry)
   void entry.fix.then((answer) => {
     entry.answer = answer
-    if (answer === null && fixes.get(url) === entry) {
+    if (answer === null && fixes.get(key) === entry) {
       entry.at = now()
       entry.ttl = FAILURE_TTL_MS
     }
@@ -117,20 +127,23 @@ function cachedFix(url: string): CachedFix {
   return entry
 }
 
-export function lostBotToolLoginFix(url: string): Promise<BotToolLostLoginFix> {
+export function lostBotToolLoginFix(
+  url: string,
+  allowPrivateAuthServer?: boolean
+): Promise<BotToolLostLoginFix> {
   if (isInsecureOAuthUrl(url)) {
     return Promise.resolve('key')
   }
-  return cachedFix(url).fix
+  return cachedFix(url, allowPrivateAuthServer).fix
 }
 
 function lostLogins(
   reader: BotToolCredentialsReader,
   servers: readonly BotToolServer[]
-): (readonly [credential: string, url: string])[] {
+): (readonly [credential: string, url: string, allowPrivateAuthServer: boolean])[] {
   return servers.flatMap((server) =>
     'url' in server && server.credential && lostBotToolLogin(reader, server)
-      ? [[server.credential, server.url] as const]
+      ? [[server.credential, server.url, server.allowPrivateAuthServer === true] as const]
       : []
   )
 }
@@ -143,7 +156,7 @@ export async function lostBotToolLogins(
 ): Promise<Map<string, BotToolLostLoginFix>> {
   const lost = lostLogins(reader, servers)
   const answers = await waitForPromiseWithSignal(
-    Promise.all(lost.map(([, url]) => lostBotToolLoginFix(url))),
+    Promise.all(lost.map(([, url, allow]) => lostBotToolLoginFix(url, allow))),
     signal
   )
   return new Map(lost.map(([id], i) => [id, answers[i]!]))
@@ -159,11 +172,11 @@ export function knownLostBotToolLogins(
   folder: string
 ): Map<string, BotToolLostLoginFix> {
   return new Map(
-    lostLogins(reader, servers).map(([id, url]) => {
+    lostLogins(reader, servers).map(([id, url, allow]) => {
       if (isInsecureOAuthUrl(url)) {
         return [id, 'key' as const]
       }
-      const entry = cachedFix(url)
+      const entry = cachedFix(url, allow)
       entry.listed.add(folder)
       return [id, entry.answer !== undefined ? entry.answer : entry.shown]
     })
@@ -191,6 +204,77 @@ export function lostBotToolLoginProblems(
 }
 
 /**
+ * `committed` is in step with its tool again after adoption, for a folder another Orca may share:
+ * its saves land outside this transaction and their sync found no entry yet. `recordTrust` only
+ * advances once a sync actually lands, and settled means a fresh tool read agrees with it.
+ * Answers false when the record could not be kept (it is then demoted or removed, never left
+ * more permissive than the tool); throws when even that cleanup cannot land.
+ */
+export async function reconcileAdoptedPrivateAuthTrust(
+  folder: string,
+  credentialId: string,
+  url: string,
+  committed: BotToolOAuthEntry
+): Promise<boolean> {
+  let recordTrust = committed.record.allowPrivateAuthServer === true
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const now = await botToolAuthOf(folder, credentialId)
+    if (!now || now.url !== url || now.allowPrivateAuthServer === recordTrust) {
+      return true
+    }
+    if (
+      syncPrivateAuthTrust(
+        folder,
+        { credential: credentialId, allowPrivateAuthServer: now.allowPrivateAuthServer },
+        botToolCredentialsReader(folder)
+      )
+    ) {
+      recordTrust = now.allowPrivateAuthServer
+    }
+  }
+  const tool = await botToolAuthOf(folder, credentialId)
+  if (!tool || tool.url !== url) {
+    return true
+  }
+  const record = readBotToolOAuth(folder, credentialId)
+  if (!record) {
+    return false
+  }
+  if (record.record.allowPrivateAuthServer !== true) {
+    return true
+  }
+  if (tool.allowPrivateAuthServer) {
+    return true
+  }
+  // Fail-open (record trusts, tool does not): demote the record itself, retries first because
+  // returning a failure alone leaves the next caller facing the same readable record.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const demoted = commitBotToolOAuth(
+      folder,
+      credentialId,
+      (current) =>
+        current ? { ...current, record: withPrivateAuthTrust(current.record, false) } : undefined,
+      { statusOnly: true }
+    )
+    if (demoted !== undefined) {
+      return false
+    }
+  }
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    if (!readBotToolOAuth(folder, credentialId)) {
+      return false
+    }
+    const removed = commitBotToolOAuth(folder, credentialId, (current) =>
+      current && current.grant === committed.grant ? null : undefined
+    )
+    if (removed !== undefined) {
+      return false
+    }
+  }
+  throw new BotToolSignInError('unavailable')
+}
+
+/**
  * Starts a lost login over as a signed-out Orca sign-in, when its server offers one; throws
  * `BotToolSignInError` when it doesn't. Answers whether it did: not when the entry came back or
  * changed since it was read.
@@ -200,26 +284,47 @@ export async function adoptLostBotToolSignIn(
   credentialId: string,
   url: string,
   lost: BotToolLostLogin,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  allowPrivateAuthServer?: boolean
 ): Promise<boolean> {
   const need = await discoverBotToolAuth(url, {
-    ...discoveryOptions(signal),
+    ...discoveryOptions(signal, allowPrivateAuthServer),
     clientRefusalIsUnsupported: true
   })
   if (need.kind !== 'oauth') {
-    throw new BotToolSignInError(need.kind === 'unavailable' ? 'unavailable' : 'unsupported')
+    throw new BotToolSignInError(
+      need.kind === 'unavailable'
+        ? need.reason === 'private-endpoint'
+          ? 'private-endpoint'
+          : 'unavailable'
+        : 'unsupported'
+    )
   }
   const adopted = await botToolCredentialsTransaction(folder, async () => {
-    // Re-check inside the transaction: a concurrent remove or edit must not be resurrected.
-    if ((await botToolUrlOf(folder, credentialId)) !== url) {
+    // Re-check inside the transaction: a concurrent remove or edit must not be resurrected, and
+    // the trust discovery used may have been turned off since, so the record takes the tool's now.
+    const currentTool = await botToolAuthOf(folder, credentialId)
+    if (!currentTool || currentTool.url !== url) {
       return undefined
     }
-    return commitBotToolOAuthAsync(
+    const committed = await commitBotToolOAuthAsync(
       folder,
       credentialId,
-      (current) => (current ? undefined : { url, grant: 0, record: { resource: url } }),
+      (current) =>
+        current
+          ? undefined
+          : {
+              url,
+              grant: 0,
+              record: signedOutOAuthRecord(url, currentTool.allowPrivateAuthServer)
+            },
       { replaceUnreadable: lost === 'unreadable' }
     )
+    if (!committed) {
+      return committed
+    }
+    const settled = await reconcileAdoptedPrivateAuthTrust(folder, credentialId, url, committed)
+    return settled ? committed : undefined
   })
   return Boolean(adopted)
 }

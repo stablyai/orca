@@ -12,6 +12,7 @@ import {
   botToolCredentialsPath,
   botToolCredentialsTransaction,
   changeBotToolCredentials,
+  commitBotToolOAuth,
   readBotToolCredential,
   readBotToolOAuth,
   useBotToolCredentialsRoot
@@ -38,7 +39,8 @@ import {
   _resetLostBotToolLoginsForTests,
   _setLostBotToolLoginProbeDeadlineForTests,
   BOT_TOOL_LOST_LOGIN,
-  lostBotToolLoginFix
+  lostBotToolLoginFix,
+  reconcileAdoptedPrivateAuthTrust
 } from './bot-tool-lost-login'
 import { setBotToolOAuthDeps } from './bot-tool-oauth'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
@@ -428,6 +430,110 @@ it('adopting a lost sign-in preserves sibling unreadable envelopes and older-lay
   const onDisk = JSON.parse(readFileSync(botToolCredentialsPath(folder), 'utf8'))
   expect(onDisk.credentials['cred-sibling-01']).toBe(siblingEnvelope)
   expect(onDisk.olderLayout).toEqual(olderLayout)
+})
+
+it('adopts a lost sign-in with the trust the tool holds at commit, not the one discovery started with', async () => {
+  // The owner turns the private sign-in trust off while discovery is answering: adoption must
+  // not resurrect it from the value it captured before the probe.
+  const folder = tempDir('lost-login-trust-')
+  let flipped = false
+  let appUrl = ''
+  const app = await signInServer(401, Promise.resolve(), () => {
+    if (!flipped && appUrl) {
+      flipped = true
+      writeFileSync(
+        botToolsPath(folder),
+        JSON.stringify({
+          servers: [{ name: 'tool-0', url: appUrl, credential: 'cred-lost-0003' }]
+        })
+      )
+    }
+    return 'sign-in'
+  })
+  appUrl = app.url
+  mkdirSync(dirname(botToolsPath(folder)), { recursive: true })
+  writeFileSync(
+    botToolsPath(folder),
+    JSON.stringify({
+      servers: [
+        { name: 'tool-0', url: app.url, credential: 'cred-lost-0003', allowPrivateAuthServer: true }
+      ]
+    })
+  )
+
+  await expect(ownedSignInKey(folder, 'tool-0', {})).resolves.toEqual({
+    folder,
+    credentialId: 'cred-lost-0003'
+  })
+  expect(flipped).toBe(true)
+  expect(readBotToolOAuth(folder, 'cred-lost-0003')?.record).not.toHaveProperty(
+    'allowPrivateAuthServer'
+  )
+})
+
+const seedAdopted = (folder: string, credentialId: string, toolTrust: boolean) => {
+  const url = 'https://mcp.example.com/mcp'
+  mkdirSync(dirname(botToolsPath(folder)), { recursive: true })
+  writeFileSync(
+    botToolsPath(folder),
+    JSON.stringify({
+      servers: [
+        {
+          name: 'tool-0',
+          url,
+          credential: credentialId,
+          ...(toolTrust ? { allowPrivateAuthServer: true } : {})
+        }
+      ]
+    })
+  )
+  const committed = commitBotToolOAuth(folder, credentialId, () => ({
+    url,
+    grant: 0,
+    record: { resource: url, allowPrivateAuthServer: true }
+  }))
+  expect(committed).toMatchObject({ grant: 0 })
+  return { url, committed: committed! }
+}
+
+it('reconciles an adopted record whose tool lost trust while it published', async () => {
+  const folder = tempDir('lost-login-reconcile-')
+  const { url, committed } = seedAdopted(folder, 'cred-reconcile-1', false)
+
+  await expect(
+    reconcileAdoptedPrivateAuthTrust(folder, 'cred-reconcile-1', url, committed)
+  ).resolves.toBe(true)
+
+  expect(readBotToolOAuth(folder, 'cred-reconcile-1')?.record).not.toHaveProperty(
+    'allowPrivateAuthServer'
+  )
+})
+
+it('leaves an adopted record in step with its tool untouched', async () => {
+  const folder = tempDir('lost-login-settled-')
+  const { url, committed } = seedAdopted(folder, 'cred-reconcile-2', true)
+
+  await expect(
+    reconcileAdoptedPrivateAuthTrust(folder, 'cred-reconcile-2', url, committed)
+  ).resolves.toBe(true)
+
+  expect(readBotToolOAuth(folder, 'cred-reconcile-2')?.record).toMatchObject({
+    allowPrivateAuthServer: true
+  })
+})
+
+it('does not hand out a sign-in key whose record trusts more than its tool', async () => {
+  const folder = tempDir('lost-login-fastpath-')
+  seedAdopted(folder, 'cred-fastpath-01', false)
+
+  await expect(ownedSignInKey(folder, 'tool-0')).resolves.toEqual({
+    folder,
+    credentialId: 'cred-fastpath-01'
+  })
+
+  expect(readBotToolOAuth(folder, 'cred-fastpath-01')?.record).not.toHaveProperty(
+    'allowPrivateAuthServer'
+  )
 })
 
 it('treats 403 and 400 refusals without OAuth metadata as key-only without altering default discovery', async () => {

@@ -32,11 +32,14 @@ export type BotToolAuthKind =
   | 'unsupported'
   /** No answer to decide on; try again. */
   | 'unavailable'
+  /** The named sign-in server resolved to a private address for a public app. */
+  | 'private-endpoint'
 
 export type BotToolSignInFailure =
   | 'no-tool'
   | 'unsupported'
   | 'unavailable'
+  | 'private-endpoint'
   | 'expired'
   | 'cancelled'
   | 'denied'
@@ -84,6 +87,11 @@ export function botToolSignInFailureWords(
       return t(
         'bots.tools.signInFailure.unavailable',
         'Can’t reach this app. Check the address, then try again.'
+      )
+    case 'private-endpoint':
+      return t(
+        'bots.tools.signInFailure.privateEndpoint',
+        'The sign-in server resolved to a private address, which Orca blocks for an app on the public internet. If this is your organization’s internal sign-in server, add or edit the tool with Allow private sign-in server.'
       )
     case 'no-tool':
       return t('bots.tools.signInFailure.noTool', 'This bot no longer has that tool.')

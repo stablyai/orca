@@ -27,6 +27,7 @@ import {
   writeBotToolServers
 } from './bot-tools-file'
 import { advanceBotToolsEpoch, botToolsEpoch } from './bot-tools-revision'
+import { withPrivateAuthTrust } from './tool-oauth/bot-tool-oauth-record'
 
 const dirs: string[] = []
 const tempDir = (prefix: string): string => {
@@ -152,7 +153,7 @@ describe("a bot's tools file", () => {
   })
 })
 
-const signedInNotion = async () => {
+const signedInNotion = async (allowPrivateAuthServer = false) => {
   const folder = tempDir('bot-tools-file-')
   const home: BotToolsHome = {
     botId: 'bot',
@@ -162,16 +163,17 @@ const signedInNotion = async () => {
     agent: 'gemini'
   }
   const id = newBotToolCredentialId()
+  const trust = allowPrivateAuthServer ? { allowPrivateAuthServer: true as const } : {}
   await addBotTool(
     home,
-    { ...notion, transport: 'http', credential: id },
-    new Map([[id, { url: notion.url, signIn: true as const }]])
+    { ...notion, transport: 'http', credential: id, ...trust },
+    new Map([[id, { url: notion.url, signIn: true as const, ...trust }]])
   )
   const tokens = { access_token: 'access', token_type: 'bearer' }
   commitBotToolOAuth(folder, id, (current) => ({
     url: notion.url,
     grant: current!.grant + 1,
-    record: { resource: notion.url, tokens }
+    record: { resource: notion.url, tokens, ...trust }
   }))
   return { folder, home, id, tokens }
 }
@@ -207,6 +209,58 @@ describe('an edited tool', () => {
     const [after] = await readBotToolServers(folder)
     expect(after && 'credential' in after ? after.credential : null).toBe(id)
     expect(readBotToolOAuth(folder, id)?.record.tokens).toEqual(tokens)
+  })
+
+  it('turning the private sign-in trust off clears it from the tool and its sign-in', async () => {
+    const { folder, home, id } = await signedInNotion(true)
+    const { version } = await readBotToolDetails(folder, 'notion')
+    expect(readBotToolOAuth(folder, id)?.record).toMatchObject({ allowPrivateAuthServer: true })
+
+    await updateBotTool(home, 'notion', version, {
+      name: 'notion',
+      url: notion.url,
+      transport: 'http',
+      headers: [],
+      allowPrivateAuthServer: false
+    })
+
+    const [after] = await readBotToolServers(folder)
+    expect(after).not.toHaveProperty('allowPrivateAuthServer')
+    expect(readFileSync(botToolsPath(folder), 'utf8')).not.toContain('allowPrivateAuthServer')
+    expect(readBotToolOAuth(folder, id)?.record).not.toHaveProperty('allowPrivateAuthServer')
+  })
+
+  it('a no-op save does not restore trust another Orca sharing the folder turned off', async () => {
+    const { folder, id } = await signedInNotion(true)
+    await changeBotToolServers(folder, (servers) => {
+      // Another Orca saved with trust off (and synced its record) after this save read its snapshot.
+      const file = JSON.parse(readFileSync(botToolsPath(folder), 'utf8'))
+      delete file.servers[0].allowPrivateAuthServer
+      writeFileSync(botToolsPath(folder), JSON.stringify(file))
+      commitBotToolOAuth(
+        folder,
+        id,
+        (current) =>
+          current ? { ...current, record: withPrivateAuthTrust(current.record, false) } : undefined,
+        { statusOnly: true }
+      )
+      return servers
+    })
+
+    expect(readBotToolOAuth(folder, id)?.record).not.toHaveProperty('allowPrivateAuthServer')
+  })
+
+  it('refuses a save where tools sharing a sign-in disagree on private sign-in trust', async () => {
+    const { folder, id } = await signedInNotion(true)
+
+    await expect(
+      changeBotToolServers(folder, (servers) => [
+        ...servers,
+        { name: 'second', url: notion.url, credential: id }
+      ])
+    ).rejects.toThrow('Tools sharing a sign-in disagree on allowing a private sign-in server')
+
+    expect((await readBotToolServers(folder)).map((server) => server.name)).toEqual(['notion'])
   })
 
   it('keeps its Orca sign-in when a save adding a header row is refused', async () => {

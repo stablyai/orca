@@ -44,7 +44,8 @@ export function botToolDetailsOf(
                   key,
                   configured: true
                 }))
-              : masked(server.headers)
+              : masked(server.headers),
+            allowPrivateAuthServer: server.allowPrivateAuthServer === true
           }
         : { name: server.name, command: server.command, args: server.args, env: masked(server.env) }
   }
@@ -100,13 +101,21 @@ export function resolveBotToolInput(
   // The editor never sees a sign-in: with no headers it stays, and a new address starts a new one.
   const signIn =
     previous && 'url' in previous && entries.length === 0 ? previous.credential : undefined
+  // An older client that omits the switch keeps the tool's current trust; `false` clears it.
+  const allowPrivateAuthServer =
+    'allowPrivateAuthServer' in draft
+      ? draft.allowPrivateAuthServer
+      : previous && 'url' in previous
+        ? previous.allowPrivateAuthServer
+        : undefined
   return remote
     ? {
         name: draft.name,
         url: draft.url,
         transport: 'http',
         headers: secrets,
-        ...(signIn ? { credential: signIn } : {})
+        ...(signIn ? { credential: signIn } : {}),
+        ...(allowPrivateAuthServer ? { allowPrivateAuthServer: true as const } : {})
       }
     : { name: draft.name, command: draft.command, args: draft.args, env: secrets }
 }

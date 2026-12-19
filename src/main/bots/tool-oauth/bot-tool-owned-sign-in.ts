@@ -15,6 +15,7 @@ import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-ide
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { adoptLostBotToolSignIn, lostBotToolLogin } from './bot-tool-lost-login'
 import { BotToolSignInError, discoveryOptions, type BotToolOAuthKey } from './bot-tool-oauth'
+import { syncPrivateAuthTrust } from './bot-tool-oauth-trust'
 import { botToolSignInProgress, connectBotToolSignIn } from './bot-tool-sign-in-flows'
 
 /**
@@ -39,12 +40,15 @@ export async function sortAddedBotTool(
   signal?: AbortSignal
 ): Promise<
   | { server: BotToolServer; signIn?: ReadonlyMap<string, BotToolNewCredential> }
-  | { failure: 'unsupported' | 'unavailable' }
+  | { failure: 'unsupported' | 'unavailable' | 'private-endpoint' }
 > {
   if (!('url' in server) || server.credential || Object.keys(server.headers ?? {}).length > 0) {
     return { server }
   }
-  const need = await discoverBotToolAuth(server.url, discoveryOptions(signal))
+  const need = await discoverBotToolAuth(
+    server.url,
+    discoveryOptions(signal, server.allowPrivateAuthServer)
+  )
   if (need.kind === 'none') {
     return { server }
   }
@@ -53,10 +57,24 @@ export async function sortAddedBotTool(
     // The tools file and the signed-out sign-in are written in one transaction.
     return {
       server: { ...server, credential: id },
-      signIn: new Map([[id, { url: server.url, signIn: true }]])
+      signIn: new Map([
+        [
+          id,
+          {
+            url: server.url,
+            signIn: true,
+            ...(server.allowPrivateAuthServer ? { allowPrivateAuthServer: true as const } : {})
+          }
+        ]
+      ])
     }
   }
-  return { failure: need.kind }
+  return {
+    failure:
+      need.kind === 'unavailable' && need.reason === 'private-endpoint'
+        ? 'private-endpoint'
+        : need.kind
+  }
 }
 
 /** Adds `given` to the bot, as Orca's own sign-in tool when its address needs a sign-in. */
@@ -89,7 +107,14 @@ export async function ownedSignInKey(
   const key = { folder, credentialId: server.credential }
   const reader = await readBotToolCredentialsReader(folder)
   if (reader.oauth(server.credential)) {
-    return key
+    // A record left more permissive than its tool (another Orca, an older save) must not be
+    // handed out as-is: put it back in step first, and fail closed when that cannot land.
+    const inStep = syncPrivateAuthTrust(
+      folder,
+      { credential: server.credential, allowPrivateAuthServer: server.allowPrivateAuthServer },
+      reader
+    )
+    return inStep ? key : null
   }
   const lost = starting ? lostBotToolLogin(reader, server) : null
   if (!lost) {
@@ -100,7 +125,8 @@ export async function ownedSignInKey(
     server.credential,
     server.url,
     lost,
-    starting?.signal
+    starting?.signal,
+    server.allowPrivateAuthServer
   )
   return adopted ? key : null
 }

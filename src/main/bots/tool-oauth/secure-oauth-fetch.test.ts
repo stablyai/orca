@@ -372,4 +372,30 @@ describe('secureOAuthFetch proxy routing', () => {
       origin: APP_ORIGIN
     })
   })
+
+  it('lets a tool the owner trusted reach a private sign-in server, and nothing more', async () => {
+    const lookup = async (host: string) =>
+      host === INTERNAL_HOST ? ['10.0.0.5'] : ['93.184.216.34']
+    const reply = async () => new Response('{"ok":true}')
+    const trusted = secureOAuthFetch({
+      resource: APP_URL,
+      lookup,
+      fetch: reply,
+      allowPrivateAuthServer: true
+    })
+    expect(await (await trusted(`https://${INTERNAL_HOST}/token`)).text()).toBe('{"ok":true}')
+    // Trust covers the address, not a credential on the wire or a name that resolves to nothing.
+    await expect(trusted(`http://${INTERNAL_HOST}/token`)).rejects.toMatchObject({
+      code: 'insecure'
+    })
+    const nowhere = secureOAuthFetch({
+      resource: APP_URL,
+      lookup: async (host) => (host === INTERNAL_HOST ? [] : ['93.184.216.34']),
+      fetch: reply,
+      allowPrivateAuthServer: true
+    })
+    await expect(nowhere(`https://${INTERNAL_HOST}/token`)).rejects.toMatchObject({
+      code: 'private-endpoint'
+    })
+  })
 })

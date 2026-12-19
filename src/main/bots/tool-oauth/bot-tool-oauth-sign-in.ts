@@ -15,6 +15,7 @@ import {
   type BotToolOAuthRecord
 } from '../bot-tool-credentials'
 import { discoverBotToolAuth, type BotToolAuthServer } from './bot-tool-oauth-discovery'
+import { withPrivateAuthTrust } from './bot-tool-oauth-record'
 import { isSecureOAuthEndpoint, type OAuthFetch } from './secure-oauth-fetch'
 import {
   ATTEMPT_TTL_MS,
@@ -149,14 +150,17 @@ export async function beginBotToolSignIn(
   if (!entry) {
     throw new BotToolSignInError('no-tool')
   }
-  const need = await discoverBotToolAuth(entry.url, discoveryOptions(signal))
+  const privateAuth = entry.record.allowPrivateAuthServer === true
+  const need = await discoverBotToolAuth(entry.url, discoveryOptions(signal, privateAuth))
   if (need.kind === 'unavailable') {
-    throw new BotToolSignInError('unavailable')
+    throw new BotToolSignInError(
+      need.reason === 'private-endpoint' ? 'private-endpoint' : 'unavailable'
+    )
   }
   if (need.kind !== 'oauth') {
     throw new BotToolSignInError('unsupported')
   }
-  const fetchFn = fetchFor(entry.url, signal)
+  const fetchFn = fetchFor(entry.url, signal, privateAuth)
   const stored = entry.record
   const wanted = requestedScope(need)
   // A registration is reused only for the issuer and exact redirect it was made for, and only if it
@@ -255,7 +259,7 @@ function makeAttempt(
           codeVerifier: started.codeVerifier,
           redirectUri: started.redirectUri,
           resource: server.resource,
-          fetchFn: fetchFor(entry.url, deadline)
+          fetchFn: fetchFor(entry.url, deadline, entry.record.allowPrivateAuthServer === true)
         })
       } catch {
         throw new BotToolSignInError(controller.signal.aborted ? 'cancelled' : 'refused')
@@ -268,7 +272,8 @@ function makeAttempt(
         client: started.client,
         redirectUri: started.redirectUri,
         tokens,
-        obtainedAt: now()
+        obtainedAt: now(),
+        ...(entry.record.allowPrivateAuthServer ? { allowPrivateAuthServer: true as const } : {})
       }
       const seen: { replaced?: BotToolOAuthRecord; removed?: boolean } = {}
       const committed = await inTransaction(key, () =>
@@ -284,7 +289,11 @@ function makeAttempt(
             return undefined
           }
           seen.replaced = current.record
-          return { url: current.url, grant: current.grant + 1, record }
+          return {
+            url: current.url,
+            grant: current.grant + 1,
+            record: withPrivateAuthTrust(record, current.record.allowPrivateAuthServer === true)
+          }
         })
       )
       if (!committed) {

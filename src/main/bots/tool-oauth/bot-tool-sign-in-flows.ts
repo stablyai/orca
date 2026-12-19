@@ -189,7 +189,7 @@ export async function beginFlowSignIn(
   const attempt = await beginBotToolSignIn(key, { redirectUri, signal }).catch(
     async (error: unknown) => {
       const code = signal.aborted ? endedBy(signal) : failureOf(error)
-      if (code === 'unsupported' || code === 'unavailable') {
+      if (code === 'unsupported' || code === 'unavailable' || code === 'private-endpoint') {
         await keepProblem(key, flow, begun, code === 'unsupported' ? 'unsupported' : 'unreachable')
       }
       throw new BotToolSignInError(code)

@@ -649,6 +649,27 @@ describe('what an app’s address needs', () => {
     expect(await discoverBotToolAuth(app.url)).toEqual({ kind: 'unsupported' })
   })
 
+  it('names a private authorization endpoint instead of collapsing it to unavailable', async () => {
+    const fetch = async (url: string | URL): Promise<Response> =>
+      String(url).endsWith('/mcp')
+        ? new Response('denied', {
+            status: 401,
+            headers: {
+              'www-authenticate':
+                'Bearer resource_metadata="https://iam.internal.example/.well-known/oauth-protected-resource"'
+            }
+          })
+        : new Response('{}')
+    const lookup = async (host: string) =>
+      host === 'iam.internal.example' ? ['10.0.0.5'] : ['93.184.216.34']
+
+    expect(await discoverBotToolAuth('https://app.example/mcp', { fetch, lookup })).toEqual({
+      kind: 'unavailable',
+      reason: 'private-endpoint',
+      origin: 'https://iam.internal.example'
+    })
+  })
+
   it('probes plain-http off-loopback servers for open MCP, refuses 401/403 and non-http schemes, and short-circuits saved-tool probes', async () => {
     const lan = 'http://lan-mcp.internal:49374/mcp'
     const init = JSON.stringify({

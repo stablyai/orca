@@ -29,10 +29,17 @@ import {
   type BotToolCredentialsReader
 } from './bot-tool-credentials'
 import { readBotToolCredentialsReader } from './bot-tool-credentials-async'
+import { signedOutOAuthEntry } from './tool-oauth/bot-tool-oauth-record'
+import {
+  assertConsistentPrivateAuthTrust,
+  syncPrivateAuthTrustsOrThrow
+} from './tool-oauth/bot-tool-oauth-trust'
 import { knownLostBotToolLogins, type BotToolLostLoginFix } from './tool-oauth/bot-tool-lost-login'
 
 /** A credential saved with a tools change: saved or sourced headers, or a new Orca sign-in. */
-export type BotToolNewCredential = BotToolCredential | { url: string; signIn: true }
+export type BotToolNewCredential =
+  | BotToolCredential
+  | { url: string; signIn: true; allowPrivateAuthServer?: boolean }
 import { revokeBotToolSignIns } from './tool-oauth/bot-tool-oauth-revoke'
 import { botToolSignInStatusOf } from './tool-oauth/bot-tool-oauth-tokens'
 
@@ -64,10 +71,10 @@ function writeServers(
 ): void {
   const added = new Map<string, BotToolCredential>()
   // New sign-ins start signed out, created with the file write and rolled back with it.
-  const signIns = new Map<string, string>()
+  const signIns = new Map<string, { url: string; allowPrivateAuthServer?: boolean }>()
   for (const [id, credential] of credentials) {
     if ('signIn' in credential) {
-      signIns.set(id, credential.url)
+      signIns.set(id, credential)
     } else {
       added.set(id, credential)
     }
@@ -94,7 +101,10 @@ function writeServers(
     if (signIn && signIn.url !== server.url) {
       // A new address is another app to sign in to: the old sign-in goes, and a new one starts out.
       const id = newBotToolCredentialId()
-      signIns.set(id, server.url)
+      signIns.set(id, {
+        url: server.url,
+        ...(server.allowPrivateAuthServer ? { allowPrivateAuthServer: true as const } : {})
+      })
       return { ...unknown, ...rest, credential: id }
     }
     if (headers && Object.keys(headers).length > 0) {
@@ -116,10 +126,13 @@ function writeServers(
   )
   const removed = new Set([...credentialsOf(snapshot.servers)].filter((id) => !kept.has(id)))
   const text = `${JSON.stringify({ ...file, servers: stored }, null, 2)}\n`
-  // A change that changes nothing (a switch already where it's set) writes nothing.
+  // A change that changes nothing writes no file, but still repairs a sign-in copy a failed
+  // sync left disagreeing with its tool, so re-saving after that refusal converges.
   if (text === snapshot.text && added.size === 0 && signIns.size === 0 && removed.size === 0) {
+    syncPrivateAuthTrustsOrThrow(folder, stored, saved)
     return
   }
+  assertConsistentPrivateAuthTrust(stored)
   const replaced = new Map(
     [...added.keys()].flatMap((id) => {
       const values = saved.credential(id)
@@ -143,10 +156,9 @@ function writeServers(
   changeBotToolCredentials(folder, added)
   let written: boolean
   try {
-    for (const [id, url] of signIns) {
-      const entry = commitBotToolOAuth(folder, id, (current) =>
-        current ? undefined : { url, grant: 0, record: { resource: url } }
-      )
+    for (const [id, signIn] of signIns) {
+      const next = signedOutOAuthEntry(signIn.url, signIn.allowPrivateAuthServer)
+      const entry = commitBotToolOAuth(folder, id, (current) => (current ? undefined : next))
       if (!entry) {
         throw new Error('The bot’s tool credentials changed in another Orca. Try again.')
       }
@@ -169,6 +181,7 @@ function writeServers(
   }
   committed?.()
   revokeBotToolSignIns(changeBotToolCredentials(folder, new Map(), removed))
+  syncPrivateAuthTrustsOrThrow(folder, stored, saved)
 }
 
 /** The file as it stands; header values an older Orca left inline move to the credential store first. */

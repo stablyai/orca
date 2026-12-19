@@ -2,6 +2,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { BOT_TOOL_NAME_PATTERN, BotToolUrl } from '../../../../shared/bot-tools'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -108,6 +109,27 @@ export function BotToolDetailsFields({
               'If the server needs browser sign-in, Sign in appears after its native check.'
             )}
           </p>
+          <div className="flex items-start gap-2">
+            <Checkbox
+              id="bot-tool-private-auth"
+              checked={draft.allowPrivateAuthServer}
+              onCheckedChange={(checked) => patch({ allowPrivateAuthServer: checked === true })}
+            />
+            <div className="space-y-1">
+              <Label htmlFor="bot-tool-private-auth">
+                {t(
+                  'settings.bots.tools.details.allowPrivateAuthServer',
+                  'Allow private sign-in server'
+                )}
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'settings.bots.tools.details.allowPrivateAuthServerHint',
+                  'Lets Orca reach this tool’s sign-in server even when it resolves to a private address while the tool looks public. Only enable this for an app on your organization’s network.'
+                )}
+              </p>
+            </div>
+          </div>
         </>
       ) : (
         <>

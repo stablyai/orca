@@ -72,7 +72,11 @@ async function revokeNow(url: string, record: BotToolOAuthRecord): Promise<void>
     return
   }
   const origin = new URL(issuer).origin
-  const fetchFn = fetchFor(url, AbortSignal.timeout(REVOKE_DEADLINE_MS * 3))
+  const fetchFn = fetchFor(
+    url,
+    AbortSignal.timeout(REVOKE_DEADLINE_MS * 3),
+    record.allowPrivateAuthServer
+  )
   let metadata: AuthorizationServerMetadata | undefined
   try {
     metadata = await issuerMetadata(issuer, fetchFn)

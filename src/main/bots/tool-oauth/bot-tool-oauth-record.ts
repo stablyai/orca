@@ -35,7 +35,31 @@ export const BotToolOAuthRecordSchema = lazyZodSchema(() =>
     /** Why the app refused the stored sign-in, so the row asks for a new one. */
     lost: z.enum(['grant', 'client']).optional(),
     /** Why the last sign-in couldn't start; cleared by the next sign-in or a sign-out. */
-    problem: z.enum(['unsupported', 'unreachable']).optional()
+    problem: z.enum(['unsupported', 'unreachable']).optional(),
+    /** The owner trusts this app's sign-in server even when it resolves to a private address. */
+    allowPrivateAuthServer: z.literal(true).optional()
   })
 )
 export type BotToolOAuthRecord = z.infer<typeof BotToolOAuthRecordSchema>
+
+/** `record` with the trust the tool holds now; a sign-in attempt may outlive a change to it. */
+export function withPrivateAuthTrust(
+  record: BotToolOAuthRecord,
+  trusted: boolean
+): BotToolOAuthRecord {
+  const { allowPrivateAuthServer: _dropped, ...rest } = record
+  return trusted ? { ...rest, allowPrivateAuthServer: true } : rest
+}
+
+/** A signed-out sign-in's record, with the owner's private-endpoint trust when they gave it. */
+export function signedOutOAuthRecord(
+  url: string,
+  allowPrivateAuthServer?: boolean
+): BotToolOAuthRecord {
+  return withPrivateAuthTrust({ resource: url }, allowPrivateAuthServer === true)
+}
+
+/** A sign-in entry as first committed: signed out, at grant 0. */
+export function signedOutOAuthEntry(url: string, allowPrivateAuthServer?: boolean) {
+  return { url, grant: 0, record: signedOutOAuthRecord(url, allowPrivateAuthServer) }
+}
