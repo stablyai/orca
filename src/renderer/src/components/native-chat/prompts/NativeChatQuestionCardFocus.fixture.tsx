@@ -1,6 +1,10 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { NativeChatQuestionCard } from './NativeChatQuestionCard'
 import { nativeChatAppearanceStyle } from '../appearance/native-chat-appearance-style'
+import {
+  getDefaultSettings,
+  getDefaultVoiceSettings
+} from '../../../../../shared/orca-profiles/constants'
 
 // A card that takes focus as it opens: its steps, picks and keyboard focus.
 const dispatchOptions = [
@@ -193,4 +197,16 @@ export const answerFocusNarrowOneOption = defineFixture({
 export const answerFocusNoOptions = defineFixture({
   width: 400,
   render: () => <FocusedQuestion options={[]} />
+})
+
+// With dictation on, the typed answer gets the mic.
+export const dictation = defineFixture({
+  width: 560,
+  store: {
+    settings: {
+      ...getDefaultSettings('/home/fixture'),
+      voice: { ...getDefaultVoiceSettings(), enabled: true }
+    }
+  },
+  render: () => <FocusedQuestion />
 })
