@@ -1,9 +1,11 @@
 // The `sampleData` setting, and whether the inbox on screen holds sample rows.
+import { isFixtureMode } from './quibo-core.mjs'
+
 let inboxShowsSample = false
 
 /** @param {import('orca/worker').OrcaWorker} orca */
 export async function sampleMode(orca) {
-  return (await orca.settings.get('sampleData')) === true
+  return isFixtureMode() || (await orca.settings.get('sampleData')) === true
 }
 
 export function noteInbox(sample) {

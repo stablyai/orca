@@ -4,23 +4,30 @@ import { createWorkerActions } from './worker-actions.mjs'
 import {
   buildWorkerList,
   createContextReader,
+  createFixtureContextReader,
+  createFixtureHost,
   createHerdrAdapter,
   createIdleTracker,
   HerdrError,
   MAX_WORKERS,
   parseWorkerName
 } from './quibo-herdr.mjs'
+import { isFixtureMode } from './quibo-core.mjs'
 
 /** @param {import('orca/worker').OrcaWorker} orca */
 export function registerWorkerHandlers(orca, selectedProject) {
   const architectInbox = createArchitectInbox(orca, selectedProject)
-  const read = createContextReader()
+  const fixtures = isFixtureMode()
+  const read = fixtures ? createFixtureContextReader() : createContextReader()
   const contextMeter = createContextMeter(read)
   const idleTracker = createIdleTracker({ activityAt: read.activityAt })
 
   const actions = createWorkerActions(orca)
 
   async function herdr() {
+    if (fixtures) {
+      return createFixtureHost()
+    }
     const session = String((await orca.settings.get('herdrSession')) ?? '').trim()
     return createHerdrAdapter({ session: session || undefined })
   }
