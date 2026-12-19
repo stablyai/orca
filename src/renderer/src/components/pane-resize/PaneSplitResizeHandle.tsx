@@ -340,7 +340,7 @@ export function ResizeHandle({
     [isHorizontal, onRatioChange, onResizeStart, onResizeEnd, secondPaneMinWidth]
   )
 
-  // A focused hover lifts its pane over the gutter's transparent grab area.
+  // A visible hover lifts its pane over the gutter's transparent grab area.
   useEffect(() => {
     const handle = handleRef.current
     const container = handle?.parentElement
@@ -349,9 +349,11 @@ export function ResizeHandle({
     }
     const onCoveredGrab = (event: PointerEvent): void => {
       const { target, clientX, clientY } = event
-      const hover = document.activeElement?.closest('.monaco-resizable-hover')
-      const pane = hover?.closest('[data-tab-group-body-id]')
-      if (!(target instanceof Node) || !pane?.contains(target) || hover?.contains(target)) {
+      if (!(target instanceof Element) || target.closest('.monaco-resizable-hover')) {
+        return
+      }
+      const pane = target.closest('[data-tab-group-body-id]')
+      if (!pane?.querySelector('.monaco-resizable-hover[monaco-visible-content-widget]')) {
         return
       }
       const stack = document.elementsFromPoint(clientX, clientY)
