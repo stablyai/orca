@@ -175,8 +175,9 @@ export async function installPluginFromMarketplace(input: {
   requireMissing?: boolean
   expectedInstalledContentHash?: string
   /**
-   * Runs inside the serialized install queue only after guards/checkout/validation pass, before
-   * publish. Must not wait on the plugin service queue: an uninstall holds it while waiting here.
+   * Runs inside the serialized install queue after validation and publication's policy checks,
+   * right before the current pointer moves. Must not wait on the plugin service queue: an
+   * uninstall holds it while waiting here.
    */
   beforePublish?: (priorEntry: PluginLockEntry | null) => Promise<void>
 }): Promise<PluginInstallResult> {
