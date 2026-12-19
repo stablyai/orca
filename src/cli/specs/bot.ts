@@ -50,6 +50,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       ...BOT_NOTES,
       "What each is for is the first paragraph of its SOUL.md. `orca orchestration send --to bot:<name>` mails that bot's Chat.",
+      "`--json` also reports each bot's read-only `lookAround` and `memoryUpkeep` schedule state (`null` when its agent does not run that routine; omitted on older paired servers or shared views).",
       "It also lists paired servers' bots (`--on <server>`) and, on a paired server, its connected paired computers with the bots each lets this Orca ask (`--on-client <computer>`)."
     ]
   },
