@@ -17,6 +17,8 @@ export function useTaskPageSourceSummary(model: TaskPageSourceAvailabilityPrelud
     preflightStatusChecked,
     preflightStatusCurrent,
     preflightDescribesDesktop,
+    eligibleRepos,
+    ineligibleFolderGroups,
     selectedRepos,
     sourceOptions,
     taskSource,
@@ -136,9 +138,10 @@ export function useTaskPageSourceSummary(model: TaskPageSourceAvailabilityPrelud
     () =>
       getRepoBackedTaskEmptyState({
         provider: 'github',
-        selectedRepoCount: selectedRepos.length
+        selectedRepoCount: selectedRepos.length,
+        folderOnlyProjectCount: eligibleRepos.length === 0 ? ineligibleFolderGroups.length : 0
       }),
-    [selectedRepos.length]
+    [eligibleRepos.length, ineligibleFolderGroups.length, selectedRepos.length]
   )
   const nextModel = model as typeof model & {
     taskSourceAvailabilityNoticeByProvider: typeof taskSourceAvailabilityNoticeByProvider

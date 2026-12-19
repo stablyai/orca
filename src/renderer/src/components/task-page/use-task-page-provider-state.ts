@@ -17,6 +17,8 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
   const {
     settings,
     pageData,
+    eligibleRepos,
+    ineligibleFolderGroups,
     selectedRepos,
     visibleTaskProviders,
     preferredTaskSource,
@@ -85,9 +87,10 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
       getRepoBackedTaskEmptyState({
         provider: 'gitlab',
         selectedRepoCount: selectedRepos.length,
+        folderOnlyProjectCount: eligibleRepos.length === 0 ? ineligibleFolderGroups.length : 0,
         gitlabView
       }),
-    [gitlabView, selectedRepos.length]
+    [eligibleRepos.length, gitlabView, ineligibleFolderGroups.length, selectedRepos.length]
   )
   const gitlabFilterIsValid =
     gitlabView === 'issues'
