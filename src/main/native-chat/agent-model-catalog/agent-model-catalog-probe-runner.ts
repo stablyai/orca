@@ -99,8 +99,9 @@ async function runAgentModelCatalogListingOnce(
   const timeoutMs =
     options.timeoutMs === undefined ? AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS : options.timeoutMs
   throwIfStopped(options.signal, launch.command)
+  const maxOutputBytes = options.maxOutputBytes ?? AGENT_MODEL_CATALOG_PROBE_MAX_OUTPUT_BYTES
   const spawned = launch.bufferStdoutInFile
-    ? withFileBufferedStdout(launch, options.platform)
+    ? withFileBufferedStdout(launch, maxOutputBytes, options.platform)
     : launch
   const managed = spawnManagedProviderProcess(spawned, {
     site: options.site,
@@ -113,9 +114,7 @@ async function runAgentModelCatalogListingOnce(
   })
   const progressDecoder = options.onOutput ? new StringDecoder('utf8') : undefined
   const { child } = managed
-  const output = createOutputSink(
-    options.maxOutputBytes ?? AGENT_MODEL_CATALOG_PROBE_MAX_OUTPUT_BYTES
-  )
+  const output = createOutputSink(maxOutputBytes)
   const stderrDetail = (): string => providerStderrDetail(managed.stderrTail())
   let timer: ReturnType<typeof setTimeout> | undefined
   let partialTimer: ReturnType<typeof setTimeout> | undefined
