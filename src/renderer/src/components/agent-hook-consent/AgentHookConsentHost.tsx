@@ -74,8 +74,62 @@ function sendPromptShown(p: AgentHookConsentPresentation): void {
   })
 }
 
+/** Hides the card while another surface owns attention and revalidates it before showing again. */
+export function useConsentCardVisible(
+  presentation: AgentHookConsentPresentation,
+  suspended: boolean,
+  answering: boolean,
+  revision: string,
+  onStale: (snapshot: AgentHookConsentSnapshot | null) => void
+): boolean {
+  const [validated, setValidated] = useState(!suspended)
+  if (suspended && validated) {
+    setValidated(false)
+  }
+  const visible = validated && !suspended
+
+  // Why recheck: the answer may have changed elsewhere while the card was hidden.
+  useEffect(() => {
+    if (suspended || validated || answering) {
+      return
+    }
+    let live = true
+    void window.api.agentHookConsent
+      ?.read()
+      .catch(() => null)
+      .then((result) => {
+        if (!live) {
+          return
+        }
+        if (result?.status === 'active' && result.snapshot.revision === revision) {
+          setValidated(true)
+        } else {
+          onStale(result?.status === 'active' ? result.snapshot : null)
+        }
+      })
+    return () => {
+      live = false
+    }
+  }, [suspended, validated, answering, revision, onStale])
+
+  useEffect(() => {
+    if (!visible) {
+      return
+    }
+    const send = (): void => sendPromptShown(presentation)
+    send()
+    document.addEventListener('visibilitychange', send)
+    window.addEventListener('focus', send)
+    return () => {
+      document.removeEventListener('visibilitychange', send)
+      window.removeEventListener('focus', send)
+    }
+  }, [visible, presentation])
+  return visible
+}
+
 /** Asks one local agent at a time; others that start meanwhile wait and are re-offered after it closes. */
-export function AgentHookConsentHost(): React.JSX.Element | null {
+export function AgentHookConsentHost({ onDone }: { onDone: () => void }): React.JSX.Element | null {
   const [presentation, setPresentation] = useState<AgentHookConsentPresentation | null>(null)
   const busy = useAppStoreFields(
     ['activeContextualTourId', 'activeModal', 'contextualToursOnboardingVisible'],
@@ -113,10 +167,11 @@ export function AgentHookConsentHost(): React.JSX.Element | null {
     if (result?.status === 'inactive' || (result?.status === 'closed' && result.snapshot.prompt)) {
       q.stopped = true
       q.stop()
+      onDone()
       return
     }
     void showNext()
-  }, [busy])
+  }, [busy, onDone])
 
   useEffect(() => {
     void showNext()
@@ -137,38 +192,41 @@ export function AgentHookConsentHost(): React.JSX.Element | null {
     return () => q.stop()
   }, [])
 
-  useEffect(() => {
-    if (!presentation) {
-      return
-    }
-    const send = (): void => sendPromptShown(presentation)
-    send()
-    document.addEventListener('visibilitychange', send)
-    window.addEventListener('focus', send)
-    return () => {
-      document.removeEventListener('visibilitychange', send)
-      window.removeEventListener('focus', send)
-    }
-  }, [presentation])
+  const close = useCallback(
+    (snapshot: AgentHookConsentSnapshot | null) => {
+      const q = queue.current
+      setPresentation(null)
+      q.open = false
+      if (snapshot?.prompt) {
+        q.stopped = true
+        q.waiting = []
+        q.stop()
+        onDone()
+        return
+      }
+      void showNextRef.current()
+    },
+    [onDone]
+  )
 
-  const close = useCallback((snapshot: AgentHookConsentSnapshot | null) => {
-    const q = queue.current
-    setPresentation(null)
-    q.open = false
-    if (snapshot?.prompt) {
-      q.stopped = true
-      q.waiting = []
-      q.stop()
-      return
-    }
-    void showNextRef.current()
-  }, [])
+  // Why requeue: a fresh offer either asks again with current state or finds the question closed.
+  const stale = useCallback(
+    (snapshot: AgentHookConsentSnapshot | null) => {
+      if (presentation && !snapshot?.prompt) {
+        queue.current.waiting.unshift(presentation.offer.agent)
+      }
+      close(snapshot)
+    },
+    [presentation, close]
+  )
 
   return presentation ? (
     <AgentHookConsentCard
       key={presentation.offer.revision}
       presentation={presentation}
+      suspended={busy}
       onClose={close}
+      onStale={stale}
     />
   ) : null
 }

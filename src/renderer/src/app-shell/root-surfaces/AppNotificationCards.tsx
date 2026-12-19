@@ -4,7 +4,7 @@ import {
   agentCliPolicy
 } from '../../../../shared/updater/agent-cli-update-mode'
 import type { AppState } from '@/store/types'
-import { Suspense, useState, type JSX } from 'react'
+import { Suspense, useCallback, useEffect, useState, type JSX } from 'react'
 import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { CodexSharedSettingsNoticeCard } from '../../components/terminal-pane/provider-notices/codex-settings/CodexSharedSettingsNoticeCard'
@@ -16,7 +16,11 @@ import { WorkspaceCleanupRunCard } from '../../components/workspace-cleanup/remo
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { OverlayBoundary } from './app-root-surface-boundaries'
 import { useAppStore } from '../../store/index'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  subscribeAppStoreKeys,
+  useAppStoreFields,
+  useAppStoreKey
+} from '@/store/use-app-store-keys'
 import { selectOnboardingSettled } from '@/store/onboarding/onboarding-settled-gate'
 
 const AgentCliUpdateCard = lazy(() =>
@@ -52,22 +56,55 @@ const AgentHookConsentHost =
       )
     : null
 
+type AgentHookConsentRouteState = Pick<AppState, 'settings'>
+
 // Why inline fields: importing the consent helpers would move their chunk into everyone's boot graph.
+// The birth record and the whole-computer answer never revert, so a settled "no" holds all session.
+function readAgentHookConsentCandidate(s: AgentHookConsentRouteState): boolean | null {
+  if (!s.settings) {
+    return null
+  }
+  const admission = s.settings.agentHookAdmission
+  return admission?.version === 2 && admission.state === 'new' && !s.settings.agentHookPrompt
+}
+
 function isAgentHookConsentDue(
   s: Pick<AppState, 'settings' | 'persistedUIReady' | 'onboardingSettled'>
 ): boolean {
-  const admission = s.settings?.agentHookAdmission
   return (
     selectOnboardingSettled(s) &&
-    admission?.version === 2 &&
-    admission.state === 'new' &&
-    !s.settings?.agentHookPrompt &&
+    readAgentHookConsentCandidate(s) === true &&
     s.settings?.agentStatusHooksEnabled !== false
   )
 }
 
 /** Mounts the hooks question only for an undecided new profile, so other users load nothing. */
 function AgentHookConsentSlot(): JSX.Element | null {
+  if (!window.api?.agentHookConsent || !isMainWindow() || isPairedWebClientWindow()) {
+    return null
+  }
+  return <AgentHookConsentCandidateGate />
+}
+
+// Why not a keyed hook: existing profiles must hold no subscription once settings load.
+function AgentHookConsentCandidateGate(): JSX.Element | null {
+  const [candidate, setCandidate] = useState(() =>
+    readAgentHookConsentCandidate(useAppStore.getState())
+  )
+  useEffect(() => {
+    if (candidate !== null) {
+      return
+    }
+    const check = (): void => setCandidate(readAgentHookConsentCandidate(useAppStore.getState()))
+    const unsubscribe = subscribeAppStoreKeys(['settings'], check)
+    check()
+    return unsubscribe
+  }, [candidate])
+  const finish = useCallback(() => setCandidate(false), [])
+  return candidate ? <AgentHookConsentMount onDone={finish} /> : null
+}
+
+function AgentHookConsentMount({ onDone }: { onDone: () => void }): JSX.Element | null {
   const activeView = useAppStoreKey('activeView')
   const due = useAppStoreFields(
     ['settings', 'persistedUIReady', 'onboardingSettled'],
@@ -78,19 +115,13 @@ function AgentHookConsentSlot(): JSX.Element | null {
   if (due && !mounted) {
     setMounted(true)
   }
-  if (
-    !mounted ||
-    !AgentHookConsentHost ||
-    !window.api?.agentHookConsent ||
-    !isMainWindow() ||
-    isPairedWebClientWindow()
-  ) {
+  if (!mounted || !AgentHookConsentHost) {
     return null
   }
   return (
     <Suspense fallback={null}>
       <OverlayBoundary boundaryId="overlay.agent-hook-consent" resetKey={activeView}>
-        <AgentHookConsentHost />
+        <AgentHookConsentHost onDone={onDone} />
       </OverlayBoundary>
     </Suspense>
   )

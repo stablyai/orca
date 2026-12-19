@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { CircleAlert, CircleCheck, Loader2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { INLINE_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
 import { Card, CardDescription, CardTitle } from '@/components/ui/card'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -26,7 +27,8 @@ import {
 import {
   CONSENT_CONTEXT,
   trackConsentAction,
-  type AgentHookConsentPresentation
+  type AgentHookConsentPresentation,
+  useConsentCardVisible
 } from './AgentHookConsentHost'
 
 const SUCCESS_CLOSE_MS = 4000
@@ -34,7 +36,11 @@ const SUCCESS_CLOSE_MS = 4000
 type View =
   | { kind: 'ask' }
   | { kind: 'done'; agents: AgentHookConsentTarget[] }
-  | { kind: 'failed'; failures: AgentHookConsentInstallRow[]; agents: AgentHookConsentTarget[] }
+  | { kind: 'failed'; failures: AgentHookConsentInstallRow[]; installed: AgentHookConsentTarget[] }
+
+// Why partial counts: managed hooks are written and only await the agent's own approval.
+const isInstalled = (row: AgentHookConsentInstallRow): boolean =>
+  !isAgentHookInstallFailure(row) && (row.state === 'installed' || row.state === 'partial')
 
 export const agentNames = (agents: readonly AgentHookConsentTarget[]): string =>
   agents.map((agent) => formatAgentProductName(agent)).join(', ')
@@ -102,10 +108,15 @@ async function answerEach(
 
 export function AgentHookConsentCard({
   presentation,
-  onClose
+  suspended,
+  onClose,
+  onStale
 }: {
   presentation: AgentHookConsentPresentation
+  /** A tour, modal or onboarding owns attention; hide without losing the card's state. */
+  suspended: boolean
   onClose: (snapshot: AgentHookConsentSnapshot | null) => void
+  onStale: (snapshot: AgentHookConsentSnapshot | null) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { offer } = presentation
@@ -113,6 +124,13 @@ export function AgentHookConsentCard({
   const [view, setView] = useState<View>({ kind: 'ask' })
   const [snapshot, setSnapshot] = useState<AgentHookConsentSnapshot>(offer.snapshot)
   const [working, setWorking] = useState<'install' | 'other' | null>(null)
+  const visible = useConsentCardVisible(
+    presentation,
+    suspended,
+    working !== null,
+    snapshot.revision,
+    onStale
+  )
 
   useEffect(() => {
     if (view.kind !== 'done') {
@@ -145,10 +163,26 @@ export function AgentHookConsentCard({
 
   const showInstallResult = (
     rows: AgentHookConsentInstallRow[],
-    agents: AgentHookConsentTarget[]
+    attempted: readonly AgentHookConsentTarget[],
+    alreadyInstalled: AgentHookConsentTarget[]
   ) => {
-    const failures = rows.filter(isAgentHookInstallFailure)
-    setView(failures.length > 0 ? { kind: 'failed', failures, agents } : { kind: 'done', agents })
+    const installed = [...alreadyInstalled]
+    const failures: AgentHookConsentInstallRow[] = []
+    for (const agent of attempted) {
+      const row = rows.find((r) => r.agent === agent)
+      if (row && isInstalled(row)) {
+        installed.push(agent)
+      } else {
+        failures.push(
+          row ?? { agent, state: 'not_installed', managedHooksPresent: false, configPath: '' }
+        )
+      }
+    }
+    setView(
+      failures.length > 0
+        ? { kind: 'failed', failures, installed }
+        : { kind: 'done', agents: installed }
+    )
   }
 
   const install = async (): Promise<void> => {
@@ -156,19 +190,18 @@ export function AgentHookConsentCard({
     trackConsentAction(presentation, choice)
     const result = await run('install', choice, [offer.agent], offer.revision)
     if (result) {
-      showInstallResult(result.rows, all ? offer.agents : [offer.agent])
+      showInstallResult(result.rows, all ? offer.agents : [offer.agent], [])
     }
   }
 
-  const retry = async (failed: AgentHookConsentInstallRow[], agents: AgentHookConsentTarget[]) => {
-    const result = await run(
-      'install',
-      'install',
-      failed.map((row) => row.agent),
-      snapshot.revision
-    )
+  const retry = async (
+    failed: AgentHookConsentInstallRow[],
+    installed: AgentHookConsentTarget[]
+  ) => {
+    const agents = failed.map((row) => row.agent)
+    const result = await run('install', 'install', agents, snapshot.revision)
     if (result) {
-      showInstallResult(result.rows, agents)
+      showInstallResult(result.rows, agents, installed)
     }
   }
 
@@ -186,8 +219,8 @@ export function AgentHookConsentCard({
       return
     }
     onClose(result.snapshot)
-    // Why only present hooks: a file Orca couldn't read never received them, so the decline stands.
-    const leftovers = result.rows.filter((row) => row.managedHooksPresent)
+    // Why: a failed cleanup can't prove absence; an unreadable file that never got hooks is clean.
+    const leftovers = result.rows.filter((row) => row.managedHooksPresent || row.state === 'error')
     const settings = openAgentSettingsAction(undefined, t)
     const action = {
       ...settings,
@@ -201,7 +234,7 @@ export function AgentHookConsentCard({
         t('agentHookConsent.removeFailed', 'Couldn’t remove hooks for {{agent}}', {
           agent: agentNames(leftovers.map((row) => row.agent))
         }),
-        { action }
+        { action, classNames: INLINE_ACTION_CLASS_NAMES }
       )
       return
     }
@@ -214,7 +247,8 @@ export function AgentHookConsentCard({
           'agentHookConsent.declined.description',
           'Install them anytime in Settings › Agents.'
         ),
-        action
+        action,
+        classNames: INLINE_ACTION_CLASS_NAMES
       }
     )
   }
@@ -291,7 +325,7 @@ export function AgentHookConsentCard({
       size="notice"
       role="complementary"
       aria-labelledby="agent-hook-consent-title"
-      className="gap-3 p-5"
+      className={cn('gap-3 p-5', !visible && 'hidden')}
     >
       <div>
         <div className="flex items-start gap-2">
@@ -352,7 +386,7 @@ export function AgentHookConsentCard({
             className="ml-auto text-[13px]"
             disabled={busy}
             onClick={() =>
-              void (view.kind === 'failed' ? retry(view.failures, view.agents) : install())
+              void (view.kind === 'failed' ? retry(view.failures, view.installed) : install())
             }
           >
             <span className="inline-grid place-items-center">
