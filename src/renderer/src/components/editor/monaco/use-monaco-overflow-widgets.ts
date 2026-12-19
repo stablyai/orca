@@ -1,5 +1,4 @@
 import { useContext, useState } from 'react'
-import type { Monaco } from '@monaco-editor/react'
 import type { editor } from 'monaco-editor'
 import { OverlayFocusScope } from '@/components/ui/use-overlay-focus-scope'
 
@@ -17,22 +16,16 @@ export function useMonacoOverflowWidgetOptions() {
   return options
 }
 
-export function mountEditor<T extends editor.ICodeEditor | editor.IDiffEditor>(
-  instance: T,
-  monaco: Monaco,
-  options: Pick<editor.IEditorConstructionOptions, 'overflowWidgetsDomNode'>,
-  onMount: (instance: T, monaco: Monaco) => void
+export function mountMonacoOverflowWidgets(
+  instance: editor.ICodeEditor,
+  host: HTMLElement | undefined
 ) {
-  const host = options.overflowWidgetsDomNode
-  if (host) {
-    const container = instance.getContainerDomNode()
-    // Escape pane clipping without leaving the floating workspace's stacking context.
-    const parent =
-      container.closest('[data-floating-terminal-panel]') ?? container.ownerDocument.body
-    parent.appendChild(host)
-    // Monaco's diff wrapper does not fire onDidDispose, but its code editors do.
-    const owner = 'getModifiedEditor' in instance ? instance.getModifiedEditor() : instance
-    owner.onDidDispose(() => host.remove())
+  if (!host) {
+    return
   }
-  onMount(instance, monaco)
+  const container = instance.getContainerDomNode()
+  // Escape pane clipping without leaving the floating workspace's stacking context.
+  const parent = container.closest('[data-floating-terminal-panel]') ?? container.ownerDocument.body
+  parent.appendChild(host)
+  instance.onDidDispose(() => host.remove())
 }

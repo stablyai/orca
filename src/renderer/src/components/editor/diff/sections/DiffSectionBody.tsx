@@ -20,7 +20,7 @@ import {
 } from '../monaco-view/diff-editor-word-wrap-options'
 import {
   useMonacoOverflowWidgetOptions,
-  mountEditor
+  mountMonacoOverflowWidgets
 } from '../../monaco/use-monaco-overflow-widgets'
 import { monacoFindOptions } from '../../monaco/monaco-find-options'
 import { buildEditorUnicodeHighlightOptions } from '../../monaco/editor-unicode-highlight-options'
@@ -123,9 +123,11 @@ export function DiffSectionBody({
     ? diffModelText(section.modifiedContent, diffSectionHasBom(section))
     : section.modifiedContent
   const handleEditorMount: DiffOnMount = (diffEditor, monaco) => {
+    const modifiedEditor = diffEditor.getModifiedEditor()
+    mountMonacoOverflowWidgets(modifiedEditor, widgetOptions?.overflowWidgetsDomNode)
     diffEditorRef.current = diffEditor
     if (isEditable) {
-      restoreDiffLeadingCharacter(diffEditor.getModifiedEditor().getModel(), modified)
+      restoreDiffLeadingCharacter(modifiedEditor.getModel(), modified)
     }
     applyModelLanguage(
       [diffEditor.getModel()?.original, diffEditor.getModel()?.modified],
@@ -134,7 +136,7 @@ export function DiffSectionBody({
     )
     const cleanupHorizontalWheelScroll = installDiffEditorHorizontalWheelScroll(diffEditor)
     const cleanupCursorReveal = installCombinedDiffCursorReveal(diffEditor)
-    diffEditor.getModifiedEditor().onDidDispose(() => {
+    modifiedEditor.onDidDispose(() => {
       cleanupHorizontalWheelScroll()
       cleanupCursorReveal()
       if (diffEditorRef.current !== diffEditor) {
@@ -273,7 +275,7 @@ export function DiffSectionBody({
           modified={modified}
           theme={monacoTheme}
           loading={t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
-          onMount={(ed, api) => mountEditor(ed, api, editorOptions, handleEditorMount)}
+          onMount={handleEditorMount}
           // The React wrapper may dispose models before widgets; retain them through teardown and dispose unattached models next tick.
           originalModelPath={`${modelPathBase}:original`}
           modifiedModelPath={`${modelPathBase}:modified`}

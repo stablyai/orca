@@ -21,6 +21,7 @@ import {
   type WorkspaceResource
 } from '@/lib/workspace/ownership/workspace-copy-owner'
 import { getMonacoAutoHeightForContent, isMonacoAutoHeightCapped } from './monaco-auto-height'
+import { monacoFindOptions } from './monaco-find-options'
 import { MONACO_CARD_INSET_CLASS, MONACO_TOP_PADDING } from './monaco-surface-insets'
 import { buildEditorUnicodeHighlightOptions } from './editor-unicode-highlight-options'
 import { useMonacoRevealScheduler } from './use-monaco-reveal-scheduler'
@@ -31,8 +32,6 @@ import { useMonacoMarkdownAnnotations } from '../markdown-source-tools/monaco/us
 import { useMonacoEditorDecorations } from './use-monaco-editor-decorations'
 import { useMonacoGitBlame } from '../blame/use-monaco-git-blame'
 import { useMonacoEditorMount } from './use-monaco-editor-mount'
-import { monacoFindOptions } from './monaco-find-options'
-import { useMonacoOverflowWidgetOptions, mountEditor } from './use-monaco-overflow-widgets'
 import { snapshotMonacoViewState } from './monaco-view-state-persistence'
 import { useEditorAutoFocusOwnerRef } from '../commands/editor-command-owner-context'
 import { useMountedEditorPendingFocus } from '../commands/pending-editor-focus-request'
@@ -251,7 +250,7 @@ export default function MonacoEditor({
     conflictDecorationsEnabled
   })
 
-  const handleMount = useMonacoEditorMount({
+  const { handleMount, widgetOptions } = useMonacoEditorMount({
     fileId,
     filePath,
     modelOwnerKey,
@@ -324,13 +323,11 @@ export default function MonacoEditor({
     viewStateId
   ])
 
-  const widgetOptions = useMonacoOverflowWidgetOptions()
   // Memoize options so @monaco-editor/react does not call editor.updateOptions() on every keystroke.
   const editorOptions = useMemo(
     () => ({
       dropIntoEditor: { enabled: false },
       ...widgetOptions,
-      find: monacoFindOptions,
       // This global option also affects diff and Peek; it is defense in depth, not protection from Monarch embedding recursion below the cap.
       maxTokenizationLineLength: MAX_TOKENIZATION_LINE_LENGTH,
       // Monaco 0.55 forcibly disables diff sub-editor minimaps; only file editors honor this setting.
@@ -355,6 +352,7 @@ export default function MonacoEditor({
       smoothScrolling: true,
       cursorSmoothCaretAnimation: 'off' as const,
       padding: autoHeight ? { top: 0 } : MONACO_TOP_PADDING,
+      find: monacoFindOptions,
       // Monaco owns rendered lines, so its selection clipboard must enforce the app opt-out independently of the global DOM hook.
       selectionClipboard
     }),
@@ -398,7 +396,7 @@ export default function MonacoEditor({
         defaultValue={content}
         theme={monacoTheme}
         loading={t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
-        onMount={(ed, api) => mountEditor(ed, api, editorOptions, handleMount)}
+        onMount={handleMount}
         options={editorOptions}
         // Build a model URI because the React wrapper’s Uri.parse treats Windows drive letters as schemes.
         path={modelUri}

@@ -42,7 +42,7 @@ import {
   useDiffModelLineEnding
 } from './diff-model-line-ending'
 import { useOpenFileNewModelLineEnding } from '../../model-lifetime/buffer-text/editor-new-model-line-ending'
-import { mountEditor } from '../../monaco/use-monaco-overflow-widgets'
+import { mountMonacoOverflowWidgets } from '../../monaco/use-monaco-overflow-widgets'
 import { useDiffViewerEditorOptions } from './use-diff-viewer-editor-options'
 import { useDiffViewerOptionSync } from './use-diff-viewer-option-sync'
 import { diffModelContents } from './diff-model-file-text'
@@ -258,6 +258,7 @@ export default function DiffViewer({
     onEnterFallback: handleEnterLargeDiffFallback
   })
 
+  const editorOptions = useDiffViewerEditorOptions(language, editable, sideBySide, diffWordWrap)
   const handleMount: DiffOnMount = useCallback(
     (diffEditor, monaco) => {
       diffEditorRef.current = diffEditor
@@ -278,6 +279,7 @@ export default function DiffViewer({
 
       const originalEditor = diffEditor.getOriginalEditor()
       const modifiedEditor = diffEditor.getModifiedEditor()
+      mountMonacoOverflowWidgets(modifiedEditor, editorOptions.overflowWidgetsDomNode)
       modifiedEditor.onDidDispose(() => {
         if (diffEditorRef.current !== diffEditor) {
           return
@@ -336,6 +338,7 @@ export default function DiffViewer({
     },
     [
       autoFocusOwnerRef,
+      editorOptions.overflowWidgetsDomNode,
       editable,
       setupCopy,
       modelKey,
@@ -374,7 +377,6 @@ export default function DiffViewer({
     diffWordWrap,
     transientModelKey: disposeModelsOnUnmount ? modelKey : null
   })
-  const editorOptions = useDiffViewerEditorOptions(language, editable, sideBySide, diffWordWrap)
 
   return (
     // Why: the overview ruler column is unpainted; it shows this editor surface, not the app's.
@@ -406,7 +408,7 @@ export default function DiffViewer({
             modified={contents.modelText}
             theme={monacoTheme}
             loading={t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
-            onMount={(ed, api) => mountEditor(ed, api, editorOptions, handleMount)}
+            onMount={handleMount}
             // Tab-owned models preserve modified undo across Changes-mode HEAD rotations.
             originalModelPath={currentDiffModelPaths.originalModelPath}
             modifiedModelPath={currentDiffModelPaths.modifiedModelPath}
