@@ -4,6 +4,7 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
   OPENCODE_RESUME_PREFERENCES_REFUSAL,
+  type AgentSessionExecutionClaim,
   type AgentLaunchPreferences,
   type RuntimeAgentSessionRpcCaller,
   type RuntimeEnsureAgentSessionRequest,
@@ -13,6 +14,10 @@ import {
   canonicalizeAgentSessionIdentity,
   type ProviderExecutionNamespace
 } from '../../agent-session/ownership/agent-session-claim-identity'
+import { agentSessionClaimKey } from '../../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner-snapshot'
+import { assertClientConnected } from '../../client/runtime-client-disconnect'
+import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
+import { createIdempotentCallback } from '../../terminal/launch/pty-spawn-commit-callback'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-resume-startup'
 import {
@@ -124,6 +129,45 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
     })
   }
 
+  private readonly sessionResumes = new Map<string, PrioritySemaphore>()
+
+  private enabledResumeSettings(agent: TuiAgent) {
+    if (!this.store) {
+      throw new Error('runtime_unavailable')
+    }
+    const settings = this.store.getSettings()
+    if (!isTuiAgentEnabled(agent, settings.disabledTuiAgents)) {
+      throw new Error('Selected agent is disabled. Choose an enabled agent before resuming.')
+    }
+    return settings
+  }
+
+  protected async acquireSessionRegistration(
+    claim: AgentSessionExecutionClaim,
+    signal: AbortSignal | undefined,
+    onWait: () => void
+  ) {
+    assertClientConnected(signal)
+    const key = `${agentSessionClaimKey(claim)}:${claim.worktreeScopeDigest}`
+    let queue = this.sessionResumes.get(key)
+    if (queue) {
+      onWait()
+    } else {
+      queue = new PrioritySemaphore(1)
+      this.sessionResumes.set(key, queue)
+    }
+    const release = await queue.acquire(0, signal).catch((error: unknown) => {
+      assertClientConnected(signal)
+      throw error
+    })
+    return createIdempotentCallback(() => {
+      if (queue.pendingCount === 0) {
+        this.sessionResumes.delete(key)
+      }
+      release()
+    })
+  }
+
   async ensureAgentSession(
     request: RuntimeEnsureAgentSessionRequest,
     _caller: RuntimeAgentSessionRpcCaller = {}
@@ -160,10 +204,7 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
       identity,
       canonicalWorktreeId: workspace.id
     })
-    const settings = this.store.getSettings()
-    if (!isTuiAgentEnabled(request.agent, settings.disabledTuiAgents)) {
-      throw new Error('Selected agent is disabled. Choose an enabled agent before resuming.')
-    }
+    const settings = this.enabledResumeSettings(request.agent)
     const launchRuntime = this.resolveAgentLaunchRuntime(workspace, request.agent)
     const { platform } = launchRuntime
     const shell = agentLaunchQuotingShell(launchRuntime)
@@ -197,9 +238,7 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
     if (!startup) {
       throw new Error('agent_session_identity_required')
     }
-    if (_caller.signal?.aborted) {
-      throw new Error('client_disconnected')
-    }
+    assertClientConnected(_caller.signal)
     const terminal = await this.createTerminal(`id:${workspace.id}`, {
       ...(_caller.holder ? { holder: _caller.holder } : {}),
       // Only the agent-session RPC reaches here: the caller's own act.
@@ -221,6 +260,10 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
       tabId: request.placement?.tabId,
       leafId: request.placement?.leafId,
       agentSessionClaim: claim,
+      // An enabled request may still reattach if the agent is disabled while waiting.
+      onBeforeProviderSpawn: () => {
+        this.enabledResumeSettings(request.agent)
+      },
       ...(request.spawnIntent ? { spawnIntent: request.spawnIntent } : {}),
       signal: _caller.signal
     })
