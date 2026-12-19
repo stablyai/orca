@@ -142,6 +142,8 @@ jobs:
             test -s "$f" || { echo "::error::Missing $f"; exit 1; }
           done
           grep -q "^version: $VERSION$" dist/latest.yml
+          # Clients since v1.4.345 read the Windows bridge channel (stable.yml); pre-bridge ones read latest.yml.
+          cp dist/latest.yml dist/stable.yml
 
       - name: Keep the dry-run installer
         if: env.DRY_RUN == '1'
@@ -152,6 +154,7 @@ jobs:
             dist/topo-windows-setup.exe
             dist/topo-windows-setup.exe.blockmap
             dist/latest.yml
+            dist/stable.yml
           retention-days: 3
           compression-level: 0
 
@@ -162,7 +165,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber \
-            dist/topo-windows-setup.exe dist/topo-windows-setup.exe.blockmap dist/latest.yml
+            dist/topo-windows-setup.exe dist/topo-windows-setup.exe.blockmap dist/latest.yml dist/stable.yml
 
       - name: Upload optional Bun AOT runtime asset
         if: env.DRY_RUN != '1'
@@ -187,4 +190,4 @@ jobs:
           TOPO_DOWNLOADS_UPLOAD_TOKEN: ${{ secrets.TOPO_DOWNLOADS_UPLOAD_TOKEN }}
         run: |
           node config/scripts/release/publication/upload-release-downloads.mjs --version "$VERSION" \
-            dist/topo-windows-setup.exe dist/topo-windows-setup.exe.blockmap dist/latest.yml
+            dist/topo-windows-setup.exe dist/topo-windows-setup.exe.blockmap dist/latest.yml dist/stable.yml
