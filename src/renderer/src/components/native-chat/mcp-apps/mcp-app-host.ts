@@ -210,6 +210,17 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
         return
       }
       const requestId = isId(data.id) && typeof data.method === 'string' ? data.id : undefined
+      // Only teardown replies and cancellation can still affect this closing host.
+      if (
+        hostRequests.size &&
+        typeof data.method === 'string' &&
+        data.method !== 'notifications/cancelled'
+      ) {
+        if (requestId !== undefined) {
+          fail(requestId, -32000, 'The app is closing.')
+        }
+        return
+      }
       const limit =
         data.method === 'ui/download-file' ? MAX_DOWNLOAD_MESSAGE_CHARS : MAX_MESSAGE_CHARS
       let json = ''
