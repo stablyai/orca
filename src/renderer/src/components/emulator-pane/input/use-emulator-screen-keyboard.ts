@@ -67,7 +67,8 @@ export function useEmulatorScreenKeyboard({
           : null,
       typeText: async (text) => {
         if (worktreeId !== null) {
-          return typeEmulatorText(worktreeId, text)
+          await typeEmulatorText(worktreeId, text)
+          return
         }
         if (!sendSimulatorText(text)) {
           showSharedSimulatorTextUnavailable()

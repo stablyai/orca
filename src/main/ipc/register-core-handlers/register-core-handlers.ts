@@ -205,10 +205,10 @@ export async function registerCoreHandlers(
             wsUrl: info.wsUrl,
             typeSimulator: async (text: string) => {
               const bridge = runtime.getEmulatorBridge()
-              if (!bridge || bridge.getIosVideoStreamUrl(info.deviceUdid) !== url) {
+              if (!bridge) {
                 throw new Error('The shared simulator session ended.')
               }
-              await bridge.type(text, { device: info.deviceUdid })
+              await bridge.typeSharedSimulator(info, text)
             }
           }
         }

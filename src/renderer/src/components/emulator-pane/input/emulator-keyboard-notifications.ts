@@ -6,7 +6,7 @@ export function showSharedSimulatorTextUnavailable(): void {
   toast.error(
     translate(
       'emulator.sharedSimulator.textUnavailable',
-      'Shared simulators support individual keys only. Paste and composed text are unavailable.'
+      'This text could not be sent to the shared simulator. Clipboard paste is unavailable.'
     ),
     { id: 'shared-simulator-text' }
   )

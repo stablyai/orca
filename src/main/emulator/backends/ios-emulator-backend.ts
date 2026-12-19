@@ -156,14 +156,14 @@ export class IosEmulatorBackend implements EmulatorBackend {
     await sendEmulatorGestureSequence(wsUrl, points)
   }
 
-  async type(deviceId: string, text: string, paste = false): Promise<void> {
+  async type(deviceId: string, text: string, paste = false, sharedWsUrl?: string): Promise<void> {
     const udid = await this.resolveDeviceId(deviceId)
     await assertSimulatorInputNotShadowedByDeviceHub(udid)
     await typeSimulatorText({
       udid,
       text,
       paste,
-      wsUrl: this.helperWsUrl(udid),
+      wsUrl: sharedWsUrl ?? this.helperWsUrl(udid),
       // `--` keeps text such as "--help" from being read as a serve-sim option.
       usHardwareKeyboard: () => this.hardwareKeyboardSync.isUSHardwareKeyboard(udid),
       typeKeys: () => this.execServeSim(['type', '-d', udid, '--', text]),
