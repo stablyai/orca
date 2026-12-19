@@ -8,6 +8,10 @@ import {
   type StyleCaches
 } from '../native-chat/input/quotes/selection-dom-visibility'
 import {
+  listItemMarker,
+  selectionIncludesListItemStart
+} from '../native-chat/input/quotes/selection-list-markers'
+import {
   boundaryChild,
   collectSelectedFormulas,
   formulaHasVisibleOverlap,
@@ -61,7 +65,10 @@ function serializeSelectionRange(
   if (requireFormula && !formulas.length) {
     return null
   }
-  return serializeRangeWithFormulas(range, container, formulas, caches)
+  // The walker visits children, so start above a single selected item when possible.
+  const list = container.closest('li')?.parentElement
+  const scope = list && root.contains(list) ? list : container
+  return serializeRangeWithFormulas(range, scope, formulas, caches)
 }
 
 /** Puts the selection on the clipboard as {@link markdownMathSelectionText} when it holds a formula. */
@@ -123,6 +130,7 @@ function serializeRangeWithFormulas(
   }
   const out: SelectionText = {
     parts: [],
+    pendingMarkers: [],
     lastChar: '',
     lineBreaks: 0,
     space: false,
@@ -176,6 +184,7 @@ const HIDDEN_SELECTOR =
 
 /** Separators are held as pending state so adjacent block edges share one break, like native copy. */
 type SelectionText = {
+  pendingMarkers: string[]
   parts: string[]
   lastChar: string
   lineBreaks: number
@@ -262,6 +271,12 @@ function appendSelectionText(
   }
   const lineBreaks = LINE_BLOCK_TAGS.has(node.tagName) ? 1 : 0
   out.lineBreaks = Math.max(out.lineBreaks, lineBreaks)
+  // Keep ancestor markers pending until the first visible text, even inside a nested list.
+  const queueMarker =
+    node.tagName === 'LI' && selectionIncludesListItemStart(node, range, contained)
+  if (queueMarker) {
+    out.pendingMarkers.push(listItemMarker(node))
+  }
   if (isClosedDetails(node)) {
     const summary = firstDirectSummary(node, out.caches)
     if (summary && (contained || range.intersectsNode(summary))) {
@@ -273,6 +288,9 @@ function appendSelectionText(
     }
   } else {
     appendSelectedChildren(node, range, out)
+  }
+  if (queueMarker) {
+    out.pendingMarkers.pop()
   }
   out.lineBreaks = Math.max(out.lineBreaks, node.tagName === 'P' ? 2 : lineBreaks)
 }
@@ -289,6 +307,14 @@ function appendText(out: SelectionText, value: string): void {
     } else if (out.space && out.lastChar !== '\t' && out.lastChar !== '\n') {
       out.parts.push(' ')
     }
+  }
+  if (out.pendingMarkers.length) {
+    const current = out.pendingMarkers.pop()!
+    for (const ancestor of out.pendingMarkers) {
+      out.parts.push(ancestor.trimEnd(), '\n')
+    }
+    out.parts.push(current)
+    out.pendingMarkers.length = 0
   }
   out.parts.push(value)
   out.lastChar = value.slice(-1)

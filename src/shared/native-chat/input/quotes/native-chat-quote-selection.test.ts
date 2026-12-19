@@ -204,7 +204,7 @@ describe('nativeChatSelectionText and copyNativeChatSelection', () => {
     ulRange.setStart(item, 0)
     ulRange.setEnd(trailingDomNewline, 1)
     expect(nativeChatSelectionText(setDocumentSelection(ulRange, 'Item one\n\n'), root)).toBe(
-      'Item one'
+      '- Item one'
     )
 
     // Closed <details> body (<pre> or direct text) must not leak onto <summary>.
@@ -235,6 +235,76 @@ describe('nativeChatSelectionText and copyNativeChatSelection', () => {
     shownRange.setEnd(afterText, 0)
     expect(nativeChatSelectionText(setDocumentSelection(shownRange, 'shown\n\n'), root)).toBe(
       'shown\n'
+    )
+  })
+
+  it('serializes only selected list markers alongside their first visible text', () => {
+    const root = document.createElement('div')
+    root.innerHTML =
+      '<ol start="0"><li><p>First</p></li><li value="0"><p>Reset</p></li><li><p>Next</p></li></ol>'
+    document.body.append(root)
+    const [first, reset, next] = Array.from(root.querySelectorAll('p'), firstText)
+    function quote(start: Text, offset: number, end: Text, endOffset: number): string {
+      const range = document.createRange()
+      range.setStart(start, offset)
+      range.setEnd(end, endOffset)
+      return nativeChatSelectionText(setDocumentSelection(range, 'ignored'), root)
+    }
+
+    expect(quote(first, 0, first, first.length)).toBe('0. First')
+    expect(quote(first, 1, first, first.length)).toBe('irst')
+    expect(quote(first, 0, reset, 0)).toBe('0. First')
+    expect(quote(first, 0, next, next.length)).toBe('0. First\n\n0. Reset\n\n1. Next')
+
+    root.innerHTML = '<ul><li>lead</li><li><ul><li>child</li></ul>after</li></ul>'
+    const lead = firstText(root.querySelector('li')!)
+    const child = firstText(root.querySelector('li li')!)
+    const after = root.querySelector('ul > li:nth-child(2)')!.lastChild
+    if (!(after instanceof Text)) {
+      throw new Error('Expected text after the nested list')
+    }
+    expect(quote(lead, 0, child, 0)).toBe('- lead')
+    expect(quote(lead, 0, after, after.length)).toBe('- lead\n-\n  - child\nafter')
+  })
+
+  it('preserves bullet, nested, and numbered list markers when quoting a selection', () => {
+    const root = document.createElement('div')
+    root.innerHTML = `
+      <ul>
+        <li>#57408 is open and proposes exactly this.</li>
+        <li>Merged PR #65481 shows the flow.
+          <ul>
+            <li>Nested detail</li>
+          </ul>
+        </li>
+      </ul>
+      <ol start="2">
+        <li>Second</li>
+        <li>Third</li>
+      </ol>
+    `
+    document.body.append(root)
+
+    const first = firstText(root.querySelector('ul > li')!)
+    const nested = firstText(root.querySelector('ul ul li')!)
+    const bullets = document.createRange()
+    bullets.setStart(first, 0)
+    bullets.setEnd(nested, nested.length)
+    expect(nativeChatSelectionText(setDocumentSelection(bullets, 'ignored'), root)).toBe(
+      [
+        '- #57408 is open and proposes exactly this.',
+        '- Merged PR #65481 shows the flow.',
+        '  - Nested detail'
+      ].join('\n')
+    )
+
+    const second = firstText(root.querySelector('ol li')!)
+    const third = firstText(root.querySelectorAll('ol li')[1]!)
+    const numbered = document.createRange()
+    numbered.setStart(second, 0)
+    numbered.setEnd(third, third.length)
+    expect(nativeChatSelectionText(setDocumentSelection(numbered, 'ignored'), root)).toBe(
+      '2. Second\n3. Third'
     )
   })
 
