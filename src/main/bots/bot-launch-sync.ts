@@ -4,7 +4,7 @@ import {
   isExternalStagedTarget,
   type AgentSessionChangeOrigin
 } from '../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import { botGroupRoomMembers, isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botHomes } from '../../shared/bots/bot-home-of'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -12,11 +12,23 @@ import type { LaunchOptionsStageTarget } from '../runtime/agent-session/records/
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { workspaceConversationKeys } from '../runtime/agent-session/records/agent-session-conversation-key-index'
 import { botHomeRootOf } from './bot-home-chat-name'
-import { botDefaultTarget } from './bot-provider-switch-sync'
-import { botEffectiveLaunchOptions } from './bot-start-options'
+import { botDefaultTarget, followsGroupDefault } from './bot-provider-switch-sync'
+import { botEffectiveLaunchOptions, botLaunchOptionsMatch } from './bot-start-options'
 import { requireStructuredHost } from './bot-structured-host'
 
 const launchSyncQueues = new Map<string, Promise<void>>()
+
+function currentGroupSessions(runtime: OrcaRuntimeService, botId: string): Set<string> {
+  const db = runtime.getOrchestrationDb()
+  const groups = db.botGroupStorageState() === 'populated' ? db.listBotGroups() : []
+  return new Set(
+    groups
+      .flatMap(botGroupRoomMembers)
+      .flat()
+      .filter((member) => member.botId === botId)
+      .map((member) => member.sessionId)
+  )
+}
 
 function excludedNonHomeRoots(
   runtime: OrcaRuntimeService,
@@ -74,12 +86,11 @@ export function syncBotLaunchOptions(
       const ownerHomeRoot = bot.chatSessionId ? rootOf(bot.chatSessionId) : null
       const { store } = host.deps
       const skip = (id: string) =>
-        isBotGroupMemberSession(id) ||
-        store.deletedChats.hasSession(id) ||
-        store.isSessionUnreadable(id)
+        store.deletedChats.hasSession(id) || store.isSessionUnreadable(id)
+      let groupSessions: Set<string> | undefined
       const candidates: { sessionId: string; root: string }[] = []
       const nonHomeRootSet = new Set<string>()
-      const ownerHomeIds = new Set<string>(bot.chatSessionId ? [bot.chatSessionId] : [])
+      const followIds = new Set<string>(bot.chatSessionId ? [bot.chatSessionId] : [])
       const homeWs = folderWorkspaceKey(bot.folderWorkspaceId)
       for (const sessionId of store.conversationIdsKeyedBy(workspaceConversationKeys, homeWs)) {
         if (skip(sessionId)) {
@@ -87,11 +98,26 @@ export function syncBotLaunchOptions(
         }
         const record = store.getRecord(sessionId)
         const root = record ? rootOf(sessionId) : null
-        if (!record || !root || isBotGroupMemberSession(root)) {
+        if (!record || !root) {
+          continue
+        }
+        if (isBotGroupMemberSession(sessionId) || isBotGroupMemberSession(root)) {
+          groupSessions ??= currentGroupSessions(runtime, botId)
+          if (!groupSessions.has(sessionId) || !followsGroupDefault(record)) {
+            continue
+          }
+          followIds.add(sessionId)
+          if (
+            record.provider === bot.agent &&
+            previousOptions &&
+            botLaunchOptionsMatch(bot.agent, record.options, previousOptions)
+          ) {
+            candidates.push({ sessionId, root })
+          }
           continue
         }
         if (ownerHomeRoot !== null && root === ownerHomeRoot) {
-          ownerHomeIds.add(sessionId)
+          followIds.add(sessionId)
         }
         if (record.provider !== bot.agent) {
           continue
@@ -102,7 +128,7 @@ export function syncBotLaunchOptions(
         }
       }
       const defaultTarget = botDefaultTarget(committed, settings)
-      const stageTargets = [...ownerHomeIds].flatMap<LaunchOptionsStageTarget>((sessionId) => {
+      const stageTargets = [...followIds].flatMap<LaunchOptionsStageTarget>((sessionId) => {
         const rec = skip(sessionId) ? null : store.getRecord(sessionId)
         if (!rec) {
           return []

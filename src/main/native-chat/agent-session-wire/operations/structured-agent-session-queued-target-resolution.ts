@@ -1,3 +1,5 @@
+import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { journalDomainAdmittedPersonal } from '../../agent-session-journal/queued-messages/queued-message-table'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -137,10 +139,28 @@ export async function isIndependentTargetlessTurn(
   if (body?.kind !== 'message' || body.command !== undefined || body.connectorClaim !== undefined) {
     return false
   }
-  if (submission.origin === 'host' && submission.source === undefined) {
-    return body.origin !== undefined && body.origin !== 'restart-continuation'
+  if (body.origin === 'restart-continuation') {
+    return false
   }
-  return true
+  if (
+    submission.origin !== 'host' ||
+    submission.source !== undefined ||
+    body.origin !== undefined
+  ) {
+    return true
+  }
+  if (!submission.queuedMessageId || !isBotGroupMemberSession(session.params.envelope.sessionId)) {
+    return false
+  }
+  // Automatic queue delivery omits the sender. Only the matching person's card proves a new turn.
+  const card = await session.journal.queuedMessages.get(submission.queuedMessageId)
+  return (
+    card?.state === 'dispatched' &&
+    card.consumedAs === submission.clientMessageId &&
+    !card.steerIntoTurnItemId &&
+    !card.targetSelection &&
+    journalDomainAdmittedPersonal(card)
+  )
 }
 
 export function refusalFor(

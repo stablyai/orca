@@ -1,5 +1,7 @@
 // Syncs a bot's default agent and launch options when the owner's Home Chat switches harness.
 import { isBotAgent, type Bot } from '../../shared/bot-types'
+import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import { isExternalStagedTarget } from '../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { botHomeOfSession } from '../../shared/bots/bot-home-of'
 import { botLaunchFromChoices, BotLaunchSchema } from '../../shared/bots/bot-launch'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
@@ -18,6 +20,7 @@ import {
 
 export type BotProviderSwitchSyncOptions = {
   rootOfSession?: (sessionId: string) => string
+  groupMemberBotId?: (sessionId: string) => string | undefined
   platform?: NodeJS.Platform
 }
 
@@ -90,6 +93,15 @@ export function botDefaultTarget(
   }
 }
 
+export function followsGroupDefault(record: AgentSessionRecord): boolean {
+  const staged = record.stagedTargetSelection
+  return (
+    record.defaultSwitchDismissedAt === undefined &&
+    (!staged || isExternalStagedTarget(staged)) &&
+    record.providerSwitchDivider?.changedBy?.via !== 'composer'
+  )
+}
+
 export function createBotDefaultTargetResolver(
   deps: BotProviderSwitchSyncOptions & {
     botOfRecord: (record: AgentSessionRecord) => Bot | null
@@ -98,6 +110,14 @@ export function createBotDefaultTargetResolver(
 ) {
   return (record: AgentSessionRecord): StructuredAgentSessionTargetSelection | undefined => {
     const bot = deps.botOfRecord(record)
+    if (isBotGroupMemberSession(record.sessionId)) {
+      return bot &&
+        bot.agent !== record.provider &&
+        followsGroupDefault(record) &&
+        deps.groupMemberBotId?.(record.sessionId) === bot.id
+        ? botDefaultTarget(bot, deps.getSettings())
+        : undefined
+    }
     if (
       !bot ||
       bot.chatAgent === undefined ||

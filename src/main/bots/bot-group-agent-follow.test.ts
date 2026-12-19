@@ -5,7 +5,10 @@ import {
   hostTestOperationId,
   HOST_TEST_LOCATION
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
-import { createQueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER
+} from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { makeTestBot } from './bot.test-fixture'
 import { room, setup } from './bot-group-recovery.test-fixture'
@@ -36,7 +39,15 @@ async function existingMember() {
     getSettings: () => ({}),
     groupMemberBotId: (id: string) => store.memberOf(id)?.member.botId
   }
+  const launches: { agent: string; options?: Readonly<Record<string, string>> }[] = []
   const rig = await createQueuedMessageTestRig({
+    wrapAdapter: (adapter) => ({
+      ...adapter,
+      acquire: async (input) => {
+        launches.push({ agent: input.identity.agent, options: input.options })
+        return adapter.acquire(input)
+      }
+    }),
     agent: 'claude',
     sessionId,
     restartable: true,
@@ -48,7 +59,10 @@ async function existingMember() {
     attach: { options: { model: 'claude-opus-4-6', effort: 'medium' } },
     probeOwner: async () => ({ outcome: 'pid-absent' }),
     hostDeps: {
-      resolveSwitchAccountHome: async () => ({ variable: 'CODEX_HOME', path: '/fixture/codex' }),
+      resolveSwitchAccountHome: async (agent) =>
+        agent === 'codex'
+          ? { variable: 'CODEX_HOME', path: '/fixture/codex' }
+          : { variable: 'CLAUDE_CONFIG_DIR', path: '/fixture/claude' },
       resolveDefaultTargetSelection: createBotDefaultTargetResolver(wiring)
     }
   })
@@ -57,7 +71,7 @@ async function existingMember() {
     setStructuredAgentSessionHost(null)
     await rig.dispose()
   })
-  const post = async (text: string) => {
+  const enqueue = async (text: string) => {
     const sent = await groups.send({
       groupId: group.id,
       messageId: hostTestOperationId(),
@@ -65,7 +79,10 @@ async function existingMember() {
       revision: group.revision,
       followUps: 'queue'
     })
-    const id = sent.turns[0].operationId
+    return sent.turns[0].operationId
+  }
+  const post = async (text: string) => {
+    const id = await enqueue(text)
     await eventually(() =>
       expect(rig.dispatch.mock.calls.some(([call]) => call.clientMessageId === id)).toBe(true)
     )
@@ -84,17 +101,31 @@ async function existingMember() {
       })
     }
   }
-  return { rig, sessionId, post, change, store, group }
+  return { rig, sessionId, post, enqueue, change, launches }
 }
 
 it.each([true, false])(
   'dispatches the first independent room turn to the saved agent (sync at edit: %s)',
   async (sync) => {
-    const { rig, sessionId, post, change } = await existingMember()
+    const { rig, sessionId, post, change, launches } = await existingMember()
     const first = await post('Earlier message')
     await rig.settleAccepted(first, 'first')
     await change(sync)
+    if (sync) {
+      await rig.host.close(sessionId, 'evict')
+      await rig.crashRestartHostFromDisk()
+      setStructuredAgentSessionHost(rig.host)
+      expect(rig.store.getRecord(sessionId)?.stagedTargetSelection).toMatchObject({
+        agent: 'codex',
+        options: { model: 'gpt-5.4', effort: 'high' },
+        changedBy: { via: 'settings' }
+      })
+    }
     await post('After the edit')
+    expect(launches.at(-1)).toMatchObject({
+      agent: 'codex',
+      options: { model: 'gpt-5.4', effort: 'high' }
+    })
     expect(rig.store.getRecord(sessionId)).toMatchObject({
       provider: 'codex',
       options: { model: 'gpt-5.4', effort: 'high' }
@@ -102,3 +133,60 @@ it.each([true, false])(
     expect(await rig.journal().reads.operationSent(first)).toBe(true)
   }
 )
+
+it.each([true, false])(
+  'keeps the active turn on its agent (queued before edit: %s)',
+  async (queuedBefore) => {
+    const { rig, sessionId, post, enqueue, change, launches } = await existingMember()
+    const first = await post('Still working')
+    if (!queuedBefore) {
+      await change(true)
+    }
+    const next = await enqueue('Next request')
+    await eventually(async () => expect(await rig.journal().queuedMessages.get(next)).toBeTruthy())
+    if (queuedBefore) {
+      await change(true)
+    }
+    expect(rig.store.getRecord(sessionId)?.provider).toBe('claude')
+    await rig.settleAccepted(first, 'first')
+    await eventually(() => expect(rig.dispatch.mock.calls).toHaveLength(2))
+    expect(rig.dispatch.mock.calls[1][0].clientMessageId).toBe(await rig.handoffId(next))
+    expect(launches.at(-1)?.agent).toBe('codex')
+  }
+)
+
+it('keeps an explicit chat agent picked before the room has history', async () => {
+  const { rig, sessionId, post, launches } = await existingMember()
+  const first = rig.send('Use this provider here', undefined, {
+    targetSelection: { agent: 'codex' }
+  })
+  expect((await first.result).ok).toBe(true)
+  await eventually(() => expect(rig.dispatch.mock.calls).toHaveLength(1))
+  expect(rig.store.getRecord(sessionId)?.provider).toBe('codex')
+  await rig.settleAccepted(first.id, 'first')
+  await post('Keep the local choice')
+  expect(launches.at(-1)?.agent).toBe('codex')
+})
+
+it('keeps a dismissed group switch after reopening the saved session', async () => {
+  const { rig, sessionId, post, change } = await existingMember()
+  await change(true)
+  const canceled = await rig.host.mutations.setTargetSelection(QUEUED_RIG_CALLER, {
+    envelope: {
+      ...rig.envelope(
+        { targetSelection: null },
+        'agentSession.setTargetSelection',
+        hostTestOperationId()
+      ),
+      expectedRuntimeFence: rig.store.getConversation(sessionId)!.currentFence
+    },
+    targetSelection: null
+  })
+  expect(canceled.ok).toBe(true)
+  expect(rig.store.getRecord(sessionId)?.defaultSwitchDismissedAt).toBeDefined()
+  await rig.host.close(sessionId, 'evict')
+  await rig.crashRestartHostFromDisk()
+  setStructuredAgentSessionHost(rig.host)
+  await post('After restart')
+  expect(rig.store.getRecord(sessionId)?.provider).toBe('claude')
+})

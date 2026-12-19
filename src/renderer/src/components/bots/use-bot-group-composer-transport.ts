@@ -186,6 +186,7 @@ export function useBotGroupComposerTransport(props: {
     },
     acceptsImages,
     worktreeId: group && folderWorkspaceKey(group.folderWorkspaceId),
+    harnessSwitch: chosen?.harnessSwitch,
     optionsSurface: chosen?.optionSurface ?? NO_OPTIONS,
     optionSnapshot: chosen?.optionSnapshot ?? [],
     sendOut,

@@ -4,7 +4,6 @@ import { botGroupRoomMembers, isBotGroupMemberSession } from '../../shared/bots/
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { captureFolderWorkspaceReads } from '../persistence/restoring-sessions/folder-workspace-write-options'
 import { retryBotGroupWrite, type ReplyOwnerVerified } from './bot-group-write-retry'
-import type { BotGroupRoomOfSession } from '../runtime/agent-session/lifecycle/structured-agent-session-mobile-attention'
 import type { BotRecentChatsSection } from './bot-recent-chats'
 import type { BotTurnNoteRead } from './bot-active-work'
 import { isRegisteredLookOpening } from './bot-look-around-runtime'
@@ -115,7 +114,7 @@ export type BotSessionHooks = {
   turnReplied: (sessionId: string, turnId: string) => void
   /** A chat's request failed; only a bot's tells its senders why. */
   requestFailed: (failure: StructuredAgentSessionRequestFailure) => void
-  groupRoomOf: (sessionId: string) => BotGroupRoomOfSession | null
+  groupRoomOf: (sessionId: string) => ReturnType<typeof botGroupRoomOfSession>
   /** What a bot's other chats did lately, for a turn of one of its chats the owner may hear it in. */
   recentChats: (botId: string, sessionId: string) => Promise<BotRecentChatsSection | null>
   /** The turn's own notes (`BotTurnNotes.turnNote`), for a turn starting now. */
