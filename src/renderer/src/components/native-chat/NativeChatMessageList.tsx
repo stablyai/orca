@@ -9,8 +9,10 @@ import { useNativeChatRowTypography } from './viewport/virtualization/use-native
 import { useNativeChatShownRows } from './conversation/slots/use-native-chat-shown-rows'
 import { useCallback, useMemo, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { nativeChatShowsTurnDiffSummary } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { useNativeChatTranscriptProjection } from './conversation/projection/use-native-chat-transcript-projection'
+import { useNativeChatTranscriptInteractive } from './conversation/projection/NativeChatContextClearFade'
 import { useNativeChatQuestionReceipts } from './conversation/projection/use-native-chat-question-receipts'
 import { useNativeChatTaskListPredecessors } from './tools/use-native-chat-task-list-predecessors'
 import { NativeChatDockedTaskList } from './tools/tasks/NativeChatDockedTaskList'
@@ -300,9 +302,18 @@ export function NativeChatMessageList({
     onLeaveEnd: readerLeavesEnd,
     onScrollGesture: transcriptScroll.forwardedGesture
   })
+  const interactive = useNativeChatTranscriptInteractive()
+  const stepUserMessage = useLatestHandler((direction: -1 | 1) => {
+    const pendingId = navigationRequest.railJump?.messageId ?? navigation.pendingRailId
+    const item = rail.adjacentItem(direction, pendingId)
+    if (item) {
+      navigation.selectRailItem(item)
+    }
+  })
   useNativeChatMessageListHandle(ref, {
     readerAtEnd,
     navigation,
+    stepUserMessage: isVisible && interactive && subagentId === null ? stepUserMessage : undefined,
     scrollToBottom,
     onSent: newRows.dismiss,
     revealFindMatch: readerInput.revealFindMatch,
