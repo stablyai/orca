@@ -19,6 +19,7 @@ export type AgentPromptActivity = Readonly<{
   workingSequence: number
   /** Hook turn start, pinned across same-state pings and available without a window/title. */
   explicitWorkingStartedAt: number | null
+  historicalHookStart?: boolean
   /** Post-Enter pane bytes can prove delivery when no turn-start edge is observable. */
   outputSequence: number
   status: 'working' | 'permission' | 'idle' | null
@@ -31,7 +32,7 @@ export type AgentPromptWaitTextCache = {
 
 export type AgentPromptTurnStartEvidence =
   | { kind: 'lifecycle'; workingSequence: number }
-  | { kind: 'hook'; workingStartedAt: number }
+  | { kind: 'hook'; workingStartedAt: number; requirePromptMatch?: boolean }
 
 type AgentPromptVerificationOptions = {
   baseline: AgentPromptActivity
@@ -168,23 +169,29 @@ function agentPromptEffectAccepted(
   allowHookEvidence = true,
   allowOutputEvidence = true
 ): boolean {
-  if (current.workingSequence > baseline.workingSequence) {
-    return (
-      acceptTurnStart?.({
-        kind: 'lifecycle',
-        workingSequence: current.workingSequence
-      }) ?? true
-    )
+  const newTitle = current.workingSequence > baseline.workingSequence
+  if (
+    newTitle &&
+    (!acceptTurnStart ||
+      acceptTurnStart({ kind: 'lifecycle', workingSequence: current.workingSequence }))
+  ) {
+    return true
   }
-  if (allowHookEvidence && observedHookWorkingAfterBaseline(baseline, current)) {
+  if (
+    allowHookEvidence &&
+    (!current.historicalHookStart || acceptTurnStart) &&
+    observedHookWorkingAfterBaseline(baseline, current)
+  ) {
     return (
       acceptTurnStart?.({
         kind: 'hook',
-        workingStartedAt: current.explicitWorkingStartedAt!
+        workingStartedAt: current.explicitWorkingStartedAt!,
+        // A delayed title may belong to an earlier turn.
+        requirePromptMatch: newTitle || current.historicalHookStart
       }) ?? true
     )
   }
-  return allowOutputEvidence && observedDeliveryEvidence(baseline, current)
+  return !newTitle && allowOutputEvidence && observedDeliveryEvidence(baseline, current)
 }
 
 // Direct hooks survive hidden/headless operation; require a new stateStartedAt, never a refreshed same-state ping (#16095).

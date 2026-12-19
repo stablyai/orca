@@ -1,20 +1,24 @@
+import { getDisplayPromptLifecycle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
+import type { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import { selectFreshExplicitAgentStatus } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { OrcaRuntimeWithPluginHookedTerminalInput } from './terminal-plugin-hooked-input'
 import type { RuntimeTerminalAgentStatus } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeTerminalAgentStatusSnapshot } from '../query/runtime-terminal-agent-status-query'
-import { getDisplayPromptLifecycle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { hasCompatibleAgentTitleIdentity } from '../../../../shared/agent-status/title/agent-title-owner'
 import type { PtyForegroundProcessRead } from '../lifecycle/pty-foreground-observation-state'
 import { recognizeAgentProcess } from '../../../../shared/agent-status/process/agent-process-recognition'
-import type {
-  AgentPromptActivity,
-  AgentPromptWaitTextCache
-} from './agent-prompt-submission-verification'
-import { readAgentPromptWaitText } from './agent-prompt-submission-verification'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
+import { AgentPromptRequestCorrelation } from './agent-prompt-request-correlation'
+
+export function promptQueueKey(ptyId: string, generation: number): string {
+  return `${ptyId}\u0000${generation}`
+}
 
 export abstract class OrcaRuntimeWithTerminalAgentStatus extends OrcaRuntimeWithPluginHookedTerminalInput {
+  protected readonly agentPromptSubmissionQueues = new Map<string, PrioritySemaphore>()
+  protected readonly agentPromptCorrelation = new AgentPromptRequestCorrelation()
+
   protected abstract getPaneKeyForTerminalHandle(handle: string): string | null
 
   async getTerminalAgentStatus(handle: string): Promise<RuntimeTerminalAgentStatus> {
@@ -232,57 +236,53 @@ export abstract class OrcaRuntimeWithTerminalAgentStatus extends OrcaRuntimeWith
       : null
   }
 
-  protected getAgentPromptActivity(
-    handle: string,
+  protected override recordAgentPromptLifecycleState(
     ptyId: string,
-    waitTextCache?: AgentPromptWaitTextCache
-  ): AgentPromptActivity {
-    this.assertLiveTerminalHandleTargetsPty(handle, ptyId)
-    const outputSequence = this.getPtyOutputSequence(ptyId)
-    const explicit = this.getFreshExplicitAgentStatusForPty(handle, ptyId)
-    const explicitFloor = this.agentPromptExplicitStatusFloorByPtyId.get(ptyId)
-    const nativeLifecycle = this.agentPromptLifecycleByPtyId.get(ptyId)
-    // Compare against main's projected baseline, which held a stale-working clear.
-    const lifecycle = getDisplayPromptLifecycle(
-      nativeLifecycle,
-      this.getPtyTitleDisplayClear(ptyId)
-    )
-    const ptyStatus =
-      lifecycle || explicitFloor === undefined
-        ? (this.ptysById.get(ptyId)?.lastAgentStatus ?? null)
-        : null
-    const lifecycleIsNewer =
-      lifecycle &&
-      (!explicit ||
-        lifecycle.updatedAt > explicit.updatedAt ||
-        (lifecycle.updatedAt === explicit.updatedAt && lifecycle.status === 'permission'))
-    const waitText = waitTextCache
-      ? readAgentPromptWaitText(
-          waitTextCache,
-          outputSequence,
-          () => this.getTerminalAgentStatusSnapshot(handle, ptyId).waitText
-        )
-      : undefined
-    const waitInputs = this.getTerminalWaitPermissionInputs(handle, ptyId, waitText)
-    const status = this.hasAuthoritativeTerminalWaitPermission(
-      waitInputs.terminal,
-      explicit,
-      waitInputs.lifecycle
-    )
-      ? 'permission'
-      : lifecycleIsNewer
-        ? lifecycle.status
-        : (explicit?.status ?? ptyStatus ?? null)
-    return {
-      generation: this.getPtyLifecycleGeneration(ptyId),
-      permissionSequence: this.agentPromptPermissionSequenceByPtyId.get(ptyId) ?? 0,
-      workingSequence: nativeLifecycle?.workingSequence ?? 0,
-      // A prompt starts the main agent's turn; child work can hold the row working across it.
-      explicitWorkingStartedAt:
-        explicit?.status === 'working' ? explicit.mainAgentWorkingStartedAt : null,
-      outputSequence,
-      status
+    status: AgentStatus | null
+  ): void {
+    const before = this.agentPromptLifecycleByPtyId.get(ptyId)?.workingSequence ?? 0
+    super.recordAgentPromptLifecycleState(ptyId, status)
+    if (status !== 'working' || !this.agentPromptCorrelation.needsHookStart(ptyId)) {
+      return
     }
+    const sequence = this.agentPromptLifecycleByPtyId.get(ptyId)?.workingSequence
+    if (!sequence || sequence === before) {
+      return
+    }
+    const handle =
+      this.handleByPtyId.get(ptyId) ?? this.getExistingTerminalHandlesForPtyId(ptyId)[0]
+    const hook = handle ? this.getFreshExplicitAgentStatusForPty(handle, ptyId) : null
+    if (
+      hook?.status === 'working' &&
+      hook.turnStartedAt &&
+      hook.mainAgentWorkingStartedAt !== null
+    ) {
+      this.agentPromptCorrelation.pairTitle(
+        ptyId,
+        this.getPtyLifecycleGeneration(ptyId),
+        sequence,
+        hook.turnStartedAt
+      )
+    }
+  }
+
+  protected readPromptHookStart(
+    ptyId: string,
+    generation: number,
+    explicit: ReturnType<typeof selectFreshExplicitAgentStatus>,
+    promptDigest?: string
+  ): number | null {
+    const native = this.agentPromptLifecycleByPtyId.get(ptyId)
+    const lifecycle = getDisplayPromptLifecycle(native, this.getPtyTitleDisplayClear(ptyId))
+    return this.agentPromptCorrelation.observeHookStart(
+      ptyId,
+      generation,
+      explicit?.status === 'working' && explicit.mainAgentWorkingStartedAt !== null
+        ? (explicit.turnStartedAt ?? explicit.mainAgentWorkingStartedAt)
+        : null,
+      promptDigest,
+      lifecycle?.status === 'working' ? (native?.workingSequence ?? 0) : 0
+    )
   }
 
   protected hasAuthoritativeTerminalWaitPermission(

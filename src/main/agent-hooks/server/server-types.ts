@@ -105,6 +105,7 @@ export type PersistedAgentHookEventPayload = Omit<
   | 'launchToken'
   | 'hostTurnRevision'
   | 'promptInteractionKey'
+  | 'submittedPromptDigest'
   | 'programStatus'
   | 'programStatusOnly'
   | 'restoredUnconfirmed'

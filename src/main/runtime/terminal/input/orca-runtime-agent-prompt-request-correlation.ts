@@ -1,24 +1,121 @@
 import { OrcaRuntimeWithHookSilentSendGuard } from './terminal-hook-silent-send-guard'
+import { submittedAgentPromptText } from './agent-prompt-submit-delivery'
+import { promptQueueKey } from './terminal-agent-status-and-submission'
+import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import type { RuntimeTerminalPromptDelivery } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type {
+  AgentPromptActivity,
   AgentPromptTurnStartEvidence,
   AgentPromptWaitTextCache
 } from './agent-prompt-submission-verification'
 import {
+  readAgentPromptWaitText,
   isTerminalSendSettlementAgent,
   verifyAgentPromptSubmission
 } from './agent-prompt-submission-verification'
-import { AgentPromptRequestCorrelation } from './agent-prompt-request-correlation'
 import {
   readAgentPromptAftermath,
   type AgentPromptAftermath,
   type AgentStatusReport
 } from './agent-prompt-aftermath'
-import { mapExplicitAgentStateToRuntimeTerminalStatus } from '../../workspaces/process-listing/runtime-worktree-status-projection'
+import {
+  getDisplayPromptLifecycle,
+  mapExplicitAgentStateToRuntimeTerminalStatus
+} from '../../workspaces/process-listing/runtime-worktree-status-projection'
 
 export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaRuntimeWithHookSilentSendGuard {
-  private readonly agentPromptCorrelation = new AgentPromptRequestCorrelation()
+  protected observePromptHookStart(row: EnrichedAgentHookEventPayload): void {
+    if (
+      row.structuredHost ||
+      row.isReplay ||
+      row.payload.state !== 'working' ||
+      (!this.agentPromptCorrelation.needsHookStart() && this.agentPromptSubmissionQueues.size === 0)
+    ) {
+      return
+    }
+    const pty = this.getPtyRecordForPaneKey(row.paneKey)
+    if (!pty?.connected) {
+      return
+    }
+    const { ptyId } = pty
+    const generation = this.ptyLifecycleGenerationById.get(ptyId)
+    if (
+      generation === undefined ||
+      (!this.agentPromptCorrelation.needsHookStart(ptyId) &&
+        !this.agentPromptSubmissionQueues.has(promptQueueKey(ptyId, generation)))
+    ) {
+      return
+    }
+    const handle =
+      this.handleByPtyId.get(ptyId) ?? this.getExistingTerminalHandlesForPtyId(ptyId)[0]
+    if (handle) {
+      const explicit = this.getFreshExplicitAgentStatusForPty(handle, ptyId)
+      const digest =
+        row.turnStartedAt &&
+        row.turnStartedAt === explicit?.turnStartedAt &&
+        !row.toolAgentId &&
+        row.hasExplicitPrompt
+          ? row.submittedPromptDigest
+          : undefined
+      this.readPromptHookStart(ptyId, generation, explicit, digest)
+    }
+  }
+
+  protected getAgentPromptActivity(
+    handle: string,
+    ptyId: string,
+    waitTextCache?: AgentPromptWaitTextCache
+  ): AgentPromptActivity {
+    this.assertLiveTerminalHandleTargetsPty(handle, ptyId)
+    const outputSequence = this.getPtyOutputSequence(ptyId)
+    const explicit = this.getFreshExplicitAgentStatusForPty(handle, ptyId)
+    const explicitFloor = this.agentPromptExplicitStatusFloorByPtyId.get(ptyId)
+    const nativeLifecycle = this.agentPromptLifecycleByPtyId.get(ptyId)
+    // Compare against main's projected baseline, which held a stale-working clear.
+    const lifecycle = getDisplayPromptLifecycle(
+      nativeLifecycle,
+      this.getPtyTitleDisplayClear(ptyId)
+    )
+    const ptyStatus =
+      lifecycle || explicitFloor === undefined
+        ? (this.ptysById.get(ptyId)?.lastAgentStatus ?? null)
+        : null
+    const lifecycleIsNewer =
+      lifecycle &&
+      (!explicit ||
+        lifecycle.updatedAt > explicit.updatedAt ||
+        (lifecycle.updatedAt === explicit.updatedAt && lifecycle.status === 'permission'))
+    const waitText = waitTextCache
+      ? readAgentPromptWaitText(
+          waitTextCache,
+          outputSequence,
+          () => this.getTerminalAgentStatusSnapshot(handle, ptyId).waitText
+        )
+      : undefined
+    const waitInputs = this.getTerminalWaitPermissionInputs(handle, ptyId, waitText)
+    const status = this.hasAuthoritativeTerminalWaitPermission(
+      waitInputs.terminal,
+      explicit,
+      waitInputs.lifecycle
+    )
+      ? 'permission'
+      : lifecycleIsNewer
+        ? lifecycle.status
+        : (explicit?.status ?? ptyStatus ?? null)
+    const generation = this.getPtyLifecycleGeneration(ptyId)
+    return {
+      generation,
+      permissionSequence: this.agentPromptPermissionSequenceByPtyId.get(ptyId) ?? 0,
+      workingSequence: nativeLifecycle?.workingSequence ?? 0,
+      // A prompt starts the main agent's turn; child work can hold the row working across it.
+      explicitWorkingStartedAt: this.readPromptHookStart(ptyId, generation, explicit),
+      historicalHookStart:
+        explicit?.status !== 'working' || explicit.mainAgentWorkingStartedAt === null,
+      outputSequence,
+      status
+    }
+  }
 
   getTerminalPromptRequestBinding(handle: string): {
     ptyId: string
@@ -49,7 +146,7 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
       const binding = this.getTerminalPromptRequestBinding(handle)
       const settlementAgent = isTerminalSendSettlementAgent(agent) ? agent : null
       if (settlementAgent) {
-        this.registerAgentPromptRequest(binding.ptyId, binding.generation, requestId, 0, null)
+        this.trackPromptRequest(binding.ptyId, binding.generation, requestId)
       }
       return {
         requestId,
@@ -169,19 +266,27 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
     return hook ? { status: hook.status, at: hook.updatedAt } : null
   }
 
-  protected registerAgentPromptRequest(
+  protected trackPromptRequest(
     ptyId: string,
     generation: number,
-    requestId: string,
-    baselineWorkingSequence: number,
-    baselineExplicitWorkingStartedAt: number | null
-  ): void {
-    this.agentPromptCorrelation.register(ptyId, {
-      generation,
-      requestId,
-      baselineWorkingSequence,
-      baselineExplicitWorkingStartedAt
-    })
+    requestId: string | undefined,
+    baseline?: AgentPromptActivity,
+    payload?: string
+  ): () => void {
+    if (!requestId) {
+      return () => {}
+    }
+    this.agentPromptCorrelation.register(
+      ptyId,
+      {
+        generation,
+        requestId,
+        baselineWorkingSequence: baseline?.workingSequence ?? 0,
+        baselineExplicitWorkingStartedAt: baseline?.explicitWorkingStartedAt ?? null
+      },
+      payload ? submittedAgentPromptText(payload) : undefined
+    )
+    return () => this.forgetAgentPromptRequest(ptyId, generation, requestId)
   }
 
   protected forgetAgentPromptRequest(ptyId: string, generation: number, requestId: string): void {
