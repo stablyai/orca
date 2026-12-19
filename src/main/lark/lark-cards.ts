@@ -1,4 +1,5 @@
 // Card JSON 2.0 templates for interactive prompts, notes, and final answers.
+import { sanitizeLarkCardMarkdown } from './lark-card-markdown'
 import {
   LARK_CARD_MAX_BYTES,
   buildStepsPanel,
@@ -131,16 +132,17 @@ export function buildPromptCard(input: {
         truncateUtf8(`${index + 1}. ${option.label}`, LARK_CARD_OPTION_MAX_BYTES)
       )
     : rawClippedLabels
+  const sanitizedBody = sanitizeLarkCardMarkdown(input.body)
   const fullBody = hasClippedCollision
     ? [
-        input.body.trim(),
+        sanitizedBody.trim(),
         input.options
           .map((option, index) => `${index + 1}. ${escapeCardHtml(option.label)}`)
           .join('\n')
       ]
         .filter(Boolean)
         .join('\n\n')
-    : input.body
+    : sanitizedBody
 
   const make = (bodyText: string): LarkCard2 => {
     const elements: Record<string, unknown>[] = bodyText.trim()
@@ -190,15 +192,16 @@ export function buildResolvedPromptCard(input: {
         template: 'grey'
       }
     )
-  return fitCardBodyToLimit(input.resolutionText, make, 'Answered.')
+  return fitCardBodyToLimit(sanitizeLarkCardMarkdown(input.resolutionText), make, 'Answered.')
 }
 
 export function buildAnswerCard(input: { markdown: string; footerText?: string }): LarkCard2 {
-  const elements: Record<string, unknown>[] = [{ tag: 'markdown', content: input.markdown }]
+  const markdown = sanitizeLarkCardMarkdown(input.markdown)
+  const elements: Record<string, unknown>[] = [{ tag: 'markdown', content: markdown }]
   if (input.footerText) {
     elements.push(footerElement(input.footerText))
   }
-  return makeCard(elements, undefined, markdownSummaryPreview(input.markdown, input.footerText))
+  return makeCard(elements, undefined, markdownSummaryPreview(markdown, input.footerText))
 }
 
 /** Returns a single Card JSON 2.0 when <=24 KB, else a preview card plus a `reply.md` upload. */
@@ -206,30 +209,34 @@ export function prepareAnswerDelivery(input: {
   markdown: string
   footerText?: string
 }): LarkAnswerDelivery {
-  const fullCard = buildAnswerCard(input)
+  const markdown = sanitizeLarkCardMarkdown(input.markdown)
+  const fullCard = buildAnswerCard({
+    markdown,
+    footerText: input.footerText
+  })
   if (serializedCardByteLength(fullCard) <= LARK_CARD_MAX_BYTES) {
     return { mode: 'card', card: fullCard }
   }
   const notice = '\n\n*(Full response attached as `reply.md`.)*'
   let budget = Math.max(1024, LARK_CARD_MAX_BYTES - 2048)
   let summaryCard = buildAnswerCard({
-    markdown: `${truncateUtf8(input.markdown, budget)}${notice}`,
+    markdown: `${truncateUtf8(markdown, budget)}${notice}`,
     footerText: input.footerText
   })
   while (serializedCardByteLength(summaryCard) > LARK_CARD_MAX_BYTES && budget > 256) {
     budget = Math.floor(budget * 0.75)
     summaryCard = buildAnswerCard({
-      markdown: `${truncateUtf8(input.markdown, budget)}${notice}`,
+      markdown: `${truncateUtf8(markdown, budget)}${notice}`,
       footerText: input.footerText
     })
   }
   if (serializedCardByteLength(summaryCard) > LARK_CARD_MAX_BYTES) {
-    summaryCard = buildAnswerCard({ markdown: `${truncateUtf8(input.markdown, budget)}${notice}` })
+    summaryCard = buildAnswerCard({ markdown: `${truncateUtf8(markdown, budget)}${notice}` })
   }
   return {
     mode: 'file_upload',
     summaryCard,
     fileName: 'reply.md',
-    fileBytes: Buffer.from(input.markdown, 'utf-8')
+    fileBytes: Buffer.from(markdown, 'utf-8')
   }
 }

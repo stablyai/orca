@@ -751,4 +751,46 @@ describe('Lark Card JSON 2.0 builder', () => {
       { tag: 'markdown', content: '<font color="grey">Stopped on Orca. · Harbor</font>' }
     ])
   })
+
+  it('unwraps unopenable file:// links in answer cards and reply.md while preserving web links and code', () => {
+    const markdown = [
+      'Saved [quotation.xlsx](file:///C:/Users/alice/Desktop/quotation.xlsx) and [`notes.md`](file:///Users/alice/docs/notes.md#L10-L20).',
+      'Raw link [file:///Users/alice/My%20Report%20(1).xlsx](file:///Users/alice/My%20Report%20(1).xlsx) and <file:///Users/alice/export.csv>.',
+      'Image ![chart](file:///Users/alice/chart.png) and angle [doc](<file:///C:/My Folder/doc (2).md>).',
+      'Titled [spec](file:///Users/alice/spec.md "Design Spec") and prose [x](file:///tmp/a and later (note)).',
+      'Keep [docs](https://example.com/a), inline `[keep](file:///tmp/a)`, and escaped \\[lit](file:///tmp/c).',
+      '```md',
+      '[fenced](file:///tmp/b)',
+      '```'
+    ].join('\n')
+
+    const delivery = prepareAnswerDelivery({ markdown, footerText: 'Scout · Took 4s' })
+    expect(delivery.mode).toBe('card')
+    if (delivery.mode === 'card') {
+      expect(delivery.card.body.elements[0]).toEqual({
+        tag: 'markdown',
+        content: [
+          'Saved quotation.xlsx and `notes.md`.',
+          'Raw link My Report (1).xlsx and export.csv.',
+          'Image chart and angle doc.',
+          'Titled spec and prose [x](file:///tmp/a and later (note)).',
+          'Keep [docs](https://example.com/a), inline `[keep](file:///tmp/a)`, and escaped \\[lit](file:///tmp/c).',
+          '```md',
+          '[fenced](file:///tmp/b)',
+          '```'
+        ].join('\n')
+      })
+    }
+
+    const longMarkdown = `${'x'.repeat(LARK_CARD_MAX_BYTES)}\n[out.xlsx](file:///Users/alice/out.xlsx)`
+    const overflow = prepareAnswerDelivery({
+      markdown: longMarkdown,
+      footerText: 'Scout · Took 8s'
+    })
+    expect(overflow.mode).toBe('file_upload')
+    if (overflow.mode === 'file_upload') {
+      expect(overflow.fileBytes.toString('utf-8')).toContain('\nout.xlsx')
+      expect(overflow.fileBytes.toString('utf-8')).not.toContain('file:///Users/alice/out.xlsx')
+    }
+  })
 })
