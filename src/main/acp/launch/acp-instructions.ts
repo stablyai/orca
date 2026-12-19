@@ -26,6 +26,7 @@ export type AcpInstructionsLaunch = {
   /** After the agent's own arguments. */
   args?: string[]
   env?: Record<string, string>
+  appendSystemPrompt?: string
   /** `_meta` on `session/new`. */
   sessionMeta?: Record<string, unknown>
   /** Resume-only `_meta` for shared servers (e.g. per-chat visuals scratch path). */

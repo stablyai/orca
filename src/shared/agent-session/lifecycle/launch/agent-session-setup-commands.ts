@@ -27,6 +27,10 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     windowsInstallScript: 'https://chatgpt.com/codex/install.ps1'
   },
   {
+    agent: 'trae',
+    loginCommand: ['traecli', 'login']
+  },
+  {
     agent: 'grok',
     loginCommand: ['grok', 'login'],
     remoteLoginCommand: ['grok', 'login', '--device-auth']
