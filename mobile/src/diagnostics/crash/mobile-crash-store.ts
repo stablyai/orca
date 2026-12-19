@@ -34,8 +34,6 @@ export type MobileCrashStore = {
   pending: () => MobileCrashReport[]
   dismiss: (id: string) => void
   markSent: (id: string) => void
-  /** A send failed: ask again at the next launch. */
-  markPending: (id: string) => void
   /** True once per fatal JS error saved in the last week: the native crash being read is that error's own abort. */
   takeNativeEcho: () => boolean
   /** Called with each report recorded while the app keeps running. */
@@ -147,7 +145,6 @@ export function createMobileCrashStore(deps: {
     pending: () => read().reports.filter((report) => report.status === 'pending'),
     dismiss: (id) => setStatus(id, 'dismissed'),
     markSent: (id) => setStatus(id, 'sent'),
-    markPending: (id) => setStatus(id, 'pending'),
     takeNativeEcho() {
       try {
         const file = read()

@@ -93,6 +93,9 @@ describe('mobile crash reports', () => {
         'Minified React error #31; visit https://react.dev/errors/31?args[]=kelvin%40devbox for the full message'
       )
     ).toBe('Minified React error #31; visit https://react.dev/errors/31 for the full message')
+    expect(
+      crashMessageLine("see https://react.dev/errors/31?args[]=%7Ba(1)%2Frepo'x%7D&args[]=b")
+    ).toBe('see https://react.dev/errors/31')
 
     for (const kept of [
       "undefined is not an object (evaluating 't.length')",
@@ -149,9 +152,9 @@ describe('mobile crash reports', () => {
     expect(store.record({ ...page, pageBuildId: 'build-b' })).not.toBeNull()
   })
 
-  it('keeps a fatal crash for the next launch and offers a failed send again', () => {
+  it('keeps a fatal crash for the next launch', () => {
     const store = memoryStore()
-    // The prompt marks what it is handed as asked; the process is dying, so it must not be handed this.
+    // A listener is told only of crashes the app survives; the process is dying here.
     store.subscribe((report) => store.dismiss(report.id))
     const fatalInput = {
       source: 'mobile-app' as const,
@@ -162,11 +165,8 @@ describe('mobile crash reports', () => {
     const fatal = store.record(fatalInput)
     expect(store.pending().map((report) => report.id)).toEqual([fatal!.id])
 
-    store.dismiss(fatal!.id)
-    store.markPending(fatal!.id)
-    expect(store.pending().map((report) => report.id)).toEqual([fatal!.id])
     store.markSent(fatal!.id)
-    store.markPending(fatal!.id)
+    store.dismiss(fatal!.id)
     expect(store.pending()).toEqual([])
 
     // iOS reports each fatal's own abort as a native crash later, repeats included: once each.
