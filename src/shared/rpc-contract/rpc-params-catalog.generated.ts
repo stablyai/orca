@@ -850,6 +850,7 @@ import {
   WorkerListParams,
   WorkerRetainParams
 } from './orchestration/orchestration-worker-release-schemas-params'
+import { WorkerSettleParams } from './orchestration/orchestration-worker-settle-params'
 import { WorkerStartParams } from './orchestration/orchestration-worker-start-params'
 import { WorkerDispatchParams as WorkerDispatchParamsOfOrchestrationWorkerStopParams } from './orchestration/orchestration-worker-stop-params'
 import {
@@ -2312,6 +2313,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.workerRead': WorkerReadParams,
   'orchestration.workerRelease': WorkerDispatchParamsOfOrchestrationWorkerReleaseSchemasParams,
   'orchestration.workerRetain': WorkerRetainParams,
+  'orchestration.workerSettle': WorkerSettleParams,
   'orchestration.workerShow': WorkerDispatchParams,
   'orchestration.workerStart': WorkerStartParams,
   'orchestration.workerStop': WorkerDispatchParamsOfOrchestrationWorkerStopParams,

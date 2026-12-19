@@ -28,6 +28,7 @@ const ORCHESTRATION_MUTATION_METHODS = new Set([
   'orchestration.dispatch',
   'orchestration.workerStart',
   'orchestration.workerStop',
+  'orchestration.workerSettle',
   'orchestration.workerDockStop',
   'orchestration.workerDockAcknowledge',
   'orchestration.workerAbandon',

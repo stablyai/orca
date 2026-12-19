@@ -17,7 +17,10 @@ import {
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
-import { resolveOrchestrationTerminalHandle } from '../identity/terminal-identity'
+import {
+  resolveCoordinatorTerminalHandle,
+  resolveOrchestrationTerminalHandle
+} from '../identity/terminal-identity'
 import { formatWorkerRelease, type WorkerReleaseReceipt } from './worker-output'
 import { formatWorkerListScope, resolveWorkerListRunScope } from './worker-list-run-scope'
 
@@ -110,6 +113,49 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
       json,
       (value) =>
         `Worker ${value.dispatchId} [${value.state}] process=${value.processAction}${value.reason ? `\n${value.reason}` : ''}${value.lastError ? `\n${value.lastError}` : ''}${value.warning ? `\nWarning: ${value.warning}` : ''}${value.helperWarning ? `\nWarning: ${value.helperWarning}` : ''}${formatHelperStops(value.helpers)}${value.helperStopError ? `\n${value.helperStopError}` : ''}`
+    )
+  },
+
+  'orchestration worker-settle': async ({ flags, client, cwd, json }) => {
+    const dispatch = getRequiredStringFlag(flags, 'dispatch')
+    const outcome = getRequiredStringFlag(flags, 'outcome')
+    if (outcome !== 'succeeded' && outcome !== 'failed') {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `invalid outcome '${outcome}', expected one of: succeeded, failed`
+      )
+    }
+    const resultText = getRequiredStringFlag(flags, 'result')
+    const from = await resolveCoordinatorTerminalHandle(flags, cwd, client)
+    const result = await callOrchestrationMutation<{
+      dispatchId: string
+      taskId: string
+      outcome: 'succeeded' | 'failed'
+      state: string
+      alreadySettled: boolean
+    }>(client, flags, 'orchestration.workerSettle', {
+      dispatch,
+      outcome,
+      result: resultText,
+      from
+    })
+    if (!flags.has('full')) {
+      printOrchestrationResult(result, json, {
+        fields: (value) => ({
+          dispatchId: value.dispatchId,
+          taskId: value.taskId,
+          outcome: value.outcome,
+          state: value.state,
+          alreadySettled: value.alreadySettled
+        })
+      })
+      return
+    }
+    printResult(
+      result,
+      json,
+      (value) =>
+        `Worker ${value.dispatchId} [${value.state}]${value.alreadySettled ? ' (already settled)' : ''}`
     )
   },
 

@@ -132,6 +132,19 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['orchestration', 'worker-settle'],
+    summary: 'Settle a supervised worker Dispatch as succeeded or failed from its coordinating Run',
+    usage:
+      'orca orchestration worker-settle --dispatch <dispatch_id> --outcome <succeeded|failed> --result <text> [--from <handle>] [--retry-request <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'dispatch', 'outcome', 'result', 'from', 'retry-request'],
+    identityFlagRoles: { from: 'caller' },
+    notes: [
+      'Only the coordinator bound to the Dispatch Run can settle it; the worker itself must report with worker_done. Refused with consumer_fenced for another caller.',
+      'Records the outcome and result on the Dispatch, Task and worker, closing the way worker_done does; repeating the same outcome is idempotent.',
+      'A terminal already settled this way is released when it later closes; a terminal that closes without a verdict still fails the worker as before.'
+    ]
+  },
+  {
     path: ['orchestration', 'worker-abandon'],
     summary: 'Fence a worker without claiming its process stopped',
     usage:

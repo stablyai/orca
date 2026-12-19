@@ -16,6 +16,7 @@ import { attachSessionPartyRows } from './worker-terminal/session-party-rows'
 import { attachDispatchLookup } from './dispatch-context/dispatch-lookup'
 import { attachDispatchDepth } from './dispatch-depth'
 import { attachWorkerReportSettlement } from './dispatch-context/worker-report-settlement'
+import { attachSupervisorWorkerSettlement } from './dispatch-context/coordinator-worker-settlement'
 import { attachFederationRelayAck } from './federation/federation-relay-ack'
 import { attachLegacyRemoteDbMethods } from '../legacy-remote/legacy-remote-db-methods'
 import { attachLegacyRemoteHomeDbMethods } from '../legacy-remote-home/legacy-remote-home-db-methods'
@@ -67,6 +68,7 @@ import { attachWorkerTerminalArchive } from './worker-terminal/worker-terminal-a
 import { attachWorkerTerminalAutoRelease } from './worker-terminal/worker-terminal-auto-release'
 import { attachWorkerTerminalListing } from './worker-terminal/worker-terminal-listing'
 import { attachWorkerTerminalRelease } from './worker-terminal/worker-terminal-release'
+import { attachWorkerTerminalExternalExitRelease } from './worker-terminal/worker-terminal-external-exit-release'
 import { attachWorkerTerminalResourceStore } from './worker-terminal/worker-terminal-resource-store'
 import { attachMailWakeAttemptStore } from './messages/mail-wake-attempt-store'
 import { attachWorkerTerminalTransfer } from './worker-terminal/worker-terminal-transfer'
@@ -128,6 +130,7 @@ export function attachOrchestrationDbMethods(ctor: { prototype: object }): void 
   attachWorkerTerminalResourceStore(ctor)
   attachWorkerTerminalTransfer(ctor)
   attachWorkerTerminalRelease(ctor)
+  attachWorkerTerminalExternalExitRelease(ctor)
   attachWorkerTerminalArchive(ctor)
   attachWorkerTerminalAutoRelease(ctor)
   attachWorkerTerminalListing(ctor)
@@ -140,6 +143,7 @@ export function attachOrchestrationDbMethods(ctor: { prototype: object }): void 
   attachDispatchProgress(ctor)
   attachDispatchBrief(ctor)
   attachWorkerReportSettlement(ctor)
+  attachSupervisorWorkerSettlement(ctor)
   attachDecisionGateStore(ctor)
   attachCoordinatorRunStore(ctor)
   attachOrchestrationReset(ctor)

@@ -49,11 +49,13 @@ export function buildOrchestrationRecoveryCommand(
         ? 'worker-stop'
         : method === 'orchestration.workerAbandon'
           ? 'worker-abandon'
-          : method === 'orchestration.workerRelease'
-            ? 'worker-release'
-            : method === 'orchestration.workerRetain'
-              ? 'worker-keep-open'
-              : undefined
+          : method === 'orchestration.workerSettle'
+            ? 'worker-settle'
+            : method === 'orchestration.workerRelease'
+              ? 'worker-release'
+              : method === 'orchestration.workerRetain'
+                ? 'worker-keep-open'
+                : undefined
   if (!command || params === null || typeof params !== 'object') {
     return undefined
   }

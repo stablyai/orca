@@ -203,6 +203,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  orchestration worker-show Inspect one supervised worker',
   '  orchestration worker-read Read bounded output from one supervised worker',
   '  orchestration worker-stop Fence one Dispatch; stop its supervised worker and its helpers',
+  '  orchestration worker-settle Settle a handed-over worker while its coordinator holds the verdict',
   '  orchestration worker-abandon Fence an uncertain worker without claiming it stopped',
   "  orchestration worker-release Release a settled worker's terminal after archiving its output",
   '  orchestration worker-keep-open Keep a worker open after it finishes',
