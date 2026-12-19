@@ -2,11 +2,13 @@
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { withoutWslMovedRepos } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { runtimeVisibleRepos } from '../../runtime/workspaces/catalog/runtime-visible-catalog'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
 import {
+  hasEnabledWorkspaceCleanupRule,
   resolveWorkspaceCleanupPolicy,
   WORKSPACE_CLEANUP_RULE_KEYS
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
@@ -66,8 +68,15 @@ export function enabledChatHistoryCleanupParts(
 
 /** Whether a scheduled run could do anything: some rule or chat-history cleanup is on. */
 export function hasWorkspaceCleanupWork(store: RuntimeStore): boolean {
-  return (
-    enabledChatHistoryCleanupParts(store.getSettings()).size > 0 ||
-    listEnabledWorkspaceCleanupRules(store).size > 0
+  const settings = store.getSettings()
+  if (enabledChatHistoryCleanupParts(settings).size > 0) {
+    return true
+  }
+  // Retained SSH rows cannot be catalog-host repos. WSL moves can hide local rows.
+  return withoutWslMovedRepos(store.getRepos()).some(
+    (repo) =>
+      isRepoOnCatalogHost(repo) &&
+      !isFolderRepo(repo) &&
+      hasEnabledWorkspaceCleanupRule(resolveWorkspaceCleanupPolicy(settings, repo).rules)
   )
 }
