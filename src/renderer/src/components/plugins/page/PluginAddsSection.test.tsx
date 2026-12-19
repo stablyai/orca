@@ -2,6 +2,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PluginMarketplaceHostInstallPreview } from '../../../../../preload/api/plugins/plugin-host-api'
+import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
 import { parsePluginManifest } from '../../../../../shared/plugins/manifest/plugin-manifest'
 import { pluginCommandKeybindingActionId } from '../../../../../shared/plugins/contributions/plugin-command-actions'
 import { useAppStore } from '@/store'
@@ -13,9 +14,9 @@ vi.mock('@/lib/keyboard/shortcut-platform', () => ({
 
 const actionId = pluginCommandKeybindingActionId('example.test-runner', 'run')
 
-function previewWith(
-  keybindings: { command: string; key: string }[]
-): PluginMarketplaceHostInstallPreview {
+type TestKeybinding = { command: string; key: string; when?: 'global' | 'workspace' }
+
+function previewWith(keybindings: TestKeybinding[]): PluginMarketplaceHostInstallPreview {
   const parsed = parsePluginManifest({
     manifestVersion: 2,
     execution: 'declarative',
@@ -48,7 +49,54 @@ function previewWith(
   }
 }
 
-function renderAdds(keybindings: { command: string; key: string }[]): void {
+/** Installed entries are host-projected, so their declared scopes need not pass manifest validation. */
+function renderInstalled(
+  keybindings: PluginHostListEntry['commands'][number]['keybindings']
+): void {
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: { plugins: { getInstalledManifest: async () => null } }
+  })
+  const plugin: PluginHostListEntry = {
+    pluginKey: 'example.test-runner',
+    consentFingerprint: 'f',
+    name: 'Test Runner',
+    version: '1.0.0',
+    publisher: 'example',
+    description: 'Runs tests.',
+    status: 'disabled',
+    execution: 'declarative',
+    needsReconsent: false,
+    isDev: false,
+    official: false,
+    bundled: false,
+    capabilities: [],
+    panels: [],
+    commands: [
+      {
+        id: 'run',
+        title: 'Run tests',
+        context: 'global',
+        handler: { type: 'built-in', action: 'view.tasks' },
+        keybindings
+      }
+    ],
+    hasWorker: false,
+    restarts: 0
+  }
+  render(
+    <PluginAddsSection
+      plugin={plugin}
+      preview={null}
+      summary={undefined}
+      themePreview={undefined}
+      types={[]}
+      onOpenShortcuts={() => undefined}
+    />
+  )
+}
+
+function renderAdds(keybindings: TestKeybinding[]): void {
   render(
     <PluginAddsSection
       plugin={null}
@@ -86,5 +134,24 @@ describe('PluginAddsSection command shortcut warning', () => {
     useAppStore.setState({ keybindings: { [actionId]: [] } })
     renderAdds([])
     expect(screen.queryByText(/Replaces your shortcut for/)).toBeNull()
+  })
+
+  it('labels the scope of the shown override chord, not the first declared one', () => {
+    useAppStore.setState({ keybindings: { [actionId]: ['Mod+Alt+J'] } })
+    renderInstalled([
+      { key: 'Mod+Alt+Q', when: 'workspace' },
+      { key: 'Mod+Alt+J', when: 'global' }
+    ])
+    expect(screen.queryByText('Only in a workspace')).toBeNull()
+    expect(screen.getByText('Command')).toBeTruthy()
+  })
+
+  it('shows the workspace label when the shown override chord is workspace-scoped', () => {
+    useAppStore.setState({ keybindings: { [actionId]: ['Mod+Alt+J'] } })
+    renderInstalled([
+      { key: 'Mod+Alt+Q', when: 'global' },
+      { key: 'Mod+Alt+J', when: 'workspace' }
+    ])
+    expect(screen.getByText('Only in a workspace')).toBeTruthy()
   })
 })

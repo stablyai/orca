@@ -139,7 +139,6 @@ function CommandRow({
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
   const workspaceBoardAvailable = useWorkspaceBoardAvailable()
   const platform = getShortcutPlatform()
-  const binding = command.keybindings[0]
   // Why effective keys: a saved override for this command is what dispatch runs, even with no declared chord.
   const effectiveKeys = effectivePluginCommandShortcutKeys(
     command.keybindings.map((declared) => declared.key),
@@ -147,6 +146,8 @@ function CommandRow({
     overrides
   )
   const effectiveBinding = effectiveKeys[0]
+  // Why by shown key: an override can show a chord whose declared scope differs from the first declared one.
+  const displayedBinding = command.keybindings.find((declared) => declared.key === effectiveBinding)
   const shadowed = [
     ...new Set(
       effectiveKeys.flatMap((key) =>
@@ -196,7 +197,7 @@ function CommandRow({
           </span>
         ) : unavailableReason ? (
           unavailableReason
-        ) : isWorkspaceScopedPluginContext(binding?.when) ? (
+        ) : isWorkspaceScopedPluginContext(displayedBinding?.when) ? (
           t(
             'auto.components.settings.PluginKeybindingConsentPreview.worktree',
             'Only in a workspace'
