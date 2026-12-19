@@ -7,6 +7,7 @@ import {
 } from '../markdown-source-tools/monaco/monaco-markdown-doc-completions'
 import type { MarkdownDocLinkDecorationController } from '../markdown-source-tools/monaco/monaco-markdown-doc-link-decorations'
 import { buildGitConflictDecorations } from './monaco-conflict-decorations'
+import { useMonacoPackageJsonScripts } from '../package-json-scripts/use-monaco-package-json-scripts'
 
 export type MonacoEditorDecorations = {
   markdownDocLinkDecorationsRef: MutableRefObject<MarkdownDocLinkDecorationController | null>
@@ -22,6 +23,9 @@ export function useMonacoEditorDecorations(params: {
   language: string
   markdownDocuments: MarkdownDocument[] | undefined
   conflictDecorationsEnabled: boolean
+  fileId: string
+  filePath: string
+  packageScriptsEnabled: boolean
 }): MonacoEditorDecorations {
   const {
     editorRef,
@@ -31,6 +35,12 @@ export function useMonacoEditorDecorations(params: {
     markdownDocuments,
     conflictDecorationsEnabled
   } = params
+  useMonacoPackageJsonScripts(
+    mountedEditor,
+    params.fileId,
+    params.filePath,
+    params.packageScriptsEnabled
+  )
 
   const completionOwnerRef = useRef(Symbol('markdown-completion'))
   const completionModelRef = useRef<editor.ITextModel | null>(null)

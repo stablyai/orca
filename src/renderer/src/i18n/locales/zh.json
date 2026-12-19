@@ -18874,6 +18874,7 @@
           "invalidSyntax": "Mermaid 语法无效"
         },
         "MonacoEditor": {
+          "5b155e6ce8": "运行 {{value0}}",
           "68cb83f4a7": "在选定的文本上添加注释",
           "fd68ae03b3": "在文件中搜索",
           "largePasteTooLarge": "粘贴内容过大"

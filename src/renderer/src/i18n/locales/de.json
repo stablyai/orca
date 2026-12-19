@@ -19970,6 +19970,7 @@
           "invalidSyntax": "Ungültige Mermaid-Syntax"
         },
         "MonacoEditor": {
+          "5b155e6ce8": "{{value0}} ausführen",
           "68cb83f4a7": "Notiz zum ausgewählten Text hinzufügen",
           "fd68ae03b3": "In Dateien suchen",
           "largePasteTooLarge": "Der einzufügende Inhalt ist zu groß."
