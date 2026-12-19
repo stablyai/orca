@@ -29,8 +29,6 @@ export function TaskPageLinearIssueAttributes({
     newLinearLabels
   } = model
   const priority = newLinearIssuePriority ?? 0
-  const assigneeId = newLinearIssueAssigneeId ?? null
-  const projectId = newLinearIssueProjectId ?? null
   return (
     <div className="flex flex-wrap items-center gap-2 border-t border-border/40 pt-4 mt-2">
       <Popover>
@@ -143,20 +141,20 @@ export function TaskPageLinearIssueAttributes({
               <button
                 type="button"
                 onClick={() => setNewLinearIssueAssigneeId(null)}
-                className={`w-full flex items-center justify-between text-left px-2 py-1.5 text-xs rounded-sm hover:bg-muted transition-colors ${assigneeId === null ? 'bg-muted font-medium text-foreground' : 'text-foreground/80'}`}
+                className={`w-full flex items-center justify-between text-left px-2 py-1.5 text-xs rounded-sm hover:bg-muted transition-colors ${newLinearIssueAssigneeId === null ? 'bg-muted font-medium text-foreground' : 'text-foreground/80'}`}
               >
                 <div className="flex items-center gap-2">
                   <UserRound className="size-3.5 text-muted-foreground/50" />
                   <span>{t('auto.components.TaskPage.42a9160321', 'Unassigned')}</span>
                 </div>
-                {assigneeId === null && <Check className="size-3 text-foreground" />}
+                {newLinearIssueAssigneeId === null && <Check className="size-3 text-foreground" />}
               </button>
               {newLinearMembers.data.map((m) => (
                 <button
                   key={m.id}
                   type="button"
                   onClick={() => setNewLinearIssueAssigneeId(m.id)}
-                  className={`w-full flex items-center justify-between text-left px-2 py-1.5 text-xs rounded-sm hover:bg-muted transition-colors ${assigneeId === m.id ? 'bg-muted font-medium text-foreground' : 'text-foreground/80'}`}
+                  className={`w-full flex items-center justify-between text-left px-2 py-1.5 text-xs rounded-sm hover:bg-muted transition-colors ${newLinearIssueAssigneeId === m.id ? 'bg-muted font-medium text-foreground' : 'text-foreground/80'}`}
                 >
                   <div className="flex items-center gap-2 truncate">
                     {m.avatarUrl ? (
@@ -170,7 +168,9 @@ export function TaskPageLinearIssueAttributes({
                     )}
                     <span className="truncate">{m.displayName}</span>
                   </div>
-                  {assigneeId === m.id && <Check className="size-3 text-foreground" />}
+                  {newLinearIssueAssigneeId === m.id && (
+                    <Check className="size-3 text-foreground" />
+                  )}
                 </button>
               ))}
             </div>
@@ -230,13 +230,13 @@ export function TaskPageLinearIssueAttributes({
               key={p.val}
               type="button"
               onClick={() => setNewLinearIssuePriority(p.val)}
-              className={`w-full flex items-center justify-between text-left px-2 py-1.5 text-xs rounded-sm hover:bg-muted transition-colors ${priority === p.val ? 'bg-muted font-medium text-foreground' : 'text-foreground/80'}`}
+              className={`w-full flex items-center justify-between text-left px-2 py-1.5 text-xs rounded-sm hover:bg-muted transition-colors ${newLinearIssuePriority === p.val ? 'bg-muted font-medium text-foreground' : 'text-foreground/80'}`}
             >
               <div className="flex items-center gap-2">
                 <LinearPriorityIcon priority={p.val} className="size-3.5" />
                 <span>{p.label}</span>
               </div>
-              {priority === p.val && <Check className="size-3 text-foreground" />}
+              {newLinearIssuePriority === p.val && <Check className="size-3 text-foreground" />}
             </button>
           ))}
         </PopoverContent>
@@ -277,26 +277,26 @@ export function TaskPageLinearIssueAttributes({
               <button
                 type="button"
                 onClick={() => setNewLinearIssueProjectId(null)}
-                className={`w-full flex items-center justify-between text-left px-2 py-1.5 text-xs rounded-sm hover:bg-muted transition-colors ${projectId === null ? 'bg-muted font-medium text-foreground' : 'text-foreground/80'}`}
+                className={`w-full flex items-center justify-between text-left px-2 py-1.5 text-xs rounded-sm hover:bg-muted transition-colors ${newLinearIssueProjectId === null ? 'bg-muted font-medium text-foreground' : 'text-foreground/80'}`}
               >
                 <div className="flex items-center gap-2">
                   <FolderKanban className="size-3.5 text-muted-foreground/50" />
                   <span>{t('auto.components.TaskPage.1742eafc14', 'No Project')}</span>
                 </div>
-                {projectId === null && <Check className="size-3 text-foreground" />}
+                {newLinearIssueProjectId === null && <Check className="size-3 text-foreground" />}
               </button>
               {newLinearIssueProjects.map((p) => (
                 <button
                   key={p.id}
                   type="button"
                   onClick={() => setNewLinearIssueProjectId(p.id)}
-                  className={`w-full flex items-center justify-between text-left px-2 py-1.5 text-xs rounded-sm hover:bg-muted transition-colors ${projectId === p.id ? 'bg-muted font-medium text-foreground' : 'text-foreground/80'}`}
+                  className={`w-full flex items-center justify-between text-left px-2 py-1.5 text-xs rounded-sm hover:bg-muted transition-colors ${newLinearIssueProjectId === p.id ? 'bg-muted font-medium text-foreground' : 'text-foreground/80'}`}
                 >
                   <div className="flex items-center gap-2 truncate">
                     <FolderKanban className="size-3.5 text-muted-foreground/70 flex-shrink-0" />
                     <span className="truncate">{p.name}</span>
                   </div>
-                  {projectId === p.id && <Check className="size-3 text-foreground" />}
+                  {newLinearIssueProjectId === p.id && <Check className="size-3 text-foreground" />}
                 </button>
               ))}
             </div>

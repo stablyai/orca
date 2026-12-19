@@ -94,6 +94,9 @@ it('omits the auto-selected status of the new team when the user has not chosen 
 
   // Team A's states stay rendered for one pass after the switch, while team B's are in flight.
   act(() => result.current.setNewLinearIssueTeamId('B'))
+  expect(result.current.newLinearIssueAssigneeId).toBeUndefined()
+  expect(result.current.newLinearIssueProjectId).toBeUndefined()
+  expect(result.current.newLinearIssuePriority).toBeNull()
   await act(() => result.current.handleCreateNewLinearIssue())
   await act(async () => resolveTeamB([todo('b-todo')]))
   await waitFor(() => expect(result.current.newLinearStates.data[0]?.id).toBe('b-todo'))
@@ -134,6 +137,9 @@ it('omits untouched picker defaults and sends explicit overrides', async () => {
   })
   await waitFor(() => expect(result.current.newLinearIssueStateId).toBe('a-todo'))
 
+  expect(result.current.newLinearIssueAssigneeId).toBeUndefined()
+  expect(result.current.newLinearIssueProjectId).toBeUndefined()
+  expect(result.current.newLinearIssuePriority).toBeNull()
   await act(() => result.current.handleCreateNewLinearIssue())
   expect(sent[0]).not.toHaveProperty('stateId')
   expect(sent[0]).not.toHaveProperty('priority')
@@ -151,6 +157,9 @@ it('omits untouched picker defaults and sends explicit overrides', async () => {
   })
   expect(result.current.newLinearIssueStateId).toBe('a-doing')
   expect(result.current.newLinearIssueStateTouched).toBe(true)
+  expect(result.current.newLinearIssueAssigneeId).toBeNull()
+  expect(result.current.newLinearIssueProjectId).toBeNull()
+  expect(result.current.newLinearIssuePriority).toBe(0)
   await act(() => result.current.handleCreateNewLinearIssue())
   expect(sent[1]).toMatchObject({
     stateId: 'a-doing',
