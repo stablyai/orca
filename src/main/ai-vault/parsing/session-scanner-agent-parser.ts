@@ -179,8 +179,12 @@ export async function parseAgentSessionFile(
       return parseMuseSessionFile(candidate.file, platform, messages, signal, onSkippedRecords)
     case 'jcode':
       return parseJcodeSessionFile(candidate.file, platform, messages, signal)
-    case 'coda':
-      return parseCodaSessionFile(candidate.file, platform, messages, signal)
+    case 'coda': {
+      const sqliteCandidate = splitOpenCodeSqliteCandidate(candidate.file.path, 'coda')
+      return sqliteCandidate
+        ? readOpenCodeSqliteCandidate(sqliteCandidate, platform, messages, signal, 'coda')
+        : parseCodaSessionFile(candidate.file, platform, messages, signal)
+    }
     case 'kiro':
       return isKiroV3SessionManifestPath(candidate.file.path)
         ? parseKiroV3SessionFile(candidate.file, platform, messages, onSkippedRecords, signal)

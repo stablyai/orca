@@ -49,6 +49,7 @@ export type AiVaultScanOptions = {
   /** Managed account OpenCode data directories; resolved by the host process. */
   opencodeAccountDataDirs?: readonly string[]
   zcodeDbPath?: string
+  codaDbPath?: string
   grokSessionsDir?: string
   devinTranscriptsDir?: string
   devinAccountCliDirs?: readonly string[]
