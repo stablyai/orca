@@ -66,6 +66,16 @@ describe('the mail header', () => {
     expect(header(message())).toBe('──── From: TERM_ABC (term_abc) (handoff) ────')
   })
 
+  it('shows a structured worker handle only once in current mail', () => {
+    const handle = 'structworker_00112233-4455-4677-8899-aabbccddeeff'
+    const row = message({ from_handle: handle })
+
+    expect(header(row, { authority: 'current' })).toBe(`──── From: ${handle} (handoff) ────`)
+    expect(header(row, { authority: 'legacy_read_only' })).toBe(
+      `──── From: STRUCTWORKER_00112233-4455-4677-8899-AABBCCDDEEFF (${handle}) [LEGACY READ-ONLY] (handoff) ────`
+    )
+  })
+
   it("names a paired computer's bot, or an agent there, never its raw address", () => {
     const fromBot = message({
       from_handle: PAIRED_LABEL,
