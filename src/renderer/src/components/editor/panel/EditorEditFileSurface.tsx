@@ -69,7 +69,7 @@ export function EditorEditFileSurface({
   showMarkdownTableOfContents,
   showMarkdownFrontmatter,
   onCloseMarkdownTableOfContents,
-  markdownAnnotationsEnabled,
+  markdownReviewFile,
   pendingEditorReveal,
   markdownDocuments,
   getConflictNavigation,
@@ -103,7 +103,7 @@ export function EditorEditFileSurface({
   showMarkdownTableOfContents: boolean
   showMarkdownFrontmatter: boolean
   onCloseMarkdownTableOfContents: () => void
-  markdownAnnotationsEnabled: boolean
+  markdownReviewFile: OpenFile | null
   pendingEditorReveal: PendingEditorReveal | null
   markdownDocuments: MarkdownDocumentsController
   getConflictNavigation: ReturnType<typeof useEditorConflictNavigation>
@@ -280,7 +280,7 @@ export function EditorEditFileSurface({
         noteSource={activeFile}
         viewStateKey={editorViewStateKey}
         viewStateId={viewStateScopeId}
-        relativePath={activeFile.relativePath}
+        relativePath={markdownReviewFile?.relativePath ?? activeFile.relativePath}
         content={currentContent}
         language={monacoLanguage}
         readOnly={activeFile.readOnly === true}
@@ -293,8 +293,8 @@ export function EditorEditFileSurface({
               ? markdownDocuments.mdSave
               : handleSave
         }
-        worktreeId={activeFile.worktreeId}
-        markdownAnnotationsEnabled={markdownAnnotationsEnabled && isMarkdown}
+        worktreeId={markdownReviewFile?.worktreeId ?? activeFile.worktreeId}
+        markdownAnnotationsEnabled={markdownReviewFile !== null}
         conflictDecorationsEnabled={activeFile.conflict?.conflictStatus === 'unresolved'}
         revealLine={matchedReveal?.line}
         revealColumn={matchedReveal?.column}
@@ -317,7 +317,7 @@ export function EditorEditFileSurface({
     />
   ) : isMarkdown ? (
     <EditorMarkdownFileSurface
-      activeFile={activeFile}
+      activeFile={markdownReviewFile ?? activeFile}
       viewStateScopeId={viewStateScopeId}
       editorViewStateKey={editorViewStateKey}
       currentContent={currentContent}
@@ -326,7 +326,7 @@ export function EditorEditFileSurface({
       showMarkdownTableOfContents={showMarkdownTableOfContents}
       showMarkdownFrontmatter={showMarkdownFrontmatter}
       onCloseMarkdownTableOfContents={onCloseMarkdownTableOfContents}
-      markdownAnnotationsEnabled={markdownAnnotationsEnabled}
+      markdownAnnotationsEnabled={markdownReviewFile !== null}
       markdownDocuments={markdownDocuments}
       getMarkdownSourceLineOffset={getMarkdownSourceLineOffset}
       handleContentChange={handleContentChange}

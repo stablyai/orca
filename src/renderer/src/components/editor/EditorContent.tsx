@@ -1,3 +1,9 @@
+import { useMemo } from 'react'
+import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
+import { findWorkspaceFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
+import { DIFF_COMMENT_OWNER_INPUTS } from '@/store/slices/diff-comments/worktree-diff-comments-selector'
+import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { GitGraphTab } from './git-graph/git-graph-tab'
 import { PullRequestTab } from '../right-sidebar/checks-panel/ChecksPanel'
 import type { ActivePluginCustomEditor } from '@/store/plugins/file-editors/plugin-custom-editors'
@@ -26,6 +32,32 @@ import { useEditorConflictNavigation } from './conflict-review/useEditorConflict
 import { useMarkdownDocuments } from './markdown/documents/useMarkdownDocuments'
 import type { MarkdownRenderState } from './markdown/render-mode/markdown-render-mode'
 import { appStoreActions } from '@/store/actions'
+
+// Floating tabs have no note store. Only a workspace containing this local file can own its notes.
+function useMarkdownReviewFile(file: OpenFile, enabled: boolean): OpenFile | null {
+  const select = useMemo(() => {
+    if (!enabled || !isFloatingWorkspaceId(file.worktreeId)) {
+      return () => (enabled ? file : null)
+    }
+    if (file.runtimeEnvironmentId || file.externalSshTargetId || file.terminalArtifactGrantId) {
+      return () => null
+    }
+    let inputs: unknown[] | undefined
+    let result: OpenFile | null = null
+    return (state: AppState) => {
+      if (inputs && DIFF_COMMENT_OWNER_INPUTS.every((key, i) => state[key] === inputs?.[i])) {
+        return result
+      }
+      inputs = DIFF_COMMENT_OWNER_INPUTS.map((key) => state[key])
+      const route = findWorkspaceFileRoute(state, 'local', file.filePath)
+      result = route
+        ? { ...file, worktreeId: route.worktreeId, relativePath: route.relativePath }
+        : null
+      return result
+    }
+  }, [file, enabled])
+  return useAppStore(select)
+}
 
 // Retry is a user act: it may start a stopped WSL distro.
 
@@ -132,6 +164,10 @@ export function EditorContent({
   const monacoLanguage = resolvedLanguage === 'notebook' ? 'json' : resolvedLanguage
   const reloadOpenCheckRunDetailsTab = appStoreActions.reloadOpenCheckRunDetailsTab
   const markdownDocuments = useMarkdownDocuments(activeFile, isMarkdown, mdViewMode, handleSave)
+  const reviewFile = useMarkdownReviewFile(
+    activeFile,
+    isMarkdown && markdownAnnotationsEnabled && !isChangesMode && !customEditor
+  )
   const getConflictNavigation = useEditorConflictNavigation()
   const activeConflictEntry =
     worktreeEntries.find((entry) => entry.path === activeFile.relativePath) ?? null
@@ -264,14 +300,14 @@ export function EditorContent({
             content={previewContent}
             filePath={activeFile.filePath}
             sourceFileId={previewSourceFileId}
-            sourceWorktreeId={activeFile.worktreeId}
-            sourceRelativePath={activeFile.relativePath}
+            sourceWorktreeId={reviewFile?.worktreeId ?? activeFile.worktreeId}
+            sourceRelativePath={reviewFile?.relativePath ?? activeFile.relativePath}
             sourceRuntimeEnvironmentId={activeFile.runtimeEnvironmentId}
             scrollCacheKey={markdownPreviewViewStateKey}
             initialAnchor={activeFile.markdownPreviewAnchor ?? null}
             showTableOfContents={showMarkdownTableOfContents}
             onCloseTableOfContents={onCloseMarkdownTableOfContents}
-            markdownAnnotationsEnabled={markdownAnnotationsEnabled}
+            markdownAnnotationsEnabled={reviewFile !== null}
             {...markdownDocuments.previewProps}
           />
         </MarkdownPreviewSizeGate>
@@ -306,7 +342,7 @@ export function EditorContent({
         showMarkdownTableOfContents={showMarkdownTableOfContents}
         showMarkdownFrontmatter={showMarkdownFrontmatter}
         onCloseMarkdownTableOfContents={onCloseMarkdownTableOfContents}
-        markdownAnnotationsEnabled={markdownAnnotationsEnabled}
+        markdownReviewFile={reviewFile}
         pendingEditorReveal={pendingEditorReveal}
         markdownDocuments={markdownDocuments}
         getConflictNavigation={getConflictNavigation}
