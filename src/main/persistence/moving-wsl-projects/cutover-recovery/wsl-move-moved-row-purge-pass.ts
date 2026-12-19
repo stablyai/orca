@@ -22,10 +22,9 @@ export type WslMovedRowPurgeStore = Pick<
   | 'getRepos'
   | 'getFolderWorkspaces'
   | 'getHostRepoCatalogSnapshots'
-  | 'getSettings'
   | 'purgeWslMovedRows'
   | 'flushPendingOrThrowAsync'
->
+> & { getSettings(): { telemetry?: { installId?: string } } }
 
 export type WslMovedRowPurgePassOptions = {
   userDataPath: string
@@ -38,7 +37,7 @@ export type WslMovedRowPurgePassOptions = {
 export async function runWslMovedRowPurgePass(
   options: WslMovedRowPurgePassOptions
 ): Promise<WslMoveRowRef[]> {
-  const { userDataPath, store } = options
+  const { store } = options
   if (
     process.platform !== 'win32' ||
     !wslMovedRowPurgeOn(store.getSettings().telemetry?.installId) ||
@@ -46,6 +45,21 @@ export async function runWslMovedRowPurgePass(
   ) {
     return []
   }
+  try {
+    return await purgeWslMovedRows(options)
+  } catch (error) {
+    // The retention pass already landed; the next pass retries the purge.
+    console.warn('[wsl-move] Purging moved project rows paused:', error)
+    return []
+  }
+}
+
+async function purgeWslMovedRows({
+  userDataPath,
+  store,
+  flushTimeoutMs,
+  now
+}: WslMovedRowPurgePassOptions): Promise<WslMoveRowRef[]> {
   // Durably first: the record must name every project whose row leaves before any row does.
   await listAndRecordWslMovedProjects(userDataPath, () => ({
     repos: store.getRepos(),
@@ -58,13 +72,33 @@ export async function runWslMovedRowPurgePass(
   const hosts: WslMovedRowPurgeHost[] = environments.flatMap((environment) => {
     const snapshot = snapshots[environment.id]
     return snapshot && isWslHostRuntimeEnvironment(environment)
-      ? [{ environmentId: environment.id, distro: environment.orcadDeployment.distro, snapshot }]
+      ? [
+          {
+            environmentId: environment.id,
+            distro: environment.orcadDeployment.distro,
+            distroId: environment.orcadDeployment.distroId ?? null,
+            snapshot
+          }
+        ]
       : []
   })
-  const waitingDistroKeys = new Set(
-    (await readWslMoveOrchestratorRecords(userDataPath))
-      .filter((record) => (record.newDistroProjects?.projects.length ?? 0) > 0)
+  const records = await readWslMoveOrchestratorRecords(userDataPath)
+  const unsettledDistroKeys = new Set(
+    records
+      .filter(
+        (record) =>
+          record.state.kind === 'distro-replaced' ||
+          record.state.kind === 'distro-gone' ||
+          (record.newDistroProjects?.projects.length ?? 0) > 0
+      )
       .map((record) => wslMoveJournalKey(record.distro))
+  )
+  const acceptedDistroGuids = new Map(
+    records.flatMap((record) =>
+      record.acceptedDistro
+        ? [[record.acceptedDistro.migrationId, record.acceptedDistro.distroGuid] as const]
+        : []
+    )
   )
   // No await from the plan to the purge: no store write, group delete or journal change lands between.
   const refs = planWslMovedRowPurge({
@@ -72,16 +106,20 @@ export async function runWslMovedRowPurgePass(
     repos: store.getRepos(),
     folderWorkspaces: store.getFolderWorkspaces(),
     hosts,
-    waitingDistroKeys,
-    now: options.now().getTime()
+    unsettledDistroKeys,
+    acceptedDistroGuids,
+    now: now().getTime()
   })
   if (refs.length === 0 || store.purgeWslMovedRows(refs) === 0) {
     return []
   }
   await store.flushPendingOrThrowAsync({
     drainToStableGeneration: false,
-    signal: AbortSignal.timeout(options.flushTimeoutMs)
+    signal: AbortSignal.timeout(flushTimeoutMs)
   })
+  // The rows were hidden already; derived projects and every window's catalog still re-read.
+  const { notifyReposChanged } = await import('../../../ipc/repos/repos-changed-notification')
+  notifyReposChanged(null)
   console.info(`[wsl-move] Purged ${refs.length} moved project row(s) their hosts now hold.`)
   return refs
 }

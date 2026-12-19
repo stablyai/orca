@@ -23,6 +23,7 @@ export const WSL_BRIDGE_OFFLINE_DEFAULT_ROLLOUT_PERCENT = 0
  * Slice 9e: a finished move's retained local rows leave once their host holds the project and the
  * grace has passed. Staged by the same bucket; dormant at 0 until a release raises it. Its kill
  * switch is a patch release setting 0: rows already purged stay purged, and nothing else changes.
+ * Downgrade floor: raise it only once every downgrade target carries #74345 (and so 9a-9d).
  */
 export const WSL_MOVED_ROW_PURGE_DEFAULT_ROLLOUT_PERCENT = 0
 

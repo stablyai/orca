@@ -8,13 +8,22 @@ export type HostRepoCatalogSnapshotRepo = Pick<
 >
 
 /** A folder workspace the host listed, by its id and its folder on the host. */
-export type HostFolderWorkspaceCatalogSnapshotEntry = { id: string; folderPath: string }
+export type HostFolderWorkspaceCatalogSnapshotEntry = {
+  id: string
+  folderPath: string
+  connectionId?: string
+}
+
+/** Who answered a saved list and when: the answering runtime, its distro's GUID then, ISO time. */
+export type HostCatalogAnswerStamp = { runtimeId: string; distroId: string | null; at: string }
 
 /** A WSL host's last answered `repo.list`, kept on the desktop so a stopped distro still lists its projects. */
 export type HostRepoCatalogSnapshot = {
   repos: HostRepoCatalogSnapshotRepo[]
+  reposAnswered?: HostCatalogAnswerStamp
   /** Its last answered `folderWorkspace.list`, once it has answered `repo.list` too. */
   folderWorkspaces?: HostFolderWorkspaceCatalogSnapshotEntry[]
+  folderWorkspacesAnswered?: HostCatalogAnswerStamp
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -72,14 +81,41 @@ export function hostFolderWorkspacesFromList(
     typeof entry.id === 'string' &&
     entry.id &&
     typeof entry.folderPath === 'string'
-      ? [{ id: entry.id, folderPath: entry.folderPath }]
+      ? [
+          {
+            id: entry.id,
+            folderPath: entry.folderPath,
+            ...(typeof entry.connectionId === 'string' ? { connectionId: entry.connectionId } : {})
+          }
+        ]
       : []
   )
+}
+
+function answerStamp(value: unknown): HostCatalogAnswerStamp | undefined {
+  return isRecord(value) &&
+    typeof value.runtimeId === 'string' &&
+    (typeof value.distroId === 'string' || value.distroId === null) &&
+    typeof value.at === 'string'
+    ? { runtimeId: value.runtimeId, distroId: value.distroId, at: value.at }
+    : undefined
 }
 
 /** A saved snapshot re-validated, its folder workspaces included. */
 export function savedHostRepoCatalogSnapshot(value: unknown): HostRepoCatalogSnapshot | null {
   const snapshot = hostRepoCatalogSnapshotFromRepoList(value)
+  if (!snapshot || !isRecord(value)) {
+    return snapshot
+  }
+  const reposAnswered = answerStamp(value.reposAnswered)
   const folderWorkspaces = hostFolderWorkspacesFromList(value)
-  return snapshot && folderWorkspaces ? { ...snapshot, folderWorkspaces } : snapshot
+  const folderWorkspacesAnswered = folderWorkspaces
+    ? answerStamp(value.folderWorkspacesAnswered)
+    : undefined
+  return {
+    ...snapshot,
+    ...(reposAnswered ? { reposAnswered } : {}),
+    ...(folderWorkspaces ? { folderWorkspaces } : {}),
+    ...(folderWorkspacesAnswered ? { folderWorkspacesAnswered } : {})
+  }
 }

@@ -5,7 +5,10 @@
  * and the journal keeps the move. A same-id row of any other host is never touched.
  */
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { HostRepoCatalogSnapshot } from '../../../../shared/execution-host/host-repo-catalog-snapshot'
+import type {
+  HostCatalogAnswerStamp,
+  HostRepoCatalogSnapshot
+} from '../../../../shared/execution-host/host-repo-catalog-snapshot'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
@@ -26,6 +29,8 @@ export const WSL_MOVED_ROW_PURGE_GRACE_MS = 14 * 24 * 60 * 60 * 1000
 export type WslMovedRowPurgeHost = {
   environmentId: string
   distro: string
+  /** The registration GUID the environment holds now; a replaced distro's adoption changes it. */
+  distroId: string | null
   snapshot: HostRepoCatalogSnapshot
 }
 
@@ -35,8 +40,10 @@ export type WslMovedRowPurgeInput = {
   folderWorkspaces: readonly FolderWorkspace[]
   /** Saved WSL hosts with the catalog each last answered itself; never asked here (E9). */
   hosts: readonly WslMovedRowPurgeHost[]
-  /** Journal keys of distros a replaced-distro re-take still waits on: their hosts may be stale. */
-  waitingDistroKeys: ReadonlySet<string>
+  /** Journal keys of distros replaced, gone or awaiting a re-take: their saved answers may be stale. */
+  unsettledDistroKeys: ReadonlySet<string>
+  /** R38: the GUID a replaced distro's host was accepted under, by the move it holds. */
+  acceptedDistroGuids: ReadonlyMap<string, string>
   now: number
 }
 
@@ -46,18 +53,42 @@ function samePosixPath(left: string, right: string): boolean {
   return fold(left) === fold(right)
 }
 
-/** The host itself listed the project at the folder the move took it to. */
+/**
+ * The answer came from the move's distro as it is registered now, and after the move last changed:
+ * a stale catalog from a replaced or re-imported distro proves nothing.
+ */
+function isCurrentAnswer(
+  stamp: HostCatalogAnswerStamp | undefined,
+  host: WslMovedRowPurgeHost,
+  owner: Readonly<WslMoveCutover>,
+  acceptedGuid: string | undefined
+): boolean {
+  const movedGuid = acceptedGuid ?? owner.manifest.source.distroGuid
+  return (
+    !!stamp &&
+    !!stamp.runtimeId &&
+    !!host.distroId &&
+    stamp.distroId === host.distroId &&
+    (!movedGuid || movedGuid.toLowerCase().replace(/[{}]/g, '') === host.distroId) &&
+    Date.parse(stamp.at) >= Date.parse(owner.updatedAt)
+  )
+}
+
+/** The move's current host itself listed the project at the folder the move took it to. */
 function hostListsProject(
   host: WslMovedRowPurgeHost,
   owner: Readonly<WslMoveCutover>,
-  ref: WslMoveRowRef
+  ref: WslMoveRowRef,
+  acceptedGuid: string | undefined
 ): boolean {
   const { payload } = owner.manifest
+  const { snapshot } = host
   if (ref.kind === 'repo') {
     const taken = payload.repositories.find((entry) => entry.id === ref.id)
     return (
       !!taken &&
-      host.snapshot.repos.some(
+      isCurrentAnswer(snapshot.reposAnswered, host, owner, acceptedGuid) &&
+      snapshot.repos.some(
         (repo) =>
           repo.id === ref.id &&
           !getRepoRoutingConnectionId(repo) &&
@@ -68,8 +99,12 @@ function hostListsProject(
   const taken = payload.folderWorkspaces.find((entry) => entry.id === ref.id)
   return (
     !!taken &&
-    (host.snapshot.folderWorkspaces ?? []).some(
-      (folder) => folder.id === ref.id && samePosixPath(folder.folderPath, taken.folderPath)
+    isCurrentAnswer(snapshot.folderWorkspacesAnswered, host, owner, acceptedGuid) &&
+    (snapshot.folderWorkspaces ?? []).some(
+      (folder) =>
+        folder.id === ref.id &&
+        !folder.connectionId &&
+        samePosixPath(folder.folderPath, taken.folderPath)
     )
   )
 }
@@ -96,7 +131,10 @@ export function planWslMovedRowPurge(input: WslMovedRowPurgeInput): WslMoveRowRe
       !distro ||
       owner.phase !== 'retained' ||
       !(input.now - retainedSince >= WSL_MOVED_ROW_PURGE_GRACE_MS) ||
-      input.waitingDistroKeys.has(wslMoveJournalKey(distro)) ||
+      input.unsettledDistroKeys.has(wslMoveJournalKey(distro)) ||
+      // Until downgrade targets pass the floor (#74345), which keeps a mapped-drive or folder move's chats; remove then.
+      (owner.mappedDrives?.length ?? 0) > 0 ||
+      ref.kind === 'folder' ||
       !wslMoveScopeRefs(owner).some((scoped) => wslMoveRowKey(scoped) === wslMoveRowKey(ref))
     ) {
       return
@@ -113,7 +151,7 @@ export function planWslMovedRowPurge(input: WslMovedRowPurgeInput): WslMoveRowRe
       recorded &&
       wslMoveHostDistro(projectRef)?.toLowerCase() === distro.toLowerCase() &&
       host &&
-      hostListsProject(host, owner, ref)
+      hostListsProject(host, owner, ref, input.acceptedDistroGuids.get(owner.migrationId))
     ) {
       refs.push(ref)
     }

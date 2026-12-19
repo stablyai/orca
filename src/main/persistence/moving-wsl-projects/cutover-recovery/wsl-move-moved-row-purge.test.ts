@@ -34,6 +34,19 @@ const hostRow: Repo = {
   executionHostId: 'runtime:wsl:Ubuntu'
 }
 
+const GUID = '0f0e0d0c-0b0a-0908-0706-050403020100'
+const answered = (distroId: string, at = RETAINED_AT + DAY_MS) => ({
+  runtimeId: 'orcad-1',
+  distroId,
+  at: new Date(at).toISOString()
+})
+const host = (repos: Repo[], stamp = answered(GUID)) => ({
+  environmentId: 'wsl:Ubuntu',
+  distro: 'Ubuntu',
+  distroId: GUID,
+  snapshot: { repos, reposAnswered: stamp }
+})
+
 async function input(
   overrides: Partial<WslMovedRowPurgeInput> = {}
 ): Promise<WslMovedRowPurgeInput> {
@@ -42,14 +55,9 @@ async function input(
     cutovers: [wslMoveCutoverFixture('move-1', 'retained')],
     repos: [localRow, hostRow],
     folderWorkspaces: [],
-    hosts: [
-      {
-        environmentId: 'wsl:Ubuntu',
-        distro: 'Ubuntu',
-        snapshot: { repos: [{ ...repo('repo-1', '/home/dev/repo-1/') }] }
-      }
-    ],
-    waitingDistroKeys: new Set(),
+    hosts: [host([repo('repo-1', '/home/dev/repo-1/')])],
+    unsettledDistroKeys: new Set(),
+    acceptedDistroGuids: new Map(),
     now: RETAINED_AT + 15 * DAY_MS,
     ...overrides
   }
@@ -69,25 +77,29 @@ it('purges a retained row its host lists after the grace, and only the local row
   expect(refs).toEqual([{ kind: 'repo', id: 'repo-1' }])
   expect(removeWslMovedRows(state, refs, (domains) => saved.push(domains))).toBe(1)
   expect(state.repos).toEqual([hostRow])
+  expect(saved).toHaveLength(1)
 })
 
 it('keeps a row only the journal calls moved, when its host lists no such project', async () => {
-  const other = { ...repo('repo-1', '/home/dev/elsewhere') }
+  const other = repo('repo-1', '/home/dev/elsewhere')
 
   expect(planWslMovedRowPurge(await input({ hosts: [] }))).toEqual([])
-  expect(
-    planWslMovedRowPurge(
-      await input({
-        hosts: [{ environmentId: 'wsl:Ubuntu', distro: 'Ubuntu', snapshot: { repos: [other] } }]
-      })
-    )
-  ).toEqual([])
+  expect(planWslMovedRowPurge(await input({ hosts: [host([other])] }))).toEqual([])
+})
+
+it("keeps a row while its host's listing is another distro's, or older than the move", async () => {
+  const listed = [repo('repo-1', '/home/dev/repo-1')]
+  const otherGuid = answered('1f0e0d0c-0b0a-0908-0706-050403020100')
+  const beforeMove = answered(GUID, RETAINED_AT - DAY_MS)
+
+  expect(planWslMovedRowPurge(await input({ hosts: [host(listed, otherGuid)] }))).toEqual([])
+  expect(planWslMovedRowPurge(await input({ hosts: [host(listed, beforeMove)] }))).toEqual([])
 })
 
 it('keeps a row inside the grace, and while a replaced distro waits for its re-take', async () => {
   expect(planWslMovedRowPurge(await input({ now: RETAINED_AT + 13 * DAY_MS }))).toEqual([])
   expect(
-    planWslMovedRowPurge(await input({ waitingDistroKeys: new Set(['local-wsl:ubuntu']) }))
+    planWslMovedRowPurge(await input({ unsettledDistroKeys: new Set(['local-wsl:ubuntu']) }))
   ).toEqual([])
 })
 
