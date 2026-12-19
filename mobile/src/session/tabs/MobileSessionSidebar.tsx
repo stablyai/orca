@@ -164,13 +164,12 @@ export function MobileSessionSidebar({
     [syncScrolled]
   )
   return (
-    <View style={styles.panel}>
-      <View
-        style={[
-          styles.header,
-          scrolled && styles.headerScrolled,
-          { paddingTop: insets.top + spacing.md }
-        ]}
+    <View style={[styles.panel, { paddingTop: insets.top }]}>
+      <ScrollView
+        style={[styles.header, scrolled && styles.headerScrolled]}
+        contentContainerStyle={styles.headerContent}
+        alwaysBounceVertical={false}
+        scrollsToTop={false}
       >
         <Text style={styles.titleText} accessibilityRole="header">
           {worktreeName || t('session.header.terminalTitle', 'Terminal')}
@@ -183,7 +182,7 @@ export function MobileSessionSidebar({
             {place}
           </Text>
         </View>
-      </View>
+      </ScrollView>
       <ScrollView
         ref={scrollRef}
         onLayout={(event) => {
@@ -272,12 +271,18 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
   content: { paddingLeft: spacing.sm, paddingRight: spacing.xs },
   // A drawer's title, not a page's: 18 pt on the 20 pt rail, with a hairline only once scrolled.
   header: {
+    flexGrow: 0,
+    flexShrink: 0,
+    maxHeight: '40%',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'transparent'
+  },
+  headerContent: {
+    paddingTop: spacing.md,
     paddingLeft: spacing.sm + spacing.md,
     paddingRight: spacing.xs + spacing.sm,
     paddingBottom: spacing.sm,
-    gap: spacing.xxs,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'transparent'
+    gap: spacing.xxs
   },
   headerScrolled: { borderBottomColor: colors.separator },
   titleText: { ...type.detailTitle, color: colors.textPrimary },
