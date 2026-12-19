@@ -79,6 +79,23 @@ export function terminalClaudeTaskRunState(
   }
 }
 
+// 128 + SIGHUP, SIGINT, SIGKILL, SIGTERM: something outside the command stopped it.
+const STOP_SIGNAL_EXIT_CODES: ReadonlySet<number> = new Set([129, 130, 137, 143])
+const FAILED_EXIT_CODE = /\bfailed with exit code (\d+)\s*$/
+
+/** A shell that a stop signal ended was stopped, not failed, however Claude Code words its status. */
+export function claudeTaskNotificationRunState(
+  message: Record<string, unknown>
+): AgentSessionBackgroundTaskRunState | null {
+  if (message.status === 'failed' && typeof message.summary === 'string') {
+    const exitCode = FAILED_EXIT_CODE.exec(message.summary)?.[1]
+    if (exitCode !== undefined && STOP_SIGNAL_EXIT_CODES.has(Number(exitCode))) {
+      return 'idle'
+    }
+  }
+  return terminalClaudeTaskRunState(message.status)
+}
+
 export function liveClaudeTaskRunState(status: unknown): AgentSessionBackgroundTaskRunState | null {
   switch (status) {
     case 'pending':

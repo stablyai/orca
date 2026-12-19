@@ -5,6 +5,7 @@ import type {
 } from '../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import { classifyClaudeBackgroundTaskKind } from '../../../shared/agent-hook-listener/providers/claude/background-tasks/claude-background-task-kind'
 import {
+  claudeTaskNotificationRunState,
   liveClaudeTaskRunState,
   record,
   taskDescription,
@@ -125,7 +126,7 @@ export class ClaudeBackgroundTaskTracker {
     }
     if (message.subtype === 'task_notification') {
       // A terminal notification settles liveness even if its status is unreadable.
-      this.settle(id, terminalClaudeTaskRunState(message.status) ?? 'done', {
+      this.settle(id, claudeTaskNotificationRunState(message) ?? 'done', {
         totalTokens: taskUsageTotalTokens(message)
       })
       return true
