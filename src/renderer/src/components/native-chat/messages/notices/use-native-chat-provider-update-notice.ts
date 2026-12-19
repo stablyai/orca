@@ -76,9 +76,6 @@ export function useNativeChatProviderUpdateNotice({
       onDismiss: () => setRestart(null)
     }
   }
-  if (!update || dismissed[chat] === update.installedVersion) {
-    return null
-  }
   const run = (): void => {
     const pressed: Restart = { chat, phase: 'restarting' }
     setRestart(pressed)
@@ -94,51 +91,64 @@ export function useNativeChatProviderUpdateNotice({
       (error: unknown) => settle({ chat, phase: 'failed', error })
     )
   }
+  const action = {
+    label: t('components.native-chat.providerUpdate.restart', 'Restart chat'),
+    onClick: run,
+    disabled: working,
+    pending: restart?.phase === 'restarting'
+  }
+  const dismissedNow = update !== undefined && dismissed[chat] === update.installedVersion
+  // An unconfirmed restart keeps its error and Retry even once the update itself is gone.
+  if (restart?.phase === 'failed' && !dismissedNow) {
+    return {
+      key: 'provider-update',
+      kind: 'error',
+      ...nativeChatNoticeFromError(
+        restart.error,
+        t(
+          'components.native-chat.providerUpdate.failed',
+          'Couldn’t confirm that this chat restarted.'
+        )
+      ),
+      action,
+      onDismiss: () => {
+        setRestart(null)
+        if (update) {
+          setDismissed((all) => ({ ...all, [chat]: update.installedVersion }))
+        }
+      }
+    }
+  }
+  if (!update || dismissedNow) {
+    return null
+  }
   const versions = {
     program,
     installed: update.installedVersion,
     running: update.runningVersion
   }
-  const content =
-    restart?.phase === 'failed'
-      ? nativeChatNoticeFromError(
-          restart.error,
-          t(
-            'components.native-chat.providerUpdate.failed',
-            'Couldn’t confirm that this chat restarted.'
-          )
-        )
-      : restart?.phase === 'answered'
-        ? {
-            text: t(
-              'components.native-chat.providerUpdate.busy',
-              '{{agent}} still has work open in this chat, so it kept running. Try again when it finishes.',
-              { agent: agentLabel }
-            )
-          }
-        : {
-            text: working
-              ? t(
-                  'components.native-chat.providerUpdate.availableWhileWorking',
-                  '{{program}} {{installed}} is installed. This chat is still running {{running}} and can restart when this turn ends.',
-                  versions
-                )
-              : t(
-                  'components.native-chat.providerUpdate.available',
-                  '{{program}} {{installed}} is installed. This chat is still running {{running}}.',
-                  versions
-                )
-          }
   return {
     key: 'provider-update',
-    kind: restart?.phase === 'failed' ? 'error' : 'update',
-    ...content,
-    action: {
-      label: t('components.native-chat.providerUpdate.restart', 'Restart chat'),
-      onClick: run,
-      disabled: working,
-      pending: restart?.phase === 'restarting'
-    },
+    kind: 'update',
+    text:
+      restart?.phase === 'answered'
+        ? t(
+            'components.native-chat.providerUpdate.busy',
+            '{{agent}} still has work open in this chat, so it kept running. Try again when it finishes.',
+            { agent: agentLabel }
+          )
+        : working
+          ? t(
+              'components.native-chat.providerUpdate.availableWhileWorking',
+              '{{program}} {{installed}} is installed. This chat is still running {{running}} and can restart when this turn ends.',
+              versions
+            )
+          : t(
+              'components.native-chat.providerUpdate.available',
+              '{{program}} {{installed}} is installed. This chat is still running {{running}}.',
+              versions
+            ),
+    action,
     onDismiss: () => setDismissed((all) => ({ ...all, [chat]: update.installedVersion }))
   }
 }
