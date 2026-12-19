@@ -1,4 +1,10 @@
-import { compactBlockedReason, compactTargetError, createContextReader } from './quibo-herdr.mjs'
+import {
+  compactBlockedReason,
+  compactTargetError,
+  contextLevel,
+  contextThresholds,
+  createContextReader
+} from './quibo-herdr.mjs'
 
 // herdr can take a few seconds to report a session as working again.
 const RESEND_MS = 15_000
@@ -14,15 +20,21 @@ const UNKNOWN = {
 const count = new Intl.NumberFormat('en-US')
 const share = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 })
 
-function meter(reading) {
+function meter(reading, limits) {
   if (reading.state !== 'known') {
     return { text: `Context unknown: ${UNKNOWN[reading.reason]}`, tone: 'neutral', level: null }
   }
-  const { tokens, windowTokens, level } = reading
+  const { tokens, windowTokens } = reading
+  // Readings are cached per transcript, so a changed setting is applied here.
+  const level = contextLevel(tokens, limits)
   const window = windowTokens
     ? `${share.format(tokens / windowTokens)} of ${count.format(windowTokens)}`
     : 'window unknown'
-  const note = { ok: '', warn: ' · over 250k', alert: ' · over 300k, compact now' }[level]
+  const note = {
+    ok: '',
+    warn: ` · over ${count.format(limits.warn)}`,
+    alert: ` · over ${count.format(limits.handoff)}, hand off to a fresh agent`
+  }[level]
   const tone = { ok: 'neutral', warn: 'warning', alert: 'danger' }[level]
   return { text: `Context ${count.format(tokens)} tokens (${window})${note}`, tone, level }
 }
@@ -34,7 +46,7 @@ export function createContextMeter(read = createContextReader()) {
 
   return {
     /** Meter rows by pane id, for the agents the panel shows. */
-    async rows(agents, paneIds) {
+    async rows(agents, paneIds, limits = contextThresholds()) {
       const shown = agents.filter((agent) => paneIds.has(agent.paneId) && agent.name)
       const rows = await Promise.all(
         shown.map(async (agent) => {
@@ -46,7 +58,7 @@ export function createContextMeter(read = createContextReader()) {
             name: agent.name,
             session: agent.session?.value ?? null
           }
-          return [agent.paneId, { ...meter(await read(agent)), target, blocked }]
+          return [agent.paneId, { ...meter(await read(agent), limits), target, blocked }]
         })
       )
       return Object.fromEntries(rows)
