@@ -6,7 +6,10 @@ import type {
   ProviderDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionArgumentProblem } from '../../../../shared/agent-session/failures/agent-session-argument-problem'
-import { restoreKeptChatAfterRefusal } from './structured-agent-session-kept-agent'
+import {
+  restoreKeptChatAfterRefusal,
+  stalledKeptAgentReplay
+} from './structured-agent-session-kept-agent'
 import { argumentProblemOf } from '../../agent-launch/structured-agent-arguments-error'
 import {
   agentSessionRefusalFromReference,
@@ -173,6 +176,10 @@ async function runStart(
   telemetryCallerKey?: string,
   accountFence?: AgentSessionAccountHome
 ): Promise<StructuredAgentSessionResumeOutcome> {
+  if (startedFor && (await stalledKeptAgentReplay(context, sessionId, startedFor, lock))) {
+    // Keep the input queued until a later wake can make progress.
+    return { ...failedStructuredAgentSessionStart(), aborted: true }
+  }
   // Never start beside a closing child; unverifiable exit refuses the restart.
   const closed = await joinClosingStructuredAgentSessionChild(context, sessionId, lock)
   if (!closed.ok) {
