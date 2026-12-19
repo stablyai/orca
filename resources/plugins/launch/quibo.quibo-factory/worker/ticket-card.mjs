@@ -1,11 +1,11 @@
 // The `body` JSON is written by the engine; every field here is optional and unknown shapes are dropped.
 const GITHUB_PR = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/(\d+)/
 
-const isRecord = (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
-const text = (value) => (typeof value === 'string' ? value.trim() : '')
+export const isRecord = (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
+export const text = (value) => (typeof value === 'string' ? value.trim() : '')
 const count = (value) => (Number.isFinite(value) && value >= 0 ? value : null)
 
-function pullRequest(entry) {
+export function pullRequest(entry) {
   if (!isRecord(entry)) {
     const value = text(entry)
     const url = GITHUB_PR.exec(value)
