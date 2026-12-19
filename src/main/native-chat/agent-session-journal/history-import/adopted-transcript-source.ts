@@ -206,7 +206,8 @@ function folderCheckedTranscriptAgent(agent: AgentType) {
   if (agent === 'droid' || agent === 'kimi' || agent === 'dsh') {
     return agent
   }
-  const transcriptAgent = agent === 'pi' ? 'omp' : resolveNativeChatTranscriptAgent(agent)
+  const resolved = resolveNativeChatTranscriptAgent(agent)
+  const transcriptAgent = resolved === 'pi' ? 'omp' : resolved
   return transcriptAgent === 'codex' ? null : transcriptAgent
 }
 

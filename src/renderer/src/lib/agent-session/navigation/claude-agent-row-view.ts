@@ -10,7 +10,13 @@ import { findActiveRuntimeTerminal } from '../messaging/terminal/active-agent-no
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { authorityKey } from '../../../../../shared/execution-host/host-authority'
 import type { ClaudeAgentViewResult } from '../../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
+import { isPiFamilySubagentTranscriptAgent } from '../../../../../shared/agent-session/subagents/pi-family-subagent-transcript'
+import { NATIVE_CHAT_EMPTY_STATE_COPY } from '../../../../../shared/native-chat/native-chat-empty-state'
 import { openNativeChatSubagent } from '@/components/native-chat/subagents/native-chat-open-subagent'
+import {
+  openTerminalSubagentFromRow,
+  selectTerminalSubagentView
+} from './terminal-subagent-view-state'
 
 const pendingViews = new Map<string, AbortController>()
 
@@ -41,6 +47,28 @@ export async function viewClaudeAgentFromRow(agent: DashboardAgentRow): Promise<
     // A chat pane opens the child in its own view, for any agent; the parent row shows the main agent.
     const agentId = child ? agent.childRow?.providerId : undefined
     openNativeChatSubagent(paneKey, agentId ?? null)
+    return
+  }
+  if (isPiFamilySubagentTranscriptAgent(parent.agentType)) {
+    if (!child) {
+      selectTerminalSubagentView(paneKey, null)
+      return
+    }
+    const sessionId = parent.providerSession?.id
+    const agentId = agent.childRow?.providerId ?? agent.childRow?.id
+    if (
+      !sessionId ||
+      !agentId ||
+      !agent.childRow ||
+      !openTerminalSubagentFromRow(paneKey, parent, agent.childRow)
+    ) {
+      toast.info(
+        translate(
+          'components.native-chat.state.error.title',
+          NATIVE_CHAT_EMPTY_STATE_COPY.error.title
+        )
+      )
+    }
     return
   }
   if (parent.agentType !== 'claude') {
