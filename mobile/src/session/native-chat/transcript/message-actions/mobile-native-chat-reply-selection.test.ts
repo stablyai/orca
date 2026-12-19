@@ -54,9 +54,17 @@ it('selects in place only where the selection tab can still reach the reply shee
   expect(replyLongPressSelectsText({ ...row, tabOffered: false })).toBe(false)
   expect(replyLongPressSelectsText({ ...row, role: 'user' })).toBe(false)
   expect(replyLongPressSelectsText({ ...row, fromAgent: true })).toBe(false)
-  // Nothing to select: a bot's quiet result, or Markdown that draws no words.
-  for (const silent of ['  ', '---', '![chart](chart.png)', '::orca-visual{file="chart.html"}']) {
+  // Nothing to select: a bot's quiet result, or Markdown that draws only a rule, images or a visual.
+  for (const silent of [
+    '  ',
+    '---',
+    '![chart](chart.png)',
+    '![chart](https://example.com/chart_(1).png) ![b](b.png "B")',
+    '::orca-visual{file="chart.html"}'
+  ]) {
     expect(replyLongPressSelectsText({ ...row, drawnProse: [text(silent)] })).toBe(false)
   }
-  expect(replyLongPressSelectsText({ ...row, drawnProse: [text('Done.\n\n---')] })).toBe(true)
+  for (const selectable of ['Done.\n\n---', '\u{1F44D}', '`![chart](chart.png)`']) {
+    expect(replyLongPressSelectsText({ ...row, drawnProse: [text(selectable)] })).toBe(true)
+  }
 })
