@@ -4,6 +4,7 @@ import type { BrowserTabCreateRequest } from '../../../shared/browser/workspaces
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
+import type { MainKeyInput } from '../../../shared/keybindings/main-key-input'
 import type { KeybindingActionId } from '../../../shared/keybindings/types'
 import type { PreloadApi } from '../../api-types'
 import type {
@@ -153,6 +154,11 @@ export const uiStateAndMenuCommandsApi = {
   onJumpToTabIndex: (callback: (index: number) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, index: number) => callback(index)
     return subscribeToIpc('ui:jumpToTabIndex', listener)
+  },
+  onMainKeyInput: (callback: (input: MainKeyInput) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, input: MainKeyInput) => callback(input)
+    ipcRenderer.on('ui:mainKeyInput', listener)
+    return () => ipcRenderer.removeListener('ui:mainKeyInput', listener)
   },
   onWorktreeHistoryNavigate: (callback: (direction: 'back' | 'forward') => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, direction: 'back' | 'forward') =>
