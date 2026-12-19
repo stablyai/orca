@@ -62,3 +62,6 @@ jobs:
           pnpm --filter @quibo/core test
           pnpm --filter @quibo/engine test
           pnpm exec vitest run --config config/vitest.config.ts src/main/plugins/installation/plugin-install-trust.test.ts
+          # Without the database the journey skips itself, so require it first.
+          test -n "$QUIBO_ENGINE_TEST_DSN"
+          pnpm exec vitest run --config config/vitest.config.ts tests/e2e/golden-journeys/quibo-engine-ticket-run.unit.test.ts
