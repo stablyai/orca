@@ -18,12 +18,9 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { readRemoteFilePreview } from '@/runtime/files/reads/runtime-paged-file-read'
 import {
-  collapseRuntimePathSlashes,
   isCaseInsensitiveRuntimeRoot,
   isWindowsAbsolutePathLike,
-  normalizeRuntimePathSeparators,
-  relativePathInsideRoot,
-  trimRuntimePathTrailingSlash
+  relativePathInsideRoot
 } from '../../../../../shared/file-access/cross-platform-path'
 import type { RuntimeFilePreviewResult } from '../../../../../shared/file-content/runtime-file-read'
 import type { RuntimeTerminalPathResolution } from '../../../../../shared/terminal/runtime-terminal-file-path'
@@ -56,25 +53,6 @@ function matchesGrantEntryPath(location: DocPreviewGrantLocation, filePath: stri
     : relative === entry
 }
 
-function isCanonicalPathInsideBase(canonicalBase: string, canonicalTarget: string): boolean {
-  // Keep host-canonical paths byte-exact (no NFC folding), matching doc-preview-grant-registry.ts.
-  const isWindows = isWindowsAbsolutePathLike(canonicalBase)
-  const foldCase = isCaseInsensitiveRuntimeRoot(canonicalBase)
-  const normalize = (value: string): string => {
-    const collapsed = trimRuntimePathTrailingSlash(
-      isWindows ? normalizeRuntimePathSeparators(value) : collapseRuntimePathSlashes(value)
-    )
-    return foldCase ? collapsed.toLowerCase() : collapsed
-  }
-  const base = normalize(canonicalBase)
-  const target = normalize(canonicalTarget)
-  if (!base || target === base || target.split('/').includes('..')) {
-    return false
-  }
-  const prefix = base === '/' || /^[a-z]:\/$/i.test(base) ? base : `${base}/`
-  return target.startsWith(prefix)
-}
-
 async function readDocPreviewGrantFile(
   location: DocPreviewGrantLocation,
   filePath: string
@@ -105,10 +83,17 @@ async function readDocPreviewGrantFile(
     if (!grant) {
       throw preparationCauseError('file_not_found')
     }
-    // Match HtmlDocPreview: require the host-canonical file to stay inside the host-canonical request base.
+    // Byte-exact on host-canonical paths, matching doc-preview-grant-registry.ts isInsideRoot.
     const canonicalBase =
       baseResolution.exists && baseResolution.isDirectory ? baseResolution.absolutePath : null
-    if (!canonicalBase || !isCanonicalPathInsideBase(canonicalBase, grant.absolutePath)) {
+    const sep = canonicalBase && isWindowsAbsolutePathLike(canonicalBase) ? '\\' : '/'
+    const prefix =
+      canonicalBase && (canonicalBase.endsWith(sep) ? canonicalBase : `${canonicalBase}${sep}`)
+    if (
+      !prefix ||
+      !grant.absolutePath.startsWith(prefix) ||
+      grant.absolutePath.length <= prefix.length
+    ) {
       throw preparationCauseError('outside_grant_root')
     }
     return readRemoteFilePreview(

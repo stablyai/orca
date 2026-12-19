@@ -416,6 +416,34 @@ describe('HTML preview artifact sharing', () => {
     expect(previewReads).toBe(0)
   })
 
+  it('refuses symlinks into Windows case-only sibling directories', async () => {
+    let previewReads = 0
+    const location: DocPreviewGrantLocation = {
+      owner: {
+        kind: 'runtime',
+        environmentId: 'env-remote-demo',
+        worktreeSelector: 'id:wt-demo',
+        worktreeRoot: 'C:\\srv\\demo-repo',
+        fileAccess: 'terminal-artifact'
+      },
+      requestBase: 'C:\\tmp\\k',
+      root: 'C:\\tmp\\k',
+      entryRelativePath: 'report.html'
+    }
+    mockTerminalArtifactHost({
+      canonicalBase: 'C:\\tmp\\k',
+      canonicalFile: 'C:\\tmp\\K\\secret.html',
+      onReadPreview: () => {
+        previewReads += 1
+      }
+    })
+
+    await expect(
+      readDocPreviewArtifactRequest(location, 'C:\\tmp\\k\\report.html', SOURCE_KEY)
+    ).rejects.toMatchObject({ code: 'unreadable', cause: { code: 'outside_grant_root' } })
+    expect(previewReads).toBe(0)
+  })
+
   it('passes wakeWslDistro: true for local file:// browser shares', async () => {
     const html = '<!doctype html><p>ok</p>'
     fsStat.mockResolvedValue({ size: html.length, isDirectory: false, mtime: 1 })
