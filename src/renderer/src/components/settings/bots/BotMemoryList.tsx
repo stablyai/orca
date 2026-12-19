@@ -1,5 +1,5 @@
 import { useFieldError } from '@/components/ui/field-error'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ArrowUpRight, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -77,6 +77,7 @@ export function BotMemoryList({
   const [editing, setEditing] = useState<BotMemoryFact | null>(null)
   const [draft, setDraft] = useState('')
   const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
   const facts = parseBotMemoryFacts(file.disk)
   const lines = countBotMemoryLines(file.disk)
   const pct = Math.min(100, (lines / BOT_MEMORY_INDEX_LINE_CAP) * 100)
@@ -87,6 +88,10 @@ export function BotMemoryList({
   // Applied by fact on the host, so a line the bot moved meanwhile is still the one edited; a
   // failure keeps the editor open with the draft.
   const run = async (change: () => Promise<void>): Promise<boolean> => {
+    if (savingRef.current) {
+      return false
+    }
+    savingRef.current = true
     setSaving(true)
     try {
       await change()
@@ -95,6 +100,7 @@ export function BotMemoryList({
       toast.error(botErrorMessage(error))
       return false
     } finally {
+      savingRef.current = false
       setSaving(false)
       await file.refresh()
     }
