@@ -330,5 +330,7 @@ async function readAgainstRoot(
 }
 
 export function hookProcessKey(process: AgentProcessIdentity): string {
-  return `${process.platform}\n${process.pid}\n${process.startTime}`
+  return process.pidNamespace
+    ? `${process.platform}\n${process.pid}\n${process.startTime}\n${process.pidNamespace}`
+    : `${process.platform}\n${process.pid}\n${process.startTime}`
 }

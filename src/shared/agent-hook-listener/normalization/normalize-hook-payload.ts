@@ -1,4 +1,4 @@
-import { readHookAgentProcess } from '../../agent-status/process/agent-process-presence'
+import { readHostHookAgentProcess } from '../../agent-status/process/linux-pid-namespace'
 import { isInheritedHookStatus } from '../presence/agent-hook-presence-transition'
 import { readHookProcessAdmission } from '../presence/agent-hook-owner-presence'
 import { normalizeAgentStatusPayload } from '../../agent-status/contracts/agent-status-types'
@@ -144,7 +144,7 @@ export function normalizeHookPayload(
     return null
   }
   const previousStatus = state.lastStatusByPaneKey.get(paneKey)
-  const agentProcess = readHookAgentProcess(source, record.agentProcess)
+  const agentProcess = readHostHookAgentProcess(source, record.agentProcess)
   const admissionStatus =
     hasSeparateHookSessionAdmission(source) && options.bindingStatusByPaneKey
       ? options.bindingStatusByPaneKey.get(paneKey)

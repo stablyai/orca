@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
 import { runPsInProcess } from '../../process-observation/darwin/libproc-process-table'
 import type { AgentProcessIdentity, AgentProcessVerdict } from './agent-process-presence'
+import { isForeignLinuxPidNamespace } from './linux-pid-namespace'
 
 export type AgentProcessObservation =
   | { verdict: 'live'; startTime: string; zombie: boolean; stopped?: boolean }
@@ -88,6 +89,9 @@ export async function probeAgentProcessPresence(
   onSuspensionObserved?: (suspended: boolean) => void
 ): Promise<AgentProcessVerdict> {
   if (!identity || identity.platform !== platform) {
+    return 'unverifiable'
+  }
+  if (platform === 'linux' && isForeignLinuxPidNamespace(identity)) {
     return 'unverifiable'
   }
   const observed = await read(identity.pid).catch(() => ({ verdict: 'unverifiable' as const }))
