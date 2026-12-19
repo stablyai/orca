@@ -305,6 +305,8 @@ export class PiRpcSession {
 
   private settle(clientMessageId: string, outcome: AgentSessionDispatchOutcome): void {
     this.heldSends.delete(clientMessageId)
+    // A prompt that settled without a turn (refused, unwritable) still frees a held reload refresh.
+    this.reloadCoordinator.flushPending()
     this.deps.onSettled({
       sessionId: this.input.identity.sessionId,
       clientMessageId,

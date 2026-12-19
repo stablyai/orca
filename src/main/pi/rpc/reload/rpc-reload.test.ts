@@ -381,6 +381,57 @@ describe('PiRpcSession reload lifecycle', () => {
     )
   })
 
+  it('runs the pending reload refresh when an unwritable retry settles', async () => {
+    const rig = await openReloadSession([
+      {
+        name: PI_RELOAD_COMMAND_NAME,
+        description: PI_RELOAD_COMMAND_DESCRIPTION,
+        source: 'extension'
+      }
+    ])
+    let writable = true
+    const before = Object.assign(async () => {}, { canWrite: () => writable })
+    void rig.session.submit(
+      'msg-reload-retry',
+      1_000,
+      { type: 'prompt', message: '/reload', images: [] },
+      before
+    )
+    await Promise.resolve()
+    vi.useFakeTimers()
+    try {
+      // A sign-in refusal waits out its retry timer, so nothing is waiting to hold the status row.
+      rig.handlers().onRecord?.({
+        type: 'response',
+        command: 'prompt',
+        success: false,
+        error: 'No API key found for the selected model.'
+      })
+      rig.handlers().onRecord?.({
+        type: 'extension_ui_request',
+        id: 'st-retry',
+        method: 'setStatus',
+        statusKey: PI_RELOAD_STATUS_KEY,
+        statusText: 'reloaded'
+      } satisfies JsonlRpcRecord)
+      rig.setCommands([
+        {
+          name: PI_RELOAD_COMMAND_NAME,
+          description: PI_RELOAD_COMMAND_DESCRIPTION,
+          source: 'extension'
+        },
+        { name: 'fresh-prompt', description: 'Added on disk', source: 'prompt' }
+      ])
+      writable = false
+      await vi.advanceTimersByTimeAsync(250)
+    } finally {
+      vi.useRealTimers()
+    }
+    await vi.waitFor(() =>
+      expect(rig.session.startup.commands?.map((c) => c.name)).toEqual(['reload', 'fresh-prompt'])
+    )
+  })
+
   it('keeps a reload status from a chat still attaching and reports it once open', () => {
     let live = false
     let notices = 0
