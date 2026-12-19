@@ -20,6 +20,9 @@ export function resolveXtermAutoscrollTarget(
   }
   const lineHeightPx = (): number =>
     terminal.rows > 0 && element.clientHeight > 0 ? element.clientHeight / terminal.rows : 0
+  // Public scrollLines accepts integers only; carry fractional movement between writes
+  // (a fresh adapter per session is what resets it on cancel or a new anchor).
+  let pendingLines = 0
   const scrollTarget: MiddleClickAutoscrollScrollTarget = {
     read: () => {
       const lineHeight = lineHeightPx()
@@ -39,9 +42,19 @@ export function resolveXtermAutoscrollTarget(
       if (lineHeight <= 0) {
         return
       }
-      const deltaLines = position.scrollTop / lineHeight - terminal.buffer.active.viewportY
-      if (deltaLines !== 0) {
-        terminal.scrollLines(deltaLines)
+      const active = terminal.buffer.active
+      pendingLines += position.scrollTop / lineHeight - active.viewportY
+      const emitLines = Math.trunc(pendingLines)
+      pendingLines -= emitLines
+      // At a clamp, leftover movement toward the blocked side must not become a delayed jump.
+      if (active.viewportY >= active.baseY && pendingLines > 0) {
+        pendingLines = 0
+      }
+      if (active.viewportY <= 0 && pendingLines < 0) {
+        pendingLines = 0
+      }
+      if (emitLines !== 0) {
+        terminal.scrollLines(emitLines)
       }
     }
   }
