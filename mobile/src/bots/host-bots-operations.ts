@@ -6,6 +6,7 @@ import { salvagedOptional, salvagingArray } from '../../../src/shared/validation
 import { workspaceKeyOfRow } from '../../../src/shared/workspace/identity/workspace-scope'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
+import { normalizeBotFolderMirror } from '../../../src/shared/bots/bot-folder-mirror'
 import { normalizeBotSidebarView } from '../../../src/shared/bots/bot-sidebar-view'
 import { CONNECTOR_SOURCES } from '../../../src/shared/connectors/external-conversation-link'
 import { CONNECTOR_CLOUD_STATUSES } from '../../../src/shared/bots/connector-cloud-status'
@@ -42,6 +43,9 @@ export const phoneBotSchema = z.looseObject({
   skillProjects: salvagedOptional('skillProjects', z.array(z.string())),
   // When eligible items go stale, so the Stale group matches the desktop's.
   itemsStale: BotSchema.shape.itemsStale,
+  // What Activity cleared of its items, on any device.
+  itemActivityMarks: BotSchema.shape.itemActivityMarks,
+  itemsCleared: BotSchema.shape.itemsCleared,
   // So a wait's row in its chats says it was cancelled.
   cancelledWaits: BotSchema.shape.cancelledWaits,
   // The Home Chat, where Up next's Start puts its request.
@@ -94,6 +98,7 @@ export const botsListRead = bindDeferredRpcOperation(
           hideBotCreatedWorkspaces: z.boolean(),
           // The host's Bot options; a host from before them lists in its saved order.
           botSidebarView: z.unknown().optional(),
+          botSidebarFolders: z.unknown().optional(),
           // Each bot's waits still waiting, for its row's line; older hosts send none.
           waits: z.unknown().optional(),
           // Each bot's visible Needs you count; hosts before items on phones send none.
@@ -111,6 +116,7 @@ export const botsListRead = bindDeferredRpcOperation(
           bots: listing.botsEnabled ? listing.bots : [],
           hideBotCreated: listing.hideBotCreatedWorkspaces,
           view: normalizeBotSidebarView(listing.botSidebarView),
+          folders: normalizeBotFolderMirror(listing.botSidebarFolders),
           waits: botWaitsSchema.catch({}).parse(listing.waits ?? {}),
           needsYou: botNeedsYouSchema.catch({}).parse(listing.needsYou ?? {}),
           connectorStatus: listing.connectorStatus,

@@ -15,6 +15,7 @@ import { noteBotHomePermissionPicked } from '../bots/bot-home-permission-sync'
 import type { RuntimeStore } from './construction/runtime-store-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { isStructuredAttentionMuted } from './agent-session/lifecycle/structured-agent-session-mobile-attention'
+import { isOwnerWorkSession } from '../bots/team-share/work-person'
 import { readHostBotWorkspacePlace } from '../bots/bot-workspace-place'
 import { loadedBotGroupHomeFolderIds } from '../bots/bot-group-runtime-registry'
 import {
@@ -144,6 +145,7 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
       readBotGroupRoom: (sessionId: string) => this.botSessions.groupRoomOf(sessionId),
       isBotHome: (workspaceId: string) =>
         this.wiredBotLookup.byHome(physicalWorkspaceOf(workspaceId)) !== null,
+      isOwnerSession: (sessionId: string) => isOwnerWorkSession(this, sessionId),
       repliesInSlack: (id: string) => !!this.store && sessionRepliesInSlack(this.store, id)
     }
   }

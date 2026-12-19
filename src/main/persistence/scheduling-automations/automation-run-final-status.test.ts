@@ -50,7 +50,8 @@ it('keeps a cancelled run cancelled when its launch, watcher or agent answers la
   updateAutomationRun(operations, {
     runId: 'run-1',
     status: 'dispatch_failed',
-    ...automationRunFailure('agentNoCompletion')
+    ...automationRunFailure('agentNoCompletion'),
+    providerDetail: 'Selected model is at capacity.'
   })
   updateAutomationRun(operations, { runId: 'run-1', status: 'completed' })
   // Terminal retention forgets a closed run terminal with the run's own status.
@@ -65,5 +66,37 @@ it('keeps a cancelled run cancelled when its launch, watcher or agent answers la
   expect(run.status).toBe('dispatch_failed')
   expect(run.error).toBe(AUTOMATION_RUN_CANCELLED_ERROR)
   expect(run.errorCode).toBe('runCancelled')
+  expect(run).not.toHaveProperty('providerDetail')
   expect(run.terminalPaneKey).toBeNull()
+})
+
+it("keeps a failed run's provider detail through rewrites of its error, and drops it with a new error", () => {
+  const operations: AutomationRunOperations = {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a run update reads and writes only these two fields of the state.
+    state: { automations: [], automationRuns: [terminalRunMidTurn()] } as unknown as PersistedState,
+    flush: () => {},
+    recordManualRun: () => {},
+    getWorkspaceDisplayName: () => null
+  }
+  const failure = automationRunFailure('agentDidNotComplete', { agent: 'Codex' })
+  const detail = () => operations.state.automationRuns[0]?.providerDetail
+  updateAutomationRun(operations, {
+    runId: 'run-1',
+    status: 'dispatch_failed',
+    ...failure,
+    providerDetail: 'Selected model is at capacity.'
+  })
+  // Usage collection rewrites the run with its stored error and nothing else about it.
+  updateAutomationRun(operations, {
+    runId: 'run-1',
+    status: 'dispatch_failed',
+    error: failure.error
+  })
+  expect(detail()).toBe('Selected model is at capacity.')
+  updateAutomationRun(operations, {
+    runId: 'run-1',
+    status: 'dispatch_failed',
+    ...automationRunFailure('agentNoCompletion')
+  })
+  expect(detail()).toBeUndefined()
 })

@@ -20,7 +20,6 @@ import type { ListedHostBots } from './host-bot-listing'
 import {
   drawHostBotGroupEntry,
   hostAgentsByPaneKey,
-  hostBotsById,
   listedHostBotGroups
 } from './host-bot-group-row'
 import { hostBotWorkerLines, type lazyHostBotLineage } from './host-bot-worker-lines'
@@ -69,7 +68,6 @@ export function drawHostBotEntries(
     folderHomes
   )
   const agentByPaneKey = hostAgentsByPaneKey(hostRows)
-  const botsById = (listing.groups?.length ?? 0) > 0 ? hostBotsById(listing.bots) : listing.bots
   const query = inputs.search.trim().toLowerCase()
   const lineQuery = toComposedSearchQuery(query)
   const purposes = query && hostId === LOCAL_EXECUTION_HOST_ID ? inputs.purposes : undefined
@@ -95,7 +93,7 @@ export function drawHostBotEntries(
             offline,
             drawnHome: inputs.drawRow(home.row),
             sectionListKey: `bot-group:${identity(home.row)}`,
-            bots: botsById,
+            bots: listing.bots,
             agentByPaneKey,
             homeRow: home.row,
             homeActivityAt: hostBotListingActivityAt([home.row])
@@ -109,6 +107,8 @@ export function drawHostBotEntries(
     const othersWork = listing.othersWork?.[bot.id]
     const { statusWorkers, allLines, lines, branches } = hostBotWorkerLines({
       listing,
+      botId: bot.id,
+      homeId: home.id,
       homeRow: home.row,
       lineage: lineageOf(),
       drawRow: inputs.drawRow,

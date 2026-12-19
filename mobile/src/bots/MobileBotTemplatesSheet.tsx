@@ -34,7 +34,7 @@ import { useBotTemplateCategoryLabel } from './mobile-bot-template-labels'
 
 const AVATAR_SIZE = 32
 
-export type BotTemplatePick = { proposal: BotProposal; origin: string } | { blank: true }
+export type BotTemplatePick = { proposal: BotProposal } | { blank: true }
 
 export function MobileBotTemplatesSheet(props: {
   visible: boolean
@@ -70,9 +70,6 @@ export function MobileBotTemplatesSheet(props: {
     props.onPick({
       proposal: templateProposal(template, {
         name: botTemplateBotName(template, props.botNames, t)
-      }),
-      origin: t('bots.templates.originTemplateNamed', 'From the {{template}} template', {
-        template: botTemplateWord(template, 'name', t)
       })
     })
   }
@@ -131,7 +128,9 @@ export function MobileBotTemplatesSheet(props: {
                     />
                   }
                   title={botTemplateWord(template, 'name', t)}
+                  wrapTitle
                   subtitle={botTemplateWord(template, 'line', t)}
+                  subtitleLines={0}
                   navigates
                   onPress={() => {
                     // The search field stays mounted under the page, so its keyboard would cover the detail.
