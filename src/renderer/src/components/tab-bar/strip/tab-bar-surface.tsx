@@ -54,6 +54,7 @@ export function renderTabBarSurface(
     createMenu,
     itemProjection,
     strip,
+    closeRange,
     tabStripNavigation,
     tabStripDragScroll,
     activeClientHostedBrowserRowId,
@@ -69,6 +70,7 @@ export function renderTabBarSurface(
     itemProjection: TabBarItemProjection
     /** What renders: a pinned bot Home in its own slot, then the scrolling strip's tabs. */
     strip: RenderedTabStrip
+    closeRange: { first: number; last: number }
     tabStripNavigation: ReturnType<typeof useTabStripOverflowNavigation>
     tabStripDragScroll: ReturnType<typeof useTabStripDragScrollHandlers>
     activeClientHostedBrowserRowId: string | null
@@ -103,6 +105,7 @@ export function renderTabBarSurface(
   ): React.ReactNode[] =>
     renderTabBarItems({
       items: orderedItems,
+      closeRange,
       props,
       runtime,
       actions: itemActions,

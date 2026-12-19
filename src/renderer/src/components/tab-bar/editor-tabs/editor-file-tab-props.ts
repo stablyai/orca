@@ -9,7 +9,6 @@ export type EditorFileTabProps = {
   isPinned: boolean
   hasTabsToRight: boolean
   hasTabsToLeft: boolean
-  tabCount: number
   gitStatus: GitFileStatus | null
   onActivate: () => void
   onClose: () => void

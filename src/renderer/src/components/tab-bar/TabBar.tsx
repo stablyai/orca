@@ -1,4 +1,7 @@
 import React, { useCallback, useMemo } from 'react'
+import { hasUnsentBrowserNotes } from '@/store/slices/browser/annotations/browser-page-annotation'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { useShallow } from '@/store/shallow'
 import { useTabStripOverflowNavigation } from './strip/tab-strip-overflow-navigation'
 import { useTabStripDragScrollHandlers } from './strip/tab-strip-drag-scroll'
 import type { TabBarProps } from './tab-bar-props'
@@ -96,6 +99,30 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     () => withPinnedHomeFirst(projectedItems.orderedItems, pinnedHomeId, itemIdOf),
     [projectedItems.orderedItems, pinnedHomeId]
   )
+  const isUnpinned = useCallback(
+    (item: TabBarItem) => !item.isPinned && item.id !== pinnedHomeId,
+    [pinnedHomeId]
+  )
+  const unpinnedRange = useMemo(
+    () => ({
+      first: orderedItems.findIndex(isUnpinned),
+      last: orderedItems.findLastIndex(isUnpinned)
+    }),
+    [orderedItems, isUnpinned]
+  )
+  // Unsent notes only affect the range when a browser is at either unpinned edge.
+  const closeRange = useAppStoreFieldsWhen(
+    orderedItems.length > 1 &&
+      (orderedItems[unpinnedRange.first]?.type === 'browser' ||
+        orderedItems[unpinnedRange.last]?.type === 'browser'),
+    ['browserPagesByWorkspace', 'browserAnnotationsByPageId'],
+    useShallow((state) => {
+      const eligible = (item: TabBarItem): boolean =>
+        isUnpinned(item) && (item.type !== 'browser' || !hasUnsentBrowserNotes(state, item.data.id))
+      return { first: orderedItems.findIndex(eligible), last: orderedItems.findLastIndex(eligible) }
+    }),
+    unpinnedRange
+  )
   const sortableIds = useMemo(
     () => withPinnedHomeFirst(projectedItems.sortableIds, pinnedHomeId, idOf),
     [projectedItems.sortableIds, pinnedHomeId]
@@ -183,6 +210,7 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
       runtime,
       createMenu,
       itemProjection,
+      closeRange,
       strip: resolveRenderedTabStrip({
         itemProjection,
         pinnedSortableIds,

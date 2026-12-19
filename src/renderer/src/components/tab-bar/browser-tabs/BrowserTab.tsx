@@ -47,7 +47,10 @@ export default function BrowserTab({
   tab,
   isActive,
   isPinned,
-  tabCount,
+  hasTabsToLeft,
+  hasTabsToRight,
+  onCloseToLeft,
+  onCloseToRight,
   onActivate,
   onClose,
   onCloseOthers,
@@ -61,7 +64,6 @@ export default function BrowserTab({
   isPinned: boolean
   hasTabsToRight: boolean
   hasTabsToLeft: boolean
-  tabCount: number
   onActivate: () => void
   onClose: () => void
   onCloseOthers: () => void
@@ -254,7 +256,10 @@ export default function BrowserTab({
             unifiedTabId={dragData.unifiedTabId}
             groupId={dragData.groupId}
             isPinned={isPinned}
-            tabCount={tabCount}
+            hasTabsToLeft={hasTabsToLeft}
+            hasTabsToRight={hasTabsToRight}
+            onCloseToLeft={onCloseToLeft}
+            onCloseToRight={onCloseToRight}
             showAudioControl={showAudioControl}
             audioMuted={audioMuted}
             toggleAudioMutedLabel={toggleAudioMutedLabel}

@@ -46,7 +46,6 @@ export default function SortableTab({
   agent: tabAgent,
   unifiedTabId,
   groupId,
-  tabCount,
   hasTabsToRight,
   hasTabsToLeft,
   isActive,
@@ -366,7 +365,6 @@ export default function SortableTab({
             unifiedTabId={unifiedTabId}
             groupId={groupId}
             isActive={isActive}
-            tabCount={tabCount}
             hasTabsToRight={hasTabsToRight}
             hasTabsToLeft={hasTabsToLeft}
             isPinned={isPinned}
