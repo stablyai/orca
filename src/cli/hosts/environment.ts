@@ -25,7 +25,8 @@ import {
   type EnvironmentAddResult,
   type EnvironmentRemoveResult
 } from '../runtime/pairing/environments'
-import { exchangeCliPairingCode } from '../runtime/pairing/environment-pairing-exchange'
+import { probeCliPairingCode } from '../runtime/pairing/environment-pairing-exchange'
+import { exchangeSavedEnvironmentPairing } from '../../shared/remote-runtime/host-store/runtime-environment-pairing-exchange'
 import { refuseReservedEnvironmentName } from './local-environment-selector'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
@@ -57,14 +58,20 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
       : 'Choose a local name with --name <name> and supply the server pairing code with --pairing-code <code>.'
     const name = getRequiredStringFlag(flags, 'name', usage)
     refuseReservedEnvironmentName(name)
-    const pairingCode = await exchangeCliPairingCode(
-      getRequiredStringFlag(flags, 'pairing-code', usage)
-    )
+    const pairingCode = getRequiredStringFlag(flags, 'pairing-code', usage)
+    const probe = await probeCliPairingCode(pairingCode)
+    const userDataPath = getDefaultUserDataPath()
+    const saved = await addEnvironmentFromPairingCode(userDataPath, { name, pairingCode })
+    // Exchange only once saved: a refused save (taken name) must leave the single-use link unused.
     const environment = redactRuntimeEnvironment(
-      await addEnvironmentFromPairingCode(getDefaultUserDataPath(), {
-        name,
-        pairingCode
-      })
+      probe
+        ? await exchangeSavedEnvironmentPairing({
+            userDataPath,
+            saved,
+            offer: probe.offer,
+            hostCapabilities: probe.capabilities
+          })
+        : saved
     )
     printResult(
       localSuccess({ environment }),
