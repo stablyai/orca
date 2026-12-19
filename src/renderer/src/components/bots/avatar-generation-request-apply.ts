@@ -13,7 +13,6 @@ import type {
   AvatarImageAgent
 } from '../../../../shared/avatar-generation/avatar-generation-contract'
 import { botErrorMessage } from './bot-presentation'
-import { openBotSettingsPage } from './bot-settings-open'
 import { keepSavedPictureDescription } from './generated-avatar-descriptions'
 import { beginAutomaticBotPictureUpload, botPictureOpsOpen } from './bot-picture-ops'
 
@@ -71,11 +70,7 @@ export function failedForToast(name: string): void {
 export function readyForToast(ref: BotRef, name: string): void {
   toast(translate('bots.avatar.generate.readyFor', 'New picture ready for {{name}}', { name }), {
     id: `avatar-ready:${botRefKey(ref)}`,
-    duration: 10_000,
-    action: {
-      label: translate('bots.avatar.generate.review', 'Review'),
-      onClick: () => openBotSettingsPage(ref.id)
-    }
+    duration: 10_000
   })
 }
 
