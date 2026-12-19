@@ -3,12 +3,14 @@ import type { BotGroupMessage, BotGroupPostedReply } from './bot-group-schema'
 
 type Line = Pick<BotGroupMessage, 'id' | 'sequence' | 'rootRequestId' | 'rootSequence'>
 
-/** A room page in reading order: every line that continues a person's post (peer mail, @Name
- *  hand-offs, the paused line) follows that post, in stored order. Lines whose post is on an
- *  earlier page lead the page, one post's lines together, oldest post first. */
-export function botGroupRoomOrder<T extends Line>(messages: readonly T[]): T[] {
+function orderRoomMessages<T extends Line>(
+  messages: readonly T[],
+  keepInOrder: (line: T) => boolean
+): T[] {
   const rootOf = (line: T) =>
-    line.rootRequestId !== undefined && line.rootRequestId !== line.id ? line.rootRequestId : null
+    !keepInOrder(line) && line.rootRequestId !== undefined && line.rootRequestId !== line.id
+      ? line.rootRequestId
+      : null
   const loaded = new Set(messages.map((line) => line.id))
   const continuing = groupedBy(
     messages.filter((line) => rootOf(line) !== null),
@@ -30,13 +32,26 @@ export function botGroupRoomOrder<T extends Line>(messages: readonly T[]): T[] {
   ]
 }
 
+/** A room page in reading order: every line that continues a person's post (peer mail, @Name
+ *  hand-offs, the paused line) follows that post, in stored order. Lines whose post is on an
+ *  earlier page lead the page, one post's lines together, oldest post first. */
+export function botGroupRoomOrder<T extends Line>(messages: readonly T[]): T[] {
+  return orderRoomMessages(messages, () => false)
+}
+
 export type BotGroupRoomRow = BotGroupMessage & { detached?: true }
+
+const hasCompletedHandoffReply = (message: BotGroupMessage) =>
+  message.id.startsWith('handoff:') &&
+  message.turns.some(
+    (turn) => !turn.revoked && typeof turn.reply === 'string' && turn.reply.trim().length > 0
+  )
 
 export function botGroupRoomTimeline(
   messages: readonly BotGroupMessage[],
   replies: readonly BotGroupPostedReply[] = []
 ): BotGroupRoomRow[] {
-  const ordered = botGroupRoomOrder(messages)
+  const ordered = orderRoomMessages(messages, hasCompletedHandoffReply)
   if (!replies.length) {
     return ordered
   }
@@ -62,10 +77,14 @@ export function botGroupRoomTimeline(
   const handoffTo = (message: BotGroupMessage) =>
     message.id.startsWith('handoff:') ? message.id.slice(8, message.id.lastIndexOf(':')) : ''
   const handoffs = groupedBy(
-    ordered.filter((message) => detached.has(handoffTo(message))),
+    ordered.filter(
+      (message) => !hasCompletedHandoffReply(message) && detached.has(handoffTo(message))
+    ),
     handoffTo
   )
-  const visible = ordered.filter((message) => !handoffs.has(handoffTo(message)))
+  const visible = ordered.filter(
+    (message) => hasCompletedHandoffReply(message) || !handoffs.has(handoffTo(message))
+  )
   const positions = new Map(visible.map(({ sequence }, index) => [sequence, index]))
   let position = 0
   for (const { sequence } of messages) {
