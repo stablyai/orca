@@ -83,8 +83,8 @@ export function DictationController() {
   // A new recording gets a fresh pill (timer and all); a retry keeps the one it failed in.
   const [recordingKey, setRecordingKey] = useState(0)
   const isIdle = useCallback(() => sessionRef.current.phase === 'idle', [])
-  const { setupTarget, closeSetup, hasPendingStart, invalidatePendingStart, readyToRecord } =
-    useDictationSpeechModelSetup(voice, isIdle, setPillAnchor)
+  const setup = useDictationSpeechModelSetup(voice, isIdle, setPillAnchor)
+  const { setupTarget, closeSetup, hasPendingStart, invalidatePendingStart, readyToRecord } = setup
   const queuedSend = useDictationQueuedSend(sessionRef, keptRef)
   const { clear: clearQueuedSend, release: releaseQueuedSend } = queuedSend
   const cleanup = useDictationCleanup(keptRef)
@@ -373,7 +373,8 @@ export function DictationController() {
   })
 
   const { isHolding } = useHoldDictationGesture({
-    canStartDictation: () => canStartDictation(sessionRef.current.phase),
+    getStartRequest: setup.getStartRequest,
+    canStartDictation: () => !hasPendingStart() && canStartDictation(sessionRef.current.phase),
     isDictationUnderway: () => hasPendingStart() || isDictationUnderway(sessionRef.current.phase),
     keybindings,
     voice,

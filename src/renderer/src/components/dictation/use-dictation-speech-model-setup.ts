@@ -28,10 +28,10 @@ export function useDictationSpeechModelSetup(
     }
   }, [isIdle, setPillAnchor])
 
+  const getStartRequest = useCallback(() => startRequestRef.current, [])
   const hasPendingStart = useCallback(() => pendingStartRef.current !== null, [])
 
   const invalidatePendingStart = useCallback(() => {
-    startRequestRef.current += 1
     pendingStartRef.current = null
   }, [])
 
@@ -55,14 +55,10 @@ export function useDictationSpeechModelSetup(
   /** Checked before the mic opens, so a model the engine can't load never records; true to go on. */
   const readyToRecord = useCallback(
     async (requested: CheckedVoice): Promise<boolean> => {
-      if (isSpeechModelKnownReady(requested)) {
-        setSetupTarget(null)
-        return true
-      }
       const request = ++startRequestRef.current
       pendingStartRef.current = request
       const target = await checkSpeechModelUpdate(requested)
-      if (request !== startRequestRef.current) {
+      if (request !== pendingStartRef.current) {
         return false
       }
       pendingStartRef.current = null
@@ -84,5 +80,12 @@ export function useDictationSpeechModelSetup(
     [isIdle, setPillAnchor]
   )
 
-  return { setupTarget, closeSetup, hasPendingStart, invalidatePendingStart, readyToRecord }
+  return {
+    setupTarget,
+    closeSetup,
+    getStartRequest,
+    hasPendingStart,
+    invalidatePendingStart,
+    readyToRecord
+  }
 }

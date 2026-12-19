@@ -16,6 +16,7 @@ import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/ter
 import { getKeybindingContext } from '../terminal/workbench/terminal-workspace-model'
 
 type HoldDictationGestureOptions = {
+  getStartRequest: () => number
   canStartDictation: () => boolean
   isDictationUnderway: () => boolean
   keybindings: KeybindingOverrides
@@ -33,7 +34,7 @@ type ActiveHold = {
   pressedAt: number
   /** Latest keydown for this press, key repeat included. */
   lastDownAt: number
-  startedDictation: boolean
+  startRequest: number | null
 }
 
 // Auto: a press held this long records until release; a shorter tap leaves dictation running.
@@ -123,6 +124,7 @@ function createHoldDictationReleaseMatcher(event: KeyboardEvent): HoldDictationR
 }
 
 export function useHoldDictationGesture({
+  getStartRequest,
   canStartDictation,
   isDictationUnderway,
   keybindings,
@@ -132,6 +134,11 @@ export function useHoldDictationGesture({
   stopDictation
 }: HoldDictationGestureOptions): { isHolding: () => boolean } {
   const activeHoldRef = useRef<ActiveHold | null>(null)
+  // A button can start another recording before this shortcut is released.
+  const isHolding = useCallback(
+    () => activeHoldRef.current?.startRequest === getStartRequest(),
+    [getStartRequest]
+  )
   const mode = dictationShortcutMode(voice)
   const enabled = voice?.enabled === true
   // Settings and keybinding refreshes re-create these inputs; re-running the effect would end a held dictation.
@@ -167,11 +174,12 @@ export function useHoldDictationGesture({
       if (!hold) {
         return
       }
+      const ownsRecording = isHolding()
       activeHoldRef.current = null
       const held =
         (hold.modifierOnly && releasedAt === null) ||
         (releasedAt ?? hold.lastDownAt) - hold.pressedAt >= AUTO_HOLD_THRESHOLD_MS
-      if (mode === 'hold' || (hold.startedDictation && held)) {
+      if (ownsRecording && (mode === 'hold' || held)) {
         stop()
       }
     }
@@ -182,9 +190,9 @@ export function useHoldDictationGesture({
         return
       }
       hold.lastDownAt = performance.now()
-      if (!hold.startedDictation && canStart()) {
-        hold.startedDictation = true
+      if (hold.startRequest === null && canStart()) {
         start()
+        hold.startRequest = getStartRequest()
       }
     }
 
@@ -193,9 +201,11 @@ export function useHoldDictationGesture({
       modifierOnly: boolean,
       pressedAt = performance.now()
     ): void => {
-      if (mode === 'auto' && isUnderway()) {
-        activeHoldRef.current = null
-        stop()
+      if (isUnderway()) {
+        if (mode === 'auto') {
+          activeHoldRef.current = null
+          stop()
+        }
         return
       }
       activeHoldRef.current = {
@@ -203,7 +213,7 @@ export function useHoldDictationGesture({
         modifierOnly,
         pressedAt,
         lastDownAt: pressedAt,
-        startedDictation: false
+        startRequest: null
       }
       startIfReady()
     }
@@ -293,9 +303,7 @@ export function useHoldDictationGesture({
       window.removeEventListener('blur', handleBlur)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
-  }, [mode, enabled])
+  }, [mode, enabled, getStartRequest, isHolding])
 
-  // True while a held shortcut press is the one recording.
-  const isHolding = useCallback(() => activeHoldRef.current?.startedDictation === true, [])
   return { isHolding }
 }
