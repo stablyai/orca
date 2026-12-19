@@ -7,6 +7,8 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WslMoveRowRef } from '../../../../../../shared/wsl-move/wsl-move-driver-types'
 import { showSkippedBatchFoldersToast } from '../completion/add-repo-skipped-folders-toast'
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
+import { translate } from '@/i18n/i18n'
+import { ERROR_TOAST_DURATION } from '@/store/repos/repo-state'
 
 /** What a paused add added; `imported` lists every repo a nested import added, `repo` included. */
 export type PausedLocalPathAdd = { repo: Repo; imported?: readonly WslMoveRowRef[] }
@@ -23,6 +25,29 @@ export type LocalPathAddResult =
 export type LocalPathAddMode = 'single' | 'batch'
 
 export type LocalPathBatchOutcome = 'completed' | 'paused' | 'cancelled' | 'unsettled'
+
+/** A thrown scan or add is a failed add, said once: silence reads as a dead button. */
+export function reportLocalPathAddFailure(error: unknown): void {
+  toast.error(translate('auto.store.slices.repos.c6e022ddfc', 'Failed to add project'), {
+    description: error instanceof Error ? error.message : String(error),
+    duration: ERROR_TOAST_DURATION
+  })
+}
+
+/** Reports an add's throw as a failed result, so every route settles instead of a silent no-op. */
+export async function addLocalPathReportingFailure(
+  add: () => Promise<LocalPathAddResult>,
+  isCurrent: () => boolean
+): Promise<LocalPathAddResult> {
+  try {
+    return await add()
+  } catch (error) {
+    if (isCurrent()) {
+      reportLocalPathAddFailure(error)
+    }
+    return { status: 'failed' }
+  }
+}
 
 export async function addLocalPathsForGeneration({
   paths,
@@ -55,11 +80,10 @@ export async function addLocalPathsForGeneration({
   let skippedCount = 0
   let sawFailure = false
   for (const path of paths) {
-    const result = await addLocalPathForGeneration(
-      path,
-      source,
-      gen,
-      shouldDeferGitRepoReady ? 'batch' : 'single'
+    const result = await addLocalPathReportingFailure(
+      () =>
+        addLocalPathForGeneration(path, source, gen, shouldDeferGitRepoReady ? 'batch' : 'single'),
+      isCurrentGen
     )
     if (result.status === 'skipped') {
       skippedCount++
@@ -123,7 +147,7 @@ async function runPickedLocalPathsBatch({
       onUnsettled?.()
     }
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : String(err))
+    reportLocalPathAddFailure(err)
     if (isCurrentGen()) {
       onUnsettled?.()
     }
@@ -174,8 +198,13 @@ export function useDroppedLocalPathAutoAdd({
     const gen = localAddGenRef.current
     void (async () => {
       const isCurrent = (): boolean => gen === localAddGenRef.current
-      if (!(await heldByWslHostOffer(offerWslHost, droppedLocalPath, isCurrent))) {
-        await addPath(droppedLocalPath, 'local_folder_picker')
+      try {
+        if (!(await heldByWslHostOffer(offerWslHost, droppedLocalPath, isCurrent))) {
+          await addPath(droppedLocalPath, 'local_folder_picker')
+        }
+      } catch (error) {
+        // Why: a dropped folder that cannot be inspected must say so, not just leave the dialog open.
+        reportLocalPathAddFailure(error)
       }
     })()
   }, [addPath, droppedLocalPath, droppedLocalPathHandledRef, isOpen, localAddGenRef, offerWslHost])
