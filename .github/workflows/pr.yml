@@ -1048,6 +1048,17 @@ jobs:
       - name: Build mobile web bundle
         run: node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs
 
+      # Both packages ship the same static page. Publish it while the desktop build finishes.
+      - name: Share mobile web bundle with Windows
+        if: needs.code_paths.outputs.package_windows == 'true' && github.run_attempt == 1
+        uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          name: pr-package-mobile-web
+          path: out/mobile-web
+          retention-days: 1
+          if-no-files-found: error
+
       - wait:
           [
             daemon-shutdown,
@@ -1230,12 +1241,13 @@ jobs:
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
 
-      # Only packaging needs out/mobile-web. Start it while Rust and the host tools build.
+      # Windows-only jobs and retries cannot count on a Linux producer.
       - name: Install mobile dependencies and build the mobile web bundle
         id: windows-mobile-bundle
+        if: needs.code_paths.outputs.package != 'true' || github.run_attempt != 1
         background: true
         shell: bash
-        run: |
+        run: &windows_mobile_bundle |
           (cd mobile && pnpm install --frozen-lockfile)
           git diff --exit-code -- mobile/package.json mobile/pnpm-lock.yaml mobile/pnpm-workspace.yaml
           node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs
@@ -1270,6 +1282,21 @@ jobs:
         run: pnpm run build:native && pnpm run build:electron-vite:parallel && pnpm run verify:built-skills-cli && pnpm run build:web-from-renderer
 
       - wait: [windows-mobile-bundle, windows-providers]
+
+      - name: Download the Linux package's mobile web bundle
+        id: shared-mobile
+        if: needs.code_paths.outputs.package == 'true' && github.run_attempt == 1
+        uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: pr-package-mobile-web
+          path: out/mobile-web
+
+      # A late Linux job or failed transfer falls back to a clean local build.
+      - name: Build mobile web bundle locally if unavailable
+        if: steps.shared-mobile.outcome == 'failure'
+        shell: bash
+        run: *windows_mobile_bundle
 
       - name: Prepare Electron native runtime
         uses: ./.github/actions/prepare-native-runtime
