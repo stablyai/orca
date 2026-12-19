@@ -8,6 +8,7 @@ import { setBrowserNetworkProxySettingsResolver } from '../browser/sessions/prox
 import { createDetachedNativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang-watchdog'
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
+import { registerMacKeyboardLayoutChangeNotifications } from '../ipc/keyboard/macos-keyboard-layout-change-notifications'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
 import { registerLazyWorkspaceSpaceWindowHandlers } from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
 import { scheduleWindowsToastActivatorRegistration } from '../ipc/notifications/windows-toast-activator-registration'
@@ -49,6 +50,7 @@ export async function initializeBackendOwnedMainProcessReady(
 ): Promise<void> {
   logStartupMilestone('app-ready')
   configureMacMenuDeadKeyGuard()
+  registerMacKeyboardLayoutChangeNotifications()
   activation.applyBackgroundActivationPolicy({
     serveWithoutDesktopWindow: false,
     warn: console.warn

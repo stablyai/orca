@@ -23,6 +23,11 @@ const REASON_COPY: Record<KeybindingReasonCode, () => string> = {
     translate('settings.shortcuts.validation.digitKeyRequired', REASON_EN.digitKeyRequired),
   modifierOnly: () =>
     translate('settings.shortcuts.validation.modifierOnly', REASON_EN.modifierOnly),
+  keyboardLayoutUnavailable: () =>
+    translate(
+      'settings.shortcuts.validation.keyboardLayoutUnavailable',
+      REASON_EN.keyboardLayoutUnavailable
+    ),
   invalidBindingValue: () =>
     translate('settings.shortcuts.validation.invalidBindingValue', REASON_EN.invalidBindingValue),
   stringArrayRequired: () =>

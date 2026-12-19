@@ -88,7 +88,8 @@ export function normalizeKeyToken(token: string): string | null {
     return 'Space'
   }
   const trimmed = token.trim()
-  if (!trimmed) {
+  // Keep key token matching strictly ASCII so Unicode case folding (e.g. ı -> I) never spoofs a Latin key.
+  if (!trimmed || !/^[ -~]+$/.test(trimmed)) {
     return null
   }
   const upper = trimmed.toUpperCase()
