@@ -3,12 +3,17 @@ import { printResult } from '../output/command-result-output'
 import type {
   AutomaticWorkMode,
   AutomaticWorkResumeResult,
+  AutomaticWorkStatus,
   LegacyRestoreRecord
 } from '../../shared/terminal/pty/admission/spawn-admission-contract'
 
 type AutomaticWorkResumeResponse = {
   automaticWork: AutomaticWorkResumeResult | null
   terminalHostPredatesResume?: true
+}
+
+type AutomaticWorkStatusResponse = {
+  automaticWork: Pick<AutomaticWorkStatus, 'admission' | 'mode'> | null
 }
 
 const PAUSE_REASONS: Record<Extract<AutomaticWorkMode, { kind: 'paused' }>['reason'], string> = {
@@ -63,7 +68,31 @@ function formatAutomaticWorkResumeMessage(result: AutomaticWorkResumeResponse): 
   return `Automatic restores resumed. They were paused at ${since} because ${PAUSE_REASONS[automaticWork.cleared.reason]}.`
 }
 
+function formatAutomaticWorkStatus({ automaticWork }: AutomaticWorkStatusResponse): string {
+  if (!automaticWork) {
+    return 'This host did not report an automatic-restore gate.'
+  }
+  const { admission, mode } = automaticWork
+  if (mode.kind === 'normal') {
+    return 'Automatic terminal restores are not paused.'
+  }
+  const since = new Date(mode.since).toISOString()
+  const reason = PAUSE_REASONS[mode.reason]
+  if (admission === 'observe') {
+    return `A pause was recorded at ${since} because ${reason}, but this host only observes it.`
+  }
+  return `Automatic terminal restores have been paused since ${since} because ${reason}. To clear the pause, run: orca serve restore resume.`
+}
+
 export const SERVE_RESTORE_HANDLERS: Record<string, CommandHandler> = {
+  'serve restore status': async ({ client, json }) => {
+    const response = await client.call<{ automaticWork: AutomaticWorkStatus | null }>(
+      'runtime.automaticWork.status'
+    )
+    const work = response.result.automaticWork
+    const automaticWork = work ? { admission: work.admission, mode: work.mode } : null
+    printResult({ ...response, result: { automaticWork } }, json, formatAutomaticWorkStatus)
+  },
   'serve restore resume': async ({ client, json }) => {
     const response = await client.call<AutomaticWorkResumeResponse>('runtime.automaticWork.resume')
     printResult(response, json, formatAutomaticWorkResume)
