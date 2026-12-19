@@ -7,6 +7,7 @@ import { applyAgentSessionReservation } from '../../runtime/agent-session/owners
 import { prepareAcpLaunch } from '../../acp/launch/acp-structured-launch-preparation'
 import { settleAcpSessionMigration } from '../../acp/launch/acp-session-store-migration'
 import { createChatFileCleanup } from '../../native-chat/chat-files/chat-file-cleanup'
+import * as dirs from '../../../shared/open-directory'
 import * as stranded from '../agy-stranded-login'
 import * as credentials from '../../credentials/integration-credential-file'
 import * as fs from 'node:fs/promises'
@@ -336,7 +337,6 @@ it.each([true, false])('isolates writable MCP credentials (seeded %s)', async (s
     }
   }
 })
-
 function cleanupFor(records: ReturnType<typeof chat>[], hasLiveChild = () => false) {
   const byId = new Map(records.map((r) => [r.sessionId, r]))
   return createChatFileCleanup({
@@ -350,22 +350,18 @@ function cleanupFor(records: ReturnType<typeof chat>[], hasLiveChild = () => fal
     logger: { warn: vi.fn(), error: vi.fn() }
   })
 }
-
 it.each([100, 1000])('only probes inventoried profile slots for %i chats', async (length) => {
   const records = Array.from({ length }, (_, i) => chat(String(i)))
   const cleanup = cleanupFor(records)
   const root = antigravityProfilesRoot(dataDirectory)
   const stat = vi.mocked(fs.lstat)
+  const inSlots = (p: string) => dirname(p).endsWith(`${sep}agy-sessions`)
   const sweep = async (...matches: string[]) => {
     stat.mockClear()
     expect((await cleanup.sweep()).failed).toBe(0)
     const probes = stat.mock.calls.filter(([, opts]) => !opts).map(([path]) => String(path))
     expect(probes.filter((p) => p === root)).toHaveLength(1)
-    expect(
-      probes.filter(
-        (p) => p.startsWith(`${root}${sep}`) && dirname(p).endsWith(`${sep}agy-sessions`)
-      )
-    ).toEqual(matches)
+    expect(probes.filter((p) => p.startsWith(`${root}${sep}`) && inSlots(p))).toEqual(matches)
   }
   await sweep()
   await fs.mkdir(root, { mode: 0o700 })
@@ -377,7 +373,6 @@ it.each([100, 1000])('only probes inventoried profile slots for %i chats', async
   await sweep(retired)
   expect(await fs.readdir(retired)).not.toContain(token)
 })
-
 function afterWrite(run: (path: string) => Promise<void>) {
   const write = credentials.writeCredentialFileAtomic
   return vi.spyOn(credentials, 'writeCredentialFileAtomic').mockImplementation(async (...args) => {
@@ -413,6 +408,14 @@ it('restores the selected unified login on a mid-refresh change and strips retir
   expect(await fs.readFile(sentinel, 'utf8')).toBe('original')
   const b = await profile('B')
   const other = await b.start('chat')
+  const open = dirs.openDirectory
+  vi.spyOn(dirs, 'openDirectory').mockImplementation((path) =>
+    path === dirname(slot) ? Promise.reject(new Error('listing failed')) : open(path)
+  )
+  await cleanupFor([chat('chat')]).sweep()
+  expect(await fs.readdir(slot)).not.toContain(unified)
+  expect(await fs.readdir(other)).not.toContain(token)
+  await Promise.all([a.start('chat'), b.start('chat')])
   await fs.mkdir(join(slot, mcp))
   const publish = vi.spyOn(stranded, 'publishStrandedAgyLogin')
   const record = chat('chat', b.input.accountHome)
@@ -477,7 +480,6 @@ it('removes newly copied login files when initial preparation fails verification
     }
   })
   await expect(a.start('failed')).rejects.toThrow('login changed')
-  expect((await fs.readdir(slot)).filter((name) => name.startsWith(token) || name === mcp)).toEqual(
-    []
-  )
+  const files = await fs.readdir(slot)
+  expect(files.filter((name) => name.startsWith(token) || name === mcp)).toEqual([])
 })
