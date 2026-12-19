@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
 import type { HandlerContext } from '../dispatch/dispatch'
+import { BOT_GOOGLE_SETUP_COMMAND_SPECS } from '../specs/bot-google-setup'
 import { BOT_GOOGLE_SETUP_HANDLERS, formatGoogleSetupRun } from './bot-google-setup'
 
 describe('orca bot google-setup set --account', () => {
@@ -70,5 +71,42 @@ describe('orca bot google-setup show', () => {
       revision: 2
     }
     expect(formatGoogleSetupRun({ run: imported })).not.toContain('pick a path')
+  })
+
+  it('accepts --bot and passes botId to bots.googleSetup.read', async () => {
+    const showSpec = BOT_GOOGLE_SETUP_COMMAND_SPECS.find(
+      (spec) => spec.path.join(' ') === 'bot google-setup show'
+    )
+    expect(showSpec?.allowedFlags).toContain('bot')
+    expect(showSpec?.usage).toContain('[--bot <id>]')
+
+    const call = vi.fn().mockResolvedValue({ result: { run: null } })
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler only calls client.call.
+      const withBot = {
+        flags: new Map<string, string | boolean>([['bot', 'bot-42']]),
+        client: { call },
+        json: true,
+        cwd: process.cwd()
+      } as unknown as HandlerContext
+      await BOT_GOOGLE_SETUP_HANDLERS['bot google-setup show']!(withBot)
+      expect(call).toHaveBeenCalledWith('bots.googleSetup.read', { botId: 'bot-42' })
+
+      call.mockClear()
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler fails before calling client.call.
+      const withoutBot = {
+        flags: new Map<string, string | boolean>(),
+        client: { call },
+        json: true,
+        cwd: process.cwd()
+      } as unknown as HandlerContext
+      await expect(BOT_GOOGLE_SETUP_HANDLERS['bot google-setup show']!(withoutBot)).rejects.toThrow(
+        "Run this from a bot's chat, or name the bot with --bot."
+      )
+      expect(call).not.toHaveBeenCalled()
+    } finally {
+      log.mockRestore()
+    }
   })
 })

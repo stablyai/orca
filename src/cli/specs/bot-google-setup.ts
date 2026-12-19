@@ -11,8 +11,8 @@ export const BOT_GOOGLE_SETUP_COMMAND_SPECS: CommandSpec[] = [
     path: ['bot', 'google-setup', 'show'],
     summary:
       "Show this bot's Google setup: path, each step and who did it, and the owner's answers",
-    usage: 'orca bot google-setup show [--json]',
-    allowedFlags: [...GLOBAL_FLAGS],
+    usage: 'orca bot google-setup show [--bot <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot'],
     notes: [
       FROM_CHAT,
       'When the setup waits on your owner, it says why and lists the buttons their card shows. Name only those, in those words.'

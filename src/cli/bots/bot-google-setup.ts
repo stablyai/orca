@@ -27,13 +27,24 @@ import { callBots } from './bot'
 type Change = Record<string, unknown> & { action: string }
 
 /** The bot run's token names the bot; its chat id says where it ran. */
-function botCaller(): { botToken?: string; callerSessionId: string } {
+function botCaller(botId?: string): {
+  botToken?: string
+  callerSessionId?: string
+  botId?: string
+} {
   const id = readInjectedAgentSessionId()
-  if (!id) {
-    throw new RuntimeClientError('invalid_argument', "Run this from a bot's chat.")
+  if (!id && !botId) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      "Run this from a bot's chat, or name the bot with --bot."
+    )
   }
   const botToken = readInjectedBotToken()
-  return { ...(botToken ? { botToken } : {}), callerSessionId: id }
+  return {
+    ...(botToken ? { botToken } : {}),
+    ...(id ? { callerSessionId: id } : {}),
+    ...(botId ? { botId } : {})
+  }
 }
 
 type SetupRead = {
@@ -131,8 +142,9 @@ const defined = (fields: Record<string, unknown>) =>
   Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
 
 export const BOT_GOOGLE_SETUP_HANDLERS: Record<string, CommandHandler> = {
-  'bot google-setup show': async ({ client, json }) => {
-    const result = await callBots<SetupRead>(client, 'bots.googleSetup.read', botCaller())
+  'bot google-setup show': async ({ client, flags, json }) => {
+    const botId = getPresentStringFlag(flags, 'bot')
+    const result = await callBots<SetupRead>(client, 'bots.googleSetup.read', botCaller(botId))
     printResult(result, json, formatGoogleSetupRun)
   },
   'bot google-setup start': (context) =>
