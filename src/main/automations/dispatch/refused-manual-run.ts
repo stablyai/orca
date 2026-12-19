@@ -8,7 +8,6 @@ import {
   AUTOMATION_OWNER_CONFLICT_CODES,
   AutomationOwnerConflictError
 } from '../../../shared/automations/ownership/automation-owner-conflict'
-import { assertWslMoveAutomationRunsHere } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-host-held-automations'
 
 type RefusableAutomationService = {
   runNow: (automationId: string, startedBy?: AutomationRunStarter) => Promise<AutomationRun>
@@ -32,6 +31,5 @@ export async function runAutomationNowFenced(input: {
     }
     throw error
   }
-  assertWslMoveAutomationRunsHere(input.automationId)
   return await input.service.runNow(input.automationId, input.startedBy)
 }

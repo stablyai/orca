@@ -41,7 +41,6 @@ import {
 } from '../../../shared/automations/ownership/automation-workspace-pin'
 import { summarizeAutomationRunUsage } from '../../../shared/automations/history/automation-usage-summary'
 import type { FolderWorkspaceHostState } from '../../../shared/folder-workspaces/folder-workspace-execution-host'
-import { withoutWslMoveHostHeldAutomations } from '../moving-wsl-projects/quiescence/wsl-move-host-held-automations'
 
 export type AutomationStorageAuthority = 'desktop' | 'runtime'
 
@@ -185,18 +184,18 @@ export function listAutomationsForScope(input: {
             automationProjectionContext(input.state, input.storageAuthority, true)
           )
         }
-  // After the cache: the moves' journal changes apart from the rows it is keyed on.
-  const listed = withoutWslMoveHostHeldAutomations(complete.result)
   if (!scope) {
-    return { result: listed, cache: complete }
+    return { result: complete.result, cache: complete }
   }
-  const items = listed.items.filter((item) => automationSelectorMatchesScope(item.selector, scope))
+  const items = complete.result.items.filter((item) =>
+    automationSelectorMatchesScope(item.selector, scope)
+  )
   const ids = new Set(items.map((item) => item.automationId))
   return {
     result: {
-      automations: listed.automations.filter((automation) => ids.has(automation.id)),
+      automations: complete.result.automations.filter((automation) => ids.has(automation.id)),
       items,
-      orphanCount: listed.orphanCount
+      orphanCount: complete.result.orphanCount
     },
     cache: complete
   }
