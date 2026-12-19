@@ -46,7 +46,10 @@ export function nativeChatFindSource(message: NativeChatMessage): string | null 
     nativeChatMessageCopyText(message)
   // The transcript renders an injected reply quote as a chip, outside searchable prose.
   const prose =
-    message.role === 'user' && !message.from && message.drawnMarkdown === undefined
+    message.role === 'user' &&
+    !message.from &&
+    !message.asker &&
+    message.drawnMarkdown === undefined
       ? (nativeChatReplyQuoteOf(raw)?.rest ?? raw)
       : raw
   const text =

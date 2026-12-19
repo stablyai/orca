@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react'
 import { expect, it } from 'vitest'
-import { useNativeChatHistoryJump, type HistoryJumpResult } from './use-native-chat-history-jump'
+import {
+  NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES,
+  useNativeChatHistoryJump,
+  type HistoryJumpResult
+} from './use-native-chat-history-jump'
 import { NATIVE_CHAT_RESTORE_MAX_PAGES } from './use-native-chat-reading-position'
 
 it('a returning chat reads at most its restore budget of older pages across every try, then gives up on the bookmark', async () => {
@@ -118,4 +122,30 @@ it('keeps a newer link pending across stale commits until the reader catches up'
   expect(results).toEqual([])
   await act(async () => jump.rerender(true))
   expect(results).toEqual(['landed'])
+})
+
+it('allows the full page bound for an unbounded deep jump', async () => {
+  let loads = 0
+  const jump = renderHook(() =>
+    useNativeChatHistoryJump({
+      step: () => 'page',
+      sessionKey: 'deep',
+      isVisible: true,
+      loadEarlier: async () => {
+        loads += 1
+        return 'applied'
+      }
+    })
+  )
+  let result: HistoryJumpResult | null = null
+  act(() =>
+    jump.result.current.start({ kind: 'item', id: 'deep' }, (settled) => (result = settled))
+  )
+  for (let tick = 0; tick < NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES + 20 && result === null; tick++) {
+    await act(async () => {
+      await Promise.resolve()
+    })
+  }
+  expect(result).toBe('budget-exhausted')
+  expect(loads).toBe(NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES)
 })

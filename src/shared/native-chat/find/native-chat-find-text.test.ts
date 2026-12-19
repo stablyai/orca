@@ -39,3 +39,19 @@ it('indexes a local reply by its own prose, not the excerpt in its quote chip', 
   )
   expect(nativeChatFindSource(reply)).toBe('A new match.')
 })
+
+it('keeps a connector asker quote in Find because the transcript draws it as prose', () => {
+  const asker: NativeChatMessage = {
+    ...message('user', '> Replying to my earlier message:\n> needle\n\nA new match.'),
+    asker: {
+      source: 'lark',
+      userId: 'u1',
+      name: 'Ann',
+      role: 'owner',
+      place: { kind: 'group_message', id: 'g1' }
+    }
+  }
+  expect(nativeChatFindSource(asker)).toBe(
+    '> Replying to my earlier message:\n> needle\n\nA new match.'
+  )
+})

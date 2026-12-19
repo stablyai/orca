@@ -167,7 +167,6 @@ export function useNativeChatHistoryJump({
           // A sliding anchor can stall a page while older history still exists.
           return result === 'unchanged' ? 'failed' : result
         }
-        pages += 1
         await nextCommit(signal)
       }
     },
