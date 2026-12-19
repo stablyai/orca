@@ -34,7 +34,7 @@ export function NewBotPictureButton({
   intake: BotAvatarIntake
   submitted: boolean
   /** The dialog's Generate face, which places a picture with `picture.onUpload`. */
-  generate?: GenerateFace
+  generate: GenerateFace
   /** While Create runs: the picture it took stays as it is. */
   disabled?: boolean
   /** `hover`: the pencil shows on hover, focus or while open, for a dialog where the picture is secondary. */
@@ -58,7 +58,7 @@ export function NewBotPictureButton({
   if (disabled && open) {
     setOpen(false)
   }
-  const running = generate?.run.kind === 'running'
+  const running = generate.run.kind === 'running'
   // The popover stays inside the dialog's padding sideways, so a narrow dialog narrows it rather than its
   // edge; downward it may pass the dialog, so an open outfit grid shows whole.
   const [dialogWidth, setDialogWidth] = useState<number | null>(null)
@@ -147,7 +147,6 @@ export function NewBotPictureButton({
                 onColorChange={picture.onColorChange}
                 outfit={picture.outfit}
                 onOutfitChange={picture.onOutfitChange}
-                descriptionDraft={picture.descriptionDraft}
                 intake={intake}
                 generate={generate}
                 onDone={() => setOpen(false)}
