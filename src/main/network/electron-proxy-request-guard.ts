@@ -17,7 +17,8 @@ export function installElectronProxyRequestGuard(proxySession: Session): void {
         callback(readiness ? {} : { cancel: true })
       } else {
         // A proxy edit can queue between the wait settling and this continuation.
-        void readiness.then(checkReadiness)
+        // Rejection fails closed; an unanswered callback hangs every intercepted request (#43913).
+        void readiness.then(checkReadiness, () => callback({ cancel: true }))
       }
     }
     checkReadiness()
