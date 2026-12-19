@@ -131,12 +131,12 @@ export function MobileNativeChatHarnessSwitchedDivider({
         <Text style={[label, styles.shrink]} numberOfLines={1}>
           {words.from}
         </Text>
-        <Text style={label}> → </Text>
+        <Text style={[label, styles.keep]}> → </Text>
         <Text style={[label, styles.shrink, styles.toLabel]} numberOfLines={1}>
           {words.to}
         </Text>
-        {words.viaCli ? <Text style={label}> · {words.viaCli}</Text> : null}
-        {words.time ? <Text style={[label, styles.time]}> · {words.time}</Text> : null}
+        {words.viaCli ? <Text style={[label, styles.keep]}> · {words.viaCli}</Text> : null}
+        {words.time ? <Text style={[label, styles.keep, styles.time]}> · {words.time}</Text> : null}
       </View>
       <View style={styles.rule} />
     </View>
@@ -160,6 +160,7 @@ export const mobileNativeChatDividerStylesSheet = themedStyleSheet((colors) => (
   },
   switchParts: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
   shrink: { flexShrink: 1 },
+  keep: { flexShrink: 0 },
   toLabel: { color: colors.textPrimary, fontWeight: '500' },
   time: { fontVariant: ['tabular-nums'] }
 }))

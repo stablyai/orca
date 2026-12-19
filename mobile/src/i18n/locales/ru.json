@@ -623,7 +623,7 @@
       "codexModelRerouted": "Codex сменил модель: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Подтвердить учётную запись Google",
       "googleVerificationHelp": "Справка по подтверждению Google",
-      "harnessSwitched": "Сменился агент: {{from}} → {{to}}",
+      "harnessSwitched": "Переключено: {{from}} → {{to}}",
       "changedFromCli": "Изменено из командной строки · {{when}}",
       "changedInChat": "Изменено в этом чате · {{when}}",
       "changedAt": "Изменено · {{when}}"
