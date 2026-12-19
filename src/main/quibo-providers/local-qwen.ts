@@ -1,3 +1,4 @@
+import { isRecord } from '../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import type { QuiboProviderStatus } from '../../shared/quibo-provider-status'
 import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 
@@ -16,9 +17,10 @@ export async function probeLocalQwen(
     if (!response.ok) {
       return { state: 'unreachable', model: null }
     }
-    const body = (await response.json()) as { data?: { id?: unknown }[] }
-    const model = body.data
-      ?.map((entry) => entry.id)
+    const body: unknown = await response.json()
+    const entries: unknown[] = isRecord(body) && Array.isArray(body.data) ? body.data : []
+    const model = entries
+      .map((entry) => (isRecord(entry) ? entry.id : undefined))
       .find((id): id is string => typeof id === 'string' && /qwen/i.test(id))
     return model
       ? { state: 'ready', model: model.slice(0, 80) }

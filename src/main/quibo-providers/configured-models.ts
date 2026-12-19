@@ -2,13 +2,12 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
+import { isRecord } from '../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import type { QuiboProviderStatus } from '../../shared/quibo-provider-status'
 import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 
 function field(value: unknown, key: string): unknown {
-  return typeof value === 'object' && value !== null
-    ? (value as Record<string, unknown>)[key]
-    : undefined
+  return isRecord(value) ? value[key] : undefined
 }
 
 function modelName(value: unknown): string | null {
