@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { translate } from '@/i18n/i18n'
 
 // Notify once per session about blocked OS notifications so completion bursts do not nag.
@@ -9,6 +10,21 @@ export function showBlockedNotificationFallbackToast(): void {
     return
   }
   shownThisSession = true
+  if (isWebClientLocation()) {
+    toast.warning(
+      translate(
+        'auto.lib.blocked.notification.fallback.webTitle',
+        'Your browser is blocking Orca notifications'
+      ),
+      {
+        description: translate(
+          'auto.lib.blocked.notification.fallback.webDescription',
+          'Allow notifications for this site in your browser’s site settings.'
+        )
+      }
+    )
+    return
+  }
   toast.warning(
     translate(
       'auto.lib.blocked.notification.fallback.de50bef680',

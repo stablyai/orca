@@ -3499,6 +3499,35 @@
       "selected_other": "{{count}} of {{total}}"
     }
   },
+  "notifications": {
+    "agentStatus": {
+      "failed": "failed",
+      "finished": "finished",
+      "needsInput": "needs input",
+      "stopped": "stopped",
+      "working": "working"
+    },
+    "agentTaskComplete": {
+      "fallbackBody": "{{agentLabel}} {{statusText}}."
+    },
+    "agentTool": {
+      "input": "Tool input: {{input}}",
+      "using": "Using {{tool}}",
+      "usingWithInput": "Using {{tool}}: {{input}}"
+    },
+    "bell": {
+      "attentionRequested": "Attention requested",
+      "title": "Bell in {{worktree}}"
+    },
+    "taskComplete": {
+      "body": "A coding agent finished working.",
+      "title": "Task complete in {{worktree}}"
+    },
+    "test": {
+      "body": "This is a test notification from Orca."
+    },
+    "workspaceFallback": "workspace"
+  },
   "perfNotices": {
     "hiddenTabs": {
       "descriptionOneHour_one": "You have {{count}} tab you haven't viewed in over an hour. Turn on Memory Saver to free up its memory.",

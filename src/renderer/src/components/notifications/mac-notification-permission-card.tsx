@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { BellRing, Check, Settings, TriangleAlert } from 'lucide-react'
 import type { NotificationDeliveryProbeResult } from '../../../../shared/notifications/notification-settings-types'
 import { Button } from '@/components/ui/button'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
 
 export type MacNotificationPermissionState =
@@ -38,6 +39,11 @@ export function useMacNotificationPermissionState(
     useState<MacNotificationPermissionState | null>(null)
 
   useEffect(() => {
+    // Why: browsers use their own site permission; never probe macOS native authorization from a web client.
+    if (isWebClientLocation()) {
+      setMacPermissionState(null)
+      return
+    }
     // When app notifications are off, hide permission status and skip polling to avoid contradictory enabled feedback.
     if (!enabled) {
       setMacPermissionState(null)
@@ -104,6 +110,9 @@ export function MacNotificationPermissionCard({
   state: MacNotificationPermissionState | null
 }): React.JSX.Element | null {
   const t = useTranslate()
+  if (isWebClientLocation()) {
+    return null
+  }
   if (state === 'checking') {
     return (
       <section className="rounded-lg border border-border px-4 py-3.5 text-[13px] text-muted-foreground">

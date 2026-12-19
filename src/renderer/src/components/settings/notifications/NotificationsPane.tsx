@@ -10,6 +10,7 @@ import {
   MacNotificationPermissionCard,
   useMacNotificationPermissionState
 } from '@/components/notifications/mac-notification-permission-card'
+import { WebNotificationPermissionCard } from '@/components/notifications/web-notification-permission-card'
 import { NotificationSettingToggle } from './NotificationSettingToggle'
 import { NotificationHostToggles } from './NotificationHostToggles'
 import { NotificationSoundSection } from './NotificationSoundSection'
@@ -48,6 +49,7 @@ export function NotificationsPane({
   updateSettings
 }: NotificationsPaneProps): React.JSX.Element {
   const t = useTranslate()
+  const isWebClient = isWebClientLocation()
   const notificationSettings = settings.notifications
   const notificationSettingsRef = useRef(notificationSettings)
   const [macPermissionState, setMacPermissionState] = useMacNotificationPermissionState(
@@ -118,16 +120,25 @@ export function NotificationsPane({
 
   return (
     <>
-      {macPermissionState !== null ? (
+      {isWebClient ? (
+        <WebNotificationPermissionCard notificationsEnabled={notificationSettings.enabled} />
+      ) : macPermissionState !== null ? (
         <MacNotificationPermissionCard state={macPermissionState} />
       ) : null}
       <SettingsGroup>
         <NotificationSettingToggle
           label={t('auto.components.settings.NotificationsPane.9c41a0d367', 'Enable notifications')}
-          description={t(
-            'auto.components.settings.NotificationsPane.deff6d30da',
-            'Native system notifications for background events.'
-          )}
+          description={
+            isWebClient
+              ? t(
+                  'auto.components.settings.NotificationsPane.webDescription',
+                  'Browser notifications for background events.'
+                )
+              : t(
+                  'auto.components.settings.NotificationsPane.deff6d30da',
+                  'Native system notifications for background events.'
+                )
+          }
           checked={notificationSettings.enabled}
           onToggle={() => {
             if (!notificationSettings.enabled) {
@@ -185,24 +196,26 @@ export function NotificationsPane({
           }
         />
 
-        <NotificationHostToggles
-          mutedNotificationSourceIds={notificationSettings.mutedNotificationSourceIds}
-          disabled={!notificationSettings.enabled}
-          onChange={(hostIds, muted) =>
-            void updateNotificationSettings({
-              mutedNotificationSourceIds: muted
-                ? [
-                    ...new Set([
-                      ...notificationSettingsRef.current.mutedNotificationSourceIds,
-                      ...hostIds
-                    ])
-                  ]
-                : notificationSettingsRef.current.mutedNotificationSourceIds.filter(
-                    (id) => !hostIds.includes(id)
-                  )
-            })
-          }
-        />
+        {!isWebClient ? (
+          <NotificationHostToggles
+            mutedNotificationSourceIds={notificationSettings.mutedNotificationSourceIds}
+            disabled={!notificationSettings.enabled}
+            onChange={(hostIds, muted) =>
+              void updateNotificationSettings({
+                mutedNotificationSourceIds: muted
+                  ? [
+                      ...new Set([
+                        ...notificationSettingsRef.current.mutedNotificationSourceIds,
+                        ...hostIds
+                      ])
+                    ]
+                  : notificationSettingsRef.current.mutedNotificationSourceIds.filter(
+                      (id) => !hostIds.includes(id)
+                    )
+              })
+            }
+          />
+        ) : null}
 
         <NotificationSettingToggle
           icon={<EyeOff className="size-4" />}
@@ -222,7 +235,7 @@ export function NotificationsPane({
           }
         />
 
-        {isMac && !isWebClientLocation() ? (
+        {isMac && !isWebClient ? (
           <NotificationSettingToggle
             icon={<CircleDot className="size-4" />}
             label={t('settings.notifications.dockUnreadBadge.label', 'Unread count on Dock icon')}
@@ -239,14 +252,16 @@ export function NotificationsPane({
           />
         ) : null}
 
-        <NotificationSoundSection
-          notificationSettings={notificationSettings}
-          notificationsEnabled={notificationSettings.enabled}
-          volumeDraft={volumeDraft}
-          onVolumeDraftChange={setVolumeDraft}
-          onVolumeCommit={handleVolumeCommit}
-          onUpdateNotificationSettings={updateNotificationSettings}
-        />
+        {!isWebClient ? (
+          <NotificationSoundSection
+            notificationSettings={notificationSettings}
+            notificationsEnabled={notificationSettings.enabled}
+            volumeDraft={volumeDraft}
+            onVolumeDraftChange={setVolumeDraft}
+            onVolumeCommit={handleVolumeCommit}
+            onUpdateNotificationSettings={updateNotificationSettings}
+          />
+        ) : null}
 
         <NotificationSettingToggle
           label={t('auto.components.settings.NotificationsPane.badd7ed4cf', 'Mute while focused')}
@@ -263,7 +278,7 @@ export function NotificationsPane({
           }
         />
 
-        <PerfNoticeToggles settings={settings} />
+        {!isWebClient ? <PerfNoticeToggles settings={settings} /> : null}
 
         <div data-settings-row="" className="flex flex-wrap items-center gap-2 py-2">
           <Button

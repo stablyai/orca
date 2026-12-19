@@ -31,7 +31,7 @@ export function buildInterfaceSettingsSections(
     worktreeCardStyleInSettings,
     floatingWorkspaceShortcutsActive,
     workspaceBoardAvailable = true,
-    showLocalNotifications = !isWebClient
+    showLocalNotifications = true
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -88,23 +88,25 @@ export function buildInterfaceSettingsSections(
       searchEntries: getInputPaneSearchEntries(),
       group: 'interface'
     },
-    ...(showDesktopOnlySettings
-      ? [
-          {
-            id: 'notifications',
-            title: t('auto.hooks.useSettingsNavigationMetadata.2eece16ad1', 'Notifications'),
-            description: t(
-              'auto.hooks.useSettingsNavigationMetadata.7682607591',
-              'Native desktop notifications for agent and terminal events.'
-            ),
-            icon: Bell,
-            searchEntries: getNotificationsPaneSearchEntries({
-              includeLocalNotifications: showLocalNotifications
-            }),
-            group: 'interface'
-          }
-        ]
-      : []),
+    {
+      id: 'notifications',
+      title: t('auto.hooks.useSettingsNavigationMetadata.2eece16ad1', 'Notifications'),
+      description: isWebClient
+        ? t(
+            'auto.hooks.useSettingsNavigationMetadata.notificationsWebDescription',
+            'Browser notifications for agent and terminal events.'
+          )
+        : t(
+            'auto.hooks.useSettingsNavigationMetadata.7682607591',
+            'Native desktop notifications for agent and terminal events.'
+          ),
+      icon: Bell,
+      searchEntries: getNotificationsPaneSearchEntries({
+        includeLocalNotifications: showLocalNotifications,
+        isWebClient
+      }),
+      group: 'interface'
+    },
     {
       id: 'shortcuts',
       title: t('auto.hooks.useSettingsNavigationMetadata.94295ebfb3', 'Shortcuts'),

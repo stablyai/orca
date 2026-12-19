@@ -1,6 +1,12 @@
 import { toast } from 'sonner'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { usesCustomNotificationSound } from '../../../../shared/notifications/notification-settings-types'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import {
+  isBrowserNotificationSupported,
+  readBrowserNotificationPermission,
+  requestBrowserNotificationPermission
+} from '@/lib/notifications/browser-notification-permission'
 import { translate } from '@/i18n/i18n'
 
 type SystemNotificationSettingsCopy = {
@@ -52,6 +58,91 @@ export async function sendNotificationSettingsTestNotification(
   volumeDraft: number,
   options?: SendTestNotificationOptions
 ): Promise<NotificationTestOutcome> {
+  if (isWebClientLocation()) {
+    if (!isBrowserNotificationSupported()) {
+      toast.error(
+        translate(
+          'auto.components.settings.NotificationsPane.webUnsupportedTitle',
+          'Browser notifications are unavailable'
+        ),
+        {
+          description: translate(
+            'auto.components.settings.NotificationsPane.webUnsupportedDescription',
+            'Open Orca over HTTPS or on localhost in a browser that supports notifications.'
+          )
+        }
+      )
+      return 'not-sent'
+    }
+
+    if (readBrowserNotificationPermission() === 'default') {
+      // Why: browsers only grant user activation while the click call stack is synchronous.
+      const permissionRequest = requestBrowserNotificationPermission()
+      await permissionRequest
+    }
+
+    const result = await window.api.notifications.dispatch({
+      source: 'test',
+      requireDisplayConfirmation: true
+    })
+    if (result.delivered) {
+      if (!options?.suppressSystemPermissionToasts) {
+        toast.success(
+          translate(
+            'auto.components.settings.NotificationsPane.d3d54e0915',
+            'Test notification sent'
+          )
+        )
+      }
+      return 'delivered'
+    }
+    if (result.reason === 'not-displayed' || result.reason === 'blocked-by-system') {
+      if (options?.suppressSystemPermissionToasts) {
+        return 'not-displayed'
+      }
+      if (readBrowserNotificationPermission() === 'denied') {
+        toast.error(
+          translate(
+            'auto.components.settings.NotificationsPane.webBlockedTitle',
+            'Your browser is blocking Orca notifications'
+          ),
+          {
+            description: translate(
+              'auto.components.settings.NotificationsPane.webBlockedDescription',
+              'Allow notifications for this site in your browser’s site settings.'
+            )
+          }
+        )
+      } else {
+        toast.error(
+          translate(
+            'auto.components.settings.NotificationsPane.webNotShownTitle',
+            'Browser did not show the notification'
+          ),
+          {
+            description: translate(
+              'auto.components.settings.NotificationsPane.webNotShownDescription',
+              'Allow notifications for this site in your browser, then try again.'
+            )
+          }
+        )
+      }
+      return 'not-displayed'
+    }
+    toast.error(
+      result.reason === 'disabled'
+        ? translate(
+            'auto.components.settings.NotificationsPane.6fc3781729',
+            'Notifications are disabled'
+          )
+        : translate(
+            'auto.components.settings.NotificationsPane.webNotDelivered',
+            'Browser did not deliver the test notification'
+          )
+    )
+    return 'not-sent'
+  }
+
   const permissionStatus = await window.api.notifications.getPermissionStatus()
   if (!permissionStatus.supported) {
     toast.error(

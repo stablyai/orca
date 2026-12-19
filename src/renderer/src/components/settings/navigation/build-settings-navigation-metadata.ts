@@ -50,7 +50,7 @@ export function buildSettingsNavigationMetadata(
     defaultWorktreeHostAvailable = false,
     promptCacheTimerEnabled = false,
     showZcodeCliSetup = !isWebClient,
-    showLocalNotifications = !isWebClient,
+    showLocalNotifications = true,
     showUpdateDelay = true,
     showRemoteServerUpdates = false,
     repos,
