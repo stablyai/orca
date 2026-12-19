@@ -14,13 +14,11 @@ import type { RuntimeFileReadArgs } from '@/runtime/files/runtime-file-client-ty
 import { BinaryFileDefaultAppButton } from './BinaryFileDefaultAppButton'
 import {
   type EditorTabViewStateOwner,
-  EditorViewStateCache,
   mediaPlaybackStateCache,
   mediaVolumePreference,
   setWithLRU
 } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
-
-const tabNotes = new EditorViewStateCache<readonly NativeChatMediaNote[]>()
+import { readVideoTabNotes, saveVideoTabNotes } from './video-tab-notes'
 
 const VideoNotesViewer = lazy(async () => ({
   default: (await import('@/components/native-chat/media/notes/NativeChatMediaViewer'))
@@ -63,14 +61,13 @@ export default function MediaViewer({
   const [failed, setFailed] = useState(false)
   const [isPlaying, setIsPlaying] = useState(false)
   const audio = mimeType.startsWith('audio/')
-  const [notes, setNotes] = useState<readonly NativeChatMediaNote[]>(
-    () => (!audio && playbackCacheKey && tabNotes.get(playbackCacheKey)) || []
+  const [notes, setNotes] = useState<readonly NativeChatMediaNote[]>(() =>
+    !audio && viewStateOwner ? readVideoTabNotes(viewStateOwner) : []
   )
   const saveNotes = (next: readonly NativeChatMediaNote[]): void => {
     setNotes(next)
-    if (playbackCacheKey && viewStateOwner) {
-      // Keep notes through parking, with zero entries retained after the owning tab closes.
-      setWithLRU(tabNotes, playbackCacheKey, next, 0, viewStateOwner)
+    if (viewStateOwner) {
+      saveVideoTabNotes(viewStateOwner, next)
     }
   }
   const [tabPlayer, setTabPlayer] = useState<HTMLMediaElement | null>(null)
