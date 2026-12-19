@@ -36,11 +36,7 @@ export function PluginPanelStatusBarItem({
           {item.tooltip}
         </TooltipContent>
       </Tooltip>
-      <PopoverContent
-        side="top"
-        sideOffset={8}
-        className="flex h-96 w-80 flex-col overflow-hidden p-0"
-      >
+      <PopoverContent side="top" sideOffset={8} tone="panel" className="flex h-96 w-80 flex-col">
         <Suspense fallback={null}>
           <PluginPanel tabKey={tabKey} />
         </Suspense>
