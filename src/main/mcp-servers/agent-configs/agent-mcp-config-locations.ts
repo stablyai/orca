@@ -1,6 +1,7 @@
 // Where each agent keeps its own MCP servers on this host, and how each file spells them.
 import { join } from 'node:path'
 import type { AgentMcpConfigDialect } from '../../../shared/mcp/agent-mcp-config-entry'
+import { isProfilePath } from '../../antigravity/profiles/antigravity-profile-session'
 import { antigravityOrcaHomeFolder } from '../../antigravity/antigravity-agy-orca-home'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
@@ -110,7 +111,9 @@ async function userFiles(agent: McpConfigAgent, context: AgentMcpConfigContext):
       // Only an Orca-owned chat home (`--gemini-dir`) relocates the file; agy ignores GEMINI_HOME.
       const geminiHome = context.forLaunch ? envDir(env, 'GEMINI_HOME') : undefined
       const chatHome =
-        geminiHome && antigravityOrcaHomeFolder({ variable: 'GEMINI_HOME', path: geminiHome })
+        geminiHome &&
+        (isProfilePath(geminiHome) ||
+          antigravityOrcaHomeFolder({ variable: 'GEMINI_HOME', path: geminiHome }))
           ? geminiHome
           : undefined
       return [join(chatHome ?? join(homeDir, '.gemini'), 'config', 'mcp_config.json')]

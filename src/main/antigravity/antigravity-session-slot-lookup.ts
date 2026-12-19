@@ -1,3 +1,7 @@
+import {
+  antigravityProfileAppDataDir,
+  requireAntigravityProfile
+} from './profiles/antigravity-profile-paths'
 import * as fs from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { normalizeRuntimePathForComparison as normPath } from '../../shared/file-access/cross-platform-path'
@@ -148,6 +152,7 @@ export async function prepareAntigravitySlotResumeForTerminal(
   input: AntigravitySlotRootOptions & {
     dataDirectory: string
     filePath: string
+    profileDir?: string
     sessionId?: string
     isConversationOwned?: (convId: string) => boolean | Promise<boolean>
   }
@@ -170,7 +175,19 @@ export async function prepareAntigravitySlotResumeForTerminal(
   const slot = resolve(rawSlot)
   const plat = input.platform ?? process.platform
   const userHome = input.userHome ?? antigravityUserHome(process.env, plat)
-  if (!userHome || !isNativeChatScratchFolderName(basename(slot))) {
+  if (!userHome) {
+    return false
+  }
+  const external = join(userHome, '.gemini', 'antigravity-cli')
+  const profile = input.profileDir
+  if (
+    profile &&
+    (await requireAntigravityProfile(dataDirectory, basename(profile), userHome)) !== profile
+  ) {
+    return false
+  }
+  const fromCli = profile && slot === external
+  if (!fromCli && !isNativeChatScratchFolderName(basename(slot))) {
     return false
   }
   const stat = await statSafe(fs.lstat(slot))
@@ -178,14 +195,17 @@ export async function prepareAntigravitySlotResumeForTerminal(
     stat && !stat.isSymbolicLink() && stat.isDirectory()
       ? await statSafe(fs.realpath(dirname(slot)))
       : null
-  const canonical = join(userHome, '.gemini', 'antigravity-cli')
+  const canonical = profile ? antigravityProfileAppDataDir(profile) : external
   const norm = parent ? normPath(parent) : null
   const roots = norm ? antigravitySessionSlotRoots(dataDirectory, { userHome, platform: plat }) : []
+  if (profile) {
+    roots.push(antigravitySessionSlotsRoot(profile))
+  }
   const realRoots = await Promise.all(roots.map((r) => statSafe(fs.realpath(r))))
   if (
     !norm ||
     lockKey(canonical) === lockKey(slot) ||
-    !realRoots.some((r) => r && normPath(r) === norm)
+    (!fromCli && !realRoots.some((r) => r && normPath(r) === norm))
   ) {
     return false
   }
@@ -198,7 +218,10 @@ export async function prepareAntigravitySlotResumeForTerminal(
       return false
     }
     await fs.mkdir(join(canonical, 'conversations'), { recursive: true, mode: 0o700 })
-    const staged = await stageAntigravitySessionMigration(slot, canonical, convId, true, plat)
+    const staged = await stageAntigravitySessionMigration(slot, canonical, convId, !profile, plat)
+    if (profile) {
+      return hasCommittedAntigravityConversationDb(canonical, convId)
+    }
     if (!staged) {
       return false
     }
