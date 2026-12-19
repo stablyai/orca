@@ -1,6 +1,7 @@
 import { undeliveredInboxQuery, type UndeliveredInboxOptions } from './undelivered-inbox-query'
 import { noteQuestionEdge } from './question-edges'
 import { schedulePruneReadMessagesFromAudienceCache } from './run-mailbox-audience-cache'
+import { getWorktreeInbox } from './worktree-message-inbox'
 import type { MessageType, MessageRow } from '../orchestration-records'
 import { exposeMessageTimestamps, exposeMessageListTimestamps } from '../utc-timestamp'
 import { addLifecycleRejectionMarker } from '../lifecycle-rejection-marker'
@@ -323,6 +324,7 @@ const MESSAGE_INBOX_METHODS = {
   markAsReadAndDelivered,
   getInbox,
   getAllMessagesForHandle,
+  getWorktreeInbox,
   getThreadMessagesFor
 }
 
