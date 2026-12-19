@@ -27,7 +27,10 @@ import {
 } from '../../ipc/ssh/ssh-ipc-context'
 import { persistPortForwards } from '../../ipc/ssh/ssh-port-forward-persistence'
 import { recordForwardFailure } from '../../ipc/ssh/ssh-port-forward-unrestored'
-import { restoreManagedHostPortForwards } from '../../ipc/ssh/ssh-managed-port-forward-restore'
+import {
+  restoreManagedHostPortForwards,
+  scheduleManagedHostPortForwardRetry
+} from '../../ipc/ssh/ssh-managed-port-forward-restore'
 import { broadcastPortForwards } from '../../ipc/ssh/ssh-renderer-broadcast'
 import { registerSshTargetCrudHandlers } from '../../ipc/ssh/ssh-target-crud-handlers'
 import { registerSshConnectionHandlers } from '../../ipc/ssh/ssh-connection-handlers'
@@ -104,6 +107,7 @@ export async function startSshApplication({
           reason.detail ?? 'exited unexpectedly',
           'exit'
         )
+        scheduleManagedHostPortForwardRetry(entry.connectionId)
       }
       persistPortForwards(entry.connectionId)
       broadcastPortForwards(entry.connectionId)

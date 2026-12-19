@@ -88,6 +88,23 @@ export function registerWorkerHandlers(orca, selectedProject) {
     }
   })
 
+  // The host checks the name and the grant; only the host decides which pane it is.
+  orca.panels.handle('openChat', async (input) => {
+    if (!orca.host?.has('factory.openWorkerChat')) {
+      return { error: 'This version of Quibo has no worker chat' }
+    }
+    try {
+      const session = String((await orca.settings.get('herdrSession')) ?? '').trim()
+      await orca.host.call('factory.openWorkerChat', {
+        name: String(input?.name ?? ''),
+        ...(session ? { herdrSession: session } : {})
+      })
+      return { error: null }
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : 'Cannot open the chat' }
+    }
+  })
+
   // Only a click in the panel reaches this; the live agents are checked again here.
   orca.panels.handle('compact', async (input) => {
     try {

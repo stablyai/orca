@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   SquareTerminal,
   Workflow,
+  MessagesSquare,
   type LucideIcon
 } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
@@ -30,6 +31,7 @@ const CAPABILITY_ICONS: Record<string, LucideIcon> = {
   'agent:read': Activity,
   'agent:launch': CirclePlay,
   'terminal:send': SquareTerminal,
+  'factory-workers:chat': MessagesSquare,
   'terminal:read': ScrollText,
   'notifications:show': Bell,
   'storage:own': Database,
@@ -57,6 +59,7 @@ const AREA_OF: Record<string, PluginAccessArea | 'appearance' | 'notifications' 
   'agent:read': 'agents',
   'agent:launch': 'agents',
   'terminal:send': 'terminals',
+  'factory-workers:chat': 'terminals',
   'terminal:read': 'terminals',
   'automation:read': 'automations',
   'automation:write': 'automations',

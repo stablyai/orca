@@ -13,9 +13,11 @@ import {
 } from '../../../ui/dialog'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
+import { TailscalePeerList } from '../../../ssh-host-form/TailscalePeerList'
 import { SshHostAdvancedFields } from '../../../ssh-host-form/SshHostAdvancedFields'
 import {
   applyParsedSshHostInput,
+  applyTailscalePeer,
   hasAdvancedConnectionValues,
   isSshTargetFormDirty,
   type EditingTarget
@@ -160,6 +162,12 @@ export function SshTargetForm({
 
           <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4 scrollbar-sleek">
             <div className="grid grid-cols-2 gap-3">
+              {open && !isEditing ? (
+                <TailscalePeerList
+                  selectedHost={form.host}
+                  onSelect={(peer) => onFormChange((f) => applyTailscalePeer(f, peer))}
+                />
+              ) : null}
               <div className="space-y-1.5">
                 <Label htmlFor="ssh-target-label">
                   {t('auto.components.settings.SshTargetForm.298de87a88', 'Label')}

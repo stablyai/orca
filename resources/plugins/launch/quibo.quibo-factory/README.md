@@ -42,6 +42,10 @@ read-only reader, MCP client and project switcher. `worker/quibo-herdr.mjs` is g
 run `pnpm generate:quibo-factory-core` after changing either, then update the `contentHash` in
 `../bundled-plugins.json`.
 
+Each worker has a Chat button (`factory-workers:chat`): it opens that local worker in a terminal of the
+focused workspace with the Chat view, and lets you send text to that worker's pane only. Turn the Chat
+toggle off for the raw terminal. Approvals, questions and interrupts are answered in the raw terminal.
+
 The Inbox can send: **New message** calls the factory MCP server's `send_message` and the reply bar in an open
 thread calls `reply` on the latest message of the chosen sender (the newest by default; `worker/compose.mjs`);
 nothing is typed into agent sessions. With a
@@ -53,6 +57,10 @@ write to the same database the Inbox reads. The server decides the sender identi
 The Kanban reloads every 10 seconds, and within a second when the database sends `NOTIFY tickets`
 (the worker holds one `LISTEN` session, `src/bridge/pg-feed.ts` in `@quibo/core`). Quibo creates no
 triggers, so without a sender on the engine's side only the 10-second poll applies.
+
+The Agents panel (`src/agents-panel.tsx`, `worker/agents.mjs`) reads the selected project's agent, skill and MCP
+files (hub config key `agents` overrides the Claude Code paths) and shows them read-only, without secret values.
+It reads the folder on this computer only.
 
 **Sample data** (setting `sampleData`, or **Show sample data** on a panel that cannot load) makes Kanban, the
 ticket view and Inbox show invented rows (`src/bridge/fixtures.ts` in `@quibo/core`) without opening any database, and marks

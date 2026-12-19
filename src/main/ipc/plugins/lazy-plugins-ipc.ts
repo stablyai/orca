@@ -1,3 +1,4 @@
+import { FACTORY_WORKER_CHAT_CHANNELS } from '../../../shared/factory-workers/factory-worker-chat'
 import { app, ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { PluginService } from '../../plugins/plugin-service'
@@ -41,7 +42,9 @@ const CORE_PLUGIN_IPC_CHANNELS = [
   'plugins:panelState',
   'plugins:invokeCommand',
   'plugins:getLogs',
-  'plugins:refresh'
+  'plugins:refresh',
+  FACTORY_WORKER_CHAT_CHANNELS.list,
+  FACTORY_WORKER_CHAT_CHANNELS.send
 ] as const
 
 const EMPTY_AUTO_UPDATE_STATE = { updated: {}, needsReview: {} }
@@ -51,6 +54,7 @@ function fastPathResultWhenPluginRuntimeUnloaded(
   channel: string
 ): { hit: true; value: unknown } | { hit: false } {
   switch (channel) {
+    case FACTORY_WORKER_CHAT_CHANNELS.list:
     case 'plugins:listLanguagePacks':
     case 'plugins:listThemes':
     case 'plugins:listTerminalThemes':

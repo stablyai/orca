@@ -1,13 +1,21 @@
 import { runProcess } from '@orca/process-host'
 import { z } from 'zod'
-import type { HostAdapter, HostAgent, HostSeat } from '../bridge/host-contract'
+import type {
+  HostAdapter,
+  HostAgent,
+  HostPlacement,
+  HostRunner,
+  HostSeat
+} from '../bridge/host-contract'
 import { openSessionRegistry, sessionRegistryPath } from '../sessions/session-registry'
 import {
   AGENT_NAME,
+  hostListSchema,
   OrcaError,
   parseOrcaAgents,
   parseOrcaResult,
   terminalListSchema,
+  worktreeHost,
   worktreeListSchema
 } from './orca-reply'
 
@@ -26,9 +34,13 @@ export type OrcaSpawnRequest = {
   /** The worktree or folder workspace to open the pane in; a seat id. */
   seatId: string
   args?: readonly string[]
+  /** Refused unless the seat is on this machine; omitted, the seat decides. */
+  host?: HostPlacement
 }
 
 export type OrcaAdapter = HostAdapter & {
+  /** The choices for `host`: this machine and the saved SSH runners. */
+  hosts: () => Promise<HostRunner[]>
   /** Opens a new daemon-backed pane running the agent; returns its pane ID. */
   spawn: (request: OrcaSpawnRequest) => Promise<string>
 }
@@ -100,15 +112,54 @@ export function createOrcaAdapter(options: OrcaAdapterOptions = {}): OrcaAdapter
     return parseOrcaAgents(terminals, worktrees, names)
   }
 
+  const worktreeRows = async () =>
+    parseOrcaResult('orca worktree ps', await listWorktrees(), worktreeListSchema).worktrees
+
   const seats = async (): Promise<HostSeat[]> =>
-    parseOrcaResult('orca worktree ps', await listWorktrees(), worktreeListSchema).worktrees.map(
-      (worktree) => ({
-        id: worktree.worktreeId,
-        label: worktree.displayName,
-        paneCount: worktree.liveTerminalCount,
-        focused: worktree.isActive
-      })
+    (await worktreeRows()).map((worktree) => ({
+      id: worktree.worktreeId,
+      label: worktree.displayName,
+      paneCount: worktree.liveTerminalCount,
+      focused: worktree.isActive,
+      host: worktreeHost(worktree)
+    }))
+
+  const hosts = async (): Promise<HostRunner[]> =>
+    parseOrcaResult(
+      'orca host list',
+      await run(['host', 'list']),
+      hostListSchema
+    ).hosts.flatMap<HostRunner>(({ kind, id, name }) => {
+      if (kind === 'local') {
+        return [{ id: 'local', label: name }]
+      }
+      return kind === 'ssh' ? [{ id: `ssh:${encodeURIComponent(id)}`, label: name }] : []
+    })
+
+  // Why: a terminal runs where its worktree lives, so placement must never fall back to another row.
+  async function seatSelector(seatId: string, host: HostPlacement): Promise<string> {
+    const match = (await worktreeRows()).find(
+      (worktree) => worktree.worktreeId === seatId && worktreeHost(worktree) === host
     )
+    if (!match) {
+      throw new OrcaError('invalid-argument', `seat ${seatId} is not on ${host}`)
+    }
+    return match.identity ? `identity:${match.identity.key}` : `id:${seatId}`
+  }
+
+  async function requirePaneHost(paneId: string, host: HostPlacement): Promise<void> {
+    const { terminals } = parseOrcaResult(
+      'orca terminal list',
+      await listTerminals(),
+      terminalListSchema
+    )
+    const seatId = terminals.find((terminal) => terminal.handle === paneId)?.worktreeId
+    const rows = (await worktreeRows()).filter((worktree) => worktree.worktreeId === seatId)
+    // A seat id on two hosts cannot tell which one owns the pane.
+    if (rows.length === 0 || rows.some((worktree) => worktreeHost(worktree) !== host)) {
+      throw new OrcaError('invalid-argument', `pane ${paneId} is not known to be on ${host}`)
+    }
+  }
 
   /** `target` is a pane ID or the name of exactly one agent. */
   async function handle(target: string): Promise<string> {
@@ -171,15 +222,17 @@ export function createOrcaAdapter(options: OrcaAdapterOptions = {}): OrcaAdapter
     }),
     agents,
     seats,
-    spawn: async ({ name, seatId, args = [] }) => {
+    hosts,
+    spawn: async ({ name, seatId, args = [], host }) => {
       requireName(name)
       if (!seatId) {
         throw new OrcaError('invalid-argument', 'a seat is required to open a pane')
       }
+      const seat = host ? await seatSelector(seatId, host) : `id:${seatId}`
       const stdout = await run([
         'terminal',
         'create',
-        `--worktree=id:${seatId}`,
+        `--worktree=${seat}`,
         `--title=${name}`,
         `--command=${commandLine(args)}`
       ])
@@ -187,9 +240,12 @@ export function createOrcaAdapter(options: OrcaAdapterOptions = {}): OrcaAdapter
       await register(terminal.handle, name)
       return terminal.handle
     },
-    start: async ({ paneId, name, args }) => {
+    start: async ({ paneId, name, args, host }) => {
       requireName(name)
       const line = commandLine(args)
+      if (host) {
+        await requirePaneHost(await handle(paneId), host)
+      }
       await send(paneId, [`--text=${line}`, '--enter'])
       await register(paneId, name)
       // The CLI cannot tell a ready agent from one asking a startup question.

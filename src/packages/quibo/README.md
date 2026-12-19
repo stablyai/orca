@@ -25,6 +25,10 @@ API keys and webhook secrets use the same references through `resolveSecret`.
 
 `findHubRoot` picks the hub: `$FACTORY_HUB`, else the nearest folder with `workspace.json` above the working directory, else the path in `~/.config/factory/hub`. `createProjectSwitcher` holds the active project (one hub per project); switching it rebinds the Postgres reader, ticket CLI, MCP client and health heartbeats, and closes the previous connections.
 
+## Session metadata sync
+
+`createSessionSync` stores the active workspace/ticket/session, pins, unread acks and layout preferences in one Postgres table, keyed by project name. The newest change wins, except acks, which only move forward. It needs a DSN with write access, and `migrate()` run once creates the table. The app does not call it yet.
+
 ## Worker list
 
 `watchWorkerList` polls a `HostAdapter` and reports the sessions named `<role>[-<ticket>]` (roles: worker, tester, coordinator, retro), grouped by status and capped at 10. `buildWorkerList` is the one-shot form.
