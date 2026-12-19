@@ -375,6 +375,29 @@ jobs:
           test -n "$NODE18_EXECUTABLE"
           "$NODE18_EXECUTABLE" config/scripts/desktop-distribution/runtime-verification/smoke-process-host-node18.mjs
 
+      # Reuse this checkout and install for the advisory comparison after all shards finish.
+      - name: Plan shadow unit selection
+        id: shadow-plan
+        if: needs.code_paths.outputs.unit_shards != ''
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          ORCA_UNIT_SELECTION_MODE: shadow
+          ORCA_PULL_REQUEST_DRAFT: ${{ github.event.pull_request.draft }}
+          ORCA_UNIT_FULL_SHARD_COUNT: ${{ vars.ORCA_UNIT_FULL_SHARD_COUNT || '32' }}
+        run: node config/scripts/ci/unit-selection/ci-unit-plan.mjs
+
+      - name: Share shadow unit selection
+        if: steps.shadow-plan.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-shadow-plan-attempt-${{ github.run_attempt }}
+          path: ci-shards/unit-selection.json
+          retention-days: 1
+          if-no-files-found: error
+
   preflight_quality:
     name: code quality
     needs: [code_paths]
@@ -766,7 +789,7 @@ jobs:
 
   # Keep advisory evidence sibling to tests and outside verify.needs; reusable-workflow dependency otherwise added ~36s after last shard.
   unit_selection_evidence:
-    needs: [unit_plan, test]
+    needs: [unit_plan, test, preflight]
     if: ${{ !cancelled() && (needs.test.result == 'success' || needs.test.result == 'failure') }}
     uses: ./.github/workflows/unit-selection-evidence.yml
     with:
@@ -785,6 +808,14 @@ jobs:
         uses: actions/checkout@v6
         with:
           persist-credentials: false
+          # Include the root pnpm workspaces, shared browser sources and both install actions.
+          sparse-checkout: |
+            .github
+            config
+            mobile
+            native
+            src/packages
+            src/shared
 
       # Why no native-runtime: the builder is esbuild; nothing in this job loads node-pty.
       - uses: ./.github/actions/install-node-dependencies
