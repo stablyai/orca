@@ -28,7 +28,7 @@ describe('detectFilePathSegments', () => {
     'Edited docs/user指南v2/intro.md and C:\\work\\my项目2\\src\\a.ts',
     'Edited C:\\组件\\Button.tsx and src/𠀀/Button.tsx',
     'Edited src/🎨/Button.tsx and src/❤️/Button.tsx and src/(group)/page.tsx',
-    'Edited src/a.ts/组件/b.md and content/post.md/图片/a.png',
+    'Edited src/a.ts/组件/b.md and content/post.md/图片/a.png and docs/über.ts说明.md',
     'Edited ꀀꀀsrc/a.ts and 修改了src/a.ts and 查看文档/notes.md'
   ])('does not link partial tails or heads around non-ASCII folders: %s', (input) => {
     expect(linkedPaths(input)).toEqual([])
