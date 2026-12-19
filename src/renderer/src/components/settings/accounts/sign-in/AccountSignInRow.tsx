@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { ExternalLink, UserRoundPlus, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -33,6 +33,7 @@ export function AccountSignInRow({
   cancelDisabled?: boolean
 }) {
   const t = useTranslate()
+  const row = useRef<HTMLDivElement>(null)
   const open = () => {
     if (!url) {
       return
@@ -42,6 +43,7 @@ export function AccountSignInRow({
   }
   return (
     <div
+      ref={row}
       data-account-sign-in=""
       className="@container/sign-in mb-3 rounded-lg border border-border bg-muted/30 px-3 py-2.5"
     >
@@ -74,7 +76,12 @@ export function AccountSignInRow({
             size="icon-sm"
             text={url ?? ''}
             label={t('accounts.antigravity.chatCopyLink', 'Copy sign-in link')}
-            onCopied={onLinkUsed}
+            onCopied={() => {
+              // A slow clipboard write can finish after the user has moved to another control.
+              if (row.current?.matches(':focus-within')) {
+                onLinkUsed?.()
+              }
+            }}
           />
         </div>
         <AccountRowActionButton
