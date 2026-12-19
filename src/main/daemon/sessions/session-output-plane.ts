@@ -121,8 +121,8 @@ export class SessionOutputPlane {
     this.deviceAttributesQueryFilter === null &&
     (this.canSuspendExternal?.() ?? true)
 
-  get responderParser(): HeadlessEmulator['responderParser'] {
-    return this.emulatorSlot.responderParser
+  get responderTerminal(): HeadlessEmulator['responderTerminal'] {
+    return this.emulatorSlot.responderTerminal
   }
 
   getEmulatorDiagnostics = (): EmulatorSuspendDiagnostics => this.emulatorSlot.diagnostics
@@ -240,9 +240,9 @@ export class SessionOutputPlane {
   getAppliedSize = (): { cols: number; rows: number } | null =>
     this.disposed ? null : this.emulatorSlot.getAppliedSize()
 
-  /** Filter startup DA1 queries already answered by the shell-ready barrier. */
-  installDeviceAttributesFilter(): void {
-    this.deviceAttributesQueryFilter = new StartupDeviceAttributesQueryFilter()
+  /** Filter startup queries already answered by the shell-ready barrier. */
+  installDeviceAttributesFilter(includeCursor?: boolean): void {
+    this.deviceAttributesQueryFilter = new StartupDeviceAttributesQueryFilter(includeCursor)
   }
 
   /** Return query authority and any held partial query to the renderer. */

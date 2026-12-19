@@ -60,12 +60,13 @@ export function createSessionShellReady(
   const barrier = new SessionShellReadyBarrier({
     sessionId: opts.sessionId,
     subprocess: opts.subprocess,
-    // Read responderParser only when startup DA1 interception is needed so it never pins idle emulators.
-    responderParser: opts.shellReadySupported ? output.responderParser : undefined,
+    // Read responderTerminal only when startup query interception is needed so it never pins idle emulators.
+    responderTerminal: opts.shellReadySupported ? output.responderTerminal : undefined,
     shellReadySupported: opts.shellReadySupported,
     ...(opts.reportReadinessEvent ? { reportReadinessEvent: opts.reportReadinessEvent } : {}),
     shellReadyTimeoutMs: opts.shellReadyTimeoutMs,
-    installDeviceAttributesFilter: () => output.installDeviceAttributesFilter(),
+    installDeviceAttributesFilter: (includeCursor) =>
+      output.installDeviceAttributesFilter(includeCursor),
     releaseDeviceAttributesFilter: () => output.releaseDeviceAttributesFilter(),
     noteQueuedInputWritten: () => session.noteInputWritten(),
     acceptStartupIngress: observeRoot

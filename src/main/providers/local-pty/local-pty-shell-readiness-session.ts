@@ -1,4 +1,6 @@
 import type * as pty from 'node-pty'
+import { SHELL_READY_TIMEOUT_MS } from '../../../shared/terminal/output/shell-ready-marker-timing'
+import { getSpawnedShellName } from './local-pty-launch-context'
 import type { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty-startup-ingress'
 import { readPtySlavePath } from '../../../shared/terminal/pty/native-process/pty-slave-line-discipline-echo'
 import {
@@ -89,10 +91,15 @@ export function createLocalPtyShellReadinessSession(args: {
   }
   if (spawn.command) {
     if (plan.shellReadyLaunch?.supportsReadyMarker) {
+      // A PowerShell cursor-position query can outlast the short local fallback.
+      const timeoutMs =
+        getSpawnedShellName(plan.shellPath).toLowerCase() === 'pwsh'
+          ? SHELL_READY_TIMEOUT_MS
+          : STARTUP_COMMAND_READY_MAX_WAIT_MS
       shellReadyTimeout = setTimeout(() => {
         releaseHeldShellReadyBytes()
         finishShellReady({ postMarkerBytesObserved: false })
-      }, STARTUP_COMMAND_READY_MAX_WAIT_MS)
+      }, timeoutMs)
     } else {
       finishShellReady({ postMarkerBytesObserved: false })
     }

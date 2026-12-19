@@ -1,4 +1,10 @@
-import { shellReadyMarkerComesFromLineEditor } from '../../../shared/terminal/output/shell-ready-marker-timing'
+import { createOsc133CommandFinishedScanner } from '../../../shared/terminal/output/terminal-osc133-command-finished'
+import {
+  POWERSHELL_STARTUP_INPUT_END,
+  POWERSHELL_STARTUP_INPUT_PENDING,
+  SHELL_READY_TIMEOUT_MS,
+  shellReadyMarkerComesFromLineEditor
+} from '../../../shared/terminal/output/shell-ready-marker-timing'
 import { extractOnlyTerminalQueryReplies } from '../../../shared/terminal/protocol/queries/terminal-query-reply'
 import {
   installDeviceAttributesResponder,
@@ -16,8 +22,7 @@ import type { SubprocessHandle } from './session-subprocess-handle'
 import { basename } from 'node:path'
 import type { ShellReadyState } from '../protocol/daemon-rpc-contract'
 
-const SHELL_READY_TIMEOUT_MS = 15_000
-// Ctrl+U kills typed text left of the cursor in zsh, bash and fish, the only shells this barrier holds commands for.
+// Ctrl+U kills typed text left of the cursor in wrapped shells.
 // The leading space keeps the cursor off column 0, where bash rings the bell on ^U (e.g. on an already empty line).
 const KILL_TYPED_LINE = ' \x15'
 
@@ -41,10 +46,10 @@ function hasTrailingTypedLine(data: string): boolean {
 export type SessionShellReadyBarrierDeps = {
   sessionId: string
   subprocess: SubprocessHandle
-  responderParser?: HeadlessEmulator['responderParser'] | undefined
+  responderTerminal?: HeadlessEmulator['responderTerminal'] | undefined
   shellReadySupported: boolean
   shellReadyTimeoutMs: number | undefined
-  installDeviceAttributesFilter(): void
+  installDeviceAttributesFilter(includeCursor: boolean): void
   releaseDeviceAttributesFilter(): void
   acceptStartupIngress(data: string): void
   /** A held startup command reached the shell: input the pane's idle proof must see. */
@@ -59,25 +64,31 @@ export class SessionShellReadyBarrier {
   private scanState: ShellStartupOutputScanState | null = null
   private readyTimer: ReturnType<typeof setTimeout> | null = null
   private releaseDeviceAttributesResponder: (() => void) | null = null
+  private powerShellInput: ReturnType<typeof trackPowerShellStartupInput> | null = null
   private preReadyStdinQueue: string[] = []
   private typedAhead = false
   private readonly postReadyFlushGate: PostReadyFlushGate
 
-  private readonly deps: Omit<SessionShellReadyBarrierDeps, 'responderParser'>
+  private readonly deps: Omit<SessionShellReadyBarrierDeps, 'responderTerminal'>
 
   constructor(deps: SessionShellReadyBarrierDeps) {
-    const { responderParser, ...retainedDeps } = deps
+    const { responderTerminal, ...retainedDeps } = deps
     this.deps = retainedDeps
-    if (deps.shellReadySupported && responderParser) {
+    if (deps.shellReadySupported && responderTerminal) {
+      const pwsh = basename(deps.subprocess.shellPath ?? '').toLowerCase() === 'pwsh'
+      if (pwsh) {
+        this.powerShellInput = trackPowerShellStartupInput()
+      }
       this._state = 'pending'
       this.scanState = createShellStartupOutputScanState()
-      // Answer startup DA1 locally so shells waiting for it can reach their ready marker.
+      // pwsh queries the cursor before the first prompt, then PSReadLine queries again before accepting input.
       this.releaseDeviceAttributesResponder = installDeviceAttributesResponder({
-        parser: responderParser,
+        parser: responderTerminal.parser,
+        cursor: pwsh ? responderTerminal.buffer : undefined,
         response: STARTUP_DA1_RESPONSE,
         reply: (data) => this.deps.subprocess.write(data)
       })
-      deps.installDeviceAttributesFilter()
+      deps.installDeviceAttributesFilter(pwsh)
       this.readyTimer = setTimeout(() => {
         this.onShellReadyTimeout()
       }, deps.shellReadyTimeoutMs ?? SHELL_READY_TIMEOUT_MS)
@@ -95,6 +106,11 @@ export class SessionShellReadyBarrier {
     return this._state
   }
 
+  /** The emulator must retain ownership of startup replies through PSReadLine input. */
+  get startupPending(): boolean {
+    return this._state === 'pending' || this.powerShellInput !== null
+  }
+
   /** Keep startup commands queued through the post-marker flush window. */
   get isGatingWrites(): boolean {
     return this._state === 'pending' || this.postReadyFlushGate.isPending
@@ -107,6 +123,8 @@ export class SessionShellReadyBarrier {
 
   /** Queues `data` when the gate is closed; false means the caller must write it through. */
   tryEnqueue(data: string): boolean {
+    // The prompt can replay before TerminalHost submits the command.
+    this.powerShellInput?.submit(data)
     if (!this.isGatingWrites) {
       return false
     }
@@ -127,14 +145,26 @@ export class SessionShellReadyBarrier {
     if (this._state === 'pending' && this.scanState) {
       const scanned = scanShellStartupOutput(this.scanState, data)
       data = scanned.output
+      if (scanned.ready && this.powerShellInput) {
+        // Answer a cursor query buffered with the prompt before writing the command.
+        this.deps.acceptStartupIngress(data)
+        this.transitionToReady(scanned.postMarkerBytesObserved)
+        return
+      }
       if (scanned.ready) {
         this.transitionToReady(scanned.postMarkerBytesObserved)
         releaseStartupDeviceAttributes = true
       }
     } else {
       this.postReadyFlushGate.notifyData()
+      const end = this.powerShellInput?.scan(data) ?? -1
+      if (end >= 0) {
+        // Return query handling before forwarding the command's own output, even in the same chunk.
+        this.deps.acceptStartupIngress(data.slice(0, end))
+        this.releaseDeviceAttributes()
+        data = data.slice(end)
+      }
     }
-
     this.deps.acceptStartupIngress(data)
     if (releaseStartupDeviceAttributes) {
       this.releaseDeviceAttributes()
@@ -152,8 +182,12 @@ export class SessionShellReadyBarrier {
     return heldBytes
   }
 
-  /** Release startup DA1 authority on every completion path. */
+  /** Release startup query handling on every completion path. */
   releaseDeviceAttributes(): void {
+    if (this.powerShellInput) {
+      this.powerShellInput = null
+      this.clearReadyTimer()
+    }
     this.releaseDeviceAttributesResponder?.()
     this.releaseDeviceAttributesResponder = null
     this.deps.releaseDeviceAttributesFilter()
@@ -182,7 +216,7 @@ export class SessionShellReadyBarrier {
   }
 
   unfreezeAfterAbortedHandover(): void {
-    if (this._state === 'pending' && !this.readyTimer) {
+    if (this.startupPending && !this.readyTimer) {
       const timeoutMs = this.deps.shellReadyTimeoutMs ?? SHELL_READY_TIMEOUT_MS
       this.readyTimer = setTimeout(() => this.onShellReadyTimeout(), timeoutMs)
     } else if (this._state === 'ready' && this.preReadyStdinQueue.length > 0) {
@@ -205,6 +239,7 @@ export class SessionShellReadyBarrier {
   dispose(): void {
     this.clearReadyTimer()
     this.scanState = null
+    this.powerShellInput = null
     this.releaseDeviceAttributesResponder?.()
     this.releaseDeviceAttributesResponder = null
     this.clearPendingWrites()
@@ -213,7 +248,10 @@ export class SessionShellReadyBarrier {
   private transitionToReady(postMarkerBytesObserved = false): void {
     this._state = 'ready'
     this.scanState = null
-    this.clearReadyTimer()
+    // Bound the reply window even if a custom reader never emits a command marker.
+    if (!this.powerShellInput) {
+      this.clearReadyTimer()
+    }
     if (this.preReadyStdinQueue.length === 0) {
       return
     }
@@ -237,6 +275,7 @@ export class SessionShellReadyBarrier {
   private onShellReadyTimeout(): void {
     this.readyTimer = null
     if (this._state !== 'pending') {
+      this.releaseDeviceAttributes()
       return
     }
     this.reportReadiness('shell-ready-timeout', {
@@ -259,6 +298,42 @@ export class SessionShellReadyBarrier {
     for (const data of queued) {
       this.deps.noteQueuedInputWritten?.()
       this.deps.subprocess.write(data)
+    }
+  }
+}
+
+// PSReadLine submits each CR separately and queries the cursor again between startup lines.
+function trackPowerShellStartupInput() {
+  let lines = 0,
+    waitingForReader = false,
+    finished = 0,
+    boundary = -1
+  const scanner = createOsc133CommandFinishedScanner(
+    () => {
+      finished++
+    },
+    (end, option) => {
+      // Programs can emit their own C/D markers between lines. Only the wrapper knows the last input.
+      waitingForReader ||= option === POWERSHELL_STARTUP_INPUT_PENDING
+      if (boundary < 0 && (lines === 1 || option === POWERSHELL_STARTUP_INPUT_END)) {
+        boundary = end
+      }
+    }
+  )
+  return {
+    submit(data: string) {
+      lines += Math.max(1, data.match(/\r/g)?.length ?? 0)
+    },
+    scan(data: string): number {
+      if (!lines) {
+        return -1
+      }
+      const lastFinish = scanner.scan(data)
+      if (boundary >= 0) {
+        return boundary
+      }
+      // Without PSReadLine there are only prompt completion markers.
+      return !waitingForReader && finished >= lines ? lastFinish : -1
     }
   }
 }
