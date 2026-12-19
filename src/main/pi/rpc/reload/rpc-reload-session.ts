@@ -12,6 +12,9 @@ import {
 
 const PI_RELOAD_PROMPT = /^\/reload(?:\s|$)/
 
+export const PI_RELOAD_STALE_CONTROLS_TEXT =
+  'Pi reloaded, but its commands and options could not be refreshed. Restart the chat if they look out of date.'
+
 export function isPiReloadPrompt(prompt: Pick<PiRpcPrompt, 'message'>): boolean {
   return PI_RELOAD_PROMPT.test(prompt.message.trim())
 }
@@ -33,7 +36,7 @@ export type PiRpcReloadSessionDeps = {
   isOpenAndLive: () => boolean
   hasInFlightTurn: () => boolean
   emitStatus: (event: ProviderTimelineEvent) => void
-  refreshAfterReload: (generation: string) => Promise<void>
+  refreshAfterReload: (generation: string) => Promise<boolean>
   onReloaded?: () => void
   logger: StructuredAgentSessionLogger
 }
@@ -49,15 +52,10 @@ export class PiRpcReloadCoordinator {
     if (!this.deps.isOpenAndLive()) {
       return
     }
-    const item = `reload:${this.deps.generation}:${++this.noticeOrdinal}`
-    const tone = status.kind === 'error' ? 'warning' : 'info'
-    const text = status.kind === 'error' ? status.message : PI_RELOAD_SUCCESS_TEXT
-    this.deps.emitStatus({
-      type: 'item.close',
-      item,
-      body: { kind: 'status', tone, text },
-      join: { scope: AGENT_JOURNAL_THREAD_SCOPE }
-    })
+    this.notice(
+      status.kind === 'error' ? 'warning' : 'info',
+      status.kind === 'error' ? status.message : PI_RELOAD_SUCCESS_TEXT
+    )
     if (status.kind === 'error') {
       return
     }
@@ -80,13 +78,29 @@ export class PiRpcReloadCoordinator {
 
   private runRefresh(): void {
     this.deps.onReloaded?.()
-    void this.deps.refreshAfterReload(this.deps.generation).catch((error: unknown) =>
-      this.deps.logger.warn('Pi post-reload refresh failed', {
-        scope: 'pi-reload',
-        sessionId: this.deps.sessionId,
-        error
-      })
+    void this.deps.refreshAfterReload(this.deps.generation).then(
+      (refreshed) => {
+        // Say so when the chat still runs on its pre-reload controls instead of reporting success alone.
+        if (!refreshed && this.deps.isOpenAndLive()) {
+          this.notice('warning', PI_RELOAD_STALE_CONTROLS_TEXT)
+        }
+      },
+      (error: unknown) =>
+        this.deps.logger.warn('Pi post-reload refresh failed', {
+          scope: 'pi-reload',
+          sessionId: this.deps.sessionId,
+          error
+        })
     )
+  }
+
+  private notice(tone: 'info' | 'warning', text: string): void {
+    this.deps.emitStatus({
+      type: 'item.close',
+      item: `reload:${this.deps.generation}:${++this.noticeOrdinal}`,
+      body: { kind: 'status', tone, text },
+      join: { scope: AGENT_JOURNAL_THREAD_SCOPE }
+    })
   }
 }
 

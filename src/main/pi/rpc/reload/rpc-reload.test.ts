@@ -14,7 +14,7 @@ import {
   parsePiReloadStatus,
   withPiReloadCommand
 } from './rpc-reload-extension'
-import { PiRpcReloadCoordinator } from './rpc-reload-session'
+import { PiRpcReloadCoordinator, PI_RELOAD_STALE_CONTROLS_TEXT } from './rpc-reload-session'
 
 async function settle(): Promise<void> {
   for (let i = 0; i < 6; i += 1) {
@@ -29,6 +29,7 @@ type ReloadSessionRig = {
   session: PiRpcSession
   handlers: () => JsonlRpcAgentConnectionOptions
   setCommands: (commands: ReloadCommand[]) => void
+  failCommands: (fail: boolean) => void
   setModels: (models: ReloadModel[]) => void
   setStreaming: (streaming: boolean) => void
   reloadedCalls: () => number
@@ -40,6 +41,7 @@ type ReloadSessionRig = {
 async function openReloadSession(commands: ReloadCommand[]): Promise<ReloadSessionRig> {
   let handlers!: JsonlRpcAgentConnectionOptions
   let commandList = commands
+  let commandsFail = false
   let modelList: ReloadModel[] = [{ provider: 'anthropic', id: 'claude-sonnet', reasoning: true }]
   let streaming = false
   const transitions: unknown[] = []
@@ -69,6 +71,9 @@ async function openReloadSession(commands: ReloadCommand[]): Promise<ReloadSessi
         return { models: modelList }
       }
       if (command === 'get_commands') {
+        if (commandsFail) {
+          throw new Error('Pi refused get_commands')
+        }
         return { commands: commandList }
       }
       if (command === 'get_entries') {
@@ -142,6 +147,9 @@ async function openReloadSession(commands: ReloadCommand[]): Promise<ReloadSessi
     handlers: () => handlers,
     setCommands: (next) => {
       commandList = next
+    },
+    failCommands: (fail) => {
+      commandsFail = fail
     },
     setModels: (next) => {
       modelList = next
@@ -312,17 +320,43 @@ describe('PiRpcSession reload lifecycle', () => {
     expect(unknown.state === 'rejected' && unknown.rejection.kind).toBe('commandUnavailable')
   })
 
+  it('tells the user when the post-reload controls could not be refreshed', async () => {
+    const rig = await openReloadSession([
+      {
+        name: PI_RELOAD_COMMAND_NAME,
+        description: PI_RELOAD_COMMAND_DESCRIPTION,
+        source: 'extension'
+      }
+    ])
+    rig.failCommands(true)
+    rig.handlers().onRecord?.({
+      type: 'extension_ui_request',
+      id: 'st-fail',
+      method: 'setStatus',
+      statusKey: PI_RELOAD_STATUS_KEY,
+      statusText: 'reloaded'
+    } satisfies JsonlRpcRecord)
+    await settle()
+    expect(JSON.stringify(rig.transitions)).toContain(PI_RELOAD_STALE_CONTROLS_TEXT)
+  })
+
   it('keeps a pending post-reload refresh until no turn holds dispatch', () => {
     let inFlight = true
     let refreshes = 0
+    let warnings = 0
     const coordinator = new PiRpcReloadCoordinator({
       generation: 'gen-1',
       sessionId: 'pi-reload-coordinator',
       isOpenAndLive: () => true,
       hasInFlightTurn: () => inFlight,
-      emitStatus: () => {},
+      emitStatus: (event) => {
+        if (JSON.stringify(event).includes(PI_RELOAD_STALE_CONTROLS_TEXT)) {
+          warnings += 1
+        }
+      },
       refreshAfterReload: async () => {
         refreshes += 1
+        return false
       },
       logger: recordingStructuredAgentSessionLogger().logger
     })
@@ -333,5 +367,6 @@ describe('PiRpcSession reload lifecycle', () => {
     inFlight = false
     coordinator.flushPending()
     expect(refreshes).toBe(1)
+    expect(warnings).toBe(0)
   })
 })
