@@ -36,7 +36,8 @@ export function PullRequestHeaderWithActions({
   hideLinkActions,
   hideDeleteWorkspace,
   author,
-  authorAvatarUrl
+  authorAvatarUrl,
+  createdAt
 }: {
   model: Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
   actions: HostedReviewActionModel
@@ -48,6 +49,7 @@ export function PullRequestHeaderWithActions({
   hideDeleteWorkspace?: boolean
   author?: string | null
   authorAvatarUrl?: string | null
+  createdAt?: string | null
 }) {
   const review = model.activeReview!
   const worktree = model.activeWorktree!
@@ -71,7 +73,8 @@ export function PullRequestHeaderWithActions({
         overflowAction,
         actionError,
         author,
-        authorAvatarUrl
+        authorAvatarUrl,
+        createdAt
       }}
     />
   )

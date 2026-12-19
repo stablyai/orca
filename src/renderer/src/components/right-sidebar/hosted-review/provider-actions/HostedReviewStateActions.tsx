@@ -10,7 +10,6 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { FitButton, FitLabel } from './header-action-fit'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
@@ -49,22 +48,21 @@ export function AiBlockerActionButton(p: { action: PullRequestPrimaryAiAction })
   const Icon = a.busy ? LoaderCircle : Sparkles
   return (
     <TooltipProvider>
-      <ActionTooltip disabled={a.disabled} text={a.disabled ? a.disabledReason : a.label}>
+      <ActionTooltip
+        disabled={a.disabled}
+        text={a.disabled ? a.disabledReason : a.label}
+        className="flex-1"
+      >
         <Button
           type="button"
           variant="default"
           size="toolbar"
+          className="w-full"
           disabled={a.disabled}
           onClick={a.onClick}
         >
-          <FitLabel
-            icon={
-              <Icon
-                className={cn('size-3.5', a.busy && 'animate-spin motion-reduce:animate-none')}
-              />
-            }
-            label={a.label}
-          />
+          <Icon className={cn('size-3.5', a.busy && 'animate-spin motion-reduce:animate-none')} />
+          {a.label}
         </Button>
       </ActionTooltip>
     </TooltipProvider>
@@ -214,20 +212,20 @@ export function MergedReviewActions({
     ? t('auto.components.right.sidebar.HostedReviewActions.eefd50457e', 'Deleting…')
     : t('auto.components.right.sidebar.HostedReviewActions.e4aca40024', 'Delete Workspace')
   return (
-    <FitButton
+    <Button
       type="button"
       variant="destructive-chip"
+      size="toolbar"
       onClick={onDeleteWorktree}
       disabled={isDeletingWorktree}
-      label={deleteLabel}
-      icon={
-        isDeletingWorktree ? (
-          <LoaderCircle className="size-3.5 animate-spin" />
-        ) : (
-          <Trash2 className="size-3.5" />
-        )
-      }
-    />
+    >
+      {isDeletingWorktree ? (
+        <LoaderCircle className="size-3.5 animate-spin" />
+      ) : (
+        <Trash2 className="size-3.5" />
+      )}
+      {deleteLabel}
+    </Button>
   )
 }
 

@@ -25,7 +25,6 @@ import {
   shouldUseAutoMergePrimary,
   type PullRequestPrimaryAiAction
 } from './HostedReviewStateActions'
-import { FitButton } from './header-action-fit'
 
 export const PULL_REQUEST_HEADER_MAX_ACTION_CHARS = 16
 
@@ -126,14 +125,17 @@ export function usePullRequestHeaderActions(props: {
         readying || actions.writing || stateUpdating !== null || actions.statusPending !== null
       const ReadyIcon = readying ? LoaderCircle : isGitLab ? GitMerge : GitPullRequestArrow
       const readyBtn = (
-        <FitButton
+        <Button
           type="button"
           variant="default"
+          size="toolbar"
+          className="flex-1"
           onClick={() => void actions.handleMarkReadyForReview()}
           disabled={readyDis}
-          label={readyLabel}
-          icon={<ReadyIcon className={cn('size-3.5', readying && 'animate-spin')} />}
-        />
+        >
+          <ReadyIcon className={cn('size-3.5', readying && 'animate-spin')} />
+          {readyLabel}
+        </Button>
       )
       return { inlineActions: aiButton ?? readyBtn, overflowAction: null, actionError }
     }
@@ -153,14 +155,17 @@ export function usePullRequestHeaderActions(props: {
     )
     return {
       inlineActions: autoAction ? (
-        <FitButton
+        <Button
           type="button"
           variant="outline"
+          size="toolbar"
+          className="flex-1"
           disabled={menuDisabled}
           onClick={() => void actions.handleAutoMerge()}
-          label={t('pullRequestSidebar.leaveQueue', 'Leave queue')}
-          icon={queueSpinner}
-        />
+        >
+          {queueSpinner}
+          {t('pullRequestSidebar.leaveQueue', 'Leave queue')}
+        </Button>
       ) : (
         <span
           className="inline-flex h-7 shrink-0 items-center gap-1.5 text-xs font-medium text-muted-foreground"
@@ -238,23 +243,26 @@ export function usePullRequestHeaderActions(props: {
     : undefined
   const mergeSplit = (
     <TooltipProvider>
-      <ButtonGroup className="shrink-0">
+      <ButtonGroup className="flex-1">
         <HeaderActionTooltip
           disabled={mergeDisabled}
           label={mergeLabel}
           hint={mergeActionHint}
           text={resolvedMerge.tooltip}
-          className={cn('inline-flex shrink-0', hasMenuItems && '[&>button]:rounded-r-none')}
+          className={cn('flex-1', hasMenuItems && '[&>button]:rounded-r-none')}
         >
-          <FitButton
+          <Button
             type="button"
             variant={splitVariant}
+            size="toolbar"
+            className="w-full"
             disabled={mergeDisabled}
             aria-description={mergeActionHint}
             onClick={onPrimaryMerge}
-            label={mergeLabel}
-            icon={<MergeIcon className={cn('size-3.5', spin)} />}
-          />
+          >
+            <MergeIcon className={cn('size-3.5', spin)} />
+            {mergeLabel}
+          </Button>
         </HeaderActionTooltip>
         {hasMenuItems && useGreenMerge && (
           <span aria-hidden className={divCls}>

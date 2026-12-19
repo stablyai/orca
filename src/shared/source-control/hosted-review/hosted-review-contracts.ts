@@ -38,6 +38,8 @@ export type HostedReviewInfo = {
   status: CheckStatus
   checksSummary?: ProviderCheckSummary
   updatedAt: string
+  /** When the review was opened; absent on older runtimes and providers that do not report it. */
+  createdAt?: string
   mergeable: PRMergeableState
   reviewDecision?: PRReviewDecision | null
   autoMergeEnabled?: boolean

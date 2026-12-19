@@ -42,6 +42,7 @@ export type MRInfo = {
   url: string
   pipelineStatus: CheckStatus
   updatedAt: string
+  createdAt?: string
   mergeable: MRMergeableState
   /** GitLab `detailed_merge_status` (or a short alias) for UI that needs more than MERGEABLE/CONFLICTING/UNKNOWN. */
   mergeStateStatus?: string | null

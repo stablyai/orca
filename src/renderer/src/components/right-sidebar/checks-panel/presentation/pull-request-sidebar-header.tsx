@@ -39,13 +39,9 @@ import {
 import { resolveChecksPanelHostedReviewModifierDestination } from '../review-actions/checks-panel-hosted-review-click-routing'
 import type { PullRequestHeaderOverflowAction } from '../../hosted-review/provider-actions/use-pull-request-header-actions'
 import { HostedReviewActionError } from '../../hosted-review/provider-actions/HostedReviewStateActions'
-import {
-  HeaderActionGroup,
-  HeaderActionProbe,
-  useHeaderActionFit
-} from '../../hosted-review/provider-actions/header-action-fit'
+import { useHeaderRefreshFit } from '../../hosted-review/provider-actions/header-action-fit'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
-import { getPullRequestStateIcon } from './pull-request-state-icon'
+import { MetaDivider } from './meta-divider'
 
 const MIN_REFRESH_SPIN_MS = 500
 
@@ -104,6 +100,7 @@ export function PullRequestSidebarHeader(props: {
   titleInputRef: React.RefObject<HTMLInputElement | null>
   author?: string | null
   authorAvatarUrl?: string | null
+  createdAt?: string | null
   onBack?: () => void
   hideLinkActions?: boolean
   inlineActions?: React.ReactNode
@@ -112,9 +109,7 @@ export function PullRequestSidebarHeader(props: {
 }): React.JSX.Element {
   const { review, model, titleInputRef } = props
   const t = useTranslate()
-  const { rowRef, onProbe, fit, refreshInMenu, wrapped } = useHeaderActionFit(
-    Boolean(props.inlineActions)
-  )
+  const { rowRef, refreshInMenu } = useHeaderRefreshFit()
   const intlLocale = useIntlLocale()
   const now = useNow(60_000)
   const isGitLab = review.provider === 'gitlab'
@@ -127,7 +122,6 @@ export function PullRequestSidebarHeader(props: {
     (review.url ? parseGitHubItemRepository(review.url) : null)
   const repoSlug =
     typeof slugRef === 'string' ? slugRef : slugRef && `${slugRef.owner}/${slugRef.repo}`
-  const [StateIcon, tone] = getPullRequestStateIcon(review.state, review.provider)
   const moreLabel = isGitLab
     ? t('auto.components.right.sidebar.ChecksPanel.gitlabMoreActions', 'More MR actions')
     : t('auto.components.right.sidebar.ChecksPanel.653c105ecc', 'More PR actions')
@@ -143,10 +137,11 @@ export function PullRequestSidebarHeader(props: {
   const hint =
     modDest &&
     (modDest === 'orca' ? getTerminalUrlOrcaBrowserHint() : getTerminalUrlSystemBrowserHint())
-  const ageText = formatPullRequestHeaderAge(review.updatedAt, now, t)
-  const updatedTs = review.updatedAt ? Date.parse(review.updatedAt) : Number.NaN
-  const fullDateTooltip = Number.isFinite(updatedTs)
-    ? uiDateTimeFormat(FULL_DATE_OPTIONS, intlLocale).format(new Date(updatedTs))
+  // When the PR was opened, as GitHub pairs it with the author.
+  const ageText = formatPullRequestHeaderAge(props.createdAt, now, t)
+  const createdTs = props.createdAt ? Date.parse(props.createdAt) : Number.NaN
+  const fullDateTooltip = Number.isFinite(createdTs)
+    ? uiDateTimeFormat(FULL_DATE_OPTIONS, intlLocale).format(new Date(createdTs))
     : null
   const refreshLabel = t('auto.components.right.sidebar.ChecksPanel.7f4489f370', 'Refresh')
   const hasLinkItems = Boolean(props.overflowAction || review.url || !props.hideLinkActions)
@@ -161,18 +156,55 @@ export function PullRequestSidebarHeader(props: {
   const headerLinkTooltip = [
     repoSlug ? `${repoSlug} ${numberLabel}` : numberLabel,
     hint ? `${openLabel}. ${hint}` : openLabel
-  ].join(' · ')
-  const actionGroup = (
-    <HeaderActionGroup fit={fit} data-fit-action>
-      {props.inlineActions}
-    </HeaderActionGroup>
-  )
+  ].join(' | ')
   return (
-    <div className="relative flex flex-col px-4 pt-2 pb-[14px]">
-      <HeaderActionProbe onProbe={onProbe} refreshIcon={<RefreshCw className="size-3.5" />}>
-        {props.inlineActions}
-      </HeaderActionProbe>
-      <div ref={rowRef} className="flex min-h-7 items-center gap-2">
+    <div className="flex flex-col px-4 pt-2 pb-[14px]">
+      {model.editingTitle ? (
+        <div className="flex items-center gap-1">
+          <ImeInput
+            ref={titleInputRef}
+            aria-label={editTitleLabel}
+            className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-[13px] font-medium text-foreground outline-none focus:ring-1 focus:ring-ring"
+            value={model.titleDraft}
+            onChange={(e) => model.setTitleDraft(e.target.value)}
+            onKeyDown={model.handleTitleKeyDown}
+            disabled={model.titleSaving}
+          />
+          <Button
+            {...iconBtn}
+            variant="ghost"
+            aria-label={t('auto.components.right.sidebar.ChecksPanel.2ab7fd4b6d', 'Save')}
+            onClick={() => void model.handleSaveTitle()}
+            disabled={model.titleSaving}
+          >
+            <SaveIcon
+              className={cn('size-3.5', model.titleSaving ? SPIN : 'text-status-success')}
+            />
+          </Button>
+          <Button
+            {...iconBtn}
+            variant="ghost-muted"
+            aria-label={t('auto.components.right.sidebar.ChecksPanel.058039787c', 'Cancel')}
+            onClick={model.handleCancelEdit}
+            disabled={model.titleSaving}
+          >
+            <X className="size-3.5" />
+          </Button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="group/title -mx-1 flex cursor-pointer items-start gap-1.5 rounded-[5px] px-1 py-0.5 text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          title={editTitleLabel}
+          onClick={model.handleStartEdit}
+        >
+          <span className="min-w-0 flex-1 break-words text-[15.5px] font-semibold leading-[1.32] tracking-[-0.015em] text-foreground">
+            {review.title}
+          </span>
+          <Pencil className="mt-[3px] size-3 shrink-0 text-muted-foreground/70 transition-opacity can-hover:opacity-0 group-hover/title:opacity-100" />
+        </button>
+      )}
+      <div ref={rowRef} className="mt-1 flex min-h-7 items-center gap-1.5">
         {props.onBack && (
           <Button
             {...iconBtn}
@@ -184,35 +216,56 @@ export function PullRequestSidebarHeader(props: {
             <ArrowLeft className="size-3.5" />
           </Button>
         )}
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className="-ml-[3px] inline-flex min-w-fit flex-1 cursor-pointer items-center gap-[5px] rounded px-[3px] py-px text-sm font-normal text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring @[400px]:min-w-0"
-                data-fit-link
-                aria-label={headerLinkTooltip}
-                onClick={model.handleOpenPR}
-              >
-                <StateIcon className={cn('size-4 shrink-0', tone)} />
-                {repoSlug && (
-                  <span className="hidden min-w-0 truncate @[400px]:inline">{repoSlug}</span>
-                )}
-                <span data-fit-number className={cn('shrink-0 font-medium tabular-nums', tone)}>
+        <div
+          data-fit-byline
+          className="flex min-w-0 flex-1 items-center whitespace-nowrap text-xs text-muted-foreground"
+        >
+          {props.author && (
+            <>
+              <GitHubUserAvatar
+                login={props.author}
+                avatarUrl={props.authorAvatarUrl ?? null}
+                className="size-4 shrink-0 text-3xs"
+              />
+              <span className="ms-1.5 min-w-0 truncate">{props.author}</span>
+              <MetaDivider />
+            </>
+          )}
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  className="shrink-0 cursor-pointer rounded-[4px] tabular-nums transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  aria-label={headerLinkTooltip}
+                  onClick={model.handleOpenPR}
+                >
                   {numberLabel}
-                </span>
-              </button>
-            </TooltipTrigger>
-            <TooltipContent
-              side="bottom"
-              align="start"
-              sideOffset={4}
-              className="max-w-64 break-words"
-            >
-              {headerLinkTooltip}
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
+                </button>
+              </TooltipTrigger>
+              <TooltipContent
+                side="bottom"
+                align="start"
+                sideOffset={4}
+                className="max-w-64 break-words"
+              >
+                {headerLinkTooltip}
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+          {ageText && (
+            <>
+              <MetaDivider />
+              <time
+                dateTime={props.createdAt ?? undefined}
+                title={fullDateTooltip ?? undefined}
+                className="shrink-0"
+              >
+                {ageText}
+              </time>
+            </>
+          )}
+        </div>
         {!refreshInMenu && (
           <HeaderRefreshButton
             refreshing={model.isRefreshing}
@@ -220,7 +273,6 @@ export function PullRequestSidebarHeader(props: {
             label={refreshLabel}
           />
         )}
-        {props.inlineActions && !wrapped && actionGroup}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -228,6 +280,7 @@ export function PullRequestSidebarHeader(props: {
               size="icon-toolbar"
               variant="ghost-muted"
               className="shrink-0"
+              data-fit-menu
               aria-label={moreLabel}
               title={moreLabel}
             >
@@ -293,79 +346,8 @@ export function PullRequestSidebarHeader(props: {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {/* Too narrow for #N and the labeled action: the action takes its own line. */}
-      {props.inlineActions && wrapped && <div className="mt-1.5 flex">{actionGroup}</div>}
-      {model.editingTitle ? (
-        <div className="mt-1.5 flex items-center gap-1">
-          <ImeInput
-            ref={titleInputRef}
-            aria-label={editTitleLabel}
-            className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-[13px] font-medium text-foreground outline-none focus:ring-1 focus:ring-ring"
-            value={model.titleDraft}
-            onChange={(e) => model.setTitleDraft(e.target.value)}
-            onKeyDown={model.handleTitleKeyDown}
-            disabled={model.titleSaving}
-          />
-          <Button
-            {...iconBtn}
-            variant="ghost"
-            aria-label={t('auto.components.right.sidebar.ChecksPanel.2ab7fd4b6d', 'Save')}
-            onClick={() => void model.handleSaveTitle()}
-            disabled={model.titleSaving}
-          >
-            <SaveIcon
-              className={cn('size-3.5', model.titleSaving ? SPIN : 'text-status-success')}
-            />
-          </Button>
-          <Button
-            {...iconBtn}
-            variant="ghost-muted"
-            aria-label={t('auto.components.right.sidebar.ChecksPanel.058039787c', 'Cancel')}
-            onClick={model.handleCancelEdit}
-            disabled={model.titleSaving}
-          >
-            <X className="size-3.5" />
-          </Button>
-        </div>
-      ) : (
-        <button
-          type="button"
-          className="group/title -mx-1 mt-1.5 flex cursor-pointer items-start gap-1.5 rounded-[5px] px-1 py-0.5 text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          title={editTitleLabel}
-          onClick={model.handleStartEdit}
-        >
-          <span className="min-w-0 flex-1 break-words text-[15.5px] font-semibold leading-[1.32] tracking-[-0.015em] text-foreground">
-            {review.title}
-          </span>
-          <Pencil className="mt-[3px] size-3 shrink-0 text-muted-foreground/70 transition-opacity can-hover:opacity-0 group-hover/title:opacity-100" />
-        </button>
-      )}
-      {(props.author || ageText) && (
-        <div className="mt-1 flex min-w-0 items-center whitespace-nowrap text-xs">
-          {props.author && (
-            <>
-              <GitHubUserAvatar
-                login={props.author}
-                avatarUrl={props.authorAvatarUrl ?? null}
-                className="size-4 text-3xs"
-              />
-              <span className="ms-1.5 min-w-0 truncate text-foreground">{props.author}</span>
-            </>
-          )}
-          {props.author && ageText && (
-            <span className="shrink-0 whitespace-pre text-muted-foreground"> · </span>
-          )}
-          {ageText && (
-            <time
-              dateTime={review.updatedAt}
-              title={fullDateTooltip ?? undefined}
-              className="shrink-0 text-muted-foreground"
-            >
-              {ageText}
-            </time>
-          )}
-        </div>
-      )}
+      {/* Full width under the byline; Delete Workspace and the queue status stay label-sized. */}
+      {props.inlineActions && <div className="mt-2 flex">{props.inlineActions}</div>}
       {props.actionError && (
         <div className="mt-1.5">
           <HostedReviewActionError message={props.actionError} />

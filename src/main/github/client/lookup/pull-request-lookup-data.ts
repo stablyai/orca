@@ -32,6 +32,7 @@ export type PullRequestLookupData = {
   statusCheckRollup: unknown[]
   checksUnavailable?: boolean
   updatedAt: string
+  createdAt?: string
   isDraft?: boolean
   mergeable: string
   reviewDecision?: PRReviewDecision | null
@@ -68,6 +69,7 @@ export type RestPullRequest = {
   html_url?: string
   url?: string
   updated_at?: string
+  created_at?: string
   draft?: boolean
   merged_at?: string | null
   mergeable?: boolean | null
@@ -89,10 +91,10 @@ export type RestPullRequest = {
 }
 
 export const PR_LOOKUP_JSON_FIELDS =
-  'number,title,state,url,updatedAt,isDraft,mergeable,reviewDecision,mergeStateStatus,autoMergeRequest,baseRefName,headRefName,baseRefOid,headRefOid,headRepositoryOwner,headRepository,isCrossRepository'
+  'number,title,state,url,createdAt,updatedAt,isDraft,mergeable,reviewDecision,mergeStateStatus,autoMergeRequest,baseRefName,headRefName,baseRefOid,headRefOid,headRepositoryOwner,headRepository,isCrossRepository'
 
 export const PR_BRANCH_LIST_JSON_FIELDS =
-  'number,title,state,url,updatedAt,isDraft,mergeable,baseRefName,headRefName,baseRefOid,headRefOid,headRepositoryOwner,headRepository,isCrossRepository'
+  'number,title,state,url,createdAt,updatedAt,isDraft,mergeable,baseRefName,headRefName,baseRefOid,headRefOid,headRepositoryOwner,headRepository,isCrossRepository'
 
 export type GitHubPRBranchLookupOptions = HostedReviewExecutionOptions & {
   resetQuietBackoff?: boolean
@@ -152,6 +154,7 @@ export function mapRestPullRequest(pr: RestPullRequest): PullRequestLookupData {
     statusCheckRollup: [],
     checksUnavailable: true,
     updatedAt: pr.updated_at ?? '',
+    ...(pr.created_at ? { createdAt: pr.created_at } : {}),
     isDraft: pr.draft,
     mergeable: mapRestPRMergeable(pr),
     ...(pr.mergeable_state !== undefined
