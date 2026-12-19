@@ -18,6 +18,7 @@ const numbersAfter = (content: string, marker: string): number[] =>
 
 test('@golden quit and relaunch keeps the running process and its scrollback', async (// oxlint-disable-next-line no-empty-pattern -- Owns its app launches through a restart session.
 {}, testInfo) => {
+  // Two app launches and 600 output lines exceed the default timeout.
   test.setTimeout(180_000)
   const repoPath = createSeededTestRepo({ publishPath: false })
   const session = createRestartSession(testInfo)
