@@ -122,32 +122,37 @@ export function configureLocalPtyProvider(args: {
         : Promise.resolve(false)
     ])
     await readPersistedWindowsPathSegmentsAsync()
-    const env = buildPtyHostEnv(id, baseEnv, {
-      isPackaged: getAppEnvironment().isPackaged(),
-      resourcesPath: process.resourcesPath,
-      userDataPath: getAppEnvironment().getPath('userData'),
-      selectedCodexHomePath,
-      skipCodexHomeEnv,
-      wslHookRelay,
-      stripInheritedOrcaCodexHome: shouldStripInheritedOrcaCodexHome({
-        target: codexSelectionTarget,
+    const env = buildPtyHostEnv(
+      id,
+      baseEnv,
+      {
+        isPackaged: getAppEnvironment().isPackaged(),
+        resourcesPath: process.resourcesPath,
+        userDataPath: getAppEnvironment().getPath('userData'),
         selectedCodexHomePath,
         skipCodexHomeEnv,
-        settings: ptySettings
-      }),
-      launchCommand: ctx?.command,
-      launchAgent: ctx?.launchAgent,
-      shellPath: ctx?.shellPath,
-      isWsl: ctx?.isWsl,
-      wslDistro: ctx?.wslDistro ?? null,
-      agentStatusHooksEnabled,
-      agentsOnPath,
-      claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
-      claudeSideloadRefused,
-      disabledTuiAgents: ptySettings?.disabledTuiAgents,
-      networkProxySettings: ptySettings,
-      routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.()
-    })
+        wslHookRelay,
+        stripInheritedOrcaCodexHome: shouldStripInheritedOrcaCodexHome({
+          target: codexSelectionTarget,
+          selectedCodexHomePath,
+          skipCodexHomeEnv,
+          settings: ptySettings
+        }),
+        launchCommand: ctx?.command,
+        launchAgent: ctx?.launchAgent,
+        shellPath: ctx?.shellPath,
+        isWsl: ctx?.isWsl,
+        wslDistro: ctx?.wslDistro ?? null,
+        agentStatusHooksEnabled,
+        agentsOnPath,
+        claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
+        claudeSideloadRefused,
+        disabledTuiAgents: ptySettings?.disabledTuiAgents,
+        networkProxySettings: ptySettings,
+        routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.()
+      },
+      ptySettings
+    )
     // Supply terminal identity at process start so agents can address orchestration without another RPC.
     const requestedHandle = baseEnv.ORCA_TERMINAL_HANDLE
     const preAllocatedHandle =

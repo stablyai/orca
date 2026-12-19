@@ -80,7 +80,7 @@ export const pi: TerminalMcpAdapter = {
     if (refused && !refused.delivered && refused.agentWide) {
       return refused
     }
-    if (launch.wsl) {
+    if (launch.wsl || launch.allowPiExtensionInstall === false) {
       const path = await launchTextFilePath(
         launch,
         'pi',

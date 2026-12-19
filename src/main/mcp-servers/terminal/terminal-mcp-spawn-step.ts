@@ -1,4 +1,8 @@
 // The spawn assembly's MCP step, for both spawn lanes (window and runtime).
+import {
+  isAgentHookInstallAllowed,
+  type AgentHookConsentGlobalSettings
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../shared/agent-launch/startup/setup-agent-sequencing'
@@ -26,6 +30,7 @@ export async function withSpawnTerminalMcpServers(
     env: Record<string, string>
     shell: AgentStartupShell
     connectionId: string | undefined
+    settings?: AgentHookConsentGlobalSettings
   }
 ): Promise<{ command: string | undefined; pane: TerminalMcpPaneLaunch | null }> {
   const sequenced = launch.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
@@ -40,7 +45,8 @@ export async function withSpawnTerminalMcpServers(
     connectionId: launch.connectionId,
     isFreshLaunch: !spawn.preAdoptedStablePane && spawn.launchCommand !== undefined,
     ...(spawn.codexRuntime === 'wsl' ? { wsl: { distro: spawn.expectedWslDistro } } : {}),
-    codexHome: spawn.selectedCodexHomePath
+    codexHome: spawn.selectedCodexHomePath,
+    ...(isAgentHookInstallAllowed(launch.settings, 'pi') ? {} : { allowPiExtensionInstall: false })
   })
   if (sequenced === undefined) {
     return result

@@ -48,8 +48,33 @@ it('installs for a new profile only after Install or Install for all', () => {
   expect(allowed({ agentHookPrompt: 'all' }, 'codex')).toBe(true)
   expect(allowed({ agentHookPrompt: 'all' }, 'gemini')).toBe(true)
   expect(allowed({ agentHookPrompt: 'all', agentHookConsent: { claude: 'declined' } })).toBe(false)
-  // Per-launch plugins write no user config, so they need no answer.
-  expect(allowed({}, 'opencode')).toBe(true)
+  // Agents that write only into Orca-owned folders stay allowed without an answer.
+  expect(allowed({}, 'mimo-code')).toBe(true)
+  expect(allowed({}, 'unknown-agent')).toBe(true)
+})
+
+it('applies grant, decline, all, never and separate OpenCode versions to the five plugin agents', () => {
+  const allowed = (answer: AgentHookConsentGlobalSettings, agent: string) =>
+    isAgentHookInstallAllowed({ ...answer, agentHookAdmission: born }, agent, true)
+  const pluginAgents = ['opencode', 'opencode2', 'pi', 'omp', 'prime-agent'] as const
+  for (const agent of pluginAgents) {
+    expect(allowed({}, agent)).toBe(false)
+    expect(allowed({ agentHookPrompt: 'never' }, agent)).toBe(false)
+    expect(allowed({ agentHookConsent: { [agent]: 'declined' } }, agent)).toBe(false)
+    expect(allowed({ agentHookConsent: { [agent]: 'granted' } }, agent)).toBe(true)
+    expect(allowed({ agentHookPrompt: 'all' }, agent)).toBe(true)
+    expect(
+      allowed({ agentHookPrompt: 'all', agentHookConsent: { [agent]: 'declined' } }, agent)
+    ).toBe(false)
+  }
+  expect(allowed({ agentHookConsent: { opencode: 'granted' } }, 'opencode2')).toBe(false)
+  expect(allowed({ agentHookConsent: { opencode2: 'granted' } }, 'opencode')).toBe(false)
+  expect(
+    allowed({ agentHookPrompt: 'all', agentHookConsent: { opencode: 'declined' } }, 'opencode2')
+  ).toBe(true)
+  expect(
+    allowed({ agentHookPrompt: 'all', agentHookConsent: { opencode2: 'declined' } }, 'opencode')
+  ).toBe(true)
 })
 
 it('keeps only well-formed consent fields from disk', () => {
@@ -69,11 +94,22 @@ it('keeps only well-formed consent fields from disk', () => {
       gemini: 'granted',
       claude: 'declined',
       opencode: 'granted',
-      codex: 'yes'
+      opencode2: 'declined',
+      pi: 'granted',
+      omp: 'declined',
+      'prime-agent': 'granted',
+      'mimo-code': 'granted',
+      codex: 'yes',
+      unknown: 'granted'
     })
   ).toEqual({
     gemini: 'granted',
-    claude: 'declined'
+    claude: 'declined',
+    opencode: 'granted',
+    opencode2: 'declined',
+    pi: 'granted',
+    omp: 'declined',
+    'prime-agent': 'granted'
   })
   expect(parseAgentHookConsent('not consent')).toEqual({})
 })

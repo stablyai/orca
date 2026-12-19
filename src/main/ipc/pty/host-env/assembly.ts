@@ -15,7 +15,6 @@ import { mimoCodeHookService } from '../../../mimo/hook-service'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { getLoadedWslHookRelayManager } from '../../../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
 import { wslInteropHealthMonitor } from '../../../wsl/execution/wsl-interop-health'
-import { piTitlebarExtensionService } from '../../../pi/managed-extensions/titlebar-extension-service'
 import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
 import { appendAgentFallbackDirsToChildPath } from '../../../managed-agent-cli/managed-agent-cli-registry'
 import { resolveTerminalBrowserCommand } from './terminal-browser-command'
@@ -26,16 +25,19 @@ import { resolveCodexShellLaunchPreflightCommand } from '../../../pty/shell-star
 import { scheduleCodexHookReconcile } from '../../../codex/hooks/reconciliation/codex-hook-reconcile'
 import { buildConfiguredProxyEnv } from '../../../../shared/network/network-proxy'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import {
+  isAgentHookInstallAllowed,
+  type AgentHookConsentGlobalSettings
+} from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { BuildPtyHostEnvOptions } from './types'
 import { stripInheritedOrcaCodexHomeOverride } from './codex-home'
 import {
-  clearPiAgentShadowEnv,
-  exposePiManagedExtensionEnv,
   isMimoLaunchCommand,
   resolveMimocodeSourceConfigDir,
   resolvePiAgentSourceDir,
   resolveScopedPiAgentSourceDir
 } from './pi-agent'
+import { applyPiManagedExtensionEnv } from './pi-extensions-env'
 import { restoreOrStripOverlayEnv } from '../../../../shared/agent-launch/startup/agent-overlay-env'
 import { AGENT_HOOK_RUNTIME_ENV_KEYS } from './spawn-env-keys'
 import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '../../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
@@ -47,8 +49,12 @@ import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'
 export function buildPtyHostEnv(
   id: string,
   baseEnv: Record<string, string>,
-  opts: BuildPtyHostEnvOptions
+  opts: BuildPtyHostEnvOptions,
+  consentSettings?: AgentHookConsentGlobalSettings,
+  consentActive?: boolean
 ): Record<string, string> {
+  const isAllowed = (agent: string): boolean =>
+    isAgentHookInstallAllowed(consentSettings, agent, consentActive)
   mergePersistedWindowsPath(baseEnv)
   Object.assign(baseEnv, buildConfiguredProxyEnv(opts.networkProxySettings))
 
@@ -74,11 +80,17 @@ export function buildPtyHostEnv(
 
   const shouldPrepareOmpShadow = piAgentKind === 'omp' || !hasLaunchCommand
   const shouldInstallPiExtensions =
-    opts.agentStatusHooksEnabled && isTuiAgentEnabled('pi', opts.disabledTuiAgents)
+    opts.agentStatusHooksEnabled &&
+    isTuiAgentEnabled('pi', opts.disabledTuiAgents) &&
+    isAllowed('pi')
   const shouldInstallOmpExtensions =
-    opts.agentStatusHooksEnabled && isTuiAgentEnabled('omp', opts.disabledTuiAgents)
+    opts.agentStatusHooksEnabled &&
+    isTuiAgentEnabled('omp', opts.disabledTuiAgents) &&
+    isAllowed('omp')
   const shouldInstallPrimeAgentExtensions =
-    opts.agentStatusHooksEnabled && isTuiAgentEnabled('prime-agent', opts.disabledTuiAgents)
+    opts.agentStatusHooksEnabled &&
+    isTuiAgentEnabled('prime-agent', opts.disabledTuiAgents) &&
+    isAllowed('prime-agent')
   // Pi/OMP source shadows are agent-scoped to avoid cross-agent extension state.
   const preexistingPiAgentDir = resolvePiAgentSourceDir(baseEnv, 'pi')
   const preexistingOmpAgentDir =
@@ -95,7 +107,9 @@ export function buildPtyHostEnv(
     baseEnv,
     openCodeConfig,
     opts,
-    launchCommandHint
+    launchCommandHint,
+    consentSettings,
+    consentActive
   )
   // Older builds redirected MIMOCODE_HOME; a nested pane must not inherit that overlay.
   restoreOrStripOverlayEnv(baseEnv, {
@@ -129,7 +143,9 @@ export function buildPtyHostEnv(
   }
   if (opts.agentStatusHooksEnabled) {
     Object.assign(baseEnv, agentHookServer.buildPtyEnv())
-    applyClaudeHookPluginEnv(baseEnv, opts)
+    if (isAllowed('claude')) {
+      applyClaudeHookPluginEnv(baseEnv, opts)
+    }
     const wslHookRelay =
       opts.isWsl === true ? (opts.wslHookRelay ?? getLoadedWslHookRelayManager()) : null
     if (opts.isWsl === true && wslHookRelay) {
@@ -162,69 +178,17 @@ export function buildPtyHostEnv(
     }
   }
 
-  // Preserve the user's Pi config/session root; install only Orca-owned extension files.
-  if (opts.agentStatusHooksEnabled) {
-    clearPiAgentShadowEnv(baseEnv, 'pi')
-    clearPiAgentShadowEnv(baseEnv, 'omp')
-    clearPiAgentShadowEnv(baseEnv, 'prime-agent')
-    // Bare shells must not create agent homes; use existing Pi/OMP directories or userData for OMP status (#10196).
-    if (shouldInstallPiExtensions && piAgentKind === 'pi') {
-      const piEnv = piTitlebarExtensionService.buildPtyEnv(id, preexistingPiAgentDir, 'pi', {
-        materializeDefaultHome: explicitPiAgentKind === 'pi',
-        cliOnPath: opts.agentsOnPath?.has('pi') === true
-      })
-      Object.assign(baseEnv, piEnv)
-      exposePiManagedExtensionEnv(baseEnv, 'pi', piEnv)
-    }
-
-    if (shouldInstallOmpExtensions && shouldPrepareOmpShadow) {
-      const ompEnv = piTitlebarExtensionService.buildPtyEnv(id, preexistingOmpAgentDir, 'omp', {
-        materializeDefaultHome: explicitPiAgentKind === 'omp',
-        cliOnPath: opts.agentsOnPath?.has('omp') === true,
-        // WSL loads the host-rooted managed extension through drvfs; guest storage stays separate.
-        ...(opts.isWsl
-          ? { configDirName: '.omp' }
-          : baseEnv.PI_CONFIG_DIR !== undefined
-            ? { configDirName: baseEnv.PI_CONFIG_DIR }
-            : {})
-      })
-      Object.assign(baseEnv, ompEnv)
-      exposePiManagedExtensionEnv(baseEnv, 'omp', ompEnv)
-    } else if (shouldPrepareOmpShadow) {
-      // Keep guarded OMP launches supplied with a fresh config even when its
-      // managed status extension is disabled.
-      Object.assign(baseEnv, piTitlebarExtensionService.buildFreshOmpEnv())
-    }
-
-    if (shouldInstallPrimeAgentExtensions && piAgentKind === 'prime-agent' && !opts.isWsl) {
-      const primeEnv = piTitlebarExtensionService.buildPtyEnv(
-        id,
-        preexistingPrimeAgentDir,
-        'prime-agent',
-        { materializeDefaultHome: explicitPiAgentKind === 'prime-agent' }
-      )
-      Object.assign(baseEnv, primeEnv)
-      exposePiManagedExtensionEnv(baseEnv, 'prime-agent', primeEnv)
-    }
-  } else {
-    // Nested PTYs must not inherit another agent's source/overlay state.
-    restoreOrStripOverlayEnv(baseEnv, {
-      primary: 'PI_CODING_AGENT_DIR',
-      overlay: 'ORCA_PI_CODING_AGENT_DIR',
-      source: 'ORCA_PI_SOURCE_AGENT_DIR'
-    })
-    restoreOrStripOverlayEnv(baseEnv, {
-      primary: 'PI_CODING_AGENT_DIR',
-      overlay: 'ORCA_OMP_CODING_AGENT_DIR',
-      source: 'ORCA_OMP_SOURCE_AGENT_DIR'
-    })
-    if (shouldPrepareOmpShadow) {
-      Object.assign(baseEnv, piTitlebarExtensionService.buildFreshOmpEnv())
-    }
-    delete baseEnv.ORCA_OMP_STATUS_EXTENSION
-    delete baseEnv.ORCA_PRIME_AGENT_SOURCE_AGENT_DIR
-    delete baseEnv.ORCA_PRIME_AGENT_STATUS_EXTENSION
-  }
+  applyPiManagedExtensionEnv(id, baseEnv, opts, {
+    explicitPiAgentKind,
+    piAgentKind,
+    shouldPrepareOmpShadow,
+    shouldInstallPiExtensions,
+    shouldInstallOmpExtensions,
+    shouldInstallPrimeAgentExtensions,
+    preexistingPiAgentDir,
+    preexistingOmpAgentDir,
+    preexistingPrimeAgentDir
+  })
 
   const wslHookRelay =
     opts.isWsl && opts.agentStatusHooksEnabled

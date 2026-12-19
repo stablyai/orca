@@ -53,6 +53,8 @@ export type TerminalMcpLaunch = {
     /** Its servers that run the guest's `orca`, which reaches Windows over interop. */
     interop?: ReadonlySet<string>
   }
+  /** False skips writing Orca's persistent extension into the Pi agent folder and uses a launch file instead. */
+  allowPiExtensionInstall?: boolean
 }
 
 /** How one agent's CLI takes servers for one run. */
