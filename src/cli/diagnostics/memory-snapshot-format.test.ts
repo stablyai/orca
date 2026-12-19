@@ -34,6 +34,15 @@ function makeSnapshot(overrides: Partial<MemorySnapshot> = {}): MemorySnapshot {
 }
 
 describe('formatMemorySnapshot', () => {
+  it('prints measured host CPU separately from process CPU, including measured idle', () => {
+    const snapshot = makeSnapshot()
+    expect(formatMemorySnapshot(snapshot)).not.toContain('hostCpu:')
+    snapshot.host.cpuUsagePercent = null
+    expect(formatMemorySnapshot(snapshot)).not.toContain('hostCpu:')
+    snapshot.host.cpuUsagePercent = 0
+    expect(formatMemorySnapshot(snapshot)).toContain('totalCpu: 1.2%\nhostCpu: 0.0%')
+  })
+
   it('omits teammate lines when no teammate usage is sampled and formats them when present', () => {
     const baseSnapshot = makeSnapshot({
       app: {
