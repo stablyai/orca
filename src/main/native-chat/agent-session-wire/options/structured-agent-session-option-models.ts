@@ -4,6 +4,7 @@ import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-se
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import { unlistedModelLabel } from '../../../../shared/agent-session/options/model-catalog/model-id-label'
+import { resolveQoderCnModelId } from '../../../../shared/agent-session/options/model-catalog/qoder-cn-models'
 import type { AgentModelCatalogLiveListing } from '../../agent-model-catalog/agent-model-catalog-entry'
 
 export type StructuredAgentSessionOptionProjection = {
@@ -34,12 +35,13 @@ export function structuredAgentSessionOptionModels<TModel extends AgentSessionMo
   row: (unlisted: AgentSessionModelOption) => TModel
 ): TModel[] {
   const models = [...catalog]
-  if (current && !models.some((entry) => entry.id === current)) {
+  const selected = resolveQoderCnModelId(agent, catalog, current ?? null)
+  if (selected && !models.some((entry) => entry.id === selected)) {
     models.push(
       row({
-        id: current,
-        label: unlistedModelLabel(agent, current),
-        description: current,
+        id: selected,
+        label: unlistedModelLabel(agent, selected),
+        description: selected,
         isDefault: false,
         efforts: [],
         effortsKnown: false

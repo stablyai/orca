@@ -137,12 +137,7 @@ export function agentModelCatalogEntry(
     discovered,
     live,
     configured,
-    models: mergedAgentModelCatalogModels(
-      discovered,
-      live,
-      configured,
-      modelCatalogOwnership.usesModelSpecificAcpEfforts(agent)
-    ).map((model) =>
+    models: mergedAgentModelCatalogModels(discovered, live, configured, agent).map((model) =>
       modelCatalogOwnership.independentAgentModelCatalog(agent) && discovered?.complete !== true
         ? withoutDefaultModelFlags(model, agent)
         : model
