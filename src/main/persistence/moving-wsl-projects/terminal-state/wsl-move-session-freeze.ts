@@ -17,7 +17,7 @@ import {
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
-import { mayBeInWsl } from '../quiescence/wsl-move-unread-journal-folders'
+import { mayBeInWslWithoutLookup } from '../quiescence/wsl-move-unread-journal-folders'
 import {
   isWslMoveFenceLoaded,
   isWslMoveFenceReadable,
@@ -99,12 +99,12 @@ export function keepWslMoveFrozenSessionsForStore(
 ): WorkspaceSessionState {
   if (isWslMoveFenceLoaded() && !isWslMoveFenceReadable() && !isWslMovedChatRecordReadable()) {
     // Neither file names a row-less moved workspace, so the renderer can't list one: a workspace
-    // the write omits and that may be in WSL is kept, not closed.
-    const named = new Set(workspaceIdsNamedByPartition(next))
+    // whose tabs the write omits and that may be in WSL is kept, not closed.
     return keepWslMoveFrozenSessions(
       next,
       prior,
-      (workspaceId) => !named.has(workspaceId) && mayBeWslWorkspace(workspaceId)
+      (workspaceId) =>
+        !Object.hasOwn(next.unifiedTabs ?? {}, workspaceId) && mayBeWslWorkspace(workspaceId)
     )
   }
   if (!hasWslMoveFrozenSessions()) {
@@ -130,5 +130,5 @@ function mayBeWslWorkspace(workspaceId: string): boolean {
   }
   const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : workspaceId
   const path = splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
-  return path !== undefined && mayBeInWsl(path)
+  return path !== undefined && mayBeInWslWithoutLookup(path)
 }

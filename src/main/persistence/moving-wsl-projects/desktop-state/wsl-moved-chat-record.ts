@@ -76,7 +76,7 @@ export async function readWslMovedChatRecordFile(
     return { failure: 'damaged', error, raw }
   }
   // Never rewrite a newer record, whatever its shape.
-  if (isRecord(parsed) && parsed.version !== RECORD_VERSION) {
+  if (isRecord(parsed) && typeof parsed.version === 'number' && parsed.version !== RECORD_VERSION) {
     return { failure: 'version', error: new Error(`unsupported version ${String(parsed.version)}`) }
   }
   if (!isRecord(parsed) || !Array.isArray(parsed.projects)) {

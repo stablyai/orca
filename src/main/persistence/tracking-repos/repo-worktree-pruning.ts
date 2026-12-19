@@ -17,10 +17,7 @@ import {
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
 } from '../../../shared/worktree/host-qualified-identity'
-import {
-  isRecordedWslMovedRepo,
-  mayBeWslMovedRepo
-} from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import { mayBeWslMovedRepo } from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { isWslMoveProjectSessionFrozen } from '../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { pruneUnreferencedWorktreeIdentityMeta } from '../loading-store/worktree-metadata/worktree-identity-metadata'
 
@@ -117,8 +114,7 @@ export function pruneWorktreeStateForRepo(
   // Host-scoped removal preserves sibling sessions; only full removal may clear all partitions.
   const pruneLegacyLocalSession = hostId === null || hostId === LOCAL_EXECUTION_HOST_ID
   const pruneAllHostPartitions = hostId === null
-  // A moved repo's local chats stay even when the journal cannot prove the move (fail closed).
-  if (pruneLegacyLocalSession && !isRecordedWslMovedRepo(id)) {
+  if (pruneLegacyLocalSession) {
     state.workspaceSession = removeWorkspaceSessionOwners(
       state.workspaceSession,
       withoutWslMoveFrozenOwners(ownerKeysToPrune)

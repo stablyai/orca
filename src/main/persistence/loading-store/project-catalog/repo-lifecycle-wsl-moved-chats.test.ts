@@ -213,12 +213,8 @@ describe('with neither the journal nor the record readable', () => {
       })
     )
 
-    // Hydration dropped both workspaces, so the write names neither in any field.
-    store.setWorkspaceSession({
-      ...store.getWorkspaceSession(),
-      unifiedTabs: {},
-      lastVisitedAtByWorktreeId: {}
-    })
+    // Hydration dropped both workspaces' tabs; the renderer keeps visit entries wholesale.
+    store.setWorkspaceSession({ ...store.getWorkspaceSession(), unifiedTabs: {} })
 
     expect(store.getWorkspaceSession().unifiedTabs?.[MOVED_REPO_WORKTREE_ID]).toHaveLength(1)
     expect(store.getWorkspaceSession().unifiedTabs?.[plain]).toBeUndefined()

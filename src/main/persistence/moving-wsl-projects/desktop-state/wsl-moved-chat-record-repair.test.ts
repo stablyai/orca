@@ -27,17 +27,23 @@ function movedProfile(record: string): string {
   return dir
 }
 
-it('rebuilds a damaged record from the journal at startup and keeps the damaged file', async () => {
-  const dir = movedProfile('{"version":1,"proj')
+it.each([
+  ['truncated', '{"version":1,"proj'],
+  ['versionless', '{}']
+])(
+  'rebuilds a %s record from the journal at startup and keeps the damaged file',
+  async (_label, raw) => {
+    const dir = movedProfile(raw)
 
-  await loadWslMoveFenceAndMovedChats(dir)
+    await loadWslMoveFenceAndMovedChats(dir)
 
-  expect(canProveRepoIdsNotWslMoved()).toBe(true)
-  expect(isRecordedWslMovedRepo('repo-1')).toBe(true)
-  expect(
-    readdirSync(dir).some((name) => name.startsWith(`${WSL_MOVED_CHAT_RECORD_FILE}.damaged-`))
-  ).toBe(true)
-})
+    expect(canProveRepoIdsNotWslMoved()).toBe(true)
+    expect(isRecordedWslMovedRepo('repo-1')).toBe(true)
+    expect(
+      readdirSync(dir).some((name) => name.startsWith(`${WSL_MOVED_CHAT_RECORD_FILE}.damaged-`))
+    ).toBe(true)
+  }
+)
 
 it("never rewrites another version's record, and still lists the journal's row-less projects", async () => {
   const newer = JSON.stringify({ version: 2, projects: [] })
