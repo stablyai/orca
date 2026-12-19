@@ -13,6 +13,7 @@ import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
 import type { TerminalPaneContextController } from '../../controller/use-terminal-pane-context-actions'
 import { isTerminalLinkAtMouseEvent } from '../../links/http/terminal-url-link-hit-testing'
 import { beginMiddleClickAutoscroll } from '@/hooks/app-commands/middle-click-autoscroll'
+import { resolveXtermAutoscrollTarget } from './terminal-autoscroll-target'
 import { resolveTerminalMiddleClickOwner } from './terminal-middle-click-owner'
 
 function terminalForcesSelectionForClick(event: React.MouseEvent): boolean {
@@ -83,13 +84,12 @@ export function useTerminalPrimarySelectionActions({
         middleClickBehavior: settingsRef.current?.terminalUrlMiddleClickBehavior ?? 'open'
       })
       if (owner === 'autoscroll') {
-        const viewport =
-          terminal.element?.querySelector<HTMLElement>('.xterm-viewport') ??
-          targetPane.container.querySelector<HTMLElement>('.xterm-viewport')
+        const autoscrollTarget = resolveXtermAutoscrollTarget(terminal)
         if (
-          viewport &&
+          autoscrollTarget &&
           beginMiddleClickAutoscroll({
-            scroller: viewport,
+            scroller: autoscrollTarget.element,
+            scrollTarget: autoscrollTarget.scrollTarget,
             clientX: event.clientX,
             clientY: event.clientY
           })

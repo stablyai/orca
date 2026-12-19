@@ -12,8 +12,7 @@ const BROWSER_PAGE_SURFACE_SELECTOR = `webview, [data-browser-page-viewport-id],
 const INTERACTIVE_SELECTOR =
   'a[href], button, input, textarea, select, summary, [role="tab"], [role="button"], [role="menuitem"], [role="option"]'
 
-// Opt-in scrollers (native chat transcript) take one synthetic wheel per direction so their
-// reader-input guards detach/attach follow-end like a real wheel gesture (see onFrame).
+// Opt-in scrollers (native chat transcript) take one synthetic wheel per direction (see onFrame).
 const WHEEL_GESTURE_ATTRIBUTE = 'data-middle-click-autoscroll-wheel-gesture'
 
 function isScrollableElement(element: HTMLElement): boolean {
@@ -62,30 +61,43 @@ export function findMiddleClickAutoscrollScroller(target: EventTarget | null): H
   if (findEditablePrimarySelectionPasteTarget(target) !== null) {
     return null
   }
-  let scroller: HTMLElement | null = null
   let element: HTMLElement | null = target instanceof HTMLElement ? target : target.parentElement
-  while (element && !scroller) {
-    if (isScrollableElement(element)) {
-      scroller = element
-    }
-    element = element.parentElement
-  }
-  if (!scroller) {
-    return null
-  }
-  for (let element: Element | null = target; element; element = element.parentElement) {
+  while (element) {
     if (element.matches(INTERACTIVE_SELECTOR) || isScrollbarPart(element)) {
       return null
     }
-    if (element === scroller) {
-      break
+    if (isScrollableElement(element)) {
+      return element
+    }
+    element = element.parentElement
+  }
+  return null
+}
+
+/** Pixel scroll read/write for one session; DOM scrollers use plain scrollTop/scrollLeft. */
+export type MiddleClickAutoscrollScrollTarget = {
+  read: () => { scrollLeft: number; scrollTop: number; maxScrollLeft: number; maxScrollTop: number }
+  write: (position: { scrollLeft: number; scrollTop: number }) => void
+}
+
+function domScrollTarget(element: HTMLElement): MiddleClickAutoscrollScrollTarget {
+  return {
+    read: () => ({
+      scrollLeft: element.scrollLeft,
+      scrollTop: element.scrollTop,
+      maxScrollLeft: element.scrollWidth - element.clientWidth,
+      maxScrollTop: element.scrollHeight - element.clientHeight
+    }),
+    write: (position) => {
+      element.scrollTop = position.scrollTop
+      element.scrollLeft = position.scrollLeft
     }
   }
-  return scroller
 }
 
 type AutoscrollSession = {
   scroller: HTMLElement
+  scrollTarget: MiddleClickAutoscrollScrollTarget
   ownerWindow: Window
   anchorX: number
   anchorY: number
@@ -105,7 +117,6 @@ let suppressMiddleFollowup = false
 export function cancelMiddleClickAutoscroll(): void {
   session?.ownerWindow.cancelAnimationFrame(frameId ?? 0)
   frameId = null
-  lastFrameTime = null
   session?.indicator.remove()
   session = null
 }
@@ -160,19 +171,20 @@ function onFrame(timestamp: number): void {
   const elapsedMs = lastFrameTime === null ? 0 : timestamp - lastFrameTime
   lastFrameTime = timestamp
   const scroller = session.scroller
+  const current = session.scrollTarget.read()
   const next = getMiddleClickAutoscrollScrollPosition({
     anchorX: session.anchorX,
     anchorY: session.anchorY,
     pointerX: session.pointerX,
     pointerY: session.pointerY,
-    scrollLeft: scroller.scrollLeft,
-    scrollTop: scroller.scrollTop,
-    maxScrollLeft: scroller.scrollWidth - scroller.clientWidth,
-    maxScrollTop: scroller.scrollHeight - scroller.clientHeight,
+    scrollLeft: current.scrollLeft,
+    scrollTop: current.scrollTop,
+    maxScrollLeft: current.maxScrollLeft,
+    maxScrollTop: current.maxScrollTop,
     elapsedMs
   })
   if (next) {
-    const direction = Math.sign(next.scrollTop - scroller.scrollTop)
+    const direction = Math.sign(next.scrollTop - current.scrollTop)
     if (
       direction !== 0 &&
       direction !== session.lastWheelDirection &&
@@ -187,8 +199,7 @@ function onFrame(timestamp: number): void {
         })
       )
     }
-    scroller.scrollTop = next.scrollTop
-    scroller.scrollLeft = next.scrollLeft
+    session.scrollTarget.write(next)
     updateArrows()
   }
   frameId = session.ownerWindow.requestAnimationFrame(onFrame)
@@ -197,6 +208,7 @@ function onFrame(timestamp: number): void {
 /** Begin (or replace) a session; surface-specific owners call this after their own checks. */
 export function beginMiddleClickAutoscroll(args: {
   scroller: HTMLElement
+  scrollTarget?: MiddleClickAutoscrollScrollTarget
   clientX: number
   clientY: number
 }): boolean {
@@ -212,6 +224,7 @@ export function beginMiddleClickAutoscroll(args: {
   )
   session = {
     scroller: args.scroller,
+    scrollTarget: args.scrollTarget ?? domScrollTarget(args.scroller),
     ownerWindow,
     anchorX: args.clientX,
     anchorY: args.clientY,
@@ -297,10 +310,6 @@ export function installMiddleClickAutoscroll(targetWindow: Window): () => void {
     }
   }
 
-  const onBlur = (): void => {
-    cancelMiddleClickAutoscroll()
-  }
-
   const onVisibilityChange = (): void => {
     if (targetDocument.hidden) {
       cancelMiddleClickAutoscroll()
@@ -312,7 +321,7 @@ export function installMiddleClickAutoscroll(targetWindow: Window): () => void {
   targetWindow.addEventListener('mouseup', onMouseUp, { capture: true })
   targetWindow.addEventListener('auxclick', onAuxClick, { capture: true })
   targetWindow.addEventListener('keydown', onKeyDown, { capture: true })
-  targetWindow.addEventListener('blur', onBlur)
+  targetWindow.addEventListener('blur', cancelMiddleClickAutoscroll)
   targetDocument.addEventListener('visibilitychange', onVisibilityChange)
   return () => {
     cancelMiddleClickAutoscroll()
@@ -321,7 +330,7 @@ export function installMiddleClickAutoscroll(targetWindow: Window): () => void {
     targetWindow.removeEventListener('mouseup', onMouseUp, { capture: true })
     targetWindow.removeEventListener('auxclick', onAuxClick, { capture: true })
     targetWindow.removeEventListener('keydown', onKeyDown, { capture: true })
-    targetWindow.removeEventListener('blur', onBlur)
+    targetWindow.removeEventListener('blur', cancelMiddleClickAutoscroll)
     targetDocument.removeEventListener('visibilitychange', onVisibilityChange)
   }
 }
