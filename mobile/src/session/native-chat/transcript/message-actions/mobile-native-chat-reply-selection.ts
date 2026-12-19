@@ -59,6 +59,7 @@ export function createReplyActionsRegistry() {
         }
       }
     },
+    has: (messageId: string) => openers.has(messageId),
     open: (messageId: string): boolean => {
       const open = openers.get(messageId)
       open?.()

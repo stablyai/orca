@@ -86,6 +86,8 @@ export function MobileNativeChatQuoteTab({
       ),
       onPress: () => {
         appendQuote()
+        // A second tap must not quote it again while the focus moves.
+        clearMobileNativeChatSelection()
         // In the tap itself: iOS opens the keyboard only for a focus the gesture made.
         fieldRef.current?.focus()
       }
@@ -116,7 +118,7 @@ export function MobileNativeChatQuoteTab({
             </View>
           </Pressable>
         ))}
-        {replyId !== null && replyActions ? (
+        {replyId !== null && replyActions?.has(replyId) ? (
           // Copy message and Fork, which a long press on the reply no longer opens.
           <Pressable
             testID="selection-quote-more"
