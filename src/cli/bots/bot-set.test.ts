@@ -11,6 +11,7 @@ import type { BotLaunch } from '../../shared/bots/bot-launch'
 import { AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS } from '../../shared/agent-session/options/model-catalog/agent-model-catalog-request-timeout'
 import type { BotUpdateParams } from '../../shared/rpc-contract/bots-params'
 import { getRuntimeMetadataPath } from '../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+import { OrchestrationRequestEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
 import { resolveRuntimeMethodTimeoutMs } from '../runtime/connection/runtime-request-timeout'
 import { runCliMain } from '../cli-main'
 
@@ -175,6 +176,14 @@ it('sends atomic setupEdit for agent/model/effort, handles resets and older-host
     expect(
       resolveRuntimeMethodTimeoutMs('bots.update', { updates: { launch: null } }, 15_000)
     ).toBe(15_000)
+
+    const ev = new OrchestrationRequestEvidence({ ORCA_AGENT_SESSION_ID: 's-local' })
+    const evFor = (remote: boolean) =>
+      ev.envelopeFor('bots.update', { remote, mutation: true, requestId: undefined })
+    expect(evFor(false)).toEqual({
+      orchestrationCompatibilityEvidence: { agentSessionId: 's-local' }
+    })
+    expect(evFor(true)).toEqual({})
   } finally {
     process.exitCode = originalExitCode
     output.mockRestore()

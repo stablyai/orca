@@ -20,7 +20,10 @@ import { MobileMediaPlayback } from '../media/MobileMediaPlayback'
 import { MobileDocumentPreview } from '../media/MobileDocumentPreview'
 import { MobilePanZoomImage } from '../media/presentation/MobilePanZoomImage'
 import { isOfficeDocumentMime, mobileFileMediaMime } from '../media/mobile-file-media'
-import { createMobileMediaSink } from '../media/mobile-media-preview-cache'
+import {
+  assertMobileImagePreviewWithinLimits,
+  createMobileMediaSink
+} from '../media/mobile-media-preview-cache'
 import {
   isProgressiveMp4Candidate,
   prepareProgressiveMp4Stream,
@@ -36,10 +39,7 @@ import {
 } from '../../../../src/shared/agent-session/agent-session-attachment-paged-read'
 import { attachmentTextChunkSchema } from '../../../../src/shared/attachment-text/attachment-text-source'
 import { MAX_FILE_RANGE_READ_BYTES } from '../../../../src/shared/file-content/file-range-read'
-import {
-  assertRasterImagePreviewWithinLimits,
-  RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES
-} from '../../../../src/shared/file-preview/raster-image-preview-limits'
+import { RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES } from '../../../../src/shared/file-preview/raster-image-preview-limits'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../src/shared/agent-session/agent-session-attachments'
 import { filePreviewForPath } from '../../../../src/shared/file-preview/file-preview-kind'
 import type { NativeChatAttachmentPreviewKind } from '../../../../src/shared/native-chat/attachments/native-chat-attachment-preview-kind'
@@ -259,13 +259,7 @@ export function MobileChatAttachmentFilePreview({
       }
       // The header must pass the preview pixel limit before the phone decodes the image.
       if (kind === 'image') {
-        const joined = new Uint8Array(headerBytes)
-        let at = 0
-        for (const bytes of header) {
-          joined.set(bytes, at)
-          at += bytes.length
-        }
-        assertRasterImagePreviewWithinLimits(joined, mimeType)
+        assertMobileImagePreviewWithinLimits(header, headerBytes, mimeType)
       }
       if (controller.signal.aborted) {
         return null

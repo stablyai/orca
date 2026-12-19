@@ -173,17 +173,19 @@ export function listMarkdown(element: Element, indent = '', legacyChildIndent = 
       if (item.tagName.toLowerCase() !== 'li') {
         return ''
       }
-      let marker: string
-      if (isTask) {
-        const input = item.querySelector<HTMLInputElement>('input[type="checkbox"]')
-        marker = `- [${input && input.checked ? 'x' : ' '}] `
-      } else {
-        // `||` rather than `??`: an empty attribute is no number, and the next source answers.
-        const listNumber = item.getAttribute('data-list-number') || item.getAttribute('value')
-        marker = tag === 'ol' ? `${listNumber || orderedStart + index}. ` : '- '
-      }
+      // `||` rather than `??`: an empty attribute is no number, and the next source answers.
+      const listNumber = item.getAttribute('data-list-number') || item.getAttribute('value')
+      const itemNumber = isTask
+        ? listNumber
+        : tag === 'ol'
+          ? listNumber || String(orderedStart + index)
+          : null
+      const itemMarker = itemNumber ? `${itemNumber}. ` : '- '
+      const marker = isTask
+        ? `${itemMarker}[${item.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked ? 'x' : ' '}] `
+        : itemMarker
       const blockMarkdown = listItemBlockMarkdown(item, isTask)
-      const continuation = indent + ' '.repeat(tag === 'ol' ? marker.length : 2)
+      const continuation = indent + ' '.repeat(itemMarker.length)
       const text = escapeRuleText(marker, blockMarkdown ?? listItemText(item), indent)
       // Outside a code block only a wrap break writes a newline, so a one-line item skips the lookup.
       const followingIndent =
