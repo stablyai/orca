@@ -9,6 +9,7 @@ import {
 } from '@/lib/editor/appearance/editor-typography'
 import { useEditorTypography } from '@/lib/editor/appearance/use-editor-typography'
 import { cn } from '@/lib/class-names'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { installMonacoEditorFindShortcut } from '../../commands/editor-shortcuts'
 import { syncContentUpdate } from '../../model-lifetime/buffer-text/monaco-content-sync'
 import { getModelText } from '../../model-lifetime/buffer-text/monaco-model-file-text'
@@ -27,7 +28,7 @@ import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 const NO_MARKDOWN_COMPONENTS: Components = {}
 // Share preview/editor box metrics to avoid shifts on activation.
 const CODE_LAYOUT = { lineHeight: 20, paddingY: 4, paddingX: 12 } as const
-// Fixed rows keep colorized blank lines one line tall; preflight gives <code> its own font.
+// A minimum height keeps colorized blank lines one line tall; preflight gives <code> its own font.
 const CODE_ROW_STYLE = {
   paddingInline: CODE_LAYOUT.paddingX,
   fontFamily: 'inherit'
@@ -65,6 +66,10 @@ type CellPress = { x: number; y: number; previewScrollsX: boolean; replayMousePr
 
 export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element {
   const { cell, source, active, onActivate } = props
+  const editorWordWrap = useAppStoreKey(
+    'settings',
+    (settings) => settings?.editorWordWrap !== false
+  )
   const [press, setPress] = useState<CellPress | null>(null)
   const pressedByTouchRef = useRef(false)
   const activate = (nextPress: CellPress | null): void => {
@@ -97,7 +102,11 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
   return (
     <div className="ipynb-code-surface code-editor-colors overflow-hidden rounded-md border border-border bg-muted/60 focus-within:border-ring">
       {active ? (
-        <IpynbSourceEditor {...props} press={press} />
+        <IpynbSourceEditor
+          {...props}
+          press={press}
+          wordWrap={cell.kind !== 'code' || editorWordWrap ? 'on' : 'off'}
+        />
       ) : (
         <div
           role="button"
@@ -123,7 +132,11 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
           }}
           onKeyDown={activateOnKeyDown}
         >
-          <IpynbCodePreview source={source} language={cell.language} />
+          <IpynbCodePreview
+            source={source}
+            language={cell.language}
+            wrap={cell.kind === 'code' && editorWordWrap}
+          />
         </div>
       )}
     </div>
@@ -150,15 +163,22 @@ function escapeHtml(text: string): string {
 
 function IpynbCodePreview({
   source,
-  language
+  language,
+  wrap
 }: {
   source: string
   language: string
+  wrap: boolean
 }): React.JSX.Element {
   const typography = useEditorTypography()
   const lineHeight = typography.lineHeight || CODE_LAYOUT.lineHeight
   const lines = useMemo(() => getIpynbCodeCellPreviewLines(source), [source])
   const htmlLines = useMonacoColorizedLines(lines, language)
+  // Monaco paints spaces as nonbreaking spaces. Restore soft breaks between tokens.
+  const previewLines = useMemo(
+    () => (wrap ? htmlLines.map((html) => html.replaceAll('\u00a0', ' ')) : htmlLines),
+    [htmlLines, wrap]
+  )
   return (
     <div
       className={cn('overflow-x-auto text-foreground', EDITOR_TYPOGRAPHY_SURFACE_CLASS)}
@@ -173,9 +193,9 @@ function IpynbCodePreview({
       {lines.map((line, index) => (
         <code
           key={index}
-          className="block whitespace-pre"
-          style={{ ...CODE_ROW_STYLE, height: lineHeight }}
-          dangerouslySetInnerHTML={{ __html: htmlLines[index] || escapeHtml(line) }}
+          className={cn('block', wrap ? 'whitespace-pre-wrap wrap-anywhere' : 'whitespace-pre')}
+          style={{ ...CODE_ROW_STYLE, minHeight: lineHeight }}
+          dangerouslySetInnerHTML={{ __html: previewLines[index] || escapeHtml(line) }}
         />
       ))}
     </div>
@@ -187,9 +207,10 @@ function IpynbSourceEditor({
   cell,
   source,
   press,
+  wordWrap,
   onDeactivate,
   onChange
-}: IpynbCellSourceProps & { press: CellPress | null }): React.JSX.Element {
+}: IpynbCellSourceProps & { press: CellPress | null; wordWrap: 'on' | 'off' }): React.JSX.Element {
   const monacoTheme = useMonacoTheme()
   const typography = useEditorTypography()
   // Monaco gets the CSS stack so cells match their DOM previews.
@@ -255,7 +276,7 @@ function IpynbSourceEditor({
       scrollBeyondLastLine: false,
       // Auto-sized cells must yield wheel scrolling to the notebook.
       scrollbar: { alwaysConsumeMouseWheel: false },
-      wordWrap: cell.kind === 'code' ? 'off' : 'on'
+      wordWrap
     })
     installIpynbSelectionScroll(editorInstance, container)
     editorRef.current = editorInstance
@@ -358,7 +379,7 @@ function IpynbSourceEditor({
     lineHeightRef.current = typographyOptions.lineHeight
     editorInstance.updateOptions({
       ...typographyOptions,
-      wordWrap: cell.kind === 'code' ? 'off' : 'on'
+      wordWrap
     })
     syncingSourceRef.current = true
     try {
@@ -367,7 +388,7 @@ function IpynbSourceEditor({
       syncingSourceRef.current = false
     }
     fitHeightRef.current?.()
-  }, [source, cell.language, cell.kind, typographyOptions])
+  }, [source, cell.language, wordWrap, typographyOptions])
 
   return <div ref={containerRef} />
 }
