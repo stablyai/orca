@@ -63,3 +63,22 @@ it.each([
     column: null
   })
 })
+
+it.each([
+  ['docs/100%%20done.md', 'docs/100% done.md', null],
+  ['reports/Q4%20-%2050%.png', 'reports/Q4 - 50%.png', null],
+  ['/Users/me/My%20Docs/100%.md#L12', '/Users/me/My Docs/100%.md', 12],
+  ['C:/Users/me/My%20Docs/100%.md', 'C:/Users/me/My Docs/100%.md', null],
+  ['docs/100%25%20done.md', 'docs/100% done.md', null]
+])('decodes percent-escapes in %s alongside a bare %', (href, pathText, line) => {
+  expect(routeNativeChatHref(href)).toEqual({ kind: 'file', pathText, line, column: null })
+})
+
+it('falls back to the raw path when a percent-escape is invalid UTF-8', () => {
+  expect(routeNativeChatHref('docs/%E0%A4%A.md')).toEqual({
+    kind: 'file',
+    pathText: 'docs/%E0%A4%A.md',
+    line: null,
+    column: null
+  })
+})

@@ -4,7 +4,7 @@ import {
   parseFileLinkLocation,
   type LineHashLocation
 } from '../../file-links/file-link-location'
-import { fileUriToFilesystemPath } from '../../file-links/file-uri-path'
+import { escapeLiteralPercent, fileUriToFilesystemPath } from '../../file-links/file-uri-path'
 import { encodeWellFormedURIComponent } from '../../text/well-formed-uri-component'
 
 export type NativeChatHrefRoute =
@@ -89,7 +89,7 @@ function toFileRoute(pathText: string, hash: string): NativeChatHrefRoute {
 
 function maybeDecodeHrefPath(value: string): string {
   try {
-    return decodeURIComponent(value)
+    return decodeURIComponent(escapeLiteralPercent(value))
   } catch {
     return value
   }
