@@ -26,6 +26,7 @@ export const AGENT_KIND_VALUES = [
   'qoder',
   'qoder-cn',
   'gemini',
+  'gemini-app',
   'antigravity',
   'aider',
   'goose',

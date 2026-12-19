@@ -61,6 +61,12 @@ async function runAgentLaunch(
   view: AgentLaunchView,
   replaySafe?: ReplaySafeLaunch
 ): Promise<AgentLaunchResult> {
+  if (
+    intent.agent === 'gemini-app' &&
+    (context.caller?.kind === 'paired-device' || context.clientKind || context.plugin)
+  ) {
+    throw new Error('Gemini App is only available on the local Mac.')
+  }
   const callerNavigationId = agentLaunchCallerNavigationId(context)
   const result = await executeAgentLaunch({
     runtime: context.runtime,

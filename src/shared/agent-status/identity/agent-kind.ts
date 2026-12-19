@@ -22,6 +22,7 @@ const TUI_AGENT_KIND_BY_AGENT = {
   qoder: 'qoder',
   'qoder-cn': 'qoder-cn',
   gemini: 'gemini',
+  'gemini-app': 'gemini-app',
   antigravity: 'antigravity',
   aider: 'aider',
   goose: 'goose',
