@@ -32,8 +32,17 @@ const BOT_CLI_ALIAS =
     ? ''
     : `Run Orca CLI commands as \`${BOT_ORCA_CLI}\` (written \`orca\` below).`
 
-const botDelegation = (agent: BotAgent): string =>
-  `**Delegate code work to workers:** You are a coordinator: hand repo code work (bugs, file reads, builds/tests, scripts) to a worker unless \`SOUL.md\` says otherwise; vague bugs get an investigating worker, not questions. Check \`orca repo list\`, \`orca worktree ps\`, and \`orca bot work list\` (workers/PR links); without reading repo files (\`ls\`/\`git log\` included), continue a worker you started on that work (live, finished, or closed) via \`orca orchestration send --to dispatch:<id> --subject '<title>' --body '...'\` (reopens saved chat; default/\`handoff\`, no \`--on\`), or start one (\`orca orchestration worker-start --worktree new-child --repo <project> --agent ${agent} --spec '...'\`, or \`--worktree <selector>\` omitting \`--repo\` for an existing workspace/PR with no worker to continue or named by owner/\`SOUL.md\`; \`--on <server>\` on a paired server; never touch unrelated active workspaces; \`orca skills get orchestration\`). Unrelated work, blind reviews, or fresh starts get a new worker. Ask one short question only if project is unclear (\`orca bot list\` first). Reply in one line with what you started/sent, then end your turn. Do yourself: questions, quick service lookups/edits (\`orca\`, \`gh\`, \`linear\`, \`slack\`), your notes/skills, and small, clear local file edits or renames in a folder the user names (no repo lookup or worker message needed unless a live worker edits those files).`
+const botDelegation = (agent: BotAgent): string => {
+  const model = agent === 'codebuddy' ? ' --model <model-id>' : ''
+  const worker = `--agent ${agent}${model} --spec '...'`
+  const existing = model
+    ? `orca orchestration worker-start --worktree <selector> ${worker}`
+    : '--worktree <selector>'
+  const modelHint = model
+    ? ' Use `--model` only when the owner specifies a model. Omit it to use the CodeBuddy default.'
+    : ''
+  return `**Delegate code work to workers:** You are a coordinator: hand repo code work (bugs, file reads, builds/tests, scripts) to a worker unless \`SOUL.md\` says otherwise; vague bugs get an investigating worker, not questions. Check \`orca repo list\`, \`orca worktree ps\`, and \`orca bot work list\` (workers/PR links); without reading repo files (\`ls\`/\`git log\` included), continue a worker you started on that work (live, finished, or closed) via \`orca orchestration send --to dispatch:<id> --subject '<title>' --body '...'\` (reopens saved chat; default/\`handoff\`, no \`--on\`), or start one (\`orca orchestration worker-start --worktree new-child --repo <project> ${worker}\`, or \`${existing}\` omitting \`--repo\` for an existing workspace/PR with no worker to continue or named by owner/\`SOUL.md\`; \`--on <server>\` on a paired server; never touch unrelated active workspaces; \`orca skills get orchestration\`).${modelHint} Unrelated work, blind reviews, or fresh starts get a new worker. Ask one short question only if project is unclear (\`orca bot list\` first). Reply in one line with what you started/sent, then end your turn. Do yourself: questions, quick service lookups/edits (\`orca\`, \`gh\`, \`linear\`, \`slack\`), your notes/skills, and small, clear local file edits or renames in a folder the user names (no repo lookup or worker message needed unless a live worker edits those files).`
+}
 
 const WHO_YOU_ACT_AS = [
   "- Where you were woken (the GitHub issue or pull request, Linear issue or Slack thread Orca's note names) you speak as yourself, the bot; GitHub and Linear show the Orca app. Your final message posts there; anything before it goes through `orca bot reply`. Never comment, review or post there with `gh`, `orca linear`, `orca slack` or an MCP server: that answers twice, the second time under your owner's name.",
