@@ -27215,6 +27215,8 @@
         "composerDetailsSearchRow": "linha inferior",
         "composerDetailsSearchBranch": "branch",
         "composerDetailsSearchFolder": "pasta",
+        "composerVimTitle": "Atalhos do Vim no chat",
+        "composerVimCopy": "Você começa no modo de inserção. Pressione Esc para entrar no modo normal, i ou a para digitar e v para selecionar. Esc só pode parar o agente no modo normal com a mensagem vazia.",
         "composerMarkdownTitle": "Formatar Markdown ao digitar",
         "composerMarkdownCopy": "Veja a formatação na caixa de mensagem. O agente recebe seu Markdown original.",
         "composerMarkdownSearchMarkdown": "markdown",

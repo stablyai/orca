@@ -25884,6 +25884,8 @@
         "composerDetailsSearchRow": "alt satır",
         "composerDetailsSearchBranch": "branch",
         "composerDetailsSearchFolder": "klasör",
+        "composerVimTitle": "Sohbette Vim tuşları",
+        "composerVimCopy": "Ekleme modunda başlarsınız. Normal moda geçmek için Esc, yazmak için i veya a, seçmek için v tuşuna basın. Esc yalnızca normal modda mesaj boşken ajanı durdurabilir.",
         "composerMarkdownTitle": "Yazarken Markdown'ı biçimlendir",
         "composerMarkdownCopy": "Mesaj kutusunda biçimlendirmeyi önizleyin. Ajan özgün Markdown'ınızı alır.",
         "composerMarkdownSearchMarkdown": "markdown",

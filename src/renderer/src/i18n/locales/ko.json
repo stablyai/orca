@@ -24802,6 +24802,8 @@
         "composerDetailsSearchRow": "하단 줄",
         "composerDetailsSearchBranch": "브랜치",
         "composerDetailsSearchFolder": "폴더",
+        "composerVimTitle": "채팅에서 Vim 키 바인딩 사용",
+        "composerVimCopy": "입력 모드로 시작합니다. Esc를 눌러 일반 모드로 전환하고, i 또는 a로 입력하고, v로 선택합니다. 일반 모드에서 메시지가 비어 있을 때만 Esc로 에이전트를 중지할 수 있습니다.",
         "composerMarkdownTitle": "입력하면서 Markdown 서식 적용",
         "composerMarkdownCopy": "메시지 입력란에서 서식을 미리 봅니다. 에이전트는 원본 Markdown을 받습니다.",
         "composerMarkdownSearchMarkdown": "마크다운",

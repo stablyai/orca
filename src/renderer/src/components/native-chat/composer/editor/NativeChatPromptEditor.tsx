@@ -61,6 +61,7 @@ function NativePromptEditor({
   imageRow = NO_IMAGES,
   inputRef,
   isComposing = NOT_COMPOSING,
+  onVimModeChange,
   initialValue,
   disabled,
   placeholder,
@@ -257,9 +258,16 @@ function NativePromptEditor({
   const input = useMemo<NativeChatComposerInput | null>(
     () =>
       editor
-        ? createNativeChatPromptInput({ editor, scopeKey, adopted, applyPosition, textPositions })
+        ? createNativeChatPromptInput({
+            editor,
+            scopeKey,
+            adopted,
+            applyPosition,
+            textPositions,
+            onVimModeChange
+          })
         : null,
-    [editor, scopeKey, applyPosition, textPositions]
+    [editor, scopeKey, applyPosition, textPositions, onVimModeChange]
   )
   useNativeChatPromptEditorHandle(inputRef, editor, input)
   const languagePicker = useNativeChatComposerMarkdown(editor)

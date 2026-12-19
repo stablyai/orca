@@ -341,7 +341,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         ? chooseEditItem
         : goalMode.interceptPick(orcaCommands.interceptPick(dispatchPickerCommand)),
       dismissPicker: picker.dismiss,
-      interrupt: editSession?.cancel ?? (escapeStops ? interrupt : undefined),
+      cancelEdit: editSession?.cancel,
+      interrupt: escapeStops ? interrupt : undefined,
       send: sendDraft,
       hasAttachments: imageAttachments.length > 0,
       ...(!editSession && steerHead ? { steerHead } : {}),
@@ -395,14 +396,13 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             attachmentEnvironmentId={structuredTransport?.runtimeEnvironmentId ?? undefined}
             terminalHost={structuredTransport ? undefined : imageOwner?.runtimeContext}
             {...sendButton}
-            {...{ isWorking, isStopping, afterStop, attachDisabled, imeEnterGesture }}
+            {...{ isWorking, isStopping, afterStop, attachDisabled, imeEnterGesture, goalMode }}
             {...Dictation.nativeChatDictationFieldProps(dict)}
             {...draftEvents}
             onKeyDown={handleKeyDown}
             onPaste={handlePasteEvent}
             pickerListboxId={picker.listboxId}
             onChoosePickerItem={goalMode.interceptPick(orcaCommands.interceptPick(completeItem))}
-            goalMode={goalMode}
             onRetrySkills={picker.retrySkills}
             onChooseMentionFile={mentions.chooseMention}
             onRemoveImageAttachment={attachments.removeImageAttachment}

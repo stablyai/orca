@@ -24785,6 +24785,8 @@
         "composerDetailsSearchRow": "下部の行",
         "composerDetailsSearchBranch": "ブランチ",
         "composerDetailsSearchFolder": "フォルダー",
+        "composerVimTitle": "チャットで Vim キーバインドを使う",
+        "composerVimCopy": "挿入モードで開始します。Esc でノーマルモード、i または a で入力、v で選択に切り替えます。Esc で応答を停止できるのは、ノーマルモードでメッセージが空のときだけです。",
         "composerMarkdownTitle": "入力中に Markdown を書式設定",
         "composerMarkdownCopy": "メッセージ欄で書式をプレビューします。Agent には元の Markdown を送信します。",
         "composerMarkdownSearchMarkdown": "markdown",

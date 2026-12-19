@@ -1,4 +1,5 @@
 import type { Editor } from '@tiptap/core'
+import { NativeChatComposerVim, type ComposerVimMode } from './native-chat-composer-vim'
 import { closeHistory } from '@tiptap/pm/history'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
 import { Slice } from '@tiptap/pm/model'
@@ -39,6 +40,7 @@ type CreateNativeChatPromptInputArgs = {
   adopted: RefObject<NativeChatComposerDraft | undefined>
   applyPosition: (previousRange?: { from: number; to: number }) => void
   textPositions: TextPositions
+  onVimModeChange?: (mode: ComposerVimMode) => void
 }
 
 export function createNativeChatPromptInput({
@@ -46,8 +48,10 @@ export function createNativeChatPromptInput({
   scopeKey,
   adopted,
   applyPosition,
-  textPositions
+  textPositions,
+  onVimModeChange
 }: CreateNativeChatPromptInputArgs): NativeChatComposerInput {
+  const vim = onVimModeChange ? new NativeChatComposerVim(onVimModeChange) : undefined
   const whenLive =
     <Args extends unknown[]>(fn: (...args: Args) => void) =>
     (...args: Args): void => {
@@ -123,6 +127,16 @@ export function createNativeChatPromptInput({
     return insertion
   }
   const input: NativeChatComposerInput = {
+    resetVim: vim ? whenLive(() => vim.reset()) : undefined,
+    handleVimKey: vim
+      ? (event) => {
+          const view = mountedEditorView(editor)
+          if (!view?.editable || view.composing) {
+            return event.key === 'Escape'
+          }
+          return vim.handle(view, event)
+        }
+      : undefined,
     captureInsertion: () =>
       isNativeChatComposerEditorDisposed(editor) ? undefined : capture(editor.state.selection.from),
     trackTextPosition: (offset, changed) =>
@@ -147,6 +161,9 @@ export function createNativeChatPromptInput({
         return
       }
       const { doc } = editor.state
+      if (vim && !value && !readNativeChatDraftSnapshot(scopeKey, value)?.images.length) {
+        vim.reset()
+      }
       const old = promptText(doc)
       if (old === value) {
         return

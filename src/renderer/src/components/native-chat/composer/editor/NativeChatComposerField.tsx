@@ -2,6 +2,7 @@ import { NativeChatPromptEditor } from './NativeChatPromptEditor'
 import { notifyNativeChatComposerState } from '../focus/native-chat-composer-mount'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
+import { useNativeChatComposerVim } from './use-native-chat-composer-vim'
 import { flushSync } from 'react-dom'
 import { cn } from '@/lib/class-names'
 import { NativeChatComposerMenus } from '../pickers/NativeChatComposerMenus'
@@ -93,6 +94,7 @@ export function NativeChatComposerField({
   sideChat
 }: NativeChatComposerFieldProps): React.JSX.Element {
   const t = useTranslate()
+  const vim = useNativeChatComposerVim(launchPrompt ? undefined : draftScopeKey)
   // Save is disabled and so never focused: the box names why too, so Enter doing nothing is explained.
   const saveReasonId = useId()
   const saveReason = editSession && sendButtonDisabled ? editSession.saveBlockedReason : undefined
@@ -128,19 +130,10 @@ export function NativeChatComposerField({
   const editorSelect = useLatestHandler(onTextareaSelect)
   // An open picker takes Tab first; another mode's hint outranks the suggestion.
   const suggestion = autocomplete.mode === 'none' ? promptSuggestion : undefined
-  const placeholderSuggestion =
+  const allowHints =
     !launchPrompt && !editSession && !goalMode?.active && placeholderHint == null && !disabled
-      ? suggestion
-      : undefined
-  // A disabled box already dims to half, so its hint keeps the faint tone.
-  const showsIdleHint =
-    idleHint != null &&
-    !disabled &&
-    !launchPrompt &&
-    !editSession &&
-    !goalMode?.active &&
-    placeholderHint == null &&
-    suggestion == null
+  const placeholderSuggestion = allowHints ? suggestion : undefined
+  const showsIdleHint = allowHints && idleHint != null && suggestion == null
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
     if (
       !imeEnterGesture.ownsKeyDown(event) &&
@@ -305,6 +298,7 @@ export function NativeChatComposerField({
                 imageRow={imageRow}
                 inputRef={textareaRef}
                 isComposing={imeEnterGesture.isComposing}
+                onVimModeChange={vim?.setMode}
                 initialValue={draft}
                 disabled={disabled}
                 sideChat={sideChat}
@@ -390,6 +384,7 @@ export function NativeChatComposerField({
             >
               <NativeChatComposerActions
                 editSession={editSession}
+                vimMode={vim?.mode}
                 attachDisabled={attachDisabled}
                 dictationDisabled={dictationDisabled}
                 sendDisabled={sendButtonDisabled}

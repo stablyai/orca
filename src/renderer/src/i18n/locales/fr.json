@@ -25874,6 +25874,8 @@
         "composerDetailsSearchRow": "ligne du bas",
         "composerDetailsSearchBranch": "branche",
         "composerDetailsSearchFolder": "dossier",
+        "composerVimTitle": "Raccourcis Vim dans le chat",
+        "composerVimCopy": "Vous commencez en mode insertion. Appuyez sur Échap pour passer en mode normal, sur i ou a pour écrire et sur v pour sélectionner. Échap ne peut arrêter l’agent qu’en mode normal avec un message vide.",
         "composerMarkdownTitle": "Mettre en forme le Markdown pendant la saisie",
         "composerMarkdownCopy": "Prévisualisez la mise en forme dans la zone de message. L’agent reçoit votre Markdown d’origine.",
         "composerMarkdownSearchMarkdown": "markdown",

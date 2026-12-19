@@ -1,4 +1,5 @@
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
+import { resetNativeChatComposerVim } from '../focus/native-chat-composer-mount'
 import {
   readNativeChatReplyTarget,
   nativeChatReplyCustody,
@@ -205,20 +206,17 @@ export function useNativeChatStructuredComposerSend({
         if (!left) {
           return
         }
+        if (!left.text && !left.images.length) {
+          resetNativeChatComposerVim(draftScopeKey)
+        }
         if (completeAddition) {
-          updateNativeChatComposerDraft(
-            draftScopeKey,
-            { ...left, document: left.document },
-            'immediate'
-          )
+          const addition = { ...left, document: left.document }
+          updateNativeChatComposerDraft(draftScopeKey, addition, 'immediate')
         }
         if (hostCommand && !isCurrent()) {
           if (!completeAddition) {
-            updateNativeChatComposerDraft(
-              draftScopeKey,
-              { text: left.text, document: undefined, images: left.images },
-              'immediate'
-            )
+            const remaining = { text: left.text, document: undefined, images: left.images }
+            updateNativeChatComposerDraft(draftScopeKey, remaining, 'immediate')
           }
           return
         }

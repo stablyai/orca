@@ -62,6 +62,15 @@ export function useNativeChatComposerMount(
   }, [disabled, input, isComposing, scopeKey])
 }
 
+// An image-only send can consume the draft without changing the editor's text.
+export function resetNativeChatComposerVim(scopeKey: string): void {
+  for (const { input, isComposing } of inputs.get(scopeKey) ?? []) {
+    if (input.resetVim && !isComposing()) {
+      input.resetVim()
+    }
+  }
+}
+
 export function nativeChatComposerSelection(
   scopeKey: string
 ): { from: number; to: number } | undefined {
