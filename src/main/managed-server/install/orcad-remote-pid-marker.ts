@@ -171,13 +171,15 @@ export function posixSlotLaunchGuardCommands(args: {
         'orcad_mp=$(stat -c %m "$1" 2>/dev/null); ' +
         'case "$orcad_mp" in /*) ;; *) orcad_mp=$(df -P "$1" 2>/dev/null | { read -r _; read -r _ _ _ _ _ orcad_m && printf "%s" "$orcad_m"; }) ;; esac; ' +
         'case "$orcad_mp" in *" "* | *"\\\\"*) orcad_mp_esc=$(printf "%s" "$orcad_mp" | sed \'s/\\\\/\\\\134/g; s/ /\\\\040/g\') ;; *) orcad_mp_esc=$orcad_mp ;; esac; ' +
-        'orcad_fstype=; orcad_fsrc=; ' +
+        'orcad_fstype=; orcad_fsrc=; orcad_fopts=; ' +
         'if [ -n "$orcad_mp_esc" ] && [ -r /proc/self/mountinfo ]; then ' +
         'while read -r _ _ _ _ orcad_m5 orcad_mrest; do ' +
         'if [ "$orcad_m5" = "$orcad_mp_esc" ]; then orcad_mafter=${orcad_mrest#*" - "}; ' +
-        'if [ "$orcad_mafter" != "$orcad_mrest" ]; then orcad_fstype=${orcad_mafter%% *}; orcad_fsrc=${orcad_mafter#* }; orcad_fsrc=${orcad_fsrc%% *}; fi; fi; ' +
+        'if [ "$orcad_mafter" != "$orcad_mrest" ]; then orcad_fstype=${orcad_mafter%% *}; orcad_frest=${orcad_mafter#* }; orcad_fsrc=${orcad_frest%% *}; case "$orcad_frest" in *" "*) orcad_fopts=${orcad_frest#* } ;; esac; fi; fi; ' +
         'done < /proc/self/mountinfo; fi; ' +
         'case "$orcad_fsrc" in //*) orcad_fstype= ;; /dev/*) ;; *:*) orcad_fstype= ;; esac; ' +
+        // gVisor's runsc home is a gofer 9p mount (`9p none ... trans=fd`), backed by the sandboxed local fs.
+        'case "$orcad_fstype:$orcad_fsrc" in 9p:none) case ",$orcad_fopts," in *,trans=fd,*) return 0 ;; esac ;; esac; ' +
         'case "$orcad_fstype" in ' +
         'ext2 | ext3 | ext4 | xfs | btrfs | zfs | f2fs | jfs | reiserfs | bcachefs | tmpfs | ramfs | overlay | overlayfs | ecryptfs | vfat | exfat | ntfs | ntfs3 | apfs | hfsplus | ufs | nilfs2 | erofs | squashfs) return 0 ;; ' +
         'fuseblk) case "$orcad_fsrc" in /dev/*) return 0 ;; esac ;; esac; return 1; };'
