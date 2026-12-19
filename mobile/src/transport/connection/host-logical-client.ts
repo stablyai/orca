@@ -1,4 +1,5 @@
 import { AppState, Platform } from 'react-native'
+import { setBotAvatarRevoked } from '../../bots/bot-avatar-upload-device-cache'
 import { setKeptBotsRevoked } from '../../bots/kept-server-bot-listings'
 import { processDeviceStore } from '../../device-store/device-store'
 import { connect } from '../rpc/direct-rpc-connect'
@@ -75,6 +76,7 @@ export function openHostLogicalClient(
     const store = processDeviceStore()
     store.fenceHostCache(host.id, revoked)
     setKeptBotsRevoked(host.id, revoked)
+    setBotAvatarRevoked(host.id, revoked)
     setHostPairingRefused(host.id, revoked)
     if (revoked) {
       void clearPersistedHostInstallation(host.id)
