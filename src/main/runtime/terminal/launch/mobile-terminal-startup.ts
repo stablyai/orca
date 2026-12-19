@@ -101,7 +101,12 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
       agent: record.agent,
       providerSession,
       cmdOverrides: settings.agentCmdOverrides ?? {},
-      ...resolveResumeLaunchRecipe(launchConfig, record.agent, providerSession, settings),
+      ...resolveResumeLaunchRecipe(launchConfig, record.agent, providerSession, settings, {
+        platform: workspace.connectionId
+          ? launchRuntime.platform
+          : (localAgentHostPlatform(launchRuntime.platform, launchRuntime.pty.shellOverride) ??
+            launchRuntime.platform)
+      }),
       ...(sessionOptions
         ? {
             sessionOptions,

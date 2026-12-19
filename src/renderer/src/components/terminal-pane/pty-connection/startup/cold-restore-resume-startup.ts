@@ -119,7 +119,9 @@ export function bindBuildColdRestoreAgentResumeStartup(session: ConnectPanePtySe
       agent,
       providerSession,
       cmdOverrides: state.settings?.agentCmdOverrides ?? {},
-      ...resolveResumeLaunchRecipe(launchConfig, agent, providerSession, state.settings),
+      ...resolveResumeLaunchRecipe(launchConfig, agent, providerSession, state.settings, {
+        platform: resumeTarget.agentHostPlatform ?? resumeTarget.platform
+      }),
       platform: resumeTarget.platform,
       agentHostPlatform: resumeTarget.agentHostPlatform,
       shell: resumeTarget.shell,

@@ -73,7 +73,10 @@ export function launchSleepingAgentSession(
       launchConfig,
       record.agent,
       record.providerSession,
-      state.settings
+      state.settings,
+      {
+        platform: resumeTarget.agentHostPlatform ?? resumeTarget.platform
+      }
     ),
     platform: resumeTarget.platform,
     agentHostPlatform: resumeTarget.agentHostPlatform,
