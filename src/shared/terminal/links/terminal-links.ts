@@ -89,6 +89,24 @@ function readGitDiffUnprefixedRange(
     : null
 }
 
+// Why: these headers name one path, so a name with spaces is the whole rest of the line; git ends it with a tab.
+const GIT_SINGLE_PATH_HEADER_PATTERN =
+  /^(?:(?:---|\+\+\+) [abciow12]\/|(?:rename|copy) (?:from|to) (?!"))([^\t]*[^\t ])/
+
+function detectGitHeaderSpacedPathLinks(lineText: string): ParsedTerminalFileLink[] {
+  const header = GIT_SINGLE_PATH_HEADER_PATTERN.exec(lineText)
+  if (!header?.[1].includes(' ')) {
+    return []
+  }
+  const endIndex = header[0].length
+  const link = toParsedTerminalFileLink({
+    text: header[1],
+    startIndex: endIndex - header[1].length,
+    endIndex
+  })
+  return link ? [link] : []
+}
+
 const URI_PREFIX_CHAR_PATTERN = /^[A-Za-z0-9+./:-]$/
 
 function getImmediateUriPrefix(lineText: string, endIndex: number): string {
@@ -246,9 +264,11 @@ export function extractTerminalFileLinkReadings(
           : (toParsedTerminalFileLink(range) ?? [])
       )
     ].map(withLine),
-    repoRootGuesses: [...repoRootPaths, ...detectGitBraceRenameLinks(markdown.remainingText)].map(
-      withLine
-    )
+    repoRootGuesses: [
+      ...repoRootPaths,
+      ...detectGitHeaderSpacedPathLinks(markdown.remainingText),
+      ...detectGitBraceRenameLinks(markdown.remainingText)
+    ].map(withLine)
   }
 }
 

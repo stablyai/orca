@@ -23,4 +23,17 @@ describe('terminal git diff header paths', () => {
     expect(unprefixed('copy from src/app.ts')).toEqual([[10, 20]])
     expect(unprefixed('copy to src/app.ts')).toEqual([[8, 18]])
   })
+
+  it.each([
+    ['+++ b/docs/Release Notes.md\t', 'docs/Release Notes.md', 6],
+    ['--- a/docs/Release Draft.md AGENTS.md\t', 'docs/Release Draft.md AGENTS.md', 6],
+    ['rename to Release  Notes', 'Release  Notes', 10]
+  ])('guesses the whole rest of the line for a name with spaces: %j', (lineText, name, start) => {
+    const spaced = extractTerminalFileLinkReadings(lineText).repoRootGuesses.filter((link) =>
+      link.pathText.includes(' ')
+    )
+    expect(spaced.map((link) => [link.pathText, link.startIndex, link.endIndex])).toEqual([
+      [name, start, start + name.length]
+    ])
+  })
 })
