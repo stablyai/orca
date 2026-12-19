@@ -9,6 +9,10 @@ import { useAppStore } from '@/store/index'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import type { DetectedDoubleTap } from '../../../../shared/keybindings/modifier-double-tap-detector'
 import type { KeybindingOverrides } from '../../../../shared/keybindings/types'
+import {
+  DICTATION_HOLD_START_EVENT,
+  readDictationHoldStartModifier
+} from '@/components/dictation/dictation-control-events'
 import { createKeyboardDoubleTapReader } from './keyboard-double-tap-reader'
 import { createSecondaryWindowShortcutRouter } from './secondary-window-shortcut-routing'
 
@@ -108,6 +112,112 @@ describe('secondary window shortcut routing', () => {
     const terminal = appendTarget('textarea', 'xterm-helper-textarea')
     expect(press(ctrl('k', 'KeyK'), terminal).defaultPrevented).toBe(true)
     expect(notify).toHaveBeenCalledWith('worktree.palette', 'terminal', expect.anything())
+  })
+
+  it('dispatches dictation hold-start without preventDefault for double-tap bindings in Hold and Auto modes', () => {
+    const holdStarts: string[] = []
+    const onHoldStart = (event: Event): void => {
+      const modifier = readDictationHoldStartModifier(event)
+      if (modifier) {
+        holdStarts.push(modifier)
+      }
+    }
+    document.addEventListener(DICTATION_HOLD_START_EVENT, onHoldStart)
+    try {
+      const defaults = getDefaultSettings('/fixture')
+      const baseVoice = defaults.voice
+      if (!baseVoice) {
+        throw new Error('Expected default voice settings')
+      }
+      keybindings = { 'voice.dictation': ['DoubleTap+Shift'] }
+      detected = { modifier: 'Shift' }
+
+      useAppStore.setState({
+        settings: {
+          ...defaults,
+          voice: {
+            ...baseVoice,
+            enabled: true,
+            dictationMode: 'hold',
+            dictationHoldToRecord: false
+          }
+        }
+      })
+      const holdEvent = press({ key: 'Shift', code: 'ShiftLeft', shiftKey: true })
+      expect(holdEvent.defaultPrevented).toBe(false)
+      expect(laterOwner).not.toHaveBeenCalled()
+
+      useAppStore.setState({
+        settings: {
+          ...defaults,
+          voice: {
+            ...baseVoice,
+            enabled: true,
+            dictationMode: 'toggle',
+            dictationHoldToRecord: true
+          }
+        }
+      })
+      const autoEvent = press({ key: 'Shift', code: 'ShiftLeft', shiftKey: true })
+      expect(autoEvent.defaultPrevented).toBe(false)
+      expect(holdStarts).toEqual(['Shift', 'Shift'])
+    } finally {
+      document.removeEventListener(DICTATION_HOLD_START_EVENT, onHoldStart)
+    }
+  })
+
+  it('does not treat a prevented primary shortcut followed by a bare modifier tap as a dictation double tap', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(1_000)
+    const holdStarts: string[] = []
+    const onHoldStart = (event: Event): void => {
+      const modifier = readDictationHoldStartModifier(event)
+      if (modifier) {
+        holdStarts.push(modifier)
+      }
+    }
+    const reader = createKeyboardDoubleTapReader()
+    const routeWithReader = (event: KeyboardEvent): void =>
+      route(event, reader.readKeyDown(event), {
+        keybindings: { 'voice.dictation': ['DoubleTap+Mod'] },
+        terminalShortcutPolicy: 'orca-first',
+        floatingWorkspaceShortcutsActive: false
+      })
+    const defaults = getDefaultSettings('/fixture')
+    const baseVoice = defaults.voice
+    if (!baseVoice) {
+      throw new Error('Expected default voice settings')
+    }
+    useAppStore.setState({
+      settings: {
+        ...defaults,
+        voice: {
+          ...baseVoice,
+          enabled: true,
+          dictationMode: 'toggle',
+          dictationHoldToRecord: true
+        }
+      }
+    })
+    removeAppKeyListener('keydown', routeKeyDown)
+    addAppKeyListener('keydown', routeWithReader, { first: true })
+    addAppKeyListener('keyup', reader.readKeyUp)
+    document.addEventListener(DICTATION_HOLD_START_EVENT, onHoldStart)
+    try {
+      press({ key: 'Control', code: 'ControlLeft', ctrlKey: true })
+      vi.advanceTimersByTime(20)
+      expect(press(ctrl('1', 'Digit1')).defaultPrevented).toBe(true)
+      vi.advanceTimersByTime(20)
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Control', code: 'ControlLeft' }))
+      vi.advanceTimersByTime(80)
+      press({ key: 'Control', code: 'ControlLeft', ctrlKey: true })
+      expect(holdStarts).toEqual([])
+    } finally {
+      document.removeEventListener(DICTATION_HOLD_START_EVENT, onHoldStart)
+      removeAppKeyListener('keydown', routeWithReader)
+      removeAppKeyListener('keyup', reader.readKeyUp)
+      vi.useRealTimers()
+    }
   })
 })
 

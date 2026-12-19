@@ -42,7 +42,7 @@ export type WindowShortcutAction =
   | { type: 'jumpToWorktreeIndex'; index: number }
   | { type: 'jumpToTabIndex'; index: number }
   | { type: 'worktreeHistoryNavigate'; direction: 'back' | 'forward' }
-  | { type: 'dictationKeyDown' }
+  | { type: 'dictationKeyDown'; doubleTapModifier?: PhysicalModifierToken }
 
 function platformPrimaryModifier(
   input: Pick<WindowShortcutInput, 'meta' | 'control'>,
@@ -227,7 +227,9 @@ export function resolveWindowShortcutAction(
   }
 
   if (keybindingMatchesAction('voice.dictation', input, platform, keybindings, options)) {
-    return { type: 'dictationKeyDown' }
+    return input.doubleTapModifier
+      ? { type: 'dictationKeyDown', doubleTapModifier: input.doubleTapModifier }
+      : { type: 'dictationKeyDown' }
   }
 
   if (keybindingMatchesAction('view.tasks', input, platform, keybindings, options)) {
