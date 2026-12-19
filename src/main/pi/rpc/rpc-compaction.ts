@@ -11,7 +11,10 @@ import type {
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { randomUUID } from 'node:crypto'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
-import { agentSessionCompactionRow } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
+import {
+  agentSessionCompactionRow,
+  compactionIdentifier
+} from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 import { NATIVE_CHAT_COMPACTING_ACTIVITY } from '../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import { JsonlRpcResponseError } from '../../jsonl-rpc/peer-reply'
 import type { PiRpcContextUsage } from './rpc-context-usage'
@@ -76,7 +79,12 @@ function piCompactionRow(
       {
         type: 'item.close',
         item,
-        body: agentSessionCompactionRow(tokensBefore, estimatedTokensAfter)
+        body: agentSessionCompactionRow(tokensBefore, estimatedTokensAfter, result.summary, {
+          provider: 'Pi',
+          trigger: requested ? 'manual' : 'auto',
+          measurement: 'estimated',
+          firstKeptId: compactionIdentifier(result.firstKeptEntryId)
+        })
       }
     ]
   }

@@ -129,8 +129,11 @@ export function structuredAgentSessionStatusBlock(
     ...(body.compaction && presentation === 'compaction'
       ? {
           compaction: {
+            ...(body.compaction.evidence ? { evidence: body.compaction.evidence } : {}),
             ...(body.compaction.tokensBefore ? { tokensBefore: body.compaction.tokensBefore } : {}),
             ...(body.compaction.tokensAfter ? { tokensAfter: body.compaction.tokensAfter } : {}),
+            ...(body.compaction.summary ? { summary: body.compaction.summary } : {}),
+            ...(body.compaction.summaryTruncated ? { summaryTruncated: true as const } : {}),
             ...(body.compaction.idle ? { idle: true as const } : {})
           }
         }

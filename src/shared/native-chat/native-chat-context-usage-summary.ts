@@ -92,6 +92,7 @@ function trimZero(value: string): string {
 
 /** Which sizes line a compaction row shows, with its formatted values; null when none was reported. */
 export function nativeChatCompactionSizes({
+  evidence,
   tokensBefore,
   tokensAfter
 }: AgentSessionCompactionTokens): {
@@ -99,7 +100,34 @@ export function nativeChatCompactionSizes({
   values: { before?: string; after?: string }
 } | null {
   const before = tokensBefore ? formatContextTokenCount(tokensBefore) : undefined
-  const after = tokensAfter ? formatContextTokenCount(tokensAfter) : undefined
+  const after = tokensAfter
+    ? (evidence?.measurement === 'estimated' ? '≈' : '') + formatContextTokenCount(tokensAfter)
+    : undefined
   const copy = before ? (after ? 'tokens' : 'tokensBefore') : after ? 'tokensAfter' : null
   return copy ? { copy, values: { before, after } } : null
+}
+
+/** The change is relative to the previous context, not the model's window. */
+export function nativeChatCompactionDetails(
+  { tokensBefore, tokensAfter, evidence }: AgentSessionCompactionTokens,
+  locale: string
+) {
+  const number = new Intl.NumberFormat(locale)
+  const change =
+    tokensBefore &&
+    tokensAfter &&
+    (evidence?.measurement === 'boundary' || evidence?.measurement === 'usage')
+      ? new Intl.NumberFormat(locale, {
+          style: 'percent',
+          maximumFractionDigits: 1,
+          signDisplay: 'exceptZero'
+        }).format((tokensAfter - tokensBefore) / tokensBefore)
+      : null
+  return {
+    before: tokensBefore ? number.format(tokensBefore) : null,
+    after: tokensAfter
+      ? (evidence?.measurement === 'estimated' ? '≈' : '') + number.format(tokensAfter)
+      : null,
+    change
+  }
 }

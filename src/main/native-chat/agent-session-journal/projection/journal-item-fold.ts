@@ -1,4 +1,5 @@
 import type { AgentSessionLaunchedAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { preserveCompactionSummary } from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
@@ -73,7 +74,7 @@ export function journalItemRevisionValue(
   return {
     ...revised,
     ...(namesAgentJournalProducer(next) ? {} : agentJournalLinkageFields(existing)),
-    body: submitted ? existing.body : next.body,
+    body: submitted ? existing.body : preserveCompactionSummary(next.body, existing.body),
     sequence: existing.sequence,
     ...(existing.sequenceIndex !== undefined ? { sequenceIndex: existing.sequenceIndex } : {}),
     observedAt: existing.observedAt,

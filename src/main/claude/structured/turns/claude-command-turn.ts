@@ -20,6 +20,7 @@ import type { ClaudeUsageLimits } from '../journal/claude-usage-limits'
 import type { ClaudeAssistantFailures } from '../journal/claude-assistant-failures'
 import {
   claudeCompactionIdentity,
+  claudeCompactionSummary,
   claudeCompactionRow
 } from '../journal/claude-journal-compactions'
 import { agentSessionCompactionRow } from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
@@ -72,6 +73,15 @@ export function observeClaudeCommandFrame(
 ): boolean {
   if (!command) {
     return false
+  }
+  if (command.compacted && command.compactedRow?.kind === 'status') {
+    const summary = claudeCompactionSummary(message, command.compacted)
+    if (summary && !command.compactedRow.compaction?.summary) {
+      command.compactedRow = {
+        ...command.compactedRow,
+        compaction: { ...command.compactedRow.compaction, ...summary }
+      }
+    }
   }
   if (message.type === 'system' && isRootClaudeFrame(message)) {
     // A success status precedes compaction; only the boundary confirms history replacement.

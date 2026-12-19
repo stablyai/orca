@@ -164,14 +164,7 @@ const block = lazyZodSchema(() =>
           sourceMissing: z.literal(true).optional()
         })
         .optional(),
-      harnessSwitch: AgentJournalHarnessSwitchSchema.optional(),
-      compaction: z
-        .object({
-          tokensBefore: z.number().optional(),
-          tokensAfter: z.number().optional(),
-          idle: z.literal(true).optional()
-        })
-        .optional()
+      harnessSwitch: AgentJournalHarnessSwitchSchema.optional()
     }),
     toolCallBlock.extend({ state: text, endedAs: text }),
     toolResultBlock.extend({

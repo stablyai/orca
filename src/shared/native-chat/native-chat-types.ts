@@ -17,10 +17,11 @@ import type {
   AgentSessionBackgroundTaskRunState
 } from '../agent-session/background-tasks/agent-session-background-task-wire'
 import type { AgentSessionTokenUsage } from '../agent-session/conversation-context/agent-session-context-usage'
+import type { AgentSessionCompactionTokens } from '../agent-session/conversation-context/agent-session-compaction'
 import type { AgentSessionOrcaStop } from '../agent-session/lifecycle/stopping/agent-session-orca-stop'
 import type { AgentSessionFailureFact } from '../agent-session/failures/agent-session-failure'
 import type {
-  AgentJournalBoundedPayload,
+  AgentJournalPlainStatusItem,
   AgentJournalMessageSendMode,
   AgentJournalMessageState,
   AgentJournalPosition,
@@ -66,11 +67,7 @@ export type NativeChatTextBlock = {
   contextClear?: AgentSessionProviderContextBoundary
   tone?: string
   /** Optional structured detail for an otherwise ordinary fallback line. */
-  providerFrame?: {
-    provider: string
-    kind: string
-    payload: AgentJournalBoundedPayload
-  }
+  providerFrame?: AgentJournalPlainStatusItem['providerFrame']
   /** On a status line that reports a failure: what failed, typed. */
   failure?: AgentSessionFailureFact
   /** Host also published live retry activity for this root retry row; transcript hides it. */
@@ -83,7 +80,7 @@ export type NativeChatTextBlock = {
   forkedFrom?: AgentSessionForkedFromMark
   /** On a harness-switched divider: which harnesses the chat switched between. */
   harnessSwitch?: AgentSessionHarnessSwitchRow
-  compaction?: { tokensBefore?: number; tokensAfter?: number; idle?: true }
+  compaction?: AgentSessionCompactionTokens
   /** On a usage-limit line: the turn the limit ended, which its Continue picks up. */
   usageLimitTurnItemId?: string
   /** On an automation's result note: the run and its result. */

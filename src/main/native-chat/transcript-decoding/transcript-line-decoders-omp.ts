@@ -14,7 +14,10 @@ import { extractString } from '../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 import { toolResultOutput } from './transcript-record-blocks'
-import { agentSessionCompactionRow } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
+import {
+  agentSessionCompactionRow,
+  compactionIdentifier
+} from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 import { structuredAgentSessionStatusBlock } from '../../../shared/agent-session/view/structured-agent-session-status-block'
 import { agentSessionReplyBoundaryBody } from '../agent-session-journal/item-lifecycle/journal-payload-bounds'
 
@@ -31,10 +34,11 @@ export function decodeOmpTranscriptLine(
 /** Chat reads end the reply where a todo_reminder sends OMP back to work, so the answer stays visible. */
 export function decodeOmpChatTranscriptLine(
   line: string,
-  fallbackId: string
+  fallbackId: string,
+  provider: 'Pi' | 'OMP' = 'OMP'
 ): NativeChatMessage | null {
   const record = parseJsonObject(line)
-  const row = decodeOmpRecord(record, fallbackId)
+  const row = decodeOmpRecord(record, fallbackId, provider)
   return row &&
     asRecord(record?.message)?.role === 'developer' &&
     isOmpTodoReminderBlocks(row.blocks)
@@ -44,7 +48,8 @@ export function decodeOmpChatTranscriptLine(
 
 function decodeOmpRecord(
   record: Record<string, unknown> | null,
-  fallbackId: string
+  fallbackId: string,
+  provider: 'Pi' | 'OMP' = 'OMP'
 ): NativeChatMessage | null {
   if (
     !record ||
@@ -60,7 +65,20 @@ function decodeOmpRecord(
     return {
       id,
       role: 'system',
-      blocks: [structuredAgentSessionStatusBlock(agentSessionCompactionRow(record.tokensBefore))],
+      blocks: [
+        structuredAgentSessionStatusBlock(
+          agentSessionCompactionRow(
+            record.tokensBefore,
+            record.estimatedTokensAfter,
+            record.summary,
+            {
+              provider,
+              measurement: 'estimated',
+              firstKeptId: compactionIdentifier(record.firstKeptEntryId)
+            }
+          )
+        )
+      ],
       timestamp,
       source: 'transcript'
     }

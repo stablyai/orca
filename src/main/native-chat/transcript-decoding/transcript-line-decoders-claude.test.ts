@@ -29,7 +29,10 @@ describe.each([
         type: 'text',
         text: 'Context compacted',
         presentation: 'compaction',
-        compaction: { tokensBefore: 120000 }
+        compaction: {
+          evidence: { provider: 'Claude', measurement: 'boundary', trigger: 'auto' },
+          tokensBefore: 120000
+        }
       }
     ])
   })

@@ -42,6 +42,7 @@ const Block = openDiscriminatedUnion(
       type: z.literal('text'),
       text: z.string(),
       presentation: z.string().optional(),
+      compaction: StatusRowSchemas.AgentJournalCompactionTokensSchema.optional(),
       tone: z.string().optional(),
       providerFrame: ProviderFrame.optional()
     }),

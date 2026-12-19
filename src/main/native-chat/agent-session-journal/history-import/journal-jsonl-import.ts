@@ -19,6 +19,8 @@ import {
 import { createNewestItemWindow } from './journal-newest-item-window'
 import { replacementItem } from './journal-replacement-items'
 import { MAX_LEGACY_IMPORT_RETAINED_BYTES } from './journal-transcript-import-limits'
+import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
+import { claudeCompactionSummary } from '../../../claude/structured/journal/claude-journal-compactions'
 
 type LegacyTranscriptCollectorFactory = (
   toItem: (
@@ -66,6 +68,23 @@ export async function decodeJsonlReplacementItems(input: {
       ? createCodexHistoryCollector(input.sessionId, input.limits, MAX_LEGACY_IMPORT_RETAINED_BYTES)
       : createNewestItemWindow(MAX_LEGACY_IMPORT_RETAINED_BYTES)
   let paginated = false
+  let boundary: { message: NativeChatMessage; identity: ids.AgentJournalItemIdentity } | undefined
+  function flushBoundary(line?: string) {
+    if (!boundary) {
+      return
+    }
+    const { message, identity } = boundary
+    boundary = undefined
+    const summary = line?.includes('"isCompactSummary"') ? parseJsonObject(line) : null
+    const block = message.blocks[0]
+    if (summary && block?.type === 'text') {
+      const content = claudeCompactionSummary(summary, identity)
+      if (content) {
+        block.compaction = { ...block.compaction, ...content }
+      }
+    }
+    retained.push(toItem(message, identity))
+  }
   const collector = input.createCollector?.(toItem, (line, lineIndex) =>
     tracker.identify(line, lineIndex)
   )
@@ -92,6 +111,7 @@ export async function decodeJsonlReplacementItems(input: {
           collector.record(line, fallbackId, currentLineIndex)
           return null
         }
+        flushBoundary(line)
         const message = TRANSCRIPT_DECODERS[input.transcriptAgent](line, fallbackId)
         conversation ||= !!message || mayBeClaudeConversationRecord(line)
         if (message) {
@@ -104,7 +124,16 @@ export async function decodeJsonlReplacementItems(input: {
                   recordId: recordId ?? message.id
                 }
               : tracker.identify(line, currentLineIndex)
-          retained.push(toItem(message, identity))
+          const block = message.blocks[0]
+          if (
+            input.transcriptAgent === 'claude' &&
+            block?.type === 'text' &&
+            block.presentation === 'compaction'
+          ) {
+            boundary = { message, identity }
+          } else {
+            retained.push(toItem(message, identity))
+          }
         }
         if (input.transcriptAgent === 'omp') {
           observeOmpForkTip(forkTip, line, tracker.identify(line, currentLineIndex))
@@ -118,6 +147,7 @@ export async function decodeJsonlReplacementItems(input: {
           }
         : undefined
     )
+    flushBoundary()
     // A file with no conversation adopts nothing, so it has no identity to prove.
     if (consumedBytes > 0 && conversation) {
       await source?.validate()
