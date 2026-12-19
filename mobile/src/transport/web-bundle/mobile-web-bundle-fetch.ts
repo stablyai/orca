@@ -150,6 +150,8 @@ export async function fetchMobileWebBundle(args: {
   }
 
   const readWindow = async (asset: AssetReassembly, offset: number): Promise<void> => {
+    // Reserve on the first admitted read so a burst of replies needn't allocate the whole file.
+    asset.whole ??= new Uint8Array(asset.stream.byteLength)
     const reply = await reader.read(
       { buildId: manifest.buildId, path: asset.entry.path, offset },
       { timeoutMs: WINDOW_READ_BACKSTOP_MS }
@@ -171,8 +173,6 @@ export async function fetchMobileWebBundle(args: {
       reply.header.eof,
       reader.windowBytes
     )
-    // Allocate only when the first valid window arrives, even if replies come out of order.
-    asset.whole ??= new Uint8Array(asset.stream.byteLength)
     asset.whole.set(bytes, offset)
     asset.outstandingWindows -= 1
     if (asset.outstandingWindows === 0) {
