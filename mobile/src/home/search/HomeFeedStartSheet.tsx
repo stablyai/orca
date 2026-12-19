@@ -122,7 +122,7 @@ function SideChatBotSearch(props: {
   const homeListStyles = useThemedStyles(homeListStylesSheet)
   const searchStyles = useThemedStyles(searchStylesSheet)
   const [query, setQuery] = useState('')
-  // The list's unfiltered height, held while filtering so the sheet doesn't shrink under the field.
+  // The list's unfiltered height, held while filtering so the sheet doesn't shrink under the user.
   const [listHeight, setListHeight] = useState<number>()
   const indexed = useMemo(
     () =>
@@ -141,18 +141,17 @@ function SideChatBotSearch(props: {
     : props.rows
   return (
     <>
-      <MobileSearchField
-        value={query}
-        onChangeText={setQuery}
-        placeholder={t('home.start.search', 'Search')}
-      />
       <ScrollView
         style={searchStyles.list}
         contentContainerStyle={[
           parsed && { minHeight: listHeight },
           matches.length === 0 && searchStyles.noneFrame
         ]}
-        onLayout={parsed ? undefined : (event) => setListHeight(event.nativeEvent.layout.height)}
+        // While filtering it only gives way, to the keyboard; it never grows back under the user.
+        onLayout={(event) => {
+          const height = event.nativeEvent.layout.height
+          setListHeight((held) => (parsed && held !== undefined ? Math.min(held, height) : height))
+        }}
         bounces={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -171,6 +170,13 @@ function SideChatBotSearch(props: {
           <Text style={searchStyles.none}>{t('home.start.noBots', 'No bots')}</Text>
         )}
       </ScrollView>
+      {/* Under the list, in thumb reach; the sheet lifts it over the keyboard. */}
+      <MobileSearchField
+        value={query}
+        onChangeText={setQuery}
+        placeholder={t('home.start.search', 'Search')}
+        style={searchStyles.field}
+      />
     </>
   )
 }
@@ -181,7 +187,8 @@ const styles = StyleSheet.create({
 })
 
 const searchStylesSheet = themedStyleSheet((colors) => ({
-  list: { flexShrink: 1, minHeight: 0, marginTop: spacing.md },
+  list: { flexShrink: 1, minHeight: 0 },
+  field: { marginTop: spacing.md },
   noneFrame: { justifyContent: 'center' },
   none: { ...type.body, color: colors.textMuted, textAlign: 'center', padding: spacing.xl }
 }))
