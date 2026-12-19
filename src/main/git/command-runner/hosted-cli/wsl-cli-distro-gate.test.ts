@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ghExecFileAsync } from './gh-exec-file'
 import { glabExecFileAsync } from './glab-exec-file'
 import {
-  BRIDGE_CLI_DISTRO_CAP,
-  BRIDGE_CLI_MIN_LAUNCH_BUDGET_MS,
-  withBridgeCliDistroSlot
-} from './bridge-cli-distro-gate'
+  WSL_CLI_DISTRO_CAP,
+  WSL_CLI_MIN_LAUNCH_BUDGET_MS,
+  withWslCliDistroSlot
+} from './wsl-cli-distro-gate'
 
 const mocks = vi.hoisted(() => ({
   resolveCommand: vi.fn(),
@@ -79,25 +79,25 @@ describe('bridge gh/glab per-distro cap', () => {
       })
     )
     await settle()
-    expect(running).toHaveLength(BRIDGE_CLI_DISTRO_CAP)
+    expect(running).toHaveLength(WSL_CLI_DISTRO_CAP)
     while (running.length > 0) {
       running[0].finish()
       await settle()
     }
     await Promise.all(calls)
     expect(mocks.execFileCaptureToTermination).toHaveBeenCalledTimes(6)
-    expect(peak.get('Ubuntu')).toBe(BRIDGE_CLI_DISTRO_CAP)
+    expect(peak.get('Ubuntu')).toBe(WSL_CLI_DISTRO_CAP)
   })
 
   it('does not block other distros or non-WSL calls behind a saturated distro', async () => {
     const { running } = trackChildren()
-    for (let i = 0; i < BRIDGE_CLI_DISTRO_CAP + 1; i++) {
+    for (let i = 0; i < WSL_CLI_DISTRO_CAP + 1; i++) {
       void ghExecFileAsync(['api', 'Ubuntu'], { wslDistro: 'Ubuntu' })
     }
     const other = ghExecFileAsync(['api', 'Debian'], { wslDistro: 'Debian' })
     const native = Array.from({ length: 4 }, () => ghExecFileAsync(['api', 'native'], {}))
     await settle()
-    expect(running.filter((r) => r.distro === 'Ubuntu')).toHaveLength(BRIDGE_CLI_DISTRO_CAP)
+    expect(running.filter((r) => r.distro === 'Ubuntu')).toHaveLength(WSL_CLI_DISTRO_CAP)
     expect(running.filter((r) => r.distro === 'Debian')).toHaveLength(1)
     expect(running.filter((r) => r.distro === 'native')).toHaveLength(4)
     for (const r of running.filter((entry) => entry.distro !== 'Ubuntu')) {
@@ -113,7 +113,7 @@ describe('bridge gh/glab per-distro cap', () => {
 
   it('drops an aborted waiter without spawning it', async () => {
     const { running } = trackChildren()
-    for (let i = 0; i < BRIDGE_CLI_DISTRO_CAP; i++) {
+    for (let i = 0; i < WSL_CLI_DISTRO_CAP; i++) {
       void ghExecFileAsync(['api', 'Arch'], { wslDistro: 'Arch' })
     }
     const controller = new AbortController()
@@ -128,31 +128,27 @@ describe('bridge gh/glab per-distro cap', () => {
       running[0].finish()
       await settle()
     }
-    expect(mocks.execFileCaptureToTermination).toHaveBeenCalledTimes(BRIDGE_CLI_DISTRO_CAP)
+    expect(mocks.execFileCaptureToTermination).toHaveBeenCalledTimes(WSL_CLI_DISTRO_CAP)
   })
 
   it('frees the slot when the bridge call rejects', async () => {
     const FEDORA = freshDistro()
     const fail = () => Promise.reject(new Error('boom'))
-    for (let i = 0; i < BRIDGE_CLI_DISTRO_CAP; i++) {
-      await expect(withBridgeCliDistroSlot(FEDORA, { timeoutMs: 1_000 }, fail)).rejects.toThrow(
-        'boom'
-      )
+    for (let i = 0; i < WSL_CLI_DISTRO_CAP; i++) {
+      await expect(withWslCliDistroSlot(FEDORA, { timeoutMs: 1_000 }, fail)).rejects.toThrow('boom')
     }
     const run = vi.fn(async () => 'ran')
-    await expect(withBridgeCliDistroSlot(FEDORA, { timeoutMs: 1_000 }, run)).resolves.toBe('ran')
+    await expect(withWslCliDistroSlot(FEDORA, { timeoutMs: 1_000 }, run)).resolves.toBe('ran')
   })
 
   it('keeps every slot usable after a queued waiter is aborted', async () => {
     const FEDORA = freshDistro()
-    const holders = Array.from({ length: BRIDGE_CLI_DISTRO_CAP }, () =>
-      Promise.withResolvers<void>()
-    )
+    const holders = Array.from({ length: WSL_CLI_DISTRO_CAP }, () => Promise.withResolvers<void>())
     const held = holders.map((h) =>
-      withBridgeCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, () => h.promise)
+      withWslCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, () => h.promise)
     )
     const controller = new AbortController()
-    const aborted = withBridgeCliDistroSlot(
+    const aborted = withWslCliDistroSlot(
       FEDORA,
       { timeoutMs: 60_000, signal: controller.signal },
       async () => 'never'
@@ -163,7 +159,7 @@ describe('bridge gh/glab per-distro cap', () => {
     const started: string[] = []
     const gates = ['a', 'b'].map(() => Promise.withResolvers<void>())
     const queued = ['a', 'b'].map((id, i) =>
-      withBridgeCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, () => {
+      withWslCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, () => {
         started.push(id)
         return gates[i].promise
       })
@@ -187,21 +183,17 @@ describe('bridge gh/glab per-distro cap', () => {
     const FEDORA = freshDistro()
     vi.useFakeTimers()
     try {
-      const holders = Array.from({ length: BRIDGE_CLI_DISTRO_CAP }, () =>
+      const holders = Array.from({ length: WSL_CLI_DISTRO_CAP }, () =>
         Promise.withResolvers<void>()
       )
       const held = holders.map((h) =>
-        withBridgeCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, () => h.promise)
+        withWslCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, () => h.promise)
       )
       const remaining: number[] = []
-      const late = withBridgeCliDistroSlot(
-        FEDORA,
-        { timeoutMs: 30_000, urgent: true },
-        async (ms) => {
-          remaining.push(ms)
-        }
-      )
-      const stuck = withBridgeCliDistroSlot(
+      const late = withWslCliDistroSlot(FEDORA, { timeoutMs: 30_000, urgent: true }, async (ms) => {
+        remaining.push(ms)
+      })
+      const stuck = withWslCliDistroSlot(
         FEDORA,
         { timeoutMs: 5_000, urgent: true },
         async () => 'never'
@@ -227,28 +219,24 @@ describe('bridge gh/glab per-distro cap', () => {
     const FEDORA = freshDistro()
     vi.useFakeTimers()
     try {
-      const holders = Array.from({ length: BRIDGE_CLI_DISTRO_CAP }, () =>
+      const holders = Array.from({ length: WSL_CLI_DISTRO_CAP }, () =>
         Promise.withResolvers<void>()
       )
       const held = holders.map((h) =>
-        withBridgeCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, () => h.promise)
+        withWslCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, () => h.promise)
       )
       const launched: string[] = []
-      const short = withBridgeCliDistroSlot(
-        FEDORA,
-        { timeoutMs: 10_000, urgent: true },
-        async () => {
-          launched.push('short')
-        }
-      )
+      const short = withWslCliDistroSlot(FEDORA, { timeoutMs: 10_000, urgent: true }, async () => {
+        launched.push('short')
+      })
       const shortResult = expect(short).rejects.toThrow(
         "wsl.exe didn't start: WSL is busy. Try again."
       )
-      const next = withBridgeCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, async () => {
+      const next = withWslCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, async () => {
         launched.push('next')
       })
       // Admitted with 1s of its 10s left: below the launch budget, so no wsl.exe starts.
-      await vi.advanceTimersByTimeAsync(10_000 - BRIDGE_CLI_MIN_LAUNCH_BUDGET_MS + 500)
+      await vi.advanceTimersByTimeAsync(10_000 - WSL_CLI_MIN_LAUNCH_BUDGET_MS + 500)
       holders[0].resolve()
       await held[0]
       await shortResult
@@ -265,14 +253,14 @@ describe('bridge gh/glab per-distro cap', () => {
     const FEDORA = freshDistro()
     vi.useFakeTimers()
     try {
-      const holders = Array.from({ length: BRIDGE_CLI_DISTRO_CAP }, () =>
+      const holders = Array.from({ length: WSL_CLI_DISTRO_CAP }, () =>
         Promise.withResolvers<void>()
       )
       const held = holders.map((h) =>
-        withBridgeCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, () => h.promise)
+        withWslCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, () => h.promise)
       )
       const budgets: number[] = []
-      const read = withBridgeCliDistroSlot(FEDORA, { timeoutMs: 30_000 }, async (ms) => {
+      const read = withWslCliDistroSlot(FEDORA, { timeoutMs: 30_000 }, async (ms) => {
         budgets.push(ms)
         return 'read'
       })
@@ -291,15 +279,13 @@ describe('bridge gh/glab per-distro cap', () => {
 
   it('keeps queued writes first-in, first-out ahead of reads', async () => {
     const FEDORA = freshDistro()
-    const holders = Array.from({ length: BRIDGE_CLI_DISTRO_CAP }, () =>
-      Promise.withResolvers<void>()
-    )
+    const holders = Array.from({ length: WSL_CLI_DISTRO_CAP }, () => Promise.withResolvers<void>())
     const held = holders.map((h) =>
-      withBridgeCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, () => h.promise)
+      withWslCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, () => h.promise)
     )
     const order: string[] = []
     const queue = (id: string, urgent: boolean) =>
-      withBridgeCliDistroSlot(FEDORA, { timeoutMs: 60_000, urgent }, async () => {
+      withWslCliDistroSlot(FEDORA, { timeoutMs: 60_000, urgent }, async () => {
         order.push(id)
       })
     const calls = [queue('read', false), queue('write-1', true), queue('write-2', true)]
@@ -312,17 +298,15 @@ describe('bridge gh/glab per-distro cap', () => {
 
   it('admits a queued write ahead of queued background reads', async () => {
     const FEDORA = freshDistro()
-    const holders = Array.from({ length: BRIDGE_CLI_DISTRO_CAP }, () =>
-      Promise.withResolvers<void>()
-    )
+    const holders = Array.from({ length: WSL_CLI_DISTRO_CAP }, () => Promise.withResolvers<void>())
     const held = holders.map((h) =>
-      withBridgeCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, () => h.promise)
+      withWslCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, () => h.promise)
     )
     const order: string[] = []
-    const read = withBridgeCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, async () => {
+    const read = withWslCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, async () => {
       order.push('read')
     })
-    const write = withBridgeCliDistroSlot(FEDORA, { timeoutMs: 60_000, urgent: true }, async () => {
+    const write = withWslCliDistroSlot(FEDORA, { timeoutMs: 60_000, urgent: true }, async () => {
       order.push('write')
     })
     for (const h of holders) {

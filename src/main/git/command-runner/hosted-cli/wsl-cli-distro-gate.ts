@@ -1,7 +1,7 @@
 import { createAbortError } from '../process-capture/abort-error'
 
-// Why: each legacy-bridge wsl.exe leaks a wslhost.exe (#53572), so cap gh/glab per distro; delete with the bridge.
-export const BRIDGE_CLI_DISTRO_CAP = 2
+// Why: each wsl.exe-run gh/glab leaks a wslhost.exe (#53572), so cap them per distro; C:\ WSL-runtime projects use this too.
+export const WSL_CLI_DISTRO_CAP = 2
 
 type Waiter = { admit: () => void; urgent: boolean }
 type Gate = { active: number; waiters: Waiter[] }
@@ -17,7 +17,7 @@ type GateOptions = {
 }
 
 // A queued call needs this much of its deadline left to be worth a wsl.exe launch.
-export const BRIDGE_CLI_MIN_LAUNCH_BUDGET_MS = 1_500
+export const WSL_CLI_MIN_LAUNCH_BUDGET_MS = 1_500
 
 function notStartedError(command: GatedCommand): Error {
   // Not "timed out": the command never ran, so creation flows must not report "may have completed".
@@ -60,8 +60,8 @@ function waitForSlot(gate: Gate, command: GatedCommand, options: GateOptions): P
   })
 }
 
-// Off the bridge `run` starts at once; bridge calls wait for a slot, and `run` gets the deadline left.
-export async function withBridgeCliDistroSlot<T>(
+// Off WSL `run` starts at once; WSL calls wait for a slot, and `run` gets the deadline left.
+export async function withWslCliDistroSlot<T>(
   command: GatedCommand,
   options: GateOptions,
   run: (remainingMs: number) => Promise<T>
@@ -74,7 +74,7 @@ export async function withBridgeCliDistroSlot<T>(
   const key = distro.toLowerCase()
   const gate = gates.get(key) ?? { active: 0, waiters: [] }
   gates.set(key, gate)
-  const queued = gate.active >= BRIDGE_CLI_DISTRO_CAP
+  const queued = gate.active >= WSL_CLI_DISTRO_CAP
   if (queued) {
     await waitForSlot(gate, command, options)
   } else {
@@ -85,7 +85,7 @@ export async function withBridgeCliDistroSlot<T>(
       ? options.timeoutMs - (Date.now() - startedAt)
       : options.timeoutMs
     // A launch with a sliver of deadline left would only add a leaked wslhost.exe.
-    if (queued && remainingMs < BRIDGE_CLI_MIN_LAUNCH_BUDGET_MS) {
+    if (queued && remainingMs < WSL_CLI_MIN_LAUNCH_BUDGET_MS) {
       throw notStartedError(command)
     }
     return await run(Math.max(1, remainingMs))
