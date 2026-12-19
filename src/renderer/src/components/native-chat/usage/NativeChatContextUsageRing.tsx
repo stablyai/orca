@@ -121,6 +121,7 @@ export function NativeChatContextUsageRing({
   const costText = hasCost ? formatSessionCost(usage.sessionCostUsd!) : null
   const wallClockText = hasStartedAt ? formatSessionWallClock(usage.sessionStartedAt!, nowMs) : null
   const inlineMetrics = [costText, wallClockText].filter(Boolean).join(' · ')
+  const accessibleLabel = inlineMetrics ? `${label}, ${inlineMetrics}` : label
   return (
     <div
       className="flex"
@@ -141,7 +142,7 @@ export function NativeChatContextUsageRing({
         <PopoverTrigger asChild>
           <button
             type="button"
-            aria-label={label}
+            aria-label={accessibleLabel}
             aria-expanded={open}
             data-native-chat-context-usage={usage.percentage}
             data-native-chat-context-usage-estimated={usage.estimated ? 'true' : undefined}
