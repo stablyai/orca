@@ -131,9 +131,7 @@ export class ConnectorCloud {
   }
 
   /** Whether the cloud stopped the connection until this computer signs in to Orca again. */
-  needsSignIn(): boolean {
-    return connectorStopNeedsSignIn(this.clientStop)
-  }
+  readonly needsSignIn = (): boolean => connectorStopNeedsSignIn(this.clientStop)
 
   readonly omittedTriggers = () => previewTriggerOmissions(this.options, this.cloudFeatures())
 
@@ -365,6 +363,9 @@ export class ConnectorCloud {
     source: string
     externalId: string
   }): boolean => this.events?.replyOrTurnEndPending(conversation) ?? false
+
+  /** Delivery ids of replies refused as invalid under the current hello. */
+  readonly setAsideReplyIds = (): readonly string[] => this.events?.setAsideReplyIds() ?? []
 
   /** Null while no client runs: signed out, no bot the cloud can reach, or Orca quitting. */
   reply(

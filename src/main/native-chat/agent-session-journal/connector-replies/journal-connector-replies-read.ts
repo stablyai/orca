@@ -77,25 +77,41 @@ export function readJournalConnectorReplies(
   return rows.map(replyRowOf)
 }
 
+export type UnsentJournalConnectorReplyOptions = {
+  account?: string
+  excludeDeliveryIds?: readonly string[]
+}
+
 /** Whether an answer to one conversation may still be unsent: one indexed probe. With `turnStartedAt`,
  *  checks that turn (or an unfilled/recovered row without one); without it, checks any open row except
- *  an unfilled usage-limit pause. */
+ *  an unclaimed usage-limit pause, optionally scoped by account and excluding refused delivery ids. */
 export function hasUnsentJournalConnectorReply(
   db: Database.Database,
   sessionId: string,
   conversation: { source: string; externalId: string },
-  turnStartedAt?: number
+  turnStartedAt?: number,
+  options?: UnsentJournalConnectorReplyOptions
 ): boolean {
   if (turnStartedAt === undefined) {
+    const params: string[] = [sessionId, conversation.source, conversation.externalId]
+    let extra = ''
+    if (options?.account !== undefined) {
+      extra += ' AND account=?'
+      params.push(options.account)
+    }
+    if (options?.excludeDeliveryIds?.length) {
+      extra += ' AND delivery_id NOT IN (SELECT value FROM json_each(?))'
+      params.push(JSON.stringify(options.excludeDeliveryIds))
+    }
     return (
       db
         .prepare(
           `SELECT 1 FROM journal_connector_replies
             WHERE session_id=? AND sent_at IS NULL AND source=? AND external_id=?
-              AND (outcome IS NOT NULL OR cut_kind IS NULL OR cut_kind!='usage_limit')
+              AND (outcome IS NOT NULL OR cut_kind IS NULL OR cut_kind!='usage_limit' OR claim_message_id IS NOT NULL)${extra}
             LIMIT 1`
         )
-        .get(sessionId, conversation.source, conversation.externalId) !== undefined
+        .get(...params) !== undefined
     )
   }
   return (

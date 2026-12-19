@@ -58,6 +58,7 @@ export type DrainRuntime = {
   receipts: Map<string, string>
   noted: Set<string>
   deferred: Set<string>
+  settleGen: number
   confirmTimers: Map<string, TimerHandle>
   confirmGen: Map<string, number>
 }
@@ -67,7 +68,6 @@ export type DrainPassCtx = {
   accountId: string
   epoch: number
   signal: AbortSignal
-  deferredInPass: Set<string>
 }
 
 export const cycleKey = (uid: string, cycle: number) => `${uid}:${cycle}`

@@ -84,10 +84,9 @@ export function resolveOriginTurnEnd(input: {
   }
 }
 
-/** Finishes a read turn end: fills reply outbox rows or emits the legacy/report turn end. */
+/** Reads and finishes a turn end: fills reply outbox rows or emits the legacy/report turn end. */
 export async function settleReadTurnEnd(input: {
   end: ChatTurnEnd
-  turn: EndedChatTurn
   linked: LinkedConversation
   origin: 'delivery' | 'local'
   paneKey: string
@@ -95,15 +94,25 @@ export async function settleReadTurnEnd(input: {
   persistedAdopted: LinkedConversation['link']['adoptedTurn']
   mirrored: SlackMirrorTurn | null | undefined
   links: () => Promise<ConnectorWorkLink[]>
-  replyFill: ConversationReplyFill | null | undefined
-  currentLink: () => LinkedConversation | null
-  promptsAudience: () => boolean
-  enqueueLocalTurnReply?: EnqueueLocalTurnReply
+  deps: {
+    replyFill?: () => ConversationReplyFill | null
+    linkedFor: (paneKey: string) => LinkedConversation | null
+    promptsAudience: () => boolean
+    enqueueLocalTurnReply?: EnqueueLocalTurnReply
+  }
 }): Promise<void> {
-  const { end, turn, linked, origin, paneKey, heard, persistedAdopted, mirrored, links } = input
+  const { end, linked, origin, paneKey, heard, persistedAdopted, mirrored, links, deps } = input
+  const turn = await end.news.readTurn()
   const originEnd = resolveOriginTurnEnd({ turn, linked, origin, paneKey, ended: end.ended })
-  const reportLink = originEnd.reported ? () => input.currentLink()?.link : undefined
-  const replied = await endRepliedTurn(end, turn, linked.link, links, input.replyFill, reportLink)
+  const reportLink = originEnd.reported ? () => deps.linkedFor(paneKey)?.link : undefined
+  const replied = await endRepliedTurn(
+    end,
+    turn,
+    linked.link,
+    links,
+    deps.replyFill?.(),
+    reportLink
+  )
   if (replied === 'told') {
     return
   }
@@ -111,13 +120,15 @@ export async function settleReadTurnEnd(input: {
   if (!heard && !originEnd.reported) {
     if (persistedAdopted && turn.opener?.itemId === persistedAdopted.itemId) {
       end.ended.turnId = persistedAdopted.at
-      await endAdoptedTurn(end, input.promptsAudience, turn)
+      const adopted = endAdoptedTurn(end, deps.promptsAudience, turn)
+      end.leave.settle()
+      return adopted
     }
     return end.leave.settle()
   }
   const [workLinks] = await Promise.all([links(), end.workersChecked()])
   // Check both captured destination and live link synchronously right before emitting.
-  if (!end.current() || !originEnd.matches(input.currentLink() ?? undefined)) {
+  if (!end.current() || !originEnd.matches(deps.linkedFor(paneKey) ?? undefined)) {
     return end.current() ? end.leave.settle() : undefined
   }
   // Owner words steered in and posted to the thread go before the answer.
@@ -128,7 +139,7 @@ export async function settleReadTurnEnd(input: {
     words,
     workLinks,
     mirrored,
-    enqueueLocalTurnReply: input.enqueueLocalTurnReply
+    enqueueLocalTurnReply: deps.enqueueLocalTurnReply
   })
   end.leave.settle(mirrored ? 'held' : 'end')
 }

@@ -82,6 +82,41 @@ export function runtimeBotItemQuestionOrigin(
   }
 }
 
+/** Host-side pending-reply gate for `BotItemSlackDrain`: live work, settling turns, outbox, and journal. */
+export function runtimeSlackDrainReplyPending(
+  runtime: Pick<OrcaRuntimeService, 'getExternalConversationSeam' | 'getConnectorCloud'>
+): (
+  link: Pick<OriginThread, 'source' | 'externalId'> & { sessionId?: string; paneKey?: string }
+) => Promise<boolean> {
+  return async (link) => {
+    const host = getStructuredAgentSessionHost()
+    const work = link.sessionId ? host?.publishedWork(link.sessionId) : undefined
+    if (work?.working || work?.activeTurn != null) {
+      return true
+    }
+    if (link.paneKey && runtime.getExternalConversationSeam()?.turnBusy(link.paneKey)) {
+      return true
+    }
+    const cloud = runtime.getConnectorCloud()
+    if (cloud?.replyOrTurnEndPending(link)) {
+      return true
+    }
+    if (!link.sessionId) {
+      return false
+    }
+    const replies = host?.deps.store.connectorReplies()
+    if (!replies) {
+      throw new Error('structured_session_host_unavailable')
+    }
+    const account = cloud?.signedInAccount() ?? undefined
+    const excludeDeliveryIds = cloud?.setAsideReplyIds()
+    return await replies.unsentAnswer(link.sessionId, link, undefined, {
+      ...(account === undefined ? {} : { account }),
+      ...(excludeDeliveryIds?.length ? { excludeDeliveryIds } : {})
+    })
+  }
+}
+
 /** Durable host-side drain wired to this runtime's bots store, live links, and connector cloud. */
 export function runtimeBotItemSlackDrain(runtime: OrcaRuntimeService): BotItemSlackDrain {
   const origin = runtimeBotItemQuestionOrigin(runtime)
@@ -105,25 +140,7 @@ export function runtimeBotItemSlackDrain(runtime: OrcaRuntimeService): BotItemSl
         ? (findLinkForSession(runtime.requireStore(), reach.sessionId)?.link ?? null)
         : null
     },
-    replyPending: async (link) => {
-      const host = getStructuredAgentSessionHost()
-      const work = link.sessionId ? host?.publishedWork(link.sessionId) : undefined
-      if (work?.working || work?.activeTurn != null) {
-        return true
-      }
-      if (link.paneKey && runtime.getExternalConversationSeam()?.turnBusy(link.paneKey)) {
-        return true
-      }
-      if (runtime.getConnectorCloud()?.replyOrTurnEndPending(link)) {
-        return true
-      }
-      if (!link.sessionId) {
-        return false
-      }
-      return (
-        (await host?.deps.store.connectorReplies()?.unsentAnswer(link.sessionId, link)) === true
-      )
-    },
+    replyPending: runtimeSlackDrainReplyPending(runtime),
     sync: async (request, signal) =>
       (await runtime
         .getConnectorCloud()

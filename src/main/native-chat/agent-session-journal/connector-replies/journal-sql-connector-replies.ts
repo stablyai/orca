@@ -47,13 +47,18 @@ export class JournalSqlConnectorReplies {
   async unsentAnswer(
     sessionId: string,
     conversation: { source: string; externalId: string },
-    turnStartedAt?: number
+    turnStartedAt?: number,
+    options?: { account?: string; excludeDeliveryIds?: readonly string[] }
   ): Promise<boolean> {
     const result = await this.db.readers.database({
       kind: 'connector-reply-unsent',
       sessionId,
       conversation,
-      ...(turnStartedAt === undefined ? {} : { turnStartedAt })
+      ...(turnStartedAt === undefined ? {} : { turnStartedAt }),
+      ...(options?.account === undefined ? {} : { account: options.account }),
+      ...(options?.excludeDeliveryIds?.length
+        ? { excludeDeliveryIds: options.excludeDeliveryIds }
+        : {})
     })
     if (result.kind !== 'connector-reply-unsent') {
       throw new Error('journal reader returned no unsent answer check')

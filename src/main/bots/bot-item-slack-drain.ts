@@ -50,6 +50,7 @@ export class BotItemSlackDrain {
       receipts: new Map(),
       noted: new Set(),
       deferred: new Set(),
+      settleGen: 0,
       confirmTimers: new Map(),
       confirmGen: new Map()
     }
@@ -61,6 +62,8 @@ export class BotItemSlackDrain {
   onHello = () => {
     if (!this.disposed) {
       this.rt.retries.clear()
+      this.rt.deferred.clear()
+      this.rt.settleGen += 1
       this.backoff?.timer.cancel()
       this.backoff = null
       this.nudge()
@@ -68,7 +71,11 @@ export class BotItemSlackDrain {
   }
 
   onConversationSettled(externalId?: string): void {
-    if (this.disposed || this.rt.deferred.size === 0) {
+    if (this.disposed) {
+      return
+    }
+    this.rt.settleGen += 1
+    if (this.rt.deferred.size === 0) {
       return
     }
     if (externalId === undefined) {
@@ -210,15 +217,9 @@ export class BotItemSlackDrain {
     if (!store || !hostId || this.rt.stale(epoch, signal)) {
       return
     }
-    const ctx: DrainPassCtx = {
-      rt: this.rt,
-      store,
-      accountId,
-      epoch,
-      signal,
-      deferredInPass: new Set()
-    }
+    const ctx: DrainPassCtx = { rt: this.rt, store, accountId, epoch, signal }
     const seen = new Set<string>()
+    const openExternalIds = new Set<string>()
     for (let afterUid = '', afterCycle = 0; ;) {
       const page = await store.slackIntentsDirtyPage(accountId, hostId, afterUid, afterCycle, 100)
       if (page.length === 0 || this.rt.stale(epoch, signal)) {
@@ -227,6 +228,9 @@ export class BotItemSlackDrain {
       const byItem = new Map<string, BotItemSlackIntentRecord[]>()
       for (const r of page) {
         seen.add(revKey(r.itemUid, r.cycle, r.revision))
+        if (r.state === 'open') {
+          openExternalIds.add(r.externalId)
+        }
         const list = byItem.get(r.itemUid) ?? []
         list.push(r)
         byItem.set(r.itemUid, list)
@@ -254,6 +258,9 @@ export class BotItemSlackDrain {
                     this.rt.retries.delete(k)
                   }
                 }
+                if (i.state === 'open' && this.rt.deferred.has(i.externalId)) {
+                  break
+                }
                 const retry = this.rt.retries.get(rKey)
                 const blocked = retry && (retry.exhausted || retry.nextAt > this.rt.now())
                 const fn = i.state === 'terminal' ? executeTerminalIntent : executeOpenIntent
@@ -277,7 +284,7 @@ export class BotItemSlackDrain {
     }
     if (!this.rerun) {
       for (const ext of this.rt.deferred) {
-        if (!ctx.deferredInPass.has(ext)) {
+        if (!openExternalIds.has(ext)) {
           this.rt.deferred.delete(ext)
         }
       }

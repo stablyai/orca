@@ -179,17 +179,17 @@ export class ConnectorTurnEvents {
         if (isTurnEnded(item)) {
           installedLeaveLines()?.turnEndsTaken([item])
         }
-        settledSlackExternalIds([item]).forEach((id) => this.replyDeps.onRepliesSettled?.(id))
         // A reply refused as invalid can't succeed as sent under this hello: it stays in flight
         // until the next one (its row stays unsent). Any other refusal (a 413, or a 503 outcome
         // that doesn't stand yet) goes again later.
         if (failure?.status === 400) {
           replyDeliveryIds([item]).forEach((id) => this.setAside.add(id))
-          return
+        } else {
+          // A sibling of a held reply (one answer split across events) leaves the held ids held.
+          this.replies.forget(replyDeliveryIds([item]).filter((id) => !this.setAside.has(id)))
+          this.replies.retryLater()
         }
-        // A sibling of a held reply (one answer split across events) leaves the held ids held.
-        this.replies.forget(replyDeliveryIds([item]).filter((id) => !this.setAside.has(id)))
-        this.replies.retryLater()
+        settledSlackExternalIds([item]).forEach((id) => this.replyDeps.onRepliesSettled?.(id))
       }
     })
   }
@@ -364,6 +364,10 @@ export class ConnectorTurnEvents {
     source: string
     externalId: string
   }): boolean => this.outbox.holds((e) => isReplyOrTurnEndFor(e, conversation))
+
+  /** Delivery ids of replies refused as invalid under the current hello. */
+  readonly setAsideReplyIds = (): readonly string[] =>
+    this.setAside.size === 0 ? [] : [...this.setAside]
 
   readonly refused = (stamp: ConnectorStamp, failure?: ConnectorFailure): ConnectorEvent | null =>
     this.outbox.refused(stamp, failure)

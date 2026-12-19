@@ -78,7 +78,7 @@ export class ChatTurns {
   }
 
   /** Whether a turn is running or still asynchronously settling its end on `paneKey`. */
-  turnBusy = (paneKey: string): boolean =>
+  readonly turnBusy = (paneKey: string): boolean =>
     this.turnOf(paneKey) !== null || this.settling.has(paneKey)
 
   private readonly notifySettled = (link: ExternalConversationLink | undefined): void =>
@@ -171,6 +171,9 @@ export class ChatTurns {
     if (lead.state !== 'working') {
       if (this.workers.hasTasks(paneKey)) {
         void this.workers.check(paneKey, 'tasks')
+      }
+      if (previous === 'working' && !this.turnBusy(paneKey)) {
+        this.notifySettled(linked.link)
       }
       return
     }
@@ -272,49 +275,44 @@ export class ChatTurns {
       at: news.at
     }
     const live = () => generation === this.generation
-    const finishSettling = this.settling.begin(
-      paneKey,
-      () => live() && this.notifySettled(linked.link)
-    )
-    const track = (work: Promise<unknown>) => void work.finally(finishSettling)
-    this.startedAt.delete(paneKey)
-    this.dates.endedTurn(paneKey)
-    const heard = this.told.delete(paneKey) || origin === 'delivery'
-    const adopted = this.prompts.adopted.delete(paneKey)
-    const persistedAdopted = linked.link.adoptedTurn
-    if (persistedAdopted) {
-      this.deps.keepAdoptedTurn(linked, undefined)
-    }
-    const end: ChatTurnEnd = {
-      ended,
-      news,
-      agent: liveLinkAgent(this.deps.agentOf, linked.link),
-      emit: this.deps.emit,
-      turnFor: chatTurnFor(origin, this.deps.actsForOf?.(news.sessionId)),
-      workersChecked: () => this.workers.check(paneKey, 'turn-ended'),
-      current: live,
-      leave: turnLeave(linked.link, ended.turnId, this.deps.leaveLines, live)
-    }
-    // A synced Orca-typed turn the thread didn't hear posts its reply too.
-    if (mirrored && !heard) {
-      return track(endMirroredTurn(end, mirrored, linked.link))
-    }
-    // Someone in the thread spoke during it: the thread mirrors the chat, so it gets the answer
-    // whatever opened the turn.
-    if (adopted && !heard) {
-      end.leave.settle()
-      return track(endAdoptedTurn(end, this.deps.promptsAudience))
-    }
-    // A turn begun in Orca never reached the conversation, so its end doesn't either.
-    if (shared && !heard && !persistedAdopted) {
-      end.leave.settle()
-      return finishSettling()
-    }
-    track(
-      news.readTurn().then((turn) =>
+    const settle = this.settling.begin(paneKey, () => live() && this.notifySettled(linked.link))
+    try {
+      this.startedAt.delete(paneKey)
+      this.dates.endedTurn(paneKey)
+      const heard = this.told.delete(paneKey) || origin === 'delivery'
+      const adopted = this.prompts.adopted.delete(paneKey)
+      const persistedAdopted = linked.link.adoptedTurn
+      if (persistedAdopted) {
+        this.deps.keepAdoptedTurn(linked, undefined)
+      }
+      const end: ChatTurnEnd = {
+        ended,
+        news,
+        agent: liveLinkAgent(this.deps.agentOf, linked.link),
+        emit: this.deps.emit,
+        turnFor: chatTurnFor(origin, this.deps.actsForOf?.(news.sessionId)),
+        workersChecked: () => this.workers.check(paneKey, 'turn-ended'),
+        current: live,
+        leave: turnLeave(linked.link, ended.turnId, this.deps.leaveLines, live)
+      }
+      // A synced Orca-typed turn the thread didn't hear posts its reply too.
+      if (mirrored && !heard) {
+        return settle.track(endMirroredTurn(end, mirrored, linked.link))
+      }
+      // Someone in the thread spoke during it: the thread mirrors the chat, so it gets the answer
+      // whatever opened the turn.
+      if (adopted && !heard) {
+        end.leave.settle()
+        return settle.track(endAdoptedTurn(end, this.deps.promptsAudience))
+      }
+      // A turn begun in Orca never reached the conversation, so its end doesn't either.
+      if (shared && !heard && !persistedAdopted) {
+        end.leave.settle()
+        return settle.finish()
+      }
+      settle.track(
         settleReadTurnEnd({
           end,
-          turn,
           linked,
           origin,
           paneKey,
@@ -322,19 +320,20 @@ export class ChatTurns {
           persistedAdopted,
           mirrored,
           links: readOnce(() => this.toldLinks.next(paneKey, linked.link)),
-          replyFill: this.deps.replyFill?.(),
-          currentLink: () => this.deps.linkedFor(paneKey),
-          promptsAudience: this.deps.promptsAudience,
-          enqueueLocalTurnReply: this.deps.enqueueLocalTurnReply
+          deps: this.deps
         })
       )
-    )
+    } catch (error) {
+      settle.finish()
+      throw error
+    }
   }
 
   /** Signed out or another account: a turn end still being read reaches no one. */
   reset(): void {
     this.generation += 1
     this.dates.clear()
+    this.settling.clear()
     this.clear()
   }
 
@@ -343,7 +342,6 @@ export class ChatTurns {
   clear(): void {
     this.dates.gap()
     this.startedAt.clear()
-    this.settling.clear()
     this.told.clear()
     this.prompts.clear()
     this.toldLinks.clear()

@@ -164,7 +164,7 @@ export async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<b
     )
   }
   if (rt.deps.replyPending) {
-    rt.deferred.add(i.externalId)
+    const gen = rt.settleGen
     let pending: boolean
     try {
       pending = await rt.deps.replyPending(link)
@@ -178,8 +178,11 @@ export async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<b
       return false
     }
     if (pending) {
-      rt.deferred.add(i.externalId)
-      ctx.deferredInPass.add(i.externalId)
+      if (gen !== rt.settleGen) {
+        rt.requestRerun()
+      } else {
+        rt.deferred.add(i.externalId)
+      }
       rt.retries.delete(rKey)
       return false
     }

@@ -672,4 +672,59 @@ describe('durable Slack item-ask drain and path sanitization', () => {
     expect(store.slackIntentsDirty()).toEqual([])
     ;[drain, store].forEach((x) => x.dispose())
   })
+
+  it('skips already-deferred open intents on unrelated nudges without store or probe RPCs, and re-probes on hello', async () => {
+    const { store } = openDb({ slackIntentsEnabled: true })
+    for (let k = 0; k < 20; k++) {
+      const uid = addItem(store, `Deferred ${k}`, ORIGIN, 1000 + k)
+      store.set(uid, { status: 'needs_you', comment: `Ask ${k}?` }, BOT, 2000 + k)
+    }
+
+    const calls = { get: 0, events: 0, link: 0, probe: 0 }
+    let pending = true
+    const trackedRemote: BotItemsRemote =
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Proxy counts store calls while delegating to the real BotItemsStore.
+      new Proxy(
+        {},
+        {
+          get: (_t, prop: string | symbol) =>
+            prop === 'then'
+              ? undefined
+              : async (...a: unknown[]) => {
+                  if (prop === 'get') {
+                    calls.get += 1
+                  } else if (prop === 'events') {
+                    calls.events += 1
+                  }
+                  const fn = Reflect.get(store, prop)
+                  return typeof fn === 'function' ? fn.apply(store, a) : undefined
+                }
+        }
+      ) as BotItemsRemote
+
+    const { drain, requests } = makeDrain(() => store, {
+      existingStore: async () => trackedRemote,
+      linkOfChat: async () => ((calls.link += 1), LIVE_LINK),
+      replyPending: () => ((calls.probe += 1), pending)
+    })
+
+    drain.nudge()
+    await flush(40)
+    expect(requests).toEqual([])
+
+    // Unrelated item-change nudge skips all 20 deferred open intents before any RPC or probe.
+    calls.get = calls.events = calls.link = calls.probe = 0
+    drain.nudge()
+    await flush(40)
+    expect(calls).toEqual({ get: 0, events: 0, link: 0, probe: 0 })
+    expect(requests).toEqual([])
+
+    // Reconnect (onHello) clears deferred state and posts once no longer pending.
+    pending = false
+    drain.onHello()
+    await flush(60)
+    expect(requests).toHaveLength(20)
+    expect(store.slackIntentsDirty()).toEqual([])
+    ;[drain, store].forEach((x) => x.dispose())
+  })
 })

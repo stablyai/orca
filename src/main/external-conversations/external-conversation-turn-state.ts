@@ -104,31 +104,45 @@ function journalTurnOpening({
   return body?.kind === 'message' && stamps ? 'local' : 'unknown'
 }
 
-/** Tracks asynchronously settling turn ends per pane without leaking across watch clears. */
+/** Tracks asynchronously settling turn ends per pane; each release is idempotent and scoped to its reset epoch. */
 export class TurnEndSettler {
-  private clearGen = 0
-  private readonly counts = new Map<string, number>()
+  private counts = new Map<string, number>()
 
-  has = (paneKey: string): boolean => this.counts.has(paneKey)
+  has(paneKey: string): boolean {
+    return this.counts.has(paneKey)
+  }
 
-  begin(paneKey: string, onDone: () => void): () => void {
-    const gen = this.clearGen
-    this.counts.set(paneKey, (this.counts.get(paneKey) ?? 0) + 1)
-    return () => {
-      if (gen === this.clearGen) {
-        const next = (this.counts.get(paneKey) ?? 0) - 1
-        if (next > 0) {
-          this.counts.set(paneKey, next)
-        } else {
-          this.counts.delete(paneKey)
-        }
+  begin(
+    paneKey: string,
+    onDone: () => void
+  ): { finish: () => void; track: (work: Promise<unknown>) => void } {
+    const counts = this.counts
+    counts.set(paneKey, (counts.get(paneKey) ?? 0) + 1)
+    let done = false
+    const finish = () => {
+      if (done) {
+        return
+      }
+      done = true
+      const next = (counts.get(paneKey) ?? 0) - 1
+      if (next > 0) {
+        counts.set(paneKey, next)
+      } else {
+        counts.delete(paneKey)
       }
       onDone()
+    }
+    return {
+      finish,
+      track: (work) => {
+        void work
+          .catch((error: unknown) => console.warn('[connector] settling turn end failed', error))
+          .finally(finish)
+      }
     }
   }
 
   clear(): void {
-    this.clearGen += 1
-    this.counts.clear()
+    this.counts = new Map()
   }
 }

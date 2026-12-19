@@ -59,6 +59,8 @@ export type JournalSqlDatabaseRead =
       sessionId: string
       conversation: { source: string; externalId: string }
       turnStartedAt?: number
+      account?: string
+      excludeDeliveryIds?: readonly string[]
     }
   | { kind: 'stored-output-prepare-oversized'; rowid: number }
   | { kind: 'usage-limit-chats'; sessionIds: readonly string[] }
