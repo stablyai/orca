@@ -1,6 +1,7 @@
 import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import {
+  quickCommandOptions,
   flattenTerminalQuickCommand,
   isTerminalAgentQuickCommand,
   supportsTerminalAgentQuickCommand
@@ -22,6 +23,7 @@ export type MobileQuickCommandLaunch = {
   agent?: TuiAgent
   options: {
     agentPrompt?: string
+    sessionOptions?: { model?: string; effort?: string }
     startupCommand?: string
     startupCommandDelivery?: 'shell-ready'
     initialPrompt?: string
@@ -37,7 +39,13 @@ export function buildMobileQuickCommandLaunch(
     if (!command.prompt.trim() || !supportsTerminalAgentQuickCommand(command.agent)) {
       return null
     }
-    return { agent: command.agent, options: { agentPrompt: command.prompt } }
+    return {
+      agent: command.agent,
+      options: {
+        agentPrompt: command.prompt,
+        ...(command.model || command.effort ? { sessionOptions: quickCommandOptions(command) } : {})
+      }
+    }
   }
   if (!command.command.trim()) {
     return null

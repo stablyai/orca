@@ -6,6 +6,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import {
   getTerminalQuickCommandAction,
+  quickCommandOptions,
   getTerminalQuickCommandScope,
   isTerminalAgentQuickCommand,
   supportsTerminalAgentQuickCommand
@@ -152,6 +153,7 @@ export function TerminalQuickCommandDialog({
           label: draft.label.trim(),
           action: 'agent-prompt',
           agent: draft.agent,
+          ...quickCommandOptions(draft),
           prompt: draft.prompt.trimEnd(),
           scope: selectedScope
         }

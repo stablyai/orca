@@ -25,6 +25,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 type Props = {
   visible: boolean
   onClose: () => void
+  worktreeId: string
   client: RpcClient | null
   repoId: string | null
   repoName: string | null
@@ -36,6 +37,7 @@ type Props = {
 type SheetView = 'list' | 'editor' | 'agent'
 
 export function QuickCommandsSheet({
+  worktreeId,
   visible,
   onClose,
   client,
@@ -61,14 +63,16 @@ export function QuickCommandsSheet({
   const editorGenerationRef = useRef(0)
   const sentCommandIdRef = useRef<string | null>(null)
 
-  const previousSurface = useRef({ visible, client, repoId })
+  const previousSurface = useRef({ visible, client, repoId, worktreeId })
   useLayoutEffect(() => {
     const contextChanged =
-      previousSurface.current.client !== client || previousSurface.current.repoId !== repoId
+      previousSurface.current.client !== client ||
+      previousSurface.current.repoId !== repoId ||
+      previousSurface.current.worktreeId !== worktreeId
     if (visible !== previousSurface.current.visible || contextChanged) {
       draftRevisionRef.current += 1
       editorGenerationRef.current += 1
-      previousSurface.current = { visible, client, repoId }
+      previousSurface.current = { visible, client, repoId, worktreeId }
       if (contextChanged) {
         saveOwnerRef.current = null
         setSaving(false)
@@ -79,7 +83,7 @@ export function QuickCommandsSheet({
         setDraft(null)
       }
     }
-  }, [visible, client, repoId])
+  }, [visible, client, repoId, worktreeId])
 
   const scoped = useMemo(() => {
     const matching = commands.filter((command) =>
@@ -247,6 +251,8 @@ export function QuickCommandsSheet({
 
       {view === 'editor' && draft ? (
         <QuickCommandEditorForm
+          client={client}
+          worktreeId={worktreeId}
           draft={draft}
           error={error}
           repoId={repoId}
@@ -268,7 +274,11 @@ export function QuickCommandsSheet({
           selected={draft.agent}
           onSelect={(agent) => {
             draftRevisionRef.current += 1
-            setDraft((current) => (current ? { ...current, agent } : current))
+            setDraft((current) =>
+              current && current.agent !== agent
+                ? { ...current, agent, model: undefined, effort: undefined }
+                : current
+            )
             setView('editor')
           }}
         />
