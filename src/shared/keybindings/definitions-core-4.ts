@@ -57,6 +57,26 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+F'])
   },
   {
+    id: 'chat.openModelPicker',
+    title: 'Open model and effort picker',
+    group: 'Chat',
+    scope: 'chat',
+    runsInChatPrompt: true,
+    searchKeywords: [
+      'shortcut',
+      'chat',
+      'model',
+      'effort',
+      'picker',
+      'reasoning',
+      'switch',
+      'harness',
+      'composer'
+    ],
+    // Why: ship unbound like workspace.openBoard and sidebar.childWorkspaces.toggle so no existing chord is claimed on any platform.
+    defaultBindings: platformBindings([])
+  },
+  {
     id: 'terminal.toggleNativeChat',
     title: 'Switch between Chat UI and terminal',
     group: 'Chat',
