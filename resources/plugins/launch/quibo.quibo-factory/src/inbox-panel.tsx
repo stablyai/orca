@@ -14,6 +14,7 @@ import {
 } from 'orca'
 import { Compose } from './inbox-compose'
 import type { Inbox } from './inbox-protocol'
+import { startLiveReload } from './live-reload'
 import { Threads } from './inbox-threads'
 import { SampleNotice } from './sample-notice'
 import { groupThreads } from './thread-grouping'
@@ -36,6 +37,7 @@ async function load(): Promise<void> {
 export function setup(): void {
   watchOutage(load)
   void load()
+  startLiveReload(load, () => plugin.request('messages-revision', null), 5_000)
 }
 
 export default function InboxPanel() {
