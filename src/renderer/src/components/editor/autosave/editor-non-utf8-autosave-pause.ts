@@ -1,25 +1,42 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { basename } from '@/lib/path'
+import { canonicalExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison as normalizeAbsolutePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
+import { resolveEditorModelOwner } from '../model-lifetime/identity/editor-model-owner'
+import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 
-type PausedFile = Pick<OpenFile, 'filePath' | 'runtimeEnvironmentId'>
+type PausedFile = Pick<
+  OpenFile,
+  'filePath' | 'worktreeId' | 'runtimeEnvironmentId' | 'operationProvenance' | 'externalSshTargetId'
+>
 
 // Why: autosave must not convert a non-UTF-8 file unasked; a confirmed explicit save lifts the pause.
 const pausedFiles = new Set<string>()
 
-function pauseKey(file: PausedFile): string {
-  return `${file.runtimeEnvironmentId?.trim() || 'client'}::${normalizeAbsolutePathForComparison(file.filePath)}`
+function pauseKey(file: PausedFile, state: WorktreeOperationRouteState): string {
+  const owner = resolveEditorModelOwner(file, state)
+  return JSON.stringify([
+    owner.environmentId,
+    canonicalExecutionHostId(owner.hostId),
+    normalizeAbsolutePathForComparison(file.filePath)
+  ])
 }
 
-export function isAutosavePausedForNonUtf8File(file: PausedFile): boolean {
-  return pausedFiles.size > 0 && pausedFiles.has(pauseKey(file))
+export function isAutosavePausedForNonUtf8File(
+  file: PausedFile,
+  state: WorktreeOperationRouteState
+): boolean {
+  return pausedFiles.size > 0 && pausedFiles.has(pauseKey(file, state))
 }
 
 /** Tells the user once per pause, so a refused autosave never repeats as a loop of notices. */
-export function pauseAutosaveForNonUtf8File(file: PausedFile): void {
-  const key = pauseKey(file)
+export function pauseAutosaveForNonUtf8File(
+  file: PausedFile,
+  state: WorktreeOperationRouteState
+): void {
+  const key = pauseKey(file, state)
   if (pausedFiles.has(key)) {
     return
   }
@@ -33,18 +50,24 @@ export function pauseAutosaveForNonUtf8File(file: PausedFile): void {
   )
 }
 
-export function resumeAutosaveForNonUtf8File(file: PausedFile): void {
-  pausedFiles.delete(pauseKey(file))
+export function resumeAutosaveForNonUtf8File(
+  file: PausedFile,
+  state: WorktreeOperationRouteState
+): void {
+  pausedFiles.delete(pauseKey(file, state))
 }
 
 /** Close, reload or discard ends paused edits; later edits must ask the host again. */
 export function releaseNonUtf8PausesWithoutDirtyTab(
-  openFiles: readonly (PausedFile & Pick<OpenFile, 'isDirty'>)[]
+  openFiles: readonly (PausedFile & Pick<OpenFile, 'isDirty'>)[],
+  state: WorktreeOperationRouteState
 ): void {
   if (pausedFiles.size === 0) {
     return
   }
-  const dirty = new Set(openFiles.filter((file) => file.isDirty).map(pauseKey))
+  const dirty = new Set(
+    openFiles.filter((file) => file.isDirty).map((file) => pauseKey(file, state))
+  )
   for (const key of pausedFiles) {
     if (!dirty.has(key)) {
       pausedFiles.delete(key)
