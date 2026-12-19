@@ -1661,7 +1661,7 @@
     "artifacts": {
       "teamDisabled": "アーティファクトの共有はチームによってオフにされています。",
       "hostReadFailed": "{{host}} からアーティファクトの公開設定を読み込めませんでした。",
-      "hostUnsupported": "{{host}} ではアーティファクトを公開できません。"
+      "hostUnsupported": "{{host}} でアーティファクトを公開するには、新しい Orca が必要です。{{host}} の Orca を更新してください。"
     },
     "navigation": {
       "browse": "設定を一覧表示",
@@ -1993,7 +1993,7 @@
     },
     "shareSkills": {
       "hostReadFailed": "{{host}} からスキル公開設定を読み込めませんでした。",
-      "hostUnsupported": "{{host}} ではスキル公開を利用できません。"
+      "hostUnsupported": "{{host}} でスキルを共有するには、新しい Orca が必要です。{{host}} の Orca を更新してください。"
     },
     "linkedAccounts": {
       "unlink": "連携を解除",

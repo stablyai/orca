@@ -2169,7 +2169,7 @@
     "artifacts": {
       "teamDisabled": "Le partage d’artefacts est désactivé par votre équipe.",
       "hostReadFailed": "Impossible de charger les paramètres de publication d’artefacts depuis {{host}}.",
-      "hostUnsupported": "La publication d’artefacts est indisponible sur {{host}}."
+      "hostUnsupported": "{{host}} a besoin d’une version plus récente d’Orca pour publier des artefacts. Mettez à jour Orca sur {{host}}."
     },
     "navigation": {
       "browse": "Parcourir les paramètres",
@@ -2694,7 +2694,7 @@
     },
     "shareSkills": {
       "hostReadFailed": "Impossible de charger les paramètres de publication de compétences depuis {{host}}.",
-      "hostUnsupported": "La publication de compétences est indisponible sur {{host}}."
+      "hostUnsupported": "{{host}} a besoin d’une version plus récente d’Orca pour partager des compétences. Mettez à jour Orca sur {{host}}."
     },
     "linkedAccounts": {
       "unlink": "Dissocier",
