@@ -20,7 +20,7 @@ const LOOK_IN_CHAT: ReadonlySet<ShortcutSendOutcome['kind']> = new Set([
 
 /**
  * Opens each send's Home once a launch, so a retry never takes the user off another screen, and once
- * more when the send is done with if that Home had no chat and the user hasn't left it.
+ * more when a send to that bot is done with if that Home had no chat and the user hasn't left it.
  */
 export function createShortcutHomeOpens(app: ShortcutHomeApp) {
   const asked = new Set<string>()
@@ -100,7 +100,8 @@ export function createShortcutHomeOpens(app: ShortcutHomeApp) {
       return latest
     },
     finished(send: ShortcutSend, outcome: ShortcutSendOutcome['kind']): void {
-      if (home?.send.id === send.id && LOOK_IN_CHAT.has(outcome)) {
+      // Any message to that bot will do: the one Home opened for may have been taken back.
+      if (home?.send.bot.id === send.bot.id && LOOK_IN_CHAT.has(outcome)) {
         home.finished = true
         openAgainIfDue()
       }

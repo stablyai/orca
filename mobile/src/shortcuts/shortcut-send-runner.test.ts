@@ -340,6 +340,19 @@ it('should not send when the computer is unpaired while the Home Chat is opening
   expect(finished).toEqual(['hello: unpaired'])
 })
 
+it('should not ask a removed computer for a Home Chat once the connection is up', async () => {
+  const host = computer()
+  const connect = holdHomeChat(host)
+  const finished = run(host)
+  queue('ada', 'hello')
+  await vi.advanceTimersByTimeAsync(0)
+  await mutateStoredHosts(() => [])
+  connect()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(host.opened).toBe(0)
+  expect(finished).toEqual(['hello: unpaired'])
+})
+
 it.each([
   ['gains', [], [AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY]],
   ['loses', [AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY], []]
@@ -397,6 +410,15 @@ it.each([
     expect(host.received[2]).toEqual(host.received[0])
   }
 )
+
+it('should remember the choice the computer knows when that answer is lost too', async () => {
+  const host = computer(() => (host.received.length > 3 ? 'taken' : 'lost'))
+  const finished = await loseOlderTry(host, [], [AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY])
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(finished).toEqual(['hello: delivered'])
+  expect(host.received).toHaveLength(4)
+  expect(host.received[3]).toEqual(host.received[0])
+})
 
 it('should not ask again when the refusal does not say the computer has the message', async () => {
   const host = computer(() => 'lost')

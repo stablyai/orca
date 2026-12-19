@@ -1,3 +1,4 @@
+import { AppState } from 'react-native'
 import { OrcaShortcuts } from '../../modules/orca-shortcuts/src/index'
 import { readAllListedHostBots, readHostBotsKeys, subscribeHostBots } from '../bots/host-bot-store'
 import { loadStoredHostProfiles } from '../host-catalog/host-metadata-store'
@@ -84,7 +85,14 @@ export function startShortcutBotSnapshot(hosts: ConnectedHosts): () => void {
       timer = setTimeout(save, SAVE_DELAY_MS)
     }
   }
+  // Nothing says a computer was renamed, so look as the user leaves, perhaps for Shortcuts.
+  const leaving = AppState.addEventListener('change', (state) => {
+    if (state !== 'active') {
+      save()
+    }
+  })
   const stops = [
+    () => leaving.remove(),
     subscribeHostBots(schedule),
     // An unpaired computer's client closes; nothing else says its bots should leave the list.
     hosts.subscribeAllHosts(schedule),

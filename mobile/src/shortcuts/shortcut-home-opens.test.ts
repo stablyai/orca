@@ -101,6 +101,26 @@ it('should leave another chat on the same computer alone when the message is del
   expect(opens).toHaveLength(1)
 })
 
+it('should open Home once more for the next message when the first was taken back', () => {
+  const { homes, opens, screen } = phone()
+  const second = send('second', 2)
+  homes.open(FIRST)
+  opens[0].answer(false)
+  homes.waiting([FIRST_TRIED, second])
+  homes.finished(FIRST_TRIED, 'withdrawn')
+  homes.open(second)
+  expect(opens).toHaveLength(1)
+  homes.finished(second, 'delivered')
+  expect(opens).toHaveLength(2)
+  expect(opens[1].current()).toBe(true)
+  screen.workspace = BEA_HOME
+  expect(opens[1].current()).toBe(false)
+  screen.workspace = ADA_HOME
+  opens[1].answer(false)
+  homes.finished(send('third', 3), 'delivered')
+  expect(opens).toHaveLength(2)
+})
+
 it('should leave the same workspace on another server alone when the message is delivered', () => {
   const { homes, opens, screen } = phone()
   homes.open(FIRST)

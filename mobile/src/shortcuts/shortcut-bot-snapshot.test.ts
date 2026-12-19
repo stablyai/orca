@@ -29,7 +29,16 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
   }
 }))
 vi.mock('expo-secure-store', () => ({ WHEN_UNLOCKED_THIS_DEVICE_ONLY: 0 }))
-vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
+const app = vi.hoisted((): { changed: (state: string) => void } => ({ changed: () => {} }))
+vi.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
+  AppState: {
+    addEventListener: (_type: string, listener: (state: string) => void) => {
+      app.changed = listener
+      return { remove: () => {} }
+    }
+  }
+}))
 
 import {
   createFakeRpcClient,
@@ -159,6 +168,13 @@ it('should rename the computer of bots not read since launch when it is renamed'
   expect(shortcutBotSnapshotSchema.parse(JSON.parse(saved.bots)).bots).toContainEqual({
     ...bot,
     computerName: 'Renamed Mac'
+  })
+  mac.name = 'Renamed again'
+  app.changed('inactive')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(shortcutBotSnapshotSchema.parse(JSON.parse(saved.bots)).bots).toContainEqual({
+    ...bot,
+    computerName: 'Renamed again'
   })
   stop()
 })

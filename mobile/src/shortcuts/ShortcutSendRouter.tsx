@@ -140,9 +140,9 @@ export function ShortcutSendRouter() {
     const homes = createShortcutHomeOpens({
       open: (send, current, opened) => {
         const place = botPlaceOf(send)
-        if (place) {
+        const stillPaired = () => !hostWasRemovedSince(send.bot.pairedHostId, send.createdAt)
+        if (place && stillPaired()) {
           const { botId: id, name, folderWorkspaceId } = send.bot
-          const stillPaired = () => !hostWasRemovedSince(place.pairedHostId, send.createdAt)
           app.current.openBotHome(
             place,
             { id, name, folderWorkspaceId },
