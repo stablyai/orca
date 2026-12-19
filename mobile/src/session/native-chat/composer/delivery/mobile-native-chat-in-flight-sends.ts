@@ -4,6 +4,8 @@ import {
   readMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs
 } from '../drafts/mobile-native-chat-draft-inputs'
+import { consumeMobileNativeChatDraftAnnotations } from '../annotations/mobile-native-chat-draft-annotations'
+import type { MobileNativeChatDraftAnnotation } from '../annotations/mobile-native-chat-annotations'
 import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
 import type { MobileNativeChatSendOrigin } from '../../transcript/sending/mobile-native-chat-pending-echo'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
@@ -23,6 +25,7 @@ type InFlightEntry = {
   held: boolean
   // Chip ids this send took; a sent send drops them in the same write that forgets it.
   carriedIds?: ReadonlySet<string>
+  carriedAnnotations?: readonly MobileNativeChatDraftAnnotation[]
 }
 const inFlightSends = new Map<string, InFlightEntry>()
 // Bumped when saved sends become claimable (a load brought them back or a hold let go).
@@ -69,6 +72,7 @@ export function beginMobileNativeChatInFlightSend(
   const carried = queued ?? extra.intent?.carried
   const id = queued?.id ?? createUuidV4()
   const targetSelection = extra.intent?.targetSelection ?? queued?.targetSelection
+  const carriedAnnotations = queued ? undefined : extra.intent?.annotations
   inFlightSends.set(id, {
     scope,
     held: true,
@@ -78,10 +82,19 @@ export function beginMobileNativeChatInFlightSend(
         (chip) => chip.id
       )
     ),
+    ...(carriedAnnotations && carriedAnnotations.items.length > 0
+      ? { carriedAnnotations: carriedAnnotations.items }
+      : {}),
     send: {
       id,
       kind,
       text,
+      ...(carriedAnnotations && carriedAnnotations.items.length > 0
+        ? {
+            composerText: carriedAnnotations.composerText,
+            annotations: carriedAnnotations.items
+          }
+        : {}),
       skills: queued?.skills ?? inputs.skills,
       images: (carried?.images ?? []).map(({ path }) => ({ path })),
       files: savedMobileNativeChatFiles(carried?.files ?? []),
@@ -109,6 +122,7 @@ export function settleMobileNativeChatInFlightSend(
   }
   inFlightSends.delete(id)
   const carried = entry.carriedIds
+  const carriedAnnotations = entry.carriedAnnotations
   // A sent send's chips leave the box in the same write, so a kill can't bring them back as a draft.
   if (outcome === 'sent' && carried && carried.size > 0) {
     updateMobileNativeChatDraftInputs(entry.scope, (inputs) => ({
@@ -116,6 +130,9 @@ export function settleMobileNativeChatInFlightSend(
       images: inputs.images.filter((image) => !carried.has(image.id)),
       files: inputs.files.filter((file) => !carried.has(file.id))
     }))
+  }
+  if (outcome === 'sent' && carriedAnnotations && carriedAnnotations.length > 0) {
+    consumeMobileNativeChatDraftAnnotations(entry.scope, carriedAnnotations)
   }
   saveMobileNativeChatDraft(entry.scope, 'immediate')
 }
