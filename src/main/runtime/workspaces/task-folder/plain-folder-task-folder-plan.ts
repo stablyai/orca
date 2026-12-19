@@ -10,33 +10,28 @@ import {
   computeWorkspaceRoot,
   getWorktreePathSettings
 } from '../../../ipc/worktrees/paths/worktree-logic'
-import { finishWorktreeNameSegment } from '../../../ipc/worktrees/paths/worktree-name-sanitization'
+import {
+  finishWorktreeBranchSegment,
+  finishWorktreeNameSegment,
+  sanitizeWorktreeBranchSegments
+} from '../../../ipc/worktrees/paths/worktree-name-sanitization'
 import { foldLatinAccents } from '../../../../shared/text/latin-accent-folding'
+import { clampUtf8TextPrefix } from '../../../../shared/text/utf8-byte-limits'
 import { resolveProjectPrimaryMembersForWorktree } from './project-worktree-companion-members'
 import { materializePlainFolderTaskFolder } from './plain-folder-task-folder'
 import { cleanupCompanionMembersForWorktree } from './project-worktree-companion-cleanup'
 
-type WorktreePathSettingsInput = Parameters<typeof getWorktreePathSettings>[1]
-
-function sanitizeWorkspaceSegment(raw: string, fallback: string): string {
-  const cleaned = foldLatinAccents(raw)
-    .trim()
-    .toLowerCase()
-    .replaceAll(/[\\/\s]+/g, '-')
-    .replaceAll(/[^a-z0-9._-]+/g, '-')
-  return finishWorktreeNameSegment(cleaned, process.platform) || fallback
+type WorktreePathSettingsInput = Parameters<typeof getWorktreePathSettings>[1] & {
+  refreshLocalBaseRefOnWorktreeCreate?: boolean
 }
 
-function sanitizeBranchName(raw: string, fallback: string): string {
-  const cleaned = foldLatinAccents(raw)
-    .trim()
-    .replaceAll(/\s+/g, '-')
-    .replaceAll(/[^a-zA-Z0-9._/-]+/g, '-')
-    .split('/')
-    .map((segment) => finishWorktreeNameSegment(segment, process.platform))
-    .filter(Boolean)
-    .join('/')
-  return cleaned || fallback
+// Why: ext4 caps a folder or ref file name at 255 UTF-8 bytes; this leaves room for a `-N` suffix and Git's `.lock`.
+const MAX_TASK_NAME_SEGMENT_BYTES = 240
+
+function clampTaskNameSegment(segment: string): string {
+  const prefix = clampUtf8TextPrefix(segment, MAX_TASK_NAME_SEGMENT_BYTES)
+  // Why: a cut before a combining mark would keep its base letter without the mark.
+  return /^\p{M}/u.test(segment.slice(prefix.length)) ? prefix.replace(/\P{M}\p{M}*$/u, '') : prefix
 }
 
 /** Computes a unique TaskFolder root path under the configured workspace root for a plain-folder project. */
@@ -49,8 +44,22 @@ export async function resolvePlainFolderTaskRootPath(args: {
   const pathSettings = getWorktreePathSettings(args.repo, args.settings)
   const workspaceRoot = computeWorkspaceRoot(args.repo.path, pathSettings)
   const shortId = args.fallbackId.replaceAll(/[^a-zA-Z0-9]/g, '').slice(0, 8) || 'task'
-  const baseSegment = sanitizeWorkspaceSegment(args.requestedName ?? '', `workspace-${shortId}`)
-  const baseBranchName = sanitizeBranchName(args.requestedName ?? '', `workspace-${shortId}`)
+  const fallbackName = `workspace-${shortId}`
+  const baseBranchName =
+    sanitizeWorktreeBranchSegments(foldLatinAccents(args.requestedName ?? ''), process.platform)
+      .split('/')
+      .map((segment) =>
+        finishWorktreeBranchSegment(clampTaskNameSegment(segment), process.platform)
+      )
+      .filter(Boolean)
+      .join('/') || fallbackName
+  // Why: deriving the folder from the branch means two names that share a branch also share a folder,
+  // so the EEXIST suffix below keeps the branch unique in every Git member too.
+  const baseSegment =
+    finishWorktreeNameSegment(
+      clampTaskNameSegment(baseBranchName.replaceAll('/', '-').toLowerCase()),
+      process.platform
+    ) || fallbackName
 
   await fs.mkdir(workspaceRoot, { recursive: true })
   let candidate = path.join(workspaceRoot, baseSegment)
@@ -83,21 +92,22 @@ export async function resolvePlainFolderTaskRootPath(args: {
 export async function maybeMaterializePlainFolderTaskFolder(args: {
   store: Parameters<typeof resolveProjectPrimaryMembersForWorktree>[0]
   repo: Repo
-  settings: WorktreePathSettingsInput & { refreshLocalBaseRefOnWorktreeCreate?: boolean }
+  settings: WorktreePathSettingsInput
   requestedName?: string
   baseBranch?: string
   memberBaseBranches?: Record<string, string>
-  refreshLocalBaseRefOnWorktreeCreate?: boolean
+  selectedGitMemberIds?: string[]
   fallbackId: string
 }): Promise<{
   taskFolderId: string
+  staleBaseWarning?: string
   taskFolderRoot: string
   members: TaskFolderMemberCheckout[]
 } | null> {
   if (getRepoExecutionHostId(args.repo) !== LOCAL_EXECUTION_HOST_ID) {
     return null
   }
-  const plan = resolveProjectPrimaryMembersForWorktree(args.store, args.repo)
+  const plan = resolveProjectPrimaryMembersForWorktree(args.store, args.repo, args)
   if (!plan) {
     return null
   }
@@ -112,9 +122,8 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
     taskRootPath,
     branchName,
     baseBranch: args.baseBranch,
-    memberBaseBranches: args.memberBaseBranches,
-    refreshLocalBaseRefOnWorktreeCreate:
-      args.refreshLocalBaseRefOnWorktreeCreate ?? args.settings.refreshLocalBaseRefOnWorktreeCreate
+    refreshRemoteBase: args.settings.refreshLocalBaseRefOnWorktreeCreate,
+    memberBaseBranches: args.memberBaseBranches
   })
 }
 

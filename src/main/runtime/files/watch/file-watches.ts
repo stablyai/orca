@@ -4,7 +4,7 @@ import {
 } from './file-watcher-leases'
 import {
   requireLocalRuntimeFileRoute,
-  requireRuntimeFileProvider,
+  requireRuntimeReadFileProvider,
   runtimeFileSshTargetId,
   resolveFileExplorerPath
 } from '../file-target'
@@ -44,12 +44,14 @@ export class RuntimeFileWatches {
   async readFileExplorerDir(
     worktreeSelector: string,
     relativePath: string,
-    options: { followSymlinks?: boolean } = {}
+    options: { followSymlinks?: boolean; allowProjectFolderLinks?: boolean } = {}
   ): Promise<DirEntry[]> {
     const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
     // Providers do not guarantee directory ordering.
     return sortDirEntries(
-      await requireRuntimeFileProvider(target, this.host).readDir(target.path, options)
+      await requireRuntimeReadFileProvider(target, this.host, {
+        allowProjectFolderLinks: options.allowProjectFolderLinks
+      }).readDir(target.path, { followSymlinks: options.followSymlinks })
     )
   }
 

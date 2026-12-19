@@ -12,7 +12,6 @@ import { titleAfterInferredInterrupt } from '../../../../../../shared/workspace-
 import { MANUAL_AGENT_COMMAND_MAX_CHARS } from './agent-command-inference-limit'
 import {
   CURSOR_AGENT_REATTACH_HEADER,
-  terminalOwnsDomFocus,
   hasCursorAgentReattachPayloadScreenSignal
 } from '../reattach/cursor-agent-reattach-screen'
 
@@ -258,11 +257,5 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
     // Why: ordinary shells can inherit stale ?25l/?1004h from replay bytes.
     // Preserve those modes only when reattach still looks agent-owned.
     return session.hasLiveAgentReattachSignal(imageTitle)
-  }
-  session.shouldSendFocusedAgentReattachFocusIn = (imageTitle?: string): boolean => {
-    return (
-      terminalOwnsDomFocus(session.pane.terminal) &&
-      session.shouldPreserveAgentReattachModes(imageTitle)
-    )
   }
 }

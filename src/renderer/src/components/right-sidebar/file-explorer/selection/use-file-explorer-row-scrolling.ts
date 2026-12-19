@@ -1,11 +1,12 @@
 import type { RefObject } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { DirCache } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import { useFileExplorerAutoReveal } from '../navigation/useFileExplorerAutoReveal'
 import { useFileExplorerReveal } from '../navigation/useFileExplorerReveal'
+import { appStoreActions } from '@/store/actions'
 
 const estimateFileExplorerRowHeight = (): number => 26
 
@@ -59,8 +60,8 @@ export function useFileExplorerRowScrolling({
   activeFileId,
   hasNameFilterQuery
 }: UseFileExplorerRowScrollingParams): UseFileExplorerRowScrollingResult {
-  const pendingExplorerReveal = useAppStore((s) => s.pendingExplorerReveal)
-  const clearPendingExplorerReveal = useAppStore((s) => s.clearPendingExplorerReveal)
+  const pendingExplorerReveal = useAppStoreKey('pendingExplorerReveal')
+  const clearPendingExplorerReveal = appStoreActions.clearPendingExplorerReveal
   const [flashingPath, setFlashingPath] = useState<string | null>(null)
   /** Include the scrollbar, which is outside Radix’s viewport. */
   const explorerShellRef = useRef<HTMLDivElement | null>(null)
@@ -86,8 +87,9 @@ export function useFileExplorerRowScrolling({
     count: totalCount,
     getScrollElement,
     estimateSize: estimateFileExplorerRowHeight,
-    overscan: 20,
-    getItemKey
+    overscan: 10,
+    getItemKey,
+    useFlushSync: false
   })
 
   const cancelRevealTimers = useFileExplorerReveal({

@@ -1,17 +1,17 @@
 import { List } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
 import { Button } from '../../ui/button'
 import { Label } from '../../ui/label'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { getWorkspaceCleanupSettingsSearchParts } from './workspace-cleanup-settings-search'
+import { useWorkspaceCleanupSettingsSearchParts } from './workspace-cleanup-settings-search'
+import { appStoreActions } from '@/store/actions'
 
 /** Deleting workspaces by hand, whether or not any rule is on. */
 export function WorkspaceCleanupManualSection(): React.JSX.Element {
   const t = useTranslate()
-  const openModal = useAppStore((state) => state.openModal)
-  const search = getWorkspaceCleanupSettingsSearchParts()
+  const openModal = appStoreActions.openModal
+  const search = useWorkspaceCleanupSettingsSearchParts()
   return (
     <SettingsGroup title={t('components.settings.workspaceCleanup.manual.title', 'Manual cleanup')}>
       <SearchableSetting {...search.review}>
@@ -23,7 +23,12 @@ export function WorkspaceCleanupManualSection(): React.JSX.Element {
             </Label>
             <p className="select-text text-xs text-muted-foreground">{search.review.description}</p>
           </div>
-          <Button variant="secondary" size="sm" onClick={() => openModal('workspace-cleanup')}>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="h-auto min-h-8 max-w-full whitespace-normal"
+            onClick={() => openModal('workspace-cleanup')}
+          >
             <List className="size-3.5" />
             {search.review.title}
           </Button>

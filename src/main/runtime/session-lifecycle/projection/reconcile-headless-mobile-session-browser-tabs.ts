@@ -21,10 +21,12 @@ import {
 } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import { toSshExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { RuntimeOwnedPtyCandidateCache } from './runtime-owned-pty-candidate-cache'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { SSH_PANE_RECOVERY_GRACE_MS } from '../../terminal/recovery/ssh-pane-recovery-window'
 import { findTerminalTabIdForLeaf } from '../../../persistence/terminal-topology/pane-ownership/terminal-topology-membership'
 import { isServeMintedPtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { browserPopupPageWebContentsId } from '../../../browser/guest-lifecycle/popups/browser-popup-page-id'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 import {
   collectRecentExpiredSshLeaseTabIdsForWorktree,
@@ -79,10 +81,17 @@ export abstract class OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs e
       )
     }
     const publishedBrowserTabs = this.buildHeadlessMobileSessionBrowserTabs(worktreeId)
-    // An attached renderer owns its browser rows; the client-page registry cannot retire them.
+    // An attached renderer owns its browser rows; client pages and main-owned popups retire from their own sources.
     const rendererBrowserTabs =
       windowOwns(worktreeId) && this.hasAuthoritativeWindow()
-        ? existingBrowserTabs.filter((tab) => tab.placement?.kind !== 'client')
+        ? existingBrowserTabs.filter(
+            (tab) =>
+              tab.placement?.kind !== 'client' &&
+              !(
+                typeof tab.browserPageId === 'string' &&
+                browserPopupPageWebContentsId(tab.browserPageId) !== null
+              )
+          )
         : []
     // Deduplicate overlapping sources by id; newly built rows replace retained rows.
     const liveById = new Map(
@@ -169,19 +178,13 @@ export abstract class OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs e
     return typeof ptyId === 'string' && parseAppSshPtyId(ptyId) !== null
   }
 
+  private readonly runtimeOwnedPtyCandidateCache = new RuntimeOwnedPtyCandidateCache()
+
   protected workspaceSessionHasRuntimeOwnedPtyCandidate(session: WorkspaceSessionState): boolean {
-    let expiredLeaseTabIdsByWorktree:
-      | ReadonlyMap<string, ReadonlySet<string | undefined>>
-      | undefined
-    const getExpired = () =>
-      (expiredLeaseTabIdsByWorktree ??= this.collectRecentExpiredSshLeaseTabIdsByWorktree())
-    return Object.entries(session.tabsByWorktree ?? {}).some(([worktreeId, tabs]) =>
-      this.workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate(
-        session,
-        worktreeId,
-        tabs,
-        getExpired
-      )
+    return this.runtimeOwnedPtyCandidateCache.hasCandidate(
+      session,
+      (ptyId) => this.isServeOrSshOwnedPtyId(ptyId),
+      () => this.collectRecentExpiredSshLeaseTabIdsByWorktree()
     )
   }
 

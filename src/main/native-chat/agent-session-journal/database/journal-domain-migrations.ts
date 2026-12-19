@@ -40,6 +40,7 @@ export function migrateJournalDomainSchema(db: Database.Database): void {
 }
 
 const ADDITIVE_COLUMNS = [
+  ['journal_items', 'launch_account_json', 'TEXT'],
   ['journal_items', 'output_blob', 'BLOB'],
   ['journal_items', 'wire_blob', 'BLOB'],
   ['journal_items', 'item_owner_json', 'TEXT'],

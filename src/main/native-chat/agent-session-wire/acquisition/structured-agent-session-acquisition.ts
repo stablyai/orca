@@ -1,3 +1,17 @@
+import { isStructuredAgentSessionStartupExpired } from '../startup/structured-agent-session-startup-attempt-contract'
+import {
+  heldStructuredAgentSessionAttachLock,
+  type StructuredAgentSessionAttachLock
+} from './structured-agent-session-attach-lock'
+import type {
+  StructuredAgentSessionAttachContext,
+  StructuredAgentSessionAttachOptions
+} from './structured-agent-session-attach-context'
+import type {
+  AgentSessionAttachResult,
+  AgentSessionMutationResult
+} from '../../../../shared/agent-session/agent-session-wire'
+import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { recordStructuredChatAgentStart } from '../../../telemetry/structured-chat-dispatch'
 import { takeProviderRelayRunPlacement } from '../../../provider-relay/app-provider-relays'
 import { takeProviderRelayFrontPin } from '../../../provider-relay/provider-relay-front-pins'
@@ -42,6 +56,7 @@ export async function acquireOwner(
   acquisitionGeneration: string
   accountHome?: AgentSessionAccountHome
   accountKey?: string
+  accountTarget?: string
 }> {
   const fence = record.lease.runtimeFence
   const spawnToken = record.lease.reservedSpawnToken
@@ -84,6 +99,9 @@ export async function acquireOwner(
     const acquired = await input.adapter
       .acquire({
         ...attempt,
+        restartAccountCurrent: input.restartAccountCurrent,
+        startedFor: input.startedFor,
+        passiveRelayRebind: input.passiveRelayRebind,
         ...(input.recordPhase ? { recordPhase: input.recordPhase } : {}),
         onSpawned: async (process) => {
           progress?.spawned()
@@ -116,23 +134,11 @@ export async function acquireOwner(
     ) {
       noteAgentProcessChat(acquired.process.pid, record.sessionId)
     }
-    const launchedAccountId = acquired.launchedAccountId ?? acquired.accountKey
     const proved = await input.store.proveOwner({
       sessionId: record.sessionId,
       fence,
       ...(acquired.link ? { link: acquired.link } : {}),
-      ...(acquired.accountHome ? { launchedAccountHome: acquired.accountHome } : {}),
-      ...(launchedAccountId ? { launchedAccountId } : {}),
-      ...(acquired.reattached ? { reattached: true as const } : {}),
-      ...(acquired.movedAccountHome ? { movedAccountHome: acquired.movedAccountHome } : {}),
-      ...(acquired.accountRecipe
-        ? {
-            accountAcquisition: {
-              generation: acquired.acquisitionGeneration,
-              recipe: acquired.accountRecipe
-            }
-          }
-        : {}),
+      launchAccount: acquired.launchAccount,
       now: input.now()
     })
     if (record.lease.claimStatus !== 'live') {
@@ -145,16 +151,62 @@ export async function acquireOwner(
         input.telemetryCaller ?? (() => input.callerKey)
       )
     }
+    const accountHome =
+      acquired.launchAccount.kind === 'kept'
+        ? proved.launchedAccount?.accountHome
+        : acquired.launchAccount.kind === 'fresh'
+          ? acquired.launchAccount.accountHome
+          : undefined
+    // Reattached children keep their proven launch account, not the selection resolved at reattach.
+    const accountKey =
+      acquired.launchAccount.kind === 'kept'
+        ? (acquired.launchAccount.keptAccountKey ??
+          (input.restartAccountCurrent ? acquired.accountKey : undefined))
+        : acquired.accountKey
+    const accountTarget =
+      acquired.launchAccount.kind === 'kept' ? undefined : acquired.accountTarget
     return {
       record: proved,
       acquisitionGeneration: acquired.acquisitionGeneration,
-      ...(acquired.accountHome ? { accountHome: acquired.accountHome } : {}),
-      ...(acquired.accountKey !== undefined ? { accountKey: acquired.accountKey } : {})
+      ...(accountHome ? { accountHome } : {}),
+      ...(accountKey !== undefined ? { accountKey } : {}),
+      ...(accountTarget !== undefined ? { accountTarget } : {})
     }
   } catch (error) {
     if (isAgentSessionPreSpawnError(error)) {
       throw error
     }
     return rethrowAfterAgentSessionAcquisitionCleanup(input.adapter, record.sessionId, error)
+  }
+}
+
+export const unsupportedAgentSessionAttach =
+  (): AgentSessionMutationResult<AgentSessionAttachResult> => ({
+    ok: false,
+    refusal: refuse(
+      'structured_agent_session_unsupported',
+      { reason: 'hostUnsupported' },
+      'This execution host cannot create the requested structured agent session.'
+    )
+  })
+
+export async function withAttachAbort<T>(
+  context: StructuredAgentSessionAttachContext,
+  sessionId: string,
+  options: StructuredAgentSessionAttachOptions,
+  run: (lock: StructuredAgentSessionAttachLock) => Promise<T>
+): Promise<T> {
+  // Register cancellation before any phase; background-start locks already registered their controller.
+  const acquire = options.lock ? null : context.runtimeState.acquireAborts.begin(sessionId)
+  const lock = options.lock ?? heldStructuredAgentSessionAttachLock(acquire?.signal)
+  try {
+    return await run(lock)
+  } finally {
+    acquire?.end()
+    if (isStructuredAgentSessionStartupExpired(lock.signal.reason)) {
+      options.onStartupExpired?.()
+    } else if (lock.signal.aborted) {
+      options.onAborted?.()
+    }
   }
 }

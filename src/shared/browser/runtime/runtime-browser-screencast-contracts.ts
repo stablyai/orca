@@ -79,6 +79,8 @@ export type BrowserScreencastViewportUpdateFailedResult = {
   requestId?: number
 }
 export type BrowserScreencastErrorResult = { type: 'error'; message: string }
+/** Clipboard text written by a site copy handler triggered by this viewer's input. */
+export type BrowserScreencastClipboardWriteResult = { type: 'clipboardWrite'; text: string }
 
 export const BROWSER_SCREENCAST_VIEWPORT_CHANNEL = 'browser:screencastViewportApplied'
 export const BROWSER_SCREENCAST_VIEWPORT_READY_CHANNEL = 'browser:screencastViewportReady'

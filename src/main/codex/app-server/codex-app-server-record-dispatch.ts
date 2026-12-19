@@ -14,6 +14,7 @@ import {
   classifyJsonRpcPrefix,
   type JsonRpcPrefix
 } from '../../../shared/json-stream/json-rpc-record-prefix'
+import { readOversizedResponse } from '../../../shared/json-stream/json-rpc-oversized-response'
 
 const OVERSIZED_REQUEST_ERROR_CODE = -32001
 const MAX_REMEMBERED_TIMEOUTS = 64
@@ -110,18 +111,34 @@ export function createCodexAppServerRecordDispatcher(input: {
     waiter.onReply?.(isProviderRecord(error) ? undefined : message.result)
     if (isProviderRecord(error)) {
       const detail = typeof error.message === 'string' ? error.message : 'unknown error'
+      // The daemon relay dropped this reply for size: the same failure as an unrelayed one.
+      const oversized = readOversizedResponse(error)
+      if (oversized) {
+        input.handlers.onUnhandledFrame?.('frame:oversized-response', {
+          reason: 'record-too-large',
+          ...oversized,
+          id: message.id,
+          method: waiter.method
+        })
+      }
       waiter.reject(
-        isCodexMethodNotFoundError(error)
-          ? new CodexAppServerUnsupportedError(
-              `codex app-server does not support ${waiter.method}: ${detail}`
-            )
-          : new CodexAppServerRequestError(
+        oversized
+          ? new CodexAppServerFrameSizeError(
               waiter.method,
-              typeof error.code === 'number' ? error.code : null,
-              `codex app-server ${waiter.method} failed: ${detail}`,
-              typeof error.message === 'string' ? error.message : undefined,
-              error.data
+              oversized.observedBytes,
+              oversized.maxBytes
             )
+          : isCodexMethodNotFoundError(error)
+            ? new CodexAppServerUnsupportedError(
+                `codex app-server does not support ${waiter.method}: ${detail}`
+              )
+            : new CodexAppServerRequestError(
+                waiter.method,
+                typeof error.code === 'number' ? error.code : null,
+                `codex app-server ${waiter.method} failed: ${detail}`,
+                typeof error.message === 'string' ? error.message : undefined,
+                error.data
+              )
       )
       return
     }

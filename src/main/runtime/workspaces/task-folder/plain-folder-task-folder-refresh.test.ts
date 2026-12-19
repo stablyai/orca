@@ -272,7 +272,7 @@ describe('plain-folder TaskFolder base refresh', () => {
     expect(ref(checkedOut, checkedOut.branch)).toBe(checkedOut.initial)
   })
 
-  it('does not fetch when opted out or when opening an existing task branch', async () => {
+  it('does not fetch when opted out or when refusing an existing task branch', async () => {
     const project = await fixture()
     const [disabled, existing] = await Promise.all([
       staleClone(project, 'disabled'),
@@ -283,13 +283,14 @@ describe('plain-folder TaskFolder base refresh', () => {
     expect(ref(disabled, 'refs/remotes/origin/main')).toBe(disabled.initial)
 
     git(existing.folder, 'branch', 'reuse')
-    const existingHeads = await createTask(project, [existing], true, 'reuse')
-    expect(existingHeads.get(existing.name)).toBe(existing.initial)
+    await expect(createTask(project, [existing], true, 'reuse')).rejects.toThrow(
+      'Branch "reuse" already exists'
+    )
     expect(ref(existing, existing.branch)).toBe(existing.initial)
     expect(ref(existing, 'refs/remotes/origin/main')).toBe(existing.initial)
   })
 
-  it('retains automatic tracking for an explicitly requested remote member base', async () => {
+  it('keeps a differently named task untracked for an explicitly requested remote member base', async () => {
     const project = await fixture()
     const remote = await staleClone(project, 'remote')
     const heads = await createTask(project, [remote], true, 'remote-override', {
@@ -299,7 +300,7 @@ describe('plain-folder TaskFolder base refresh', () => {
     expect(ref(remote, remote.branch)).toBe(remote.initial)
     expect(
       git(remote.folder, 'for-each-ref', '--format=%(upstream)', 'refs/heads/remote-override')
-    ).toBe('refs/remotes/origin/main')
+    ).toBe('')
   })
 
   it('keeps an explicitly qualified local member base instead of refreshing it', async () => {

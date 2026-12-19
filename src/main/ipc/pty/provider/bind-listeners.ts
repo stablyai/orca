@@ -12,7 +12,6 @@ import {
 } from './listener-lifecycle'
 import { localProvider } from './registry'
 import { clearProviderPtyState } from './state-cleanup'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { providerSnapshotRequiredPtys, visibleRendererPtys } from '../delivery/visibility-state'
 import { markPtyEscapeBoundaryUnknown } from '../delivery/pty-escape-boundary'
 import { discardPendingPtyDataAcrossGap } from '../delivery/accept'
@@ -34,16 +33,11 @@ export function bindProviderListeners(session: PtyIpcSession): void {
       // Before the window check: a headless host has no window, only remote streams.
       publishPtyEndpointLoss(payload.id)
       session.runtime?.notePtyEndpointLoss(payload.id, payload.lostConnection)
-      if (
-        !session.mainWindow ||
-        session.mainWindow.isDestroyed() ||
-        (typeof session.mainWindow.webContents.isDestroyed === 'function' &&
-          session.mainWindow.webContents.isDestroyed()) ||
-        !windowHearsPty(payload.id)
-      ) {
+      const slot = session.ptyWindowHolders.resolveLiveSlot(payload.id)
+      if (!slot || !windowHearsPty(payload.id)) {
         return
       }
-      session.mainWindow.webContents.send('pty:writeUnavailable', { id: payload.id })
+      slot.webContents.send('pty:writeUnavailable', { id: payload.id })
     }) ?? null
   )
 
@@ -115,7 +109,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
           invalidateHiddenRendererPtyTail(session, payload.id)
         }
         if (!payload.runtimeFed) {
-          const viewShown = ORCA_LAYOUT_OWNER_IS_MAIN && visibleRendererPtys.has(payload.id)
+          const viewShown = visibleRendererPtys.has(payload.id)
           clearProviderPtyState(payload.id, { exitProven: true })
           ptyOwnership.delete(payload.id)
           if (syntheticExit) {

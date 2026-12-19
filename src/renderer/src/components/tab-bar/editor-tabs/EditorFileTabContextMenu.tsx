@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/context-menu'
 import { useAppStore } from '@/store/index'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
 import { useTranslate } from '@/i18n/use-translate'
 import { LocalOnlyMenuHint } from '@/components/ui/local-only-menu-hint'
@@ -99,10 +100,10 @@ export function EditorFileTabContextMenu({
           return
         }
         skipMenuFocusRestoreRef.current = false
-        event.preventDefault()
-        // Open rename after menu autofocus closes; onSelect would let menu focus restoration blur-commit it immediately.
-        onActivate()
-        onOpenRenameInput()
+        restoreFocusOnClose(event, () => {
+          onActivate()
+          onOpenRenameInput()
+        })
       }}
     >
       <TabWorkspaceLayoutMenuSection
@@ -139,7 +140,7 @@ export function EditorFileTabContextMenu({
         }}
       />
       <ContextMenuSeparator />
-      <ContextMenuItem onSelect={() => !isPinned && onClose()} disabled={isPinned}>
+      <ContextMenuItem onSelect={onClose}>
         <X className="size-3.5" />
         {t('auto.components.tab.bar.EditorFileTabContextMenu.1ba8492c5b', 'Close')}
         {closeShortcut ? <ContextMenuShortcut>{closeShortcut}</ContextMenuShortcut> : null}

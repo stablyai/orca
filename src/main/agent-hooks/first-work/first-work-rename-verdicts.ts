@@ -36,20 +36,35 @@ export function verdictBuilders(
   worktreeId: string,
   deps: RenameErrorSink
 ): FirstWorkVerdictBuilders {
+  const logged = reportingVerdictBuilders((label, log) =>
+    console.info(`[auto-branch-rename] ${label} (${log}) for ${worktreeId}`)
+  )
   return {
+    ...logged,
     stop: (reason, log, clearError = false) => {
       if (clearError) {
         deps.setRenameError(worktreeId, null)
       }
-      console.info(`[auto-branch-rename] skip (${log}) for ${worktreeId}`)
+      return logged.stop(reason, log)
+    }
+  }
+}
+
+/** Builders that hand each verdict's log to `report` and leave the rename error alone. */
+export function reportingVerdictBuilders(
+  report: (label: 'skip' | 'retry-later' | 'failed', log: string) => void
+): FirstWorkVerdictBuilders {
+  return {
+    stop: (reason, log) => {
+      report('skip', log)
       return { outcome: { kind: 'ineligible', reason }, settles: true }
     },
     defer: (reason, log) => {
-      console.info(`[auto-branch-rename] retry-later (${log}) for ${worktreeId}`)
+      report('retry-later', log)
       return { outcome: { kind: 'deferred', reason }, settles: false }
     },
     failed: (log, settles) => {
-      console.info(`[auto-branch-rename] failed (${log}) for ${worktreeId}`)
+      report('failed', log)
       return { outcome: { kind: 'failed' }, settles }
     }
   }

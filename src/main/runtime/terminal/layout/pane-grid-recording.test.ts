@@ -2,10 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { PaneGridRecorder, startGridToRecord } from './pane-grid-recording'
 
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
-
 type Grid = { cols: number; rows: number }
 
 // One pane `tab:leaf` bound to terminal `pty-1`; `setPaneGrid` writes land in its saved grids.

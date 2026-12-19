@@ -1,12 +1,14 @@
-import { memo, useCallback, useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { memo, useCallback, useLayoutEffect, useMemo } from 'react'
+import { createWorktreePanePrewarm } from '@/lib/pane-manager/terminal-rendering/pane-webgl-prewarm'
+import { useShallow } from '@/store/shallow'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   findActivityTerminalPortal,
   type ActivityTerminalPortalTarget
 } from '../../activity/terminal-portal/activity-terminal-portal'
+import { getTerminalPrewarmWorktrees } from '../../terminal/worktree-prewarm/terminal-worktree-prewarm'
 import type { HiddenTerminalPrewarm } from '../controller/terminal-pane-types'
 import {
   shouldMountBackgroundWorktreeTab,
@@ -18,6 +20,8 @@ import { TerminalOverlaySlot } from './TerminalOverlaySlot'
 import { captureWorkspaceEmptiedReaction } from '../../../lib/workspace/tabs/close/workspace-emptied-reaction'
 import { TerminalRestoringPlaceholder } from './TerminalRestoringPlaceholder'
 import { useTerminalTabColdParking } from '../parking/lifecycle/use-terminal-tab-cold-parking'
+import { reportTerminalOverlayParkedVerdict } from '../../terminal/workspace-mounting/mounted-worktree-lru-eviction'
+import { appStoreActions } from '@/store/actions'
 
 type TerminalOverlayAssignment = {
   unifiedTabId: string
@@ -66,7 +70,8 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
   /** Grant global keyboard chords to one workspace even when another overlay workspace remains visible. */
   ownsNativeChatToggleShortcut?: boolean
 }): React.JSX.Element | null {
-  const { terminalTabs, unifiedTabs, groups, activeGroupId } = useAppStore(
+  const { terminalTabs, unifiedTabs, groups, activeGroupId } = useAppStoreFields(
+    ['tabsByWorktree', 'unifiedTabsByWorktree', 'groupsByWorktree', 'activeGroupIdByWorktree'],
     useShallow((state) => {
       const terminalTabs = state.tabsByWorktree[worktreeId]
       if (!terminalTabs?.length) {
@@ -80,8 +85,8 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
       }
     })
   )
-  const focusGroup = useAppStore((state) => state.focusGroup)
-  const consumeSuppressedPtyExit = useAppStore((state) => state.consumeSuppressedPtyExit)
+  const focusGroup = appStoreActions.focusGroup
+  const consumeSuppressedPtyExit = appStoreActions.consumeSuppressedPtyExit
 
   useNativeChatToggleShortcut(worktreeId, isWorktreeActive && ownsNativeChatToggleShortcut)
 
@@ -149,6 +154,46 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     parkedEquivalentMountTabIds
   })
 
+  useLayoutEffect(
+    () => reportTerminalOverlayParkedVerdict(worktreeId, parkedTerminalTabIds),
+    [worktreeId, parkedTerminalTabIds]
+  )
+
+  // Keep the same lease across title updates, including while a sibling hydrates scrollback.
+  const prewarmTabIds = useShallow((tabs: readonly TerminalTab[]) => {
+    if (!hiddenTerminalPrewarm || isWorktreeActive) {
+      return null
+    }
+    const ids = new Set<string>()
+    for (const { id } of tabs) {
+      if (
+        assignments.get(id)?.isActiveInGroup &&
+        shouldMountBackgroundWorktreeTab(backgroundMountTabIds, id) &&
+        !parkedTerminalTabIds.has(id) &&
+        !findActivityTerminalPortal(activityTerminalPortals, { worktreeId, tabId: id })
+      ) {
+        ids.add(id)
+      }
+    }
+    return ids
+  })(terminalTabs)
+
+  const prewarm = useMemo(() => {
+    if (!prewarmTabIds || !hiddenTerminalPrewarm) {
+      return null
+    }
+    if (hiddenTerminalPrewarm === 'layout') {
+      return 'layout'
+    }
+    const focus =
+      activeTerminalTabId && prewarmTabIds.has(activeTerminalTabId) ? activeTerminalTabId : null
+    return createWorktreePanePrewarm(focus, {
+      targetTabIds: prewarmTabIds,
+      isHovered: () => getTerminalPrewarmWorktrees().get(worktreeId)?.has('hover') === true,
+      onFocusedReady: hiddenTerminalPrewarm.onFocusedReady
+    })
+  }, [activeTerminalTabId, hiddenTerminalPrewarm, prewarmTabIds, worktreeId])
+
   if (!worktreePath) {
     return null
   }
@@ -193,7 +238,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
             isWorktreeActive={isWorktreeActive}
             isVisible={isVisible}
             isActive={isActive}
-            hiddenPrewarm={assignment?.isActiveInGroup === true ? hiddenTerminalPrewarm : null}
+            hiddenPrewarm={prewarmTabIds?.has(terminalTab.id) ? prewarm : null}
             unfocusedSplitGroup={groups.length > 1 && assignment?.groupId !== activeGroupId}
             activityTerminalPortal={activityTerminalPortal}
             onFocusOwningGroup={focusOwningGroup}

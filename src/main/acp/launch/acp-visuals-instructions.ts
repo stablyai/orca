@@ -5,6 +5,7 @@ import type { StructuredAgentSessionLogger } from '../../native-chat/agent-sessi
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
   NATIVE_CHAT_SCRATCH_DIR_ENV,
+  nativeChatSharedToolVisualsSection,
   nativeChatVisualsSection,
   withNativeChatVisualsEnv,
   type NativeChatVisualsLaunch
@@ -18,18 +19,26 @@ export function canLoadAcpVisuals(
   basis: { readOnly: ReadOnlySessionMode | null; toolFree: boolean }
 ): boolean {
   return (
-    !basis.readOnly && !basis.toolFree && (Boolean(spec.skillRoots) || visualsByInstructions(spec))
+    !basis.readOnly &&
+    !basis.toolFree &&
+    (Boolean(spec.skillRoots) ||
+      visualsByInstructions(spec) ||
+      spec.sharedToolProcess?.deliverVisuals === true)
   )
 }
 
 export type AcpVisualsLaunchFields = AcpInstructionsLaunchFields & {
   /** Per-chat directories granted to the session (such as the inline visuals scratch folder). */
   additionalDirectories?: readonly string[]
+  /** This chat's own inline visuals scratch folder, when visuals were prepared for the launch. */
+  visualsScratchFolder?: string
+  /** Per-chat inline visuals instructions published through a shared tool process plugin. */
+  sharedToolVisualsPrompt?: string
 }
 
 /** Bundles instruction/visual launch fields, per-chat CLI `--add-dir` paths, and visuals env hooks. */
 export function acpVisualsLaunch(
-  spec: Pick<AcpLaunchSpec, 'sharedServer'>,
+  spec: Pick<AcpLaunchSpec, 'sharedServer' | 'sharedToolProcess'>,
   instructions: AcpInstructionsLaunch | null,
   visuals: NativeChatVisualsLaunch | null
 ): {
@@ -39,12 +48,18 @@ export function acpVisualsLaunch(
   envToDelete: readonly string[]
 } {
   const dirs = visuals ? [visuals.folder] : undefined
+  const sharedToolVisualsPrompt =
+    spec.sharedToolProcess?.deliverVisuals && visuals
+      ? nativeChatSharedToolVisualsSection(visuals.skill, visuals.folder)
+      : undefined
   return {
-    // Shared servers serve multiple chats, so per-chat folders travel per session over ACP.
-    ...(!spec.sharedServer && dirs ? { cliDirs: dirs } : {}),
+    // Shared servers and shared tool processes serve multiple chats, so per-chat dirs never go on CLI argv.
+    ...(!spec.sharedServer && !spec.sharedToolProcess && dirs ? { cliDirs: dirs } : {}),
     fields: {
       ...acpInstructionsLaunchFields(instructions),
-      ...(dirs ? { additionalDirectories: dirs } : {})
+      ...(dirs ? { additionalDirectories: dirs } : {}),
+      ...(visuals ? { visualsScratchFolder: visuals.folder } : {}),
+      ...(sharedToolVisualsPrompt ? { sharedToolVisualsPrompt } : {})
     },
     applyEnv: (env) => withNativeChatVisualsEnv(env, visuals),
     // An inherited scratch directory belongs to a different chat.

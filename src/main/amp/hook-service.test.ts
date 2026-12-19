@@ -22,6 +22,7 @@ beforeEach(() => {
   pluginsDir = join(dir, '.config', 'amp', 'plugins')
   vi.stubEnv('HOME', dir)
   vi.stubEnv('USERPROFILE', dir)
+  vi.stubEnv('XDG_CONFIG_HOME', '')
   Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
 })
 
@@ -48,6 +49,17 @@ it('installs the plugin through a transient Windows rename EPERM', async () => {
   expect(vi.mocked(rename)).toHaveBeenCalledTimes(2)
   expect(readFileSync(join(pluginsDir, AMP_PLUGIN_FILE), 'utf8')).toContain(AMP_PLUGIN_MARKER)
   expect(readdirSync(pluginsDir).filter((name) => name.endsWith('.tmp'))).toEqual([])
+})
+
+it('installs the plugin under an absolute XDG_CONFIG_HOME like the Amp CLI', async () => {
+  const xdgPluginsDir = join(dir, 'xdg', 'amp', 'plugins')
+  vi.stubEnv('XDG_CONFIG_HOME', join(dir, 'xdg'))
+
+  expect((await new AmpHookService().install()).state).toBe('installed')
+  expect(readFileSync(join(xdgPluginsDir, AMP_PLUGIN_FILE), 'utf8')).toContain(AMP_PLUGIN_MARKER)
+
+  vi.stubEnv('XDG_CONFIG_HOME', 'relative-xdg')
+  expect(new AmpHookService().getStatus().configPath).toBe(join(pluginsDir, AMP_PLUGIN_FILE))
 })
 
 it('does not publish the plugin when hooks are disabled during the retry', async () => {

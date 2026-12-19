@@ -27,10 +27,18 @@ concurrency:
 jobs:
   contracts:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    name: contracts (${{ matrix.os }} ${{ matrix.shard }}/${{ matrix.shards }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # Unsharded macOS runs hit the 20-minute limit; shards keep each job well under it.
+        include:
+          - { os: ubuntu-latest, shard: 1, shards: 1 }
+          - { os: macos-latest, shard: 1, shards: 3 }
+          - { os: macos-latest, shard: 2, shards: 3 }
+          - { os: macos-latest, shard: 3, shards: 3 }
+          - { os: windows-latest, shard: 1, shards: 2 }
+          - { os: windows-latest, shard: 2, shards: 2 }
     # Operation-count and retention contracts, not wall-clock budgets: use the hosted images the cache warmers seed.
     runs-on: ${{ fromJSON('{"ubuntu-latest":"ubuntu-24.04","macos-latest":"macos-15","windows-latest":"windows-2022"}')[matrix.os] || matrix.os }}
     timeout-minutes: 20
@@ -46,7 +54,7 @@ jobs:
       # Ready PRs already run every performance contract on Linux in the full unit suite; skip duplicate Linux contracts on PRs.
       - name: Run operation-count and retention contracts
         if: github.event_name != 'pull_request' || matrix.os != 'ubuntu-latest'
-        run: pnpm test:perf:contracts --reporter=default --reporter=json --outputFile=performance-contracts.json
+        run: pnpm test:perf:contracts --shard=${{ matrix.shard }}/${{ matrix.shards }} --reporter=default --reporter=json --outputFile=performance-contracts.json
       # Source-only scan: identical on every OS, so run it once.
       - name: Audit production performance patterns
         if: always() && matrix.os == 'ubuntu-latest'
@@ -55,7 +63,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always() && (github.event_name != 'pull_request' || matrix.os != 'ubuntu-latest')
         with:
-          name: performance-contracts-${{ matrix.os }}
+          name: performance-contracts-${{ matrix.os }}-${{ matrix.shard }}-of-${{ matrix.shards }}
           path: performance-contracts.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v7

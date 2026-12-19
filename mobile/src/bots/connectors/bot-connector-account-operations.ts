@@ -105,7 +105,10 @@ const GoogleSignInStatus = z.looseObject({
   prompt: z
     .looseObject({ authorizeUrl: z.string(), redirectUri: z.string().optional() })
     .optional(),
-  error: z.string().optional()
+  error: z.string().optional(),
+  // An older or newer host may send neither or a shape this phone doesn't know: keep the status.
+  errorCode: z.string().optional().catch(undefined),
+  errorParams: z.record(z.string(), z.string()).optional().catch(undefined)
 })
 export const googleSignInStart = operation('google.signIn.start', GoogleSignInStatus)
 export const googleSignInWait = operation('google.signIn.wait', GoogleSignInStatus)

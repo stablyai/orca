@@ -208,6 +208,7 @@ export const QueuedMessagesSendAllParams = lazyZodSchema(() =>
       envelope: MutationEnvelope,
       batch: z
         .object({
+          liveTurnId: Identifier('Invalid turn id').optional(),
           revision: z.string().min(1).max(1024),
           messageIds: z.array(Identifier('Invalid queued message id')).min(2).max(16384)
         })
@@ -235,6 +236,13 @@ export const SetOptionParams = lazyZodSchema(() =>
     envelope: MutationEnvelope,
     key: Identifier('Invalid option key'),
     value: z.string().max(MAX_OPTION_LABEL)
+  })
+)
+
+export const SetTargetSelectionParams = lazyZodSchema(() =>
+  z.strictObject({
+    envelope: MutationEnvelope,
+    targetSelection: PickedAgent.extend({ options: AgentSessionOptions.optional() }).nullable()
   })
 )
 

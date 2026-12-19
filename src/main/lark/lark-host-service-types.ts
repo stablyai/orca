@@ -1,10 +1,29 @@
 // Dependencies the Feishu/Lark host service takes from its installer.
 import type { Bot } from '../../shared/bot-types'
+import type { LarkWsFailureReason } from '../../shared/connector-bot-lark-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import type { LarkCredentialStore } from './lark-credential-store'
+import type { LarkAppCredential, LarkCredentialStore } from './lark-credential-store'
+import type { LarkApiErrorRecord } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
+import type { LarkWsConnectionState, LarkWsHistoryEntry } from './lark-ws-manager'
+
+export type LarkAppRuntimeState = Omit<
+  LarkAppCredential,
+  'appSecret' | 'updatedAt' | 'installationId'
+> & {
+  wsState: LarkWsConnectionState
+  wsFailureReason?: LarkWsFailureReason
+  wsHistory: LarkWsHistoryEntry[]
+  apiErrors: LarkApiErrorRecord[]
+  pairingCode?: string
+  lastInboundMessageAt?: number
+}
+
+export type LarkOwnerPairedMetadata = {
+  botName?: string
+}
 
 export type LarkHostServiceDeps = {
   userDataPath: string
@@ -18,6 +37,14 @@ export type LarkHostServiceDeps = {
   domainOverride?: string
   now?: () => number
   connectRetryBaseMs?: number
+  failedRestartDelayMs?: number
   outboxRetryBaseMs?: number
-  onOwnerPaired?: (botId: string, appId: string, ownerOpenId: string) => Promise<void>
+  topicHistoryTimeoutMs?: number
+  onOwnerPaired?: (
+    botId: string,
+    appId: string,
+    ownerOpenId: string,
+    metadata?: LarkOwnerPairedMetadata
+  ) => Promise<void>
+  onStateChanged?: () => void
 }

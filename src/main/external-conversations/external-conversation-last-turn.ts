@@ -1,14 +1,23 @@
 // Which side began a linked chat's latest turn: its conversation, or someone in Orca.
-import type { ExternalConversationTurnSource } from '../../shared/connectors/external-conversation-link'
+import { isNativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
+import type {
+  ExternalConversationLink,
+  ExternalConversationTurnSource
+} from '../../shared/connectors/external-conversation-link'
 import type { AgentPaneWorkspace } from '../agent-hooks/observations/agent-transition-detector'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+import type { ConversationChat } from './external-conversation-chat'
 import { conversationOwnsTurn } from './external-conversation-chat-turns'
 import { opensConversationReport } from './external-conversation-turn-opener'
 import { readLinks, type ExternalConversationLinkStore } from './external-conversation-links'
 import { writeLinkFact } from './external-conversation-link-writes'
 import type { ConversationKey } from './external-conversation-types'
 
-type LastTurnDeps = { store: ExternalConversationLinkStore; onLinked?: () => void }
+type LastTurnDeps = {
+  store: ExternalConversationLinkStore
+  onLinked?: () => void
+  chatHost?: () => ConversationChat | null
+}
 
 /** The row names the thread only when the thread began the latest turn, as Slack hears it. */
 export function recordLastTurn(
@@ -30,7 +39,8 @@ export function recordLastTurn(
  */
 export function recordAdmittedTurn(
   deps: LastTurnDeps,
-  { sessionId, workspaceId, body, joinsRunningTurn }: AdmittedMessage
+  { sessionId, workspaceId, clientMessageId, body, joinsRunningTurn }: AdmittedMessage,
+  signal?: AbortSignal
 ): boolean {
   const workspace = { worktreeId: workspaceId, sshHostId: null }
   const link = readLinks(deps.store, workspace).find((entry) => entry.sessionId === sessionId)
@@ -44,5 +54,60 @@ export function recordAdmittedTurn(
   if (owned || !joinsRunningTurn) {
     recordLastTurn(deps, link, owned ? 'conversation' : 'orca', workspace)
   }
+  syncAdmittedBotSwitch(deps, link, workspace, sessionId, clientMessageId, body, signal)
   return true
+}
+
+/** Syncs a committed bot-driven thread switch from durable link and journal facts so it survives restarts. */
+function syncAdmittedBotSwitch(
+  deps: LastTurnDeps,
+  link: ExternalConversationLink,
+  workspace: AgentPaneWorkspace,
+  sessionId: string,
+  clientMessageId: string,
+  body: AdmittedMessage['body'],
+  signal?: AbortSignal
+): void {
+  const pending = link.pendingAgentSwitch
+  if (body.origin !== 'connector' || link.bot?.kind !== 'bot' || !pending) {
+    return
+  }
+  const chat = deps.chatHost?.()
+  const record = chat?.deps.store.getRecord?.(sessionId)
+  const fence = record?.providerSwitchedAtFence
+  if (
+    !chat ||
+    !record ||
+    fence === undefined ||
+    fence === link.agentSwitchFence ||
+    fence === pending.baseFence ||
+    record.provider !== pending.agent ||
+    !isNativeChatAgent(record.provider)
+  ) {
+    return
+  }
+  const { provider } = record
+  void chat
+    .journalReads(sessionId)
+    .then((reads) => reads.submission(clientMessageId))
+    .then((submission) => {
+      if (
+        signal?.aborted ||
+        chat.deps.store.getRecord?.(sessionId)?.providerSwitchedAtFence !== fence ||
+        submission?.targetSelection?.agent !== provider
+      ) {
+        return
+      }
+      if (
+        writeLinkFact(
+          deps.store,
+          link,
+          { agent: provider, agentSwitchFence: fence, pendingAgentSwitch: undefined },
+          workspace
+        )
+      ) {
+        deps.onLinked?.()
+      }
+    })
+    .catch(() => undefined)
 }
