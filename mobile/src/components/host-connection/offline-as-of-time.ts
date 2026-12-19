@@ -1,4 +1,4 @@
-import type { SupportedUiLocale } from '../../../../src/shared/i18n/ui-locale'
+import type { MobileUiLocale } from '../../../../src/shared/i18n/ui-locale'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 
@@ -14,7 +14,7 @@ function startOfDay(at: number): number {
 export function formatOfflineAsOfTime(
   at: number,
   t: Translate,
-  uiLocale: SupportedUiLocale,
+  uiLocale: MobileUiLocale,
   now: number = Date.now()
 ): string {
   const locale = intlLocaleFor(uiLocale)

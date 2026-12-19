@@ -1,7 +1,7 @@
 import type { MobileNativeChatImageSource } from '../../visual/mobile-native-chat-image-preview'
 import { useMobileComposerImagePreview } from './use-mobile-composer-image-preview'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import type { SupportedUiLocale } from '../../../../../../src/shared/i18n/ui-locale'
+import type { MobileUiLocale } from '../../../../../../src/shared/i18n/ui-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import {
   ActivityIndicator,
@@ -39,7 +39,7 @@ const ITEM_RADIUS = concentricRadius(radii.floating, 12)
 function composerFileMeta(
   file: Pick<PendingNativeChatFile, 'name' | 'mime' | 'byteLength'>,
   t: Translate,
-  locale: SupportedUiLocale
+  locale: MobileUiLocale
 ) {
   const extension = /\.([a-z0-9]{1,8})$/i.exec(file.name)?.[1]
   const subtype = /^[^/]+\/([a-z0-9]{1,8})$/i.exec(file.mime)?.[1]

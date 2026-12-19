@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ListRow } from '../components/list/ListGroup'
 import { PickerModal } from '../components/sheets/PickerModal'
-import { SUPPORTED_UI_LOCALES } from '../../../src/shared/i18n/ui-locale'
+import { MOBILE_UI_LOCALES } from '../../../src/shared/i18n/ui-locale'
 import { UI_LANGUAGE_NATIVE_NAMES, UI_LANGUAGE_SYSTEM } from '../../../src/shared/i18n/ui-language'
 import { isMobilePseudoLocalizationEnabled, setMobilePseudoLocalization } from '../i18n/mobile-i18n'
 import {
@@ -15,12 +15,12 @@ import { SettingsSection } from './settings-screen-frame'
 
 const LANGUAGE_CHOICES: readonly MobileUiLanguagePreference[] = [
   UI_LANGUAGE_SYSTEM,
-  ...SUPPORTED_UI_LOCALES
+  ...MOBILE_UI_LOCALES
 ]
 // Development-only layout check; never shipped.
 const PSEUDO = 'pseudo'
 
-/** One Language row; the eleven choices open in a picker instead of filling the page. */
+/** One Language row; the built-in choices open in a picker instead of filling the page. */
 export function UiLanguageSettingsSection() {
   const t = useMobileTranslation()
   const preference = useMobileUiLanguagePreference()

@@ -1,8 +1,9 @@
 import { getLocales } from 'expo-localization'
 import {
   DEFAULT_UI_LOCALE,
+  MOBILE_UI_LOCALES,
   matchUiLocaleParts,
-  type SupportedUiLocale,
+  type MobileUiLocale,
   type UiLocaleParts
 } from '../../../src/shared/i18n/ui-locale'
 
@@ -20,10 +21,10 @@ export function parseUiLocaleTag(tag: string): UiLocaleParts | null {
 }
 
 // Walk the whole preference list: a phone set to Italian, then Japanese, should get Japanese.
-export function resolveUiLocaleFromTags(tags: readonly string[]): SupportedUiLocale {
+export function resolveUiLocaleFromTags(tags: readonly string[]): MobileUiLocale {
   for (const tag of tags) {
     const parts = parseUiLocaleTag(tag)
-    const match = parts ? matchUiLocaleParts(parts) : null
+    const match = parts ? matchUiLocaleParts(parts, MOBILE_UI_LOCALES) : null
     if (match) {
       return match
     }

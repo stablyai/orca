@@ -9,7 +9,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
-import type { SupportedUiLocale } from '../../../../src/shared/i18n/ui-locale'
+import type { MobileUiLocale } from '../../../../src/shared/i18n/ui-locale'
 import { stylesSheet } from '../../session/mobile-session-styles'
 import type { MarkdownDocState } from './session-document-state'
 import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
@@ -351,7 +351,7 @@ function persistOrphanedLiveDraft(
 function noteBar(
   doc: ReadyMarkdownDoc,
   t: Translate,
-  locale: SupportedUiLocale,
+  locale: MobileUiLocale,
   colors: MobilePalette,
   actions: { onSave: () => void; onDiscard: () => void; onRefresh: () => void }
 ): MobileMarkdownNoteBarProps | null {

@@ -27,6 +27,7 @@ const PLURAL_POLYFILL_PATH = path.join('mobile', 'src', 'i18n', 'plural-rules-po
 // The runtime owns the subscription that every other caller must go through.
 const I18N_RUNTIME_DIR = 'mobile/src/i18n/'
 const UI_LOCALE_SOURCE_PATH = path.join('src', 'shared', 'i18n', 'ui-locale.ts')
+const UI_LANGUAGE_SOURCE_PATH = path.join('src', 'shared', 'i18n', 'ui-language.ts')
 // Apple lproj and Android locale_config name these by script/region; the rest match the UI locale id.
 const NATIVE_LOCALE_TAGS = { zh: 'zh-Hans', pt: 'pt-BR' }
 const PLURAL_SUFFIX_RE = /^(.*)_(zero|one|two|few|many|other)$/
@@ -76,10 +77,36 @@ async function readJson(root, relativePath) {
   return JSON.parse(await fs.readFile(path.join(root, relativePath), 'utf8'))
 }
 
-async function readSupportedUiLocales(root) {
-  const source = await fs.readFile(path.join(root, UI_LOCALE_SOURCE_PATH), 'utf8')
-  const list = /SUPPORTED_UI_LOCALES = \[([^\]]*)\]/.exec(source)?.[1] ?? ''
-  return [...list.matchAll(/'([^']+)'/g)].map((match) => match[1])
+async function readMobileUiLocales(root) {
+  const [localeSource, languageSource] = await Promise.all([
+    fs.readFile(path.join(root, UI_LOCALE_SOURCE_PATH), 'utf8'),
+    fs.readFile(path.join(root, UI_LANGUAGE_SOURCE_PATH), 'utf8')
+  ])
+  const constants = new Map(
+    [...languageSource.matchAll(/export const (UI_LANGUAGE_\w+)\s*=\s*'([^']+)'/g)].map(
+      ([, name, value]) => [name, value]
+    )
+  )
+  const supportedList = /SUPPORTED_UI_LOCALES = \[([^\]]*)\]/.exec(localeSource)?.[1] ?? ''
+  const supported = [...supportedList.matchAll(/'([^']+)'/g)].map((match) => match[1])
+  const mobileList = /MOBILE_UI_LOCALES = \[([^\]]*)\]/.exec(localeSource)?.[1]
+  if (!mobileList) {
+    return supported
+  }
+  const locales = []
+  for (const token of mobileList
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)) {
+    if (token === '...SUPPORTED_UI_LOCALES') {
+      locales.push(...supported)
+    } else if (/^'[^']+'$/.test(token)) {
+      locales.push(token.slice(1, -1))
+    } else if (constants.has(token)) {
+      locales.push(constants.get(token))
+    }
+  }
+  return locales
 }
 
 function report(problems, heading, lines) {
@@ -390,7 +417,7 @@ export async function main(root = process.cwd(), argv = process.argv.slice(2)) {
   )
 
   const problems = []
-  const supportedLocales = await readSupportedUiLocales(root)
+  const supportedLocales = await readMobileUiLocales(root)
   const englishCatalog = await readJson(root, path.join(SURFACE.localesDir, 'en.json'))
   const englishEntries = flattenCatalog(englishCatalog)
 
