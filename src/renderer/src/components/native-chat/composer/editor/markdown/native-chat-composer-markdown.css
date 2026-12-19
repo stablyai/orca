@@ -25,6 +25,18 @@
   font-size: var(--chat-inline-code-ratio, 0.8571428571em);
 }
 
+.nc-md-link {
+  color: var(--chat-link);
+}
+
+.nc-md-link :is(.nc-md-strong, .nc-md-code:not(.nc-md-code-open, .nc-md-code-close)) {
+  color: inherit;
+}
+
+.nc-md-link-url {
+  color: var(--chat-foreground-faint);
+}
+
 .nc-md-code-open {
   border-inline-start: 1px solid var(--chat-inline-code-border-color);
   border-start-start-radius: var(--radius-sm, 0.375rem);
