@@ -1,6 +1,6 @@
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
 import {
-  matchComposedSearchText,
+  includesComposedSearchText,
   toComposedSearchQuery
 } from '../../../../../shared/quick-open/quick-open-path-search'
 
@@ -21,14 +21,6 @@ export function normalizeSettingsFormOptionQuery(query: string): string | null {
   return trimmed.toLowerCase()
 }
 
-function textContainsTerm(lowerText: string, term: string): boolean {
-  return (
-    matchComposedSearchText(lowerText, toComposedSearchQuery(term), (text, needle) =>
-      text.includes(needle) ? true : null
-    ) !== null
-  )
-}
-
 /** Keeps options whose label, keywords or group heading contain every query term; drops empty groups. */
 export function filterSearchableSelectGroups<
   TOption extends { label: string; keywords?: readonly string[] },
@@ -38,7 +30,7 @@ export function filterSearchableSelectGroups<
   if (normalizedQuery === null) {
     return []
   }
-  const terms = normalizedQuery.split(/\s+/).filter(Boolean)
+  const terms = normalizedQuery.split(/\s+/).filter(Boolean).map(toComposedSearchQuery)
   if (terms.length === 0) {
     return groups.filter((group) => group.options.length > 0)
   }
@@ -46,7 +38,7 @@ export function filterSearchableSelectGroups<
     const options = group.options.filter((option) => {
       const text =
         `${option.label} ${option.keywords?.join(' ') ?? ''} ${group.heading ?? ''}`.toLowerCase()
-      return terms.every((term) => textContainsTerm(text, term))
+      return terms.every((term) => includesComposedSearchText(text, term))
     })
     return options.length > 0 ? [{ ...group, options }] : []
   })

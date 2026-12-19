@@ -1,6 +1,6 @@
 import {
   composeQuickOpenText,
-  matchComposedSearchText,
+  includesComposedSearchText,
   toComposedSearchQuery
 } from '../../../../../../shared/quick-open/quick-open-path-search'
 import { normalizeSettingsFormOptionQuery } from '../../form-controls/settings-form-option-filter'
@@ -30,17 +30,13 @@ export function filterFontSuggestions(
   const includes: string[] = []
   for (const font of suggestions) {
     const normalizedFont = (font || defaultOptionLabel).toLowerCase()
-    const composedFont = composeQuickOpenText(normalizedFont)
     if (
       normalizedFont.startsWith(composedQuery.lower) ||
-      (composedQuery.composed !== null && composedFont.startsWith(composedQuery.composed))
+      (composedQuery.composed !== null &&
+        composeQuickOpenText(normalizedFont).startsWith(composedQuery.composed))
     ) {
       startsWith.push(font)
-    } else if (
-      matchComposedSearchText(normalizedFont, composedQuery, (text, needle) =>
-        text.includes(needle) ? true : null
-      ) !== null
-    ) {
+    } else if (includesComposedSearchText(normalizedFont, composedQuery)) {
       includes.push(font)
     }
   }

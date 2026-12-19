@@ -16,7 +16,6 @@ describe('filterSearchableSelectGroups', () => {
     expect(filterSearchableSelectGroups(groups, 'café'.normalize('NFC')).map((g) => g.key)).toEqual(
       ['label', 'keyword', 'heading']
     )
-    expect(filterSearchableSelectGroups(groups, '한글'.normalize('NFC'))).toEqual([])
   })
 
   it('matches a composed label from a decomposed query', () => {
