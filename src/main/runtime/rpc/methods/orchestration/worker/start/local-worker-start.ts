@@ -119,6 +119,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
   let failedStage = 'terminal_create'
   const onStage = (stage: string) => void (failedStage = stage)
   let result: unknown
+  const mutationRequestId = orchestrationMutation?.requestId ?? followUp?.acceptedBy?.requestId
   const failStart = (error: unknown, stage = failedStage): Promise<unknown> =>
     failWorkerStartWithReceipt({
       runtime,
@@ -132,7 +133,8 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       setup: placed?.setupReceipt ?? EXISTING_WORKTREE_SETUP,
       launch: placed?.launch ?? launch.receipt,
       mode,
-      warning: joinWorkerStartWarnings(retryLaunchWarning, placed?.warning)
+      warning: joinWorkerStartWarnings(retryLaunchWarning, placed?.warning),
+      mutationRequestId
     })
   const recordOutcome = (outcome: unknown): void => {
     closeFailedSetupOnceRetryReady(runtime, db, params.retryOf, outcome)
@@ -199,7 +201,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       agent,
       reusesTerminal: Boolean(params.terminal),
       placed,
-      requestId: orchestrationMutation?.requestId ?? started.dispatch.id
+      requestId: mutationRequestId ?? started.dispatch.id
     })
     const sleptIncarnation = await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
     // Fixed now: the hand-over may run later, from the background wait.
@@ -236,6 +238,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
         coordinatorHandle: params.from,
         devMode: params.devMode,
         requestId,
+        mutationRequestId,
         agent: agent ?? null,
         launchedAgent: external || workerChat ? null : (agent ?? null),
         ...carriedDelivery(),

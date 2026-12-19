@@ -85,6 +85,7 @@ export function createLocalWorkerStartDispatch(
         { kind: 'setup', action: 'not_applicable', state: 'not_applicable' }
       ]
     : []
+  const startRequestId = orchestrationMutation?.requestId ?? followUp?.acceptedBy?.requestId
   const startOptions = {
     worktree: requestedWorktree,
     mode,
@@ -108,7 +109,8 @@ export function createLocalWorkerStartDispatch(
       ? params.setup
         ? 'explicit_request'
         : 'orchestration_default'
-      : 'existing_worktree'
+      : 'existing_worktree',
+    ...(startRequestId ? { requestId: startRequestId } : {})
   }
   const started = db.createStartingWorkerDispatch({
     creator: startingDispatchCreator(runtime, params.from, callerSession, callerScope),

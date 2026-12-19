@@ -147,6 +147,7 @@ export async function startRemoteOwnedWorker(
     link,
     taskId,
     requestKey: forward.key,
+    startRequestId: forward.requestId,
     retryOf: params.retryOf,
     retriesAttemptHere: attemptHere !== undefined,
     creator: resolveDispatchCreator(runtime, params.from, ctx.orchestrationCaller),
@@ -211,6 +212,7 @@ export async function startRemoteOwnedWorker(
       link.conversation_id,
       taskId,
       forward.key,
+      forward.requestId,
       error,
       !existingTask,
       nothingSent,
@@ -227,6 +229,7 @@ export async function startRemoteOwnedWorker(
       taskId,
       dispatchId: started.data.dispatchId,
       requestKey: forward.key,
+      startRequestId: forward.requestId,
       peerRunId: started.data.run?.id,
       answeredTaskId: started.data.taskId,
       agent,
@@ -276,6 +279,7 @@ function settleUnansweredStart(
   conversationId: string,
   taskId: string,
   key: string,
+  startRequestId: string,
   error: unknown,
   createdByStart: boolean,
   nothingSent: boolean,
@@ -288,7 +292,13 @@ function settleUnansweredStart(
     (error instanceof OrchestrationError && error.code === 'operation_unknown') ||
     (serverNeverAnswered(error) && data?.effectsApplied !== false)
   if (named) {
-    recordRemoteStart(db, { conversationId, taskId, dispatchId: named, requestKey: key })
+    recordRemoteStart(db, {
+      conversationId,
+      taskId,
+      dispatchId: named,
+      requestKey: key,
+      startRequestId
+    })
   } else if (!outcomeUnknown) {
     releaseRemotePlacement(db, taskId, key, { createdByStart })
   } else if (nothingSent && failedBeforeSending(error)) {

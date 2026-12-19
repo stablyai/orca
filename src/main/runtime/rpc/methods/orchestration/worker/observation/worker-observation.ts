@@ -1,4 +1,5 @@
 import { parseWorkerTerminalHostScope } from '../../../../../../../shared/orchestration/workers/worker-terminal-host-scope'
+import { readWorkerStartRequestId } from '../../../../../../../shared/orchestration/workers/worker-start-request-id'
 import type { RuntimeTerminalInteractiveWait } from '../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { WorkerTerminalReleaseRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
@@ -190,6 +191,9 @@ export async function showContextOnlyWorker(
 
 // Decode residual_resources once and emit only residualResources; competing raw/parsed forms obscure authority.
 export function exposeWorker(worker: WorkerDispatchRow) {
+  const effects = JSON.parse(worker.effects) as unknown[]
+  const startOptions = JSON.parse(worker.start_options) as unknown
+  const requestId = readWorkerStartRequestId({ effects, startOptions })
   return {
     dispatchId: worker.dispatch_id,
     runtimeEpoch: worker.runtime_epoch,
@@ -198,9 +202,10 @@ export function exposeWorker(worker: WorkerDispatchRow) {
     worktreeId: worker.worktree_id,
     agentTerminalHandle: worker.agent_terminal_handle,
     setupState: worker.setup_state,
-    effects: JSON.parse(worker.effects) as unknown[],
+    effects,
     residualResources: JSON.parse(worker.residual_resources) as unknown[],
-    startOptions: JSON.parse(worker.start_options) as unknown,
+    startOptions,
+    ...(requestId ? { requestId } : {}),
     lastError: worker.last_error,
     createdAt: worker.created_at,
     updatedAt: worker.updated_at

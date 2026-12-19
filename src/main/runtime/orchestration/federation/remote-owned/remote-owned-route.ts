@@ -10,14 +10,12 @@ import { ORCHESTRATION_FLEET_PAGE_MAX } from '../../../../../shared/orchestratio
 import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import { isOrchestrationMutation } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import {
   getRemoteDispatch,
   getRemoteOwnedQuestion,
   recordRemoteAskAnswered
 } from '../../db/remote-owned/remote-dispatch-records'
 import { isPersonCaller } from '../../../rpc/methods/orchestration/access/worker-approval-access'
-import { adoptRemoteAttempt } from '../../db/remote-owned/remote-placements'
 import {
   getOpenRemoteRunLink,
   getRemoteRunLink,
@@ -26,7 +24,6 @@ import {
 import { callRemoteOwnedServer } from './remote-owned-calls'
 import { remoteForwardKey, type RemoteForwardKey } from './remote-forward-caller'
 import {
-  answeredWorktreeId,
   inServerTerms,
   isSessionAddress,
   numberField,
@@ -35,6 +32,7 @@ import {
   stringField
 } from './remote-owned-answers'
 import { remoteWorkerShow, remoteServerName } from './remote-owned-reads'
+import { seedNamedRemoteDispatches } from './remote-owned-seed'
 import { refuseRemoteItemMail } from './remote-owned-item-mail'
 import { OrchestrationError } from '../../orchestration-error'
 import { nameRefusingComputer } from '../../../rpc/methods/orchestration/worker/start/launch/worker-agent-host-preflight'
@@ -289,35 +287,11 @@ async function forwardToLink(
       ...(asPerson ? { asPerson: true } : {}),
       whileLink: ['open']
     })
-    seedNamedDispatches(db, subject, answer)
+    seedNamedRemoteDispatches(db, subject, method, answer, forward?.requestId)
     return inServerTerms(answer, { server, forward, link })
   } catch (error) {
     const explained = explainRemoteServerFailure(error, { server, method, params, dispatchId })
     throw nameRefusingComputer(inServerTerms(explained, { server, forward, link }), server)
-  }
-}
-
-/** A Dispatch the server's answer names (a follow-up it started for the subject) is its; record it
- *  so commands about it route there and it lists under the subject's chat. One the queue recorded
- *  first (an older server's, or a background-wait follow-up) gets what it is missing. */
-function seedNamedDispatches(db: OrchestrationDb, subject: RemoteSubject, answer: unknown): void {
-  const named: Values = answer && typeof answer === 'object' ? { ...answer } : {}
-  const dispatchId = stringField(named, 'dispatchId')
-  const taskId = stringField(named, 'taskId')
-  if (!dispatchId || !taskId) {
-    return
-  }
-  const seen = { taskId, dispatchId, worktreeId: answeredWorktreeId(answer) }
-  const created = runLifecycleWriteTransaction(db.db, 'seed_remote_dispatch', () => {
-    const open = getOpenRemoteRunLink(db, subject.link.conversation_id)
-    const isNew = open !== undefined && !getRemoteDispatch(db, dispatchId)
-    if (open) {
-      adoptRemoteAttempt(db, open, { ...seen, earlierDispatchId: subject.dispatchId })
-    }
-    return isNew
-  })
-  if (created) {
-    db.crewChanges.notify()
   }
 }
 

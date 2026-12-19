@@ -29,6 +29,7 @@ import {
   noteRemoteRunLinkPeerRun,
   resendRemoteReservation,
   resolveRemotePlacementCreator,
+  writeRemotePlacementReservation,
   type RemotePlacementRow
 } from './remote-placement-hold'
 import { writtenRow } from './written-row'
@@ -51,6 +52,8 @@ export function reserveRemotePlacement(
     link: RemoteRunLinkRow
     taskId: string
     requestKey: string
+    /** Caller's unscoped worker-start request ID for joining worker-show to request-show --on. */
+    startRequestId?: string | null
     create?: TaskCreation
     retryOf?: string
     retriesAttemptHere?: boolean
@@ -81,7 +84,12 @@ export function reserveRemotePlacement(
         .run(sendAttempt, params.taskId)
       commitLifecycleWriteTransaction(db.db, transaction)
       return {
-        placement: { ...existing, never_sent_at: null, send_attempt: sendAttempt },
+        placement: {
+          ...existing,
+          never_sent_at: null,
+          send_attempt: sendAttempt,
+          start_request_id: existing.start_request_id ?? params.startRequestId ?? null
+        },
         task: writtenRow(db.getTask(params.taskId), `Task ${params.taskId}`),
         nothingSent: existing.never_sent_at !== null,
         sendAttempt
@@ -101,36 +109,14 @@ export function reserveRemotePlacement(
     const { retryOf, retriesAttemptHere } = params
     claimTaskForStart(db, task, { retryOf, retriesAttemptHere, onServer: link.environment_id })
     const creator = resolveRemotePlacementCreator(db, link.run_id, params)
-    db.db
-      .prepare(
-        `INSERT INTO remote_placements (
-           task_id, run_id, environment_id, conversation_id, state, request_key, prior_task_status,
-           dispatch_id, send_attempt, creator_orca_session_id, creator_pane_key, creator_handle,
-           creator_turn_source
-         ) VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, 1, ?, ?, ?, ?)
-         ON CONFLICT(task_id) DO UPDATE SET
-           run_id = excluded.run_id, environment_id = excluded.environment_id,
-           conversation_id = excluded.conversation_id, state = 'reserved',
-           request_key = excluded.request_key, prior_task_status = excluded.prior_task_status,
-           dispatch_id = excluded.dispatch_id, never_sent_at = NULL, send_attempt = 1,
-           creator_orca_session_id = excluded.creator_orca_session_id,
-           creator_pane_key = excluded.creator_pane_key, creator_handle = excluded.creator_handle,
-           creator_turn_source = excluded.creator_turn_source, asker_unproven = 0`
-      )
-      .run(
-        task.id,
-        link.run_id,
-        link.environment_id,
-        link.conversation_id,
-        params.requestKey,
-        task.status,
-        // An attempt that ran here is not the server's, so a refusal there leaves no placement.
-        retriesAttemptHere ? null : (retryOf ?? null),
-        creator.creatorOrcaSessionId,
-        creator.creatorPaneKey,
-        creator.creatorHandle,
-        creator.creatorTurnSource
-      )
+    writeRemotePlacementReservation(db, {
+      task,
+      link,
+      requestKey: params.requestKey,
+      startRequestId: params.startRequestId,
+      priorDispatchId: retriesAttemptHere ? null : (retryOf ?? null),
+      creator
+    })
     transitionLifecycleWithDb(db.db, {
       entity: 'task',
       id: task.id,
@@ -205,6 +191,8 @@ export function recordRemoteStart(
     conversationId: string
     dispatchId: string
     requestKey: string
+    /** Caller's unscoped worker-start request ID for joining worker-show to request-show --on. */
+    startRequestId?: string | null
     /** The workspace the server's answer says the start created. */
     worktreeId?: string | null
   }

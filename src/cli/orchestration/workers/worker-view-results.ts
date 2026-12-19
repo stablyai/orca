@@ -39,6 +39,8 @@ export type WorkerShowResult = {
     stage: string
     agentTerminalHandle: string | null
     worktreeId?: string | null
+    requestId?: string
+    effects?: unknown[]
     lastError?: string | null
   }
   projection?: WorkerProjection | null

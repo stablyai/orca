@@ -17,6 +17,8 @@ export type RemoteDispatchIdentity = {
   agent?: string | null
   worktreeId?: string | null
   earlierDispatchId?: string | null
+  /** Caller's unscoped start/follow-up request ID (never the scoped forward key). */
+  startRequestId?: string | null
 }
 
 /** Identity only: which server runs the Dispatch, for which Task, in which workspace, and who started
@@ -59,19 +61,23 @@ export function ensureRemoteDispatchRecord(
          ORDER BY rank LIMIT 1
        ),
        asker AS (
-         SELECT creator_handle AS handle, creator_turn_source AS turn
+         SELECT creator_handle AS handle, creator_turn_source AS turn,
+           start_request_id AS placement_request_id
          FROM remote_placements WHERE task_id = ?5 AND conversation_id = ?2
        )
        INSERT INTO remote_dispatches (
          dispatch_id, conversation_id, run_id, environment_id, task_id, agent,
-         creator_orca_session_id, creator_pane_key, creator_handle, creator_turn_source, worktree_id
+         creator_orca_session_id, creator_pane_key, creator_handle, creator_turn_source,
+         worktree_id, start_request_id
        )
        SELECT ?1, ?2, ?3, ?4, ?5, ?6, (SELECT session FROM chosen), (SELECT pane FROM chosen),
-         (SELECT handle FROM asker), (SELECT turn FROM asker), ?7
+         (SELECT handle FROM asker), (SELECT turn FROM asker), ?7,
+         COALESCE(?9, (SELECT placement_request_id FROM asker))
        WHERE true
        ON CONFLICT(dispatch_id) DO UPDATE SET
          agent = COALESCE(remote_dispatches.agent, excluded.agent),
          worktree_id = COALESCE(remote_dispatches.worktree_id, excluded.worktree_id),
+         start_request_id = COALESCE(remote_dispatches.start_request_id, ?9),
          creator_orca_session_id = CASE
            WHEN remote_dispatches.creator_orca_session_id IS NULL
              AND remote_dispatches.creator_pane_key IS NULL
@@ -93,7 +99,8 @@ export function ensureRemoteDispatchRecord(
       identity.taskId,
       identity.agent ?? null,
       identity.worktreeId ?? null,
-      identity.earlierDispatchId ?? null
+      identity.earlierDispatchId ?? null,
+      identity.startRequestId ?? null
     )
   return writtenRow(getRemoteDispatch(db, identity.dispatchId), `Dispatch ${identity.dispatchId}`)
 }

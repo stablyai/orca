@@ -268,7 +268,8 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           kind: 'dispatch_input',
           role: 'agent',
           id: terminalHandle,
-          state: 'accepted'
+          state: 'accepted',
+          requestId: orchestrationMutation.requestId
         })
         const attachment = db.markRemoteAttachmentReady(params.dispatchId, effects)
         monitorFederatedSetup({ ...setupStage, runtime })

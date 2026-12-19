@@ -34,6 +34,8 @@ export type WorkerEffect = {
   /** JSON WorkerTerminalHostScope where a created worktree lives, so remote/SSH workspaces never match local ones. */
   hostScope?: string
   state?: string
+  /** Stable worker-start mutation/prompt request ID for joining worker-show to request-show. */
+  requestId?: string
   tabId?: string
   leafId?: string
   requested?: string

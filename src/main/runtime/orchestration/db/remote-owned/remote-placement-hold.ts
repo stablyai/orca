@@ -1,5 +1,6 @@
 import { OrchestrationError } from '../../orchestration-error'
-import type { TaskStatus } from '../orchestration-records'
+import type { TaskRow, TaskStatus } from '../orchestration-records'
+import type { RemoteRunLinkRow } from './remote-run-links'
 import { everyColumnOf } from '../row-column-lists'
 import type { OrchestrationDb } from '../orchestration-db'
 import {
@@ -23,6 +24,7 @@ export type RemotePlacementRow = {
   never_sent_at: string | null
   send_attempt: number
   asker_unproven: number
+  start_request_id: string | null
 } & RemoteCreatorColumns
 
 /** Who started a server's attempt, as a local Dispatch records its creator. */
@@ -49,8 +51,53 @@ const REMOTE_PLACEMENT_COLUMNS = everyColumnOf<RemotePlacementRow>()([
   'creator_pane_key',
   'creator_handle',
   'creator_turn_source',
-  'asker_unproven'
+  'asker_unproven',
+  'start_request_id'
 ])
+
+export function writeRemotePlacementReservation(
+  db: OrchestrationDb,
+  args: {
+    task: Pick<TaskRow, 'id' | 'status'>
+    link: Pick<RemoteRunLinkRow, 'run_id' | 'environment_id' | 'conversation_id'>
+    requestKey: string
+    startRequestId?: string | null
+    priorDispatchId: string | null
+    creator: RecordedCreatorIdentity
+  }
+): void {
+  db.db
+    .prepare(
+      `INSERT INTO remote_placements (
+         task_id, run_id, environment_id, conversation_id, state, request_key, prior_task_status,
+         dispatch_id, send_attempt, creator_orca_session_id, creator_pane_key, creator_handle,
+         creator_turn_source, start_request_id
+       ) VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, 1, ?, ?, ?, ?, ?)
+       ON CONFLICT(task_id) DO UPDATE SET
+         run_id = excluded.run_id, environment_id = excluded.environment_id,
+         conversation_id = excluded.conversation_id, state = 'reserved',
+         request_key = excluded.request_key, prior_task_status = excluded.prior_task_status,
+         dispatch_id = excluded.dispatch_id, never_sent_at = NULL, send_attempt = 1,
+         creator_orca_session_id = excluded.creator_orca_session_id,
+         creator_pane_key = excluded.creator_pane_key, creator_handle = excluded.creator_handle,
+         creator_turn_source = excluded.creator_turn_source, asker_unproven = 0,
+         start_request_id = excluded.start_request_id`
+    )
+    .run(
+      args.task.id,
+      args.link.run_id,
+      args.link.environment_id,
+      args.link.conversation_id,
+      args.requestKey,
+      args.task.status,
+      args.priorDispatchId,
+      args.creator.creatorOrcaSessionId,
+      args.creator.creatorPaneKey,
+      args.creator.creatorHandle,
+      args.creator.creatorTurnSource,
+      args.startRequestId ?? null
+    )
+}
 
 export function getRemotePlacement(
   db: OrchestrationDb,
@@ -132,7 +179,7 @@ export function resendRemoteReservation(
   db: OrchestrationDb,
   existing: RemotePlacementRow,
   creator: DispatchCreator,
-  retry?: { retryOf?: string; retriesAttemptHere?: boolean }
+  retry?: { retryOf?: string; retriesAttemptHere?: boolean; startRequestId?: string | null }
 ): void {
   const asker = resolveRemotePlacementCreator(db, existing.run_id, {
     creator,
@@ -149,8 +196,10 @@ export function resendRemoteReservation(
       .run(existing.task_id)
   }
   db.db
-    .prepare('UPDATE remote_placements SET never_sent_at = NULL WHERE task_id = ?')
-    .run(existing.task_id)
+    .prepare(
+      'UPDATE remote_placements SET never_sent_at = NULL, start_request_id = COALESCE(start_request_id, ?) WHERE task_id = ?'
+    )
+    .run(retry?.startRequestId ?? null, existing.task_id)
 }
 
 /**

@@ -39,6 +39,7 @@ type WorkerStartFailureArgs = {
   launch: OrchestrationWorkerLaunchReceipt
   mode: WorkerStartModeReceipt
   warning?: string
+  mutationRequestId?: string
 }
 
 /** A worker report settles the Task; that proves the start, so older callers still see 'ready'. */
@@ -102,8 +103,9 @@ function failedWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
     ).value
   )
   const unknown = isUnknownWorkerStartOutcome(args.error)
+  const unknownEffects = unknown ? unknownDispatchInputEffects(args) : undefined
   const worker = unknown
-    ? args.db.markWorkerStartUnknown(args.dispatchId, args.failedStage, reason)
+    ? args.db.markWorkerStartUnknown(args.dispatchId, args.failedStage, reason, unknownEffects)
     : args.db.failWorkerStart(args.dispatchId, args.failedStage, reason)
   const circuitBroken =
     !unknown && args.db.getDispatchContextById(args.dispatchId)?.status === 'circuit_broken'
@@ -177,4 +179,33 @@ function failedWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
         ? { nextCommands: ['orca orchestration worker-list --terminal-state reclaimable --json'] }
         : {})
   }
+}
+
+function unknownDispatchInputEffects(args: WorkerStartFailureArgs): WorkerEffect[] | undefined {
+  if (args.failedStage !== 'dispatch_input' || !args.mutationRequestId) {
+    return undefined
+  }
+  const existing = args.db.getWorkerDispatch(args.dispatchId)
+  if (!existing) {
+    return undefined
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this host wrote these effects from WorkerEffect[].
+  const effects = JSON.parse(existing.effects) as WorkerEffect[]
+  if (
+    effects.some(
+      (effect) => effect.kind === 'dispatch_input' && effect.requestId === args.mutationRequestId
+    )
+  ) {
+    return undefined
+  }
+  return [
+    ...effects,
+    {
+      kind: 'dispatch_input',
+      role: 'agent',
+      ...(existing.agent_terminal_handle ? { id: existing.agent_terminal_handle } : {}),
+      state: 'outcome_unknown',
+      requestId: args.mutationRequestId
+    }
+  ]
 }

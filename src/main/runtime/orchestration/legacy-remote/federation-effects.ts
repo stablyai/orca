@@ -10,6 +10,8 @@ export type FederationEffect = {
   /** JSON WorkerTerminalHostScope where a created worktree lives. */
   hostScope?: string
   state?: string
+  /** Stable worker-start mutation/prompt request ID for joining worker-show to request-show. */
+  requestId?: string
   tabId?: string
   leafId?: string
   requested?: string

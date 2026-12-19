@@ -135,7 +135,8 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
       launch: requestedLaunch,
       timeoutMs: budgets.readinessTimeoutMs,
       setup: setupDecision,
-      setupSource: createsWorktree ? creationSetupSource : 'existing_worktree'
+      setupSource: createsWorktree ? creationSetupSource : 'existing_worktree',
+      requestId: orchestrationMutation.requestId
     },
     runtimeEpoch: runtime.getRuntimeId(),
     mutationReceipt: orchestrationMutation,

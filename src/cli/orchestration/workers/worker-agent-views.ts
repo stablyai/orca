@@ -1,4 +1,5 @@
 import { workerSettings } from '../../../shared/orchestration/workers/worker-settings'
+import { readWorkerStartRequestId } from '../../../shared/orchestration/workers/worker-start-request-id'
 import { renderOrchestrationArgv, type OrchestrationAgentView } from '../agent-view'
 import type { WorkerListRunScope } from './worker-list-run-scope'
 import { isActionableOrchestrationFleetAttention } from '../../../shared/orchestration/fleet/orchestration-fleet-attention'
@@ -19,6 +20,7 @@ type WorkerShowFields = {
   dispatchId: string
   taskId?: string
   runId?: string
+  requestId?: string
   followUpOf?: string
   state: string
   stage: string
@@ -54,6 +56,7 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
       dispatchId: value.dispatch?.id ?? value.worker.dispatchId ?? 'unknown',
       taskId: value.dispatch?.taskId,
       runId: value.dispatch?.runId ?? value.projection?.runId,
+      requestId: readWorkerStartRequestId(value.worker),
       followUpOf: value.dispatch?.followUpOf ?? undefined,
       state: value.worker.state,
       stage: value.worker.stage,

@@ -50,6 +50,8 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   coordinatorHandle: string
   devMode: boolean | undefined
   requestId: string
+  /** Durable mutation receipt ID when invoked via a durable orchestration mutation. */
+  mutationRequestId?: string
   agent: string | null
   /** The agent this start launched into `terminalHandle`; null when the caller supplied it. */
   launchedAgent: string | null
@@ -104,7 +106,8 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     kind: 'dispatch_input',
     role: 'agent',
     id: terminalHandle,
-    state: 'accepted'
+    state: 'accepted',
+    ...(args.mutationRequestId ? { requestId: args.mutationRequestId } : {})
   })
 
   args.onStage('turn_observation')
@@ -171,7 +174,8 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
       kind: 'dispatch_input',
       role: 'agent',
       id: terminalHandle,
-      state: 'turn_unobserved'
+      state: 'turn_unobserved',
+      ...(args.mutationRequestId ? { requestId: args.mutationRequestId } : {})
     })
     const reason = turnStart.reason ?? describeUnobservedWorkerTurnStart(args.agent)
     const submit = deliveredPrompt?.submit
