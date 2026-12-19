@@ -41,6 +41,7 @@ const SESSION_MOVE_REFUSALS = [
   'no_session',
   'session_changed',
   'working',
+  'other_program',
   'already_there',
   'history_elsewhere',
   'history_unreachable',
@@ -276,6 +277,11 @@ export function mobileClaudeAccountMoveRefusalText(
       return t(
         'session.claudeAccountMove.busy',
         'Another restart or terminal is using this conversation. Try again in a moment, or stop Claude in that other terminal first.'
+      )
+    case 'other_program':
+      return t(
+        'session.claudeAccountMove.otherProgram',
+        'Another program is running in this terminal. Quit it, then try again.'
       )
     case 'working':
     case 'restart_failed':
