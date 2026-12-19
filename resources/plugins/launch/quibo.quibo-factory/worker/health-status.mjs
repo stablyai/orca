@@ -1,6 +1,7 @@
+import { createReconnectMonitor } from './quibo-core.mjs'
 import { sampleMode } from './sample-mode.mjs'
 
-const INTERVAL_MS = 15_000
+const CONNECTIONS = new Set(['postgres', 'mcp'])
 
 function summarize({ project, components, error }) {
   if (error) {
@@ -18,24 +19,36 @@ function summarize({ project, components, error }) {
   return { tone, detail: [project, ...parts].join(' · ') }
 }
 
-/** Keeps the `health` status bar item current. */
+function offlineConnections(result) {
+  return (result?.components ?? [])
+    .filter((entry) => CONNECTIONS.has(entry.component) && entry.status === 'down')
+    .map((entry) => entry.component)
+}
+
+/**
+ * Keeps the `health` status bar item and the panels' offline banner current.
+ * @param {import('orca/worker').OrcaWorker} orca
+ */
 export function startHealthStatus(orca, health) {
-  if (!orca.host?.has('statusBar.update')) {
-    return
-  }
-  async function refresh() {
-    try {
-      // Sample mode never touches a real database.
-      const { tone, detail } = (await sampleMode(orca))
-        ? { tone: 'neutral', detail: 'sample data, nothing is probed' }
-        : summarize(await health())
+  const monitor = createReconnectMonitor({
+    // Sample mode never touches a real database.
+    probe: async () => ((await sampleMode(orca)) ? null : health()),
+    offline: offlineConnections,
+    onResult: async (result) => {
+      if (!orca.host?.has('statusBar.update')) {
+        return
+      }
+      const { tone, detail } = result
+        ? summarize(result)
+        : { tone: 'neutral', detail: 'sample data, nothing is probed' }
       const tooltip = `Engine health: ${detail}`.slice(0, 256)
+      // A refused or failed update is retried on the next probe.
       await orca.host.call('statusBar.update', { id: 'health', tone, tooltip })
-    } catch {
-      // A refused or failed update is retried on the next tick.
     }
-    // Rescheduled after completion so slow probes never overlap.
-    setTimeout(refresh, INTERVAL_MS).unref?.()
-  }
-  void refresh()
+  })
+  orca.panels.handle('outage', async () => ({
+    offline: (await sampleMode(orca)) ? [] : monitor.offline()
+  }))
+  void monitor.check()
+  return monitor
 }
