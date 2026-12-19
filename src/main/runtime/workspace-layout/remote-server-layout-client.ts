@@ -48,7 +48,6 @@ import {
   syncActivatedSession
 } from './remote-server-pure-client-downgrade'
 import { RemoteServerPureClientPartitions } from './remote-server-pure-client-partitions'
-import * as remoteLookup from './remote-server-workspace-lookup'
 
 export type {
   RemoteLayoutUpstreamCallbacks,
@@ -170,16 +169,20 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
   readWorkspace = (ws: WorkspaceIdentity): WorkspaceLayout | undefined =>
     this.activeSessionOf(ws)?.cache.desktopLayout(getWorktreeIdFromHostIdentity(ws))?.layout
 
-  hasActivePureClientEnvironments = (): boolean => this.pureClientEnvs.size > 0
-
   hasWorkspace = (ws: WorkspaceIdentity): boolean =>
     this.activeSessionOf(ws)?.cache.get(getWorktreeIdFromHostIdentity(ws)) !== undefined
 
-  hasWorkspaceForRepo = (hostId: ExecutionHostId, repoId: string): boolean =>
-    remoteLookup.hasWorkspaceForRepo(this.pureClientEnvs, this.sessions, hostId, repoId)
-
-  pureClientHostsForWorkspace = (worktreeId: string): readonly ExecutionHostId[] =>
-    remoteLookup.hostsForWorkspace(this.pureClientEnvs, this.sessions, worktreeId)
+  hasWorkspaceForRepo = (hostId: ExecutionHostId, repoId: string): boolean => {
+    const envId = environmentIdOfHost(hostId)
+    return Boolean(
+      envId &&
+      this.pureClientEnvs.has(envId) &&
+      this.sessions
+        .get(envId)
+        ?.cache.keys()
+        .some((key) => key.startsWith(`${repoId}::`))
+    )
+  }
 
   hasLayoutPartition = (ws: WorkspaceIdentity): boolean =>
     Boolean(this.activeSessionOf(ws)?.cache.hadLiveSnapshot)

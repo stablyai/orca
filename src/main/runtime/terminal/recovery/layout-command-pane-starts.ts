@@ -15,11 +15,7 @@ import {
   type PaneStartStatuses
 } from '../surface/pane-start-statuses'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
-import type {
-  LayoutCommandRunOptions,
-  RuntimeLayoutApplyRun,
-  WindowLayoutCommand
-} from '../layout/runtime-layout-apply'
+import type { LayoutCommandRunOptions, WindowLayoutCommand } from '../layout/runtime-layout-apply'
 
 /** Mark non-recordOnly slept panes as sleeping once sleep commits so layout streams publish sleeping and startPane wakes them. */
 export function sleepLayoutCommandRun(
@@ -120,8 +116,12 @@ export function stopUnownedPtyOnce(host: OrphanPtyStopHost, target: OrphanPtySto
 export function withClosedTabPtyCleanup(
   host: OrphanPtyStopHost,
   command: WindowLayoutCommand,
-  run: RuntimeLayoutApplyRun | undefined
-): RuntimeLayoutApplyRun | undefined {
+  run:
+    | Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'onEffects' | 'durable'>
+    | undefined
+):
+  | Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'onEffects' | 'durable'>
+  | undefined {
   if (
     command.type !== 'closePane' &&
     (command.type !== 'closeTabs' || command.recordClose !== 'user')

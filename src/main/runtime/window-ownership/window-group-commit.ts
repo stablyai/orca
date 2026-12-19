@@ -35,11 +35,6 @@ export {
 /** A command main applies inside a group commit; renames never move a tab. */
 export type GroupLayoutCommand = Exclude<WindowLayoutCommand, { type: 'renameTabs' }>
 
-export type LayoutWorkspaceResolver = (
-  workspaceKey: string,
-  hostHint?: ExecutionHostId
-) => WorkspaceIdentity | null
-
 export type Committed = { ok: true } | { ok: false; code: 'commit_failed' | 'target_failed' }
 
 export type CommitExtra = {

@@ -3,11 +3,13 @@
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   isTabWindowClaims,
+  MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type GroupWindowClaim,
   type WindowClaim,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
+import { movesAcrossGroupOwners } from '../../../shared/workspace-layout/client-views/workspace-layout-cross-owner-moves'
 import type {
   ClaimOptions,
   ClaimResult,
@@ -21,15 +23,17 @@ import {
   ownerOfGroup,
   type WorkspaceShare
 } from '../../../shared/window-ownership/window-group-claims'
-import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import {
+  layoutGroupsVisibility,
+  type LayoutClientVisibility
+} from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
 import {
   noClaimChange,
   runCommit,
   type GroupLayoutCommand,
-  type GroupTransferContext,
-  type LayoutWorkspaceResolver
+  type GroupTransferContext
 } from './window-group-commit'
 import {
   ownerOfTab,
@@ -39,9 +43,12 @@ import {
   pruneMissingGroupClaims,
   splitByWorkspaceOf
 } from './window-group-ownership'
-import { editorTabOfFile } from '../../../shared/window-ownership/window-group-layout-moves'
+import {
+  editorTabOfFile,
+  fileTabElsewhere
+} from '../../../shared/window-ownership/window-group-layout-moves'
 import { executeGroupRelease } from './window-group-release'
-import { routeSplitLayoutCommand } from './window-group-routing'
+import { executeSplitWorkspaceCommand, splitAnchorOf } from './window-group-routing'
 import { executeTabsMove } from './window-group-transfer'
 import { listOtherWindowTabsOf } from './window-hidden-tabs-overview'
 import { tabWindowTabsOf, type TabWindowTabs } from './window-tab-window-tabs'
@@ -54,7 +61,8 @@ import { executeClaimMutationReconcile } from './window-ownership-transfer'
 
 export class WindowGroupOwnership {
   /** Set by the runtime: a layout command's workspace key → its identity. */
-  resolveLayoutWorkspace: LayoutWorkspaceResolver = () => null
+  resolveLayoutWorkspace: (key: string, hostHint?: ExecutionHostId) => WorkspaceIdentity | null =
+    () => null
   private lastSplitBroadcast = ''
 
   constructor(
@@ -154,6 +162,13 @@ export class WindowGroupOwnership {
     return listOtherWindowTabsOf(this.state, this.ports(), askingWindowKey)
   }
 
+  private ownerVisibility(ws: WorkspaceIdentity, layout: WorkspaceLayout): LayoutClientVisibility {
+    const share = this.shareOf(this.state.applied.get(ws) ?? MAIN_WINDOW_KEY, ws)
+    return share.kind === 'all'
+      ? { tab: () => true }
+      : layoutGroupsVisibility(layout, share.kind === 'groups' ? share.groupIds : new Set())
+  }
+
   /** True while any tab window is open: its title follows the tab it shows, which view saves change. */
   hasTabWindows(): boolean {
     return this.state.appliedGroups.size > 0
@@ -227,18 +242,32 @@ export class WindowGroupOwnership {
     if (this.state.appliedGroups.size === 0) {
       return null
     }
-    return routeSplitLayoutCommand(
-      {
-        ctx: () => this.ctx(),
-        read: (ws) => this.read(ws),
-        shareOf: (windowKey, ws) => this.shareOf(windowKey, ws),
-        ownerOfTab: (ws, tabId) => this.ownerOfTab(ws, tabId),
-        resolveLayoutWorkspace: this.resolveLayoutWorkspace
-      },
+    const ws = this.resolveLayoutWorkspace(command.workspace, hostHint)
+    const layout = ws && this.state.appliedGroups.has(ws) ? this.read(ws) : undefined
+    if (!ws || !layout) {
+      return null
+    }
+    // S10: a file another window shows is focused there, not opened twice. A sender with no window
+    // (the CLI, agents, phones) opens into the owner's groups, so the owner's share is its view.
+    const elsewhere =
+      command.type === 'openEditorTab'
+        ? fileTabElsewhere(layout, command, (visibility ?? this.ownerVisibility(ws, layout)).tab)
+        : undefined
+    if (elsewhere) {
+      this.ports().windows.focusWindow(this.ownerOfTab(ws, elsewhere), 'focus')
+      return Promise.resolve({ ok: true, result: { tabId: elsewhere } })
+    }
+    const levels = ownershipLevelsOf(this.state)
+    const crosses = movesAcrossGroupOwners(
+      { workspaces: { [command.workspace]: layout } },
       command,
-      visibility,
-      hostHint
+      (workspaceKey, groupId) =>
+        ownerOfGroup(levels, this.resolveLayoutWorkspace(workspaceKey, hostHint) ?? ws, groupId)
     )
+    const anchor = splitAnchorOf(command)
+    return crosses || (anchor !== undefined && this.state.appliedGroups.get(ws)?.has(anchor))
+      ? executeSplitWorkspaceCommand(this.ctx(), ws, command, visibility, crosses)
+      : null
   }
 
   /**

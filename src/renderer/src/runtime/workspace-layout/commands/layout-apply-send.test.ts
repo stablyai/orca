@@ -67,10 +67,7 @@ describe('a drawn layout change waiting on main', () => {
   // Main can be minutes behind on queued commands; its older frames must not drop the drawn tab meanwhile.
   it('stays held until main replies, however long that takes', async () => {
     const state = { repos: [], worktreesByRepo: {}, detectedWorktreesByRepo: {} }
-    recordLayoutApply(state, 'wt-1', {
-      type: 'closeTabs',
-      tabIds: ['tab-1']
-    })
+    recordLayoutApply(state, 'wt-1', { type: 'closeTabs', tabIds: ['tab-1'] })
     expect(isDrawnTabHeld('wt-1', 'tab-1')).toBe(true)
     await vi.advanceTimersByTimeAsync(120_000)
     expect(isDrawnTabHeld('wt-1', 'tab-1')).toBe(true)
@@ -100,14 +97,7 @@ describe('a drawn layout change waiting on main', () => {
       claims: [
         {
           windowKey: 'win-tab',
-          claims: [
-            {
-              kind: 'group',
-              hostId,
-              workspaceKey: remoteWs,
-              groupId: 'g-pop'
-            }
-          ]
+          claims: [{ kind: 'group', hostId, workspaceKey: remoteWs, groupId: 'g-pop' }]
         }
       ],
       ownerByWorkspace: {}
@@ -117,29 +107,22 @@ describe('a drawn layout change waiting on main', () => {
         repos: [],
         worktreesByRepo: {
           'remote-repo': [
-            {
-              id: remoteWs,
-              repoId: 'remote-repo',
-              hostId,
-              runtimeOwnerEnvironmentId: envId
-            }
+            { id: remoteWs, repoId: 'remote-repo', hostId, runtimeOwnerEnvironmentId: envId }
           ]
         },
         detectedWorktreesByRepo: {},
         runtimeEnvironments: [{ id: envId }]
       }
-      const sent = sendLayoutApply(
-        state,
-        remoteWs,
-        {
-          type: 'splitGroup',
-          tabId: webTabId,
-          besideGroupId: 'g-pop',
-          direction: 'right'
-        },
-        { apply: () => {}, asToday: () => {} }
-      )
-      expect(sent).toBe(true)
+      const noop = { apply: () => {}, asToday: () => {} }
+
+      expect(
+        sendLayoutApply(
+          state,
+          remoteWs,
+          { type: 'splitGroup', tabId: webTabId, besideGroupId: 'g-pop', direction: 'right' },
+          noop
+        )
+      ).toBe(true)
       expect(calls).toEqual([
         {
           method: 'layout.apply',
@@ -156,47 +139,35 @@ describe('a drawn layout change waiting on main', () => {
         }
       ])
 
-      // Direct remote-server command (viaDesktopMain undefined) must omit workspaceHostId.
+      // Direct remote-server commands (viaDesktopMain undefined) omit workspaceHostId.
       calls.length = 0
       envCalls.length = 0
-      const directSent = sendLayoutApply(
-        state,
-        remoteWs,
-        {
-          type: 'setGroupRatios',
-          ratios: []
-        },
-        { apply: () => {}, asToday: () => {} }
+      expect(sendLayoutApply(state, remoteWs, { type: 'setGroupRatios', ratios: [] }, noop)).toBe(
+        true
       )
-      expect(directSent).toBe(true)
       await vi.advanceTimersByTimeAsync(0)
       expect(calls).toEqual([])
       expect(envCalls).toHaveLength(1)
-      expect(envCalls[0]).toMatchObject({
-        selector: envId,
-        method: 'layout.apply'
-      })
+      expect(envCalls[0]).toMatchObject({ selector: envId, method: 'layout.apply' })
       expect(envCalls[0]!.params).toEqual({
-        command: {
-          type: 'setGroupRatios',
-          workspace: remoteWs,
-          ratios: []
-        }
+        command: { type: 'setGroupRatios', workspace: remoteWs, ratios: [] }
       })
 
+      // Local commands omit workspaceHostId and never mutate command.workspace.
       calls.length = 0
-      const localSent = sendLayoutApply(
-        { repos: [], worktreesByRepo: {}, detectedWorktreesByRepo: {} },
-        'local-repo::/work/local',
-        {
-          type: 'splitGroup',
-          tabId: 'local-tab-1',
-          besideGroupId: 'g-local',
-          direction: 'right'
-        },
-        { apply: () => {}, asToday: () => {} }
-      )
-      expect(localSent).toBe(true)
+      expect(
+        sendLayoutApply(
+          { repos: [], worktreesByRepo: {}, detectedWorktreesByRepo: {} },
+          'local-repo::/work/local',
+          {
+            type: 'splitGroup',
+            tabId: 'local-tab-1',
+            besideGroupId: 'g-local',
+            direction: 'right'
+          },
+          noop
+        )
+      ).toBe(true)
       expect(calls).toEqual([
         {
           method: 'layout.apply',

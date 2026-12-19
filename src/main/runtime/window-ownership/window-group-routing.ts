@@ -1,26 +1,12 @@
 // Layout commands from windows and clients that touch a split workspace: S6 transfers and S7 claim joins.
 
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import {
-  joinAnchorGroupClaim,
-  ownerOfGroup,
-  type WorkspaceShare
-} from '../../../shared/window-ownership/window-group-claims'
-import { fileTabElsewhere } from '../../../shared/window-ownership/window-group-layout-moves'
-import {
-  MAIN_WINDOW_KEY,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import {
-  layoutGroupsVisibility,
-  type LayoutClientVisibility
-} from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
-import { movesAcrossGroupOwners } from '../../../shared/workspace-layout/client-views/workspace-layout-cross-owner-moves'
+import { joinAnchorGroupClaim } from '../../../shared/window-ownership/window-group-claims'
+import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
+import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type {
   LayoutApplyReply,
   LayoutCommandResult
 } from '../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
 import {
   claimedGroupsOf,
   finishHeld,
@@ -30,10 +16,8 @@ import {
   runCommit,
   type GroupLayoutCommand,
   type Committed,
-  type GroupTransferContext,
-  type LayoutWorkspaceResolver
+  type GroupTransferContext
 } from './window-group-commit'
-import { ownershipLevelsOf } from './window-group-ownership'
 
 /** The tabs a cross-owner command moves, whose panes hold input during the transfer. */
 export function movedTabIdsOf(command: GroupLayoutCommand): string[] {
@@ -154,57 +138,4 @@ export async function executeSplitWorkspaceCommand(
   } finally {
     state.unlockWorkspaces([ws])
   }
-}
-
-export type RouteSplitLayoutDeps = {
-  readonly ctx: () => GroupTransferContext
-  readonly read: (ws: WorkspaceIdentity) => WorkspaceLayout | undefined
-  readonly shareOf: (windowKey: string, ws: WorkspaceIdentity) => WorkspaceShare
-  readonly ownerOfTab: (ws: WorkspaceIdentity, tabId: string) => string
-  readonly resolveLayoutWorkspace: LayoutWorkspaceResolver
-}
-
-/** S6/S7/S10 routing for a command touching a split workspace; null when neither applies. */
-export function routeSplitLayoutCommand(
-  deps: RouteSplitLayoutDeps,
-  command: GroupLayoutCommand,
-  visibility?: LayoutClientVisibility,
-  hostHint?: ExecutionHostId
-): Promise<LayoutApplyReply> | null {
-  const ctx = deps.ctx()
-  const { state } = ctx
-  const ws =
-    state.appliedGroups.size > 0 ? deps.resolveLayoutWorkspace(command.workspace, hostHint) : null
-  const layout = ws && state.appliedGroups.has(ws) ? deps.read(ws) : undefined
-  if (!ws || !layout) {
-    return null
-  }
-  // S10: a file another window shows is focused there, not opened twice. A sender with no window
-  // (the CLI, agents, phones) opens into the owner's groups, so the owner's share is its view.
-  const ownerVisibility = (): LayoutClientVisibility => {
-    const share = deps.shareOf(state.applied.get(ws) ?? MAIN_WINDOW_KEY, ws)
-    return share.kind === 'all'
-      ? { tab: () => true }
-      : layoutGroupsVisibility(layout, share.kind === 'groups' ? share.groupIds : new Set())
-  }
-  const elsewhere =
-    command.type === 'openEditorTab'
-      ? fileTabElsewhere(layout, command, (visibility ?? ownerVisibility()).tab)
-      : undefined
-  if (elsewhere) {
-    const owner = deps.ownerOfTab(ws, elsewhere)
-    ctx.ports.windows.focusWindow(owner, 'focus')
-    return Promise.resolve({ ok: true, result: { tabId: elsewhere } })
-  }
-  const levels = ownershipLevelsOf(state)
-  const crosses = movesAcrossGroupOwners(
-    { workspaces: { [command.workspace]: layout } },
-    command,
-    (workspaceKey, groupId) =>
-      ownerOfGroup(levels, deps.resolveLayoutWorkspace(workspaceKey, hostHint) ?? ws, groupId)
-  )
-  const anchor = splitAnchorOf(command)
-  return crosses || (anchor !== undefined && state.appliedGroups.get(ws)?.has(anchor))
-    ? executeSplitWorkspaceCommand(ctx, ws, command, visibility, crosses)
-    : null
 }
