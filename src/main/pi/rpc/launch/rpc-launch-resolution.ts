@@ -38,7 +38,6 @@ import {
   type PiBackgroundWorkLaunch
 } from '../background-work/rpc-background-work-bridge'
 import { piBackgroundCompactionLaunchFields } from '../compaction/rpc-background-compaction-extension'
-import { piTitlebarExtensionService } from '../../managed-extensions/titlebar-extension-service'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { linkedSkillsSection } from '../../../native-chat/native-chat-skill-roots'
 import { writeAcpInstructionsFile } from '../../../acp/launch/acp-instructions'
@@ -50,6 +49,7 @@ import {
   piBotToolsConfig
 } from '../../../bots/bot-tools-pi'
 import { writePiExtensionFile } from './pi-extension-file'
+import { installPiRpcManagedExtensions } from './rpc-managed-extensions'
 
 export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   previous: AgentSessionProviderHandleLink | null
@@ -223,8 +223,12 @@ export function piRpcLaunchPart(
     const botTools = await deliverHostMcpServersBesideConfig(basis, 'pi', { env, cwd })
     const botServers = piBotToolsConfig(botTools)
     // Chat loads extensions from its agent dir, so subagent rows need the current status extension there.
-    if (deps.managedExtensionsEnabled?.()) {
-      piTitlebarExtensionService.installManagedExtensions(accountHome.path, 'pi')
+    const managedInstall = installPiRpcManagedExtensions(
+      accountHome.path,
+      deps.managedExtensionsEnabled
+    )
+    if (managedInstall) {
+      await managedInstall
     }
     const backgroundWork = await (
       deps.ensureBackgroundWorkBridge ??

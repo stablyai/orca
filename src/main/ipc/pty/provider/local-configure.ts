@@ -5,6 +5,7 @@ import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environm
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { isAgentStatusHooksEnabled } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { agentHookInstallPermission } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { isClaudeSideloadingRefused } from '../../../claude/configuration/claude-sideload-policy'
@@ -122,32 +123,37 @@ export function configureLocalPtyProvider(args: {
         : Promise.resolve(false)
     ])
     await readPersistedWindowsPathSegmentsAsync()
-    const env = buildPtyHostEnv(id, baseEnv, {
-      isPackaged: getAppEnvironment().isPackaged(),
-      resourcesPath: process.resourcesPath,
-      userDataPath: getAppEnvironment().getPath('userData'),
-      selectedCodexHomePath,
-      skipCodexHomeEnv,
-      wslHookRelay,
-      stripInheritedOrcaCodexHome: shouldStripInheritedOrcaCodexHome({
-        target: codexSelectionTarget,
+    const env = buildPtyHostEnv(
+      id,
+      baseEnv,
+      {
+        isPackaged: getAppEnvironment().isPackaged(),
+        resourcesPath: process.resourcesPath,
+        userDataPath: getAppEnvironment().getPath('userData'),
         selectedCodexHomePath,
         skipCodexHomeEnv,
-        settings: ptySettings
-      }),
-      launchCommand: ctx?.command,
-      launchAgent: ctx?.launchAgent,
-      shellPath: ctx?.shellPath,
-      isWsl: ctx?.isWsl,
-      wslDistro: ctx?.wslDistro ?? null,
-      agentStatusHooksEnabled,
-      agentsOnPath,
-      claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
-      claudeSideloadRefused,
-      disabledTuiAgents: ptySettings?.disabledTuiAgents,
-      networkProxySettings: ptySettings,
-      routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.()
-    })
+        wslHookRelay,
+        stripInheritedOrcaCodexHome: shouldStripInheritedOrcaCodexHome({
+          target: codexSelectionTarget,
+          selectedCodexHomePath,
+          skipCodexHomeEnv,
+          settings: ptySettings
+        }),
+        launchCommand: ctx?.command,
+        launchAgent: ctx?.launchAgent,
+        shellPath: ctx?.shellPath,
+        isWsl: ctx?.isWsl,
+        wslDistro: ctx?.wslDistro ?? null,
+        agentStatusHooksEnabled,
+        agentsOnPath,
+        claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
+        claudeSideloadRefused,
+        disabledTuiAgents: ptySettings?.disabledTuiAgents,
+        networkProxySettings: ptySettings,
+        routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.()
+      },
+      agentHookInstallPermission(getSettings)
+    )
     // Supply terminal identity at process start so agents can address orchestration without another RPC.
     const requestedHandle = baseEnv.ORCA_TERMINAL_HANDLE
     const preAllocatedHandle =

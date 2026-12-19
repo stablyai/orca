@@ -29,10 +29,12 @@ import { resolveTerminalSpawnAdmissionMode } from '../../daemon/admission/termin
 import { reconcileCodexPaneAccountsWithLivePtys } from '../../codex/configuration/homes/codex-pane-account-registry'
 import { inspectRecordedRetainedCodexPanes } from '../../codex/configuration/homes/codex-retained-pane-inspection'
 import type { CodexPaneHomeRoute } from '../../codex/configuration/homes/codex-pane-account-registry-types'
+import { isAgentHookInstallAllowed } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import {
   isAgentStatusHooksEnabled,
   isAgentStatusHooksEnabledForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { createLocalTmuxManagedPtyResolver } from '../../agent-hooks/observations/local-tmux-managed-pty'
 import { installLocalHookRootEvidence } from '../../agent-hooks/observations/local-hook-root-evidence'
@@ -181,17 +183,26 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
         if (hasRetainedManagedHostPane) {
           const runtimeHomePaths =
             state.core.codexRuntimeHome.getRetainedHostCodexHookHomePaths(livePtyIds)
-          void Promise.all([
+          const birthProof = pendingAgentHookBirthProof()
+          const imports = Promise.all([
             import('../../codex/hooks/installation/retained-codex-hook-state'),
             import('../../codex/hooks/installation/hook-service')
           ])
-            .then(([{ reconcileRetainedCodexHookHomes }, { codexHookService }]) =>
-              reconcileRetainedCodexHookHomes({
+          const ready = birthProof
+            ? Promise.all([imports, birthProof]).then(([mods]) => mods)
+            : imports
+          void ready
+            .then(([{ reconcileRetainedCodexHookHomes }, { codexHookService }]) => {
+              const currentSettings = birthProof ? state.store?.getSettings() : settings
+              if (!isAgentHookInstallAllowed(currentSettings, 'codex')) {
+                return
+              }
+              return reconcileRetainedCodexHookHomes({
                 hookService: codexHookService,
-                hooksEnabled: isAgentStatusHooksEnabledForAgent(settings, 'codex'),
+                hooksEnabled: isAgentStatusHooksEnabledForAgent(currentSettings, 'codex'),
                 runtimeHomePaths
               })
-            )
+            })
             .catch((error) =>
               console.warn('[codex-hook-service] retained Codex home reconcile failed:', error)
             )

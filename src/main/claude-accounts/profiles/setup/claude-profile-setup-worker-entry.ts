@@ -21,7 +21,8 @@ void provisionClaudeAccountProfile({
   installHooks: job.hooks
     ? ({ configDir }) =>
         new ClaudeHookService().install({ configDir, claudeVersion: job.claudeVersion })
-    : null
+    : null,
+  ...(job.excludeManagedHooks ? { excludeManagedHooks: true } : {})
 })
   .then(
     (report) => port.postMessage({ ok: true, report }),

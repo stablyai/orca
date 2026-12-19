@@ -1,3 +1,8 @@
+import {
+  AGENT_HOOK_CONSENT_ACTIVE,
+  isAgentHookInstallAllowed
+} from '../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { pendingAgentHookBirthProof } from '../agent-hooks/installation/agent-hook-birth-proof'
 import { disposeAgentCliAutoUpdate } from '../runtime/construction/runtime-agent-cli-auto-update'
 import type { DesktopCore } from './desktop-core'
 import type { DesktopCoreProfile } from './desktop-core-startup-failure'
@@ -106,9 +111,16 @@ function stopPluginsAndSessions(
   return { pluginHostShutdown, codexBackfillRecoveryShutdown, structuredAgentSessionShutdown }
 }
 
-function cleanUpGrokHooksOnWindows(): Promise<void> {
+function cleanUpGrokHooksOnWindows(profile: DesktopCoreProfile): Promise<void> {
   // Windows bare hook paths lack POSIX ORCA_PANE_KEY guards, so remove Grok hooks on quit; bound cleanup because GROK_HOME can be a stalled network mount.
   if (process.platform !== 'win32') {
+    return Promise.resolve()
+  }
+  if (
+    AGENT_HOOK_CONSENT_ACTIVE &&
+    (pendingAgentHookBirthProof() !== null ||
+      !isAgentHookInstallAllowed(profile.store?.getSettings(), 'grok'))
+  ) {
     return Promise.resolve()
   }
   return settleWithinMs(
@@ -176,7 +188,7 @@ export function beginDesktopCoreShutdown(
   // Chat teardown reads background work afterward; clearing status loses subagent/command-only resume offers.
   agentHookServer.stop({ keepStatus: true })
   botToolRelay.close()
-  const grokHookCleanup = cleanUpGrokHooksOnWindows()
+  const grokHookCleanup = cleanUpGrokHooksOnWindows(profile)
   // Dispose relay timers and wsl.exe children explicitly rather than rely on pipe teardown.
   disposeLoadedWslHookRelays()
   // A closed WSL-host channel still in its EOF grace must not outlive the app.

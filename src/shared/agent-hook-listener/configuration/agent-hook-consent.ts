@@ -4,10 +4,30 @@ import {
   type AgentHookTarget
 } from './agent-hook-types'
 
+const PLUGIN_AGENT_HOOK_CONSENT_TARGETS = [
+  'opencode',
+  'opencode2',
+  'pi',
+  'omp',
+  'prime-agent'
+] as const
+
+export type AgentHookConsentTarget =
+  | AgentHookTarget
+  | (typeof PLUGIN_AGENT_HOOK_CONSENT_TARGETS)[number]
+
+export function isAgentHookConsentTarget(value: unknown): value is AgentHookConsentTarget {
+  return (
+    isAgentHookTarget(value) ||
+    (typeof value === 'string' &&
+      PLUGIN_AGENT_HOOK_CONSENT_TARGETS.some((agent) => agent === value))
+  )
+}
+
 export type AgentHookConsentDecision = 'granted' | 'declined'
 
 /** Per-agent answer to "Install hooks for <agent>?"; a missing agent has not been asked. */
-export type AgentHookConsent = Partial<Record<AgentHookTarget, AgentHookConsentDecision>>
+export type AgentHookConsent = Partial<Record<AgentHookConsentTarget, AgentHookConsentDecision>>
 
 // Keep the consent surfaces off until all execution hosts can enforce admission.
 export const AGENT_HOOK_CONSENT_ACTIVE = false
@@ -57,13 +77,25 @@ export function readAgentHookPrompt(settings: ConsentSettings): AgentHookPrompt 
   return prompt === 'never' || prompt === 'all' ? prompt : null
 }
 
+export type AgentHookInstallPermission = (agent: string) => boolean
+
+/** Reads current settings on each check when consent is active; undefined when off so callers avoid extra reads. */
+export function agentHookInstallPermission(
+  getSettings: (() => ConsentSettings) | undefined,
+  active = AGENT_HOOK_CONSENT_ACTIVE
+): AgentHookInstallPermission | undefined {
+  return active && getSettings
+    ? (agent) => isAgentHookInstallAllowed(getSettings(), agent, active)
+    : undefined
+}
+
 /** Outside a consent profile every agent installs by default; inside one, only after Install or Install for all. */
 export function isAgentHookInstallAllowed(
   settings: ConsentSettings,
   agent: string,
   active = AGENT_HOOK_CONSENT_ACTIVE
 ): boolean {
-  if (!isAgentHookConsentProfile(settings, active) || !isAgentHookTarget(agent)) {
+  if (!isAgentHookConsentProfile(settings, active) || !isAgentHookConsentTarget(agent)) {
     return true
   }
   const decision = readAgentHookConsent(settings, agent)
@@ -104,20 +136,20 @@ export function agentHookConsentPatch(
 
 export function readAgentHookConsent(
   settings: ConsentSettings,
-  agent: AgentHookTarget
+  agent: AgentHookConsentTarget
 ): AgentHookConsentDecision | null {
   const decision = settings?.agentHookConsent?.[agent]
   return decision === 'granted' || decision === 'declined' ? decision : null
 }
 
-/** Only agents whose hooks edit user config need an answer; per-launch plugins (OpenCode, pi) do not. */
+/** Only agents whose hooks or plugins edit user config need an answer. */
 export function isAgentHookConsentGranted(settings: ConsentSettings, agent: string): boolean {
-  return !isAgentHookTarget(agent) || readAgentHookConsent(settings, agent) === 'granted'
+  return !isAgentHookConsentTarget(agent) || readAgentHookConsent(settings, agent) === 'granted'
 }
 
 export function withAgentHookConsent(
   current: AgentHookConsent | undefined,
-  agents: readonly AgentHookTarget[],
+  agents: readonly AgentHookConsentTarget[],
   decision: AgentHookConsentDecision
 ): AgentHookConsent {
   const next: AgentHookConsent = { ...current }
@@ -129,7 +161,7 @@ export function withAgentHookConsent(
 
 export function withoutAgentHookConsent(
   current: AgentHookConsent | undefined,
-  agents: readonly AgentHookTarget[]
+  agents: readonly AgentHookConsentTarget[]
 ): AgentHookConsent {
   const next: AgentHookConsent = { ...current }
   for (const agent of agents) {
@@ -145,7 +177,7 @@ export function parseAgentHookConsent(value: unknown): AgentHookConsent {
     return consent
   }
   for (const [agent, decision] of Object.entries(value)) {
-    if (isAgentHookTarget(agent) && (decision === 'granted' || decision === 'declined')) {
+    if (isAgentHookConsentTarget(agent) && (decision === 'granted' || decision === 'declined')) {
       consent[agent] = decision
     }
   }

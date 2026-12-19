@@ -1,5 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
+import {
+  isAgentHookConsentProfile,
+  parseAgentHookConsent,
+  parseAgentHookRoute,
+  type AgentHookConsentGlobalSettings
+} from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
@@ -39,10 +45,12 @@ export type ProfileStateOfflineLocation = {
 export type AgentHookSettings = Pick<
   GlobalSettings,
   'agentStatusHooksEnabled' | 'disabledTuiAgents'
->
+> &
+  AgentHookConsentGlobalSettings
 
 export type AgentHookSettingsUpdate = {
-  settings: Pick<GlobalSettings, 'agentCmdOverrides' | 'disabledTuiAgents'>
+  settings: Pick<GlobalSettings, 'agentCmdOverrides' | 'disabledTuiAgents'> &
+    AgentHookConsentGlobalSettings
   settingsPath: string
 }
 
@@ -199,6 +207,19 @@ export function assertOfflineProfileStateMutationRuntime(): void {
   }
 }
 
+function projectConsentFields(
+  settings: AgentHookConsentGlobalSettings
+): AgentHookConsentGlobalSettings {
+  if (!isAgentHookConsentProfile(settings)) {
+    return {}
+  }
+  const consent = parseAgentHookConsent(settings.agentHookConsent)
+  return {
+    ...parseAgentHookRoute(settings),
+    ...(Object.keys(consent).length > 0 ? { agentHookConsent: consent } : {})
+  }
+}
+
 function projectAgentHookSettings(
   settings: AgentHookSettingsUpdate['settings']
 ): AgentHookSettingsUpdate['settings'] {
@@ -212,7 +233,8 @@ function projectAgentHookSettings(
       : {},
     disabledTuiAgents: Array.isArray(settings.disabledTuiAgents)
       ? settings.disabledTuiAgents.filter((value) => typeof value === 'string')
-      : []
+      : [],
+    ...projectConsentFields(settings)
   }
 }
 
@@ -257,6 +279,7 @@ function readAgentHookSettingsFromSettingsValue(value: unknown): AgentHookSettin
   const settings = isRecord(value) ? value : {}
   return {
     agentStatusHooksEnabled: settings.agentStatusHooksEnabled !== false,
-    disabledTuiAgents: normalizeDisabledTuiAgents(settings.disabledTuiAgents)
+    disabledTuiAgents: normalizeDisabledTuiAgents(settings.disabledTuiAgents),
+    ...projectConsentFields(settings)
   }
 }
