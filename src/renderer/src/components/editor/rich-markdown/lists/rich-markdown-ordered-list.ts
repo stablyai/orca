@@ -1,4 +1,4 @@
-import type { MarkdownTokenizer } from '@tiptap/core'
+import type { MarkdownLexerConfiguration, MarkdownToken, MarkdownTokenizer } from '@tiptap/core'
 import { OrderedList, ORDERED_LIST_MARKER_PATTERN } from '@tiptap/extension-list'
 
 // Same as the base tokenizer's paragraph-interrupter patterns, which it does not export.
@@ -27,6 +27,35 @@ function isOrderedListItem(line: string): boolean {
 }
 
 const baseTokenizer = OrderedList.config.markdownTokenizer as MarkdownTokenizer
+const baseParseMarkdown = OrderedList.config.parseMarkdown
+
+// GFM task marker at the start of an item: `[ ]`, `[x]` or `[X]`, then whitespace.
+const taskMarker = /^\[([ xX])\][ \t]+/
+
+/** Mark `1. [ ] text` items as tasks and drop the marker from their text, as GFM does. */
+function markOrderedTaskItems(token: MarkdownToken, lexer: MarkdownLexerConfiguration): void {
+  if (token.type !== 'list' || !token.ordered) {
+    return
+  }
+  for (const item of token.items ?? []) {
+    const first = item.tokens?.[0]
+    const text =
+      first?.type === 'paragraph' || first?.type === 'text' ? (first.text ?? first.raw) : undefined
+    const marker = typeof text === 'string' ? taskMarker.exec(text) : null
+    if (first && typeof text === 'string' && marker) {
+      // Continuation indent is not part of the text; Tiptap leaves part of it on each line.
+      const rest = text.slice(marker[0].length).replace(/\n[ \t]+/g, '\n')
+      first.text = rest
+      first.raw = rest
+      first.tokens = lexer.inlineTokens(rest)
+      item.task = true
+      item.checked = marker[1] !== ' '
+    }
+    for (const child of item.tokens ?? []) {
+      markOrderedTaskItems(child, lexer)
+    }
+  }
+}
 
 /** The base tokenizer splits all remaining source into lines for every list, which is quadratic in
  *  large files. It always stops at an unindented, non-item line that interrupts a paragraph or comes
@@ -58,6 +87,28 @@ function boundOrderedListSource(src: string): string {
 }
 
 export const RichMarkdownOrderedList = OrderedList.extend({
+  // Why: GFM lets an ordered list item be a task (`1. [ ] text`), and Preview shows it as one.
+  content: '(listItem | taskItem)+',
+  parseMarkdown(token, helpers) {
+    const parsed = baseParseMarkdown?.(token, helpers) ?? []
+    if (Array.isArray(parsed) || !Array.isArray(parsed.content) || !token.items) {
+      return parsed
+    }
+    return {
+      ...parsed,
+      content: parsed.content.map((child, index) => {
+        const item = token.items?.[index]
+        if (!item?.task || child.type !== 'listItem') {
+          return child
+        }
+        return {
+          type: 'taskItem',
+          attrs: { checked: Boolean(item.checked) },
+          content: child.content?.length ? child.content : [{ type: 'paragraph', content: [] }]
+        }
+      })
+    }
+  },
   addAttributes() {
     // Why: Markdown reads only numeric markers, so a lettered HTML paste shows and saves as "1."
     const { type: _letteredType, ...attributes } = this.parent?.() ?? {}
@@ -75,7 +126,11 @@ export const RichMarkdownOrderedList = OrderedList.extend({
       if (!isOrderedListItem(firstLineEnd === -1 ? src : src.slice(0, firstLineEnd))) {
         return undefined
       }
-      return baseTokenizer.tokenize(boundOrderedListSource(src), tokens, lexer)
+      const token = baseTokenizer.tokenize(boundOrderedListSource(src), tokens, lexer)
+      if (token) {
+        markOrderedTaskItems(token, lexer)
+      }
+      return token
     }
   }
 })
