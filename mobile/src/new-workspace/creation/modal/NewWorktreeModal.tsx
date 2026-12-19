@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Keyboard } from 'react-native'
 import { useDesktopDefaultWorktreeHost } from '../runtime/use-desktop-default-worktree-host'
 import { getComposerRepoWorktreeBranches } from '../../../../../src/shared/new-workspace/composer-branch-selection'
-import { getProjectIdentityKey } from '../../../../../src/shared/project/host-setup/project-host-setup-projection'
 import { shouldPreserveWorkspaceSourceOnRepoChange } from '../../../../../src/shared/new-workspace/workspace-source'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { SmartModeAvailabilityInput } from '../../source-selection/mobile-smart-source-modes'
@@ -23,14 +22,11 @@ import {
   type MobileWorkspaceRepo,
   type NewWorktreeModalProps
 } from '../forms/new-worktree-modal-types'
-import {
-  buildNewWorkspaceProjectOptions,
-  buildNewWorkspaceRunTargetOptions,
-  getNewWorkspaceRunTarget
-} from '../../source-selection/presentation/new-workspace-project-targets'
 import { useWorkspaceRepos } from '../forms/WorkspaceRepoPicker'
 import { NewWorktreeFormSheet } from '../forms/NewWorktreeFormSheet'
 import { NewWorktreeModalDrawers } from './NewWorktreeModalDrawers'
+import { NewWorktreeQuickPick } from './NewWorktreeQuickPick'
+import { useNewWorktreeTargets } from './use-new-worktree-targets'
 import { useNewWorkspaceAgentSelection } from '../runtime/use-new-workspace-agent-selection'
 import { useNewWorkspaceCreateSubmit } from '../runtime/use-new-workspace-create-submit'
 import { useNewWorkspaceExecutionTarget } from '../runtime/use-new-workspace-execution-target'
@@ -263,21 +259,14 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     () => formHostRepos(repos, repoServer),
     [repos, repoServer]
   )
-  const projectPickerItems = useMemo(
-    () => buildNewWorkspaceProjectOptions(repos, desktopDefaultHost.preferredProjectHostId, t),
-    [desktopDefaultHost.preferredProjectHostId, repos, t]
+  const targets = useNewWorktreeTargets(
+    repos,
+    selectedRepo,
+    hostPlatform,
+    hostLabelById,
+    desktopDefaultHost.preferredProjectHostId
   )
-  const selectedProjectId = selectedRepo ? getProjectIdentityKey(selectedRepo) : null
-  const selectedProject =
-    projectPickerItems.find((project) => project.id === selectedProjectId) ?? null
-  const runTargetPickerItems = useMemo(
-    () =>
-      buildNewWorkspaceRunTargetOptions(repos, selectedProjectId, t, hostPlatform, hostLabelById),
-    [hostLabelById, hostPlatform, repos, selectedProjectId, t]
-  )
-  const selectedRunTarget = selectedRepo
-    ? getNewWorkspaceRunTarget(selectedRepo, t, hostPlatform, hostLabelById)
-    : null
+  const { projectPickerItems, selectedProjectId, selectedProject, hostLabelFor } = targets
   const needsSetupChoice = Boolean(setupScript.setupCommand) && setupScript.setupRunPolicy === 'ask'
   const canCreate =
     agentSelection.canCreateWithAgent &&
@@ -333,7 +322,15 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         onAddProject={addProject.available ? (way) => addProject.open(way, 'form') : null}
         project={groupPick.pickedName ? { label: groupPick.pickedName } : selectedProject}
         runTarget={
-          group ? groupRunTarget(group, t, hostPlatform, hostLabelById) : selectedRunTarget
+          group ? groupRunTarget(group, t, hostPlatform, hostLabelById) : targets.selectedRunTarget
+        }
+        quickPick={
+          <NewWorktreeQuickPick
+            projects={projectPickerItems}
+            repos={repos}
+            hostLabelFor={hostLabelFor}
+            onPick={(repo) => selectRepo(repo, true)}
+          />
         }
         repoSelection={selection}
         projectBadgeColor={selectedRepo ? getMobileWorkspaceRepoBadgeColor(selectedRepo) : null}
@@ -393,9 +390,11 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         jiraSites={runtime.jiraConnection.sites}
         sshReady={!executionTarget.sshGate.requiresConnection}
         projectPickerItems={projectPickerItems}
+        projectSearchRepos={repos}
+        hostLabelFor={hostLabelFor}
         groupPickerItems={groupPick.options}
         selectedProjectId={groupPick.pickedName ? groupPick.selectedOptionId : selectedProjectId}
-        runTargetPickerItems={runTargetPickerItems}
+        runTargetPickerItems={targets.runTargetPickerItems}
         agentPicker={agentSelection.picker}
         setupTrustPrompt={createSubmit.setupTrustPrompt}
         creating={createSubmit.creating}

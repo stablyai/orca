@@ -10,7 +10,6 @@ import type { Repo } from '../../../../../shared/repository/repo-types'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
 import type { ExecutionHostRegistryEntry } from '../../../../../shared/execution-host/execution-host-registry-entry'
 import {
-  getExecutionHostLabel,
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -23,6 +22,7 @@ import {
   getDuplicateProjectDetailsById,
   type ProjectSetupDirectory
 } from './new-workspace-duplicate-project-details'
+import { getCheckoutDetail, getSetupHostLabel } from './new-workspace-checkout-host-label'
 
 export const NEW_WORKSPACE_PROJECT_GROUP_OPTION_PREFIX = 'project-group:'
 const NEW_WORKSPACE_PROJECT_CHECKOUT_OPTION_PREFIX = 'project-checkout:'
@@ -44,6 +44,8 @@ export type NewWorkspaceProjectOption =
       repo?: Repo
       detail: string
       checkout?: NewWorkspaceProjectCheckout
+      /** Hosts the row is set up on, so a search can name one ("host project"). */
+      hostLabels?: readonly string[]
     }
   | {
       kind: 'project-group'
@@ -164,6 +166,9 @@ export function buildNewWorkspaceProjectOptions(
       badgeColor: project.badgeColor,
       repo: representativeRepoByProjectId.get(project.id),
       detail: getProjectDetail(project, readySetupCountsByProjectId.get(project.id) ?? 0),
+      hostLabels: (setupDirectoriesByProjectId.get(project.id) ?? []).map((directory) =>
+        getSetupHostLabel(directory.hostId, hostLabelById)
+      ),
       detailSource: project.providerIdentity ? ('provider' as const) : ('generic' as const)
     }))
 
@@ -189,6 +194,7 @@ export function buildNewWorkspaceProjectOptions(
             badgeColor: project.badgeColor,
             repo: checkoutRepo,
             detail: getCheckoutDetail(setup, hostLabelById),
+            hostLabels: [getSetupHostLabel(setup.hostId, hostLabelById)],
             checkout: { projectHostSetupId: setup.id, hostId: setup.hostId, repoId: setup.repoId }
           }
         ]
@@ -202,18 +208,6 @@ export function buildNewWorkspaceProjectOptions(
     }),
     ...checkoutOptions
   ].sort((a, b) => a.displayName.localeCompare(b.displayName) || a.detail.localeCompare(b.detail))
-}
-
-// Why: a remote host's checkouts can share a name and path with this Mac's, so name the host.
-function getCheckoutDetail(
-  setup: Pick<ProjectHostSetup, 'hostId' | 'path'>,
-  hostLabelById: ReadonlyMap<ExecutionHostId, string>
-): string {
-  if (setup.hostId === LOCAL_EXECUTION_HOST_ID) {
-    return setup.path
-  }
-  const hostLabel = hostLabelById.get(setup.hostId)?.trim() || getExecutionHostLabel(setup.hostId)
-  return `${hostLabel} · ${setup.path}`
 }
 
 // Setup ids can repeat across hosts, so a checkout is keyed by both.
