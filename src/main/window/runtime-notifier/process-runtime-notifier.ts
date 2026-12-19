@@ -150,8 +150,7 @@ export function ensureProcessRuntimeNotifier(
     focusTerminal: (tabId, worktreeId, leafId) =>
       targets.sendTabEvent('ui:focusTerminal', { tabId, worktreeId, leafId }),
     revealTerminalPane: (target) => {
-      const { worktreeId, tabId, executionHostId } = target
-      const ownerWindow = targets.resolveWindowForWorktreeTab(worktreeId, tabId, executionHostId)
+      const ownerWindow = targets.resolveWindowForTerminalReveal(target)
       return ownerWindow ? revealTerminalPaneInWindow(ownerWindow, target) : Promise.resolve(false)
     },
     focusEditorTab: (tabId, worktreeId, options) =>

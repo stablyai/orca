@@ -1,4 +1,10 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
+import { isWebTerminalSurfaceTabId, toWebTerminalSurfaceTabId } from '../terminal-surface-id'
+
+/** Window ownership and mounted panes both use the desktop mirror ID for paired terminals. */
+export function windowTabIdForTerminalReveal(tabId: string, paired: boolean): string {
+  return paired && !isWebTerminalSurfaceTabId(tabId) ? toWebTerminalSurfaceTabId(tabId) : tabId
+}
 
 /** Use stable pane IDs: paired-server handles exist only on that server. */
 export type TerminalPaneRevealTarget = {
@@ -13,5 +19,5 @@ export type TerminalPaneRevealRequest = TerminalPaneRevealTarget & { requestId: 
 
 export type TerminalPaneRevealReply = { requestId: string; revealed: boolean }
 
-/** `navigated` is false when this window does not know the worktree. */
+/** Whether the window selected the requested terminal tab and pane. */
 export type RuntimeTerminalReveal = TerminalPaneRevealTarget & { navigated: boolean }

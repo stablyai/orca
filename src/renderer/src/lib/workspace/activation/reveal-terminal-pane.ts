@@ -27,14 +27,26 @@ export function revealTerminalPane(
   ) {
     return true
   }
+  return beginTerminalPaneReveal(target, options) !== null
+}
+
+/** Begin the reveal in the window drawing the tab. IPC needs to confirm the exact pane there. */
+export function beginTerminalPaneReveal(
+  target: TerminalPaneRevealTarget,
+  options?: Pick<WorkspaceRevealOptions, 'showWorkspaceList'> & { collapseExpandedPane?: boolean }
+): { focusPendingPane?: () => void } | null {
+  const { collapseExpandedPane, ...workspaceOptions } = options ?? {}
   const activated = activateAndRevealWorkspace(target.worktreeId, {
-    ...options,
+    ...workspaceOptions,
     ...(target.executionHostId ? { executionHostId: target.executionHostId } : {})
   })
   if (activated === false) {
-    return false
+    return null
   }
-  activateTabAndFocusPane(target.tabId, target.leafId, { flashFocusedPane: true })
+  const focusPendingPane = activateTabAndFocusPane(target.tabId, target.leafId, {
+    flashFocusedPane: true,
+    collapseExpandedPane
+  })
   activateTerminalTabOnOwner(target.worktreeId, target.tabId, target.leafId)
-  return true
+  return { focusPendingPane }
 }
