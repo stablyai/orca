@@ -9,6 +9,7 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
       'bot asks',
       'bot chats open',
       'bot new-chat',
+      'bot memory list',
       'bot memory forget'
     ],
     load: async () => (await import('./bot.js')).BOT_HANDLERS
