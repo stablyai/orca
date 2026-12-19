@@ -35,6 +35,7 @@ import { useWorktreeDropCommitContext } from '../drag/use-drop-commit-context'
 import { buildWorktreeVirtualRowContext } from './virtual-row-context'
 import { useRepoHeaderProjectActions } from './use-repo-header-project-actions'
 import { renderWorktreeVirtualRows } from '../rows/virtual-row-dispatch'
+import { buildProjectHostGroupMeta } from '../listing/project-host-groups'
 import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 
@@ -285,6 +286,11 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
 
   const draggingWorktreeId = runtime.worktreeDragState.draggingWorktreeId
   const hiddenDragRanges = useDraggedSubtreeRanges(projection, draggingWorktreeId)
+  const hostOptionsForBoxes = props.hostOptions ?? EMPTY_HOST_OPTIONS
+  const projectHostGroupMeta = useMemo(
+    () => buildProjectHostGroupMeta(renderRows, groupBy, props.defaultHostId, hostOptionsForBoxes),
+    [renderRows, groupBy, props.defaultHostId, hostOptionsForBoxes]
+  )
   const rowContext = buildWorktreeVirtualRowContext({
     dragUnitsByRow:
       runtime.worktreeDragState.previewOffsetsByWorktreeId.size > 0
@@ -293,6 +299,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     hiddenDragRanges,
     props: rowProps,
     projection,
+    projectHostGroupMeta,
     activeFamilyRoots,
     renderRows,
     firstHeaderIndex,

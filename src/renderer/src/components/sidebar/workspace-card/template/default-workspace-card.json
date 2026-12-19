@@ -12,7 +12,7 @@
     "pinnedRepo": "place.inPinnedSection && repo != null && !place.showProjectName",
     "inlineRepo": "repo != null && !place.hideRepoBadge && !vars.pinnedRepo && !place.compactLine",
     "lineRepo": "place.compactLine && repo != null && !vars.folder",
-    "hostLabel": "!vars.hasWindowMarker && options.show.host && (!vars.v2 || host.kind != 'local') ? host.contextLabel : null",
+    "hostLabel": "!vars.hasWindowMarker && options.show.host && !(vars.v2 && place.hideRepoBadge && !place.inPinnedSection) && (!vars.v2 || host.kind != 'local') ? host.contextLabel : null",
     "hostBadge": "vars.hostLabel != null && (!vars.compact || place.showProjectName)",
     "detailsRow": "!vars.v1 || options.detailsRow",
     "metaRow": "!vars.compact && vars.detailsRow",
@@ -79,7 +79,7 @@
                 },
                 {
                   "el": "RuntimeHostMark",
-                  "when": "!vars.hasWindowMarker && host.kind == 'runtime' && place.lineHostLabel == null && (!vars.v2 || !vars.hostBadge || vars.tightMetaRow)",
+                  "when": "!vars.hasWindowMarker && host.kind == 'runtime' && place.lineHostLabel == null && !(vars.v2 && place.hideRepoBadge && !place.inPinnedSection) && (!vars.v2 || !vars.hostBadge || vars.tightMetaRow)",
                   "props": { "narrowOnly": "=vars.v2 && vars.hostBadge && vars.tightMetaRow" }
                 },
                 { "el": "LineAgents", "when": "!vars.hasWindowMarker && place.compactLine" },
@@ -99,7 +99,7 @@
                 },
                 {
                   "el": "PrimaryBadge",
-                  "when": "!vars.hasWindowMarker && !vars.compact && ws.isMain && !vars.folder",
+                  "when": "!vars.hasWindowMarker && !vars.newStyle && !vars.compact && ws.isMain && !vars.folder",
                   "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
                 },
                 {
@@ -164,6 +164,11 @@
                         {
                           "el": "TitlePrSlot",
                           "when": "!vars.metaRowTrailing && vars.titlePr",
+                          "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
+                        },
+                        {
+                          "el": "PrimaryBadge",
+                          "when": "!vars.compact && ws.isMain && !vars.folder",
                           "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
                         },
                         {
@@ -266,14 +271,6 @@
               },
               "children": [
                 {
-                  "el": "HostBadge",
-                  "when": "vars.metaRowTrailing && vars.hostBadge",
-                  "props": {
-                    "label": "=vars.hostLabel",
-                    "dropAtNarrow": "=vars.tightMetaRow"
-                  }
-                },
-                {
                   "el": "Indicators",
                   "when": "vars.metaIndicators",
                   "props": {
@@ -285,6 +282,14 @@
                   "el": "TitlePrSlot",
                   "when": "vars.metaRowTrailing && vars.titlePr",
                   "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
+                },
+                {
+                  "el": "HostBadge",
+                  "when": "vars.metaRowTrailing && vars.hostBadge",
+                  "props": {
+                    "label": "=vars.hostLabel",
+                    "dropAtNarrow": "=vars.tightMetaRow"
+                  }
                 }
               ]
             }

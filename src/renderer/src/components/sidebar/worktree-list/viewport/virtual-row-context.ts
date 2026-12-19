@@ -4,6 +4,7 @@ import type { ProjectGroup } from '../../../../../../shared/project/groups/proje
 import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { LineageRowProjection } from '../listing/lineage-row-projection'
+import type { ProjectHostGroupMeta } from '../listing/project-host-groups'
 import type { RenderRow } from '../listing/render-row'
 import type { LineageToggleHandler } from '../../workspace-card/identity/worktree-lineage-toggle-handler-cache'
 import type { SidebarRevealHighlight } from '../navigation/use-reveal-highlight'
@@ -27,6 +28,7 @@ type BuildArgs = {
   dragUnitsByRow: ReadonlyMap<number, { identity: string }>
   hiddenDragRanges: readonly { start: number; end: number }[]
   projection: LineageRowProjection
+  projectHostGroupMeta: readonly (ProjectHostGroupMeta | null)[]
   activeFamilyRoots: ReadonlySet<number>
   renderRows: RenderRow[]
   firstHeaderIndex: number
@@ -62,6 +64,7 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
     dragUnitsByRow: args.dragUnitsByRow,
     hiddenDragRanges: args.hiddenDragRanges,
     projection: args.projection,
+    projectHostGroupMeta: args.projectHostGroupMeta,
     newCardStyleV2: args.newCardStyleV2,
     activeFamilyRoots: args.activeFamilyRoots,
     renderRows: args.renderRows,
