@@ -22821,6 +22821,18 @@
           "message": "{{name}} no longer accepts this computer. Re-pair to continue.",
           "repaired": "Re-paired with {{name}}."
         }
+      },
+      "ssh": {
+        "host": {
+          "form": {
+            "TailscalePeerList": {
+              "title": "Tailscale peers",
+              "online": "Online",
+              "offline": "Offline",
+              "latency": "{{value0}} ms"
+            }
+          }
+        }
       }
     },
     "i18n": {

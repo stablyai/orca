@@ -32,7 +32,7 @@ Turn off **Reconnect on launch** for machines that are often asleep.
 
 ## Follow-ups
 
-- Q-096: feed Tailscale peers into the SSH form draft (`components/ssh-host-form/ssh-target-draft.ts`).
+- Q-096 (done): the Add SSH host form lists Tailscale peers with OS, status and SSH-port latency; picking one fills host and label.
 - Q-097: build on `src/main/ssh/port-forwarding/` and `SshTarget.portForwards`.
 - Q-098: key the health card by SSH target id.
 - Q-099: add a host selector (`ssh:<target-id>`) to `HostStartRequest` and the `orca` adapter.
