@@ -1,5 +1,21 @@
 import type { ZodType } from 'zod'
 
+declare const __ORCA_BUN_AOT__: boolean | undefined
+
+// Zod v4's default JIT uses new Function(), which runs in the slow interpreter inside JIT-less Bun AOT binaries.
+export function enableZodJitlessForBunAot(): void {
+  const existing: unknown = Reflect.get(globalThis, '__zod_globalConfig')
+  if (typeof existing === 'object' && existing !== null) {
+    Reflect.set(existing, 'jitless', true)
+  } else {
+    Reflect.set(globalThis, '__zod_globalConfig', { jitless: true })
+  }
+}
+
+if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+  enableZodJitlessForBunAot()
+}
+
 type ZodGlobalRegistryLike = {
   get(schema: object): Record<string, unknown> | undefined
   add(schema: object, meta: Record<string, unknown>): unknown

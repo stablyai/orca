@@ -214,6 +214,27 @@ export const KNOWN_RATE_LIMIT_ERRORS_C: RateLimitKnownError[] = [
     fallback: 'Antigravity usage refresh was cancelled.'
   },
   {
+    test: /^Antigravity usage needs agy ([^\s)]+) or newer \(found ([^)]+)\)\. Update the agy CLI to show quota in the status bar\.$/,
+    key: 'auto.lib.rateLimits.errors.antigravityCliTooOld',
+    fallback:
+      'Antigravity usage needs agy {{minVersion}} or newer (found {{detectedVersion}}). Update the agy CLI to show quota in the status bar.',
+    vars: (m) => ({ minVersion: m[1] ?? '', detectedVersion: m[2] ?? '' })
+  },
+  {
+    test: /^Antigravity usage is unavailable because the agy CLI version could not be read\. Update agy to ([^\s]+) or newer\.$/,
+    key: 'auto.lib.rateLimits.errors.antigravityCliVersionUnreadable',
+    fallback:
+      'Antigravity usage is unavailable because the agy CLI version could not be read. Update agy to {{minVersion}} or newer.',
+    vars: (m) => ({ minVersion: m[1] ?? '' })
+  },
+  {
+    test: /^Antigravity usage needs agy ([^\s)]+) or newer for the active unified session \(found ([^)]+)\)\. Run `agy update` to show accurate quota\.$/,
+    key: 'auto.lib.rateLimits.errors.antigravityUnifiedSessionCliTooOld',
+    fallback:
+      'Antigravity usage needs agy {{minVersion}} or newer for the active unified session (found {{detectedVersion}}). Run `agy update` to show accurate quota.',
+    vars: (m) => ({ minVersion: m[1] ?? '', detectedVersion: m[2] ?? '' })
+  },
+  {
     test: 'ZCode Coding Plan account changed during refresh',
     key: 'auto.lib.rateLimits.errors.zcodeAccountChanged',
     fallback: 'ZCode Coding Plan account changed during refresh'

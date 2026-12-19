@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseBotToolPaste, parseMcpServersPaste } from './bot-tool-paste'
+import { botToolNameFrom } from './bot-tools'
 
 const paste = (text: string) => parseMcpServersPaste(text, 'darwin')
 
@@ -255,6 +256,29 @@ describe('parseMcpServersPaste', () => {
 })
 
 describe('parseBotToolPaste', () => {
+  it('refuses a start command that reads a shell variable instead of saving its name as the value', () => {
+    for (const line of [
+      'npx -y acme-mcp --api-key $ACME_API_KEY',
+      'npx -y acme-mcp --root "$HOME/notes"',
+      'ACME_API_KEY=$ACME_API_KEY npx -y acme-mcp'
+    ]) {
+      expect(() => parseBotToolPaste(line, 'darwin'), line).toThrow(/Shell expressions/)
+    }
+    // Why: Windows spawns shell-less too, so neither cmd nor PowerShell fills in `$KEY`.
+    expect(() => parseBotToolPaste('npx -y acme-mcp --api-key $ACME_API_KEY', 'win32')).toThrow(
+      /Shell expressions/
+    )
+    // A dollar sign the shell keeps as it is still reads.
+    expect(parseBotToolPaste("npx -y acme-mcp --match 'v$TAG'", 'darwin')).toMatchObject({
+      command: 'npx',
+      args: ['-y', 'acme-mcp', '--match', 'v$TAG']
+    })
+    expect(parseBotToolPaste('npx -y acme-mcp --price 5$', 'darwin')).toMatchObject({
+      command: 'npx',
+      args: ['-y', 'acme-mcp', '--price', '5$']
+    })
+  })
+
   it('reads one mcp add line as the server it adds, not as a claude or codex command', () => {
     expect(
       parseBotToolPaste(
@@ -290,5 +314,14 @@ describe('parseBotToolPaste', () => {
     expect(() =>
       parseBotToolPaste('claude mcp add a node x\rclaude mcp add b node y', 'darwin')
     ).toThrow('balanced quotes')
+  })
+})
+
+describe('botToolNameFrom', () => {
+  it("names a local script by its last meaningful path segment, never the user's folder", () => {
+    expect(botToolNameFrom('node /Users/kit/tools/weather/dist/index.js')).toBe('weather')
+    expect(botToolNameFrom('python3 /home/kit/notes-mcp/server.py')).toBe('notes')
+    expect(botToolNameFrom('node C:\\Users\\kit\\jira-tool.js')).toBe('jira-tool')
+    expect(botToolNameFrom('node /Users/kit/index.js')).toBe('tool')
   })
 })
