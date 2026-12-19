@@ -16,6 +16,11 @@ import {
 import type { ClassifiedError } from '../../../shared/errors/classified-error'
 import { githubBodyImageUrls, githubBodyMediaHeaders } from '../attachments/body-image-urls'
 
+// Why: gh reads --add-label/--remove-label as CSV, so a comma would split one label in two.
+function ghLabelFlagValue(label: string): string {
+  return /[",]/.test(label) ? `"${label.replaceAll('"', '""')}"` : label
+}
+
 export async function updateIssue(
   repoPath: string,
   issueNumber: number,
@@ -112,11 +117,11 @@ export async function updateIssue(
     hasEditArgs = true
   }
   for (const label of updates.addLabels ?? []) {
-    editArgs.push('--add-label', label)
+    editArgs.push('--add-label', ghLabelFlagValue(label))
     hasEditArgs = true
   }
   for (const label of updates.removeLabels ?? []) {
-    editArgs.push('--remove-label', label)
+    editArgs.push('--remove-label', ghLabelFlagValue(label))
     hasEditArgs = true
   }
   for (const assignee of updates.addAssignees ?? []) {
