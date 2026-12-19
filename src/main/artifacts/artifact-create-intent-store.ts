@@ -118,7 +118,8 @@ export async function getOrCreateArtifactCreateIntent(
   scope: ArtifactShareScope,
   idempotencyKey: string,
   body: ArtifactWriteBody,
-  assertCurrent: () => void
+  assertCurrent: () => void,
+  options: { requireMatchingBody?: true } = {}
 ): Promise<ArtifactCreateIntent> {
   if (artifactContentByteLength(body.content) > ARTIFACT_MAX_CONTENT_BYTES) {
     throw new Error('Artifact content exceeds the 10 MiB limit.')
@@ -157,7 +158,16 @@ export async function getOrCreateArtifactCreateIntent(
     // One create per profile at a time: the temp sweep and the pending cap read the whole folder.
     return await serializeArtifactFileChange(folder, () =>
       writeNewIntent(
-        { profileId, userDataPath, sourceKey, scope, idempotencyKey, body, assertCurrent },
+        {
+          profileId,
+          userDataPath,
+          sourceKey,
+          scope,
+          idempotencyKey,
+          body,
+          assertCurrent,
+          ...options
+        },
         release
       )
     )
@@ -177,10 +187,20 @@ type NewIntent = {
   idempotencyKey: string
   body: ArtifactWriteBody
   assertCurrent: () => void
+  requireMatchingBody?: true
 }
 
 async function writeNewIntent(
-  { profileId, userDataPath, sourceKey, scope, idempotencyKey, body, assertCurrent }: NewIntent,
+  {
+    profileId,
+    userDataPath,
+    sourceKey,
+    scope,
+    idempotencyKey,
+    body,
+    assertCurrent,
+    requireMatchingBody
+  }: NewIntent,
   onPublished: () => void
 ): Promise<ArtifactCreateIntent> {
   assertCurrent()
@@ -200,21 +220,26 @@ async function writeNewIntent(
     sourceKey,
     scope,
     idempotencyKey,
-    body
+    body,
+    ...(requireMatchingBody ? { requireMatchingBody } : {})
   }
   const serializedIntent = JSON.stringify(intent, null, 2)
   if (Buffer.byteLength(serializedIntent, 'utf8') > MAX_ARTIFACT_CREATE_INTENT_BYTES) {
     throw new Error('Artifact create recovery record exceeds the supported size.')
   }
   const path = intentPath(profileId, userDataPath, sourceKey, scope)
-  await writeArtifactFileWhileCurrent(
-    path,
-    serializedIntent,
-    true,
-    assertCurrent,
-    true,
-    onPublished
-  )
+  let published = false
+  try {
+    await writeArtifactFileWhileCurrent(path, serializedIntent, true, assertCurrent, true, () => {
+      published = true
+      onPublished()
+    })
+  } catch (error) {
+    if (published) {
+      await removeArtifactCreateIntent(profileId, userDataPath, sourceKey, scope, idempotencyKey)
+    }
+    throw error
+  }
   return intent
 }
 

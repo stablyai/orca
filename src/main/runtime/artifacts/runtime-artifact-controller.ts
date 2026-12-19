@@ -5,6 +5,7 @@ import type {
   ArtifactListOptions,
   ArtifactListPage,
   ArtifactPublishedLink,
+  ArtifactDocumentPublicationState,
   ArtifactPublishResult,
   ArtifactWriteRequest
 } from '../../../shared/artifacts/artifacts'
@@ -32,12 +33,21 @@ export class RuntimeArtifactController {
     return this.requireService().getPublishedLink(request)
   }
 
+  getPublishedDocumentState(request: {
+    sourceKey: string
+  }): Promise<ArtifactCloudOperation<ArtifactDocumentPublicationState>> {
+    return this.requireService().getPublishedDocumentState(request)
+  }
+
   share(request: ArtifactWriteRequest): Promise<ArtifactCloudOperation<ArtifactListItem>> {
     return this.requireService().share(request)
   }
 
-  publish(request: ArtifactWriteRequest): Promise<ArtifactCloudOperation<ArtifactPublishResult>> {
-    return this.requireService().publish(request)
+  publish(
+    request: ArtifactWriteRequest,
+    signal?: AbortSignal
+  ): Promise<ArtifactCloudOperation<ArtifactPublishResult>> {
+    return this.requireService().publish(request, signal)
   }
 
   update(request: ArtifactWriteRequest): Promise<ArtifactCloudOperation<ArtifactListItem>> {
