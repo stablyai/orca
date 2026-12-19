@@ -6,6 +6,8 @@ import {
   installBrowserClientHostReclaim
 } from './restored-client-hosted-browser-host-attach'
 import { buildRestoredRemoteBrowserPageHandles } from '@/store/slices/browser/hosts/browser-host-state'
+import { toBrowserClientHostPrepareIpcError } from '../../../../../shared/browser/client-hosting/browser-client-host-prepare-error-code'
+import { RUNTIME_IDLE_STOPPED_MESSAGE } from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { toRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
 function stubPlacementProbe(): ReturnType<typeof vi.fn> {
@@ -222,6 +224,17 @@ it('reclaims a lost host with backoff, and only while this desktop owes pages to
   expect(prepare).toHaveBeenCalledTimes(11)
   await vi.advanceTimersByTimeAsync(1_500)
   await settled(12)
+
+  // An idle-stopped WSL host (flattened across IPC to runtime_idle_stopped) must not retry.
+  prepare.mockImplementationOnce(async () => {
+    const ipc = toBrowserClientHostPrepareIpcError(new Error(RUNTIME_IDLE_STOPPED_MESSAGE))
+    throw new Error(
+      `Error invoking remote method 'runtimeEnvironments:prepareBrowserClientHostPlacement': Error: ${ipc.message}`
+    )
+  })
+  lost()
+  await vi.advanceTimersByTimeAsync(0)
+  await settled(13)
 
   stop()
 })

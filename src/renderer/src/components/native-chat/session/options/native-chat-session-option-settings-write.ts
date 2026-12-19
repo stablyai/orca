@@ -2,7 +2,7 @@ import type { NativeChatSessionOptionSettingsMutation } from '../../../../../../
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
-/** Forward session-scoped picks to the owning runtime so bot chats keep their model without altering global defaults. */
+/** Forward session-scoped picks to the owning runtime for bot ownership and chat defaults. */
 export function enqueueSessionOptionSettingsWrite(
   target: RuntimeClientTarget,
   mutation: NativeChatSessionOptionSettingsMutation,

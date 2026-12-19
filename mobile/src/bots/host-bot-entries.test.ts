@@ -129,19 +129,23 @@ describe('drawHostBotEntries', () => {
     expect(drawn()).toEqual(['Bot', 'home', 'mine-live'])
   })
 
-  it('hides only top-level stamped rows and lineage children on hideBotCreated, avoiding duplicates and invisible rows', () => {
+  it('lists top-level stamped rows and their children under their agent, hides them from Projects when hideBotCreated is on, and shows them in both when off', () => {
     const home = row('folder:home', {
       displayName: 'Alpha',
       workspaceKind: 'folder-workspace',
       botHome: true
     })
     const topLocal = row('repo::/work/top-local', {
+      status: 'working',
       botOwner: {
         installationId: 'inst-alpha',
         botId: 'agent-alpha',
         how: 'created',
         placement: 'top-level'
       }
+    })
+    const topLocalChild = row('repo::/work/top-local-child', {
+      parentWorktreeId: topLocal.worktreeId
     })
     const topPaired = row('repo-srv::/srv/top-paired', {
       repoId: 'repo-srv',
@@ -160,6 +164,7 @@ describe('drawHostBotEntries', () => {
         how: 'created'
       }
     })
+    const lineageChild = row('repo::/work/lineage-child')
     const lineageForeign = row('repo::/work/lineage-foreign', {
       botOwner: {
         installationId: 'inst-alpha',
@@ -179,14 +184,16 @@ describe('drawHostBotEntries', () => {
     const allRows = [
       home,
       topLocal,
+      topLocalChild,
       topPaired,
       stampedNoLineage,
+      lineageChild,
       lineageForeign,
       lineageReleased,
       normal
     ]
     const workspaceLineage: Record<string, WorkspaceLineage> = Object.fromEntries(
-      [lineageForeign, lineageReleased].map((r) => [
+      [lineageChild, lineageForeign, lineageReleased].map((r) => [
         `worktree:${r.worktreeId}`,
         {
           childWorkspaceKey: `worktree:${r.worktreeId}`,
@@ -236,33 +243,56 @@ describe('drawHostBotEntries', () => {
         t
       })
 
+    const expectedAgentSection = [
+      { id: home.worktreeId, depth: 0 },
+      { id: topPaired.worktreeId, depth: 1 },
+      { id: lineageChild.worktreeId, depth: 1 },
+      { id: stampedNoLineage.worktreeId, depth: 1 },
+      { id: topLocal.worktreeId, depth: 1 },
+      { id: topLocalChild.worktreeId, depth: 2 }
+    ]
+
     const on = build(true)
-    // Top-level stamped rows and lineage children (even with foreign/released stamps) leave Projects;
-    // non-top-level stamped rows with no lineage stay reachable in Projects alongside normal rows.
+    // Setting on: agent-owned rows (including top-level and its child) appear once under Alpha and leave Projects.
     expect(
       allRows
         .filter((r) => isProjectListRow(r, on.listedIdentities, new Map()))
         .map((r) => r.worktreeId)
-    ).toEqual([stampedNoLineage.worktreeId, normal.worktreeId])
-    // Bot's own section stays lineage-only (never includes top-level rows).
-    expect(on.sections[0].data.map((item) => item.row.worktreeId)).toEqual([
-      home.worktreeId,
-      lineageForeign.worktreeId,
-      lineageReleased.worktreeId
-    ])
+    ).toEqual([lineageForeign.worktreeId, lineageReleased.worktreeId, normal.worktreeId])
+    expect(
+      on.sections[0].data.map((item) => ({
+        id: item.row.worktreeId,
+        depth: item.view.projectGroupDepth
+      }))
+    ).toEqual(expectedAgentSection)
+    // Top-level working workspace counts in the row's live worker counts just like nested workers.
+    expect(on.sections[0].data[0].view.botFacts?.line.workers).toEqual({
+      working: 1,
+      permission: 0,
+      failed: 0
+    })
 
     const off = build(false)
+    // Setting off: top-level rows and their children appear in both Projects and under Alpha; normal stays unaffected.
     expect(
       allRows
         .filter((r) => isProjectListRow(r, off.listedIdentities, new Map()))
         .map((r) => r.worktreeId)
     ).toEqual([
       topLocal.worktreeId,
+      topLocalChild.worktreeId,
       topPaired.worktreeId,
       stampedNoLineage.worktreeId,
+      lineageChild.worktreeId,
       lineageForeign.worktreeId,
       lineageReleased.worktreeId,
       normal.worktreeId
     ])
+    expect(
+      off.sections[0].data.map((item) => ({
+        id: item.row.worktreeId,
+        depth: item.view.projectGroupDepth
+      }))
+    ).toEqual(expectedAgentSection)
   })
 })

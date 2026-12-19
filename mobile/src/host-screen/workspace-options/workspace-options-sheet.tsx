@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { View } from 'react-native'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import {
@@ -9,31 +9,18 @@ import {
 } from '../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
-import {
   getShownWorkspaceViewSections,
   type WorkspaceViewOptionKey,
   type WorkspaceViewSection
 } from '../../../../src/shared/workspace-view/workspace-view-options'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import {
-  getTranslatedHostContextLabel,
-  resolveWorktreeHostId
-} from '../../worktree/row-presentation/worktree-host-context-labels'
-import { withServerHosts } from '../../worktree/execution-hosts/server-workspaces'
 import { hostScreenStylesSheet as stylesSheet } from '../host-screen-styles'
 import type { HostScreenController } from '../use-host-screen-controller'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { DrillRow } from './workspace-option-rows'
-import {
-  WORKSPACE_OPTION_CONTROLS,
-  type WorkspaceOptionHost,
-  type WorkspaceOptionProps
-} from './workspace-option-controls'
+import { WORKSPACE_OPTION_CONTROLS, type WorkspaceOptionProps } from './workspace-option-controls'
+import { useHostWorkspaceOptionsModel, type WorkspaceOptionsModel } from './workspace-options-model'
 import { useThemedStyles } from '../../theme/themed-styles'
 
 function workspaceOptionLabels(t: Translate): Record<WorkspaceViewOptionKey, string> {
@@ -103,97 +90,79 @@ function withClearProjectFilterPlace(show: boolean, sections: ShownSections): Sh
     : sections
 }
 
-function useWorkspaceOptionHosts(controller: HostScreenController): WorkspaceOptionHost[] {
-  const t = useMobileTranslation()
-  const { displayWorktrees, state } = controller
-  return useMemo(() => {
-    const ids = new Set<ExecutionHostId>([LOCAL_EXECUTION_HOST_ID])
-    state.repoHostIdByRepoId.forEach((id) => ids.add(id))
-    state.serverWorkspaces.hosts.forEach((host) => ids.add(host.hostId))
-    displayWorktrees.forEach((row) => ids.add(resolveWorktreeHostId(row, state.repoHostIdByRepoId)))
-    const hostLabelById = withServerHosts(
-      state.hostLabelById,
-      state.serverWorkspaces.hosts,
-      (host) => host.label
-    )
-    return [...ids].map((id) => ({
-      id,
-      label: getTranslatedHostContextLabel(
-        id,
-        { hostLabelById, hostPlatform: state.hostPlatform },
-        t
-      )
-    }))
-  }, [
-    displayWorktrees,
-    state.repoHostIdByRepoId,
-    state.serverWorkspaces.hosts,
-    state.hostLabelById,
-    state.hostPlatform,
-    t
-  ])
-}
-
 export function WorkspaceOptionsSheet({ controller }: { controller: HostScreenController }) {
   const { state } = controller
+  return (
+    <WorkspaceOptionsDrawer
+      controller={controller}
+      visible={state.showWorkspaceOptions}
+      onClose={() => state.setShowWorkspaceOptions(false)}
+    />
+  )
+}
+
+/** The Workspace options sheet over any list's view: a desktop's, or Home's own. */
+export function WorkspaceOptionsDrawer(
+  props: {
+    visible: boolean
+    onClose: () => void
+  } & ({ model: WorkspaceOptionsModel } | { controller: HostScreenController })
+) {
   const pager = useOptionPager<WorkspaceViewOptionKey>()
   return (
     <BottomDrawer
-      visible={state.showWorkspaceOptions}
-      onClose={() => state.setShowWorkspaceOptions(false)}
+      visible={props.visible}
+      onClose={props.onClose}
       onAfterClose={pager.forget}
       scrollResetKey={pager.page}
     >
-      <WorkspaceOptionsContent
-        controller={controller}
-        pager={pager}
-        onDone={() => state.setShowWorkspaceOptions(false)}
-      />
+      {'controller' in props ? (
+        <HostOptionsContent controller={props.controller} pager={pager} onDone={props.onClose} />
+      ) : (
+        <WorkspaceOptionsContent model={props.model} pager={pager} onDone={props.onClose} />
+      )}
     </BottomDrawer>
   )
 }
 
-// While the computer hasn't taken a change, the header says so in one word.
-function pendingViewLine(settings: HostScreenController['settings'], t: Translate): string | null {
-  const { pending, stale } = settings.pendingViewChanges
-  if (!pending.some((change) => change.kind === 'view')) {
-    return null
-  }
-  return stale
-    ? t('hostScreen.workspaceOptionsSheet.stillSaving', 'Still saving…')
-    : t('hostScreen.workspaceOptionsSheet.saving', 'Saving…')
-}
-
 // Its own component so the host list is built only while the sheet is open.
-function WorkspaceOptionsContent({
+function HostOptionsContent({
   controller,
-  pager,
-  onDone
+  ...props
 }: {
   controller: HostScreenController
   pager: OptionPagerControls<WorkspaceViewOptionKey>
   onDone: () => void
 }) {
+  const model = useHostWorkspaceOptionsModel(controller)
+  return <WorkspaceOptionsContent model={model} {...props} />
+}
+
+function WorkspaceOptionsContent({
+  model,
+  pager,
+  onDone
+}: {
+  model: WorkspaceOptionsModel
+  pager: OptionPagerControls<WorkspaceViewOptionKey>
+  onDone: () => void
+}) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { settings, state } = controller
-  const hosts = useWorkspaceOptionHosts(controller)
+  const { settings, view } = model
   const optionLabels = workspaceOptionLabels(t)
   const sectionLabels = workspaceSectionLabels(t)
-  const pendingLine = pendingViewLine(settings, t)
   const sections = withClearProjectFilterPlace(
-    controller.showClearProjectFilter,
+    model.showClearProjectFilter,
     withGroupByInArrange(
       getShownWorkspaceViewSections({
-        groupBy: state.view.groupBy,
-        hideSleepingWorkspaces: state.view.filters.hideSleepingWorkspaces,
-        hideWorkspacesFromOtherDevices: state.view.filters.hideWorkspacesFromOtherDevices,
-        newCardStyle: state.view.newCardStyle,
-        hasRemoteHosts: hosts.some((host) => parseExecutionHostId(host.id)?.kind !== 'local'),
-        projectCount: controller.sectionsResult.uniqueRepos.length,
-        // Why the host's say-so: a host that keeps the filter to itself cannot apply the phone's value.
-        mayHaveServerHosts:
-          state.view.sharesOtherClientFilter === true && state.serverWorkspaces.hosts.length > 0
+        groupBy: view.groupBy,
+        hideSleepingWorkspaces: view.filters.hideSleepingWorkspaces,
+        hideWorkspacesFromOtherDevices: view.filters.hideWorkspacesFromOtherDevices,
+        newCardStyle: view.newCardStyle,
+        hasRemoteHosts: model.hostFilter.hasRemote,
+        projectCount: model.uniqueRepos.length,
+        mayHaveServerHosts: model.mayHaveServerHosts
       })
     )
   ).map(({ section, options }) => ({
@@ -227,7 +196,7 @@ function WorkspaceOptionsContent({
           }}
           trailing={done}
         />
-        <pageControl.Page controller={controller} hosts={hosts} label={pageOption.label} />
+        <pageControl.Page model={model} label={pageOption.label} />
       </>
     ) : null
 
@@ -235,11 +204,11 @@ function WorkspaceOptionsContent({
     <>
       <SheetHeader
         title={title}
-        subtitle={pendingLine ?? undefined}
+        subtitle={model.pendingLine ?? undefined}
         leading={{
           label: t('hostScreen.workspaceOptionsSheet.reset', 'Reset'),
           onPress: settings.clearFilters,
-          disabled: controller.activeFilterCount === 0
+          disabled: model.activeFilterCount === 0
         }}
         trailing={done}
       />
@@ -250,7 +219,7 @@ function WorkspaceOptionsContent({
         const framedRows: ReactNode[] = []
         for (const option of options) {
           const control = WORKSPACE_OPTION_CONTROLS[option.key]
-          const props: WorkspaceOptionProps = { controller, hosts, label: option.label }
+          const props: WorkspaceOptionProps = { model, label: option.label }
           if (control.kind === 'page') {
             framedRows.push(
               <DrillRow
@@ -265,7 +234,7 @@ function WorkspaceOptionsContent({
             target.push(<control.Row key={option.key} {...props} />)
           }
         }
-        if (section === 'show' && controller.showClearProjectFilter) {
+        if (section === 'show' && model.showClearProjectFilter) {
           framedRows.push(
             <ListRow
               key="clearProjectFilter"
