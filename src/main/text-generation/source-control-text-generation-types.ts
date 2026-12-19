@@ -110,12 +110,14 @@ export type SpawnedSourceControlAgentProcess = Pick<
   Pick<ProviderChild, 'leaderExited' | 'ready' | 'outcomeLost'> & {
     /** True when the POSIX lifecycle adapter owns the agent group. */
     readonly supervised?: boolean
+    readonly claudeRefreshLock?: string
   }
 
 export type LocalGenerationTarget = Extract<CommitMessageGenerationTarget, { kind: 'local' }>
 export type RemoteGenerationTarget = Extract<CommitMessageGenerationTarget, { kind: 'remote' }>
 
 export type SourceControlAgentSpawnInput = {
+  agentId?: string
   binary: string
   args: string[]
   cwd?: string

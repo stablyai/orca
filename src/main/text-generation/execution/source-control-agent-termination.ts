@@ -1,3 +1,4 @@
+import { waitForClaudeRefresh } from '../../claude-accounts/runtime-auth/claude-refresh-lock'
 import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
 import { stopSupervisedChildProcess } from '../../provider-process/supervised-child-process-stop'
 import { terminateWindowsProcessTree } from '../../pty/process-retirement/windows-process-tree-kill'
@@ -8,6 +9,9 @@ export const SOURCE_CONTROL_KILL_SITE = 'source-control-text-generation'
 export async function killSourceControlAgentProcess(
   child: SpawnedSourceControlAgentProcess
 ): Promise<void> {
+  if (child.claudeRefreshLock && !childProcessHasExited(child)) {
+    await waitForClaudeRefresh(child.claudeRefreshLock)
+  }
   if (child.supervised) {
     if (!child.pid && !child.ready) {
       return

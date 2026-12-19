@@ -1,3 +1,4 @@
+import { waitForClaudeRefresh } from '../claude-accounts/runtime-auth/claude-refresh-lock'
 import type { ProviderChild } from './provider-child'
 import type { DescendantTreeVerdict } from '../pty/process-retirement/pty-descendant-exit-verification'
 import { waitForProcessExitUntil } from './provider-process-exit-deadline'
@@ -30,6 +31,7 @@ export type ProviderProcessClosePolicy = {
 export type ProviderProcessCloseInput = {
   child: Pick<ProviderChild, 'pid' | 'kill'> & { stdin?: ProviderChild['stdin'] | null }
   exitPromise: Promise<void>
+  claudeRefreshLock?: string
   rootVerdict: () => DescendantTreeVerdict
   supervised?: boolean
   policy: ProviderProcessClosePolicy
@@ -92,6 +94,10 @@ export async function closeProviderProcess(
   const { child, policy, tree } = input
   if (tree) {
     await tree.capture()
+  }
+  // Ending stdin starts the native supervisor's signal ladder too.
+  if (input.claudeRefreshLock && input.rootVerdict() !== 'exited') {
+    await Promise.race([waitForClaudeRefresh(input.claudeRefreshLock), input.exitPromise])
   }
   try {
     child.stdin?.end()

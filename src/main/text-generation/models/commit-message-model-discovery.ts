@@ -147,6 +147,7 @@ async function discoverModelsOnce(
       let listing: CodexModelListDiscovery | null = null
       try {
         child = input.spawnAgent({
+          agentId: input.agentId,
           binary,
           args: plan.args,
           cwd: input.options.cwd,

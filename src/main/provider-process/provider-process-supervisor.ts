@@ -1,3 +1,5 @@
+import { providerGroupStopScript } from './provider-group-stop-script'
+import { refreshLockForLaunch } from '../claude-accounts/runtime-auth/claude-refresh-lock'
 import { resolveProviderChildEnv, type ProviderProcessLaunch } from './provider-process-launch'
 import { PROVIDER_SPAWN_FAILURE_MARKER } from './provider-spawn-failure-report'
 import { isBunStandaloneRuntime } from '../../shared/runtime/bun-compiled-executable'
@@ -76,46 +78,7 @@ const closeOwnerWatch = () => {
   if (timer) { clearInterval(timer); timer = null }
   if (ownerPipe) { try { ownerPipe.destroy() } catch {} ownerPipe = null }
 }
-const providerGroupExists = () => {
-  if (!child.pid) return false
-  try { process.kill(-child.pid, 0); return true } catch (error) { return Boolean(error && error.code !== 'ESRCH') }
-}
-const waitForProviderGroupExit = async (timeoutMs, stopWaiting = () => false) => {
-  const deadline = Date.now() + timeoutMs
-  while (providerGroupExists()) {
-    if (Date.now() >= deadline || stopWaiting()) return false
-    await new Promise((resolve) => setTimeout(resolve, 25))
-  }
-  return true
-}
-const reapOwnedProviderGroup = async () => {
-  if (!child.pid) return false
-  try { process.kill(-child.pid, 'SIGKILL') } catch (error) { if (error && error.code !== 'ESRCH') return false }
-  return waitForProviderGroupExit(${PROVIDER_GROUP_REAP_TIMEOUT_MS})
-}
-const finishWithProviderOutcome = (code, signal) => {
-  if (!signal) return process.exit(code ?? 1)
-  // Re-raise with the default action; this supervisor's own handler would swallow it.
-  process.removeAllListeners(signal)
-  process.kill(process.pid, signal)
-}
-// Every stop is the same: SIGTERM the group, SIGKILL it after its grace (or once asked to reap now), and exit
-// only once it is gone. Whoever stops this pid judges the provider by it, so a dead supervisor means a dead group.
-const stopProviderGroup = (receivedSignal) => {
-  if (settling) return
-  settling = true
-  closeOwnerWatch()
-  if (ownerShutdownTimer) clearTimeout(ownerShutdownTimer)
-  try { process.kill(-child.pid, 'SIGTERM') } catch {}
-  // A one-shot's helpers die with it once it has exited; a session's keep the grace to clean up.
-  const graceOver = () => sigtermGraceCut || (spec.lifetime === 'one-shot' && providerExited)
-  void waitForProviderGroupExit(spec.sigtermGraceMs, graceOver)
-    .then((exited) => exited || reapOwnedProviderGroup())
-    .then((reaped) => {
-      if (!reaped) return process.exit(1)
-      finishWithProviderOutcome(137, receivedSignal)
-    })
-}
+${providerGroupStopScript(PROVIDER_GROUP_REAP_TIMEOUT_MS)}
 const scheduleOwnerShutdown = () => {
   if (settling || ownerShutdownTimer) return
   // A normal close ends the provider's stdin first; allow it to flush and
@@ -257,6 +220,7 @@ export function supervisedPosixLaunch(
   const supervisorSpec = Buffer.from(
     JSON.stringify({
       cwd,
+      ...refreshLockForLaunch(launch.command, childEnv, cwd),
       ownerPid,
       ownerDeathFd,
       lifetime,
@@ -298,6 +262,8 @@ export function createProviderSpawnSpec(
 ) {
   assertGraceWithin('stdin-end', stdinEndGraceMs, PROVIDER_STDIN_END_GRACE_MS)
   assertGraceWithin('SIGTERM', sigtermGraceMs, PROVIDER_SIGTERM_GRACE_MS)
+  const env = resolveProviderChildEnv(launch, baseEnv)
+  const cwd = launch.cwd ?? process.cwd()
   const supervised = platform !== 'win32'
   return {
     program: supervised ? (ownerExecutable ?? resolveProviderExecPath(platform)) : launch.command,
@@ -314,8 +280,9 @@ export function createProviderSpawnSpec(
         ]
       : launch.args,
     command: launch.command,
-    env: resolveProviderChildEnv(launch, baseEnv),
-    cwd: launch.cwd ?? process.cwd(),
+    env,
+    cwd,
+    ...refreshLockForLaunch(launch.command, env, cwd),
     detached: supervised,
     supervised,
     lifetime,

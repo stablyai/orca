@@ -189,6 +189,7 @@ vi.mock('@orca/process-host', async (importOriginal) => {
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import { spawnManagedProviderProcess } from '../../../provider-process/managed-provider-process'
 import { createClaudeChildTreeReaper } from '../../../claude/child-process/claude-agent-sdk-exit-proof'
+import { CLAUDE_REFRESH_WAIT_MS } from '../../../claude-accounts/runtime-auth/claude-refresh-lock'
 import { GRACEFUL_EXIT_MS } from '../../../claude/child-process/claude-child-exit-proof-ladder'
 import { providerRelayChannel } from '../../../provider-relay/provider-relay-channel'
 import { stopListedDedicatedProviderRelay } from '../../../provider-relay/provider-relay-chat-drop'
@@ -361,7 +362,7 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
         command: 'C:\\claude\\claude.exe',
         args: [],
         cwd: dir,
-        env: {},
+        env: { CLAUDE_CONFIG_DIR: dir },
         ownerExecutable: '/usr/local/bin/orca-provider-exec'
       },
       'win32-forced-close',
@@ -383,6 +384,8 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
       const closing = host.close(relayId, undefined).finally(() => {
         settled = true
       })
+      await vi.advanceTimersByTimeAsync(0)
+      await vi.advanceTimersByTimeAsync(CLAUDE_REFRESH_WAIT_MS)
       await vi.advanceTimersByTimeAsync(GRACEFUL_EXIT_MS)
       for (let step = 0; !settled && step < 40; step += 1) {
         await vi.advanceTimersByTimeAsync(50)

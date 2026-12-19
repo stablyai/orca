@@ -269,6 +269,7 @@ export function spawnManagedProviderProcess(
       const result = await closeProviderProcess({
         child,
         exitPromise,
+        claudeRefreshLock: spec.claudeRefreshLock,
         rootVerdict,
         supervised: spec.supervised,
         policy,

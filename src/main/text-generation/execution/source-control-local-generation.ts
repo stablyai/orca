@@ -56,7 +56,7 @@ export function runLocalPlanForAgent(input: {
       operation: input.operation,
       laneId: input.target.laneId,
       wslDistro,
-      spawnAgent: input.spawnAgent,
+      spawnAgent: (launch) => input.spawnAgent({ ...launch, agentId: input.agentId }),
       timeoutMs: timeoutMs ?? input.timeoutMs
     })
   const prepare = (): LocalProcessExecution<InternalTextGenerationResult> => {

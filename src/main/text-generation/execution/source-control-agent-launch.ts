@@ -1,3 +1,4 @@
+import { refreshLockForLaunch } from '../../claude-accounts/runtime-auth/claude-refresh-lock'
 import { isAbsolute } from 'node:path'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { spawnProcess } from '@orca/process-host'
@@ -124,6 +125,8 @@ export const spawnSourceControlAgent: SpawnSourceControlAgent = (input) => {
     process.platform === 'win32'
       ? spawnWindowsAgent(input, spawnEnv)
       : spawnSupervisedAgent(input, spawnEnv)
+  const cwd = (input.useCwdForNative && input.cwd) || process.cwd()
+  Object.assign(child, refreshLockForLaunch(input.binary, spawnEnv, cwd, input.agentId))
   if (input.stdinMode === 'ignore') {
     child.stdin?.on?.('error', () => {})
     child.stdin?.end()
