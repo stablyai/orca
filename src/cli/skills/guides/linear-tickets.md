@@ -148,7 +148,7 @@ Never guess among ambiguous states, and never target a state whose type is earli
 
 ## Follow-Up Issues
 
-When you find an out-of-scope bug while working a linked task, create a concrete parented follow-up instead of burying it in chat:
+Create a follow-up for an unrelated bug only with explicit user approval. If you don't already have approval, share a short repro in chat and ask first. Use the linked task as the parent.
 
 ```bash
 ORCA linear create --title <title> --parent-current --body-file - --json
