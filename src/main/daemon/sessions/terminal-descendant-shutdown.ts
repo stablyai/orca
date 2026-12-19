@@ -17,15 +17,16 @@ import {
 // Share in-flight shutdown scans and retain results for 25ms to limit process-table fanout.
 let sharedShutdownCapture: {
   promise: ReturnType<ProcessTableReader>
+  nativeBudgetMs: number | undefined
   expires?: ReturnType<typeof setTimeout>
 } | null = null
 
-const readShutdownProcessTable: ProcessTableReader = (timeoutMs) => {
+const readShutdownProcessTable: ProcessTableReader = (timeoutMs, nativeBudgetMs) => {
   if (sharedShutdownCapture) {
     return sharedShutdownCapture.promise
   }
-  const promise = descendantTermination.readProcessTable(timeoutMs)
-  sharedShutdownCapture = { promise }
+  const promise = descendantTermination.readProcessTable(timeoutMs, nativeBudgetMs)
+  sharedShutdownCapture = { promise, nativeBudgetMs }
   const clear = (): void => {
     if (sharedShutdownCapture?.promise === promise) {
       sharedShutdownCapture = null
@@ -40,9 +41,10 @@ const readShutdownProcessTable: ProcessTableReader = (timeoutMs) => {
   }, clear)
   return promise
 }
-// Wrapping the production reader keeps its in-process allowance, so a stalled native read still leaves ps the whole window.
-readShutdownProcessTable.deadlineAllowanceMs = (timeoutMs) =>
-  descendantTermination.readProcessTable.deadlineAllowanceMs?.(timeoutMs) ?? 0
+readShutdownProcessTable.nativeBudgetMs = (timeoutMs) =>
+  sharedShutdownCapture?.nativeBudgetMs ??
+  descendantTermination.readProcessTable.nativeBudgetMs?.(timeoutMs) ??
+  0
 
 const LOGIN_SHELL_FLAG = /^(?:-[il]+|--login)$/
 
