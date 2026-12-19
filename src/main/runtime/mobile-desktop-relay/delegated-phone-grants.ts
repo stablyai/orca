@@ -40,6 +40,10 @@ export type DelegatedPhoneGrants =
       runtimeDevices: boolean
     }
 
+// Fences of older non-WSL peers that previously dropped scope:'runtime', so later syncs send mobile
+// scope up front without revoking existing fallback children first.
+const mobileFallbackFences = new Set<string>()
+
 export async function syncDelegatedPhoneGrants(
   hosts: MobileDesktopRelayHosts,
   host: MobileDesktopRelayHost,
@@ -90,8 +94,14 @@ export async function syncDelegatedPhoneGrants(
     return result.data.devices
   }
   await beforeSync()
-  let devices = await syncOnce(sent)
-  if (runtimeDevices) {
+  const useMobileFallback = runtimeDevices && mobileFallbackFences.has(host.fence)
+  const initialSent = useMobileFallback
+    ? sent.map((phone) =>
+        phone.scope === 'runtime' ? { phoneKey: phone.phoneKey, name: phone.name } : phone
+      )
+    : sent
+  let devices = await syncOnce(initialSent)
+  if (runtimeDevices && !useMobileFallback) {
     const grantedKeys = new Set(devices.map((device) => device.phoneKey))
     // A peer server on an older build drops scope:'runtime' outside WSL; fall back to a mobile
     // delegated child for those entries so relayed bot/chat interaction still works before upgrade.
@@ -99,6 +109,7 @@ export async function syncDelegatedPhoneGrants(
       (phone) => phone.scope === 'runtime' && !grantedKeys.has(phone.phoneKey)
     )
     if (droppedRuntime) {
+      mobileFallbackFences.add(host.fence)
       const fallback = sent.map((phone) =>
         phone.scope === 'runtime' && !grantedKeys.has(phone.phoneKey)
           ? { phoneKey: phone.phoneKey, name: phone.name }

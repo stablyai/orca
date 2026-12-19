@@ -99,7 +99,11 @@ export async function callPinnedToRuntime(
       onDispatched: callOptions?.onDispatched
     })
   }
-  if (getProbedConnection(client, executionHost)?.epoch !== client.connectionEpoch) {
+  // Relayed targets can restart behind the same parent connection epoch, so always re-probe them.
+  if (
+    executionHost !== undefined ||
+    getProbedConnection(client, executionHost)?.epoch !== client.connectionEpoch
+  ) {
     await probeRuntimeStatus(
       client,
       undefined,

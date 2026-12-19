@@ -129,7 +129,10 @@ export class WebRuntimeClient {
             subscribe: (wrapped) =>
               this.subscribeOnCurrentConnection('files.watch', params, wrapped, options),
             call: (callMethod, callParams, callOptions) =>
-              this.call(callMethod, callParams, callOptions),
+              this.call(callMethod, callParams, {
+                ...callOptions,
+                ...(options?.executionHost ? { executionHost: options.executionHost } : {})
+              }),
             teardownRetries: this.fileWatchTeardownRetries
           })
         : sharedRequest

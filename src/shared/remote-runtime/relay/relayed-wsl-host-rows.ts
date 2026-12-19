@@ -72,7 +72,9 @@ export function relayedWslHostsFrom(
         ...(row.wsl ? {} : { pairedServer: true as const }),
         relay: row.relay,
         ...(row.stoppedOnDesktop ? { stopped: true as const } : {}),
-        ...(row.wsl?.clientsNeedUpdate ? { needsUpdate: true as const } : {}),
+        ...(row.wsl?.clientsNeedUpdate || row.relay === 'update-needed'
+          ? { needsUpdate: true as const }
+          : {}),
         ...(row.wsl?.idle ? { idle: true as const } : {}),
         ...(row.installationId ? { installationId: row.installationId } : {}),
         ...(row.runtimeId ? { runtimeId: row.runtimeId } : {})
