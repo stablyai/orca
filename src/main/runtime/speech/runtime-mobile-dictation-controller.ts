@@ -14,6 +14,7 @@ import {
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { hostDictationTerms } from './runtime-dictation-terms'
 import { dictationTextSettingsFor } from '../../../shared/speech/dictation/dictation-cleanup'
+import { dictationUiLocale } from '../../speech/dictation-ui-locale'
 import type { DictationTerm } from '../../../shared/speech/dictation/dictation-dictionary'
 import { cleanUpDictatedText } from '../../speech/dictation-cleanup-service'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
@@ -101,7 +102,10 @@ export class RuntimeMobileDictationController {
         (event) => acceptEvent(session, event),
         terms,
         owner,
-        dictationTextSettingsFor({ ...store.getSettings(), voice })
+        dictationTextSettingsFor(
+          { ...store.getSettings(), voice },
+          dictationUiLocale(store.getSettings())
+        )
       )
       if (this.sessions.get(clientId) !== session) {
         throw new Error('dictation_canceled')

@@ -25906,7 +25906,8 @@
           "auto": "自動偵測",
           "rated": "你說的語言。品質依此語言評分。",
           "alwaysUses": "你說的語言。{{model}} 一律使用{{language}}。",
-          "detectsItself": "你說的語言。{{model}} 會自動辨識。"
+          "detectsItself": "你說的語言。{{model}} 會自動辨識。",
+          "traditionalChinese": "你說的語言。文字會以台灣慣用的繁體中文輸出。"
         },
         "modelUnload": {
           "cloud": "雲端模型在服務商的伺服器上執行，因此這裡不會載入任何內容。"

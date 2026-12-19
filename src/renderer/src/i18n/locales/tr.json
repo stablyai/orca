@@ -25915,7 +25915,8 @@
           "auto": "Otomatik algıla",
           "rated": "Konuştuğunuz dil. Kalite buna göre puanlanır.",
           "alwaysUses": "Konuştuğunuz dil. {{model}} her zaman {{language}} kullanır.",
-          "detectsItself": "Konuştuğunuz dil. {{model}} dili kendisi algılar."
+          "detectsItself": "Konuştuğunuz dil. {{model}} dili kendisi algılar.",
+          "traditionalChinese": "Konuştuğunuz dil. Metin, Tayvan'da yazıldığı gibi Geleneksel Çince olarak çıkar."
         },
         "modelUnload": {
           "cloud": "Bulut modelleri sağlayıcının sunucularında çalışır, bu yüzden burada hiçbir şey yüklü kalmaz."
