@@ -24,7 +24,7 @@
       {
         "key": "envFile",
         "title": "Database env file",
-        "description": "Path to a file with LH_FACTORY_DB or DATABASE_URL. Empty uses the macOS Keychain entry quibo-factory-dsn, then the local default.",
+        "description": "Path to a file with DATABASE_URL or LH_FACTORY_DB. Empty uses the macOS Keychain entry quibo-factory-dsn.",
         "type": "string",
         "default": ""
       },

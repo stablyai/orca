@@ -26803,9 +26803,6 @@ function runProcess(spec, outputCapture = "head") {
 }
 
 // src/packages/quibo/src/bridge/pg-dsn.ts
-var DEFAULT_FACTORY_DSN = "postgresql://factory@127.0.0.1:5432/factory?connect_timeout=1";
-var KEYCHAIN_SERVICE = "quibo-factory-dsn";
-var DSN_KEYS = ["LH_FACTORY_DB", "DATABASE_URL"];
 function parseFactoryDsn(dsn) {
   const value = dsn.trim();
   if (/^postgres(ql)?:\/\//i.test(value)) {
@@ -26829,44 +26826,38 @@ function parseFactoryDsn(dsn) {
     database: pairs.get("dbname")
   };
 }
-function readEnvFileDsn(contents) {
-  for (const key of DSN_KEYS) {
-    const match = new RegExp(`^\\s*(?:export\\s+)?${key}\\s*=\\s*(.*?)\\s*$`, "m").exec(contents);
-    const value = match?.[1].replace(/^(["'])(.*)\1$/, "$2");
-    if (value) {
-      return value;
-    }
-  }
-  return void 0;
+function readEnvFileDsn(contents, key) {
+  const match = new RegExp(`^\\s*(?:export\\s+)?${key}\\s*=\\s*(.*?)\\s*$`, "m").exec(contents);
+  return match?.[1].replace(/^(["'])(.*)\1$/, "$2") || void 0;
 }
-async function readKeychainDsn() {
+async function readKeychainDsn(service, account) {
   if (process.platform !== "darwin") {
     return void 0;
   }
   const result = await runProcess({
     program: "/usr/bin/security",
-    args: ["find-generic-password", "-s", KEYCHAIN_SERVICE, "-w"],
+    args: ["find-generic-password", "-s", service, ...account ? ["-a", account] : [], "-w"],
     timeoutMs: 5e3
   });
   return result.code === 0 ? result.stdout.trim() || void 0 : void 0;
 }
-async function resolveFactoryDsn(options) {
-  const env = options.env ?? process.env;
-  if (options.dsn) {
-    return options.dsn;
+async function resolveDsn(ref, env = process.env) {
+  let dsn;
+  let source;
+  if ("env" in ref) {
+    source = `env var ${ref.env}`;
+    dsn = env[ref.env]?.trim();
+  } else if ("keychain" in ref) {
+    source = `keychain item ${ref.keychain.service}`;
+    dsn = await readKeychainDsn(ref.keychain.service, ref.keychain.account);
+  } else {
+    source = `key ${ref.key} of ${ref.envFile}`;
+    dsn = readEnvFileDsn(await readFile(ref.envFile, "utf8").catch(() => ""), ref.key);
   }
-  const fromEnv = DSN_KEYS.map((key) => env[key]?.trim()).find(Boolean);
-  if (fromEnv) {
-    return fromEnv;
+  if (!dsn) {
+    throw new Error(`No Postgres DSN in ${source}`);
   }
-  if (options.envFile) {
-    const contents = await readFile(options.envFile, "utf8").catch(() => "");
-    const fromFile = readEnvFileDsn(contents);
-    if (fromFile) {
-      return fromFile;
-    }
-  }
-  return await readKeychainDsn() ?? DEFAULT_FACTORY_DSN;
+  return dsn;
 }
 
 // src/packages/quibo/src/bridge/pg-reader.ts
@@ -26914,9 +26905,9 @@ var PgReaderError = class extends Error {
 function clampLimit(limit) {
   return Math.min(Math.max(Math.trunc(limit) || 1, 1), 1e3);
 }
-async function createPgReader(options = {}) {
+async function createPgReader(options) {
   const pool = new Pool({
-    ...parseFactoryDsn(await resolveFactoryDsn(options)),
+    ...parseFactoryDsn(await resolveDsn(options.dsn, options.env)),
     max: MAX_CONNECTIONS,
     connectionTimeoutMillis: QUERY_TIMEOUT_MS,
     query_timeout: QUERY_TIMEOUT_MS,
