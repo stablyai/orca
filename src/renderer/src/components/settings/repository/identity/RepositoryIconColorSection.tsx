@@ -19,13 +19,16 @@ type RepositoryIconColorSectionProps = {
   compact?: boolean
   /** The color Auto currently resolves to, so the Auto swatch previews it. */
   autoColor?: string
+  /** Names the default swatch where it means no color; it then draws neutral, not as Auto. */
+  noColorLabel?: string
 }
 
 export function RepositoryIconColorSection({
   badgeColor,
   onBadgeColorChange,
   compact = false,
-  autoColor
+  autoColor,
+  noColorLabel
 }: RepositoryIconColorSectionProps): React.JSX.Element {
   const t = useTranslate()
   const selectedBadgeColor = normalizeRepoBadgeColor(badgeColor) ?? DEFAULT_REPO_BADGE_COLOR
@@ -39,10 +42,12 @@ export function RepositoryIconColorSection({
           value0: selectedBadgeColor
         }
       )
-  const autoLabel = t(
-    'auto.components.settings.RepositoryIconPicker.autoColor',
-    'Automatic color (kept distinct from other projects)'
-  )
+  const autoLabel =
+    noColorLabel ??
+    t(
+      'auto.components.settings.RepositoryIconPicker.autoColor',
+      'Automatic color (kept distinct from other projects)'
+    )
 
   return (
     <div className={cn(!compact && 'space-y-2')}>
@@ -79,7 +84,9 @@ export function RepositoryIconColorSection({
               className={cn(
                 'inline-flex items-center justify-center outline-none transition-all focus-visible:ring-[3px] focus-visible:ring-ring/50',
                 compact ? 'size-6 rounded-md' : 'size-7 rounded-[4px]',
+                isAuto && noColorLabel && 'bg-muted-foreground',
                 isAuto &&
+                  !noColorLabel &&
                   (compact
                     ? null
                     : 'border border-dashed border-muted-foreground/60 text-muted-foreground'),
@@ -91,7 +98,7 @@ export function RepositoryIconColorSection({
               )}
               style={
                 isAuto
-                  ? compact
+                  ? compact && !noColorLabel
                     ? {
                         // Why: Auto reads as "any of these", centered on what it picks right now.
                         backgroundImage:
@@ -103,7 +110,7 @@ export function RepositoryIconColorSection({
                   : { backgroundColor: color }
               }
             >
-              {isAuto && !compact && <Sparkles className="size-3.5" />}
+              {isAuto && !compact && !noColorLabel && <Sparkles className="size-3.5" />}
             </button>
           )
         })}

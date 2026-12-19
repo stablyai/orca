@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { LoadingMarker } from '@/components/sidebar/SidebarLoadingStatus'
 import { useBots } from '@/lib/bot-catalog'
@@ -9,6 +9,7 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import type { SidebarBotsSectionProps } from './SidebarBotsSection'
+import { hasBotFolderPreference, subscribeBotFolders } from './bot-folder-preference'
 import { SidebarBotsEmptySection } from './SidebarBotsEmptySection'
 
 // Set while this profile lists anything in Bots, so a later launch loads the full section at once.
@@ -48,7 +49,7 @@ const CreationDialog = lazyWithPreload(
   { reloadKey: 'lazy-bot-dialogs' }
 )
 
-if (readListedHint()) {
+if (readListedHint() || hasBotFolderPreference()) {
   Full.preload()
 }
 
@@ -88,7 +89,8 @@ export function SidebarBotsSectionGate({
   const botCount = useBots().length
   const groupCount = useBotGroups().length
   const requestCount = useSharedBotRequests().length
-  const listed = botCount > 0 || groupCount > 0 || requestCount > 0
+  const hasFolders = useSyncExternalStore(subscribeBotFolders, hasBotFolderPreference, () => false)
+  const listed = botCount > 0 || groupCount > 0 || requestCount > 0 || hasFolders
   const knownEmpty = useKnownNoBot(!listed) && !listed
   const collapsed = useAppStoreKey('collapsedGroups', (groups) => groups.has(BOTS_GROUP_KEY))
   // Sticky: the full section owns its dialogs and menus, so it never unmounts back to the light one.
