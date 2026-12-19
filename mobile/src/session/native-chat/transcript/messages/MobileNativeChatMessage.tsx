@@ -76,6 +76,7 @@ function MobileNativeChatMessageImpl({
   workRun,
   joinsWorkRun = false,
   foldedAway = false,
+  toolsFolded = false,
   openReasoning,
   structuredActivityUi = false,
   reasoningIsLive = false,
@@ -125,7 +126,7 @@ function MobileNativeChatMessageImpl({
         backgroundTasks.length > 0 ? withoutBackgroundTaskRows(prose) : prose
       )
   const isSystem = message.role === 'system'
-  const showToolRun = tools.length > 0
+  const showToolRun = !toolsFolded && tools.length > 0
   const askPending = structuredActivityUi
     ? selectActiveToolCall(unansweredAsks, { activeTurnIsWorking }) !== null
     : unansweredAsks.length > 0
@@ -239,7 +240,7 @@ function MobileNativeChatMessageImpl({
     )
   }
   const isChatTurn = message.role === 'user' || message.role === 'assistant'
-  const parts = mobileNativeChatRowParts(rowMessage, workRun)
+  const parts = mobileNativeChatRowParts(rowMessage, workRun, toolsFolded)
   // Paced prose calls this from its own renders too, so the key must not depend on earlier calls.
   const proseRow = (block: Chat.NativeChatBlock, key: number, text: string, revealing = false) => {
     const textKey = `${message.id}:text:${key}`
