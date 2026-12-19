@@ -4,6 +4,7 @@ import { createNearMissMatcher, type NearMissMatcher } from './dictation-near-mi
 
 // Symbols that belong to a name ("C#", "C++", "@orca") count as part of a word, so a term never doubles them.
 const WORD_RE = /[\p{L}\p{M}\p{N}#+@$&]+/gu
+const APOSTROPHE_RE = /['’]/u
 // Spaces, or one joiner as in "on-change" or "stt-worker.ts": what may sit between the words of one term.
 const JOINING_GAP_RE = /^(?:\s+|[-_./])$/u
 // A term's own leading or trailing joiners, as in ".NET", taken along when the text already has them.
@@ -92,9 +93,16 @@ export function createDictationDictionary(
 ): ((text: string) => string) | null {
   const byKey = new Map<string, Spelling>()
   const unspacedAliases = new Map<string, string>()
-  const add = (key: string, term: string): void => {
+  const addKey = (key: string, term: string): void => {
     if (key && !byKey.has(key)) {
       byKey.set(key, spelling(term))
+    }
+  }
+  const add = (phrase: string, term: string): void => {
+    addKey(wordKey(phrase), term)
+    // Only explicit apostrophes can cross one in speech ("we’ll" is not "well").
+    if (APOSTROPHE_RE.test(phrase)) {
+      addKey(phrase.split(APOSTROPHE_RE).map(wordKey).join("'"), term)
     }
   }
   // A "heard as" is what the user asked for, so it beats another term spelled the same.
@@ -104,17 +112,18 @@ export function createDictationDictionary(
         unspacedAliases.set(heardAs, term)
       }
     } else if (heardAs) {
-      add(wordKey(heardAs), term)
+      add(heardAs, term)
     }
   }
   // The repo name is a guess, not something the user typed, so it never takes a near miss.
   const typedTerms: [key: string, spelling: Spelling][] = []
   for (const { term, hint } of terms ?? []) {
     // A one-word repo name like "orca" would recase every "Orca"; only a name of several words joins.
-    if (!hint || (term.match(WORD_RE)?.length ?? 0) > 1) {
-      add(wordKey(term), term)
+    if (hint && (term.match(WORD_RE)?.length ?? 0) > 1) {
+      addKey(wordKey(term), term)
     }
     if (!hint) {
+      add(term, term)
       typedTerms.push([wordKey(term), spelling(term)])
     }
   }
@@ -156,10 +165,16 @@ function replaceWordRuns(
     to: word.index + word[0].length,
     key: wordKey(word[0])
   }))
-  // joinsNext[i]: words i and i + 1 may belong to one term.
-  const joinsNext = words.map(
-    (word, i) => i + 1 < words.length && JOINING_GAP_RE.test(text.slice(word.to, words[i + 1].from))
-  )
+  const joins = words.map((word, i) => {
+    if (i === 0) {
+      return ''
+    }
+    const gap = text.slice(words[i - 1].to, word.from)
+    if (gap === "'" || gap === '’') {
+      return "'"
+    }
+    return JOINING_GAP_RE.test(gap) ? '' : null
+  })
   const nearMisses = nearMiss?.(words.map((word) => word.key)) ?? null
   const { byKey, longestKey } = dictionary
   let out = ''
@@ -168,11 +183,12 @@ function replaceWordRuns(
     let key = ''
     let match: { end: number; spelling: Spelling; particles: string } | null = null
     for (let end = start; end < words.length && end - start < MAX_WORDS_PER_TERM; end++) {
-      if (end > start && !joinsNext[end - 1]) {
+      const join = end === start ? '' : joins[end]
+      if (join === null) {
         break
       }
-      const prefix = key
-      key += words[end].key
+      const prefix = key + join
+      key = prefix + words[end].key
       const found = key.length <= longestKey && byKey.get(key)
       if (found) {
         match = { end, spelling: found, particles: '' }
