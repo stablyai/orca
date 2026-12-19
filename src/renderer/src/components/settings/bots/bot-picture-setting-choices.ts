@@ -22,6 +22,8 @@ export type KeptPicture = {
   after: number
   /** For an upload not yet confirmed: the kept picture it replaced, back if it is refused. */
   replaced?: KeptPicture | null
+  /** Called once when this upload's save request settles. */
+  onSettled?: (ok: boolean) => void
 }
 
 /** A choice compared by value: the mascot's avatar, or which kept picture. */

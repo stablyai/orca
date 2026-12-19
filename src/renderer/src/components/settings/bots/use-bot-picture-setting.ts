@@ -43,7 +43,7 @@ export function useBotPictureSetting(
   value: BotPictureValue
   custom: BotPictureCustom | null
   pick: (value: BotPictureValue) => void
-  upload: (png: string, after: number) => void
+  upload: (png: string, after: number, onSettled?: (ok: boolean) => void) => void
   /** Puts back the picture the last upload replaced. */
   undo: () => void
   /** The mascot's tile color shown; null is its own sky blue. */
@@ -129,6 +129,7 @@ export function useBotPictureSetting(
     live.force = false
     const desired = live.desired
     const choice = live.desiredChoice
+    const target = choice.kind === 'custom' ? live.kept : null
     live.saving = true
     syncOp()
     void send(choice).then((ok) => {
@@ -142,6 +143,7 @@ export function useBotPictureSetting(
         live.desiredChoice = live.savedChoice
         show(live.savedChoice)
       }
+      target?.onSettled?.(ok)
       kick()
       // A picture set elsewhere while this save was in flight shows now, whichever way it went.
       reconcile()
@@ -187,7 +189,7 @@ export function useBotPictureSetting(
     png: Promise<string | null>
   } | null>(null)
 
-  const upload = (png: string, after: number): void => {
+  const upload = (png: string, after: number, onSettled?: (ok: boolean) => void): void => {
     nextChoice()
     noteBotPictureChoice(key)
     const previous = live.kept
@@ -202,7 +204,7 @@ export function useBotPictureSetting(
     beforeUpload.current = { kept: previous, shown: live.shown, png: previousPng }
     const id = live.nextKeptId
     live.nextKeptId += 1
-    setKept({ id, avatar: null, png, after, replaced: live.kept })
+    setKept({ id, avatar: null, png, after, replaced: live.kept, onSettled })
     show({ kind: 'custom' })
     if (pending) {
       live.waits += 1
