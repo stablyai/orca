@@ -1,5 +1,6 @@
 import type { JiraAdfMediaAttrs } from '../adf-markdown'
 import { MAX_IMAGES, parseImageAttachmentMetas } from './meta'
+import { normalizeJiraAttachmentFilename } from './normalize-filename'
 
 /** Thumbnail and content paths share numeric attachment IDs; retain document order. */
 export function extractAttachmentContentIdsFromHtml(html: string | undefined | null): string[] {
@@ -52,9 +53,10 @@ export function selectPreferredAttachmentIds(args: {
       if (!alt) {
         continue
       }
-      const altKey = alt.toLowerCase()
+      const altKey = normalizeJiraAttachmentFilename(alt)
       const meta = metas.find(
-        (candidate) => candidate.filename.toLowerCase() === altKey && !taken.has(candidate.id)
+        (candidate) =>
+          normalizeJiraAttachmentFilename(candidate.filename) === altKey && !taken.has(candidate.id)
       )
       if (!meta) {
         continue
