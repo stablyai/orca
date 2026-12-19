@@ -34,6 +34,7 @@ import {
 } from './MobileBotRowBadges'
 import type { MobileBotGroupRowFacts } from './host-bot-row-facts'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { phonePersonName } from './phone-person-suffixes'
 
 /** The bot's home opens through the same workspace control as every other row. */
 export function MobileBotHomeRow({
@@ -87,7 +88,7 @@ export function MobileBotHomeRow({
   const preview = down
     ? ''
     : asking && bot.askedForAccess
-      ? `${lineText} · ${t('bots.needs.access', '{{person}} asked for access', { person: bot.askedForAccess })}`
+      ? `${lineText} · ${t('bots.needs.access', '{{person}} asked for access', { person: phonePersonName(t, bot.askedForAccess) })}`
       : lineText
   const age =
     !down && !limitText && line?.kind === 'activity' && line.at !== null
