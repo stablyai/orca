@@ -173,6 +173,11 @@ function NativeChatMcpApp({
   const runnable = loaded && loadedRevision === row.revision && canRunMcpApp(loaded.snapshot)
   const unavailable =
     loaded && loadedRevision === row.revision && !loaded.snapshot.preview && !runnable
+  const preview = loadedRevision === row.revision && loaded?.snapshot.preview
+  const title = loaded?.snapshot.tool?.title
+  const loading = t('components.native-chat.mcpApp.loading', 'Loading the {{server}} app', {
+    server: app.server
+  })
   if (disabled) {
     return controls
   }
@@ -229,12 +234,22 @@ function NativeChatMcpApp({
         ) : expanded && !failed && !unavailable ? (
           <div
             role="status"
-            aria-label={t('components.native-chat.mcpApp.loading', 'Loading the {{server}} app', {
-              server: app.server
-            })}
-            className="w-full rounded-md bg-muted/30"
+            aria-label={preview ? undefined : loading}
+            className="flex w-full flex-col items-center justify-center gap-1 rounded-md bg-muted/30 px-3"
             style={{ height: MCP_APP_RESERVED_HEIGHT }}
-          />
+          >
+            {preview ? (
+              <>
+                <bdi className="max-w-full truncate text-sm font-medium text-chat-foreground-strong">
+                  {(typeof title === 'string' && title.slice(0, 160).trim()) ||
+                    app.tool.slice(0, 160)}
+                </bdi>
+                <span className="max-w-full truncate text-xs text-chat-foreground-faint">
+                  {loading}
+                </span>
+              </>
+            ) : null}
+          </div>
         ) : null}
       </div>
     </div>
