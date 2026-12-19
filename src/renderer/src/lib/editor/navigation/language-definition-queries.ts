@@ -141,6 +141,10 @@ export const RUBY_DEFINITIONS = `
   (module name: (constant) @name)
   (module name: (scope_resolution name: (constant) @name))
   (assignment left: (constant) @name)
+  (call
+    method: (identifier) @_attr_macro
+    arguments: (argument_list (simple_symbol) @outline_name)
+    (#match? @_attr_macro "^attr_(reader|writer|accessor)$"))
 `
 
 export const PHP_DEFINITIONS = `
