@@ -27,6 +27,13 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   if (scopeOwner?.type === 'class' || scopeOwner?.type === 'module') {
     current = scopeOwner
   }
+  // TypeScript dotted namespaces/modules (`namespace A.B`) name their final segment via a `nested_identifier`.
+  if (
+    current.type === 'nested_identifier' &&
+    /^(?:internal_)?module$/.test(current.parent?.type ?? '')
+  ) {
+    current = current.parent!
+  }
   return current
 }
 
