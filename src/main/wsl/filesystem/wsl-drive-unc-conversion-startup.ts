@@ -4,6 +4,8 @@
  * which is the commit point: a failure before it drops the journal and changes nothing, and after
  * it each other store only goes forward, retried at the next startup.
  */
+import { dirname } from 'node:path'
+import { JournalSqlOwner } from '../../native-chat/agent-session-journal/journal-sql-owner'
 import {
   prepareProfileProjectDomainChanges,
   type ProfileProjectDomainChanges
@@ -190,12 +192,14 @@ export async function runPendingWslDriveUncConversions(paths: {
     }
     outcomes = await runWslDriveUncConversionsAtStartup({
       ...paths,
-      stores: wslDriveUncConversionStores({
-        daemonHistoryDir: getHistoryRoot(),
-        shellHistoryRoots: [getHistoryRoot(), ...listWslHistoryRoots()],
-        orchestrationDatabasePath: orchestrationDbFile(paths.userDataPath),
-        chatJournalDatabasePath: journalDomainDatabasePath(paths.profileUserDataPath)
-      })
+      stores: wslDriveUncConversionStores(
+        {
+          daemonHistoryDir: getHistoryRoot(),
+          shellHistoryRoots: [getHistoryRoot(), ...listWslHistoryRoots()],
+          orchestrationDatabasePath: orchestrationDbFile(paths.userDataPath)
+        },
+        (ids) => rewriteChatJournal(journalDomainDatabasePath(paths.profileUserDataPath), ids)
+      )
     })
   } catch (error) {
     console.warn('[wsl-drive-unc] Could not run a pending conversion:', describe(error))
@@ -204,5 +208,27 @@ export async function runPendingWslDriveUncConversions(paths: {
     if (outcome.outcome !== 'converted') {
       console.warn('[wsl-drive-unc] Conversion did not finish:', outcome)
     }
+  }
+}
+
+/** Startup hands the database to the runtime only after this owner has physically exited. */
+async function rewriteChatJournal(
+  databasePath: string,
+  ids: ReadonlyMap<string, string>
+): Promise<void> {
+  if (ids.size === 0) {
+    return
+  }
+  const owner = await JournalSqlOwner.start(databasePath, dirname(databasePath))
+  try {
+    if (await owner.opened()) {
+      throw new Error('chat workspace conversion requires a writable journal')
+    }
+    const result = await owner.maintain({ kind: 'wsl-workspace-rekey', worktreeIds: [...ids] })
+    if (result !== true) {
+      throw new Error('chat workspace conversion did not complete')
+    }
+  } finally {
+    await owner.close()
   }
 }

@@ -1,4 +1,5 @@
 import type { Repo } from '../../../shared/repository/repo-types'
+import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
 import type { Worktree } from '../../../shared/worktree/types'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -303,4 +304,17 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
   }
 
   protected readonly persistedClientHostedBrowserWorktreeIds = new Set<string>()
+
+  async relocateRepo(
+    repoSelector: RuntimeRepoSelector,
+    newPath: string,
+    options?: { force?: boolean }
+  ): Promise<Repo> {
+    return await this.executeRepoRelocation(
+      (selector) => this.resolveRepoSelector(selector),
+      repoSelector,
+      newPath,
+      options
+    )
+  }
 }

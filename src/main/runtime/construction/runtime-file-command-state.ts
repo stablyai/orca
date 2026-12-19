@@ -175,4 +175,39 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
   forgetFileWatchersAfterRemoval = this.fileWatcherRemoval.forget
 
   acquireFileWatcherRemoval = this.fileWatcherRemoval.acquire
+
+  abstract assertAgentSessionStoreWritable(): Promise<void>
+  abstract rekeyMigratedWorkspaceSessions(
+    worktreeIds: readonly (readonly [string, string])[]
+  ): Promise<{ incomplete: boolean }>
+  protected abstract orchestrationDbPath(): string
+  abstract notifyWorktreeFolderRenamed(
+    repoId: string,
+    oldWorktreeId: string,
+    newWorktreeId: string
+  ): void
+  protected async executeRepoRelocation(
+    resolveRepo: (selector: RuntimeRepoSelector) => Promise<Repo>,
+    repoSelector: RuntimeRepoSelector,
+    newPath: string,
+    options?: { force?: boolean }
+  ): Promise<Repo> {
+    const { RuntimeRepositoryRelocationController } =
+      await import('../repositories/runtime-repository-relocation-controller')
+    return await new RuntimeRepositoryRelocationController({
+      getStore: () => this.store,
+      resolveRepo,
+      assertAgentSessionStoreWritable: () => this.assertAgentSessionStoreWritable(),
+      rekeyMigratedWorkspaceSessions: (pairs) => this.rekeyMigratedWorkspaceSessions(pairs),
+      getOrchestrationDbPath: () => this.orchestrationDbPath(),
+      forgetTerminalTopology: (repoId) => this.terminalTopologyRevisionByRepoId.delete(repoId),
+      terminalMutationLock: this.terminalMutationLock,
+      stopTerminalsForWorktree: (...args) => this.stopTerminalsForWorktree(...args),
+      invalidateResolvedWorktrees: () => this.invalidateResolvedWorktreeCache(),
+      invalidateWorktreeScan: (repoId) => this.invalidateWorktreeScanCacheForRepo(repoId),
+      notifyReposChanged: () => this.notifyReposChanged(),
+      notifyWorktreeFolderRenamed: (repoId, oldId, newId) =>
+        this.notifyWorktreeFolderRenamed(repoId, oldId, newId)
+    }).relocate(repoSelector, newPath, options)
+  }
 }

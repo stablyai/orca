@@ -13,7 +13,10 @@ import {
   workspaceSessionPartitionHostId,
   workspaceSessionPartitionIdsForHost
 } from '../../../shared/workspace-session/workspace-session-partition-owner'
-import { migrateWorkspaceSessionWorktreeIdentity } from './worktree-identity-session-migration'
+import {
+  migrateWorkspaceSessionWorktreeIdentity,
+  type WorktreeSessionPathRewriter
+} from './worktree-identity-session-migration'
 import { foldWorktreeSessionDestination } from './worktree-identity-session-merge'
 import { replaceWorkspaceSessionPartitions } from '../restoring-sessions/workspace-session-partition-replacement'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
@@ -119,7 +122,8 @@ export function migrateWorktreeIdentity(
   /** Two spellings of one checkout: fold the destination's session rows in rather than overwrite. */
   mergeDestination = false,
   /** Restrict session partition migration to this host so same-id host twins stay isolated. */
-  hostId?: ExecutionHostId
+  hostId?: ExecutionHostId,
+  paths?: WorktreeSessionPathRewriter
 ): boolean {
   if (oldWorktreeId === newWorktreeId) {
     return false
@@ -207,6 +211,43 @@ export function migrateWorktreeIdentity(
     }
   }
 
+  changed =
+    migrateWorktreeSessions(state, oldWorktreeId, newWorktreeId, mergeDestination, hostId, paths) ||
+    changed
+  for (const record of worktreeKeyedRecords(state)) {
+    changed = moveKey(record) || changed
+  }
+
+  return changed
+}
+
+export function migrateSharedWorktreeSessions(
+  state: WorktreeIdentityMigrationState,
+  oldWorktreeId: string,
+  newWorktreeId: string,
+  hostId: ExecutionHostId,
+  paths: WorktreeSessionPathRewriter
+): boolean {
+  let changed = migrateWorktreeSessions(state, oldWorktreeId, newWorktreeId, true, hostId, paths)
+  // Another host still uses the original preferences and may already own the destination.
+  for (const record of worktreeKeyedRecords(state)) {
+    if (oldWorktreeId in record && !(newWorktreeId in record)) {
+      record[newWorktreeId] = structuredClone(record[oldWorktreeId])
+      changed = true
+    }
+  }
+  return changed
+}
+
+function migrateWorktreeSessions(
+  state: WorktreeIdentityMigrationState,
+  oldWorktreeId: string,
+  newWorktreeId: string,
+  mergeDestination: boolean,
+  hostId?: ExecutionHostId,
+  paths?: WorktreeSessionPathRewriter
+): boolean {
+  let changed = false
   // Publish replacements: rollback of an in-flight session write keeps the previous objects.
   const migrateSession = (session: WorkspaceSessionState): WorkspaceSessionState | null => {
     const preserveFocus = Boolean(
@@ -214,14 +255,20 @@ export function migrateWorktreeIdentity(
       session.activeWorkspaceExecutionHostId &&
       workspaceSessionPartitionHostId(session.activeWorkspaceExecutionHostId) !== hostId
     )
-    const folded = mergeDestination
-      ? foldWorktreeSessionDestination(session, oldWorktreeId, newWorktreeId)
-      : null
-    return (
-      migrateWorkspaceSessionWorktreeIdentity(folded ?? session, oldWorktreeId, newWorktreeId, {
-        preserveFocus
-      }) ?? folded
+    const migrated = migrateWorkspaceSessionWorktreeIdentity(
+      session,
+      oldWorktreeId,
+      newWorktreeId,
+      {
+        preserveFocus,
+        paths
+      }
     )
+    // Merge after rewriting source paths so existing destination rows are never rebased twice.
+    return mergeDestination && migrated
+      ? (foldWorktreeSessionDestination(session, oldWorktreeId, newWorktreeId, migrated) ??
+          migrated)
+      : migrated
   }
   const ownedPartitionHosts = hostId
     ? new Set<ExecutionHostId>(workspaceSessionPartitionIdsForHost(hostId))
@@ -246,9 +293,5 @@ export function migrateWorktreeIdentity(
     state.workspaceSessionsByHostId = partitions
     changed = true
   }
-  for (const record of worktreeKeyedRecords(state)) {
-    changed = moveKey(record) || changed
-  }
-
   return changed
 }
