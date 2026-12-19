@@ -607,7 +607,10 @@
       "codexModelRerouted": "Codex 已切換模型：{{from}} → {{to}}。",
       "verifyGoogleAccount": "驗證 Google 帳戶",
       "googleVerificationHelp": "Google 驗證說明",
-      "harnessSwitched": "已從 {{from}} 切換為 {{to}}"
+      "harnessSwitched": "已從 {{from}} 切換為 {{to}}",
+      "changedFromCli": "已從命令列變更 · {{when}}",
+      "changedInChat": "已在此聊天中變更 · {{when}}",
+      "changedAt": "已變更 · {{when}}"
     },
     "ciResultLine": {
       "failingLead": "CI 失敗於",
@@ -1619,6 +1622,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "下一則訊息將使用 {{agent}}",
+      "viaCli": "透過 CLI",
       "queuedMessageSwitchesTo": "佇列中的訊息會切換至 {{agent}}",
       "currentAgent": "目前",
       "pillLabelWithModel": "下一則訊息將切換至 {{agent}}，{{model}}",
