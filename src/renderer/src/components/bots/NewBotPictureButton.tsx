@@ -33,7 +33,6 @@ export function NewBotPictureButton({
   /** The dialog's intake, which places a picture with `picture.placeUpload`. */
   intake: BotAvatarIntake
   submitted: boolean
-  /** The dialog's Generate face, which places a picture with `picture.onUpload`. */
   generate: GenerateFace
   /** While Create runs: the picture it took stays as it is. */
   disabled?: boolean
@@ -117,7 +116,6 @@ export function NewBotPictureButton({
                     'opacity-0 transition-[color,opacity] group-hover/picture:opacity-100 group-focus-visible/picture:opacity-100 group-aria-expanded/picture:opacity-100'
                 )}
               >
-                {/* A picture still being made, picker open or closed; it lands on its own. */}
                 {running ? <LoadingSpinner className="size-3" /> : <Pencil className="size-3" />}
               </span>
             </button>
