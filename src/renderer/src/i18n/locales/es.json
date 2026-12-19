@@ -900,6 +900,13 @@
       "keywords": "formateador formatear al guardar prettier biome gofmt",
       "47b45a6179": "Formatear al guardar"
     },
+    "editorFileLinkPlacement": {
+      "title": "Abrir enlaces de archivo como",
+      "description": "«Dividir» abre un enlace de archivo de una terminal o un chat junto al panel donde hiciste clic. «Pestaña» lo abre como una pestaña en ese panel, salvo que algún panel ya muestre el archivo.",
+      "keywordFileLink": "enlace de archivo",
+      "split": "Dividir",
+      "tab": "Pestaña"
+    },
     "editorInsertFinalNewline": {
       "description": "Termina los archivos de código no vacíos con un salto de línea al guardar. Desactivado de forma predeterminada.",
       "keywordNewline": "salto de línea",

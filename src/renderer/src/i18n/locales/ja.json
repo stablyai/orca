@@ -1076,6 +1076,13 @@
       "keywords": "フォーマッター 保存時 フォーマット prettier biome gofmt",
       "47b45a6179": "保存時にフォーマット"
     },
+    "editorFileLinkPlacement": {
+      "title": "ファイルリンクを開く形式",
+      "description": "「分割」はターミナルやチャットのファイルリンクを、クリックしたペインの横に開きます。「タブ」はそのペインのタブとして開きます（ファイルがすでに別のペインに表示されている場合を除く）。",
+      "keywordFileLink": "ファイルリンク",
+      "split": "分割",
+      "tab": "タブ"
+    },
     "editorInsertFinalNewline": {
       "description": "空でないコードファイルの末尾に、保存時に改行を追加します。デフォルトではオフです。",
       "keywordNewline": "改行",

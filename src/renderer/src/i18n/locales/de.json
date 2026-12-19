@@ -2119,6 +2119,13 @@
       "keywords": "Formatierer Formatierung beim Speichern prettier biome gofmt",
       "47b45a6179": "Beim Speichern formatieren"
     },
+    "editorFileLinkPlacement": {
+      "title": "Dateilinks öffnen als",
+      "description": "„Geteilt“ öffnet einen Dateilink aus einem Terminal oder Chat neben dem angeklickten Bereich. „Tab“ öffnet ihn als Tab in diesem Bereich, sofern die Datei nicht schon in einem Bereich angezeigt wird.",
+      "keywordFileLink": "Dateilink",
+      "split": "Geteilt",
+      "tab": "Tab"
+    },
     "editorInsertFinalNewline": {
       "description": "Nicht leere Codedateien beim Speichern mit einem Zeilenumbruch abschließen. Standardmäßig deaktiviert.",
       "keywordNewline": "Zeilenumbruch",

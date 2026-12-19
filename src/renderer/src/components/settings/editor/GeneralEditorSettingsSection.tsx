@@ -23,6 +23,7 @@ import { EditorKeybindingsSetting } from './EditorKeybindingsSetting'
 import { EditorJsonSchemasSetting } from './EditorJsonSchemasSetting'
 import { EditorFontFamilySetting } from './EditorFontFamilySetting'
 import { EditorFormatOnSaveSetting } from './EditorFormatOnSaveSetting'
+import { EditorFileLinkPlacementSetting } from './EditorFileLinkPlacementSetting'
 import { EditorInsertFinalNewlineSetting } from './EditorInsertFinalNewlineSetting'
 import { EditorEndOfLineSetting } from './EditorEndOfLineSetting'
 import { EditorTypographySettings } from './EditorTypographySettings'
@@ -208,6 +209,7 @@ export function GeneralEditorSettingsSection({
             onChange={() => updateSettings({ editorInlineBlame: !settings.editorInlineBlame })}
           />
         </SearchableSetting>
+        <EditorFileLinkPlacementSetting settings={settings} updateSettings={updateSettings} />
       </SettingsGroup>
       <SettingsGroup title={t('settings.general.editorGroups.diffs', 'Diffs')}>
         <SearchableSetting

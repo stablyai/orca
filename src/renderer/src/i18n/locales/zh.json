@@ -891,6 +891,13 @@
       "keywords": "格式化程序 保存时格式化 prettier biome gofmt",
       "47b45a6179": "保存时格式化"
     },
+    "editorFileLinkPlacement": {
+      "title": "文件链接打开方式",
+      "description": "“拆分”会在你点击的窗格旁边打开终端或聊天中的文件链接。“标签页”会在该窗格中以标签页打开，除非已有窗格显示该文件。",
+      "keywordFileLink": "文件链接",
+      "split": "拆分",
+      "tab": "标签页"
+    },
     "editorInsertFinalNewline": {
       "description": "保存时为非空代码文件添加末尾换行符。默认关闭。",
       "keywordNewline": "换行",

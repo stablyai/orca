@@ -1954,6 +1954,13 @@
       "keywords": "格式化工具 儲存時格式化 prettier biome gofmt",
       "47b45a6179": "儲存時格式化"
     },
+    "editorFileLinkPlacement": {
+      "title": "檔案連結開啟方式",
+      "description": "「分割」會在你點擊的窗格旁開啟終端機或聊天中的檔案連結。「分頁」會在該窗格中以分頁開啟，除非已有窗格顯示該檔案。",
+      "keywordFileLink": "檔案連結",
+      "split": "分割",
+      "tab": "分頁"
+    },
     "editorInsertFinalNewline": {
       "description": "儲存時在非空程式碼檔案結尾加上換行。預設關閉。",
       "keywordNewline": "換行",

@@ -3022,6 +3022,13 @@
       "keywords": "formatador formatar ao salvar prettier biome gofmt",
       "47b45a6179": "Formatar ao salvar"
     },
+    "editorFileLinkPlacement": {
+      "title": "Abrir links de arquivo como",
+      "description": "“Dividir” abre um link de arquivo de um terminal ou chat ao lado do painel em que você clicou. “Aba” o abre como uma aba nesse painel, a menos que algum painel já mostre o arquivo.",
+      "keywordFileLink": "link de arquivo",
+      "split": "Dividir",
+      "tab": "Aba"
+    },
     "editorInsertFinalNewline": {
       "description": "Termine arquivos de código não vazios com uma quebra de linha ao salvar. Desativado por padrão.",
       "keywordNewline": "nova linha",

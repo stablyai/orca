@@ -891,6 +891,13 @@
       "keywords": "포맷터 저장 시 포맷 prettier biome gofmt",
       "47b45a6179": "저장 시 포맷"
     },
+    "editorFileLinkPlacement": {
+      "title": "파일 링크 열기 방식",
+      "description": "'분할'은 터미널이나 채팅의 파일 링크를 클릭한 창 옆에 엽니다. '탭'은 해당 창에서 탭으로 엽니다. 단, 파일이 이미 다른 창에 표시되어 있으면 그 창을 사용합니다.",
+      "keywordFileLink": "파일 링크",
+      "split": "분할",
+      "tab": "탭"
+    },
     "editorInsertFinalNewline": {
       "description": "저장 시 비어 있지 않은 코드 파일 끝에 줄바꿈을 추가합니다. 기본적으로 꺼져 있습니다.",
       "keywordNewline": "줄바꿈",
