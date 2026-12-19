@@ -19,6 +19,8 @@ import type { MobileSessionKeyboardStateModel } from '../terminal/session/input-
 export type OpenMobileNativeSessionOptions = {
   /** A tab whose optimistic activation failed; skip it in local inventory and selection pinning. */
   failedTabId?: string
+  /** Returns true when a newer pane navigation request supersedes this open. */
+  isCancelled?: () => boolean
 }
 
 export function useMobileStructuredSessionOpening(
@@ -83,6 +85,7 @@ export function useMobileStructuredSessionOpening(
       const current = () =>
         live.current === owner &&
         ticket === attempt.current &&
+        !options?.isCancelled?.() &&
         scope.tabSwitchSeqRef.current === switchSeq &&
         scope.pendingSelectionRef.current === pending &&
         (selected === null && failedTabId !== undefined
