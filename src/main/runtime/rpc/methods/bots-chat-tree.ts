@@ -12,6 +12,7 @@ import {
   runtimeBotChatTreeHost,
   type BotChatTreeParts
 } from '../../../bots/bot-chat-tree-host'
+import { readBotWorkerHistory } from '../../../bots/bot-worker-history'
 import { readBotOwnWork } from '../../../bots/bot-own-chat-panes'
 import { runtimeBotChatSearchHost, searchBotChats } from '../../../bots/bot-chat-search-host'
 import { runtimeBotChats } from '../../../bots/bot-chat-session'
@@ -115,11 +116,17 @@ export const BOT_CHAT_TREE_METHODS = [
           ? params
           : { ...params, chatId: hostChatId(params.chatId, viewer.person) }
       const parts = await readSharedBotChatTreeParts(runtime, read)
-      const view = botChatTreeForViewer(parts.tree, viewer, { page: params.chatId !== undefined })
-      return botChatOriginsForClient(
+      const history = params.workerHistory && params.chatId === undefined
+      const tree = history ? await readBotWorkerHistory(runtime, parts) : parts.tree
+      const view = botChatTreeForViewer(tree, viewer, {
+        page: params.chatId !== undefined,
+        workerHistory: history
+      })
+      const result = botChatOriginsForClient(
         withBotChatPeople(runtime, bot, view, viewer.person, hostWorkOf(parts)),
         context
       )
+      return history ? { ...result, workerHistory: true as const } : result
     }
   }),
   // Each bot's own side chats, pane and title, so its row's line says what any of them is doing.

@@ -13,7 +13,26 @@ export function isConnectorChatOrigin(origin: string): origin is ConnectorSource
   return Object.hasOwn(CONNECTOR_SOURCE_NAMES, origin)
 }
 
+export const BOT_WORKER_HISTORY_LIMIT = 100
+
+export type BotWorkerAttempt = {
+  taskId: string
+  retryOf?: string
+  outcome: 'completed' | 'failed' | 'stopped'
+  requestedAgent?: string
+  requestedModel?: string
+  requestedEffort?: string
+  launchModel?: string
+  launchEffort?: string
+  admittedModel?: string
+  admittedEffort?: string
+  providerReportedModel?: string
+  providerReportedEffort?: string
+}
+
 export type BotChatTreeWorker = {
+  /** Only on an explicit history read. */
+  attempt?: BotWorkerAttempt
   key: string
   title: string
   branch?: string
@@ -102,6 +121,7 @@ export type BotChatTreeChat = {
 
 /** `bots.chatTree`'s full read. */
 export type BotChatTreeRead = {
+  workerHistory?: true
   chats: BotChatTreeChat[]
   /** Every workspace under the bot, by the chat it sits under (Home Chat when none has it). */
   workspaceChats: Record<string, string>
