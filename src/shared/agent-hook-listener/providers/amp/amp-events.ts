@@ -2,6 +2,7 @@ import {
   normalizeAgentStatusPayload,
   type ParsedAgentStatusPayload
 } from '../../../agent-status/contracts/agent-status-types'
+import { failedMainAgentStatus } from '../../../agent-status/lifecycle/main-agent-status'
 import { readFirstString } from '../../interactive-tool'
 import { readBoundedString } from '../../grok-result-discovery'
 import { clearPaneTurnCacheState, type HookListenerState } from '../../listener-state'
@@ -79,7 +80,11 @@ export function normalizeAmpEvent(
     interactivePrompt: snapshot.interactivePrompt,
     lastAssistantMessage: snapshot.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
-    interrupted
+    interrupted,
+    mainAgent:
+      eventName === 'agent.end' && hookPayload.status === 'error'
+        ? failedMainAgentStatus()
+        : undefined
   })
   if (normalized && eventName === 'agent.end') {
     state.ampCompletedCacheKeys.add(ampCacheKey)
