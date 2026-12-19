@@ -16,7 +16,8 @@ import { WorkspaceCleanupRunCard } from '../../components/workspace-cleanup/remo
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { OverlayBoundary } from './app-root-surface-boundaries'
 import { useAppStore } from '../../store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { selectOnboardingSettled } from '@/store/onboarding/onboarding-settled-gate'
 
 const AgentCliUpdateCard = lazy(() =>
   import('../../components/agent-cli-update/AgentCliUpdateCard').then((module) => ({
@@ -39,6 +40,64 @@ const UnexpectedSignoutCard = lazy(() =>
     default: module.UnexpectedSignoutCard
   }))
 )
+
+// Why the build define: an off build must emit no consent chunk at all.
+const AgentHookConsentHost =
+  // oxlint-disable-next-line unicorn/no-typeof-undefined -- undeclared outside electron-vite builds; a bare read throws.
+  typeof ORCA_AGENT_HOOK_CONSENT_ACTIVE !== 'undefined' && ORCA_AGENT_HOOK_CONSENT_ACTIVE
+    ? lazy(() =>
+        import('../../components/agent-hook-consent/AgentHookConsentHost').then((module) => ({
+          default: module.AgentHookConsentHost
+        }))
+      )
+    : null
+
+// Why inline fields: importing the consent helpers would move their chunk into everyone's boot graph.
+function isAgentHookConsentDue(
+  s: Pick<AppState, 'settings' | 'persistedUIReady' | 'onboardingSettled'>
+): boolean {
+  const admission = s.settings?.agentHookAdmission
+  return (
+    selectOnboardingSettled(s) &&
+    admission?.version === 2 &&
+    admission.state === 'new' &&
+    !s.settings?.agentHookPrompt &&
+    s.settings?.agentStatusHooksEnabled !== false
+  )
+}
+
+/** Mounts the hooks question only for an undecided new profile, so other users load nothing. */
+function AgentHookConsentSlot(): JSX.Element | null {
+  const activeView = useAppStoreKey('activeView')
+  const due = useAppStoreFields(
+    ['settings', 'persistedUIReady', 'onboardingSettled'],
+    isAgentHookConsentDue
+  )
+  // Why latch: answering sets the prompt, and the card must stay to show the result.
+  const [mounted, setMounted] = useState(false)
+  if (due && !mounted) {
+    setMounted(true)
+  }
+  if (
+    !mounted ||
+    !AgentHookConsentHost ||
+    !window.api?.agentHookConsent ||
+    !isMainWindow() ||
+    isPairedWebClientWindow()
+  ) {
+    return null
+  }
+  return (
+    <Suspense fallback={null}>
+      <OverlayBoundary boundaryId="overlay.agent-hook-consent" resetKey={activeView}>
+        <AgentHookConsentHost />
+      </OverlayBoundary>
+    </Suspense>
+  )
+}
+
+// Why module level: a dead branch inside the compiled component would still keep a memo slot.
+const agentHookConsentSlot = AgentHookConsentHost ? <AgentHookConsentSlot /> : null
 
 export const AGENT_CLI_INVITE_AFTER_ONBOARDING_MS = 48 * 60 * 60 * 1000
 
@@ -164,6 +223,7 @@ export function AppNotificationCards({
             <CodexSharedSettingsNoticeCard />
           </OverlayBoundary>
         ) : null}
+        {agentHookConsentSlot}
       </NotificationCardStack>
     </>
   )

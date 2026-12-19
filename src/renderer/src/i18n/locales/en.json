@@ -35912,5 +35912,38 @@
   "forms": {
     "required": "This field is required.",
     "port": "Enter a port from 1 to 65535."
+  },
+  "agentHookConsent": {
+    "title": "Orca works best with hooks",
+    "body": "Hooks add status updates and notifications to CLI agents in Orca’s terminals. Hooks are free and invisible. Turn them off at any time in Settings › Agents.",
+    "whatHooksDo": "What hooks do",
+    "close": "Close",
+    "help": {
+      "chat": "Orca’s chat UI works without these hooks.",
+      "approvals": "Approval prompts stay the same.",
+      "writes": "Adds Orca’s hooks to"
+    },
+    "allAgents": "Install for all my agents",
+    "dontAsk": "Don’t ask again",
+    "installHooks": "Install hooks",
+    "installed": "Hooks installed for {{agent}}",
+    "installedMany": "Hooks installed for {{count}} agents",
+    "installedNext": "They apply the next time each one starts.",
+    "retry": "Try again",
+    "error": {
+      "title": "Couldn’t add hooks to {{agent}}",
+      "titleMany": "Couldn’t add hooks to {{count}} agents",
+      "parse": "Syntax error in {{path}}. Fix the file, then try again.",
+      "write": "Can’t write to {{path}}. Check the file’s permissions, then try again.",
+      "race": "{{path}} changed. Try again.",
+      "other": "Couldn’t update {{path}}. Try again.",
+      "settingsFile": "the settings file"
+    },
+    "declined": {
+      "title": "Didn’t install hooks for {{agent}}",
+      "description": "Install them anytime in Settings › Agents."
+    },
+    "saveFailed": "Couldn’t save your choice",
+    "removeFailed": "Couldn’t remove hooks for {{agent}}"
   }
 }
