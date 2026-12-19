@@ -130,6 +130,10 @@ export type WorkerTurnStopReportDeps = {
   backgroundStopRequestedSince?: (sessionId: string, since: number) => boolean
   /** Subscribe to live background-stop requests so pending fallback wakes settle durably at once. */
   onBackgroundStopRequested?: (listener: (sessionId: string) => void) => () => void
+  /** A person manually dismissed a background task at or after `since` (exit unobserved, not stopped). */
+  backgroundDismissedSince?: (sessionId: string, since: number) => boolean
+  /** Subscribe to committed background-task dismissals so pending fallback wakes settle without claiming exit. */
+  onBackgroundDismissed?: (listener: (sessionId: string) => void) => () => void
   /** Binds the runtime's pending-fallback check into `chatWaitsOnBackground`. */
   bindPendingFallback?: (hasPendingFallback: (paneKey: string) => boolean) => void
   /** A chat worker's usage limit Orca promised to continue: its coordinator hears again if it never does. */

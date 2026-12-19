@@ -18,6 +18,8 @@ export type StructuredSessionBackgroundTasksView = {
   /** The host's child records, when it publishes them; the rows then read these. */
   children?: AgentChildWorkView[]
   supportsStop: boolean
+  /** The host can settle a listed task it cannot report on, without asking the provider to stop it. */
+  supportsDismiss?: boolean
   /** Offer untargeted Stop if no targeted stop exists and host supports it, or if idle unlisted work can be reached by ending the agent. */
   offersStopAll: boolean
   /** Some running work is not listed: the strip stays, and says details are unavailable. */
@@ -73,6 +75,7 @@ export function structuredSessionBackgroundTasksView(
     settledTasks: NO_TASKS,
     ...(children ? { children } : {}),
     supportsStop,
+    supportsDismiss: backgroundTasks?.supportsTaskDismiss === true,
     // Missing supportsStopAll is legacy support; only explicit false means no untargeted Stop.
     offersStopAll:
       ((liveWork || incomplete) && !supportsStop && backgroundTasks?.supportsStopAll !== false) ||

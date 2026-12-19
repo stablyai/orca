@@ -1,12 +1,16 @@
 // Chat Stop ends the captured child for every provider; default prompt Cancel interrupts its turn.
 
+import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type {
   AgentChildWorkStopAcknowledgement,
   AgentSessionBackgroundTaskStops
 } from '../../../../shared/agent-status/child-work/agent-child-work-stop-targets'
+import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type {
   AgentJournalApprovalItem,
   AgentJournalDispatchState,
+  AgentJournalItemBody,
   AgentJournalQuestionItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { ProviderDiagnostic } from '../../../../shared/agent-session/failures/agent-session-failure'
@@ -45,6 +49,13 @@ export type AgentSessionPromptCancelRoute = { kind: 'dismiss' } | { kind: 'stop'
 type KeptLaunchOutgrownAnswer = boolean | 'pending' | undefined
 type KeptLaunchOutgrown = KeptLaunchOutgrownAnswer | Promise<KeptLaunchOutgrownAnswer>
 
+export type StructuredAgentSessionBackgroundTaskDismissWrite = {
+  identity: AgentJournalItemIdentity
+  body: AgentJournalItemBody
+  turnScope: AgentJournalTurnScope
+  observedAt: number
+}
+
 export type StructuredAgentSessionAdapterStop = {
   /** Stop named tasks only; acknowledge each accepted stop immediately so later batch failures cannot erase it. */
   stopBackgroundTasks?(input: {
@@ -53,6 +64,15 @@ export type StructuredAgentSessionAdapterStop = {
     taskIds: readonly string[]
     acknowledge?: (acknowledgement: AgentChildWorkStopAcknowledgement) => void
   }): Promise<{ cancelled: boolean; stillRunning?: true }>
+  /** Settle one background task locally via a host journal write, bypassing the provider event sink. */
+  dismissBackgroundTask?(input: {
+    sessionId: string
+    fence: number
+    taskId: string
+    flushSink?: () => Promise<void>
+    persist: (write: StructuredAgentSessionBackgroundTaskDismissWrite) => Promise<boolean>
+    publishEvidence?: (evidence: AgentChildWorkEvidence[]) => void
+  }): Promise<{ cancelled: boolean; unconfirmed?: true }>
   /** Undefined when no live session exposes stop support. */
   backgroundTaskStops?(sessionId: string): AgentSessionBackgroundTaskStops | undefined
   /** Cancel only the requested turn; absent turnId also covers dispatches whose turns have not opened. */

@@ -90,6 +90,9 @@ export function createStructuredAgentSessionHostMutationContext(
     publishRecordNotes: input.clientDelivery.publishRecordNotes,
     removeStatus: input.clientDelivery.removeStatus,
     sealEventSink: (sessionId) => input.runtimeState.sealEventSink(sessionId),
+    flushEventSink: async (sessionId) => {
+      await input.runtimeState.flushEventSink(sessionId)
+    },
     captureChildWorkStops: input.clientDelivery.captureChildWorkStops,
     childWorkOpen: input.clientDelivery.childWorkOpen,
     childWorkIncomplete: input.clientDelivery.childWorkIncomplete,

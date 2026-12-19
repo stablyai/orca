@@ -28,6 +28,7 @@ export function useStructuredNativeChatSubagents({
     subagentRoster?: StructuredAgentSubagentRoster
     backgroundTasks: StructuredSessionBackgroundTasksView
     stopBackgroundTask: (taskId?: string) => Promise<AgentSessionCancelResult | null>
+    dismissBackgroundTask?: (taskId: string) => Promise<AgentSessionCancelResult | null>
     prompts: readonly StructuredPromptItem[]
     epoch: string | null
     contextClear: { clears: number }

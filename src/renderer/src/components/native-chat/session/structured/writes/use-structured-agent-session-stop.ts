@@ -17,6 +17,25 @@ export function stopStructuredAgentSessionBackgroundTask(
   })
 }
 
+/** Settle a command the provider cannot report on; it is never sent a stop. */
+export function dismissStructuredAgentSessionBackgroundTask(
+  mutate: StructuredAgentSessionMutate,
+  taskId: string
+) {
+  return mutate<AgentSessionCancelResult>('agentSession.cancel', 'agentSession.cancel', {
+    turnId: 'background-tasks',
+    scope: 'background-tasks',
+    taskId,
+    dismiss: true
+  })
+}
+
+export const structuredAgentSessionTaskActions = (mutate: StructuredAgentSessionMutate) => ({
+  stopBackgroundTask: (taskId?: string) => stopStructuredAgentSessionBackgroundTask(mutate, taskId),
+  dismissBackgroundTask: (taskId: string) =>
+    dismissStructuredAgentSessionBackgroundTask(mutate, taskId)
+})
+
 /** This session's Stop: whether the chat reads "Stopping…", and the request itself. */
 export function useStructuredAgentSessionStop(input: {
   sessionId: string
