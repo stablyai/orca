@@ -63,6 +63,7 @@ Write it to a new file outside the repository and send the whole file back with 
   ```text
   ORCA orchestration send --to bot:<name> --type handoff|question --subject '<topic>' --body-file <file>
   ```
+  A `question`'s answer always wakes you. A `handoff`'s answer shows on your owner's card (or in the thread the other bot posted in) and waits unread for your next turn instead of waking you — it only wakes you when you must pass it on or when the handoff fails, so send a `question` when you need the answer to continue.
   When your owner's message `@`-mentions another bot, choose `question` or `handoff` from their words.
 - **Answer waiting mail**: reply to its message (`ORCA orchestration reply --id <msg> --body-file <file>`); you can reply to the same message id again with a later result. Answer only what it asks; never send acknowledgements or thanks; write plain sentences with normal spacing.
 - **Mail about an item**: pass `--item <n>` only for the recipient's item it is about; it lands in the chat that owns item `n` (your own included), or the Home Chat once that chat is gone.

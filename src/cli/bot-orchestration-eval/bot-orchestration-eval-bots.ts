@@ -196,6 +196,7 @@ export function botAnswerMail(input: {
   body: string
 }): StandInMessage {
   const from = `orca_session_id:${input.from.id}`
+  const { view, passive } = botAnswerView(record(input.state, input.from, input.purpose), false)
   return {
     id: input.id,
     from_handle: from,
@@ -205,7 +206,8 @@ export function botAnswerMail(input: {
     body: input.body,
     thread_id: input.inReplyTo,
     payload: JSON.stringify({
-      botAnswer: botAnswerView(record(input.state, input.from, input.purpose), false)
+      botAnswer: view,
+      ...(passive ? { passive: true } : {})
     })
   }
 }
