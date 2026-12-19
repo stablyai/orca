@@ -5,6 +5,7 @@ import { applyClaudeLaunchPreparation } from '../../../claude-accounts/runtime-a
 import { resolveStructuredClaudeAccountHomePath } from '../../../runtime/agent-session/environment/structured-agent-account-home'
 import { CLAUDE_PROFILE_POINTER_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { ORCAD_WSL_HOST_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 
 /** A WSL host has no local router; its desktop sends the profile pointer for every account choice. */
@@ -25,11 +26,16 @@ export async function prepareClaudeLaunchAccount(
   router: Pick<ClaudeProfileRouter, 'prepareLaunch' | 'systemDefaultHome'> | undefined,
   env: Record<string, string>,
   recordHome: string,
-  followDesktopSelection = false
+  followDesktopSelection = false,
+  platform: NodeJS.Platform = process.platform
 ): Promise<ClaudeAccountRecipe> {
   if (!router) {
-    const home = followDesktopSelection ? defaultClaudeConfigDir(env) : recordHome
-    return { route: 'system', home, configDir: env.CLAUDE_CONFIG_DIR ?? null }
+    const home = followDesktopSelection ? defaultClaudeConfigDir(env, platform) : recordHome
+    return {
+      route: 'system',
+      home,
+      configDir: readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR', platform) ?? null
+    }
   }
   const preparation = await router.prepareLaunch()
   const home =
@@ -43,7 +49,11 @@ export async function prepareClaudeLaunchAccount(
   applyClaudeLaunchPreparation(env, preparation)
   return preparation.provenance.startsWith('profile:')
     ? { route: 'managed', accountId: preparation.provenance.slice('profile:'.length), home }
-    : { route: 'system', home, configDir: env.CLAUDE_CONFIG_DIR ?? null }
+    : {
+        route: 'system',
+        home,
+        configDir: readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR', platform) ?? null
+      }
 }
 
 /** Pins the account a launch would run under now, without preparing its folder: managed settings
