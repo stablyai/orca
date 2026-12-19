@@ -46,6 +46,13 @@ export function GoogleAddServiceDialog({
   const t = useTranslate()
   const offered = GOOGLE_SERVICE_CHOICES.filter((choice) => !have.includes(choice))
   const [picked, setPicked] = useState<GoogleServiceChoice[]>([])
+  // Kept mounted while closed: each opening starts over, with the only service left ticked.
+  const opening = open ? `${account}:${offered.join()}` : null
+  const [openedFor, setOpenedFor] = useState<string | null>(null)
+  if (opening !== openedFor) {
+    setOpenedFor(opening)
+    setPicked(offered.length === 1 ? offered : [])
+  }
   const names = new Intl.ListFormat(intlLocale, { type: 'conjunction' })
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

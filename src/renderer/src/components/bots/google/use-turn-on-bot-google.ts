@@ -8,36 +8,54 @@ import {
   botOtherAskers,
   googleWhoCanAskWarning
 } from '../../../../../shared/google/google-who-can-ask-warning'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage, botFailureOf } from '../bot-presentation'
 import { setBotGoogle, type GoogleBotRead } from './set-bot-google'
 import type { BotOnHost } from '@/lib/bot-hosts'
+import { googleEmailKey } from '../../../../../shared/google/google-bot-accounts'
 
 /**
- * Turning Google on lets everyone in the bot's Who can ask use the owner's Google through it, so it
- * is confirmed first when anyone besides the owner can ask. Resolves whether to go ahead.
+ * Turning Google on, or adding an account, lets everyone in the bot's Who can ask use it through the
+ * bot, so it is confirmed first when anyone besides the owner can ask. Resolves whether it was saved;
+ * throws when the host refused it because the bot's accounts changed meanwhile.
  */
-export function useTurnOnBotGoogle(): (
-  bot: Pick<Bot, 'id' | 'name' | 'members'> & BotOnHost,
+export type TurnOnBotGoogle = (
+  bot: Pick<Bot, 'id' | 'name' | 'members' | 'google'> & BotOnHost,
   /** Only these accounts; absent is every account. */
   accounts?: readonly string[],
   /** The bot's Google as the caller read it: the host refuses the save if it changed meanwhile. */
-  basedOn?: GoogleBotRead
-) => Promise<boolean> {
+  basedOn?: GoogleBotRead,
+  /** The host accounts the owner saw, so an older host can't turn the list into every account. */
+  shownAccounts?: readonly string[]
+) => Promise<boolean>
+
+export function useTurnOnBotGoogle(): TurnOnBotGoogle {
   const confirm = useConfirmationDialog()
   return useCallback(
-    async (bot, accounts, basedOn) => {
+    async (bot, accounts, basedOn, shownAccounts) => {
       const warning = googleWhoCanAskWarning(bot.name, botOtherAskers(bot))
       // The askers the warning named: the host keeps Google off if Who can ask changed meanwhile.
       const confirmedAskers = botAskerKeys(bot)
+      // Adding to a bot that has Google already names the account it would now reach.
+      const had = basedOn?.accounts?.map(googleEmailKey) ?? []
+      const adding = bot.google
+        ? accounts?.find((email) => !had.includes(googleEmailKey(email)))
+        : undefined
       if (
         warning &&
         !(await confirm({
           surface: 'security',
-          title: translate('bots.google.turnOn.title', 'Turn on Google for {{name}}?', {
-            name: bot.name
-          }),
+          title: adding
+            ? translate('bots.google.addAccount.title', 'Let {{name}} use {{email}}?', {
+                name: bot.name,
+                email: adding
+              })
+            : translate('bots.google.turnOn.title', 'Turn on Google for {{name}}?', {
+                name: bot.name
+              }),
           description: warning,
-          confirmLabel: translate('bots.google.turnOn.confirm', 'Turn on'),
+          confirmLabel: adding
+            ? translate('bots.google.addAccount.confirm', 'Allow')
+            : translate('bots.google.turnOn.confirm', 'Turn on'),
           confirmVariant: 'destructive'
         }))
       ) {
@@ -47,10 +65,14 @@ export function useTurnOnBotGoogle(): (
         await setBotGoogle(bot, true, {
           ...(accounts ? { accounts } : {}),
           confirmedAskers,
-          ...(basedOn ? { basedOn } : {})
+          ...(basedOn ? { basedOn } : {}),
+          ...(shownAccounts ? { shownAccounts } : {})
         })
         return true
       } catch (error) {
+        if (botFailureOf(error)?.code === 'googleAccountsChanged') {
+          throw error
+        }
         toast.error(botErrorMessage(error))
         return false
       }

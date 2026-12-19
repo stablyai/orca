@@ -31,7 +31,10 @@ import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import { isAgentRpcCaller, rpcCallerOperationKey } from '../callers/rpc-caller-identity'
 import { googleCallerAccount } from '../google-caller-api'
-import { botGoogleAccess } from '../../../../shared/google/google-bot-accounts'
+import {
+  botGoogleAccess,
+  botMayUseGoogleAccount
+} from '../../../../shared/google/google-bot-accounts'
 import { tellBotCardAnswer } from './bots-offer-answer'
 
 const GOOGLE_UNAVAILABLE = 'Google is not available on this computer. Update Orca on it.'
@@ -282,8 +285,11 @@ export const GOOGLE_METHODS = [
         if (!(await connect.accounts()).some((entry) => entry.email === account)) {
           throw new InvalidArgumentError(`${account} isn't connected on this computer.`)
         }
-        // Read now, not at the click: the sign-in can take minutes.
-        line = googleConnectedLine(account, await connect.defaultAccount())
+        // Read now, not at the click: the sign-in can take minutes. A default the bot can't use isn't its.
+        const fallback = await connect.defaultAccount()
+        const bot = ctx.runtime.bots.list().find((entry) => entry.id === botId)
+        const usable = fallback && bot && botMayUseGoogleAccount(botGoogleAccess(bot), fallback)
+        line = googleConnectedLine(account, usable ? fallback : null)
       } catch (error) {
         if (error instanceof InvalidArgumentError) {
           throw error
