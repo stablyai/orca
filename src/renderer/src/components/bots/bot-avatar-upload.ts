@@ -12,14 +12,27 @@ const PAIRED_HOST_AVATAR_MAX_BASE64_CHARS = PAIRED_REQUEST_PARAMS_MAX_BYTES - 10
 export function squareAvatarPng(file: Blob): Promise<string> {
   return withSquareAvatar(file, async (square) => {
     // Read once here, where the pixels are at hand, so nothing reads the picture again to tint by it.
-    const tint = pictureTint(
-      square.getImageData(0, 0, BOT_AVATAR_SIZE, BOT_AVATAR_SIZE).data,
-      BOT_AVATAR_SIZE
-    )
+    const tint = squareTint(square)
     const base64 = await pngBase64(square.canvas)
     rememberPictureTint(base64, tint)
     return base64
   })
+}
+
+/** `png` itself (base64) as the bot's picture: it already fits, so only its tint is read. Drawing it would
+ *  keep one frame of an animation, but a picture the window cannot decode is still refused. */
+export function unchangedAvatarPng(file: Blob, png: string): Promise<string> {
+  return withSquareAvatar(file, async (square) => {
+    rememberPictureTint(png, squareTint(square))
+    return png
+  })
+}
+
+function squareTint(square: CanvasRenderingContext2D): string | null {
+  return pictureTint(
+    square.getImageData(0, 0, BOT_AVATAR_SIZE, BOT_AVATAR_SIZE).data,
+    BOT_AVATAR_SIZE
+  )
 }
 
 /** `png` as one request to a paired host can carry it: softened when its base64 is over that limit. */

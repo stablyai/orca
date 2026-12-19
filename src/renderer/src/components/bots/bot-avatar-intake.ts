@@ -1,8 +1,14 @@
-// Every way a picture comes in (file chooser, paste, drop) ends as one Blob cropped to a 512 px PNG.
-import { BOT_AVATAR_SOURCE_TYPES, MAX_BOT_AVATAR_SOURCE_BYTES } from '../../../../shared/bot-avatar'
+// Every way a picture comes in ends as one Blob: a PNG that already fits is stored as it is (so an APNG
+// keeps its frames), and anything else is cropped square to a 512 px PNG.
+import {
+  BOT_AVATAR_SOURCE_TYPES,
+  isBotAvatarImage,
+  MAX_BOT_AVATAR_SOURCE_BYTES
+} from '../../../../shared/bot-avatar'
 import { BOT_AVATAR_TOO_SMALL } from '../../../../shared/bots/bot-avatar-square'
+import { encodeBase64Bytes } from '../../lib/base64-bytes'
 import { avatarPngFromIcns, hasIcnsMagic } from './bot-avatar-icns'
-import { squareAvatarPng } from './bot-avatar-upload'
+import { squareAvatarPng, unchangedAvatarPng } from './bot-avatar-upload'
 
 /** Why a pasted or dropped picture was not used. */
 export type BotAvatarIntakeError = 'too_big' | 'type' | 'too_small'
@@ -32,6 +38,12 @@ export function droppedAvatarSource(data: DataTransfer | null): Blob | null {
   return files.find((entry) => entry.type.startsWith('image/')) ?? files[0] ?? null
 }
 
+/** `png` itself, base64, when it is already an upload-size square; null when it has to be drawn.
+ *  Drawing an APNG keeps one frame, so a picture that needs no crop keeps its own bytes. */
+export function unchangedBotAvatarPng(png: Uint8Array): string | null {
+  return isBotAvatarImage(png) ? encodeBase64Bytes(png) : null
+}
+
 /** A square 512 px PNG (base64) from any image Blob, or a failure naming why not. */
 export async function avatarPngFromBlob(blob: Blob): Promise<string> {
   if (blob.size > MAX_BOT_AVATAR_SOURCE_BYTES) {
@@ -43,7 +55,8 @@ export async function avatarPngFromBlob(blob: Blob): Promise<string> {
     if (source.type && !BOT_AVATAR_SOURCE_TYPES.has(source.type)) {
       throw new Error('bot_avatar_type')
     }
-    return await squareAvatarPng(source)
+    const unchanged = unchangedBotAvatarPng(new Uint8Array(await source.arrayBuffer()))
+    return unchanged ? await unchangedAvatarPng(source, unchanged) : await squareAvatarPng(source)
   } catch (error) {
     const tooSmall = error instanceof Error && error.message === BOT_AVATAR_TOO_SMALL
     throw new BotAvatarIntakeFailure(tooSmall ? 'too_small' : 'type')
