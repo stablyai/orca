@@ -579,6 +579,21 @@ describe('Co-worker review regression invariants', () => {
     expect(csKinds).toEqual(['Store:class', 'Store:method', 'Slot:struct'])
   })
 
+  it('includes a Java record compact constructor as a separate outline symbol', async () => {
+    const source =
+      'record Port(int number) {\n  Port { if (number < 1) throw new IllegalArgumentException(); }\n}'
+    const symbols = await findAllDefinitionsInText('java', source)
+    expect(
+      symbols.map(({ name, kind, line, outlineOnly }) => [name, kind, line, outlineOnly])
+    ).toEqual([
+      ['Port', 'struct', 1, false],
+      ['Port', 'method', 2, true]
+    ])
+    expect((await findDefinitionsInText('java', source, 'Port')).map(({ line }) => line)).toEqual([
+      1
+    ])
+  })
+
   it('classifies Java annotation declarations and C# delegate declarations', async () => {
     const java = await findAllDefinitionsInText('java', '@interface Marker {}\ninterface Api {}')
     expect(java.map(({ name, kind }) => [name, kind])).toEqual([
