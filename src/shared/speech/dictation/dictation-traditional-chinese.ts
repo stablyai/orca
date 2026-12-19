@@ -5,8 +5,8 @@ export type TraditionalChineseConverter = {
 }
 
 const HAN = /\p{Script=Han}/u
-// Kana means Japanese, whose kanji the Chinese tables would rewrite.
-const KANA = /[\u3040-\u30ff]/u
+// Kana, halfwidth too, means Japanese, whose kanji the Chinese tables would rewrite; ・ and ー are shared punctuation.
+const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u
 
 let loading: Promise<TraditionalChineseConverter> | null = null
 

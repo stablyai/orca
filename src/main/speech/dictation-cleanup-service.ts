@@ -34,7 +34,6 @@ export type DictationCleanupDeps = {
     uiLanguage?: UiLanguage
   }
   getAgentEnvResolvers: () => CommitMessageAgentEnvironmentResolvers | undefined
-  getSystemLocale?: () => string
 }
 
 const skipsByRequest = new Map<string, () => void>()
@@ -46,26 +45,26 @@ export function cancelDictationCleanup(requestId: string): void {
 // One folder for every run, so the agent reads no project and keeps one history bucket, not one per dictation.
 const cleanupFolder = (): string => join(tmpdir(), 'orca-dictation-cleanup')
 
+type Respelling = ((text: string) => string) | null
+
 // The agent may answer in Simplified; cleaned text keeps the script, and the user's words, dictation wrote.
-export async function inDictatedScript(
-  text: string,
-  terms: readonly DictationTerm[],
-  deps: DictationCleanupDeps
-): Promise<string> {
-  const settings = deps.getSettings()
-  const uiLocale = dictationUiLocale(settings, deps.getSystemLocale?.())
-  const voice = settings.voice && { ...settings.voice, uiLocale }
+// Built from the request's own settings, so a change while the agent runs can't flip it.
+async function dictatedScriptRespelling(
+  settings: ReturnType<DictationCleanupDeps['getSettings']>,
+  terms: readonly DictationTerm[]
+): Promise<Respelling> {
+  const voice = settings.voice && { ...settings.voice, uiLocale: dictationUiLocale(settings) }
   const model = voice && getCatalogModel(voice.sttModel)
   if (!voice || !dictationOutputsTraditionalChinese(model, voice)) {
-    return text
+    return null
   }
-  const respell = createTraditionalChineseRespelling(
-    model,
-    voice,
-    terms,
-    await loadTraditionalChineseConverter()
-  )
-  return respell ? respell(text) : text
+  try {
+    const converter = await loadTraditionalChineseConverter()
+    return createTraditionalChineseRespelling(model, voice, terms, converter)
+  } catch (error) {
+    console.warn('[speech] Traditional Chinese conversion unavailable:', error)
+    return null
+  }
 }
 
 /** Runs the user's agent on dictated text, on this computer, in an empty folder of its own. */
@@ -78,6 +77,8 @@ export async function cleanUpDictatedText(
     return { status: 'off' }
   }
   const startedAt = Date.now()
+  // Loads while the agent runs.
+  const respelling = dictatedScriptRespelling(settings, input.terms)
   const stop = Promise.withResolvers<'timed-out' | 'canceled'>()
   const timer = setTimeout(() => stop.resolve('timed-out'), DICTATION_CLEANUP_TIMEOUT_MS)
   if (input.requestId) {
@@ -130,9 +131,13 @@ export async function cleanUpDictatedText(
         ? { status: 'canceled' }
         : { status: 'failed', reason: outcome.error, ...textGenerationFailureCodeFields(outcome) }
     }
+    const respell = await Promise.race([respelling, stop.promise])
+    if (typeof respell === 'string') {
+      return { status: respell }
+    }
     return {
       status: 'cleaned',
-      text: await inDictatedScript(outcome.text, input.terms, deps),
+      text: respell ? respell(outcome.text) : outcome.text,
       agentLabel: outcome.agentLabel ?? params.agentId,
       model:
         (params.agentId !== 'custom' &&
