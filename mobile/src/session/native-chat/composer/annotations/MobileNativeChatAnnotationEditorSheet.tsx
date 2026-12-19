@@ -172,7 +172,6 @@ function AnnotationEditorBody({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   body: {
-    paddingHorizontal: spacing.lg,
     paddingBottom: spacing.lg,
     gap: spacing.md
   },

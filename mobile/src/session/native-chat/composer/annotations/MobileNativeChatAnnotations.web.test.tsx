@@ -34,6 +34,9 @@ vi.mock('../../../../i18n/use-mobile-translation', () => ({
 vi.mock('../../../../platform/haptics/haptics', () => ({
   triggerSelection: hapticsSelection
 }))
+vi.mock('../../../../layout/side-safe-area', () => ({
+  useWindowSafeAreaInsets: () => ({ top: 59, bottom: 34, left: 0, right: 0 })
+}))
 vi.mock('../../../../components/bottom-drawer/BottomDrawer', () => ({
   BottomDrawer: ({
     visible,
@@ -333,6 +336,9 @@ describe('MobileNativeChatAnnotations end-to-end flow', () => {
     // Step 3: Open review sheet, edit #2, add a 3rd then delete #1, and Send all.
     click(container.querySelector('[data-testid="annotations-tray-open"]'))
     expect(container.querySelector('[data-testid="annotations-review-sheet"]')).not.toBeNull()
+    const footer = container.querySelector('[data-testid="annotations-sheet-footer"]')
+    expect(footer).not.toBeNull()
+    expect((footer as HTMLElement).style.paddingBottom).toBe('50px')
     expect(container.querySelector('[data-testid="annotation-item-0"]')?.textContent).toContain(
       'Verify no table locks.'
     )

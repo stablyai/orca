@@ -5,6 +5,7 @@ import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../../../components/sheets/SheetPrimaryButton'
 import { SheetSecondaryButton } from '../../../../components/sheets/SheetSecondaryButton'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { useWindowSafeAreaInsets } from '../../../../layout/side-safe-area'
 import { triggerSelection } from '../../../../platform/haptics/haptics'
 import { pressedStyle, radii, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -36,6 +37,7 @@ export function MobileNativeChatAnnotationsSheet({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const insets = useWindowSafeAreaInsets()
   const count = annotations.length
   const title =
     count === 1
@@ -46,7 +48,10 @@ export function MobileNativeChatAnnotationsSheet({
 
   const footer =
     count > 0 ? (
-      <View style={styles.footer}>
+      <View
+        testID="annotations-sheet-footer"
+        style={[styles.footer, { paddingBottom: insets.bottom + spacing.lg }]}
+      >
         <SheetPrimaryButton
           testID="annotations-sheet-send-all"
           label={sendAllCountLabel}
@@ -127,7 +132,6 @@ export function MobileNativeChatAnnotationsSheet({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   list: {
-    paddingHorizontal: spacing.lg,
     paddingBottom: spacing.md,
     gap: spacing.sm
   },
@@ -182,7 +186,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   footer: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
-    paddingBottom: spacing.sm,
     gap: spacing.xs,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.separator

@@ -1188,6 +1188,28 @@
       "action": "引用",
       "hint": "将所选文本作为引用添加到消息中"
     },
+    "annotations": {
+      "editor": {
+        "editTitle": "编辑批注",
+        "addTitle": "添加批注",
+        "collapseQuote": "收起引用内容",
+        "expandQuote": "展开引用内容",
+        "quotedPassage": "引用片段",
+        "placeholder": "添加批注…",
+        "inputLabel": "批注内容"
+      },
+      "count_one": "{{count}} 条批注",
+      "count_other": "{{count}} 条批注",
+      "sendAllCount": "全部发送 ({{count}})",
+      "clearAll": "清空全部",
+      "editItem": "编辑第 {{index}} 条批注",
+      "deleteItem": "删除第 {{index}} 条批注",
+      "sendAll": "全部发送",
+      "openReviewHint": "查看、编辑或删除已保存的批注",
+      "sendAllHint": "将所有已保存的批注合并为一条消息发送",
+      "commentAction": "批注",
+      "commentHint": "在不离开当前阅读位置的情况下为所选片段添加批注"
+    },
     "botCards": {
       "request": {
         "notSentTo": "未发送给",
