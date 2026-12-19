@@ -35,7 +35,8 @@ export function createEngine(
   context.approvals = createApprovalService(context)
   context.budget = createBudgetService(context)
   context.dispatcher = createDispatcher(context)
-  context.recovery = createRecovery(context)
+  const recovery = createRecovery(context)
+  context.recovery = recovery
   context.api = createApiServer(context)
 
   return {
@@ -48,6 +49,7 @@ export function createEngine(
     },
     async stop() {
       await context.api.close()
+      recovery.stop()
       await context.dispatcher.stop()
       await context.db.close()
     }
