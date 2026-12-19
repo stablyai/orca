@@ -153,14 +153,21 @@ final class ElementRecord {
     let index: Int
     let element: AXUIElement
     let localFrame: CGRect?
+    let role: String
+    let inWebArea: Bool
     let actions: [String]
     let signature: String
     let disabled: Bool
 
-    init(index: Int, element: AXUIElement, localFrame: CGRect?, actions: [String], signature: String, disabled: Bool) {
+    init(
+        index: Int, element: AXUIElement, localFrame: CGRect?, role: String, inWebArea: Bool,
+        actions: [String], signature: String, disabled: Bool
+    ) {
         self.index = index
         self.element = element
         self.localFrame = localFrame
+        self.role = role
+        self.inWebArea = inWebArea
         self.actions = actions
         self.signature = signature
         self.disabled = disabled
@@ -1237,6 +1244,10 @@ final class Provider {
     private func renderActionResult(action: [String: Any], snapshot: Snapshot) -> [String: Any] {
         var result = renderSnapshot(snapshot)
         var metadata = action
+        // A focus readback belongs to the clicked window, not a replacement observed after it closed or reordered.
+        if let target = action["targetWindowId"] as? Int, target != Int(snapshot.windowId) {
+            metadata["verification"] = ["state": "unverified", "reason": "window_changed"]
+        }
         metadata["targetWindowId"] = Int(snapshot.windowId)
         result["action"] = metadata
         return result
@@ -1260,11 +1271,24 @@ final class Provider {
             if !foreground {
                 try requireNoForegroundEffect(clickEffect(button: button, modifiers: modifiers, on: record.element))
             }
-            let readback = AccessibilityClickReadback()
+            let readback = AccessibilityClickReadback(appElement: AXUIElementCreateApplication(snapshot.app.pid))
             let plainClick = modifiers.isEmpty && count <= 1 && button == .left
-            let unselectedRow = plainClick && RowSelectionClick.isUnselectedRow(record.element, ax: readback)
-            let toggleValue = plainClick && !unselectedRow ? ToggleClickReadback.valueBeforePress(record.element, ax: readback) : nil
-            if modifiers.isEmpty,
+            let route = plainClick ? TextEntryClickFocus.route(
+                record.element, role: record.role, actions: record.actions, inWebArea: record.inWebArea, ax: readback
+            ) : .standard
+            if route == .focused || route == .focusedWithoutRange {
+                // The tree shows focus but not caret changes, so use the readback instead of polling.
+                let verification = route == .focused
+                    ? verifiedAction(property: "selection")
+                    : unverifiedAction(reason: "readback_unsupported")
+                var metadata = actionMetadata(path: "accessibility", actionName: "AXFocused", verification: verification)
+                metadata["targetWindowId"] = Int(snapshot.windowId)
+                return metadata
+            }
+            let unselectedRow = route == .standard && plainClick && RowSelectionClick.isUnselectedRow(record.element, ax: readback)
+            let toggleValue = route == .standard && plainClick && !unselectedRow ? ToggleClickReadback.valueBeforePress(record.element, ax: readback) : nil
+            if route == .standard,
+               modifiers.isEmpty,
                count <= 1,
                button.hasAccessibilityAction,
                let actionName = try performClickAction(record: record, mouseButton: button) {
@@ -1278,15 +1302,19 @@ final class Provider {
                     actionName: actionName
                 )
             }
-            if !foreground {
-                try requireBackgroundInputReachable(snapshot, input: "pointer click")
+            do {
+                if !foreground {
+                    try requireBackgroundInputReachable(snapshot, input: "pointer click")
+                }
+                let point = try pointerTarget(record, snapshot: snapshot)
+                unfocusedTargetClick = try clickPointer(at: point, button: button, count: count, modifiers: modifiers, snapshot: snapshot, foreground: foreground, element: record.element)
+            } catch let ProviderError.coded(code, message) where route == .pointer {
+                throw ProviderError.coded(code, "Focus or selection may already have changed. Pointer fallback: \(message)")
             }
-            let point = try pointerTarget(record, snapshot: snapshot)
-            unfocusedTargetClick = try clickPointer(at: point, button: button, count: count, modifiers: modifiers, snapshot: snapshot, foreground: foreground, element: record.element)
             guard unselectedRow else {
                 return actionMetadata(
                     path: "synthetic",
-                    fallbackReason: "actionUnsupported",
+                    fallbackReason: route == .pointer ? "focusNotTaken" : "actionUnsupported",
                     verification: unverifiedAction(reason: "synthetic_input")
                 )
             }
@@ -2873,11 +2901,50 @@ private func isSettable(_ element: AXUIElement, _ attribute: String) -> Bool {
 }
 
 /// Once the app stops answering, later reads return nothing at once so a hung app costs one timeout, not dozens.
-private final class AccessibilityClickReadback: RowSelectionAccessibility, ToggleClickAccessibility {
+private final class AccessibilityClickReadback: RowSelectionAccessibility, ToggleClickAccessibility, TextEntryClickAccessibility {
     private var unanswered = false
+    private let appElement: AXUIElement?
+
+    init(appElement: AXUIElement? = nil) {
+        self.appElement = appElement
+    }
 
     func role(of element: AXUIElement) -> String? {
         read(element, kAXRoleAttribute as String) as? String
+    }
+
+    func focusedElementIs(_ element: AXUIElement) -> Bool? {
+        guard let appElement, let value = read(appElement, kAXFocusedUIElementAttribute as String),
+              CFGetTypeID(value) == AXUIElementGetTypeID()
+        else { return nil }
+        return CFEqual(value, element)
+    }
+
+    func setFocused(_ element: AXUIElement) throws -> Bool {
+        guard !unanswered else { throw AccessibilityMessaging.unanswered("the focus read after the click") }
+        return try write(kAXFocusedAttribute as String, on: element, value: kCFBooleanTrue)
+    }
+
+    func valueLength(of element: AXUIElement) throws -> Int? {
+        let value = read(element, kAXValueAttribute as String) as? String
+        if unanswered { throw AccessibilityMessaging.unanswered("the text length read") }
+        return value?.utf16.count
+    }
+
+    func characterCount(of element: AXUIElement) throws -> Int? {
+        // Avoid fetching a whole document just to check a caret or suffix.
+        if let count = read(element, kAXNumberOfCharactersAttribute as String) as? NSNumber {
+            return count.intValue
+        }
+        return try valueLength(of: element)
+    }
+
+    func selectedTextRange(_ element: AXUIElement) -> CFRange? {
+        TextInput.selectedTextRange(element, read: read)
+    }
+
+    func collapseSelectionToEnd(_ element: AXUIElement, length: Int) -> Bool {
+        TextInput.setSelectedTextRange(element, CFRange(location: length, length: 0))
     }
 
     func toggleValue(of element: AXUIElement) -> Int? {
@@ -3228,6 +3295,8 @@ private final class TreeRenderer {
             index: index,
             element: element,
             localFrame: localFrame,
+            role: role,
+            inWebArea: webAreaDepth != nil,
             actions: rawActions,
             signature: elementSignature(node),
             disabled: traits.contains("disabled")
@@ -3329,7 +3398,11 @@ extension TreeRenderer {
         )
         let renumbered = Dictionary(uniqueKeysWithValues: zip(walked.map(\.index), assignment.indexes))
         records = Dictionary(uniqueKeysWithValues: zip(walked, assignment.indexes).map { record, index in
-            (index, ElementRecord(index: index, element: record.element, localFrame: record.localFrame, actions: record.actions, signature: record.signature, disabled: record.disabled))
+            (index, ElementRecord(
+                index: index, element: record.element, localFrame: record.localFrame,
+                role: record.role, inWebArea: record.inWebArea, actions: record.actions,
+                signature: record.signature, disabled: record.disabled
+            ))
         })
         lines = lines.map { StableElementIndexes.renumber(line: $0, indexes: renumbered) }
         focusedElementId = focusedElementId.flatMap { renumbered[$0] }
@@ -4299,10 +4372,10 @@ private enum TextInput {
         return verifiedAction(property: "selection")
     }
 
-    private static func selectedTextRange(_ element: AXUIElement) -> CFRange? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &value) == .success,
-              let value,
+    static func selectedTextRange(
+        _ element: AXUIElement, read: (AXUIElement, String) -> CFTypeRef? = rawAttributeValue
+    ) -> CFRange? {
+        guard let value = read(element, kAXSelectedTextRangeAttribute as String),
               CFGetTypeID(value) == AXValueGetTypeID()
         else {
             return nil
@@ -4315,7 +4388,7 @@ private enum TextInput {
     }
 
     @discardableResult
-    private static func setSelectedTextRange(_ element: AXUIElement, _ range: CFRange) -> Bool {
+    static func setSelectedTextRange(_ element: AXUIElement, _ range: CFRange) -> Bool {
         var mutableRange = range
         guard let value = AXValueCreate(.cfRange, &mutableRange) else {
             return false
