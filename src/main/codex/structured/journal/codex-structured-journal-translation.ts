@@ -1,5 +1,6 @@
 import { CODEX_RELAY_CONTINUATION_RETIRED } from '../../app-server/codex-relay-item-continuation'
 import { retireCodexRelayContinuation } from './codex-relay-continuation-retire'
+import { CodexFinalAnswerReplays } from './codex-final-answer-replay'
 import { CODEX_TOKEN_USAGE_METHOD } from '../background-work/codex-subagent-activity'
 import {
   CODEX_JOURNAL_ADMITTED,
@@ -57,6 +58,7 @@ function createCodexTranslation(
     goals,
     prompts
   } = createCodexJournalTranslatorWriters(deps)
+  const replays = new CodexFinalAnswerReplays(items)
   const flushStreams = (threadId?: string): CodexJournalTranslationAdmission =>
     items.streams.flush(threadId)
       ? CODEX_JOURNAL_ADMITTED
@@ -121,7 +123,7 @@ function createCodexTranslation(
         flush: items.streams.flush
       })
     },
-    handle: (event) => {
+    handle: replays.wrap((event) => {
       const primaryThreadId = deps.primaryThreadId?.() ?? null
       genericFrames.receive(event.type === 'notification' ? event.observedAt : undefined)
       if (event.type === 'notification' && primaryThreadId !== null) {
@@ -274,7 +276,7 @@ function createCodexTranslation(
         commands.errorShown(event.threadId, event.params, activeTurns.current(event.threadId))
       }
       return publishActivity(event, unhandled)
-    },
+    }),
     beginCommand: (command) => commands.begin(command),
     forgetCommand: (turnId) => commands.forget(turnId),
     commandProviderTurnId: (turnId) => commands.providerTurnId(turnId),
@@ -287,6 +289,7 @@ function createCodexTranslation(
     },
     dispose: () => {
       contextUsage.dispose()
+      replays.clear()
       items.dispose()
       prompts.dispose()
       genericFrames.dispose()

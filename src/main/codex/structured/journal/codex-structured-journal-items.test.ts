@@ -17,6 +17,109 @@ import { MAX_CODEX_GENERIC_ROWS_PER_TURN } from './codex-structured-journal-limi
 import { createCodexJournalTranslator } from './codex-structured-journal-translation'
 import { CodexTurnFailures } from './codex-turn-failures'
 
+function openStreamedAnswer(threads = ['t']) {
+  const rows = new Map<string, string>()
+  const translator = createCodexJournalTranslator({
+    sink: {
+      appendItem(identity, body) {
+        if (body.kind === 'message' && body.blocks[0]?.type === 'text') {
+          rows.set(agentJournalItemKey(identity), body.blocks[0].text)
+        }
+      },
+      appendTombstone: () => {},
+      publish: () => {}
+    }
+  })
+  const send = (method: string, params: Record<string, unknown>) => {
+    for (const threadId of threads) {
+      expect(
+        translator.handle({ type: 'notification', sessionId: 's', threadId, method, params })
+      ).toEqual(CODEX_JOURNAL_ADMITTED)
+      translator.flush()
+    }
+  }
+  const turnId = 'turn'
+  const message = { type: 'agentMessage', phase: 'final_answer', text: '' }
+  const original = { ...message, id: 'stream' }
+  const final = { ...message, id: 'final' }
+  send('turn/started', { turn: { id: turnId } })
+  send('item/completed', { turnId, item: { type: 'userMessage', id: 'user', content: [] } })
+  send('item/started', { turnId, item: original })
+  send('item/agentMessage/delta', { turnId, itemId: original.id, delta: 'an' })
+  send('item/agentMessage/delta', { turnId, itemId: original.id, delta: 'swer' })
+  const finish = (text: string) => {
+    const item = { ...final, text }
+    send('item/completed', { turnId, item })
+    send('thread/tokenUsage/updated', { turnId })
+    send('thread/status/changed', { status: { type: 'idle' } })
+    send('turn/completed', { turn: { id: turnId, status: 'completed', items: [item] } })
+    translator.dispose()
+  }
+  return { rows, send, turnId, original, final, finish }
+}
+
+it('keeps the original row throughout a final answer replay under a new id', () => {
+  const { rows, send, turnId, final, finish } = openStreamedAnswer()
+  send('item/started', { turnId, item: final })
+  send('item/agentMessage/delta', { turnId, itemId: final.id, delta: 'answer' })
+  expect([...rows]).toEqual([['codex:t:turn:1', 'answer']])
+  finish('answer')
+  expect([...rows]).toEqual([['codex:t:turn:1', 'answer']])
+})
+
+it('recognizes replayed deltas even when the new id has no start', () => {
+  const { rows, send, turnId, final, finish } = openStreamedAnswer()
+  send('item/agentMessage/delta', { turnId, itemId: final.id, delta: 'ans' })
+  send('item/agentMessage/delta', { turnId, itemId: final.id, delta: 'wer' })
+  expect([...rows]).toEqual([['codex:t:turn:1', 'answer']])
+  finish('answer')
+  expect([...rows]).toEqual([['codex:t:turn:1', 'answer']])
+})
+
+it('keeps the original row when only the completion changes id', () => {
+  const { rows, finish } = openStreamedAnswer()
+  finish('answer')
+  expect([...rows]).toEqual([['codex:t:turn:1', 'answer']])
+})
+
+it('keeps overlapping replays in parent and child threads independent', () => {
+  const { rows, send, turnId, final, finish } = openStreamedAnswer(['parent', 'child'])
+  send('item/started', { turnId, item: final })
+  send('item/agentMessage/delta', { turnId, itemId: final.id, delta: 'answer' })
+  finish('answer')
+  expect([...rows]).toEqual([
+    ['codex:parent:turn:1', 'answer'],
+    ['codex:child:turn:1', 'answer']
+  ])
+})
+
+it('restores the held prefix when a second answer diverges before completion', () => {
+  const { rows, send, turnId, final, finish } = openStreamedAnswer()
+  send('item/started', { turnId, item: final })
+  send('item/agentMessage/delta', { turnId, itemId: final.id, delta: 'an' })
+  expect([...rows]).toEqual([['codex:t:turn:1', 'answer']])
+  send('item/agentMessage/delta', { turnId, itemId: final.id, delta: 'other' })
+  expect(rows.get('codex:t:turn:2')).toBe('another')
+  finish('another')
+  expect([...rows]).toEqual([
+    ['codex:t:turn:1', 'answer'],
+    ['codex:t:turn:2', 'another']
+  ])
+})
+
+it('keeps independently completed identical answers even when the turn summary only lists the last', () => {
+  const { rows, send, turnId, original, final, finish } = openStreamedAnswer()
+  send('item/started', { turnId, item: final })
+  send('item/agentMessage/delta', { turnId, itemId: final.id, delta: 'answer' })
+  expect([...rows]).toEqual([['codex:t:turn:1', 'answer']])
+  send('item/completed', { turnId, item: { ...original, text: 'answer' } })
+  finish('answer')
+  expect([...rows]).toEqual([
+    ['codex:t:turn:1', 'answer'],
+    ['codex:t:turn:2', 'answer']
+  ])
+})
+
 it('keeps a reply whose item id a provider reuses in a later turn as its own row', () => {
   const rows = new Map<string, unknown>()
   const translator = createCodexJournalTranslator({

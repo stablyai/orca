@@ -250,6 +250,11 @@ export class CodexJournalItems {
       ordinals: this.ordinals,
       historyImport: this.deps.historyImport
     })
+    this.rememberIdentity(key, identity)
+    return identity
+  }
+
+  rememberIdentity(key: string, identity: AgentJournalItemIdentity): void {
     this.identities.set(key, identity)
     while (this.identities.size > MAX_CODEX_IDENTITY_ENTRIES) {
       this.identities.delete(this.identities.keys().next().value ?? '')
@@ -260,7 +265,6 @@ export class CodexJournalItems {
         this.details.delete(oldest)
       }
     }
-    return identity
   }
 
   private growsActiveSet(itemKey: string, item: CodexThreadItem): boolean {
