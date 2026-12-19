@@ -28,6 +28,7 @@ describe('standing instructions on every start', () => {
       omp: true,
       antigravity: false,
       copilot: true,
+      doubao: false,
       kimi: false,
       // cursor-agent reads its rules once per process and keeps none with the session (#48693).
       cursor: true,

@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: the ACP structured handshake keeps initialize, reopen-or-create, MCP delivery and refusal recovery in one flow so their ordering stays auditable as a single behavior surface. */
 import { withStructuredHistoryInvocation } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
 import { retryAcpRequest } from '../../protocol/acp-request-retry'
 import { observeAcpForkSupport } from '../../capabilities/acp-fork-support'
@@ -19,6 +20,7 @@ import {
   type acpReopenTakeover
 } from './acp-session-reopen-failure'
 import { acpStartWarningRows } from './acp-start-warning-rows'
+import { openAcpSessionWithMcp } from './acp-session-mcp'
 import { acpTurnsDialectDeps } from './acp-turns-dialect-deps'
 import { acpBeforeResumeReplacement } from './acp-session-replacement-log'
 import { catchUpAcpHistory } from '../../history/acp-history-catch-up'
@@ -152,18 +154,24 @@ export async function initializeAcpStructuredSession(
   }
   const startSession = (openCwd: string, reopen: boolean, resumeSessionId?: string) => {
     const open = () =>
-      startAcpSessionClassified(
-        connection,
-        {
-          cwd: openCwd,
-          mcpServers: launch.mcpServers ?? [],
-          ...(resumeSessionId ? { sessionId: resumeSessionId } : {}),
-          ...acpSessionOpenFields(launch, meta, sessionMetaRefused, reopen),
-          ...setup
-        },
-        acceptSession,
+      openAcpSessionWithMcp(
         launch,
-        launchedAtMs
+        initialized,
+        (mcpServers) =>
+          startAcpSessionClassified(
+            connection,
+            {
+              cwd: openCwd,
+              mcpServers,
+              ...(resumeSessionId ? { sessionId: resumeSessionId } : {}),
+              ...acpSessionOpenFields(launch, meta, sessionMetaRefused, reopen),
+              ...setup
+            },
+            acceptSession,
+            launch,
+            launchedAtMs
+          ),
+        { sessionId, kept: Boolean(connection.kept), assertStarting, logger: deps.logger }
       )
     return connection.kept ? open() : withAcpSessionOpen(launch, openCwd, open)
   }

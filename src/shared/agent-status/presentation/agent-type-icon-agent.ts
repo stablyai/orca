@@ -5,6 +5,7 @@ import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 const ICONABLE_AGENT_TYPES: Record<TerminalAgent, true> = {
   claude: true,
   'claude-agent-teams': true,
+  doubao: true,
   codebuddy: true,
   openclaude: true,
   codex: true,

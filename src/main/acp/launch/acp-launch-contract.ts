@@ -21,6 +21,7 @@ import type { AcpStructuredLaunch, AcpToolFreeStore } from './acp-structured-lau
 import type * as acpProtocol from '../generated/acp-protocol.generated'
 import type { AcpAuthErrorClassifier } from './acp-auth-error-classifier'
 import type { AcpConversationBackend } from './acp-conversation-backend-contract'
+import type { AcpSessionMcpOpener } from '../session/start/acp-session-mcp'
 
 type AcpAuthObservedLaunch = Pick<AcpStructuredLaunch, 'antigravityChatAuth'> &
   Partial<Pick<AcpStructuredLaunch, 'command' | 'env' | 'envToDelete' | 'defaultEnv'>> & {
@@ -259,6 +260,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   /** The agent rejects a session's stdio MCP server whose `command` is not an absolute path, so
    *  Orca sends the path it finds and leaves out a server whose command it can't find. */
   absoluteMcpCommands?: true
+  /** Adapts the MCP servers to what this agent accepts on a session open or reopen. */
+  openSessionWithMcp?: AcpSessionMcpOpener
   /** How a session's standing instructions reach the agent's system prompt; absent, a session
    *  with any cannot start. */
   instructions?: AcpInstructionsDelivery

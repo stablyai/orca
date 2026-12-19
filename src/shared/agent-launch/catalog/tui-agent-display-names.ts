@@ -40,6 +40,7 @@ export const TUI_AGENT_DISPLAY_NAMES: Record<TuiAgent, string> = {
   continue: 'Continue',
   cursor: 'Cursor',
   droid: 'Droid',
+  doubao: 'Doubao CLI',
   kimi: 'Kimi',
   'mistral-vibe': 'Mistral Vibe',
   'qwen-code': 'Qwen Code',
