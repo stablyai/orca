@@ -17,6 +17,7 @@ import { inheritedTools, ownerServers, takenAgentToolNames } from './bot-tools-i
 import {
   listedBotOwnTools,
   readBotToolServers,
+  changeBotToolEntries,
   changeBotToolServers,
   type BotToolNewCredential
 } from './bot-tools-file'
@@ -33,6 +34,8 @@ import {
 } from './bot-tools-home'
 import { readBotToolCredentialsReader } from './bot-tool-credentials-async'
 import { lostBotToolLoginProblems, lostBotToolLogins } from './tool-oauth/bot-tool-lost-login'
+import { botToolNamingFingerprint, dropBotToolNaming } from './tool-oauth/bot-tool-naming-flag'
+import { botToolNameById, isRequestedBotTool } from './bot-tools-path'
 
 export {
   hasBotToolsCli,
@@ -237,33 +240,72 @@ export async function addBotTool(
   )
 }
 
+/** Edits the tool `id` names, else the one named `name`; answers it as saved and the name it had. */
 export async function updateBotTool(
   cli: BotToolsHome,
   name: string,
   version: string,
-  input: BotToolInput
-): Promise<BotToolServer> {
-  const taken = await botToolNameTaken(cli, input.name, name)
+  input: BotToolInput,
+  id?: string
+): Promise<{ server: BotToolServer; from: string }> {
+  // Only to leave the tool's own name free; the write picks the tool, under the version it checks.
+  const own = id ? await botToolNameById(cli.folder, name, id) : name
+  const taken = await botToolNameTaken(cli, input.name, own)
   if (taken) {
     throw taken
   }
   let updated: BotToolServer | undefined
-  await changeBotToolServers(
+  let credentialId: string | undefined
+  let before: string | undefined
+  // Its `from` is the name the write finds, which the tool's other per-name state moves from.
+  const rename = { from: own, to: input.name }
+  let stored: Record<string, unknown> | undefined
+  await changeBotToolEntries(
     cli.folder,
-    (servers) => {
-      const previous = servers.find((entry) => entry.name === name)
+    (entries) => {
+      const previous = entries.find(({ server }) =>
+        isRequestedBotTool(
+          { name: server.name, credential: 'url' in server ? server.credential : undefined },
+          name,
+          id
+        )
+      )?.server
       if (!previous) {
         throw new BotFailureError('toolGone')
       }
-      updated = resolveBotToolInput(input, withSavedBotToolHeaders(cli.folder, previous))
+      // The new name against this snapshot, whatever an earlier read let through.
+      if (entries.some(({ server }) => server !== previous && server.name === input.name)) {
+        throw new BotFailureError('toolNameTaken', { name: input.name })
+      }
+      rename.from = previous.name
+      const withHeaders = withSavedBotToolHeaders(cli.folder, previous)
+      before = botToolNamingFingerprint(withHeaders)
+      updated = resolveBotToolInput(input, withHeaders)
+      credentialId = 'url' in previous ? previous.credential : undefined
       const replacement = updated
-      return servers.map((server) => (server.name === name ? replacement : server))
+      return entries.map(({ server }) => ({ server: server === previous ? replacement : server }))
     },
-    version,
-    { from: name, to: input.name }
+    {
+      expectedVersion: version,
+      rename,
+      // As this write stored it: a new address got a new sign-in in it.
+      stored: (servers) => (stored = servers.find((entry) => entry.name === updated?.name))
+    }
   )
   if (!updated) {
     throw new BotFailureError('toolNotUpdated')
   }
-  return updated
+  const saved = updated
+  const server =
+    'url' in saved && typeof stored?.credential === 'string'
+      ? { ...saved, credential: stored.credential }
+      : saved
+  // A save that changes nothing keeps the naming; a real edit ends it, best effort once saved (a
+  // rename also refuses any entry changed since its add).
+  if (credentialId && botToolNamingFingerprint(server) !== before) {
+    await dropBotToolNaming({ folder: cli.folder, credentialId }).catch((error: unknown) =>
+      console.warn('[bots] Could not end a tool edit’s server naming:', error)
+    )
+  }
+  return { server, from: rename.from }
 }

@@ -3,6 +3,7 @@ import { Wrench } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { botToolSubtitle, botToolTitle } from '../../../../shared/bots/bot-tool-labels'
+import { findBotOwnTool } from '../../../../shared/bot-tools'
 import { BotToolFinishSignIn } from '@/components/bots/BotToolFinishSignIn'
 import { ConnectorPageBrowserPicker } from '@/components/bots/ConnectorPageBrowserPicker'
 import { botToolErrorMessage, removeBotTool } from '@/components/bots/bot-tools-client'
@@ -49,13 +50,14 @@ export function NativeChatToolAddedCard({
   // Kept with the chat tab: a card released mid-request returns still busy.
   const [busy, setBusy] = useNativeChatViewGuard(`bot-tool-added:${botId}:${tool.name}`, false)
   const own = view.status === 'ready' && 'own' in view.tools ? view.tools.own : null
-  // The tool as the host has it now: the card's copy is from when it was added.
-  const live = own?.find((entry) => entry.name === tool.name)
+  // The tool as the host has it now, even renamed by its sign-in; never another tool.
+  const live = own ? findBotOwnTool(own, tool) : undefined
+  const name = live?.name ?? tool.name
   const agent = view.status === 'ready' ? view.tools.agent : cardBot?.agent
   const signIn = useBotToolSignInAction(
     { ...bot, agent },
     live ?? tool,
-    view.status === 'ready' ? view.problems[tool.name] : undefined
+    view.status === 'ready' ? view.problems[name] : undefined
   )
   const run = (action: () => Promise<void>) => {
     setBusy(true)
@@ -69,7 +71,7 @@ export function NativeChatToolAddedCard({
     signIn.line,
     say
   )
-  const title = botToolTitle(tool.name)
+  const title = botToolTitle(name)
   const actionClass =
     'rounded-sm text-xs font-medium text-chat-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
   return (
@@ -107,7 +109,7 @@ export function NativeChatToolAddedCard({
                 type="button"
                 className={actionClass}
                 disabled={busy}
-                onClick={() => run(() => removeBotTool(bot, tool.name))}
+                onClick={() => run(() => removeBotTool(bot, name, live?.id ?? tool.id))}
               >
                 {say('remove')}
               </button>
@@ -127,7 +129,7 @@ export function NativeChatToolAddedCard({
       </NativeChatEventRow>
       {present && signIn.pasteBack ? (
         <div className="ml-5">
-          <BotToolFinishSignIn bot={bot} name={tool.name} openAgain />
+          <BotToolFinishSignIn bot={bot} name={name} toolId={live?.id ?? tool.id} openAgain />
         </div>
       ) : null}
     </div>

@@ -1,15 +1,20 @@
 // Removing a bot's tools from the host: the tools file entry goes, and the agent CLI's own
 // sign-in for it is signed out unless another bot on the same account still uses it.
 import { access, rm } from 'node:fs/promises'
+import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import type { BotToolServer } from '../../shared/bot-tools'
 import { claudeUnmirrorArgs } from './bot-tools-claude'
 import { changeBotToolServers, readBotToolServers } from './bot-tools-file'
+import { isRequestedBotTool } from './bot-tools-path'
 import {
   hasBotToolsCli,
   runBotToolsCli,
   type BotToolsCli,
   type BotToolsHome
 } from './bot-tools-host'
+
+const credentialOf = (server: BotToolServer): string | undefined =>
+  'url' in server ? server.credential : undefined
 
 /** Both CLIs keep one sign-in per account by name and URL, so another bot's same tool uses it too. */
 async function signInShared(cli: BotToolsCli, server: BotToolServer | undefined): Promise<boolean> {
@@ -52,16 +57,33 @@ async function signOut(home: BotToolsHome, name: string, server: BotToolServer |
   }
 }
 
-export async function removeBotTool(cli: BotToolsHome, name: string): Promise<void> {
-  const servers = await readBotToolServers(cli.folder)
-  await signOut(
-    cli,
-    name,
-    servers.find((server) => server.name === name)
-  )
-  await changeBotToolServers(cli.folder, (current) =>
-    current.filter((server) => server.name !== name)
-  )
+/**
+ * Removes the tool `id` names (`toolGone` when none), else the one named `name`. Answers the name the
+ * write removed, null when it removed nothing, so sign-in cleanup only ever follows a removal.
+ */
+export async function removeBotTool(
+  cli: BotToolsHome,
+  name: string,
+  id?: string
+): Promise<string | null> {
+  // By id, the tool a sign-in just renamed, and never another that took its old name since.
+  const target = (server: BotToolServer): boolean =>
+    isRequestedBotTool({ name: server.name, credential: credentialOf(server) }, name, id)
+  const server = (await readBotToolServers(cli.folder)).find(target)
+  if (id && !server) {
+    throw new BotFailureError('toolGone')
+  }
+  // A tool with an id is relayed, so its sign-out never runs a CLI by a name it may have lost.
+  await signOut(cli, server?.name ?? name, server)
+  let removed: string | undefined
+  await changeBotToolServers(cli.folder, (current) => {
+    removed = current.find(target)?.name
+    if (id && removed === undefined) {
+      throw new BotFailureError('toolGone')
+    }
+    return current.filter((other) => !target(other))
+  })
+  return removed ?? null
 }
 
 /** A deleted bot's sign-ins and Claude sign-in folder; its tool file goes with its home folder. */

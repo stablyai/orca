@@ -330,7 +330,9 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
             problem={entry.problem}
             hostName={input.hostName}
             disabled={!input.online}
-            onOpen={(signIn) => setPage({ kind: 'tool', name: entry.tool.name, signIn })}
+            onOpen={(signIn) =>
+              setPage({ kind: 'tool', name: entry.tool.name, id: entry.tool.id, signIn })
+            }
           />
         )
         break

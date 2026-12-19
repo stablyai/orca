@@ -5,11 +5,10 @@ import type {
   AuthorizationServerMetadata,
   OAuthProtectedResourceMetadata
 } from '@modelcontextprotocol/sdk/shared/auth.js'
-import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { getMainHttpClient } from '../../network/http-client'
 import { isSecureOAuthEndpoint, secureOAuthFetch, type OAuthFetch } from './secure-oauth-fetch'
 import type { AddressLookup } from './oauth-endpoint-address'
+import { answersInitialize, type BotToolServerInfo } from './mcp-initialize-answer'
 
 /** Where an app signs Orca in, as discovery found it. */
 export type BotToolAuthServer = {
@@ -36,6 +35,8 @@ export type BotToolDiscoveryOptions = {
   fetch?: OAuthFetch
   /** An already-saved tool's server: a 400/403 refusal without OAuth metadata is key-only (`unsupported`), not `unavailable`. */
   clientRefusalIsUnsupported?: boolean
+  /** Gets the server's own info when it answered `initialize` without a sign-in. */
+  onServerInfo?: (info: BotToolServerInfo) => void
 }
 
 const PROBE_DEADLINE_MS = 15_000
@@ -49,15 +50,18 @@ async function latestProtocolVersion(): Promise<string> {
 
 class Unavailable extends Error {}
 
-/** An unauthenticated MCP `initialize`: its status, and the challenge a 401 carries. */
-async function probe(url: string, options: BotToolDiscoveryOptions) {
+const SESSION_END_DEADLINE_MS = 3_000
+
+/** An MCP `initialize`, with `token` when given; never follows a redirect, which could leak it. */
+async function probe(url: string, options: BotToolDiscoveryOptions, token?: string) {
   const send =
     options.fetch ??
     ((target: string | URL, init?: RequestInit) => getMainHttpClient().fetch(String(target), init))
-  const signal = AbortSignal.any(
-    [AbortSignal.timeout(PROBE_DEADLINE_MS), options.signal].filter((s): s is AbortSignal => !!s)
-  )
+  const within = (ms: number) =>
+    AbortSignal.any([AbortSignal.timeout(ms), options.signal].filter((s): s is AbortSignal => !!s))
+  const signal = within(PROBE_DEADLINE_MS)
   const protocolVersion = await latestProtocolVersion()
+  const auth: Record<string, string> = token ? { authorization: `Bearer ${token}` } : {}
   let response: Response
   try {
     response = await send(url, {
@@ -68,7 +72,8 @@ async function probe(url: string, options: BotToolDiscoveryOptions) {
       headers: {
         'content-type': 'application/json',
         accept: 'application/json, text/event-stream',
-        'mcp-protocol-version': protocolVersion
+        'mcp-protocol-version': protocolVersion,
+        ...auth
       },
       body: JSON.stringify({
         jsonrpc: '2.0',
@@ -91,83 +96,48 @@ async function probe(url: string, options: BotToolDiscoveryOptions) {
         )
       : {}
   const ok = response.status >= 200 && response.status < 300
-  const mcp = ok ? await answersInitialize(response).catch(() => false) : false
+  const result = ok ? await answersInitialize(response).catch(() => null) : null
   await response.body?.cancel().catch(() => undefined)
-  return { status: response.status, mcp, challenge }
-}
-
-// The initialize answer is small; a body past this, or no answer, isn't one.
-const INITIALIZE_BYTES = 64 * 1024
-const InitializeResponse = lazyZodSchema(() =>
-  z.object({
-    jsonrpc: z.literal('2.0'),
-    id: z.literal(1),
-    result: z.unknown()
-  })
-)
-
-/** The JSON-RPC answer to our `initialize`, carrying a complete MCP initialize result. */
-const isInitializeResult = async (text: string): Promise<boolean> => {
-  try {
-    const response = InitializeResponse.safeParse(JSON.parse(text))
-    if (!response.success) {
-      return false
-    }
-    const { InitializeResultSchema } = await import('@modelcontextprotocol/sdk/types.js')
-    return InitializeResultSchema.safeParse(response.data.result).success
-  } catch {
-    return false
+  const session = ok ? response.headers.get('mcp-session-id') : null
+  if (session) {
+    // Nothing else owns the session this probe opened: end it (MCP Streamable HTTP), best effort.
+    void send(url, {
+      method: 'DELETE',
+      redirect: 'manual',
+      credentials: 'omit',
+      signal: within(SESSION_END_DEADLINE_MS),
+      headers: {
+        'mcp-session-id': session,
+        // The version the server chose; the one asked for when its answer didn't parse.
+        'mcp-protocol-version': result?.protocolVersion ?? protocolVersion,
+        ...auth
+      }
+    }).then(
+      (ended) => ended.body?.cancel().catch(() => undefined),
+      () => undefined
+    )
+  }
+  return {
+    status: response.status,
+    mcp: result !== null,
+    serverInfo: result?.serverInfo,
+    challenge
   }
 }
 
-/**
- * Whether the body is an MCP `initialize` result, as JSON or as the first matching SSE event;
- * reading stops there, since an event stream may stay open.
- */
-async function answersInitialize(response: Response): Promise<boolean> {
-  const type = response.headers.get('content-type') ?? ''
-  const sse = /^text\/event-stream/i.test(type)
-  if (!sse && !/^application\/json/i.test(type)) {
-    return false
+/** The server's own info from one `initialize` with `token`, sent only over HTTPS to the exact URL it was granted for. */
+export async function signedInServerInfo(
+  url: string,
+  token: string,
+  grantedUrl: string,
+  options: BotToolDiscoveryOptions = {}
+): Promise<BotToolServerInfo | null> {
+  const target = new URL(url)
+  if (target.protocol !== 'https:' || target.href !== new URL(grantedUrl).href) {
+    return null
   }
-  const reader = response.body?.getReader()
-  if (!reader) {
-    return false
-  }
-  const decoder = new TextDecoder()
-  let text = ''
-  try {
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (value) {
-        text += decoder.decode(value, { stream: true })
-      }
-      if (text.length > INITIALIZE_BYTES) {
-        return false
-      }
-      if (sse) {
-        // Each event's data lines joined (the SSE spec); a later event may be the answer.
-        const events = text.replace(/\r\n?/g, '\n').split('\n\n')
-        const complete = done ? events : events.slice(0, -1)
-        for (const event of complete) {
-          const data = event
-            .split('\n')
-            .filter((line) => line.startsWith('data:'))
-            .map((line) => line.slice(5).replace(/^ /, ''))
-            .join('\n')
-          if (data && (await isInitializeResult(data))) {
-            return true
-          }
-        }
-      }
-      if (done) {
-        return !sse && (await isInitializeResult(text))
-      }
-    }
-  } finally {
-    await reader.cancel().catch(() => undefined)
-    reader.releaseLock()
-  }
+  const answer = await probe(target.href, options, token)
+  return answer.mcp ? (answer.serverInfo ?? null) : null
 }
 
 /**
@@ -202,6 +172,9 @@ export async function discoverBotToolAuth(
   }
   try {
     const answer = await probe(url, options)
+    if (answer.serverInfo) {
+      options.onServerInfo?.(answer.serverInfo)
+    }
     if (transient(answer.status)) {
       return { kind: 'unavailable' }
     }

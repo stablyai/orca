@@ -1,7 +1,7 @@
 // Which of a bot's tools Orca signs in to: a new address is sorted by what it answers, and a tool
 // that has Orca's sign-in is found by name for Connect and its status.
 import { hostname } from 'node:os'
-import type { BotOwnTool, BotToolServer } from '../../../shared/bot-tools'
+import { isAutoBotToolName, type BotOwnTool, type BotToolServer } from '../../../shared/bot-tools'
 import {
   botToolSignInFailureWords,
   type BotToolSignInFailure,
@@ -13,9 +13,14 @@ import { botOwnTool, readBotToolServers, type BotToolNewCredential } from '../bo
 import type { BotToolsHome } from '../bot-tools-host'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
+import type { BotToolServerInfo } from './mcp-initialize-answer'
 import { adoptLostBotToolSignIn, lostBotToolLogin } from './bot-tool-lost-login'
 import { BotToolSignInError, discoveryOptions, type BotToolOAuthKey } from './bot-tool-oauth'
 import { botToolSignInProgress, connectBotToolSignIn } from './bot-tool-sign-in-flows'
+import { nameSignedInBotTool, withServerName } from './bot-tool-server-name'
+import { botToolNamingFingerprint, botToolRenamedAwayFrom } from './bot-tool-naming-flag'
+import { BotFailureError } from '../../../shared/bots/bot-failure-copy'
+import { botToolEntriesOf, isRequestedBotTool } from '../bot-tools-path'
 
 /**
  * A new tool as it should be added: an address that needs a sign-in gets a credential id Orca signs
@@ -24,9 +29,10 @@ import { botToolSignInProgress, connectBotToolSignIn } from './bot-tool-sign-in-
  */
 export async function classifyAddedBotTool(
   server: BotToolServer,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onServerInfo?: (info: BotToolServerInfo) => void
 ): Promise<{ server: BotToolServer; signIn?: ReadonlyMap<string, BotToolNewCredential> }> {
-  const sorted = await sortAddedBotTool(server, signal)
+  const sorted = await sortAddedBotTool(server, signal, onServerInfo)
   if ('failure' in sorted) {
     throw new Error(botToolSignInMessage(sorted.failure))
   }
@@ -36,7 +42,8 @@ export async function classifyAddedBotTool(
 /** As `classifyAddedBotTool`, answering why an address can't be used instead of throwing. */
 export async function sortAddedBotTool(
   server: BotToolServer,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onServerInfo?: (info: BotToolServerInfo) => void
 ): Promise<
   | { server: BotToolServer; signIn?: ReadonlyMap<string, BotToolNewCredential> }
   | { failure: 'unsupported' | 'unavailable' }
@@ -44,7 +51,10 @@ export async function sortAddedBotTool(
   if (!('url' in server) || server.credential || Object.keys(server.headers ?? {}).length > 0) {
     return { server }
   }
-  const need = await discoverBotToolAuth(server.url, discoveryOptions(signal))
+  const need = await discoverBotToolAuth(server.url, {
+    ...discoveryOptions(signal),
+    ...(onServerInfo ? { onServerInfo } : {})
+  })
   if (need.kind === 'none') {
     return { server }
   }
@@ -59,18 +69,57 @@ export async function sortAddedBotTool(
   return { failure: need.kind }
 }
 
-/** Adds `given` to the bot, as Orca's own sign-in tool when its address needs a sign-in. */
+/** Adds `given`, with Orca's sign-in when it needs one; `nameFromServer`: its name was generated, not chosen. */
 export async function addSortedBotTool(
   cli: BotToolsHome,
   given: BotToolServer,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  { nameFromServer: generated = false }: { nameFromServer?: boolean } = {}
 ): Promise<BotOwnTool> {
-  const { server, signIn } = await classifyAddedBotTool(given, signal)
+  // A pasted name the user then pointed at another address is no longer the made-up one.
+  const nameFromServer = generated && 'url' in given && isAutoBotToolName(given.name, given.url)
+  let info: BotToolServerInfo | undefined
+  const sorted = await classifyAddedBotTool(
+    given,
+    signal,
+    nameFromServer ? (answered) => (info = answered) : undefined
+  )
+  // A server that wants a sign-in is named by its signed-in answer, not a gateway's anonymous one.
+  const signIn =
+    nameFromServer && sorted.signIn
+      ? new Map(
+          [...sorted.signIn].map(([id, credential]) => [
+            id,
+            'signIn' in credential
+              ? {
+                  ...credential,
+                  nameFromServer: sorted.server.name,
+                  namedEntry: botToolNamingFingerprint(sorted.server)
+                }
+              : credential
+          ])
+        )
+      : sorted.signIn
   // The host reaches Claude's stream client; boot MCP list paths only classify.
   const { addBotTool } = await import('../bot-tools-host')
-  await addBotTool(cli, server, signIn)
+  let server = signIn ? sorted.server : await withServerName(cli, sorted.server, info)
+  try {
+    await addBotTool(cli, server, signIn)
+  } catch (error) {
+    // Another add took the server's name meanwhile.
+    if (server === sorted.server || !isNameTaken(error)) {
+      throw error
+    }
+    server = sorted.server
+    await addBotTool(cli, server, signIn)
+  }
   return botOwnTool(server, cli.folder)
 }
+
+const isNameTaken = (error: unknown): boolean =>
+  error instanceof BotFailureError &&
+  (error.data.botFailure.code === 'toolNameTaken' ||
+    error.data.botFailure.code === 'toolNameTakenByAgent')
 
 /**
  * The tool's sign-in, when Orca signs in to it; null for any other tool. `starting`: a new sign-in
@@ -80,9 +129,20 @@ export async function addSortedBotTool(
 export async function ownedSignInKey(
   folder: string,
   name: string,
-  starting?: { signal?: AbortSignal }
+  starting?: { signal?: AbortSignal },
+  id?: string
 ): Promise<BotToolOAuthKey | null> {
-  const server = (await readBotToolServers(folder)).find((entry) => entry.name === name)
+  const server = (await readBotToolServers(folder)).find((entry) =>
+    isRequestedBotTool(
+      { name: entry.name, credential: 'url' in entry ? entry.credential : undefined },
+      name,
+      id
+    )
+  )
+  // By id, the tool the client opened, never another that took its old name.
+  if (id && !server) {
+    throw new BotFailureError('toolGone')
+  }
   if (!server || !('url' in server) || !server.credential) {
     return null
   }
@@ -121,7 +181,16 @@ export const BOT_TOOL_SIGN_IN_NEEDS_UPDATE = 'Update Orca on this device to sign
 export async function connectOwnedBotTool(
   folder: string,
   name: string,
-  { caller, signal }: { caller?: RpcCallerIdentity; signal?: AbortSignal }
+  {
+    caller,
+    signal,
+    home
+  }: {
+    caller?: RpcCallerIdentity
+    signal?: AbortSignal
+    /** The bot's tools home, for naming the tool from its server once signed in. */
+    home?: () => Promise<BotToolsHome>
+  }
 ): Promise<{ attemptId: string; authorizationOrigin: string } | null> {
   try {
     const key = await ownedSignInKey(folder, name, { signal })
@@ -131,7 +200,10 @@ export async function connectOwnedBotTool(
     if (caller?.kind !== 'local-cli' && caller?.kind !== 'desktop') {
       throw new Error(BOT_TOOL_SIGN_IN_NEEDS_UPDATE)
     }
-    return await connectBotToolSignIn(key)
+    return await connectBotToolSignIn(
+      key,
+      home ? (signedIn) => void nameSignedInBotTool(home, signedIn) : undefined
+    )
   } catch (error) {
     throw error instanceof BotToolSignInError ? new Error(botToolSignInMessage(error.code)) : error
   }
@@ -141,11 +213,20 @@ export async function connectOwnedBotTool(
 const LEGACY_STATUS = { idle: 'none', waiting: 'pending', done: 'done', failed: 'failed' } as const
 
 /** How a tool Orca signs in to stands, in the legacy words and in full; null for any other tool. */
+/** The sign-in a recent automatic rename took from `name`, while no tool has that name. */
+async function renamedAwayKey(folder: string, name: string): Promise<BotToolOAuthKey | null> {
+  const credentialId = botToolRenamedAwayFrom(folder, name)
+  if (!credentialId || (await botToolEntriesOf(folder)).some((tool) => tool.name === name)) {
+    return null
+  }
+  return { folder, credentialId }
+}
+
 export async function ownedBotToolSignInStatus(
   folder: string,
   name: string
 ): Promise<{ status: string; progress: BotToolSignInProgress } | null> {
-  const key = await ownedSignInKey(folder, name)
+  const key = (await ownedSignInKey(folder, name)) ?? (await renamedAwayKey(folder, name))
   if (!key) {
     return null
   }

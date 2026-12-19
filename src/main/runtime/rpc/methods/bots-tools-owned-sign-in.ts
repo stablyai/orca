@@ -25,6 +25,8 @@ import {
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import { rpcCallerOperationKey } from '../callers/rpc-caller-identity'
 import { targetBot } from './bots-tools-target'
+import { botToolsHome } from './bots-tools'
+import { nameSignedInBotTool } from '../../../bots/tool-oauth/bot-tool-server-name'
 
 /** The device asking, by the identity its connection proved; the bot's own chat and runs are refused. */
 function signInOwner(callerSessionId: string | undefined, context: RpcContext): string {
@@ -55,20 +57,21 @@ export const BOT_TOOLS_OWNED_SIGN_IN_METHODS = [
     params: BotToolSignInStart,
     handler: async (params, context): Promise<BotToolSignInAttemptView> => {
       const owner = signInOwner(params.callerSessionId, context)
-      const folder = botHomeFolder(targetBot(params, context))
+      const bot = targetBot(params, context)
+      const folder = botHomeFolder(bot)
       return inHostWords(async () => {
-        const key = await ownedSignInKey(folder, params.name, { signal: context.signal })
+        const starting = { signal: context.signal }
+        const key = await ownedSignInKey(folder, params.name, starting, params.id)
         if (!key) {
           throw new InvalidArgumentError('Orca doesn’t sign in to this tool.')
         }
-        return startBotToolSignInAttempt(
-          owner,
-          key,
-          params.mode,
-          params.callerLoopbackPort !== undefined
+        return startBotToolSignInAttempt(owner, key, params.mode, {
+          ...(params.callerLoopbackPort !== undefined
             ? { callerLoopbackPort: params.callerLoopbackPort }
-            : undefined
-        )
+            : {}),
+          afterSignIn: (signedIn) =>
+            void nameSignedInBotTool(() => botToolsHome(context.runtime, bot), signedIn)
+        })
       })
     }
   }),

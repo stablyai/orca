@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/class-names'
 import {
+  botToolNameFrom,
   freeBotToolName,
   type BotToolContext,
   type BotToolDetails,
@@ -13,7 +14,7 @@ import {
   type BotToolServer
 } from '../../../../shared/bot-tools'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
-import { parseBotToolPaste } from '../../../../shared/bot-tool-paste'
+import { isBotToolUrlPaste, parseBotToolPaste } from '../../../../shared/bot-tool-paste'
 import { botToolErrorMessage } from './bot-tools-client'
 import { botAgentLabel } from './bot-presentation'
 import {
@@ -56,7 +57,8 @@ export function BotToolEditor({
   host: string | null
   saved?: BotToolDetails
   taken: ReadonlySet<string>
-  onSave: (input: BotToolInput) => Promise<void>
+  /** `generatedName`: the name is still the one made up from a pasted URL, not one the user chose. */
+  onSave: (input: BotToolInput, meta: { generatedName: boolean }) => Promise<void>
   onCancel: () => void
   onSavingChange?: (saving: boolean) => void
   words?: BotToolEditorWords
@@ -82,6 +84,7 @@ export function BotToolEditor({
   // A paste naming several servers, and the names left checked.
   const [found, setFound] = useState<BotToolServer[] | null>(null)
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
+  const [generatedName, setGeneratedName] = useState<string | null>(null)
   const detailsRef = useRef<HTMLDivElement>(null)
 
   // Prefilled catalog entries (e.g. GitHub token header) focus the empty secret input instead of the paste box.
@@ -100,6 +103,12 @@ export function BotToolEditor({
     found?.filter((server) => checked.has(server.name) && !taken.has(server.name)) ?? []
   const many = found !== null && onSaveMany !== undefined
   const collision = !many && taken.has(draft.name)
+  // A made-up name stays one the server can replace: its next free name comes from the URL's base.
+  const freeName = () =>
+    freeBotToolName(
+      draft.name === generatedName && draft.url ? botToolNameFrom(draft.url) : draft.name,
+      taken
+    )
   const invalid = many
     ? picked.length === 0
       ? t('settings.mcpServers.custom.noneChecked', 'Check a server to add.')
@@ -117,6 +126,7 @@ export function BotToolEditor({
     setManual(false)
     setError(null)
     setFound(null)
+    setGeneratedName(null)
     try {
       const servers = parsePaste ? parsePaste(text) : [parseBotToolPaste(text, context.platform, t)]
       if (servers.length > 1) {
@@ -126,6 +136,7 @@ export function BotToolEditor({
       } else {
         const nextDraft = servers[0] ? draftFromServer(servers[0]) : emptyBotToolDraft()
         setDraft(nextDraft)
+        setGeneratedName(servers[0] && isBotToolUrlPaste(text) ? servers[0].name : null)
         if (servers[0] && botToolDraftError(nextDraft, context.platform, t, saved)) {
           setExpanded(true)
           setTouched(true)
@@ -169,7 +180,9 @@ export function BotToolEditor({
         const saving =
           many && found
             ? onSaveMany(picked.map((server) => botToolDraftInput(draftFromServer(server))))
-            : onSave(botToolDraftInput(draft))
+            : onSave(botToolDraftInput(draft), {
+                generatedName: generatedName !== null && draft.name === generatedName
+              })
         void saving
           .catch((caught: unknown) => setError(botToolErrorMessage(caught)))
           .finally(() => {
@@ -315,6 +328,10 @@ export function BotToolEditor({
                 focusName={Boolean(saved)}
                 onChange={(next) => {
                   setDraft(next)
+                  // Any typing in the name makes it the user's, even typed back to the made-up one.
+                  if (next.name !== draft.name) {
+                    setGeneratedName(null)
+                  }
                   setManual(true)
                   setTouched(true)
                   if (!pending) {
@@ -342,14 +359,18 @@ export function BotToolEditor({
                 variant="secondary"
                 size="sm"
                 onClick={() => {
-                  setDraft({ ...draft, name: freeBotToolName(draft.name, taken) })
+                  const free = freeName()
+                  if (draft.name === generatedName) {
+                    setGeneratedName(free)
+                  }
+                  setDraft({ ...draft, name: free })
                   setManual(true)
                   setTouched(true)
                   setExpanded(true)
                 }}
               >
                 {t('settings.bots.tools.details.useName', 'Use {{name}}', {
-                  name: freeBotToolName(draft.name, taken)
+                  name: freeName()
                 })}
               </Button>
             </div>

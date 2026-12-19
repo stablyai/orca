@@ -79,6 +79,9 @@ export const BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY = 'bots.group-attachments
 // host leaves pins to each client, so a client shows the Home rule only where this is advertised.
 export const BOTS_HOME_PIN_RUNTIME_CAPABILITY = 'bots.home-pin.v1' as const
 
+// Host takes `generatedName` on bots.tools.add and may name the tool from its server; an older host's strict add refuses it.
+export const BOTS_TOOLS_SERVER_NAME_RUNTIME_CAPABILITY = 'bots.tools.server-name.v1' as const
+
 // Read only alongside v1: a `layout.apply` pin or unpin on a bot's page keeps its Home first, so clients may
 // pin side chats there. `session.tabs.setTabProps` still refuses them; an older host can put a pin ahead of Home.
 export const BOTS_HOME_PIN_SIDE_CHATS_RUNTIME_CAPABILITY = 'bots.home-pin.v2' as const
@@ -198,6 +201,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_SLACK_POST_AS_RUNTIME_CAPABILITY,
   BOTS_HOME_PIN_RUNTIME_CAPABILITY,
   BOTS_HOME_PIN_SIDE_CHATS_RUNTIME_CAPABILITY,
+  BOTS_TOOLS_SERVER_NAME_RUNTIME_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY,
   BOTS_ITEM_REASSIGN_CAPABILITY,
   BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY,

@@ -18,10 +18,21 @@ export const OwnToolSchema = z.looseObject({
   detail: z.string(),
   remote: z.boolean(),
   signIn: SignInStatusSchema.optional(),
-  keyMissing: z.literal(true).optional().catch(undefined)
+  keyMissing: z.literal(true).optional().catch(undefined),
+  id: z.string().optional().catch(undefined)
 })
 
 export type PhoneOwnTool = z.output<typeof OwnToolSchema>
+
+/** The opened tool by the host's stable id, which outlives a rename; by name from a host without ids. */
+export function openedOwnTool<T extends { name: string; id?: string }>(
+  own: readonly T[],
+  opened: { name: string; id?: string }
+): T | undefined {
+  return opened.id
+    ? own.find((tool) => tool.id === opened.id)
+    : own.find((tool) => tool.name === opened.name)
+}
 
 const InheritedToolSchema = z.looseObject({ name: z.string(), plugin: z.literal(true).optional() })
 
@@ -156,6 +167,29 @@ export const botToolUpdate = bindDeferredRpcOperation(
   })
 )
 
+/** Saves an edit; a host older than tool ids refuses the field, so the edit goes again by name,
+ *  still under the version it was read at. */
+export async function updateOwnBotTool(
+  client: RpcClient,
+  params: Parameters<typeof botToolUpdate.request>[1]
+): Promise<PhoneOwnTool> {
+  const send = (sent: typeof params) =>
+    botToolUpdate.request(client, sent, { failWhenDisconnected: true })
+  try {
+    return botToolUpdate.interpret(await send(params)).tool
+  } catch (caught) {
+    if (
+      !params.id ||
+      !(caught instanceof Error) ||
+      !caught.message.includes('Unrecognized key: "id"')
+    ) {
+      throw caught
+    }
+    const { id: _id, ...byName } = params
+    return botToolUpdate.interpret(await send(byName)).tool
+  }
+}
+
 export const botToolRemove = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bots.tools.remove',
@@ -246,10 +280,20 @@ export type PhoneOwnedSignInOps = {
   capability?: string
 }
 
-export const botOwnedSignInOps = (botId: string, name: string): PhoneOwnedSignInOps => ({
+// By id where the host gave one, so a host resolves the tool opened, never one at its old name.
+const openedToolRef = ({ name, id }: { name: string; id?: string }) => ({
+  name,
+  ...(id ? { id } : {})
+})
+
+/** `tool` is read at each start, so a rename never replaces the ops of a flow under way. */
+export const botOwnedSignInOps = (
+  botId: string,
+  tool: () => { name: string; id?: string }
+): PhoneOwnedSignInOps => ({
   start: (client) =>
     botToolSignInStart
-      .request(client, { botId, name, mode: 'paste' })
+      .request(client, { botId, ...openedToolRef(tool()), mode: 'paste' })
       .then((response) => botToolSignInStart.interpret(response)),
   wait: (client, flowId, afterRevision) =>
     botToolSignInWait

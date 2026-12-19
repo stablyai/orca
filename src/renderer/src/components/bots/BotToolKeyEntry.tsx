@@ -16,6 +16,8 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../sha
 import type { BotConnectorFix } from './bot-connector-row-parts'
 import { botToolErrorMessage, readBotToolDetails, saveBotTool } from './bot-tools-client'
 import { BotToolSecretRows } from './BotToolSecretRows'
+import { botHostTakes } from './bot-host-capability'
+import { BOTS_TOOLS_SERVER_NAME_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 
 export type BotToolKeyFix = {
   line: string
@@ -51,10 +53,13 @@ const emptyRow = (): SecretDraft => ({ id: createBrowserUuid(), key: '', value: 
 export function BotToolKeyEntry({
   bot,
   name,
+  toolId,
   onClose
 }: {
   bot: BotRef
   name: string
+  /** The host's id for the tool, which outlives a rename. */
+  toolId?: string
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -62,9 +67,12 @@ export function BotToolKeyEntry({
   const [rows, setRows] = useState<SecretDraft[]>(() => [emptyRow()])
   const [saving, setSaving] = useState(false)
   const { hostId, id: botId } = bot
+  // Only a host whose update takes an id gets one, so the read and the save agree.
+  const byId =
+    toolId && botHostTakes(bot, BOTS_TOOLS_SERVER_NAME_RUNTIME_CAPABILITY) ? toolId : undefined
   useEffect(() => {
     let live = true
-    void readBotToolDetails({ hostId, id: botId }, name).then(
+    void readBotToolDetails({ hostId, id: botId }, name, byId).then(
       (read) => {
         if (live) {
           setDetails(read)
@@ -79,7 +87,7 @@ export function BotToolKeyEntry({
     return () => {
       live = false
     }
-  }, [hostId, botId, name])
+  }, [hostId, botId, name, byId])
   const complete = rows.length > 0 && rows.every((row) => row.key.trim() !== '' && row.value !== '')
   const save = (): void => {
     if (!details) {
@@ -87,7 +95,7 @@ export function BotToolKeyEntry({
     }
     setSaving(true)
     const input = botToolDraftInput({ ...draftFromServer(details.server), headers: rows })
-    void saveBotTool(bot, input, { name, version: details.version })
+    void saveBotTool(bot, input, { name, version: details.version, ...(byId ? { id: byId } : {}) })
       .then(onClose)
       .catch((error: unknown) => toast.error(botToolErrorMessage(error)))
       .finally(() => setSaving(false))

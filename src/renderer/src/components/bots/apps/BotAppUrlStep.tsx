@@ -37,12 +37,14 @@ export type CustomPhase =
   | {
       kind: 'signing'
       name: string
+      /** The host's id for the added tool, which outlives a rename; none from an older host. */
+      id?: string
       owned: boolean
       url: string | null
       attempt: number
       paste: boolean
     }
-  | { kind: 'failed'; name: string; owned: boolean; error?: string }
+  | { kind: 'failed'; name: string; id?: string; owned: boolean; error?: string }
   | { kind: 'done'; name: string }
 
 const webHref = (url: string): string => {
@@ -97,11 +99,11 @@ export function CustomAppStep({
   const attempts = useRef(0)
   const { hostId, id: botId } = bot
   const signIn = useCallback(
-    (name: string, owned: boolean, destination?: ConnectorBrowser) => {
+    (name: string, owned: boolean, destination?: ConnectorBrowser, id?: string) => {
       const attempt = (attempts.current += 1)
-      setPhase({ kind: 'signing', name, owned, url: null, attempt, paste: false })
+      setPhase({ kind: 'signing', name, id, owned, url: null, attempt, paste: false })
       // Null: the agent's CLI opened the browser itself; the wait still ends on the host's word.
-      void connectBotTool({ hostId, id: botId }, name, owned, destination).then(
+      void connectBotTool({ hostId, id: botId }, name, owned, destination, id).then(
         (url) =>
           setPhase((current) =>
             current.kind === 'signing' && current.attempt === attempt
@@ -111,7 +113,7 @@ export function CustomAppStep({
         (error: unknown) =>
           setPhase((current) =>
             current.kind === 'signing' && current.attempt === attempt
-              ? { kind: 'failed', name, owned, error: botToolErrorMessage(error) }
+              ? { kind: 'failed', name, id, owned, error: botToolErrorMessage(error) }
               : current
           )
       )
@@ -121,7 +123,9 @@ export function CustomAppStep({
   // A new address that needs a sign-in is one Orca signs in to; any other is ready as added.
   const added = useCallback(
     (tool: BotOwnTool) =>
-      tool.signIn ? signIn(tool.name, true) : setPhase({ kind: 'done', name: tool.name }),
+      tool.signIn
+        ? signIn(tool.name, true, undefined, tool.id)
+        : setPhase({ kind: 'done', name: tool.name }),
     [signIn]
   )
   const add = useCallback(
@@ -145,10 +149,11 @@ export function CustomAppStep({
   }, [add, preset])
   // Try again resumes where it failed, by whether the host has the tool: add it, or sign in to it,
   // unless the tool under that name is another site or host of the app (another window added it).
-  const retry = (name: string, owned: boolean): void => {
+  const retry = (name: string, owned: boolean, id?: string): void => {
     void readBotOwnTools(bot).then(
       (tools) => {
-        const saved = tools.find((tool) => tool.name === name)
+        // By id when the host gave one: a rename since keeps it, and a successor under the name isn't it.
+        const saved = tools.find((tool) => (id ? tool.id === id : tool.name === name))
         if (saved && preset && webHref(saved.detail) !== webHref(addedUrl.current)) {
           setPhase({
             kind: 'elsewhere',
@@ -156,7 +161,7 @@ export function CustomAppStep({
             place: botMcpAppUrlPlace(preset, saved.detail)?.name ?? null
           })
         } else if (saved) {
-          signIn(name, owned)
+          signIn(saved.name, owned, undefined, saved.id)
         } else if (preset) {
           add(preset, addedUrl.current)
         } else {
@@ -164,7 +169,7 @@ export function CustomAppStep({
         }
       },
       (error: unknown) =>
-        setPhase({ kind: 'failed', name, owned, error: botToolErrorMessage(error) })
+        setPhase({ kind: 'failed', name, id, owned, error: botToolErrorMessage(error) })
     )
   }
   const appLogo = preset ? preset.logo : urlLogo('lg')
@@ -263,13 +268,13 @@ export function CustomAppStep({
         title={appTitle(phase.name)}
         onPaste={(paste) => setPhase({ ...phase, paste })}
         onOpenAgain={
-          phase.owned ? (destination) => signIn(phase.name, true, destination) : undefined
+          phase.owned ? (destination) => signIn(phase.name, true, destination, phase.id) : undefined
         }
         onEnded={(outcome) =>
           setPhase(
             outcome === 'done'
               ? { kind: 'done', name: phase.name }
-              : { kind: 'failed', name: phase.name, owned: phase.owned }
+              : { kind: 'failed', name: phase.name, id: phase.id, owned: phase.owned }
           )
         }
         onClose={onClose}
@@ -283,7 +288,7 @@ export function CustomAppStep({
         phase={phase}
         logo={appLogo}
         app={appTitle(phase.name)}
-        onRetry={() => retry(phase.name, phase.owned)}
+        onRetry={() => retry(phase.name, phase.owned, phase.id)}
         onError={(error) => setPhase({ ...phase, error })}
         onClose={onClose}
       />

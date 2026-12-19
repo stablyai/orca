@@ -151,10 +151,11 @@ function relayPastedAddresses(
 export async function runRemoteBotToolSignIn(
   ctx: HandlerContext,
   target: { botId?: string },
-  name: string,
+  tool: { name: string; id?: string },
   interrupts: AuthInterruptSource = processInterrupts,
   input: NodeJS.ReadableStream = process.stdin
 ): Promise<void> {
+  const { name, id } = tool
   const status = await ctx.client.call<{ machineName?: string }>('status.get')
   const host = status.result.machineName ?? 'the server'
   await assertHostCapability(
@@ -165,6 +166,8 @@ export async function runRemoteBotToolSignIn(
   const started = await ctx.client.call<BotToolSignInAttemptView>('bots.tools.signIn.start', {
     ...target,
     name,
+    // The tool the owned-login check found, even if a rename moved it off `name` since.
+    ...(id ? { id } : {}),
     mode: 'paste'
   })
   const done = await driveHostSignInAs(ctx, {
@@ -203,14 +206,16 @@ export async function runRemoteBotToolSignIn(
   printResult({ ...started, result: { signedIn: name } }, ctx.json, () => `Signed in to ${name}.`)
 }
 
-/** Whether Orca signs the bot in to the tool itself, as the host lists it. */
-async function signsInItself(
+/** The tool listed as `name` when Orca signs the bot in to it itself, with its id when the host gives one. */
+async function ownedLogin(
   ctx: HandlerContext,
   target: { botId?: string },
   name: string
-): Promise<boolean> {
+): Promise<{ name: string; id?: string } | null> {
   const { result } = await callBots<BotTools>(ctx.client, 'bots.tools.list', target)
-  return 'own' in result && result.own.some((tool) => tool.name === name && tool.signIn)
+  const tool =
+    'own' in result ? result.own.find((own) => own.name === name && own.signIn) : undefined
+  return tool ? { name, ...(tool.id ? { id: tool.id } : {}) } : null
 }
 
 export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
@@ -255,14 +260,15 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
     // A paired server signs in for this device; its page's address is pasted back while this waits.
     if (client.isRemote) {
       const bot = await target({ flags, client })
-      if (await signsInItself(ctx, bot, name)) {
+      const owned = await ownedLogin(ctx, bot, name)
+      if (owned) {
         if (finish) {
           throw new RuntimeClientError(
             'invalid_argument',
             `Run \`orca bot tools connect ${name}\` and paste the address when it asks.`
           )
         }
-        await runRemoteBotToolSignIn(ctx, bot, name)
+        await runRemoteBotToolSignIn(ctx, bot, owned)
         return
       }
     }
