@@ -10297,7 +10297,8 @@
       "title": "Crash test",
       "message": "For checking crash reports. Each one breaks the app on purpose.",
       "screen": "Break this screen",
-      "app": "Crash the app"
+      "app": "Crash the app",
+      "native": "Crash native code"
     }
   }
 }

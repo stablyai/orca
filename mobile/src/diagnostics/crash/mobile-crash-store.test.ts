@@ -4,6 +4,9 @@ import { normalizeCrashStack } from './crash-stack-frames'
 import { formatMobileCrashReportText } from './mobile-crash-report'
 import { createMobileCrashStore } from './mobile-crash-store'
 
+// A fixed clock: the store stamps reports and judges how fresh a hold is.
+const NOW = Date.parse('2026-12-01T10:00:00Z')
+
 function memoryStore() {
   let text: string | null = null
   let id = 0
@@ -16,7 +19,8 @@ function memoryStore() {
       osRelease: '35',
       device: 'Pixel 8'
     }),
-    newId: () => `report-${++id}`
+    newId: () => `report-${++id}`,
+    now: () => new Date(NOW)
   })
 }
 
@@ -164,6 +168,16 @@ describe('mobile crash reports', () => {
     expect(store.pending()).toEqual([])
     expect(store.record({ ...page, pageBuildId: 'build-recovered' }, { hold: true })).not.toBeNull()
     store.settleHeld(false)
+    // A native crash is read by a later launch, maybe of a newer build: it keeps the build that crashed.
+    const native = store.record({
+      source: 'mobile-native',
+      processType: 'android',
+      reason: 'native-crash',
+      crashedBuild: { appVersion: '0.0.39', appBuild: '211' },
+      details: { error_name: 'signal 11' }
+    })
+    expect(formatMobileCrashReportText(native!)).toContain('App version: 0.0.39 (211)')
+    store.dismiss(native!.id)
     // The same crash from a page the desktop rebuilt is a new one.
     expect(store.record({ ...page, pageBuildId: 'build-b' })).not.toBeNull()
   })
@@ -185,10 +199,13 @@ describe('mobile crash reports', () => {
     store.dismiss(fatal!.id)
     expect(store.pending()).toEqual([])
 
-    // iOS reports each fatal's own abort as a native crash later, repeats included: once each.
+    // iOS reports each fatal's own abort as a native crash in a later period, repeats included: once each.
     expect(store.record({ ...fatalInput })).toBeNull()
-    expect(store.takeNativeEcho()).toBe(true)
-    expect(store.takeNativeEcho()).toBe(true)
-    expect(store.takeNativeEcho()).toBe(false)
+    const period = { from: NOW + 60_000, to: NOW + 60_000 }
+    // A diagnostic for a period that ended before the errors is some other crash.
+    expect(store.takeNativeEcho({ from: NOW - 3_600_000, to: NOW - 1_800_000 })).toBe(false)
+    expect(store.takeNativeEcho(period)).toBe(true)
+    expect(store.takeNativeEcho(period)).toBe(true)
+    expect(store.takeNativeEcho(period)).toBe(false)
   })
 })

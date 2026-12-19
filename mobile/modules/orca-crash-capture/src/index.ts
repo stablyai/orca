@@ -1,0 +1,29 @@
+import { requireOptionalNativeModule } from 'expo-modules-core'
+
+/** One crash outside JS, as native code saved it. */
+export type NativeCrashEntry = {
+  /** `java`: an uncaught Kotlin/Java exception. `native`: a signal in native code. `anr`: Android ended an app that stopped responding. */
+  kind: 'java' | 'native' | 'anr'
+  name?: string
+  message?: string
+  /** Frames only. Java frames may be R8 names; iOS frames are a binary and an offset. */
+  stack?: string
+  thread?: string
+  /** The build that crashed, when the platform recorded it. */
+  appVersion?: string
+  appBuild?: string
+  /** iOS: the period, in ms since 1970, that the diagnostic covers. */
+  from?: number
+  to?: number
+}
+
+export type OrcaCrashCaptureModule = {
+  /** Crashes since the last call, as a JSON array of NativeCrashEntry; each is handed over once. */
+  takeNativeCrashes(): string
+  /** Throws on the main thread, outside JS: for the crash test only. */
+  crashForTest(): void
+}
+
+/** Null in a binary built before the module existed. */
+export const OrcaCrashCapture =
+  requireOptionalNativeModule<OrcaCrashCaptureModule>('OrcaCrashCapture')

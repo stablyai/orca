@@ -1,6 +1,7 @@
 import Constants from 'expo-constants'
 import { File, Paths } from 'expo-file-system'
 import { Platform } from 'react-native'
+import { OrcaCrashCapture } from '../../../modules/orca-crash-capture/src'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import { postMobileFeedback, type MobileFeedbackPostResult } from '../mobile-feedback-post'
 import { crashErrorName, crashMessageLine, crashRouteLabel } from './crash-message-line'
@@ -8,6 +9,7 @@ import { normalizeCrashStack } from './crash-stack-frames'
 import {
   formatMobileCrashReportText,
   type MobileCrashEnvironment,
+  type MobileCrashReportInput,
   type MobileCrashReport
 } from './mobile-crash-report'
 import { createMobileCrashStore, isRecord } from './mobile-crash-store'
@@ -155,6 +157,64 @@ export function settleHeldPageCrashes(offer: boolean): void {
     mobileCrashStore.settleHeld(offer)
   } catch (failure) {
     console.warn('[crash-report] could not settle a page crash', failure)
+  }
+}
+
+function text(value: unknown): string | undefined {
+  return typeof value === 'string' && value !== '' ? value : undefined
+}
+
+// A version or build number as the platform reports it, not free text.
+const BUILD_FIELD = /^[\w.+-]{1,32}$/
+
+function crashedBuild(entry: Record<string, unknown>): MobileCrashReportInput['crashedBuild'] {
+  const { appVersion, appBuild } = entry
+  return typeof appVersion === 'string' &&
+    typeof appBuild === 'string' &&
+    BUILD_FIELD.test(appVersion) &&
+    BUILD_FIELD.test(appBuild)
+    ? { appVersion, appBuild }
+    : undefined
+}
+
+/** Saves what native code recorded about crashes outside JS; at launch, and on iOS whenever the app comes forward. */
+export function importNativeCrashes(): void {
+  try {
+    const entries: unknown = JSON.parse(OrcaCrashCapture?.takeNativeCrashes() ?? '[]')
+    if (!Array.isArray(entries)) {
+      return
+    }
+    for (const entry of entries.slice(0, 5).filter(isRecord)) {
+      // iOS reports the abort (signal 6) that ends a fatal JS error; the JS report already has its frames.
+      if (
+        Platform.OS === 'ios' &&
+        /\bsignal 6\b/.test(text(entry.name) ?? '') &&
+        typeof entry.from === 'number' &&
+        typeof entry.to === 'number' &&
+        mobileCrashStore.takeNativeEcho({ from: entry.from, to: entry.to })
+      ) {
+        continue
+      }
+      const build = crashedBuild(entry)
+      mobileCrashStore.record({
+        source: 'mobile-native',
+        processType: Platform.OS,
+        reason: entry.kind === 'anr' ? 'not-responding' : 'native-crash',
+        ...(build ? { crashedBuild: build } : {}),
+        details: {
+          error_name: text(entry.name) ?? 'unknown',
+          error_message:
+            entry.kind === 'anr'
+              ? // Android's own wording, around the app's component name: nothing in it is a network location.
+                text(entry.message)?.split(/\r?\n/, 1)[0]
+              : crashMessageLine(entry.message, text(entry.name)),
+          native_stack: text(entry.stack),
+          thread: text(entry.thread)
+        }
+      })
+    }
+  } catch (failure) {
+    console.warn('[crash-report] could not read native crashes', failure)
   }
 }
 
