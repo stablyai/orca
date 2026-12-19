@@ -144,7 +144,13 @@ const OPENCODE_LAUNCH_SPEC = openCodeLaunchSpec({
     listingNamesConfiguredModel: false,
     // 2.x and later reject `--verbose`, and their listings omit providers that report after startup.
     supportsVersion: (version) => compareAppVersions(version, '2.0.0') < 0,
-    otherReleasesListInSession: true
+    otherReleasesListInSession: true,
+    projectCommands: async (cwd, env, signal) =>
+      (await import('../../opencode/acp/opencode-project-commands')).openCodeProjectCommands(
+        cwd,
+        env,
+        signal
+      )
   }
 })
 

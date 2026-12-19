@@ -1,5 +1,8 @@
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
-import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionOptionChoice,
+  AgentSessionSlashCommand
+} from '../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentModelCatalogProgress } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
@@ -120,6 +123,11 @@ export type AcpModelDiscovery =
       /** Unsupported releases use session discovery when enabled, otherwise live-chat catalogs. */
       supportsVersion?(version: string): boolean
       otherReleasesListInSession?: true
+      projectCommands?(
+        cwd: string,
+        env: Readonly<Record<string, string>>,
+        signal: AbortSignal
+      ): Promise<AgentSessionSlashCommand[] | undefined>
     }
   | AcpSessionModelDiscovery
   | { kind: 'unavailable'; reason: string }
