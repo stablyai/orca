@@ -265,13 +265,13 @@ export function handOffAvatarRequest(
   }
 }
 
-function botGenerating(key: string): boolean {
+function botRequest(key: string): Request | null {
   for (const request of requests.values()) {
     if (request.owner.kind === 'bot' && botRefKey(request.owner.ref) === key) {
-      return true
+      return request
     }
   }
-  return false
+  return null
 }
 
 function subscribe(listener: () => void): () => void {
@@ -284,7 +284,12 @@ function subscribe(listener: () => void): () => void {
 /** Whether a picture is being made for the bot, from any picker in this window, open or closed. */
 export function useBotPictureGenerating(bot: BotRef): boolean {
   const key = botRefKey(bot)
-  return useSyncExternalStore(subscribe, () => botGenerating(key))
+  return useSyncExternalStore(subscribe, () => botRequest(key) !== null)
+}
+
+/** The bot's run, whichever picker started it; one for a bot not yet made is its dialog's own. */
+export function useBotRequest(key: string): Pick<Request, 'id' | 'agent'> | null {
+  return useSyncExternalStore(subscribe, () => botRequest(key))
 }
 
 /** The picture waiting for the owner, shown by every picker for it in this window. */

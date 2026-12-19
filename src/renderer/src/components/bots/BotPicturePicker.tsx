@@ -13,7 +13,8 @@ import { BotPictureIntakeLine } from './BotPictureIntakeLine'
 import {
   useBotAvatarIntakeHost,
   useBotAvatarIntakeState,
-  type BotAvatarIntake
+  type BotAvatarIntake,
+  type BotAvatarIntakeLine
 } from './use-bot-avatar-intake'
 import { BotPictureCarousel, type BotPictureFace } from './BotPictureCarousel'
 import { GenerateField, GenerateFaceTile, type GenerateFace } from './AvatarGenerateFace'
@@ -23,6 +24,7 @@ import {
   readAvatarCapability,
   refreshAvatarCapability
 } from './avatar-generation-capability-store'
+import { rememberGeneratedPicture } from './generated-avatar-descriptions'
 import { CUSTOM_FACE, pictureFaceOrder, type PictureFaceKey } from './bot-picture-face-order'
 
 /** For the popover's content around a picker: outlined while a picture is dragged over it. */
@@ -167,8 +169,10 @@ export function BotPicturePicker({
   }
   const decide = (use: boolean): void => {
     if (use && preview) {
+      // Its caption is found by the picture, and pictures made since may have pushed it out.
+      rememberGeneratedPicture(preview.png, preview.description)
       onUpload(preview.png, showingCustom ? custom.after : mascotIndex)
-      intake.saved()
+      intake.saved(preview.png)
     }
     // Where it saves at once, it is let go when that save succeeds.
     if (!use || !onUndo) {
@@ -203,7 +207,9 @@ export function BotPicturePicker({
     setSeenTaken(intake.taken)
     setFieldOpen(false)
   }
-  const { line } = intake
+  // Used and waiting again means the save was refused, so it no longer says the picture was updated.
+  const refused = intake.line.kind === 'saved' && intake.line.used === (face.waiting?.png ?? '')
+  const line: BotAvatarIntakeLine = refused ? { kind: 'hint' } : intake.line
   const dropping = line.kind === 'drop'
   const outfitsId = useId()
   const [outfitsOpen, setOutfitsOpen] = useState(false)

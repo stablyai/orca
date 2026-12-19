@@ -18,6 +18,7 @@ import {
   releaseAvatarRequest,
   setWaitingPicture,
   startAvatarRequest,
+  useBotRequest,
   useWaitingPicture,
   type AvatarRequestHost,
   type AvatarRequestOwner,
@@ -81,7 +82,7 @@ export function useAvatarGeneration(
   const remembered = useAppStoreKey('settings', (settings) => settings?.avatarGenerationAgent)
   const [chosen, setChosen] = useState<AvatarImageAgent | null>(null)
   const agent = pickAvatarAgent(agents, chosen, remembered)
-  const [run, setRun] = useState<AvatarGenerationRun>({ kind: 'idle' })
+  const [ownRun, setRun] = useState<AvatarGenerationRun>({ kind: 'idle' })
   const current = useRef<string | null>(null)
   const latest = useRef({ onReady, onFailed })
   useEffect(() => {
@@ -91,6 +92,9 @@ export function useAvatarGeneration(
   const draftKey = target.kind === 'draft' ? target.key : null
   const key = target.kind === 'bot' ? botRefKey(target.bot) : target.key
   const waiting = useWaitingPicture(key)
+  // A run started before this mount (Settings left and opened again) still shows, and can be canceled.
+  const active = useBotRequest(key)
+  const run: AvatarGenerationRun = active ? { kind: 'running', agent: active.agent } : ownRun
 
   useEffect(() => {
     // Picks up agents installed or signed in since the last check, for the next open's layout.
@@ -119,7 +123,7 @@ export function useAvatarGeneration(
 
   const generate = (description: string): void => {
     const text = description.trim()
-    if (!text || !agent || avatarRequestPending(current.current)) {
+    if (!text || !agent || active || avatarRequestPending(current.current)) {
       return
     }
     const runAgent = agent
@@ -164,7 +168,7 @@ export function useAvatarGeneration(
   }
 
   const cancel = (): void => {
-    const requestId = current.current
+    const requestId = current.current ?? active?.id
     current.current = null
     setRun({ kind: 'idle' })
     if (requestId) {

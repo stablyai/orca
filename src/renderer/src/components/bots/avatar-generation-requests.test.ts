@@ -117,6 +117,27 @@ describe('avatar generation requests', () => {
     vi.clearAllMocks()
   })
 
+  it("shows and cancels a bot's run from a picker mounted after it started", async () => {
+    const face = () =>
+      renderHook(() => useGenerateFace(() => {}, { owner: () => ({ kind: 'bot', bot: bot() }) }))
+    const land = nextRun()
+    const first = face()
+    act(() => first.result.current.setDescription('a fox'))
+    act(() => first.result.current.generate())
+    first.unmount()
+
+    const again = face()
+    expect(again.result.current.run).toEqual({ kind: 'running', agent: 'codex' })
+    act(() => again.result.current.setDescription('a cat'))
+    act(() => again.result.current.generate())
+    expect(mocks.generate).toHaveBeenCalledTimes(1)
+
+    act(() => again.result.current.cancel())
+    expect(again.result.current.run).toEqual({ kind: 'idle' })
+    await land(made)
+    expect(waitingFor(BOT_KEY)).toBeNull()
+  })
+
   it('never uploads a finished picture by itself: it waits for its bot', async () => {
     const land = nextRun()
     const { host: at } = startFor({ kind: 'bot', bot: bot() })
