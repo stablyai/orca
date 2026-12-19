@@ -235,8 +235,12 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     name: 'accounts.hostSignInStart',
     ...notShared('accounts-admin'),
     params: HostAccountSignInStartParams,
-    handler: async ({ provider, accountId }, ctx) =>
-      hostSignInFlows(ctx.runtime).start(signInOwner(ctx), provider, accountId)
+    handler: async ({ provider, accountId }, ctx) => {
+      if (provider === 'codex' && accountId === null) {
+        throw new Error('Signing in to Codex System default from another device is not supported.')
+      }
+      return hostSignInFlows(ctx.runtime).start(signInOwner(ctx), provider, accountId)
+    }
   }),
   defineMethod({
     name: 'accounts.hostSignInWait',

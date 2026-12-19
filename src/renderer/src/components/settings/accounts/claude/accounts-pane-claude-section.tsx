@@ -1,18 +1,28 @@
+import { LogIn } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { selectClaudeProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
+import { signInClaudeAccountOnHost } from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
 import {
   getSystemDefaultLanes,
   clearsHiddenWslLanes,
   systemDefaultCandidates
 } from '../scope/system-default-lanes'
 import { Button } from '../../../ui/button'
+import { ButtonGroup } from '../../../ui/button-group'
+import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import { ClaudeIcon } from '../../../status-bar/accounts/provider-icons'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import { AccountProvider, useAccountFilter } from '../account-provider'
 import { AccountRosterStatus } from '../account-roster-status'
 import { managedProviderSummary } from '../managed-provider-summary'
 import { renderClaudeAccountRow } from './accounts-pane-claude-account-row'
+import {
+  canOfferClaudeSignInLink,
+  ClaudeSignInLinkMenu,
+  withCopiedClaudeLink
+} from './claude-sign-in-link-menu'
+import { AccountRowMoreMenu } from '../account-row-more-menu'
 import { AccountCard, AccountCardPlaceholder } from '../account-card'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import { AccountUsageDetails, AccountUsageSummary } from '../account-card-usage'
@@ -22,6 +32,7 @@ import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claud
 import { SavedAccountList } from '../provider-account-list'
 import { orderedAccountList } from '../accounts-pane-order'
 import { getClaudeSystemDefaultAuthWarning } from '../../../../../../shared/agent-accounts/claude/claude-system-default-auth-warning'
+import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 
 export function renderClaudeAccountsSection(
   model: AccountsPaneSectionModel,
@@ -108,6 +119,63 @@ function ClaudeAccounts({
     )
   const systemLabel = t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default')
   const showSystem = match(systemLabel, systemDefaultEmail)
+  const systemIdentity = joinAccountDetails([
+    'Claude',
+    systemLabel,
+    systemDefaultEmail,
+    accountRuntime.label
+  ])
+  const isSystemBusy =
+    model.claudeAccountsLoaded === false ||
+    claudeAction !== 'idle' ||
+    accountRuntimeUnavailable ||
+    shownLaneBlocked ||
+    wslCapabilitiesLoading
+  const isReauthingSystem = claudeAction === 'reauth:system'
+  const signInAgainLabel = t('accounts.claude.signInAgain', 'Sign in again')
+  // System default sign-in is host-only; WSL terminals can export shell-specific CLAUDE_CONFIG_DIR.
+  const canSignInSystemDefault =
+    accountRuntime.runtime === 'host' && summary.systemActive && !shownLaneBlocked
+  const offersSystemSignInLink =
+    !isRemoteAccountScope && canOfferClaudeSignInLink(accountRuntime.runtime)
+  const selectSystemDefault = (): void => {
+    void runClaudeAccountAction('select:system', () =>
+      selectClaudeProviderAccount(accountOwner, {
+        accountId: null,
+        runtime: accountRuntime.runtime,
+        wslDistro: accountRuntime.wslDistro
+      })
+    )
+  }
+  const signInSystemDefault = (copyLink: boolean): Promise<void> => {
+    const linkRequestId = copyLink ? createNonSecureContextUuid() : undefined
+    return runClaudeAccountAction('reauth:system', () =>
+      accountOwner.kind === 'environment'
+        ? signInClaudeAccountOnHost(accountOwner, null)
+        : withCopiedClaudeLink(
+            copyLink,
+            window.api.claudeAccounts.signInSystemDefault({ copyLink, linkRequestId }),
+            undefined,
+            linkRequestId
+          )
+    )
+  }
+  const systemSignInAgainButton = (
+    <Button
+      type="button"
+      size="toolbar"
+      variant="outline"
+      aria-label={`${signInAgainLabel} · ${systemIdentity}`}
+      disabled={isSystemBusy}
+      onClick={(event) => {
+        event.stopPropagation()
+        void signInSystemDefault(false)
+      }}
+    >
+      {isReauthingSystem ? <LoadingSpinner className="size-3.5" /> : <LogIn />}
+      {signInAgainLabel}
+    </Button>
+  )
   return (
     <AccountProvider
       id="accounts-claude"
@@ -171,12 +239,8 @@ function ClaudeAccounts({
             />
             {showSystem && (
               <AccountCard
-                label={joinAccountDetails([
-                  'Claude',
-                  systemLabel,
-                  systemDefaultEmail,
-                  accountRuntime.label
-                ])}
+                label={systemIdentity}
+                stackActions={canSignInSystemDefault && systemClaudeNeedsSignIn}
                 selecting={claudeAction === 'select:system'}
                 info={
                   !systemClaudeNeedsSignIn &&
@@ -230,21 +294,59 @@ function ClaudeAccounts({
                             )}
                   </span>
                 }
-                onSelect={() =>
-                  void runClaudeAccountAction('select:system', () =>
-                    selectClaudeProviderAccount(accountOwner, {
-                      accountId: null,
-                      runtime: accountRuntime.runtime,
-                      wslDistro: accountRuntime.wslDistro
-                    })
-                  )
+                onSelect={
+                  canSignInSystemDefault && systemClaudeNeedsSignIn
+                    ? undefined
+                    : selectSystemDefault
                 }
-                selectDisabled={
-                  model.claudeAccountsLoaded === false ||
-                  claudeAction !== 'idle' ||
-                  accountRuntimeUnavailable ||
-                  shownLaneBlocked ||
-                  wslCapabilitiesLoading
+                selectDisabled={isSystemBusy}
+                actions={
+                  !canSignInSystemDefault ? undefined : (
+                    <>
+                      {systemClaudeNeedsSignIn ? (
+                        offersSystemSignInLink ? (
+                          <ButtonGroup>
+                            {systemSignInAgainButton}
+                            <ClaudeSignInLinkMenu
+                              variant="outline"
+                              className="size-7"
+                              disabled={isSystemBusy}
+                              onCopyLink={() => void signInSystemDefault(true)}
+                            />
+                          </ButtonGroup>
+                        ) : (
+                          systemSignInAgainButton
+                        )
+                      ) : null}
+                      <AccountRowMoreMenu
+                        reapply={
+                          !systemClaudeNeedsSignIn
+                            ? { disabled: isSystemBusy, onSelect: selectSystemDefault }
+                            : undefined
+                        }
+                        accountLabel={systemIdentity}
+                        t={t}
+                        signInAgain={
+                          systemClaudeNeedsSignIn
+                            ? undefined
+                            : {
+                                label: signInAgainLabel,
+                                disabled: isSystemBusy,
+                                pending: isReauthingSystem,
+                                onSignInAgain: () => void signInSystemDefault(false)
+                              }
+                        }
+                        copySignInLink={
+                          !systemClaudeNeedsSignIn && offersSystemSignInLink
+                            ? {
+                                disabled: isSystemBusy,
+                                onCopyLink: () => void signInSystemDefault(true)
+                              }
+                            : undefined
+                        }
+                      />
+                    </>
+                  )
                 }
               />
             )}

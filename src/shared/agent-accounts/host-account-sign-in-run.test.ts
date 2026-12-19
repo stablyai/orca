@@ -75,4 +75,49 @@ describe('HostAccountSignInRun', () => {
     await settled
     expect(waits).toBeLessThanOrEqual(20)
   })
+
+  it('forwards null accountId for System default and omits it when adding', async () => {
+    const startedWith: {
+      provider: string
+      hasAccountId: boolean
+      accountId?: string | null
+    }[] = []
+    const transport: HostAccountSignInTransport = {
+      start: async (params) => {
+        startedWith.push({
+          provider: params.provider,
+          hasAccountId: 'accountId' in params,
+          accountId: params.accountId
+        })
+        return { flowId: 'flow-sys', provider: 'claude', revision: 1, phase: 'signedIn' }
+      },
+      wait: async () => ({
+        flowId: 'flow-sys',
+        provider: 'claude',
+        revision: 1,
+        phase: 'signedIn'
+      }),
+      submitCode: async () => ({
+        flowId: 'flow-sys',
+        provider: 'claude',
+        revision: 1,
+        phase: 'verifying'
+      }),
+      cancel: async () => ({
+        flowId: 'flow-sys',
+        provider: 'claude',
+        revision: 1,
+        phase: 'cancelled'
+      }),
+      isLostAnswer: (error) => error instanceof Lost,
+      failureText: () => 'failed',
+      cancelledText: 'cancelled'
+    }
+    await new HostAccountSignInRun('claude', null, transport, () => {}).run()
+    await new HostAccountSignInRun('claude', undefined, transport, () => {}).run()
+    expect(startedWith).toEqual([
+      { provider: 'claude', hasAccountId: true, accountId: null },
+      { provider: 'claude', hasAccountId: false, accountId: undefined }
+    ])
+  })
 })

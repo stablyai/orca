@@ -8,14 +8,23 @@ import { claudeStateFileAsync, readClaudeFolderLoginAsync } from './sign-in/clau
 import { withClaudeSystemDefaultSignInStatus } from './selection/claude-system-default-sign-in'
 import {
   ClaudeAccountSelection,
-  type ClaudeAccountRuntime,
   type ClaudeAccountSettings,
   type ClaudeAccountStore,
   type ClaudeAccountUsage
 } from './selection/claude-account-selection'
-import { runClaudeCommandProcess } from './sign-in/claude-command-process'
+import { runClaudeCommandProcess, type ClaudeCommandConfig } from './sign-in/claude-command-process'
 import { runClaudeLoginSession } from './sign-in/claude-login-session'
 import { runClaudePastedCodeLogin } from './sign-in/claude-pasted-code-login'
+import {
+  assertClaudeSignInAllowed,
+  claudePastedCodeRequest,
+  type ClaudeAnySignInRequest,
+  type ClaudeSystemDefaultLoginRuntime
+} from './sign-in/claude-system-default-login'
+import {
+  PendingClaudeLoginTracker,
+  type PendingClaudeLoginHandle
+} from './sign-in/claude-pending-login'
 import type { HostAccountSignInChannel } from '../../shared/agent-accounts/host-account-sign-in-types'
 import type { ClaudeRuntimeAuthService } from './runtime-auth-service'
 import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
@@ -49,8 +58,7 @@ export class ClaudeAccountService {
   /** A failed change could not restore the earlier selection either: no check may act on what is
    *  saved until a later change settles. */
   private selectionRouteUnknown = false
-  private cancelPendingClaudeLogin: (() => boolean) | null = null
-  private pendingSignInLink: Promise<string | null> | null = null
+  private readonly pendingLogins = new PendingClaudeLoginTracker()
   private openWslSignInLink: ((signInLink: string) => void) | null = null
   private readonly selection: ClaudeAccountSelection
   private readonly registration: ClaudeAccountRegistration
@@ -58,7 +66,7 @@ export class ClaudeAccountService {
   constructor(
     private readonly store: ClaudeAccountServiceStore,
     private readonly rateLimits: ClaudeAccountUsage,
-    private readonly runtimeAuth: ClaudeAccountRuntime &
+    private readonly runtimeAuth: ClaudeSystemDefaultLoginRuntime &
       Pick<ClaudeRuntimeAuthService, 'getRuntimeConfigDir'> & {
         router: Pick<ClaudeRuntimeAuthService['router'], 'userHome' | 'systemDefaultLoginAsync'>
       },
@@ -119,19 +127,14 @@ export class ClaudeAccountService {
   ): Promise<ClaudeRateLimitAccountsState> =>
     withClaudeSystemDefaultSignInStatus(state, () => this.runtimeAuth.router.systemDefaultHome())
 
-  addAccount(
-    target: ClaudeAccountSelectionTarget = {},
-    copyLink = false
-  ): Promise<ClaudeRateLimitAccountsState> {
-    return this.signInHidden({ runtime: target.runtime, wslDistro: target.wslDistro }, copyLink)
-  }
+  addAccount = (target: ClaudeAccountSelectionTarget = {}, copyLink = false, requestId?: string) =>
+    this.signInHidden({ runtime: target.runtime, wslDistro: target.wslDistro }, copyLink, requestId)
 
-  reauthenticateAccount(
-    accountId: string,
-    copyLink = false
-  ): Promise<ClaudeRateLimitAccountsState> {
-    return this.signInHidden({ accountId }, copyLink)
-  }
+  reauthenticateAccount = (accountId: string, copyLink = false, requestId?: string) =>
+    this.signInHidden({ accountId }, copyLink, requestId)
+
+  signInSystemDefault = (copyLink = false, requestId?: string) =>
+    this.signInHidden({ runtime: 'host', systemDefault: true }, copyLink, requestId, copyLink)
 
   private mutateAccounts(
     operation: () => Promise<ClaudeRateLimitAccountsState>
@@ -139,31 +142,31 @@ export class ClaudeAccountService {
     return this.serializeMutation(() => operation().then(this.withSystemDefaultSignInStatus))
   }
 
-  /** Adds a host account, or re-authenticates `accountId`, through a code pasted on another device. */
+  /** Adds a host account, re-authenticates `accountId`, or signs in System default (`null`) via pasted code. */
   signInWithPastedCode(
     channel: HostAccountSignInChannel,
-    accountId?: string
+    accountId?: string | null
   ): Promise<ClaudeRateLimitAccountsState> {
-    this.supersedePendingLogin()
-    return this.mutateAccounts(() =>
-      this.registration.signIn(accountId ? { accountId } : { runtime: 'host' }, (folder) =>
-        runClaudePastedCodeLogin(folder, this.runProxiedLoginCommand, channel, (cancel) => {
-          this.cancelPendingClaudeLogin = cancel
-        })
-      )
+    return this.runTrackedSignIn(
+      claudePastedCodeRequest(accountId),
+      { copyLink: false },
+      (folder, attempt) =>
+        runClaudePastedCodeLogin(
+          folder,
+          this.runProxiedLoginCommand,
+          channel,
+          attempt.setCancelProcess
+        )
     )
   }
 
-  waitForSignInLink(): Promise<string | null> {
-    return this.pendingSignInLink ?? Promise.resolve(null)
-  }
+  waitForSignInLink = (requestId?: string): Promise<string | null> =>
+    this.pendingLogins.waitForLink(requestId)
 
-  cancelPendingLogin(): boolean {
-    return this.cancelPendingClaudeLogin?.() ?? false
-  }
+  cancelPendingLogin = (requestId?: string): boolean => this.pendingLogins.cancel(requestId)
 
   /** The desktop supplies an opener; orcad leaves this unset. */
-  setWslSignInLinkOpener(opener: ((signInLink: string) => void) | null): void {
+  setWslSignInLinkOpener = (opener: ((signInLink: string) => void) | null): void => {
     this.openWslSignInLink = opener
   }
 
@@ -308,40 +311,40 @@ export class ClaudeAccountService {
     }
   }
 
-  getRuntimeConfigDir(target?: ClaudeAccountSelectionTarget): string {
-    return this.runtimeAuth.getRuntimeConfigDir(target)
-  }
+  getRuntimeConfigDir = (target?: ClaudeAccountSelectionTarget): string =>
+    this.runtimeAuth.getRuntimeConfigDir(target)
 
   private signInHidden(
-    request: ClaudeSignInRequest,
-    copyLink: boolean
+    request: ClaudeAnySignInRequest,
+    copyLink: boolean,
+    requestId?: string,
+    requireRequestId = false
   ): Promise<ClaudeRateLimitAccountsState> {
-    this.supersedePendingLogin()
-    // Expose the link promise before queueing so the renderer can request it immediately.
-    const signInLink = copyLink ? Promise.withResolvers<string | null>() : null
-    this.pendingSignInLink = signInLink?.promise ?? null
-    return this.mutateAccounts(async () => {
-      try {
-        return await this.registration.signIn(request, (folder) =>
-          runClaudeLoginSession(
-            folder,
-            {
-              runCommand: this.runProxiedLoginCommand,
-              setCancel: (cancel) => {
-                this.cancelPendingClaudeLogin = cancel
-              },
-              openWslSignInLink: this.openWslSignInLink
-            },
-            signInLink?.resolve
-          )
-        )
-      } finally {
-        signInLink?.resolve(null)
-        if (signInLink && this.pendingSignInLink === signInLink.promise) {
-          this.pendingSignInLink = null
-        }
-      }
-    })
+    return this.runTrackedSignIn(request, { copyLink, requestId, requireRequestId }, (folder, a) =>
+      runClaudeLoginSession(
+        folder,
+        {
+          runCommand: this.runProxiedLoginCommand,
+          setCancel: a.setCancelProcess,
+          openWslSignInLink: this.openWslSignInLink
+        },
+        copyLink ? a.deliverLink : undefined
+      )
+    )
+  }
+
+  private async runTrackedSignIn(
+    request: ClaudeAnySignInRequest,
+    options: { copyLink: boolean; requestId?: string; requireRequestId?: boolean },
+    run: (folder: ClaudeCommandConfig, attempt: PendingClaudeLoginHandle) => Promise<void>
+  ): Promise<ClaudeRateLimitAccountsState> {
+    assertClaudeSignInAllowed(request, this.store.getSettings())
+    const attempt = this.pendingLogins.begin(options, () => this.supersedePendingLogin())
+    return this.mutateAccounts(() =>
+      attempt.runQueued(() =>
+        this.registration.signIn(request, (folder) => attempt.runLogin(() => run(folder, attempt)))
+      )
+    )
   }
 
   // User actions cancel before queueing because the pending login holds the queue slot.

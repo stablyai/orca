@@ -62,14 +62,20 @@ export type ClaudeAccountsApi = {
     wslDistro?: string | null
     /** Copy the sign-in link instead of opening the default browser. */
     copyLink?: boolean
+    linkRequestId?: string
   }) => Promise<ClaudeRateLimitAccountsState>
-  cancelPendingLogin: () => Promise<boolean>
+  cancelPendingLogin: (requestId?: string) => Promise<boolean>
   reauthenticate: (args: {
     accountId: string
     copyLink?: boolean
+    linkRequestId?: string
+  }) => Promise<ClaudeRateLimitAccountsState>
+  signInSystemDefault: (args?: {
+    copyLink?: boolean
+    linkRequestId?: string
   }) => Promise<ClaudeRateLimitAccountsState>
   /** The pending sign-in's link once Claude hands it over; null if it ends without one. */
-  waitForSignInLink: () => Promise<string | null>
+  waitForSignInLink: (requestId?: string) => Promise<string | null>
   remove: (args: { accountId: string }) => Promise<ClaudeRateLimitAccountsState>
   rename: (args: {
     accountId: string

@@ -8,6 +8,7 @@ const CLAUDE_ACCOUNT_IPC_CHANNELS = [
   'claudeAccounts:add',
   'claudeAccounts:cancelPendingLogin',
   'claudeAccounts:reauthenticate',
+  'claudeAccounts:signInSystemDefault',
   'claudeAccounts:waitForSignInLink',
   'claudeAccounts:remove',
   'claudeAccounts:rename',

@@ -1,3 +1,7 @@
+import type {
+  AgentSessionAccountKind,
+  AgentSessionUnavailable
+} from '../../../shared/agent-session/failures/agent-session-availability'
 import { agentModelCatalogEntry, type AgentModelCatalogEntry } from './agent-model-catalog-entry'
 import type { AgentModelCatalogFailures } from './agent-model-catalog-failures'
 import type { AgentModelCatalogListingWaiters } from './agent-model-catalog-listing-waiters'
@@ -20,6 +24,39 @@ export class AgentModelCatalogInputs {
       cap: number
     }
   ) {}
+
+  guardRefresh<
+    TArgs extends [string, string, { unavailable?: AgentSessionUnavailable }, ...unknown[]],
+    TResult
+  >(
+    agent: string,
+    fingerprint: string,
+    probeFailed: (fingerprint: string, agent: string, error: unknown) => void,
+    writeSuccess: (...args: TArgs) => TResult
+  ) {
+    return this.state.failures.guardRefresh(
+      agent,
+      fingerprint,
+      this.state.entries,
+      this.state.dueEntries,
+      this.state.partialAttempts,
+      probeFailed,
+      writeSuccess
+    )
+  }
+
+  clearAgentUnavailable(
+    agent: string,
+    reason?: AgentSessionUnavailable['reason'],
+    account?: AgentSessionAccountKind
+  ): void {
+    for (const fingerprint of this.state.failures.clearAgentUnavailable(agent, reason, account)) {
+      if (this.state.entries.get(fingerprint)?.unavailable) {
+        this.state.dueEntries.add(fingerprint)
+        this.state.partialAttempts.delete(fingerprint)
+      }
+    }
+  }
 
   stampFor(fingerprint: string): string | null | undefined {
     return this.inputStamps.get(fingerprint)

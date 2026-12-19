@@ -21,13 +21,14 @@ export function canOfferClaudeSignInLink(runtime: 'host' | 'wsl' | undefined): b
 export function withCopiedClaudeLink(
   copyLink: boolean,
   signIn: Promise<ClaudeRateLimitAccountsState>,
-  receive: (link: string) => void = copySignInLink
+  receive: (link: string) => void = copySignInLink,
+  linkRequestId?: string
 ): Promise<ClaudeRateLimitAccountsState> {
   if (!copyLink) {
     return signIn
   }
   void window.api.claudeAccounts
-    .waitForSignInLink()
+    .waitForSignInLink(linkRequestId)
     .then((link) => {
       if (!link) {
         return

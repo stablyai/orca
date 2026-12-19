@@ -146,9 +146,7 @@ export class ClaudeProfileRouter {
     return findClaudeAccount(this.args.getSettings(), accountId)
   }
 
-  systemDefaultHome(): string {
-    return resolveClaudeDefaultHome(this.userHome, this.userConfigDir())
-  }
+  systemDefaultHome = (): string => resolveClaudeDefaultHome(this.userHome, this.userConfigDir())
 
   /** Never fall back from a missing folder: that would run the wrong account. `identity` names
    *  the selected route before its folder exists; launches and reads still check availability. */
@@ -244,8 +242,10 @@ export class ClaudeProfileRouter {
     return this.homesCache.copiedLoginIntoSystemDefaultAsync()
   }
 
-  userConfigDir(): string | undefined {
-    return readUserClaudeConfigDir(this.env)
+  userConfigDir = (): string | undefined => readUserClaudeConfigDir(this.env)
+  userConfigDirAsSet = (): string | undefined => readUserClaudeConfigDirAsSet(this.env)
+  refreshShellEnv = async (read: () => Promise<NodeJS.ProcessEnv>): Promise<void> => {
+    this.env = this.args.env ?? (await this.envReady.then(read))
   }
 
   private describe(accountId: string): ClaudeProfileDescriptor {

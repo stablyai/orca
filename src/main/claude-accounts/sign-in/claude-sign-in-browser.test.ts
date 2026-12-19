@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
 
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { isClaudeLocalSignInLink, prepareClaudeSignInBrowser } from './claude-sign-in-browser'
 
@@ -40,6 +40,24 @@ describe('prepareClaudeSignInBrowser', () => {
       expect(readdirSync(home)).toEqual([])
     }
   )
+
+  it('uses an isolated temp directory for host System default without touching windowsPath', async () => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
+    const untouched = join(folder(), 'never-created', 'claude-dir')
+    const browser = await prepareClaudeSignInBrowser({
+      windowsPath: untouched,
+      linuxPath: null,
+      wslDistro: null,
+      envConfigDir: '~/user-claude'
+    })
+    const helperDir = dirname(browser.path)
+    expect(existsSync(untouched)).toBe(false)
+    expect(helperDir).not.toBe(untouched)
+    expect(existsSync(browser.path)).toBe(true)
+    await browser.dispose()
+    expect(existsSync(helperDir)).toBe(false)
+    expect(existsSync(untouched)).toBe(false)
+  })
 })
 
 describe('isClaudeLocalSignInLink', () => {

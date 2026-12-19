@@ -19,7 +19,10 @@ type FlowStatus = Omit<HostAccountSignInStatus, 'claude' | 'codex'>
 
 /** How one client reaches the host's accounts.hostSignIn* methods, and words what it shows. */
 export type HostAccountSignInTransport<TStatus extends FlowStatus = HostAccountSignInStatus> = {
-  start: (params: { provider: HostAccountSignInProvider; accountId?: string }) => Promise<TStatus>
+  start: (params: {
+    provider: HostAccountSignInProvider
+    accountId?: string | null
+  }) => Promise<TStatus>
   wait: (params: { flowId: string; afterRevision: number }, timeoutMs: number) => Promise<TStatus>
   submitCode: (params: { flowId: string; code: string }) => Promise<TStatus>
   cancel: (params: { flowId: string }) => Promise<TStatus>
@@ -69,8 +72,8 @@ export class HostAccountSignInRun<TStatus extends FlowStatus = HostAccountSignIn
 
   constructor(
     readonly provider: HostAccountSignInProvider,
-    /** The saved account to re-authenticate; undefined adds a new one. */
-    readonly accountId: string | undefined,
+    /** Saved account to re-authenticate, `null` for System default, or `undefined` to add one. */
+    readonly accountId: string | null | undefined,
     private readonly transport: HostAccountSignInTransport<TStatus>,
     private readonly onChange: () => void
   ) {}
@@ -139,7 +142,7 @@ export class HostAccountSignInRun<TStatus extends FlowStatus = HostAccountSignIn
         () =>
           transport.start({
             provider: this.provider,
-            ...(this.accountId ? { accountId: this.accountId } : {})
+            ...(this.accountId !== undefined ? { accountId: this.accountId } : {})
           }),
         transport.isLostAnswer
       )
