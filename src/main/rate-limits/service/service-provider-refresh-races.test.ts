@@ -705,4 +705,32 @@ describe('RateLimitService provider refresh races', () => {
       usageMetadata: { failureKind: 'usage-unavailable' }
     })
   })
+
+  it('aborts an in-flight MiniMax fetch on credential invalidation and issues a fresh signal next time', async () => {
+    const service = new RateLimitService()
+    wirePolicy(service, { disabledTuiAgents: [], statusBarItems: ['minimax'] })
+    const started = Promise.withResolvers<AbortSignal | undefined>()
+    const firstResponse = Promise.withResolvers<ProviderRateLimits>()
+    let secondSignal: AbortSignal | undefined
+    vi.mocked(fetchMiniMaxRateLimits)
+      .mockImplementationOnce(({ signal }) => {
+        started.resolve(signal)
+        return firstResponse.promise
+      })
+      .mockImplementationOnce(async ({ signal }) => {
+        secondSignal = signal
+        return okReading('minimax', 42)
+      })
+    const pending = service.refresh()
+    const firstSignal = await started.promise
+    expect(firstSignal?.aborted).toBe(false)
+    service.invalidateMiniMaxCredentialState()
+    expect(firstSignal?.aborted).toBe(true)
+    firstResponse.resolve(okReading('minimax', 11))
+    await pending
+
+    const refreshed = await service.refresh()
+    expect(secondSignal?.aborted).toBe(false)
+    expect(refreshed.minimax?.session?.usedPercent).toBe(42)
+  })
 })
