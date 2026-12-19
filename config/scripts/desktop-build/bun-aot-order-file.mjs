@@ -1,0 +1,89 @@
+import { spawnSync } from 'node:child_process'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+
+/** `--aot-order` / `--aot-record-order` were introduced in Bun 1.5.0. */
+export function supportsBunAotOrder(bunExecutable) {
+  const res = spawnSync(bunExecutable, ['--version'], { encoding: 'utf8' })
+  if (res.error || res.status !== 0) {
+    return false
+  }
+  const match = /^(\d+)\.(\d+)\./.exec(res.stdout.trim())
+  if (!match) {
+    return false
+  }
+  const major = Number(match[1])
+  const minor = Number(match[2])
+  return major > 1 || (major === 1 && minor >= 5)
+}
+
+/**
+ * Merge one or more Bun `aot-order v1` profiles into a single portable order file.
+ * Strips machine-specific paths outside the repo (`../...` pnpm store links, absolute paths)
+ * while keeping repo-relative (`src/...`, `config/...`) and runtime (`node:...`, `internal:...`)
+ * modules so one Linux-recorded profile works cleanly across Linux, macOS, and Windows.
+ */
+export function mergePortableAotOrderFiles(inputPaths, outputPath) {
+  const modToId = new Map()
+  const entries = new Set()
+  const seenFuncs = new Set()
+  const out = ['aot-order v1']
+
+  for (const filePath of inputPaths) {
+    if (!existsSync(filePath)) {
+      continue
+    }
+    const localIdToPath = new Map()
+    const lines = readFileSync(filePath, 'utf8').split(/\r?\n/)
+    for (const line of lines) {
+      if (line.startsWith('E ')) {
+        const entry = line.slice(2)
+        if (!entry.startsWith('..') && !entry.startsWith('/') && !entries.has(entry)) {
+          entries.add(entry)
+          out.push(line)
+        }
+      } else if (line.startsWith('M ')) {
+        const spaceIdx = line.indexOf(' ', 2)
+        if (spaceIdx === -1) {
+          continue
+        }
+        const localId = line.slice(2, spaceIdx)
+        const modPath = line.slice(spaceIdx + 1)
+        if (
+          modPath.startsWith('..') ||
+          modPath.startsWith('/') ||
+          /^[A-Za-z]:[\\/]/.test(modPath)
+        ) {
+          continue
+        }
+        localIdToPath.set(localId, modPath)
+        if (!modToId.has(modPath)) {
+          const globalId = String(modToId.size)
+          modToId.set(modPath, globalId)
+          out.push(`M ${globalId} ${modPath}`)
+        }
+      } else if (line.startsWith('F ')) {
+        const spaceIdx = line.indexOf(' ', 2)
+        if (spaceIdx === -1) {
+          continue
+        }
+        const localId = line.slice(2, spaceIdx)
+        const modPath = localIdToPath.get(localId)
+        if (!modPath) {
+          continue
+        }
+        const globalId = modToId.get(modPath)
+        const remapped = `F ${globalId}${line.slice(spaceIdx)}`
+        if (!seenFuncs.has(remapped)) {
+          seenFuncs.add(remapped)
+          out.push(remapped)
+        }
+      }
+    }
+  }
+
+  if (seenFuncs.size === 0) {
+    throw new Error(`No portable AOT order entries were recorded from: ${inputPaths.join(', ')}`)
+  }
+  writeFileSync(outputPath, `${out.join('\n')}\n`)
+  return { lineCount: out.length, moduleCount: modToId.size, functionCount: seenFuncs.size }
+}
