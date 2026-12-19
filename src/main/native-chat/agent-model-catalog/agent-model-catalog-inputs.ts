@@ -39,6 +39,7 @@ export class AgentModelCatalogInputs {
     const observed = stamp ?? null
     this.hydrateStamp(fingerprint, observed)
     if (previous !== observed && (previous !== undefined || this.state.entries.has(fingerprint))) {
+      this.dropSeenRows(fingerprint)
       this.expireScope(fingerprint)
     }
   }
@@ -75,23 +76,7 @@ export class AgentModelCatalogInputs {
   /** With `before`, the listings running at the switch: one started after it is the new account's. */
   forgetSeenRows(fingerprints: readonly string[], before?: ReadonlySet<InFlightListing>): void {
     for (const fingerprint of fingerprints) {
-      const entry = this.state.entries.get(fingerprint)
-      if (entry) {
-        const { agent, discovered, live, configured, inputStamp, unavailable, verifiedAt } = entry
-        const unseen = agentModelCatalogEntry(
-          agent,
-          fingerprint,
-          discovered,
-          live,
-          configured,
-          inputStamp,
-          unavailable,
-          verifiedAt
-        )
-        if (unseen) {
-          this.state.entries.set(fingerprint, unseen)
-        }
-      }
+      this.dropSeenRows(fingerprint)
       // Also a first listing still running under the previous login: what it finds is dropped.
       const flight = this.state.refreshes.get(fingerprint)
       if (!before || !flight || before.has(flight)) {
@@ -99,6 +84,27 @@ export class AgentModelCatalogInputs {
         this.state.invalidateVerification(fingerprint)
         this.state.failures.clearUnavailable(fingerprint, 'notSignedIn')
       }
+    }
+  }
+
+  private dropSeenRows(fingerprint: string): void {
+    const entry = this.state.entries.get(fingerprint)
+    if (!entry?.seen) {
+      return
+    }
+    const { agent, discovered, live, configured, inputStamp, unavailable, verifiedAt } = entry
+    const unseen = agentModelCatalogEntry(
+      agent,
+      fingerprint,
+      discovered,
+      live,
+      configured,
+      inputStamp,
+      unavailable,
+      verifiedAt
+    )
+    if (unseen) {
+      this.state.entries.set(fingerprint, unseen)
     }
   }
 
