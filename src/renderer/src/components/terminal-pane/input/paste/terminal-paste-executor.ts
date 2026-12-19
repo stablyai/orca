@@ -27,6 +27,7 @@ type ExecuteTerminalPastePlanArgs = {
   writePtyBatch?: (chunks: readonly string[], signal?: AbortSignal) => boolean | Promise<boolean>
   isTargetCurrent?: () => boolean
   canContinue?: () => boolean
+  isHoldingInput?: () => boolean
   yieldToEventLoop?: () => Promise<void>
   operationTimeoutMs?: number
   now?: () => number
@@ -49,6 +50,7 @@ async function executeTerminalPastePlanNow(
     writePtyBatch,
     isTargetCurrent,
     canContinue,
+    isHoldingInput,
     yieldToEventLoop = yieldToEventLoopTask,
     operationTimeoutMs = getTerminalPasteOperationTimeoutMs(plan),
     now = defaultNow
@@ -88,7 +90,8 @@ async function executeTerminalPastePlanNow(
 
   let chunksWritten = 0
   let bracketedPasteOpen = false
-  // Why: best-effort — a close that hangs or throws must not mask the real exit reason.
+  // Why: best-effort — a close that hangs or throws must not mask the real exit reason. A held
+  // transport still takes the close, queued behind the chunks and replayed in order.
   const closeBracketedPasteFrame = async (): Promise<{ timedOut: boolean }> => {
     if (!bracketedPasteOpen) {
       return { timedOut: false }
@@ -120,7 +123,7 @@ async function executeTerminalPastePlanNow(
       if (isTargetCurrent && !isTargetCurrent()) {
         return { status: 'cancelled', reason: 'stale-target' }
       }
-      if (canContinue && !canContinue()) {
+      if ((canContinue && !canContinue()) || isHoldingInput?.()) {
         return { status: 'cancelled', reason: 'target-disconnected' }
       }
       if (
