@@ -87,6 +87,15 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
        * and this run's last purge pass (omitted before one ran). All optional, so older builds'
        * payloads still validate.
        */
+      /**
+       * Distros whose last legacy Codex auth drain this run found nothing to move, moved auth,
+       * deferred (inspect unavailable, unreadable, or no destination yet) or failed; tells when the
+       * drain can go. Omitted before any drain ran this launch. Optional, for older builds.
+       */
+      codex_auth_drain_nothing: countBucketSchema.optional(),
+      codex_auth_drain_drained: countBucketSchema.optional(),
+      codex_auth_drain_deferred: countBucketSchema.optional(),
+      codex_auth_drain_failed: countBucketSchema.optional(),
       moved_rows_retained: countBucketSchema.optional(),
       moved_rows_retained_grace: countBucketSchema.optional(),
       moved_rows_retained_folder: countBucketSchema.optional(),
