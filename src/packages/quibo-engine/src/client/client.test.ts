@@ -40,6 +40,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('engine client', () => {
     await temp?.drop()
   })
 
+  // Long timeout: waits out a real server restart and the client's backoff.
   it('refuses changes while offline, queues nothing, and resumes each event once', async () => {
     const client = createEngineClient({ url, token, version: '1.0.0' })
     const titles: unknown[] = []
@@ -62,6 +63,5 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('engine client', () => {
     const stored = await client.tickets.list()
     expect(stored.map((ticket) => ticket.title).sort()).toEqual(['before', 'missed'])
     client.close()
-    // Waits out a real server restart and the client's backoff.
   }, 30_000)
 })
