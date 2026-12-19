@@ -14,22 +14,51 @@ const ANTIGRAVITY_AUTO_SESSION_ALLOW_LABEL = 'Allow for this session'
 
 const MCP_SERVER_KEYS = ['ServerName', 'server_name', 'serverName'] as const
 const MCP_TOOL_KEYS = ['ToolName', 'tool_name', 'toolName'] as const
+const BYPASS_SANDBOX_KEYS = ['BypassSandbox', 'bypass_sandbox', 'bypassSandbox'] as const
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function readConsistentBooleanField(
+  rawInput: Record<string, unknown>,
+  keys: readonly string[]
+): boolean | null | undefined {
+  let found: boolean | undefined
+  for (const key of keys) {
+    if (!(key in rawInput) || rawInput[key] === undefined) {
+      continue
+    }
+    const value = rawInput[key]
+    if (typeof value !== 'boolean') {
+      return null
+    }
+    if (found !== undefined && found !== value) {
+      return null
+    }
+    found = value
+  }
+  return found
+}
+
 /** Fail-closed key for remembering an Antigravity Auto default_fallback approval in this session. */
-export function antigravityAutoSessionAllowKey(request: RequestPermissionRequest): string | null {
+export function antigravityAutoSessionAllowKey(
+  request: RequestPermissionRequest,
+  target?: { cwd?: string }
+): string | null {
   if (!isAntigravityAutoReviewEscalation(request)) {
     return null
   }
+  // Reject any option carrying agy.security.warning metadata, even if its display text is blank.
+  const hasSecurityWarning = request.options.some(
+    (option) => isRecord(option._meta) && 'agy.security.warning' in option._meta
+  )
   const hasAllowOnce = request.options.some((option) => option.kind === 'allow_once')
   const hasAllowAlways = request.options.some((option) => option.kind === 'allow_always')
   const hasCollidingId = request.options.some(
     (option) => option.optionId === ANTIGRAVITY_AUTO_SESSION_ALLOW_OPTION_ID
   )
-  if (!hasAllowOnce || hasAllowAlways || hasCollidingId) {
+  if (hasSecurityWarning || !hasAllowOnce || hasAllowAlways || hasCollidingId) {
     return null
   }
   const { toolCall } = request
@@ -38,11 +67,13 @@ export function antigravityAutoSessionAllowKey(request: RequestPermissionRequest
       return null
     }
     const command = readConsistentStringField(toolCall.rawInput, COMMAND_INPUT_KEYS, true)
-    const cwd = readConsistentStringField(toolCall.rawInput, CWD_INPUT_KEYS, false)
-    if (!command || cwd === null) {
+    const rawCwd = readConsistentStringField(toolCall.rawInput, CWD_INPUT_KEYS, false)
+    const bypassSandbox = readConsistentBooleanField(toolCall.rawInput, BYPASS_SANDBOX_KEYS)
+    const effectiveCwd = rawCwd && rawCwd.trim().length > 0 ? rawCwd : (target?.cwd?.trim() ?? '')
+    if (!command || rawCwd === null || bypassSandbox === null || !effectiveCwd) {
       return null
     }
-    return JSON.stringify(['execute', command, cwd ?? ''])
+    return JSON.stringify(['execute', command, effectiveCwd, bypassSandbox ?? false])
   }
   const kind = toolCall.kind ?? ''
   const name = typeof toolCall.name === 'string' ? toolCall.name.trim() : ''
@@ -60,6 +91,10 @@ export function antigravityAutoSessionAllowKey(request: RequestPermissionRequest
     }
     serverName = parsedServer ?? ''
     toolName = parsedTool ?? ''
+  }
+  // Reject generic MCP wrapper calls that omit server/tool identity and carry no distinct title.
+  if (name === 'call_mcp_tool' && (!serverName || !toolName) && (!title || title === name)) {
+    return null
   }
   return JSON.stringify(['tool', kind, name, title, serverName, toolName])
 }

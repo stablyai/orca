@@ -173,7 +173,7 @@ export class AcpStructuredPrompts {
       throw error
     }
     const expiredPermission = entry.permission && entry.signal.aborted
-    if (!expiredPermission) {
+    if (!expiredPermission && !entry.withdrawing) {
       entry.onCommitted?.(input.response)
     }
     entry.settle(reply)

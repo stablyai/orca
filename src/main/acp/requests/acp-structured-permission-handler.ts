@@ -177,49 +177,54 @@ export function acpStructuredPermissionHandler(
           return { outcome: { outcome: 'selected', optionId: allow.optionId } }
         }
       }
-      const sessionKey = allow ? antigravityAutoSessionAllowKey(request) : null
-      if (allow && sessionKey !== null) {
-        const pickVersion = acpPermissionPickVersion(child)
-        if (
-          antigravityAutoSessionAllow?.child === child &&
-          antigravityAutoSessionAllow.pickVersion === pickVersion &&
-          antigravityAutoSessionAllow.keys.has(sessionKey)
-        ) {
-          return { outcome: { outcome: 'selected', optionId: allow.optionId } }
-        }
-        return prompts
-          .handle('session/request_permission', request, context, {
-            decoratePresentation: (presentation) =>
-              withAntigravityAutoSessionAllowOption(presentation, allow.optionId),
-            onCommitted: (response) => {
-              if (
-                response.kind !== 'option' ||
-                response.optionId !== ANTIGRAVITY_AUTO_SESSION_ALLOW_OPTION_ID
-              ) {
-                return
-              }
-              const current = session()
-              if (current !== child || !isConfirmedAntigravityAutoMode(current)) {
-                return
-              }
-              const committedVersion = acpPermissionPickVersion(current)
-              if (committedVersion !== pickVersion) {
-                return
-              }
-              if (
-                antigravityAutoSessionAllow?.child !== current ||
-                antigravityAutoSessionAllow.pickVersion !== committedVersion
-              ) {
-                antigravityAutoSessionAllow = {
-                  child: current,
-                  pickVersion: committedVersion,
-                  keys: new Set()
+      const activeChild = session()
+      if (activeChild === child && canAutoApproveAntigravityAuto(activeChild)) {
+        const sessionKey = allow
+          ? antigravityAutoSessionAllowKey(request, { cwd: activeChild.cwd })
+          : null
+        if (allow && sessionKey !== null) {
+          const pickVersion = acpPermissionPickVersion(activeChild)
+          if (
+            antigravityAutoSessionAllow?.child === activeChild &&
+            antigravityAutoSessionAllow.pickVersion === pickVersion &&
+            antigravityAutoSessionAllow.keys.has(sessionKey)
+          ) {
+            return { outcome: { outcome: 'selected', optionId: allow.optionId } }
+          }
+          return prompts
+            .handle('session/request_permission', request, context, {
+              decoratePresentation: (presentation) =>
+                withAntigravityAutoSessionAllowOption(presentation, allow.optionId),
+              onCommitted: (response) => {
+                if (
+                  response.kind !== 'option' ||
+                  response.optionId !== ANTIGRAVITY_AUTO_SESSION_ALLOW_OPTION_ID
+                ) {
+                  return
                 }
+                const current = session()
+                if (current !== activeChild || !isConfirmedAntigravityAutoMode(current)) {
+                  return
+                }
+                const committedVersion = acpPermissionPickVersion(current)
+                if (committedVersion !== pickVersion) {
+                  return
+                }
+                if (
+                  antigravityAutoSessionAllow?.child !== current ||
+                  antigravityAutoSessionAllow.pickVersion !== committedVersion
+                ) {
+                  antigravityAutoSessionAllow = {
+                    child: current,
+                    pickVersion: committedVersion,
+                    keys: new Set()
+                  }
+                }
+                antigravityAutoSessionAllow.keys.add(sessionKey)
               }
-              antigravityAutoSessionAllow.keys.add(sessionKey)
-            }
-          })
-          .then((reply) => RequestPermissionResponseSchema.parse(reply))
+            })
+            .then((reply) => RequestPermissionResponseSchema.parse(reply))
+        }
       }
     }
     return prompts

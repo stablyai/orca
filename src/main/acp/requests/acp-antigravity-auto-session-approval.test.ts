@@ -185,8 +185,37 @@ describe('antigravityAutoSessionAllowKey', () => {
     const execOtherCwd = antigravityAutoSessionAllowKey(
       executeRequest('gh run list -R a/b', '/other')
     )
+    const execSandboxed = antigravityAutoSessionAllowKey(
+      executeRequest('gh run list -R a/b', '/repo', {
+        rawInput: { CommandLine: 'gh run list -R a/b', Cwd: '/repo', BypassSandbox: false }
+      })
+    )
     expect(exec1).not.toBeNull()
-    expect(new Set([exec1, execChained, execNewline, execOtherCwd]).size).toBe(4)
+    expect(new Set([exec1, execChained, execNewline, execOtherCwd, execSandboxed]).size).toBe(5)
+
+    // Fail closed when execute omits cwd and no session cwd is supplied, or when warning metadata is blank.
+    expect(
+      antigravityAutoSessionAllowKey(
+        executeRequest('gh run list', '', {
+          rawInput: { CommandLine: 'gh run list', BypassSandbox: true }
+        })
+      )
+    ).toBeNull()
+    expect(
+      antigravityAutoSessionAllowKey(
+        mcpRequest('MCP Tool compose-deploy', {
+          options: [
+            {
+              optionId: 'allow',
+              kind: 'allow_once',
+              name: 'Allow',
+              _meta: { 'agy.security.warning': { message: '' } }
+            },
+            { optionId: 'deny', kind: 'reject_once', name: 'Deny' }
+          ]
+        })
+      )
+    ).toBeNull()
 
     // Fail closed on conflicting fields, non-default_fallback triggers, or already-offered allow_always.
     expect(
@@ -254,6 +283,19 @@ describe('acpStructuredPermissionHandler Antigravity Auto session-scoped approva
         }
       })
     ).rejects.toThrow('journal write failed')
+
+    // Confirm the cache stayed empty after the failed commit before retrying.
+    const afterFailedCommit = ask(mcpRequest('MCP Tool compose-deploy', { toolCallId: 'c1_probe' }))
+    const probeCard = await latestApproval()
+    expect(probeCard?.itemId).not.toBe(card1?.itemId)
+    await prompts.answer({
+      itemId: probeCard!.itemId,
+      response: { kind: 'option', optionId: 'deny' },
+      commit: async () => {}
+    })
+    await expect(afterFailedCommit).resolves.toEqual({
+      outcome: { outcome: 'selected', optionId: 'deny' }
+    })
 
     // Committing allowForSession replies with agy's allow_once optionId and caches this exact tool.
     await prompts.answer({
