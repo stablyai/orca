@@ -35436,7 +35436,8 @@
     "updateFailedFallback": "Update failed.",
     "machinesCount": "{{count}} machines",
     "retryFailedCount": "Retry failed ({{count}})",
-    "updateAllCount": "Update all ({{count}})"
+    "updateAllCount": "Update all ({{count}})",
+    "updateAvailable": "Update available"
   },
   "backgroundWorkerPaused": {
     "title": "Some background work paused after crashing repeatedly",
