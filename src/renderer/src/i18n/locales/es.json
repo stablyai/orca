@@ -29297,9 +29297,8 @@
   },
   "mediaPreview": {
     "frameLimit": "Máximo de 8 fotogramas. Elimina las notas de uno para marcar otro.",
-    "notesCount": "Notas ({{count}})",
-    "saveAndReturn": "Guardar y volver a la pestaña",
-    "tabNotes": "Las notas se conservan en esta pestaña hasta que la cierres.",
+    "notesCount": "Editar notas ({{count}})",
+    "saveAndSend": "Guardar y enviar notas",
     "unavailable": "No se puede reproducir este archivo multimedia. El archivo puede no estar disponible o usar un códec no compatible."
   },
   "projectBoard": {
