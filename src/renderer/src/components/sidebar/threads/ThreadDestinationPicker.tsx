@@ -159,7 +159,11 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
           <CommandList>
             <CommandEmpty>{t('threads.noMatch', 'No matching workspaces')}</CommandEmpty>
             <CommandGroup heading={label} variant="menu">
-              <CommandItem value="home" onSelect={() => select(null)}>
+              <CommandItem
+                value="home"
+                keywords={[t('threads.home', 'Home')]}
+                onSelect={() => select(null)}
+              >
                 <House className="size-4" />
                 {t('threads.home', 'Home')}
               </CommandItem>

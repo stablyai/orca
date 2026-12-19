@@ -2326,6 +2326,10 @@
           "bots": "机器人",
           "items": "事项"
         }
+      },
+      "threadsView": {
+        "title": "话题视图",
+        "description": "在侧边栏中显示各工作区的智能体对话。"
       }
     },
     "recoverServer": {
@@ -26986,6 +26990,9 @@
       "botRemoved": "Bot 已删除",
       "botUnavailable": "无法加载 Bot",
       "workspaceRemoved": "源工作区已移除"
+    },
+    "threadsSplit": {
+      "resize": "调整话题区域的高度"
     }
   },
   "editor": {
@@ -35982,5 +35989,40 @@
   "forms": {
     "required": "此项为必填项。",
     "port": "请输入 1 到 65535 之间的端口号。"
+  },
+  "threads": {
+    "untitled": "新话题",
+    "error": "无法发起话题",
+    "reopenError": "无法重新打开话题",
+    "new": "新话题",
+    "title": "话题",
+    "expand": "展开话题",
+    "collapse": "收起话题",
+    "reopen": "重新打开话题",
+    "markDone": "标记为已完成",
+    "doneError": "无法保存话题状态。",
+    "closed": "已关闭",
+    "open": "已打开",
+    "done": "已完成",
+    "location": "选择新话题的位置…",
+    "search": "搜索工作区…",
+    "noMatch": "没有匹配的工作区",
+    "home": "首页",
+    "currentLabel": "当前",
+    "noResume": "此终端智能体未提供可恢复的对话。",
+    "missing": "无法从会话历史中打开此对话。",
+    "unavailable": "此工作区不可用。请选择其他工作区。",
+    "loading": "请等待设置加载完成后重试。",
+    "host": "此主机不支持使用首页。请在已打开的工作区中创建话题。",
+    "homeError": "无法打开首页。",
+    "noAgent": "请在设置中选择可用的默认智能体，然后创建话题。",
+    "moved": "工作区的主机已更改，请重试。",
+    "display": "话题显示选项",
+    "projectBadge": "项目徽标",
+    "workspaceName": "工作区名称",
+    "projectName": "项目名称",
+    "agentIcon": "智能体图标",
+    "timestamp": "最后活动时间",
+    "status": "状态指示器"
   }
 }

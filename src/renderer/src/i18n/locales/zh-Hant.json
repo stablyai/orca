@@ -386,6 +386,9 @@
       "botRemoved": "機器人已刪除",
       "botUnavailable": "無法載入機器人",
       "workspaceRemoved": "來源工作區已移除"
+    },
+    "threadsSplit": {
+      "resize": "調整討論串區域的高度"
     }
   },
   "app": {
@@ -3392,6 +3395,10 @@
           "bots": "機器人",
           "items": "項目"
         }
+      },
+      "threadsView": {
+        "title": "討論串檢視",
+        "description": "在側邊欄顯示各工作區的代理程式對話。"
       }
     },
     "recoverServer": {
@@ -35982,5 +35989,40 @@
   "forms": {
     "required": "此欄位為必填。",
     "port": "請輸入 1 到 65535 之間的連接埠號碼。"
+  },
+  "threads": {
+    "untitled": "新討論串",
+    "error": "無法建立討論串",
+    "reopenError": "無法重新開啟討論串",
+    "new": "新討論串",
+    "title": "討論串",
+    "expand": "展開討論串",
+    "collapse": "收合討論串",
+    "reopen": "重新開啟討論串",
+    "markDone": "標示為已完成",
+    "doneError": "無法儲存討論串狀態。",
+    "closed": "已關閉",
+    "open": "已開啟",
+    "done": "已完成",
+    "location": "選擇新討論串的位置…",
+    "search": "搜尋工作區…",
+    "noMatch": "找不到相符的工作區",
+    "home": "首頁",
+    "currentLabel": "目前",
+    "noResume": "此終端機代理程式未提供可繼續的對話。",
+    "missing": "工作階段歷史中找不到此對話。",
+    "unavailable": "此工作區無法使用。請選擇其他工作區。",
+    "loading": "請等設定載入完成後再試一次。",
+    "host": "此主機無法使用首頁。請在已開啟的工作區中建立討論串。",
+    "homeError": "無法開啟首頁。",
+    "noAgent": "請在設定中選擇可用的預設代理程式，再建立討論串。",
+    "moved": "工作區的主機已變更，請再試一次。",
+    "display": "討論串顯示選項",
+    "projectBadge": "專案徽章",
+    "workspaceName": "工作區名稱",
+    "projectName": "專案名稱",
+    "agentIcon": "代理程式圖示",
+    "timestamp": "上次活動時間",
+    "status": "狀態指示器"
   }
 }

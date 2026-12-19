@@ -2379,6 +2379,10 @@
           "bots": "bots",
           "items": "elementos"
         }
+      },
+      "threadsView": {
+        "title": "Vista de hilos",
+        "description": "Mostrar en la barra lateral las conversaciones con agentes de todos los espacios de trabajo."
       }
     },
     "recoverServer": {
@@ -28262,6 +28266,9 @@
       "botRemoved": "Bot eliminado",
       "botUnavailable": "No se pudo cargar el bot",
       "workspaceRemoved": "Espacio de trabajo de origen eliminado"
+    },
+    "threadsSplit": {
+      "resize": "Ajustar la altura de la sección de hilos"
     }
   },
   "rendererRecovery": {
@@ -36659,5 +36666,40 @@
   "forms": {
     "required": "Este campo es obligatorio.",
     "port": "Introduce un puerto entre 1 y 65535."
+  },
+  "threads": {
+    "untitled": "Nuevo hilo",
+    "error": "No se pudo iniciar el hilo",
+    "reopenError": "No se pudo volver a abrir el hilo",
+    "new": "Nuevo hilo",
+    "title": "Hilos",
+    "expand": "Expandir hilos",
+    "collapse": "Contraer hilos",
+    "reopen": "Volver a abrir el hilo",
+    "markDone": "Marcar como completado",
+    "doneError": "No se pudo guardar el estado del hilo.",
+    "closed": "Cerrado",
+    "open": "Abierto",
+    "done": "Completados",
+    "location": "Nuevo hilo en…",
+    "search": "Buscar espacios de trabajo…",
+    "noMatch": "No hay espacios de trabajo que coincidan",
+    "home": "Inicio",
+    "currentLabel": "Actual",
+    "noResume": "Este agente de terminal no proporcionó una conversación que se pueda reanudar.",
+    "missing": "Esta conversación no está disponible en el historial de sesiones.",
+    "unavailable": "Este espacio de trabajo no está disponible. Elige otro.",
+    "loading": "Espera a que se cargue la configuración y vuelve a intentarlo.",
+    "host": "Inicio no está disponible en este host. Inicia el hilo en un espacio de trabajo abierto.",
+    "homeError": "No se pudo abrir Inicio.",
+    "noAgent": "Para iniciar un hilo, elige un agente predeterminado disponible en Configuración.",
+    "moved": "El host del espacio de trabajo ha cambiado. Vuelve a intentarlo.",
+    "display": "Visualización de hilos",
+    "projectBadge": "Insignia del proyecto",
+    "workspaceName": "Nombre del espacio de trabajo",
+    "projectName": "Nombre del proyecto",
+    "agentIcon": "Icono del agente",
+    "timestamp": "Hora de la última actividad",
+    "status": "Indicador de estado"
   }
 }

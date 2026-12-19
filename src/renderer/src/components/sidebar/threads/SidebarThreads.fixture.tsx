@@ -1,6 +1,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { THREADS } from '../../activity/sidebar/activity-inbox-v1-data-fixture'
 import { SidebarSectionHeader } from '../SidebarSectionHeader'
+import { ThreadDisplayMenu } from './ThreadDisplayMenu'
 import { ThreadDestinationPicker } from './ThreadDestinationPicker'
 import { DoneHeader, ThreadDoneButton, ThreadCard } from './ThreadCard'
 
@@ -23,10 +24,11 @@ const home = {
 export const rows = defineFixture({
   width: 280,
   // Keyboard focus reveals the same action as hover.
-  interact: (frame) => frame.querySelectorAll<HTMLElement>('button:not([data-slot])')[1]?.focus(),
+  interact: (frame) =>
+    frame.querySelectorAll<HTMLElement>('button[data-thread-target]')[1]?.focus(),
   render: () => (
     <div className="bg-worktree-sidebar pb-2">
-      <SidebarSectionHeader title="Threads" sectionId="threads" actions={null} />
+      <SidebarSectionHeader title="Threads" sectionId="threads" actions={<ThreadDisplayMenu />} />
       <div className="worktree-sidebar-scrollbar overflow-y-auto pl-1">
         {[home, first, ...rest].slice(0, 8).map((thread, index) => (
           <ThreadCard

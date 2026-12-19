@@ -16,6 +16,7 @@ import { LoaderCircle, SquarePen } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { ThreadDoneButton, DoneHeader, ThreadCard } from './ThreadCard'
+import { ThreadDisplayMenu } from './ThreadDisplayMenu'
 import { ThreadDestinationPicker } from './ThreadDestinationPicker'
 import type { ThreadDestination } from './start-thread'
 import { useTranslate } from '@/i18n/use-translate'
@@ -246,6 +247,7 @@ export default function SidebarThreads({
         }}
         actions={
           <>
+            <ThreadDisplayMenu />
             <Button
               variant="ghost-muted"
               size="icon-xs"
