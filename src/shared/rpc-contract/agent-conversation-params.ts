@@ -7,6 +7,10 @@ import {
 } from '../agent-conversations/agent-conversation-contracts'
 import { isOrchestrationRetryRequestId } from '../orchestration/orchestration-retry-request-id'
 import { requiredString } from './rpc-param-primitives'
+import {
+  JournalCursor,
+  SessionId
+} from './structured-agent-session/structured-agent-session-identifiers'
 
 // Not strict: a newer CLI's filters must not break an older host's list.
 export const AgentListParams = lazyZodSchema(() =>
@@ -27,6 +31,20 @@ export const AgentReadParams = lazyZodSchema(() =>
     id: requiredString('Missing agent ID'),
     limit: z.number().int().positive().max(AGENT_READ_MAX_LIMIT).optional()
   })
+)
+
+export const AgentExportPageParams = lazyZodSchema(() =>
+  z
+    .object({
+      id: requiredString('Missing chat ID'),
+      snapshot: z.object({ sessionId: SessionId, head: JournalCursor }).strict().optional(),
+      before: JournalCursor.optional(),
+      checkOnly: z.boolean().optional()
+    })
+    .strict()
+    .refine((value) => (!value.before && !value.checkOnly) || value.snapshot !== undefined, {
+      message: 'Continuing or checking an export requires its original snapshot'
+    })
 )
 
 export const AgentSendParams = lazyZodSchema(() =>
