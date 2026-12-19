@@ -51,7 +51,11 @@ export type BotItemWalkList = Pick<
   'groups' | 'closedTotal' | 'loadMoreClosed' | 'closedEnded'
 > & { closedWalk?: GroupClosedPaging['closedWalk'] }
 
-export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWalkState {
+export function useBotItemWalk(
+  list: BotItemWalkList,
+  botKey: string,
+  onStep?: () => void
+): BotItemWalkState {
   const [current, setCurrent] = useState<Open | null>(() => {
     const kept = openByBot.get(botKey)
     return kept ? { ...kept, restored: true } : null
@@ -97,6 +101,7 @@ export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWa
     if (!first) {
       return
     }
+    onStep?.()
     if (first.kind === 'open') {
       settle(moved(current, current.walk, first.uid))
       return

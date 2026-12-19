@@ -1,15 +1,19 @@
 import { useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { Check, ExternalLink, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
-import { useBotSettingsLeaveGuard } from '@/components/bots/settings-view/bot-settings-leave-guard'
+import {
+  useBotSettingsLeaveGuard,
+  useBotSettingsLeaveNotice
+} from '@/components/bots/settings-view/bot-settings-leave-guard'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { BotFileChangedNotice } from './BotFileChangedNotice'
 import { BotSoulPreview } from './BotSoulPreview'
-import type { BotHomeFile } from './use-bot-home-file'
+import type { BotHomeFile, BotHomeFileWrite } from './use-bot-home-file'
 import { useSaveOnClose } from './use-save-on-close'
 
 const SOUL_FILE = 'SOUL.md'
@@ -31,7 +35,12 @@ export function BotSoulEditor({
   const [base, setBase] = useState(file.disk)
   const [draft, setDraft] = useState(file.disk)
   // The text being written, whose arrival on disk is ours, not someone else's.
-  const [saving, setSaving] = useState<string | null>(null)
+  const [pending, setPending] = useState<{
+    text: string
+    result: Promise<BotHomeFileWrite>
+  } | null>(null)
+  const saving = pending?.text ?? null
+  const revision = useRef(0)
   const [mode, setMode] = useState<'read' | 'edit'>(
     defaultMode ?? (file.disk.trim() ? 'read' : 'edit')
   )
@@ -48,12 +57,15 @@ export function BotSoulEditor({
   // A save made while another is in flight builds on that one's text, and is needed only if the draft differs from it.
   const over = saving ?? base
   const unsaved = draft !== over
-  const save = async (next: string, expected: string): Promise<void> => {
-    setSaving(next)
-    if ((await file.write(next, expected)) === 'saved') {
+  const save = async (next: string, expected: string): Promise<boolean> => {
+    const result = file.write(next, expected)
+    setPending({ text: next, result })
+    const saved = (await result) === 'saved'
+    if (saved) {
       setBase(next)
     }
-    setSaving((current) => (current === next ? null : current))
+    setPending((current) => (current?.result === result ? null : current))
+    return saved
   }
   useSaveOnClose(unsaved && !changedOnDisk ? () => void file.write(draft, over) : null)
   const takeTheirs = (): void => {
@@ -74,9 +86,32 @@ export function BotSoulEditor({
 
   // Leaving would drop the draft "Keep mine" could keep, so Back and Escape ask first; dismissing stays.
   const confirm = useConfirmationDialog()
+  const notice = useBotSettingsLeaveNotice(dirty && !pending && !changedOnDisk)
   useBotSettingsLeaveGuard(
-    changedOnDisk
-      ? async () => {
+    dirty || pending
+      ? async (destination) => {
+          const edit = revision.current
+          if (destination === 'suggestions' && pending) {
+            return !unsaved && (await pending.result) === 'saved' && edit === revision.current
+          }
+          if (!changedOnDisk) {
+            if (destination === 'suggestions' && dirty) {
+              toast.info(t('settings.bots.unsaved', 'Unsaved'), {
+                id: notice,
+                description: SOUL_FILE,
+                action: {
+                  label: t('settings.bots.soulEdit', 'Edit'),
+                  onClick: (event) => {
+                    // Let the toast restore its previous focus before the editor takes it.
+                    event.currentTarget.blur()
+                    enterEdit()
+                  }
+                }
+              })
+              return false
+            }
+            return true
+          }
           let theirs = false
           const mine = await confirm({
             title: t('settings.bots.fileChangedOnDisk', '{{file}} changed on disk.', {
@@ -93,6 +128,9 @@ export function BotSoulEditor({
             }
           })
           if (mine) {
+            if (destination === 'suggestions') {
+              return (await save(draft, file.disk)) && edit === revision.current
+            }
             return (await file.write(draft, file.disk)) === 'saved'
           }
           if (theirs) {
@@ -240,7 +278,10 @@ export function BotSoulEditor({
               rows={12}
               className="min-h-0 flex-1"
               onFocus={() => void file.refresh()}
-              onChange={(event) => setDraft(event.target.value)}
+              onChange={(event) => {
+                revision.current++
+                setDraft(event.target.value)
+              }}
               onKeyDown={(event) => {
                 if (event.key === 'Escape' && !event.nativeEvent.isComposing && !changedOnDisk) {
                   event.stopPropagation()

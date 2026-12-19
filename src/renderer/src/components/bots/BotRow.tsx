@@ -41,7 +41,8 @@ import { revealBotHome } from './BotHoverNeedsYou'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
 import { usageLimitStopBadgeTip } from './BotUsageLimitMark'
 import { BotUpNextCount } from './BotUpNextCount'
-import { revealBotUpNext } from './bot-up-next-reveal'
+import { openBotUpNext } from './bot-up-next-reveal'
+import { cancelBotSuggestionsRequest } from './items/bot-item-open'
 import { setBotPurpose } from './bot-purpose-cache'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { BotShareMark, useBotShareLine } from './sharing/BotShareMark'
@@ -173,12 +174,7 @@ export function BotRow({
                 upNextNew > 0 && !offline ? (
                   <BotUpNextCount
                     count={upNextNew}
-                    onReveal={() => {
-                      openBotFromSidebar(bot, () => {
-                        onOpen()
-                        revealBotUpNext(bot.id)
-                      })
-                    }}
+                    onReveal={() => openBotFromSidebar(bot, onOpen, 'suggestions')}
                   />
                 ) : null
               }
@@ -242,8 +238,15 @@ export function BotRow({
 // Each row open; a fallback Home open still in flight yields to any later sidebar open.
 let rowOpenClick = 0
 
-function startSidebarBotOpen(bot: Bot, onOpened: () => void, current?: () => boolean): void {
-  void openBotWorkspace(bot, current ? { current } : undefined)
+function startSidebarBotOpen(
+  bot: Bot,
+  onOpened: () => void,
+  current: () => boolean,
+  destination?: 'suggestions'
+): void {
+  const opening =
+    destination === 'suggestions' ? openBotUpNext(bot, current) : openBotWorkspace(bot, { current })
+  void opening
     .then((opened) => {
       if (opened) {
         onOpened()
@@ -255,9 +258,14 @@ function startSidebarBotOpen(bot: Bot, onOpened: () => void, current?: () => boo
 }
 
 /** Opens the bot's workspace on its last active tab (falling back to Home if none); `onOpened` runs once opened. */
-export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
+export function openBotFromSidebar(
+  bot: Bot,
+  onOpened: () => void,
+  destination?: 'suggestions'
+): boolean {
   endSharedBotPendingOpen()
   rowOpenClick += 1
+  cancelBotSuggestionsRequest()
   const home = folderWorkspaceKey(bot.folderWorkspaceId)
   if (routeWorkspaceSelectionToOwner(home, bot.hostId)) {
     return false
@@ -267,7 +275,7 @@ export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
   if (active && isPersonWorkspaceKey(active) && homeOfPersonWorkspace(active) === home) {
     const click = rowOpenClick
     endTeammateView(home, 'agent-row', () => {
-      startSidebarBotOpen(bot, onOpened, () => click === rowOpenClick)
+      startSidebarBotOpen(bot, onOpened, () => click === rowOpenClick, destination)
     })
     return true
   }
@@ -277,7 +285,7 @@ export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
     return true
   }
   const click = rowOpenClick
-  startSidebarBotOpen(bot, onOpened, () => click === rowOpenClick)
+  startSidebarBotOpen(bot, onOpened, () => click === rowOpenClick, destination)
   return true
 }
 

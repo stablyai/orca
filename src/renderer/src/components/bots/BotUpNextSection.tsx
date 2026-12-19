@@ -282,7 +282,7 @@ export function BotUpNextSection({
   const { looking, lookNowClicked } = useLooking(bot, state)
   const [stepsOpen, setStepsOpen] = useState(false)
   const runSessionId = state.running ? state.runSessionId : undefined
-  const glowing = useNativeChatComposerGlow(botUpNextGlowScope(bot.id))
+  const glowing = useNativeChatComposerGlow(botUpNextGlowScope(bot))
   const fold = useBotPanelFold(bot.id, 'suggestions')
   // A reveal shows them even when folded; folded, they stay unseen until opened (the sidebar doesn't count them).
   const open = fold.open || glowing

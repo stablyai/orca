@@ -180,7 +180,7 @@ export function BotPanelHeader({
   const setRightSidebarTab = appStoreActions.setRightSidebarTab
   // Settings open in Activity's place, so the gear works from any tab showing this header.
   const openSettings = (): void => {
-    setBotSettingsPlace('panel', { botId: bot.id, page: null })
+    setBotSettingsPlace('panel', { botId: bot.id, hostId: bot.hostId, page: null })
     setRightSidebarTab('bot-activity')
   }
   // Running work is already said on the line under the name, so the picture's corner stays empty.

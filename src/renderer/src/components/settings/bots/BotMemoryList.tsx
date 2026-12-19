@@ -1,5 +1,5 @@
 import { useFieldError } from '@/components/ui/field-error'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ArrowUpRight, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -13,9 +13,12 @@ import { getIntlLocale } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   BOT_MEMORY_INDEX_LINE_CAP,
+  addBotMemoryFact,
   type BotMemoryFact,
+  botMemoryDate,
   botMemorySourceLink,
   countBotMemoryLines,
+  dropBotMemoryFact,
   findBotMemoryFact,
   parseBotMemoryFacts
 } from '../../../../../shared/bot-memory-lines'
@@ -23,6 +26,11 @@ import { botMemoryFactHasWords } from '../../../../../shared/bot-memory-quick-ad
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { toast } from 'sonner'
 import { botErrorMessage } from '@/components/bots/bot-presentation'
+import {
+  useBotMemoryWrite,
+  useBotSettingsLeaveGuard,
+  useBotSettingsLeaveNotice
+} from '@/components/bots/settings-view/bot-settings-leave-guard'
 import type { BotHomeFile } from './use-bot-home-file'
 import { useSaveOnClose } from './use-save-on-close'
 
@@ -61,6 +69,24 @@ export type BotMemoryEdits = {
   forget: (fact: string) => Promise<void>
 }
 
+type MemoryChange = () => Promise<void>
+
+function useMemoryDraft() {
+  const [text, setText] = useState('')
+  // Keep the submitted change through refresh, until the user starts another draft.
+  const submitted = useRef<MemoryChange | null>(null)
+  return {
+    text,
+    submitted,
+    update: (next: string) => {
+      if (next !== '') {
+        submitted.current = null
+      }
+      setText(next)
+    }
+  }
+}
+
 /** MEMORY.md one fact per row inside an inset card, with an always-ready Quick-Add composer on top. */
 export function BotMemoryList({
   file,
@@ -72,11 +98,13 @@ export function BotMemoryList({
   onOpenAsFile?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const [quickAdd, setQuickAdd] = useState('')
+  const { text: quickAdd, update: setQuickAdd, submitted: adding } = useMemoryDraft()
+  const forgetting = useRef(new Set<MemoryChange>())
   // An edit names its fact by content: the bot may move or remove lines while the owner types.
   const [editing, setEditing] = useState<BotMemoryFact | null>(null)
-  const [draft, setDraft] = useState('')
-  const [saving, setSaving] = useState(false)
+  const { text: draft, update: setDraft, submitted: rewording } = useMemoryDraft()
+  const [writes, setWrites] = useState(0)
+  const saving = writes > 0
   const facts = parseBotMemoryFacts(file.disk)
   const lines = countBotMemoryLines(file.disk)
   const pct = Math.min(100, (lines / BOT_MEMORY_INDEX_LINE_CAP) * 100)
@@ -86,18 +114,30 @@ export function BotMemoryList({
 
   // Applied by fact on the host, so a line the bot moved meanwhile is still the one edited; a
   // failure keeps the editor open with the draft.
-  const run = async (change: () => Promise<void>): Promise<boolean> => {
-    setSaving(true)
+  const run = async (
+    change: MemoryChange,
+    submitted?: React.RefObject<MemoryChange | null>
+  ): Promise<boolean> => {
+    if (submitted?.current) {
+      return false
+    }
+    if (submitted) {
+      submitted.current = change
+    }
+    setWrites((count) => count + 1)
     try {
-      await change()
-      return true
+      await write(change)
     } catch (error) {
+      if (submitted?.current === change) {
+        submitted.current = null
+      }
       toast.error(botErrorMessage(error))
       return false
     } finally {
-      setSaving(false)
+      setWrites((count) => count - 1)
       await file.refresh()
     }
+    return !submitted || submitted.current === change
   }
 
   const [editAttempted, setEditAttempted] = useState(false)
@@ -116,10 +156,9 @@ export function BotMemoryList({
     if (saving || !botMemoryFactHasWords(quickAdd)) {
       return
     }
-    const submitted = quickAdd
-    const text = submitted.trim()
-    if (await run(() => edits.add(text))) {
-      setQuickAdd((current) => (current === submitted ? '' : current))
+    forgetting.current.clear()
+    if (await run(() => edits.add(quickAdd.trim()), adding)) {
+      setQuickAdd('')
     }
   }
 
@@ -128,28 +167,61 @@ export function BotMemoryList({
     if (!editing || saving || !botMemoryFactHasWords(draft)) {
       return
     }
-    const saved = await run(() => (edited ? edits.reword(edited.text, draft) : edits.add(draft)))
+    const saved = await run(
+      () => (edited ? edits.reword(edited.text, draft) : edits.add(draft)),
+      rewording
+    )
     if (saved) {
       setEditing(null)
     }
   }
 
+  // Either editor can still have a draft while the other saves.
+  const unsavedEdit = editing !== null && botMemoryFactHasWords(draft) && draft !== editing.text
+  const unsavedQuickAdd = botMemoryFactHasWords(quickAdd)
+  const blocked = saving || unsavedEdit || unsavedQuickAdd
+  const notice = useBotSettingsLeaveNotice(blocked)
+  const write = useBotMemoryWrite(notice)
+  useBotSettingsLeaveGuard(async (destination) => {
+    if (destination !== 'suggestions' || !blocked) {
+      return true
+    }
+    toast.info(t('settings.bots.memory', 'Memory'), {
+      id: notice,
+      description: t('settings.bots.unsaved', 'Unsaved')
+    })
+    return false
+  })
+
+  const forget = async (fact: string): Promise<void> => {
+    const change = () => edits.forget(fact)
+    // Match the line Quick Add would write, using the host's Forget rules.
+    if (unsavedQuickAdd) {
+      const line = addBotMemoryFact('', quickAdd, botMemoryDate(new Date()))
+      if (dropBotMemoryFact(line, fact).dropped > 0) {
+        forgetting.current.add(change)
+      }
+    }
+    if (!(await run(change))) {
+      forgetting.current.delete(change)
+    } else if (forgetting.current.has(change)) {
+      setQuickAdd('')
+    }
+  }
+
+  const saveOnClose = (change: MemoryChange): void => {
+    void write(change).catch((error: unknown) => toast.error(botErrorMessage(error)))
+  }
+
   // Closing (Back, Escape, another bot) saves open drafts, as Soul's editor does.
-  const unsavedEdit =
-    editing !== null && !saving && botMemoryFactHasWords(draft) && draft !== editing.text
-  const unsavedQuickAdd = !saving && botMemoryFactHasWords(quickAdd)
   useSaveOnClose(
     unsavedEdit || unsavedQuickAdd
       ? () => {
-          if (unsavedEdit) {
-            void (edited ? edits.reword(edited.text, draft) : edits.add(draft)).catch(
-              (error: unknown) => toast.error(botErrorMessage(error))
-            )
+          if (unsavedEdit && !rewording.current) {
+            saveOnClose(() => (edited ? edits.reword(edited.text, draft) : edits.add(draft)))
           }
-          if (unsavedQuickAdd) {
-            void edits
-              .add(quickAdd.trim())
-              .catch((error: unknown) => toast.error(botErrorMessage(error)))
+          if (unsavedQuickAdd && !adding.current && forgetting.current.size === 0) {
+            saveOnClose(() => edits.add(quickAdd.trim()))
           }
         }
       : null
@@ -202,7 +274,10 @@ export function BotMemoryList({
           {...addError.props}
           value={quickAdd}
           readOnly={saving}
-          onChange={(event) => setQuickAdd(event.target.value)}
+          onChange={(event) => {
+            forgetting.current.clear()
+            setQuickAdd(event.target.value)
+          }}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
               event.preventDefault()
@@ -323,7 +398,7 @@ export function BotMemoryList({
                     size="icon-xs"
                     aria-label={forgetLabel}
                     title={forgetLabel}
-                    onClick={() => void run(() => edits.forget(fact.text))}
+                    onClick={() => void forget(fact.text)}
                   >
                     <Trash2 className="size-3" />
                   </Button>

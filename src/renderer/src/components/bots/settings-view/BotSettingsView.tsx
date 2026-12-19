@@ -2,7 +2,7 @@
 // (its header gear) and Settings › Bots. Hosts differ only in width, scrolling and where Back goes from the root.
 import { SettingsSubpageHeading } from '@/components/settings/navigation/SettingsBackButton'
 import { useResetOtherBotConnectorPage } from '../bot-connector-page'
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef } from 'react'
 import { ChevronLeft, CloudOff } from 'lucide-react'
 import { BreadcrumbButton } from '@/components/ui/breadcrumb-button'
 import { Button } from '@/components/ui/button'
@@ -16,19 +16,23 @@ import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-pa
 import { useBotHome } from '../../settings/bots/use-bot-home-file'
 import { updateBotReporting } from '../bot-update-reporting'
 import {
-  type BotItemOpenRequest,
-  declineBotItemOpenRequest,
-  usePendingBotItemOpenRequest
+  type BotPanelOpenRequest,
+  cancelBotSuggestionsRequest,
+  declineBotPanelOpenRequest,
+  isCurrentBotPanelOpenRequest,
+  usePendingBotPanelOpenRequest
 } from '../items/bot-item-open'
 import { useBotComputerName } from './BotComputerPage'
 import {
   createBotSettingsLeaveGuards,
+  usePanelLeaveGuards,
   BotSettingsLeaveGuardContext
 } from './bot-settings-leave-guard'
 import {
   type BotSettingsHost,
   type BotSettingsPage,
   botSettingsPageTitle,
+  readBotSettingsPlace,
   setBotSettingsPlace,
   useBotSettingsPlace
 } from './bot-settings-place'
@@ -160,7 +164,7 @@ export function BotSettingsView({
   onDeleted: () => void
 }): React.JSX.Element {
   useResetOtherBotConnectorPage(bot)
-  const place = useBotSettingsPlace(host, bot.id)
+  const place = useBotSettingsPlace(host, bot)
   const page = place?.page ?? null
   const home = useBotHome(bot)
   const offline = useBotHostOffline(bot.hostId)
@@ -172,6 +176,8 @@ export function BotSettingsView({
     [bot]
   )
   const guards = useMemo(() => createBotSettingsLeaveGuards(), [])
+  useLayoutEffect(() => guards.clearSuggestionBlocks, [bot.hostId, bot.id, guards, host, page])
+  usePanelLeaveGuards(host === 'panel' ? guards : null)
   // The subpage Back left, whose row takes focus on the root, and the root scroll position to restore.
   const cameFrom = useRef<BotSettingsPage | null>(null)
   const screenRef = useRef<HTMLElement | null>(null)
@@ -185,12 +191,18 @@ export function BotSettingsView({
       }
     }
     cameFrom.current = null
-    setBotSettingsPlace(host, { botId: bot.id, page: next })
+    setBotSettingsPlace(host, { botId: bot.id, hostId: place?.hostId, page: next })
   }
   // Resolves false when the open subpage's guard kept the view where it is.
   const go = useCallback(
-    async (to: CrumbTarget): Promise<boolean> => {
-      if (page && !(await guards.ask())) {
+    async (to: CrumbTarget, ask?: BotPanelOpenRequest): Promise<boolean> => {
+      if (host === 'panel' && !ask) {
+        cancelBotSuggestionsRequest()
+      }
+      if (page && !(await guards.ask(ask?.kind === 'suggestions' ? 'suggestions' : undefined))) {
+        return false
+      }
+      if (ask && (!isCurrentBotPanelOpenRequest(ask) || readBotSettingsPlace(host) !== place)) {
         return false
       }
       if (to === 'exit') {
@@ -198,26 +210,32 @@ export function BotSettingsView({
         return true
       }
       cameFrom.current = page
-      setBotSettingsPlace(host, { botId: bot.id, page: null })
+      setBotSettingsPlace(host, { botId: bot.id, hostId: place?.hostId, page: null })
       return true
     },
-    [bot.id, guards, host, onExit, page]
+    [bot.id, guards, host, onExit, page, place]
   )
   const back = useCallback(() => go(page ? 'root' : 'exit'), [go, page])
 
-  // An item opened for this bot belongs in its Activity tab, which the panel's settings cover, so the
-  // panel leaves the way Back does, asking the open subpage first. Staying drops the ask.
-  const itemAsk = usePendingBotItemOpenRequest(bot)
-  const leaveForItem = useEffectEvent(async (ask: BotItemOpenRequest) => {
-    if (!(await go('exit'))) {
-      declineBotItemOpenRequest(ask)
+  // Settings covers both destinations. Only the latest request may leave after a delayed save.
+  const panelAsk = usePendingBotPanelOpenRequest(bot)
+  const leaveForPanel = useEffectEvent(async (ask: BotPanelOpenRequest) => {
+    if (!(await go('exit', ask))) {
+      declineBotPanelOpenRequest(ask)
     }
   })
-  useEffect(() => {
-    if (host === 'panel' && itemAsk) {
-      void leaveForItem(itemAsk)
+  useLayoutEffect(() => {
+    if (host !== 'panel' || !panelAsk) {
+      return
     }
-  }, [host, itemAsk])
+    void leaveForPanel(panelAsk)
+    return () => {
+      // An accepted exit clears the place. A covered panel must not pass its guard to a new instance.
+      if (panelAsk.kind === 'suggestions' && readBotSettingsPlace('panel')) {
+        declineBotPanelOpenRequest(panelAsk)
+      }
+    }
+  }, [host, panelAsk])
 
   // Settings closes on a document-level Escape, so below the root this host takes it first.
   useEffect(() => {

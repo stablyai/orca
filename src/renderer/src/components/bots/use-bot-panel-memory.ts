@@ -3,7 +3,7 @@
 // lives in the store (and is what persists), so a restart or an unmounted sidebar cannot lose it.
 import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
 import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { selectRightSidebarOwnerWorktreeId } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useBotForWorkspace } from './bot-workspace'
@@ -12,6 +12,22 @@ import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chro
 import { useResetOtherBotConnectorPage } from './bot-connector-page'
 
 const CLOSED_KEY = 'orca.bots.panelClosed'
+
+// A workspace restore changes the same open bit as a user toggle.
+let restorations = 0
+
+export function watchBotPanelNavigation(onChange: () => void): () => void {
+  let previous = restorations
+  return subscribeAppStoreKeys(
+    ['rightSidebarOpen', 'rightSidebarRouteRequestId', 'activePendingCreationId'],
+    () => {
+      if (previous === restorations) {
+        onChange()
+      }
+      previous = restorations
+    }
+  )
+}
 
 function readClosed(): Set<string> {
   try {
@@ -107,6 +123,19 @@ export function botTabStep(
   return { tabBeforeBots: tabBeforeBots ?? previous.tab }
 }
 
+function restoreBotPanel(step: BotPanelStep, tabStep: BotTabStep): void {
+  // Why not setRightSidebarTab: a restore is no route request, so folder tab memory keeps its say.
+  if (step.open !== undefined) {
+    restorations++
+  }
+  useAppStore.setState({
+    rightSidebarOpenBeforeBots: step.beforeBots,
+    rightSidebarTabBeforeBots: tabStep.tabBeforeBots,
+    ...(step.open !== undefined && { rightSidebarOpen: step.open }),
+    ...(tabStep.tab !== undefined && { rightSidebarTab: tabStep.tab })
+  })
+}
+
 export function useBotPanelMemory(): void {
   // Creation is no bot's page: the panel from before bots shows there, and a cancel re-enters the bot's page.
   const bot = useBotForWorkspace(useAppStore(selectRightSidebarOwnerWorktreeId))
@@ -135,13 +164,7 @@ export function useBotPanelMemory(): void {
       tabStep.tab !== undefined ||
       tabStep.tabBeforeBots !== tabBeforeBots
     ) {
-      // Why not setRightSidebarTab: a restore is no route request, so folder tab memory keeps its say.
-      useAppStore.setState({
-        rightSidebarOpenBeforeBots: step.beforeBots,
-        rightSidebarTabBeforeBots: tabStep.tabBeforeBots,
-        ...(step.open !== undefined && { rightSidebarOpen: step.open }),
-        ...(tabStep.tab !== undefined && { rightSidebarTab: tabStep.tab })
-      })
+      restoreBotPanel(step, tabStep)
     }
   }, [botId, open, tab, routeRequestId])
 }
