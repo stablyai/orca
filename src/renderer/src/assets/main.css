@@ -2201,6 +2201,10 @@ body[data-modal-overlay-open]
   background-color: var(--tab-active-base);
 }
 
+[data-shell-card] [data-creation-tab-strip] > [data-shell-top-strip-leading-gutter] {
+  display: block;
+}
+
 [data-shell-card] [data-creation-tab-strip] > [data-creation-tab] {
   height: var(--pill-height);
   border-right: none;
