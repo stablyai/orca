@@ -13,6 +13,7 @@ import {
   Stack,
   Text
 } from 'orca'
+import { SessionFilterBar, useSessionMatcher } from './session-filter'
 import { AuditLog, WorkerControls } from './worker-controls'
 import type {
   Architect,
@@ -274,6 +275,17 @@ function CompactBanner({ context }: { context: Record<string, ContextRow> }) {
 export default function Panel() {
   const current = read(workers)
   const list = current?.list
+  const matches = useSessionMatcher()
+  const architect = current?.architect
+  const showArchitect = architect
+    ? matches(architect.agent?.name ?? '', 'architect', null)
+    : false
+  const groups = list
+    ? GROUPS.map((group) => ({
+        ...group,
+        workers: list.groups[group.status].filter((w) => matches(w.name, w.role, w.ticketId))
+      })).filter((group) => group.workers.length > 0)
+    : []
   return (
     <Stack gap="md">
       <Row justify="between">
@@ -282,34 +294,36 @@ export default function Panel() {
       </Row>
       {current ? <CompactBanner context={current.context} /> : null}
       {current ? <IdleActions idle={current.idle} /> : null}
-      {current?.architect ? (
+      {list || architect ? <SessionFilterBar /> : null}
+      {architect && showArchitect ? (
         <ArchitectCard
-          architect={current.architect}
-          active={list ? `${list.total}/${current.max}` : 'Unknown'}
-          context={current.context[current.architect.paneId ?? '']}
+          architect={architect}
+          active={list ? `${list.total}/${current!.max}` : 'Unknown'}
+          context={current!.context[architect.paneId ?? '']}
         />
       ) : null}
       {current === null ? <Text muted>Loading workers</Text> : null}
       {current?.error ? <Text muted>{current.error}</Text> : null}
       {list?.total === 0 ? <Text muted>No active workers</Text> : null}
-      {list
-        ? GROUPS.filter((group) => list.groups[group.status].length > 0).map((group) => (
-            <Stack key={group.status} gap="sm">
-              <Text weight="semibold">{`${group.title} (${list.groups[group.status].length})`}</Text>
-              {list.groups[group.status].map((worker) => (
-                <WorkerRow
-                  key={worker.paneId}
-                  worker={worker}
-                  tone={group.tone}
-                  context={current!.context[worker.paneId]}
-                  idleMs={current!.idle.find((w) => w.target.paneId === worker.paneId)?.idleMs}
-                  target={current!.targets[worker.paneId]}
-                  paused={current!.paused.includes(worker.paneId)}
-                />
-              ))}
-            </Stack>
-          ))
-        : null}
+      {groups.map((group) => (
+        <Stack key={group.status} gap="sm">
+          <Text weight="semibold">{`${group.title} (${group.workers.length})`}</Text>
+          {group.workers.map((worker) => (
+            <WorkerRow
+              key={worker.paneId}
+              worker={worker}
+              tone={group.tone}
+              context={current!.context[worker.paneId]}
+              idleMs={current!.idle.find((w) => w.target.paneId === worker.paneId)?.idleMs}
+              target={current!.targets[worker.paneId]}
+              paused={current!.paused.includes(worker.paneId)}
+            />
+          ))}
+        </Stack>
+      ))}
+      {list && list.total > 0 && groups.length === 0 && !showArchitect ? (
+        <Text muted>No matching sessions</Text>
+      ) : null}
       {list?.hidden ? <Text muted>{`${list.hidden} more not shown`}</Text> : null}
       {current ? <AuditLog entries={current.audit} /> : null}
     </Stack>
