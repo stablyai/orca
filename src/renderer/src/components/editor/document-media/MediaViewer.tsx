@@ -5,8 +5,8 @@ import {
   nativeChatNotesText,
   type NativeChatMediaNote
 } from '@/components/native-chat/media/notes/native-chat-media-notes'
-import { copyNativeChatNotesText } from '@/components/native-chat/media/notes/native-chat-notes-copy'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useActiveEditorTransientDraft } from '@/components/diff-comments/active-diff-comment-drafts'
@@ -63,6 +63,10 @@ export default function MediaViewer({
   const audio = mimeType.startsWith('audio/')
   const [notes, setNotes] = useState<readonly NativeChatMediaNote[]>(() =>
     !audio && viewStateOwner ? readVideoTabNotes(viewStateOwner) : []
+  )
+  const notesText = useMemo(
+    () => (notes.length ? nativeChatNotesText(filePath, notes.map(withPosition), null) : ''),
+    [filePath, notes]
   )
   const saveNotes = (next: readonly NativeChatMediaNote[]): void => {
     setNotes(next)
@@ -200,21 +204,18 @@ export default function MediaViewer({
           )}
           {notes.length > 0 && worktreeId !== undefined && (
             <>
-              <Button
+              <CopyTextButton
                 variant="outline"
                 size="sm"
-                onClick={async () => {
-                  if (await copyNativeChatNotesText(filePath, notes.map(withPosition))) {
-                    toast.success(t('components.native-chat.copyMessage.copied', 'Copied'))
-                  } else {
-                    toast.error(
-                      t('components.native-chat.notes.notesCopyFailed', 'Couldn’t copy the notes.')
-                    )
-                  }
-                }}
-              >
-                {t('components.native-chat.notes.copyNotes', 'Copy notes')}
-              </Button>
+                showLabel
+                text={notesText}
+                label={t('components.native-chat.notes.copyNotes', 'Copy notes')}
+                onCopyError={() =>
+                  toast.error(
+                    t('components.native-chat.notes.notesCopyFailed', 'Couldn’t copy the notes.')
+                  )
+                }
+              />
               <Button
                 variant="outline"
                 size="sm"
@@ -222,7 +223,7 @@ export default function MediaViewer({
                   const { left, bottom } = event.currentTarget.getBoundingClientRect()
                   openAddToChatMenuAt({
                     worktreeId,
-                    quote: nativeChatNotesText(filePath, notes.map(withPosition), null),
+                    quote: notesText,
                     launchSource: 'notes_send',
                     x: left,
                     y: bottom

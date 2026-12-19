@@ -3028,7 +3028,6 @@
         "hide": "Ausblenden",
         "details": "Details",
         "copyDetails": "Details kopieren",
-        "copied": "Kopiert",
         "copyFailed": "Details konnten nicht kopiert werden.",
         "downloadingPercent": "Lädt {{percent}}"
       },
@@ -6189,7 +6188,6 @@
             "9c2da6353b": "Anmeldebefehl kopieren",
             "b436c586d1": "Befehl kopieren",
             "8a7f6bf5dc": "Kopieren fehlgeschlagen",
-            "224c9d0ae8": "In die Zwischenablage kopiert",
             "891a7d4616": "In dieser Shell entfernen",
             "fd17b3019f": "Entfernen (PowerShell, dauerhaft)",
             "ae43542893": "Definitionsort finden",
@@ -8437,7 +8435,6 @@
           "publishCancelled": "Upload abgebrochen. Die vorbereitete Kopie ist für einen erneuten Versuch weiterhin verfügbar.",
           "publishFailed": "Dieser Skill konnte nicht veröffentlicht werden. Die vorbereitete Kopie ist für einen erneuten Versuch weiterhin verfügbar.",
           "nameTaken": "Der Skill-Name „{{name}}“ wird bereits verwendet. Den Skill zum Teilen umbenennen.",
-          "copied": "Freigabelink kopiert",
           "preparing": "Vorschau wird vorbereitet…",
           "ready": "Skill-Link bereit",
           "title": "Skill teilen",
@@ -10222,7 +10219,6 @@
           "developerToolsBody": "Git benötigt die Apple-Entwicklerwerkzeuge. Diesen Befehl im Terminal ausführen und dann zu Orca zurückwechseln. Orca prüft automatisch erneut.",
           "affectedOne": "Worktree-Suche für {{value0}} pausiert",
           "copyCommand": "Befehl kopieren",
-          "copied": "Befehl kopiert",
           "retry": "Jetzt erneut versuchen",
           "restored": "Git funktioniert wieder. Worktrees aktualisiert.",
           "affectedProjects_one": "Worktree-Scan für {{count}} Projekt pausiert",
@@ -10638,9 +10634,7 @@
           "hostUnavailable": "Orca kann auf dem Rechner dieses Arbeitsbereichs noch keine Skills installieren.",
           "replaceWithOrcaCopy": "Durch Orca-Version ersetzen",
           "copyCommandAria": "Befehl kopieren",
-          "ed197f59a2": "Befehl kopieren",
           "failedToCopyCommand": "Der Befehl konnte nicht kopiert werden.",
-          "copiedCommand": "Befehl kopiert.",
           "5f818f12ab": "Wird vorbereitet…",
           "setupFailed": "Einrichtung fehlgeschlagen",
           "runCommandDescription": "Enter drücken, um den Befehl auszuführen.",
@@ -10808,14 +10802,12 @@
           "ce4d6f80d8": "Browser-Nutzung durch Agenten aktivieren"
         },
         "BrowserUseExamples": {
-          "1199258ace": "Kopieren",
           "1188e56af4": "Beispiel-Prompt kopieren",
           "b84807f228": "„",
           "59722f31b4": "“",
           "c5325e91f6": "Eines dieser Beispiele in Claude Code, Codex oder einen anderen Agenten in einem Projekt einfügen, in dem der Skill installiert ist.",
           "2a180694f7": "Ausprobieren – Beispiel-Prompts",
-          "5ec620ccc4": "Kopieren fehlgeschlagen.",
-          "a602d43069": "{{value0}} kopiert."
+          "5ec620ccc4": "Kopieren fehlgeschlagen."
         },
         "BrowserUsePane": {
           "67d9a53f47": "Profile verwalten",
@@ -11348,14 +11340,12 @@
           "10243e70ff": "Steuerung mobiler Emulatoren durch Agenten"
         },
         "MobileEmulatorExamples": {
-          "edf13dd03b": "Kopieren",
           "c12b253997": "Beispiel-Prompt kopieren",
           "d151e25078": "„",
           "b525ff2b12": "“",
           "4daa95f25a": "Einen dieser Prompts in Claude Code, Codex oder einen anderen Agenten in einem Projekt einfügen, in dem der Orca-CLI-Skill installiert ist.",
           "0820b3f84f": "Ausprobieren – Beispiel-Prompts",
-          "1f608e7d60": "Der Prompt konnte nicht kopiert werden.",
-          "2b077b5544": "Der Prompt wurde kopiert."
+          "1f608e7d60": "Der Prompt konnte nicht kopiert werden."
         },
         "MobileEmulatorSettingsPane": {
           "19d39113b6": "Coding-Agenten die Steuerung des aktiven mobilen Emulators über Orca-CLI-Befehle ermöglichen.",
@@ -11881,8 +11871,6 @@
           "ff80904fc4": "Eine widerrufbare Zugriffsberechtigung für Browser- oder Desktop-Clients erstellen.",
           "f8500e134a": "Diesen Orca-Server freigeben",
           "d6c081adf4": "URL konnte nicht kopiert werden.",
-          "df0aa45a86": "Kopplungs-URL kopiert.",
-          "13704d635e": "Webclient-URL kopiert.",
           "e8d83f2b0f": "Freigegebener Zugriff konnte nicht widerrufen werden.",
           "9f8e037c4a": "Freigegebener Zugriff widerrufen.",
           "d797f516b1": "Der freigegebene Zugriff wurde bereits widerrufen.",
@@ -14870,8 +14858,7 @@
                   "notInstalled": "Nicht installiert",
                   "recheck": "Erneut prüfen",
                   "copyFailed": "Der Befehl konnte nicht kopiert werden.",
-                  "copyCommand": "Befehl kopieren",
-                  "copiedCommand": "Befehl kopiert."
+                  "copyCommand": "Befehl kopieren"
                 }
               },
               "search": {
@@ -15548,7 +15535,6 @@
           "searchDescription": "Skills über einen nicht gelisteten Link teilen. Alle, die den Link haben, können sie installieren.",
           "linksReconnect": "Erneut anmelden, um geteilte Links zu verwalten.",
           "linksUnavailable": "Geteilte Links sind derzeit nicht verfügbar.",
-          "linkCopied": "Freigabelink kopiert",
           "linkRevoked": "Link widerrufen",
           "revokeFailed": "Orca konnte diesen Link nicht widerrufen.",
           "activeLinks": "Aktive Freigabelinks",
@@ -16123,7 +16109,6 @@
           "route": "Route",
           "protocol": "Protokoll",
           "capabilities": "Funktionen",
-          "copied": "Fehler kopiert",
           "copyFailed": "Der Fehler konnte nicht kopiert werden.",
           "copyError": "Fehler kopieren",
           "updateMenu": "Aktualisieren…",
@@ -16997,6 +16982,7 @@
           },
           "FileExplorerToolbar": {
             "d238264654": "Von Git ignorierte Dateien anzeigen",
+            "compactFolders": "Ordner komprimiert anzeigen",
             "78f133232c": "Dateien mit Punktpräfix anzeigen",
             "31b4c3195d": "Weitere Explorer-Aktionen",
             "d95e30fe28": "Explorer aktualisieren",
@@ -19545,9 +19531,7 @@
             "1953e90447": "Enter drücken, um den Orchestrierungs-Skill der Orca CLI für Agenten zu installieren.",
             "84e9576dac": "Skill-Einrichtung",
             "43b60ec5c3": "Terminal zur Installation der Orca CLI und des Orchestrierungs-Skills",
-            "5c3aee22c0": "Befehl kopieren",
-            "5eca672aac": "Skill-Installationsbefehl kopieren",
-            "b8ad063571": "Skill-Installationsbefehl kopiert."
+            "5eca672aac": "Skill-Installationsbefehl kopieren"
           },
           "feature": {
             "tip": {
@@ -19880,7 +19864,6 @@
           "missingIpykernelTitle": "ipykernel installieren?",
           "missingIpykernel": "Zum Ausführen von Zellen mit '{{env}}' wird das Paket ipykernel benötigt.",
           "copyCommand": "Befehl kopieren",
-          "commandCopied": "Befehl kopiert",
           "install": "Installieren",
           "useAnotherPython": "Anderes Python verwenden…",
           "venvDescription": "Orca erstellt in {{folder}} eine .venv auf Basis von '{{env}}', installiert ipykernel darin und führt dieses Notebook dort aus.",
@@ -22509,7 +22492,6 @@
       "OrcaSignInProgress": {
         "waiting": "Warten auf die Anmeldung im Browser",
         "copyLink": "Anmeldelink kopieren",
-        "copied": "Anmeldelink kopiert",
         "copyFailed": "Der Link konnte nicht kopiert werden.",
         "signingIn": "Anmeldung läuft…",
         "cancel": "Abbrechen"
@@ -29514,7 +29496,6 @@
       "agentOwnership": "Nachweis der Agentenzuordnung",
       "observationTime": "Beobachtungszeitpunkt",
       "pid": "PID",
-      "idCopied": "Orca-Sitzungs-ID kopiert",
       "copyFailed": "Orca-Sitzungs-ID konnte nicht kopiert werden",
       "goToTerminal": "Zum Terminal wechseln",
       "copyId": "Orca-Sitzungs-ID kopieren",
@@ -30979,7 +30960,6 @@
         "finishSetup": "Einrichtung abschließen"
       },
       "setup": {
-        "copied": "Link kopiert.",
         "copyForAdmin": "Admin-Link kopieren",
         "close": "Schließen",
         "checking": "Linear wird geprüft…",
@@ -33628,7 +33608,6 @@
       "all": "Alle",
       "previewFile": "Vorschau von {{name}}",
       "memoryLimit": "Bis zu {{count}} Dateien",
-      "linkCopied": "Link kopiert",
       "stopped": "Teilen von {{name}} beendet",
       "webhookNotShared": "Webhook · nicht geteilt",
       "commandNotShared": "Befehl · nicht geteilt",
@@ -33771,7 +33750,6 @@
       "createBotToConnect": "Erstelle einen Bot auf {{host}}, um dies zu verbinden.",
       "botWorkspaceUnavailable": "Der Arbeitsbereich dieses Agenten ist hier gerade nicht verfügbar. Deshalb kann die Seite darin nicht geöffnet werden.",
       "signIn": {
-        "copied": "Link kopiert.",
         "copyLink": "Link kopieren",
         "cancel": "Abbrechen",
         "again": "{{host}} erneut anmelden",
@@ -33837,7 +33815,6 @@
       "boundProjectDetail": "Optional. Leer lassen, um diesen Bot als eigenständigen Ordner-Bot zu betreiben.",
       "standaloneBot": "Keines (eigenständig)",
       "secretGrantDetail": "Diesem Bot erlauben, dieses Projekt-Secret bei vom Bot-Eigentümer genehmigten Ausführungen zu verwenden.",
-      "pathCopied": "Pfad kopiert",
       "computerOnHostFoot": "Seine Konnektoren, Werkzeuge und Dateien liegen auf {{host}}. Einstellungen für alle Bots von {{host}} findest du unter Einstellungen › Bots.",
       "computerFoot": "Seine Konnektoren, Werkzeuge und Dateien liegen auf diesem Computer.",
       "pairedServer": "Gekoppelter Server · betreibt die Chats, Werkzeuge und Automatisierungen dieses Bots",

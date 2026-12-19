@@ -3349,7 +3349,6 @@
       "versions": "{{installed}} → {{latest}}",
       "addsModels": "{{versions}} · добавит {{models}}",
       "update": "Обновить",
-      "commandCopied": "Команда скопирована",
       "commandNotCopied": "Не удалось скопировать команду",
       "title": "Обновления",
       "updateAll": "Обновить все",
@@ -7630,7 +7629,6 @@
       "orcaAccount": "Учётная запись Orca",
       "folder": "Папка",
       "copyPath": "Копировать путь",
-      "pathCopied": "Путь скопирован",
       "withAccess": "{{service}}: доступ у {{people}}",
       "requests_one": "{{count}} запрос",
       "requests_other": "Запросов: {{count}}",
@@ -9918,7 +9916,6 @@
         "install": "Orca ещё не установлена в {{workspace}}. Администратор Linear устанавливает её один раз для всех.",
         "copyForAdmin": "Скопировать ссылку для администратора",
         "installing": "Ожидание установки…",
-        "copied": "Ссылка скопирована.",
         "tryIt": "Попробуйте в любой задаче Linear",
         "orLabelLine": "Или добавьте метку {{label}}."
       },

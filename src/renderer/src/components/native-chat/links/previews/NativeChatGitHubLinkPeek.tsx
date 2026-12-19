@@ -7,9 +7,9 @@ import {
   useSyncExternalStore,
   type ReactNode
 } from 'react'
+import { CircleDot, GitPullRequest } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
-import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
 import { WorkItemStateBadge } from '@/components/github/work-item-state-badge'
 import { formatRelativeTime } from '@/components/github/work-item-state-presentation'
@@ -258,13 +258,21 @@ function GitHubPeekContent({
       ) : null}
     </div>
   )
+  const isPr = (state.status === 'ready' ? state.value.type : link.type) === 'pr'
+  const ItemIcon = isPr ? GitPullRequest : CircleDot
+  const itemLabel = isPr
+    ? t('auto.components.GitHubItemDialog.a2495e4784', 'Pull request')
+    : t('auto.components.GitHubItemDialog.3e544d966d', 'Issue')
   return (
     <div className="flex flex-col gap-1.5">
       {/* Known from the URL, so the card has a header before the lookup answers. Rows wrap rather
           than clip in a window too narrow for the card's usual width. */}
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-muted-foreground">
         <div className="flex min-w-[min(9rem,100%)] flex-1 items-center gap-1.5">
-          <GitHubIcon className="size-3.5 shrink-0" aria-hidden />
+          <span className="shrink-0" title={itemLabel}>
+            <ItemIcon className="size-3.5" aria-hidden />
+            <span className="sr-only">{itemLabel}</span>
+          </span>
           {/* Cut to fit, whole on hover. */}
           <span className="min-w-0 truncate" title={`${link.slug.owner}/${link.slug.repo}`}>
             {link.slug.owner}/{link.slug.repo}

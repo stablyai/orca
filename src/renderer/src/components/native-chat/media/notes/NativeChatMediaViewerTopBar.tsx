@@ -5,7 +5,9 @@ import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { copyNativeChatNotesText, nativeChatNotesWithUnadded } from './native-chat-notes-copy'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
+import { nativeChatNotesText } from './native-chat-media-notes'
+import { nativeChatNotesWithUnadded } from './native-chat-notes-copy'
 import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
 
 export function NativeChatMediaViewerTopBar({
@@ -64,22 +66,18 @@ export function NativeChatMediaViewerTopBar({
             {t('common.retry', 'Retry')}
           </Button>
           {editor.notes.length > 0 || editor.hasUnadded ? (
-            <Button
-              type="button"
+            <CopyTextButton
               variant="media-tool"
               size="xs"
-              onClick={async () => {
-                if (await copyNativeChatNotesText(title, nativeChatNotesWithUnadded(editor))) {
-                  toast.success(t('components.native-chat.copyMessage.copied', 'Copied'))
-                } else {
-                  toast.error(
-                    t('components.native-chat.notes.notesCopyFailed', 'Couldn’t copy the notes.')
-                  )
-                }
-              }}
-            >
-              {t('components.native-chat.notes.copyNotes', 'Copy notes')}
-            </Button>
+              showLabel
+              text={nativeChatNotesText(title, nativeChatNotesWithUnadded(editor), null)}
+              label={t('components.native-chat.notes.copyNotes', 'Copy notes')}
+              onCopyError={() =>
+                toast.error(
+                  t('components.native-chat.notes.notesCopyFailed', 'Couldn’t copy the notes.')
+                )
+              }
+            />
           ) : null}
         </div>
       ) : null}

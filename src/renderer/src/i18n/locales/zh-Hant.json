@@ -3020,7 +3020,6 @@
         "hide": "隱藏",
         "details": "詳細資料",
         "copyDetails": "複製詳細資料",
-        "copied": "已複製",
         "copyFailed": "無法複製詳細資料。",
         "downloadingPercent": "正在下載 {{percent}}"
       },
@@ -6184,7 +6183,6 @@
             "9c2da6353b": "複製登入命令",
             "b436c586d1": "複製命令",
             "8a7f6bf5dc": "複製失敗",
-            "224c9d0ae8": "已複製到剪貼簿",
             "891a7d4616": "在此殼層中取消設定",
             "fd17b3019f": "取消設定（PowerShell，永久生效）",
             "ae43542893": "找到設定的地方",
@@ -8435,7 +8433,6 @@
           "publishCancelled": "已取消上傳。你仍可使用準備好的副本重試。",
           "publishFailed": "無法發布此技能。你仍可使用準備好的副本重試。",
           "nameTaken": "技能名稱「{{name}}」已被使用。請重新命名你的技能後再分享。",
-          "copied": "分享連結已複製",
           "preparing": "正在準備預覽…",
           "ready": "技能連結已準備好",
           "title": "分享技能",
@@ -10220,7 +10217,6 @@
           "developerToolsBody": "Git 需要 Apple 開發者工具。請在終端機中執行此命令，然後切回 Orca。它會自動重新檢查。",
           "affectedOne": "已暫停 {{value0}} 的工作樹掃描",
           "copyCommand": "複製命令",
-          "copied": "命令已複製",
           "retry": "立即重試",
           "restored": "Git 已恢復正常。工作樹已重新整理。",
           "affectedProjects_other": "{{count}} 個專案的工作樹掃描已暫停",
@@ -10636,9 +10632,7 @@
           "hostUnavailable": "Orca 目前還無法在此工作區所在的機器上安裝技能。",
           "replaceWithOrcaCopy": "換成 Orca 版本",
           "copyCommandAria": "複製命令",
-          "ed197f59a2": "複製命令",
           "failedToCopyCommand": "複製命令失敗。",
-          "copiedCommand": "已複製命令。",
           "5f818f12ab": "正在準備...",
           "setupFailed": "設定失敗",
           "runCommandDescription": "按 Enter 執行命令。",
@@ -10806,14 +10800,12 @@
           "ce4d6f80d8": "啟用代理程式使用瀏覽器"
         },
         "BrowserUseExamples": {
-          "1199258ace": "複製",
           "1188e56af4": "複製提示詞範例",
           "b84807f228": "」",
           "59722f31b4": "「",
           "c5325e91f6": "在已安裝該技能的專案中，將任一範例貼到 Claude Code、Codex 或其他代理程式中。",
           "2a180694f7": "嘗試一下 — 提示詞範例",
-          "5ec620ccc4": "複製失敗。",
-          "a602d43069": "已複製 {{value0}}。"
+          "5ec620ccc4": "複製失敗。"
         },
         "BrowserUsePane": {
           "67d9a53f47": "管理設定檔",
@@ -11346,14 +11338,12 @@
           "10243e70ff": "代理程式控制手機模擬器"
         },
         "MobileEmulatorExamples": {
-          "edf13dd03b": "複製",
           "c12b253997": "複製範例提示詞",
           "d151e25078": "」",
           "b525ff2b12": "「",
           "4daa95f25a": "將其中任何內容貼上到安裝了 Orca CLI 技能的專案中的 Claude Code、Codex 或其他代理程式中。",
           "0820b3f84f": "嘗試一下 — 範例提示詞",
-          "1f608e7d60": "複製提示詞失敗。",
-          "2b077b5544": "已複製提示詞。"
+          "1f608e7d60": "複製提示詞失敗。"
         },
         "MobileEmulatorSettingsPane": {
           "19d39113b6": "讓程式開發代理程式使用 Orca CLI 命令控制使用中的手機模擬器。",
@@ -11879,8 +11869,6 @@
           "ff80904fc4": "為瀏覽器或桌面用戶端建立可撤銷的存取授權。",
           "f8500e134a": "分享此 Orca 伺服器",
           "d6c081adf4": "複製 URL 失敗。",
-          "df0aa45a86": "已複製配對 URL。",
-          "13704d635e": "已複製網頁用戶端 URL。",
           "e8d83f2b0f": "無法撤銷共用存取權限。",
           "9f8e037c4a": "共用存取權限已撤銷。",
           "d797f516b1": "共用存取權限先前已撤銷。",
@@ -14868,8 +14856,7 @@
                   "notInstalled": "未安裝",
                   "recheck": "重新檢查",
                   "copyFailed": "複製命令失敗。",
-                  "copyCommand": "複製命令",
-                  "copiedCommand": "命令已複製。"
+                  "copyCommand": "複製命令"
                 }
               },
               "search": {
@@ -15546,7 +15533,6 @@
           "searchDescription": "透過未列出的連結分享你的技能。任何擁有它的人都可以安裝它們。",
           "linksReconnect": "再次登入以管理共用連結。",
           "linksUnavailable": "共用連結目前不可用。",
-          "linkCopied": "分享連結已複製",
           "linkRevoked": "連結已撤銷",
           "revokeFailed": "Orca 無法撤銷此連結。",
           "activeLinks": "啟用的共用連結",
@@ -16121,7 +16107,6 @@
           "route": "路由",
           "protocol": "通訊協定",
           "capabilities": "支援功能",
-          "copied": "已複製錯誤訊息",
           "copyFailed": "無法複製錯誤訊息。",
           "copyError": "複製錯誤訊息",
           "updateMenu": "更新…",
@@ -16995,6 +16980,7 @@
           },
           "FileExplorerToolbar": {
             "d238264654": "顯示 Git 忽略的檔案",
+            "compactFolders": "精簡顯示資料夾",
             "78f133232c": "顯示點檔案",
             "31b4c3195d": "更多檔案管理員操作",
             "d95e30fe28": "重新整理檔案管理員",
@@ -19543,9 +19529,7 @@
             "1953e90447": "按 Enter 為你的代理程式安裝 Orca CLI 編排技能。",
             "84e9576dac": "技能設定",
             "43b60ec5c3": "Orca CLI 和編排技能安裝終端機",
-            "5c3aee22c0": "複製命令",
-            "5eca672aac": "複製技能安裝命令",
-            "b8ad063571": "已複製技能安裝命令。"
+            "5eca672aac": "複製技能安裝命令"
           },
           "feature": {
             "tip": {
@@ -19878,7 +19862,6 @@
           "missingIpykernelTitle": "安裝 ipykernel？",
           "missingIpykernel": "使用「{{env}}」執行儲存格需要 ipykernel 套件。",
           "copyCommand": "複製命令",
-          "commandCopied": "命令已複製",
           "install": "安裝",
           "useAnotherPython": "使用其他 Python…",
           "venvDescription": "Orca 將基於「{{env}}」在 {{folder}} 中建立 .venv，安裝 ipykernel，並在其中執行此筆記本。",
@@ -22507,7 +22490,6 @@
       "OrcaSignInProgress": {
         "waiting": "等待在瀏覽器中完成登入",
         "copyLink": "複製登入連結",
-        "copied": "已複製登入連結",
         "copyFailed": "無法複製連結。",
         "signingIn": "正在登入…",
         "cancel": "取消"
@@ -29246,7 +29228,6 @@
       "agentOwnership": "代理程式歸屬依據",
       "observationTime": "觀測時間",
       "pid": "PID",
-      "idCopied": "已複製 Orca 工作階段 ID",
       "copyFailed": "無法複製 Orca 工作階段 ID",
       "goToTerminal": "前往終端機",
       "copyId": "複製 Orca 工作階段 ID",
@@ -31036,7 +31017,6 @@
         "finishSetup": "完成設定"
       },
       "setup": {
-        "copied": "已複製連結。",
         "copyForAdmin": "複製連結發給管理員",
         "close": "關閉",
         "checking": "正在檢查 Linear…",
@@ -33635,7 +33615,6 @@
       "all": "全部",
       "previewFile": "預覽 {{name}}",
       "memoryLimit": "最多 {{count}} 個檔案",
-      "linkCopied": "已複製連結",
       "stopped": "已停止分享 {{name}}",
       "webhookNotShared": "Webhook · 未分享",
       "commandNotShared": "命令 · 未分享",
@@ -33778,7 +33757,6 @@
       "createBotToConnect": "請在 {{host}} 上建立機器人以連接此項目。",
       "botWorkspaceUnavailable": "此代理程式的工作區目前無法在這裡使用，因此無法在該工作區開啟此頁面。",
       "signIn": {
-        "copied": "已複製連結。",
         "copyLink": "複製連結",
         "cancel": "取消",
         "again": "讓 {{host}} 重新登入",
@@ -33839,7 +33817,6 @@
       "personHomeDetail": "{{name}} 的 Home：對方與此代理程式的主要聊天。"
     },
     "settingsView": {
-      "pathCopied": "已複製路徑",
       "computerOnHostFoot": "它的連接器、工具和檔案都在 {{host}} 上。{{host}} 所有機器人的設定位於「設定 › Bots」。",
       "computerFoot": "它的連接器、工具和檔案都在這台電腦上。",
       "pairedServer": "已配對的伺服器 · 執行此機器人的聊天、工具和自動化",

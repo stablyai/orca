@@ -25,7 +25,6 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
   const [openingPreview, setOpeningPreview] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [discarding, setDiscarding] = useState(false)
-  const [copyingTicket, setCopyingTicket] = useState(false)
   const [deletingTicket, setDeletingTicket] = useState(false)
   const mountedRef = useRef(true)
   const activeBundleSubmissionIdRef = useRef<string | null>(null)
@@ -197,38 +196,6 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
     }
   }, [bundle])
 
-  const handleCopyTicket = useCallback(async (): Promise<void> => {
-    if (!ticketId) {
-      return
-    }
-    setCopyingTicket(true)
-    try {
-      await window.api.ui.writeClipboardText(ticketId)
-      if (!mountedRef.current) {
-        return
-      }
-      toast.success(
-        translate(
-          'auto.components.settings.PrivacyDiagnosticsSection.13eb2c65a1',
-          'Reference ID copied'
-        )
-      )
-    } catch {
-      if (mountedRef.current) {
-        toast.error(
-          translate(
-            'auto.components.settings.PrivacyDiagnosticsSection.7a4944595b',
-            'Could not copy reference ID'
-          )
-        )
-      }
-    } finally {
-      if (mountedRef.current) {
-        setCopyingTicket(false)
-      }
-    }
-  }, [ticketId])
-
   const handleDeleteUploadedBundle = useCallback(async (): Promise<void> => {
     if (!ticketId) {
       return
@@ -287,13 +254,11 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
           openingPreview={openingPreview}
           uploading={uploading}
           discarding={discarding}
-          copyingTicket={copyingTicket}
           deletingTicket={deletingTicket}
           onCollect={handleCollectBundle}
           onOpenPreview={handleOpenPreview}
           onUpload={handleUploadBundle}
           onDiscard={handleDiscardBundle}
-          onCopyTicket={handleCopyTicket}
           onDeleteUploadedBundle={handleDeleteUploadedBundle}
           onDismissTicket={() => setTicketId(null)}
         />
