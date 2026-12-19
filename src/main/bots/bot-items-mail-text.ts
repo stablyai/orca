@@ -49,18 +49,24 @@ function statusWords(from: BotItemStatus, to: BotItemStatus): string {
 
 type Change = { event: BotItemEventRecord; item: BotItemRecord }
 
-/** The one mail a write sends the chat whose items it changed, when that chat didn't make it; null when
- *  nothing in it is worth a mail. */
-export function botItemChangeMail(
-  changes: readonly Change[]
-): { subject: string; body: string } | null {
-  const lead =
+/** The change a mail speaks for; one write has one actor, so it names who made them all. */
+export function botItemMailLead(changes: readonly Change[]): Change | undefined {
+  return (
     changes.find(({ event }) => event.actor.kind === 'owner') ??
     changes.find(
       ({ event, item }) => event.actor.kind === 'bot' && event.actor.botId !== item.ownerBotId
     ) ??
     changes.find(({ event }) => event.actor.kind === 'bot') ??
     changes[0]
+  )
+}
+
+/** The one mail a write sends the chat whose items it changed, when that chat didn't make it; null when
+ *  nothing in it is worth a mail. */
+export function botItemChangeMail(
+  changes: readonly Change[]
+): { subject: string; body: string } | null {
+  const lead = botItemMailLead(changes)
   const actor = lead?.event.actor
   const who =
     actor?.kind === 'owner'
@@ -294,12 +300,12 @@ export function botItemRequestMail(item: {
 }
 
 /** The owner's comment naming the question it replies to: written while the bot asked. */
-function isAnswer(event: BotItemEventRecord): boolean {
+export function isAnswer(event: BotItemEventRecord): boolean {
   return event.kind === 'commented' && typeof event.data.answers === 'string'
 }
 
 /** Orca's 3-day check-back on a note-only Waiting item. */
-function isWaitingCheckBack(event: BotItemEventRecord): boolean {
+export function isWaitingCheckBack(event: BotItemEventRecord): boolean {
   return (
     event.kind === 'commented' &&
     event.actor.kind === 'orca' &&

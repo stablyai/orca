@@ -7644,7 +7644,17 @@
         "forBotLead": "For",
         "forBot": "For {{name}}",
         "itemUpdate": "Item update",
-        "itemUpdateForBot": "Item update, for {{name}}"
+        "itemUpdateForBot": "Item update, for {{name}}",
+        "itemUpdated": "Item updated",
+        "itemsUpdated": "Items updated · {{items}}",
+        "checkIn": "Check-in on {{items}}",
+        "youAnswered": "You answered {{items}}",
+        "youUpdated": "You updated {{items}}",
+        "personAnswered": "{{name}} answered {{items}}",
+        "personUpdated": "{{name}} updated {{items}}",
+        "aTeammate": "A teammate",
+        "openTrigger": "{{line}}, open item",
+        "openTriggerItem": "{{line}}, open {{item}}"
       },
       "status": {
         "planned": "Planned",

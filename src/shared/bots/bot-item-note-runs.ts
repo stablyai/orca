@@ -1,10 +1,12 @@
-// How a chat draws item changes: the item mail the bot reads stays hidden, the agent's note that
+// How a chat draws item changes: the item mail the bot reads stays hidden unless it says why a turn
+// started (bot-item-mail-trigger.ts), the agent's note that
 // only links workers to items joins those workers' Started rows next to it, the agent's own item
 // status notes and asks stay, and owner/teammate comments and moves leave the chat.
 import type { NativeChatMessage } from '../native-chat/native-chat-types'
 import { isNativeChatOrcaCard } from '../native-chat/native-chat-orca-card'
 import { nativeChatRowRendersContent } from '../native-chat/transcript/row-content/native-chat-row-content'
 import { nativeChatBotNoteAskedItems } from '../native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+import { botItemMailTrigger } from './bot-item-mail-trigger'
 import { isBotItemMailSource } from './bot-item-owner'
 import {
   isAgentOwnItemStatusNote,
@@ -19,12 +21,14 @@ export function isBotItemMail(message: NativeChatMessage): boolean {
   return isBotItemMailSource(message.from)
 }
 
-/** Item mail, a folded note, or a row with nothing to draw. */
+/** Hidden item mail, a folded note, or a row with nothing to draw. Takes rows past the fold below. */
 export function rowDrawsNothing(message: NativeChatMessage): boolean {
-  return (
-    isBotItemMail(message) ||
-    (!isNativeChatOrcaCard(message) && !nativeChatRowRendersContent(message.blocks))
-  )
+  return !isNativeChatOrcaCard(message) && !nativeChatRowRendersContent(message.blocks)
+}
+
+/** Mail steered into a running turn has that turn's key, and queued mail shows in the dock. */
+function showsWhyTurnStarted(message: NativeChatMessage, turnKey: string | undefined): boolean {
+  return turnKey === message.id && !message.queued && botItemMailTrigger(message) !== null
 }
 
 const hiddenRows = new WeakMap<NativeChatMessage, NativeChatMessage>()
@@ -50,8 +54,8 @@ export function foldBotItemNotes<T extends readonly NativeChatMessage[]>(
   if (!messages.some((message) => message.botItemNote || isBotItemMail(message))) {
     return messages
   }
-  const out = messages.map((message) =>
-    isBotItemMail(message) ||
+  const out = messages.map((message, index) =>
+    (isBotItemMail(message) && !showsWhyTurnStarted(message, turnKeys[index])) ||
     (message.botItemNote && !keepsNote(message.botItemNote) && !linkedDispatches(message))
       ? hidden(message)
       : message
