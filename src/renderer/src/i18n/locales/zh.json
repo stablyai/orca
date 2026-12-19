@@ -1649,7 +1649,7 @@
     "artifacts": {
       "teamDisabled": "你的团队已关闭产物分享",
       "hostReadFailed": "无法从 {{host}} 加载产物发布设置",
-      "hostUnsupported": "{{host}} 上的产物发布不可用"
+      "hostUnsupported": "{{host}} 需要更新版本的 Orca 才能发布产物。请更新 {{host}} 上的 Orca。"
     },
     "mcpServers": {
       "custom": {
@@ -1993,7 +1993,7 @@
     },
     "shareSkills": {
       "hostReadFailed": "无法从 {{host}} 加载技能发布设置。",
-      "hostUnsupported": "{{host}} 不支持发布技能。"
+      "hostUnsupported": "{{host}} 需要更新版本的 Orca 才能分享技能。请更新 {{host}} 上的 Orca。"
     },
     "linkedAccounts": {
       "unlink": "解除关联",
@@ -2282,19 +2282,17 @@
       "bunAotRuntime": {
         "title": "Bun AOT 运行时",
         "description": "下载原生运行时以加快启动并降低内存占用。",
-        "copy": "在原生 Bun AOT 运行时中运行后台辅助进程，以加快启动并降低内存占用。关闭可切回 Electron；重启后此实验性开关将被隐藏。",
+        "copy": "下载 Bun AOT（约 88 MB）以加快后台辅助进程启动并降低内存占用。重启后生效。关闭可切回 Electron。",
         "active": "已在当前会话中生效。",
         "toggleLabel": "切换 Bun AOT 运行时",
         "restartBanner": "重启 Orca 以应用运行时更改。",
-        "restartDisableBanner": "重启 Orca 以切回 Electron。重启后此实验性开关将被隐藏。",
-        "hiddenOnCloseBanner": "此实验已暂停新用户开启，关闭设置后该开关将被隐藏。",
         "restarting": "正在重启…",
         "restartNow": "立即重启",
         "dialog": {
           "disableTitle": "重启以恢复标准运行时",
           "readyTitle": "Bun AOT 运行时已就绪",
           "downloadTitle": "正在下载 Bun AOT 运行时",
-          "disableDesc": "Orca 将在重启后切回标准 Electron 辅助运行时。此实验已暂停新用户开启，重启后该开关将被隐藏。",
+          "disableDesc": "Orca 将在重启后切回标准 Electron 辅助运行时。",
           "readyDesc": "重启 Orca 以使用预编译的 Bun AOT 运行时启动后台辅助进程。",
           "downloadDesc": "正在为你的电脑获取原生 Bun AOT 辅助程序二进制文件。你可以随时取消并继续使用标准运行时。"
         },
@@ -2354,6 +2352,10 @@
         "readFailed": "无法读取配置：{{message}}",
         "readFileFallback": "无法读取配置文件"
       }
+    },
+    "openIn": {
+      "labelRequired": "请输入菜单标签以保存此应用。",
+      "commandRequired": "请输入终端命令以保存此应用。"
     }
   },
   "menu": {
@@ -5594,8 +5596,7 @@
             "TerminalQuickCommandAppendEnterSwitch": {
               "e4e5fed3b3": "切换追加 Enter",
               "c936c2d6d2": "立即提交，而不仅仅是插入文本",
-              "5fa607d807": "追加输入",
-              "767e4be3e3": "附加回车 — 立即运行"
+              "5fa607d807": "追加输入"
             },
             "TerminalQuickCommandDialog": {
               "925b8e0f6e": "高级",
@@ -5620,7 +5621,6 @@
             },
             "TerminalQuickCommandDialogFooter": {
               "2e2b958dfc": "保存",
-              "8dff838dea": "保存 ({{value0}})",
               "28370f16b9": "取消"
             },
             "TerminalQuickCommandLabelField": {
@@ -5949,7 +5949,6 @@
             "liveCapDetail": "此主机上已有足够多的智能体在运行，你的会话已保存",
             "pressureDetail": "主机负载过高，你的会话已保存",
             "deadlineDetail": "主机正忙于恢复其他终端，你的会话已保存",
-            "title": "休眠中 — 点击恢复",
             "resume": "恢复",
             "resumeAutomaticRestores": "继续自动恢复"
           },
@@ -18610,7 +18609,6 @@
           "skippedConflictsExcluded_other": "{{count}} 个未解决的冲突已被排除在此差异视图之外",
           "820ec01f24": "冲突文件单独评审",
           "fd8892b120": "没有显示任何变化",
-          "eb5f40e49c": "此差异视图排除了未解决的冲突，因为普通的双向差异管道不是冲突安全的",
           "ec5053c7f5": "并排",
           "f786fd54e1": "内联",
           "ea08dae15b": "全部折叠",
@@ -21181,7 +21179,7 @@
           "2fc727c831": "产物已更新",
           "fbb5018602": "此文件为空",
           "6112db5a1c": "此产物过大，无法分享",
-          "e2ed5acd8c": "Orca 无法读取此文件，请从工作区打开后再试",
+          "e2ed5acd8c": "Orca 无法读取此文件。请确认该文件仍然存在且可以打开，然后再试。",
           "visualUnreadable": "无法读取此可视化内容以进行分享",
           "6d475e9b25": "只有本地 HTML 和 Markdown 文件可作为产物分享",
           "29a406be09": "产物必须包含文本"
@@ -22356,7 +22354,13 @@
           "triedSearchWeb": "尝试搜索网页",
           "task": "任务",
           "scheduling": "正在安排",
-          "scheduled": "已安排"
+          "scheduled": "已安排",
+          "checkingSubagents": "正在查看子智能体",
+          "checkedSubagents": "已查看子智能体",
+          "stoppingSubagent": "正在停止一个子智能体",
+          "stoppedSubagent": "已停止一个子智能体",
+          "stoppingSubagents": "正在停止所有子智能体",
+          "stoppedSubagents": "已停止所有子智能体"
         },
         "runBrowserOne": "使用了浏览器",
         "runPlanOne": "更新了计划",
@@ -22712,7 +22716,10 @@
         "permissionNextMessage": "{{mode}} 将从你的下一条消息开始生效。停止当前回复即可立即应用。",
         "permissionOwnNextMessage": "{{agent}} 设置将从你的下一条消息开始生效。停止当前回复即可立即应用。",
         "codexModelRerouted": "Codex 已切换模型：{{from}} → {{to}}。",
-        "harnessSwitched": "已从 {{from}} 切换到 {{to}}"
+        "harnessSwitched": "已从 {{from}} 切换到 {{to}}",
+        "changedFromCli": "已从命令行更改 · {{when}}",
+        "changedInChat": "已在此聊天中更改 · {{when}}",
+        "changedAt": "已更改 · {{when}}"
       },
       "providerFrame": {
         "byteCount_other": "{{count}} 字节",
@@ -24196,6 +24203,7 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "发送下一条消息时将切换到 {{agent}}",
+        "viaCli": "通过 CLI",
         "queuedMessageSwitchesTo": "排队的消息将切换到 {{agent}}",
         "thisServer": "此服务器",
         "updateHostToSwitchAgents": "切换智能体需要 {{host}} 更新到更高版本",
@@ -26448,8 +26456,11 @@
       },
       "cookieWarning": {
         "undecryptable": "无法解密 {{count}} 个 Cookie。请尝试关闭浏览器或导入 Cookie 文件。",
+        "undecryptable_other": "无法解密 {{count}} 个 Cookie。请尝试关闭浏览器或导入 Cookie 文件。",
         "partitionSkipped": "有 {{count}} 个 Cookie 的站点分区无法读取",
-        "writeRejected": "无法将 {{count}} 个 Cookie 写入会话"
+        "partitionSkipped_other": "有 {{count}} 个 Cookie 的站点分区无法读取。",
+        "writeRejected": "无法将 {{count}} 个 Cookie 写入会话",
+        "writeRejected_other": "无法将 {{count}} 个 Cookie 写入会话。"
       },
       "actionShort": "导入",
       "completeSubtitle": "{{browser}} 导入摘要",
@@ -26481,9 +26492,13 @@
       "canceled": "导入已取消。",
       "closeBrowserFirst": "请确保 {{browser}} 已完全关闭",
       "cookiesAppBound": "{{count}} 个 Cookie 使用了应用绑定加密，无法解密。",
+      "cookiesAppBound_other": "{{count}} 个 Cookie 使用了应用绑定加密，无法解密。",
       "cookiesKeyringUnavailable": "系统钥匙串不可用，{{count}} 个 Cookie 无法解密。",
+      "cookiesKeyringUnavailable_other": "系统钥匙串不可用，{{count}} 个 Cookie 无法解密。",
       "cookiesPartitionSkipped": "{{count}} 个 Cookie 的站点分区无法读取，已跳过。",
+      "cookiesPartitionSkipped_other": "{{count}} 个 Cookie 的站点分区无法读取，已跳过。",
       "cookiesUndecryptable": "{{count}} 个 Cookie 无法解密。请确保浏览器已完全关闭。",
+      "cookiesUndecryptable_other": "{{count}} 个 Cookie 无法解密。请确保浏览器已完全关闭。",
       "extensions": {
         "cantImportFromBrowser": "无法从 {{browser}} 导入扩展。",
         "couldNotReadList": "无法读取 {{browser}} 的扩展列表。",
@@ -26501,6 +26516,7 @@
       "passwordsFailed": "无法导入密码。",
       "passwordsFailedShort": "无法导入密码",
       "passwordsUndecryptableCsvHint": "{{count}} 条已保存的密码无法解密。请从 {{browser}} 导出 CSV 文件后再导入。",
+      "passwordsUndecryptableCsvHint_other": "{{count}} 条已保存的密码无法解密。请从 {{browser}} 导出 CSV 文件后再导入。",
       "passwordsUnsupportedBrowser": "无法直接从 {{browser}} 导入密码。"
     },
     "passkey": {
@@ -28403,7 +28419,26 @@
       "body": "标签页和通知提醒仍然有效。",
       "gotIt": "知道了"
     },
-    "inputAriaLabel": "终端输入"
+    "inputAriaLabel": "终端输入",
+    "close": {
+      "queuedTitle": "要停止这些标签页中的工作吗？",
+      "queuedWarning": "关闭确认将影响所有待处理的关闭请求。",
+      "stopAll": "停止全部 {{total}} 个标签页",
+      "chat": "聊天"
+    },
+    "find": {
+      "tooLong": "请缩短搜索内容",
+      "invalidRegex": "正则表达式无效"
+    },
+    "sleep": {
+      "title": "终端已休眠",
+      "resumeThis": "唤醒此终端"
+    },
+    "quick": {
+      "runHere": "立即在当前终端中运行。",
+      "insertHere": "插入当前终端，按 Enter 键后运行。",
+      "newTabRun": "从标签栏执行此命令时，始终在新终端中运行。"
+    }
   },
   "fileSearch": {
     "failed": "搜索失败，再试一次",
@@ -28475,7 +28510,9 @@
       "copyTooLarge": "所选单元格过大，无法安全复制",
       "pasteExceedsTable": "粘贴范围超出表格。请先添加行或列",
       "pasteTooManyCells": "请减少一次粘贴的单元格数量"
-    }
+    },
+    "sortedAscending": "按 {{column}} 升序排列",
+    "sortedDescending": "按 {{column}} 降序排列"
   },
   "worktree": {
     "setupTrust": {
@@ -30370,6 +30407,13 @@
     "externalManagers": {
       "onThisComputer": "此电脑上的 {{providerLabel}}",
       "cliNotOnPath": "找到了 {{providerLabel}} 任务，但 PATH 中未找到 {{provider}} CLI。"
+    },
+    "editor": {
+      "replaceTitle": "要替换此草稿吗？",
+      "discardTitle": "要放弃未保存的更改吗？",
+      "replaceDetails": "这将替换自动化的名称、提示词、运行计划和宽限期。",
+      "discardNamed": "对“{{name}}”的更改将丢失。",
+      "discardDetails": "关闭编辑器将删除此草稿。"
     }
   },
   "codeHost": {
@@ -31459,10 +31503,8 @@
       "wslSettingUp": "正在设置…",
       "wslSetup": {
         "waiting": "正在等待 {{distro}}…",
-        "starting": "正在启动 {{distro}}",
         "installing": "正在 ~/.orca-remote 中安装 Orca 服务器",
         "connecting": "正在连接",
-        "findingAgents": "正在 {{distro}} 中查找智能体",
         "installingHint": "首次设置还会下载 Linux 版 Node 运行时",
         "failedTitle": "无法设置 {{distro}}",
         "details": "详情",
@@ -31471,7 +31513,9 @@
         "title": "正在将 {{distro}} 设置为主机",
         "subtitle": "首次大约需要一分钟。你的 Windows 文件和其他发行版不会受到影响",
         "cancel": "取消",
-        "failedGeneric": "Orca 服务器未能在发行版中启动。请查看详情了解原因"
+        "failedGeneric": "Orca 服务器未能在发行版中启动。请查看详情了解原因",
+        "startingDistro": "正在启动发行版",
+        "checkingAgents": "正在查找智能体"
       },
       "wslNoAgent": {
         "field": "{{distro}} 中没有智能体",
@@ -31886,7 +31930,6 @@
       "onHost": "在 {{host}} 上",
       "title": "聊天",
       "search": "搜索聊天和工作者",
-      "empty": "支线聊天、Slack 和 Linear 话题以及自动化运行都会显示在这里，并附带各自启动的工作者",
       "handedOverInline": "已移交",
       "fromClosedChatInline": "来自已关闭的聊天",
       "newTag": "新",
@@ -31919,7 +31962,8 @@
         "you": "你",
         "everyone": "所有人"
       },
-      "kindConnector": "{{source}} 聊天"
+      "kindConnector": "{{source}} 聊天",
+      "emptyHint": "新聊天、自动化运行及其工作者会显示在这里。"
     },
     "items": {
       "view": {
@@ -32052,7 +32096,8 @@
         "needsYou": "暂无事项需要你",
         "title": "还没有事项",
         "short": "还没有事项。当 {{bot}} 接手任务时，会显示在这里",
-        "person": "没有来自 {{name}} 的事项。"
+        "person": "没有来自 {{name}} 的事项。",
+        "openHome": "打开主聊天"
       },
       "field": {
         "chat": "聊天",
@@ -32637,7 +32682,6 @@
       "pausedMatches_one": "{{count}} 个已暂停的匹配项",
       "pausedMatches_other": "{{count}} 个已暂停的匹配项",
       "showPaused": "显示已暂停的 bots",
-      "show": "显示",
       "matchCount_one": "{{count}} 个匹配项",
       "matchCount_other": "{{count}} 个匹配项",
       "announcement": "{{matches}}。{{paused}}"
@@ -32967,7 +33011,7 @@
       "startAConversationWithThisGroupMentionBots": "开始与此群组对话。使用 @名称 或 @everyone 提及 bots",
       "repliesValue": "回复：{{value0}}",
       "repliesPrefix": "回复：",
-      "whoAnswers": "谁来回复你的消息",
+      "whoAnswers": "默认由谁回复",
       "peerAsked": "{{from}} 向 {{to}} 提问",
       "peerTold": "{{from}} 通知了 {{to}}",
       "peerFollowedUp": "{{bot}} 跟进了",
@@ -33044,7 +33088,8 @@
       "renameThreadNeedsHostUpdate": "需要先更新 {{host}} 上的 Orca，才能重命名话题",
       "pickLocalBot": "选择本机上的 bot",
       "claimWindowFailed": "无法将此分组添加到此窗口。",
-      "attachmentsHostUnreachable": "无法连接到 {{host}}。请检查它是否在线且已连接，然后重试。"
+      "attachmentsHostUnreachable": "无法连接到 {{host}}。请检查它是否在线且已连接，然后重试。",
+      "needsTwo": "请先创建至少两个 bot，再创建群组。"
     },
     "settingsView": {
       "project": "项目",
@@ -33602,7 +33647,6 @@
       "removePath": "移除 {{name}}",
       "sendStep": "把这条消息发给旧 bot",
       "copied": "已复制",
-      "seeMessage": "查看消息",
       "addStep": "添加它生成的文件夹",
       "replyLabel": "它的回复",
       "rowDetail": "{{app}} {{kind}}",
@@ -33610,7 +33654,8 @@
       "import": "导入",
       "importing": "导入中…",
       "fromExport": "使用导出副本",
-      "chooseExport": "选择文件夹，或将导出的文件拖放到此处。"
+      "chooseExport": "选择文件夹，或将导出的文件拖放到此处。",
+      "preview": "预览"
     },
     "avatar": {
       "intake": {
@@ -33642,7 +33687,7 @@
         "agent": "使用 {{agent}} 生成",
         "closeAnytime": "可随时关闭",
         "failedFor": "无法为 {{name}} 生成头像",
-        "needsAgent": "需要登录 Codex 或 Grok。"
+        "setupAgents": "请设置 Codex、Grok 或 Antigravity 以生成图片。"
       }
     },
     "section": {
@@ -33650,7 +33695,6 @@
       "scrollRight": "向右滚动 · 隐藏 {{amount}} 个",
       "title": "Bots",
       "newBot": "新建 bot",
-      "startFromScratch": "从空白开始",
       "emptyCardTitle": "你的 AI 队友",
       "emptySkip": "跳过",
       "expand": "展开 Bots",
@@ -33658,7 +33702,9 @@
       "summary": "{{action}}，{{total}} 个 bot，{{attention}} 个需要你，{{unread}} 个未读，{{working}} 个工作中",
       "new": "新建 bot 或群组",
       "expandAll": "展开所有 bots",
-      "collapseAll": "折叠所有 bots"
+      "collapseAll": "折叠所有 bots",
+      "emptyCardDetail": "分配任务或安排定时工作。",
+      "skipHint": "在这台电脑上停用 bot"
     },
     "agentSwitch": {
       "title": "将 {{name}} 切换到 {{agent}}？",

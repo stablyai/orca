@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto'
 import {
   chmodSync,
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -22,6 +23,7 @@ import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { gzipSync } from 'node:zlib'
 import { verifyNativeBinaryFormat } from '../native-build/native-binary-format.mjs'
+import { mergePortableAotOrderFiles, supportsBunAotOrder } from './bun-aot-order-file.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..')
 const argv = process.argv.slice(2)
@@ -39,6 +41,33 @@ const shouldSmoke = argv.includes('--smoke')
 const disableTrim = argv.includes('--no-trim')
 const keepFunctionSource = argv.includes('--keep-function-source')
 const isReleaseAsset = argv.includes('--release-asset')
+const recordOrder = argv.includes('--record-order')
+const disableAotOrder = argv.includes('--no-aot-order')
+const defaultOrderFilePath = join(ROOT, 'config/scripts/desktop-build/orca-runtime-aot.order')
+const hasExplicitOrderFlag = argv.includes('--aot-order')
+const rawExplicitOrderArg = argValue('--aot-order')
+if (hasExplicitOrderFlag && (!rawExplicitOrderArg || rawExplicitOrderArg.startsWith('--'))) {
+  throw new Error('--aot-order requires a file path (pass ./--name if the file starts with --).')
+}
+const explicitOrderFilePath = rawExplicitOrderArg ? resolve(rawExplicitOrderArg) : null
+const orderFilePath = explicitOrderFilePath ?? defaultOrderFilePath
+const bunSupportsOrder = supportsBunAotOrder(bunExecutable, ROOT)
+if (
+  explicitOrderFilePath &&
+  !recordOrder &&
+  !disableAotOrder &&
+  !existsSync(explicitOrderFilePath)
+) {
+  throw new Error(`--aot-order profile not found: ${explicitOrderFilePath}`)
+}
+const useAotOrder =
+  !recordOrder && !disableAotOrder && existsSync(orderFilePath) && bunSupportsOrder
+if (recordOrder && process.platform !== 'linux') {
+  throw new Error('--record-order is only supported on Linux (Bun --aot-record-order limitation).')
+}
+if (recordOrder && !bunSupportsOrder) {
+  throw new Error('--record-order requires Bun 1.5.0 or newer.')
+}
 const exeSuffix = process.platform === 'win32' ? '.exe' : ''
 const binaryFileName = isReleaseAsset
   ? `orca-runtime-${process.platform}-${process.arch}${exeSuffix}`
@@ -59,13 +88,16 @@ const { version: cliVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json
 
 const buildHashPath = join(outDir, '.build-hash')
 const sha256Path = `${runtimeBinPath}.sha256`
-mkdirSync(outDir, { recursive: true })
-rmSync(runtimeBinPath, { force: true })
-rmSync(sha256Path, { force: true })
-rmSync(buildHashPath, { force: true })
+if (!recordOrder) {
+  mkdirSync(outDir, { recursive: true })
+  rmSync(runtimeBinPath, { force: true })
+  rmSync(sha256Path, { force: true })
+  rmSync(buildHashPath, { force: true })
+}
 
-// Stage in a separate temp dir when --smoke is enabled so outDir has zero assets until smoke passes.
-const stageDir = shouldSmoke ? mkdtempSync(join(tmpdir(), 'orca-desktop-bun-aot-stage-')) : null
+// Stage in a separate temp dir when --smoke or --record-order is enabled so outDir has zero assets until validated.
+const stageDir =
+  shouldSmoke || recordOrder ? mkdtempSync(join(tmpdir(), 'orca-desktop-bun-aot-stage-')) : null
 const buildBinPath = stageDir ? join(stageDir, binaryFileName) : runtimeBinPath
 
 const externalModules = ['electron', 'node-pty', '@parcel/watcher', 'fsevents', 'cpu-features']
@@ -79,6 +111,8 @@ const bunArgs = [
   '--no-compile-autoload-bunfig',
   '--aot',
   '--aot-allow-code-from-disk',
+  ...(recordOrder ? ['--aot-record-order'] : []),
+  ...(useAotOrder ? [`--aot-order=${orderFilePath}`] : []),
   ...(disableTrim ? [] : ['--trim']),
   ...(keepFunctionSource ? [] : ['--no-compile-function-source']),
   '--define',
@@ -158,8 +192,15 @@ try {
   const rawMb = (statSync(buildBinPath).size / (1024 * 1024)).toFixed(1)
   const gzipMb = (gzipSync(binaryBytes, { level: 6 }).length / (1024 * 1024)).toFixed(1)
 
-  if (shouldSmoke) {
+  if (shouldSmoke || recordOrder) {
     const isolatedCwd = mkdtempSync(join(tmpdir(), 'orca-desktop-bun-aot-smoke-'))
+    const orderOutDir = recordOrder ? join(isolatedCwd, 'aot-orders') : null
+    if (orderOutDir) {
+      mkdirSync(orderOutDir, { recursive: true })
+    }
+    const orderEnv = (name) =>
+      orderOutDir ? { BUN_AOT_ORDER_OUT: join(orderOutDir, `${name}.order`) } : {}
+    const probeTimeoutMs = recordOrder ? 60_000 : 15_000
     try {
       const runProbe = (label, args, extraEnv = {}) => {
         const start = performance.now()
@@ -167,7 +208,7 @@ try {
           cwd: isolatedCwd,
           encoding: 'utf8',
           env: { ...process.env, ...extraEnv },
-          timeout: 30_000
+          timeout: recordOrder ? 60_000 : 30_000
         })
         const ms = (performance.now() - start).toFixed(1)
         if (res.error || res.status !== 0) {
@@ -178,7 +219,7 @@ try {
         return { res, ms }
       }
 
-      const directVer = runProbe('orca-runtime --version', ['--version'])
+      const directVer = runProbe('orca-runtime --version', ['--version'], orderEnv('cli'))
       if (directVer.res.stdout.trim() !== cliVersion) {
         throw new Error(
           `orca-runtime --version mismatch: expected ${cliVersion}, got ${directVer.res.stdout.trim()}`
@@ -197,12 +238,12 @@ try {
       const daemonCheck = runProbe(
         'orca-runtime --orca-internal-child daemon-entry (load-check)',
         ['--orca-internal-child', 'daemon-entry'],
-        { ORCA_DAEMON_ENTRY_LOAD_CHECK: '1' }
+        { ORCA_DAEMON_ENTRY_LOAD_CHECK: '1', ...orderEnv('daemon') }
       )
       const relayCheck = runProbe(
         'orca-runtime --orca-internal-child daemon-relay-entry (load-check)',
         ['--orca-internal-child', 'daemon-relay-entry'],
-        { ORCA_DAEMON_ENTRY_LOAD_CHECK: '1' }
+        { ORCA_DAEMON_ENTRY_LOAD_CHECK: '1', ...orderEnv('relay') }
       )
       const backendStart = performance.now()
       const backendUserData = join(isolatedCwd, 'backend-user-data')
@@ -210,7 +251,8 @@ try {
       await new Promise((resolveBackend, rejectBackend) => {
         const child = spawn(buildBinPath, ['--orca-internal-child', 'backend-entry'], {
           cwd: isolatedCwd,
-          stdio: ['ignore', 'ignore', 'pipe', 'ipc']
+          stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+          env: { ...process.env, ...orderEnv('backend') }
         })
         let stderr = ''
         let settled = false
@@ -230,7 +272,7 @@ try {
         }
         const timer = setTimeout(() => {
           settle('SIGKILL', new Error(`backend-entry IPC smoke timed out. stderr=${stderr}`))
-        }, 15_000)
+        }, probeTimeoutMs)
         child.once('error', (error) => {
           settle('SIGKILL', new Error(`backend-entry spawn error: ${error.message}`))
         })
@@ -293,7 +335,8 @@ try {
       await new Promise((resolveUtility, rejectUtility) => {
         const child = spawn(buildBinPath, ['--orca-internal-child', 'utility-worker-host-entry'], {
           cwd: isolatedCwd,
-          stdio: ['ignore', 'ignore', 'pipe', 'ipc']
+          stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+          env: { ...process.env, ...orderEnv('utility') }
         })
         let stderr = ''
         let settled = false
@@ -316,7 +359,7 @@ try {
             'SIGKILL',
             new Error(`utility-worker-host-entry smoke timed out. stderr=${stderr}`)
           )
-        }, 15_000)
+        }, probeTimeoutMs)
         child.once('error', (error) => {
           settle('SIGKILL', new Error(`utility-worker-host-entry spawn error: ${error.message}`))
         })
@@ -377,7 +420,8 @@ try {
               XDG_DATA_HOME: join(isolatedCwd, 'xdg-data'),
               XDG_CONFIG_HOME: join(isolatedCwd, 'xdg-config'),
               APPDATA: join(isolatedCwd, 'appdata'),
-              LOCALAPPDATA: join(isolatedCwd, 'localappdata')
+              LOCALAPPDATA: join(isolatedCwd, 'localappdata'),
+              ...orderEnv('scanner')
             }
           }
         )
@@ -402,7 +446,7 @@ try {
             'SIGKILL',
             new Error(`session-scanner-service-entry smoke timed out. stderr=${stderr}`)
           )
-        }, 15_000)
+        }, probeTimeoutMs)
         child.once('error', (error) => {
           settle(
             'SIGKILL',
@@ -470,6 +514,20 @@ try {
       console.log(
         `[build-desktop-bun-aot] Smoke PASSED: cli=${directVer.ms}ms, internal-cli=${cliVer.ms}ms, daemon-load=${daemonCheck.ms}ms, relay-load=${relayCheck.ms}ms, backend-usage-ready=${backendMs}ms, utility-worker-load=${utilityMs}ms, scanner-search=${scannerMs}ms`
       )
+      if (orderOutDir) {
+        const orderInputs = [
+          join(orderOutDir, 'daemon.order'),
+          join(orderOutDir, 'scanner.order'),
+          join(orderOutDir, 'backend.order'),
+          join(orderOutDir, 'utility.order'),
+          join(orderOutDir, 'relay.order'),
+          join(orderOutDir, 'cli.order')
+        ]
+        const summary = mergePortableAotOrderFiles(orderInputs, orderFilePath)
+        console.log(
+          `[build-desktop-bun-aot] Recorded portable AOT order profile ${orderFilePath} (${summary.lineCount} lines, ${summary.moduleCount} modules, ${summary.functionCount} functions)`
+        )
+      }
     } finally {
       try {
         rmSync(isolatedCwd, { recursive: true, force: true })
@@ -479,14 +537,16 @@ try {
     }
   }
 
-  promoteBinary(buildBinPath, runtimeBinPath)
-  writeFileSync(buildHashPath, `${buildHash}\n`)
-  if (isReleaseAsset) {
-    writeFileSync(sha256Path, `${fullSha256}  ${binaryFileName}\n`)
+  if (!recordOrder) {
+    promoteBinary(buildBinPath, runtimeBinPath)
+    writeFileSync(buildHashPath, `${buildHash}\n`)
+    if (isReleaseAsset) {
+      writeFileSync(sha256Path, `${fullSha256}  ${binaryFileName}\n`)
+    }
+    console.log(
+      `[build-desktop-bun-aot] Built ${runtimeBinPath} in ${(compileMs / 1000).toFixed(1)}s (raw=${rawMb}MB, gzip=${gzipMb}MB, trim=${disableTrim ? 'off' : 'on'}, aotOrder=${useAotOrder ? 'on' : 'off'}, buildHash=${buildHash})`
+    )
   }
-  console.log(
-    `[build-desktop-bun-aot] Built ${runtimeBinPath} in ${(compileMs / 1000).toFixed(1)}s (raw=${rawMb}MB, gzip=${gzipMb}MB, trim=${disableTrim ? 'off' : 'on'}, buildHash=${buildHash})`
-  )
 } finally {
   if (stageDir) {
     try {

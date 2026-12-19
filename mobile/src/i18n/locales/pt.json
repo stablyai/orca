@@ -556,7 +556,13 @@
       "scheduling": "Agendando",
       "scheduled": "Agendado",
       "opensDetails": "Abre os detalhes",
-      "loadedSkill": "Skill {{value0}} carregada"
+      "loadedSkill": "Skill {{value0}} carregada",
+      "checkingSubagents": "Verificando subagentes",
+      "checkedSubagents": "Subagentes verificados",
+      "stoppingSubagent": "Parando um subagente",
+      "stoppedSubagent": "Subagente parado",
+      "stoppingSubagents": "Parando todos os subagentes",
+      "stoppedSubagents": "Todos os subagentes parados"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Tentar carregar mensagem completa",

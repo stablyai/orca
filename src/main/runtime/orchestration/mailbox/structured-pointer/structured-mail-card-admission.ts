@@ -29,7 +29,7 @@ import type { StructuredPointerTarget } from './structured-mailbox-pointer-deliv
 import { readReportItems } from './structured-mail-report-items'
 import type { StructuredMailRetryHooks } from '../structured-mail/structured-mail-start-retry'
 import { restoredMailNeedsRunningAgent } from './restored-mail-admission'
-import { isStructuredMailResend, wakeParkedStructuredMail } from './structured-mail-park-wake'
+import { isStructuredMailResend, wakeParkedStructuredMailRetry } from './structured-mail-park-wake'
 
 export type StructuredMailAdmitStep = 'next' | 'park' | 'split'
 
@@ -64,7 +64,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   input: readonly MessageRow[] | readonly mailCustody.StructuredMailResend[],
   senderSnapshot: SenderSnapshotResolver,
   admissionCache?: StructuredMailAdmissionCache,
-  options?: { fitPrefix?: boolean; attempted?: (message: MessageRow) => void }
+  options?: { fitPrefix?: boolean; passiveOnly?: boolean; attempted?: (m: MessageRow) => void }
 ): Promise<StructuredMailAdmitStep> {
   const sessionId = target.sessionId
   const again = isStructuredMailResend(input) ? input : null
@@ -81,8 +81,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     !ctx.deps.host.mailHeld?.(sessionId, mailboxHandle) &&
     !restoredMailNeedsRunningAgent(mailboxHandle)
   const wakePark = (final = false) =>
-    canRetryStart() &&
-    wakeParkedStructuredMail({
+    wakeParkedStructuredMailRetry(canRetryStart(), {
       wakeQueue: ctx.deps.host.wakeQueue,
       redeliver: ctx.redeliver,
       currentFence: () => ctx.deps.host.currentFence(sessionId),
@@ -90,10 +89,9 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       sessionId,
       mailboxHandle
     })
-  const retryRefusal = () =>
-    !again && !restoredMailNeedsRunningAgent(mailboxHandle)
-      ? ctx.deps.escalationAdmission
-      : undefined
+  const retryable = !again && !restoredMailNeedsRunningAgent(mailboxHandle)
+  const retryRefusal = () => (retryable ? ctx.deps.escalationAdmission : undefined)
+
   // Read before the fence, so a slow item read cannot leave the send a stale one; it never stops the send.
   const reportItems = await readReportItems(ctx, db, members)
   const fence = ctx.deps.host.currentFence(sessionId)
@@ -214,8 +212,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     if (db.reserveStructuredMailSend(attempt, previous, whole, !isEscalation)) {
       attempts.push(attempt)
       if (isEscalation) {
-        escalationIds ??= new Set()
-        escalationIds.add(message.id)
+        ;(escalationIds ??= new Set()).add(message.id)
       }
     }
   }
@@ -246,6 +243,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     operationId,
     expectedRuntimeFence: fence,
     mailboxHandle,
+    passiveOnly: options?.passiveOnly,
     body,
     stillOwed: () => {
       // Every message of the card, one by one: a check that took one makes the card obsolete.

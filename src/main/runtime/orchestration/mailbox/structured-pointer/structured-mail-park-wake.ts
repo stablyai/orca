@@ -34,3 +34,13 @@ export function wakeParkedStructuredMail(input: {
   )
   scheduleRefused?.()
 }
+
+/** Park wake for card admission: skip when the chat cannot retry a start, else wake and redeliver. */
+export function wakeParkedStructuredMailRetry(
+  allowed: boolean,
+  input: Parameters<typeof wakeParkedStructuredMail>[0]
+): void {
+  if (allowed) {
+    wakeParkedStructuredMail(input)
+  }
+}
