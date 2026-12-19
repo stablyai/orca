@@ -14,6 +14,14 @@ export const OptionalLinearTemplateId = lazyZodSchema(() =>
   z.string().trim().min(1, 'Invalid template ID').optional()
 )
 
+const OptionalLinearProjectId = lazyZodSchema(() =>
+  z.string().trim().min(1, 'Invalid project ID').nullable().optional()
+)
+
+const OptionalLinearAssigneeId = lazyZodSchema(() =>
+  z.string().trim().min(1, 'Invalid assignee ID').nullable().optional()
+)
+
 export const Connect = lazyZodSchema(() =>
   z.object({
     apiKey: requiredString('Invalid API key')
@@ -54,10 +62,10 @@ export const CreateIssue = lazyZodSchema(() =>
       description: OptionalString,
       workspaceId: OptionalString,
       parentIssueId: OptionalString,
-      projectId: z.union([z.string(), z.null()]).optional(),
+      projectId: OptionalLinearProjectId,
       stateId: OptionalString,
       priority: LinearPriority,
-      assigneeId: z.union([z.string(), z.null()]).optional(),
+      assigneeId: OptionalLinearAssigneeId,
       labelIds: LinearLabelIds,
       templateId: OptionalLinearTemplateId,
       useDefaultTemplate: z.boolean().optional()

@@ -65,7 +65,7 @@ export function useLinearIssueCreationForm(
           }
           const previous = current.runtime === runtime ? current : handoff(current, runtime)
           const next = typeof value === 'function' ? value(previous[key]) : value
-          if (Object.is(next, previous[key])) {
+          if (Object.is(next, previous[key]) && !extra) {
             return previous
           }
           return {

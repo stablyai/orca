@@ -68,12 +68,16 @@ export class RuntimeLinearSaveFieldCommands extends RuntimeLinearTaskFieldComman
       dueDate?: string
       labels?: string[]
       projectInput?: string
+      templateId?: string
+      useDefaultTemplate?: boolean
     },
     team: { id: string; workspaceId: string },
     signal?: AbortSignal
   ): Promise<LinearCreateFieldIntent> {
     signal?.throwIfAborted()
-    const fields: LinearCreateFieldIntent = {}
+    const fields: LinearCreateFieldIntent = {
+      templateApplied: params.templateId !== undefined || params.useDefaultTemplate !== false
+    }
     if (params.state) {
       const states = await this.getLinearTeamStatesForWrite(team.id, team.workspaceId, signal)
       const state = this.resolveLinearAgentState(params.state, states)

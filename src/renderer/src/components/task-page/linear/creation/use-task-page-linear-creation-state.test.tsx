@@ -106,6 +106,23 @@ it('omits the auto-selected status of the new team when the user has not chosen 
   ])
 })
 
+it('sends the displayed auto-selected status when the user explicitly clicks it', async () => {
+  states.set('A', Promise.resolve([todo('a-todo')]))
+  const { result } = renderHook(() =>
+    useTaskPageLinearIssueCreation({ ...model, ...useTaskPageLinearCreationState(model) })
+  )
+  act(() => {
+    result.current.setNewLinearIssueOpen(true)
+    result.current.setNewLinearIssueTitle('Fix it')
+  })
+  await waitFor(() => expect(result.current.newLinearIssueStateId).toBe('a-todo'))
+
+  act(() => result.current.setNewLinearIssueStateId('a-todo'))
+  expect(result.current.newLinearIssueStateTouched).toBe(true)
+  await act(() => result.current.handleCreateNewLinearIssue())
+  expect(sent[0]).toMatchObject({ stateId: 'a-todo' })
+})
+
 it('omits untouched picker defaults and sends explicit overrides', async () => {
   states.set('A', Promise.resolve([todo('a-todo'), { ...todo('a-doing'), type: 'started' }]))
   const { result } = renderHook(() =>

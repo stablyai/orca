@@ -64,7 +64,10 @@ export class RuntimeLinearCreateCommands extends RuntimeLinearSaveFieldCommands 
           parent,
           signal
         )
-        const createFields = await this.resolveLinearCreateFields(params, team, signal)
+        const createFields = {
+          ...(await this.resolveLinearCreateFields(params, team, signal)),
+          templateApplied: params.templateId !== undefined || params.useDefaultTemplate !== false
+        }
         const parentId = parent?.issue.id ?? null
         const existing =
           params.writeId !== undefined
@@ -121,7 +124,9 @@ export class RuntimeLinearCreateCommands extends RuntimeLinearSaveFieldCommands 
                   parent,
                   title: params.title,
                   bodyRequired: params.body !== undefined,
-                  createFields
+                  createFields,
+                  templateId: params.templateId,
+                  useDefaultTemplate: params.useDefaultTemplate
                 }),
               options.signal
             )
@@ -137,6 +142,8 @@ export class RuntimeLinearCreateCommands extends RuntimeLinearSaveFieldCommands 
           title: params.title,
           bodyRequired: params.body !== undefined,
           createFields,
+          templateId: params.templateId,
+          useDefaultTemplate: params.useDefaultTemplate,
           cause
         }),
       cancellation

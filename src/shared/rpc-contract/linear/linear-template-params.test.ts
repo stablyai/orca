@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CreateIssue } from './linear-params'
 import { LinearIssueCreate } from './linear-agent-access-params'
 
-describe('Linear template ID params', () => {
+describe('Linear create params', () => {
   it.each([
     ['CreateIssue', CreateIssue, { teamId: 'team-1', title: 'Title' }],
     ['LinearIssueCreate', LinearIssueCreate, { title: 'Title' }]
@@ -27,4 +27,26 @@ describe('Linear template ID params', () => {
       schema.safeParse({ ...base, templateId: 'template-1', useDefaultTemplate: true }).success
     ).toBe(false)
   })
+})
+
+describe('CreateIssue project and assignee IDs', () => {
+  const base = { teamId: 'team-1', title: 'Title' }
+
+  it.each(['projectId', 'assigneeId'] as const)(
+    'rejects blank and non-string %s values while preserving explicit null and trimming strings',
+    (field) => {
+      const message = field === 'projectId' ? 'Invalid project ID' : 'Invalid assignee ID'
+      for (const value of ['', '   ']) {
+        const result = CreateIssue.safeParse({ ...base, [field]: value })
+        expect(result.success).toBe(false)
+        expect(result.error?.issues[0]?.message).toBe(message)
+      }
+      for (const value of [42, true]) {
+        expect(CreateIssue.safeParse({ ...base, [field]: value }).success).toBe(false)
+      }
+      expect(CreateIssue.parse({ ...base, [field]: null })[field]).toBeNull()
+      expect(CreateIssue.parse({ ...base, [field]: '  id-1  ' })[field]).toBe('id-1')
+      expect(CreateIssue.parse(base)[field]).toBeUndefined()
+    }
+  )
 })

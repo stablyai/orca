@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { LinearIssueWriteRecord } from '../../../linear/issues/linear-issue-write-support'
+import {
+  LinearWriteFailure,
+  type LinearIssueWriteRecord
+} from '../../../linear/issues/linear-issue-write-support'
 
 const { createIssueForAgentMock, getIssueByUuidForAgentMock } = vi.hoisted(() => ({
   createIssueForAgentMock: vi.fn(),
@@ -54,7 +57,18 @@ function stubCreateResolution(commands: RuntimeLinearCreateCommands): void {
     name: 'Engineering',
     workspaceId: 'workspace-1'
   })
-  vi.spyOn(commands, 'resolveLinearCreateFields').mockResolvedValue({ labelIds: ['manual'] })
+  vi.spyOn(commands, 'resolveLinearCreateFields').mockImplementation(async (params) => ({
+    labelIds: ['manual'],
+    templateApplied: params.templateId !== undefined || params.useDefaultTemplate !== false
+  }))
+}
+
+function failUnconfirmedCreate(): void {
+  createIssueForAgentMock.mockImplementation(async (...args: unknown[]) => {
+    const options = args[4] as { beforeInvoke?: () => void }
+    options.beforeInvoke?.()
+    throw new LinearWriteFailure('unconfirmed', 'lost response')
+  })
 }
 
 describe('RuntimeLinearCreateCommands label confirmation', () => {
@@ -114,7 +128,8 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
 
     expect(
       commands.linearCreatedIssueMatchesIntent(createdIssue(['template']), {
-        labelIds: ['manual']
+        labelIds: ['manual'],
+        templateApplied: true
       })
     ).toBe(false)
     await expect(
@@ -127,5 +142,81 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
       })
     ).rejects.toMatchObject({ code: 'linear_invalid_write_id' })
     expect(createIssueForAgentMock).not.toHaveBeenCalled()
+  })
+
+  it('requires exact labels when templates were opted out', async () => {
+    const commands = createCommands()
+    stubCreateResolution(commands)
+    expect(
+      commands.linearCreatedIssueMatchesIntent(createdIssue(['manual', 'template']), {
+        labelIds: ['manual'],
+        templateApplied: false
+      })
+    ).toBe(false)
+    expect(
+      commands.linearCreatedIssueMatchesIntent(createdIssue(['manual']), {
+        labelIds: ['manual'],
+        templateApplied: false
+      })
+    ).toBe(true)
+    getIssueByUuidForAgentMock.mockResolvedValue(createdIssue(['manual', 'template']))
+
+    await expect(
+      commands.linearIssueCreate({
+        title: 'Title',
+        teamInput: 'ENG',
+        labels: ['manual'],
+        useDefaultTemplate: false,
+        writeId: WRITE_ID
+      })
+    ).rejects.toMatchObject({ code: 'linear_invalid_write_id' })
+  })
+
+  it('pins an explicit template ID into the unconfirmed retry command', async () => {
+    const commands = createCommands()
+    stubCreateResolution(commands)
+    failUnconfirmedCreate()
+
+    await expect(
+      commands.linearIssueCreate({
+        title: 'Title',
+        teamInput: 'ENG',
+        templateId: 'template-1',
+        writeId: WRITE_ID
+      })
+    ).rejects.toMatchObject({
+      code: 'linear_write_unconfirmed',
+      data: {
+        templateId: 'template-1',
+        nextSteps: [expect.stringContaining('--template=template-1')]
+      }
+    })
+  })
+
+  it('pins --no-default-template into the unconfirmed retry command', async () => {
+    const commands = createCommands()
+    stubCreateResolution(commands)
+    failUnconfirmedCreate()
+
+    let error: unknown
+    try {
+      await commands.linearIssueCreate({
+        title: 'Title',
+        teamInput: 'ENG',
+        useDefaultTemplate: false,
+        writeId: WRITE_ID
+      })
+    } catch (caught) {
+      error = caught
+    }
+    expect(error).toMatchObject({
+      code: 'linear_write_unconfirmed',
+      data: {
+        useDefaultTemplate: false,
+        nextSteps: [expect.stringContaining('--no-default-template')]
+      }
+    })
+    const nextSteps = (error as { data?: { nextSteps?: string[] } }).data?.nextSteps ?? []
+    expect(nextSteps[0]).not.toContain('--template=')
   })
 })

@@ -9,6 +9,7 @@ import {
   sanitizeLinearErrorMessage
 } from '../../../linear/issues/context/linear-access-errors'
 import type { LinearCreateFieldIntent } from './linear-create-field-intent'
+import { sameStringSet } from './linear-label-id-equality'
 import { RuntimeLinearCommentLookupCommands } from './runtime-linear-comment-lookup-commands'
 
 export class RuntimeLinearDedupeCommands extends RuntimeLinearCommentLookupCommands {
@@ -232,10 +233,13 @@ export class RuntimeLinearDedupeCommands extends RuntimeLinearCommentLookupComma
       return false
     }
     const issueLabelIds = issue.labelIds ?? issue.labels?.map((label) => label.id) ?? []
-    const issueLabelSet = new Set(issueLabelIds)
-    // Why: Linear merges template labels with manually supplied labels on create.
-    if (intent.labelIds !== undefined && !intent.labelIds.every((id) => issueLabelSet.has(id))) {
-      return false
+    if (intent.labelIds !== undefined) {
+      if (!intent.templateApplied) {
+        return sameStringSet(issueLabelIds, intent.labelIds)
+      }
+      // Why: Linear merges template labels with manually supplied labels on create.
+      const issueLabelSet = new Set(issueLabelIds)
+      return intent.labelIds.every((id) => issueLabelSet.has(id))
     }
     return true
   }

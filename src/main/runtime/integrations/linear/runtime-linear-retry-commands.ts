@@ -20,6 +20,8 @@ export class RuntimeLinearRetryCommands extends RuntimeLinearCommandBase {
       url?: string
       bodyRequired?: boolean
       createFields?: LinearCreateFieldIntent
+      templateId?: string
+      useDefaultTemplate?: boolean
       cause?: string
     } = {}
   ): LinearAgentAccessError {
@@ -36,10 +38,13 @@ export class RuntimeLinearRetryCommands extends RuntimeLinearCommandBase {
             ...(extra.parent
               ? [`--parent=${this.commandToken(extra.parent.issue.identifier, 'PARENT_ISSUE')}`]
               : []),
-            ...(extra.team
-              ? [`--team=${this.commandToken(extra.team.key, 'TEAM_KEY')}`]
-              : []
-            ).concat(this.linearCreateFieldRetryTokens(extra.createFields))
+            ...(extra.team ? [`--team=${this.commandToken(extra.team.key, 'TEAM_KEY')}`] : []),
+            ...(extra.templateId !== undefined
+              ? [`--template=${this.commandToken(extra.templateId, 'TEMPLATE_ID')}`]
+              : extra.useDefaultTemplate === false
+                ? ['--no-default-template']
+                : []),
+            ...this.linearCreateFieldRetryTokens(extra.createFields)
           ].join(' ')
         : [
             `orca linear ${verb === 'attach' ? 'attach' : 'comment add'}`,
@@ -70,6 +75,8 @@ export class RuntimeLinearRetryCommands extends RuntimeLinearCommandBase {
         team: extra.team ? { id: extra.team.id, key: extra.team.key } : undefined,
         parentIdentifier: extra.parent?.issue.identifier,
         createFields: extra.createFields,
+        templateId: extra.templateId,
+        useDefaultTemplate: extra.useDefaultTemplate,
         nextSteps: [
           `${retryPrefix}etry once with the pinned command: \`${pinned}\`.${payloadNote}`
         ],

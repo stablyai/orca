@@ -130,7 +130,9 @@ export function TaskPageLinearFilters({
             availableTeams.find((team) => team.workspaceId === selectedLinearProject?.workspaceId)
               ?.id
           setNewLinearIssueTeamId(projectTeamId ?? availableTeams[0]?.id ?? null)
-          setNewLinearIssueProjectId(selectedLinearProject?.id ?? null)
+          if (selectedLinearProject?.id) {
+            setNewLinearIssueProjectId(selectedLinearProject.id)
+          }
           setNewLinearIssueOpen(true)
         }}
       />

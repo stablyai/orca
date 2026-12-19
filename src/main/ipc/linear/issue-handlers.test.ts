@@ -2,12 +2,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IpcMainInvokeEvent } from 'electron'
 import type { IpcHandleListener, IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
-const { createIssueMock } = vi.hoisted(() => ({ createIssueMock: vi.fn() }))
+const { createIssueMock, fakeClient } = vi.hoisted(() => {
+  const createIssueMock = vi.fn()
+  const fakeClient = { createIssue: createIssueMock, client: { rawRequest: vi.fn() } }
+  return { createIssueMock, fakeClient }
+})
 
-vi.mock('../../linear/issues/linear-issue-mutations', () => ({
-  createIssue: createIssueMock,
-  updateIssue: vi.fn()
+vi.mock('../../linear/accounts/linear-account-client', () => ({
+  getClients: async () => [
+    { workspace: { id: 'workspace-1' }, client: fakeClient, credential: {} }
+  ],
+  isAuthError: () => false
 }))
+vi.mock('../../linear/accounts/linear-token-store', () => ({ clearToken: vi.fn(async () => {}) }))
+vi.mock('../../linear/requests/linear-sdk', () => ({ createLinearClient: () => fakeClient }))
 
 import { registerLinearIssueHandlers } from './issue-handlers'
 
@@ -24,47 +32,66 @@ function createHandler(): (args: unknown) => Promise<unknown> {
   return (args) => Promise.resolve(listener(event, args))
 }
 
+function lastCreateInput(): Record<string, unknown> {
+  const call = createIssueMock.mock.calls.at(-1)
+  if (!call) {
+    throw new Error('Linear createIssue was not called')
+  }
+  return call[0] as Record<string, unknown>
+}
+
 describe('linear:createIssue argument boundaries', () => {
   beforeEach(() => {
     createIssueMock.mockReset()
-    createIssueMock.mockResolvedValue({
-      ok: true,
-      id: 'issue-1',
-      identifier: 'ENG-1',
-      title: 'Title',
-      url: 'https://linear.app/acme/issue/ENG-1'
+    createIssueMock.mockImplementation(async (input: Record<string, unknown>) => ({
+      success: true,
+      issue: Promise.resolve({
+        id: 'issue-1',
+        identifier: 'ENG-1',
+        title: input.title,
+        url: 'https://linear.app/acme/issue/ENG-1'
+      })
+    }))
+  })
+
+  it('omits project and assignee from the create payload when the caller omits them', async () => {
+    const invoke = createHandler()
+
+    await expect(invoke({ teamId: 'team-1', title: 'Title' })).resolves.toMatchObject({ ok: true })
+    const input = lastCreateInput()
+    expect(input).not.toHaveProperty('projectId')
+    expect(input).not.toHaveProperty('assigneeId')
+    expect(input.templateId).toBeUndefined()
+    expect(input.useDefaultTemplate).toBe(true)
+  })
+
+  it('preserves explicit null project and assignee clears in the create payload', async () => {
+    const invoke = createHandler()
+
+    await expect(
+      invoke({
+        teamId: 'team-1',
+        title: 'Title',
+        projectId: null,
+        assigneeId: null
+      })
+    ).resolves.toMatchObject({ ok: true })
+    const input = lastCreateInput()
+    expect(input.projectId).toBeNull()
+    expect(input.assigneeId).toBeNull()
+  })
+
+  it('rejects malformed project, assignee and template IDs before calling Linear', async () => {
+    const invoke = createHandler()
+
+    await expect(invoke({ teamId: 'team-1', title: 'Title', projectId: '   ' })).resolves.toEqual({
+      ok: false,
+      error: 'Invalid project ID'
     })
-  })
-
-  it('omits project and assignee when the caller omits them', async () => {
-    const invoke = createHandler()
-
-    await invoke({ teamId: 'team-1', title: 'Title' })
-
-    const options = createIssueMock.mock.calls.at(-1)?.[4] as Record<string, unknown>
-    expect(options).not.toHaveProperty('projectId')
-    expect(options).not.toHaveProperty('assigneeId')
-    expect(options.templateId).toBeUndefined()
-  })
-
-  it('preserves explicit null project and assignee overrides', async () => {
-    const invoke = createHandler()
-
-    await invoke({
-      teamId: 'team-1',
-      title: 'Title',
-      projectId: null,
-      assigneeId: null
+    await expect(invoke({ teamId: 'team-1', title: 'Title', assigneeId: '' })).resolves.toEqual({
+      ok: false,
+      error: 'Invalid assignee ID'
     })
-
-    const options = createIssueMock.mock.calls.at(-1)?.[4] as Record<string, unknown>
-    expect(options.projectId).toBeNull()
-    expect(options.assigneeId).toBeNull()
-  })
-
-  it('rejects malformed template IDs', async () => {
-    const invoke = createHandler()
-
     await expect(invoke({ teamId: 'team-1', title: 'Title', templateId: 42 })).resolves.toEqual({
       ok: false,
       error: 'Invalid template ID'
