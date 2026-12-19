@@ -4,6 +4,7 @@ import {
   type AgentChatPermissionMode
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
+  acpNonSelectorModeTakesLive,
   acpSharedLivePermissionModes,
   assertAutoPermissionOffered,
   isAutoPermissionOmitted,
@@ -16,8 +17,12 @@ import type { AcpStructuredTurns } from '../turns/acp-structured-turns'
 
 export type LivePermissionSession = Pick<
   AcpStructuredSession,
-  'spec' | 'connection' | 'options' | 'permissionModes' | 'permission' | 'launchArgsGrantFullAccess'
->
+  'spec' | 'options' | 'permissionModes' | 'permission' | 'launchArgsGrantFullAccess'
+> & {
+  connection: Pick<AcpStructuredSession['connection'], 'shared' | 'setConfigOption'> & {
+    readonly kept?: { readonly agentExited: boolean } | null
+  }
+}
 
 export type AcpDeferredPermissionHooks = {
   timeoutMs: number
@@ -220,7 +225,7 @@ export function acpModeTakesLive(
   }
   return session.spec.permissionModeConfig
     ? (sharedModes ?? session.permissionModes)?.[mode] !== undefined
-    : !session.launchArgsGrantFullAccess && mode !== 'auto'
+    : acpNonSelectorModeTakesLive(session, mode)
 }
 
 /** Settles once every mode write queued for this chat, including writes appended while waiting, has settled. */

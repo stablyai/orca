@@ -222,7 +222,8 @@ export function acpStructuredLaunchPart(
     const withInstructions = overlayLaunchEnvironment(
       afterSkill,
       process.platform,
-      instructions?.env
+      instructions?.env,
+      fullAccess ? spec.fullAccessEnv : undefined
     )
     const launched = withOpenCodeBackgroundCompactionEnv(withInstructions, {
       agent: spec.agent,
