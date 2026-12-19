@@ -15,11 +15,6 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import {
-  applyAgentPaneActivityFlags,
-  createAgentPaneActivityFlags,
-  rankWorktreeStatus
-} from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { worktreeCopyOwnerKey } from '@/store/slices/worktrees/metadata/worktree-copy-review-clear'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -37,7 +32,6 @@ export function WorktreeCardLineActivity({
   workspaceMenuEnabled: boolean
 }): React.JSX.Element | null {
   const menuScope = React.useContext(WorktreeContextMenuPortalScope)
-  const workspaceStatus = useWorktreeActivityStatus(worktreeId)
   const hasHostCopies = useAppStoreFields(['worktreesByRepo'], (state) => {
     const copies = findIndexedWorktrees(selectWorktreesByRepo(state), worktreeId)
     if (copies.length < 2) {
@@ -49,18 +43,8 @@ export function WorktreeCardLineActivity({
   const runtimeOwner = runtimeOwnerEnvironmentId?.trim()
   const activityHostId =
     hasHostCopies && runtimeOwner ? toRuntimeExecutionHostId(runtimeOwner) : executionHostId
+  const status = useWorktreeActivityStatus(worktreeId, hasHostCopies ? activityHostId : undefined)
   const agents = useWorktreeAgentRows(worktreeId, true, activityHostId)
-  let status = workspaceStatus
-  if (hasHostCopies) {
-    // The bare-ID rollup cannot attribute terminal titles or permission to one copy.
-    const flags = createAgentPaneActivityFlags()
-    for (const { entry, state } of agents) {
-      if (state === entry.state && !entry.restoredUnconfirmed) {
-        applyAgentPaneActivityFlags(flags, entry)
-      }
-    }
-    status = rankWorktreeStatus('active', flags)
-  }
   if (agents.length === 0 && status !== 'permission') {
     return null
   }
