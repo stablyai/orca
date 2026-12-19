@@ -283,8 +283,12 @@ it('reuses the decoded gallery URL past expiry until stepping to another entry',
   expect(copySrc()).toBe(url)
   // The captured images outlive their virtualized rows.
   rerender(<Chat messages={[]} loaded={['first', 'second']} />)
-  expireOriginals()
-  // The shown image stays readable while its file is read again, but offers no copy of old bytes.
+  act(() => invalidateLocalImageCache())
+  expect(copySrc()).toBeNull()
+  expect(dialog().querySelector('a[download]')?.hasAttribute('href')).toBe(false)
+  expect(annotate().getAttribute('aria-disabled')).toBe('true')
+  act(() => revokeAllPendingBlobUrls())
+  // The shown image stays readable while its file is read again.
   expect(resolveObjectURL(url)).toBeDefined()
   expect(copySrc()).toBeNull()
   expect(screen.getByRole('button', { name: 'Copy image' }).getAttribute('aria-disabled')).toBe(
@@ -360,6 +364,7 @@ it('keeps a decoded Markdown preview through refocus but only exports current by
   expireOriginals()
   expect(trigger.querySelector('img')).toBe(preview)
   expectCopy(null)
+  expect(dialog().querySelector('a[download]')?.hasAttribute('href')).toBe(false)
   await act(async () => reread.resolve(PNG))
   expect([...blobUrlCache.values()]).toEqual([url])
   expect(picture()).toBe(expanded)
@@ -388,7 +393,7 @@ it('tries an image again once a reread brings a new payload after one would not 
   expect(dialog().querySelector('img')).toBeNull()
   expect(copySrc()).toBeNull()
 
-  await act(async () => invalidateLocalImageCache())
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
   // The new payload is checked before it is drawn.
   const reread = await waitFor(loader)
   expect(reread.getAttribute('src')).not.toBe(first.getAttribute('src'))
@@ -499,6 +504,9 @@ it('names a Markdown image that fails in the viewer', () => {
   right()
   fireEvent.error(loader())
   expect(shown()).toBe('diagram.png')
+  expect(dialog().querySelector('[role=status]')?.textContent).toContain(
+    "Couldn't load diagram.png"
+  )
   expect(dialog().querySelector('img')).toBeNull()
   expect(dialog().textContent).toContain('diagram.png')
 })
@@ -574,4 +582,61 @@ it('keeps web images view-only in the image set and in a lone Markdown image', (
   expect(screen.getByRole('group', { name: 'Image controls' })).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Next image' })).toBeNull()
   expect(annotate().getAttribute('aria-disabled')).toBe('true')
+})
+
+it('keeps the gallery scope attached to the dialog and restores the opening thumbnail', async () => {
+  render(
+    <Chat
+      messages={Array.from({ length: 8 }, (_, at) => ({
+        id: String(at),
+        images: [0, 1, 2].map((offset) => image(`${at * 3 + offset}.png`))
+      }))}
+    />
+  )
+  open('10.png')
+  right()
+  expect(shown()).toBe('11.png')
+  expect(
+    document.getElementById(dialog().getAttribute('aria-describedby') ?? '')?.textContent
+  ).toContain('12 of 24')
+  fireEvent.keyDown(dialog(), { key: 'Escape' })
+  await waitFor(() =>
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('View image: 10.png')
+  )
+})
+
+it('indicates a lone Markdown download and announces failure', () => {
+  render(
+    <MarkdownChat messages={[{ id: 'only', src: 'https://example.invalid/m.png', alt: 'm.png' }]} />
+  )
+  open('m.png')
+  expect(dialog().textContent).toContain('Loading image…')
+  fireEvent.error(loader())
+  expect(dialog().querySelector('[role=status]')?.textContent).toContain("Couldn't load m.png")
+})
+
+it('skips a captured local tile if its replacement fails inspection before opening', async () => {
+  vi.mocked(readLocalImagePreview).mockResolvedValue(PNG)
+  const { rerender } = render(
+    <Chat
+      messages={[
+        { id: 'first', images: [image('a.png')] },
+        { id: 'second', images: [{ type: 'image-ref', path: '/w/shot.png' }] },
+        { id: 'third', images: [image('end.png')] }
+      ]}
+    />
+  )
+  await screen.findByRole('button', { name: 'View image: shot.png' })
+  open('a.png')
+  rerender(<Chat messages={[]} loaded={['first', 'second', 'third']} />)
+  expireOriginals()
+  vi.spyOn(thumbnailQueue, 'generateThumbnailWithSlot').mockResolvedValue({
+    url: null,
+    byteSize: 0,
+    blocked: true
+  })
+  await act(async () => {
+    right()
+  })
+  expect(shown()).toBe('end.png')
 })

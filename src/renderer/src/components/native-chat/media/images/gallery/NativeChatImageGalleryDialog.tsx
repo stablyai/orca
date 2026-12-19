@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import {
   acquireLocalImageSrcLease,
@@ -9,7 +9,7 @@ import type { NativeChatFileLinkContext } from '../../../links/actions/native-ch
 import { NativeChatMediaViewer } from '../../notes/NativeChatMediaViewer'
 import { copyableNativeChatImageSrc, keepPreviewOpenForChatMenu } from '../native-chat-image-copy'
 import { NativeChatImageActionsMenu } from '../NativeChatImageActionsMenu'
-import { ImageLabelChip } from '../transcript-image-source'
+import { ImageLabelChip, ImagePreviewStatus } from '../transcript-image-source'
 import type { NativeChatGalleryEntry } from './native-chat-image-gallery-capture'
 import type { NativeChatGalleryCloseReason } from './NativeChatImageGallery'
 
@@ -46,6 +46,7 @@ export function NativeChatImageGalleryDialog({
   onCloseAutoFocus: (event: Event) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const descriptionId = useId()
   const [menuOpen, setMenuOpen] = useState(false)
   const handingOff = useRef(false)
   const opener = useMemo(() => ({ current: root }), [root])
@@ -60,9 +61,9 @@ export function NativeChatImageGalleryDialog({
     undefined,
     image.validatedSrc
   )
-  // While a local file is read again, its old bytes are only kept for notes already on it.
-  const current = !local || read.status === 'ready'
-  const src = image.source.kind === 'url' ? image.source.url : current ? (read.src ?? null) : null
+  const src =
+    image.source.kind === 'url' ? image.source.url : read.status === 'ready' ? read.src : undefined
+  const refreshingSrc = local && read.status === 'loading' ? read.src : undefined
   const readFailed = local !== null && read.status === 'failed'
 
   // Pin the next image before the previous one lets go: releasing can prune and revoke it.
@@ -102,16 +103,25 @@ export function NativeChatImageGalleryDialog({
     <NativeChatMediaViewer
       open={open}
       onOpenChange={(next) => !next && onClose('user')}
-      src={src}
+      src={src ?? null}
+      descriptionId={descriptionId}
+      refreshingSrc={refreshingSrc}
       validatedSrc={image.validatedSrc}
-      validatedPreviewSrc={image.validatedSrc}
-      refreshingSrc={local && read.status === 'loading' ? read.src : undefined}
+      validatedPreviewSrc={refreshingSrc === image.validatedSrc ? refreshingSrc : undefined}
       imageKey={entry.key}
       imageFailed={readFailed}
       onRetryImage={local && read.cacheKey ? read.retry : undefined}
-      // An image the chat has not shown yet that fails here is skipped. One it already showed (it
-      // has a checked copy) stays, named as unavailable, with Retry for a local file.
-      onImageRejected={readFailed || image.validatedSrc ? undefined : onBlocked}
+      // A changed local file can fail its check after the set was captured: the set skips it. An
+      // image already shown in the chat that will not decode here stays, named as unavailable.
+      onImageRejected={
+        readFailed
+          ? undefined
+          : (reason) => {
+              if (reason === 'inspection' || !image.validatedSrc) {
+                onBlocked()
+              }
+            }
+      }
       title={image.title}
       source={notes?.source ?? {}}
       opener={opener}
@@ -120,22 +130,24 @@ export function NativeChatImageGalleryDialog({
       offset={notes?.offset}
       onPrevious={canStep.previous ? () => step('previous') : null}
       onNext={canStep.next ? () => step('next') : null}
-      position={{ index: position - 1, count }}
+      position={{ index: position - 1, count, help }}
       onInteractOutside={keepPreviewOpenForChatMenu}
-      copySrc={copyableNativeChatImageSrc(src ?? undefined)}
-      fallback={<ImageLabelChip label={image.label ?? image.title} />}
-      loadingFallback={
-        <ImageLabelChip
-          label={t('components.native-chat.imageGallery.loading', 'Loading image…')}
-        />
+      copySrc={copyableNativeChatImageSrc(src)}
+      fallback={
+        local ? (
+          <ImageLabelChip label={image.label ?? image.title} />
+        ) : (
+          <ImagePreviewStatus failedName={image.title} />
+        )
       }
+      loadingFallback={<ImagePreviewStatus />}
       onCloseAutoFocus={(event) => {
         if (handingOff.current) {
           event.preventDefault()
         }
         onCloseAutoFocus(event)
       }}
-      fileMenu={
+      fileMenu={(close) =>
         image.actions ? (
           <NativeChatImageActionsMenu
             href={image.actions.href}
@@ -145,18 +157,17 @@ export function NativeChatImageGalleryDialog({
             onOpenChange={setMenuOpen}
             restoresFocus={() => !handingOff.current && open}
             onRun={(action) => {
-              handingOff.current = true
-              flushSync(() => {
-                setMenuOpen(false)
-                onClose('handoff')
+              close(() => {
+                handingOff.current = true
+                flushSync(() => setMenuOpen(false))
+                void action.run()
               })
-              void action.run()
             }}
           />
         ) : null
       }
     >
-      <p className="sr-only">
+      <p id={descriptionId} className="sr-only">
         {t(
           'components.native-chat.imageGallery.description',
           'Images in this view: {{position}} of {{count}}. {{help}}',

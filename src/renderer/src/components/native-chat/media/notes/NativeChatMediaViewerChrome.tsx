@@ -270,7 +270,10 @@ export function NativeChatMediaViewerDock({
             >
               <ChevronLeft className="size-4" />
             </Button>
-            <span className="min-w-9 px-1 text-center text-xs whitespace-nowrap text-media-paper-foreground/85 tabular-nums">
+            <span
+              title={step.help}
+              className="min-w-9 px-1 text-center text-xs whitespace-nowrap text-media-paper-foreground/85 tabular-nums"
+            >
               {t('components.native-chat.notes.imageIndex', '{{index}} / {{total}}', {
                 index: step.index + 1,
                 total: step.count

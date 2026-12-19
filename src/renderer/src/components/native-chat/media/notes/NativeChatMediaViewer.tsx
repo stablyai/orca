@@ -67,7 +67,7 @@ function ViewerDialogShell(props: NativeChatMediaViewerProps): React.JSX.Element
   return (
     <DialogContent
       ref={closeShortcutRef}
-      aria-describedby={undefined}
+      aria-describedby={props.descriptionId}
       showCloseButton={false}
       surface="media-canvas"
       data-native-chat-copy-image-src={picture.copySrc}
@@ -111,7 +111,6 @@ function ViewerBody({
   loadingFallback,
   annotatable = true,
   annotateHidden = false,
-  startAnnotating = false,
   onPrevious,
   onNext,
   position,
@@ -129,8 +128,7 @@ function ViewerBody({
   onFreezeDockTop: (top: number | null) => void
 }): React.JSX.Element {
   const editor = useNativeChatNotesEditor({ notes, offset, imageSrc: frame?.src })
-  const startWithNotes = Boolean(notes?.length) || (startAnnotating && annotatable)
-  const [wantsAnnotating, setAnnotating] = useState(startWithNotes)
+  const [wantsAnnotating, setAnnotating] = useState(Boolean(notes?.length))
   const [panelHidden, setPanelHidden] = useState(false)
   const isVideo = kind === 'video'
   const pinned = useNotedImage(currentSrc, refreshingSrc, editor.imageSrc)
@@ -172,9 +170,9 @@ function ViewerBody({
     if (frame && !imageLoaded) {
       onImageLoaded(null)
     } else if (failed && !keepImage && !hasDecoded.current) {
-      onImageRejected?.()
+      onImageRejected?.(imageFailed ? 'inspection' : 'decode')
     }
-  }, [failed, frame, imageLoaded, keepImage, onImageLoaded, onImageRejected])
+  }, [failed, imageFailed, frame, imageLoaded, keepImage, onImageLoaded, onImageRejected])
   const loaded = isVideo ? video.loaded : imageLoaded
   // Phones view sent notes; making notes needs a pointer and a keyboard, so they get no Annotate.
   const phone = window.matchMedia('(pointer: coarse)').matches
@@ -376,7 +374,7 @@ function ViewerBody({
             imageLoadedSrc={imageLoaded?.src ?? null}
             onImageLoaded={onImageLoaded}
             onImageError={() => setBrokenSrc(src)}
-            fallback={fallback}
+            fallback={failed ? fallback : (loadingFallback ?? fallback)}
             loadingFallback={loadingFallback}
           />
         </div>
@@ -398,8 +396,7 @@ function ViewerBody({
           onAnnotate={() => (annotating ? finishAnnotating() : startAnnotatingNow())}
           onShowNotes={() => setPanelHidden(false)}
           onOpenInEditor={onOpenInEditor ? () => void close(onOpenInEditor) : undefined}
-          // A file action closes the viewer: with notes in progress, Close asks first instead.
-          fileMenu={hasNotes ? null : fileMenu}
+          fileMenu={fileMenu?.((after) => void close(after))}
           zoomLockedReason={still.zoomLockedReason}
           transport={isVideo && loaded ? <NativeChatVideoTransport video={video} /> : null}
           notice={isVideo ? video.notice(annotating, scale) : notice}

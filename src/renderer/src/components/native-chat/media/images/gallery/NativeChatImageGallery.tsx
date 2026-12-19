@@ -10,6 +10,7 @@ import {
   type NativeChatMarkdownImageOwner
 } from '../native-chat-markdown-image-owner'
 import {
+  NATIVE_CHAT_GALLERY_ITEM_ATTRIBUTE,
   NATIVE_CHAT_GALLERY_ROOT_ATTRIBUTE,
   NativeChatGalleryCoveredFocusContext,
   NativeChatGalleryControllerContext,
@@ -25,7 +26,7 @@ import { NativeChatImageGalleryDialog } from './NativeChatImageGalleryDialog'
 
 const FENCE_ACCESS = chatImageAccess()
 
-export type NativeChatGalleryCloseReason = 'user' | 'handoff' | 'hidden' | 'image' | 'chat'
+export type NativeChatGalleryCloseReason = 'user' | 'hidden' | 'image' | 'chat'
 
 type GallerySession = {
   entries: NativeChatGalleryEntry[]
@@ -112,17 +113,17 @@ export function NativeChatImageGallery({
         if (!root || !shown(currentOwner, root) || currentFence === null) {
           return false
         }
-        const capture = captureNativeChatGallery(root, records, element, block)
+        const item = element.closest(`[${NATIVE_CHAT_GALLERY_ITEM_ATTRIBUTE}]`)
+        const capture = item && captureNativeChatGallery(root, records, item, block)
         if (!capture) {
           return false
         }
         toast.dismiss(notice.current)
-        const active = document.activeElement
         setSession({
           ...capture,
           announcement: '',
           open: true,
-          opener: active && element.contains(active) ? active : element,
+          opener: element,
           root,
           fence: currentFence
         })
@@ -173,9 +174,6 @@ export function NativeChatImageGallery({
   const next = session ? live.indexOf(true, session.index + 1) : -1
 
   const restoreFocus = (current: GallerySession): void => {
-    if (current.closedBy === 'handoff') {
-      return
-    }
     if (current.closedBy === 'hidden') {
       // The view that covered the list opened while focus was in here, so it could not take it then.
       const active = document.activeElement

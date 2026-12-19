@@ -42,7 +42,7 @@ import { classifyRemoteChatImageUrl } from '../../../../../../shared/native-chat
 import { NativeChatMarkdownImageLinkContext } from './native-chat-markdown-image-link-context'
 import { NativeChatRemoteImageGate } from './NativeChatRemoteImageGate'
 import { NativeChatMediaViewer } from '../notes/NativeChatMediaViewer'
-import { ImageLabelChip } from './transcript-image-source'
+import { ImagePreviewStatus } from './transcript-image-source'
 
 export { NativeChatMarkdownImageLinkContext }
 const IMAGE_ACCESS = chatImageAccess()
@@ -329,14 +329,18 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
               setMenuOpen(false)
             }
           }}
-          src={displaySrc ?? null}
+          src={copySrc ?? null}
+          imageFailed={
+            !displaySrc && (blocked || Boolean(failedSrc) || localImageStatus === 'failed')
+          }
           validatedSrc={displaySrc}
           validatedPreviewSrc={displaySrc}
           title={title}
           source={{}}
           opener={triggerRef}
           annotatable={false}
-          fallback={<ImageLabelChip label={title} />}
+          fallback={<ImagePreviewStatus failedName={title} />}
+          loadingFallback={<ImagePreviewStatus />}
           copySrc={copyableNativeChatImageSrc(copySrc)}
           onInteractOutside={keepPreviewOpenForChatMenu}
           onCloseAutoFocus={(event) => {
@@ -344,7 +348,7 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
               event.preventDefault()
             }
           }}
-          fileMenu={
+          fileMenu={() =>
             canOfferActions ? (
               <NativeChatImageActionsMenu
                 href={imageHref}

@@ -21,6 +21,7 @@ export type NativeChatMediaViewerStep = {
   next: (() => void) | null
   index: number
   count: number
+  help?: string
   blockedReason: string | null
 }
 
@@ -32,7 +33,7 @@ export function buildNativeChatMediaViewerStep({
   canStep,
   blockedReason
 }: {
-  position?: { index: number; count: number }
+  position?: { index: number; count: number; help?: string }
   onPrevious?: (() => void) | null
   onNext?: (() => void) | null
   canStep: boolean

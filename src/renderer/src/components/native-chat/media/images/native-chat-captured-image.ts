@@ -5,7 +5,7 @@ type ImageRef = Extract<NativeChatBlock, { type: 'image-ref' }>
 
 const sourceOf = (block: ImageRef): string => block.path ?? block.url ?? ''
 
-/** Where an image captured earlier (by the chat's image set) is among a message's images now: the same
+/** Where an image captured earlier is among a message's images now: the same
  *  block, or else the one image with its source. -1 when it is gone, or when several images share its
  *  source so the captured one can't be told apart. */
 function nativeChatCapturedImageIndex(images: readonly ImageRef[], block: ImageRef): number {
@@ -36,10 +36,10 @@ export function nativeChatFollowedImageIndex(
 }
 
 /** The message's viewer state: which image is open, followed by identity as the images change, and
- *  what opens one by its place among `from` (the images as they are now, by default). */
+ *  what opens one by its place among the current images. */
 export function useNativeChatFollowedImage(
   images: readonly ImageRef[]
-): [number | null, (index: number | null, from?: readonly ImageRef[]) => void] {
+): [number | null, (index: number | null) => void] {
   const [viewed, setViewed] = useState<{ block: ImageRef; index: number } | null>(null)
   const followed = viewed ? nativeChatFollowedImageIndex(images, viewed.block, viewed.index) : -1
   // Where it moved is where it is from now on: the next change is followed from there.
@@ -50,8 +50,8 @@ export function useNativeChatFollowedImage(
       setViewed(block ? { block, index: followed } : null)
     }
   }, [followed, images, moved])
-  const setViewing = (index: number | null, from: readonly ImageRef[] = images): void => {
-    const block = index === null ? undefined : from[index]
+  const setViewing = (index: number | null): void => {
+    const block = index === null ? undefined : images[index]
     setViewed(block && index !== null ? { block, index } : null)
   }
   return [followed === -1 ? null : followed, setViewing]

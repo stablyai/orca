@@ -340,8 +340,8 @@ export function NativeChatImageAttachments({
           runtimeContext={contextOf(image)}
           remoteLoaded={eligible}
           onRemoteImageLoaded={markRemoteLoaded}
-          onOpen={() => {
-            if (!(group.current && gallery?.tryOpen(group.current, image))) {
+          onOpen={(event) => {
+            if (!gallery?.tryOpen(event.currentTarget, image)) {
               setViewing(index)
             }
           }}
