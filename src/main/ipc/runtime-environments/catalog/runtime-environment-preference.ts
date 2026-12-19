@@ -74,6 +74,8 @@ type SharedRegistryWatch = {
   watch: ReturnType<typeof watchFileAcrossReplacement>
   sweep: ReturnType<typeof setInterval>
   listeners: Set<() => void>
+  seedListeners: Set<() => void>
+  state: { seeded: boolean }
 }
 
 const sharedRegistryWatches = new Map<string, SharedRegistryWatch>()
@@ -83,13 +85,15 @@ export function watchRuntimeEnvironmentRegistry(
   userDataPath: string,
   onChanged: () => void,
   owner: string,
-  options?: { deferInitialBind?: boolean }
+  options?: { deferInitialBind?: boolean; onSeeded?: () => void }
 ): () => void {
   const storePath = getEnvironmentStorePath(userDataPath)
   const key = `${options?.deferInitialBind ? 'deferred' : 'immediate'}:${storePath}`
   let shared = sharedRegistryWatches.get(key)
   if (!shared) {
     const listeners = new Set<() => void>()
+    const seedListeners = new Set<() => void>()
+    const state = { seeded: !options?.deferInitialBind }
     const watch = watchFileAcrossReplacement(
       storePath,
       () => {
@@ -98,13 +102,23 @@ export function watchRuntimeEnvironmentRegistry(
         }
       },
       (error) => console.warn(`[runtime-environments] ${owner} watch failed:`, error),
-      options
+      {
+        ...(options?.deferInitialBind ? { deferInitialBind: true } : {}),
+        onSeeded: () => {
+          state.seeded = true
+          for (const seedListener of seedListeners) {
+            seedListeners.delete(seedListener)
+            seedListener()
+          }
+        }
+      }
     )
     const sweep = setInterval(() => void watch.refresh(), REGISTRY_REBIND_SWEEP_MS)
     sweep.unref?.()
-    shared = { watch, sweep, listeners }
+    shared = { watch, sweep, listeners, seedListeners, state }
     sharedRegistryWatches.set(key, shared)
   }
+  let closed = false
   const listener = (): void => {
     try {
       onChanged()
@@ -113,13 +127,34 @@ export function watchRuntimeEnvironmentRegistry(
     }
   }
   shared.listeners.add(listener)
-  let closed = false
+  const onSeeded = options?.onSeeded
+  let seedListener: (() => void) | undefined
+  if (onSeeded) {
+    seedListener = (): void => {
+      if (closed) {
+        return
+      }
+      try {
+        onSeeded()
+      } catch (error) {
+        console.warn(`[runtime-environments] ${owner} registry seed listener failed:`, error)
+      }
+    }
+    if (shared.state.seeded) {
+      queueMicrotask(seedListener)
+    } else {
+      shared.seedListeners.add(seedListener)
+    }
+  }
   return () => {
     if (closed) {
       return
     }
     closed = true
     shared.listeners.delete(listener)
+    if (seedListener) {
+      shared.seedListeners.delete(seedListener)
+    }
     if (shared.listeners.size === 0 && sharedRegistryWatches.get(key) === shared) {
       sharedRegistryWatches.delete(key)
       clearInterval(shared.sweep)

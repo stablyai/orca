@@ -52,6 +52,9 @@ export async function recipeVmServerState(
   } catch {
     return 'up'
   }
+  if (environment.id !== environmentId) {
+    return 'up'
+  }
   const vm = recipeVmOf(userDataPath, environment)
   const waker = getRecipeVmWaker()
   if (!vm || !waker) {

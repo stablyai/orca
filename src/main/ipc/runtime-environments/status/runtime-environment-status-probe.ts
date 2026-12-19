@@ -1,4 +1,5 @@
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { assertExactEnvironmentId } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
 import {
   getOrcadSshDeployment,
   getPreferredPairedRuntimeConnection,
@@ -21,11 +22,18 @@ export async function getRuntimeEnvironmentStatus(
   userDataPath: string,
   selector: string,
   timeoutMs?: number,
-  options?: { observeOnly?: true; signal?: AbortSignal; reconnect?: true; force?: true },
+  options?: {
+    observeOnly?: true
+    signal?: AbortSignal
+    reconnect?: true
+    force?: true
+    exactId?: boolean
+  },
   /** False for a caller pinned to this pairing revision, which a re-pair must fail instead. */
   followRepair = true
 ): Promise<RuntimeRpcResponse<RuntimeStatus>> {
-  const environment = await resolveEnvironment(userDataPath, selector)
+  const raw = await resolveEnvironment(userDataPath, selector)
+  const environment = options?.exactId ? assertExactEnvironmentId(raw, selector) : raw
   if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
     return {
       id: 'status.get',

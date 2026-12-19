@@ -20,7 +20,10 @@ const SyncResultSchema = lazyZodSchema(() =>
   })
 )
 const StatusCapabilitiesSchema = lazyZodSchema(() =>
-  z.object({ capabilities: z.array(z.string()).optional() })
+  z.object({
+    capabilities: z.array(z.string()).optional(),
+    runtimeId: z.string().nullable().optional()
+  })
 )
 
 export type DelegatedPhoneGrant = { deviceId: string; token: string }
@@ -47,14 +50,31 @@ export async function syncDelegatedPhoneGrants(
   // Runs once the server can mint phones, before the sync that may mint one goes out.
   beforeSync: () => Promise<void> = async () => {}
 ): Promise<DelegatedPhoneGrants> {
-  const status = await hosts.call(host, 'status.get', undefined)
+  const statusExpected =
+    host.pairingRevision === undefined
+      ? undefined
+      : { pairingRevision: host.pairingRevision, runtimeId: null }
+  const status = await hosts.call(
+    host,
+    'status.get',
+    undefined,
+    statusExpected ? { expected: statusExpected } : undefined
+  )
   if (!status.ok) {
     throw new RemoteRuntimeClientError('remote_runtime_unavailable', status.error.message)
   }
-  const capabilities = StatusCapabilitiesSchema.safeParse(status.result).data?.capabilities ?? []
+  const parsedStatus = StatusCapabilitiesSchema.safeParse(status.result).data
+  const capabilities = parsedStatus?.capabilities ?? []
   if (!capabilities.includes(DELEGATED_MOBILE_DEVICES_RUNTIME_CAPABILITY)) {
     return { kind: 'update-needed', fence: host.fence }
   }
+  const syncExpected =
+    host.pairingRevision === undefined
+      ? undefined
+      : {
+          pairingRevision: host.pairingRevision,
+          runtimeId: parsedStatus?.runtimeId ?? status._meta?.runtimeId ?? null
+        }
   // An older host's strict params refuse `scope`: send it phones only, never a runtime child.
   const runtimeDevices = capabilities.includes(DELEGATED_RUNTIME_DEVICES_RUNTIME_CAPABILITY)
   const sent = runtimeDevices ? phones : phones.filter((phone) => phone.scope !== 'runtime')
@@ -73,7 +93,7 @@ export async function syncDelegatedPhoneGrants(
     },
     // This desktop's own bookkeeping, run on every link open and client exit: never a person's call,
     // so it neither resets a status probe's wake allowance nor holds the host awake (E9).
-    { background: true }
+    { background: true, ...(syncExpected ? { expected: syncExpected } : {}) }
   )
   if (!response.ok) {
     throw new RemoteRuntimeClientError('remote_runtime_unavailable', response.error.message)
