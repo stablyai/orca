@@ -139,4 +139,50 @@ describe('updater off/team-disable cancellation and rollout-flags polling', () =
     expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled()
     expect(fromPartition).not.toHaveBeenCalled()
   })
+
+  it('keeps a failed download retryable but never replaces the notice for a refused one', async () => {
+    let policy: TeamUpdatePolicy | undefined
+    let onPolicyChanged!: () => void
+    updater.setupAutoUpdater(null, {
+      getAutomaticUpdateMode: () => 'notify',
+      getTeamUpdatePolicy: () => policy,
+      onTeamUpdatePolicyChanged: (listener) => {
+        onPolicyChanged = listener
+      },
+      getLastUpdateCheckAt: Date.now
+    })
+    const startDownload = (): ((message: string) => Promise<void>) => {
+      const download = Promise.withResolvers<never[]>()
+      autoUpdater.downloadUpdate.mockReturnValueOnce(download.promise)
+      updater.downloadUpdate()
+      return async (message) => {
+        const failure = new Error(message)
+        autoUpdater.emit('error', failure)
+        download.reject(failure)
+        await vi.advanceTimersByTimeAsync(0)
+      }
+    }
+
+    updater.checkForUpdates()
+    await vi.advanceTimersByTimeAsync(0)
+    autoUpdater.emit('checking-for-update')
+    autoUpdater.emit('update-available', { version: '1.1.0' })
+    await vi.advanceTimersByTimeAsync(0)
+    await startDownload()('connection reset')
+    expect(updater.getUpdateStatus()).toMatchObject({ state: 'error', message: 'connection reset' })
+
+    const failDownload = startDownload()
+    autoUpdater.emit('download-progress', { percent: 30 })
+    expect(updater.getUpdateStatus()).toMatchObject({ state: 'downloading', version: '1.1.0' })
+
+    policy = { orgIds: ['org-1'], disableUpdates: true }
+    onPolicyChanged()
+    const notice = updater.getUpdateStatus()
+    expect(notice).toMatchObject({ state: 'error', messageCode: 'teamUpdatePolicy' })
+
+    autoUpdater.emit('download-progress', { percent: 60 })
+    expect(updater.getUpdateStatus()).toEqual(notice)
+    await failDownload('connection reset')
+    expect(updater.getUpdateStatus()).toEqual(notice)
+  })
 })
