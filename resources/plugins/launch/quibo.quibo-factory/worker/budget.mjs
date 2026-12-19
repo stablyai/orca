@@ -1,6 +1,6 @@
-// Soft token and cost budgets over the usage rollup: nothing is ever stopped.
+// Soft token and cost tiers over the usage rollup: nothing is ever stopped.
 import { sampleMode } from './sample-mode.mjs'
-import { budgetAlerts } from './quibo-usage.mjs'
+import { budgetAlerts, modelAdvice, parseTiers } from './quibo-usage.mjs'
 
 const POLL_MS = 5 * 60_000
 const SHOWN = 5
@@ -12,11 +12,11 @@ const LIMITS = {
   ticketTokens: 'budgetTicketTokens'
 }
 
-export function describeAlert({ scope, key, metric, value, limit }) {
+export function describeAlert({ scope, key, metric, value, tier }) {
   const amount = (number) =>
     metric === 'usd' ? `$${number.toFixed(2)}` : `${number.toLocaleString('en-US')} tokens`
   const what = scope === 'day' ? 'Today' : `Ticket ${key}`
-  return `${what}: ${amount(value)} of a ${amount(limit)} budget`
+  return `${what}: ${amount(value)} crossed the ${tier.name} tier (${amount(tier.at)})`
 }
 
 /**
@@ -28,15 +28,18 @@ export function watchBudgets(orca, collect) {
   async function evaluate() {
     const limits = {}
     for (const [name, key] of Object.entries(LIMITS)) {
-      limits[name] = Math.max(0, Number(await orca.settings.get(key)) || 0)
+      limits[name] = parseTiers(String((await orca.settings.get(key)) ?? ''))
     }
     let alerts = []
+    let routes = []
     let sample = await sampleMode(orca)
     // Transcripts are only scanned once a budget is set.
-    if (Object.values(limits).some((limit) => limit > 0)) {
+    if (Object.values(limits).some((tiers) => tiers.length > 0)) {
       const usage = await collect()
       sample = usage.sample
       alerts = budgetAlerts(usage.rollup, limits)
+      const models = String((await orca.settings.get('budgetCheaperModels')) ?? '')
+      routes = modelAdvice(alerts, usage.flows, models)
     }
     const lines = alerts.map(describeAlert)
     const advice =
@@ -44,7 +47,13 @@ export function watchBudgets(orca, collect) {
         ? 'Consider pausing the dispatcher until you have reviewed this spend.'
         : null
     await showStatus(orca, lines)
-    return { lines: lines.slice(0, SHOWN), more: Math.max(0, lines.length - SHOWN), advice, sample }
+    return {
+      lines: lines.slice(0, SHOWN),
+      more: Math.max(0, lines.length - SHOWN),
+      routes: routes.slice(0, SHOWN),
+      advice,
+      sample
+    }
   }
 
   let running = null
