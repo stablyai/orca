@@ -98,7 +98,7 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
   const readList = useCallback((): Promise<boolean> => {
     const current = ++generation.current
     return Promise.all([
-      readMcpServerList(host),
+      readMcpServerList(host, withChecks),
       withChecks ? discoverMcpServers(host).catch(() => []) : []
     ]).then(
       ([nextList, nextDiscovered]) => {

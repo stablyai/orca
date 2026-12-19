@@ -154,14 +154,13 @@ export async function listMcpServers(folder = mcpHostListFolder()): Promise<McpS
 
 /** What mcpServers.list answers: the servers, and the agents whose own file Orca may keep them in. */
 export async function readMcpHostList(
-  folder = mcpHostListFolder()
+  folder = mcpHostListFolder(),
+  snapshot?: HostList
 ): Promise<{ servers: McpServer[]; agentFiles: McpAgentFiles }> {
-  const { entries, file } = await readHostEntries(folder)
+  const { entries, file } = snapshot ?? (await readHostEntries(folder))
   const tools = await listedHostTools(entries, folder)
-  return {
-    servers: entries.map((entry, i) => viewOf(entry, tools[i]!)),
-    agentFiles: agentFilesOf(file)
-  }
+  const servers = entries.map((entry, i) => viewOf(entry, tools[i]!))
+  return { servers, agentFiles: agentFilesOf(file) }
 }
 
 /** The user's consent, or its withdrawal, for Orca to keep its servers in `agent`'s own MCP file. */
