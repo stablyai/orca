@@ -189,7 +189,10 @@ export function writeWebKeybindingAction(
     throw new Error(formatKeybindingWriteConflict(blockingConflict, actionId, platform))
   }
 
-  const activePlatform: KeybindingOverrides = { ...currentSnapshot.platformOverrides[platform] }
+  // Validation omits actions unknown to this build. Patch only the requested entry.
+  const stored = readWebKeybindingDocument()
+  const section = stored.platforms[platform]
+  const activePlatform: KeybindingOverrides = isJsonObject(section) ? { ...section } : {}
   if (normalizedBindings === null) {
     delete activePlatform[actionId]
   } else {
@@ -197,13 +200,9 @@ export function writeWebKeybindingAction(
   }
 
   writeJson(KEYBINDINGS_STORAGE_KEY, {
-    version: 1,
-    keybindings: currentSnapshot.commonOverrides,
+    ...stored,
     platforms: {
-      ...currentSnapshot.platformOverrides,
-      darwin: currentSnapshot.platformOverrides.darwin ?? {},
-      linux: currentSnapshot.platformOverrides.linux ?? {},
-      win32: currentSnapshot.platformOverrides.win32 ?? {},
+      ...stored.platforms,
       [platform]: activePlatform
     }
   } satisfies WebKeybindingDocument)

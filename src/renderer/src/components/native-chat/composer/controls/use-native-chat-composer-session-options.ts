@@ -1,3 +1,4 @@
+import type { ComposerModelSurface } from '../editor/use-composer-model-shortcut'
 import { useNativeChatSessionOptionCommand } from '../../session/options/terminal/use-native-chat-session-option-command'
 import { useNativeChatSessionOptions } from '../../session/options/terminal/use-native-chat-session-options'
 import type { NativeChatComposerProps } from '../native-chat-composer-types'
@@ -46,6 +47,7 @@ export function useNativeChatComposerSessionOptions({
     /** Switches to Terminal once a command that opens a TUI screen is in. */
     onCommandSent: (command: string, delivery: NativeChatSendHandle) => void
   }
+  modelSurface: ComposerModelSurface | undefined
   surface: SessionOptionsSurface | null
   snapshot: SessionOptionDescriptor[]
 } {
@@ -79,12 +81,23 @@ export function useNativeChatComposerSessionOptions({
     },
     [agent, onSwitchToTerminal]
   )
+  const harness = structuredTransport?.harnessSwitch
   return {
     ptyCommandRouting: {
       isDispatchingSessionOption: isDispatching,
       sessionOptionsSurface: pty.surface,
       onCommandSent
     },
+    modelSurface:
+      agent === 'codex' &&
+      !disabled &&
+      (!harness ||
+        (harness.activeAgent === agent &&
+          !harness.switching &&
+          !harness.pendingSwitch &&
+          !harness.queuedSwitch))
+        ? structuredTransport && { ...structuredTransport.optionsSurface, harness }
+        : undefined,
     surface: structuredTransport?.optionsSurface ?? pty.surface,
     snapshot: structuredTransport?.optionSnapshot ?? pty.snapshot
   }

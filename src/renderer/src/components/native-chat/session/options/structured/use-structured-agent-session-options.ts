@@ -133,8 +133,8 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
       isCurrentContext,
       ...(!transportEnabled || fence === null
         ? {
-            hold: (id: string, encoded: string, view: typeof optionState) =>
-              holdStructuredAgentSessionLaunchOption(sessionId, id, encoded, view)
+            hold: (id: string, encoded: string, view: typeof optionState, sessionOnly?: boolean) =>
+              holdStructuredAgentSessionLaunchOption(sessionId, id, encoded, view, sessionOnly)
           }
         : {}),
       flush: () => {
@@ -161,8 +161,9 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   const setStructuredOption = writer.setOption
   const setOption = useCallback(
     async (id: string, value: string | boolean) => {
-      await setStructuredOption(id, value)
+      const accepted = await setStructuredOption(id, value)
       return {
+        accepted,
         snapshot: lockSnapshotRef.current(
           structuredAgentSessionShownSnapshot(
             optionView(optionStateRef.current, launchSeedOptions, launch?.explicitOptions)
@@ -184,18 +185,32 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     }
   }, [agent, target])
   const surfaceCliUpdate = useMemo(() => sessionOptionsCliUpdateFromView(cliUpdate), [cliUpdate])
+  const sessionIdentity = useMemo(
+    () => ({ controller, sessionId, fence }),
+    [controller, sessionId, fence]
+  )
   const optionSurface = useMemo<SessionOptionsSurface>(
     () => ({
       getSnapshot: () => optionSnapshot,
       demandModelCatalog,
       checkCliUpdate,
       ...(surfaceCliUpdate ? { cliUpdate: surfaceCliUpdate } : {}),
+      sessionIdentity,
       admits: writer.admits,
+      setSessionOption: (id, value) => writer.setOption(id, value, { sessionOnly: true }),
       setOption,
       invokeAction: async () => ({ snapshot: optionSnapshot }),
       subscribe: () => () => {}
     }),
-    [setOption, optionSnapshot, demandModelCatalog, checkCliUpdate, writer, surfaceCliUpdate]
+    [
+      setOption,
+      optionSnapshot,
+      demandModelCatalog,
+      checkCliUpdate,
+      writer,
+      surfaceCliUpdate,
+      sessionIdentity
+    ]
   )
 
   const steerInterrupts =

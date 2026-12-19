@@ -25,6 +25,7 @@ export type SelectionOperation = {
   model: string | null
   /** False when remembering must leave the new-chat model alone. */
   adoptsModel?: false
+  sessionOnly?: boolean
   transmitted: boolean
   outcome?: SelectionOutcome
   request?: Promise<SelectionOutcome>
@@ -95,6 +96,7 @@ export function createStructuredSessionSelectionController(
       const key = operation.key === 'model' ? 'model' : JSON.stringify([model, operation.key])
       if (
         model &&
+        !operation.sessionOnly &&
         value !== null &&
         STRUCTURED_LAUNCH_SEED_OPTION_IDS.some((id) => id === operation.key) &&
         (remembered.get(key) ?? 0) < operation.identity
@@ -156,7 +158,8 @@ export function createStructuredSessionSelectionController(
       model: string | null,
       offers?: (key: string, value: string) => boolean,
       onIssue?: (operation: SelectionOperation) => void,
-      adoptsModel?: false
+      adoptsModel?: false,
+      sessionOnly = false
     ): SelectionOperation {
       if (!isCurrent()) {
         const outcome = { kind: 'superseded' } as const
@@ -191,7 +194,8 @@ export function createStructuredSessionSelectionController(
         key,
         value,
         model: key === 'model' ? value : model,
-        ...(adoptsModel === false && key !== 'model' ? { adoptsModel } : {}),
+        ...(adoptsModel === false ? { adoptsModel } : {}),
+        ...(sessionOnly ? { sessionOnly } : {}),
         transmitted: false,
         result,
         resolve
