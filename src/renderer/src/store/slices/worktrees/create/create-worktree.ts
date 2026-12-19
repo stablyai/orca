@@ -153,7 +153,8 @@ export function createCreateWorktree(
       const parent = resolveWorktreeCreateParent(
         parentState,
         options?.parentWorktreeId,
-        creationHostId
+        creationHostId,
+        repoId
       )
       let warnedParentDropped = false
       const warnParentDroppedOnce = (): void => {
