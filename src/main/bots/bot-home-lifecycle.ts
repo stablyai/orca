@@ -12,7 +12,7 @@ import {
   type BotHomeOf
 } from '../../shared/bots/bot-home-of'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
-import { botLaunchFromChoices } from '../../shared/bots/bot-launch'
+import { inheritedHomeLaunch } from './bot-start-options'
 import { botOnSetup } from '../../shared/bots/bot-agent-setup'
 import { isAgentChatPermissionChoice } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { BotHomeSave } from './bot-controller-store'
@@ -82,11 +82,14 @@ export function botHomeLifecycle(
       isBotAgent(agent) &&
       (agent === bot.agent || (of === 'owner' && (await canInheritAgent(agent))))
     const latest = inherit && replaced ? host.deps.store.getConversation(replaced) : null
-    const launch =
-      latest?.provider === agent ? botLaunchFromChoices({ options: latest?.options }) : undefined
     const nextBot =
-      inherit && latest?.provider === agent && (agent !== bot.agent || launch)
-        ? botOnSetup(bot, { agent, launch })
+      inherit && latest?.provider === agent
+        ? botOnSetup(bot, {
+            agent,
+            launch:
+              inheritedHomeLaunch(bot, agent, latest?.options) ??
+              (agent === bot.agent ? bot.launch : undefined)
+          })
         : bot
     // Read before the close, which makes another tab its workspace's active one.
     const wasActive =
@@ -107,7 +110,7 @@ export function botHomeLifecycle(
     const sessionId = randomUUID()
     let saved: Bot
     try {
-      await deps.createChat(nextBot, sessionId, of)
+      await deps.createChat(nextBot, sessionId, of, nextBot.agent !== bot.agent)
       // Saved before anything else can fail, so the agent never loses a Home it made.
       saved = await deps.bots.setHome(bot.id, of, {
         sessionId,

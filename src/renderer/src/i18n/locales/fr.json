@@ -22212,8 +22212,8 @@
           "430019efd0": "Artifact partagé",
           "2fc727c831": "Artifact mis à jour",
           "fbb5018602": "Ce fichier est vide.",
-          "6112db5a1c": "Les artifacts partagés depuis Orca doivent peser moins de 800 Ko.",
-          "e2ed5acd8c": "Orca n'a pas pu lire ce fichier. Ouvrez-le depuis un espace de travail et réessayez.",
+          "6112db5a1c": "Cet artifact est trop volumineux pour être partagé.",
+          "e2ed5acd8c": "Orca n'a pas pu lire ce fichier. Vérifiez qu'il existe toujours et que vous pouvez l'ouvrir, puis réessayez.",
           "visualUnreadable": "Impossible de lire cette visualisation pour la partager.",
           "6d475e9b25": "Seuls les fichiers HTML et Markdown locaux peuvent être partagés comme artifacts.",
           "29a406be09": "Les artifacts doivent contenir du texte."

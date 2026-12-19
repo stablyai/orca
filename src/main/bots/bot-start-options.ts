@@ -1,11 +1,14 @@
 // The model and options a bot's new conversation starts on.
-import type { Bot } from '../../shared/bot-types'
-import { botLaunchSeedOptions } from '../../shared/bots/bot-launch'
+import type { Bot, BotAgent } from '../../shared/bot-types'
+import { botLaunchFromChoices, botLaunchSeedOptions } from '../../shared/bots/bot-launch'
 import {
   explicitStructuredLaunchSeedOptions,
   STRUCTURED_LAUNCH_SEED_OPTION_IDS
 } from '../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
-import { unpickedFastModeIsOff } from '../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import {
+  confirmsListedEffortAtSend,
+  unpickedFastModeIsOff
+} from '../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 
 type LaunchSettings = Parameters<typeof explicitStructuredLaunchSeedOptions>[0]
@@ -30,6 +33,33 @@ export function botStartOptions(
     ...explicitStructuredLaunchSeedOptions(settings(), bot.agent),
     ...own
   }
+}
+
+/** Inherited picks win, but only the same agent and explicitly named model share launch defaults. */
+export function inheritedHomeLaunch(
+  bot: Bot,
+  agent: BotAgent,
+  options: Readonly<Record<string, string>> | undefined
+) {
+  const launch = botLaunchFromChoices({ options })
+  if (!launch) {
+    return undefined
+  }
+  const compatibleDefaults =
+    agent === bot.agent && launch.model !== undefined && launch.model === bot.launch?.model
+      ? bot.launch?.options
+      : undefined
+  const { effort, ...inherited } = launch.options ?? {}
+  return botLaunchFromChoices({
+    model: launch.model,
+    options: {
+      ...compatibleDefaults,
+      ...inherited,
+      // These models confirm effort only on send; an inherited pick can otherwise make reset
+      // repeat the same failure. A separately configured bot default keeps its existing behavior.
+      ...(effort !== undefined && !confirmsListedEffortAtSend(agent) ? { effort } : {})
+    }
+  })
 }
 
 export function botEffectiveLaunchOptions(

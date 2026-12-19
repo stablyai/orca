@@ -43,7 +43,11 @@ import { botSkillProjectViews } from '../../../bots/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
 import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
-import { botShareScopeOf, emptyChatReusableBy } from '../../../bots/team-share/bot-share-chats'
+import {
+  actingTeammateOf,
+  botShareScopeOf,
+  emptyChatReusableBy
+} from '../../../bots/team-share/bot-share-chats'
 import { startBotShareSession } from '../../../bots/team-share/bot-share-session-start'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 
@@ -60,8 +64,11 @@ async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
     rootOf: createChatOrcaSessionIdResolver()
   })
   // Its old Home's queued messages move over; requests it never read are dropped.
-  const sessionId = await runtimeBotChats(runtime).reset(bot.id, of, caller, (agent) =>
-    hostOffersNewChatAgent(runtime, agent)
+  const sessionId = await runtimeBotChats(runtime).reset(
+    bot.id,
+    of,
+    caller,
+    async (agent) => actingTeammateOf(context) === null && hostOffersNewChatAgent(runtime, agent)
   )
   return { sessionId }
 }
