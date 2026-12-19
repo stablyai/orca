@@ -56,11 +56,17 @@ function terminalCommandLine(command: string, args: string[], env: Record<string
   return `env ${buildShellCommandFromArgv([...assignments, command, ...args], shell)}`
 }
 
-function authMethod(method: AuthMethod, command: string): CustomAcpAuthMethod {
+/** `launch` is the command the check resolved and ran, so the shown sign-in runs that same file. */
+function authMethod(
+  method: AuthMethod,
+  launch: { command: string; prefixArgs: string[] }
+): CustomAcpAuthMethod {
+  const { command } = launch
   const raw: Record<string, unknown> = method
   let terminal: CustomAcpAuthMethod['terminal']
   if (raw.type === 'terminal') {
-    const args = Array.isArray(raw.args) ? raw.args.filter((arg) => typeof arg === 'string') : []
+    const own = Array.isArray(raw.args) ? raw.args.filter((arg) => typeof arg === 'string') : []
+    const args = [...launch.prefixArgs, ...own]
     // Names enter shell syntax, so only plain identifiers are kept.
     const env = Object.fromEntries(
       Object.entries(raw.env && typeof raw.env === 'object' ? raw.env : {}).filter(
@@ -152,9 +158,7 @@ export async function checkCustomAcpAgent(
         ...(info.version && { version: info.version })
       }
     }
-    health.authMethods = (initialized.authMethods ?? []).map((method) =>
-      authMethod(method, agent.command)
-    )
+    health.authMethods = (initialized.authMethods ?? []).map((method) => authMethod(method, launch))
     if (signIn) {
       // The agent may have been changed since its sign-ins were shown; only one it offers now runs.
       if (!health.authMethods.some(({ id }) => id === signIn)) {

@@ -93,6 +93,10 @@ export function CustomAcpAgentsSetting({ settings }: Props): React.JSX.Element {
       onChange={setDraft}
       onCancel={() => openDraft(null)}
       onSave={() => {
+        // Starting from the rendered list would undo a switch write still pending.
+        if (writing) {
+          return
+        }
         setSaveState('saving')
         // The draft stays open until the settings hold it, so a failed save can be retried.
         void save(saveCustomAcpAgentDraft(saved, current, randomSuffix)).then((ok) =>
@@ -114,7 +118,7 @@ export function CustomAcpAgentsSetting({ settings }: Props): React.JSX.Element {
             type="button"
             variant="outline"
             size="sm"
-            disabled={atLimit}
+            disabled={atLimit || writing}
             onClick={() => openDraft(emptyCustomAcpAgentDraft())}
           >
             <Plus />

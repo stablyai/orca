@@ -208,7 +208,7 @@ export function resolveStructuredAgentCommand(
     const command = stock.command ?? agent
     // A custom agent's path names one file; PATH lookup would try it under each PATH entry first.
     const resolved =
-      !stock.resolve && isCustomAcpAgentId(agent) && /^~|[\\/]|^[A-Za-z]:/.test(command)
+      !stock.resolve && isCustomAcpAgentId(agent) && /[\\/]|^[A-Za-z]:/.test(command)
         ? (resolveExecutableCommand(command, options) ?? command)
         : resolveGuestNativeProgram(command, options, stock.resolve)
     return finalizeStockCommand(agent, command, resolved, options)
@@ -227,7 +227,7 @@ export async function resolveStructuredAgentCommandAsync(
   if (isCustomAcpAgentId(agent) || !hasExplicitTuiLaunchCommand(settings, agent)) {
     const command = stock.command ?? agent
     const resolved =
-      isCustomAcpAgentId(agent) && /^~|[\\/]|^[A-Za-z]:/.test(command)
+      isCustomAcpAgentId(agent) && /[\\/]|^[A-Za-z]:/.test(command)
         ? ((await resolveExecutableCommandAsync(command, options)) ?? command)
         : await resolveGuestNativeProgramAsync(command, options)
     return finalizeStockCommand(agent, command, resolved, options)
