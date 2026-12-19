@@ -11,6 +11,7 @@ import {
   findPythonAbsoluteSymbolImport,
   stripPythonTripleQuotedStrings
 } from './polyglot-import-resolvers'
+import { loadPythonWorkspaceImportRoots } from './python-workspace-roots'
 import type { DefinitionSearchHost } from './symbol-definition-resolver'
 
 const PYTHON_STAR_IMPORT = /^[^\S\r\n]*from\s+[.\w]+\s+import\s+\*/m
@@ -45,6 +46,7 @@ export async function findLanguageImportMatch(
   importText: string,
   symbolName: string,
   readFile: DefinitionSearchHost['readFile'],
+  listDir: DefinitionSearchHost['listDir'],
   cacheScopeKey: string
 ): Promise<LanguageImportMatch | null> {
   if (family === 'rust') {
@@ -63,7 +65,13 @@ export async function findLanguageImportMatch(
     )
   }
   if (family === 'python') {
-    return findPythonAbsoluteSymbolImport(importText, symbolName)
+    const workspaceRoots = await loadPythonWorkspaceImportRoots(
+      worktreePath,
+      readFile,
+      listDir,
+      cacheScopeKey
+    )
+    return findPythonAbsoluteSymbolImport(importText, symbolName, workspaceRoots)
   }
   if (family === 'java') {
     return findJavaLocalSymbolImport(sourceText, relativePath, symbolName)
