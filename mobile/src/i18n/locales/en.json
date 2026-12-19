@@ -3039,6 +3039,10 @@
     "commandDock": {
       "liveInputLabel": "Live terminal input",
       "liveInputHint": "Typed text is sent directly to the active terminal",
+      "imeLearningRequest": "Pause keyboard learning",
+      "imeLearningHint": "This asks your keyboard not to learn from this input. Some keyboards may ignore it.",
+      "imeLearningCloseKeyboard": "Hide the keyboard using the toolbar button before switching.",
+      "imeLearningFinishComposition": "Finish converting the current text, then tap again.",
       "typeIntoTerminal": "Type into terminal"
     },
     "contentRow": {

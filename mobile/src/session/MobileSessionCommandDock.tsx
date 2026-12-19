@@ -37,6 +37,8 @@ import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-c
 import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
 import { useTerminalInInstalledApp } from '../terminal/session/accessory-keys/terminal-in-installed-app'
 import { usePhoneDockExpansion } from '../terminal/session/accessory-keys/use-phone-dock-expansion'
+import { useLiveInputImeLearning } from '../terminal/session/input-controls/use-live-input-ime-learning'
+import { MobileTerminalImeLearningButton } from '../terminal/session/input-controls/MobileTerminalImeLearningButton'
 
 // Native iOS reports the lift as the keyboard starts its 250 ms move; Android and the page (even on an iPhone) report it once it has landed.
 const IOS_KEYBOARD_MOTION_MS = 250
@@ -80,6 +82,14 @@ export function MobileSessionCommandDock({
   const { insets, liveInputHiddenRef } = controller
   const dockShown = sessionCommandDockShown(controller)
   const phoneDock = phoneBar && !rail.keysInRail
+  const imeScope = JSON.stringify([
+    controller.activeHandle,
+    controller.activeSessionTab?.id,
+    controller.canSend,
+    dockShown,
+    phoneDock
+  ])
+  const imeLearning = useLiveInputImeLearning({ input: controller.liveInputRef, scope: imeScope })
   useLayoutEffect(() => {
     liveInputHiddenRef.current = dockShown && phoneDock
     return () => {
@@ -143,10 +153,21 @@ export function MobileSessionCommandDock({
       onDictationCancel={cancelDictation}
     />
   )
+  const imeButton = (buttonStyle: StyleProp<ViewStyle>) =>
+    imeLearning.supported ? (
+      <MobileTerminalImeLearningButton
+        key={imeScope}
+        requested={imeLearning.requested}
+        disabled={!canSend}
+        onPress={() => imeLearning.toggle(controller.dismissSoftwareKeyboard)}
+        buttonStyle={buttonStyle}
+      />
+    ) : null
   const liveField = (
     <LiveInputField
       controller={controller}
       onFocus={expansion.cancelAwait}
+      suppressImeLearning={imeLearning.requested}
       trailing={phoneDock ? null : liveStatus}
     />
   )
@@ -183,6 +204,7 @@ export function MobileSessionCommandDock({
               ? {
                   trailing: (
                     <View ref={keepsKeyboard} style={dockStyles.toolbarTrailing}>
+                      {imeButton(inputStyles.ghostButton)}
                       {mic(inputStyles.ghostButton)}
                       <MobileTerminalKeyboardToggle
                         canSend={canSend}
@@ -222,6 +244,7 @@ export function MobileSessionCommandDock({
             onDismissKeyboard={controller.dismissSoftwareKeyboard}
           />
           {liveField}
+          {imeButton(inputStyles.controlButton)}
           {mic(inputStyles.controlButton)}
         </View>
       )}
@@ -233,10 +256,12 @@ export function MobileSessionCommandDock({
 function LiveInputField({
   controller,
   onFocus,
+  suppressImeLearning,
   trailing
 }: {
   controller: MobileSessionController
   onFocus: () => void
+  suppressImeLearning: boolean
   trailing: ReactNode
 }) {
   const inputStyles = useThemedStyles(composerInputStylesSheet)
@@ -276,7 +301,9 @@ function LiveInputField({
         'Typed text is sent directly to the active terminal'
       )}
       showSoftInputOnFocus
-      autoCapitalize="none"
+      // Reserved together for Android WebView's EditorInfo; native restores ordinary capitalization and Enter.
+      autoCapitalize={suppressImeLearning ? 'characters' : 'none'}
+      enterKeyHint={suppressImeLearning ? 'send' : undefined}
       autoCorrect={false}
       spellCheck={false}
       smartInsertDelete={false}
