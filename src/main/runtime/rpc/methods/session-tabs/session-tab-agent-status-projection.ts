@@ -8,6 +8,7 @@ import type {
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { resolveMobileSessionActiveTab } from '../../../session-tabs/layout/mobile-session-tab-selection'
 import {
   clientRendersStructuredAgent,
   supportsStructuredAgentSessions
@@ -189,21 +190,24 @@ function projectAgentSessionTabsOut<TPayload extends SessionTabsPayload>(
         activeTabId:
           group.activeTabId && tabOrder.includes(group.activeTabId)
             ? group.activeTabId
-            : (recentTabIds?.find((id) => tabOrder.includes(id)) ?? tabOrder[0] ?? null),
+            : (recentTabIds?.findLast((id) => tabOrder.includes(id)) ?? tabOrder[0] ?? null),
         tabOrder,
         ...(recentTabIds ? { recentTabIds } : {})
       }
     })
     .filter((group): group is NonNullable<typeof group> => group !== null)
-  const active =
-    tabs.find((tab) => tab.id === payload.activeTabId) ??
-    tabs.find((tab) => tab.isActive) ??
-    tabs[0] ??
-    null
+  const retainedActive =
+    tabs.find((tab) => tab.id === payload.activeTabId) ?? tabs.find((tab) => tab.isActive)
+  const groupActive =
+    !retainedActive && groups
+      ? resolveMobileSessionActiveTab({ ...payload, tabGroups: groups }, tabs)
+      : null
+  const active = retainedActive ?? groupActive ?? tabs[0] ?? null
   const validGroupIds = new Set(groups?.map((group) => group.id) ?? [])
   return {
     ...payload,
     activeGroupId:
+      (groupActive ? payload.activeGroupId : null) ??
       groups?.find((group) => group.tabOrder.includes(active?.id ?? ''))?.id ??
       groups?.[0]?.id ??
       null,
@@ -214,7 +218,7 @@ function projectAgentSessionTabsOut<TPayload extends SessionTabsPayload>(
       ? { tabGroupLayout: pruneStructuredTabGroupLayout(payload.tabGroupLayout, validGroupIds) }
       : {}),
     tabs: tabs.map((tab) => ({ ...tab, isActive: tab.id === active?.id }))
-  } as TPayload
+  }
 }
 
 function pruneStructuredTabGroupLayout(
