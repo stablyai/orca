@@ -1,5 +1,16 @@
 // A bot's home folder: what it is (SOUL.md), what it remembers (MEMORY.md, memory/) and the files that point its agent at both.
-import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import {
+  lstat,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  writeFile
+} from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -12,7 +23,13 @@ import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-a
 import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
 import { getDiskBaselineSignature } from '../../shared/file-write/disk-baseline-signature'
 import { writeLocalTextFileWithDiskPrecondition } from '../filesystem/local-file-io/local-disk-write-precondition'
+import {
+  FileTooLargeError,
+  LOCAL_READ_OPEN_FLAGS,
+  readLocalFileBounded
+} from '../filesystem/local-file-io/local-regular-file-read'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
+import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { profileStateRoot, type ProfileStatePaths } from './profile-state-root'
 
@@ -26,6 +43,12 @@ export type BotHomeFilesystem = {
   listNames(path: string): Promise<string[]>
   /** A file's size and last change; null when it is missing or unreadable. */
   statFile(path: string): Promise<{ size: number; mtimeMs: number } | null>
+  /** Reads a regular file strictly inside `root` without following symlinks in any segment. */
+  readContainedText?(
+    root: string,
+    segments: readonly string[],
+    maxBytes: number
+  ): Promise<{ text: string } | { size: number; mtimeMs: number; text: null } | null>
   /** True only when the file is known not to exist (`isDefinitiveAbsence`), not merely unreadable. */
   fileMissing(path: string): Promise<boolean>
   writeBytes(path: string, bytes: Uint8Array): Promise<void>
@@ -50,6 +73,86 @@ export const localBotHomeFilesystem: BotHomeFilesystem = {
       ({ size, mtimeMs }) => ({ size, mtimeMs }),
       () => null
     ),
+  readContainedText: async (root, segments, maxBytes) => {
+    const pathSep = process.platform === 'win32' ? /[/\\]/ : /\//
+    if (
+      segments.length === 0 ||
+      segments.some(
+        (segment) =>
+          !segment ||
+          segment === '.' ||
+          segment === '..' ||
+          segment.includes('\0') ||
+          pathSep.test(segment)
+      )
+    ) {
+      return null
+    }
+    const realRoot = await realpath(root).catch(() => null)
+    if (!realRoot) {
+      return null
+    }
+    const parentSegments = segments.slice(0, -1)
+    const parentBefore = await realFolderUnderRoot(root, realRoot, parentSegments).catch(() => null)
+    if (parentBefore !== 'real') {
+      return null
+    }
+    const target = join(realRoot, ...segments)
+    const before = await lstat(target).catch(() => null)
+    if (!before?.isFile() || (await realpath(target).catch(() => null)) !== target) {
+      return null
+    }
+    const handle = await open(target, LOCAL_READ_OPEN_FLAGS | (constants.O_NOFOLLOW ?? 0)).catch(
+      () => null
+    )
+    if (!handle) {
+      return null
+    }
+    try {
+      const opened = await handle.stat()
+      if (!opened.isFile()) {
+        return null
+      }
+      if (before.ino !== 0 && (opened.dev !== before.dev || opened.ino !== before.ino)) {
+        return null
+      }
+      // Re-verify parent folders and target after open, binding the opened handle to the live target.
+      const parentAfter = await realFolderUnderRoot(root, realRoot, parentSegments).catch(
+        () => null
+      )
+      if (parentAfter !== 'real' || (await realpath(target).catch(() => null)) !== target) {
+        return null
+      }
+      const after = await lstat(target).catch(() => null)
+      if (
+        !after?.isFile() ||
+        (opened.ino !== 0 && (after.dev !== opened.dev || after.ino !== opened.ino))
+      ) {
+        return null
+      }
+      if (opened.size > maxBytes) {
+        return { size: opened.size, mtimeMs: opened.mtimeMs, text: null }
+      }
+      try {
+        const bytes = await readLocalFileBounded(handle, maxBytes, opened.size)
+        return { text: bytes.toString('utf8') }
+      } catch (error) {
+        if (error instanceof FileTooLargeError) {
+          const current = await handle.stat().catch(() => opened)
+          return {
+            size: Math.max(current.size, maxBytes + 1),
+            mtimeMs: current.mtimeMs,
+            text: null
+          }
+        }
+        return null
+      }
+    } catch {
+      return null
+    } finally {
+      await handle.close().catch(() => {})
+    }
+  },
   fileMissing: (path) => stat(path).then(() => false, isDefinitiveAbsence),
   writeBytes: (path, bytes) => writeFile(path, bytes),
   replaceBytes: (path, bytes) => writeFileDurable(durableWriteTempPath(path), path, bytes),

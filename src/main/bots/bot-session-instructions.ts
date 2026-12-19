@@ -1,8 +1,8 @@
 // A bot session's launch instructions, recorded in its turn context as what its agent was given.
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { Bot } from '../../shared/bot-types'
-import { botRulesBlock, botSessionPreamble } from './bot-preamble'
-import { type BotHomeFilesystem, localBotHomeFilesystem } from './bot-home'
+import { type BotPreambleFilesystem, botRulesBlock, botSessionPreamble } from './bot-preamble'
+import { localBotHomeFilesystem } from './bot-home'
 import type { BotTurnContext } from './bot-turn-context'
 
 function startsFresh(record: BotSessionLaunch): boolean {
@@ -44,7 +44,7 @@ export async function botSessionInstructions(
   launchDirectory: string,
   /** How to use its linked projects' skills; a resumed agent gets it on its next turn. */
   linkedSkills: string | null = null,
-  fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem
+  fs: BotPreambleFilesystem = localBotHomeFilesystem
 ): Promise<string | null> {
   let neverLinked = false
   const preamble = await botSessionPreamble(
@@ -56,7 +56,7 @@ export async function botSessionInstructions(
       provider: record.provider
     },
     fs,
-    (bot, files, agent) => {
+    (bot, files, agent, topics) => {
       // Unlinking leaves an empty list, so a bot without one never had linked skills to replace.
       neverLinked = bot.skillProjects === undefined
       context.launched(
@@ -74,7 +74,8 @@ export async function botSessionInstructions(
           rebuilt: record.instructionsEachStart
         },
         record.providerHandleChain.length > 0,
-        record.botContextKeys
+        record.botContextKeys,
+        topics
       )
     }
   )

@@ -28,7 +28,7 @@ import {
 } from './bot-turn-given'
 import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { endBotTurnMemory } from './bot-turn-end-memory'
-import { botRulesBlock, readBotHomeFiles } from './bot-preamble'
+import { type BotPreambleFilesystem, botRulesBlock, readBotHomeFiles } from './bot-preamble'
 import { botTurnFirstRunRules, carriesBotFirstRunRules } from './bot-turn-first-run'
 import type { BotHomeFilesystem } from './bot-home'
 import { type BotMemoryRecord, createBotMemoryRecord } from './bot-memory-record'
@@ -44,8 +44,9 @@ const noteContextKeys = (note: BotTurnNote | null) => ({
 })
 
 export function createBotTurnContext(
-  fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'writeText'> &
-    Partial<Pick<BotHomeFilesystem, 'listNames' | 'statFile' | 'makeDirectory' | 'fileMissing'>>,
+  fs: BotPreambleFilesystem &
+    Pick<BotHomeFilesystem, 'replaceText' | 'writeText'> &
+    Partial<Pick<BotHomeFilesystem, 'makeDirectory' | 'fileMissing'>>,
   /** A new bot's first run in a session: its rules ride each turn there, until the owner's turn ends. */
   firstRun: BotFirstRun = NO_FIRST_RUN,
   /** Any conversation's rows, so a turn end hears of outside turns still running beside it. */
@@ -116,7 +117,7 @@ export function createBotTurnContext(
     return withBotRulesUpdate(known, held, plan, (orcaRules) => update(sessionId, { orcaRules }))
   }
   return {
-    launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed, recordedKeys) => {
+    launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed, keys, topics) => {
       if (!resumed) {
         turnEnd.clear(sessionId)
         firstRunEnd.clear(sessionId)
@@ -137,7 +138,8 @@ export function createBotTurnContext(
           orcaRules,
           prior: given.get(sessionId),
           resumed,
-          recordedKeys
+          recordedKeys: keys,
+          preloadedTopics: topics
         })
       )
       // A resumed conversation keeps the memory/ it saw, so its first turn tells what changed since.

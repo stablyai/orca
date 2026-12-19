@@ -12,6 +12,11 @@ import { BOT_ITEMS_UI_READY } from '../../shared/bot-items-ui'
 import { botItemSlackQuestionCardsEnabled } from './bot-item-question-origin-card'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { BOT_SHELL_QUOTING, type BotHomeFilesystem, localBotHomeFilesystem } from './bot-home'
+import {
+  type BotMemoryTopics,
+  botMemoryTopicsIndexSection,
+  readBotMemoryTopics
+} from './bot-memory-topic-index'
 import { botBackgroundCompletionStartsTurn } from './bot-background-completion-wakeup'
 import { teamSharingOn } from './team-share/team-sharing-switch'
 import { ORCA_CLI_SHELL_LAUNCHER } from '../../shared/cli/orca-cli-display-command'
@@ -149,15 +154,18 @@ export function buildBotPreamble(input: {
   agent: BotAgent
   soul: string | null
   memory: string | null
+  topics?: BotMemoryTopics
 }): string {
   const { block } = botRulesSections(input.agent)
   const soul = input.soul?.trim() ?? ''
+  const topicsIndex = botMemoryTopicsIndexSection(input.topics, input.agent)
   return [
     `You are ${input.name}, a bot that runs in Orca. Your home is the current folder.`,
     block,
     `## SOUL.md\n\n${soul || '(empty)'}`,
     botNameLine(input.name),
-    `## MEMORY.md\n\n${quotedBotMemory(input.memory)}`
+    `## MEMORY.md\n\n${quotedBotMemory(input.memory)}`,
+    ...(topicsIndex ? [`## Memory topics\n\n${topicsIndex}`] : [])
   ].join('\n\n')
 }
 
@@ -214,16 +222,24 @@ export async function readBotHomeFiles(
   return { soul, memory }
 }
 
+export type BotPreambleFilesystem = Pick<BotHomeFilesystem, 'readText'> &
+  Partial<Pick<BotHomeFilesystem, 'listNames' | 'statFile' | 'readContainedText'>>
+
 /** Read when a conversation's agent starts; a running chat hears of later edits from its turn context. */
 export async function readBotPreamble(
-  fs: Pick<BotHomeFilesystem, 'readText'>,
+  fs: BotPreambleFilesystem,
   bot: Pick<Bot, 'name' | 'agent'>,
   folder: string,
-  onRead?: (files: BotHomeFiles) => void
+  onRead?: (files: BotHomeFiles, topics?: BotMemoryTopics) => void
 ): Promise<string> {
-  const files = await readBotHomeFiles(fs, folder)
-  onRead?.(files)
-  return buildBotPreamble({ name: bot.name, agent: bot.agent, ...files })
+  const [files, topics] = await Promise.all([
+    readBotHomeFiles(fs, folder),
+    fs.listNames
+      ? readBotMemoryTopics(fs, folder).catch(() => undefined)
+      : Promise.resolve(undefined)
+  ])
+  onRead?.(files, topics)
+  return buildBotPreamble({ name: bot.name, agent: bot.agent, ...files, topics })
 }
 
 /** The preamble for a session in a bot's home workspace, read from the folder it runs in; null elsewhere. */
@@ -238,9 +254,9 @@ export async function botSessionPreamble<
     /** The agent the session started on: its workers start on it too. */
     provider?: string
   },
-  fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem,
+  fs: BotPreambleFilesystem = localBotHomeFilesystem,
   /** `agent` is the one the preamble was rendered for. */
-  onRead?: (bot: B, files: BotHomeFiles, agent: BotAgent) => void
+  onRead?: (bot: B, files: BotHomeFiles, agent: BotAgent, topics?: BotMemoryTopics) => void
 ): Promise<string | null> {
   const bot = bots.find(
     (entry) => folderWorkspaceKey(entry.folderWorkspaceId) === session.workspaceId
@@ -249,7 +265,7 @@ export async function botSessionPreamble<
     return null
   }
   const agent = botSessionAgent(bot.agent, session.provider)
-  return readBotPreamble(fs, { name: bot.name, agent }, session.launchDirectory, (files) =>
-    onRead?.(bot, files, agent)
+  return readBotPreamble(fs, { name: bot.name, agent }, session.launchDirectory, (files, topics) =>
+    onRead?.(bot, files, agent, topics)
   )
 }
