@@ -34,14 +34,27 @@ export async function compactAcpSession(
   if (!isCurrent()) {
     return rejectedAcpDispatch(session)
   }
-  const guardCurrent = (): void => {
+  const guardCompact = (): void => {
     if (!isCurrent()) {
       throw new StructuredAgentSessionInputNotAdmitted(rejectedAcpDispatch(session))
+    }
+    const required = session.spec.dialect.advertisedCompactCommand
+    if (
+      required &&
+      session.options.readCommands()?.some(({ name }) => name === required) === false
+    ) {
+      throw new StructuredAgentSessionInputNotAdmitted({
+        state: 'rejected',
+        ...agentSessionFailureWords(agentSessionFailureFact('commandUnavailable'), {
+          surface: 'rejection',
+          agentName: acpAgentName(session.spec.agent)
+        })
+      })
     }
   }
   try {
     if (!session.spec.dialect.requiresModelWrite) {
-      return await session.turns.compact(input.command, guardCurrent)
+      return await session.turns.compact(input.command, guardCompact)
     }
     const modelOnly = input.executionOptions?.model
       ? { model: input.executionOptions.model }
@@ -60,7 +73,7 @@ export async function compactAcpSession(
       return rejectedAcpDispatch(session)
     }
     return await session.turns.compact(input.command, () => {
-      guardCurrent()
+      guardCompact()
       assertAcpConfirmedModel(session, prepared.confirmedModel)
     })
   } catch (error) {
