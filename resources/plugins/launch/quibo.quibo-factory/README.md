@@ -21,6 +21,10 @@ A banner at the top lists the Architect and any worker at 300k or more, includin
 A worker idle or done for over 20 minutes (last transcript write, or time watched without one) shows how
 long. **Close idle workers** lists them and, once confirmed, closes each pane only if a fresh read still
 finds it idle. The Architect is never closed. A background task running under an idle session is not seen.
+**Stale sessions** lists idle or done sessions whose ticket has been in a done column of the selected
+database for over 24 hours (by `updated_at`). **Clean up** asks first, then reads the
+ticket and the panes again before each close. The Architect, running or blocked agents, and names that
+do not point at a ticket in that database are never listed. Only herdr panes are covered.
 Each worker row also has **Pause** (running only; sends Esc), **Resume** (idle only; asks it to continue)
 and **Stop** (closes its pane), each behind a confirmation and re-checked against the live panes. The last
 100 attempts are kept as an audit log in the plugin's storage; the five newest are listed in the panel.

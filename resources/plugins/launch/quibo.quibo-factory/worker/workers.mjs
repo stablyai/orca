@@ -1,5 +1,6 @@
 import { createArchitectInbox, findArchitect } from './architect.mjs'
 import { createContextMeter } from './context-meter.mjs'
+import { createOrphanReaper } from './reaper.mjs'
 import { createWorkerActions } from './worker-actions.mjs'
 import {
   buildWorkerList,
@@ -23,6 +24,7 @@ export function registerWorkerHandlers(orca, selectedProject) {
   const idleTracker = createIdleTracker({ activityAt: read.activityAt })
 
   const actions = createWorkerActions(orca)
+  const reaper = createOrphanReaper(orca, selectedProject)
 
   async function herdr() {
     if (fixtures) {
@@ -47,12 +49,13 @@ export function registerWorkerHandlers(orca, selectedProject) {
       const shownArchitect = { ...architect, paneId: found?.paneId ?? null }
       const idle = await idleTracker.idleWorkers(agents)
       const state = await actions.state(agents)
-      const shown = { list, architect: shownArchitect, context, idle, ...state, audit }
+      const stale = await reaper.suggest(agents)
+      const shown = { list, architect: shownArchitect, context, idle, stale, ...state, audit }
       return { ...shown, max: MAX_WORKERS, error: null }
     } catch (error) {
       const message = error instanceof HerdrError ? error.message : 'Cannot read agents from herdr'
       const offline = { agent: null, paneId: null, ...inbox }
-      const empty = { list: null, context: {}, idle: [], targets: {}, paused: [], audit }
+      const empty = { list: null, context: {}, idle: [], stale: [], targets: {}, paused: [], audit }
       return { ...empty, max: MAX_WORKERS, architect: offline, error: message }
     }
   })
@@ -113,6 +116,16 @@ export function registerWorkerHandlers(orca, selectedProject) {
       return { ...(await idleTracker.closeIdle(await herdr(), targets)), error: null }
     } catch (error) {
       const message = error instanceof HerdrError ? error.message : 'Cannot close idle workers'
+      return { closed: [], skipped: [], error: message }
+    }
+  })
+
+  // Only the confirm button reaches this; the session and its ticket are read again before each close.
+  orca.panels.handle('closeStale', async (targets) => {
+    try {
+      return { ...(await reaper.close(await herdr(), targets)), error: null }
+    } catch (error) {
+      const message = error instanceof HerdrError ? error.message : 'Cannot clean up sessions'
       return { closed: [], skipped: [], error: message }
     }
   })

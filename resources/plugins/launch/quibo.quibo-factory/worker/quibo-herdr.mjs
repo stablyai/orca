@@ -21983,8 +21983,56 @@ function createIdleTracker({ activityAt, now = Date.now }) {
   return { idleWorkers, closeIdle };
 }
 
+// src/packages/quibo/src/workers/orphan-reaper.ts
+var STALE_AFTER_CLOSE_MS = 24 * 60 * 6e4;
+function sessionTicket(agent) {
+  return agent.name && parseWorkerName(agent.name)?.ticketId || null;
+}
+function sessionTicketIds(agents) {
+  return [...new Set(agents.map(sessionTicket).filter((id) => id !== null))].sort();
+}
+function findStaleSessions(agents, tickets, { isClosed, now = Date.now }) {
+  return agents.flatMap((agent) => {
+    const ticketId = sessionTicket(agent);
+    if (!ticketId || agent.status !== "idle" && agent.status !== "done") {
+      return [];
+    }
+    const known2 = tickets.filter((ticket) => ticket.id.toUpperCase() === ticketId);
+    const closedAt = Math.max(...known2.map((ticket) => Date.parse(ticket.updated_at ?? "")));
+    const closed = known2.length > 0 && known2.every((ticket) => isClosed(ticket.phase));
+    if (!closed || !(now() - closedAt > STALE_AFTER_CLOSE_MS)) {
+      return [];
+    }
+    const session = agent.session?.value ?? null;
+    const target = { paneId: agent.paneId, name: agent.name, session, ticketId, closedAt };
+    return [{ target, status: agent.status, cwd: agent.cwd }];
+  });
+}
+async function closeStale(host, targets, options) {
+  const result = { closed: [], skipped: [] };
+  for (const target of targets) {
+    const skip = (reason) => result.skipped.push({ name: target.name, reason });
+    try {
+      const tickets = await options.tickets([target.ticketId]);
+      const still = findStaleSessions(await host.agents(), tickets, options).some(
+        ({ target: live }) => live.paneId === target.paneId && live.name === target.name && live.session === target.session && live.closedAt === target.closedAt
+      );
+      if (!still) {
+        skip("No longer stale");
+        continue;
+      }
+      await host.close(target.paneId);
+      result.closed.push(target.name);
+    } catch (error62) {
+      skip(error62 instanceof Error ? error62.message : "Cannot close the pane");
+    }
+  }
+  return result;
+}
+
 // src/packages/quibo/src/bridge/fixtures.ts
 var HOUR = 36e5;
+var CLOSED_AT = new Date(Date.now() - 48 * HOUR).toISOString();
 var AGENTS = [
   ["architect", "claude", "idle", 18e4, 0],
   ["worker-et-9903", "claude", "working", 265e3, 0],
@@ -22062,6 +22110,7 @@ export {
   HerdrError,
   MAX_WORKERS,
   buildWorkerList,
+  closeStale,
   compactBlockedReason,
   compactTargetError,
   createContextReader,
@@ -22069,7 +22118,9 @@ export {
   createFixtureHost,
   createHerdrAdapter,
   createIdleTracker,
+  findStaleSessions,
   parseWorkerName,
   runWorkerAction,
+  sessionTicketIds,
   workerTarget
 };

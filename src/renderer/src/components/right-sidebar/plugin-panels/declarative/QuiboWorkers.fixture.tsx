@@ -102,6 +102,16 @@ const DATA = {
     ])
   ]),
   idle,
+  stale: ['p7', 'p8'].map((paneId, index) => {
+    const { name } = workers[Number(paneId.slice(1))]
+    const ticketId = `DEMO-9${index}`
+    const closedAt = Date.now() - (index + 2) * 86_400_000
+    return {
+      target: { ...meter(paneId, name, 0).target, ticketId, closedAt },
+      status: 'idle',
+      cwd: `/work/demo/${name}`
+    }
+  }),
   error: null
 }
 
