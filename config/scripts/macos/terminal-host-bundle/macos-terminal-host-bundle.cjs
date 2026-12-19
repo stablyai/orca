@@ -102,6 +102,9 @@ function walkDaemonClosure(outMainDir) {
     resolve(outMainDir, 'daemon-entry.js'),
     ...(existsSync(resolve(outMainDir, 'daemon-relay-entry.js'))
       ? [resolve(outMainDir, 'daemon-relay-entry.js')]
+      : []),
+    ...(existsSync(resolve(outMainDir, 'libproc-helper-entry.js'))
+      ? [resolve(outMainDir, 'libproc-helper-entry.js')]
       : [])
   ]
   while (pending.length > 0) {

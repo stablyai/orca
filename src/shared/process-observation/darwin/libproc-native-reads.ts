@@ -18,8 +18,9 @@ type NativeRead = {
 const sharedReads = new Map<string, NativeRead>()
 let nextSequence = 0
 let outstandingReads = 0
-// Workers queued behind a saturated libuv pool would otherwise pile up one per poll.
-const MAX_OUTSTANDING_READS = 8
+// A wedged sysctl (e.g. a process stuck on a hung FUSE/NFS mount) pins its worker in the kernel. Table (2) plus path (1)
+// reads must stay below libuv's 4 threads, or fs writes and the async-I/O probe stop with them.
+const MAX_OUTSTANDING_READS = 2
 const slotWaiters = new Set<() => void>()
 // A pool pinned at the cap past a caller's whole deadline is stalled: hand callers back to ps for a while.
 const STALLED_POOL_COOL_DOWN_MS = 30_000

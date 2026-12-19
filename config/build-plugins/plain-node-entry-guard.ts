@@ -37,6 +37,7 @@ const PLAIN_NODE_ENTRY_NAMES: readonly string[] = [
   'browser-extension-native-host-supervisor-entry',
   'daemon-entry',
   'daemon-relay-entry',
+  'libproc-helper-entry',
   'parcel-watcher-process-entry',
   // Utility process on desktop, forked child in orcad.
   'stt-worker',
