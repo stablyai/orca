@@ -87,7 +87,9 @@
       "copyTooLarge": "Selected cells are too large to copy safely.",
       "pasteExceedsTable": "Paste exceeds the table. Add rows or columns first.",
       "pasteTooManyCells": "Select fewer cells to paste at once."
-    }
+    },
+    "sortedAscending": "{{column}} ascending",
+    "sortedDescending": "{{column}} descending"
   },
   "osDocumentOpen": {
     "failed": "Failed to open the file."
@@ -920,8 +922,14 @@
       },
       "cookieWarning": {
         "undecryptable": "{{count}} cookies couldn't be decrypted. Try closing the browser or importing a cookie file.",
+        "undecryptable_one": "{{count}} cookie couldn't be decrypted. Try closing the browser or importing a cookie file.",
+        "undecryptable_other": "{{count}} cookies couldn't be decrypted. Try closing the browser or importing a cookie file.",
         "partitionSkipped": "{{count}} cookies had unreadable site partitions.",
-        "writeRejected": "{{count}} cookies couldn't be written to the session."
+        "partitionSkipped_one": "{{count}} cookie had an unreadable site partition.",
+        "partitionSkipped_other": "{{count}} cookies had unreadable site partitions.",
+        "writeRejected": "{{count}} cookies couldn't be written to the session.",
+        "writeRejected_one": "{{count}} cookie couldn't be written to the session.",
+        "writeRejected_other": "{{count}} cookies couldn't be written to the session."
       },
       "actionShort": "Import",
       "completeSubtitle": "Summary for {{browser}}",
@@ -936,9 +944,17 @@
       "canceled": "Import was canceled.",
       "closeBrowserFirst": "Make sure {{browser}} is fully closed",
       "cookiesAppBound": "{{count}} cookies use app-bound encryption and couldn't be decrypted.",
+      "cookiesAppBound_one": "{{count}} cookie uses app-bound encryption and couldn't be decrypted.",
+      "cookiesAppBound_other": "{{count}} cookies use app-bound encryption and couldn't be decrypted.",
       "cookiesKeyringUnavailable": "{{count}} cookies couldn't be decrypted because the system keyring was unavailable.",
+      "cookiesKeyringUnavailable_one": "{{count}} cookie couldn't be decrypted because the system keyring was unavailable.",
+      "cookiesKeyringUnavailable_other": "{{count}} cookies couldn't be decrypted because the system keyring was unavailable.",
       "cookiesPartitionSkipped": "{{count}} cookies had unreadable site partitions and were skipped.",
+      "cookiesPartitionSkipped_one": "{{count}} cookie had an unreadable site partition and was skipped.",
+      "cookiesPartitionSkipped_other": "{{count}} cookies had unreadable site partitions and were skipped.",
       "cookiesUndecryptable": "{{count}} cookies couldn't be decrypted. Make sure the browser is fully closed.",
+      "cookiesUndecryptable_one": "{{count}} cookie couldn't be decrypted. Make sure the browser is fully closed.",
+      "cookiesUndecryptable_other": "{{count}} cookies couldn't be decrypted. Make sure the browser is fully closed.",
       "extensions": {
         "cantImportFromBrowser": "Extensions can't be imported from {{browser}}.",
         "couldNotReadList": "Could not read {{browser}}'s extension list.",
@@ -956,6 +972,8 @@
       "passwordsFailed": "Passwords couldn't be imported.",
       "passwordsFailedShort": "Passwords couldn't be imported",
       "passwordsUndecryptableCsvHint": "{{count}} saved passwords couldn't be decrypted. Export a CSV from {{browser}} to import them.",
+      "passwordsUndecryptableCsvHint_one": "{{count}} saved password couldn't be decrypted. Export a CSV from {{browser}} to import it.",
+      "passwordsUndecryptableCsvHint_other": "{{count}} saved passwords couldn't be decrypted. Export a CSV from {{browser}} to import them.",
       "passwordsUnsupportedBrowser": "Passwords can't be imported directly from {{browser}}.",
       "sites": {
         "label": "Sites",
@@ -2702,11 +2720,11 @@
     "artifacts": {
       "teamDisabled": "Artifact sharing is turned off by your team.",
       "hostReadFailed": "Couldn’t load artifact publishing settings from {{host}}.",
-      "hostUnsupported": "Artifact publishing is unavailable on {{host}}."
+      "hostUnsupported": "{{host}} needs a newer Orca to publish artifacts. Update Orca on {{host}}."
     },
     "shareSkills": {
       "hostReadFailed": "Couldn’t load skill publishing settings from {{host}}.",
-      "hostUnsupported": "Skill publishing is unavailable on {{host}}."
+      "hostUnsupported": "{{host}} needs a newer Orca to share skills. Update Orca on {{host}}."
     },
     "navigation": {
       "browse": "Browse settings",
@@ -3422,6 +3440,10 @@
       "keyboardShortcuts": "Keyboard shortcuts",
       "privacySecurity": "Privacy & security",
       "usageAccounts": "Usage & accounts"
+    },
+    "openIn": {
+      "labelRequired": "Enter a menu label to save this app.",
+      "commandRequired": "Enter a terminal command to save this app."
     }
   },
   "menu": {
@@ -6680,8 +6702,7 @@
             "TerminalQuickCommandAppendEnterSwitch": {
               "e4e5fed3b3": "Toggle append Enter",
               "c936c2d6d2": "Submit immediately instead of only inserting text.",
-              "5fa607d807": "Append Enter",
-              "767e4be3e3": "Append Enter — run immediately"
+              "5fa607d807": "Append Enter"
             },
             "TerminalQuickCommandDialog": {
               "925b8e0f6e": "Advanced",
@@ -6706,7 +6727,6 @@
             },
             "TerminalQuickCommandDialogFooter": {
               "2e2b958dfc": "Save",
-              "8dff838dea": "Save ({{value0}})",
               "28370f16b9": "Cancel"
             },
             "TerminalQuickCommandLabelField": {
@@ -7035,7 +7055,6 @@
             "liveCapDetail": "Enough agents are already running on this host. Your session is saved.",
             "pressureDetail": "The host is under heavy load. Your session is saved.",
             "deadlineDetail": "The host was busy restoring other terminals. Your session is saved.",
-            "title": "Sleeping — click to resume",
             "resume": "Resume",
             "resumeAutomaticRestores": "Resume automatic restores"
           },
@@ -19702,7 +19721,6 @@
           "skippedConflictsExcluded_other": "{{count}} unresolved conflicts were excluded from this diff view.",
           "820ec01f24": "Conflicted files are reviewed separately",
           "fd8892b120": "No changes to display",
-          "eb5f40e49c": "This diff view excludes unresolved conflicts because the normal two-way diff pipeline is not conflict-safe.",
           "ec5053c7f5": "Side by Side",
           "f786fd54e1": "Inline",
           "ea08dae15b": "Collapse All",
@@ -22332,7 +22350,7 @@
           "2fc727c831": "Artifact updated",
           "fbb5018602": "This file is empty.",
           "6112db5a1c": "This artifact is too large to share.",
-          "e2ed5acd8c": "Orca couldn't read this file. Open it from a workspace and try again.",
+          "e2ed5acd8c": "Orca couldn't read this file. Check that it still exists and you can open it, then try again.",
           "visualUnreadable": "Couldn't read this visual to share it.",
           "6d475e9b25": "Only local HTML and Markdown files can be shared as artifacts.",
           "29a406be09": "Artifacts must contain text."
@@ -23436,6 +23454,9 @@
         "orcaStopReboot": "{{machine}} restarted while this response was in progress.",
         "orcaStopRebootUnnamed": "The remote server restarted while this response was in progress.",
         "harnessSwitched": "Switched from {{from}} to {{to}}",
+        "changedFromCli": "Changed from the command line · {{when}}",
+        "changedInChat": "Changed in this chat · {{when}}",
+        "changedAt": "Changed · {{when}}",
         "compactionTokens": "{{before}} → {{after}} tokens",
         "compactionTokensBefore": "from {{before}} tokens",
         "compactionTokensAfter": "now {{after}} tokens"
@@ -25330,6 +25351,7 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "Switches to {{agent}} for your next message",
+        "viaCli": "via CLI",
         "queuedMessageSwitchesTo": "Queued message switches to {{agent}}",
         "thisServer": "this server",
         "updateHostToSwitchAgents": "Switching needs a newer version on {{host}}",
@@ -28064,7 +28086,26 @@
       "failed": "Could not turn on Claude Code theme sync",
       "failedDescription": "Turn it on in Settings."
     },
-    "inputAriaLabel": "Terminal input"
+    "inputAriaLabel": "Terminal input",
+    "close": {
+      "queuedTitle": "Stop work in these tabs?",
+      "queuedWarning": "Turning off confirmations applies to every pending close request.",
+      "stopAll": "Stop all {{total}} tabs",
+      "chat": "Chat"
+    },
+    "find": {
+      "tooLong": "Shorten search",
+      "invalidRegex": "Invalid regex"
+    },
+    "sleep": {
+      "title": "Terminal sleeping",
+      "resumeThis": "Resume this terminal"
+    },
+    "quick": {
+      "runHere": "Run immediately in the current terminal.",
+      "insertHere": "Insert in the current terminal and wait for Enter.",
+      "newTabRun": "The tab bar always runs this command in a new terminal."
+    }
   },
   "fileExplorer": {
     "root": {
@@ -30527,7 +30568,14 @@
     "webhooksOff": "Won’t run: Orca Cloud doesn’t support webhooks yet",
     "webhooksOffScheduled": "Runs on its schedule only: Orca Cloud doesn’t support webhooks yet",
     "openConnectors": "Open connectors",
-    "hostUnreachable": "Couldn't reach {{host}}. Try again once it's back."
+    "hostUnreachable": "Couldn't reach {{host}}. Try again once it's back.",
+    "editor": {
+      "replaceTitle": "Replace this draft?",
+      "discardTitle": "Discard unsaved changes?",
+      "replaceDetails": "This replaces the automation’s name, prompt, schedule and grace period.",
+      "discardNamed": "Changes to “{{name}}” will be lost.",
+      "discardDetails": "Closing the editor will delete this draft."
+    }
   },
   "codeHost": {
     "errors": {
@@ -31036,10 +31084,8 @@
       "wslSettingUp": "Setting up…",
       "wslSetup": {
         "waiting": "Waiting for {{distro}}…",
-        "starting": "Starting {{distro}}",
         "installing": "Installing Orca’s server in ~/.orca-remote",
         "connecting": "Connecting",
-        "findingAgents": "Looking for agents in {{distro}}",
         "installingHint": "The first time also downloads its Linux Node runtime.",
         "failedTitle": "Couldn’t set up {{distro}}",
         "details": "Details",
@@ -31048,7 +31094,9 @@
         "title": "Setting up {{distro}} as a host",
         "subtitle": "About a minute the first time. Your Windows files and other distros aren’t touched.",
         "cancel": "Cancel",
-        "failedGeneric": "Orca’s server didn’t start in the distro. Details say what stopped it."
+        "failedGeneric": "Orca’s server didn’t start in the distro. Details say what stopped it.",
+        "startingDistro": "Starting the distro",
+        "checkingAgents": "Looking for agents"
       },
       "wslNoAgent": {
         "field": "No agent in {{distro}}",
@@ -31072,7 +31120,6 @@
       "scrollRight": "Scroll right · {{amount}} hidden",
       "title": "Bots",
       "newBot": "New bot",
-      "startFromScratch": "Start from scratch",
       "emptyCardTitle": "Your AI teammate",
       "emptySkip": "Skip",
       "expand": "Expand Bots",
@@ -31080,7 +31127,9 @@
       "summary": "{{action}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working",
       "new": "New bot or group",
       "expandAll": "Expand all bots",
-      "collapseAll": "Collapse all bots"
+      "collapseAll": "Collapse all bots",
+      "emptyCardDetail": "Assign tasks or schedule work.",
+      "skipHint": "Turn off bots on this computer"
     },
     "errors": {
       "nameTaken": "Another bot already has that name.",
@@ -31461,7 +31510,7 @@
         "failed": "{{agent}} couldn't make an image. Try again.",
         "face": "Generate a picture",
         "agent": "Generate with {{agent}}",
-        "needsAgent": "Needs Codex or Grok signed in."
+        "setupAgents": "Set up Codex, Grok or Antigravity to generate pictures."
       }
     },
     "linear": {
@@ -32129,7 +32178,7 @@
       "startAConversationWithThisGroupMentionBots": "Start a conversation with this group. Mention bots with @Name or @everyone.",
       "repliesValue": "Replies: {{value0}}",
       "repliesPrefix": "Replies:",
-      "whoAnswers": "Who answers your messages",
+      "whoAnswers": "Who replies by default",
       "peerAsked": "{{from}} asked {{to}}",
       "peerTold": "{{from}} told {{to}}",
       "peerFollowedUp": "{{bot}} followed up",
@@ -32205,7 +32254,8 @@
       "notStarted": "Not started",
       "continuedInNextMessage": "Continued with your next message",
       "renameThreadNeedsHostUpdate": "Update Orca on {{host}} to rename threads.",
-      "claimWindowFailed": "Could not add this group to this window."
+      "claimWindowFailed": "Could not add this group to this window.",
+      "needsTwo": "Create at least two bots to start a group."
     },
     "google": {
       "turnOn": {
@@ -32551,7 +32601,6 @@
       "removePath": "Remove {{name}}",
       "sendStep": "Send your old bot this message",
       "copied": "Copied",
-      "seeMessage": "See the message",
       "addStep": "Add the folder it made",
       "replyLabel": "Its reply",
       "rowDetail": "{{app}} {{kind}}",
@@ -32560,7 +32609,8 @@
       "importing": "Importing…",
       "fromExport": "From export",
       "back": "Back",
-      "chooseExport": "Choose a folder or drop the exported files here."
+      "chooseExport": "Choose a folder or drop the exported files here.",
+      "preview": "Preview"
     },
     "composio": {
       "connectedAs": "Connected as {{label}}",
@@ -33720,7 +33770,6 @@
       "onHost": "on {{host}}",
       "title": "Chats",
       "search": "Search chats and workers",
-      "empty": "Side chats, Slack and Linear threads and automation runs show up here, each with the workers it starts.",
       "home": "Home Chat",
       "handedOverInline": "handed over",
       "fromClosedChatInline": "from closed chat",
@@ -33754,7 +33803,8 @@
         "you": "You",
         "everyone": "Everyone"
       },
-      "kindConnector": "{{source}} chat"
+      "kindConnector": "{{source}} chat",
+      "emptyHint": "New chats, automation runs, and their workers will appear here."
     },
     "cloudSignIn": {
       "automationScheduledOnly": "Runs on its schedule only: its events are paused while signed out of Orca",
@@ -33955,7 +34005,8 @@
         "needsYou": "Nothing needs you.",
         "title": "No items yet",
         "short": "No items yet. When {{bot}} takes something on, it shows up here.",
-        "person": "No items from {{name}}."
+        "person": "No items from {{name}}.",
+        "openHome": "Open Home Chat"
       },
       "field": {
         "chat": "Chat",
@@ -34142,7 +34193,6 @@
       "pausedMatches_one": "{{count}} paused match",
       "pausedMatches_other": "{{count}} paused matches",
       "showPaused": "Show paused bots",
-      "show": "Show",
       "matchCount_one": "{{count}} match",
       "matchCount_other": "{{count}} matches",
       "announcement": "{{matches}}. {{paused}}"
@@ -34905,6 +34955,8 @@
     }
   },
   "plugins": {
+    "catalogWindowsGitMissing": "Orca can’t find Git on Windows. Git in WSL alone won’t work. Install Git for Windows or add Git to the Windows PATH, then restart Orca and refresh.",
+    "catalogGitMissing": "Orca can’t find Git. Install Git on this computer or add it to PATH, then restart Orca and refresh.",
     "blockedByTeam": "Blocked by your team.",
     "requiredFailures": {
       "toast": "A required plugin could not be installed",

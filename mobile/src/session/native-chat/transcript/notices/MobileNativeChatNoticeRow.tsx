@@ -9,7 +9,6 @@ import { AlertCircle, AlertTriangle, CircleCheck, Info } from 'lucide-react-nati
 import { MobileNativeChatInterruptedContinueButton } from './MobileNativeChatInterruptedContinueButton'
 import {
   nativeChatNoticeBlock,
-  nativeChatNoticeLook,
   type NativeChatNoticeTone
 } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
@@ -34,7 +33,7 @@ import { MobileNativeChatToneIcon } from './MobileNativeChatToneIcon'
 import { nativeChatAccountSwitchNoticeText } from './native-chat-account-switch-notice-text'
 import { nativeChatNoticeCopy } from './native-chat-notice-copy'
 import { MobileNativeChatHostStatusRow } from './MobileNativeChatHostStatusRow'
-import { noticeLineText, quietNoticeText } from './native-chat-notice-line-text'
+import { mobileNoticeLook, noticeLineText, quietNoticeText } from './native-chat-notice-line-text'
 import { nativeChatHostDetailText } from './native-chat-host-detail-text'
 import { nativeChatNoticeSignIn } from './native-chat-notice-sign-in'
 import { nativeChatReviewNoticeSummary } from './native-chat-review-notice-copy'
@@ -115,7 +114,7 @@ export function MobileNativeChatNoticeRow({
   if (botCard) {
     return botCard
   }
-  const look = nativeChatNoticeLook(notice, cardId)
+  const look = mobileNoticeLook(notice, cardId)
   const lineText = noticeLineText(notice, names, t)
   const failure = readWholeAgentSessionFailureFact(notice.failure)
   const failureDetail = agentSessionFailureDetailText(failure)

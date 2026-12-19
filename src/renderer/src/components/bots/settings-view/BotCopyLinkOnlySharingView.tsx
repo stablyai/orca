@@ -74,6 +74,7 @@ export function BotCopyLinkOnlySharingView({
       </>
     )
   }
+  const [origin = ''] = link.url.match(/^https?:\/\/[^/]+/) ?? []
   return (
     <>
       <SettingsInsetGroup>
@@ -84,17 +85,19 @@ export function BotCopyLinkOnlySharingView({
         >
           <Link2 className="mt-px size-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1">
-            <span className="block truncate leading-[18px] font-medium">
+            <span className="block leading-[18px] font-medium wrap-anywhere">
               {t('bots.share.isShared', '{{name}} is shared', { name: bot.name })}
             </span>
             <span className="block text-xs leading-4 break-words text-muted-foreground">
               <BotShareUpdatedLine updatedAt={link.updatedAt} upToDate={null} />
             </span>
-            <span className="mt-0.5 block truncate font-mono text-xs leading-4 text-muted-foreground">
-              {link.url.replace(/^https:\/\//, '')}
-            </span>
           </span>
-          <div className="flex basis-full gap-1.5 pt-1.5 pl-6.5">
+          <span className="basis-full font-mono text-xs leading-4 wrap-anywhere text-muted-foreground select-text">
+            {origin}
+            <wbr />
+            {link.url.slice(origin.length)}
+          </span>
+          <div className="flex basis-full flex-wrap gap-1.5 @max-[320px]/settings-view:flex-col">
             <Button
               variant="outline"
               size="sm"

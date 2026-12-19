@@ -97,15 +97,14 @@ export function botRequestAskerLabel(asker: BotRequestAsker): string {
 const askersOf = (record: BotRequestRecord): string =>
   askedByOf(record).map(botRequestAskerLabel).join(', ')
 
+type BotRequestSenderFields = Pick<
+  BotRequestRecord,
+  'fromBotName' | 'fromWorker' | 'fromPairedComputer' | 'fromPairedServer' | 'fromComputer'
+>
+
 /** Who sent it, as the receiving bot reads it; `from` is the mail's sender address, which names a
  *  sender that is no bot or agent (a script's `--from qa-gate`, here or on a paired computer). */
-export function botRequestSenderName(
-  record: Pick<
-    BotRequestRecord,
-    'fromBotName' | 'fromWorker' | 'fromPairedComputer' | 'fromPairedServer' | 'fromComputer'
-  >,
-  from: string
-): string {
+export function botRequestSenderName(record: BotRequestSenderFields, from: string): string {
   const paired = savedPairedSender(record)
   if (paired) {
     return pairedSenderName(paired, from)
@@ -179,15 +178,7 @@ const TITLE_SENDER_MAX = 40
 /** A request chat's title: a bot's own new chat is named for its subject alone; another sender's
  *  names who sent it first. Cut on a word, within the sidebar's room. */
 export function botRequestChatTitle(
-  record: Pick<
-    BotRequestRecord,
-    | 'fromBotId'
-    | 'fromBotName'
-    | 'fromWorker'
-    | 'fromPairedComputer'
-    | 'fromPairedServer'
-    | 'fromComputer'
-  >,
+  record: Pick<BotRequestRecord, 'fromBotId'> & BotRequestSenderFields,
   from: string,
   botId: string,
   subject: string
@@ -204,7 +195,8 @@ export function botRequestView(
   record: BotRequestRecord,
   messageId: string,
   from: string,
-  questionLinked = false
+  questionLinked = false,
+  passive = false
 ): Record<string, string> {
   const sender = senderOf(record, from)
   const askers = askersOf(record)
@@ -214,7 +206,9 @@ export function botRequestView(
       for: askers,
       ...originLine(record),
       kind: 'status: for your information; there is no job to take and nothing to answer',
-      next: `Use it in your own work if it bears on it. If it needs nothing from you, stay silent with ${BOT_QUIET_MARKER}.`
+      next: passive
+        ? 'Use it in your own work if it bears on it; there is nothing to answer.'
+        : `Use it in your own work if it bears on it. If it needs nothing from you, stay silent with ${BOT_QUIET_MARKER}.`
     }
   }
   const reply = (body: string) => `orca orchestration reply --id ${messageId} --body '${body}'`
@@ -366,10 +360,11 @@ export function botRequestPayload(
   messageId: string,
   from: string,
   images: readonly string[] = [],
-  questionLinked = false
+  questionLinked = false,
+  passive = false
 ): string {
   return JSON.stringify({
-    botRequest: botRequestView(record, messageId, from, questionLinked),
+    botRequest: botRequestView(record, messageId, from, questionLinked, passive),
     ...(images.length > 0 ? { images } : {})
   })
 }

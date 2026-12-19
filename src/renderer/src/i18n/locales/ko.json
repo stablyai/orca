@@ -1492,7 +1492,7 @@
     "artifacts": {
       "teamDisabled": "팀에서 아티팩트 공유를 꺼 두었습니다.",
       "hostReadFailed": "{{host}}에서 아티팩트 게시 설정을 불러올 수 없습니다.",
-      "hostUnsupported": "{{host}}에서는 아티팩트를 게시할 수 없습니다."
+      "hostUnsupported": "{{host}}에서 아티팩트를 게시하려면 최신 Orca가 필요합니다. {{host}}의 Orca를 업데이트하세요."
     },
     "navigation": {
       "browse": "설정 둘러보기",
@@ -1993,7 +1993,7 @@
     },
     "shareSkills": {
       "hostReadFailed": "{{host}}에서 스킬 게시 설정을 불러올 수 없습니다.",
-      "hostUnsupported": "{{host}}에서는 스킬 게시를 사용할 수 없습니다."
+      "hostUnsupported": "{{host}}에서 스킬을 공유하려면 최신 Orca가 필요합니다. {{host}}의 Orca를 업데이트하세요."
     },
     "linkedAccounts": {
       "unlink": "연결 해제",
@@ -2352,6 +2352,10 @@
         "readFailed": "구성을 읽을 수 없습니다: {{message}}",
         "readFileFallback": "구성 파일을 읽을 수 없습니다"
       }
+    },
+    "openIn": {
+      "labelRequired": "이 앱을 저장하려면 메뉴 레이블을 입력하세요.",
+      "commandRequired": "이 앱을 저장하려면 터미널 명령을 입력하세요."
     }
   },
   "menu": {
@@ -3240,16 +3244,16 @@
               "undecryptableKeyring_other": "시스템 키링을 사용할 수 없기 때문에 쿠키 {{value0}}개를 해독할 수 없습니다. 로그인 키링을 잠금 해제하고(또는 gnome-keyring과 같은 비밀 서비스 공급자를 설치) 다시 가져옵니다.",
               "undecryptableKeyringMixed_one": "시스템 키링을 사용할 수 없기 때문에 쿠키 {{value0}}개를 해독할 수 없습니다. 다른 이유로 인해 쿠키 {{value1}}개를 추가로 해독할 수 없습니다. 로그인 키링을 잠금 해제하고(또는 gnome-keyring과 같은 비밀 서비스 공급자를 설치) 다시 가져옵니다.",
               "undecryptableKeyringMixed_other": "시스템 키링을 사용할 수 없기 때문에 쿠키 {{value0}}개를 해독할 수 없습니다. 다른 이유로 인해 쿠키 {{value1}}개를 추가로 해독할 수 없습니다. 로그인 키링을 잠금 해제하고(또는 gnome-keyring과 같은 비밀 서비스 공급자를 설치) 다시 가져옵니다.",
-              "undecryptableUnknown_one": "{{value0}} 쿠키를 해독할 수 없어 건너뛰었습니다. 소스 브라우저를 완전히 닫고 가져오기를 다시 시도하세요.",
-              "undecryptableUnknown_other": "{{value0}} 쿠키를 해독할 수 없어 건너뛰었습니다. 소스 브라우저를 완전히 닫고 가져오기를 다시 시도하세요.",
+              "undecryptableUnknown_one": "쿠키 {{value0}}개를 해독할 수 없어 건너뛰었습니다. 소스 브라우저를 완전히 닫고 가져오기를 다시 시도하세요.",
+              "undecryptableUnknown_other": "쿠키 {{value0}}개를 해독할 수 없어 건너뛰었습니다. 소스 브라우저를 완전히 닫고 가져오기를 다시 시도하세요.",
               "unrecognizedWarning": "이 버전의 Orca가 인식하지 못한다는 경고와 함께 쿠키 가져오기가 완료되었습니다. Orca를 업데이트하여 세부 정보를 확인한 다음 쿠키를 사용하기 전에 이 프로필을 확인하세요.",
-              "undecryptableUnrecognizedReason_one": "{{value0}} 쿠키는 이 버전의 Orca가 인식하지 못하는 이유로 해독할 수 없으며 건너뛰었습니다. Orca를 업데이트하여 세부 정보를 확인한 후 가져오기를 다시 시도하세요.",
-              "undecryptableUnrecognizedReason_other": "{{value0}} 쿠키는 이 버전의 Orca가 인식하지 못하는 이유로 해독할 수 없으며 건너뛰었습니다. Orca를 업데이트하여 세부 정보를 확인한 후 가져오기를 다시 시도하세요.",
+              "undecryptableUnrecognizedReason_one": "쿠키 {{value0}}개는 이 버전의 Orca가 인식하지 못하는 이유로 해독할 수 없으며 건너뛰었습니다. Orca를 업데이트하여 세부 정보를 확인한 후 가져오기를 다시 시도하세요.",
+              "undecryptableUnrecognizedReason_other": "쿠키 {{value0}}개는 이 버전의 Orca가 인식하지 못하는 이유로 해독할 수 없으며 건너뛰었습니다. Orca를 업데이트하여 세부 정보를 확인한 후 가져오기를 다시 시도하세요.",
               "cookiesSkipped_one": "쿠키 {{value0}}개를 건너뛰었습니다.",
               "cookiesSkipped_other": "쿠키 {{value0}}개를 건너뛰었습니다.",
               "partitionSkippedCounts": "사이트 파티션을 읽을 수 없는 쿠키: {{value0}}. 함께 건너뛴 관련 쿠키: {{value1}}. 다시 로그인하기 전에 이 프로필에서 해당 사이트를 확인하세요.",
-              "partitionSkipped_one": "{{value0}} 쿠키는 사이트 파티션을 읽을 수 없기 때문에 가져오지 못했습니다. Orca에서 해당 사이트에 다시 로그인합니다.",
-              "partitionSkipped_other": "{{value0}} 쿠키는 사이트 파티션을 읽을 수 없기 때문에 가져오지 못했습니다. Orca에서 해당 사이트에 다시 로그인합니다.",
+              "partitionSkipped_one": "쿠키 {{value0}}개는 사이트 파티션을 읽을 수 없기 때문에 가져오지 못했습니다. Orca에서 해당 사이트에 다시 로그인합니다.",
+              "partitionSkipped_other": "쿠키 {{value0}}개는 사이트 파티션을 읽을 수 없기 때문에 가져오지 못했습니다. Orca에서 해당 사이트에 다시 로그인합니다.",
               "locationClientHosted": "{{value0}}용으로 이 기기에 저장했습니다.",
               "locationRemoteHost": "{{value0}}에서 읽고 저장했습니다.",
               "googleCookiesSkippedLocal": "Google 쿠키를 가져오지 못했습니다. 이 프로필을 사용하여 Orca에서 브라우저를 열고 Google에 로그인하세요.",
@@ -5592,8 +5596,7 @@
             "TerminalQuickCommandAppendEnterSwitch": {
               "e4e5fed3b3": "Enter 추가 전환",
               "c936c2d6d2": "텍스트만 삽입하지 않고 즉시 제출합니다.",
-              "5fa607d807": "Enter 추가",
-              "767e4be3e3": "Enter 추가 — 즉시 실행"
+              "5fa607d807": "Enter 추가"
             },
             "TerminalQuickCommandDialog": {
               "925b8e0f6e": "고급",
@@ -5618,7 +5621,6 @@
             },
             "TerminalQuickCommandDialogFooter": {
               "2e2b958dfc": "저장",
-              "8dff838dea": "저장({{value0}})",
               "28370f16b9": "취소"
             },
             "TerminalQuickCommandLabelField": {
@@ -5947,7 +5949,6 @@
             "liveCapDetail": "이 호스트에서 이미 충분한 에이전트가 실행 중입니다. 세션이 저장되었습니다.",
             "pressureDetail": "호스트에 부하가 심합니다. 세션이 저장되었습니다.",
             "deadlineDetail": "호스트가 다른 터미널을 복원하느라 바빴습니다. 세션이 저장되었습니다.",
-            "title": "절전 중 — 클릭하여 재개",
             "resume": "재개",
             "resumeAutomaticRestores": "자동 복원 재개"
           },
@@ -18610,7 +18611,6 @@
           "skippedConflictsExcluded_other": "미해결 충돌 {{count}}개가 이 차이점 보기에서 제외되었습니다.",
           "820ec01f24": "충돌하는 파일은 별도로 리뷰됩니다.",
           "fd8892b120": "표시할 변경사항이 없습니다.",
-          "eb5f40e49c": "일반적인 양방향 diff 파이프라인은 충돌로부터 안전하지 않기 때문에 이 diff 보기는 해결되지 않은 충돌을 제외합니다.",
           "ec5053c7f5": "나란히",
           "f786fd54e1": "인라인",
           "ea08dae15b": "모두 축소",
@@ -21181,7 +21181,7 @@
           "2fc727c831": "아티팩트가 업데이트되었습니다",
           "fbb5018602": "이 파일은 비어 있습니다.",
           "6112db5a1c": "이 아티팩트가 너무 커서 공유할 수 없습니다.",
-          "e2ed5acd8c": "Orca가 이 파일을 읽을 수 없습니다. 워크스페이스에서 열고 다시 시도하세요.",
+          "e2ed5acd8c": "Orca가 이 파일을 읽을 수 없습니다. 파일이 아직 존재하고 열 수 있는지 확인한 다음 다시 시도하세요.",
           "visualUnreadable": "공유할 이 시각 자료를 읽지 못했습니다.",
           "6d475e9b25": "로컬 HTML 및 Markdown 파일만 아티팩트로 공유할 수 있습니다.",
           "29a406be09": "아티팩트에는 텍스트가 포함되어야 합니다."
@@ -22829,6 +22829,9 @@
         "compactionTokensAfter": "현재 {{after}} 토큰",
         "idleCompaction": "유휴 중 컨텍스트 압축됨",
         "harnessSwitched": "{{from}}에서 {{to}}(으)로 전환됨",
+        "changedFromCli": "명령줄에서 변경됨 · {{when}}",
+        "changedInChat": "이 채팅에서 변경됨 · {{when}}",
+        "changedAt": "변경됨 · {{when}}",
         "automaticSwitchMoved": "{{account}}(으)로 이동됨",
         "automaticSwitchOnwardMoved": "{{from}}에 로그인되어 있지 않습니다. {{to}}(으)로 전환됨",
         "permissionNextMessage": "{{mode}}은(는) 다음 메시지부터 적용됩니다. 지금 적용하려면 이 응답을 중지하세요.",
@@ -24310,6 +24313,7 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "다음 메시지부터 {{agent}}(으)로 전환됩니다",
+        "viaCli": "CLI에서",
         "queuedMessageSwitchesTo": "대기열의 메시지가 {{agent}}(으)로 전환됩니다",
         "thisServer": "이 서버",
         "updateHostToSwitchAgents": "전환하려면 {{host}}에 더 최신 버전이 필요합니다",
@@ -26457,8 +26461,11 @@
       },
       "cookieWarning": {
         "undecryptable": "쿠키 {{count}}개를 복호화할 수 없었습니다. 브라우저를 닫거나 쿠키 파일을 가져와 보세요.",
+        "undecryptable_other": "쿠키 {{count}}개를 복호화할 수 없었습니다. 브라우저를 닫거나 쿠키 파일을 가져와 보세요.",
         "partitionSkipped": "쿠키 {{count}}개의 사이트 파티션을 읽을 수 없었습니다.",
-        "writeRejected": "쿠키 {{count}}개를 세션에 저장할 수 없었습니다."
+        "partitionSkipped_other": "쿠키 {{count}}개의 사이트 파티션을 읽을 수 없었습니다.",
+        "writeRejected": "쿠키 {{count}}개를 세션에 저장할 수 없었습니다.",
+        "writeRejected_other": "쿠키 {{count}}개를 세션에 저장할 수 없었습니다."
       },
       "actionShort": "가져오기",
       "completeSubtitle": "{{browser}} 가져오기 요약",
@@ -26490,9 +26497,13 @@
       "canceled": "가져오기가 취소되었습니다.",
       "closeBrowserFirst": "{{browser}}이(가) 완전히 종료되었는지 확인하세요",
       "cookiesAppBound": "쿠키 {{count}}개가 앱 바인딩 암호화를 사용하므로 복호화할 수 없습니다.",
+      "cookiesAppBound_other": "쿠키 {{count}}개가 앱 바인딩 암호화를 사용하므로 복호화할 수 없습니다.",
       "cookiesKeyringUnavailable": "시스템 키링을 사용할 수 없어 쿠키 {{count}}개를 복호화할 수 없습니다.",
+      "cookiesKeyringUnavailable_other": "시스템 키링을 사용할 수 없어 쿠키 {{count}}개를 복호화할 수 없습니다.",
       "cookiesPartitionSkipped": "쿠키 {{count}}개에 읽을 수 없는 사이트 파티션이 있어 건너뛰었습니다.",
+      "cookiesPartitionSkipped_other": "쿠키 {{count}}개에 읽을 수 없는 사이트 파티션이 있어 건너뛰었습니다.",
       "cookiesUndecryptable": "쿠키 {{count}}개를 복호화할 수 없습니다. 브라우저가 완전히 종료되었는지 확인하세요.",
+      "cookiesUndecryptable_other": "쿠키 {{count}}개를 복호화할 수 없습니다. 브라우저가 완전히 종료되었는지 확인하세요.",
       "extensions": {
         "cantImportFromBrowser": "{{browser}}에서 확장 프로그램을 가져올 수 없습니다.",
         "couldNotReadList": "{{browser}}의 확장 프로그램 목록을 읽을 수 없습니다.",
@@ -26510,6 +26521,7 @@
       "passwordsFailed": "비밀번호를 가져오지 못했습니다.",
       "passwordsFailedShort": "비밀번호를 가져오지 못했습니다",
       "passwordsUndecryptableCsvHint": "저장된 비밀번호 {{count}}개를 복호화할 수 없습니다. {{browser}}에서 CSV로 내보낸 뒤 가져오세요.",
+      "passwordsUndecryptableCsvHint_other": "저장된 비밀번호 {{count}}개를 복호화할 수 없습니다. {{browser}}에서 CSV로 내보낸 뒤 가져오세요.",
       "passwordsUnsupportedBrowser": "{{browser}}에서 비밀번호를 직접 가져올 수 없습니다."
     },
     "passkey": {
@@ -28426,7 +28438,26 @@
       "body": "탭 및 알림 표시는 계속 작동합니다.",
       "gotIt": "확인"
     },
-    "inputAriaLabel": "터미널 입력"
+    "inputAriaLabel": "터미널 입력",
+    "close": {
+      "queuedTitle": "이 탭들에서 진행 중인 작업을 중지할까요?",
+      "queuedWarning": "확인을 끄면 대기 중인 모든 닫기 요청에 적용됩니다.",
+      "stopAll": "탭 {{total}}개 모두 중지",
+      "chat": "채팅"
+    },
+    "find": {
+      "tooLong": "검색어 줄이기",
+      "invalidRegex": "잘못된 정규식"
+    },
+    "sleep": {
+      "title": "터미널 절전 중",
+      "resumeThis": "이 터미널 재개"
+    },
+    "quick": {
+      "runHere": "현재 터미널에서 바로 실행합니다.",
+      "insertHere": "현재 터미널에 삽입하고 Enter를 누를 때까지 기다립니다.",
+      "newTabRun": "탭 표시줄에서는 이 명령을 항상 새 터미널에서 실행합니다."
+    }
   },
   "fileSearch": {
     "failed": "검색에 실패했습니다. 다시 시도하세요.",
@@ -28498,7 +28529,9 @@
       "copyTooLarge": "선택한 셀이 너무 커서 안전하게 복사할 수 없습니다.",
       "pasteExceedsTable": "붙여넣기 범위가 테이블을 벗어납니다. 먼저 행이나 열을 추가하세요.",
       "pasteTooManyCells": "한 번에 붙여넣을 셀 수를 줄이세요."
-    }
+    },
+    "sortedAscending": "{{column}} 오름차순",
+    "sortedDescending": "{{column}} 내림차순"
   },
   "worktree": {
     "setupTrust": {
@@ -30472,6 +30505,13 @@
     "externalManagers": {
       "onThisComputer": "이 컴퓨터의 {{providerLabel}}",
       "cliNotOnPath": "{{providerLabel}} 작업을 찾았지만 {{provider}} CLI가 PATH에 없습니다."
+    },
+    "editor": {
+      "replaceTitle": "이 초안을 바꿀까요?",
+      "discardTitle": "저장하지 않은 변경 사항을 버릴까요?",
+      "replaceDetails": "자동화 이름, 프롬프트, 일정 및 유예 시간이 바뀝니다.",
+      "discardNamed": "“{{name}}”의 변경 사항이 사라집니다.",
+      "discardDetails": "편집기를 닫으면 이 초안이 삭제됩니다."
     }
   },
   "codeHost": {
@@ -31068,7 +31108,7 @@
         "failed": "{{agent}}이(가) 이미지를 만들지 못했습니다. 다시 시도하세요.",
         "face": "사진 생성",
         "agent": "{{agent}}(으)로 생성",
-        "needsAgent": "Codex 또는 Grok 로그인이 필요합니다."
+        "setupAgents": "사진을 생성하려면 Codex, Grok 또는 Antigravity를 설정하세요."
       }
     },
     "linear": {
@@ -31931,10 +31971,8 @@
       "wslSettingUp": "설정 중…",
       "wslSetup": {
         "waiting": "{{distro}}을(를) 기다리는 중…",
-        "starting": "{{distro}} 시작 중",
         "installing": "~/.orca-remote에 Orca 서버 설치 중",
         "connecting": "연결 중",
-        "findingAgents": "{{distro}}에서 에이전트 찾는 중",
         "installingHint": "처음에는 Linux용 Node 런타임도 다운로드합니다.",
         "failedTitle": "{{distro}}을(를) 설정하지 못했습니다",
         "details": "세부 정보",
@@ -31943,7 +31981,9 @@
         "title": "{{distro}}을(를) 호스트로 설정하는 중",
         "subtitle": "처음에는 1분 정도 걸립니다. Windows 파일과 다른 배포판은 건드리지 않습니다.",
         "cancel": "취소",
-        "failedGeneric": "배포판에서 Orca 서버가 시작되지 않았습니다. 무엇이 막았는지는 세부 정보에 나옵니다."
+        "failedGeneric": "배포판에서 Orca 서버가 시작되지 않았습니다. 무엇이 막았는지는 세부 정보에 나옵니다.",
+        "startingDistro": "배포판 시작 중",
+        "checkingAgents": "에이전트 찾는 중"
       },
       "wslNoAgent": {
         "field": "{{distro}}에 에이전트 없음",
@@ -32404,7 +32444,8 @@
         "needsYou": "확인할 항목이 없습니다.",
         "title": "아직 항목이 없습니다",
         "short": "아직 항목이 없습니다. {{bot}}이(가) 일을 맡으면 여기에 표시됩니다.",
-        "person": "{{name}}님의 항목이 없습니다."
+        "person": "{{name}}님의 항목이 없습니다.",
+        "openHome": "홈 채팅 열기"
       },
       "field": {
         "chat": "채팅",
@@ -32568,7 +32609,6 @@
       "noMatches": "일치하는 항목 없음",
       "pausedMatches_other": "일치하는 일시 중지된 봇 {{count}}개",
       "showPaused": "일시 중지된 봇 표시",
-      "show": "표시",
       "matchCount_other": "일치 항목 {{count}}개",
       "announcement": "{{matches}}. {{paused}}",
       "pausedMatches_one": "일시 중지된 일치 항목 {{count}}개",
@@ -32626,7 +32666,6 @@
       "onHost": "{{host}}에서",
       "title": "채팅",
       "search": "채팅 및 워커 검색",
-      "empty": "사이드 채팅, Slack 및 Linear 스레드, 자동화 실행이 각각 시작한 워커와 함께 여기에 표시됩니다.",
       "searchRetry": "다시 시도",
       "showMoreWorkers_other": "워커 {{count}}개 더 보기",
       "runningCount": "{{count}}개 실행 중",
@@ -32655,7 +32694,8 @@
       },
       "kindConnector": "{{source}} 채팅",
       "moreMatches_one": "일치하는 항목 {{count}}개 더 있음. 범위를 좁히려면 이름을 더 입력하세요.",
-      "showMoreWorkers_one": "워커 {{count}}개 더 보기"
+      "showMoreWorkers_one": "워커 {{count}}개 더 보기",
+      "emptyHint": "새 채팅, 자동화 실행 및 각 워커가 여기에 표시됩니다."
     },
     "needs": {
       "access": "{{person}}님이 접근 권한을 요청함",
@@ -32731,7 +32771,6 @@
       "scrollRight": "오른쪽으로 스크롤 · 숨겨진 봇 {{amount}}개",
       "title": "Bots",
       "newBot": "새 봇",
-      "startFromScratch": "처음부터 시작",
       "emptyCardTitle": "나의 AI 팀원",
       "emptySkip": "건너뛰기",
       "expand": "Bots 확장",
@@ -32739,7 +32778,9 @@
       "summary": "{{action}}, 봇 {{total}}개, 확인 필요 {{attention}}개, 읽지 않음 {{unread}}개, 작업 중 {{working}}개",
       "new": "새 봇 또는 그룹",
       "expandAll": "모든 봇 확장",
-      "collapseAll": "모든 봇 축소"
+      "collapseAll": "모든 봇 축소",
+      "emptyCardDetail": "작업을 맡기거나 예약하세요.",
+      "skipHint": "이 컴퓨터에서 봇 끄기"
     },
     "errors": {
       "nameTaken": "다른 봇이 이미 그 이름을 사용하고 있습니다.",
@@ -33432,7 +33473,7 @@
       "startAConversationWithThisGroupMentionBots": "이 그룹과 대화를 시작하세요. @이름 또는 @everyone으로 봇을 멘션하세요.",
       "repliesValue": "답장: {{value0}}",
       "repliesPrefix": "답장:",
-      "whoAnswers": "내 메시지에 답장할 봇",
+      "whoAnswers": "기본으로 답장할 봇",
       "peerAsked": "{{from}}이(가) {{to}}에게 요청함",
       "peerTold": "{{from}}이(가) {{to}}에게 알림",
       "peerFollowedUp": "{{bot}}이(가) 후속 메시지를 보냄",
@@ -33509,7 +33550,8 @@
       "continuedInNextMessage": "다음 메시지에서 이어서 답변함",
       "renameThreadNeedsHostUpdate": "스레드 이름을 바꾸려면 {{host}}의 Orca를 업데이트하세요.",
       "claimWindowFailed": "이 그룹을 이 창에 추가할 수 없습니다.",
-      "attachmentsHostUnreachable": "{{host}}에 연결할 수 없습니다. 온라인 상태이고 연결되어 있는지 확인한 후 다시 시도하세요."
+      "attachmentsHostUnreachable": "{{host}}에 연결할 수 없습니다. 온라인 상태이고 연결되어 있는지 확인한 후 다시 시도하세요.",
+      "needsTwo": "그룹을 만들려면 봇을 두 개 이상 만드세요."
     },
     "import": {
       "nudgeOne": "{{app}}에서 봇을 찾았습니다.",
@@ -33540,7 +33582,6 @@
       "removePath": "{{name}} 제거",
       "sendStep": "이전 봇에게 이 메시지를 보내세요",
       "copied": "복사됨",
-      "seeMessage": "메시지 보기",
       "addStep": "만든 폴더 추가",
       "replyLabel": "답장",
       "rowDetail": "{{app}} {{kind}}",
@@ -33548,7 +33589,8 @@
       "import": "가져오기",
       "importing": "가져오는 중…",
       "fromExport": "내보낸 데이터에서 가져오기",
-      "chooseExport": "폴더를 선택하거나 내보낸 파일을 여기에 놓으세요."
+      "chooseExport": "폴더를 선택하거나 내보낸 파일을 여기에 놓으세요.",
+      "preview": "미리 보기"
     },
     "composio": {
       "connectedAs": "{{label}}(으)로 연결됨",
