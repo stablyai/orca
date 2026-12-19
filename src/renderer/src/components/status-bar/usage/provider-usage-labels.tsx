@@ -66,6 +66,7 @@ const AGENT_ICON_PROVIDERS = [
   'grok',
   'zcode',
   'muse',
+  'kiro',
   'cursor',
   'copilot'
 ] as const

@@ -43,6 +43,7 @@ type UsageProviderSnapshots = {
   copilot?: ProviderRateLimits | null
   zcode?: ProviderRateLimits | null
   muse?: ProviderRateLimits | null
+  kiro?: ProviderRateLimits | null
   deepseek?: ProviderRateLimits | null
 }
 
@@ -262,6 +263,7 @@ export function isUsageEmptyState(
       isProviderSnapshotPending(providers.antigravity)) ||
     (providers.zcode !== undefined && isProviderSnapshotPending(providers.zcode)) ||
     (providers.muse !== undefined && isProviderSnapshotPending(providers.muse)) ||
+    (providers.kiro !== undefined && isProviderSnapshotPending(providers.kiro)) ||
     (providers.deepseek !== undefined && isProviderSnapshotPending(providers.deepseek))
   ) {
     return false
@@ -280,6 +282,7 @@ export function isUsageEmptyState(
     !isProviderConfigured(providers.copilot) &&
     !isProviderConfigured(providers.zcode) &&
     !isProviderConfigured(providers.muse) &&
+    !isProviderConfigured(providers.kiro) &&
     !isProviderConfigured(providers.deepseek)
   )
 }
@@ -297,6 +300,7 @@ export function isAnyUsageProviderFetching(providers: UsageProviderSnapshots): b
     providers.copilot,
     providers.zcode,
     providers.muse,
+    providers.kiro,
     providers.deepseek
   ].some((provider) => provider?.status === 'fetching')
 }

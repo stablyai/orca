@@ -11,6 +11,7 @@ import {
 export const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   // Allow margin beyond observed 4–6s WAL-index rebuilds.
   cursorProfile: 10_000,
+  kiroCliCredentials: 10_000,
   openCodeBinderSessions: 60_000,
   openCodePromptFailure: 2_000,
   // Same WAL-rebuild margin as Cursor; the usage poll waits on this read.

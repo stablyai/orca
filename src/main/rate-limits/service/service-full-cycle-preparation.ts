@@ -117,6 +117,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const grokDisabled = isBlocked('grok')
     const grokAuthReadResult = grokDisabled ? null : readGrokAuthSession()
     const geminiDisabled = isBlocked('gemini')
+    const kiroDisabled = isBlocked('kiro')
     const cursorDisabled = isBlocked('cursor')
     const zcodeSkipped = zcodeBlockedBeforeProbe || zcodeMissingCredential || isBlocked('zcode')
     const codexFetchGated = codexDisabled || codexHome.skip
@@ -152,6 +153,17 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const miniMaxGeneration = this.minimaxFetchGeneration
     const zcodeGeneration = this.zcodeFetchGeneration
     const zcodePlanCredential = resolveZcodePlanCredential(zcodePlanConfigResult)
+    const providerGates = {
+      codexFetchGated,
+      opencodeSkipped,
+      kimiDisabled,
+      miniMaxDisabled,
+      grokDisabled,
+      geminiDisabled,
+      kiroDisabled,
+      cursorDisabled,
+      zcodeSkipped
+    }
     this.updateState(
       buildFullCycleStartState({
         previousState,
@@ -159,21 +171,14 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
           ? previousState.claude
           : this.claudeStateAtCycleStart(previousState.claude),
         codexDisabled,
-        codexFetchGated,
+        ...providerGates,
         codexStateBeforeFetch,
-        opencodeSkipped,
         opencodeMissingCredential:
           opencodeMissingCredential ||
           (this.providerUsageGate.isMissingCredentialSkip('opencode-go', this.usageViewers > 0) &&
             !(previousState.opencodeGo && hasUsageData(previousState.opencodeGo))),
         opencodeConfigChanged,
-        kimiDisabled,
-        miniMaxDisabled,
         miniMaxConfigChanged,
-        grokDisabled,
-        geminiDisabled,
-        cursorDisabled,
-        zcodeSkipped,
         zcodeMissingCredential,
         zcodeConfigChanged,
         withFetchingStatus: (limits, provider) => this.withFetchingStatus(limits, provider)
@@ -227,11 +232,10 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       allowClaudePtyFallback: this.shouldAllowClaudePtyFallback(claudeAuthPreparation),
       allowClaudeUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
       codexDisabled,
-      codexFetchGated,
+      ...providerGates,
       codexHomePath,
       codexReadingAccount: codexHome.readingAccount,
       missingWslCodexHome,
-      opencodeSkipped,
       openCodeGoApiKey: openCodeGoConfig.apiKey,
       openCodeGoCookie: openCodeGoConfig.sessionCookie,
       openCodeGoWorkspaceIdOverride: openCodeGoConfig.workspaceIdOverride,
@@ -249,19 +253,13 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
           openCodeGoConfig.apiKeyError !== null ||
           openCodeGoConfig.apiKeyReadSkipped
       },
-      kimiDisabled,
       fetchKimi: (kimiSignal) => this.fetchKimiWithResolvedHome(kimiSignal),
-      miniMaxDisabled,
       miniMaxConfigResult,
-      grokDisabled,
       grokAuthReadResult,
-      geminiDisabled,
       geminiCliOAuthEnabled: this.geminiCliOAuthEnabledResolver?.() ?? false,
-      cursorDisabled,
       onCursorAuthConfigured: (configured) => {
         this.cursorAuthConfigured = configured
       },
-      zcodeSkipped,
       zcodePlanConfigResult,
       zcodePlanCredential
     })
@@ -277,7 +275,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       claudeProvenance,
       codexTarget,
       previousState,
-      codexFetchGated,
+      ...providerGates,
       codexGateAt,
       codexStateBeforeFetch,
       codexProvenance,
@@ -285,17 +283,10 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       codexGeneration,
       opencodeConfigChanged,
       opencodeGeneration,
-      opencodeSkipped,
-      kimiDisabled,
       miniMaxConfigChanged,
       miniMaxGeneration,
-      miniMaxDisabled,
-      grokDisabled,
-      geminiDisabled,
-      cursorDisabled,
       zcodeConfigChanged,
       zcodeGeneration,
-      zcodeSkipped,
       claudeFetchGated,
       providerSignals,
       results,

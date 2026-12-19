@@ -10,6 +10,12 @@ type CursorProfileRequest = {
   dbPath: string
 }
 
+type KiroCliCredentialsRequest = {
+  id: number
+  kind: 'kiroCliCredentials'
+  dbPath: string
+}
+
 type OpenCodeBinderSessionsRequest = {
   id: number
   kind: 'openCodeBinderSessions'
@@ -175,6 +181,7 @@ type BrowserSiteCookieSourceRequest = {
 
 export type ForeignSqliteReaderRequest =
   | CursorProfileRequest
+  | KiroCliCredentialsRequest
   | OpenCodeBinderSessionsRequest
   | OpenCodePromptFailureRequest
   | OpenCodeGoCredentialRequest

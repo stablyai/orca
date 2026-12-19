@@ -53,6 +53,7 @@ const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider'
   copilot: 'copilot',
   zcode: 'zcode',
   muse: 'muse',
+  kiro: 'kiro',
   deepseek: 'deepseek'
 }
 
@@ -177,6 +178,7 @@ const NOT_SET_UP_NEEDS_REASON: ReadonlySet<UsageProviderKey> = new Set([
   'cursor',
   'copilot',
   'muse',
+  'kiro',
   'deepseek'
 ])
 

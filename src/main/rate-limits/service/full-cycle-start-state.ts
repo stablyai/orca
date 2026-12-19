@@ -43,6 +43,7 @@ export function buildFullCycleStartState(options: {
   miniMaxConfigChanged: boolean
   grokDisabled: boolean
   geminiDisabled: boolean
+  kiroDisabled: boolean
   cursorDisabled: boolean
   zcodeSkipped: boolean
   zcodeMissingCredential: boolean
@@ -83,6 +84,7 @@ export function buildFullCycleStartState(options: {
     ),
     grok: startSlot(options.grokDisabled, 'grok', previousState.grok),
     gemini: startSlot(options.geminiDisabled, 'gemini', previousState.gemini),
+    kiro: startSlot(options.kiroDisabled, 'kiro', previousState.kiro),
     cursor: startSlot(options.cursorDisabled, 'cursor', previousState.cursor),
     zcode: startSlot(
       options.zcodeSkipped,
