@@ -10,7 +10,10 @@ import type { ProjectSectionModel } from '../sections/project-section-grouping'
 import type { Repo } from '../../repository/repo-types'
 import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
 import { isWorkspaceOwnedBySomeoneElse } from '../../workspace-view/workspace-creator-visibility'
-import type { WorkspaceRowFilters } from '../../workspace-view/workspace-row-filters'
+import {
+  getWorkspaceStatusOnHost,
+  type WorkspaceRowFilters
+} from '../../workspace-view/workspace-row-filters'
 import type { WorkspaceSortBy as SortBy } from '../../workspace-view/workspace-row-sort'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
 import {
@@ -189,6 +192,12 @@ export function planSidebarFeedRows(
       isCliCreated: (worktree) => factsOf(worktree)?.cliCreated === true,
       isDetachedHead: (worktree) => factsOf(worktree)?.detachedHead === true,
       isMainWorktree: (worktree) => worktree.isMainWorktree,
+      workspaceStatus: (worktree) =>
+        getWorkspaceStatusOnHost(
+          worktree,
+          feedWorktreeHostId(index, worktree, defaultHostId),
+          view.workspaceStatuses
+        ),
       isSleeping: (worktree) => {
         if (ownershipFilter.isWorktreeForeignOwned(worktree, resolveWorktreeHostId(worktree))) {
           return false
@@ -224,7 +233,9 @@ export function planSidebarFeedRows(
     visibleHostIdSet,
     defaultHostId,
     hideWorkspacesFromOtherDevices: view.filters.hideWorkspacesFromOtherDevices,
-    pairedDeviceIdsByEnvironment
+    pairedDeviceIdsByEnvironment,
+    statusFilters: effectiveFilters,
+    workspaceStatuses: view.workspaceStatuses
   })
   const visibleFolderWorkspaces = ownershipFilter.filterFolders(folderScope.visibleFolderWorkspaces)
   const { visibleProjectGroups } = folderScope

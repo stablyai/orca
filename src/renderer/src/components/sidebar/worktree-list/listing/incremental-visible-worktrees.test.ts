@@ -58,6 +58,9 @@ function makeVisibleOptions(
     worktreeIdsWithLiveAgent: EMPTY_ID_SET,
     worktreeIdsWithStructuredChat: EMPTY_ID_SET,
     hideDefaultBranchWorkspace: false,
+    hideWorkspacesByStatus: false,
+    hiddenWorkspaceStatusIds: [],
+    statusColumns: { workspaceStatuses: [] },
     hideAutomationGeneratedWorkspaces: false,
     hideCliCreatedWorkspaces: false,
     hideDetachedHeadWorkspaces: false,
@@ -137,6 +140,49 @@ describe('advanceIncrementalVisibleWorktrees', () => {
       EMPTY_HIDDEN_VM
     )
     expect(v3.visibleWorktrees).toEqual([w2Updated, w1Updated])
+  })
+
+  it('recomputes when a row moves into a hidden status or Hide by status turns off', () => {
+    const repoMap = new Map([['r1', makeRepo('r1', 'Repo One')]])
+    const statuses = [
+      { id: 'todo', label: 'Todo', color: 'neutral', icon: 'circle' },
+      { id: 'completed', label: 'Done', color: 'conductor-done', icon: 'conductor-done' }
+    ]
+    const hiding = makeVisibleOptions(repoMap, {
+      hideWorkspacesByStatus: true,
+      hiddenWorkspaceStatusIds: ['completed'],
+      statusColumns: { workspaceStatuses: statuses }
+    })
+    const w1 = makeWorktree({ id: 'w1', repoId: 'r1', workspaceStatus: 'todo' })
+    const w2 = makeWorktree({ id: 'w2', repoId: 'r1', workspaceStatus: 'todo' })
+    const sortedIds = ['|w1', '|w2']
+    const v0 = advanceIncrementalVisibleWorktrees(
+      null,
+      { r1: [w1, w2] },
+      sortedIds,
+      hiding,
+      EMPTY_HIDDEN_VM
+    )
+    expect(v0.visibleWorktrees.map((w) => w.id)).toEqual(['w1', 'w2'])
+
+    const w2Done = { ...w2, workspaceStatus: 'completed' }
+    const v1 = advanceIncrementalVisibleWorktrees(
+      v0,
+      { r1: [w1, w2Done] },
+      sortedIds,
+      hiding,
+      EMPTY_HIDDEN_VM
+    )
+    expect(v1.visibleWorktrees.map((w) => w.id)).toEqual(['w1'])
+
+    const v2 = advanceIncrementalVisibleWorktrees(
+      v1,
+      { r1: [w1, w2Done] },
+      sortedIds,
+      { ...hiding, hideWorkspacesByStatus: false },
+      EMPTY_HIDDEN_VM
+    )
+    expect(v2.visibleWorktrees.map((w) => w.id)).toEqual(['w1', 'w2'])
   })
 
   it('recomputes when instanceId or inline lineage changes on an in-place row replacement', () => {

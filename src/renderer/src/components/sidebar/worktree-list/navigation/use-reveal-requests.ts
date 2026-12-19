@@ -187,15 +187,25 @@ export function useSidebarRevealRequests(args: {
         ) {
           return
         }
+        // Re-read the row: its status or other facts may have changed while the dialog was open.
+        const { worktreeMap: latestMap, folderWorkspaces: latestFolders } = latest
+        const latestWorktree =
+          getKnownSidebarWorktreeById(
+            currentSidebarWorktreeId,
+            latestMap,
+            latestFolders,
+            latest.worktrees,
+            currentSidebarExecutionHostId
+          ) ?? activeWorktree
         if (
           (latest.hasFilters || isHiddenByBotFilter(activeWorktree)) &&
           !workspacePassesFilters(
-            activeWorktree,
+            latestWorktree,
             latest.visibleWorktrees,
             latest.visibleFolderWorkspaces
           )
         ) {
-          revealWorkspaceFilters(activeWorktree)
+          latest.revealWorkspaceFilters(latestWorktree)
         }
       }
       revealWorktreeInSidebar(currentSidebarWorktreeId, {
@@ -216,8 +226,7 @@ export function useSidebarRevealRequests(args: {
       visibleFolderWorkspaces,
       revealWorktreeInSidebar,
       worktreeMap,
-      worktrees,
-      revealWorkspaceFilters
+      worktrees
     ]
   )
 

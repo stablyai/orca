@@ -69,6 +69,8 @@ export function computeRenderedSidebarRows(
   visibility?: {
     readonly hasFilters: boolean
     readonly hideWorkspacesFromOtherDevices: boolean
+    readonly hideWorkspacesByStatus?: boolean
+    readonly hiddenWorkspaceStatusIds?: readonly string[]
     readonly botListedWorktreeIdentities?: ReadonlySet<string>
     readonly pairedDeviceIdsByEnvironment?: ReadonlyMap<string, string>
     readonly hidePoppedOutWorkspaces: boolean
@@ -156,7 +158,8 @@ export function computeRenderedSidebarRows(
       visibility?.botListedWorktreeIdentities,
       visibility?.hideWorkspacesFromOtherDevices
         ? visibility.pairedDeviceIdsByEnvironment
-        : undefined
+        : undefined,
+      visibility && { ...visibility, workspaceStatuses: state.workspaceStatuses }
     ),
     visibility?.hidePoppedOutWorkspaces,
     visibility?.windowOwnership,

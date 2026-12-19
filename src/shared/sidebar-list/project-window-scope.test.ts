@@ -139,6 +139,7 @@ function buildProjectWindowRows(args: {
       isCliCreated: (w) => Boolean(w.cliProvenance),
       isDetachedHead: () => false,
       isMainWorktree: (w) => w.isMainWorktree,
+      workspaceStatus: () => 'todo',
       isSleeping: () => false
     },
     worktreeLineageById: lineageById,

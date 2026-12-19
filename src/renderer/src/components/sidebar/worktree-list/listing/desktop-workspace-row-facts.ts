@@ -27,6 +27,11 @@ import {
   type WindowOwnershipLookup
 } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 import { isInactiveWorkspace } from '@/lib/workspace/activity/worktree-activity-state'
+import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
+import {
+  selectWorkspaceStatusesForHost,
+  type HostStatusColumnInputs
+} from '@/store/workspaces/status/host-workspace-status-columns'
 
 export type DesktopWorkspaceRowFactInputs = {
   repoMap: ReadonlyMap<string, Repo>
@@ -42,6 +47,8 @@ export type DesktopWorkspaceRowFactInputs = {
   worktreeIdsWithStructuredChat?: ReadonlySet<string>
   /** Rows in a PTY-rebind grace window; read as unverifiable, never as asleep (#15996). */
   sleepingSweepExemptWorktreeIds?: ReadonlySet<string>
+  /** Each row's status resolves against its own host's board columns. */
+  statusColumns: HostStatusColumnInputs
   /** Foreign-owned workspaces have their tabs evicted from this window's store, so never read as asleep. */
   windowOwnership?: WindowOwnershipLookup
   thisWindowKey?: string
@@ -75,6 +82,8 @@ export function buildDesktopWorkspaceRowFactReader(
     isCliCreated: isCliCreatedWorkspace,
     isDetachedHead: isDetachedHeadWorkspace,
     isMainWorktree: (worktree) => worktree.isMainWorktree,
+    workspaceStatus: (worktree) =>
+      getWorkspaceStatus(worktree, selectWorkspaceStatusesForHost(inputs.statusColumns, worktree)),
     isSleeping: (worktree) => {
       if (
         checkOtherWindowOwner &&
