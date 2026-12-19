@@ -74,32 +74,6 @@ export function useBotSidebarReorder(
     },
     [entries]
   )
-  const drag = useFloatingProjectGroupHeaderDrag({
-    sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
-    projectGroupById: dragItemById,
-    onCommitProjectGroupTabOrder: canReorder && !folderDrag ? commitOrder : () => {},
-    onWindowDrop:
-      folderDrag || window.api?.ownership?.dropTarget
-        ? (event, id) => {
-            if (folderDrag) {
-              if (
-                !id.startsWith('folder:') &&
-                window.api?.ownership?.dropTarget &&
-                outside(event, id)
-              ) {
-                return true
-              }
-              dropInBotFolders(event, id, listRef.current, folderDrag, entries)
-              return true
-            }
-            return outside(event, id)
-          }
-        : undefined,
-    getScrollContainer: () => listRef.current
-  })
-  useBotFolderDrag(listRef, folderDrag ? drag.state.draggingGroupId : null)
-  return { ...drag, offsets: canReorder && !folderDrag ? drag.state.previewOffsetsById : undefined }
-
   function outside(event: PointerEvent, id: string) {
     return dropOutsideWindow(event, (target, dropPoint) => {
       const entry = entries.find((candidate) => candidate.id === id)
@@ -125,4 +99,30 @@ export function useBotSidebarReorder(
       return undefined
     })
   }
+
+  const drag = useFloatingProjectGroupHeaderDrag({
+    sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
+    projectGroupById: dragItemById,
+    onCommitProjectGroupTabOrder: canReorder && !folderDrag ? commitOrder : () => {},
+    onWindowDrop:
+      folderDrag || window.api?.ownership?.dropTarget
+        ? (event, id) => {
+            if (folderDrag) {
+              if (
+                !id.startsWith('folder:') &&
+                window.api?.ownership?.dropTarget &&
+                outside(event, id)
+              ) {
+                return true
+              }
+              dropInBotFolders(event, id, listRef.current, folderDrag, entries)
+              return true
+            }
+            return outside(event, id)
+          }
+        : undefined,
+    getScrollContainer: () => listRef.current
+  })
+  useBotFolderDrag(listRef, folderDrag ? drag.state.draggingGroupId : null)
+  return { ...drag, offsets: canReorder && !folderDrag ? drag.state.previewOffsetsById : undefined }
 }

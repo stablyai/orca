@@ -92,9 +92,8 @@ export function BotFolderIconPicker({
       }
     } catch {
       setError(true)
-    } finally {
-      onLoading(false)
     }
+    onLoading(false)
   }
   const colors = (
     <RepositoryIconColorSection

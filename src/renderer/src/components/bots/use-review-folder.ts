@@ -1,8 +1,8 @@
 import type { FolderReview } from './bot-folder-attention'
 import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
-import { useAppStateView } from '@/store/retained-views/app-state-view'
-import { useTranslate } from '@/i18n/use-translate'
+import { useAppStateView, type AppStateView } from '@/store/retained-views/app-state-view'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
 export function useReviewFolder(onOpen: () => void) {
@@ -15,45 +15,59 @@ export function useReviewFolder(onOpen: () => void) {
     active.current?.abort()
     const request = new AbortController()
     active.current = request
-    const { signal } = request
-    const cancel = () => request.abort()
-    window.addEventListener('pointerdown', cancel, { capture: true, signal })
-    window.addEventListener('keydown', cancel, { capture: true, signal })
-    try {
-      const { folderDecisions } = await import('./review-bot-folder')
-      if (signal.aborted) {
-        return
-      }
-      const decisions = await folderDecisions(review, view, onOpen, signal)
-      if (signal.aborted) {
-        return
-      }
-      const previous = decisions.findIndex((d) => d.key === last.current)
-      const next = decisions[previous + 1] ?? decisions[0]
-      await next?.open()
-      if (signal.aborted) {
-        return
-      }
-      last.current = next?.key ?? null
-      if (!next || next === decisions.at(-1)) {
-        toast.info(
-          next
-            ? t('bots.folders.last', 'Last decision in this folder')
-            : t('bots.folders.unavailable', 'No pending decisions available.'),
-          {
-            action: {
-              label: t('bots.folders.activity', 'View activity'),
-              onClick: () => appStoreActions.setSidebarBody('agents')
-            }
-          }
-        )
-      }
-    } catch {
-      if (!signal.aborted) {
-        toast.error(t('bots.folders.loadFailed', 'Could not load pending decisions.'))
-      }
-    } finally {
-      request.abort()
+    const key = await reviewDecisions(review, view, onOpen, t, request, last.current)
+    if (key !== undefined) {
+      last.current = key
     }
+  }
+}
+
+async function reviewDecisions(
+  review: FolderReview,
+  view: AppStateView,
+  onOpen: () => void,
+  t: Translate,
+  request: AbortController,
+  last: string | null
+): Promise<string | null | undefined> {
+  const { signal } = request
+  const cancel = () => request.abort()
+  window.addEventListener('pointerdown', cancel, { capture: true, signal })
+  window.addEventListener('keydown', cancel, { capture: true, signal })
+  try {
+    const { folderDecisions } = await import('./review-bot-folder')
+    if (signal.aborted) {
+      return
+    }
+    const decisions = await folderDecisions(review, view, onOpen, signal)
+    if (signal.aborted) {
+      return
+    }
+    const previous = decisions.findIndex((d) => d.key === last)
+    const next = decisions[previous + 1] ?? decisions[0]
+    await next?.open()
+    if (signal.aborted) {
+      return
+    }
+    if (!next || next === decisions.at(-1)) {
+      toast.info(
+        next
+          ? t('bots.folders.last', 'Last decision in this folder')
+          : t('bots.folders.unavailable', 'No pending decisions available.'),
+        {
+          action: {
+            label: t('bots.folders.activity', 'View activity'),
+            onClick: () => appStoreActions.setSidebarBody('agents')
+          }
+        }
+      )
+    }
+    return next?.key ?? null
+  } catch {
+    if (!signal.aborted) {
+      toast.error(t('bots.folders.loadFailed', 'Could not load pending decisions.'))
+    }
+  } finally {
+    request.abort()
   }
 }

@@ -55,9 +55,7 @@ export function BotFolderMembers({
         aria-label={t('bots.folders.find', 'Search bots and group chats')}
         value={query}
         onChange={(e) => {
-          if (scroll) {
-            scroll.scrollTop = 0
-          }
+          scroll?.scrollTo({ top: 0 })
           setQuery(e.target.value)
         }}
       />

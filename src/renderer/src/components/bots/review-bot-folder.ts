@@ -88,12 +88,14 @@ async function openNeed(
   openBotHomePanelFromSidebar(bot, onOpen)
 }
 
+type Decision = { key: string; open: () => void | Promise<void> }
+
 export async function folderDecisions(
   { bots, permissions, rooms }: FolderReview,
   view: AppStateView,
   onOpen: () => void,
   signal: AbortSignal
-) {
+): Promise<Decision[]> {
   const live = bots.filter((bot) => readBotHostState(bot.hostId) === 'live')
   const results = await mapWithConcurrency(live, 4, async (bot) => {
     signal.throwIfAborted()
@@ -163,5 +165,6 @@ export async function folderDecisions(
         onOpen()
       }
     }))
-  return [...new Map([...items, ...asks, ...chats].map((d) => [d.key, d])).values()]
+  const decisions: Decision[] = [...items, ...asks, ...chats]
+  return [...new Map(decisions.map((d) => [d.key, d])).values()]
 }
