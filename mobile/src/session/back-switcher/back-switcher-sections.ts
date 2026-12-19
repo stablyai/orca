@@ -207,26 +207,29 @@ export function buildBackSwitcherSections(
       }
       let needsYouCount = 0
       let workingCount = 0
-      let bestPaneKey: string | null = null
-      let bestPaneStartedAt = -1
+      let bestNeedsYouPaneKey: string | null = null
+      let bestNeedsYouStartedAt = -1
+      let bestWorkingPaneKey: string | null = null
+      let bestWorkingStartedAt = -1
       const agents = wt.agents ?? []
       for (const agent of agents) {
         const state = agentDotState(agent, now)
         const group = agentStatusGroup(state)
         if (group === 'needs-you') {
           needsYouCount += 1
-          if (agent.stateStartedAt > bestPaneStartedAt) {
-            bestPaneStartedAt = agent.stateStartedAt
-            bestPaneKey = agent.paneKey ?? null
+          if (agent.stateStartedAt > bestNeedsYouStartedAt) {
+            bestNeedsYouStartedAt = agent.stateStartedAt
+            bestNeedsYouPaneKey = agent.paneKey ?? null
           }
         } else if (group === 'working') {
           workingCount += 1
-          if (needsYouCount === 0 && agent.stateStartedAt > bestPaneStartedAt) {
-            bestPaneStartedAt = agent.stateStartedAt
-            bestPaneKey = agent.paneKey ?? null
+          if (agent.stateStartedAt > bestWorkingStartedAt) {
+            bestWorkingStartedAt = agent.stateStartedAt
+            bestWorkingPaneKey = agent.paneKey ?? null
           }
         }
       }
+      const bestPaneKey = needsYouCount > 0 ? bestNeedsYouPaneKey : bestWorkingPaneKey
       const tone: BackSwitcherThreadItem['statusTone'] =
         needsYouCount > 0 ? 'needs-you' : workingCount > 0 ? 'working' : 'idle'
       const isCurrent =

@@ -78,11 +78,15 @@ export function useRailBotItemOpeners({
       return
     }
     cancelRef.current?.()
+    let cancelled = false
+    cancelRef.current = () => {
+      cancelled = true
+    }
     openBotItemWorker(worker, {
       client: target.client,
       loaded: [],
       open: (found) => {
-        if (!found.worktreeId) {
+        if (cancelled || !found.worktreeId) {
           return
         }
         onClose()
@@ -98,7 +102,7 @@ export function useRailBotItemOpeners({
           ...(executionHost !== LOCAL_EXECUTION_HOST_ID ? { executionHost } : {})
         })
       },
-      current,
+      current: () => !cancelled && current(),
       showToast
     })
   }

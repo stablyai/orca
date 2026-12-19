@@ -28,7 +28,7 @@ export function useChatBottomFit(keyboardInset: number): {
     bottomPad: keyboardInset > 0 ? keyboardInset + bottomInset : bottomInset,
     composerFit: {
       fitScreenCorners: sideRail && keyboardInset === 0,
-      widthToggle: released ? { expanded, onToggle: toggleDuoChatExpanded } : null
+      widthToggle: released && !reservedByRow ? { expanded, onToggle: toggleDuoChatExpanded } : null
     },
     transcriptInset: expanded || reservedByRow ? null : sideStripMargin(released)
   }

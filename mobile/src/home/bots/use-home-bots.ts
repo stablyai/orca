@@ -253,8 +253,10 @@ export function useHomeBots(args: {
   useEffect(() => {
     if (bots.rows.length > 0) {
       publishBackSwitcherBotsSnapshot(bots.rows)
+    } else if (fresh.size > 0) {
+      publishBackSwitcherBotsSnapshot([], { allowEmpty: true })
     }
-  }, [bots.rows])
+  }, [bots.rows, fresh.size])
   // Folds each live read into its computer's record; the record skips a read it already holds. Only a
   // shown Home folds: a hidden one's reads are frozen, and two Homes folding different reads never settle.
   useEffect(() => {

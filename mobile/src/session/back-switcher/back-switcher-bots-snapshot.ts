@@ -99,13 +99,20 @@ export function serializeBackSwitcherBotsSnapshot(rows: readonly HomeBotRow[]): 
   return kept.length > 0 ? JSON.stringify(kept) : null
 }
 
-export function publishBackSwitcherBotsSnapshot(rows: readonly HomeBotRow[]): void {
-  const serialized = serializeBackSwitcherBotsSnapshot(rows)
+export function publishBackSwitcherBotsSnapshot(
+  rows: readonly HomeBotRow[],
+  options?: { allowEmpty?: boolean }
+): void {
+  const serialized = serializeBackSwitcherBotsSnapshot(rows) ?? (options?.allowEmpty ? '[]' : null)
   if (!serialized || serialized === lastPublishedSnapshot) {
     return
   }
   lastPublishedSnapshot = serialized
-  void persistMirrored(BACK_SWITCHER_BOTS_SNAPSHOT_KEY, serialized).catch(() => {})
+  void persistMirrored(BACK_SWITCHER_BOTS_SNAPSHOT_KEY, serialized).catch(() => {
+    if (lastPublishedSnapshot === serialized) {
+      lastPublishedSnapshot = null
+    }
+  })
 }
 
 export function parseBackSwitcherBotsSnapshot(raw: string | null): BackSwitcherBotSource[] {
