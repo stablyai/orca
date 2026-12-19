@@ -1,0 +1,156 @@
+/**
+ * Runs the moved-row purge after a retention pass, on Windows and inside its rollout only. It reads
+ * the journal, the moved-chat record, the environment registry and the catalogs hosts last answered
+ * themselves: it never asks a host or wakes a distro (E9).
+ */
+import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { isWslHostRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
+import { listHostRepoCatalogSnapshots } from '../../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
+import {
+  readWslDistroRegistrations,
+  type WslDistroRegistration
+} from '../../../wsl/discovery/wsl-distro-registry-id'
+import { isGatedOffWslHost } from '../../../wsl/host-lifecycle/wsl-host-gate'
+import { wslMovedRowPurgeOn } from '../../../wsl/host-lifecycle/wsl-moved-row-purge-rollout'
+import type { Store } from '../../loading-store/store'
+import { canProveRepoIdsNotWslMoved } from '../desktop-state/wsl-moved-chat-record-lookup'
+import { listAndRecordWslMovedProjects } from '../desktop-state/wsl-moved-projects'
+import { readWslMoveOrchestratorRecords } from '../orchestration/wsl-move-orchestrator-store'
+import { scanWslMoveCutovers } from './wsl-move-cutover-journal'
+import { wslMovedDistroVerdict } from '../quiescence/wsl-move-moved-distro-check'
+import { planWslMovedRowPurge, type WslMovedRowPurgeHost } from './wsl-move-moved-row-purge'
+import type { WslMoveRowRef } from './wsl-move-retained-source'
+
+export type WslMovedRowPurgeStore = Pick<
+  Store,
+  | 'getRepos'
+  | 'getFolderWorkspaces'
+  | 'getHostRepoCatalogSnapshots'
+  | 'purgeWslMovedRows'
+  | 'flushPendingOrThrowAsync'
+> & { getSettings(): { telemetry?: { installId?: string } } }
+
+export type WslMovedRowPurgePassOptions = {
+  userDataPath: string
+  store: WslMovedRowPurgeStore
+  flushTimeoutMs: number
+  now: () => Date
+}
+
+/** The rows it purged; none off Windows, outside the rollout, or while the record is unprovable. */
+export async function runWslMovedRowPurgePass(
+  options: WslMovedRowPurgePassOptions
+): Promise<WslMoveRowRef[]> {
+  const { store } = options
+  if (
+    process.platform !== 'win32' ||
+    !wslMovedRowPurgeOn(store.getSettings().telemetry?.installId) ||
+    !canProveRepoIdsNotWslMoved()
+  ) {
+    return []
+  }
+  try {
+    return await purgeWslMovedRows(options)
+  } catch (error) {
+    // The retention pass already landed; a failed flush leaves removed rows to the next save.
+    console.warn('[wsl-move] Purging moved project rows failed:', error)
+    return []
+  }
+}
+
+async function purgeWslMovedRows({
+  userDataPath,
+  store,
+  flushTimeoutMs,
+  now
+}: WslMovedRowPurgePassOptions): Promise<WslMoveRowRef[]> {
+  if (![...store.getRepos(), ...store.getFolderWorkspaces()].some((row) => row.orcadRetained)) {
+    return []
+  }
+  // Durably first: the record must name every project whose row leaves before any row does.
+  await listAndRecordWslMovedProjects(userDataPath, () => ({
+    repos: store.getRepos(),
+    folderWorkspaces: store.getFolderWorkspaces()
+  }))
+  // An unreadable sidecar may hide a replaced or gone distro, so it settles none.
+  const records = await readWslMoveOrchestratorRecords(userDataPath, { everyRecord: true })
+  // The distro as registered now (reg.exe, never a boot): a re-import the orchestrator hasn't seen
+  // yet keeps its old distroId on the environment and its stale stamp.
+  const registrations = records && (await readWslDistroRegistrations())
+  if (!records || !registrations) {
+    return []
+  }
+  const environments = (await listEnvironments(userDataPath)).filter(
+    (environment) => isWslHostRuntimeEnvironment(environment) && !isGatedOffWslHost(environment)
+  )
+  const snapshots = listHostRepoCatalogSnapshots(store, environments)
+  const hosts: WslMovedRowPurgeHost[] = environments.flatMap((environment) => {
+    const snapshot = snapshots[environment.id]
+    if (!snapshot || !isWslHostRuntimeEnvironment(environment)) {
+      return []
+    }
+    const { distro, distroId } = environment.orcadDeployment
+    return distroId && isRegisteredAs(registrations, distro, distroId)
+      ? [{ environmentId: environment.id, distro, distroId, snapshot }]
+      : []
+  })
+  const unsettledDistroKeys = new Set(
+    records
+      .filter(
+        (record) =>
+          record.state.kind === 'distro-replaced' ||
+          record.state.kind === 'distro-gone' ||
+          (record.newDistroProjects?.projects.length ?? 0) > 0
+      )
+      .map((record) => wslMoveJournalKey(record.distro))
+  )
+  const acceptedDistroGuids = new Map(
+    records.flatMap((record) =>
+      record.acceptedDistro
+        ? [[record.acceptedDistro.migrationId, record.acceptedDistro.distroGuid] as const]
+        : []
+    )
+  )
+  // No await from the plan to the purge: no store write, group delete or journal change lands between.
+  const refs = planWslMovedRowPurge({
+    cutovers: scanWslMoveCutovers(userDataPath),
+    repos: store.getRepos(),
+    folderWorkspaces: store.getFolderWorkspaces(),
+    hosts,
+    unsettledDistroKeys,
+    acceptedDistroGuids,
+    now: now().getTime()
+  })
+  if (refs.length === 0 || store.purgeWslMovedRows(refs) === 0) {
+    return []
+  }
+  try {
+    await store.flushPendingOrThrowAsync({
+      drainToStableGeneration: false,
+      signal: AbortSignal.timeout(flushTimeoutMs)
+    })
+  } finally {
+    // The rows left memory either way; derived projects and every window's catalog re-read.
+    const { notifyReposChanged } = await import('../../../ipc/repos/repos-changed-notification')
+    notifyReposChanged(null)
+  }
+  console.info(`[wsl-move] Purged ${refs.length} moved project row(s) their hosts now hold.`)
+  return refs
+}
+
+/** Exactly one registration has the host's distro name, under the GUID the host records. */
+function isRegisteredAs(
+  registrations: readonly WslDistroRegistration[],
+  distro: string,
+  distroId: string
+): boolean {
+  const named = registrations.filter(
+    (registration) => registration.distro.toLowerCase() === distro.trim().toLowerCase()
+  )
+  return (
+    wslMovedDistroVerdict(registrations, distro, distroId) === 'present' &&
+    named.length === 1 &&
+    named[0].id === distroId
+  )
+}
