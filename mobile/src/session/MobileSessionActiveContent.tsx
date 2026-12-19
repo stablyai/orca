@@ -17,6 +17,7 @@ import { useMobileSessionNativeChatHostOutage } from './native-chat/status/mobil
 import { MobileAgentMessageProvider } from './native-chat/transcript/agent-messages/MobileAgentMessageProvider'
 import { MobileNativeChatForkProvider } from './MobileNativeChatForkProvider'
 import { useMobileAgentMessageNavigation } from './use-mobile-agent-message-navigation'
+import type { MobileResolvedSessionHost } from './native-chat/agent-session/mobile-paired-server-redirect'
 import { MobileNativeChatDictationPreviewContext } from './native-chat/composer/dictation/mobile-native-chat-dictation-preview-context'
 import { resolveMobileNativeChatSessionId } from './native-chat/conversation/mobile-native-chat-eligibility'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -141,10 +142,11 @@ export function MobileSessionActiveContent(props: {
     openAccounts: openNativeChatAccounts
   })
   const navigateToSender = useCallback(
-    (senderWorktreeId: string, paneKey: string) => {
-      const execution = executionHost ? `&executionHost=${encodeURIComponent(executionHost)}` : ''
+    (senderWorktreeId: string, paneKey: string, resolvedHost?: MobileResolvedSessionHost) => {
+      const targetExec = resolvedHost ? resolvedHost.executionHost : executionHost
+      const execution = targetExec ? `&executionHost=${encodeURIComponent(targetExec)}` : ''
       controller.router.push(
-        `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(senderWorktreeId)}?paneKey=${encodeURIComponent(paneKey)}${execution}&${BRIDGE_OPEN_INTENT_ROUTE_PARAM}=1`
+        `/h/${encodeURIComponent(resolvedHost?.hostId ?? hostId)}/session/${encodeURIComponent(senderWorktreeId)}?paneKey=${encodeURIComponent(paneKey)}${execution}&${BRIDGE_OPEN_INTENT_ROUTE_PARAM}=1`
       )
     },
     [controller.router, hostId, executionHost]
@@ -154,7 +156,8 @@ export function MobileSessionActiveContent(props: {
     navigateToSender,
     JSON.stringify([hostId, executionHost, worktreeId, controller.activeSessionTab?.id]),
     controller.showToast,
-    controller
+    controller,
+    { hostId, executionHost }
   )
   const { presentedConnState, showOfflineState, forceReconnectHost } = controller
   // Review notes are for working-tree diffs only.

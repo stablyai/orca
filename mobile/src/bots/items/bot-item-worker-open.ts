@@ -6,76 +6,80 @@ import {
 } from '../../../../src/shared/agent-session/view/open-structured-agent-session'
 import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
 import { mobileStructuredSessionOpenMessage } from '../../session/native-chat/agent-session/mobile-structured-session-open-message'
-import { openMobileStructuredSession } from '../../session/native-chat/agent-session/open-mobile-structured-session'
-import { openMobileAgentMessageTerminal } from '../../session/tabs/mobile-agent-message-terminal'
+import {
+  openMobileStructuredSessionWithRedirect,
+  type MobilePairedRedirectContext,
+  type MobileResolvedSessionHost
+} from '../../session/native-chat/agent-session/mobile-paired-server-redirect'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { chatPaneKey } from '../../../../src/shared/agent-session/view/structured-agent-session-projection'
 
 async function locateBotItemWorker(
   client: RpcClient,
   dispatchId: string,
-  current: () => boolean
-): Promise<{ worktreeId: string; paneKey: string } | { failure: StructuredSessionOpenFailure }> {
+  current: () => boolean,
+  hostContext?: MobilePairedRedirectContext
+): Promise<
+  | { worktreeId: string; paneKey: string; resolvedHost?: MobileResolvedSessionHost }
+  | { failure: StructuredSessionOpenFailure }
+> {
   const deadline = Date.now() + 15_000
   try {
-    const result = await openMobileStructuredSession({
+    return await openMobileStructuredSessionWithRedirect({
       client,
       current,
+      deadline,
+      hostContext,
       source: {
         kind: 'sender',
         party: { address: `dispatch:${dispatchId}`, terminalHandle: null, orcaSessionId: null },
         messageIds: []
       }
     })
-    switch (result.kind) {
-      case 'opened':
-        return {
-          worktreeId: result.target.worktreeId,
-          paneKey: chatPaneKey(result.target.sessionId)
-        }
-      case 'terminal':
-        return await openMobileAgentMessageTerminal(client, result.handle, current, deadline)
-      case 'failed':
-        return { failure: result.failure }
-      case 'superseded':
-        return { failure: { reason: 'unknown', beforeEffects: true } }
-    }
   } catch (error) {
     return { failure: structuredSessionOpenFailure(error) }
   }
 }
 
-/** Opens a worker at its known pane; a chat worker, or one with no place loaded, where the host finds its
- *  Dispatch (its chat, a `/clear` successor's, or a reopened terminal). */
+/** Opens a worker at its known pane; a chat worker, a remote worker, or one with no place loaded,
+ *  where the host finds its Dispatch (its chat, a `/clear` successor's, a reopened terminal, or a
+ *  paired-server redirect). */
 export function openBotItemWorker(
   worker: BotChatTreeWorker,
   deps: {
     client: RpcClient | null
     loaded: readonly BotChatTreeWorker[]
-    open: (worker: BotChatTreeWorker) => void
+    open: (worker: BotChatTreeWorker, resolvedHost?: MobileResolvedSessionHost) => void
     current: () => boolean
     showToast: (message: string) => void
+    hostContext?: MobilePairedRedirectContext
   }
 ): void {
   const known =
     (worker.dispatchId && deps.loaded.find((entry) => entry.dispatchId === worker.dispatchId)) ||
     worker
   const { dispatchId } = known
-  if (known.worktreeId && (known.paneKey || !dispatchId || !deps.client)) {
+  if (
+    known.host !== 'remote' &&
+    known.worktreeId &&
+    (known.paneKey || !dispatchId || !deps.client)
+  ) {
     deps.open(known)
     return
   }
   if (!deps.client || !dispatchId) {
     return
   }
-  void locateBotItemWorker(deps.client, dispatchId, deps.current).then((found) => {
-    if (!('failure' in found)) {
-      deps.open({ ...known, ...found })
-    } else if (deps.current()) {
-      const { reason, surface, workspaceKind } = found.failure
-      deps.showToast(
-        mobileStructuredSessionOpenMessage(reason, known.title, surface, workspaceKind)
-      )
+  void locateBotItemWorker(deps.client, dispatchId, deps.current, deps.hostContext).then(
+    (found) => {
+      if (!('failure' in found)) {
+        const { resolvedHost, worktreeId, paneKey } = found
+        deps.open({ ...known, worktreeId, paneKey }, resolvedHost)
+      } else if (deps.current()) {
+        const { reason, surface, workspaceKind } = found.failure
+        deps.showToast(
+          mobileStructuredSessionOpenMessage(reason, known.title, surface, workspaceKind)
+        )
+      }
     }
-  })
+  )
 }

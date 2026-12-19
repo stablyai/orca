@@ -29,6 +29,7 @@ import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls
 import { layout, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { useRpcClientContext } from '../transport/connection/client-context'
 import { MobileBotChatsTab } from './MobileBotActivityTab'
 import { MobileBotSettingsTab } from './MobileBotSettingsTab'
 import { useNavBarScrollDivider } from '../components/nav-bar/NavBar'
@@ -200,16 +201,19 @@ export function MobileBotPanel(props: {
     return ok
   }
 
+  const rpcClients = useRpcClientContext()
   const openWorker = (worker: BotChatTreeWorker) =>
     openBotItemWorker(worker, {
       client: props.client,
-      loaded:
-        tree.kind === 'tree'
-          ? tree.chats.flatMap((chat) => [...chat.running, ...chat.finished])
-          : [],
+      loaded: tree.kind === 'tree' ? tree.chats.flatMap((c) => [...c.running, ...c.finished]) : [],
       open: props.treeActions.openWorker,
       current: () => shownRef.current,
-      showToast
+      showToast,
+      hostContext: {
+        hostId: props.hostId,
+        executionHost: props.executionHost,
+        getAllClients: rpcClients.getAllClients
+      }
     })
 
   const switchTab = (next: PanelTab) => {

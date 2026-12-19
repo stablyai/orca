@@ -17,6 +17,7 @@ export const hostStatusSchema = z.looseObject({
   minCompatibleMobileVersion: salvagedOptional('minCompatibleMobileVersion', z.number()),
   appVersion: salvagedOptional('appVersion', z.string()),
   runtimeId: salvagedOptional('runtimeId', z.string()),
+  peerFingerprint: salvagedOptional('peerFingerprint', z.string()),
   floatingWorkspaceEnabled: salvagedOptional('floatingWorkspaceEnabled', z.boolean()),
   capabilities: salvagedOptional('capabilities', z.array(z.string())),
   hostPlatform: salvagedOptional('hostPlatform', z.enum(NODE_PLATFORM_NAMES)),

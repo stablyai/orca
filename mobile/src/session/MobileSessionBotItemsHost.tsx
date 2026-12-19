@@ -33,6 +33,8 @@ import {
 } from '../../../src/shared/execution-host/execution-host'
 import type { BotChatTreeActions } from '../bots/MobileBotChatTree'
 import { openBotItemWorker } from '../bots/items/bot-item-worker-open'
+import type { MobileResolvedSessionHost } from './native-chat/agent-session/mobile-paired-server-redirect'
+import { useRpcClientContext } from '../transport/connection/client-context'
 import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
 import { PhoneConnectTripContext } from '../bots/connectors/use-phone-connect-trip'
@@ -65,6 +67,7 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
   const hostRouter = useRouteHandoff()
   const t = useMobileTranslation()
   const executionHost = useWorkspaceExecutionHost()
+  const rpcClients = useRpcClientContext()
   const openMobileSession = useOpenMobileSession()
   const openMobileAutomations = useOpenMobileAutomations()
   // An item's comment box dictates with this screen's one dictation, as its chat composers do.
@@ -116,7 +119,8 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     openMobileSession,
     openMobileAutomations,
     nativeChatController,
-    pageKey
+    pageKey,
+    getAllClients: rpcClients.getAllClients
   }
   const actionsRef = useRef(latest)
   useEffect(() => {
@@ -192,32 +196,57 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
         )
       },
       // Another workspace opens over the page, so Back returns to it.
-      openWorker: (worker) => {
+      openWorker: (worker, resolvedHost?: MobileResolvedSessionHost) => {
         const cur = actionsRef.current
+        const openResolved = (target: BotChatTreeWorker, resolved?: MobileResolvedSessionHost) => {
+          const now = actionsRef.current
+          if (!target.worktreeId || !now.hostId) {
+            return
+          }
+          if (resolved) {
+            now.openMobileSession({
+              hostId: resolved.hostId,
+              worktreeId: target.worktreeId,
+              ...(target.paneKey ? { paneKey: target.paneKey } : {}),
+              ...(resolved.executionHost && resolved.executionHost !== LOCAL_EXECUTION_HOST_ID
+                ? { executionHost: resolved.executionHost }
+                : {})
+            })
+            return
+          }
+          // A worker on another paired server is reachable only when the bot runs on the paired desktop.
+          const workerHost = parseExecutionHostId(target.hostId)
+          const host =
+            workerHost?.kind === 'runtime' &&
+            (now.executionHost ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID
+              ? workerHost.id
+              : now.executionHost
+          now.openMobileSession({
+            hostId: now.hostId,
+            worktreeId: target.worktreeId,
+            ...(target.paneKey ? { paneKey: target.paneKey } : {}),
+            ...(host && host !== LOCAL_EXECUTION_HOST_ID ? { executionHost: host } : {})
+          })
+        }
+        if (resolvedHost && worker.worktreeId) {
+          openResolved(worker, resolvedHost)
+          return
+        }
         openBotItemWorker(worker, {
           client: cur.client,
           loaded: [],
-          open: (target: BotChatTreeWorker) => {
-            const now = actionsRef.current
-            if (!target.worktreeId || !now.hostId) {
-              return
-            }
-            // A worker on another paired server is reachable only when the bot runs on the paired desktop.
-            const workerHost = parseExecutionHostId(target.hostId)
-            const host =
-              workerHost?.kind === 'runtime' &&
-              (now.executionHost ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID
-                ? workerHost.id
-                : now.executionHost
-            now.openMobileSession({
-              hostId: now.hostId,
-              worktreeId: target.worktreeId,
-              ...(target.paneKey ? { paneKey: target.paneKey } : {}),
-              ...(host && host !== LOCAL_EXECUTION_HOST_ID ? { executionHost: host } : {})
-            })
-          },
+          open: openResolved,
           current: () => true,
-          showToast: cur.showToast
+          showToast: cur.showToast,
+          ...(cur.hostId
+            ? {
+                hostContext: {
+                  hostId: cur.hostId,
+                  executionHost: cur.executionHost,
+                  getAllClients: cur.getAllClients
+                }
+              }
+            : {})
         })
       }
     }),
