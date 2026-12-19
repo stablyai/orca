@@ -2,7 +2,7 @@
 export const CLOUD_TRANSCRIPTION_SAMPLE_RATE = 16_000
 export const MAX_CLOUD_TRANSCRIPTION_SECONDS = 10 * 60
 const WAV_HEADER_BYTES = 44
-// Room to answer plus the upload time of the WAV at 1 Mbit/s (125 bytes per ms).
+// Room to answer plus the upload time of the WAV at 1 Mbit/s (125 bytes per ms), in base64 as Gemini sends it.
 const CLOUD_RESPONSE_ALLOWANCE_MS = 30_000
 const UPLOAD_BYTES_PER_MS = 125
 
@@ -15,8 +15,8 @@ const PAIRED_CLIENT_REPLY_MARGIN_MS = 15_000
 
 /** How long the host lets a cloud upload of this many 16 kHz samples run before failing it. */
 export function cloudTranscriptionTimeoutMs(audioSamples: number): number {
-  const wavBytes = WAV_HEADER_BYTES + audioSamples * 2
-  return CLOUD_RESPONSE_ALLOWANCE_MS + Math.ceil(wavBytes / UPLOAD_BYTES_PER_MS)
+  const uploadBytes = ((WAV_HEADER_BYTES + audioSamples * 2) * 4) / 3
+  return CLOUD_RESPONSE_ALLOWANCE_MS + Math.ceil(uploadBytes / UPLOAD_BYTES_PER_MS)
 }
 
 /** A paired phone or browser waits out the host's cloud deadline for this much audio, or at least one local stop window. */
