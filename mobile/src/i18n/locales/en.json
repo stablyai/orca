@@ -7826,10 +7826,11 @@
       },
       "empty": {
         "title": "No items yet",
-        "body": "When {{bot}} takes on something for you, it shows up here with what it is doing and what it needs from you.",
         "needsYou": "Nothing needs you.",
         "allClear": "Nothing needs you",
-        "filtered": "No items match."
+        "filtered": "No items match.",
+        "work": "{{bot}}’s tasks and questions will appear here.",
+        "openHome": "Open Home Chat"
       },
       "toast": {
         "markedDone": "Marked {{title}} done",

@@ -8468,10 +8468,11 @@
       },
       "empty": {
         "title": "Aucun élément pour le moment",
-        "body": "Lorsque {{bot}} prend en charge quelque chose pour vous, cela apparaît ici avec ce qu’il fait et ce dont il a besoin de votre part.",
         "needsYou": "Rien à traiter.",
         "allClear": "Rien à traiter",
-        "filtered": "Aucun élément ne correspond."
+        "filtered": "Aucun élément ne correspond.",
+        "work": "Les tâches et les questions de {{bot}} s’afficheront ici.",
+        "openHome": "Ouvrir le chat principal"
       },
       "toast": {
         "markedDone": "Marqué comme terminé : {{title}}",

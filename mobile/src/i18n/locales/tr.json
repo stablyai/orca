@@ -8768,10 +8768,11 @@
       },
       "empty": {
         "title": "Henüz öğe yok",
-        "body": "{{bot}} sizin için bir iş üstlendiğinde o iş burada görünür. Botun ne yaptığını ve sizden ne beklediğini buradan takip edebilirsiniz.",
         "needsYou": "İlginizi bekleyen bir şey yok.",
         "allClear": "Sizi bekleyen bir şey yok",
-        "filtered": "Eşleşen öğe yok."
+        "filtered": "Eşleşen öğe yok.",
+        "work": "{{bot}} adlı botun görevleri ve soruları burada görünür.",
+        "openHome": "Ana sohbeti aç"
       },
       "toast": {
         "markedDone": "Tamamlandı olarak işaretlendi: {{title}}",

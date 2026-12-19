@@ -8272,10 +8272,11 @@
       },
       "empty": {
         "title": "Noch keine Einträge",
-        "body": "Wenn {{bot}} etwas für dich übernimmt, siehst du hier, woran er arbeitet und was er von dir braucht.",
         "needsYou": "Du musst gerade nichts tun.",
         "allClear": "Nichts braucht dich",
-        "filtered": "Keine passenden Einträge."
+        "filtered": "Keine passenden Einträge.",
+        "work": "Hier erscheinen die Aufgaben und Fragen von {{bot}}.",
+        "openHome": "Home-Chat öffnen"
       },
       "toast": {
         "markedDone": "{{title}} als erledigt markiert",

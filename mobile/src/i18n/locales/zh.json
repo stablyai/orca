@@ -8228,10 +8228,11 @@
       },
       "empty": {
         "title": "还没有事项",
-        "body": "当 {{bot}} 为你接手任务时，会在这里显示它正在做什么，以及需要你做什么",
         "needsYou": "暂无事项需要你",
         "allClear": "暂无事项需要你",
-        "filtered": "没有匹配的事项"
+        "filtered": "没有匹配的事项",
+        "work": "{{bot}} 的任务和问题会显示在这里。",
+        "openHome": "打开主聊天"
       },
       "toast": {
         "markedDone": "已将 {{title}} 标记为完成",
