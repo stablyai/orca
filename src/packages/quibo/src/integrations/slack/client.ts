@@ -1,4 +1,11 @@
+import { z } from 'zod'
 import type { SlackMessage } from './cards'
+
+const answerSchema = z.object({
+  ok: z.boolean(),
+  ts: z.string().optional(),
+  error: z.string().optional()
+})
 
 export class SlackError extends Error {}
 
@@ -28,8 +35,7 @@ export function createSlackClient(config: SlackConfig = {}) {
         body: JSON.stringify({ channel, ...message, ...(threadTs ? { thread_ts: threadTs } : {}) }),
         signal: AbortSignal.timeout(10_000)
       })
-      const answer: unknown = await response.json().catch(() => null)
-      const result = answer as { ok?: boolean; ts?: string; error?: string } | null
+      const result = answerSchema.safeParse(await response.json().catch(() => null)).data
       if (!result?.ok || !result.ts) {
         // Only Slack's error code: the request holds the token.
         throw new SlackError(`Slack refused the message (${result?.error ?? response.status})`)
