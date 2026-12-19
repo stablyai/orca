@@ -17,6 +17,13 @@ export class TerminalIdleCursorReset {
     return reset ? `${data}${reset}` : data
   }
 
+  processReplay(chunks: readonly string[]): string {
+    // Only a pending reset can add bytes between the clear and the repaint.
+    return this.pending
+      ? chunks.map((chunk) => this.processOutput(chunk)).join('')
+      : this.processOutput(chunks.join(''))
+  }
+
   private takeReadyReset(): string {
     if (!this.pending || this.escapeState) {
       return ''
