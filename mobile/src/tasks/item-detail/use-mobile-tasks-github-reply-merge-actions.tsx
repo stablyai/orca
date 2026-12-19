@@ -279,6 +279,7 @@ export function useMobileTasksGithubReplyMergeActions<
       }
       const refreshList = captureTaskListRefresh()
       setError('')
+      const isCurrent = claimPublication(item)
       try {
         const reply = await linearIssueUpdate.request(client, {
           id: item.source.id,
@@ -312,6 +313,9 @@ export function useMobileTasksGithubReplyMergeActions<
         })
         refreshList()
       } catch (err) {
+        if (!isCurrent()) {
+          return
+        }
         triggerError()
         setError(
           err instanceof Error
@@ -325,7 +329,7 @@ export function useMobileTasksGithubReplyMergeActions<
         finish()
       }
     },
-    [client, captureTaskListRefresh, tryBeginMutation, taskUiReady]
+    [claimPublication, client, captureTaskListRefresh, tryBeginMutation, taskUiReady]
   )
   return {
     ...model,
