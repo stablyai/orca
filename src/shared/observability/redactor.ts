@@ -7,6 +7,12 @@ import { isServerPathKey, redactServerPaths } from './server-path-redaction'
 // Envelope bounds limit size; truncating attributes would lose diagnostic stack tails.
 
 const STANDALONE_BEARER = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi
+const PEM_LABEL = '[A-Z0-9 .]+'
+const PEM_BLOCK = new RegExp(
+  `-----BEGIN ${PEM_LABEL}-----[\\s\\S]*?(?:-----END ${PEM_LABEL}-----|(?![\\s\\S]))`,
+  'g'
+)
+const PEM_END = new RegExp(`-----END ${PEM_LABEL}-----`)
 
 type ProviderPattern =
   | { tag: string; re: RegExp }
@@ -30,7 +36,7 @@ const PROVIDER_PATTERNS: ProviderPattern[] = [
   {
     tag: 'pem',
     // Keep complete blocks independent and remove unfinished secret suffixes.
-    re: /-----BEGIN [A-Z ]+-----[\s\S]*?(?:-----END [A-Z ]+-----|(?![\s\S]))/g
+    re: PEM_BLOCK
   }
 ]
 
@@ -317,7 +323,7 @@ export function redactSpan(span: RedactableSpan, mode: RedactorMode = 'client'):
 /** Drops the body of a key block the text starts inside, as its cut BEGIN marker leaves the body
  *  unrecognisable to any pattern. */
 export function dropPemBodyCutFromBegin(text: string): string {
-  const end = /-----END [A-Z ]+-----/.exec(text)
+  const end = PEM_END.exec(text)
   return end && text.lastIndexOf('-----BEGIN ', end.index) === -1
     ? text.slice(end.index + end[0].length)
     : text

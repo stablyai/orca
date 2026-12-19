@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { redactSpan, redactString, redactValue } from './redactor'
+import { dropPemBodyCutFromBegin, redactSpan, redactString, redactValue } from './redactor'
 
 describe('redactor — labeled key-value', () => {
   it.each([
@@ -299,5 +299,26 @@ describe('redactor — environment lines', () => {
   ])('keeps line boundaries and skips empty .env assignments %#', (input, expected) => {
     expect(redactString(input)).toBe(expected)
     expect(redactString(expected)).toBe(expected)
+  })
+})
+
+describe('redactor — PEM labels with digits and dots', () => {
+  it.each(['PKCS7', 'X509 CRL', 'SSH2 PUBLIC KEY', 'X.509 CERTIFICATE'])(
+    'drops cut-from-BEGIN %s blocks and redacts complete blocks',
+    (label) => {
+      const cut = `synthetic-body\n-----END ${label}-----\nafter marker`
+      expect(dropPemBodyCutFromBegin(cut)).toBe('\nafter marker')
+
+      const full = `before\n-----BEGIN ${label}-----\nsynthetic-body\n-----END ${label}-----\nafter`
+      const redacted = redactString(full)
+      expect(redacted).not.toContain('synthetic-body')
+      expect(redacted).toContain('[redacted:pem]')
+      expect(redacted).toContain('after')
+    }
+  )
+
+  it('negative control: leaves lowercase non-PEM END marker untouched', () => {
+    const text = 'ordinary text\n-----END not a pem-----\nafter marker'
+    expect(dropPemBodyCutFromBegin(text)).toBe(text)
   })
 })
