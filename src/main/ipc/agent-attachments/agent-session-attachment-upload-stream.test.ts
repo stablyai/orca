@@ -1,5 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import { mkdtemp, readFile, readdir, rm, truncate, writeFile } from 'node:fs/promises'
+import { once } from 'node:events'
+import { connect, type Socket } from 'node:net'
+import { PassThrough } from 'node:stream'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -13,13 +16,29 @@ import {
   uploadExternalPathsToAgentSessionAttachments
 } from './agent-session-attachment-upload'
 
-const transport = vi.hoisted(() => ({ call: vi.fn(), subscribe: vi.fn() }))
+import { listenOrcadStdioBridge } from '../../managed-server/lifecycle/orcad-stdio-bridge-listener'
+import {
+  applyRuntimeEnvironmentCapabilityVerdict,
+  captureRuntimeEnvironmentCapabilityEvidence,
+  clearRuntimeEnvironmentCapabilityEvidence
+} from '../runtime-environments/connections/runtime-environment-capability-evidence'
+
+const transport = vi.hoisted(() => ({
+  call: vi.fn(),
+  subscribe: vi.fn(),
+  environment: vi.fn(),
+  controls: new Map()
+}))
+vi.mock('../runtime-environments/connections/runtime-environment-connection-caches', () => ({
+  sharedControlConnections: transport.controls
+}))
 vi.mock('../runtime-environments/requests/runtime-environment-transport-routing', () => ({
   callRuntimeEnvironment: transport.call,
   subscribeRuntimeEnvironment: transport.subscribe
 }))
 vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
-  resolveEnvironment: async () => ({ runtimeId: 'host-process', pairingRevision: 1 })
+  resolveEnvironment: async () =>
+    transport.environment() ?? { runtimeId: 'host-process', pairingRevision: 1 }
 }))
 
 const roots: string[] = []
@@ -52,6 +71,9 @@ async function connectStore({ dropEnd = false } = {}) {
     switch (method) {
       case 'agentSessionAttachment.uploadStart':
         result = await store.startUpload({ ...params, callerKey })
+        break
+      case 'agentSessionAttachment.uploadAppend':
+        result = await store.appendChunk({ ...params, callerKey })
         break
       case 'agentSessionAttachment.uploadCommit':
         result = await store.commitUpload({ ...params, callerKey })
@@ -237,4 +259,110 @@ it('localizes streamed attachment upload and over-limit errors via main UI langu
   expect(overLimitEn.failed[0]?.reason).toBe(
     "'large.bin' is 50.1 MB, over the 50 MB chat attachment limit"
   )
+})
+
+it('uses ready control for attachments only while the SSH bridge is full', async () => {
+  const { path, root, target, maxUnacked } = await connectStore()
+  const sockets: Socket[] = []
+  const channels: PassThrough[] = []
+  const bridge = await listenOrcadStdioBridge(
+    {
+      id: 'forward',
+      connectionId: 'ssh',
+      localHost: '127.0.0.1',
+      localPort: 0,
+      remoteHost: '127.0.0.1',
+      remotePort: 6768
+    },
+    async () => {
+      const stream = new PassThrough()
+      channels.push(stream)
+      stream.write('ORCA-STDIO-BRIDGE READY\n')
+      return {
+        channel: Object.assign(stream, {
+          stdin: stream,
+          stderr: new PassThrough(),
+          close: () => stream.destroy()
+        }),
+        mode: 'raw'
+      }
+    }
+  )
+  const { localPort } = bridge.entry
+  const endpoint = `ws://127.0.0.1:${localPort}`
+  const id = target.environmentId
+  const runtimeId = target.expectedEnvironmentRuntimeId
+  const evidence = captureRuntimeEnvironmentCapabilityEvidence(id, {
+    endpoint,
+    hostPublicKeyB64: 'key',
+    credential: { kind: 'token', deviceToken: 'token' }
+  })
+  applyRuntimeEnvironmentCapabilityVerdict({ evidence, verdict: 'capable', runtimeId })
+  transport.environment.mockReturnValue({
+    id,
+    runtimeId,
+    pairingRevision: 1,
+    connectionDependency: 'ssh-tunnel',
+    sshAccess: { localPort, sshTargetId: 'ssh' },
+    endpoints: [{ endpoint, publicKeyB64: 'key', deviceToken: 'token' }]
+  })
+  let ready = false
+  transport.controls.set(id, {
+    pairingKey: evidence.pairingKey,
+    connection: { isReady: () => ready }
+  })
+  try {
+    await Promise.all(
+      Array.from({ length: 8 }, async () => {
+        const socket = connect(localPort, '127.0.0.1')
+        sockets.push(socket)
+        socket.write('x')
+        await once(socket, 'data')
+      })
+    )
+    const bytes = randomBytes(900_123)
+    const source = join(path, 'image.png')
+    await writeFile(source, bytes)
+    const upload = () =>
+      uploadExternalPathsToAgentSessionAttachments({ ...target, pipelinedChunks: true }, [source])
+    transport.subscribe.mockRejectedValueOnce(new Error('stream unavailable'))
+    expect((await upload()).failed).toHaveLength(1)
+    expect(await readdir(root)).toEqual([])
+    ready = true
+    const result = await upload()
+    expect(result.failed).toEqual([])
+    expect((await readFile(result.uploaded[0]!.path)).equals(bytes)).toBe(true)
+    expect(maxUnacked()).toBe(0)
+    expect(channels).toHaveLength(8)
+    const before = await readdir(root)
+    const cancel = new AbortController()
+    const reason = new Error('cancel after the first chunk')
+    await expect(
+      uploadExternalPathsToAgentSessionAttachments(
+        {
+          ...target,
+          signal: cancel.signal,
+          onProgress: ({ sentBytes }) => {
+            if (sentBytes > 0) {
+              cancel.abort(reason)
+            }
+          }
+        },
+        [source]
+      )
+    ).rejects.toBe(reason)
+    expect(await readdir(root)).toEqual(before)
+    const released = once(channels[0]!, 'close')
+    channels[0]!.destroy()
+    await released
+    expect((await upload()).failed).toEqual([])
+    expect(maxUnacked()).toBeGreaterThan(0)
+  } finally {
+    transport.controls.delete(id)
+    clearRuntimeEnvironmentCapabilityEvidence(id)
+    for (const socket of sockets) {
+      socket.destroy()
+    }
+    await bridge.close()
+  }
 })
