@@ -1,3 +1,4 @@
+import { createPiAtRestHistoryReconciler } from './history/rpc-at-rest-history'
 import { stopAgentSessionProviderRoot } from '../../native-chat/agent-session-wire/termination/structured-agent-session-provider-exit-proof'
 import { randomUUID } from 'node:crypto'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
@@ -46,6 +47,10 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   constructor(private readonly deps: PiRpcSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
   }
+
+  private readonly atRestHistory = createPiAtRestHistoryReconciler()
+  readonly reconcileAtRestHistory = this.atRestHistory.reconcile
+  readonly forgetAtRestHistory = this.atRestHistory.forget
 
   supportsLocation = supportsSupervisedProviderChildLocation
   supportsCreate: NonNullable<StructuredAgentSessionAdapter['supportsCreate']> = (

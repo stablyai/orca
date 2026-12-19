@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -12,9 +13,10 @@ import { journalKeyBatches } from '../../../native-chat/agent-session-journal/jo
 import {
   continuedOutsideNotice,
   continuedOutsideRecordId,
-  createHistoryCatchUpBatch,
+  type HistoryCatchUpBatchEntry,
   type HistoryCatchUpPlan
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
+import { createHistoryCatchUpBatches } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
 
 const piEntrySchema = lazyZodSchema(() =>
   z.looseObject({
@@ -43,31 +45,51 @@ export function piBranchSince(
   return walked?.stop === claim ? { path: walked.path, rewound: false } : null
 }
 
-/** Read the active branch after the claim or its nearest shared ancestor; unknown claims refuse import. */
+function ancestry(
+  byId: ReadonlyMap<string, PiSessionEntry>,
+  tip: string | null
+): Set<string> | null {
+  const ids = new Set<string>()
+  let id = tip
+  while (id !== null) {
+    const entry = byId.get(id)
+    if (!entry || ids.has(id)) {
+      return null
+    }
+    ids.add(id)
+    id = entry.parentId
+  }
+  return ids
+}
+
+/** The latest visible branch determines rewind status. Native rows on the claimed branch
+ * have no legacy Pi identities, so exclude that lineage even after an external rewind. */
 export function piBranchInTree(
   answer: PiEntriesAnswer,
-  claim: string | null
+  anchor: string | null,
+  claimed: string | null = null
 ): { path: PiSessionEntry[]; rewound: boolean } | 'unknown-claim' | null {
   const byId = new Map(answer.entries.map((entry) => [entry.id, entry]))
-  const accounted = new Set<string>()
-  for (let id = claim; id !== null && !accounted.has(id); id = byId.get(id)?.parentId ?? null) {
-    if (!byId.has(id)) {
-      return 'unknown-claim'
-    }
-    accounted.add(id)
+  const visible = ancestry(byId, anchor)
+  const native = claimed === anchor ? visible : ancestry(byId, claimed)
+  if (!visible || !native) {
+    return 'unknown-claim'
   }
-  const walked = walkFromLeaf(answer, (id) => accounted.has(id))
+  const walked = walkFromLeaf(answer, (id) => visible.has(id), byId)
   if (!walked) {
     return null
   }
-  return { path: walked.path, rewound: walked.stop !== claim }
+  return {
+    path: walked.path.filter((entry) => !native.has(entry.id)),
+    rewound: walked.stop !== anchor
+  }
 }
 
 function walkFromLeaf(
   answer: PiEntriesAnswer,
-  stopsAt: (id: string) => boolean
+  stopsAt: (id: string) => boolean,
+  byId = new Map(answer.entries.map((entry) => [entry.id, entry]))
 ): { path: PiSessionEntry[]; stop: string | null } | null {
-  const byId = new Map(answer.entries.map((entry) => [entry.id, entry]))
   const path: PiSessionEntry[] = []
   let current = answer.leafId
   while (current !== null && !stopsAt(current)) {
@@ -91,6 +113,24 @@ export function piHistoryEntryIdentity(
   return { provider: 'legacy', agent: 'pi', sessionId: sessionFile, recordId: entryId }
 }
 
+/** Standalone summaries can settle independently. Inside a turn they cannot finish it. */
+function completeAfterEntry(complete: boolean, entry: PiSessionEntry): boolean {
+  const message = asRecord(entry.message)
+  if (message?.role === 'assistant') {
+    return (
+      message.stopReason === 'stop' ||
+      message.stopReason === 'length' ||
+      message.stopReason === 'error' ||
+      message.stopReason === 'aborted'
+    )
+  }
+  return message?.role === 'user' || message?.role === 'toolResult' ? false : complete
+}
+
+export function completePiTail(path: readonly PiSessionEntry[]) {
+  return path.reduce(completeAfterEntry, true)
+}
+
 const PI_IMPORT_TURN_BUDGET_MS = 8
 
 /** Stage all outside rows before writing; exclude journaled entries so prior imports cannot veto newer ones. */
@@ -103,8 +143,9 @@ export async function createPiHistoryImportPlan(input: {
   divider: boolean
   check: () => void
   yieldTurn: () => Promise<void>
-}): Promise<HistoryCatchUpPlan | null> {
-  const batch = createHistoryCatchUpBatch()
+}): Promise<HistoryCatchUpPlan[] | null> {
+  const batches = createHistoryCatchUpBatches(() => {})
+  const turn: HistoryCatchUpBatchEntry[] = []
   // Alias writers (provider echoes, accepted-send provider ids, context replacement, imports) map a
   // Pi key only to itself: its user rows declare `echoOf`, which writes a self-alias. Since
   // canonicalItemId(k) === k through one, a direct visible-row lookup answers as a canonical one
@@ -119,7 +160,7 @@ export async function createPiHistoryImportPlan(input: {
     }
     input.check()
   }
-  const entryIds: string[] = []
+  let complete = true
   let turnStartedAt = performance.now()
   for (const entry of input.path) {
     // Yield on a time budget: a long import never holds main, and a busy loop adds few turns to open.
@@ -128,6 +169,12 @@ export async function createPiHistoryImportPlan(input: {
       turnStartedAt = performance.now()
     }
     input.check()
+    // Track boundaries even when the terminal entry has no displayable content.
+    if (complete && turn.length) {
+      batches.pushGroup(turn)
+      turn.length = 0
+    }
+    complete = completeAfterEntry(complete, entry)
     const identity = piHistoryEntryIdentity(input.sessionFile, entry.id)
     if (saved.has(agentJournalItemKey(identity))) {
       continue
@@ -137,18 +184,18 @@ export async function createPiHistoryImportPlan(input: {
       continue
     }
     const body = legacyItemBody(message)
-    if (entryIds.length === 0 && input.divider) {
-      batch.push(
-        journalLifecycleItemMutation(
+    if (!batches.size && !turn.length && input.divider) {
+      turn.push({
+        mutation: journalLifecycleItemMutation(
           { turnScope: AGENT_JOURNAL_THREAD_SCOPE },
           piHistoryEntryIdentity(input.sessionFile, continuedOutsideRecordId(entry.id)),
           continuedOutsideNotice(input.rewound)
         )
-      )
+      })
     }
     // History imports must never become sends eligible for delivery recovery.
-    batch.push(
-      journalLifecycleItemMutation(
+    turn.push({
+      mutation: journalLifecycleItemMutation(
         {
           turnScope: AGENT_JOURNAL_THREAD_SCOPE,
           ...(body.kind === 'message' && body.role === 'user' ? { echoOf: null } : {})
@@ -156,10 +203,10 @@ export async function createPiHistoryImportPlan(input: {
         identity,
         body
       )
-    )
-    entryIds.push(entry.id)
+    })
   }
-  return batch.size === 0
+  batches.pushGroup(turn)
+  return batches.size === 0
     ? null
-    : batch.finish('pi-history-import', [input.epoch, input.sessionFile, entryIds])
+    : batches.finish('pi-history-import', [input.epoch, input.sessionFile])
 }

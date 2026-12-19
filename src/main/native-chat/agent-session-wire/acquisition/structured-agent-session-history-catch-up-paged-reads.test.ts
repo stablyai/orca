@@ -183,9 +183,7 @@ const codexMessage = (ordinal: number): AgentJournalItemIdentity => ({
   ordinal
 })
 
-type Prepare = (
-  context: HistoryCatchUpContext<HistoryCatchUpJournalView>
-) => Promise<HistoryCatchUpPlan | null>
+type Prepare = Parameters<typeof catchUp>[1]
 
 const CLAUDE_PROVIDER = 'claude-session'
 const claudeRow = (uuid: string, parentUuid: string, rest: Record<string, unknown>) => ({
