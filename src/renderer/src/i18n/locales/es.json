@@ -24550,6 +24550,11 @@
         "closeFailed": "No se pudo añadir la imagen.",
         "closeTooLarge": "Demasiado grande para notas.",
         "goneNotAdded": "Las notas sobre {{name}} no se añadieron.",
+        "backToChat": "Volver al chat",
+        "saveAndReturn": "Guardar y volver al chat",
+        "unsavedChanges": "Cambios sin guardar",
+        "draftOnly": "Las notas se guardan en el borrador. No se envía nada.",
+        "savedToDraft": "Notas del vídeo guardadas en el borrador",
         "closeAdds": "Se añaden a tu mensaje al cerrar",
         "closeAndAdd": "Cerrar y añadir las notas al mensaje",
         "openInEditor": "Abrir en el editor",
@@ -29291,6 +29296,10 @@
     }
   },
   "mediaPreview": {
+    "frameLimit": "Máximo de 8 fotogramas. Elimina las notas de uno para marcar otro.",
+    "notesCount": "Notas ({{count}})",
+    "saveAndReturn": "Guardar y volver a la pestaña",
+    "tabNotes": "Las notas se conservan en esta pestaña hasta que la cierres.",
     "unavailable": "No se puede reproducir este archivo multimedia. El archivo puede no estar disponible o usar un códec no compatible."
   },
   "projectBoard": {
