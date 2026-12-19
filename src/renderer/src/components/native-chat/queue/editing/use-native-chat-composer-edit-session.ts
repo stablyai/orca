@@ -98,12 +98,13 @@ export function useNativeChatComposerEditSession({
     const destination = captureNativeChatEditDraftDestination(draftScopeKey)
     return registerDictationComposerTarget(
       element,
-      (text) => {
+      (text, movedScopeKey) => {
         if (destination?.active === false) {
           return false
         }
         const focused = element.ownerDocument.activeElement
-        insertNativeChatComposerDraftText(destination?.scopeKey ?? draftScopeKey, text, {
+        const scope = destination?.scopeKey ?? movedScopeKey ?? draftScopeKey
+        insertNativeChatComposerDraftText(scope, text, {
           // The mounted editor takes focus; don't pull it from a field the user moved to mid-dictation.
           draftOnly:
             !!focused && focused !== element.ownerDocument.body && !element.contains(focused),
@@ -130,7 +131,7 @@ export function useNativeChatComposerEditSession({
     },
     [editSession, setNotice, acceptsText]
   )
-  const sendOrQueue = useSendAfterDictation(root, submission.send)
+  const sendOrQueue = useSendAfterDictation(root, submission.send, draftScopeKey)
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
       if (!editSession) {

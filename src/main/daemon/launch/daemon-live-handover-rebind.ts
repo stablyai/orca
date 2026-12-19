@@ -242,6 +242,7 @@ export async function recoverAmbiguousSameProtocolHandover(params: {
   target: { socketPath: string; tokenPath: string; pidPath: string }
   cleanupStaging: () => Promise<unknown>
   onIncumbentRetiring: () => void
+  onIncumbentRetirementAccepted?: () => void
 }): Promise<boolean> {
   // Reconnect if importHandoverState failed with DaemonConnectionLostError before probing staged.
   if (params.stagedClient.ensureConnectedWithin) {
@@ -277,7 +278,12 @@ export async function recoverAmbiguousSameProtocolHandover(params: {
   }
   // Mark incumbent retired BEFORE retiring/rebinding so a rebind throw never shuts down the staged owner.
   params.onIncumbentRetiring()
-  await params.incumbent.request('completeHandoverRetirement', undefined, 3_000).catch(() => {})
+  const retireReply = await params.incumbent
+    .request<CompleteHandoverRetirementResult>('completeHandoverRetirement', undefined, 3_000)
+    .catch(() => null)
+  if (retireReply?.retiring === true) {
+    params.onIncumbentRetirementAccepted?.()
+  }
   params.incumbent.disconnect()
   await rebindCanonicalEndpoint(params.stagedClient, params.target)
   await params.cleanupStaging()

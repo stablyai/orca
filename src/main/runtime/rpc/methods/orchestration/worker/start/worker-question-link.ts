@@ -274,7 +274,7 @@ function formatOpenQuestionReminder(
   followUpDispatchId?: string
 ): string {
   return followUpDispatchId
-    ? `You have an open question from ${open.asker} (${open.id}). If this worker is for it, run \`orchestration send --to dispatch:${followUpDispatchId} --for ${open.id} --subject "<summary>"\`.`
+    ? `You have an open question from ${open.asker} (${open.id}). If this worker is for it, run \`orchestration send --to dispatch:${followUpDispatchId} --for ${open.id} --subject '<summary>'\`. In cmd.exe use plain words with double quotes, as in \`--subject "Please check"\`.`
     : `You have an open question from ${open.asker} (${open.id}). If this worker is for it, add --for ${open.id}.`
 }
 

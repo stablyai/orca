@@ -139,6 +139,7 @@ function PopoverContent({
   className,
   align = 'center',
   sideOffset = 4,
+  scrollable = false,
   wheelScroll = false,
   portalContainer,
   style,
@@ -149,6 +150,8 @@ function PopoverContent({
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content> & {
   portalContainer?: HTMLElement | null
+  /** Scroll the popover surface itself. Use wheelScroll for a nested scroller. */
+  scrollable?: boolean
   wheelScroll?: boolean
   /** `inverted` styles callouts. `menu` matches dropdown menus for search pickers. */
   tone?: PopoverTone
@@ -208,6 +211,7 @@ function PopoverContent({
               className={cn(
                 'z-[60] outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
                 popoverToneVariants({ tone }),
+                scrollable && 'popover-scroll-content',
                 wheelScroll && 'popover-wheel-scroll',
                 className
               )}

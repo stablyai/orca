@@ -92,7 +92,7 @@ export function buildMobileSourceControlDecisionInputs(
   args: Omit<MobileSourceControlPrimaryActionArgs, 'handlers'>
 ): SourceControlPrimaryActionDecisionInputs {
   const review = args.review ?? NO_REVIEW
-  // Mobile reads upstream status untargeted, so a review with its own push target (fork checkouts) is not gated here.
+  // Reviews with an explicit pushTarget use its status directly (server-targeted on current hosts) rather than same-repo link gating.
   const hasReviewLink =
     review.pushTarget === null &&
     hasResolvableHostedReviewPushTargetLink(

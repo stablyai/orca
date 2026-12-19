@@ -91,6 +91,15 @@ const MOCK_REPOS = Array.from({ length: 12 }, (_, index) => ({
   title: `sample-workspace-${String(index + 1).padStart(2, '0')}`
 }))
 
+const MOCK_BOT_SECTIONS = Array.from({ length: 25 }, (_, index) => ({
+  id: `bot-mock-${index + 1}`,
+  title: `Sample bot ${String(index + 1).padStart(2, '0')}`,
+  description: '',
+  icon: Bot,
+  searchEntries: [],
+  group: 'setup' as const
+}))
+
 const MOCK_SEARCH_CANDIDATES: SettingsSearchResult[] = [
   ...MOCK_GROUPS.flatMap((group) =>
     group.sections.map((section) => ({
@@ -146,19 +155,24 @@ function SidebarShell({
   emptyProjects = false,
   narrow = false,
   activeSectionId = 'agents',
-  setupGuideProgress
+  setupGuideProgress,
+  withBots = false
 }: {
   height?: number
   emptyProjects?: boolean
   narrow?: boolean
   activeSectionId?: string
   setupGuideProgress?: SettingsSetupGuideProgress
+  withBots?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const sections = buildSettingsNavigationMetadata(
-    { repos: [], isMac: true, isWindows: false, isWebClient: false, mcpServersAvailable: true },
-    t
-  )
+  const sections = [
+    ...buildSettingsNavigationMetadata(
+      { repos: [], isMac: true, isWindows: false, isWebClient: false, mcpServersAvailable: true },
+      t
+    ),
+    ...(withBots ? MOCK_BOT_SECTIONS : [])
+  ]
   const pageRows = buildSettingsPageRows(sections, t)
   return (
     <div
@@ -342,7 +356,32 @@ export const searchNoMatch = defineFixture({
 
 export const expandedPage = defineFixture({
   width: 520,
-  render: () => <SidebarShell activeSectionId="experimental" />
+  render: () => <SidebarShell activeSectionId="advanced" />
+})
+
+function assertNoBotRows(frame: HTMLElement): void {
+  const buttons = Array.from(frame.querySelectorAll('aside button'))
+  if (buttons.some((button) => button.textContent?.includes('Sample bot'))) {
+    throw new Error('Per-bot rows should not list in the sidebar')
+  }
+}
+
+export const manyBots = defineFixture({
+  width: 520,
+  render: () => <SidebarShell withBots height={720} />,
+  interact: async (frame) => assertNoBotRows(frame)
+})
+
+export const manyBotsBotOpen = defineFixture({
+  width: 520,
+  render: () => <SidebarShell withBots height={720} activeSectionId="bot-mock-3" />,
+  interact: async (frame) => {
+    assertNoBotRows(frame)
+    const current = frame.querySelector('aside button[data-current="true"]')
+    if (current?.textContent !== 'Bots') {
+      throw new Error(`Bots row should be current, got ${current?.textContent ?? 'none'}`)
+    }
+  }
 })
 
 export const emptyProjects = defineFixture({

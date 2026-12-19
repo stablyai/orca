@@ -54,6 +54,8 @@ export type MessageInsert = {
   addressedSession?: string
   /** False for a group send's fan-out: it never records a handoff to one chat. */
   delegation?: boolean
+  /** Store as already read and delivered so it stays on record without waking or queuing for a mailbox. */
+  handled?: true
 }
 
 export function insertMessage(this: OrchestrationDb, msg: MessageInsert): MessageRow {
@@ -89,8 +91,8 @@ export function insertMessage(this: OrchestrationDb, msg: MessageInsert): Messag
     if (msg.senderDispatchId && type !== 'heartbeat') {
       recordMessageSenderDispatch(this, id, msg.senderDispatchId)
     }
-    // Heartbeats only record liveness: store them handled so they never reach a mailbox or wake it.
-    const handled = type === 'heartbeat' ? 1 : 0
+    // Heartbeats and pre-handled receipts stay on record without reaching a mailbox or waking it.
+    const handled = type === 'heartbeat' || msg.handled ? 1 : 0
     const stmt = this.db.prepare(`
       INSERT INTO messages (
         id, run_id, delivery_contract, from_handle, to_handle, subject, body,

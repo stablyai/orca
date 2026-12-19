@@ -37,6 +37,12 @@ export const WRAP_INDENT_ATTRIBUTE = 'data-wrap-indent'
 /** Marks a list item's `<br>` tag written in the source, which is never the browser's caret placeholder. */
 export const SOURCE_BREAK_ATTRIBUTE = 'data-source-break'
 
+/** Marks a list item whose source held a fence or a block after a blank line, so it saves block by block rather than as one line. */
+export const ITEM_BLOCKS_ATTRIBUTE = 'data-item-blocks'
+
+/** Marks a nested list item with a blank line above it in the source, so its list stays loose when saved. */
+export const BLANK_BEFORE_ATTRIBUTE = 'data-blank-before'
+
 export { UNDERSCORE_DELIMITER_ATTRIBUTE }
 
 function imageSourceAttribute(href: string): string {

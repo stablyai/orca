@@ -3,17 +3,15 @@ import type {
   ConnectorAsker,
   ConnectorContextItem
 } from '../../shared/connectors/connector-cloud-contract'
-import { localConnectorContextItem } from '../external-conversations/local-connector-admission'
-import {
-  buildNoteCard,
-  buildStatusCard,
-  prepareAnswerDelivery,
-  type LarkAnswerWorkSummary,
-  type LarkCard2
-} from './lark-cards'
+import { localConnectorContextItem } from '../local-connectors/admission'
+import { buildNoteCard, buildStatusCard, prepareAnswerDelivery, type LarkCard2 } from './lark-cards'
 import type { LarkTurnActivityState } from './lark-turn-progress'
 import { LarkApiError } from './lark-http-transport'
-import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
+import {
+  larkConversationExternalId,
+  parseLarkConversationExternalId,
+  parseLarkOwnerOpenIdContainer
+} from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
@@ -22,6 +20,7 @@ export type LarkDeliveryTarget = {
   appId: string
   botName: string
   chatId: string
+  receiveIdType?: 'chat_id' | 'open_id'
   replyToMessageId?: string
   isGroup: boolean
 }
@@ -46,6 +45,10 @@ export function resolveLarkDeliveryTarget(
     return null
   }
   const botName = getBotNameForApp(appId)
+  const ownerOpenId = parseLarkOwnerOpenIdContainer(parsed.containerId)
+  if (ownerOpenId) {
+    return { appId, botName, chatId: ownerOpenId, receiveIdType: 'open_id', isGroup: false }
+  }
   const thread = stateStore.findThread(appId, { threadId: parsed.containerId })
   return thread
     ? {
@@ -118,14 +121,14 @@ async function replyPreferringThread<T>(
 export async function deliverLarkMessage(
   client: LarkRestClient,
   target: LarkDeliveryTarget,
-  msgType: 'interactive' | 'file' | 'text',
+  msgType: 'interactive' | 'file' | 'image' | 'text',
   content: Record<string, unknown>,
   options: { replyInThreadDisabled?: Set<string>; uuid?: string } = {}
 ): Promise<{ messageId: string }> {
   const replyToMessageId = target.replyToMessageId
   if (!target.isGroup || !replyToMessageId) {
     return client.sendMessage({
-      receiveIdType: 'chat_id',
+      receiveIdType: target.receiveIdType ?? 'chat_id',
       receiveId: target.chatId,
       msgType,
       content,
@@ -217,14 +220,9 @@ export async function deliverLarkAnswer(
     uuid?: string
     updateStatusCard?: (card: LarkCard2) => Promise<boolean>
     statusCardMessageId?: string
-    workSummary?: LarkAnswerWorkSummary
   }
 ): Promise<string | undefined> {
-  const delivery = prepareAnswerDelivery({
-    markdown,
-    footerText,
-    workSummary: options.workSummary
-  })
+  const delivery = prepareAnswerDelivery({ markdown, footerText })
   if (delivery.mode === 'card') {
     return deliverLarkCard(client, target, delivery.card, options)
   }

@@ -76,6 +76,8 @@ export const createOrcaProfilesAuthActions: StateCreator<
             ),
             { description: result.error }
           )
+          // A profile whose local setup failed is still saved, so list it.
+          void get().fetchOrcaProfiles()
         }
         return result
       } catch (err) {

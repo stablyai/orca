@@ -12,6 +12,10 @@ You can create a multi-repo project in two ways:
 1. **Add a parent folder containing nested repositories** — choose **Add project** and select a non-Git parent folder (for example `~/code/acme-platform` containing `api/`, `web/`, `infra/`, and loose files like `AGENTS.md` or `docker-compose.yml`). Orca scans for nested Git repositories (including top-level child repos ignored by a root `.gitignore`) and creates a **Multi-Repo Project** anchored to that parent folder.
 2. **Add members to an existing project** — open **Project Settings → Repositories & folders** and click **Add** to link existing repositories, add repositories or plain folders from disk, or re-scan a folder anchor for newly cloned repositories.
 
+## Folder projects on multiple machines
+
+You can link a folder project to an existing folder on another host by choosing **Set project location** for that host in **New workspace** and selecting its folder. Each host uses its own folder; linking the project does not copy or sync its files. See [Remote servers](/docs/remote-servers) for connecting another machine.
+
 ## Coordinated worktrees (Task Folders)
 
 When you create a new workspace in a Multi-Repo Project, Orca materializes a **Task Folder** containing an isolated Git worktree on the same branch for each selected repository.

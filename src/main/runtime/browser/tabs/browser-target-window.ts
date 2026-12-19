@@ -42,6 +42,70 @@ export function resolveBrowserTargetWindowId(
   return resolveWindow(host, target).windowId
 }
 
+export const MIN_BROWSER_TAB_REPLY_TIMEOUT_MS = 3_000
+export const MAX_BROWSER_TAB_READINESS_WAIT_MS = 7_000
+
+export type ReadyBrowserTargetWindow = {
+  windowId: number
+  remainingMs: number
+}
+
+/** Resolve the owning window, wait up to the readiness cap within totalTimeoutMs, and return the remaining reply budget. */
+export async function resolveReadyBrowserTargetWindow(
+  host: BrowserTargetWindowHost,
+  target: BrowserOwnerWindowTarget,
+  totalTimeoutMs: number,
+  options?: {
+    readinessTimeoutMs?: number
+    waitForMainWindowReady?: () => Promise<unknown>
+  }
+): Promise<ReadyBrowserTargetWindow> {
+  const desktop = getRuntimeDesktopSurface()
+  const initial = resolveWindow(host, target)
+  const startedAt = Date.now()
+  const totalDeadline = startedAt + totalTimeoutMs
+  const remainingTotal = () => Math.min(totalTimeoutMs, Math.max(0, totalDeadline - Date.now()))
+  if (!desktop.whenBrowserTabsReady) {
+    if (options?.waitForMainWindowReady && initial.waitMain) {
+      await options.waitForMainWindowReady()
+      return {
+        windowId: resolveWindow(host, target).windowId,
+        remainingMs: remainingTotal()
+      }
+    }
+    return { windowId: initial.windowId, remainingMs: totalTimeoutMs }
+  }
+  let windowId = initial.windowId
+  if (desktop.isBrowserTabsReady?.(windowId)) {
+    return { windowId, remainingMs: totalTimeoutMs }
+  }
+  const defaultReadinessCap = Math.min(
+    MAX_BROWSER_TAB_READINESS_WAIT_MS,
+    Math.max(0, totalTimeoutMs - MIN_BROWSER_TAB_REPLY_TIMEOUT_MS)
+  )
+  const readinessBudgetMs = Math.min(
+    totalTimeoutMs,
+    Math.max(0, options?.readinessTimeoutMs ?? defaultReadinessCap)
+  )
+  const readinessDeadline = startedAt + readinessBudgetMs
+  for (let hop = 0; hop < MAX_TRANSFER_HOPS; hop++) {
+    const remainingReadiness = Math.min(
+      readinessBudgetMs,
+      Math.max(0, readinessDeadline - Date.now())
+    )
+    if (remainingReadiness <= 0) {
+      return { windowId, remainingMs: remainingTotal() }
+    }
+    await desktop.whenBrowserTabsReady(windowId, remainingReadiness)
+    const nextId = resolveWindow(host, target).windowId
+    if (nextId === windowId || desktop.isBrowserTabsReady?.(nextId)) {
+      return { windowId: nextId, remainingMs: remainingTotal() }
+    }
+    windowId = nextId
+  }
+  return { windowId, remainingMs: remainingTotal() }
+}
+
 /** Resolve the owning window and wait for its renderer to accept tab requests, following mid-wait ownership moves. */
 export async function resolveReadyBrowserTargetWindowId(
   host: BrowserTargetWindowHost,
@@ -49,33 +113,12 @@ export async function resolveReadyBrowserTargetWindowId(
   timeoutMs: number,
   waitForMainWindowReady?: () => Promise<unknown>
 ): Promise<number> {
-  const desktop = getRuntimeDesktopSurface()
-  const initial = resolveWindow(host, target)
-  if (!desktop.whenBrowserTabsReady) {
-    if (waitForMainWindowReady && initial.waitMain) {
-      await waitForMainWindowReady()
-      return resolveWindow(host, target).windowId
-    }
-    return initial.windowId
-  }
-  let windowId = initial.windowId
-  if (desktop.isBrowserTabsReady?.(windowId)) {
-    return windowId
-  }
-  const deadline = Date.now() + timeoutMs
-  for (let hop = 0; hop < MAX_TRANSFER_HOPS; hop++) {
-    const remaining = Math.max(0, deadline - Date.now())
-    if (remaining === 0) {
-      return windowId
-    }
-    await desktop.whenBrowserTabsReady(windowId, remaining)
-    const nextId = resolveWindow(host, target).windowId
-    if (nextId === windowId || desktop.isBrowserTabsReady?.(nextId)) {
-      return nextId
-    }
-    windowId = nextId
-  }
-  return windowId
+  return (
+    await resolveReadyBrowserTargetWindow(host, target, timeoutMs, {
+      readinessTimeoutMs: timeoutMs,
+      waitForMainWindowReady
+    })
+  ).windowId
 }
 
 /** Window-routed browser renderer notifications and view wakeups for a command target host. */

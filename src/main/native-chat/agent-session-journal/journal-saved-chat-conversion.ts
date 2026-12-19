@@ -1,8 +1,6 @@
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
-import {
-  isJournalConversionStorageError,
-  type JournalBackgroundConversions
-} from './journal-sql-conversions'
+import { isJournalConversionStorageError } from './journal-conversion-storage-error'
+import type { JournalBackgroundConversions } from './journal-sql-conversions'
 
 /**
  * The launch pass converting saved chats in the background. Low space ends it where it was until
@@ -59,12 +57,16 @@ export class JournalSavedChatConversion {
       if (page.kind !== 'sessions') {
         throw new Error('journal reader returned no saved sessions')
       }
-      if (page.sessionIds.length === 0) {
+      if (page.sessions.length === 0) {
         this.convertedThrough = undefined
         break
       }
-      for (const sessionId of page.sessionIds) {
-        if (!(await this.next(sessionId))) {
+      // Yield once per page of ready heads. Each conversion still waits for idle on its own.
+      if (this.conversions.deferred() || !(await this.boundary())) {
+        return
+      }
+      for (const { sessionId, epoch } of page.sessions) {
+        if (!(await this.next(sessionId, epoch))) {
           return
         }
         this.convertedThrough = this.conversions.deferred() ? this.convertedThrough : sessionId
@@ -93,11 +95,17 @@ export class JournalSavedChatConversion {
   }
 
   /** Converts one chat; false once low space ends the pass, or work stops. */
-  private async next(sessionId: string): Promise<boolean> {
-    if (this.conversions.deferred() || !(await this.boundary())) {
+  private async next(sessionId: string, epoch: string | null = null): Promise<boolean> {
+    if (this.conversions.deferred()) {
       return false
     }
     try {
+      if (epoch !== null && this.conversions.rememberListedHead(sessionId, epoch)) {
+        return true
+      }
+      if (!(await this.boundary())) {
+        return false
+      }
       await this.convert(sessionId)
     } catch (error) {
       if (isJournalConversionStorageError(error) && error.skipped) {

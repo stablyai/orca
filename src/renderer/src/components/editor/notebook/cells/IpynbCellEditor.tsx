@@ -71,8 +71,8 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
     setPress(nextPress)
     onActivate()
   }
-  const activateOnEnter = (event: React.KeyboardEvent): void => {
-    if (event.key === 'Enter' && event.target === event.currentTarget) {
+  const activateOnKeyDown = (event: React.KeyboardEvent): void => {
+    if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) {
       event.preventDefault()
       activate(null)
     }
@@ -85,7 +85,7 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
         tabIndex={0}
         className="min-h-8 cursor-text rounded-md px-3 py-1 outline-none focus-visible:ring-1 focus-visible:ring-ring"
         onDoubleClick={() => activate(null)}
-        onKeyDown={activateOnEnter}
+        onKeyDown={activateOnKeyDown}
       >
         <IpynbCellAttachments attachments={cell.attachments}>
           <IpynbMarkdownCell source={source} components={IPYNB_MARKDOWN_CELL_COMPONENTS} />
@@ -121,7 +121,7 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
           onPointerDown={(event) => {
             pressedByTouchRef.current = event.pointerType === 'touch'
           }}
-          onKeyDown={activateOnEnter}
+          onKeyDown={activateOnKeyDown}
         >
           <IpynbCodePreview source={source} language={cell.language} />
         </div>

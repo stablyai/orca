@@ -16,12 +16,24 @@ import { AcpStructuredOptions } from './acp-structured-options'
 // settings.json names, and a model switch keeps the level when the new model offers it.
 const LEVELS: Record<string, string[]> = {
   'gemini-3.1-pro': ['low', 'high'],
-  'gemini-4-carbon': ['low', 'medium', 'high']
+  'gemini-4-carbon': ['low', 'medium', 'high'],
+  'gemini-4-neon': ['low', 'medium', 'high', 'xhigh']
+}
+const LABELS: Record<string, string> = {
+  'gemini-3.1-pro': 'Gemini 3.1 Pro',
+  'gemini-4-carbon': 'Gemini 4 Carbon',
+  'gemini-4-neon': 'Gemini 4 Neon'
+}
+const LEVEL_LABELS: Record<string, string> = {
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'XHigh'
 }
 const AVAILABLE = Object.entries(LEVELS).flatMap(([family, levels]) =>
   levels.map((level) => ({
     modelId: `${family}-${level}`,
-    name: `${family === 'gemini-4-carbon' ? 'Gemini 4 Carbon' : 'Gemini 3.1 Pro'} (${level[0].toUpperCase()}${level.slice(1)})`
+    name: `${LABELS[family]} (${LEVEL_LABELS[level]})`
   }))
 )
 
@@ -53,19 +65,23 @@ async function startNewAgyChat(input: {
     home: string
     antigravityChatAuth?: AntigravityChatAuthConfig
   }
+  initial?: { model: string; level: string }
   intendedOptions?: { model?: string; effort?: string }
+  acquireOptions?: { model?: string; effort?: string }
   replacing?: string
   allowUserOverrides?: boolean
   failConfigWrite?: Error
 }) {
+  const initialModel = input.initial?.model ?? 'gemini-3.1-pro'
+  const initialLevel = input.initial?.level ?? 'low'
   const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
   const response = {
     sessionId: 'native-1',
-    models: { currentModelId: 'gemini-3.1-pro-low', availableModels: AVAILABLE },
-    configOptions: agyConfig('gemini-3.1-pro', 'low')
+    models: { currentModelId: `${initialModel}-${initialLevel}`, availableModels: AVAILABLE },
+    configOptions: agyConfig(initialModel, initialLevel)
   }
   options.adoptSession(response, 'new')
-  const state = { model: 'gemini-3.1-pro', level: 'low' }
+  const state = { model: initialModel, level: initialLevel }
   const writes: string[] = []
   const connection = {
     exited: false,
@@ -109,7 +125,7 @@ async function startNewAgyChat(input: {
         typeof completeAcpHandshakeLink
       >[0]['connection'],
       options,
-      acquire: { fence: 1 },
+      acquire: { fence: 1, ...(input.acquireOptions ? { options: input.acquireOptions } : {}) },
       deps: {},
       signal: new AbortController().signal
     },
@@ -138,8 +154,41 @@ describe('a new Antigravity chat and the model in agy settings.json', () => {
       configured: 'Gemini 4 Carbon (High)',
       intendedOptions: { model: 'gemini-3.1-pro' }
     })
+    const explicitEffort = await startNewAgyChat({
+      configured: 'Gemini 4 Neon (XHigh)',
+      initial: { model: 'gemini-4-neon', level: 'high' },
+      intendedOptions: { model: 'gemini-4-neon', effort: 'low' }
+    })
+    const leveledModel = await startNewAgyChat({
+      configured: 'Gemini 4 Neon (XHigh)',
+      initial: { model: 'gemini-4-neon', level: 'high' },
+      intendedOptions: { model: 'gemini-4-neon-medium' }
+    })
 
     expect(writes).toEqual([])
+    expect(explicitEffort.writes).toEqual([])
+    expect(leveledModel.writes).toEqual([])
+  })
+
+  it('applies the configured effort when a new chat names the configured model without picking an effort', async () => {
+    const onSameInitialModel = await startNewAgyChat({
+      configured: 'Gemini 4 Neon (XHigh)',
+      initial: { model: 'gemini-4-neon', level: 'high' },
+      intendedOptions: { model: 'gemini-4-neon' }
+    })
+    expect(onSameInitialModel.writes).toEqual(['thought_level=xhigh'])
+    expect(onSameInitialModel.options.configuredDefault()).toMatchObject({
+      modelId: 'gemini-4-neon',
+      effort: 'xhigh'
+    })
+    expect(JSON.parse(onSameInitialModel.resumeCursor ?? '{}').model).toBe('gemini-4-neon-xhigh')
+
+    const onOtherInitialModel = await startNewAgyChat({
+      configured: 'gemini-4-neon-xhigh',
+      acquireOptions: { model: 'gemini-4-neon' }
+    })
+    expect(onOtherInitialModel.writes).toEqual(['model=gemini-4-neon', 'thought_level=xhigh'])
+    expect(JSON.parse(onOtherInitialModel.resumeCursor ?? '{}').model).toBe('gemini-4-neon-xhigh')
   })
 
   it('moves an effort-only chat to the configured model and level, so the learned default is the configured one', async () => {

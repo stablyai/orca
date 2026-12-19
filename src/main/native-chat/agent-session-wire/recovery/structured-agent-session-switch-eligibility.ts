@@ -56,7 +56,7 @@ export function eligibleAccountSwitchCut(
       adapter
     )
   } else {
-    const launch = usageLimitCutLaunch(record.launchedAccount, cut.fence, cut.launchAccount)
+    const launch = usageLimitCutLaunch(record, cut.fence, cut.launchAccount)
     if (launch.home) {
       const sourceProof =
         launch.route === 'managed' && launch.accountId

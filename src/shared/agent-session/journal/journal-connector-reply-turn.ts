@@ -4,6 +4,7 @@ import { agentJournalSubmissionKey } from './agent-session-journal-item-key'
 import { journalTurnAnsweredMessages } from './journal-turn-answered-messages'
 import { readAgentJournalTurn } from '../lifecycle/records/agent-session-turn-record'
 import { isQuietBotResult, stripQuietBotMarker } from '../../bot-quiet-result'
+import type { AgentTurnOutcome } from '../../agent-status/lifecycle/agent-turn-outcome'
 import type { JournalConnectorReplyOutcome } from './journal-connector-reply'
 
 // The turn end's mapping to a reply outbox outcome (design item 125 §3), shared by the live fill and
@@ -30,7 +31,7 @@ export function connectorReplyWords(
  *  cancellation made only to take a newer message (`steered`) closes silently, answered together
  *  with the turn that takes the newer message. */
 export function connectorReplyTurnOutcome(turn: {
-  outcome: 'success' | 'failure' | 'cancellation' | 'superseded' | 'interruption'
+  outcome: AgentTurnOutcome
   steered?: boolean
   prose: string
   bot: boolean
@@ -53,6 +54,7 @@ export function connectorReplyTurnOutcome(turn: {
       return { outcome: turn.steered ? 'unattributed' : 'cancelled' }
     case 'superseded':
     case 'interruption':
+    case 'unconfirmed':
       return { outcome: 'interrupted' }
   }
 }

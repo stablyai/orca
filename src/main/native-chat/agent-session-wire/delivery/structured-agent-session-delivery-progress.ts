@@ -30,10 +30,10 @@ export class DeliveryProgress {
   async claim(
     sessionId: string,
     reads: StructuredAgentSessionDeliveryLoopDeps,
-    startedFor: string
+    submission: Parameters<StructuredAgentSessionDeliveryLoopDeps['startProviderChild']>[1]
   ) {
     const flight = reads.startFlights?.get(sessionId)
-    const claim = await reads.startProviderChild(sessionId, startedFor)
+    const claim = await reads.startProviderChild(sessionId, submission)
     this.joined = flight?.outcome === claim.outcome ? flight : undefined
     return claim
   }

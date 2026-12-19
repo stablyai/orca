@@ -129,7 +129,17 @@ export function savedTabOfPage(
   windowless: boolean
 ): string | null {
   if (windowless) {
-    return findSavedBrowserPage(session, worktreeId, pageId)?.tabId ?? null
+    const saved = findSavedBrowserPage(session, worktreeId, pageId)?.tabId
+    if (saved) {
+      return saved
+    }
+    // Desktop-only tabs (and saved tabs missing page rows) live in browserTabsByWorktree without server browserPagesByWorkspace entries.
+    const tab = (session.browserTabsByWorktree?.[worktreeId] ?? []).find((entry) =>
+      entry.pageIds?.length
+        ? entry.pageIds.includes(pageId)
+        : entry.id === pageId && !session.browserPagesByWorkspace?.[entry.id]?.length
+    )
+    return tab?.id ?? null
   }
   const tab = (session.browserTabsByWorktree?.[worktreeId] ?? []).find(
     (entry) =>

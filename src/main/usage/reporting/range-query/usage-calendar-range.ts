@@ -1,4 +1,4 @@
-type UsageCalendarRange = '7d' | '30d' | '90d' | 'all'
+export type UsageCalendarRange = '7d' | '30d' | '90d' | 'all'
 
 export function formatLocalDay(date: Date): string {
   const year = date.getFullYear()

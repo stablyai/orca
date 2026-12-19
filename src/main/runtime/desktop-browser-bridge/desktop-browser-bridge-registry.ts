@@ -7,7 +7,8 @@ import {
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_MESSAGE,
   type DesktopBrowserBridgeEvent,
   type DesktopBrowserBridgeResultChunkParams,
-  type DesktopBrowserBridgeResultParams
+  type DesktopBrowserBridgeResultParams,
+  type DesktopBrowserBridgeUnroutedReason
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { BROWSER_CLIENT_AUTOMATION_STAGED_RESULT_MAX_BYTES } from '../../../shared/browser/client-hosting/browser-client-automation-protocol'
 import { StagedResultChunks } from '../browser-host/commands/staged-result-chunks'
@@ -17,9 +18,13 @@ import type {
   DesktopBrowserBridgeFileReadParams
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-file-transfer-protocol'
 import { readLocalFileRange } from '../../filesystem/local-file-io/local-file-range-read'
-import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
-import { ORCAD_WSL_HOST_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { DesktopBrowserBridgeHostDownloads } from './desktop-browser-bridge-host-downloads'
+import { DesktopBrowserBridgeUnroutedState } from './desktop-browser-bridge-host-state'
+export {
+  isDesktopBrowserBridgeHostEnabled,
+  isManagedDesktopBrowserBridgeHostEnv,
+  setDesktopBrowserBridgeHostEnabled
+} from './desktop-browser-bridge-host-state'
 
 // Stay below the subscription's 32-unacknowledged-request bound or completed results could strand.
 export const MAX_PENDING_PER_ATTACHMENT = 16
@@ -60,6 +65,7 @@ type Caller = { connectionId: string; pairedDeviceId: string }
 
 export class DesktopBrowserBridgeRegistry {
   private readonly attachments: Attachment[] = []
+  private readonly unrouted = new DesktopBrowserBridgeUnroutedState()
   private readonly pending = new Map<string, PendingRequest>()
   private readonly stagedResults = new StagedResultChunks<string>(MAX_STAGED_RESULT_BYTES)
   private readonly downloads = new DesktopBrowserBridgeHostDownloads()
@@ -73,8 +79,16 @@ export class DesktopBrowserBridgeRegistry {
     }
   }
 
+  setUnroutedReason(connectionId: string, reason: DesktopBrowserBridgeUnroutedReason | null): void {
+    this.unrouted.set(connectionId, reason)
+  }
+
   hasAttachment(): boolean {
     return this.attachments.length > 0
+  }
+
+  unroutedReason(): DesktopBrowserBridgeUnroutedReason | null {
+    return this.attachments.length === 0 ? this.unrouted.latestReason() : null
   }
 
   /** Commands go to the newest attachment only, so an older one behind it can't help. */
@@ -299,22 +313,6 @@ function unavailableError(): BrowserError {
 }
 
 const registries = new WeakMap<object, DesktopBrowserBridgeRegistry>()
-let hostEnabled = false
-
-/** Only managed SSH hosts serve the desktop bridge; WSL and user-started hosts use paired page hosts. */
-export function isManagedDesktopBrowserBridgeHostEnv(
-  env: NodeJS.ProcessEnv = process.env
-): boolean {
-  return Boolean(env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV]) && env[ORCAD_WSL_HOST_ENV] !== '1'
-}
-
-export function setDesktopBrowserBridgeHostEnabled(enabled: boolean): void {
-  hostEnabled = enabled
-}
-
-export function isDesktopBrowserBridgeHostEnabled(): boolean {
-  return hostEnabled
-}
 
 export function peekDesktopBrowserBridgeRegistry(runtime: {
   getRuntimeId(): string

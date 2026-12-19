@@ -16,10 +16,12 @@ import { combinedDiffViewPreferences } from './combined-diff-view-memory'
 export function buildCombinedDiffSections({
   entries,
   previousSections,
+  restoringView,
   treeMode
 }: {
   entries: readonly CombinedDiffFileTreeEntry[]
   previousSections: readonly DiffSection[]
+  restoringView?: boolean
   treeMode: CombinedDiffFileTreeMode
 }): DiffSection[] {
   const unsavedSections = new Map(
@@ -27,7 +29,7 @@ export function buildCombinedDiffSections({
   )
   // Count evidence belongs to each independent pass; all mode must not treat compare success as proof uncommitted rows were counted.
   const countedPasses = collectCountedCombinedDiffPasses(entries)
-  return entries.map((entry) => {
+  const sections = entries.map<DiffSection>((entry) => {
     const key = getCombinedDiffFileTreeSectionKey(treeMode, entry)
     const metadata = {
       key,
@@ -40,6 +42,7 @@ export function buildCombinedDiffSections({
     }
     const unsaved = unsavedSections.get(key)
     if (unsaved) {
+      unsavedSections.delete(key)
       // Git changed under the edit (a stage, say), so its old side is stale once the edit is gone.
       return { ...unsaved, ...metadata, baselineStale: true }
     }
@@ -64,4 +67,11 @@ export function buildCombinedDiffSections({
       largeDiffRenderLimit: null
     }
   })
+  // Two splits can preview the same draft and then claim different ones before either paints.
+  if (restoringView) {
+    for (const draft of unsavedSections.values()) {
+      sections.push({ ...draft, baselineStale: true })
+    }
+  }
+  return sections
 }

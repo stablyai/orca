@@ -13,7 +13,8 @@ import {
 import { CodexSubagentExecutions } from './codex-subagent-executions'
 import {
   CodexBackgroundCommandTracker,
-  type CodexBackgroundCommandChange
+  type CodexBackgroundCommandChange,
+  type CodexListedBackgroundTerminals
 } from './codex-background-command-tracker'
 import { CodexChildWorkEvidence } from './codex-child-work-evidence'
 import type { CodexAbandonedCommand } from '../prompts/codex-prompt-registry'
@@ -201,9 +202,9 @@ export class CodexBackgroundTaskTracker {
   endUnlisted(
     threadId: string,
     itemIds: readonly string[],
-    listedItems: ReadonlySet<string>
+    listed: CodexListedBackgroundTerminals
   ): void {
-    const ended = this.commands.endUnlisted(threadId, itemIds, listedItems)
+    const ended = this.commands.endUnlisted(threadId, itemIds, listed)
     this.childWork.restateCommands(ended)
     if (this.updateProjection([], ended)) {
       this.refresh()

@@ -246,6 +246,8 @@ export type GitPushTarget = {
   remoteUrl?: string
   /** True when Orca added this remote while preparing a fork-PR worktree. */
   remoteCreated?: boolean
+  /** Local branch that owns this push target; guards untargeted remote operations after external checkouts. */
+  localBranchName?: string
 }
 
 export type GitHubPrStartPoint = {

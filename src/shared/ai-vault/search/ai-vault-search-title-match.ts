@@ -7,16 +7,18 @@ const TERM_EDGES = /^[^\p{L}\p{N}\p{M}+#]+|[^\p{L}\p{N}\p{M}+#]+$/gu
 const UNSPACED_SCRIPT =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
 
-/** One session a search names because its name matches the query somewhere the index cannot see. */
-export type AiVaultSearchNamedSession = { agent: string; sessionId: string }
+/** One session a search names because its name matches the query somewhere the index cannot see; `fit` grades that name, and older callers leave it out. */
+export type AiVaultSearchNamedSession = { agent: string; sessionId: string; fit?: AiVaultTitleFit }
 
 export const AI_VAULT_SEARCH_NAMED_SESSIONS_MAX = 512
 
 /** The query's free-text words, folded; a title matches when it has every one at a word start. */
 export function aiVaultTitleSearchTerms(query: string): string[] {
-  const terms = splitAiVaultSearchQuery(query).terms.map((term) =>
-    term.replace(TERM_EDGES, '').toLowerCase()
-  )
+  return titleSearchTerms(splitAiVaultSearchQuery(query).terms)
+}
+
+function titleSearchTerms(split: readonly string[]): string[] {
+  const terms = split.map((term) => term.replace(TERM_EDGES, '').toLowerCase())
   return [...new Set(terms.filter(Boolean))]
 }
 
@@ -32,6 +34,57 @@ export function aiVaultTitleTermStartsWords(term: string): boolean {
   }
   const letters = term.match(/[\p{L}\p{N}]/gu)?.length ?? 0
   return letters >= 2 || (letters === 1 && /^[\p{L}\p{N}\p{M}]+$/u.test(term))
+}
+
+/** How a title fits the query, closest highest: the whole title, its first words, or its words anywhere. */
+export const AI_VAULT_TITLE_FIT = { none: 0, words: 1, start: 2, whole: 3 } as const
+
+export type AiVaultTitleFit = (typeof AI_VAULT_TITLE_FIT)[keyof typeof AI_VAULT_TITLE_FIT]
+
+/** A query as titles are graded against it: the terms a title must start words with, and the words in the order typed, repeats kept, so "go go" is the whole of "go go", not of "go". */
+export type AiVaultTitleQuery = { terms: string[]; typed: string[] }
+
+export function aiVaultTitleQuery(query: string): AiVaultTitleQuery {
+  const split = splitAiVaultSearchQuery(query).terms
+  return {
+    terms: titleSearchTerms(split),
+    typed: split.flatMap((term) => titleWords(term.toLowerCase()))
+  }
+}
+
+/** "agecom" is the whole of "Agecom" and the start of "Agecom listing page"; "ai elem" starts "AI Elements". */
+export function aiVaultTitleFit(
+  title: string,
+  { terms, typed }: AiVaultTitleQuery
+): AiVaultTitleFit {
+  if (!aiVaultTitleMatchesTerms(title, terms)) {
+    return AI_VAULT_TITLE_FIT.none
+  }
+  const words = titleWords(title.toLowerCase())
+  const last = typed.length - 1
+  const starts =
+    typed.length <= words.length &&
+    typed.every((word, at) => (at < last ? words[at] === word : words[at]!.startsWith(word)))
+  if (!starts) {
+    return AI_VAULT_TITLE_FIT.words
+  }
+  return typed.length === words.length && words[last] === typed[last]
+    ? AI_VAULT_TITLE_FIT.whole
+    : AI_VAULT_TITLE_FIT.start
+}
+
+export function closerAiVaultTitleFit(
+  left: AiVaultTitleFit,
+  right: AiVaultTitleFit
+): AiVaultTitleFit {
+  return left > right ? left : right
+}
+
+function titleWords(text: string): string[] {
+  return text
+    .split(/\s+/u)
+    .map((word) => word.replace(TERM_EDGES, ''))
+    .filter(Boolean)
 }
 
 export function aiVaultTitleMatchesTerms(title: string, terms: readonly string[]): boolean {

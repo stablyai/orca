@@ -1,3 +1,4 @@
+import { useRequiredField } from '@/components/ui/field-error'
 import { HelpCircle, Loader2, Lock, LockOpen } from 'lucide-react'
 import { useNow } from '../../../../lib/window-activity/use-now'
 import { translate } from '@/i18n/i18n'
@@ -146,6 +147,8 @@ export function MiniMaxCredentials({
     saveMiniMaxApiKey,
     clearMiniMaxApiKey
   } = credentials
+  const miniMaxCookieField = useRequiredField(miniMaxCookieDraft)
+  const miniMaxApiKeyField = useRequiredField(miniMaxApiKeyDraft)
   const now = useNow(60_000)
   const cookieNotice = usageCredentialUnreadableNotice(host, miniMaxCookieUnreadable, t, hostNamed)
   const apiKeyNotice = usageCredentialUnreadableNotice(host, miniMaxApiKeyUnreadable, t, hostNamed)
@@ -212,6 +215,7 @@ export function MiniMaxCredentials({
             id="minimax-cookie"
             type="password"
             disabled={miniMaxCredentialBusy || !cookieEditable}
+            {...miniMaxCookieField.props}
             value={miniMaxCookieDraft}
             onChange={(e) => setMiniMaxCookieDraft(e.target.value)}
             placeholder={t(
@@ -223,8 +227,12 @@ export function MiniMaxCredentials({
           />
           <Button
             size="xs"
-            onClick={() => void saveMiniMaxCookie()}
-            disabled={miniMaxCredentialBusy || !cookieEditable || !miniMaxCookieDraft.trim()}
+            onClick={() => {
+              if (miniMaxCookieField.validate()) {
+                void saveMiniMaxCookie()
+              }
+            }}
+            disabled={miniMaxCredentialBusy || !cookieEditable}
             className="h-7 shrink-0 text-xs"
           >
             {miniMaxCredentialBusy ? <Loader2 className="size-3 animate-spin" /> : null}
@@ -244,6 +252,7 @@ export function MiniMaxCredentials({
             </Button>
           ) : null}
         </div>
+        {miniMaxCookieField.hint}
         {editable && !sessionCookieSupported ? (
           <p className="text-xs text-muted-foreground">
             {host.label === null
@@ -338,6 +347,7 @@ export function MiniMaxCredentials({
             id="minimax-api-key"
             type="password"
             disabled={apiKeyReplaceLocked}
+            {...miniMaxApiKeyField.props}
             value={miniMaxApiKeyDraft}
             onChange={(e) => setMiniMaxApiKeyDraft(e.target.value)}
             placeholder={t(
@@ -349,8 +359,12 @@ export function MiniMaxCredentials({
           />
           <Button
             size="xs"
-            onClick={() => void saveMiniMaxApiKey()}
-            disabled={apiKeyReplaceLocked || !miniMaxApiKeyDraft.trim()}
+            onClick={() => {
+              if (miniMaxApiKeyField.validate()) {
+                void saveMiniMaxApiKey()
+              }
+            }}
+            disabled={apiKeyReplaceLocked}
             className="h-7 shrink-0 text-xs"
           >
             {miniMaxCredentialBusy ? <Loader2 className="size-3 animate-spin" /> : null}
@@ -370,6 +384,7 @@ export function MiniMaxCredentials({
             </Button>
           ) : null}
         </div>
+        {miniMaxApiKeyField.hint}
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.AccountsPane.apiKeyInstructions',

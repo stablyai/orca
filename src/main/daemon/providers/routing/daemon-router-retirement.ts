@@ -138,7 +138,9 @@ export class DaemonRouterRetirement {
             return false
           }
           const identity =
-            adapter.getDaemonIdentity() ?? adapter.getLastAuthenticatedDaemonIdentity()
+            adapter.getLatestObservedDaemonIdentity?.() ??
+            adapter.getDaemonIdentity() ??
+            adapter.getLastAuthenticatedDaemonIdentity()
           return identity?.launchNonce !== expected.get(adapter)
         })
       ) {

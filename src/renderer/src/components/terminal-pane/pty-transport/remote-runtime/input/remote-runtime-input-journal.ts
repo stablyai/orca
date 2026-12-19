@@ -24,7 +24,12 @@ export type RemoteRuntimeInputStream = Pick<
   'sendInput' | 'inputLedgerId'
 >
 
-export type RemoteRuntimeInputSegment = { text: string; queryReply: boolean }
+export type RemoteRuntimeInputSegment = {
+  text: string
+  queryReply: boolean
+  /** Override the wire query-reply flag; defaults to `queryReply` when omitted. */
+  flagQueryReply?: boolean
+}
 
 /** Replay unacked input in order from cumulative host ACKs across stream replacement/stalls; withdrawn, stale-reply or over-budget slots resend empty so later sequence numbers can advance. */
 export type RemoteRuntimeInputJournal = {
@@ -176,7 +181,8 @@ export function createRemoteRuntimeInputJournal(deps: {
           codeUnits += segment.text.length
         }
         // Why keep journaling after a failed send: the next stream resends the rest in order.
-        open = open && stream.sendInput(segment.text, seq)
+        open =
+          open && stream.sendInput(segment.text, seq, segment.flagQueryReply ?? segment.queryReply)
         return seq
       })
       if (!open) {

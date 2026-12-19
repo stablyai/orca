@@ -158,6 +158,7 @@ export function EditorDiffFileSurface({
       modifiedModelKey={modifiedModelKey}
       originalContent={diffContent.originalContent}
       modifiedContent={modifiedDiffContent}
+      savedContent={diffContent.modifiedContent}
       largeDiffRenderLimit={diffContent.largeDiffRenderLimit}
       largeDiffSaveContentAvailable={largeDiffSaveContentAvailable}
       language={resolvedLanguage}

@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { useNativeChatQuickCommandsMenu } from '../../native-chat/pane/actions/use-native-chat-quick-commands-menu'
 import { focusStripActionsReturnTarget } from './strip-actions-return-focus'
 import { isGroupFocusedInStore } from './is-group-focused-in-store'
@@ -95,13 +96,14 @@ export function TabGroupPaneActionsMenu({
     () => setOpen(false),
     (event) => {
       // The menu row that opened the editor is gone, so Radix would drop focus on body.
-      event.preventDefault()
-      requestAnimationFrame(() =>
-        focusStripActionsReturnTarget({
-          trigger: triggerRef.current,
-          stillOwned: () => isGroupFocusedInStore(worktreeId, groupId)
-        })
-      )
+      restoreFocusOnClose(event, () => {
+        requestAnimationFrame(() =>
+          focusStripActionsReturnTarget({
+            trigger: triggerRef.current,
+            stillOwned: () => isGroupFocusedInStore(worktreeId, groupId)
+          })
+        )
+      })
     },
     offerQuickCommandsSubmenu ? 'submenu' : 'add-only'
   )

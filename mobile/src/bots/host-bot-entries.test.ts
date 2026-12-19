@@ -8,7 +8,7 @@ import type { WorkspaceLineage } from '../../../src/shared/worktree/lineage-type
 import type { Translate } from '../i18n/mobile-i18n'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { hostBotTreeKey } from './bot-chat-tree-reads'
-import { buildHostBotSections, type HostBotListing } from './host-bot-sections'
+import { buildHostBotSections, isProjectListRow, type HostBotListing } from './host-bot-sections'
 import { hostBotsKey } from './host-bots-read'
 import { drawnHostBotSections } from './host-bots-cap'
 
@@ -127,5 +127,172 @@ function drawn(): string[] {
 describe('drawHostBotEntries', () => {
   it('lists the reader’s own live worker from a chat with no tab under Home Chat, and no one else’s', () => {
     expect(drawn()).toEqual(['Bot', 'home', 'mine-live'])
+  })
+
+  it('lists top-level stamped rows and their children under their agent, hides them from Projects when hideBotCreated is on, and shows them in both when off', () => {
+    const home = row('folder:home', {
+      displayName: 'Alpha',
+      workspaceKind: 'folder-workspace',
+      botHome: true
+    })
+    const topLocal = row('repo::/work/top-local', {
+      status: 'working',
+      botOwner: {
+        installationId: 'inst-alpha',
+        botId: 'agent-alpha',
+        how: 'created',
+        placement: 'top-level'
+      }
+    })
+    const topLocalChild = row('repo::/work/top-local-child', {
+      parentWorktreeId: topLocal.worktreeId
+    })
+    const topPaired = row('repo-srv::/srv/top-paired', {
+      repoId: 'repo-srv',
+      hostId: 'runtime:env-srv',
+      botOwner: {
+        installationId: 'inst-alpha',
+        botId: 'agent-alpha',
+        how: 'created',
+        placement: 'top-level'
+      }
+    })
+    const stampedNoLineage = row('repo::/work/stamped-no-lineage', {
+      botOwner: {
+        installationId: 'inst-alpha',
+        botId: 'agent-alpha',
+        how: 'created'
+      }
+    })
+    const lineageChild = row('repo::/work/lineage-child')
+    const lineageForeign = row('repo::/work/lineage-foreign', {
+      botOwner: {
+        installationId: 'inst-alpha',
+        botId: 'agent-other',
+        how: 'created'
+      }
+    })
+    const lineageReleased = row('repo::/work/lineage-released', {
+      botOwner: {
+        installationId: 'inst-alpha',
+        botId: 'agent-alpha',
+        how: 'created',
+        released: true
+      }
+    })
+    const normal = row('repo::/work/normal')
+    const allRows = [
+      home,
+      topLocal,
+      topLocalChild,
+      topPaired,
+      stampedNoLineage,
+      lineageChild,
+      lineageForeign,
+      lineageReleased,
+      normal
+    ]
+    const workspaceLineage: Record<string, WorkspaceLineage> = Object.fromEntries(
+      [lineageChild, lineageForeign, lineageReleased].map((r) => [
+        `worktree:${r.worktreeId}`,
+        {
+          childWorkspaceKey: `worktree:${r.worktreeId}`,
+          parentWorkspaceKey: 'folder:home',
+          origin: 'cli',
+          capture: { source: 'explicit-cli-flag', confidence: 'explicit' },
+          createdAt: 1
+        }
+      ])
+    )
+    const build = (hideBotCreated: boolean) =>
+      buildHostBotSections({
+        rows: allRows,
+        listings: [
+          {
+            kind: 'listed',
+            hostId: LOCAL_EXECUTION_HOST_ID,
+            hostLabel: 'Desk',
+            bots: [
+              {
+                id: 'agent-alpha',
+                name: 'Alpha',
+                folderWorkspaceId: 'home',
+                avatar: null,
+                paused: false,
+                chatSessionId: null
+              }
+            ],
+            hideBotCreated,
+            view: DEFAULT_BOT_SIDEBAR_VIEW,
+            workspaceLineage,
+            worktreeLineage: {}
+          }
+        ],
+        collapsedGroups: new Set(),
+        repoHostIdByRepoId: new Map(),
+        search: '',
+        drawRow: (r) => ({ row: r, view: {} }),
+        pairedHostId: 'paired',
+        chatTrees: new Map(),
+        chatFolds: {},
+        chatSteps: {},
+        lineageStores: {
+          ownInstallationId: 'inst-alpha',
+          servers: [{ hostId: 'runtime:env-srv', installationId: 'inst-srv' }]
+        },
+        t
+      })
+
+    const expectedAgentSection = [
+      { id: home.worktreeId, depth: 0 },
+      { id: topPaired.worktreeId, depth: 1 },
+      { id: lineageChild.worktreeId, depth: 1 },
+      { id: stampedNoLineage.worktreeId, depth: 1 },
+      { id: topLocal.worktreeId, depth: 1 },
+      { id: topLocalChild.worktreeId, depth: 2 }
+    ]
+
+    const on = build(true)
+    // Setting on: agent-owned rows (including top-level and its child) appear once under Alpha and leave Projects.
+    expect(
+      allRows
+        .filter((r) => isProjectListRow(r, on.listedIdentities, new Map()))
+        .map((r) => r.worktreeId)
+    ).toEqual([lineageForeign.worktreeId, lineageReleased.worktreeId, normal.worktreeId])
+    expect(
+      on.sections[0].data.map((item) => ({
+        id: item.row.worktreeId,
+        depth: item.view.projectGroupDepth
+      }))
+    ).toEqual(expectedAgentSection)
+    // Top-level working workspace counts in the row's live worker counts just like nested workers.
+    expect(on.sections[0].data[0].view.botFacts?.line.workers).toEqual({
+      working: 1,
+      permission: 0,
+      failed: 0
+    })
+
+    const off = build(false)
+    // Setting off: top-level rows and their children appear in both Projects and under Alpha; normal stays unaffected.
+    expect(
+      allRows
+        .filter((r) => isProjectListRow(r, off.listedIdentities, new Map()))
+        .map((r) => r.worktreeId)
+    ).toEqual([
+      topLocal.worktreeId,
+      topLocalChild.worktreeId,
+      topPaired.worktreeId,
+      stampedNoLineage.worktreeId,
+      lineageChild.worktreeId,
+      lineageForeign.worktreeId,
+      lineageReleased.worktreeId,
+      normal.worktreeId
+    ])
+    expect(
+      off.sections[0].data.map((item) => ({
+        id: item.row.worktreeId,
+        depth: item.view.projectGroupDepth
+      }))
+    ).toEqual(expectedAgentSection)
   })
 })

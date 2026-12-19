@@ -9,7 +9,7 @@ import { RelayAssignRateGate } from '../../../../src/main/runtime/mobile-cloud-r
 import { fetchRelayRegionCatalog } from '../../../../src/main/runtime/mobile-cloud-relay/region-selection/relay-region-catalog-fetch'
 import { resolveRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
 import { resolvePairingInviteThroughDirector } from '../../../../mobile/src/pairing/mobile-relay-invite-director'
-import { DIRECTOR_URL, DIRECTOR_VARS, EDGE_URL, FRONT_DOOR_URL, baseEnv, hostNamespace, phoneSocketFactory, relaySigner, stubObjectGlobals, stubUpgradeGlobals, type RelaySigner } from './director-fixture'
+import { ALIAS_HOST, DIRECTOR_URL, DIRECTOR_VARS, EDGE_URL, FRONT_DOOR_URL, baseEnv, hostNamespace, phoneSocketFactory, relaySigner, stubObjectGlobals, stubUpgradeGlobals, type RelaySigner } from './director-fixture'
 
 vi.mock('cloudflare:workers', () => ({
   DurableObject: class {
@@ -34,8 +34,8 @@ beforeAll(async () => {
 
 // One Worker environment with real host objects; `fetchFrom(country)` is what a client's fetch
 // reaches from that country (the platform's request.cf.country).
-function director() {
-  const env: Record<string, unknown> = { ...baseEnv(signer.jwks), ...DIRECTOR_VARS }
+function director(vars: Record<string, string> = {}) {
+  const env: Record<string, unknown> = { ...baseEnv(signer.jwks), ...DIRECTOR_VARS, ...vars }
   const hosts = hostNamespace((ctx) => new HostRelay(ctx, env))
   env.HOST_RELAY = hosts.namespace
   const bodies: (string | null)[] = []
@@ -118,10 +118,56 @@ describe('desktop: POST /v1/assign through the shipped client', () => {
   })
 })
 
+// Parity with the legacy director's edgeAuthOrigin (cloud/apps/relay/src/edge-relay-route.ts).
+describe('desktop: POST /v1/assign authOrigin', () => {
+  const AUTH_ON = { DIRECTOR_FRONT_DOOR_AUTH: 'on' }
+  const rawAssign = async (d: Director, country: string, capabilities?: string) => {
+    const token = await signer.mint({ user: USER, host: HOST })
+    const headers: Record<string, string> = { authorization: `Bearer ${token}`, ...(capabilities ? { 'x-orca-host-capabilities': capabilities } : {}) }
+    const response = await d.fetchFrom(country)(`${DIRECTOR_URL}/v1/assign`, { method: 'POST', headers, body: JSON.stringify({ v: 1, relayHostId: HOST }) })
+    expect(response.status).toBe(200)
+    return response.json()
+  }
+
+  it('a front-door-auth-v1 desktop handed the front door gets it as authOrigin, through the shipped client', async () => {
+    const d = director(AUTH_ON)
+    expect(await assign(d, { fetch: d.fetchFrom('CN') })).toEqual({ v: 1, cellUrl: FRONT_DOOR_URL, assignmentEpoch: 1, lease: expect.any(String), authOrigin: FRONT_DOOR_URL })
+    expect(Object.keys(await rawAssign(d, 'CN', 'origin-alternates-v1, front-door-auth-v1')).sort()).toEqual(['assignmentEpoch', 'authOrigin', 'cellUrl', 'lease', 'v'])
+  })
+
+  it('no authOrigin key without the capability, off the front door, or with the flag off, unset or invalid', async () => {
+    const d = director(AUTH_ON)
+    expect(await rawAssign(d, 'CN')).not.toHaveProperty('authOrigin')
+    expect(await rawAssign(d, 'CN', 'origin-alternates-v1')).not.toHaveProperty('authOrigin')
+    expect(await rawAssign(d, 'US', 'front-door-auth-v1')).not.toHaveProperty('authOrigin')
+    // Invalid: reported, treated as off, and assign still answers.
+    for (const vars of [{}, { DIRECTOR_FRONT_DOOR_AUTH: 'off' }, { DIRECTOR_FRONT_DOOR_AUTH: 'yes' }]) {
+      const off = director(vars)
+      const raw = await rawAssign(off, 'CN', 'front-door-auth-v1')
+      expect(raw).toMatchObject({ cellUrl: FRONT_DOOR_URL })
+      expect(raw).not.toHaveProperty('authOrigin')
+    }
+  })
+})
+
 describe('desktop: GET /v1/regions through the shipped catalog fetch', () => {
   it('accepts the catalog, including its probe-origin ownership check', async () => {
     const catalog = await fetchRelayRegionCatalog(DIRECTOR_URL, director().fetch, 1_000)
     expect(catalog.regions.map((r) => r.region)).toEqual(['us-central1', 'asia-east2'])
+  })
+
+  it('accepts the catalog dialled on a director alias: its probe origins are under the alias', async () => {
+    const d = director({ DIRECTOR_HOSTNAME_ALIASES: ALIAS_HOST })
+    const catalog = await fetchRelayRegionCatalog(`https://${ALIAS_HOST}`, d.fetch, 1_000)
+    expect(catalog.regions.flatMap((r) => r.probeOrigins)).toEqual([`https://us.probe.${ALIAS_HOST}`, `https://asia.probe.${ALIAS_HOST}`])
+    // The primary's catalog is unchanged, and still accepted on the primary.
+    expect((await fetchRelayRegionCatalog(DIRECTOR_URL, d.fetch, 1_000)).regions.flatMap((r) => r.probeOrigins)).toEqual([`https://us.probe.${new URL(DIRECTOR_URL).hostname}`, `https://asia.probe.${new URL(DIRECTOR_URL).hostname}`])
+  })
+
+  it('assigns through a director alias with the same answer the primary gives', async () => {
+    const d = director({ DIRECTOR_HOSTNAME_ALIASES: ALIAS_HOST })
+    expect(await assign(d, { directorUrl: `https://${ALIAS_HOST}` })).toEqual({ v: 1, cellUrl: EDGE_URL, assignmentEpoch: 1, lease: expect.any(String) })
+    expect(await assign(d)).toEqual({ v: 1, cellUrl: EDGE_URL, assignmentEpoch: 1, lease: expect.any(String) })
   })
 })
 

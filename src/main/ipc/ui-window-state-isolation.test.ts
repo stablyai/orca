@@ -56,6 +56,13 @@ vi.mock('electron', () => ({
   }
 }))
 
+// Guests exist only once the browser hub has loaded.
+vi.mock('../browser/hub/browser-hub-loader', async () => {
+  const { browserSiteDisplayController } =
+    await import('../browser/site-settings/display/browser-site-display-controller')
+  return { getLoadedBrowserHub: () => ({ browserSiteDisplayController }) }
+})
+
 vi.mock('../menu/app-menu-rebuild-scheduler', () => ({
   scheduleRebuildAppMenu: () => {
     mocks.rebuildAppMenuCalls += 1

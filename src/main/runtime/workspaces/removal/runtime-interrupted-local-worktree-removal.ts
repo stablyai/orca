@@ -15,9 +15,9 @@ import {
 } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import type { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
 import { listVisibleWorktreeGraphSharedStrict } from '../../../git/worktrees/catalog/worktree-scan-cache'
-import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
+  assertRegisteredCheckoutUnchanged,
   findRegisteredDeletableWorktree,
   ORPHANED_WORKTREE_DIRECTORY_MESSAGE
 } from '../../../workspaces/removal/worktree-removal-safety'
@@ -197,20 +197,12 @@ async function finishInterruptedLocalWorktreeRemoval(
   const optionsWithSignal = { ...localOptions, signal: args.stopSignal }
   const worktrees = await listVisibleWorktreeGraphSharedStrict(repo.path, optionsWithSignal)
   throwIfSignalAborted(args.stopSignal)
-  const registered = worktrees.some((w) => areWorktreePathsEqual(w.path, record.worktreePath))
-  let deletable = registered
-    ? findRegisteredDeletableWorktree(
-        repo.path,
-        record.worktreePath,
-        worktrees,
-        CLIENT_REMOVAL_HOME
-      )
-    : undefined
-  if (registered && !deletable) {
-    throw new Error(
-      `Worktree registration changed during deletion: ${record.worktreePath}. Retry deletion.`
-    )
-  }
+  let deletable = findRegisteredDeletableWorktree(
+    repo.path,
+    record.worktreePath,
+    worktrees,
+    CLIENT_REMOVAL_HOME
+  )
   if (deletable && !isRecordedCheckout(deletable, record)) {
     throw differentCheckoutAtPathError(record.worktreePath)
   }
@@ -239,7 +231,7 @@ async function finishInterruptedLocalWorktreeRemoval(
       registeredWorktree: deletable,
       deleteBranch: false
     })
-    deletable = undefined
+    deletable = null
   }
   // Check before teardown so refused folders retain terminals/watchers.
   const leftover =
@@ -266,12 +258,16 @@ async function finishInterruptedLocalWorktreeRemoval(
     throw error
   }
   if (deletable) {
+    const accepted = deletable
     return finishRuntimeLocalWorktreeRemoval(
       finishArgs,
-      deletable,
+      accepted,
       gate,
       args.stopSignal,
-      checkNotReplaced,
+      async () => {
+        await assertRegisteredCheckoutUnchanged(repo.path, accepted, optionsWithSignal)
+        await checkNotReplaced()
+      },
       markerOpts
     )
   }

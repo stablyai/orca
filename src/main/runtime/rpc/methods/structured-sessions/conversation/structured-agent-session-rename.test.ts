@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import {
   AGENT_SESSION_RENAME_ONLY_CLIENT_CAPABILITY,
@@ -6,6 +6,7 @@ import {
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY
 } from '../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { BotGroupStore } from '../../../../../bots/bot-group-store'
+import { loadBotSubsystems } from '../../../../construction/bot-subsystems-slot'
 import SyncDatabase from '../../../../../sqlite/sync-database'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { setAgentSessionRecordUserName } from '../../../../agent-session/records/agent-session-record-conversation-name'
@@ -76,6 +77,9 @@ function rename(sessionId: string, client?: Parameters<typeof call>[2], name = '
 function installHost(sessionAgent: (sessionId: string) => string | null = () => 'codex'): void {
   setStructuredAgentSessionHost(Object.assign(hostStub(), { sessionAgent: vi.fn(sessionAgent) }))
 }
+
+// A profile with a group room loads the bot subsystems before its runtime.
+beforeAll(() => loadBotSubsystems())
 
 beforeEach(() => {
   db = new SyncDatabase(':memory:')

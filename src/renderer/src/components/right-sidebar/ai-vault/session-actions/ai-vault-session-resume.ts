@@ -101,6 +101,7 @@ export function resolveAiVaultHistorySessionResumeState(
     'sessionFilePath' | 'sessionExecutionHostId'
   > & {
     session: AiVaultSession
+    paneOwnerWorkspaceId?: string | null
   }
 ): AiVaultSessionResumeState {
   const child = Boolean(args.session.subagent)
@@ -113,7 +114,8 @@ export function resolveAiVaultHistorySessionResumeState(
           session: args.session,
           worktrees: args.worktrees,
           repos: args.repos,
-          activeWorktreeId: args.activeWorktreeId
+          activeWorktreeId: args.activeWorktreeId,
+          paneOwnerWorkspaceId: args.paneOwnerWorkspaceId
         })
       : args.worktreeInfo,
     // Lazy children are absent from the panel map; never resume them in an unrelated active workspace.

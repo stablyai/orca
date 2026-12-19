@@ -11,6 +11,7 @@ import {
 } from '../../../shared/plugins/manifest/plugin-manifest'
 import { withPluginPublisher } from '../../../shared/plugins/installation/plugin-publisher-derivation'
 import { splitQualifiedPluginKey } from '../../../shared/plugins/catalog/plugin-marketplace'
+import { releaseAuthorRepository } from '../../../shared/plugins/catalog/plugin-repository-link'
 import { pluginManifestCompatibilityError } from '../../../shared/plugins/manifest/plugin-manifest-compatibility'
 import { fingerprintPluginConsent } from '../../../shared/plugins/approval/plugin-consent-fingerprint'
 import {
@@ -274,15 +275,12 @@ export async function installStagedPluginTree(input: {
     }
   }
   const consentFingerprint = fingerprintPluginConsent(manifest, sourceInspection.contentHash)
+  const authorRepository = releaseAuthorRepository(input.release)
   const entry: PluginLockEntry = {
     pluginKey,
     version: manifest.version,
     source: input.source,
-    ...(input.source.kind === 'marketplace' &&
-    !input.release?.sourceUnavailable &&
-    input.release?.repository
-      ? { authorRepository: input.release.repository }
-      : {}),
+    ...(input.source.kind === 'marketplace' && authorRepository ? { authorRepository } : {}),
     resolvedCommit: input.resolvedCommit,
     contentHash: sourceInspection.contentHash,
     consentFingerprint,

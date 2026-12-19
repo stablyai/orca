@@ -1,12 +1,11 @@
-import { isAbsolute } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { accessSync, constants } from 'node:fs'
 import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
 import { RuntimeClientError } from '../connection/types'
 
 const electron = process.env.ORCA_CLI_ELECTRON_EXECUTABLE
 delete process.env.ORCA_CLI_ELECTRON_EXECUTABLE
-const packagedElectron =
-  process.platform === 'darwin' && electron && isAbsolute(electron) ? electron : null
+const packagedElectron = electron && isAbsolute(electron) ? electron : null
 
 const appRoot = process.env.ORCA_CLI_APP_ROOT
 delete process.env.ORCA_CLI_APP_ROOT
@@ -24,7 +23,7 @@ export function getPackagedAppRoot(): string | null {
 
 /** App-owned operations retain the root app's update and process identity. */
 export function reenterPackagedElectron(): void {
-  if (!packagedElectron) {
+  if (!packagedElectron || process.platform === 'win32') {
     return
   }
   const execve = process.execve
@@ -34,17 +33,26 @@ export function reenterPackagedElectron(): void {
       'The installed Orca runtime is unavailable. Reinstall Orca and try again.'
     )
   }
+  const entryScript =
+    isBunCompiledExecutable() && packagedAppRoot
+      ? join(packagedAppRoot, 'out', 'cli', 'index.js')
+      : process.argv[1]
   try {
     accessSync(packagedElectron, constants.X_OK)
-    accessSync(process.argv[1], constants.R_OK)
+    accessSync(entryScript, constants.R_OK)
   } catch {
     throw new RuntimeClientError(
       'app_not_found',
       'The installed Orca app is unavailable. Reinstall Orca and try again.'
     )
   }
-  execve.call(process, packagedElectron, [packagedElectron, ...process.argv.slice(1)], {
-    ...process.env,
-    ELECTRON_RUN_AS_NODE: '1'
-  })
+  execve.call(
+    process,
+    packagedElectron,
+    [packagedElectron, entryScript, ...process.argv.slice(2)],
+    {
+      ...process.env,
+      ELECTRON_RUN_AS_NODE: '1'
+    }
+  )
 }

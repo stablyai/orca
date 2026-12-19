@@ -3,7 +3,7 @@ import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-
 import {
   type PaneCloseKind,
   takePaneCloseIntent,
-  takePaneMountUnfocused
+  takePaneMountFocused
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { planTerminalLiveLayoutInsertions } from './terminal-live-layout-reconciliation'
 import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
@@ -53,7 +53,6 @@ export function reconcileMountedPanesToLayout(args: {
           ? 1 - insertion.ratio
           : insertion.ratio
     const ptyId = layout.ptyIdsByLeafId?.[insertion.newLeafId]
-    const activeBefore = manager.getActivePane()
     const created = manager.splitPaneAroundLeafIds(
       insertion.sourceLeafIds,
       sourcePaneId,
@@ -63,16 +62,13 @@ export function reconcileMountedPanesToLayout(args: {
         placement: insertion.placement,
         ...(ratio !== undefined && { ratio }),
         // Bound already: the pane attaches to main's terminal; unbound, it waits on main's start.
-        ...(ptyId ? { ptyId } : {})
+        ...(ptyId ? { ptyId } : {}),
+        // The user's own split here takes keyboard focus; a pane anyone else adds mounts beside.
+        ...(takePaneMountFocused(tabId, insertion.newLeafId) ? {} : { activate: false })
       }
     )
     if (created) {
       changed = true
-      // On a startup split, the new pane mounts while focus stays on the source pane.
-      if (activeBefore && takePaneMountUnfocused(tabId, insertion.newLeafId)) {
-        const hadFocus = created.container.contains(document.activeElement)
-        manager.setActivePane(activeBefore.id, { focus: hadFocus })
-      }
     }
   }
 

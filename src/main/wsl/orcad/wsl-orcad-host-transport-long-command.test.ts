@@ -1,5 +1,5 @@
 import { spawn as spawnChild } from 'node:child_process'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
 import { MAX_COMMAND_LINE_CHARS } from '../../../shared/shell/launch/windows-command-line-budget'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
@@ -11,6 +11,12 @@ import {
 import { fenceTransportOnStop, openWslConnectStopFence } from './wsl-orcad-connect-stop-fence'
 import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
 import type { WslDistroGateNote } from '../discovery/wsl-background-distro-gate'
+import { _resetWslBackgroundStopFencesForTests } from './wsl-orcad-background-stop-fences'
+
+// A stop note's proof: the list read past it no longer names the distro (a terminate).
+vi.mock('./wsl-orcad-background-death-check', () => ({
+  confirmWslDistroRunsPastDeath: async () => 'stopped'
+}))
 
 const describeOnPosix = process.platform === 'win32' ? describe.skip : describe
 
@@ -135,7 +141,16 @@ describeOnPosix('WSL stdin command reader', () => {
   })
 })
 
-describeOnPosix('WSL host transport stop fence at spawn', () => {
+describeOnPosix.each([
+  ['a proven stop', true],
+  ['an unproven stop note', false]
+])('WSL host transport stop fence at spawn after %s', (_kind, proven) => {
+  // Proven: a running list omitted the distro. Unproven: a holder, link or loop ended.
+  const stop = { kind: 'stopped', distro: 'Ubuntu', ...(proven ? { seen: true } : {}) } as const
+  beforeEach(() => {
+    _resetWslBackgroundStopFencesForTests()
+  })
+
   it.each([
     ['short', 'echo short'],
     ['over-limit', `x='${'a'.repeat(MAX_COMMAND_LINE_CHARS)}'; true`]
@@ -151,7 +166,7 @@ describeOnPosix('WSL host transport stop fence at spawn', () => {
       const spawn: PipedProcessSpawner = (spec) => {
         spawned.push([...(spec.args ?? [])])
         // The loop's wsl.exe: the user terminates the distro while it boots, and it never answers.
-        note({ kind: 'stopped', distro: 'Ubuntu' })
+        note(stop)
         return spawnChild(process.execPath, ['-e', 'process.exit(1)'], { stdio: 'pipe' })
       }
       const base = createWslOrcadHostTransport({
@@ -191,7 +206,7 @@ describeOnPosix('WSL host transport stop fence at spawn', () => {
       commandLoops: false
     })
     const derived = fenceTransportOnStop(base, fence).withCommandFence!('true;')
-    note({ kind: 'stopped', distro: 'Ubuntu' })
+    note(stop)
     try {
       await expect(derived.exec('echo hi')).rejects.toBeInstanceOf(WslDistroNotRunningError)
       expect(spawned).toEqual([])

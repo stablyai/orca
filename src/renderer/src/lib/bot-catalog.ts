@@ -28,6 +28,7 @@ import {
   readConnectorNeedsSignIn,
   type BotHostConnectorStatus,
   readHasBot,
+  readHasSyncedBot,
   readBotHostIds,
   readHostBots,
   stampBotHost,
@@ -83,6 +84,22 @@ const readNoBots = (): readonly Bot[] => NO_BOTS
 export function useBots(enabled = true): readonly Bot[] {
   const read = enabled ? readBots : readNoBots
   return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
+}
+
+const readHasAnyBot = (): boolean => readBots().length > 0
+const readFalse = (): boolean => false
+
+/** Whether any listed bot is synced to Slack, GitHub or Discord. Passive: follows bots another
+ *  surface listed and starts no listing itself; reads nothing while disabled. */
+export function useHasSyncedConnectorBot(enabled: boolean): boolean {
+  const read = enabled ? readHasSyncedBot : readFalse
+  return useSyncExternalStore(enabled ? subscribeToBotChanges : subscribeToNothing, read, read)
+}
+
+/** Whether any bot is listed. Passive: starts no listing itself; reads nothing while disabled. */
+export function useHasListedBot(enabled: boolean): boolean {
+  const read = enabled ? readHasAnyBot : readFalse
+  return useSyncExternalStore(enabled ? subscribeToBotChanges : subscribeToNothing, read, read)
 }
 
 /** The bots' and groups' homes: the store's, and each away server's kept homes. Other folder

@@ -143,7 +143,7 @@ describe('daemon command arguments', () => {
         })
       ).toMatch(/process record/)
 
-      writeFileSync(join(runtimeDir, 'pty-host-v1.pid'), JSON.stringify({ pid: 4242 }))
+      writeFileSync(join(runtimeDir, 'pty-host-v2.pid'), JSON.stringify({ pid: 4242 }))
       // Missing /proc/<pid>/cgroup -> declined.
       expect(
         await liveHandoverDeclineReason('cross-protocol', {

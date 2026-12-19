@@ -22,6 +22,7 @@ export function AgentPermissionMenu({
   disabled,
   size = 'xs',
   layout = 'inline',
+  wrap = false,
   showInherited = true,
   rawValue
 }: {
@@ -34,6 +35,7 @@ export function AgentPermissionMenu({
   size?: 'xs' | 'sm'
   /** Row: muted label left and the menu right, like the chat composer's option rows. */
   layout?: 'inline' | 'stacked' | 'row'
+  wrap?: boolean
   showInherited?: boolean
   rawValue?: string
 }): React.JSX.Element {
@@ -53,7 +55,8 @@ export function AgentPermissionMenu({
           ? 'flex-col items-stretch gap-2'
           : layout === 'row'
             ? 'min-h-7 items-center justify-between gap-3'
-            : 'flex-wrap items-center gap-x-3 gap-y-1'
+            : 'flex-wrap items-center gap-x-3 gap-y-1',
+        wrap && 'flex-wrap gap-y-1'
       )}
     >
       {layout === 'row' ? (
@@ -80,13 +83,16 @@ export function AgentPermissionMenu({
             className={cn(
               'min-w-0 max-w-full',
               layout === 'inline' && 'h-auto min-h-6',
+              wrap &&
+                'h-auto min-h-6 max-w-full shrink-0 text-left whitespace-normal wrap-anywhere',
               layout === 'stacked' && 'w-full justify-between'
             )}
           >
             <span
               className={cn(
                 'flex min-w-0 items-center gap-x-1.5 gap-y-1 text-xs',
-                layout === 'inline' && 'flex-wrap py-0.5'
+                layout === 'inline' && 'flex-wrap',
+                (layout === 'inline' || wrap) && 'py-0.5'
               )}
             >
               {permission.source === 'all' && defaultPermission ? (
@@ -101,7 +107,7 @@ export function AgentPermissionMenu({
                       choice={defaultPermission.choice}
                       ownLabel={ownShortLabel}
                       ownIcon="settings"
-                      truncate
+                      truncate={!wrap}
                     />
                   </>
                 ) : (
@@ -121,7 +127,7 @@ export function AgentPermissionMenu({
                   <AgentPermissionChoiceName
                     choice={rawValue ? 'own' : permission.choice}
                     ownLabel={rawValue ?? ownLabel}
-                    truncate
+                    truncate={!wrap}
                   />
                 </>
               )}

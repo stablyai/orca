@@ -7,7 +7,7 @@ import type { OrcaRuntimeWithAgentSessionResumeOwnership as AgentSessionResume }
 import type { OrcaRuntimeWithStopTerminalsForWorktree as WorktreeTerminalStop } from '../../terminal/stop/worktree-terminal-stop'
 import { OrcaRuntimeWithRestoredPaneStart } from './restored-pane-materialize'
 import type { PtyControllerInventory } from '../../terminal/lifecycle/runtime-pty-controller-contract'
-import { isAgentLaunchRunningIn } from '../../../agent-launch/agent-launch-pane-attachment'
+import { isAgentLaunchHoldingPane } from '../../../agent-launch/agent-launch-pane-attachment'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import type {
   RuntimeMobileSessionTabsResult,
@@ -185,8 +185,8 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
         (!automatic ||
           (!this.isDeliberatelyParkedPane(worktreeId, tab) &&
             !this.isWorktreeTerminalSleepHeld(worktreeId))) &&
-        // An early launch tab must wait for its launch's own spawn.
-        !isAgentLaunchRunningIn(worktreeId, { kind: 'pane', ...pane }) &&
+        // An early launch tab waits for its launch's own spawn; a failed launch's pane, for a Restart.
+        !isAgentLaunchHoldingPane(worktreeId, { kind: 'pane', ...pane }) &&
         (!targetsHost ||
           !windowOwns(worktreeId) ||
           !this.notifier?.focusTerminal ||

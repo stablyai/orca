@@ -16,7 +16,6 @@ import { REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY } from '../../../../../src/share
 import { canUpdateOrcaFromPhone } from '../../../host-descriptors/host-orca-update-support'
 import { hasReachedAppVersion } from '../../../../../src/shared/app-lifecycle/identity/app-version'
 import { useRpcClientContext } from '../../../transport/connection/client-context'
-import { subscribeSharedClientEvents } from '../../../transport/connection/shared-client-events'
 import { useHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
 import { LIST_LEADING_INSET, ListRow } from '../../../components/list/ListGroup'
 import { OrcaLogo } from '../../../components/icons/OrcaLogo'
@@ -49,6 +48,7 @@ import {
   checkHostAgentCliUpdates,
   forgetDoneHostAgentCliUpdates,
   runHostAgentCliUpdate,
+  subscribeHostAgentCliUpdateEvents,
   useHostAgentCliUpdates
 } from './host-agent-cli-updates'
 import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
@@ -103,11 +103,7 @@ export function HostUpdatesSection(props: {
     if (!cliUpdates || !online || !client) {
       return
     }
-    return subscribeSharedClientEvents(client, (event) => {
-      if (event.type === 'agentCliUpdateFinished') {
-        void checkHostAgentCliUpdates(hostId, client, { force: true })
-      }
-    })
+    return subscribeHostAgentCliUpdateEvents(hostId, client)
   }, [cliUpdates, online, client, hostId])
   // Only while Edit computer is in front: a screen pushed over it must not re-check on a reconnect.
   useFocusEffect(
@@ -248,15 +244,20 @@ export function HostUpdatesSection(props: {
     return null
   }
   const updateSteps =
-    hostManualUpdateSteps(hostUpdateSupport, hostCapabilities, t, hostPlatform) ??
+    hostManualUpdateSteps(support, hostCapabilities, t, hostPlatform) ??
     // Arrived to update with nothing the phone can install: a desktop too old to take it from a
     // phone, or one whose updater hasn't found the version yet, updates from its own window.
-    (props.openUpdate &&
-    (!automatic || (!orcaDue && orca.snapshot?.status.state !== 'not-available'))
-      ? t('host.edit.updateStepsDesktop', 'On the computer, open Orca and check for updates.')
+    (props.openUpdate && (!automatic || !orcaDue)
+      ? support && support.installMode !== 'interactive'
+        ? t('host.edit.updateStepsServer', 'Update Orca on the server, then restart it.')
+        : t('host.edit.updateStepsDesktop', 'On the computer, open Orca and check for updates.')
       : null)
   if (listed.length === 0 && !orcaDue && !servers.anyDue) {
-    const upToDate = orca.snapshot?.status.state === 'not-available'
+    const snapshotStatus = orca.snapshot?.status
+    const upToDate =
+      snapshotStatus?.state === 'not-available' &&
+      !snapshotStatus.delayedUpdate &&
+      support?.automatic === true
     return (
       <>
         <SettingsSection

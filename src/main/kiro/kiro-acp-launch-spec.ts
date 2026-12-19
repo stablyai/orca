@@ -6,6 +6,7 @@ import { KIRO_MODEL_LISTING_ARGS, parseKiroModelListing } from './kiro-model-lis
 import { deliverKiroInstructions } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { ACP_CHAT_COMMAND_IGNORING_TERMINAL } from '../../shared/agent-launch/catalog/acp-chat-command-display'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 import {
   resumeInvocationFromOptions,
   type StructuredAgentSessionHistory
@@ -35,10 +36,13 @@ export const KIRO_LAUNCH_SPEC: AcpLaunchSpec = {
   loginCommand: agentSessionSetupFor('kiro')?.loginCommand ?? [],
   // V3 reads settings, sessions and hooks from KIRO_HOME.
   account: directoryAccountBinding('KIRO_HOME', (homePath) => join(homePath, '.kiro')),
-  installDirectories: ({ env, homePath }) => [
-    join(homePath, '.local', 'bin'),
-    ...(env.LOCALAPPDATA ? [join(env.LOCALAPPDATA, 'Kiro-Cli')] : [])
-  ],
+  installDirectories: ({ env, homePath }) => {
+    const localAppData = readEnvironmentVariable(env, 'LOCALAPPDATA')?.trim()
+    return [
+      join(homePath, '.local', 'bin'),
+      ...(localAppData ? [join(localAppData, 'Kiro-Cli')] : [])
+    ]
+  },
   // The oldest release checked live; V3 before 2.31 ignores KIRO_HOME and keeps sessions in ~/.kiro.
   minimumVersions: ['3.1.0'],
   // Lists the account's models without starting the V3 engine.

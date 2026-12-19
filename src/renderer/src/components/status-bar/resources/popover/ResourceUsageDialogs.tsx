@@ -1,4 +1,5 @@
 import React from 'react'
+import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -54,12 +55,13 @@ export function ResourceUsageDialogs({
           initialFocus="cancel"
           className="z-[80]"
           overlayClassName="z-[80]"
-          onCloseAutoFocus={(event) => {
-            event.preventDefault()
-            popoverRef.current
-              ?.querySelector<HTMLElement>('[data-resource-pty-body]')
-              ?.focus({ preventScroll: true })
-          }}
+          onCloseAutoFocus={(event) =>
+            restoreFocusOnClose(event, () => {
+              popoverRef.current
+                ?.querySelector<HTMLElement>('[data-resource-pty-body]')
+                ?.focus({ preventScroll: true })
+            })
+          }
         >
           <DialogHeader>
             <DialogTitle>

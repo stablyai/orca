@@ -24,11 +24,22 @@ export type BotToolsCli = BotToolsFolder & {
   accountHome: string | null
 }
 
+export type BotToolsLaunchContext = {
+  env?: NodeJS.ProcessEnv
+  openCodeRelease?: 1 | 2
+}
+
 /** A bot's tools on this host. Only Claude Code and Codex have a CLI Orca checks and signs them in
  *  through; another agent's tools are its folder's file, delivered at launch. */
 export type BotToolsHome =
   | BotToolsCli
-  | (BotToolsFolder & { agent: Exclude<BotAgent, BotToolsCli['agent']> })
+  | (BotToolsFolder & {
+      agent: Exclude<BotAgent, BotToolsCli['agent']>
+      /** The environment its chats launch with on its account; resolved lazily when needed. */
+      env?: NodeJS.ProcessEnv
+      openCodeRelease?: 1 | 2
+      resolveLaunch?: () => Promise<BotToolsLaunchContext | undefined>
+    })
 
 export const hasBotToolsCli = (home: BotToolsHome): home is BotToolsCli =>
   home.agent === 'claude' || home.agent === 'codex'

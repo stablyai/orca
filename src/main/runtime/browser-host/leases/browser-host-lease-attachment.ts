@@ -2,6 +2,7 @@ import type { BrowserHostGenerationCounter } from './browser-host-generation-cou
 import type { BrowserHostLeaseReconnectController } from './browser-host-lease-reconnect'
 import {
   assertBrowserHostLeaseAdmission,
+  browserHostLeaseKey,
   type BrowserHostLeaseHandle,
   type BrowserHostLeaseState
 } from './browser-host-lease-records'
@@ -118,7 +119,7 @@ export function attachBrowserHostLease(
   context: {
     authorityRuntimeId: string
     authorityEpoch: string
-    leasesByClientId: Map<string, BrowserHostLeaseState>
+    leasesByKey: Map<string, BrowserHostLeaseState>
     reconnects: BrowserHostLeaseReconnectController
     generations: BrowserHostGenerationCounter
     observeInventory(
@@ -130,11 +131,9 @@ export function attachBrowserHostLease(
 ): BrowserHostLeaseHandle {
   const pageInventory = snapshotBrowserHostPageInventory(input)
   assertBrowserHostReconnectNegotiation(input)
-  const existing = context.leasesByClientId.get(input.browserHostClientId)
-  if (existing && existing.lease.pairedDeviceId !== input.pairedDeviceId) {
-    throw new Error('browser_host_identity_conflict')
-  }
-  assertBrowserHostLeaseAdmission(context.leasesByClientId.values(), input, existing)
+  const key = browserHostLeaseKey(input)
+  const existing = context.leasesByKey.get(key)
+  assertBrowserHostLeaseAdmission(context.leasesByKey.values(), input, existing)
   const restored = existing ? context.reconnects.restore(existing, input, pageInventory) : undefined
   if (restored && existing) {
     context.observeInventory(existing, pageInventory)
@@ -151,7 +150,7 @@ export function attachBrowserHostLease(
     input,
     pageInventory
   })
-  context.leasesByClientId.set(input.browserHostClientId, state)
+  context.leasesByKey.set(key, state)
   context.observeInventory(state, pageInventory)
   return context.reconnects.createHandle(state)
 }

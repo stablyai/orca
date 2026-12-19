@@ -230,12 +230,14 @@ export function useWorkspaceCleanupChangeFlow<B, N>(args: {
       onCancel: () => finish(false),
       onConfirm: confirmChange,
       onCloseAutoFocus: (event: Event) => {
-        const el = returnFocusElRef.current
-        if (returnTargetKey !== null && focusRule(returnTargetKey)) {
-          event.preventDefault()
-        } else if (el && el !== document.body && el.isConnected) {
-          event.preventDefault()
-          el.focus()
+        if (!event.defaultPrevented) {
+          const el = returnFocusElRef.current
+          if (returnTargetKey !== null && focusRule(returnTargetKey)) {
+            event.preventDefault()
+          } else if (el && el !== document.body && el.isConnected) {
+            event.preventDefault()
+            el.focus()
+          }
         }
         if (pendingChange === null) {
           setReturnTargetKey(null)

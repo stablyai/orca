@@ -40,6 +40,7 @@ export type BotOpenTarget =
   | { readonly kind: 'settings'; readonly place?: BotOpenSettingsPlace }
   | { readonly kind: 'connectors'; readonly entryKey?: string }
   | { readonly kind: 'people' }
+  | { readonly kind: 'web'; readonly url: string; readonly background: boolean }
   | BotOpenFileTarget
 
 /** An item's file link, opened where the bot's workspace is; the owner re-resolves and re-confines it. */
@@ -147,6 +148,24 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
       return { kind: 'people' }
     case 'file':
       return parseBotOpenFileTarget(raw)
+    case 'web': {
+      const { url, background } = raw
+      if (
+        typeof url !== 'string' ||
+        url.length > 16384 ||
+        /\p{Cc}/u.test(url) ||
+        !/^https?:\/\//i.test(url) ||
+        typeof background !== 'boolean' ||
+        Object.keys(raw).some((key) => !['kind', 'url', 'background'].includes(key))
+      ) {
+        return null
+      }
+      try {
+        return new URL(url).hostname ? { kind: 'web', url, background } : null
+      } catch {
+        return null
+      }
+    }
     default:
       return null
   }

@@ -12,7 +12,8 @@ import { isAgentStatusHeldOpenByChildWork } from '../../../shared/agent-status/l
 import { AgentHookServerIngestLaunch } from './server-ingest-launch'
 import {
   antigravityRefusedDoneRetryMs,
-  programStatusHookYieldEndsAt
+  programStatusHookYieldEndsAt,
+  programStatusLeaseRenewsHookRow
 } from './program-status/hook-precedence'
 import { deferProgramStatusRecheck } from './program-status/program-status-recheck'
 import type { ProgramStatusFacet } from '../../../shared/program-status/facet'
@@ -234,6 +235,10 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
         reoffer: (retried) => this.ingestTerminalStatus(retried)
       })
     }
+    if (hookOwnsAgent && previous && programStatusLeaseRenewsHookRow(previous, event)) {
+      this.refreshTerminalStatusEvidence(previous, mutationBefore, { restatesHookRow: true })
+      return
+    }
     if (
       hookOwnsCommand ||
       hookOwnsAgent ||
@@ -269,12 +274,10 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
         agentSubagentsEqual(previous.payload.subagents, payload.subagents))
     ) {
       // An authority transfer must refresh enriched subscribers even for an identical payload.
-      this.refreshTerminalStatusEvidence(
-        previous,
-        mutationBefore,
-        mutationBefore !== undefined || event.renewsProgramStatusLease === true,
+      this.refreshTerminalStatusEvidence(previous, mutationBefore, {
+        emitEnrichedStatus: mutationBefore !== undefined || event.renewsProgramStatusLease === true,
         newRun
-      )
+      })
       return
     }
     // Terminal status carries no provider session; retain eligible cached identity without treating unknown as a mismatch (#10630).

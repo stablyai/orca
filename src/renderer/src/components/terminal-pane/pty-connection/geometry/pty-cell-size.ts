@@ -55,8 +55,12 @@ function deferDuringSuppression(terminal: Terminal, entry: Measurement): boolean
   return true
 }
 
-export function measurePtyCellSize(terminal: Terminal): PtyCellSize | undefined {
+export function measurePtyCellSize(terminal: Terminal, mode?: 'peek'): PtyCellSize | undefined {
   const cell = readCellSize(terminal)
+  // Spawn may adopt an existing PTY without applying this measurement.
+  if (mode === 'peek') {
+    return cell
+  }
   const entry = measurements.get(terminal)
   if (entry && cell && !deferDuringSuppression(terminal, entry)) {
     entry.cell = cell

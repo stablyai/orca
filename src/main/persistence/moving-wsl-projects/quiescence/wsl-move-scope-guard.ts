@@ -24,7 +24,7 @@ export class WslMoveProjectFencedError extends Error {
   constructor(hostDistro?: string | null) {
     super(
       hostDistro
-        ? `This project now runs on its ${hostDistro} WSL host, so its terminals open there. Use it on this computer again to open one here.`
+        ? `This project now runs on its ${hostDistro} WSL host. Open it from that host instead.`
         : 'This project is moving to its WSL host. Try again when the move finishes.'
     )
     this.name = 'WslMoveProjectFencedError'
@@ -157,7 +157,7 @@ export function assertWslMoveProjectWritable(
   ref: WslMoveProjectRef | null
 ): void {
   if (isWslMoveProjectBlocked(store, ref)) {
-    throw new WslMoveProjectFencedError()
+    throw new WslMoveProjectFencedError(wslMoveHostDistro(ref))
   }
 }
 
@@ -249,7 +249,7 @@ export function shouldDropWslMoveProjectUpdate(
     return false
   }
   if (!isPassiveWorkspaceUpdate(updates)) {
-    throw new WslMoveProjectFencedError()
+    throw new WslMoveProjectFencedError(wslMoveHostDistro(ref))
   }
   return true
 }
@@ -303,8 +303,9 @@ export function assertWslMoveWorkspaceWritable(
   store: ProjectStore | undefined,
   workspaceId: string | null | undefined
 ): void {
-  if (isWslMoveWorkspaceBlocked(store, workspaceId)) {
-    throw new WslMoveProjectFencedError()
+  const ref = workspaceId ? wslMoveProjectRefForWorkspace(workspaceId) : null
+  if (isWslMoveProjectBlocked(store, ref)) {
+    throw new WslMoveProjectFencedError(wslMoveHostDistro(ref))
   }
 }
 
@@ -321,15 +322,22 @@ export function withoutWslMovedFolderWorkspaces<T extends HostedRow & { id: stri
   return withoutHidden(folderWorkspaces, (folder) => ({ folderWorkspaceId: folder.id }))
 }
 
+/** Whether a committed move hides any retained local row; a cheap check before reading the catalog. */
+export function hasWslMoveHiddenRows(): boolean {
+  const fence = loaded?.view
+  if (!fence?.readable) {
+    return false
+  }
+  const { hidden } = fence.state
+  return hidden.repoIds.size > 0 || hidden.folderWorkspaceIds.size > 0
+}
+
 function withoutHidden<T extends HostedRow>(rows: T[], toRef: (row: T) => WslMoveProjectRef): T[] {
   const fence = loaded?.view
-  if (rows.length === 0 || !fence?.readable) {
+  if (rows.length === 0 || !fence?.readable || !hasWslMoveHiddenRows()) {
     return rows
   }
   const { hidden } = fence.state
-  if (hidden.repoIds.size === 0 && hidden.folderWorkspaceIds.size === 0) {
-    return rows
-  }
   return rows.filter((row) => !isLocalWslMoveRow(row) || !inScope(hidden, toRef(row)))
 }
 

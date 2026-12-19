@@ -15,7 +15,10 @@ import { eventually } from './structured-agent-session-queued-message-rig-provid
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
 import { childRecord } from '../../recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import { releaseIdleChatsOnOtherAccount } from '../structured-agent-session-account-switch'
-import { moveChatsToSelectedAccount } from '../structured-agent-session-saved-account-switch'
+import {
+  moveChatsToSelectedAccount,
+  noteChatNotMovedToAccount
+} from '../structured-agent-session-saved-account-switch'
 import { readAgentAccountSwitchFrame } from '../../../../../shared/native-chat/transcript/notices/agent-account-switch-notice'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
@@ -551,6 +554,21 @@ it('lets a running turn finish on its saved account, and keeps one note in the c
   expect(removed).not.toHaveBeenCalled()
   await select('account-a')
   expect(removed.mock.calls.map(([identity]) => identity)).toEqual([notes[0]![0]])
+
+  appended.mockClear()
+  const unlabeled = { target: () => 'account-b', email: () => null }
+  await moveChatsToSelectedAccount(chat.rig.host, 'claude', unlabeled, () => true)
+  // Padding alone would push the frame past its 16 KiB bound.
+  const reason = `${' '.repeat(16 * 1024)}R\n`
+  await noteChatNotMovedToAccount(chat.rig.host, { sessionId: SESSION, to: null, reason })
+  const frames = appended.mock.calls.map(
+    ([, body]) => body.kind === 'status' && readAgentAccountSwitchFrame(body.providerFrame)
+  )
+  const selected = { to: 'the selected account', toUnknown: true }
+  expect(frames).toEqual([
+    { ...selected, from: 'the previous account', fromUnknown: true },
+    { ...selected, reason: 'R' }
+  ])
 })
 
 it('replaces an idle agent whose latest turn hit a usage limit on the next send, even with no saved account selected', async () => {

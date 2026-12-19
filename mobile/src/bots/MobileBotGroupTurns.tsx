@@ -185,7 +185,7 @@ export function MobileBotGroupTurn({
   onReply: () => void
 }) {
   const readTurn = session?.groupTurnItems
-  const { turn, journalItems } = useMemo(
+  const { turn, journalItems, openerKeepsTurn } = useMemo(
     () => readBotGroupDisplayTurn(savedTurn, readTurn),
     [savedTurn, readTurn]
   )
@@ -294,6 +294,10 @@ export function MobileBotGroupTurn({
     ((header.hasSavedStatus || turn.revoked) && Boolean(groupId) && turn.frozenItems === undefined)
   if (quiet) {
     return null
+  }
+  // The post that opened this turn shows its end and reply.
+  if (openerKeepsTurn && !working) {
+    return line ? <MobileBotGroupPeerRequestLine message={line} fontScale={fontScale} /> : null
   }
   return (
     // Group turns keep the action sheet for every link; the phone's link setting isn't read here.

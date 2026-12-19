@@ -95,6 +95,15 @@ export function getDefaultMarkdownViewMode(
   return modes.includes('rich') ? 'rich' : 'source'
 }
 
+/** Only Monaco consumes line reveals; notebooks stay rich because their source is raw JSON. */
+export function lineRevealNeedsSourceView(filePath: string, language: string): boolean {
+  const viewLanguage = getEditorViewLanguage(filePath, language)
+  return (
+    viewLanguage !== 'notebook' &&
+    getMarkdownViewModes({ language: viewLanguage, mode: 'edit' }).includes('rich')
+  )
+}
+
 export function canOpenMarkdownPreview(target: MarkdownPreviewTarget): boolean {
   return target.language === 'markdown' && target.mode === 'edit'
 }

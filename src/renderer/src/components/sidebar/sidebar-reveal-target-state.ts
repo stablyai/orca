@@ -105,7 +105,7 @@ function ownerEntries(
 }
 
 // The sidebar's lineage is read only while a bot could list a worker: some bot, bots on, and
-// Hide bot workspaces on (the Projects list's own rule, useBotListedWorktreeIdentities).
+// Hide bot workspaces on (the Projects list's own rule, useBotHiddenWorktreeIdentities).
 function workerOwners(
   state: AppState,
   statuses: RuntimeStatuses,

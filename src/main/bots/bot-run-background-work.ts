@@ -7,7 +7,10 @@ import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
 } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { structuredAgentSessionTurnFailureLine } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
+import {
+  structuredAgentSessionTurnFailureDetail,
+  structuredAgentSessionTurnFailureLine
+} from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
 import type { LiveBackgroundWorkListener } from '../../shared/agent-status/child-work/agent-background-work'
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
@@ -101,7 +104,10 @@ export function resolveRunBackgroundWork(
       outcome: lastOutcome,
       message: replyOf(last.itemId, lastOutcome),
       ...(lastOutcome === 'failure'
-        ? { error: structuredAgentSessionTurnFailureLine(items, last.itemId) }
+        ? {
+            error: structuredAgentSessionTurnFailureLine(items, last.itemId),
+            providerDetail: structuredAgentSessionTurnFailureDetail(items, last.itemId)
+          }
         : {})
     }
   }

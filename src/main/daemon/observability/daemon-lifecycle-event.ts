@@ -1,6 +1,7 @@
 import {
   bucketDaemonLiveSessionCount,
   type DaemonReplaceReason,
+  type DaemonRespawnRefusalReason,
   type DaemonRetireReason
 } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
 import { track } from '../../telemetry/client'
@@ -31,4 +32,9 @@ export function trackDaemonRetired(reason: DaemonRetireReason): void {
     reason,
     live_session_count_bucket: bucketDaemonLiveSessionCount(null)
   })
+}
+
+// The wedge this counts emits no `retired` event, so without it a blocked host is invisible.
+export function trackDaemonRespawnRefused(reason: DaemonRespawnRefusalReason): void {
+  trackQuietly({ transition: 'respawn_refused', reason })
 }

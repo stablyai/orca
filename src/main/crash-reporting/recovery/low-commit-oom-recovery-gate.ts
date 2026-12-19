@@ -1,4 +1,5 @@
 import type { CrashReportDetailValue } from '../../../shared/crash-reporting/crash-reporting'
+import { isWindowsCommitLimitExitCode } from '../../../shared/crash-reporting/crash-report-exit-code'
 import { preGoneSystemMemoryDetails } from '../memory/pre-gone-host-memory'
 import { getSystemMemoryDetails, SYSTEM_MEMORY_KEY_PREFIX } from '../memory/system-memory-details'
 
@@ -44,9 +45,25 @@ function usablePreGoneCommitMB(sample: MemoryDetails, sincePreviousOomMs: number
   return availableCommitMB
 }
 
+function isLowCommitOomDeath(
+  details: Electron.RenderProcessGoneDetails,
+  platform: NodeJS.Platform
+): boolean {
+  if (details.reason === 'oom') {
+    return true
+  }
+  // Windows can report commit exhaustion as crashed with STATUS_COMMITMENT_LIMIT instead of oom.
+  return (
+    platform === 'win32' &&
+    details.reason !== 'launch-failed' &&
+    isWindowsCommitLimitExitCode(details.exitCode)
+  )
+}
+
 export function createLowCommitOomRecoveryGate(
   readPreGoneDetails: (now: number) => MemoryDetails = preGoneSystemMemoryDetails,
-  readGoneTimeDetails: () => MemoryDetails = getSystemMemoryDetails
+  readGoneTimeDetails: () => MemoryDetails = getSystemMemoryDetails,
+  platform: NodeJS.Platform = process.platform
 ): LowCommitOomRecoveryGate {
   let previousOomAt: number | null = null
   return {
@@ -54,8 +71,8 @@ export function createLowCommitOomRecoveryGate(
       const previous = previousOomAt
       if (
         // Only Windows swapFree measures available commit.
-        process.platform !== 'win32' ||
-        details.reason !== 'oom' ||
+        platform !== 'win32' ||
+        !isLowCommitOomDeath(details, platform) ||
         previous === null ||
         !Number.isFinite(now) ||
         now <= previous ||
@@ -84,7 +101,7 @@ export function createLowCommitOomRecoveryGate(
       }
     },
     recordRecoveredDeath: (details, goneAt) => {
-      if (details.reason === 'oom') {
+      if (isLowCommitOomDeath(details, platform)) {
         previousOomAt = goneAt
       }
     }

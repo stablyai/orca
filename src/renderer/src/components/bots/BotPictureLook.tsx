@@ -4,6 +4,7 @@ import { HangerIcon } from '@/components/icons/HangerIcon'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { ColorPicker } from '@/components/ui/color-picker'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { readPrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { BotMascotId } from '../../../../shared/bot-avatar'
@@ -43,7 +44,10 @@ function BotPictureColors({
     <div
       role="group"
       aria-label={t('bots.new.pictureColor', 'Background color')}
-      className="contents"
+      className={cn(
+        'mt-3 flex flex-wrap items-center justify-center gap-1.5 @min-[280px]:max-w-full',
+        isCustom ? 'max-w-38' : 'max-w-32'
+      )}
     >
       {BOT_AVATAR_COLORS.map((swatch) => (
         <button
@@ -129,7 +133,7 @@ function OutfitTile({
             color={color}
             face={look.face}
             outfit={look.outfit}
-            className="size-9 rounded-md"
+            className="aspect-square w-full rounded-md"
           />
         </button>
       </TooltipTrigger>
@@ -141,6 +145,18 @@ function OutfitTile({
 }
 
 const OUTFIT_GRID_COLUMNS = 5
+
+// Reduced motion skips the accordion's animationend event.
+function revealUnanimatedOutfits(node: HTMLDivElement | null): void {
+  if (!node || !readPrefersReducedMotion()) {
+    return
+  }
+  requestAnimationFrame(() => {
+    if (node.isConnected) {
+      node.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+  })
+}
 
 /** What the mascot wears: nothing, then each outfit, shown on the mascot itself. */
 function BotPictureOutfitGrid({
@@ -161,7 +177,7 @@ function BotPictureOutfitGrid({
     <div
       role="group"
       aria-label={t('bots.new.pictureOutfit', 'Outfit')}
-      className="mx-auto grid w-fit grid-cols-5 gap-2 p-1"
+      className="mx-auto grid w-full max-w-55 grid-cols-5 gap-2 p-1"
     >
       <OutfitTile
         id={id}
@@ -222,15 +238,20 @@ export function BotPictureLook({
     security: t('bots.new.outfitSecurity', 'Security')
   }
   return (
-    <Collapsible open={outfitsOpen} className="flex flex-col items-center">
-      {onColorChange ? (
-        <div className="mt-2 flex flex-wrap items-center justify-center gap-1">
-          <BotPictureColors color={color} onChange={onColorChange} />
-        </div>
-      ) : null}
+    <Collapsible open={outfitsOpen} className="@container flex flex-col items-center">
+      {onColorChange ? <BotPictureColors color={color} onChange={onColorChange} /> : null}
       {onOutfitChange ? (
-        <CollapsibleContent id={outfitsId} animation="height">
-          <div className="pt-1">
+        <CollapsibleContent
+          id={outfitsId}
+          animation="height"
+          className="w-full scroll-mb-2"
+          onAnimationEnd={(event) => {
+            if (outfitsOpen) {
+              event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+            }
+          }}
+        >
+          <div ref={revealUnanimatedOutfits} className="scroll-mb-2 pt-2">
             <BotPictureOutfitGrid
               id={id}
               color={color}

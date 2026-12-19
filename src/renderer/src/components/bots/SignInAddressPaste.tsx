@@ -1,3 +1,4 @@
+import { useRequiredField } from '@/components/ui/field-error'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -45,8 +46,11 @@ export function SignInAddressPaste({
       setAddress(refusal.address)
     }
   }
-  const refused = refusal?.why ?? null
+  const addressError = useRequiredField(address, refusal?.why)
   const finish = () => {
+    if (busy || !addressError.validate()) {
+      return
+    }
     const tried = address
     setBusy(true)
     setRefusal(null)
@@ -59,7 +63,7 @@ export function SignInAddressPaste({
     <div className="mt-2 space-y-1.5">
       <p className="text-xs text-muted-foreground">{hint}</p>
       <form
-        className="flex items-center gap-1.5"
+        className="flex flex-col gap-2"
         onSubmit={(event) => {
           event.preventDefault()
           finish()
@@ -68,23 +72,19 @@ export function SignInAddressPaste({
         <Input
           variant="code"
           density="compact"
+          {...addressError.props}
           value={address}
           onChange={(event) => {
             setAddress(event.target.value)
             setRefusal(null)
           }}
-          aria-invalid={refused !== null}
           aria-label={t('components.bots.toolSignIn.address', 'Address')}
         />
-        <Button type="submit" variant="outline" size="xs" disabled={busy || !address.trim()}>
+        {addressError.hint}
+        <Button type="submit" variant="outline" size="xs" className="self-end" disabled={busy}>
           {t('components.bots.toolSignIn.finish', 'Finish')}
         </Button>
       </form>
-      {refused ? (
-        <p role="alert" className="text-xs text-destructive">
-          {refused}
-        </p>
-      ) : null}
     </div>
   )
 }

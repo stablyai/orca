@@ -22,6 +22,11 @@ const subscriptions = () => vi.mocked(hostBotStore.subscribeHostBots).mock.calls
 let botAvatarRenders = 0
 const mounted: ReactTestRenderer[] = []
 
+vi.mock('../messages/MobileNativeChatEventSheet', () => ({
+  // Like the drawer, its content draws only while it shows.
+  MobileNativeChatEventSheet: ({ visible, children }: { visible: boolean; children: unknown }) =>
+    visible ? children : null
+}))
 vi.mock('react-native', () => vi.importActual('react-native-web'))
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: async () => null }

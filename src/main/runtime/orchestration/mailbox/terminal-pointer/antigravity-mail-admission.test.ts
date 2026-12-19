@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator'
 import { antigravityComposerHoldsDraft } from '../../../../../shared/terminal/input/antigravity-composer'
-import { AntigravityDiscoveryRetries } from '../../../terminal/wait/antigravity-mail-readiness'
+import { StatuslessAgentDiscoveryRetries } from '../../../terminal/wait/statusless-agent-mail-readiness'
 import {
   createBoundRun,
   createDatabase,
@@ -534,7 +534,7 @@ it('scopes delayed reservations to their own mailbox when one terminal coordinat
 })
 
 it('ignores stale discovery completions after a newer attempt replaces them', () => {
-  const retries = new AntigravityDiscoveryRetries()
+  const retries = new StatuslessAgentDiscoveryRetries()
   const firstMap = new Map([['run:a', new Set(['question'])]])
   const secondMap = new Map([['run:b', new Set(['heartbeat'])]])
 

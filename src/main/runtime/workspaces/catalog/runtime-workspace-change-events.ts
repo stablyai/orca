@@ -1,3 +1,4 @@
+import { markWorktreeCatalogRefreshAnnounced } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import type { RuntimeWorktreeLifecycleEvent } from '../lifecycle/worktree-lifecycle-event'
 import type { AutomationsChangedPayload } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
@@ -27,6 +28,9 @@ export abstract class RuntimeWorkspaceChangeEvents extends NativeChatLaunchDraft
   ): void {
     if (options?.invalidateGitScans !== false) {
       runWorktreeChangeInvalidators(repoId)
+      if (!options?.sortOrderOnly) {
+        markWorktreeCatalogRefreshAnnounced(repoId)
+      }
     }
     // Invalidators already ran above when requested; avoid running them a second time in the window notifier.
     const desktop = this.notifier ?? this.catalogDesktopSink

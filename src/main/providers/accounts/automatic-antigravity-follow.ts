@@ -1,3 +1,4 @@
+import { UNNAMED_LOGIN } from '../../antigravity/agy-login-key'
 import { savedChatAuthIsPersonal } from '../../antigravity/antigravity-chat-route'
 import { antigravitySignInHoldsNativeLogin } from '../../antigravity/antigravity-chat-sign-in'
 import {
@@ -22,6 +23,7 @@ export function followAgyHostMove(
     if (
       !target ||
       !from ||
+      from === UNNAMED_LOGIN ||
       from.startsWith('auth:') ||
       target === from ||
       !deps.isAgyHost() ||

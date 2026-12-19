@@ -29,11 +29,8 @@ const options: BranchPickerOptions = {
   branch: 'main',
   context: { target: { kind: 'local' }, worktreeId: 'wt', worktreePath: '/repo' },
   repoId: 'repo',
-  hostId: 'local',
   hostLabel: 'This computer',
   workspaceLabel: 'repo',
-  workspaces: new Map(),
-  onOpenWorkspace: () => {},
   onSwitched: () => {}
 }
 

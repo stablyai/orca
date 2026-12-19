@@ -1,6 +1,6 @@
 // A person's call to a relayed WSL host waits through the host's wake (20-25 s), listed idle or
 // not, and outlasting even that is answered in words. Only a person's call waits longer (E9).
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { toRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
@@ -92,6 +92,7 @@ beforeEach(() => {
   timesOut.value = false
   failure.value = null
 })
+afterEach(clearRelayedWslHostIdleMarksForTests)
 
 describe('a call to a relayed WSL host its machine lists idle', () => {
   it('waits through the wake for a person’s call', async () => {

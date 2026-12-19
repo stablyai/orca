@@ -30,8 +30,11 @@ function moveClaims(
   }
   for (const claim of claims) {
     const resolved = getWindowMoveDestinations(claim)
-    if (!resolved || resolved.currentOwnerWindowKey !== currentWindowKey()) {
+    if (!resolved) {
       return
+    }
+    if (resolved.currentOwnerWindowKey !== currentWindowKey()) {
+      return claim.kind === 'workspace' ? Promise.resolve(false) : undefined
     }
     if (
       target === null

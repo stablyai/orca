@@ -214,7 +214,7 @@ export function startCodexTerminalStopProbe(
   })
 }
 
-/** Ends backgrounded commands without a process ID that Codex no longer lists (openai/codex#53488). */
+/** Ends backgrounded commands that Codex no longer lists (openai/codex#53488). */
 export function settleCodexUnprovenCommands(
   sessions: ReadonlyMap<string, CodexSession>,
   sessionId: string,
@@ -226,7 +226,10 @@ export function settleCodexUnprovenCommands(
       .then((terminals) => {
         // A Codex that can't list terminals can't prove any command ended.
         if (terminals && sessions.get(sessionId) === session && !session.ended) {
-          const listed = new Set(terminals.flatMap(({ itemId }) => itemId ?? []))
+          const listed = {
+            itemIds: new Set(terminals.flatMap(({ itemId }) => itemId ?? [])),
+            processIds: new Set(terminals.map(({ processId }) => processId))
+          }
           session.backgroundTasks.endUnlisted(threadId, itemIds, listed)
           session.backgroundTasks.publishChildWork()
         }

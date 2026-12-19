@@ -47,8 +47,6 @@ type GitHubWorkItemByOwnerRepoLookupArgs = GitHubWorkItemLookupArgs & {
   type: 'issue' | 'pr'
   /** One light call for hover cards; older hosts ignore it. */
   preview?: boolean
-  /** An automatic re-check: the host reads only within its PR refresh budget and cadence. */
-  budgeted?: boolean
   accepts?: () => boolean
   rpcOptions?: Parameters<typeof callRuntimeRpc>[3]
 }
@@ -163,8 +161,7 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
             ...(args.host ? { host: args.host } : {}),
             number: args.number,
             type: args.type,
-            ...(args.preview ? { preview: true } : {}),
-            ...(args.budgeted ? { budgeted: true } : {})
+            ...(args.preview ? { preview: true } : {})
           },
           {
             timeoutMs: 30_000,
@@ -191,8 +188,7 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
           ...(args.host ? { host: args.host } : {}),
           number: args.number,
           type: args.type,
-          ...(args.preview ? { preview: true } : {}),
-          ...(args.budgeted ? { budgeted: true } : {})
+          ...(args.preview ? { preview: true } : {})
         })
   if (args.accepts?.() === false) {
     return null

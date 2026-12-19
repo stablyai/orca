@@ -102,8 +102,9 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
         waiting ? `, ${t('chat.agentMessage.row.notSentYet', 'not sent yet')}` : ''
       }`}
       timestamp={waiting ? null : message.timestamp}
-      disclosureKey={`agent-message:${message.queuedMessageId ?? message.id}`}
       fontScale={fontScale}
+      sheetTitle={spokenNames}
+      sheetSubtitle={countLabel}
       onLongPress={onLongPress}
       preview={(open) => [open ? '' : singleSenderPreview, countLabel].filter(Boolean).join(' · ')}
       details={

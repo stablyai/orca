@@ -7,6 +7,8 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatUiNarrowRelativeTime } from '@/i18n/relative-time-format'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
+import { automationRunVisibleProviderDetail } from '../../../../shared/automations/history/automation-run-content'
+import { NativeChatDetailsDisclosure } from '../native-chat/messages/diagnostics/NativeChatProviderDetails'
 
 // Reuse one formatter across run cells; per-cell construction dominates large-history rendering.
 const AUTOMATION_DATE_TIME_OPTIONS: Intl.DateTimeFormatOptions = {
@@ -145,26 +147,60 @@ export function AutomationRunErrorNotice({
   label,
   error,
   action,
+  details,
   className
 }: {
   label: string
   error: string
   /** The one step that fixes this failure, when there is one. */
   action?: React.ReactNode
+  /** More about the failure, collapsed under its sentence. */
+  details?: React.ReactNode
   className?: string
 }): React.JSX.Element {
   return (
     <div
       role="alert"
       className={cn(
-        'flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive',
+        'flex flex-col gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive',
         className
       )}
     >
-      <span className="min-w-0 flex-1 wrap-anywhere">
-        <span className="font-medium">{label}</span> {error}
-      </span>
-      {action}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="min-w-0 flex-1 wrap-anywhere">
+          <span className="font-medium">{label}</span> {error}
+        </span>
+        {action}
+      </div>
+      {details}
+    </div>
+  )
+}
+
+/** A failed run's provider error, collapsed under its banner; nothing when the banner or Output
+ *  already shows it. */
+export function AutomationRunProviderDetails({
+  run,
+  shown
+}: {
+  run: Pick<AutomationRun, 'providerDetail' | 'outputSnapshot' | 'precheckResult'>
+  shown: string | null
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const detail = automationRunVisibleProviderDetail(run, shown)
+  if (!detail) {
+    return null
+  }
+  return (
+    <div className="min-w-0">
+      <NativeChatDetailsDisclosure
+        summary={t('components.native-chat.notices.details', 'Details')}
+        bodyClassName="break-words"
+      >
+        {/^(?:api\s+)?error\b/i.test(detail)
+          ? detail
+          : t('automations.runFailures.providerDetail', 'Error: {{detail}}', { detail })}
+      </NativeChatDetailsDisclosure>
     </div>
   )
 }

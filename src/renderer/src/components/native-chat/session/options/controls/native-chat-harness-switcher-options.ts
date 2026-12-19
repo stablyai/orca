@@ -23,6 +23,7 @@ import {
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { codexPickerOffersEffort } from './native-chat-harness-switcher-effort'
 
 /** Composer-side summary of a picked target agent before the next send commits the switch. */
 export type NativeChatComposerPickedSwitch = {
@@ -86,18 +87,24 @@ export function harnessSwitcherValue(
   return { agent, surface: 'chat', choices: { ...(model ? { model } : {}), options } }
 }
 
-/** A pick of the running agent applied live, model first so its levels apply to it. Levels its
- *  session has no row for are dropped, as main's live picker drops them. */
+/** Apply the running agent's picks model first so its levels apply to it. */
 export function liveHarnessPick(
   picked: Record<string, string> | undefined,
-  live: readonly SessionOptionDescriptor[]
+  live: readonly SessionOptionDescriptor[],
+  entry: AgentPickerEntry | undefined,
+  modelPicked = false
 ): [SessionOptionDescriptor, SessionOptionValue][] {
   return Object.entries(picked ?? {})
     .filter(([id]) => PICKED_IDS.has(id))
     .sort(([a], [b]) => Number(b === 'model') - Number(a === 'model'))
     .flatMap(([id, value]) => {
       const row = live.find((candidate) => candidate.id === id)
-      if (!row?.settable || row.action || descriptorValue(row) === value) {
+      // Why: a picked model passes even when shown; the popover's set writes it only if default or unknown.
+      const repick = modelPicked && id === 'model'
+      if (!row || row.action || (descriptorValue(row) === value && !repick)) {
+        return []
+      }
+      if (!row.settable && !codexPickerOffersEffort(entry, live, picked, row)) {
         return []
       }
       return [[row, row.kind.type === 'boolean' ? value === 'true' : value]]

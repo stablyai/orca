@@ -1,3 +1,4 @@
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
@@ -82,9 +83,12 @@ export function SlackConfigTokenForm({
     awaitingCopy.current = null
     reads.current++
   }
+  const [attempted, setAttempted] = useSubmitAttempt()
+  const tokenError = useFieldError(attempted && !trimmed)
   const send = (value: string): void => {
     cancelClipboardRead()
     setAccessPasted(false)
+    setAttempted(false)
     setToken('')
     onSubmit(value)
   }
@@ -100,6 +104,7 @@ export function SlackConfigTokenForm({
         setToken(text.trim())
       }
     } else if (kind === 'access') {
+      setAttempted(false)
       setToken('')
       setAccessPasted(true)
     }
@@ -181,8 +186,10 @@ export function SlackConfigTokenForm({
       placeholder={compact ? `${SLACK_CONFIG_REFRESH_TOKEN_PREFIX}…` : undefined}
       autoComplete="off"
       spellCheck={false}
+      aria-invalid={error !== null || accessPasted}
+      {...tokenError.props}
       value={token}
-      aria-invalid={error !== null}
+
       onChange={(event) => {
         // What is typed wins over a clipboard read still pending.
         reads.current++
@@ -197,11 +204,7 @@ export function SlackConfigTokenForm({
     />
   )
   const submit = (
-    <Button
-      type="submit"
-      variant={inlineSubmit ? 'outline' : 'default'}
-      disabled={busy || !trimmed}
-    >
+    <Button type="submit" variant={inlineSubmit ? 'outline' : 'default'} disabled={busy}>
       {submitLabel}
     </Button>
   )
@@ -211,6 +214,7 @@ export function SlackConfigTokenForm({
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
+        setAttempted(true)
         if (!trimmed || busy) {
           return
         }
@@ -264,6 +268,7 @@ export function SlackConfigTokenForm({
           <div className={inlineSubmit ? 'min-w-0 flex-1' : undefined}>{field}</div>
           {inlineSubmit ? submit : null}
         </div>
+        {tokenError.hint}
         {accessPasted ? (
           <p className="text-xs text-destructive">
             {t(

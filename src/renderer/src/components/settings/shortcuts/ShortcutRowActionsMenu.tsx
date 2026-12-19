@@ -127,10 +127,8 @@ export function ShortcutRowActionButtons({
 
 const SHORTCUT_ROW_NARROW_BREAKPOINT_PX = 416
 
-type ShortcutRowMenuActionId = 'append' | 'reset' | 'disable' | 'remove'
-
 type ShortcutRowMenuAction = {
-  id: ShortcutRowMenuActionId
+  id: 'append' | 'reset' | 'disable' | 'remove'
   label: string
 }
 
@@ -205,44 +203,35 @@ export function ShortcutRowActionsMenu({
     [onMenuOpen]
   )
 
-  const handleCloseAutoFocus = useCallback(
-    (event: Event): void => {
-      // Appending a shortcut focuses the new recorder slot; don't pull focus back to the trigger.
-      if (pendingFocusTransferRef.current) {
-        pendingFocusTransferRef.current = false
-        event.preventDefault()
-        return
-      }
-      if (wideClosePendingRef.current) {
-        wideClosePendingRef.current = false
-        event.preventDefault()
-        onWideCloseFocus?.()
-      }
-    },
-    [onWideCloseFocus]
-  )
+  const handleCloseAutoFocus = (event: Event): void => {
+    const appending = pendingFocusTransferRef.current
+    const wide = wideClosePendingRef.current
+    pendingFocusTransferRef.current = false
+    wideClosePendingRef.current = false
+    if (event.defaultPrevented || (!appending && !wide)) {
+      return
+    }
+    event.preventDefault()
+    // Appending a shortcut gives focus to the new recorder slot.
+    if (!appending) {
+      onWideCloseFocus?.()
+    }
+  }
 
-  const handleSelectAction = useCallback(
-    (actionId: ShortcutRowMenuActionId): void => {
-      if (actionId === 'append') {
-        pendingFocusTransferRef.current = true
-        onAppend()
-        return
+  const handleSelectAction = (actionId: ShortcutRowMenuAction['id']): void => {
+    if (actionId === 'append') {
+      pendingFocusTransferRef.current = true
+      onAppend()
+    } else if (actionId === 'reset') {
+      if (triggerRef.current) {
+        onReset(triggerRef.current)
       }
-      if (actionId === 'reset') {
-        if (triggerRef.current) {
-          onReset(triggerRef.current)
-        }
-        return
-      }
-      if (actionId === 'disable') {
-        onDisable()
-        return
-      }
+    } else if (actionId === 'disable') {
+      onDisable()
+    } else {
       onRemove()
-    },
-    [onAppend, onDisable, onRemove, onReset]
-  )
+    }
+  }
 
   const items: ShortcutRowMenuAction[] = []
   if (canAppend) {

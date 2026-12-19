@@ -73,7 +73,7 @@ export async function startSystemSshLoopbackRoute(
   signal?: AbortSignal
 ): Promise<SystemSshLoopbackRoute> {
   signal?.throwIfAborted()
-  const admission = await admitSystemSshLoopbackRoute(target, options)
+  const admission = await admitSystemSshLoopbackRoute(target, options, signal)
   if (!admission.admitted) {
     throw new Error(`System SSH loopback route skipped: ${admission.reason}`)
   }

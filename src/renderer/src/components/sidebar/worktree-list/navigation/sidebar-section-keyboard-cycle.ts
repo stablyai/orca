@@ -149,3 +149,14 @@ export function isSidebarCycleOriginCurrent(
 ): boolean {
   return from.worktreeId === now.worktreeId && from.executionHostId === now.executionHostId
 }
+
+const PREVIEW_COMMIT_FIRST_REPEAT_MS = 120
+const PREVIEW_COMMIT_MIN_MS = 50
+const PREVIEW_COMMIT_MAX_MS = 200
+
+// macOS can drop keyup while Cmd is held, so a missed repeat commits the preview.
+export function sidebarPreviewCommitDelay(lastRepeatAt: number | null, now: number): number {
+  return lastRepeatAt === null
+    ? PREVIEW_COMMIT_FIRST_REPEAT_MS
+    : Math.min(PREVIEW_COMMIT_MAX_MS, Math.max(PREVIEW_COMMIT_MIN_MS, (now - lastRepeatAt) * 1.5))
+}

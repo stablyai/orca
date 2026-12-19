@@ -45,9 +45,13 @@ describe.skipIf(process.platform !== 'linux')('shared Codex lease process scan',
     const launcher = await fakeLauncher(
       `${ENV}=${lease} /bin/sleep 30 & ${ENV}=someone-else /bin/sh -c 'sleep 30; :' ${ENV}=${lease} & wait`
     )
-    const scan = () => scanCodexLeaseProcesses(ENV, launcher)
-    await expect.poll(async () => (await scan())?.tagged('someone-else').length ?? 0).toBe(2)
-    expect((await scan())?.tagged(lease)).toHaveLength(1)
+    // Siblings can reach exec in either order. Require all three processes in the same scan.
+    await expect
+      .poll(async () => {
+        const scan = await scanCodexLeaseProcesses(ENV, launcher)
+        return { lease: scan?.tagged(lease).length, other: scan?.tagged('someone-else').length }
+      })
+      .toEqual({ lease: 1, other: 2 })
   })
 
   it('attributes a command that cleared its environment to the chat whose command started it', async () => {

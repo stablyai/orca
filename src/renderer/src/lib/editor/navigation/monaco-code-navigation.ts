@@ -1,6 +1,7 @@
 import type * as Monaco from 'monaco-editor'
 import { useAppStore } from '@/store/index'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
 import { areSameFilePaths } from './definition-candidate-ranking'
 import { extractImportSpecifierAtColumn } from './import-path-resolver'
 import {
@@ -93,7 +94,7 @@ function openCrossFileDefinition(
     if (!fileId) {
       return
     }
-    if (language === 'markdown') {
+    if (lineRevealNeedsSourceView(target.filePath, language)) {
       state.setMarkdownViewMode(fileId, 'source')
     }
 

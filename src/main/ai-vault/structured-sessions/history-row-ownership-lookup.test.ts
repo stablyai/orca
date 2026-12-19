@@ -17,6 +17,7 @@ function ownedSession(
     provider,
     providerSessionId,
     wslDistro: null,
+    leaseNeverAcquired: false,
     ownerObservation: {
       claimStatus: 'released',
       handoffStage: null,

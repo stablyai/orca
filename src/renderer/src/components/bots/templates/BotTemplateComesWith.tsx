@@ -50,7 +50,7 @@ function Row({
   mono?: boolean
 }): React.JSX.Element {
   return (
-    <li className="grid grid-cols-[16px_minmax(0,1fr)_auto] items-start gap-x-3 border-b border-border/60 py-2.5 last:border-b-0">
+    <li className="grid grid-cols-[16px_minmax(0,1fr)_fit-content(40%)] items-start gap-x-3 border-b border-border/60 py-2.5 last:border-b-0">
       <span className="mt-0.5 text-muted-foreground" aria-hidden>
         {icon}
       </span>
@@ -60,7 +60,7 @@ function Row({
         </span>
         {line ? <span className="block text-xs text-muted-foreground">{line}</span> : null}
       </span>
-      {state ? <span className="text-xs">{state}</span> : null}
+      {state ? <span className="text-right text-xs">{state}</span> : null}
     </li>
   )
 }

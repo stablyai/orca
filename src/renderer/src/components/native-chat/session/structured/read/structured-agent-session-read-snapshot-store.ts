@@ -141,6 +141,8 @@ export function createReadOwnerStaging({
   let stageTimer: ReturnType<typeof setTimeout> | null = null
   let stageCurrentSeen = false
   let stageDeadline = 0
+  let stageRun = 0
+  let stagePendingWaits = 0
   const clearStageTimer = (): void => {
     if (stageTimer !== null) {
       clearTimeout(stageTimer)
@@ -149,6 +151,8 @@ export function createReadOwnerStaging({
   }
   const releaseStaging = (markHeldDrawn = true): void => {
     clearStageTimer()
+    stageRun++
+    stagePendingWaits = 0
     if (markHeldDrawn && store.isStaging()) {
       // Flush coalesced live-tail frames into this staged commit; keep stageCurrentSeen set so apply() cannot re-arm stageTimer.
       stageCurrentSeen = true
@@ -167,18 +171,20 @@ export function createReadOwnerStaging({
     }, delayMs)
   }
   const beginStaging = (): void => {
+    stageRun++
+    stagePendingWaits = 0
     stageCurrentSeen = false
     stageDeadline = Date.now() + CATCHUP_STAGE_CAP_MS
     store.beginStaging()
     armStageTimer(CATCHUP_STAGE_CAP_MS)
   }
-  const apply: typeof store.apply = (action) => {
-    store.apply(action)
-    if (store.isStaging() && action.type === 'older-page') {
-      releaseStaging(true)
-      return
-    }
-    if (store.isStaging() && !stageCurrentSeen && store.getWorkingSnapshot().current) {
+  const armCurrentRelease = (): void => {
+    if (
+      store.isStaging() &&
+      !stageCurrentSeen &&
+      stagePendingWaits === 0 &&
+      store.getWorkingSnapshot().current
+    ) {
       stageCurrentSeen = true
       const remaining = Math.min(
         STRUCTURED_AGENT_SESSION_CLIENT_COALESCE_MS,
@@ -191,5 +197,35 @@ export function createReadOwnerStaging({
       }
     }
   }
-  return { beginStaging, releaseStaging, apply }
+  const apply: typeof store.apply = (action) => {
+    store.apply(action)
+    if (store.isStaging() && action.type === 'older-page') {
+      releaseStaging(true)
+      return
+    }
+    armCurrentRelease()
+  }
+  const waitForStaging = (ready: Promise<void> | null): void => {
+    if (!ready || !store.isStaging()) {
+      return
+    }
+    const run = stageRun
+    stagePendingWaits++
+    if (stageCurrentSeen) {
+      stageCurrentSeen = false
+      const remainingCap = Math.max(0, stageDeadline - Date.now())
+      if (remainingCap === 0) {
+        releaseStaging(true)
+        return
+      }
+      armStageTimer(remainingCap)
+    }
+    void ready.finally(() => {
+      if (run === stageRun && store.isStaging()) {
+        stagePendingWaits--
+        armCurrentRelease()
+      }
+    })
+  }
+  return { beginStaging, releaseStaging, apply, waitForStaging }
 }

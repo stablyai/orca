@@ -2,6 +2,7 @@ import type { Client as SshClient, ConnectConfig, KeyboardInteractiveCallback, P
 import { loadSsh2 } from './ssh2-module-load'
 import { CONNECT_TIMEOUT_MS, SSH_CREDENTIAL_TIMEOUT_MS } from '../connection/ssh-connection-timing'
 import { createCancelledConnectAttemptError } from '../connection/reconnect/ssh-connect-attempt-cancellation'
+import { withMultiAddressConnectDetail } from '../connection/multi-address-connect-error'
 import type { HostKeyVerificationError } from '../host-keys/ssh-host-key-decision'
 import { SSH2_STARTUP_TIMEOUT_MESSAGE } from '../../../shared/remote-runtime/ssh/ssh-network-failure-vocabulary'
 
@@ -141,7 +142,8 @@ export function runSsh2Handshake(config: ConnectConfig, host: Ssh2HandshakeHost)
     }
 
     // LoginGraceTime drops must not close/reopen an active prompt; the user's answer is cached for retry.
-    const onStartupError = (err: Error): void => {
+    const onStartupError = (socketError: Error): void => {
+      const err = withMultiAddressConnectDetail(socketError)
       if (keyboardInteractiveAnswer && !settled) {
         const fail = (): void => failStartup(err)
         void keyboardInteractiveAnswer.then(fail, fail)

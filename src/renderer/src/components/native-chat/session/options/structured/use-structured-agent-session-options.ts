@@ -206,7 +206,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     )
   const fullSessionSupport = { ...sessionSupport, steerInterrupts }
   return {
-    conversationCommands: support?.commands ?? [],
+    conversationCommands: support?.commands,
     compactInstructions: support?.compactInstructions === true,
     /** Absent unless this host and session can change the goal. */
     accountUsage: support?.accountUsage,

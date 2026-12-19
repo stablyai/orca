@@ -274,7 +274,7 @@ describe('botChatFor connector ownership across bots', () => {
       { kind: 'bot', botId: BOT_B },
       { deliveryId: 'del-ask-2', choice }
     )
-    expect(crossBotPress).toEqual({ outcome: 'accepted' })
+    expect(crossBotPress).toEqual({ outcome: 'refused', reason: 'prompt_unsupported' })
     expect(pressItemAsk).toHaveBeenCalledTimes(1)
     expect(open).not.toHaveBeenCalled()
   })

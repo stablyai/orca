@@ -6,30 +6,23 @@ import { isJournalSqlSourceContentFailure } from './journal-sql-failure'
 import { isJournalReaderReplyLimitFailure } from './journal-sql-reader-reply-limit'
 import { isDiskAlmostFull } from '../../../shared/diagnostics/perf-notice-signals'
 import { storageCapacityErrorCode } from '../../../shared/errors/storage-capacity-error'
+import {
+  isJournalConversionStorageError,
+  JournalConversionStorageError
+} from './journal-conversion-storage-error'
 
 const CONVERSION_EXPANSION = 1.5
-
-export class JournalConversionStorageError extends Error {
-  /** `skipped` for one chat whose estimate (`needed` bytes) doesn't fit: the pass goes on. */
-  constructor(
-    readonly skipped = false,
-    readonly needed = 0
-  ) {
-    super('journal conversion deferred for storage')
-    this.name = 'JournalConversionStorageError'
-  }
-}
-
-export function isJournalConversionStorageError(
-  error: unknown
-): error is JournalConversionStorageError {
-  return error instanceof JournalConversionStorageError
-}
 
 /** What idle maintenance drives: conversions, and the storage backoff that pauses them. */
 export type JournalBackgroundConversions = Pick<
   JournalSqlConversions,
-  'ensure' | 'compareLegacyChats' | 'deferred' | 'resumed' | 'passCompleted' | 'deferPass'
+  | 'ensure'
+  | 'rememberListedHead'
+  | 'compareLegacyChats'
+  | 'deferred'
+  | 'resumed'
+  | 'passCompleted'
+  | 'deferPass'
 >
 
 type ChatSize = { sizedAt: string; measured: number; used: number }
@@ -37,11 +30,8 @@ type ChatSize = { sizedAt: string; measured: number; used: number }
 type Conversion = { promotion: AbortController; result: Promise<string | null> }
 
 function warnLegacy(step: string, sessionId: string, error: unknown): void {
-  console.warn(
-    `[agent-session-journal] ${step} a chat an older Orca saved failed`,
-    sessionId,
-    error
-  )
+  const message = `[agent-session-journal] ${step} a chat an older Orca saved failed`
+  console.warn(message, sessionId, error)
 }
 
 /** One lock per chat, shared by background work and opens; promotion wakes a paused conversion. */
@@ -104,17 +94,7 @@ export class JournalSqlConversions {
       promotion.abort()
     }
     const result = this.convert(sessionId, promotion.signal)
-      .then((epoch) => {
-        this.sizes.delete(sessionId)
-        this.skippedSizes.delete(sessionId)
-        if (epoch !== null) {
-          this.rememberReady(sessionId, epoch)
-        }
-        for (const listener of this.copiedListeners) {
-          listener(sessionId)
-        }
-        return epoch
-      })
+      .then((epoch) => this.recordCopy(sessionId, epoch))
       .catch((error: unknown) => {
         const full = isJournalConversionStorageError(error)
           ? !error.skipped
@@ -142,6 +122,29 @@ export class JournalSqlConversions {
       })
     this.pending.set(sessionId, { promotion, result })
     return result
+  }
+
+  /** A foreground open or fork may already have a newer head. Join an in-flight copy as usual. */
+  rememberListedHead(sessionId: string, epoch: string): boolean {
+    if (this.closed || this.pending.has(sessionId)) {
+      return false
+    }
+    if (!this.ready.has(sessionId)) {
+      this.recordCopy(sessionId, epoch)
+    }
+    return true
+  }
+
+  private recordCopy(sessionId: string, epoch: string | null): string | null {
+    this.sizes.delete(sessionId)
+    this.skippedSizes.delete(sessionId)
+    if (epoch !== null) {
+      this.rememberReady(sessionId, epoch)
+    }
+    for (const listener of this.copiedListeners) {
+      listener(sessionId)
+    }
+    return epoch
   }
 
   /** Whether background conversion waits out a storage backoff. */

@@ -3,6 +3,12 @@ import { activateAndRevealWorkspaceWithOutcome } from '@/lib/workspace/activatio
 import { getRelativePathInsideRoot } from '@/lib/path'
 import { isWorkspaceSelected } from '@/lib/workspace/ownership/active-workspace-host'
 import {
+  currentWindowKey,
+  isCurrentTabWindowWorkspace,
+  ownerWindowKeyOfWorkspace,
+  workspaceRefForRenderer
+} from '@/lib/workspace/ownership/window-ownership-client'
+import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
@@ -60,8 +66,22 @@ export async function openDetectedFolder(args: FolderOpenArgs): Promise<void> {
     return
   }
   if (hostWorkspaceFile) {
+    const { worktreeId, executionHostId, absolutePath } = hostWorkspaceFile
     if (isHostWorkspaceRoot(hostWorkspaceFile)) {
       revealHostWorkspaceRoot(hostWorkspaceFile)
+    } else if (
+      ownerWindowKeyOfWorkspace(worktreeId, executionHostId) !== currentWindowKey() &&
+      !isCurrentTabWindowWorkspace(worktreeId, executionHostId)
+    ) {
+      const result = await window.api.ownership
+        ?.select(workspaceRefForRenderer(worktreeId, executionHostId), {
+          focus: true,
+          revealFolderPath: absolutePath
+        })
+        .catch(() => null)
+      if (!result?.ok) {
+        onFailure({ verdict: 'unavailable' })
+      }
     } else {
       revealFolderInWorktree(
         hostWorkspaceFile.worktreeId,

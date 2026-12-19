@@ -3,7 +3,10 @@ import { dirname } from 'node:path'
 import { MessageChannelMain, utilityProcess, type UtilityProcess } from 'electron'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
-import { resolveDesktopBunAotRuntimePath } from '../../shared/runtime/desktop-bun-aot-runtime'
+import {
+  desktopAppResourcesPathEnv,
+  resolveDesktopBunAotRuntimePath
+} from '../../shared/runtime/desktop-bun-aot-runtime'
 import { deleteEnvKeys } from '../../shared/runtime/install-sibling-require'
 import { buildOrcaInternalChildArgs } from '../../shared/runtime/orcad-internal-child'
 import { createBackendParentIpcBridge } from '../backend/backend-ipc-port'
@@ -53,7 +56,8 @@ export function spawnBackendChild(args: {
 }) {
   const msg = backendRoleMessages(args.role)
   const { port1, port2 } = new MessageChannelMain()
-  const desktopAotRuntime = resolveDesktopBunAotRuntimePath()
+  // Desktop Bun AOT bundles only the production usage role; dev runtime role falls back to Electron utilityProcess.
+  const desktopAotRuntime = args.role === 'usage' ? resolveDesktopBunAotRuntimePath() : null
   const entry = resolveWorkerThreadEntryPath(
     currentWorkerEntryLayout(__dirname),
     'backend-entry.js'
@@ -66,7 +70,11 @@ export function spawnBackendChild(args: {
           cwd: dirname(desktopAotRuntime),
           stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
           env: (() => {
-            const env = { ...process.env, ...withInheritedWorkerCompileCacheEnv().env }
+            const env = {
+              ...process.env,
+              ...withInheritedWorkerCompileCacheEnv().env,
+              ...desktopAppResourcesPathEnv()
+            }
             deleteEnvKeys(env, ['BUN_OPTIONS', 'BUN_BE_BUN'])
             return env
           })()

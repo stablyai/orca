@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import type { UiLanguage } from '../../../../shared/i18n/ui-language'
 import { buildSettingsNavigationMetadata } from '@/components/settings/navigation/useSettingsNavigationMetadata'
+import { SETTINGS_PAGES } from '@/components/settings/navigation/settings-pages'
 import {
   buildCmdJSettingsResults,
   rankCmdJMiddleResults,
@@ -26,6 +27,31 @@ describe('Cmd+J settings results', () => {
       actionResults: []
     })
     expect(top).toMatchObject({ id: deepSeekId, qualityClass: 'exact-intent' })
+  })
+
+  it('finds each grouped Settings page by its sidebar title', () => {
+    const sections = buildSettingsNavigationMetadata({
+      isMac: true,
+      isWindows: false,
+      isWebClient: false,
+      repos: []
+    })
+    const settingsResults = buildCmdJSettingsResults(sections)
+    const sectionIds = new Set(sections.map((section) => section.id))
+    for (const page of SETTINGS_PAGES.filter((p) => p.members.some((id) => sectionIds.has(id)))) {
+      const results = rankCmdJMiddleResults({
+        query: page.titleDefault,
+        settingsResults,
+        actionResults: []
+      })
+      const hit = results.find(
+        (result) =>
+          result.kind === 'settings' &&
+          result.qualityClass === 'exact-intent' &&
+          page.members.includes(result.sectionId)
+      )
+      expect(hit, page.titleDefault).toBeDefined()
+    }
   })
 
   it('lists a single Han, Kana or Hangul character only where it starts a title', async () => {

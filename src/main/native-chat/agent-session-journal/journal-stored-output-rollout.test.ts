@@ -139,6 +139,7 @@ it('resumes compressing saved outputs when writes turn back on mid-run', async (
     },
     { database: async (operation) => readJournalSqlDatabase(db, operation) },
     {
+      rememberListedHead: () => false,
       ensure: async () => null,
       compareLegacyChats: async () => {},
       deferred: () => false,
@@ -222,6 +223,7 @@ it('prepares oversized compressible inline tool rows off the writer via maintena
       }
     },
     {
+      rememberListedHead: () => false,
       ensure: async () => null,
       compareLegacyChats: async () => {},
       deferred: () => false,

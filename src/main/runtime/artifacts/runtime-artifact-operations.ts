@@ -1,3 +1,6 @@
+import { isArtifactSharingEnabled } from '../../../shared/artifacts/artifact-sharing-gate'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
+import { isTeamFeatureBlocked } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { ArtifactCloudService } from '../../artifacts/artifact-cloud-service'
 import type {
   ArtifactCloudOperation,
@@ -14,6 +17,14 @@ import { LegacyWorkerTerminalSurface } from '../orchestration/terminal-authority
 export abstract class RuntimeArtifactOperations extends LegacyWorkerTerminalSurface {
   setArtifactService(service: ArtifactCloudService): void {
     this.artifacts.setService(service)
+  }
+
+  mobileArtifactsAvailable(): boolean {
+    return (
+      this.artifacts.hasService() &&
+      isArtifactSharingEnabled(this.store?.getSettings?.()) &&
+      !isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)
+    )
   }
 
   listArtifacts(options: ArtifactListOptions): Promise<ArtifactCloudOperation<ArtifactListPage>> {

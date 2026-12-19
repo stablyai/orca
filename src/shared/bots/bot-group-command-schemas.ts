@@ -17,7 +17,8 @@ export const BotGroupCreate = lazyZodSchema(() =>
   z.object({
     name: BotNameSchema,
     botIds: z.array(z.string().min(1)).min(1).max(32),
-    remoteBots: RemoteBots.optional()
+    remoteBots: RemoteBots.optional(),
+    openTab: z.boolean().optional()
   })
 )
 
@@ -79,7 +80,9 @@ export const BotGroupStop = lazyZodSchema(() =>
   Room.extend({ botId: z.string().min(1).optional() })
 )
 
-export const BotGroupNewThread = lazyZodSchema(() => GroupId.extend({}))
+export const BotGroupNewThread = lazyZodSchema(() =>
+  GroupId.extend({ openTab: z.boolean().optional() })
+)
 
 /** A thread named by hand. */
 export const BotGroupRenameThread = lazyZodSchema(() =>

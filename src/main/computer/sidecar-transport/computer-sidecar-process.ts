@@ -11,6 +11,7 @@ import { RuntimeClientError } from '../runtime-client-error'
 import { COMPUTER_SIDECAR_DEV_BUILD_ENV } from './computer-sidecar-dev-build-env'
 import { isComputerSidecarDiagnostic, logComputerDiagnostic } from './computer-sidecar-diagnostics'
 import { packagedProviderPathEnv } from './computer-sidecar-provider-path-env'
+import { desktopAppResourcesPathEnv } from '../../../shared/runtime/desktop-bun-aot-runtime'
 import { resolveComputerSidecarRuntimeExec } from './computer-sidecar-runtime-exec'
 
 export type ComputerSidecarMethod =
@@ -182,7 +183,8 @@ export class ComputerSidecarProcess {
               ...(typeof process.resourcesPath === 'string'
                 ? packagedProviderPathEnv(process.resourcesPath, process.platform)
                 : {}),
-              ...baseEnv
+              ...baseEnv,
+              ...desktopAppResourcesPathEnv()
             }
             deleteEnvKeys(env, ['BUN_OPTIONS', 'BUN_BE_BUN'])
             return env

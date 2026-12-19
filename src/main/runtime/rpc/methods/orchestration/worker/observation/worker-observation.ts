@@ -68,7 +68,7 @@ export async function inspectWorkerTerminal(
     // The re-mint above failed, so no live handle resolved; report the durable handle unresolved.
     return { terminal: null, exact: false, status: 'missing', terminalHandle: null }
   }
-  const exact = db.isDispatchProcessCurrent({
+  const exact = db.isObservedWorkerProcessCurrent({
     dispatchId,
     paneKey: runtime.getTerminalPaneKey(effectiveHandle),
     processIncarnation: runtime.getTerminalProcessIncarnation(effectiveHandle)
@@ -95,7 +95,10 @@ export async function inspectWorkerTerminal(
   }
   if (!verdict) {
     const dispatch = db.getDispatchContextById?.(dispatchId)
-    const persistedHostScope = parseWorkerTerminalHostScope(dispatch?.host_scope ?? null)
+    const resource = db.getWorkerTerminalResourceByOwner?.(dispatchId)
+    const persistedHostScope = parseWorkerTerminalHostScope(
+      dispatch?.host_scope ?? resource?.host_scope ?? null
+    )
     const currentHostScope = runtime.getOrchestrationDispatchAuthority?.(effectiveHandle)?.hostScope
     if (persistedHostScope?.kind === 'ssh' || currentHostScope?.kind === 'ssh') {
       return {

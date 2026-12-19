@@ -116,11 +116,12 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
           },
     [anchorName, isActive, isPaintable]
   )
+  // Portaled content still bubbles React focus here, so an inert hidden slot must not claim its group.
   const handleFocus = useCallback(() => {
-    if (groupId !== undefined && onFocusOwningGroup) {
+    if (isActive && groupId !== undefined && onFocusOwningGroup) {
       onFocusOwningGroup(groupId)
     }
-  }, [groupId, onFocusOwningGroup])
+  }, [groupId, isActive, onFocusOwningGroup])
 
   return (
     <div
@@ -130,6 +131,8 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
       data-browser-overlay-tab-id={browserTab.id}
       data-unfocused-split-group={unfocusedSplitGroup ? '' : undefined}
       {...paneFrame}
+      inert={!isActive}
+      aria-hidden={!isActive}
       onPointerDown={handleFocus}
       onFocusCapture={handleFocus}
     >

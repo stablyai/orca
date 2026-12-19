@@ -15,7 +15,7 @@ import {
 } from '../parse-cache/session-parse-cache-store'
 import type { AntigravityWorkspaceResolver } from '../scanners/antigravity/session-scanner-antigravity-history'
 import { parseSessionCandidates } from '../parsing/session-scanner-candidate-parse'
-import { sessionSortTime } from '../parsing/session-scanner-accumulator'
+import { sortSessionsByRecency } from '../parsing/session-scanner-accumulator'
 import { ScannedSessionCollection } from '../parsing/session-root-dedup'
 import { canStopParsingSessions } from '../parsing/session-scan-cutoff'
 import {
@@ -84,7 +84,7 @@ export async function scanInScopeSessions(args: ScopeScanArgs): Promise<AiVaultS
   }
   const candidates: SessionFileCandidate[] = []
   const scopeOnly = scopeOnlyScan(args.options)
-  const inScope = scopeOnly ? createAiVaultScopeCwdMatcher(scopePaths) : null
+  const inScope = createAiVaultScopeCwdMatcher(scopePaths)
   const workload = aiVaultScanWorkload(args.options.signal)
   for (const inventory of args.prepared.buckets) {
     const files = await selectCwdBucketFiles(inventory, {
@@ -130,7 +130,8 @@ export async function scanInScopeSessions(args: ScopeScanArgs): Promise<AiVaultS
           signal: args.options.signal,
           settled: (candidate, parsed) => workload?.settle(candidate, 'bucket', parsed),
           // Unverified bucket files are placed by their parsed cwd.
-          admitSession: inScope ? (session) => aiVaultSessionInScope(inScope, session) : undefined,
+          admitSession: (session) =>
+            (!scopeOnly && session.agent !== 'claude') || aiVaultSessionInScope(inScope, session),
           onSessionFound: args.onSessionFound
         })
   const walked = await walkInScopeSessions({ ...args, alreadyParsedFilePaths }, scopePaths).finally(
@@ -183,9 +184,7 @@ async function walkInScopeSessions(
     }
     noteAiVaultScanWorkChanged(signal)
   }
-  return [...sessions.values()]
-    .sort((left, right) => sessionSortTime(right) - sessionSortTime(left))
-    .slice(0, args.limit)
+  return sortSessionsByRecency(sessions.values()).slice(0, args.limit)
 }
 
 /** Pure membership enumeration; pruning and ranking remain execution decisions. */

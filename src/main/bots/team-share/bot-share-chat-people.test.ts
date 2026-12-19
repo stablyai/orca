@@ -61,6 +61,7 @@ function sources() {
   }
   return {
     getOrchestrationDb: () => db,
+    getExistingOrchestrationDb: () => db,
     listAutomationRuns: () => [],
     showAutomation: () => {
       throw new Error('gone')

@@ -377,7 +377,7 @@ describe('provider relay exit and inherited pipe lifetime', () => {
       api,
       {},
       { program: 'node', args: [], cwd: dir, env: {} },
-      pipePrefix
+      { pipePrefix }
     )
     expect(spawned).not.toBeNull()
     const [stdinPeer, stdoutPeer, stderrPeer] = await Promise.all(servers.map((s) => s.accepted))

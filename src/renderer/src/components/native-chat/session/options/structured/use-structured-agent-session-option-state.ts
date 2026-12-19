@@ -94,7 +94,7 @@ export function useStructuredAgentSessionOptionState(args: {
       acceptedSupport && acceptedSupport.sessionId !== null
         ? {
             sessionId: acceptedSupport.sessionId,
-            commands: acceptedSupport.result.conversationCommands ?? [],
+            commands: acceptedSupport.result.conversationCommands,
             compactInstructions: acceptedSupport.result.compactInstructions === true,
             accountUsage: acceptedSupport.result.accountUsage,
             threadGoal: acceptedSupport.result.threadGoal,

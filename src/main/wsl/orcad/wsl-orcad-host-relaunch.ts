@@ -5,6 +5,7 @@
  * runs on it; an SSH client still attached reconnects to the new server. Otherwise nothing stops,
  * and the host row offers "Restart as WSL host".
  */
+import { orcadRecoveryRefusalError } from '../../managed-server/activation/orcad-launch-blocked'
 import {
   ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE,
   type WslHostDeferredUpdate
@@ -115,11 +116,12 @@ export async function relaunchAsWslHost(args: {
   const wake = await wakeStoppedManagedOrcad(args.slot)
   // Fenced: another client (an SSH host) is starting it now; the probe that follows decides.
   if (wake.outcome !== 'started' && wake.outcome !== 'serving' && wake.outcome !== 'fenced') {
-    throw new Error(
-      wake.outcome === 'recovery-refused'
-        ? wake.reason
-        : `This host’s Orca server stopped to restart as a WSL host but did not start again (${wake.outcome}); connect to start it.`
-    )
+    // A guard refusal keeps its verdict, so a lasting one ends the retry ladder.
+    throw wake.outcome === 'recovery-refused'
+      ? orcadRecoveryRefusalError(wake)
+      : new Error(
+          `This host’s Orca server stopped to restart as a WSL host but did not start again (${wake.outcome}); connect to start it.`
+        )
   }
   const { readiness, launch } = await args.reprobe()
   // An SSH client woke it first: offer the restart rather than bouncing it again.

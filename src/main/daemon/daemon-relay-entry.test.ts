@@ -13,8 +13,11 @@ const serverStart = vi.fn(async () => {})
 type CapturedServerOptions = { onShutdownRequested?: () => void; onRpcShutdown?: () => void }
 let capturedServerOptions: CapturedServerOptions | null = null
 
-vi.mock('../memory/host-malloc-tunables-claim', () => ({}))
-vi.mock('../ipc/pty/host-env/inherited-orca-identity-claim', () => ({}))
+vi.mock(import('../ipc/pty/host-env/host-process-bootstrap'), async (original) => ({
+  ...(await original()),
+  claimHostMallocTunables: vi.fn(),
+  dropInheritedOrcaIdentityEnv: vi.fn()
+}))
 vi.mock('../cli/appimage/appimage-generation-lease', () => ({
   leaseAppImageGenerationForCurrentProcess: vi.fn()
 }))

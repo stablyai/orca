@@ -18,7 +18,7 @@ import {
   type WorkspaceKey
 } from '../../shared/workspace/identity/workspace-scope'
 import type { WorkspaceLineage } from '../../shared/worktree/lineage-types'
-import { getBotListedWorktreeIdentities, getBotWorkerWorktrees } from '../../shared/bots/bot-homes'
+import { getBotHiddenWorktreeIdentities, getBotWorkerWorktrees } from '../../shared/bots/bot-homes'
 import {
   buildBotWorkerOwners,
   resolveSidebarRevealTarget
@@ -253,18 +253,18 @@ describe('explicit top-level placement from an agent home', () => {
       hostId: 'local' as const,
       installationId: INST_ALPHA
     }
-    const hidden = getBotListedWorktreeIdentities([folder], childrenByParent, {
+    const hidden = getBotHiddenWorktreeIdentities([folder], childrenByParent, {
       rows: [topRow, childRow],
       owners: [novaOwner]
     })
-    expect(hidden.has(getWorktreeHostIdentity(topRow))).toBe(false)
+    expect(hidden.has(getWorktreeHostIdentity(topRow))).toBe(true)
     expect(hidden.has(getWorktreeHostIdentity(childRow))).toBe(true)
 
     const agentTree = getBotWorkerWorktrees(folder, childrenByParent, {
       rows: [topRow, childRow],
       owner: novaOwner
     })
-    expect(agentTree.childWorktrees.map((w) => w.id)).toEqual([childId])
+    expect(agentTree.childWorktrees.map((w) => w.id)).toEqual([childId, topId])
 
     const revealOwner = {
       kind: 'bot' as const,
@@ -281,6 +281,23 @@ describe('explicit top-level placement from an agent home', () => {
       resolveSidebarRevealTarget({
         botsEnabled: true,
         hideBotCreatedWorkspaces: true,
+        owners: [revealOwner],
+        workerOwners,
+        activeView: 'terminal',
+        activeWorkspaceId: topId,
+        activeHostId: 'local',
+        frontTab: null,
+        activeIsArchived: false
+      })
+    ).toMatchObject({
+      section: 'bots',
+      entryKey: `local/${AGENT_NOVA_ID}`,
+      worker: { id: topId, hostId: 'local', ancestors: [] }
+    })
+    expect(
+      resolveSidebarRevealTarget({
+        botsEnabled: true,
+        hideBotCreatedWorkspaces: false,
         owners: [revealOwner],
         workerOwners,
         activeView: 'terminal',

@@ -13,6 +13,11 @@ export function getWindowParkVisible(): boolean {
   return isWindowVisible() || isDocumentVisibilityProvenStale()
 }
 
+// A native minimize notification can outlast the hidden document on restore.
+export function isWindowAnimationSuppressed(): boolean {
+  return document.hidden && !isDocumentVisibilityProvenStale()
+}
+
 export function subscribeWindowParkVisibility(onChange: () => void): () => void {
   // Subscribe stale-latch handling first so visibilitychange clears it before onChange reads the signal.
   const unregisterStaleRecovery = registerStaleDocumentVisibilityRecovery(onChange)

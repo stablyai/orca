@@ -1,7 +1,7 @@
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
-import { editorTabModelUri } from '../queue/editor-save-disk-precondition'
+import { editorTabModelUri } from '../queue/editor-code-view-tab'
 import { hasPendingEditorBufferChange } from '../flush/editor-pending-flush'
 import { withoutByteOrderMark } from '../../../../../../shared/text/byte-order-mark'
 import { normalizeToModelEol } from '../../model-lifetime/buffer-text/monaco-content-sync'

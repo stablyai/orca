@@ -13,10 +13,9 @@ import type {
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { Delivery } from '../external-conversations/external-conversation-types'
 import { FakeLarkServer, type FakeLarkAppConfig } from './__tests__/fake-lark-server'
-import { larkReplyAccount } from './lark-bridge'
 import { LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
-import { larkConversationExternalId } from './lark-message-text'
+import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
 import { LarkStateStore } from './lark-state-store'
 
 const APP_SCOUT = 'cli_c1d2e3f4a5b60001'
@@ -364,7 +363,9 @@ describe('Lark acknowledgement reaction', () => {
     service.repliesFilled()
     await vi.waitFor(() => expect(sent.has('om_dm_deliv')).toBe(true))
     expect(server.ops.some((op) => op.content?.includes('All checks passed.'))).toBe(true)
-    expect(server.deletedReactions).toEqual([{ messageId: 'om_dm_deliv', reactionId: 'rx_1' }])
+    await vi.waitFor(() =>
+      expect(server.deletedReactions).toEqual([{ messageId: 'om_dm_deliv', reactionId: 'rx_1' }])
+    )
 
     // 2. Group thread + merged inTurn follow-up: OnIt stays during inTurn, both cleared after sendGroup.
     await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
@@ -438,11 +439,13 @@ describe('Lark acknowledgement reaction', () => {
     service.repliesFilled()
     await vi.waitFor(() => expect(sent.has('om_grp_follow')).toBe(true))
     expect(server.ops.some((op) => op.content?.includes('Group review complete.'))).toBe(true)
-    expect(server.deletedReactions).toEqual(
-      expect.arrayContaining([
-        { messageId: 'om_grp_root', reactionId: 'rx_2' },
-        { messageId: 'om_grp_follow', reactionId: 'rx_3' }
-      ])
+    await vi.waitFor(() =>
+      expect(server.deletedReactions).toEqual(
+        expect.arrayContaining([
+          { messageId: 'om_grp_root', reactionId: 'rx_2' },
+          { messageId: 'om_grp_follow', reactionId: 'rx_3' }
+        ])
+      )
     )
   })
 
@@ -530,10 +533,12 @@ describe('Lark acknowledgement reaction', () => {
     })
     service.repliesFilled()
     await vi.waitFor(() => expect(sent.has('om_turn_fail')).toBe(true))
-    expect(server.deletedReactions).toContainEqual({
-      messageId: 'om_turn_fail',
-      reactionId: 'rx_1'
-    })
+    await vi.waitFor(() =>
+      expect(server.deletedReactions).toContainEqual({
+        messageId: 'om_turn_fail',
+        reactionId: 'rx_1'
+      })
+    )
 
     // 2. Dispatch failure posts failure note and clears OnIt.
     fake.setNextStart(new Error('seam unavailable'))
@@ -609,9 +614,11 @@ describe('Lark acknowledgement reaction', () => {
     })
     service.repliesFilled()
     await vi.waitFor(() => expect(sent.has('om_del_err')).toBe(true))
-    const clearWarns = warn.mock.calls.filter(
-      (call) => typeof call[0] === 'string' && call[0].includes('failed to clear acknowledgement')
-    )
-    expect(clearWarns).toHaveLength(1)
+    await vi.waitFor(() => {
+      const clearWarns = warn.mock.calls.filter(
+        (call) => typeof call[0] === 'string' && call[0].includes('failed to clear acknowledgement')
+      )
+      expect(clearWarns).toHaveLength(1)
+    })
   })
 })

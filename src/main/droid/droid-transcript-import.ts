@@ -1,8 +1,8 @@
 import { readdir } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { directoryTranscriptImport } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { isTranscriptFile } from '../native-chat/transcript-discovery/transcript-file-presence'
+import { droidHomeDir } from './droid-factory-dir'
 
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,127}$/
 
@@ -11,7 +11,7 @@ export const DROID_TRANSCRIPT_IMPORT = directoryTranscriptImport({
   conversationStore: ({ accountHomePath }) => join(accountHomePath, '.factory', 'sessions'),
   // The chat's own home, then the one Session History lists Droid's conversations from.
   accountHomeCandidates: ({ selectedAccountHomePath }) => [
-    ...new Set([selectedAccountHomePath, homedir()])
+    ...new Set([selectedAccountHomePath, droidHomeDir()])
   ],
   // Folder names encode a session's cwd, so the workspace's own folders are probed first; other
   // spellings (a linked workspace, Windows drives) are still found by name.

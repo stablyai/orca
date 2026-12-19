@@ -1,4 +1,11 @@
 /** Stage remote POSIX orcad uploads in a per-attempt subdirectory before atomically promoting them into the slot. */
+import { randomUUID } from 'node:crypto'
+import { Readable } from 'node:stream'
+import {
+  makeExecStdinWriteFileCommand,
+  EXEC_STDIN_WRITE_DONE
+} from '../../ssh/file-transfer/ssh-exec-stdin-file-transfer'
+import { probeRemoteInstallCompleteCommand } from './remote-install-completeness-command'
 import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import {
@@ -73,7 +80,7 @@ function waitStageMutexPoll(signal?: AbortSignal): Promise<void> {
   })
 }
 
-export async function publishRemoteOrcadInstall(options: {
+type PublishOptions = {
   conn: OrcadHostTransport
   host: RemoteHostPlatform
   localOrcadDir: string
@@ -86,7 +93,9 @@ export async function publishRemoteOrcadInstall(options: {
   skipExecutableChmod?: boolean
   onPromotionStart?: () => void
   signal?: AbortSignal
-}): Promise<void> {
+}
+
+export async function publishRemoteOrcadInstall(options: PublishOptions): Promise<void> {
   if (options.host.os === 'win32') {
     await uploadRemoteInstallDirectory(
       options.conn,
@@ -111,22 +120,59 @@ export async function publishRemoteOrcadInstall(options: {
   await publishStagedRemotePosixInstall(options)
 }
 
-export async function publishStagedRemotePosixInstall(options: {
-  conn: OrcadHostTransport
-  host: RemoteHostPlatform
-  localOrcadDir: string
-  remoteDir: string
-  target: NodeRuntimeTarget
-  installModel: RemoteInstallModel
-  fullVersion: string
-  owner: InstallLockOwnerFile
-  isStandaloneSlot: boolean
-  skipExecutableChmod?: boolean
-  onPromotionStart?: () => void
-  signal?: AbortSignal
-}): Promise<void> {
+async function finalizeStagedPayload(options: PublishOptions, payload: string): Promise<void> {
+  const { conn, host, installModel, signal } = options
+  if (conn.usesSystemSshTransport?.()) {
+    const version = Buffer.from(options.fullVersion)
+    // Keep verification before promotion so any failure still discards only the private stage.
+    const command = [
+      `cd ${quotePosixShell(payload)} || exit 1`,
+      ...(options.skipExecutableChmod
+        ? []
+        : [
+            `( ${executablePermissionsCommand(host, '.', options.target, options.isStandaloneSlot)} ) || exit 1`
+          ]),
+      makeExecStdinWriteFileCommand(ORCAD_INSTALL_MODEL.versionFilename, version.length, {
+        token: randomUUID()
+      }),
+      probeRemoteInstallCompleteCommand(host, '.', [
+        ...installModel.requiredArtifacts(host),
+        ORCAD_INSTALL_MODEL.versionFilename
+      ])
+    ].join('; ')
+    const result = await execCommand(conn, command, {
+      signal,
+      stdin: Readable.from([version]),
+      timeoutMs: REMOTE_INSTALL_TIMEOUT_MS
+    })
+    if (result.trim() !== `${EXEC_STDIN_WRITE_DONE}\nOK`) {
+      throw new Error(
+        `The installed Orca bundle at ${payload} is missing required artifacts or its version write was not confirmed.`
+      )
+    }
+    return
+  }
+  if (!options.skipExecutableChmod) {
+    await execCommand(
+      conn,
+      executablePermissionsCommand(host, payload, options.target, options.isStandaloneSlot),
+      { wrapCommand: host.commandDialect !== 'powershell', signal }
+    )
+  }
+  await writeRemoteInstallFile(
+    conn,
+    host,
+    joinRemotePath(host, payload, ORCAD_INSTALL_MODEL.versionFilename),
+    options.fullVersion,
+    { signal }
+  )
+  await verifyLocalInstallArtifacts(conn, host, payload, installModel, signal)
+}
+
+export async function publishStagedRemotePosixInstall(options: PublishOptions): Promise<void> {
   const { conn, host, remoteDir, installModel, owner, signal } = options
-  const stageDir = joinRemotePath(host, remoteDir, `${REMOTE_STAGE_PREFIX}${owner.token}`)
+  const stageName = `${REMOTE_STAGE_PREFIX}${owner.token}`
+  const stageDir = joinRemotePath(host, remoteDir, stageName)
   const escapedStage = quotePosixShell(stageDir)
   let stageCreated = false
   let promotionStarted = false
@@ -135,35 +181,25 @@ export async function publishStagedRemotePosixInstall(options: {
   try {
     await execWithStealMutexRetry(
       conn,
-      prepareRemoteStageCommand(remoteDir, stageDir, installModel.installCompleteFilename, owner),
+      prepareRemoteStageCommand(remoteDir, stageName, installModel.installCompleteFilename, owner),
       signal
     )
     stageCreated = true
-    await uploadRemoteInstallDirectory(conn, options.localOrcadDir, stageDir, host, { signal })
-    if (!options.skipExecutableChmod) {
-      await execCommand(
-        conn,
-        executablePermissionsCommand(host, stageDir, options.target, options.isStandaloneSlot),
-        { wrapCommand: host.commandDialect !== 'powershell', signal }
-      )
-    }
-    await writeRemoteInstallFile(
-      conn,
-      host,
-      joinRemotePath(host, stageDir, ORCAD_INSTALL_MODEL.versionFilename),
-      options.fullVersion,
-      { signal }
-    )
-    await verifyLocalInstallArtifacts(conn, host, stageDir, installModel, signal)
+    const payload = conn.uploadPrivatePayload ? joinRemotePath(host, stageDir, 'payload') : stageDir
+    await (conn.uploadPrivatePayload
+      ? conn.uploadPrivatePayload(options.localOrcadDir, payload, signal)
+      : uploadRemoteInstallDirectory(conn, options.localOrcadDir, payload, host, { signal }))
+    await finalizeStagedPayload(options, payload)
     promotionStarted = true
     options.onPromotionStart?.()
     await execWithStealMutexRetry(
       conn,
       promoteStagedRemoteInstallCommand(
         remoteDir,
-        stageDir,
+        stageName,
         installModel.installCompleteFilename,
-        owner
+        owner,
+        conn.uploadPrivatePayload ? payload : undefined
       ),
       signal
     )

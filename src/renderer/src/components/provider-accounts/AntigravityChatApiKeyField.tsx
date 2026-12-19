@@ -111,7 +111,9 @@ export function AntigravityChatApiKeyField({
           className="flex items-center gap-2"
           onSubmit={(event) => {
             event.preventDefault()
-            if (draft.trim()) {
+            if (!draft.trim()) {
+              setError(t('forms.required', 'This field is required.'))
+            } else if (!busy) {
               run({ kind: 'save', apiKey: draft })
             }
           }}
@@ -121,6 +123,8 @@ export function AntigravityChatApiKeyField({
             type="password"
             autoComplete="off"
             spellCheck={false}
+            aria-invalid={!!error}
+            aria-describedby={error ? `${id}-error` : undefined}
             value={draft}
             disabled={busy}
             placeholder={t('accounts.antigravity.apiKeyPlaceholder', 'Paste your API key')}
@@ -129,7 +133,7 @@ export function AntigravityChatApiKeyField({
               setError(null)
             }}
           />
-          <Button type="submit" size="sm" disabled={busy || !draft.trim()}>
+          <Button type="submit" size="sm" disabled={busy}>
             {t('accounts.antigravity.apiKeySave', 'Save')}
           </Button>
         </form>
@@ -144,7 +148,7 @@ export function AntigravityChatApiKeyField({
         </div>
       )}
       {error ? (
-        <p role="alert" className="text-xs text-destructive">
+        <p id={`${id}-error`} role="alert" className="text-xs text-destructive">
           {error}
         </p>
       ) : (

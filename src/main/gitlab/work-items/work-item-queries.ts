@@ -20,7 +20,8 @@ import { parseGlabJsonList } from '../requests/glab-api-response'
 import { resolveIssueSource } from '../issues/gitlab-issue-source-resolution'
 import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
-import { issueSearchParam, type IssueListState } from '../issues/gitlab-issue-queries'
+import type { IssueListState } from '../issues/gitlab-issue-queries'
+import { gitLabSearchParam } from '../requests/gitlab-search-param'
 import { listMergeRequests } from '../merge-requests/merge-request-list'
 
 export async function getWorkItemByProjectRef(
@@ -158,7 +159,7 @@ export async function fetchIssuesAsWorkItems(
   await acquire()
   try {
     const stateParam = state === 'all' ? '' : `&state=${state}`
-    const searchParam = issueSearchParam(query)
+    const searchParam = gitLabSearchParam(query, '#')
     const { stdout } = await glabExecFileAsync(
       [
         'api',

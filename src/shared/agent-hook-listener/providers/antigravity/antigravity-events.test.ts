@@ -716,7 +716,9 @@ it('keeps ask_question/ask_permission waiting across unrelated background tool P
     })
   ).toMatchObject({ state: 'waiting' })
   expect(send('Stop', { fullyIdle: true, terminationReason: 'USER_CANCELED' })).toMatchObject({
-    state: 'done'
+    state: 'done',
+    interrupted: true,
+    mainAgent: { state: 'done', outcome: 'cancellation' }
   })
   expect(
     send('PreToolUse', {

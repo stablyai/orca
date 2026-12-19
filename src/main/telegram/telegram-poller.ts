@@ -59,7 +59,7 @@ type ActivePoller = {
 
 export type TelegramPollerManagerOptions = {
   stateStore: TelegramStateStore
-  onUpdate: (target: TelegramPollerTarget, update: TelegramUpdate) => Promise<void>
+  onUpdate: (t: TelegramPollerTarget, u: TelegramUpdate, signal: AbortSignal) => Promise<void>
   onStateChange?: (telegramBotId: string, state: TelegramPollState, lastError?: string) => void
   pollTimeoutSec?: number
   baseBackoffMs?: number
@@ -139,14 +139,10 @@ export class TelegramPollerManager {
     await this.stateStore.flush().catch(() => undefined)
   }
 
-  async stopAll(): Promise<void> {
-    const ids = [...this.pollers.keys()]
-    await Promise.all(ids.map((id) => this.stopBot(id)))
-  }
+  stopAll = (): Promise<void> =>
+    Promise.all([...this.pollers.keys()].map((id) => this.stopBot(id))).then(() => undefined)
 
-  getState(telegramBotId: string): TelegramPollState {
-    return this.pollers.get(telegramBotId)?.state ?? 'disconnected'
-  }
+  getState = (id: string): TelegramPollState => this.pollers.get(id)?.state ?? 'disconnected'
 
   getDiagnostics(telegramBotId: string): TelegramPollerDiagnosticsSnapshot {
     const entry = this.pollers.get(telegramBotId)
@@ -193,8 +189,11 @@ export class TelegramPollerManager {
               break
             }
             try {
-              await this.onUpdate(entry.target, update)
+              await this.onUpdate(entry.target, update, entry.controller.signal)
             } catch (handlerError) {
+              if (entry.controller.signal.aborted) {
+                break
+              }
               entry.lastError = redactTelegramTokenFromText(
                 handlerError instanceof Error ? handlerError.message : String(handlerError)
               )
@@ -206,6 +205,9 @@ export class TelegramPollerManager {
                 break
               }
               console.warn(`[telegram-poller] skipped update after ${count} failed attempts`)
+            }
+            if (entry.controller.signal.aborted) {
+              break
             }
             await this.stateStore.setOffset(entry.target.telegramBotId, update.update_id + 1)
           }
@@ -278,12 +280,8 @@ export class TelegramPollerManager {
     to: TelegramPollState,
     reason?: string
   ): void {
-    entry.transitions.push({
-      at: new Date().toISOString(),
-      from,
-      to,
-      ...(reason ? { reason } : {})
-    })
+    const at = new Date().toISOString()
+    entry.transitions.push({ at, from, to, ...(reason ? { reason } : {}) })
     if (entry.transitions.length > MAX_DIAGNOSTIC_HISTORY) {
       entry.transitions.splice(0, entry.transitions.length - MAX_DIAGNOSTIC_HISTORY)
     }

@@ -1,3 +1,4 @@
+import { whenBrowserRoutePartitionsReady } from '../routing/partitions/browser-route-partition-retirement-gate'
 import type {
   BrowserCookieImportResult,
   BrowserSessionProfile
@@ -12,7 +13,17 @@ import {
   snapshotPath
 } from './session-restore/browser-session-cookie-snapshot-file'
 
-export function googleCookieClearLocalTarget(
+export async function googleCookieClearLocalTarget(
+  profileId: string,
+  environmentId: string | null
+): Promise<GoogleCookieClearLocalTarget | null> {
+  if (environmentId) {
+    await whenBrowserRoutePartitionsReady()
+  }
+  return currentLocalTarget(profileId, environmentId)
+}
+
+function currentLocalTarget(
   profileId: string,
   environmentId: string | null
 ): GoogleCookieClearLocalTarget | null {
@@ -33,7 +44,10 @@ export function googleCookieClearLocalTarget(
 }
 
 export async function clearGoogleCookiesForLocalTarget(target: GoogleCookieClearLocalTarget) {
-  const current = googleCookieClearLocalTarget(target.profileId, target.environmentId)
+  if (target.environmentId) {
+    await whenBrowserRoutePartitionsReady()
+  }
+  const current = currentLocalTarget(target.profileId, target.environmentId)
   if (
     !current ||
     current.partition !== target.partition ||

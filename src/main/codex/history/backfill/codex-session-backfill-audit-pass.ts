@@ -6,13 +6,15 @@ import type { LedgerLease } from '../rollouts/codex-session-ledger-cache'
 import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
 import {
   createCodexSessionAuditAppender,
+  serializeCodexSessionAuditRecord,
+  type CodexSessionBackfillAuditWriter
+} from '../rollouts/codex-session-ledger-stream'
+import {
   createCodexSessionBackfillDiagnosticEventId,
   createCodexSessionBackfillFileEventId,
   describeCodexSessionBackfillErrorCode,
   readCodexSessionBackfillAuditCoverage,
-  serializeCodexSessionAuditRecord,
-  type CodexSessionBackfillAuditCoverage,
-  type CodexSessionBackfillAuditWriter
+  type CodexSessionBackfillAuditCoverage
 } from './codex-session-backfill-audit'
 import type { CodexSessionBackfillSummary } from './codex-session-backfill-types'
 

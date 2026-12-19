@@ -4,10 +4,10 @@ import type { JournalSqlScope } from './journal-sql-scope'
 const PAGE = 128
 type StatusInput = { input: AgentJournalSubmission; ordinal: number }
 
-export function journalDomainSubmission(scope: JournalSqlScope, id: string) {
+export function journalDomainSubmission(scope: JournalSqlScope, id: string, only?: 'personal') {
   const row = scope.db
     .prepare(`SELECT payload_json FROM journal_submission_attempts
-    WHERE session_id=? AND epoch=? AND message_id=? AND current=1`)
+    WHERE session_id=? AND epoch=? AND message_id=? AND current=1 ${only === 'personal' ? 'AND admitted_personal=1' : ''}`)
     .get(...scope.prefix, id)
   return row ? scope.decode<AgentJournalSubmission>(scope.examined(row).payload_json) : undefined
 }

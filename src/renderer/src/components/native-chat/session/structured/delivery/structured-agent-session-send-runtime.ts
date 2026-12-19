@@ -10,7 +10,7 @@ import { dispatchWasWithdrawn } from '../../../../../../../shared/agent-session/
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { agentSessionWriteNoticeText } from '../../../messages/notices/agent-session-write-notice-text'
 import { getStructuredAgentSessionReadOwner } from '../read/structured-agent-session-read-owner'
-import { nativeChatRewindReasonCopy } from '../../../messages/actions/native-chat-rewind-copy'
+import { nativeChatRewindOutcomeUnknownCopy } from '../../../messages/actions/native-chat-rewind-outcome-unknown-copy'
 import { handBackStructuredAgentSessionMessage } from './structured-agent-session-message-hand-back'
 import {
   findStructuredAgentSessionPendingSend,
@@ -227,7 +227,7 @@ export function settleRecorded(
 function refusedSendParts(failure: AgentSessionWriteFailure): AgentSessionWriteNoticePart[] {
   return failure.kind === 'refused' && failure.details?.reason === 'rewindUnconfirmed'
     ? [
-        { text: nativeChatRewindReasonCopy('outcome-unknown') },
+        { text: nativeChatRewindOutcomeUnknownCopy() },
         ...agentSessionWriteNotDoneParts('composer-send')
       ]
     : agentSessionWriteNoticeParts(failure, 'composer-send')

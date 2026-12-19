@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { QueuedMessageAdmissionUnavailableError } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import { createStructuredAgentSessionOperationId } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type {
   StructuredAgentSessionHostDeps,
@@ -45,6 +46,10 @@ export type QueuedMessageDrainDeps = {
 /** Re-derive gates per serialized step; consume at most one draft, whose submission gates the next. */
 export class StructuredAgentSessionQueuedMessageDrain {
   private readonly scheduled = new Set<string>()
+  private readonly retries = new WeakMap<
+    StructuredAgentSessionHostSession,
+    { delay: number; timer: NodeJS.Timeout }
+  >()
   private disposed = false
 
   constructor(private readonly deps: QueuedMessageDrainDeps) {}
@@ -145,7 +150,22 @@ export class StructuredAgentSessionQueuedMessageDrain {
         return owes
       }
     )
+    const retry = this.retries.get(session)
+    if (retry) {
+      clearTimeout(retry.timer)
+      this.retries.delete(session)
+    }
     if (result.kind === 'needs-admission') {
+      if (refused?.error instanceof QueuedMessageAdmissionUnavailableError) {
+        const delay = Math.min((retry?.delay ?? 25) * 2, 30_000)
+        const timer = setTimeout(() => {
+          if (this.deps.sessions.get(sessionId) === session) {
+            this.schedule(sessionId)
+          }
+        }, delay).unref()
+        this.retries.set(session, { delay, timer })
+        return
+      }
       // A card whose turn ended for good returns as stopped; any other refusal is held as a failed send.
       const turnEnded =
         refused?.error instanceof BotFailureError &&

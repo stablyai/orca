@@ -83,7 +83,7 @@ See [Ways to run Orca](/docs/ways-to-run).
 
 ## Emoji workspace names
 
-In the workspace name field you can type Slack-style shortcodes (`:rocket:`) and pick from a shortcode suggestion popover. The same picker works when you double-click to rename a worktree, edit it in **Edit Worktree Details**, or type a shortcode in [Worktree Jump Palette](/docs/model/quick-open) (`Cmd-J`). The display name keeps the emoji; when Orca derives a git branch name it rewrites known emoji to readable shortcodes (e.g. 🚀 → `rocket`). Jump Palette search matches emoji-named workspaces by that shortcode-derived fragment.
+In the workspace name field you can type Slack-style shortcodes (`:rocket:`) and pick from a shortcode suggestion popover. The same picker works when you double-click to rename a worktree, edit it in **Edit Worktree Details**, or type a shortcode in the [Worktree Jump Palette](/docs/model/quick-open). The display name keeps the emoji; when Orca derives a git branch name it rewrites known emoji to readable shortcodes (e.g. 🚀 → `rocket`). Jump Palette search matches emoji-named workspaces by that shortcode-derived fragment.
 
 ## Naming the branch
 
@@ -110,14 +110,14 @@ The sidebar header filter menu groups host and project scope under a shared **Sh
 - **Default branch** workspaces (the main checkout row)
 - **Automation-created** workspaces
 - **CLI-created** workspaces — created via `orca worktree create` (hover the card for an **Orca CLI** provenance detail)
-- **Other-client** workspaces — **Hide other-client workspaces** appears when a shared [Remote Orca Server](/docs/remote-servers) has workspaces created from another paired client; turn it on to keep this device's list to workspaces you created here. Empty `Cmd-J` recents and numeric shortcuts follow the same filter; typing a query still finds hidden rows.
+- **Other-client** workspaces — **Hide other-client workspaces** appears when a shared [Remote Orca Server](/docs/remote-servers) has workspaces created from another paired client; turn it on to keep this device's list to workspaces you created here. With an empty query, the Jump Palette applies the same filter to recent sessions and numeric shortcuts. Typing a query still finds hidden rows.
 - **Detached HEAD** workspaces — checkouts sitting on a commit rather than a branch
 
-Active filter count shows on the filter control; **Clear** resets only the filters that are on. Text search and [Worktree Jump Palette](/docs/model/quick-open) (`Cmd-J`) still reach workspaces hidden only by the hide toggles once you type a query. Cmd-J keeps the sidebar's host and project scope when it opens; press **Tab** to adjust its temporary host and individual-repository filters.
+Active filter count shows on the filter control; **Clear** resets only the filters that are on. Text search and the [Worktree Jump Palette](/docs/model/quick-open) still reach workspaces hidden only by the hide toggles once you type a query. The palette keeps the sidebar's host and project scope when it opens; press **Tab** to adjust its temporary host and individual-repository filters.
 
 When you add a parent folder that contains multiple Git repos, Orca can import the selected repos separately or group them under one project group.
 
-A **Search** button at the top of the sidebar opens [Worktree Jump Palette](/docs/model/quick-open) (`Cmd-J`) — same surface, click-driven for users who don't lean on the keyboard for navigation. The status bar shows agent activity inline; unread worktrees are bolded rather than badged. Orca remembers whether the left sidebar was open across restarts, and revealing a remote workspace from another client does not expand your local sidebar sections.
+A **Search** button at the top of the sidebar opens the [Worktree Jump Palette](/docs/model/quick-open). The status bar shows agent activity inline; unread worktrees are bolded rather than badged. Orca remembers whether the left sidebar was open across restarts, and revealing a remote workspace from another client does not expand your local sidebar sections.
 
 You can pin a worktree to the top of its project to keep long-running work in view, and right-clicking a worktree exposes archive / sleep / delete actions. To start deletion from the keyboard, hover a worktree or folder workspace and press `Cmd-Shift-Backspace` on macOS or `Ctrl-Shift-Backspace` on Windows / Linux; the normal confirmation dialog still appears. Hold `Cmd` (`Ctrl` on Linux/Windows) while clicking to add worktrees to a multi-selection, or hold `Shift` to select a contiguous range — right-clicking any selected worktree applies the action to every worktree in the selection. Repo rows themselves can be reordered by drag. When dragging a row, the nesting target is a broad, stable drop zone; drag above or below a row to reorder, and press `Escape` to cancel.
 

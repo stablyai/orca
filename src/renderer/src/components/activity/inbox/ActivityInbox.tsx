@@ -71,6 +71,7 @@ const NO_BOTS: readonly Bot[] = []
 const NO_KEYS: ReadonlySet<string> = new Set()
 // Title, two body lines and the context line; rows measure themselves once mounted.
 const ROW_HEIGHT_ESTIMATE_PX = 96
+const getActivityInboxRowKey = (entry: ActivityInboxEntry): string => entry.key
 
 /**
  * Agents waiting on you, bots' items in Needs you, access requests, and finished turns, in one list, unread
@@ -337,9 +338,7 @@ export default function ActivityInbox({
           : current
     )
   }, [])
-  const closePopover = useCallback(() => {
-    setPopoverItem(null)
-  }, [])
+  const closePopover = useCallback(() => setPopoverItem(null), [])
   const firstRowKey = shownEntries[0]?.key ?? null
   const renderRow = useCallback(
     (entry: ActivityInboxEntry) => (
@@ -426,7 +425,7 @@ export default function ActivityInbox({
             >
               <VirtualizedList
                 rows={shownEntries}
-                getRowKey={(entry) => entry.key}
+                getRowKey={getActivityInboxRowKey}
                 renderRow={renderRow}
                 scrollElement={scrollElement}
                 estimateRowHeightPx={ROW_HEIGHT_ESTIMATE_PX}

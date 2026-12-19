@@ -3,8 +3,9 @@ import { Gauge, Lightbulb } from 'lucide-react-native'
 import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
 import type { WorktreeStatus } from '../../../src/shared/worktree/row-display/worktree-status-rollup'
 import { AgentSpinner } from '../agents/presentation/AgentSpinner'
+import { CountBadge } from '../components/feedback/CountBadge'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { radii, spacing, type } from '../theme/mobile-theme'
+import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
@@ -61,7 +62,7 @@ export function MobileBotNeedsYouCount({ count }: { count: number }) {
   const t = useMobileTranslation()
   return (
     <View
-      style={styles.badge}
+      style={styles.needsYou}
       accessible
       accessibilityRole="image"
       accessibilityLabel={t('bots.items.needYouCount', '{{count}} items need you', {
@@ -69,7 +70,7 @@ export function MobileBotNeedsYouCount({ count }: { count: number }) {
         defaultValue_one: '{{count}} item needs you'
       })}
     >
-      <Text style={styles.badgeText}>{count}</Text>
+      <CountBadge count={count} />
     </View>
   )
 }
@@ -92,9 +93,6 @@ export function MobileBotUpNextCount({ count }: { count: number }) {
   )
 }
 
-// One digit sits in a circle; more digits widen the pill and large text makes it taller.
-const BADGE_SIZE = 18
-
 const stylesSheet = themedStyleSheet((colors) => ({
   status: {
     position: 'absolute',
@@ -106,15 +104,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   count: { ...type.meta, color: colors.textMuted },
   upNext: { flexDirection: 'row', alignItems: 'center', gap: spacing.xxs },
-  badge: {
-    minWidth: BADGE_SIZE,
-    minHeight: BADGE_SIZE,
-    paddingHorizontal: spacing.xs,
-    paddingVertical: spacing.xxs,
-    borderRadius: radii.pill,
-    backgroundColor: colors.agentQuestion,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  badgeText: { ...type.badge, color: colors.onAgentQuestion, fontVariant: ['tabular-nums'] }
+  needsYou: { flexDirection: 'row' }
 }))

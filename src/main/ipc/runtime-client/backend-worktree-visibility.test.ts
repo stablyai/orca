@@ -18,8 +18,11 @@ vi.mock('electron', async () => {
 
 function open(id: number, kind: 'main' | 'workspace' | 'dashboard') {
   let visible = true
+  let focused = false
   const window = Object.assign(new EventEmitter(), {
+    id: id * 10,
     isVisible: () => visible,
+    isFocused: () => focused,
     isDestroyed: () => false,
     webContents: Object.assign(new EventEmitter(), { id, isDestroyed: () => false })
   })
@@ -36,6 +39,14 @@ function open(id: number, kind: 'main' | 'workspace' | 'dashboard') {
     },
     reload() {
       window.webContents.emit('did-finish-load')
+    },
+    focus() {
+      focused = true
+      window.emit('focus')
+    },
+    blur() {
+      focused = false
+      window.emit('blur')
     },
     show() {
       visible = true
@@ -76,11 +87,21 @@ it('only full windows own worktrees or keep watchers visible across reconnects',
     bridge.connectionChanged(true)
     expect(states.at(-1)).toMatchObject({ live: true, visible: false })
     secondary.crash()
-    expect(states.at(-1)).toMatchObject({ workspaceKeys: [], unregisteredWorkspaceKey: undefined })
+    expect(states.at(-1)).toMatchObject({
+      windows: expect.arrayContaining([
+        expect.objectContaining({ windowKey: 'workspace', kind: 'workspace', crashed: true })
+      ])
+    })
     secondary.reload()
-    expect(states.at(-1)).toMatchObject({ workspaceKeys: ['workspace'] })
+    expect(states.at(-1)).toMatchObject({
+      windows: expect.arrayContaining([
+        expect.objectContaining({ windowKey: 'workspace', kind: 'workspace', crashed: false })
+      ])
+    })
     secondary.close()
-    expect(states.at(-1)).toMatchObject({ unregisteredWorkspaceKey: 'workspace' })
+    expect(states.at(-1)).toMatchObject({
+      windows: [expect.objectContaining({ windowKey: 'main', kind: 'main' })]
+    })
     expect(() => worktreeSenderWindow(secondary.sender)).toThrow('full window')
     main.close()
     expect(states.at(-1)).toMatchObject({ live: false, visible: false })

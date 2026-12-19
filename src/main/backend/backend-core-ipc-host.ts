@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import {
-  BACKEND_CORE_IPC_INVOKE_CHANNELS,
+  BACKEND_CONTROL_IPC_INVOKE_CHANNELS,
   BACKEND_CORE_IPC_NOTIFY_CHANNELS,
   type BackendRuntimeCoreIpcInvokeParams,
   type BackendRuntimeCoreIpcNotifyParams
@@ -151,7 +151,7 @@ export function registerLazyBackendIpcGroup(
   }
 }
 
-const ALLOWED_CORE_IPC_CHANNELS = new Set<string>(BACKEND_CORE_IPC_INVOKE_CHANNELS)
+const ALLOWED_CORE_IPC_CHANNELS = new Set<string>(BACKEND_CONTROL_IPC_INVOKE_CHANNELS)
 const ALLOWED_CORE_IPC_NOTIFY_CHANNELS = new Set<string>(BACKEND_CORE_IPC_NOTIFY_CHANNELS)
 
 export type BackendCoreIpcHost = {
@@ -190,6 +190,18 @@ export function createBackendCoreIpcHost(options?: {
       on: (channel, listener) => {
         if (!disposed) {
           onListeners.set(channel, [...(onListeners.get(channel) ?? []), listener])
+        }
+      },
+      removeListener: (channel, listener) => {
+        const current = onListeners.get(channel)
+        if (!current) {
+          return
+        }
+        const next = current.filter((fn) => fn !== listener)
+        if (next.length === 0) {
+          onListeners.delete(channel)
+        } else {
+          onListeners.set(channel, next)
         }
       },
       removeAllListeners: (channel) => {
@@ -239,7 +251,8 @@ export function createBackendCoreIpcHost(options?: {
         signal.addEventListener('abort', onAbort, { once: true })
       }
       try {
-        const sender = senders.get(params.senderId)
+        const sender =
+          params.senderId === 0 ? senders.getExistingOrEphemeral(0) : senders.get(params.senderId)
         if (params.senderWindow) {
           senderWindows.set(sender, params.senderWindow)
         }

@@ -78,6 +78,7 @@ export function runWatchdog(
       onIdle: () => port.close()
     })
   const enricher = createHangObservationEnricher({
+    workerEntry: __filename,
     tracePath: config.tracePath,
     isStopped: () => stopped,
     hasRecord: (id) => Boolean(store.find(id)),
@@ -283,4 +284,8 @@ export function runWatchdog(
 
 if (!isMainThread && isHangWatchdogWorkerData(workerData)) {
   runWatchdog(workerData)
+} else if (!isMainThread && workerData === 'orca-hang-pressure') {
+  void import('./hang-incident-snapshot')
+    .then(({ serveMacPressureProbe }) => serveMacPressureProbe())
+    .catch(() => parentPort?.close())
 }

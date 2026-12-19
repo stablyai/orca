@@ -205,7 +205,7 @@ export async function beginStructuredAgentSessionInputHandover(
               ) {
                 throw new Error('input continuation lost its provider binding')
               }
-              return deps.startProviderChild(sessionId, next.clientMessageId)
+              return deps.startProviderChild(sessionId, next)
             }),
             signal
           )

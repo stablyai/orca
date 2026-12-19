@@ -33,7 +33,7 @@ const rej = (msg: string) =>
     failureKind: 'providerRejected'
   })
 const run = (
-  agent: 'claude' | 'codex' | 'antigravity' | 'omp' | 'opencode',
+  agent: 'claude' | 'claude-agent-teams' | 'codex' | 'antigravity' | 'omp' | 'opencode',
   requestedModel: string,
   error: unknown,
   structuredSession: WorkerStructuredSession | null = null,
@@ -112,6 +112,19 @@ describe('worker model-not-found warnings', () => {
       expect(run('codex', 'gpt-6.3-astra', rej(msg), OTHER)).toBeUndefined()
     }
     expect(run('antigravity', 'gemini-4-neon-high', unavail(), AGY)).toBeUndefined()
+    const claudeDefault = mockSession([
+      {
+        id: 'default',
+        resolvedModel: 'claude-opus-4-6',
+        label: 'Default',
+        isDefault: true,
+        efforts: []
+      }
+    ])
+    expect(run('claude', 'claude-opus-4-6', unavail(), claudeDefault)).toBeUndefined()
+    expect(run('claude-agent-teams', 'claude-opus-4-6', unavail(), claudeDefault)).toContain(
+      'could not find model claude-opus-4-6.'
+    )
     expect(run('omp', 'omp/new', unavail({ agentUpdate: '18.1.9' }))).toBeUndefined()
     expect(
       run('opencode', 'opencode/big#max', unavail({ failureDetail: 'Big (max)' }), null, 'max')

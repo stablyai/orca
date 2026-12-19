@@ -1,4 +1,5 @@
 import { forgetNativeChatPrompt } from '../../../telemetry/native-chat-prompt-submissions'
+import type { RestartAccountCheck } from '../providers/structured-agent-session-adapter'
 import { settleRestartSelection } from '../delivery/structured-agent-session-input-readiness'
 import { RestartContinuationSupersededError } from '../recovery/structured-agent-session-restart-continuation'
 import { captureRestartAccount } from '../../../antigravity/agy-restart-selection'
@@ -225,6 +226,7 @@ export async function beforeSend(
   record: AgentSessionRecord | null,
   params: {
     continuation?: true
+    restartAccount?: RestartAccountCheck
     envelope: AgentSessionMutationEnvelope
     beforeRun?: () => void | Promise<void>
   },
@@ -240,7 +242,7 @@ export async function beforeSend(
     record?.provider === 'antigravity'
       ? context.sessions.get(record.sessionId)
       : undefined
-  const current = session && captureRestartAccount()
+  const current = session && (params.restartAccount ?? captureRestartAccount())
   if (session?.restartSelection) {
     const { messageId, cardId } = session.restartSelection
     const card = await session.journal.queuedMessages.get(cardId ?? messageId)

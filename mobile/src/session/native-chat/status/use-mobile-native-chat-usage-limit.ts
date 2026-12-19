@@ -36,10 +36,12 @@ export type MobileNativeChatUsageLimit = {
   continueAt: number | undefined
   /** The account the chat moved to, itself out of quota until `continueAt`. */
   limitedAccount: string | undefined
-  /** Null on a host that refuses "Don't continue" from a phone. */
-  cancel: (() => void) | null
-  cancelling: boolean
-  cancelFailed: boolean
+  /** Turns the host's automatic continue for this cut on or off; null when the host takes neither
+   *  from a phone now (an older host after a cancel, or a cut it could not schedule). Resolves false
+   *  when the host refused or did not answer. */
+  setAutoContinue: ((on: boolean) => Promise<boolean>) | null
+  /** Where a change still in flight is taking the automatic continue; null when none is. */
+  autoContinuePending: boolean | null
   /** Undefined until the host first answers for this cut; later re-asks keep the last answer. */
   canSwitchAccount: boolean | undefined
   /** This Antigravity chat's host takes a phone's pick of another saved account; separate from
@@ -50,6 +52,7 @@ export type MobileNativeChatUsageLimit = {
 }
 
 const noSubscription = (): (() => void) => () => {}
+const PENDING_PUBLISH_MS = 5_000
 
 export function useMobileNativeChatUsageLimit(
   chat: Pick<
@@ -156,31 +159,60 @@ export function useMobileNativeChatUsageLimit(
       current = false
     }
   }, [live, client, sessionId, asked, turnItemId])
-  const [cancellingCut, setCancellingCut] = useState<string | null>(null)
-  const [failedCut, setFailedCut] = useState<string | null>(null)
-  const cancelling = cancellingCut !== null && cancellingCut === turnItemId
-  const cancel = useCallback(() => {
-    // Read the feed now: the schedule may have changed since this row last rendered.
-    if (
-      cancelling ||
-      !client ||
-      !sessionId ||
-      cut?.resetsAt === undefined ||
-      readState() !== 'scheduled'
-    ) {
-      return
-    }
-    const cancelled = cut.turnItemId
-    setCancellingCut(cancelled)
-    setFailedCut(null)
-    void callAgentSession(client, 'agentSession.cancelUsageLimitContinue', {
-      sessionId,
-      turnItemId: cut.turnItemId,
-      resetsAt: cut.resetsAt
-    })
-      .catch(() => setFailedCut(cancelled))
-      .finally(() => setCancellingCut((current) => (current === cancelled ? null : current)))
-  }, [cancelling, client, sessionId, cut, readState])
+  // Held past the reply until the feed shows the change, so the switch does not bounce back.
+  const [pending, setPending] = useState<{
+    turnItemId: string
+    on: boolean
+    from: string | undefined
+    token: object
+    replied?: true
+  } | null>(null)
+  // Spent once the host replied and the feed shows the change, so a later change from elsewhere
+  // shows as is (React's adjust-state-while-rendering pattern, not an effect).
+  const landed = pending?.replied === true && state !== pending.from
+  if (landed) {
+    setPending(null)
+  }
+  const autoContinuePending = pending?.turnItemId === turnItemId && !landed ? pending.on : null
+  const canCancel = hostSupport?.usageLimitContinueCancel === true
+  const canResume = hostSupport?.usageLimitContinueResume === true
+  const setAutoContinue = useCallback(
+    async (on: boolean): Promise<boolean> => {
+      // Read the feed now: the schedule may have changed since this row last rendered. Only a cut
+      // the person cancelled re-arms; a failed one stays off.
+      const from = readState()
+      if (
+        autoContinuePending !== null ||
+        !client ||
+        !sessionId ||
+        cut?.resetsAt === undefined ||
+        from !== (on ? 'cancelled' : 'scheduled')
+      ) {
+        return false
+      }
+      const changed = cut.turnItemId
+      // Only this change's own entry clears: a later flip of the same cut keeps its own.
+      const token = {}
+      const mine = { turnItemId: changed, on, from, token }
+      const clear = (): void => setPending((current) => (current?.token === token ? null : current))
+      setPending(mine)
+      try {
+        await callAgentSession(
+          client,
+          on ? 'agentSession.resumeUsageLimitContinue' : 'agentSession.cancelUsageLimitContinue',
+          { sessionId, turnItemId: changed, resetsAt: cut.resetsAt }
+        )
+        setPending((current) => (current?.token === token ? { ...mine, replied: true } : current))
+        // A host that took the change but never republishes it must not hold the switch.
+        setTimeout(clear, PENDING_PUBLISH_MS)
+        return true
+      } catch {
+        clear()
+        return false
+      }
+    },
+    [autoContinuePending, client, sessionId, cut, readState]
+  )
   const { send } = turn
   const continuationCapable = hostSupport?.sendUsageLimitContinuation === true
   const continueNow = useCallback(() => {
@@ -197,7 +229,6 @@ export function useMobileNativeChatUsageLimit(
       continuationCapable ? { usageLimitContinuationOfTurnItemId: turnItemId } : {}
     )
   }, [send, turnItemId, continuationCapable])
-  const canCancel = hostSupport?.usageLimitContinueCancel === true
   const agyAccounts = useMemo(
     () =>
       client && sessionId && hostSupport?.phoneProviderAccountSwitch === true
@@ -214,9 +245,11 @@ export function useMobileNativeChatUsageLimit(
       autoContinue: kind === 'off' ? null : kind,
       continueAt,
       limitedAccount,
-      cancel: kind === 'scheduled' && canCancel ? cancel : null,
-      cancelling,
-      cancelFailed: failedCut === turnItemId && kind === 'scheduled',
+      setAutoContinue:
+        (state === 'scheduled' && canCancel) || (state === 'cancelled' && canResume)
+          ? setAutoContinue
+          : null,
+      autoContinuePending,
       // A re-ask at a later cursor keeps this cut's last answer, so the row never blanks out.
       canSwitchAccount:
         switchAnswer?.turnItemId === turnItemId ? switchAnswer.canSwitch : live ? undefined : false,
@@ -229,12 +262,13 @@ export function useMobileNativeChatUsageLimit(
   }, [
     turnItemId,
     kind,
+    state,
     continueAt,
     limitedAccount,
     canCancel,
-    cancel,
-    cancelling,
-    failedCut,
+    canResume,
+    setAutoContinue,
+    autoContinuePending,
     switchAnswer,
     live,
     agyAccounts,

@@ -11,7 +11,7 @@ import {
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SkillDeleteRequest } from '../../../shared/skills/deletion/skill-delete-contract'
 import { deleteSkills } from './skill-deletion'
 
@@ -27,7 +27,12 @@ import { skillDeleteJournalPath } from './skill-delete-recovery'
 
 const roots: string[] = []
 
+beforeEach(() => {
+  vi.stubEnv('CLAUDE_CONFIG_DIR', '')
+})
+
 afterEach(async () => {
+  vi.unstubAllEnvs()
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
   vi.restoreAllMocks()
 })
@@ -213,6 +218,29 @@ describe('deleteSkills', () => {
     expect(result.skills[0].status).toBe('deleted')
     expect(await exists(link)).toBe(false)
     expect(await exists(join(managedElsewhere, 'SKILL.md'))).toBe(true)
+  })
+
+  it('blocks a home alias of a user-scoped Claude plugin skill without a workspace', async () => {
+    const { home, stateDirectory } = await fixture()
+    const installPath = join(home, '.claude', 'plugins', 'cache', 'pstack', '1.0.0')
+    const pluginSkill = join(installPath, 'skills', 'poteto')
+    await mkdir(pluginSkill, { recursive: true })
+    await writeFile(join(pluginSkill, 'SKILL.md'), '---\nname: poteto\ndescription: P\n---\n')
+    await writeFile(
+      join(home, '.claude', 'settings.json'),
+      JSON.stringify({ enabledPlugins: { 'pstack@market': true } })
+    )
+    await writeFile(
+      join(home, '.claude', 'plugins', 'installed_plugins.json'),
+      JSON.stringify({ plugins: { 'pstack@market': [{ scope: 'user', installPath }] } })
+    )
+    const link = join(home, '.claude', 'skills', 'poteto')
+    await mkdir(join(home, '.claude', 'skills'), { recursive: true })
+    await symlink(pluginSkill, link, 'junction')
+
+    const result = await run(home, stateDirectory, await request(join(link, 'SKILL.md')))
+    expect(result.skills[0]).toMatchObject({ status: 'skipped', blocked: 'plugin' })
+    expect(await exists(link)).toBe(true)
   })
 
   it('skips a blocked skill without touching disk', async () => {

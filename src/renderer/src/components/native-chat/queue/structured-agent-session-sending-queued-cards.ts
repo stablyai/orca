@@ -24,6 +24,23 @@ import {
 } from '../session/structured/delivery/structured-agent-session-message-sender'
 import type { StructuredAgentSessionMutate } from '../session/structured/writes/use-structured-agent-session-mutate'
 
+/** A send whose reply was lost stays unknown until the host records its id, as a row or a card. */
+export function unconfirmedSendAwaitsHost(
+  pending: readonly StructuredAgentSessionPendingSend[],
+  queuedMessages: readonly AgentSessionQueuedMessage[] | null,
+  submissions: readonly AgentJournalSubmission[]
+): boolean {
+  const unconfirmed = pending.filter((entry) => entry.phase === 'unconfirmed')
+  if (unconfirmed.length === 0) {
+    return false
+  }
+  const recorded = new Set([
+    ...submissions.map((submission) => submission.clientMessageId),
+    ...(queuedMessages ?? []).map((message) => message.messageId)
+  ])
+  return unconfirmed.some((entry) => !recorded.has(entry.clientMessageId))
+}
+
 export function sendingQueuedMessageCards(
   entries: readonly StructuredAgentSessionPendingSend[],
   chatAgent?: string

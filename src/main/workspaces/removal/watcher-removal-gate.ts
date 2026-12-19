@@ -56,22 +56,26 @@ export function beginWatcherInstall(
   return beginRemovalSensitiveInstall(
     rootPath,
     connectionId,
-    () => new WatcherRemovalInProgressError()
+    () => new WatcherRemovalInProgressError(),
+    { fenceAncestorRoots: true }
   )
 }
 
 export function beginTerminalInstall(rootPath: string, connectionId?: string): () => void {
+  // A shell rooted above the removed path holds nothing inside it, so only fence roots at or inside it.
   return beginRemovalSensitiveInstall(
     rootPath,
     connectionId,
-    () => new TerminalRemovalInProgressError()
+    () => new TerminalRemovalInProgressError(),
+    { fenceAncestorRoots: false }
   )
 }
 
 function beginRemovalSensitiveInstall(
   rootPath: string,
   connectionId: string | undefined,
-  createRemovalError: () => Error
+  createRemovalError: () => Error,
+  { fenceAncestorRoots }: { fenceAncestorRoots: boolean }
 ): RemovalSensitiveInstall {
   const normalizedRoot = removalRootComparisonKey(rootPath, connectionId)
   // PTY worktree and cwd roots may overlap; both must respect active removal fences.
@@ -80,7 +84,7 @@ function beginRemovalSensitiveInstall(
       (state) =>
         state.removalCount > 0 &&
         (isPathInsideOrEqual(state.rootPath, normalizedRoot) ||
-          isPathInsideOrEqual(normalizedRoot, state.rootPath))
+          (fenceAncestorRoots && isPathInsideOrEqual(normalizedRoot, state.rootPath)))
     )
   ) {
     throw createRemovalError()

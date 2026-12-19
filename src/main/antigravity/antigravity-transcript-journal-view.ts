@@ -15,6 +15,12 @@ import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-
 import { isStructuredAgentSessionCommandTurnId } from '../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { antigravityLegacyRecordKind } from './antigravity-imported-turn-record'
 import {
+  clearUnrecordedFailureWithExecutionOutputs,
+  emptyAntigravityJournalView as emptyView,
+  isFailedAntigravityTurn,
+  recordAntigravitySignalItem
+} from './antigravity-transcript-failed-turns'
+import {
   buildAntigravityJournalTurns,
   type CompactRootJournalItem
 } from './antigravity-transcript-journal-turns'
@@ -47,26 +53,6 @@ export type AntigravityJournalView = {
   queuedSubmissionIds: ReadonlySet<string>
   journalTurns: readonly AntigravityJournalTurn[]
   keptStepRevisions: ReadonlyMap<string, { revision: number; bodyDigest: string }>
-}
-
-function emptyView(
-  hasActiveWork: boolean,
-  tooLarge: boolean,
-  hasRows: boolean,
-  contextFloorSequence: number,
-  hasPriorConversation: boolean
-): Omit<AntigravityJournalView, 'physicalCursor'> {
-  return {
-    hasActiveWork,
-    tooLarge,
-    hasRows,
-    contextFloorSequence,
-    hasPriorConversation,
-    conversationFloorPosition: null,
-    queuedSubmissionIds: new Set<string>(),
-    journalTurns: [],
-    keptStepRevisions: new Map()
-  }
 }
 
 export async function readAntigravityJournalView(input: {
@@ -105,6 +91,7 @@ export async function readAntigravityJournalView(input: {
 
       const namespacePrefix = `p:${providerTimelineKeyPart(input.providerSessionId)}:`
       const rootItems: CompactRootJournalItem[] = []
+      const turnsWithProviderOutput = new Set<string>()
       const keptStepRevisions = new Map<string, { revision: number; bodyDigest: string }>()
       let priorBoundaryPosition: PositionedJournalItem | null = null
       let visitedRows = 0
@@ -160,11 +147,15 @@ export async function readAntigravityJournalView(input: {
                 sequence: item.sequence,
                 sequenceIndex: item.sequenceIndex ?? 0,
                 turnId: turn.turnId,
+                failed: isFailedAntigravityTurn(turn),
                 ...(turn.userItemId ? { userItemId: turn.userItemId } : {}),
                 commandTurn: isStructuredAgentSessionCommandTurnId(turn.turnId),
                 ...(ownLegacyTurn ? { importedTurn: true as const } : {}),
                 ownership: classifyAntigravityTurnOwnership(turn.turnId, parsedId, namespacePrefix)
               })
+              return
+            }
+            if (recordAntigravitySignalItem(body, item, rootItems, turnsWithProviderOutput)) {
               return
             }
             if (body.kind !== 'message' || (body.role !== 'user' && body.role !== 'assistant')) {
@@ -238,7 +229,7 @@ export async function readAntigravityJournalView(input: {
                 : pos
             }
           }
-        } else if (item.foreignLegacyItem) {
+        } else if (item.kind === 'message' && item.foreignLegacyItem) {
           hasForeignHistory = true
           const pos = positionOfJournalItem(item)
           priorBoundaryPosition = priorBoundaryPosition
@@ -293,11 +284,17 @@ export async function readAntigravityJournalView(input: {
         queuedSubmissionIds,
         answeredSteerSubmissionIds,
         notAnsweredSubmissionIds,
+        turnsWithProviderOutput,
         hasForeignHistory,
         priorBoundaryPosition,
         signal: input.signal
       })
-
+      await clearUnrecordedFailureWithExecutionOutputs(
+        input.history,
+        journalTurns,
+        contextFloorSequence,
+        input.signal
+      )
       return {
         hasActiveWork: false,
         tooLarge: false,

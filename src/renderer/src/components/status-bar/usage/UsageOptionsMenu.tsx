@@ -48,11 +48,6 @@ export function useTriggerMenuItem(setOpen: (open: boolean) => void) {
   }
 }
 
-/** Portaled usage header popovers (options and machine picker) sit outside the usage menu's DOM. */
-export function isUsageOptionsMenuTarget(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest('[data-usage-options-menu]') !== null
-}
-
 /** Right-rail header refresh button paired beside UsageOptionsMenu. */
 export function UsageHeaderRefreshButton({
   disabled,

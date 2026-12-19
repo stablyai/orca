@@ -58,10 +58,10 @@ it.each(['provider-a', null])(
         updatedAt: 1,
         lastAuthenticatedAt: 1
       }
-      await expect(hasCodexSubscription(account)).resolves.toBe(true)
+      await expect(hasCodexSubscription(account, 1)).resolves.toBe(true)
 
       createManagedAuth(root, account.id, subscription('workspace-other'))
-      await expect(hasCodexSubscription(account)).resolves.toBe(false)
+      await expect(hasCodexSubscription(account, 1)).resolves.toBe(false)
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

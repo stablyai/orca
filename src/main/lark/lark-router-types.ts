@@ -47,6 +47,11 @@ export type LarkRouterDeps = {
     optionId: string,
     actorOpenId: string
   ) => Promise<boolean>
-  onStopRequested?: (appId: string, externalId: string) => Promise<boolean>
+  onStopRequested?: (
+    appId: string,
+    externalId: string,
+    openMessageId?: string,
+    turnId?: number
+  ) => Promise<boolean>
   now?: () => number
 }

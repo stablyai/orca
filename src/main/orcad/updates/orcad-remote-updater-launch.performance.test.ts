@@ -69,8 +69,7 @@ const SUPERVISED_LINUX = {
   platform: 'linux',
   arch: 'x64',
   supervisorOwned: true,
-  managed: false,
-  appImage: false
+  managed: false
 } as const
 
 // Guards the #53574 perf finding: every launch paid for the updater graph before any startup gate.
@@ -78,7 +77,6 @@ describe('updater load at launch', () => {
   it.each([
     ['has no supervisor that performs cutovers', { supervisorOwned: false }],
     ['is a managed slot', { managed: true }],
-    ['is an AppImage', { appImage: true }],
     ['is not Linux', { platform: 'darwin' }],
     ['is an architecture with no published build', { arch: 'ia32' }]
   ] as const)('loads nothing and reads no file when the launch %s', async (_name, launch) => {

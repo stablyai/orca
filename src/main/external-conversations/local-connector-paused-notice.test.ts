@@ -227,7 +227,7 @@ it('iMessage: a paused bot drops every message even when its notice fails, and r
           rows = []
           return { rows: scanned }
         }
-        if (command.kind === 'reply') {
+        if (command.kind === 'reply' && command.reply.text !== undefined) {
           replies.push(command.reply.text)
           return { outcome: await outcomes.shift()!() }
         }

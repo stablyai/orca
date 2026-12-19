@@ -18,6 +18,7 @@ import { DEFAULT_GITLAB_HOSTS } from '../gitlab/projects/project-ref-parser'
 export type HostedCliAuthProbeTarget = {
   wslTarget?: WslPreflightTarget | null
   binary?: string | null
+  onWslAuthTimeout?: () => void
 }
 
 // A stored-token read takes ~0.1s; a short budget keeps a hung keyring inside the 15s remote preflight call.
@@ -57,6 +58,15 @@ export async function isGhAuthenticated(
   probe: HostedCliAuthProbeTarget,
   previousAuthenticated?: boolean
 ): Promise<boolean> {
+  const result = await probeGhAuthentication(probe, previousAuthenticated)
+  return typeof result === 'boolean' ? result : result.authenticated
+}
+
+/** Preserve the optimistic fallback separately from a verified sign-in. */
+export async function probeGhAuthentication(
+  probe: HostedCliAuthProbeTarget,
+  previousAuthenticated?: boolean
+): Promise<boolean | { authenticated: boolean; authRetryAt: number }> {
   const ghHost = process.env.GH_HOST?.trim() || 'github.com'
   const wslDistro = probe.wslTarget?.distro
   const scope = probe.wslTarget
@@ -64,8 +74,9 @@ export async function isGhAuthenticated(
       ? ghRateLimitScopeKey(`wsl:${wslDistro.toLowerCase()}`, ghHost)
       : null
     : ghRateLimitScopeKey('native', ghHost)
-  if (scope && getGhRateLimitBlockedUntilMs('core', Date.now(), scope) !== null) {
-    return previousAuthenticated ?? true
+  const blockedUntil = scope && getGhRateLimitBlockedUntilMs('core', Date.now(), scope)
+  if (blockedUntil) {
+    return { authenticated: previousAuthenticated ?? true, authRetryAt: blockedUntil }
   }
   try {
     await (probe.wslTarget
@@ -81,6 +92,7 @@ export async function isGhAuthenticated(
   } catch (error) {
     if (isTimeout(error)) {
       if (probe.wslTarget) {
+        probe.onWslAuthTimeout?.()
         return false
       }
       // gh 2.17+; only an expiring token makes it call out, as auth status does.
@@ -93,7 +105,10 @@ export async function isGhAuthenticated(
     const output = `${stdout}\n${stderr}`
     if (scope && isGhPrimaryRateLimitStderr(output)) {
       notifyGhPrimaryRateLimit('core', scope)
-      return previousAuthenticated ?? true
+      return {
+        authenticated: previousAuthenticated ?? true,
+        authRetryAt: getGhRateLimitBlockedUntilMs('core', Date.now(), scope) ?? Date.now() + 1000
+      }
     }
     return output.includes('Logged in') || output.includes('Active account: true')
   }
@@ -144,6 +159,7 @@ export async function isGlabAuthenticated(probe: HostedCliAuthProbeTarget): Prom
   } catch (error) {
     if (isTimeout(error)) {
       if (probe.wslTarget) {
+        probe.onWslAuthTimeout?.()
         return false
       }
       // glab gets no previous answer; undecided reads as signed out.

@@ -6,6 +6,7 @@ import {
   CommandItem,
   CommandList
 } from '@/components/ui/command'
+import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
 import { canConnectSshStatus } from '@/ssh/ssh-connection-recoverability'
@@ -61,13 +62,14 @@ export function SshHostFindPopover({
         onPointerDownOutside={() => {
           dismissedByPointerRef.current = true
         }}
-        onCloseAutoFocus={(event) => {
-          // Anchors have no automatic focus return; keyboard closes restore the status button while outside clicks keep focus.
-          event.preventDefault()
-          if (!dismissedByPointerRef.current) {
-            anchorRef.current?.focus()
-          }
-        }}
+        onCloseAutoFocus={(event) =>
+          restoreFocusOnClose(event, () => {
+            // Anchors have no automatic focus return; keyboard closes restore the status button while outside clicks keep focus.
+            if (!dismissedByPointerRef.current) {
+              anchorRef.current?.focus()
+            }
+          })
+        }
       >
         <Command shouldFilter={false} label={searchSshHostsLabel(t)}>
           <CommandInput

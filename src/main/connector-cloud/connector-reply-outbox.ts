@@ -24,6 +24,8 @@ import { outcomeSentence } from './connector-reply-outcome-sentence'
 import type { ConnectorReplyBody } from './connector-replies'
 
 export type ConnectorReplyJournal = {
+  /** True when the underlying journal database is opened read-only and cannot accept writes. */
+  readonly readOnly?: boolean
   read(sessionId?: string): Promise<JournalConnectorReplyRow[]>
   /** One page of an account's filled, unsent rows after a delivery id, in delivery id order. */
   readOwed(

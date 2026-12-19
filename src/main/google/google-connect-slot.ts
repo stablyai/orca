@@ -59,6 +59,20 @@ export function resolveGoogleConnect(): Promise<GoogleConnect | null> {
   return loadingPromise
 }
 
+const accountWrites = new Set<() => void>()
+
+/** Called after an account is saved or removed on this host. */
+export function onGoogleAccountWritten(listener: () => void): () => void {
+  accountWrites.add(listener)
+  return () => accountWrites.delete(listener)
+}
+
+export function googleAccountWritten(): void {
+  for (const listener of accountWrites) {
+    listener()
+  }
+}
+
 export function hasGoogleConnectInstalled(): boolean {
   return installedSource !== null
 }

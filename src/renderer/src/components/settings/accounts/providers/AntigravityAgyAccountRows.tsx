@@ -5,7 +5,6 @@ import { agyAccountSearchText, agyAccountView } from './antigravity-account-view
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { Button } from '../../../ui/button'
-import { AntigravityChatSignInFlowPanel } from '../../../provider-accounts/AntigravityChatSignInFlowPanel'
 import type { AntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
 import { AccountCard, AccountCardPlaceholder, AccountCardTag } from '../account-card'
 import type { AccountsPanePaused } from '../accounts-pane-types'
@@ -58,13 +57,15 @@ export function AntigravityAgyAccountRows({
 }): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
-  const signingIn = signIn?.ownFlow === true
-  const signInAlert = signIn?.alert ? <ActionError message={signIn.alert} /> : null
+  const signingIn = signIn?.ownFlow || signIn?.pending
   // Until Orca reads agy's login it can't tell which account holds it, so nothing changed yet.
   const unread = state?.currentAccount?.unread === true
   const { currentExpiredAt, launchesUse, readings } = view
   // agy started with AGY_ADC_AUTH signs in with gcloud; the Google logins below wait unused.
   const adc = state?.agyAdcAuth === true
+  const signInVerification = !adc && !signingIn ? (signIn?.verification ?? null) : null
+  const signInAlert =
+    !signInVerification && signIn?.alert ? <ActionError message={signIn.alert} /> : null
   const expiredTag = t('accounts.antigravity.expired', 'Expired')
   const expiredOn = (at: number) =>
     t('accounts.antigravity.expiredOn', 'Expired {{date}}', {
@@ -364,21 +365,7 @@ export function AntigravityAgyAccountRows({
       </p>
     )
   }
-  return (
-    <>
-      {signingIn ? (
-        <AntigravityChatSignInFlowPanel
-          signIn={signIn}
-          title={
-            <p className="text-sm font-medium">
-              {t('accounts.antigravity.signInGoogle', 'Sign in with Google')}
-            </p>
-          }
-        />
-      ) : null}
-      {cards}
-    </>
-  )
+  return <>{cards}</>
 }
 
 /** Detail lines that each start on their own line once they don't fit side by side. */

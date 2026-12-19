@@ -15,9 +15,10 @@ import {
 import { retireInitializationAuthority } from './browser-host-page-initialization-lifetime'
 import type { BrowserClientHostedPageInventory } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import type { RuntimeBrowserClientPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
-import type {
-  BrowserHostLeaseIdentity,
-  BrowserHostLeaseState
+import {
+  browserHostLeaseKey,
+  type BrowserHostLeaseIdentity,
+  type BrowserHostLeaseState
 } from '../leases/browser-host-lease-records'
 import {
   canContinueInitialization,
@@ -105,7 +106,7 @@ export class BrowserHostPageInitializations extends BrowserHostPageInitializatio
   ): void {
     this.preparation.observe(state)
     this.completion.begin(state, this.records.values(), complete)
-    this.attachments.set(state.lease.browserHostClientId, state)
+    this.attachments.set(browserHostLeaseKey(state.lease), state)
     observeInitializationAttach(
       this.records,
       state,

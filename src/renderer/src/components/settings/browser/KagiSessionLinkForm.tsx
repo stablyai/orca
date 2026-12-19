@@ -1,3 +1,4 @@
+import { useFieldError } from '@/components/ui/field-error'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { normalizeKagiSessionLink } from '../../../../../shared/browser/navigation/browser-url'
@@ -41,13 +42,17 @@ export function KagiSessionLinkForm(): React.JSX.Element {
     setDraftState(resolvedDraftState)
   }
   const draft = resolvedDraftState.value
+  const [problem, setProblem] = useState<string | null>(null)
+  const error = useFieldError(problem)
   const setDraft = (value: string): void => {
+    setProblem(null)
     setDraftState((current) => ({ ...current, value }))
   }
 
   const save = (): void => {
     const trimmed = draft.trim()
     if (!trimmed) {
+      setProblem(null)
       setBrowserKagiSessionLink(null)
       setDraftState(createKagiSessionLinkDraftState(''))
       toast.success(
@@ -57,7 +62,7 @@ export function KagiSessionLinkForm(): React.JSX.Element {
     }
     const normalized = normalizeKagiSessionLink(trimmed)
     if (!normalized) {
-      toast.error(
+      setProblem(
         t(
           'auto.components.settings.KagiSessionLinkForm.0911d5fa4c',
           'Enter a Kagi private session link from https://kagi.com/search?token=...'
@@ -89,6 +94,7 @@ export function KagiSessionLinkForm(): React.JSX.Element {
       <div className="flex flex-wrap items-center gap-2">
         <Input
           type="password"
+          {...error.props}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={t(
@@ -115,6 +121,7 @@ export function KagiSessionLinkForm(): React.JSX.Element {
               size="sm"
               variant="ghost"
               onClick={() => {
+                setProblem(null)
                 setBrowserKagiSessionLink(null)
                 setDraftState(createKagiSessionLinkDraftState(''))
                 toast.success(
@@ -130,6 +137,7 @@ export function KagiSessionLinkForm(): React.JSX.Element {
           ) : null}
         </div>
       </div>
+      {error.hint}
     </form>
   )
 }

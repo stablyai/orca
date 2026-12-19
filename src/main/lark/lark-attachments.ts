@@ -3,6 +3,7 @@ import { FetchResponseBodyTooLargeError } from '../../shared/network/fetch-respo
 import {
   formatInboundPromptWithAttachments,
   InboundAttachmentError,
+  MAX_INBOUND_ATTACHMENTS,
   resolveInboundAttachments,
   type InboundAttachmentItem
 } from '../external-conversations/connector-inbound-attachments'
@@ -62,7 +63,7 @@ export function listLarkMessageAttachments(
 export const hasLarkMessageAttachments = (msgType: string, content: string): boolean =>
   listLarkMessageAttachments(msgType, content).length > 0
 
-function mapLarkDownloadError(error: unknown): InboundAttachmentError {
+export function mapLarkDownloadError(error: unknown): InboundAttachmentError {
   if (error instanceof FetchResponseBodyTooLargeError) {
     return new InboundAttachmentError('too_large', error.message)
   }
@@ -78,24 +79,41 @@ function mapLarkDownloadError(error: unknown): InboundAttachmentError {
   return new InboundAttachmentError('failed')
 }
 
+export type LarkAttachmentSource = {
+  item: InboundAttachmentItem
+  download: (
+    item: InboundAttachmentItem,
+    opts: { maxBytes: number; signal: AbortSignal }
+  ) => Promise<Buffer>
+}
+
 export async function prepareLarkInboundMessage(input: {
   client: LarkRestClient
   event: LarkInboundMessageEvent
   text: string
   agent?: string
   ensureChat?: () => Promise<unknown> | undefined
-}): Promise<{ text: string; images: string[] }> {
+  extraAttachments?: readonly LarkAttachmentSource[]
+  extraNotice?: string
+}): Promise<{ text: string; images: string[]; extraPromptLines: string[] }> {
+  const own = listLarkMessageAttachments(input.event.msgType, input.event.content)
+  const extra = input.extraAttachments ?? []
+  const downloaders = new WeakMap(extra.map((e) => [e.item, e.download]))
+  const all = [...own, ...extra.map((e) => e.item)]
   const resolved = await resolveInboundAttachments(
     {
-      listAttachments: (ev) => listLarkMessageAttachments(ev.msgType, ev.content),
-      downloadAttachment: async (item, { maxBytes, signal }) => {
+      listAttachments: () => all,
+      downloadAttachment: async (item, opts) => {
+        const custom = downloaders.get(item)
+        if (custom) {
+          return custom(item, opts)
+        }
         try {
           const { bytes } = await input.client.downloadMessageResource({
             messageId: input.event.messageId,
             fileKey: item.key,
             type: item.kind === 'image' ? 'image' : 'file',
-            maxBytes,
-            signal
+            ...opts
           })
           return bytes
         } catch (error) {
@@ -106,11 +124,16 @@ export async function prepareLarkInboundMessage(input: {
     input.event,
     { agent: input.agent, ensureChat: input.ensureChat }
   )
-  if (resolved.notice) {
-    await replyLarkNote(input.client, input.event.messageId, resolved.notice)
+  const notice = [input.extraNotice, resolved.notice].filter(Boolean).join('\n')
+  if (notice) {
+    await replyLarkNote(input.client, input.event.messageId, notice)
   }
+  const ownCount = own
+    .slice(0, MAX_INBOUND_ATTACHMENTS)
+    .filter((item) => item.kind !== 'unsupported').length
   return {
-    text: formatInboundPromptWithAttachments([input.text], resolved.promptLines),
-    images: resolved.inlineImagePaths
+    text: formatInboundPromptWithAttachments([input.text], resolved.promptLines.slice(0, ownCount)),
+    images: resolved.inlineImagePaths,
+    extraPromptLines: resolved.promptLines.slice(ownCount)
   }
 }

@@ -128,6 +128,9 @@ export async function installOnJournal(
     ...(deps.resolveDefaultTargetSelection
       ? { resolveDefaultTargetSelection: deps.resolveDefaultTargetSelection }
       : {}),
+    ...(deps.configuredPermissionMode
+      ? { configuredPermissionMode: deps.configuredPermissionMode }
+      : {}),
     onChildEnded: (sessionId) => {
       const record = store.getRecord(sessionId)
       return record && chatFileCleanup ? chatFileCleanup.chatAgentEnded(record) : Promise.resolve()
@@ -271,6 +274,7 @@ export async function installOnJournal(
     detachCatalog?.()
     stopCommands?.()
     stopChatFileSweep?.()
+    deps.turnContext?.dispose?.()
     await providerNaming.stop()
     throw error
   }
@@ -293,6 +297,7 @@ export async function installOnJournal(
       detachCatalog?.()
       stopCommands?.()
       stopChatFileSweep?.()
+      deps.turnContext?.dispose?.()
       return namingStopped
     }
   }

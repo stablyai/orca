@@ -1,4 +1,5 @@
 // Store-free so link routing can name a failure without importing browser creation.
+import { BROWSER_CLIENT_HOST_PREPARE_FAILURE_CODES } from '../../../../../shared/browser/client-hosting/browser-client-host-prepare-error-code'
 import { readRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 
 export const DEFINITIVE_BROWSER_CREATE_FAILURE_CODES = [
@@ -16,6 +17,7 @@ export const DEFINITIVE_BROWSER_CREATE_FAILURE_CODES = [
 // Codes a browser create can fail with; any other host-supplied code is logged as other_code.
 const REPORTED_BROWSER_CREATE_FAILURE_CODES = [
   ...DEFINITIVE_BROWSER_CREATE_FAILURE_CODES,
+  ...BROWSER_CLIENT_HOST_PREPARE_FAILURE_CODES,
   'browser_unavailable',
   'browser_profile_unavailable',
   'browser_owner_unavailable',

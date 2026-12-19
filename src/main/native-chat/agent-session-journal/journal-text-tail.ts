@@ -51,7 +51,7 @@ function readTail(
 ): { seq: number; text: string }[] {
   return db
     .prepare(`SELECT seq,text FROM journal_text_tail
-      WHERE session_id=? AND epoch=? AND item_id=? AND seq>? ORDER BY seq`)
+      WHERE session_id=+? AND epoch=+? AND item_id=+? AND seq>? ORDER BY seq`)
     .all(...prefix, itemId, revision)
     .map((row) => ({ seq: Number(row.seq), text: String(row.text) }))
 }

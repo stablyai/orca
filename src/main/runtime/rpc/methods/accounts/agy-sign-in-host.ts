@@ -12,6 +12,7 @@ import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storag
 import { antigravityLaunchSettingsSignature } from '../../../../antigravity/antigravity-host-acp-version'
 import { agyGoogleSignInEnv } from '../../../../antigravity/antigravity-chat-credential'
 import { assertHostCredentialAuthority } from '../../../../antigravity/agy-launch-credential-authority'
+import { resolveAgySignInProxyEnv } from './agy-sign-in-proxy'
 
 type SignInSelectionSlot = {
   readReplacing: () => string | null
@@ -31,7 +32,7 @@ export function createAgySignInHost(
   let startedEnv: { env: Record<string, string>; envToDelete: readonly string[] } | null = null
   const launchMatches = () => startedLaunch === null || launchSignature() === startedLaunch
   return {
-    agy: async () => {
+    agy: async (signal) => {
       // A launch restore that began before this sign-in finishes writing before agy's login can.
       await (await getAntigravityAccountService({ runtime: 'host' })).settled()
       const settings = runtime.requireStore().getSettings()
@@ -54,10 +55,24 @@ export function createAgySignInHost(
       if (intent === 'changeAccount') {
         await assertHostCredentialAuthority(env, input)
       }
+      // agy is a Go CLI that ignores OS system proxies (e.g. Windows WinINET); forward Settings or OS proxy env.
+      const { env: signInEnv, proxyFallbackReason } = await resolveAgySignInProxyEnv(
+        env,
+        {
+          httpProxyUrl: settings.httpProxyUrl,
+          httpProxyBypassRules: settings.httpProxyBypassRules
+        },
+        signal
+      )
       // agy's sign-in rewrites the keychain item in place (keeping `cdat`), so unname the old login first.
       await loginChange.forgetAgyLoginRead(true)
       startedEnv = { env: input.env, envToDelete: input.envToDelete }
-      return { command: input.command, prefixArgs: input.prefixArgs, env }
+      return {
+        command: input.command,
+        prefixArgs: input.prefixArgs,
+        env: signInEnv,
+        ...(proxyFallbackReason ? { proxyFallbackReason } : {})
+      }
     },
     beforeSignedIn: (invocation) => {
       if (!launchMatches()) {

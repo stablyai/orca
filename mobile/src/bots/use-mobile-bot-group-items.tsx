@@ -27,7 +27,7 @@ import {
 } from '../../../src/shared/bots/bot-item-groups'
 import { mergeBotItemsByUid } from '../../../src/shared/bots/bot-item-merge'
 import type { BotItem } from '../../../src/shared/bots/bot-items'
-import { botGroupMemberBots } from '../../../src/shared/bots/bot-sidebar-entries'
+import { botGroupHostMemberBots } from '../../../src/shared/bots/bot-group-roster'
 import { readHostMethodReply } from '../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { botActivityRead, type SheetActivity } from './bot-sheet-operations'
@@ -183,7 +183,8 @@ export function useMobileBotGroupItems({
     setBotIds(null)
     setNeedsYouOnly(false)
   }
-  const members = useMemo(() => (group ? botGroupMemberBots(group, bots) : []), [group, bots])
+  // Items are read from this host, which holds only its own members'.
+  const members = useMemo(() => (group ? botGroupHostMemberBots(group, bots) : []), [group, bots])
   useEffect(() => {
     memberIds.current = members.map((bot) => bot.id)
   }, [memberIds, members])

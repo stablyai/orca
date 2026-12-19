@@ -51,7 +51,7 @@ export function useMarkdownPreviewViewport({
     setActiveMatchIndex,
     keybindings,
     activeAnnotationBlockKeyRef,
-    annotationSelectionRef,
+    setAnnotationSelection,
     setActiveAnnotationBlockKey,
     reviewNotesCopiedResetTimerRef,
     copiedReviewNoteResetTimerRef,
@@ -266,9 +266,11 @@ export function useMarkdownPreviewViewport({
         event.preventDefault()
         event.stopPropagation()
         activeAnnotationBlockKeyRef.current = reviewNoteKey.blockKey
-        annotationSelectionRef.current = reviewNoteKey.selectedText
-          ? { blockKey: reviewNoteKey.blockKey, selectedText: reviewNoteKey.selectedText }
-          : null
+        setAnnotationSelection(
+          reviewNoteKey.selectedText
+            ? { blockKey: reviewNoteKey.blockKey, selectedText: reviewNoteKey.selectedText }
+            : null
+        )
         setActiveAnnotationBlockKey(reviewNoteKey.blockKey)
         return
       }
@@ -293,7 +295,7 @@ export function useMarkdownPreviewViewport({
     return () => removeAppKeyListener('keydown', handleKeyDown)
   }, [
     activeAnnotationBlockKeyRef,
-    annotationSelectionRef,
+    setAnnotationSelection,
     closeSearch,
     inputRef,
     isSearchOpen,

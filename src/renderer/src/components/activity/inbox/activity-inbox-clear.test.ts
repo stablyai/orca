@@ -35,7 +35,7 @@ vi.mock('@/lib/bot-items-seen', () => ({
 }))
 vi.mock('@/lib/bot-item-mark-host-sync', () => ({ queueBotItemMarkPrunes: () => true }))
 vi.mock('@/components/bots/bot-host-capability', () => ({ botHostTakes: () => fake.hostTakes }))
-vi.mock('@/components/bots/items/use-bot-items', () => ({ isBotItemsReadCurrent: () => true }))
+vi.mock('./use-bot-needs-you-items', () => ({ isBotNeedsYouItemsReadCurrent: () => true }))
 vi.mock('./activity-inbox', () => ({ isBotDroppedByLiveHost: () => false }))
 
 const { clearActivityInboxEntries } = await import('./activity-inbox-clear')

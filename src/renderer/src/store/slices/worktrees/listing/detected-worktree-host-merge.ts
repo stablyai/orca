@@ -11,6 +11,7 @@ import {
   worktreeMatchesHost
 } from './worktree-host-ownership'
 import { preserveConcurrentDetectedHeads } from './detected-worktree-head-identity'
+import { preserveLocalSharedUnread } from '../../workspace-attention/shared-workspace-unread'
 import type { WorktreeHostMatchOptions } from './worktree-slice-types'
 
 export function mergeDetectedWorktreesForHost(
@@ -34,15 +35,18 @@ export function mergeDetectedWorktreesForHost(
       stamped[index] = next
     }
   }
-  const refreshedForHost = sanitizeHostedReviewLinksForBranchClears(
-    stamped ?? refreshed.worktrees,
-    current?.worktrees
+  const matchesHost = (worktree: DetectedWorktree) => worktreeMatchesHost(worktree, hostId, options)
+  const refreshedForHost = preserveLocalSharedUnread(
+    hostId,
+    sanitizeHostedReviewLinksForBranchClears(stamped ?? refreshed.worktrees, current?.worktrees),
+    current?.worktrees,
+    matchesHost
   )
   const worktrees = preserveConcurrentDetectedHeads(
     mergeWorktreesForHost(current?.worktrees, refreshedForHost, hostId, options),
     listing.requestStartedDetectedWorktrees,
     current?.worktrees,
-    (worktree) => worktreeMatchesHost(worktree, hostId, options)
+    matchesHost
   )
   if (
     current &&

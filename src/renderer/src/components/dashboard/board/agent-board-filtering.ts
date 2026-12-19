@@ -2,6 +2,10 @@ import type {
   DashboardCard,
   DashboardCardReview
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
+import {
+  composeQuickOpenText,
+  type ComposedSearchQuery
+} from '../../../../../shared/quick-open/quick-open-path-search'
 
 export type DashboardReviewFilter = DashboardCardReview['state'] | 'none'
 
@@ -46,14 +50,27 @@ function cardSearchText(card: DashboardCard): string {
   return text
 }
 
+// Composed lazily per card so ASCII queries pay nothing and later keystrokes reuse it.
+const composedSearchTextByCard = new WeakMap<DashboardCard, string>()
+function cardComposedSearchText(card: DashboardCard): string {
+  let composed = composedSearchTextByCard.get(card)
+  if (composed === undefined) {
+    composed = composeQuickOpenText(cardSearchText(card))
+    composedSearchTextByCard.set(card, composed)
+  }
+  return composed
+}
+
 export function matchesDashboardCard(
   card: DashboardCard,
-  normalizedQuery: string,
+  query: ComposedSearchQuery,
   filters: DashboardFilters
 ): boolean {
   const reviewState = card.review?.state ?? (card.hasReview ? null : 'none')
   return (
-    (normalizedQuery.length === 0 || cardSearchText(card).includes(normalizedQuery)) &&
+    (query.lower.length === 0 ||
+      cardSearchText(card).includes(query.lower) ||
+      (query.composed !== null && cardComposedSearchText(card).includes(query.composed))) &&
     (filters.projects.length === 0 || filters.projects.includes(card.repoId)) &&
     (filters.workspaceStatuses.length === 0 ||
       (card.workspaceStatusId !== undefined &&

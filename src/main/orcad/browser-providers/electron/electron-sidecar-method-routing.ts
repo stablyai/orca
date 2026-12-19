@@ -10,10 +10,12 @@ import { BrowserError } from '../../../browser/browser-error'
 import { getActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
 import { isAgentRpcCaller } from '../../../runtime/rpc/callers/rpc-caller-identity'
 import { browserExpectedUrlMismatchError } from '../../../browser/cdp/input/browser-expected-page-url'
+import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
 import type {
   ElectronSidecarPage,
   ElectronSidecarTabRegistry
 } from './electron-sidecar-tab-registry'
+import { publishSidecarSwitchedTab } from './electron-sidecar-session-tabs'
 
 export function buildSidecarRequestParams(
   original: Record<string, unknown>
@@ -92,6 +94,7 @@ export const TARGETLESS_BROWSER_METHODS: Record<string, true> = {
   browserProfileListSourceSites: true,
   browserProfileCookieRefreshSource: true,
   browserProfileRefreshCookies: true,
+  browserProfileSetDefault: true,
   browserProfileList: true,
   browserTabCreate: true,
   browserTabList: true
@@ -166,4 +169,26 @@ export function resolveSidecarRequestTarget(args: {
     params.page = targetPage.sidecarPageId
   }
   return { rpcMethod, targetPage }
+}
+
+export async function recordSidecarSwitchedTab(
+  host: RuntimeBrowserCommandHost,
+  tabs: ElectronSidecarTabRegistry,
+  switched: { browserPageId: string },
+  requestedIndex: number | undefined,
+  focus: boolean | undefined,
+  canStream: boolean
+): Promise<{ browserPageId: string; switched?: number }> {
+  const page = tabs.pageForSidecar(switched.browserPageId)
+  if (page) {
+    tabs.setActive(page)
+    if (page.worktreeId && canStream) {
+      await publishSidecarSwitchedTab(host, page.worktreeId, page.publicPageId, focus)
+    }
+  }
+  return {
+    ...switched,
+    ...(requestedIndex !== undefined ? { switched: requestedIndex } : {}),
+    browserPageId: tabs.publicPageId(switched.browserPageId)
+  }
 }

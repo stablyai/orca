@@ -65,6 +65,66 @@ describe('connectorDeliveryUnits', () => {
     ).toEqual([['a', 'b'], 'ia'])
   })
 
+  it('keeps unsafe legacy item-ask choices unbatched alongside adjacent chat sends', () => {
+    const units = connectorDeliveryUnits(
+      [
+        send('a', 1),
+        send('legacy-bad', 2, { choice: { postId: 'item-ask-hashed123', index: 0 } }),
+        send('b', 3)
+      ],
+      () => false
+    )
+    expect(
+      units.map((unit) =>
+        'batch' in unit
+          ? unit.batch.map((delivery) => delivery.deliveryId)
+          : typeof unit.raw === 'object' && unit.raw !== null && 'deliveryId' in unit.raw
+            ? unit.raw.deliveryId
+            : null
+      )
+    ).toEqual([['a'], 'legacy-bad', ['b']])
+  })
+
+  it('dispatches item_answer to machine.itemAnswer standalone without touching chat seam or mute', async () => {
+    const fake = fakeSeam()
+    const startSpy = vi.spyOn(fake.seam, 'start')
+    const sendSpy = vi.spyOn(fake.seam, 'send')
+    const answerSpy = vi.spyOn(fake.seam, 'answer')
+    const cancelSpy = vi.spyOn(fake.seam, 'cancel')
+    const threadMute = vi.fn()
+    const itemAnswerHandler = vi.fn(async () => ({ outcome: 'accepted' as const }))
+    const host = fakeMachine(() => null).conversationHost()
+
+    const dispatched = dispatchDelivery(
+      fake.seam,
+      host,
+      { runTrigger: vi.fn(), threadMute, itemAnswer: itemAnswerHandler },
+      itemAnswer('ia-ok', 1),
+      () => 60_000
+    )
+    expect(dispatched).not.toBeNull()
+    expect(dispatched?.received).toBe(false)
+    await expect(dispatched?.done).resolves.toEqual({ outcome: 'accepted' })
+    expect(itemAnswerHandler).toHaveBeenCalledTimes(1)
+    expect(startSpy).not.toHaveBeenCalled()
+    expect(sendSpy).not.toHaveBeenCalled()
+    expect(answerSpy).not.toHaveBeenCalled()
+    expect(cancelSpy).not.toHaveBeenCalled()
+    expect(threadMute).not.toHaveBeenCalled()
+
+    // Malformed item_answer payload (askEventId < cycle) fails closed as unsupported.
+    const bad = dispatchDelivery(
+      fake.seam,
+      host,
+      { runTrigger: vi.fn(), threadMute, itemAnswer: itemAnswerHandler },
+      { ...itemAnswer('ia-bad', 2), cycle: 20, askEventId: 10 },
+      () => 60_000
+    )
+    expect(bad?.received).toBe(false)
+    await expect(bad?.done).resolves.toEqual({ outcome: 'unsupported' })
+    expect(itemAnswerHandler).toHaveBeenCalledTimes(1)
+  })
+
   it('fails closed as unsupported for item_answer without calling chat seam or mute handlers', async () => {
     const fake = fakeSeam()
     const startSpy = vi.spyOn(fake.seam, 'start')

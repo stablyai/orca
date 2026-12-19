@@ -44,7 +44,6 @@ export function buildSettingsNavigationMetadata(
     workspaceBoardAvailable = true,
     isDev = import.meta.env.DEV,
     showAgentDashboardExperiment = false,
-    showBunAotRuntimeExperiment = false,
     isLinearConnected = false,
     accountSelfDeleteAvailable = false,
     mcpServersAvailable = false,
@@ -61,7 +60,6 @@ export function buildSettingsNavigationMetadata(
   }: Partial<Omit<SettingsNavigationBuildOptions, 'optInOnlyExperiments'>> &
     Pick<SettingsNavigationBuildOptions, 'isMac' | 'isWindows' | 'isWebClient' | 'repos'> & {
       showAgentDashboardExperiment?: boolean
-      showBunAotRuntimeExperiment?: boolean
       /** Whether the default host Settings describes runs Windows terminals. */
       isWindowsTerminalHost?: boolean
     },
@@ -98,8 +96,7 @@ export function buildSettingsNavigationMetadata(
     workspaceBoardAvailable,
     isDev,
     optInOnlyExperiments: {
-      agentDashboard: showAgentDashboardExperiment,
-      bunAotRuntime: showBunAotRuntimeExperiment
+      agentDashboard: showAgentDashboardExperiment
     },
     isLinearConnected,
     accountSelfDeleteAvailable,

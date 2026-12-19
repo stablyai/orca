@@ -47,6 +47,7 @@ export function CustomAddressDialog({
   onConfirm
 }: CustomAddressDialogProps): React.JSX.Element {
   const [value, setValue] = useState(initialValue ?? '')
+  const [attempted, setAttempted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [confirmationFailed, setConfirmationFailed] = useState(false)
 
@@ -55,6 +56,7 @@ export function CustomAddressDialog({
   if (seededFor.open !== open || seededFor.initialValue !== initialValue) {
     setSeededFor({ open, initialValue })
     if (open) {
+      setAttempted(false)
       setValue(initialValue ?? '')
     }
   }
@@ -74,10 +76,10 @@ export function CustomAddressDialog({
   }
 
   const parsed = validate(value)
-  // Keep empty fields neutral until the user enters a value.
-  const showInvalid = value.trim() !== '' && !parsed.ok
+  const showInvalid = attempted && !parsed.ok
 
   const submit = async (): Promise<void> => {
+    setAttempted(true)
     if (!parsed.ok || submitting) {
       return
     }
@@ -111,6 +113,7 @@ export function CustomAddressDialog({
             value={value}
             disabled={submitting}
             aria-invalid={showInvalid}
+            aria-describedby={`${inputId}-hint`}
             placeholder={copy.placeholder}
             onChange={(e) => {
               setValue(e.target.value)
@@ -123,8 +126,13 @@ export function CustomAddressDialog({
               }
             }}
           />
-          {/* Keep guidance muted so partially typed values do not look like hard errors. */}
-          <p className="text-xs text-muted-foreground">{copy.hint}</p>
+          <p
+            id={`${inputId}-hint`}
+            role={showInvalid ? 'alert' : undefined}
+            className={showInvalid ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}
+          >
+            {copy.hint}
+          </p>
           {confirmationFailed ? (
             <p className="text-xs text-destructive" role="alert">
               {copy.confirmationError ?? copy.hint}
@@ -135,7 +143,7 @@ export function CustomAddressDialog({
           <Button type="button" variant="outline" disabled={submitting} onClick={close}>
             {copy.cancel}
           </Button>
-          <Button type="button" disabled={!parsed.ok || submitting} onClick={() => void submit()}>
+          <Button type="button" disabled={submitting} onClick={() => void submit()}>
             {submitting ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
             {copy.confirm}
           </Button>

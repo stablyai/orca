@@ -29,6 +29,13 @@ import {
   type UpstreamGitExecOptions
 } from './diverged-upstream-probe'
 import { nativeAndWslGitUpstreamStatusReadOwner } from './git-upstream-status-read-owner'
+import {
+  clearPushTargetStatusCache,
+  clearPushTargetStatusCacheForWorktrees,
+  readCachedOrProbePushTargetStatus
+} from './push-target-status-cache'
+
+export { clearPushTargetStatusCache, clearPushTargetStatusCacheForWorktrees }
 
 // Compare effective routing across scopes without retaining credentials in the receipt.
 function configDigest(config: GitConfigSnapshot): string {
@@ -134,8 +141,24 @@ export async function canReuseSyncComparison(
 
 export function invalidateGitUpstreamStatusReads(): void {
   syncFetches.clear()
+  clearPushTargetStatusCache()
   invalidateDivergedUpstreamProbes()
   nativeAndWslGitUpstreamStatusReadOwner.invalidate()
+}
+
+export function readPushTargetStatusForGitStatus(
+  worktreePath: string,
+  head: string | undefined,
+  pushTarget: GitPushTarget,
+  options: UpstreamGitExecOptions & { bypassCache?: boolean } = {}
+): Promise<GitUpstreamStatus> {
+  return readCachedOrProbePushTargetStatus(worktreePath, head, pushTarget, options, () =>
+    getUpstreamStatus(worktreePath, pushTarget, {
+      wslDistro: options.wslDistro,
+      admissionTier: options.admissionTier,
+      divergedProbeMode: options.divergedProbeMode ?? 'fast'
+    })
+  )
 }
 
 async function readUpstreamStatus(

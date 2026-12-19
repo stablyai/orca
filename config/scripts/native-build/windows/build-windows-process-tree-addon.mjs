@@ -28,6 +28,7 @@ import {
   RELEASE_JOB_EXPORT,
   SNAPSHOT_CREATION_TIME_EXPORT,
   SPAWN_IN_JOB_EXPORT,
+  SPAWN_WITH_JOB_LIST_EXPORT,
   WINDOWS_PROCESS_TREE_PACKAGE_DIR as INSTALLED_PACKAGE_DIR
 } from './windows-process-tree-gyp-rebuild.mjs'
 
@@ -144,7 +145,9 @@ function assertPatchApplied() {
     ['src/addon.cc', `exports.Set("${RELEASE_JOB_EXPORT}"`],
     // They start each agent suspended, outside the daemon's own job, in its own job.
     ['src/addon.cc', `exports.Set("${SPAWN_IN_JOB_EXPORT}"`],
-    ['src/process_job.cc', 'CREATE_BREAKAWAY_FROM_JOB']
+    ['src/process_job.cc', 'CREATE_BREAKAWAY_FROM_JOB'],
+    // Windows quota probes join their own job at creation, inside the caller's jobs.
+    ['src/addon.cc', `exports.Set("${SPAWN_WITH_JOB_LIST_EXPORT}"`]
   ]
   for (const [relativePath, expected] of requiredLauncherSources) {
     const filePath = join(PACKAGE_DIR, relativePath)

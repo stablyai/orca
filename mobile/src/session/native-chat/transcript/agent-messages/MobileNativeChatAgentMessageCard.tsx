@@ -29,7 +29,6 @@ import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-
 import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
 import { MobileNativeChatMessageTime } from '../messages/MobileNativeChatMessageTime'
 import { MobileAgentMessageSenderMark } from './MobileAgentMessageSenderMark'
-import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -46,6 +45,8 @@ import {
 } from '../messages/MobileNativeChatEventRow'
 import { chatMetaType, chatRowType } from '../messages/mobile-native-chat-message-styles'
 import { MobileFoldedMailCard } from './MobileFoldedMailCard'
+import { MobileAgentMessageSheetBody } from './MobileAgentMessageSheetBody'
+import { mobileAgentMessageSheetTitle } from './mobile-agent-message-sheet-text'
 import {
   mobileAgentMessageKind,
   mobileAgentMessageLead,
@@ -54,6 +55,14 @@ import {
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
 type Sender = AgentMessageSource['senders'][number]
+
+// Mail from or about a worker this chat launched.
+const WORKER_HEADINGS: ReadonlySet<string> = new Set([
+  'worker',
+  'started',
+  'reopened-worker',
+  'followed-up-worker'
+])
 
 type AgentMessageCardProps = {
   message: NativeChatMessage
@@ -127,6 +136,8 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
     () => mobileNativeChatWithoutLeadingName(agentMessagePreviewLine(text).line, senderName),
     [text, senderName]
   )
+  // The sheet's header takes the preview only when the message opens with it as a heading.
+  const sheetTitle = useMemo(() => mobileAgentMessageSheetTitle(text, preview), [text, preview])
   const items = message.agentStartItems ?? []
   const merged = message.mergedEvents ?? []
   const canCopy = agentMessageCanCopy(text)
@@ -181,82 +192,88 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
         // The open message shows its first line itself.
         open ? null : preview
       }
-      disclosureKey={`agent-message:${message.queuedMessageId ?? message.id}`}
       fontScale={fontScale}
       onLongPress={onLongPress}
+      sheetTitle={isItemMail ? itemUpdateLabel : senderName}
+      sheetSubtitle={sheetTitle ?? undefined}
       details={
-        expandable ? (
-          <>
-            {several || opensSender ? (
-              <View style={styles.senders}>
-                {shown.map((each) => (
-                  <OpenSender
-                    key={each.party.address}
-                    from={from}
-                    sender={each}
-                    unnamed={unnamed}
-                    fontScale={fontScale}
-                    dispatchId={senderDispatchId}
-                    recipient={agentMessageHeadingNamesRecipient(heading)}
-                  />
-                ))}
-              </View>
-            ) : null}
-            {attachments}
-            {text.trim() ? (
-              <MobileNativeChatMarkdown
-                content={text}
-                rangeSelectable
-                {...prose}
+        expandable
+          ? (close: (after?: () => void) => void) => (
+              <MobileAgentMessageSheetBody
+                text={text}
+                title={sheetTitle}
+                senders={
+                  several ? (
+                    <View style={styles.senders}>
+                      {shown.map((each) => (
+                        <OpenSender
+                          key={each.party.address}
+                          from={from}
+                          sender={each}
+                          unnamed={unnamed}
+                          fontScale={fontScale}
+                          dispatchId={senderDispatchId}
+                          recipient={agentMessageHeadingNamesRecipient(heading)}
+                          close={close}
+                        />
+                      ))}
+                    </View>
+                  ) : null
+                }
+                attachments={attachments}
+                status={status}
+                merged={merged.map((earlier) => {
+                  const earlierHeading = earlier.from && agentMessageHeading(earlier.from, earlier)
+                  const earlierText = mobileNativeChatDisplayCopyText(earlier)
+                  return (
+                    <View key={earlier.id} style={styles.mergedEntry}>
+                      <View style={styles.mergedMeta}>
+                        {earlierHeading && mobileAgentMessageLead(earlierHeading, t) !== words ? (
+                          <Text style={[styles.mergedWords, chatRowType(fontScale)]}>
+                            {mobileAgentMessageLead(earlierHeading, t, true)}
+                          </Text>
+                        ) : null}
+                        {earlier.agentStartItems?.length ? (
+                          <Text style={[styles.mergedWords, chatRowType(fontScale)]}>
+                            {`${t('chat.agentMessage.row.forItems', 'for')} ${earlier.agentStartItems
+                              .map((item) => item.title)
+                              .join(', ')}`}
+                          </Text>
+                        ) : null}
+                        <MobileNativeChatMessageTime
+                          timestamp={earlier.timestamp}
+                          fontScale={fontScale}
+                        />
+                      </View>
+                      {earlierText.trim() ? (
+                        <MobileNativeChatMarkdown
+                          content={earlierText}
+                          rangeSelectable
+                          {...prose}
+                          onLongPress={onLongPress}
+                        />
+                      ) : null}
+                    </View>
+                  )
+                })}
+                canCopy={canCopy}
+                opener={
+                  opensSender && !several && sender && openChat
+                    ? {
+                        // The header already names which agent it is.
+                        label: WORKER_HEADINGS.has(heading)
+                          ? t('chat.agentMessage.openWorker', 'Open worker')
+                          : t('chat.agentMessage.openChat', 'Open chat'),
+                        open: () => openChat(from, sender)
+                      }
+                    : null
+                }
+                close={close}
+                fontScale={fontScale}
                 onLongPress={onLongPress}
               />
-            ) : null}
-            {status}
-            {merged.map((earlier) => {
-              const earlierHeading = earlier.from && agentMessageHeading(earlier.from, earlier)
-              const earlierText = mobileNativeChatDisplayCopyText(earlier)
-              return (
-                <View key={earlier.id} style={styles.mergedEntry}>
-                  <View style={styles.mergedMeta}>
-                    {earlierHeading && mobileAgentMessageLead(earlierHeading, t) !== words ? (
-                      <Text style={[styles.mergedWords, chatRowType(fontScale)]}>
-                        {mobileAgentMessageLead(earlierHeading, t, true)}
-                      </Text>
-                    ) : null}
-                    {earlier.agentStartItems?.length ? (
-                      <Text style={[styles.mergedWords, chatRowType(fontScale)]}>
-                        {`${t('chat.agentMessage.row.forItems', 'for')} ${earlier.agentStartItems
-                          .map((item) => item.title)
-                          .join(', ')}`}
-                      </Text>
-                    ) : null}
-                    <MobileNativeChatMessageTime
-                      timestamp={earlier.timestamp}
-                      fontScale={fontScale}
-                    />
-                  </View>
-                  {earlierText.trim() ? (
-                    <MobileNativeChatMarkdown
-                      content={earlierText}
-                      rangeSelectable
-                      {...prose}
-                      onLongPress={onLongPress}
-                    />
-                  ) : null}
-                </View>
-              )
-            })}
-            {canCopy ? (
-              <View style={styles.copy}>
-                <MobileSourceCopyButton
-                  chatAction
-                  text={text}
-                  accessibilityLabel={t('chat.message.copyMessage', 'Copy message')}
-                />
-              </View>
-            ) : null}
-          </>
-        ) : null
+            )
+          : null
       }
     >
       {isItemMail ? (
@@ -312,7 +329,8 @@ function OpenSender({
   unnamed,
   fontScale,
   dispatchId,
-  recipient = false
+  recipient = false,
+  close
 }: {
   from: AgentMessageSource
   sender: Sender
@@ -321,6 +339,8 @@ function OpenSender({
   dispatchId?: string
   /** The name stands alone for who received it; German says "an Eule". */
   recipient?: boolean
+  /** The sheet it sits in, closed before the sender's chat opens. */
+  close: (after?: () => void) => void
 }): React.JSX.Element | null {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -336,7 +356,7 @@ function OpenSender({
       accessibilityLabel={t('chat.agentMessage.open', 'Open {{name}}', {
         name: name ?? t('session.agentMessageAttribution.unnamedSender', 'an agent')
       })}
-      onPress={() => open(from, sender)}
+      onPress={() => close(() => open(from, sender))}
       style={({ pressed }) => [styles.named, pressed && pressedStyle]}
     >
       <Text numberOfLines={1} style={[styles.namedText, chatMetaType(fontScale)]}>
@@ -350,7 +370,6 @@ function OpenSender({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  copy: { alignSelf: 'flex-start', marginTop: spacing.xs },
   waiting: { opacity: 0.7 },
   mergedEntry: { gap: spacing.xs },
   mergedMeta: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },

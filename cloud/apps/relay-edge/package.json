@@ -8,7 +8,7 @@
     "lint": "node ../../scripts/typecheck.mjs -p tsconfig.json",
     "typecheck": "node ../../scripts/typecheck.mjs -p tsconfig.json",
     "spike": "tsx spike/run-all.ts",
-    "test": "vitest run",
+    "test": "vitest run && tsx test/alerts.ts",
     "test:schema": "tsx test/apply-schema.ts",
     "test:mvp": "tsx test/mvp.ts",
     "ingress-cidrs": "tsx scripts/ingress-source-cidrs.ts",

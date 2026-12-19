@@ -8,7 +8,10 @@ import {
   AI_VAULT_SEARCH_SORTS
 } from '../contracts/ai-vault-types'
 import { AiVaultSearchScopeIdentitySchema } from './ai-vault-search-scope'
-import { AI_VAULT_SEARCH_NAMED_SESSIONS_MAX } from './ai-vault-search-title-match'
+import {
+  AI_VAULT_SEARCH_NAMED_SESSIONS_MAX,
+  AI_VAULT_TITLE_FIT
+} from './ai-vault-search-title-match'
 
 // Hosts compare `since` as text against UTC `toISOString()` timestamps, which keep
 // milliseconds only; a dropped sub-millisecond remainder rounds up so no earlier session gets in.
@@ -45,7 +48,12 @@ export const AiVaultSearchRequestSchema = lazyZodSchema(() =>
       /** Sessions the caller knows by a matching name the index cannot see; older hosts ignore it. */
       namedSessions: z
         .array(
-          z.object({ agent: z.string().min(1).max(64), sessionId: z.string().min(1).max(512) })
+          z.object({
+            agent: z.string().min(1).max(64),
+            sessionId: z.string().min(1).max(512),
+            /** How closely the name fits the query; older hosts drop it and grade the name as words anywhere. */
+            fit: z.literal(Object.values(AI_VAULT_TITLE_FIT)).optional()
+          })
         )
         .max(AI_VAULT_SEARCH_NAMED_SESSIONS_MAX)
         .optional(),

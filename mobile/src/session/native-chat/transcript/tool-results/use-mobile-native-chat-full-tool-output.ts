@@ -10,6 +10,8 @@ import {
   readMobileNativeChatItem
 } from '../projection/mobile-native-chat-item-read'
 
+export type MobileNativeChatToolOutputStatus = 'running' | 'done' | 'failed' | 'stopped' | null
+
 export type MobileNativeChatFullToolOutput = {
   text: string | null
   /** Set when even the host's reply was cut, so the sheet can say how much it shows. */
@@ -28,26 +30,41 @@ type FullOutputTarget = {
   client: MobileNativeChatVisualSource['client']
   sessionId: string
   itemId: string
+  output: string
+  isError: boolean
+  stepStatus: MobileNativeChatToolOutputStatus
 }
 
-type ReadState = FullOutputTarget & {
+type ReadState = {
+  target: FullOutputTarget
   status: 'loaded' | 'failed'
   full: { text: string; partial: MobileNativeChatFullToolOutput['partial'] } | null
 }
 
 function sameTarget(a: FullOutputTarget | null, b: FullOutputTarget): boolean {
-  return a !== null && a.client === b.client && a.sessionId === b.sessionId && a.itemId === b.itemId
+  return (
+    a !== null &&
+    a.client === b.client &&
+    a.sessionId === b.sessionId &&
+    a.itemId === b.itemId &&
+    a.output === b.output &&
+    a.isError === b.isError &&
+    a.stepStatus === b.stepStatus
+  )
 }
 
 /** A step's whole output once its sheet opens: the transcript keeps only a clipped head of long ones. */
 export function useMobileNativeChatFullToolOutput(
   body: NativeChatToolResultBlock | undefined,
-  open: boolean
+  open: boolean,
+  stepStatus: MobileNativeChatToolOutputStatus = null
 ): MobileNativeChatFullToolOutput {
   const source = useContext(MobileNativeChatItemSourceContext)
   const client = source?.client ?? null
   const sessionId = source?.sessionId ?? null
   const itemId = body?.fullOutputItemId
+  const output = body?.output ?? ''
+  const isError = body?.isError === true
   const canRead = itemId !== undefined && client !== null && sessionId !== null
   const wanted = open && canRead
 
@@ -60,7 +77,7 @@ export function useMobileNativeChatFullToolOutput(
     if (!wanted || client === null || sessionId === null || itemId === undefined) {
       return
     }
-    const target: FullOutputTarget = { client, sessionId, itemId }
+    const target: FullOutputTarget = { client, sessionId, itemId, output, isError, stepStatus }
     if (sameTarget(loadedTarget.current, target)) {
       return
     }
@@ -76,7 +93,7 @@ export function useMobileNativeChatFullToolOutput(
         if (payload) {
           loadedTarget.current = target
           setRead({
-            ...target,
+            target,
             status: 'loaded',
             full: {
               text: payload.head,
@@ -86,9 +103,9 @@ export function useMobileNativeChatFullToolOutput(
           return
         }
         setRead((held) =>
-          held && sameTarget(held, target) && held.status === 'loaded'
+          held && sameTarget(held.target, target) && held.status === 'loaded'
             ? held
-            : { ...target, status: 'failed', full: null }
+            : { target, status: 'failed', full: null }
         )
       })
       // The clipped head stays shown; the sheet still says the rest exists.
@@ -97,9 +114,9 @@ export function useMobileNativeChatFullToolOutput(
           return
         }
         setRead((held) =>
-          held && sameTarget(held, target) && held.status === 'loaded'
+          held && sameTarget(held.target, target) && held.status === 'loaded'
             ? held
-            : { ...target, status: 'failed', full: null }
+            : { target, status: 'failed', full: null }
         )
       })
       .finally(() => {
@@ -113,7 +130,7 @@ export function useMobileNativeChatFullToolOutput(
       // A failed read is forgotten on close/key change so the next open reads again and copy waits.
       setRead((held) => (held?.status === 'failed' ? null : held))
     }
-  }, [wanted, client, sessionId, itemId, attempt])
+  }, [wanted, client, sessionId, itemId, output, isError, stepStatus, attempt])
 
   const retry = useCallback(() => {
     if (!wanted || inFlight.current) {
@@ -123,20 +140,20 @@ export function useMobileNativeChatFullToolOutput(
       client !== null &&
       sessionId !== null &&
       itemId !== undefined &&
-      sameTarget(loadedTarget.current, { client, sessionId, itemId })
+      sameTarget(loadedTarget.current, { client, sessionId, itemId, output, isError, stepStatus })
     ) {
       return
     }
     setRead((held) => (held?.status === 'failed' ? null : held))
     setAttempt((count) => count + 1)
-  }, [wanted, client, sessionId, itemId])
+  }, [wanted, client, sessionId, itemId, output, isError, stepStatus])
 
   const matched =
     read !== null &&
     client !== null &&
     sessionId !== null &&
     itemId !== undefined &&
-    sameTarget(read, { client, sessionId, itemId })
+    sameTarget(read.target, { client, sessionId, itemId, output, isError, stepStatus })
       ? read
       : null
 

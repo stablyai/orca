@@ -11,6 +11,8 @@ export const DIRECTOR_HOST = 'director-next.relay.example'
 export const DIRECTOR_URL = `https://${DIRECTOR_HOST}`
 export const EDGE_URL = 'https://edge.relay.example'
 export const FRONT_DOOR_URL = `https://cn.${DIRECTOR_HOST}`
+// A second director hostname (DIRECTOR_HOSTNAME_ALIASES), not under DIRECTOR_HOST.
+export const ALIAS_HOST = 'director-alias.relay.example'
 
 // Every variable an object-backend Worker needs, without any DIRECTOR_* (today's environments).
 export function baseEnv(jwks: string): Record<string, unknown> {

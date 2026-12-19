@@ -11,12 +11,7 @@ import type {
   RemoteDispatchAttachmentRow,
   WorkerDispatchRow
 } from '../../db/orchestration-records'
-
-const SETTLED_DISPATCH_STATUSES: ReadonlySet<string> = new Set([
-  'completed',
-  'failed',
-  'circuit_broken'
-])
+import { SETTLED_DISPATCH_CONTEXT_STATUSES } from './worker-terminal-ownership'
 
 // Abandoned starts may still have creation in flight before a terminal handle is written.
 const TERMINAL_LESS_RELEASABLE_STATES: ReadonlySet<string> = new Set(['failed', 'stopped'])
@@ -200,7 +195,7 @@ export function canReleaseWorkerWithoutOwnedTerminal(
   worker: WorkerDispatchRow,
   options?: { structuredSessionClosed?: boolean }
 ): boolean {
-  if (!SETTLED_DISPATCH_STATUSES.has(dispatch.status)) {
+  if (!SETTLED_DISPATCH_CONTEXT_STATUSES.has(dispatch.status)) {
     return false
   }
   // A worker that bound dispatch authority without a custody row (e.g. legacy terminal) may still run.

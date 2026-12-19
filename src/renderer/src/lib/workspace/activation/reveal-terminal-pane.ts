@@ -1,5 +1,6 @@
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import type { WorkspaceRevealOptions } from '@/lib/workspace/activation/worktree-activation-outcome'
 import { activateTerminalTabOnOwner } from '@/lib/workspace/tabs/terminal-tab-owner-activation'
 import {
   isTabOwnedByThisWindow,
@@ -11,7 +12,10 @@ import { useAppStore } from '@/store/index'
 import type { TerminalPaneRevealTarget } from '../../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 
 /** Reveal through the workspace dispatcher on local/SSH/server/floating owners. Bare setActiveWorktree skips terminal view, sleeping resume and surface seeding, leaving parked SSH workspaces empty (#16731). Return false for unknown workspaces. */
-export function revealTerminalPane(target: TerminalPaneRevealTarget): boolean {
+export function revealTerminalPane(
+  target: TerminalPaneRevealTarget,
+  options?: Pick<WorkspaceRevealOptions, 'showWorkspaceList'>
+): boolean {
   // Why: a null hint would key SSH/runtime workspaces as local; resolve it like setActiveWorktree.
   const hostId =
     target.executionHostId ??
@@ -23,10 +27,10 @@ export function revealTerminalPane(target: TerminalPaneRevealTarget): boolean {
   ) {
     return true
   }
-  const activated = activateAndRevealWorkspace(
-    target.worktreeId,
-    target.executionHostId ? { executionHostId: target.executionHostId } : undefined
-  )
+  const activated = activateAndRevealWorkspace(target.worktreeId, {
+    ...options,
+    ...(target.executionHostId ? { executionHostId: target.executionHostId } : {})
+  })
   if (activated === false) {
     return false
   }

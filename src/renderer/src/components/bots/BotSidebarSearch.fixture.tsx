@@ -15,7 +15,7 @@ import { setBotPurpose } from './bot-purpose-cache'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { useRef } from 'react'
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
-import WorktreeList from '../sidebar/worktree-list/listing/WorktreeList'
+import { WorktreeListGate } from '../sidebar/worktree-list/listing/WorktreeListGate'
 import {
   repo,
   worktree
@@ -378,7 +378,7 @@ function capped(
 function ProjectWorkspaces(): React.JSX.Element {
   const offset = useRef(0)
   const anchor = useRef<VirtualizedScrollAnchor>(null)
-  return <WorktreeList visible scrollOffsetRef={offset} scrollAnchorRef={anchor} />
+  return <WorktreeListGate visible scrollOffsetRef={offset} scrollAnchorRef={anchor} />
 }
 
 /** Opened over a long list that overflows the split: the list starts under the field, not behind it. */

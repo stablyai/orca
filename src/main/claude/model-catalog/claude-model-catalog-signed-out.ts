@@ -1,3 +1,4 @@
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { record } from '../structured/launch/claude-structured-model-catalog'
 
 /** A first-party CLI with no credential and no other provider or endpoint is signed out. */
@@ -20,7 +21,8 @@ export function claudeCatalogSignedOut(
     return false
   }
   const configuredEnv = record(effective.env)
-  const endpoint = configuredEnv?.ANTHROPIC_BASE_URL ?? env.ANTHROPIC_BASE_URL
+  const endpoint =
+    configuredEnv?.ANTHROPIC_BASE_URL ?? readEnvironmentVariable(env, 'ANTHROPIC_BASE_URL')
   if (typeof endpoint === 'string' && endpoint.trim()) {
     try {
       const url = new URL(endpoint)

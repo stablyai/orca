@@ -13,6 +13,7 @@ import {
   writeUnifiedSessionFlag
 } from '../../../antigravity/native-credential-slot'
 import {
+  ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION,
   ANTIGRAVITY_PROBE_ENV,
   ANTIGRAVITY_USAGE_TIMEOUT_MS,
   antigravityUsageArgsForVersion,
@@ -32,8 +33,6 @@ import {
 
 // AGY_CLI_FORCE_FILE_TOKEN_STORAGE is honored by agy starting in 1.5.16.
 export const ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION = '1.5.16'
-// agy 1.5.30 introduced unified sign-in and its separate login slot.
-const MIN_UNIFIED_VERSION = '1.5.30'
 const ANTIGRAVITY_INACTIVE_USAGE_DIR = 'antigravity-usage'
 const ANTIGRAVITY_CLI_DATA_SUBPATH = ['.gemini', 'antigravity-cli'] as const
 const ANTIGRAVITY_INSTALLATION_ID_FILE = 'installation_id'
@@ -196,7 +195,10 @@ export async function fetchInactiveAntigravityAccountUsage(
   }
   const slot = antigravityCredentialSlotOf(parseAntigravityNativeCredential(account.credentials))
   // An older agy reads only the legacy file, so it would find no login and may start a browser one.
-  if (slot === 'unified' && !hasReachedAppVersion(runner.verifiedVersion, MIN_UNIFIED_VERSION)) {
+  if (
+    slot === 'unified' &&
+    !hasReachedAppVersion(runner.verifiedVersion, ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION)
+  ) {
     return { kind: 'skipped' }
   }
 

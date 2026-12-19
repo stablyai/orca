@@ -6,6 +6,10 @@ import {
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { HOST_TEST_SESSION as SESSION } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import {
+  claudeAndCodexDeclared,
+  structuredAgentsDeclaringNothing
+} from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
 
 const gate = vi.hoisted(() => ({ released: true }))
 vi.mock(
@@ -187,3 +191,52 @@ it('refuses a pick to an agent that never asks from a chat with no saved mode, w
   expect(await sent.result).toMatchObject({ ok: false })
   expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
 })
+
+it.each([
+  ['ask', undefined, 'ask'],
+  ['full-access', undefined, 'full-access'],
+  ['ask', 'full-access', 'ask']
+])(
+  'moves a chat off Pi onto its configured %s, which a pick of %s never widens',
+  async (configured, picked, committed) => {
+    const base = claudeAndCodexDeclared()
+    const configuredPermissionMode = vi.fn(() => configured)
+    rig = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: {
+        isProviderSwitchReleased: () => gate.released,
+        resolveSwitchAccountHome: async () => codexHome,
+        configuredPermissionMode,
+        agents: structuredAgentsDeclaringNothing([
+          base.definition('claude')!,
+          base.definition('codex')!,
+          { ...base.definition('codex')!, agent: 'pi' }
+        ])
+      }
+    })
+    const current = rig
+    await current.store.replaceSessionOptions({
+      sessionId: SESSION,
+      fence: current.store.getConversation(SESSION)!.currentFence,
+      permissionMode: 'full-access',
+      now: 1_700_000_000_000
+    })
+    const running = await current.workingSend()
+    for (const [text, target] of [
+      ['On Pi', { agent: 'pi' }],
+      ['Back on Codex', { agent: 'codex', ...(picked ? { permissionMode: picked } : {}) }]
+    ] as const) {
+      const queued = current.send(text, 'queue-if-active', { targetSelection: target })
+      expect(await queued.result).toMatchObject({ ok: true })
+    }
+    await current.settleAccepted(running, 'running')
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
+    expect(current.store.getRecord(SESSION)).toMatchObject({ provider: 'pi' })
+    expect(current.store.getRecord(SESSION)?.permissionMode).toBeUndefined()
+    await current.settleAccepted(current.dispatch.mock.calls[1]![0].clientMessageId, 'on-pi')
+    await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('codex'))
+    expect(current.store.getRecord(SESSION)?.permissionMode).toBe(committed)
+    expect(configuredPermissionMode).toHaveBeenCalledWith('codex', expect.anything())
+  }
+)

@@ -11,6 +11,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { TaskFolderSourceControlRoute } from '@/runtime/source-control/git/runtime-task-folder-client'
 import { TaskFolderInlineDiff } from './TaskFolderInlineDiff'
+import { canPublishMember } from './task-folder-review-session'
 
 type TaskFolderRepoCardProps = {
   route: TaskFolderSourceControlRoute
@@ -117,7 +118,7 @@ export function TaskFolderRepoCard({
           </span>
         ) : null}
 
-        {showIncludeToggle && !pushDisabled && (
+        {showIncludeToggle && canPublishMember(repo) && (
           <span className="opacity-0 transition-opacity group-hover/repo:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
             <Tooltip>
               <TooltipTrigger asChild>
@@ -125,7 +126,10 @@ export function TaskFolderRepoCard({
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  onClick={onPushAndPr}
+                  // aria-disabled keeps keyboard focus (and focus-within visibility) when an action starts.
+                  aria-disabled={pushDisabled}
+                  className="aria-disabled:cursor-not-allowed"
+                  onClick={pushDisabled ? undefined : onPushAndPr}
                   aria-label={t('sourceControl.multiRepo.pushPr', 'Push & PR')}
                 >
                   <GitPullRequest className="size-3" />

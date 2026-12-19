@@ -13,6 +13,16 @@ const SINGLE_STAR_EMPHASIS = new RegExp(
   String.raw`(^|[^\w*/\\]|${SEPARATOR_BESIDE_NON_GLOB})\*((?:[^\s*][^*]*?)?(?:[^\s*/\\]|${SEPARATOR_BESIDE_NON_GLOB}))\*(?=[^\w*]|$)`,
   'g'
 )
+// A `/**/` glob (`src/**/x`) is text, as markdown-plain-delimiters reads it, even inside bold, and so is one
+// that would open bold in math (`2**10`, `x**2`); a closer after or before a digit still closes (`**1**st`). A
+// mark has no space on its inner side (`a ** b`, `**kwargs and **opts`).
+const GLOB_STARS = String.raw`(?<=[/\\])\*\*(?=[/\\])`
+const MATH_STARS = String.raw`(?<=\d)\*\*(?=[A-Za-z0-9])|(?<=[A-Za-z])\*\*(?=\d)`
+const DOUBLE_STAR_EMPHASIS = new RegExp(
+  String.raw`(?!${GLOB_STARS}|${MATH_STARS})\*\*(?=\S)((?:${GLOB_STARS}|(?!\*\*).)+?)(?<=\S)(?!${GLOB_STARS})\*\*`,
+  'g'
+)
+const MAX_DOUBLE_STAR_PASSES = 8
 // A word in any script (設定_名_を確認, файл_конфиг) keeps its `_`.
 const SINGLE_UNDERSCORE_EMPHASIS =
   /(?<![\p{L}\p{M}\p{N}_])_([^\s_](?:[^_]*?[^\s_])?)_(?![\p{L}\p{M}\p{N}_])/gu
@@ -140,9 +150,21 @@ function plainLinks(line: string): string {
   return plain + line.slice(copied)
 }
 
+// Nested bold (`**a **b** c**`) and long star runs unwrap one level per pass.
+function plainDoubleStars(line: string): string {
+  let plain = line
+  for (let pass = 0; pass < MAX_DOUBLE_STAR_PASSES; pass++) {
+    const next = plain.replace(DOUBLE_STAR_EMPHASIS, '$1')
+    if (next === plain) {
+      break
+    }
+    plain = next
+  }
+  return plain
+}
+
 function plainInline(line: string): string {
-  return plainLinks(line)
-    .replace(/\*\*(.+?)\*\*/g, '$1')
+  return plainDoubleStars(plainLinks(line))
     .replace(DOUBLE_UNDERSCORE_EMPHASIS, '$1')
     .replace(SINGLE_UNDERSCORE_EMPHASIS, '$1')
     .replace(SINGLE_STAR_EMPHASIS, '$1$2')

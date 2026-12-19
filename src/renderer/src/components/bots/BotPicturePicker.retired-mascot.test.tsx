@@ -52,32 +52,3 @@ describe('BotPicturePicker on a retired mascot', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 })
-
-describe('BotPicturePicker with no image agent found', () => {
-  it('still offers Generate, and Esc puts the colors back', async () => {
-    Reflect.set(window, 'api', { avatarGeneration: { capability: async () => ({ agents: [] }) } })
-    render(
-      <TooltipProvider>
-        <BotPicturePicker
-          value={{ kind: 'mascot', index: 0 }}
-          custom={null}
-          onChange={() => {}}
-          onUpload={() => {}}
-          color={null}
-          onColorChange={() => {}}
-        />
-      </TooltipProvider>
-    )
-    const generate = screen.getByRole('button', { name: 'Generate', pressed: false })
-    fireEvent.click(generate)
-    const field = screen.getByRole('textbox', { name: 'Picture description' })
-    fireEvent.change(field, { target: { value: 'a fox' } })
-
-    await waitFor(() => expect(readAvatarCapability()).toEqual([]))
-    expect(screen.getByText('Needs Codex or Grok signed in.')).toBeTruthy()
-    const send = screen.getAllByRole('button', { name: 'Generate' }).find((b) => b !== generate)
-    expect(send?.hasAttribute('disabled')).toBe(true)
-    fireEvent.keyDown(field, { key: 'Escape' })
-    expect(generate.getAttribute('aria-pressed')).toBe('false')
-  })
-})

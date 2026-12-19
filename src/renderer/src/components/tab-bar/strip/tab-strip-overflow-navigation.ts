@@ -29,6 +29,7 @@ import {
   useTabStripListenerSubscribe
 } from './tab-strip-window'
 import { isTabStripScrolledToEnd, scrollTabStripByStep } from './tab-strip-scroll-controls'
+import { useTabStripFrame } from './use-tab-strip-frame'
 import { useRevealFocusedTabStripSlot } from './use-reveal-focused-tab-strip-slot'
 
 export function useTabStripOverflowNavigation({
@@ -55,6 +56,7 @@ export function useTabStripOverflowNavigation({
   subscribeToStripResize: (listener: () => void) => () => void
 } {
   const isTabDragActive = useTabDragActive()
+  const scheduleLayoutFrame = useTabStripFrame()
   const tabStripRef = useRef<HTMLDivElement>(null)
   // Why first: this hook's effects below are the ones that scroll the strip.
   const commitStartScrollRef = useTabStripCommitStartScroll(tabStripRef)
@@ -212,17 +214,15 @@ export function useTabStripOverflowNavigation({
     if (tabClosedThisCommitRef.current) {
       tabCloseGenerationRef.current += 1
     }
-    const scrollToEnd = (stick: boolean): void => {
+    const scrollToEnd = (): void => {
       const el = tabStripRef.current
-      if (!el) {
-        return
-      }
-      el.scrollLeft = Math.max(0, el.scrollWidth - el.clientWidth)
-      if (stick) {
+      if (el) {
+        el.scrollLeft = Math.max(0, el.scrollWidth - el.clientWidth)
         stickToEndRef.current = true
       }
-      updateTabStripOverflowState()
     }
+    let openedAtEnd = false
+    const keepEnd = !tabOpened && stickToEndRef.current && !pointerGestureActive
     const recorded = scrollAnchorRef.current
     if (tabOpened && !pointerGestureActive) {
       if (recorded?.activeTabId === activeTabIdRef.current) {
@@ -248,23 +248,23 @@ export function useTabStripOverflowNavigation({
         }
         stickToEndRef.current = isTabStripScrolledToEnd(strip)
       } else if (isLastTabStripTab(strip, activeTabIdRef.current)) {
-        scrollToEnd(true)
-        requestAnimationFrame(() => scrollToEnd(true))
+        openedAtEnd = true
+        scrollToEnd()
       }
       // A foreground tab opened mid-strip is revealed by the active-tab effect below.
-    } else if (stickToEndRef.current && !pointerGestureActive) {
-      scrollToEnd(false)
-      // Why re-check: a reveal later in this commit may have scrolled away from the end.
-      requestAnimationFrame(() => {
-        if (stickToEndRef.current) {
-          scrollToEnd(false)
-        }
-      })
+    } else if (keepEnd) {
+      scrollToEnd()
     }
     updateTabStripOverflowState()
-    requestAnimationFrame(updateTabStripOverflowState)
     recordScrollAnchor()
-  }, [layoutKey, recordScrollAnchor, updateTabStripOverflowState, worktreeId])
+    return scheduleLayoutFrame(() => {
+      // A newer selection may have scrolled away before this frame.
+      if ((openedAtEnd || keepEnd) && stickToEndRef.current) {
+        scrollToEnd()
+      }
+      updateTabStripOverflowState()
+    })
+  }, [layoutKey, recordScrollAnchor, scheduleLayoutFrame, updateTabStripOverflowState, worktreeId])
 
   useRevealFocusedTabStripSlot({
     activeDockSlotId,

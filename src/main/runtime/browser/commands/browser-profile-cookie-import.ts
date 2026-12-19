@@ -5,6 +5,7 @@ import {
   parseCookieImportSites
 } from '../../../../shared/browser/cookies/cookie-import-sites'
 import type { BrowserProfileImportFromBrowserResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import { BrowserError } from '../../../browser/browser-error'
 import { requestAgentCookieApproval } from '../../../browser/cookies/agent-approval/browser-cookie-agent-approval'
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
 
@@ -156,4 +157,13 @@ export async function refreshCookiesInRuntimeProfile(
   return result?.ok
     ? { ...result, executorRuntimeId: runtimeId }
     : (result ?? browserCookieImportFailure('noRefreshSource'))
+}
+
+export function setDefaultRuntimeBrowserProfile(profileId: string | null) {
+  const p = browserSessionRegistry.setDefaultProfile(profileId)
+  if (!p) {
+    throw new BrowserError('invalid_argument', `Browser profile ${profileId} was not found`)
+  }
+  const defaultProfileId = browserSessionRegistry.getDefaultProfileId()
+  return { defaultProfileId, profileId: p.id, profileLabel: p.label }
 }

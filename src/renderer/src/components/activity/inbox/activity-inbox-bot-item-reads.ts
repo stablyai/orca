@@ -10,7 +10,7 @@ import {
   resendBotItemsCleared
 } from '@/lib/bot-items-seen'
 import { queueBotItemMarkPrunes } from '@/lib/bot-item-mark-host-sync'
-import { isBotItemsReadCurrent } from '@/components/bots/items/use-bot-items'
+import { isBotNeedsYouItemsReadCurrent } from './use-bot-needs-you-items'
 import { botHostTakes } from '@/components/bots/bot-host-capability'
 import { BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -166,7 +166,7 @@ export function currentBotItems(
 ): (BotItemsNeedingYou & { items: BotItem[]; open: BotItem[] }) | null {
   const state = itemsByBot.get(botRefKey(bot))
   const { items, open, source } = state ?? {}
-  return state?.current && items && open && source && isBotItemsReadCurrent(bot, source)
+  return state?.current && items && open && source && isBotNeedsYouItemsReadCurrent(bot, source)
     ? { ...state, items, open }
     : null
 }

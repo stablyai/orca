@@ -218,7 +218,9 @@ export abstract class AgentHookServerStatusDisposition extends AgentHookServerCo
             : false
     // OpenCode MessagePart carries mid-session prompts; mimo-code has no SessionStart.
     const freshOpenCodeFamilyPrompt =
-      (event?.source === 'opencode' || event?.source === 'mimo-code') &&
+      (event?.source === 'opencode' ||
+        event?.source === 'opencode2' ||
+        event?.source === 'mimo-code') &&
       event.hookEventName === 'MessagePart' &&
       event.hasExplicitPrompt === true
     // Fence the revived status by launch token without restoring retired orchestration authority.

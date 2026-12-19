@@ -39,6 +39,40 @@ type MockTransportHandle = TransportOptions & {
 const transportMock = vi.hoisted((): { current: MockTransportHandle | null } => ({
   current: null
 }))
+const dockRpc = vi.hoisted(
+  (): {
+    calls: number
+    unsubscribes: number
+    params: unknown
+    onEvent: ((value: unknown) => void) | null
+  } => ({
+    calls: 0,
+    unsubscribes: 0,
+    params: null,
+    onEvent: null
+  })
+)
+
+vi.mock('@/runtime/rpc/subscriptions/runtime-rpc-subscribe', () => ({
+  subscribeRuntimeRpc: async (
+    _target: unknown,
+    method: string,
+    params: unknown,
+    handlers: { onEvent: (value: unknown) => void }
+  ) => {
+    if (method === 'orchestration.workerDockSubscribe') {
+      dockRpc.calls++
+      dockRpc.params = params
+      dockRpc.onEvent = handlers.onEvent
+      return {
+        unsubscribe: () => {
+          dockRpc.unsubscribes++
+        }
+      }
+    }
+    return { unsubscribe: () => {} }
+  }
+}))
 
 vi.mock('./structured-agent-session-read-transport', () => ({
   startStructuredAgentSessionReadTransport: (options: TransportOptions) => {
@@ -148,6 +182,10 @@ describe('warm read owner catch-up staging', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     transportMock.current = null
+    dockRpc.calls = 0
+    dockRpc.unsubscribes = 0
+    dockRpc.params = null
+    dockRpc.onEvent = null
   })
 
   afterEach(() => {
@@ -386,5 +424,223 @@ describe('warm read owner catch-up staging', () => {
       clearStructuredAgentSessionPendingSends(sessionId)
       stopWarm()
     }
+  })
+
+  it('holds staged catch-up until an open worker dock answers, bounded by the 1 s cap and local send', async () => {
+    const dockSnapshot = {
+      revision: 1,
+      expired: false,
+      currentOnly: true,
+      identities: [
+        {
+          id: 'worker-1',
+          dispatchId: 'dispatch-1',
+          state: 'running',
+          changedAt: null,
+          ownerActionsAvailable: true,
+          settlement: null,
+          hasModel: false
+        }
+      ],
+      rows: [],
+      anchor: null
+    }
+    const openDock = (revision: string) => ({
+      backgroundTasks: { state: 'monitoring' as const, workerDock: { revision, open: true } }
+    })
+
+    // No worker dock: zero dock subscriptions and normal 48 ms release.
+    const idleSession = 'stage-dock-idle-1'
+    const idleOwner = warmOwner(idleSession)
+    const idleListener = vi.fn()
+    const unsubIdle = idleOwner.subscribe(idleListener)
+    const stopIdle = idleOwner.activate(EFFECTS)
+    transportMock.current!.applyEvent(batchEvent(idleSession, 2, 'no-worker'))
+    vi.advanceTimersByTime(STRUCTURED_AGENT_SESSION_CLIENT_COALESCE_MS)
+    expect(dockRpc.calls).toBe(0)
+    expect(idleListener).toHaveBeenCalledTimes(1)
+    stopIdle()
+    unsubIdle()
+
+    // Unsettled dock answer holds current frame past 300 ms; settling publishes once after coalesce.
+    const waitSession = 'stage-dock-wait-1'
+    const waitOwner = warmOwner(waitSession)
+    const waitListener = vi.fn()
+    const unsubWait = waitOwner.subscribe(waitListener)
+    const stopWait = waitOwner.activate(EFFECTS)
+    transportMock.current!.applyEvent(
+      batchEvent(waitSession, 2, 'started-worker', openDock('wait-epoch:1'))
+    )
+    expect(dockRpc.calls).toBe(1)
+    expect(dockRpc.params).toMatchObject({ includeRows: false, currentOnly: true })
+    vi.advanceTimersByTime(300)
+    expect(waitListener).not.toHaveBeenCalled()
+    expect(waitOwner.getSnapshot().state.items).toHaveLength(1)
+
+    dockRpc.onEvent!(dockSnapshot)
+    await Promise.resolve()
+    expect(waitListener).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(STRUCTURED_AGENT_SESSION_CLIENT_COALESCE_MS)
+    expect(waitListener).toHaveBeenCalledTimes(1)
+    expect(waitOwner.getSnapshot().state.items.map((item) => item.sequence)).toEqual([1, 2])
+    expect(waitOwner.getSnapshot().state.backgroundTasks?.workerDock?.open).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
+    stopWait()
+    await Promise.resolve()
+    unsubWait()
+
+    // 1 s cap publishes once without a dock answer, and a late answer causes no second publish.
+    const capSession = 'stage-dock-cap-1'
+    const capOwner = warmOwner(capSession)
+    const capListener = vi.fn()
+    const unsubCap = capOwner.subscribe(capListener)
+    const stopCap = capOwner.activate(EFFECTS)
+    transportMock.current!.applyEvent(
+      batchEvent(capSession, 2, 'slow-dock', openDock('cap-epoch:1'))
+    )
+    vi.advanceTimersByTime(999)
+    expect(capListener).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(capListener).toHaveBeenCalledTimes(1)
+    expect(capOwner.getSnapshot().state.items.map((item) => item.sequence)).toEqual([1, 2])
+    expect(vi.getTimerCount()).toBe(0)
+    dockRpc.onEvent!(dockSnapshot)
+    await Promise.resolve()
+    expect(capListener).toHaveBeenCalledTimes(1)
+    stopCap()
+    await Promise.resolve()
+    unsubCap()
+
+    // Local send releases immediately even while the dock answer is still unsettled.
+    const sendSession = 'stage-dock-send-1'
+    const sendOwner = warmOwner(sendSession)
+    const sendListener = vi.fn()
+    const unsubSend = sendOwner.subscribe(sendListener)
+    const stopSend = sendOwner.activate(EFFECTS)
+    transportMock.current!.applyEvent(
+      batchEvent(sendSession, 2, 'send-while-waiting', openDock('send-epoch:1'))
+    )
+    vi.advanceTimersByTime(200)
+    expect(sendListener).not.toHaveBeenCalled()
+    const send = sendOwner.trackSend('send-dock-1')
+    expect(sendListener).toHaveBeenCalledTimes(1)
+    expect(sendOwner.getSnapshot().state.items.map((item) => item.sequence)).toEqual([1, 2])
+    expect(vi.getTimerCount()).toBe(0)
+    send.settle(false)
+    stopSend()
+    await Promise.resolve()
+    unsubSend()
+  })
+
+  it('holds revisit catch-up until the fresh worker dock subscription answers even with a cached snapshot', async () => {
+    const emptyDockSnapshot = {
+      revision: 1,
+      expired: false,
+      currentOnly: true,
+      identities: [],
+      rows: [],
+      anchor: null
+    }
+    const activeDockSnapshot = {
+      revision: 2,
+      expired: false,
+      currentOnly: true,
+      identities: [
+        {
+          id: 'worker-revisit-1',
+          dispatchId: 'dispatch-revisit-1',
+          state: 'running',
+          changedAt: null,
+          ownerActionsAvailable: true,
+          settlement: null,
+          hasModel: false
+        }
+      ],
+      rows: [],
+      anchor: null
+    }
+    const openDock = (revision: string) => ({
+      backgroundTasks: { state: 'monitoring' as const, workerDock: { revision, open: true } }
+    })
+
+    const sessionId = 'stage-dock-revisit-1'
+    const owner = warmOwner(sessionId)
+    const listener = vi.fn()
+    const unsubscribe = owner.subscribe(listener)
+
+    // First visit: feed caches an empty snapshot after the worker finishes, then tears down on leave.
+    const stopFirst = owner.activate(EFFECTS)
+    transportMock.current!.applyEvent(
+      batchEvent(sessionId, 2, 'first-visit', openDock('revisit-epoch:1'))
+    )
+    expect(dockRpc.calls).toBe(1)
+    dockRpc.onEvent!(emptyDockSnapshot)
+    await Promise.resolve()
+    vi.advanceTimersByTime(STRUCTURED_AGENT_SESSION_CLIENT_COALESCE_MS)
+    expect(listener).toHaveBeenCalledTimes(1)
+    stopFirst()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(dockRpc.unsubscribes).toBe(1)
+
+    // Revisit on the same host epoch after new work starts while away: must wait for the new answer.
+    listener.mockClear()
+    const stopRevisit = owner.activate(EFFECTS)
+    transportMock.current!.applyEvent(
+      batchEvent(sessionId, 3, 'work-while-away', openDock('revisit-epoch:2'))
+    )
+    expect(dockRpc.calls).toBe(2)
+    vi.advanceTimersByTime(300)
+    expect(listener).not.toHaveBeenCalled()
+    expect(owner.getSnapshot().state.items).toHaveLength(2)
+
+    dockRpc.onEvent!(activeDockSnapshot)
+    await Promise.resolve()
+    expect(listener).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(STRUCTURED_AGENT_SESSION_CLIENT_COALESCE_MS)
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(owner.getSnapshot().state.items.map((item) => item.sequence)).toEqual([1, 2, 3])
+    expect(vi.getTimerCount()).toBe(0)
+
+    stopRevisit()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(dockRpc.unsubscribes).toBe(2)
+    unsubscribe()
+  })
+
+  it('releases the warm worker dock subscription when the transcript leaves while a non-transcript reader stays active', async () => {
+    const openDock = (revision: string) => ({
+      backgroundTasks: { state: 'monitoring' as const, workerDock: { revision, open: true } }
+    })
+
+    const sessionId = 'stage-dock-reader-leave-1'
+    const owner = warmOwner(sessionId)
+    const stopNonTranscript = owner.activate({ ...EFFECTS, showsReplyText: false })
+    const stopTranscript = owner.activate(EFFECTS)
+
+    transportMock.current!.applyEvent(
+      batchEvent(sessionId, 2, 'dock-open', openDock('reader-epoch:1'))
+    )
+    expect(dockRpc.calls).toBe(1)
+    await Promise.resolve()
+    expect(dockRpc.unsubscribes).toBe(0)
+
+    // Transcript leaves while non-transcript reader keeps the transport alive: no event needed to unsubscribe.
+    stopTranscript()
+    await Promise.resolve()
+    expect(dockRpc.unsubscribes).toBe(1)
+
+    // Re-entering with a transcript reader re-warms, and leaving again unsubscribes.
+    const stopTranscriptAgain = owner.activate(EFFECTS)
+    expect(dockRpc.calls).toBe(2)
+    await Promise.resolve()
+    stopTranscriptAgain()
+    await Promise.resolve()
+    expect(dockRpc.unsubscribes).toBe(2)
+
+    stopNonTranscript()
+    await Promise.resolve()
+    expect(dockRpc.unsubscribes).toBe(dockRpc.calls)
   })
 })

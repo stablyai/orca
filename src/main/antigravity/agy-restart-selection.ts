@@ -33,7 +33,14 @@ export async function duringAccountSelection<T>(
   }
 }
 
-export function captureRestartAccount() {
+export type RestartAccountSnapshot = ((
+  account: string | undefined,
+  apiKey?: boolean
+) => boolean) & {
+  unchanged: () => boolean
+}
+
+export function captureRestartAccount(): RestartAccountSnapshot {
   const auth = authRevision
   const key = antigravityAgyOrcaHomeRevision()
   const selected = AGY_HOST_SELECTION.current()
@@ -42,7 +49,15 @@ export function captureRestartAccount() {
   const direct = agyDirectSharedServerRevision()
   const firstRead = agyVerifiedDirectLoginGrantId() === undefined
   const login = agyDirectLoginRevision()
-  return (account: string | undefined, apiKey = false) => {
+  const hostCurrent = () =>
+    switching === 0 && writes === uncertainWrites && choice === AGY_HOST_SELECTION.choiceRevision
+  const directCurrent = () =>
+    direct === agyDirectSharedServerRevision() ||
+    (firstRead &&
+      agyVerifiedDirectLoginGrantId() === null &&
+      login === agyDirectLoginRevision() &&
+      direct + 1 === agyDirectSharedServerRevision())
+  const check = (account: string | undefined, apiKey = false) => {
     if (auth !== authRevision) {
       return false
     }
@@ -54,18 +69,13 @@ export function captureRestartAccount() {
     const matches =
       account === admitted ||
       (admitted !== null && account === AGY_HOST_SELECTION.stuckHolder(admitted))
-    return (
-      switching === 0 &&
-      writes === uncertainWrites &&
-      choice === AGY_HOST_SELECTION.choiceRevision &&
-      account !== '?' &&
-      matches &&
-      (account !== '' ||
-        direct === agyDirectSharedServerRevision() ||
-        (firstRead &&
-          agyVerifiedDirectLoginGrantId() === null &&
-          login === agyDirectLoginRevision() &&
-          direct + 1 === agyDirectSharedServerRevision()))
-    )
+    return hostCurrent() && account !== '?' && matches && (account !== '' || directCurrent())
   }
+  return Object.assign(check, {
+    unchanged: () =>
+      auth === authRevision &&
+      key === antigravityAgyOrcaHomeRevision() &&
+      hostCurrent() &&
+      directCurrent()
+  })
 }

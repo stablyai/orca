@@ -5,7 +5,10 @@ import type { AgentLaunchWorkspaceFactory } from '../../../../agent-launch/agent
 import type { RpcContext } from '../../core'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
-import { toAgentLaunchPreferences } from '../../../../../shared/agent-launch/choices/agent-launch-preferences'
+import {
+  toAgentLaunchPreferences,
+  toTerminalSessionOptionValues
+} from '../../../../../shared/agent-launch/choices/agent-launch-preferences'
 
 type FolderWorkspaceCreateParams = Extract<
   AgentLaunchParams['target'],
@@ -33,6 +36,9 @@ export function agentLaunchFolderWorkspaceCreator(
     const params = create as FolderWorkspaceCreateParams
     let startupTerminalCreation: RuntimeTerminalCreate | undefined
     let promptRodeLaunchCommand = false
+    const startupSessionOptions = startupAgent
+      ? toTerminalSessionOptionValues(options, startupAgent)
+      : undefined
     const result = await context.runtime.createFolderWorkspace({
       ...params,
       signal: context.signal,
@@ -48,6 +54,7 @@ export function agentLaunchFolderWorkspaceCreator(
       startupLaunchPreferences: startupAgent
         ? toAgentLaunchPreferences(options, startupAgent)
         : undefined,
+      ...(startupSessionOptions ? { startupSessionOptions } : {}),
       startupAccountEnv: accountEnv ? { ...accountEnv } : undefined,
       onWorkspaceCreated,
       onStartupTerminalCreated: (terminal) => {

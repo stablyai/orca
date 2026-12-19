@@ -26,12 +26,22 @@ function matchesRepoId(worktreeId: string, repoId: string, repoPrefix: string): 
   return worktreeId.startsWith(repoPrefix) || worktreeId === repoId
 }
 
+function visibleAliasMeta(
+  state: WorktreeMetaState,
+  alias: string,
+  host: ExecutionHostId
+): WorktreeMeta | undefined {
+  const key = resolveAliasIdentityKey(state, alias)
+  const meta = key ? state.worktreeMetaByIdentity?.[key] : undefined
+  return meta?.hostId && meta.hostId !== host ? undefined : meta
+}
+
 export function getAllWorktreeMetaForHost(
   runtime: { state: WorktreeMetaState },
   executionHostId: ExecutionHostId,
   repoId?: string
 ): Record<string, WorktreeMeta> {
-  const { worktreeMeta, worktreeIdentityAliases: aliases, worktreeMetaByIdentity } = runtime.state
+  const { worktreeMeta, worktreeIdentityAliases: aliases } = runtime.state
   const projected: Record<string, WorktreeMeta> = {}
   const isRemoteHost = executionHostId !== LOCAL_EXECUTION_HOST_ID
   const repoPrefix = repoId !== undefined ? `${repoId}${WORKTREE_ID_SEPARATOR}` : undefined
@@ -75,9 +85,8 @@ export function getAllWorktreeMetaForHost(
     if (!worktreeId || (isRemoteHost && isLocalOnlyWorktreeMetaId(worktreeId))) {
       return
     }
-    const identityKey = resolveAliasIdentityKey(runtime.state, alias)
-    const meta = identityKey ? worktreeMetaByIdentity?.[identityKey] : undefined
-    if (!meta || (meta.hostId && meta.hostId !== executionHostId)) {
+    const meta = visibleAliasMeta(runtime.state, alias, executionHostId)
+    if (!meta) {
       return
     }
     projected[worktreeId] =
@@ -157,4 +166,53 @@ export function listAllWorktreeMetaEntries(runtime: {
     }
   }
   return entries
+}
+
+export function hasWorktreeConversationLinks(
+  source: WorktreeMetaState,
+  getHosts: () => ReadonlySet<ExecutionHostId>
+): boolean {
+  const { worktreeMeta, worktreeIdentityAliases: aliases, worktreeMetaByIdentity } = source
+  const linked = (meta?: WorktreeMeta): boolean =>
+    Array.isArray(meta?.externalConversations) && meta.externalConversations.length > 0
+  let hosts: ReadonlySet<ExecutionHostId> | undefined
+  for (const id in worktreeMeta) {
+    if (!Object.hasOwn(worktreeMeta, id)) {
+      continue
+    }
+    const meta = worktreeMeta[id]
+    if (!linked(meta)) {
+      continue
+    }
+    hosts ??= getHosts()
+    // A hostless legacy link can survive on another host when a local alias shadows it.
+    for (const host of meta.hostId ? [meta.hostId] : hosts) {
+      if (!hosts.has(host) || (host !== LOCAL_EXECUTION_HOST_ID && isLocalOnlyWorktreeMetaId(id))) {
+        continue
+      }
+      if (
+        !aliases ||
+        !id ||
+        !visibleAliasMeta(source, composeWorktreeHostIdentity(host, id), host)
+      ) {
+        return true
+      }
+    }
+  }
+  if (aliases && worktreeMetaByIdentity) {
+    for (const key in worktreeMetaByIdentity) {
+      if (!Object.hasOwn(worktreeMetaByIdentity, key) || !linked(worktreeMetaByIdentity[key])) {
+        continue
+      }
+      // Only aliases remain. Reuse projection to select visible identity winners.
+      const state = { worktreeMeta: {}, worktreeIdentityAliases: aliases, worktreeMetaByIdentity }
+      for (const host of hosts ?? getHosts()) {
+        if (Object.values(getAllWorktreeMetaForHost({ state }, host)).some(linked)) {
+          return true
+        }
+      }
+      break
+    }
+  }
+  return false
 }

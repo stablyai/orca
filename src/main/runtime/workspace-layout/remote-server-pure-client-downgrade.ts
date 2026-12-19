@@ -22,19 +22,41 @@ import {
 
 export class DeferredDowngradeCoordinator {
   private readonly pending = new Map<string, () => boolean>()
+  private readonly afterLoad: (() => void)[] = []
+  private readonly deferredCommits = new Map<string, () => void>()
   private readyPromise: Promise<void> = Promise.resolve()
   private loadGeneration = 0
   private loaded = true
+
+  get isLoaded(): boolean {
+    return this.loaded
+  }
 
   has(environmentId: string): boolean {
     return this.pending.has(environmentId)
   }
 
-  delete(environmentId: string): boolean {
+  delete(environmentId: string, clearDeferredCommit = false): boolean {
+    if (clearDeferredCommit) {
+      this.deferredCommits.delete(environmentId)
+    }
     return this.pending.delete(environmentId)
   }
 
+  deferCommit(environmentId: string, fn: () => void): void {
+    this.deferredCommits.set(environmentId, fn)
+  }
+
   ready = (): Promise<void> => this.readyPromise
+
+  /** Run immediately when disk loads finished; otherwise once the current load finishes, before deferred commits. */
+  whenLoaded(fn: () => void): void {
+    if (this.loaded) {
+      fn()
+      return
+    }
+    this.afterLoad.push(fn)
+  }
 
   beginLoad(
     loadBoth: Promise<unknown>,
@@ -43,6 +65,8 @@ export class DeferredDowngradeCoordinator {
     const generation = ++this.loadGeneration
     this.loaded = false
     this.pending.clear()
+    this.afterLoad.length = 0
+    this.deferredCommits.clear()
     this.readyPromise = loadBoth.then(() => {
       if (generation !== this.loadGeneration) {
         return
@@ -53,6 +77,11 @@ export class DeferredDowngradeCoordinator {
       for (const [envId, stillApplies] of entries) {
         onFlushed(envId, stillApplies)
       }
+      const afterLoad = this.afterLoad.splice(0)
+      afterLoad.forEach((fn) => fn())
+      const commits = [...this.deferredCommits.values()]
+      this.deferredCommits.clear()
+      commits.forEach((fn) => fn())
     })
   }
 
@@ -84,6 +113,8 @@ export class DeferredDowngradeCoordinator {
   dispose(): void {
     this.loadGeneration += 1
     this.pending.clear()
+    this.afterLoad.length = 0
+    this.deferredCommits.clear()
   }
 }
 

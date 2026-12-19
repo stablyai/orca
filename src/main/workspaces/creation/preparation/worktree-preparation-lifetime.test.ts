@@ -115,6 +115,22 @@ it('gives a checkout its full ready lifetime after slow preparation and then rec
   await expectRemoved(checkout)
 })
 
+it('misses a detached preparation when a branch may load different Git config', async () => {
+  await writeFile(
+    join(repoPath, '.git', 'checkout-rules.conf'),
+    '[includeIf "onbranch:feature-*"]\n\tpath = feature.conf\n'
+  )
+  await writeFile(join(repoPath, '.git', 'feature.conf'), '[core]\n\teol = crlf\n')
+  await git(repoPath, 'config', 'include.path', 'checkout-rules.conf')
+
+  await prepare()
+  const checkout = await preparedCheckout()
+  const result = await consume('feature-workspace')
+  expect(result).toMatchObject({ status: 'miss', reason: 'branch_config' })
+  result.rearm?.()
+  await expectRemoved(checkout)
+})
+
 it('rejects a claim at the ready deadline before the expiration timer runs', async () => {
   await prepare()
   const checkout = await preparedCheckout()

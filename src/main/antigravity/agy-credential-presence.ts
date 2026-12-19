@@ -48,6 +48,8 @@ export type AgyCredentialPresenceOptions = {
   trustKeyringFallbackMarker?: boolean
   /** Require a confirmed stored credential; report `keyring-tool-missing` when Linux `secret-tool` is missing and no token file exists. */
   requireConfirmedCredentials?: boolean
+  /** Reports the active credential slot (and whether file storage bypassed the keyring) once readable. */
+  onSlot?: (slot: AntigravityCredentialSlot, keyringBypassed: boolean) => void
   signal?: AbortSignal
 }
 
@@ -189,6 +191,7 @@ export async function agyCredentialPresence(
   if (slot === 'unreadable') {
     return 'locked'
   }
+  options.onSlot?.(slot, keyringBypassed)
   const keyringFallback = keyringBypassed ? null : await readAntigravityKeyringFallback(homePath)
   // While the fallback window is active agy reads only its token file; after expiry check the keyring again.
   if (trustKeyringFallbackMarker && keyringFallback === 'active') {

@@ -1,0 +1,164 @@
+import { getEventListeners } from 'node:events'
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
+import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { createRemoteRuntimeTransportMocks } from '../remote/remote-runtime-pty-transport-test-harness'
+import type { MultiplexSubscriptionCallbacks } from '../remote/remote-runtime-pty-transport-stream-fixtures'
+
+vi.mock('@/store/index', () => ({ useAppStore: { getState: () => ({ tabsByWorktree: {} }) } }))
+
+const host = { id: 'server', createdAt: 1, pairingRevision: 7 }
+const wsl = 'relayed-wsl:server:wsl%3AUbuntu'
+let callbacks: MultiplexSubscriptionCallbacks = null
+const bridge = createRemoteRuntimeTransportMocks({
+  getCallbacks: () => callbacks,
+  setCallbacks: (next) => {
+    callbacks = next
+  },
+  getResolvedPaneHandle: () => 'terminal-1',
+  setResolvedPaneHandle: () => {}
+})
+
+beforeEach(bridge.resetRemoteRuntimeTransport)
+afterEach(() => vi.unstubAllGlobals())
+
+async function createPane(environmentId = wsl, hydrated = true) {
+  const { replaceRuntimeEnvironmentRevisions: publish, runtimeEnvironmentLifetime } =
+    await import('@/runtime/rpc/environment-revisions/runtime-environment-revision')
+  const { createRemoteRuntimePtyTransport } = await import('./remote-runtime-pty-transport')
+  publish(hydrated ? [host] : [])
+  const transport = createRemoteRuntimePtyTransport(environmentId, {
+    worktreeId: 'wt-1',
+    tabId: 'tab-1',
+    leafId: 'pane:1'
+  })
+  const replaceParent = () => publish([host], { retired: [host.id], sameHost: [] })
+  return {
+    transport,
+    replaceParent,
+    publish,
+    retirement: runtimeEnvironmentLifetime(host.id).signal
+  }
+}
+
+it('retires the handle and all one-shot writes when a WSL parent reuses its revision', async () => {
+  const { transport, replaceParent } = await createPane()
+  onTestFinished(() => transport.destroy?.())
+  transport.attach({ existingPtyId: toRemoteRuntimePtyId('terminal-1', wsl), callbacks: {} })
+  await vi.waitFor(() => expect(bridge.subscribeFrameCount()).toBe(1))
+  const { streamId } = bridge.latestSubscribePayload()
+  callbacks?.onResponse({ ok: true, result: { type: 'subscribed', streamId, capabilities: {} } })
+  bridge.emitSnapshot(streamId, 'prompt$ ')
+  await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+  bridge.runtimeCall.mockClear()
+
+  replaceParent()
+  const sent = transport.sendInputImmediate('private')
+  const resized = transport.resize(100, 30, { claim: true })
+  const accepted = await transport.sendInputAccepted?.('private', 'driving')
+  expect(bridge.runtimeCall.mock.calls).toEqual([])
+  expect([sent, resized, accepted]).toEqual([false, false, false])
+  expect(transport.getPtyId()).toBeNull()
+})
+
+it.each([
+  ['destroyed', 7],
+  ['destroyed then rotated', 8],
+  ['destroyed then replaced', null],
+  ['replaced', null]
+] as const)(
+  'cleans up a late create only on the original WSL parent (%s)',
+  async (state, closeAt) => {
+    const { transport, replaceParent, publish } = await createPane()
+    const create = Promise.withResolvers<unknown>()
+    const calls: [string, number][] = []
+    bridge.runtimeCall.mockImplementation(
+      async ({ method, expectedEnvironmentPairingRevision }) => {
+        calls.push([method, expectedEnvironmentPairingRevision])
+        return method === 'terminal.create' ? create.promise : { ok: true, result: {} }
+      }
+    )
+    const connecting = transport.connect({ url: '', callbacks: {} })
+    await vi.waitFor(() => expect(calls).toEqual([['terminal.create', 7]]))
+    if (state !== 'replaced') {
+      transport.destroy?.()
+    }
+    if (state === 'destroyed then rotated') {
+      publish([{ ...host, pairingRevision: 8 }], {
+        retired: [],
+        sameHost: [{ id: host.id, fromRevision: 7, toRevision: 8 }]
+      })
+    } else if (state !== 'destroyed') {
+      replaceParent()
+    }
+    create.resolve({ ok: true, result: { terminal: { handle: 'old-handle' } } })
+    await connecting
+    expect(calls).toEqual([
+      ['terminal.create', 7],
+      ...(closeAt === null ? [] : [['terminal.close', closeAt]])
+    ])
+    expect(transport.getPtyId()).toBeNull()
+    expect(transport.getRecoveryState?.().phase).toBe('disposed')
+  }
+)
+
+it.each([host.id, wsl])('binds a pane restored before the first catalog to %s', async (id) => {
+  const { transport, publish } = await createPane(id, false)
+  onTestFinished(() => transport.destroy?.())
+  publish([host])
+  const connecting = transport.connect({ url: '', callbacks: {} })
+  await vi.waitFor(() => expect(bridge.subscribeFrameCount()).toBe(1))
+  const { streamId } = bridge.latestSubscribePayload()
+  callbacks?.onResponse({ ok: true, result: { type: 'subscribed', streamId, capabilities: {} } })
+  bridge.emitSnapshot(streamId, 'prompt$ ')
+  expect(await connecting).toMatchObject({ id: toRemoteRuntimePtyId('terminal-1', id) })
+  expect(bridge.runtimeCall.mock.calls[0]?.[0]).toMatchObject({
+    selector: id,
+    method: 'terminal.create',
+    expectedEnvironmentPairingRevision: 7
+  })
+})
+
+it('never adopts a host retired between hydration and the first connect', async () => {
+  const { transport, publish, replaceParent } = await createPane(wsl, false)
+  publish([host])
+  replaceParent()
+  await transport.connect({ url: '', callbacks: {} })
+  expect(transport.getRecoveryState?.().phase).toBe('disposed')
+  expect(bridge.runtimeCall.mock.calls).toEqual([])
+})
+
+it.each(['detach', 'destroy', 'pending destroy'])(
+  'leaves no retirement callback on an unused legacy relay transport after %s',
+  async (teardown) => {
+    const { transport, replaceParent, retirement } = await createPane()
+    const { createLegacyRelayBridgeTransport } =
+      await import('../legacy-relay/legacy-relay-bridge-transport')
+    const listen = () => () => {}
+    Object.assign(window.api, {
+      legacyRelayBridge: {
+        listPanes: async () => [],
+        onPanes: listen,
+        onReplay: listen,
+        onData: listen,
+        onExit: listen,
+        attach: async () => ({ status: 'attached', acquisitionId: 1, replay: '' }),
+        detach: () => {},
+        close: async () => {}
+      }
+    })
+    const wrapper = createLegacyRelayBridgeTransport('ssh-pty', transport)
+    if (teardown !== 'pending destroy') {
+      await wrapper.connect({ url: '', sessionId: 'ssh-pty', callbacks: {} })
+      expect(wrapper.isConnected()).toBe(true)
+    }
+    if (teardown === 'detach') {
+      wrapper.detach?.()
+    } else {
+      wrapper.destroy?.()
+    }
+    expect(getEventListeners(retirement, 'abort')).toHaveLength(0)
+    const before = transport.getRecoveryState?.().phase
+    replaceParent()
+    expect(transport.getRecoveryState?.().phase).toBe(before)
+  }
+)

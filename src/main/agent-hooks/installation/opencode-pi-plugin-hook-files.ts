@@ -12,9 +12,8 @@ import {
 } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseTree, type ParseError } from 'jsonc-parser'
-import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { openCodeTuiPluginDirName } from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
 import { splitByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { renameDurable, writeTempFileDurable } from '../../filesystem/durable-file-write'
@@ -26,15 +25,18 @@ import { ORCA_OPENCODE_PLUGIN_FILE } from '../../opencode/status-hooks/overlay-d
 import { ORCA_PI_AGENT_STATUS_EXTENSION_FILE } from '../../pi/managed-extensions/agent-status/agent-status-extension-source'
 import { ORCA_PI_PREFILL_EXTENSION_FILE } from '../../pi/managed-extensions/prefill-extension-source'
 import { ORCA_PI_EXTENSION_FILE } from '../../pi/managed-extensions/titlebar-extension-source'
+import {
+  resolvePluginHookDirectories,
+  type PluginHookAgent,
+  type PluginHookLocations
+} from './plugin-hook-directories'
 
 /** OpenCode and Pi load Orca's status code as plugin files, outside the hook registry. */
-export type PluginHookAgent = 'opencode' | 'pi' | 'omp' | 'prime-agent'
+export type { PluginHookAgent }
 
 export type PluginHookFiles = { agent: PluginHookAgent; paths: string[] }
 
 export type PluginHookRemoval = PluginHookFiles & { error: string | null }
-
-type Locations = { homeDir?: string; openCodeConfigDir?: string }
 
 // Every generated OpenCode plugin reads Orca's hook endpoint variables.
 const OPENCODE_MARKER = 'ORCA_AGENT_HOOK_'
@@ -44,11 +46,6 @@ const PI_EXTENSION_FILES = [
   ORCA_PI_EXTENSION_FILE,
   ORCA_PI_PREFILL_EXTENSION_FILE,
   ORCA_PI_AGENT_STATUS_EXTENSION_FILE
-]
-const PI_HOMES: readonly { agent: PluginHookAgent; dir: string }[] = [
-  { agent: 'pi', dir: '.pi' },
-  { agent: 'omp', dir: '.omp' },
-  { agent: 'prime-agent', dir: '.prime' }
 ]
 
 async function hasMarker(path: string, marker: string): Promise<boolean> {
@@ -73,18 +70,27 @@ function openCodeCandidates(configDir: string): string[] {
 }
 
 /** Only files carrying Orca's marker; a user's file with the same name is never listed. */
-export async function findPluginHookFiles(locations: Locations = {}): Promise<PluginHookFiles[]> {
+export async function findPluginHookFiles(
+  locations: PluginHookLocations = {}
+): Promise<PluginHookFiles[]> {
   const home = locations.homeDir ?? homedir()
-  const configDir = locations.openCodeConfigDir ?? resolveOpenCodeConfigDirectory()
+  const env = locations.env ?? process.env
+  const { openCodeConfigDirs, piAgentDirs } = await resolvePluginHookDirectories(
+    home,
+    env,
+    locations
+  )
   const entries = await Promise.all([
-    withMarker(openCodeCandidates(configDir), OPENCODE_MARKER).then((paths): PluginHookFiles => ({
-      agent: 'opencode',
-      paths
-    })),
-    ...PI_HOMES.map(async ({ agent, dir }): Promise<PluginHookFiles> => ({
+    withMarker(openCodeConfigDirs.flatMap(openCodeCandidates), OPENCODE_MARKER).then(
+      (paths): PluginHookFiles => ({
+        agent: 'opencode',
+        paths
+      })
+    ),
+    ...piAgentDirs.map(async ({ agent, extensionDirs }): Promise<PluginHookFiles> => ({
       agent,
       paths: await withMarker(
-        PI_EXTENSION_FILES.map((file) => join(home, dir, 'agent', 'extensions', file)),
+        extensionDirs.flatMap((dir) => PI_EXTENSION_FILES.map((file) => join(dir, file))),
         PI_MARKER
       )
     }))
@@ -121,10 +127,37 @@ async function replaceTuiConfig(configPath: string, contents: string): Promise<v
   }
 }
 
+async function matchesTuiEntry(
+  value: unknown,
+  href: string,
+  targetReal: string | null
+): Promise<boolean> {
+  if (typeof value !== 'string') {
+    return false
+  }
+  if (value === href) {
+    return true
+  }
+  if (targetReal === null || !value.startsWith('file://')) {
+    return false
+  }
+  try {
+    const candidate = await realpath(fileURLToPath(value))
+    return process.platform === 'win32'
+      ? candidate.toLowerCase() === targetReal
+      : candidate === targetReal
+  } catch {
+    return false
+  }
+}
+
 // OpenCode 1.x lists the TUI copy in tui.json; a dangling entry would fail its plugin load.
 async function unregisterOpenCodeTuiEntry(tuiEntry: string): Promise<void> {
   const configDir = dirname(dirname(dirname(tuiEntry)))
   const href = pathToFileURL(tuiEntry).href
+  const targetRealRaw = await realpath(tuiEntry).catch(() => null)
+  const targetReal =
+    targetRealRaw && process.platform === 'win32' ? targetRealRaw.toLowerCase() : targetRealRaw
   for (const name of ['tui.jsonc', 'tui.json']) {
     const configPath = join(configDir, name)
     const raw = await readTextOrNull(configPath)
@@ -139,10 +172,17 @@ async function unregisterOpenCodeTuiEntry(tuiEntry: string): Promise<void> {
       continue
     }
     const items = list.children ?? []
+    const matches = await Promise.all(
+      items.map((item) =>
+        item.type === 'string'
+          ? matchesTuiEntry(item.value, href, targetReal)
+          : Promise.resolve(false)
+      )
+    )
     let next = text
     // Back to front: a removal only edits text after the previous item, so earlier offsets stay valid.
     for (let index = items.length - 1; index >= 0; index--) {
-      if (items[index].type === 'string' && items[index].value === href) {
+      if (matches[index]) {
         next = removeJsonNode(next, items[index], items[index - 1])
       }
     }
@@ -168,7 +208,7 @@ async function removeFile(path: string): Promise<void> {
 }
 
 export async function removePluginHookFiles(
-  options: Locations & { agents?: readonly string[] } = {}
+  options: PluginHookLocations & { agents?: readonly string[] } = {}
 ): Promise<PluginHookRemoval[]> {
   const allowed = options.agents ? new Set(options.agents) : null
   const found = (await findPluginHookFiles(options)).filter(

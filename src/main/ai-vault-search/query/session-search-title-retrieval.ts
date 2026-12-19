@@ -1,8 +1,12 @@
 import type SyncDatabase from '../../sqlite/sync-database'
 import {
+  AI_VAULT_TITLE_FIT,
+  aiVaultTitleFit,
   aiVaultTitleMatchesTerms,
-  aiVaultTitleSearchTerms,
-  aiVaultTitleTermStartsWords
+  aiVaultTitleQuery,
+  aiVaultTitleTermStartsWords,
+  closerAiVaultTitleFit,
+  type AiVaultTitleFit
 } from '../../../shared/ai-vault/search/ai-vault-search-title-match'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import {
@@ -31,8 +35,8 @@ export type TitleMatches = {
   sessions: SessionRow[]
   /** The lookup stopped at its share or its read budget, so more sessions may match by title. */
   incomplete: boolean
-  /** Whether a session already in hand is a title match, however it was found. */
-  matches: (session: SessionRow) => boolean
+  /** How closely a session already in hand fits by title, however it was found; none when it does not match. */
+  fit: (session: SessionRow) => AiVaultTitleFit
 }
 
 /** A SQL test every title holding the folded term passes, for the pass that reads sessions. LIKE folds ASCII only, so a term with other cased letters spells both cases in a GLOB. */
@@ -66,18 +70,29 @@ export function sessionsMatchedByTitle(
   sessionsFound: readonly SessionRow[]
 ): TitleMatches {
   const named = request.namedSessions ?? []
-  const namedKeys = new Set(named.map((session) => `${session.agent}\0${session.sessionId}`))
-  const terms =
+  const namedKey = (agent: string, sessionId: string): string => `${agent}\0${sessionId}`
+  // A name matched every word, so a caller that does not grade it leaves it at words anywhere.
+  const namedFits = new Map<string, AiVaultTitleFit>()
+  for (const { agent, sessionId, fit } of named) {
+    const key = namedKey(agent, sessionId)
+    const known = namedFits.get(key) ?? AI_VAULT_TITLE_FIT.words
+    namedFits.set(key, closerAiVaultTitleFit(fit ?? AI_VAULT_TITLE_FIT.words, known))
+  }
+  const titleQuery = aiVaultTitleQuery(
     request.titles === false
-      ? []
-      : aiVaultTitleSearchTerms(
-          sliceAtCodeUnitLimit(request.query, SESSION_SEARCH_QUERY_MAX_LENGTH)
-        )
-  const isNamed = (session: NarrowRow): boolean =>
-    namedKeys.has(`${session.agent}\0${session.session_id}`)
+      ? ''
+      : sliceAtCodeUnitLimit(request.query, SESSION_SEARCH_QUERY_MAX_LENGTH)
+  )
+  const { terms } = titleQuery
   // SQL only narrows: the word-start rule and full Unicode case folding are decided here.
   const matches = (session: NarrowRow): boolean =>
-    isNamed(session) || aiVaultTitleMatchesTerms(session.title, terms)
+    namedFits.has(namedKey(session.agent, session.session_id)) ||
+    aiVaultTitleMatchesTerms(session.title, terms)
+  const fit = (session: SessionRow): AiVaultTitleFit =>
+    closerAiVaultTitleFit(
+      aiVaultTitleFit(session.title, titleQuery),
+      namedFits.get(namedKey(session.agent, session.session_id)) ?? AI_VAULT_TITLE_FIT.none
+    )
   const { conditions, values } = scope.filter
   const limit = Math.ceil(scope.candidateLimit / TITLE_SHARE)
   const read = (
@@ -118,10 +133,10 @@ export function sessionsMatchedByTitle(
             where: ['session_id IN (SELECT value FROM json_each(?))', ...conditions]
           },
           [JSON.stringify(named.map((session) => session.sessionId)), ...values],
-          namedKeys.size,
+          namedFits.size,
           (session) => {
-            const key = `${session.agent}\0${session.session_id}`
-            if (!namedKeys.has(key) || taken.has(key)) {
+            const key = namedKey(session.agent, session.session_id)
+            if (!namedFits.has(key) || taken.has(key)) {
               return false
             }
             taken.add(key)
@@ -187,7 +202,7 @@ export function sessionsMatchedByTitle(
   }
   const ids = [...new Set([...namedIds, ...titled])]
   if (ids.length === 0) {
-    return { sessions: [], incomplete, matches }
+    return { sessions: [], incomplete, fit }
   }
   const sessions = db
     .prepare(
@@ -195,5 +210,5 @@ export function sessionsMatchedByTitle(
     )
     .all(JSON.stringify(ids))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The selected columns match the private sessions schema defining SessionRow.
-  return { sessions: sessions as SessionRow[], incomplete, matches }
+  return { sessions: sessions as SessionRow[], incomplete, fit }
 }

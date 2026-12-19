@@ -11,11 +11,15 @@ import {
 } from '../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { pureClientDraftTabKey } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type {
+  PersistedBrowserPage,
+  WorkspaceSessionState
+} from '../../../shared/workspace-session/workspace-session-state-types'
 import {
   REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME,
   RemoteServerDesktopOverlayStore
 } from './remote-server-desktop-overlay-store'
+import { RemoteServerPureClientPartitions } from './remote-server-pure-client-partitions'
 import {
   REMOTE_SERVER_LAST_SEEN_FILE_NAME,
   RemoteServerLastSeenStore
@@ -298,5 +302,47 @@ describe('startup downgrade before partitions.ready()', () => {
     })
     detach2()
     manager2.dispose()
+  })
+
+  it('preserves saved desktop-only browser pages when setHandoverSettled fires before overlay disk load finishes', async () => {
+    const dir = makeTempDir()
+    const savedPage: PersistedBrowserPage = {
+      id: 'page-survives',
+      workspaceId: 'br-survives',
+      worktreeId: WS_A,
+      url: 'https://example.com/docs',
+      title: 'Docs',
+      loading: false,
+      faviconUrl: null,
+      canGoBack: false,
+      canGoForward: false,
+      loadError: null,
+      createdAt: 1,
+      browserRuntimeEnvironmentId: null
+    }
+    const writer = new RemoteServerDesktopOverlayStore(0)
+    writer.initialize(dir)
+    await writer.ready()
+    writer.applyPatch(ENV_ID, MAIN_WINDOW_KEY, { browserPagesSet: { 'br-survives': [savedPage] } })
+    writer.dispose()
+
+    const partitions = new RemoteServerPureClientPartitions()
+    partitions.initialize(dir, { getLiveWindowKeys: () => [MAIN_WINDOW_KEY] })
+    // Race: handover settles before async loadFromDisk resolves.
+    partitions.setHandoverSettled(ENV_ID, true, null, null, MAIN_WINDOW_KEY)
+    await partitions.ready()
+    await Promise.resolve()
+    expect(partitions.readDesktopOverlay(ENV_ID)?.browserPagesByWorkspace?.['br-survives']).toEqual(
+      [savedPage]
+    )
+    partitions.dispose()
+
+    const reloaded = new RemoteServerDesktopOverlayStore()
+    reloaded.initialize(dir)
+    await reloaded.ready()
+    expect(reloaded.getMerged(ENV_ID)?.browserPagesByWorkspace?.['br-survives']).toEqual([
+      savedPage
+    ])
+    reloaded.dispose()
   })
 })

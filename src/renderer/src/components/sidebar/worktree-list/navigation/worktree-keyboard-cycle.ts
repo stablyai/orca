@@ -10,10 +10,8 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { PinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
-import {
-  getFolderWorkspaceHostIdentity,
-  getFolderWorkspaceWorktree
-} from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { workspaceRowKey } from '../listing/renderable-rows'
+import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import {
   forEachRenderedWorkspaceRow,
   getRenderedWorkspaceRowsInSidebarOrder as getCyclableWorktreeRows,
@@ -202,7 +200,7 @@ export function getCyclableSidebarTargets(
         row: {
           worktree: getFolderWorkspaceWorktree(row.folderWorkspace),
           repo: undefined,
-          rowKey: getFolderWorkspaceHostIdentity(row.folderWorkspace)
+          rowKey: workspaceRowKey(row)
         }
       })
     },

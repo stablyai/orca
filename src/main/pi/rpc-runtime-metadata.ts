@@ -10,7 +10,7 @@ import {
 } from '../native-chat/agent-launch/structured-agent-command-resolution'
 import { PI_RPC_AGENT } from './rpc-agent-definition'
 import { PI_RPC_MINIMUM_VERSIONS } from './rpc/launch/rpc-launch-resolution'
-import { createPiModelCatalogProbe } from './rpc/options/rpc-model-catalog-probe'
+import { lazyModelCatalogProbe } from '../runtime/agent-session/model-catalog/lazy-model-catalog-probe'
 import { PI_SESSION_HISTORY } from './transcripts/pi-session-history'
 import { PI_TRANSCRIPT_IMPORT } from './transcripts/pi-transcript-import'
 
@@ -31,14 +31,18 @@ export const PI_RPC_RUNTIME_METADATA: StructuredAgentRuntimeMetadata = {
     kind: 'probe',
     // `get_available_models` marks no model as the one Pi runs by default.
     listingNamesConfiguredModel: false,
-    probe: createPiModelCatalogProbe({
-      resolveEnvironment: () => context.environment.resolveAgentEnvironment('pi'),
-      resolveSavedEnvironment: () => context.environment.resolveAgentEnvironment('pi', true),
-      refreshEnvironmentAfterMiss: context.environment.refreshAfterMissingProgram,
-      ...(context.deps.resolveAgentCommandSettings
-        ? { resolveCommandSettings: context.deps.resolveAgentCommandSettings }
-        : {})
-    })
+    probe: lazyModelCatalogProbe(
+      async () =>
+        (await import('./rpc/options/rpc-model-catalog-probe')).createPiModelCatalogProbe({
+          resolveEnvironment: () => context.environment.resolveAgentEnvironment('pi'),
+          resolveSavedEnvironment: () => context.environment.resolveAgentEnvironment('pi', true),
+          refreshEnvironmentAfterMiss: context.environment.refreshAfterMissingProgram,
+          ...(context.deps.resolveAgentCommandSettings
+            ? { resolveCommandSettings: context.deps.resolveAgentCommandSettings }
+            : {})
+        }),
+      { legacy: false }
+    )
   }),
   transcriptImport: PI_TRANSCRIPT_IMPORT,
   sessionHistory: PI_SESSION_HISTORY,

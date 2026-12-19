@@ -78,12 +78,7 @@ export function createAutomationSaveAction(context: AutomationSaveContext) {
         validate: isValidAutomationSchedule
       })
     ) {
-      toast.error(
-        translate(
-          'auto.components.automations.AutomationsPage.6e91dab317',
-          'Enter a valid advanced schedule before saving.'
-        )
-      )
+      // The cron field explains invalid expressions inline.
       return
     }
     if (botTarget) {

@@ -1,6 +1,6 @@
 // This host's link to the Orca Cloud connector, as whichever Orca account it is signed in to.
 import { connectorOutboundBody } from './connector-item-links'
-import { omittedTriggers } from './connector-hello'
+import { previewTriggerOmissions } from './connector-trigger-preview'
 import { connectorAccountName } from './connector-token-mint'
 import type { z } from 'zod'
 import type { ConnectorCloudStatus } from '../../shared/bots/connector-cloud-status'
@@ -135,7 +135,7 @@ export class ConnectorCloud {
     return connectorStopNeedsSignIn(this.clientStop)
   }
 
-  readonly omittedTriggers = () => omittedTriggers(this.options.machine, this.cloudFeatures())
+  readonly omittedTriggers = () => previewTriggerOmissions(this.options, this.cloudFeatures())
 
   /** What `bots.list` says of this connection. */
   botListFacts(): ConnectorBotListFacts {

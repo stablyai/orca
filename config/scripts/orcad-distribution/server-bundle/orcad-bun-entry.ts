@@ -3,6 +3,12 @@ import {
   isOrcaInternalChildName,
   ORCA_INTERNAL_CHILD_FLAG
 } from '../../../../src/shared/runtime/orcad-internal-child'
+import { enableZodJitlessForBunAot } from '../../../../src/shared/schema/lazy-zod-schema'
+
+declare const __ORCA_BUN_AOT__: boolean | undefined
+if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+  enableZodJitlessForBunAot()
+}
 
 async function bootOrcadBunBinary(): Promise<void> {
   if (process.argv[2] === ORCA_INTERNAL_CHILD_FLAG) {

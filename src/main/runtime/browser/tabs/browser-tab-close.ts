@@ -7,7 +7,7 @@ import {
 import { BrowserError } from '../../../browser/browser-error'
 import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
 import { closeBrowserTabInRenderer } from './browser-tab-renderer-close'
-import { resolveReadyBrowserTargetWindowId } from './browser-target-window'
+import { resolveReadyBrowserTargetWindow } from './browser-target-window'
 import { resolveBrowserPageReference } from './browser-page-alias'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from '../commands/browser-command-targets'
@@ -170,12 +170,18 @@ export class RuntimeBrowserTabClose {
 
     const ownerWorktreeId =
       worktreeId ?? (tabId ? browserManager.getWorktreeIdForTab(tabId) : undefined) ?? undefined
-    const windowId = await resolveReadyBrowserTargetWindowId(
+    const targetWindow = await resolveReadyBrowserTargetWindow(
       this.host,
       { worktreeId: ownerWorktreeId, hostId: ownerHostId, browserPageId: tabId ?? undefined },
       10_000
     )
-    await closeBrowserTabInRenderer(windowId, tabId, worktreeId, { skipReadinessWait: true })
+    if (targetWindow.remainingMs <= 0) {
+      throw new Error('Tab close timed out')
+    }
+    await closeBrowserTabInRenderer(targetWindow.windowId, tabId, worktreeId, {
+      skipReadinessWait: true,
+      timeoutMs: targetWindow.remainingMs
+    })
     if (tabId) {
       closeBrowserMemoryPage(tabId)
     }

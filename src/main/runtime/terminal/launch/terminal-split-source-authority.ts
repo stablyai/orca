@@ -11,9 +11,10 @@ import {
   ensureClaudeAgentTeamsShimDir,
   resolveClaudeAgentTeamsShimBin
 } from './claude-agent-teams-shim-env'
-import { applyClaudeEnvPatch } from '../../../claude-accounts/runtime-auth/environment'
+import { applyClaudeLaunchPreparation } from '../../../claude-accounts/runtime-auth/environment'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { splitPanePendingError } from './terminal-split-retry'
+import { TERMINAL_HANDLE_STALE_ERROR } from '../identity/terminal-identity-probe'
 import {
   SPLIT_PANE_APPEAR_TIMEOUT_MS,
   SPLIT_PANE_START_TIMEOUT_MS
@@ -125,24 +126,52 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
   }
 
   async handleAgentTeamsTmuxCompat(
-    request: AgentTeamsTmuxCompatRequest
+    request: AgentTeamsTmuxCompatRequest,
+    signal?: AbortSignal
   ): Promise<AgentTeamsTmuxCompatResponse> {
-    return await this.claudeAgentTeams.handleTmuxCompat(request, {
-      splitTerminal: (handle, opts) => this.splitTerminal(handle, opts),
-      allocateTerminalHandle: () => this.createPreAllocatedTerminalHandle(),
-      readTerminal: (handle, opts) => this.readTerminal(handle, opts),
-      sendTerminal: (handle, action, options) => this.sendTerminal(handle, action, options),
-      focusTerminal: (handle) => this.focusTerminal(handle),
-      closeTerminal: (handle) => this.closeTerminal(handle),
-      showTerminal: (handle) => this.showTerminal(handle)
-    })
+    return await this.claudeAgentTeams.handleTmuxCompat(
+      request,
+      {
+        splitTerminal: (handle, opts) => this.splitTerminal(handle, opts),
+        allocateTerminalHandle: () => this.createPreAllocatedTerminalHandle(),
+        readTerminal: (handle, opts) => this.readTerminal(handle, opts),
+        sendTerminal: (handle, action, options) => this.sendTerminal(handle, action, options),
+        focusTerminal: (handle) => this.focusTerminal(handle),
+        closeTerminal: (handle) => this.closeTerminal(handle),
+        showTerminal: (handle) => this.showTerminal(handle),
+        probeTerminalSource: (handle) => {
+          const livePty = this.getLivePtyForHandle(handle)
+          if (livePty) {
+            if (livePty.pty.connected) {
+              return 'live'
+            }
+            return this.getPtyLivenessVerdict(livePty.pty.ptyId)?.status === 'exited'
+              ? 'exited'
+              : 'unavailable'
+          }
+          const retainedPtyId = this.handles.get(handle)?.ptyId
+          if (retainedPtyId && this.getPtyLivenessVerdict(retainedPtyId)?.status === 'exited') {
+            return 'exited'
+          }
+          try {
+            this.getLiveLeafForHandle(handle)
+            return 'live'
+          } catch (error) {
+            return error instanceof Error && error.message === TERMINAL_HANDLE_STALE_ERROR
+              ? 'unavailable'
+              : 'live'
+          }
+        }
+      },
+      signal
+    )
   }
 
   async prepareClaudeAgentTeamsLeader(args: {
     paneKey: string
     baseEnv?: Record<string, string>
     prepareAuth?: boolean
-  }): Promise<{ env: Record<string, string> }> {
+  }): Promise<{ env: Record<string, string>; envToDelete: string[] }> {
     const handle = this.getTerminalHandleForPaneKey(args.paneKey)
     if (!handle) {
       throw new Error('claude_agent_teams_requires_orca_terminal')
@@ -158,15 +187,13 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
     handle: string
     baseEnv?: Record<string, string>
     prepareAuth?: boolean
-  }): Promise<{ env: Record<string, string>; envToDelete?: string[] }> {
+  }): Promise<{ env: Record<string, string>; envToDelete: string[] }> {
     const baseEnv = {
       ...process.env,
       ...args.baseEnv
     }
     const auth = args.prepareAuth && this.prepareClaudeAuth ? await this.prepareClaudeAuth() : null
-    if (auth) {
-      applyClaudeEnvPatch(baseEnv, auth.envPatch)
-    }
+    const envToDelete = auth ? applyClaudeLaunchPreparation(baseEnv, auth) : []
     const shimDir = await ensureClaudeAgentTeamsShimDir()
     const shimBin = resolveClaudeAgentTeamsShimBin(baseEnv)
     const launch = this.claudeAgentTeams.createLaunchEnv({
@@ -176,7 +203,7 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
       shimBin
     })
     const env = auth ? { ...auth.envPatch, ...launch.env } : launch.env
-    return { env }
+    return { env, envToDelete }
   }
 
   shareClaudeAgentTeamsLeadMcpEnv(leadEnv: Readonly<Record<string, string>>): void {

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
-import { TriangleAlert } from 'lucide-react-native'
+import { TriangleAlert, X } from 'lucide-react-native'
 import { radii, spacing, typography, pressedStyle } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
@@ -15,57 +15,119 @@ import type { AiVaultScanIssue } from '../../../src/shared/ai-vault/contracts/ai
 import {
   aiVaultScanIssueKey,
   aiVaultScanNoticeIssues,
+  aiVaultScanNoticeKey,
   blockingAiVaultScanIssue,
   skippedAiVaultTranscriptIssues
 } from '../../../src/shared/ai-vault/scanning/ai-vault-scan-issue-state'
 
 // Many skipped transcripts scroll inside the notice instead of pushing the list off screen.
 const ISSUE_LIST_MAX_HEIGHT = 160
+const dismissedScanNoticeKeys = new Set<string>()
 
 /** Splits scan issues like desktop History: host/scope/notice rows keep their own text; only kind-less ones count as skipped. */
 export function AgentHistoryScanNotices({
+  hostId,
   sessions,
   issues
 }: {
+  hostId: string
   sessions: readonly unknown[]
   issues: readonly AiVaultScanIssue[]
 }) {
   const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
+  const t = useMobileTranslation()
+  const [, setDismissVersion] = useState(0)
+  const scopeKey = (key: string): string => `${hostId}:${key}`
+  const dismiss = (key: string): void => {
+    dismissedScanNoticeKeys.add(scopeKey(key))
+    setDismissVersion((v) => v + 1)
+  }
+
   const scan = { sessions, issues }
   const blocking = blockingAiVaultScanIssue(scan)
-  const notices = aiVaultScanNoticeIssues(scan)
+  const blockingKey = blocking ? aiVaultScanNoticeKey(blocking) : null
+  const visibleBlocking =
+    blocking && blockingKey && !dismissedScanNoticeKeys.has(scopeKey(blockingKey)) ? blocking : null
+  const notices = aiVaultScanNoticeIssues(scan).filter(
+    (issue) => !dismissedScanNoticeKeys.has(scopeKey(aiVaultScanNoticeKey(issue)))
+  )
   const skipped = skippedAiVaultTranscriptIssues(scan)
+  const skippedKey =
+    skipped.length > 0
+      ? `skipped:${skipped.length}:${skipped.map((issue) => aiVaultScanIssueKey(issue)).join('|')}`
+      : null
+  const showSkipped = Boolean(skippedKey && !dismissedScanNoticeKeys.has(scopeKey(skippedKey)))
+  const closeLabel = t('common.close', 'Close')
   // One notice at a time, the one that matters most, so the sessions stay in view.
   return (
     <>
-      {blocking ? (
+      {visibleBlocking && blockingKey ? (
         <View style={styles.notice}>
-          <Text style={styles.hostIssueText}>{blocking.message}</Text>
+          <View style={styles.noticeRow}>
+            <Text style={[styles.hostIssueText, styles.flexText]}>{visibleBlocking.message}</Text>
+            <Pressable
+              style={({ pressed }) => pressed && pressedStyle}
+              onPress={() => dismiss(blockingKey)}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={closeLabel}
+            >
+              <X size={16} color={colors.statusRed} strokeWidth={2} />
+            </Pressable>
+          </View>
         </View>
       ) : notices.length > 0 ? (
         <View style={styles.notice}>
           <AutoHeight maxHeight={ISSUE_LIST_MAX_HEIGHT}>
             <ScrollView contentContainerStyle={styles.noticeList} nestedScrollEnabled>
-              {notices.map((issue) => (
-                <Text
-                  key={aiVaultScanIssueKey(issue)}
-                  style={issue.kind === 'host' ? styles.hostIssueText : styles.noticeText}
-                >
-                  {issue.message}
-                </Text>
-              ))}
+              {notices.map((issue) => {
+                const key = aiVaultScanNoticeKey(issue)
+                return (
+                  <View key={key} style={styles.noticeRow}>
+                    <Text
+                      style={
+                        issue.kind === 'host'
+                          ? [styles.hostIssueText, styles.flexText]
+                          : styles.noticeText
+                      }
+                    >
+                      {issue.message}
+                    </Text>
+                    <Pressable
+                      style={({ pressed }) => pressed && pressedStyle}
+                      onPress={() => dismiss(key)}
+                      hitSlop={10}
+                      accessibilityRole="button"
+                      accessibilityLabel={closeLabel}
+                    >
+                      <X
+                        size={16}
+                        color={issue.kind === 'host' ? colors.statusRed : colors.textSecondary}
+                        strokeWidth={2}
+                      />
+                    </Pressable>
+                  </View>
+                )
+              })}
             </ScrollView>
           </AutoHeight>
         </View>
-      ) : skipped.length > 0 ? (
-        <AgentHistorySkippedNotice issues={skipped} />
+      ) : showSkipped && skippedKey ? (
+        <AgentHistorySkippedNotice issues={skipped} onDismiss={() => dismiss(skippedKey)} />
       ) : null}
     </>
   )
 }
 
 /** Says how many transcripts the scan skipped, with the paths and reasons one tap away. */
-function AgentHistorySkippedNotice({ issues }: { issues: readonly AiVaultScanIssue[] }) {
+function AgentHistorySkippedNotice({
+  issues,
+  onDismiss
+}: {
+  issues: readonly AiVaultScanIssue[]
+  onDismiss: () => void
+}) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -92,6 +154,15 @@ function AgentHistorySkippedNotice({ issues }: { issues: readonly AiVaultScanIss
               ? t('agentHistory.panel.hideDetails', 'Hide details')
               : t('agentHistory.panel.showDetails', 'Show details')}
           </Text>
+        </Pressable>
+        <Pressable
+          style={({ pressed }) => pressed && pressedStyle}
+          onPress={onDismiss}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel={t('common.close', 'Close')}
+        >
+          <X size={16} color={colors.textSecondary} strokeWidth={2} />
         </Pressable>
       </View>
       <AutoHeight maxHeight={ISSUE_LIST_MAX_HEIGHT}>
@@ -249,6 +320,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   hostIssueText: {
     color: colors.statusRed,
     fontSize: 13
+  },
+  flexText: {
+    flex: 1
   },
   noticeList: {
     gap: spacing.sm

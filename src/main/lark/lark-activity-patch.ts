@@ -1,5 +1,6 @@
 // Live activity PATCH throttling, trailing-edge flush timer lifecycle, and pending-card step sync.
 import type { ConnectorTurnActivityStep } from '../../shared/connectors/connector-turn-activity-contract'
+import type { ActiveTurnSlot } from '../local-connectors/turn-ui'
 import { buildStatusCard, type LarkCard2, type LarkCardStep } from './lark-progress-cards'
 import type { LarkStateStore } from './lark-state-store'
 import {
@@ -16,20 +17,6 @@ export function clearTrailingPatchTimer(turn: LarkTurnActivityState): void {
   }
 }
 
-export function clearTurnsTimers(
-  turns: Map<string, LarkTurnActivityState[]>,
-  prefix?: string
-): void {
-  for (const [key, queue] of turns) {
-    if (prefix && !key.startsWith(prefix)) {
-      continue
-    }
-    for (const turn of queue) {
-      clearTrailingPatchTimer(turn)
-    }
-  }
-}
-
 function stepsEqual(a: readonly LarkCardStep[] | undefined, b: readonly LarkCardStep[]): boolean {
   return (
     (a?.length ?? 0) === b.length &&
@@ -38,7 +25,7 @@ function stepsEqual(a: readonly LarkCardStep[] | undefined, b: readonly LarkCard
 }
 
 /** Updates persisted progress steps on a pending status card if it has not yet been patched into an answer. */
-export function syncPendingStatusCardSteps(
+function syncPendingStatusCardSteps(
   stateStore: Pick<LarkStateStore, 'getPendingStatusCard' | 'upsertPendingStatusCard'>,
   appId: string,
   messageId: string,
@@ -71,7 +58,8 @@ export function syncPendingStatusCardSteps(
 function buildLiveActivityCard(
   turn: LarkTurnActivityState,
   externalId: string,
-  statusText?: string
+  statusText?: string,
+  turnId?: number
 ): LarkCard2 {
   const liveSteps = buildLarkTurnSteps(turn, { done: false })
   const { totalSteps, capped } = describeLarkTurnStepCount(turn, liveSteps)
@@ -81,54 +69,22 @@ function buildLiveActivityCard(
     totalSteps,
     ...(capped ? { totalStepsCapped: true } : {}),
     canStop: true,
-    stopValue: { action: 'stop', externalId }
+    stopValue: {
+      action: 'stop',
+      externalId,
+      ...(turnId !== undefined ? { turnId: String(turnId) } : {})
+    }
   })
-}
-
-/** Records activity, syncs persisted steps, and returns a status card to PATCH if past throttle. */
-export function buildPatchedActivityCard(params: {
-  turn: LarkTurnActivityState & { appId: string; statusMessageId?: string; lastPatchedAt: number }
-  event: { text?: string; steps?: readonly ConnectorTurnActivityStep[] }
-  externalId: string
-  stateStore: Pick<LarkStateStore, 'getPendingStatusCard' | 'upsertPendingStatusCard'>
-  now: number
-  patchThrottleMs: number
-  canPatch: boolean
-}): LarkCard2 | null {
-  const { turn, event, externalId, stateStore, now, patchThrottleMs, canPatch } = params
-  recordLarkTurnActivity(turn, event)
-  if (!turn.statusMessageId) {
-    return null
-  }
-  const doneSteps = buildLarkTurnSteps(turn, { done: true })
-  const { totalSteps, capped } = describeLarkTurnStepCount(turn, doneSteps)
-  syncPendingStatusCardSteps(
-    stateStore,
-    turn.appId,
-    turn.statusMessageId,
-    doneSteps,
-    totalSteps,
-    capped
-  )
-  if (!canPatch || now - turn.lastPatchedAt < patchThrottleMs) {
-    return null
-  }
-  turn.lastPatchedAt = now
-  return buildLiveActivityCard(turn, externalId, event.text)
 }
 
 /** Patches immediately past throttle, or schedules one trailing flush at window end (no timer leak). */
 export async function dispatchLarkActivityPatch<
-  TTurn extends LarkTurnActivityState & {
-    appId: string
-    statusMessageId?: string
-    lastPatchedAt: number
-  },
+  TMeta extends LarkTurnActivityState,
   TClient
 >(params: {
-  turns: Map<string, TTurn[]>
+  turns: Map<string, ActiveTurnSlot<TMeta, string>[]>
   externalId: string
-  event: { text?: string; steps?: readonly ConnectorTurnActivityStep[] }
+  event: { text?: string; steps?: readonly ConnectorTurnActivityStep[]; turnId?: number }
   stateStore: Pick<LarkStateStore, 'getPendingStatusCard' | 'upsertPendingStatusCard'>
   now: () => number
   patchThrottleMs: number
@@ -138,47 +94,60 @@ export async function dispatchLarkActivityPatch<
 }): Promise<void> {
   const { turns, externalId, event, stateStore, now, patchThrottleMs, getClient, patchCard } =
     params
-  const turn = turns.get(externalId)?.at(-1)
-  if (!turn) {
+  const slot = turns.get(externalId)?.at(-1)
+  if (!slot) {
     return
   }
-  const client = getClient(turn.appId)
+  slot.turnId ??= event.turnId
+  const client = getClient(slot.accountId)
   const nowMs = now()
-  const card = buildPatchedActivityCard({
-    turn,
-    event,
-    externalId,
+  const turn = slot.meta
+  recordLarkTurnActivity(turn, event)
+  if (!slot.statusRef) {
+    return
+  }
+  const doneSteps = buildLarkTurnSteps(turn, { done: true })
+  const { totalSteps, capped } = describeLarkTurnStepCount(turn, doneSteps)
+  syncPendingStatusCardSteps(
     stateStore,
-    now: nowMs,
-    patchThrottleMs,
-    canPatch: Boolean(client)
-  })
-  if (card && client && turn.statusMessageId) {
+    slot.accountId,
+    slot.statusRef,
+    doneSteps,
+    totalSteps,
+    capped
+  )
+  if (client && nowMs - slot.lastUpdatedAt >= patchThrottleMs) {
+    slot.lastUpdatedAt = nowMs
     clearTrailingPatchTimer(turn)
-    await patchCard(client, turn.appId, turn.statusMessageId, card)
+    await patchCard(
+      client,
+      slot.accountId,
+      slot.statusRef,
+      buildLiveActivityCard(turn, externalId, event.text, slot.turnId)
+    )
     return
   }
-  if (!client || !turn.statusMessageId || turn.trailingPatchTimer) {
+  if (!client || turn.trailingPatchTimer) {
     return
   }
-  const delayMs = Math.max(1, patchThrottleMs - Math.max(0, nowMs - turn.lastPatchedAt))
+  const delayMs = Math.max(1, patchThrottleMs - Math.max(0, nowMs - slot.lastUpdatedAt))
   const timer = setTimeout(() => {
     turn.trailingPatchTimer = undefined
-    const liveClient = getClient(turn.appId)
+    const liveClient = getClient(slot.accountId)
     if (
       !liveClient ||
-      !turn.statusMessageId ||
+      !slot.statusRef ||
       !params.isWatching() ||
-      !(turns.get(externalId)?.includes(turn) ?? false)
+      !(turns.get(externalId)?.includes(slot) ?? false)
     ) {
       return
     }
-    turn.lastPatchedAt = now()
+    slot.lastUpdatedAt = now()
     void patchCard(
       liveClient,
-      turn.appId,
-      turn.statusMessageId,
-      buildLiveActivityCard(turn, externalId)
+      slot.accountId,
+      slot.statusRef,
+      buildLiveActivityCard(turn, externalId, undefined, slot.turnId)
     )
   }, delayMs)
   timer.unref?.()

@@ -10,7 +10,7 @@ import {
 import { newBotToolCredentialId } from '../bot-tool-credentials'
 import { readBotToolCredentialsReader } from '../bot-tool-credentials-async'
 import { botOwnTool, readBotToolServers, type BotToolNewCredential } from '../bot-tools-file'
-import { addBotTool, type BotToolsHome } from '../bot-tools-host'
+import type { BotToolsHome } from '../bot-tools-host'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { adoptLostBotToolSignIn, lostBotToolLogin } from './bot-tool-lost-login'
@@ -66,6 +66,8 @@ export async function addSortedBotTool(
   signal?: AbortSignal
 ): Promise<BotOwnTool> {
   const { server, signIn } = await classifyAddedBotTool(given, signal)
+  // The host reaches Claude's stream client; boot MCP list paths only classify.
+  const { addBotTool } = await import('../bot-tools-host')
   await addBotTool(cli, server, signIn)
   return botOwnTool(server, cli.folder)
 }

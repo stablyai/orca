@@ -189,6 +189,10 @@ export class ProfilePreferences {
     return this[profilePreferencesContext].runtime.state.ui ?? {}
   }
 
+  getActivityMarkRecords(): Partial<PersistedState['ui']> {
+    return this[profilePreferencesContext].runtime.state.ui ?? {}
+  }
+
   saveStarNagCleanAgentRuns(runs: number): void {
     // Main-only accounting must not broadcast the whole UI snapshot to every window.
     const { runtime, scheduling } = this[profilePreferencesContext]
@@ -197,10 +201,8 @@ export class ProfilePreferences {
   }
 
   getUI(): PersistedState['ui'] {
-    return getPersistedUI(
-      this[profilePreferencesContext].runtime.state,
-      this[profilePreferencesContext].runtime.activeViewPreference.get()
-    )
+    const { state, activeViewPreference } = this[profilePreferencesContext].runtime
+    return getPersistedUI(state, activeViewPreference.get())
   }
 
   updateUI(updates: Partial<PersistedState['ui']>): void {

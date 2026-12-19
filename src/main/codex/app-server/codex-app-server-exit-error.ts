@@ -25,6 +25,7 @@ export function codexAppServerExitFacts(
     ...(endedBy ? { endedBy } : {}),
     code: managed.child.exitCode,
     signal: managed.child.signalCode,
+    ...(managed.exitStatus?.ownerLost ? { ownerLost: true as const } : {}),
     ...(relayStop ? { relayStop } : {})
   }
 }

@@ -1,3 +1,4 @@
+import { isUnnamedAgyLogin } from '../../../antigravity/agy-login-key'
 import {
   isSignedOutReSignInMove,
   signedOutCutFence
@@ -24,10 +25,7 @@ import {
   usageLimitAttributionBindingHolds,
   type UsageLimitAttributionBinding
 } from './structured-agent-session-usage-limit-relaunch'
-import {
-  UsageLimitSavedAccountResets,
-  type UsageLimitSavedAccountMove
-} from './structured-agent-session-usage-limit-saved-accounts'
+import { UsageLimitSavedAccountResets } from './structured-agent-session-usage-limit-saved-accounts'
 import {
   isFreeMove,
   isMoveSchedulable,
@@ -91,7 +89,7 @@ export class UsageLimitAccountHolds {
   ): Promise<void> {
     const record = host.store.getRecord(id)
     const hit = usageLimitCutLaunch(
-      record?.launchedAccount,
+      record,
       signedOutCutFence(record?.launchedAccount?.fence, limited),
       limited.signedOut ? undefined : limited.launchAccount
     )
@@ -104,7 +102,7 @@ export class UsageLimitAccountHolds {
     let scope: UsageLimitAccountScope | undefined
     let selected: string | undefined
     let movedTo: AgentSessionAccountHome | null = null
-    let savedMove: UsageLimitSavedAccountMove | null = null
+    let savedMove: ReturnType<UsageLimitSavedAccountResets['move']> = null
     let relaunchedOn: AgentSessionAccountHome | null = null
     const hitAccountId =
       record && hit.accountId !== undefined
@@ -113,7 +111,7 @@ export class UsageLimitAccountHolds {
     const group = this.savedAccounts.groupFor(id, record)
     const quota = limited.signedOut ? limited.signedOut.cause === 'quota' : !limited.switchOnly
     const attributable = limited.signedOut || hit.route === 'managed' || hit.route === 'system'
-    if (record && quota && attributable) {
+    if (record && quota && attributable && !isUnnamedAgyLogin(record.provider, hitAccountId)) {
       const resetsAt = limited.signedOut ? limited.signedOut.resetsAt : limited.resetsAt
       this.savedAccounts.note(record.provider, hitAccountId, resetsAt, group, now)
     }
@@ -151,7 +149,8 @@ export class UsageLimitAccountHolds {
           movedTo = null
           savedMove = null
         }
-        relaunchedOn = hit.relaunched ? home : null
+        // A saved-account move off a relaunched cut already names its new destination.
+        relaunchedOn = hit.relaunched && !savedMove ? home : null
         const path = agentSessionAccountHomePath(home)
         if (auto?.accountUsage && home && path) {
           const key = JSON.stringify([binding.witness, record.provider, path])

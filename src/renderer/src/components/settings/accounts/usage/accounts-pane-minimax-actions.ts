@@ -90,9 +90,6 @@ export function createMiniMaxCredentialActions(
   const saveMiniMaxCookie = async (): Promise<void> => {
     const cookie = context.miniMaxCookieDraft.trim()
     if (!cookie) {
-      toast.error(
-        t('auto.components.settings.AccountsPane.2f24f244a4', 'MiniMax cookie is required.')
-      )
       return
     }
     await run('saveCookie', {
@@ -113,9 +110,6 @@ export function createMiniMaxCredentialActions(
   const saveMiniMaxApiKey = async (): Promise<void> => {
     const apiKey = context.miniMaxApiKeyDraft.trim()
     if (!apiKey) {
-      toast.error(
-        t('auto.components.settings.AccountsPane.d6f1b9b6a2', 'MiniMax API key is required.')
-      )
       return
     }
     await run('saveApiKey', {

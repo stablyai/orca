@@ -45,6 +45,11 @@ export const getAccountsClaudeSearchEntries = createLocalizedCatalog(() => [
         'usage'
       ),
       ...translateSearchKeyword('auto.components.settings.accounts.search.933deaf732', 'oauth'),
+      // From the former title, "Claude usage polling".
+      ...translateSearchKeyword(
+        'auto.components.settings.accounts.search.claudePolling',
+        'polling'
+      ),
       ...translateSearchKeyword(
         'auto.components.settings.accounts.search.7118d2f908',
         'credentials'

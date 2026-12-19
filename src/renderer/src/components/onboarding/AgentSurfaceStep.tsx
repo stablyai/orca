@@ -63,6 +63,7 @@ export function AgentSurfaceStep({
               : undefined
           }
           preview={<ChatPreview />}
+          onSelect={onSelect}
           selected={agentSurface === 'chat'}
         />
         <SurfaceOption
@@ -74,6 +75,7 @@ export function AgentSurfaceStep({
             "Each agent's own CLI, exactly as it ships. Works with every CLI agent."
           )}
           preview={<TerminalPreview />}
+          onSelect={onSelect}
           selected={agentSurface === 'terminal'}
         />
       </RadioGroup>
@@ -104,6 +106,7 @@ function SurfaceOption({
   description,
   note,
   warning,
+  onSelect,
   preview,
   selected
 }: {
@@ -114,11 +117,21 @@ function SurfaceOption({
   description: string
   note?: string
   warning?: string
+  onSelect: AgentSurfaceStepProps['onSelect']
   preview: React.ReactNode
   selected: boolean
 }) {
   return (
-    <RadioGroupItem value={value} variant="media">
+    <RadioGroupItem
+      value={value}
+      variant="media"
+      // A replay can explicitly choose the saved surface without changing the radio value.
+      onClick={() => {
+        if (selected) {
+          onSelect(value)
+        }
+      }}
+    >
       <div
         aria-hidden
         className="h-52 border-b border-border bg-muted/40 p-5 transition-colors group-data-[state=checked]:bg-muted/70"

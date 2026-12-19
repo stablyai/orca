@@ -12,6 +12,7 @@ import type {
   BrowserCookieRefreshSource,
   BrowserCookieRefreshTarget
 } from '../../../shared/browser/cookies/browser-cookie-refresh'
+import { isTeamBrowserCookieImportBlocked } from '../../browser/browser-team-policy'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 
 const optionalString = (v: unknown): string | undefined =>
@@ -79,6 +80,9 @@ export function registerBrowserSourceCookieImportHandlers(ipc: IpcHandleRegistra
       if (!isTrustedBrowserRenderer(event.sender)) {
         return browserCookieImportFailure('notAuthorized')
       }
+      if (isTeamBrowserCookieImportBlocked()) {
+        return browserCookieImportFailure('blockedByTeamPolicy')
+      }
       if (
         typeof args?.browserFamily !== 'string' ||
         (args.browserProfile !== undefined && typeof args.browserProfile !== 'string')
@@ -108,6 +112,9 @@ export function registerBrowserSourceCookieImportHandlers(ipc: IpcHandleRegistra
     ): Promise<BrowserCookieImportResult> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return browserCookieImportFailure('notAuthorized')
+      }
+      if (isTeamBrowserCookieImportBlocked()) {
+        return browserCookieImportFailure('blockedByTeamPolicy')
       }
       const sites = parseCookieImportSites(args.sites)
       if (!sites.ok) {
@@ -153,7 +160,11 @@ export function registerBrowserSourceCookieImportHandlers(ipc: IpcHandleRegistra
     'browser:session:cookieRefreshSource',
     async (event, args: unknown): Promise<{ source: BrowserCookieRefreshSource | null } | null> => {
       const target = refreshTarget(args)
-      if (!isTrustedBrowserRenderer(event.sender) || !target) {
+      if (
+        !isTrustedBrowserRenderer(event.sender) ||
+        !target ||
+        isTeamBrowserCookieImportBlocked()
+      ) {
         return { source: null }
       }
       const { browserCookieRefreshSource } =
@@ -168,6 +179,9 @@ export function registerBrowserSourceCookieImportHandlers(ipc: IpcHandleRegistra
     async (event, args: unknown): Promise<BrowserCookieImportResult | null> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return browserCookieImportFailure('notAuthorized')
+      }
+      if (isTeamBrowserCookieImportBlocked()) {
+        return browserCookieImportFailure('blockedByTeamPolicy')
       }
       const target = refreshTarget(args)
       if (!target) {

@@ -39,29 +39,9 @@ it('makes zero bunAotRuntime.getStatus IPC calls on Settings open', () => {
   })
 
   const off = renderHook(() =>
-    useOptInOnlyExperimentRows({ experimentalBunAotRuntime: false }, false)
+    useOptInOnlyExperimentRows({ experimentalAgentDashboardPopout: false }, false)
   )
-  expect(off.result.current.bunAotRuntime).toBe(false)
+  expect(off.result.current.agentDashboard).toBe(false)
   expect(getStatus).toHaveBeenCalledTimes(0)
   off.unmount()
-
-  Object.defineProperty(window, 'api', {
-    value: {
-      app: {
-        bunAotRuntime: {
-          activeInSession: true,
-          getStatus
-        }
-      }
-    },
-    configurable: true,
-    writable: true
-  })
-
-  const activeInSession = renderHook(() =>
-    useOptInOnlyExperimentRows({ experimentalBunAotRuntime: false }, false)
-  )
-  expect(activeInSession.result.current.bunAotRuntime).toBe(true)
-  expect(getStatus).toHaveBeenCalledTimes(0)
-  activeInSession.unmount()
 })

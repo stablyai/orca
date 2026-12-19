@@ -88,12 +88,36 @@ export function foldComputerRead(
   return { answers, entries, groupsByKey }
 }
 
+/** A paired computer with no answer yet and nothing kept: Runs on still lists it, disabled. */
+export function placeholderComputerEntry(
+  pairedHostId: string,
+  mode: 'pending' | 'offline',
+  installationId?: string
+): HomeComputerEntry {
+  return {
+    key: hostBotsKey(pairedHostId),
+    pairedHostId,
+    executionHost: LOCAL_EXECUTION_HOST_ID,
+    ...(installationId ? { installationId } : {}),
+    readAt: 0,
+    answer: { kind: mode === 'offline' ? 'unreachable' : 'unreadable' },
+    mode
+  }
+}
+
 /** A computer with no fresh read: its kept answers, as they were or dimmed. */
 export function keptComputerEntries(
   kept: KeptComputerBots,
-  mode: Exclude<HomeComputerMode, 'live'>
+  mode: Exclude<HomeComputerMode, 'live'>,
+  ownInstallationId?: string
 ): HomeComputerEntry[] {
-  return kept.answers.map((entry) => ({ ...entry, mode }))
+  return kept.answers.map((entry) => ({
+    ...entry,
+    ...(ownInstallationId && !entry.installationId && entry.key === hostBotsKey(entry.pairedHostId)
+      ? { installationId: ownInstallationId }
+      : {}),
+    mode
+  }))
 }
 
 const MODE_RANK: Record<HomeComputerMode, number> = { live: 2, pending: 1, offline: 0 }
@@ -119,11 +143,17 @@ export function bestHomeRoutes(entries: readonly HomeComputerEntry[]): HomeCompu
       ? 1
       : 0
   const better = (a: HomeComputerEntry, b: HomeComputerEntry): boolean => {
-    const order = [
-      Number(succeeded(a)) - Number(succeeded(b)),
-      MODE_RANK[a.mode] - MODE_RANK[b.mode],
+    const aOk = succeeded(a)
+    const bOk = succeeded(b)
+    const directDiff =
       Number(a.executionHost === LOCAL_EXECUTION_HOST_ID) -
-        Number(b.executionHost === LOCAL_EXECUTION_HOST_ID),
+      Number(b.executionHost === LOCAL_EXECUTION_HOST_ID)
+    const modeDiff = MODE_RANK[a.mode] - MODE_RANK[b.mode]
+    const order = [
+      Number(aOk) - Number(bOk),
+      // Good answers rank freshness before directness; failed entries carry no live bots,
+      // so direct pairing wins first while freshness still breaks ties between two relays.
+      ...(aOk && bOk ? [modeDiff, directDiff] : [directDiff, modeDiff]),
       creates(a) - creates(b),
       a.readAt - b.readAt
     ]

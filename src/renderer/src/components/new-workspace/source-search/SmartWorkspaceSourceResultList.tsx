@@ -11,6 +11,7 @@ import type { WorkItemSourceSearch } from './use-work-item-source-search'
 
 export function SmartWorkspaceSourceResultList({
   model,
+  listRef,
   onSelect,
   isLinked,
   beforeResults,
@@ -36,6 +37,7 @@ export function SmartWorkspaceSourceResultList({
     | 'reserveLinearLoadingResults'
     | 'showLinearUrlLoadingFeedback'
   >
+  listRef?: React.Ref<HTMLDivElement>
   onSelect: (row: RowEntry) => void
   isLinked?: (row: RowEntry) => boolean
   beforeResults?: React.ReactNode
@@ -85,7 +87,11 @@ export function SmartWorkspaceSourceResultList({
           ))}
         </div>
       ) : null}
-      <CommandList className="!max-h-none min-h-0 flex-1" data-focus-behavior={focusBehavior}>
+      <CommandList
+        ref={listRef}
+        className="!max-h-none min-h-0 flex-1"
+        data-focus-behavior={focusBehavior}
+      >
         {beforeResults}
         {typedTextActionRow ? (
           <div

@@ -22,7 +22,9 @@ function sendClipboardUploadCall(
       method,
       params,
       timeoutMs: CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS,
-      background
+      background,
+      wake: !background,
+      wakeBudget: method === 'clipboard.startImageUpload' ? undefined : false
     }) ??
     callRuntimeEnvironment(
       userDataPath,

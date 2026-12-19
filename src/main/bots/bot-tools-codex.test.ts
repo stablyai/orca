@@ -43,6 +43,29 @@ describe('codexBotToolsThreadConfig', () => {
       'mcp_servers.docs.args': ['docs-mcp']
     })
   })
+
+  it("sets the calling session on a bot's own stdio servers only", async () => {
+    const tools = await SessionMcpTools.for(relay, launch, {
+      own: [
+        { name: 'agent-one', command: 'node', args: ['agent-one-mcp'], env: { JSON: '1' } },
+        { name: 'agent-two', command: 'node', args: ['agent-two-mcp'] },
+        { name: 'linear', url: 'https://mcp.linear.app/mcp' }
+      ],
+      host: { folder: '/host', servers: [{ name: 'docs', command: 'npx', args: ['docs-mcp'] }] }
+    })
+
+    expect(codexBotToolsThreadConfig(tools, new Set(), 'chat-1')).toEqual({
+      'mcp_servers.agent-one.command': 'node',
+      'mcp_servers.agent-one.args': ['agent-one-mcp'],
+      'mcp_servers.agent-one.env': { JSON: '1', ORCA_AGENT_SESSION_ID: 'chat-1' },
+      'mcp_servers.agent-two.command': 'node',
+      'mcp_servers.agent-two.args': ['agent-two-mcp'],
+      'mcp_servers.agent-two.env': { ORCA_AGENT_SESSION_ID: 'chat-1' },
+      'mcp_servers.linear.url': 'https://mcp.linear.app/mcp',
+      'mcp_servers.docs.command': 'npx',
+      'mcp_servers.docs.args': ['docs-mcp']
+    })
+  })
 })
 
 describe('botToolProblems on Codex', () => {

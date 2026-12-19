@@ -1,3 +1,4 @@
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import { Loader2 } from 'lucide-react'
 import { useId, useState } from 'react'
 import { toast } from 'sonner'
@@ -34,6 +35,12 @@ export function RuntimeSshAccessControl({
   const [targetId, setTargetId] = useState(targets.length === 1 ? (targets[0]?.id ?? '') : '')
   const [remotePort, setRemotePort] = useState(DEFAULT_REMOTE_PORT)
   const [busy, setBusy] = useState(false)
+  const port = Number(remotePort)
+  const validPort = Number.isInteger(port) && port >= 1 && port <= 65535
+  const [attempted, setAttempted] = useSubmitAttempt()
+  const portError = useFieldError(
+    attempted && !validPort && t('forms.port', 'Enter a port from 1 to 65535.')
+  )
   const targetFieldId = useId()
   const portFieldId = useId()
   const linked = environment.sshAccess
@@ -145,13 +152,13 @@ export function RuntimeSshAccessControl({
       </div>
     )
   }
-  const port = Number(remotePort)
-  const valid = targetId !== '' && Number.isInteger(port) && port >= 1 && port <= 65_535
+  const valid = targetId !== '' && validPort
   return (
     <form
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
+        setAttempted(true)
         if (!busy && valid) {
           void submit()
         }
@@ -178,14 +185,16 @@ export function RuntimeSshAccessControl({
         </Label>
         <Input
           id={portFieldId}
+          {...portError.props}
           value={remotePort}
           inputMode="numeric"
           onChange={(event) => setRemotePort(event.target.value)}
         />
+        {portError.hint}
       </div>
       <div className="flex justify-end gap-2">
         {footerStart}
-        <Button type="submit" size="sm" disabled={busy || !valid}>
+        <Button type="submit" size="sm" disabled={busy || !targetId}>
           {busy ? <Loader2 className="animate-spin" /> : null}
           {busy
             ? t('auto.components.settings.managedServers.access.linking', 'Connecting…')

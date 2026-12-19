@@ -230,8 +230,9 @@ export async function foundConversation(
             {
               ...first,
               payloadFingerprint: agentSessionSendBodyFingerprint(sessionId, first.body),
-              origin: 'client',
-              source: { kind: 'user' },
+              ...(callerKey.startsWith('bot:')
+                ? { origin: 'host' as const }
+                : { origin: 'client' as const, source: { kind: 'user' as const } }),
               ...(first.selection === undefined
                 ? openingMessageOptions(candidate.record.options)
                 : {})

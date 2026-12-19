@@ -12,7 +12,7 @@ import {
   writeDurableHistoryFoldSession,
   type DurableHistoryFoldSession
 } from './daemon-durable-history-fold.test-fixture'
-import { HeadlessEmulator } from '../../emulation/headless-emulator'
+import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import { HistoryReader } from '../../history/restoration/history-reader'
 import { DAEMON_HISTORY_RESIZE_MODEL } from '../../protocol/daemon-history-replay-pty'
 
@@ -38,6 +38,7 @@ describe('durable history fold replay work', () => {
     overrides: Partial<Parameters<typeof foldDurableHistorySnapshot>[0]> = {}
   ): Promise<{ emulators: number; fullSerializations: number; rebased: boolean }> {
     const liveSnapshot = writeDurableHistoryFoldSession(dir, 'busy', busy)
+    const { HeadlessEmulator } = await loadHeadlessEmulator()
     // Every replay emulator is disposed exactly once.
     const disposals = vi.spyOn(HeadlessEmulator.prototype, 'dispose')
     const serializations = vi.spyOn(HeadlessEmulator.prototype, 'getSnapshot')

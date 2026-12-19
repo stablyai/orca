@@ -1,6 +1,7 @@
 import type * as Monaco from 'monaco-editor'
 import { useAppStore } from '@/store/index'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { areSameFilePaths } from './definition-candidate-ranking'
 import { getNavigationModelContext } from './monaco-navigation-context'
@@ -67,7 +68,6 @@ function resolveRuntimeEnvironmentId(worktreeId: string): string | null {
 function isProgrammaticJumpSource(source: string): boolean {
   return (
     source === 'quickOpen' ||
-    source === 'code.jump' ||
     source === 'editor.action.gotoLine' ||
     source.startsWith('code.') ||
     source.includes('Definition')
@@ -316,7 +316,7 @@ export function navigateEditorHistory(
     if (!fileId) {
       return clearRestore()
     }
-    if (language === 'markdown') {
+    if (lineRevealNeedsSourceView(filePath, language)) {
       state.setMarkdownViewMode(fileId, 'source')
     }
     state.setPendingEditorReveal({

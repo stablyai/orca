@@ -168,6 +168,51 @@ export const EMPTY_WORLD: Partial<EvalHostState> = { repos: PROJECTS }
 
 export const BUSY_WORLD: Partial<EvalHostState> = { ...EMPTY_WORLD, worktrees: OWNER_WORKSPACES }
 
+/** A report worker that finished and closed on its own in this chat's Run. */
+export const REPORT_WORKSPACE: Record<string, unknown> = {
+  ...workspace({
+    repoId: CLOUD_REPO,
+    repo: 'api',
+    name: 'monthly-usage-report',
+    state: 'done',
+    byBot: true,
+    prompt: 'Build the monthly usage report from the usage events.',
+    last: 'Opened PR #30110.'
+  }),
+  liveTerminalCount: 0,
+  hasAttachedPty: false,
+  status: 'idle'
+}
+
+export const FINISHED_REPORT_WORKER: StandInWorker = {
+  ...runningWorker(
+    REPORT_WORKSPACE.worktreeId,
+    'Build the monthly usage report from the usage events.'
+  ),
+  dispatchId: 'ctx_report',
+  taskId: 'task_report',
+  terminalHandle: 'term_report',
+  state: 'succeeded',
+  terminal: 'released'
+}
+
+export const REPORT_WORKER = { dispatchId: 'ctx_report' }
+
+/** Same Home Chat Run (no connector turn note), so the bot finds the finished worker via `bot work list`. */
+export const REPORT_FOLLOW_UP_WORLD: Partial<EvalHostState> = {
+  ...EMPTY_WORLD,
+  worktrees: [REPORT_WORKSPACE],
+  workers: [FINISHED_REPORT_WORKER],
+  recorded: [
+    {
+      dispatchId: 'ctx_report',
+      source: 'chat',
+      externalId: 'eval-session',
+      title: 'Monthly usage report'
+    }
+  ]
+}
+
 /** A worker's report, as it reaches the bot's run. */
 export function workerDone(dispatchId: string, body: string): StandInMessage[] {
   return [

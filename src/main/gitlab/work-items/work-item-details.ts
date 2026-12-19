@@ -197,6 +197,7 @@ async function fetchMRDetails(
       : undefined
   // Checks needs pipeline/discussion data without the dialog's optional review enrichment.
   const includeReviewDetails = options.includeReviewDetails !== false
+  // A failed file read leaves files unset so it never poses as an MR with no changed files.
   const [reviewers, approvalState, files] = await Promise.all([
     includeReviewDetails
       ? fetchMRReviewers(repoPath, projectRef, iid, connectionId, localGitOptions).catch(() =>
@@ -209,7 +210,9 @@ async function fetchMRDetails(
         )
       : undefined,
     includeReviewDetails
-      ? fetchMRFiles(repoPath, projectRef, iid, connectionId, localGitOptions).catch(() => [])
+      ? fetchMRFiles(repoPath, projectRef, iid, connectionId, localGitOptions).catch(
+          () => undefined
+        )
       : []
   ])
   return {
@@ -219,7 +222,7 @@ async function fetchMRDetails(
     headSha: mrRaw.sha,
     baseSha: mrRaw.diff_refs?.base_sha,
     startSha: mrRaw.diff_refs?.start_sha,
-    files,
+    ...(files !== undefined ? { files } : {}),
     ...(typeof pipelineId === 'number'
       ? {
           pipeline: {

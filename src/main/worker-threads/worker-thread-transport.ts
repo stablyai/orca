@@ -9,6 +9,7 @@ export type WorkerRequestTransport = Pick<Worker, 'unref' | 'postMessage' | 'ter
 export type WorkerThreadFactory = () => WorkerRequestTransport
 
 export type WorkerThreadRequestQueueOptions<TRequest> = {
+  name?: string
   factory: WorkerThreadFactory
   idleTeardownMs: number
   /** Consecutive deaths after which the remaining queue is failed rather than respawned. */

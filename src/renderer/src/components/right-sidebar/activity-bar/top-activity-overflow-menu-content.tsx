@@ -60,6 +60,9 @@ export function TopActivityOverflowMenuContent({
       onCloseAutoFocus={(event) => {
         const before = focusBeforeOpenRef.current
         focusBeforeOpenRef.current = null
+        if (event.defaultPrevented) {
+          return
+        }
         // Keep focus that moved on (e.g. into Agents search); else return it to where the menu opened from.
         event.preventDefault()
         const active = document.activeElement

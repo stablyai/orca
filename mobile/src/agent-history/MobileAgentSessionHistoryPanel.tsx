@@ -219,12 +219,12 @@ function MobileAgentSessionHistoryPanelContent({
             onDismiss={handoff.dismissNotice}
           />
           {scanBlocked ? (
-            <AgentHistoryScanNotices sessions={sessions} issues={issues} />
+            <AgentHistoryScanNotices hostId={hostId} sessions={sessions} issues={issues} />
           ) : resumeMessage || handoff.notice ? null : (
             <>
               <AgentHistoryInterruptedNotice offer={restartOffer} />
               {agentHistoryInterruptedShown(restartOffer) ? null : (
-                <AgentHistoryScanNotices sessions={sessions} issues={issues} />
+                <AgentHistoryScanNotices hostId={hostId} sessions={sessions} issues={issues} />
               )}
             </>
           )}

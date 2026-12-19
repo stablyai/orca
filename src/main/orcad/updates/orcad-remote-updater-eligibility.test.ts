@@ -87,8 +87,7 @@ describe('orcadRemoteUpdaterLaunchArch', () => {
         platform: 'linux',
         arch: 'x64',
         supervisorOwned: true,
-        managed: false,
-        appImage: false
+        managed: false
       })
     ).toBe('x64')
     expect(
@@ -96,8 +95,7 @@ describe('orcadRemoteUpdaterLaunchArch', () => {
         platform: 'linux',
         arch: 'arm64',
         supervisorOwned: true,
-        managed: false,
-        appImage: false
+        managed: false
       })
     ).toBeNull()
   })
@@ -110,8 +108,7 @@ describe('orcadRemoteUpdaterLaunchArch', () => {
         arch: 'arm64',
         supervisorOwned: false,
         supervised: true,
-        managed: false,
-        appImage: false
+        managed: false
       },
       { userDataPath: data, installRoot, getShutdownTrigger: () => null }
     )
@@ -128,8 +125,7 @@ describe('orcadRemoteUpdaterLaunchArch', () => {
         arch: 'x64',
         supervisorOwned: false,
         supervised: false,
-        managed: false,
-        appImage: false
+        managed: false
       },
       { userDataPath: data, installRoot, getShutdownTrigger: () => null }
     )

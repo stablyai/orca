@@ -307,6 +307,7 @@ export class SpliceRelay extends DurableObject<Env> {
     try {
       result = await host.authorizePhone(connId, credential, earlyE2eeHello)
     } catch {
+      metric(this.env, 'phone_auth', Date.now() - started, 'error', [], '', this.place(server))
       this.closedDuringAuth.delete(connId)
       if (this.socket(connId, 'phone') === server) {
         this.phoneFail(server, RELAY_CLOSE_CODE.DRAINING)
@@ -319,6 +320,8 @@ export class SpliceRelay extends DurableObject<Env> {
     }
     const earlyClose = this.closedDuringAuth.get(connId)
     this.closedDuringAuth.delete(connId)
+    const authLabel = earlyClose ? 'closed' : result.ok ? 'ok' : `refused:${result.code}`
+    metric(this.env, 'phone_auth', Date.now() - started, authLabel, [], '', this.place(server))
     if (this.env.SPIKE_ADMIN === '1') { console.log(`spike_rpc_authorize_ms=${Date.now() - started}`) }
     const latestState = await this.state(connId)
     if (earlyClose) {
@@ -558,7 +561,11 @@ export class SpliceRelay extends DurableObject<Env> {
     }
     const counters = [...sent('phone'), ...sent('data')]
     const place = this.place(ws)
-    metric(this.env, 'phone_close', 1, `${id.kind}:${code}`, [], '', place)
+    if (id.kind === 'phone' && state.phase === 'auth' && this.authInFlight.has(id.connId)) {
+      // deadline is not rewritten while the phase is auth, so this is ms since the upgrade.
+      metric(this.env, 'phone_auth', Date.now() - (state.deadline - HEADER_PHONE_AUTH_DEADLINE_MS), 'abandoned', [], '', place)
+    }
+    metric(this.env, 'phone_close', 1, `${id.kind}:${code}`, [], state.phase, place)
     metric(this.env, 'splice_bytes', counters[0] + counters[2], '', counters, '', place)
     const reason = code === 1000 ? '' : 'peer dropped'
     for (const other of this.ctx.getWebSockets(id.connId)) {

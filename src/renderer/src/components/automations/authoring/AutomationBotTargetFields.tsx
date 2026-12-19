@@ -135,6 +135,10 @@ export function AutomationBotTargetFields({
                     'A Linear issue (connect Linear first)'
                   )}
             </SelectItem>
+            {/* CLI-saved --results-to owner; offered only once saved, with no new desktop picker. */}
+            {target.resultsTo === 'owner' ? (
+              <SelectItem value="owner">{botResultsPlace('owner')}</SelectItem>
+            ) : null}
             <SelectItem value="none">
               {t('automations.botTarget.resultsToNone', 'Nowhere')}
             </SelectItem>

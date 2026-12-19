@@ -122,6 +122,7 @@ export function WorktreeJumpPaletteSurface({
           if (event.key === 'Escape') {
             pendingEnter.cancel()
           }
+          keyboardSelectionReveal.onKeyDownCapture(event)
           // Ctrl/Cmd chords include cmdk's Ctrl+N/J/P/K list navigation.
           if (!resultsReady && (RESULT_KEYS.has(event.key) || event.ctrlKey || event.metaKey)) {
             flushSync(revealResultsNow)

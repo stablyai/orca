@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
-import { structuredTargetSelectionsEqual } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import {
+  harnessSwitchModelLabel,
+  structuredTargetSelectionsEqual,
+  type AgentSessionChangeSurface,
+  type StructuredAgentSessionStagedTargetSelection
+} from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
   useHarnessSwitchAvailability,
@@ -35,8 +40,10 @@ import {
 export type NativeChatHarnessSwitchControl = {
   /** Currently active harness of this chat on the host. */
   activeAgent: string
-  /** The pick of another agent the next send carries, or null. */
-  pendingSwitch: NativeChatComposerPickedSwitch | null
+  /** The pick of another agent the next send carries, or null; `changedVia` names a stage made outside this chat. */
+  pendingSwitch:
+    | (NativeChatComposerPickedSwitch & { changedVia?: AgentSessionChangeSurface })
+    | null
   /** First waiting queued card that will move the chat to another agent, or null. */
   queuedSwitch?: { agent: string } | null
   /** Effective harness displayed in the composer switcher pill. */
@@ -71,7 +78,7 @@ export function useNativeChatHarnessSwitch(args: {
   target: RuntimeClientTarget
   activeAgent: string
   fence?: number | null
-  stagedTargetSelection?: StructuredAgentSessionTargetSelection | null
+  stagedTargetSelection?: StructuredAgentSessionStagedTargetSelection | null
   worktreeId?: string
   transportEnabled: boolean
   queuedCards?: readonly QueuedMessageCard[]
@@ -266,7 +273,12 @@ export function useNativeChatHarnessSwitch(args: {
     const sendReleased = transportEnabled && released
     return {
       activeAgent,
-      pendingSwitch: current ? pickedSwitchSummary(current) : null,
+      pendingSwitch: current
+        ? {
+            ...pickedSwitchSummary(current),
+            ...(current.changedBy?.via ? { changedVia: current.changedBy.via } : {})
+          }
+        : null,
       queuedSwitch: queuedSwitchAgent ? { agent: queuedSwitchAgent } : null,
       selectedAgent: current?.agent ?? activeAgent,
       switching: false,
@@ -281,7 +293,11 @@ export function useNativeChatHarnessSwitch(args: {
       ...(current
         ? {
             pickedTargetSelection: sendableTargetSelection(current),
-            targetModelLabel: current.modelLabel
+            targetModelLabel:
+              current.modelLabel ??
+              (current.options?.model
+                ? harnessSwitchModelLabel(current.agent, current.options.model)
+                : undefined)
           }
         : {}),
       ...(hidePendingSwitchNotice ? { hidePendingSwitchNotice: true } : {})

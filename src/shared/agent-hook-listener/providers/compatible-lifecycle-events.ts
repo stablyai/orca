@@ -5,6 +5,7 @@ import {
 } from '../../agent-status/contracts/agent-status-types'
 import { failedMainAgentStatus } from '../../agent-status/lifecycle/main-agent-status'
 import type { HookListenerState } from '../listener-state'
+import { previousDoneMainAgent } from '../main-agent-turn-state'
 import {
   resolvePrompt,
   resolveToolState,
@@ -101,6 +102,13 @@ export function normalizeCompatibleLifecycleEvent(
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
     sessionBoundary: eventName === 'SessionStart' || eventName === 'PostCompact' ? true : undefined,
     interrupted: eventName === 'Stop' && hookPayload.is_interrupt === true ? true : undefined,
-    mainAgent: eventName === 'StopFailure' ? failedMainAgentStatus() : undefined
+    // Why: idle_prompt and exit SessionEnd carry no verdict; /clear and /branch end with reason 'clear'.
+    mainAgent:
+      eventName === 'StopFailure'
+        ? failedMainAgentStatus()
+        : (eventName === 'SessionEnd' && hookPayload.reason !== 'clear') ||
+            (eventName === 'Notification' && stateName === 'done')
+          ? previousDoneMainAgent(state, paneKey, source)
+          : undefined
   })
 }

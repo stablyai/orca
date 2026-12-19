@@ -30,15 +30,14 @@ const ACTS_FOR: Record<string, BotRequestAsker[]> = {
   [ALICE_HOME]: [alice],
   [OWNER_SIDE]: [{ kind: 'owner' }]
 }
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fallback reads only this record.
+const actsForDb = {
+  listBotConversationActsFor: (roots: readonly string[]) =>
+    new Map(roots.flatMap((root) => (ACTS_FOR[root] ? [[root, { actsFor: ACTS_FOR[root] }]] : [])))
+} as unknown as OrchestrationDb
 const sources = {
-  getOrchestrationDb: () =>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fallback reads only this record.
-    ({
-      listBotConversationActsFor: (roots: readonly string[]) =>
-        new Map(
-          roots.flatMap((root) => (ACTS_FOR[root] ? [[root, { actsFor: ACTS_FOR[root] }]] : []))
-        )
-    }) as unknown as OrchestrationDb,
+  getOrchestrationDb: () => actsForDb,
+  getExistingOrchestrationDb: () => actsForDb,
   listAutomationRuns: () => [],
   showAutomation: () => {
     throw new Error('gone')

@@ -99,6 +99,7 @@ export async function discoverLegacyDaemonEndpoints(
   options?: {
     skipVersions?: ReadonlySet<number>
     onUnreachable?: (protocolVersion: number) => void
+    protocolVersions?: readonly number[]
   }
 ): Promise<DiscoveredLegacyDaemonEndpoint[]> {
   const presentNames = await readPresentArtifactNames(runtimeDir)
@@ -106,7 +107,7 @@ export async function discoverLegacyDaemonEndpoints(
     return []
   }
   const endpoints: DiscoveredLegacyDaemonEndpoint[] = []
-  for (const protocolVersion of PREVIOUS_DAEMON_PROTOCOL_VERSIONS) {
+  for (const protocolVersion of options?.protocolVersions ?? PREVIOUS_DAEMON_PROTOCOL_VERSIONS) {
     if (options?.skipVersions?.has(protocolVersion)) {
       continue
     }
@@ -142,9 +143,13 @@ export async function createLegacyDaemonAdapters(
   runtimeDir: string,
   historyPath = getHistoryDir(),
   currentEndpoint?: CrossProtocolHandoverOptions['current'],
-  retained = new Set<DaemonClient>()
+  retained = new Set<DaemonClient>(),
+  legacyProtocolVersions?: readonly number[]
 ): Promise<DaemonPtyAdapter[]> {
-  const endpoints = await discoverLegacyDaemonEndpoints(runtimeDir)
+  const endpoints = await discoverLegacyDaemonEndpoints(
+    runtimeDir,
+    legacyProtocolVersions ? { protocolVersions: legacyProtocolVersions } : undefined
+  )
   const remaining: DaemonPtyAdapter[] = []
   for (const endpoint of endpoints) {
     let imported: string | undefined

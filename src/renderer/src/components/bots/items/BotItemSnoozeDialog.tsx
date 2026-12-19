@@ -79,9 +79,11 @@ export function BotItemSnoozeDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent
+        density="responsive"
         size="confirm"
         showCloseButton
-        className="sm:max-w-[340px]"
+        scrollable
+        className="max-w-[min(340px,calc(100%-2rem))] scroll-py-3 sm:max-w-[340px] [@media(max-height:460px)]:max-h-[calc(100dvh-1.5rem)]"
         aria-describedby={undefined}
       >
         <DialogHeader>
@@ -89,13 +91,14 @@ export function BotItemSnoozeDialog({
         </DialogHeader>
         {picking ? (
           <form
-            className="flex flex-col gap-3"
+            className="flex flex-col gap-3 [@media(max-height:460px)]:gap-2"
             onSubmit={(event) => {
               event.preventDefault()
               submit()
             }}
           >
             <MonthCalendar
+              compactOnShortScreens
               autoFocus
               selected={pickedDay}
               onSelect={(day) => onChange({ ...picker, day })}
@@ -124,6 +127,7 @@ export function BotItemSnoozeDialog({
               </Select>
             </div>
             <DialogFooter
+              className="[@media(max-height:460px)]:mt-0"
               start={
                 until === null ? null : (
                   <span id={summary} className="text-sm text-muted-foreground tabular-nums">

@@ -181,6 +181,7 @@ export const codexSharedServerProblemSchema = lazyZodSchema(() =>
           'signal',
           'protocol',
           'stdin_closed',
+          'owner_lost',
           'relay_lost',
           'relay_stopped',
           'journal',
@@ -194,7 +195,8 @@ export const codexSharedServerProblemSchema = lazyZodSchema(() =>
           'line_undeliverable',
           'spool_unreadable',
           'idle_stopped',
-          'cap_stopped'
+          'cap_stopped',
+          'closed'
         ])
         .optional(),
       exit_code: z.enum(['0', '1', '2', '101', '128_plus', 'other']).optional(),

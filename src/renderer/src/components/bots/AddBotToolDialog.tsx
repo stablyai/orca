@@ -21,6 +21,7 @@ import { useBotHostLabel } from './use-bot-host-label'
 
 /** The tool editor once the bot's tool context (and a saved tool) is read; Add by URL hosts it too. */
 export function LoadedEditor({
+  heading,
   bot,
   name,
   close,
@@ -29,6 +30,7 @@ export function LoadedEditor({
 }: {
   bot: Bot
   name?: string
+  heading?: React.ReactNode
   close: () => void
   /** After a save, with the tool as the host keeps it; defaults to close. */
   onSaved?: (tool: BotOwnTool) => void
@@ -66,12 +68,15 @@ export function LoadedEditor({
   }, [hostId, botId, name])
   if (!loaded || view.status !== 'ready') {
     return (
-      <p className="text-xs text-muted-foreground" role="status">
-        {error ??
-          (view.status === 'error'
-            ? view.message
-            : t('settings.bots.tools.details.reading', 'Reading tool details…'))}
-      </p>
+      <div className="scrollbar-sleek min-h-0 overflow-y-auto wrap-anywhere">
+        {heading}
+        <p className="text-xs text-muted-foreground" role="status">
+          {error ??
+            (view.status === 'error'
+              ? view.message
+              : t('settings.bots.tools.details.reading', 'Reading tool details…'))}
+        </p>
+      </div>
     )
   }
   const taken = new Set(
@@ -84,6 +89,7 @@ export function LoadedEditor({
   )
   return (
     <BotToolEditor
+      heading={heading}
       {...loaded}
       host={host}
       taken={taken}

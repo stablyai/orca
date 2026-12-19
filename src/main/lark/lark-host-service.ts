@@ -18,6 +18,7 @@ import {
   type LarkAppCredential
 } from './lark-credential-store'
 import { LarkRestClient } from './lark-rest-client'
+import { resolveLarkOwnerPlace } from './lark-message-text'
 import { invalidateLarkDirectory } from './lark-people-directory'
 import { LarkRouter } from './lark-router'
 import { LarkStateStore } from './lark-state-store'
@@ -109,7 +110,8 @@ export class LarkHostService {
         completeLarkOwnerPairing(this, app, ownerOpenId, chatId, this.deps.onOwnerPaired),
       onPromptAnswer: (prompt, optionId, actorOpenId) =>
         this.bridge.answerPrompt(prompt, optionId, actorOpenId),
-      onStopRequested: (appId, externalId) => this.bridge.cancelConversation(appId, externalId),
+      onStopRequested: (appId, externalId, openMessageId, turnId) =>
+        this.bridge.cancelConversation(appId, externalId, openMessageId, turnId),
       now: deps.now
     })
     this.wsManager = new LarkWsManager({
@@ -156,6 +158,11 @@ export class LarkHostService {
       void this.bridge.drainReplies()
     }
   }
+
+  ownerPlace = (botId: string) =>
+    this.closed || !this.isEnabled()
+      ? Promise.resolve(null)
+      : resolveLarkOwnerPlace(this.appsCache, this.credentialStore, this.stateStore, botId)
 
   async syncSavedApps(): Promise<void> {
     if (this.closed || !this.isEnabled()) {
@@ -267,10 +274,8 @@ export class LarkHostService {
   }
 
   private recheck(app: LarkAppCredential): void {
-    void recheckLarkApproval(this, app, {
-      lastCheckedAt: this.approvalRecheckAt,
-      now: this.deps.now?.()
-    })
+    const opts = { lastCheckedAt: this.approvalRecheckAt, now: this.deps.now?.() }
+    void recheckLarkApproval(this, app, opts)
   }
 
   private clearRetryTimer(appId: string): void {
@@ -280,11 +285,10 @@ export class LarkHostService {
 
   private teardownAppMemory(appId: string): void {
     this.clearRetryTimer(appId)
-    this.connectAttempts.delete(appId)
-    this.approvalRecheckAt.delete(appId)
+    ;[this.connectAttempts, this.approvalRecheckAt, this.appsCache, this.clients].forEach((m) =>
+      m.delete(appId)
+    )
     this.wsManager.disconnectApp(appId)
-    this.appsCache.delete(appId)
-    this.clients.delete(appId)
     this.placeNames.clearApp(appId)
     invalidateLarkDirectory(appId)
     this.router.clearAppMemory(appId)

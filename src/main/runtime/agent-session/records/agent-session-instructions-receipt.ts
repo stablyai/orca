@@ -17,7 +17,11 @@ export type AgentSessionLaunchedInstructions = {
 }
 
 const sameKeys = (a?: AgentSessionBotContextKeys, b?: AgentSessionBotContextKeys): boolean =>
-  a?.soul === b?.soul && a?.memory === b?.memory && a?.recentChats === b?.recentChats
+  a?.soul === b?.soul &&
+  a?.memory === b?.memory &&
+  a?.recentChats === b?.recentChats &&
+  a?.idleItems === b?.idleItems &&
+  a?.personTurns === b?.personTurns
 
 /** Which provider context a record names: a /clear, a rewind or another provider conversation (a
  *  new handle root; a moved resume cursor is the same one) starts another. */
@@ -81,6 +85,8 @@ export function withOpenedAgentSessionInstructionsKey(
   const botContextKeys = launched.botContextKeys
     ? {
         ...(kept?.recentChats ? { recentChats: kept.recentChats } : {}),
+        ...(kept?.idleItems ? { idleItems: kept.idleItems } : {}),
+        ...(kept?.personTurns ? { personTurns: kept.personTurns } : {}),
         ...launched.botContextKeys
       }
     : kept

@@ -20,6 +20,7 @@ type BotViewRuntime = Pick<
   | 'notifyBotsChanged'
   | 'refreshStructuredConversationTabTitle'
   | 'getOrchestrationDb'
+  | 'getExistingOrchestrationDb'
   | 'listAutomationRuns'
   | 'showAutomation'
   | 'ptyRecordOf'

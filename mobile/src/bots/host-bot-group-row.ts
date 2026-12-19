@@ -1,7 +1,6 @@
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import { botPreviewFacts, botPreviewSignal } from '../../../src/shared/bots/bot-collapsed-preview'
 import { botGroupStatusOf } from '../../../src/shared/bots/bot-group-status'
-import { botGroupMemberBots } from '../../../src/shared/bots/bot-sidebar-entries'
 import type { BotSidebarEntryActivity } from '../../../src/shared/bots/bot-sidebar-view'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -9,7 +8,7 @@ import {
 } from '../../../src/shared/execution-host/execution-host'
 import { getWorktreeDotStatus } from '../worktree/workspace-list/workspace-list-ordering'
 import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
-import { mobileBotAvatarSource } from './host-bot-row-facts'
+import { mobileBotGroupFaces } from './host-bot-row-facts'
 import type { ListedBot } from './host-bots-operations'
 
 type AgentRow = NonNullable<Worktree['agents']>[number]
@@ -34,11 +33,6 @@ export function listedHostBotGroups(
     sidebarOrder: group.sidebarOrder,
     createdAt: group.createdAt
   }))
-}
-
-/** O(1) lookup table for a listing's bots when building multiple group rows. */
-export function hostBotsById(bots: readonly ListedBot[]): ReadonlyMap<string, ListedBot> {
-  return new Map(bots.map((bot) => [bot.id, bot]))
 }
 
 /** Draws a group sidebar entry with its live and activity metadata for the Bots section. */
@@ -89,7 +83,7 @@ export function hostBotGroupRow(input: {
   offline?: string
   drawnHome: WorkspaceListItem
   sectionListKey: string
-  bots: readonly ListedBot[] | ReadonlyMap<string, ListedBot>
+  bots: readonly ListedBot[]
   agentByPaneKey: ReadonlyMap<string, AgentRow>
 }): WorkspaceListItem {
   const { group, drawnHome } = input
@@ -104,11 +98,7 @@ export function hostBotGroupRow(input: {
       ...(input.offline ? { dimmed: true as const } : {}),
       botGroupFacts: {
         group,
-        members: botGroupMemberBots(group, input.bots).map((bot) => ({
-          id: bot.id,
-          name: bot.name,
-          avatar: mobileBotAvatarSource(bot, input.hostKey)
-        })),
+        members: mobileBotGroupFaces(group, input.bots, input.hostKey),
         dot: input.offline
           ? null
           : botGroupStatusOf(group, (paneKey) => input.agentByPaneKey.get(paneKey)),

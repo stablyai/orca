@@ -1,3 +1,4 @@
+import { getCachedHasAnyWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { useCallback, useEffect } from 'react'
 import { createLazyEventBridge } from '@/hooks/ipc-events/lazy-event-bridge'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
@@ -35,7 +36,7 @@ export function useWorktreeStatusMutations(args: {
     ['worktreesByRepo', 'folderWorkspaces'],
     (state) =>
       selectFolderWorkspaces(state).length > 0 ||
-      Object.values(selectWorktreesByRepo(state)).some((worktrees) => worktrees.length > 0)
+      getCachedHasAnyWorktrees(selectWorktreesByRepo(state))
   )
 
   useEffect(() => {

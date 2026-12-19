@@ -256,6 +256,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  tab profile list          List browser session profiles',
   '  tab profile create        Create a browser session profile',
   '  tab profile delete        Delete a browser session profile',
+  '  tab profile set-default   Set the default browser profile for new tabs',
   '  tab profile set           Switch a browser tab to a different profile',
   '  tab profile show          Show the profile bound to a browser tab',
   '  tab profile use-default   Switch a browser tab back to the default profile',

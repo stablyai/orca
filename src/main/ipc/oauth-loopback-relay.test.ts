@@ -150,4 +150,47 @@ describe('createOauthLoopbackRelay', () => {
       { timeout: 1_000, interval: 15 }
     )
   })
+
+  it('accepts connector callbacks only for the starting nonce and valid code, rejecting wrong-attempt nonces as stray', async () => {
+    const relay = createOauthLoopbackRelay(5_000)
+    const nonce = 'n'.repeat(43)
+    const wrongNonce = 'w'.repeat(43)
+    const code = 'r'.repeat(43)
+    const opened = await relay.open(1, {
+      host: '127.0.0.1',
+      port: 0,
+      path: '/connector/done',
+      mode: 'connector',
+      expectedState: nonce,
+      requireState: true,
+      timeoutMs: 10_000
+    })
+    expect(opened).not.toBeNull()
+    const { listenerId, port } = opened!
+    cleanups.push(() => relay.cancel(1, listenerId))
+
+    const base = `http://127.0.0.1:${port}/connector/done`
+
+    // Wrong-attempt nonce, malformed result, duplicate params, and OAuth-shaped hits stay stray.
+    expect((await fetch(`${base}?r=${code}&n=${wrongNonce}`)).status).toBe(400)
+    expect((await fetch(`${base}?r=too-short&n=${nonce}`)).status).toBe(400)
+    expect((await fetch(`${base}?r=${code}&n=${nonce}&n=${wrongNonce}`)).status).toBe(400)
+    expect((await fetch(`${base}?code=${code}&state=${nonce}`)).status).toBe(400)
+    expect(relay.activeCount()).toBe(1)
+
+    const waitPromise = relay.wait(1, listenerId)
+    const browserResponsePromise = fetch(`${base}?r=${code}&n=${nonce}`)
+
+    expect(await waitPromise).toEqual({
+      status: 'received',
+      callbackUrl: `${base}?r=${code}&n=${nonce}`,
+      query: `r=${code}&n=${nonce}`
+    })
+
+    relay.finish(1, listenerId, { ok: true })
+    const response = await browserResponsePromise
+    expect(response.status).toBe(200)
+    expect(await response.text()).toContain('Signed in')
+    expect(relay.activeCount()).toBe(0)
+  })
 })

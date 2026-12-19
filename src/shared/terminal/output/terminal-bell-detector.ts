@@ -9,7 +9,6 @@ export type BellDetector = {
 export function createBellDetector(): BellDetector {
   let pendingEscape = false
   let inOsc = false
-  let pendingOscEscape = false
 
   return {
     chunkContainsBell(data: string, hints: { containsOscIntroducer?: boolean } = {}): boolean {
@@ -21,32 +20,18 @@ export function createBellDetector(): BellDetector {
         }
       }
 
+      let foundBell = false
       for (let i = 0; i < data.length; i += 1) {
         const char = data[i]
 
         if (inOsc) {
-          if (char === '\x18' || char === '\x1a') {
-            // CAN/SUB cancel truncated OSCs so the next real BEL can ring.
+          if (char === '\x1b') {
+            // ESC ends OSC and may start ST or another escape sequence.
             inOsc = false
-            pendingOscEscape = false
-            continue
-          }
-
-          if (pendingOscEscape) {
-            pendingOscEscape = char === '\x1b'
-            if (char === '\\') {
-              inOsc = false
-              pendingOscEscape = false
-            }
-            continue
-          }
-
-          if (char === '\x07') {
+            pendingEscape = true
+          } else if (char === '\x07' || char === '\x9c' || char === '\x18' || char === '\x1a') {
             inOsc = false
-            continue
           }
-
-          pendingOscEscape = char === '\x1b'
           continue
         }
 
@@ -59,12 +44,11 @@ export function createBellDetector(): BellDetector {
           pendingEscape = false
           if (char === ']') {
             inOsc = true
-            pendingOscEscape = false
           } else if (char === '\x1b') {
             pendingEscape = true
           } else if (char === '\x07') {
             // An orphan ESC does not consume a following BEL; it is a real bell.
-            return true
+            foundBell = true
           }
           continue
         }
@@ -75,16 +59,15 @@ export function createBellDetector(): BellDetector {
         }
 
         if (char === '\x07') {
-          return true
+          foundBell = true
         }
       }
 
-      return false
+      return foundBell
     },
     reset(): void {
       pendingEscape = false
       inOsc = false
-      pendingOscEscape = false
     }
   }
 }

@@ -1,6 +1,7 @@
 import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 
 const LOCAL_APP_DATA_MAX_LENGTH = 32_768
 
@@ -36,10 +37,13 @@ function isExistingDirectory(candidate: string): boolean {
  */
 export function resolveDefaultHermesHome(input: DefaultHermesHomeInput = {}): string {
   const dotfolderHome = join(input.homeDir ?? homedir(), '.hermes')
-  if ((input.platform ?? process.platform) !== 'win32') {
+  const platform = input.platform ?? process.platform
+  if (platform !== 'win32') {
     return dotfolderHome
   }
-  const localAppData = usableLocalAppData((input.env ?? process.env).LOCALAPPDATA)
+  const localAppData = usableLocalAppData(
+    readEnvironmentVariable(input.env ?? process.env, 'LOCALAPPDATA', platform)
+  )
   if (!localAppData) {
     return dotfolderHome
   }
@@ -51,7 +55,7 @@ export function resolveDefaultHermesHome(input: DefaultHermesHomeInput = {}): st
 }
 
 export function getHermesHome(env: NodeJS.ProcessEnv = process.env, homeDir?: string): string {
-  const explicit = env.HERMES_HOME?.trim()
+  const explicit = readEnvironmentVariable(env, 'HERMES_HOME')?.trim()
   return explicit ? explicit : resolveDefaultHermesHome({ env, homeDir })
 }
 

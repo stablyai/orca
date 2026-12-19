@@ -63,7 +63,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     readCooldowns: (provider) => this.getAutomaticSwitchRuntime().readCooldowns(provider),
     now: Date.now
   })
-  private readonly terminalAgentPhonePush = new TerminalAgentPhonePush({
+  protected readonly terminalAgentPhonePush = new TerminalAgentPhonePush({
     // Pending desktop windows seed missed state without announcing it; do not duplicate their phone pushes.
     hasWindow: () =>
       this.authoritativeWindowId === null
@@ -175,6 +175,11 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
   /** A bot's new thread shows in its Activity without waiting for an agent to start. */
   onConversationLinked(): void {
     this.botChangeNotices.changed({ kinds: ['threads'] })
+  }
+
+  /** A Slack conversation link was dropped or reassigned: retire open Slack cards by original cycle. */
+  onConversationUnlinked(dropped: { source: string; externalId: string; botId?: string }): void {
+    void this.botItems.slackDrain?.onUnlinked(dropped)
   }
 
   private connectorCloud: ConnectorCloud | null = null

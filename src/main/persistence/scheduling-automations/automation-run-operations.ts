@@ -202,7 +202,7 @@ export function updateAutomationRun(
   if ('ignored' in guarded) {
     return guarded.ignored
   }
-  const { errorCode: _code, errorParams: _params, ...current } = guarded.previous
+  const { errorCode: _c, errorParams: _p, providerDetail: _d, ...current } = guarded.previous
   const now = Date.now()
   const workspaceId = result.workspaceId ?? current.workspaceId
   const workspaceDisplayName = Object.hasOwn(result, 'workspaceDisplayName')

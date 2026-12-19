@@ -29,12 +29,12 @@ type AutomationResultsJournal = Pick<AgentSessionJournal, 'appendItem'> & {
 /** Only a person's words-only, turn-opening message carries anything ahead of its words. */
 export function sendCarriesRideAlong(
   turnScope: AgentJournalTurnScope,
-  submission: AgentJournalSubmission,
+  personal: boolean,
   body: AgentJournalMessageItem
 ): boolean {
   return (
     turnScope.kind === 'thread' &&
-    agentSessionSendDeliversStoppedHistory(submission, body) &&
+    agentSessionSendDeliversStoppedHistory(personal, body) &&
     agentSessionSendCarriesStoppedHistory(body)
   )
 }
@@ -44,9 +44,10 @@ export async function carriedAutomationResults(
   journal: AutomationResultsJournal,
   turnScope: AgentJournalTurnScope,
   submission: AgentJournalSubmission,
+  personal: boolean,
   body: AgentJournalMessageItem
 ): Promise<AutomationResultNote[]> {
-  if (!sendCarriesRideAlong(turnScope, submission, body)) {
+  if (!sendCarriesRideAlong(turnScope, personal, body)) {
     return []
   }
   // Results from before a context clear belong to the conversation the agent no longer has.

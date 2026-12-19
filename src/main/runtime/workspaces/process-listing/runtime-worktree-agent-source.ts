@@ -29,6 +29,9 @@ export type RuntimeWorktreeAgentSource = Pick<AgentStatusIpcPayload, 'subagents'
   interrupted: boolean
   mainAgent?: AgentMainAgentStatus
   stateStartedAt: number
+  /** A session-boundary idle's turn time (`agentAttentionTurnAt`); absent when it is `stateStartedAt`. */
+  attentionTurnAt?: number
+  restoredUnconfirmed?: true
   updatedAt: number
   /** Projected by the structured session host; `owned` rows stay fresh past the staleness window. */
   structuredHost?: StructuredHostStatus

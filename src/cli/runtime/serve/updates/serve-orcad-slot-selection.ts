@@ -1,5 +1,4 @@
 /** Chooses what a supervised standalone server boots. A committed slot never falls through to the base tarball unproven. */
-import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   compareAppVersions,
@@ -8,9 +7,7 @@ import {
 import type { ServeRuntimeSelection } from '../../../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
 import {
   ORCAD_STANDALONE_TARBALL_CORE_ARTIFACTS,
-  ORCAD_TARBALL_CORE_ARTIFACTS,
-  parseOrcadServerTarballManifest,
-  type OrcadServerTarballManifest
+  ORCAD_TARBALL_CORE_ARTIFACTS
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import type { OrcadActivationRecord } from '../../../../main/managed-server/activation/orcad-activation-record'
 import type { OrcadHostTransport } from '../../../../main/managed-server/install/orcad-host-transport'
@@ -28,6 +25,7 @@ import {
 import type { RemoteHostPlatform } from '../../../../main/ssh/remote-host/ssh-remote-platform'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { isFile, resolveOrcadSlotRuntime } from './serve-orcad-pinned-runtime'
+import { readBootBase, type SupervisedOrcadBase } from './serve-orcad-supervised-base'
 import {
   rememberSupervisorFenceTokens,
   supervisedOrcadRecoveryOptions,
@@ -71,17 +69,6 @@ type BootOptions = {
   log?: (line: string) => void
 }
 
-export async function readBaseTarballManifest(
-  appRoot: string
-): Promise<OrcadServerTarballManifest | null> {
-  try {
-    await stat(join(appRoot, 'bin', 'orca-ide'))
-    return parseOrcadServerTarballManifest(await readFile(join(appRoot, 'VERSION'), 'utf8'))
-  } catch {
-    return null
-  }
-}
-
 /** Null names what is missing through `onMissing`; a slot is usable only with its executable runtime. */
 async function resolveSlot(
   options: BootOptions,
@@ -120,7 +107,7 @@ async function resolveSlot(
 }
 
 function compareActiveToBase(
-  base: OrcadServerTarballManifest | null,
+  base: SupervisedOrcadBase | null,
   record: Pick<OrcadActivationRecord, 'active' | 'activeAppVersion'>
 ): number | null {
   const activeApp = record.active ? record.activeAppVersion : undefined
@@ -132,7 +119,7 @@ function compareActiveToBase(
 
 /** True when a strictly newer manual base tarball outranks the committed active slot. */
 export function baseOutranksActiveSlot(
-  base: OrcadServerTarballManifest | null,
+  base: SupervisedOrcadBase | null,
   record: Pick<OrcadActivationRecord, 'active' | 'activeAppVersion'>
 ): boolean {
   return (compareActiveToBase(base, record) ?? 0) < 0
@@ -141,19 +128,19 @@ export function baseOutranksActiveSlot(
 /** Reconciles a journal or fence before anything reads the record; only an undo to the base hashes it. */
 async function recoverInterruptedActivation(
   options: BootOptions,
-  base: OrcadServerTarballManifest
+  base: SupervisedOrcadBase
 ): Promise<SupervisedOrcadBootBlocked | null> {
-  const baseDir = join(options.appRoot, 'orcad')
   const recovery = await recoverInterruptedOrcadActivation({
     ...supervisedOrcadRecoveryOptions(options),
     fallbackIncumbent: async (recordBefore) => {
       if (recordBefore.active && !baseOutranksActiveSlot(base, recordBefore)) {
         return null
       }
+      const { orcadVersion, dir } = await base.build()
       return {
-        version: base.orcadVersion,
-        remoteDir: baseDir,
-        buildHash: await readRemoteOrcadBuildHash(options, baseDir)
+        version: orcadVersion,
+        remoteDir: dir,
+        buildHash: await readRemoteOrcadBuildHash(options, dir)
       }
     }
   })
@@ -177,7 +164,7 @@ async function recoverInterruptedActivation(
 
 async function rollBackUnusableSlot(
   options: BootOptions,
-  base: OrcadServerTarballManifest,
+  base: SupervisedOrcadBase,
   record: OrcadActivationRecord,
   missing: string
 ): Promise<SupervisedOrcadBoot> {
@@ -198,13 +185,19 @@ async function rollBackUnusableSlot(
           ? { runtimeDir: predecessor.slotDir }
           : { refusal: `The previous slot ${current.previous} is missing ${lacks}.` }
       }
-      const baseDir = join(options.appRoot, 'orcad')
       const recorded = current.previousBase
       if (!recorded) {
         return { refusal: 'The record does not identify the base build this update replaced.' }
       }
+      let baseBuild
+      try {
+        baseBuild = await base.build()
+      } catch (error) {
+        return { refusal: `The base build could not be found: ${errorMessage(error)}` }
+      }
+      const { orcadVersion, dir: baseDir } = baseBuild
       if (
-        recorded.orcadVersion !== base.orcadVersion ||
+        recorded.orcadVersion !== orcadVersion ||
         recorded.buildHash !== (await readRemoteOrcadBuildHash(options, baseDir))
       ) {
         return {
@@ -249,9 +242,9 @@ export async function selectSupervisedOrcadBoot(
   options: BootOptions
 ): Promise<SupervisedOrcadBoot> {
   rememberSupervisorFenceTokens(options.userDataPath)
-  const base = await readBaseTarballManifest(options.appRoot)
-  if (!base) {
-    return { kind: 'base', reason: 'not-node-tarball' }
+  const base = await readBootBase(options.appRoot, options.userDataPath)
+  if (!base || base.kind === 'blocked') {
+    return base ?? { kind: 'base', reason: 'not-node-tarball' }
   }
   let record: OrcadActivationRecord
   const target = { conn: options.conn, host: options.host, remoteHome: options.userDataPath }

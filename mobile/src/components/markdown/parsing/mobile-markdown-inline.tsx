@@ -56,13 +56,29 @@ export function openMarkdownHref(
   }
 }
 
+// A file path that opens reads in the code face, underlined and without the code fill.
+function fileLinkStyle(ctx: MarkdownInlineContext, outer: SpanStyle): SpanStyle {
+  const size =
+    ctx.textScale !== 1 ? { fontSize: ctx.styles.inlineCode.fontSize * ctx.textScale } : null
+  return [
+    outer,
+    ctx.styles.inlineCode,
+    size,
+    ctx.tone.inlineCode,
+    ctx.styles.link,
+    ctx.tone.link,
+    ctx.styles.inlineCodeLink
+  ]
+}
+
 // A plain text run, with tappable file paths split out when onOpenFile is provided.
 function renderTextRun(
   text: string,
   key: string,
-  { onOpenFile, filePathsLinkedInTree, tone, styles }: MarkdownInlineContext,
+  ctx: MarkdownInlineContext,
   outer: SpanStyle
 ): ReactNode {
+  const { onOpenFile, filePathsLinkedInTree } = ctx
   if (!onOpenFile || filePathsLinkedInTree) {
     return text
   }
@@ -74,7 +90,7 @@ function renderTextRun(
     segment.type === 'file' ? (
       <MarkdownText
         key={`${key}:${segmentIndex}`}
-        style={[outer, styles.link, tone.link]}
+        style={fileLinkStyle(ctx, outer)}
         onPress={() => onOpenFile(segment.path)}
       >
         {segment.value}
@@ -92,10 +108,12 @@ function renderLink(
   ctx: MarkdownInlineContext,
   outer: SpanStyle
 ): ReactNode {
+  // A link that is a path to a file, as Orca links one in the text, reads as the path it is.
+  const path = routeMarkdownHref(url).kind === 'file' && isFilePathCodeSpan(label)
   return (
     <MarkdownText
       key={key}
-      style={[outer, ctx.styles.link, ctx.tone.link]}
+      style={path ? fileLinkStyle(ctx, outer) : [outer, ctx.styles.link, ctx.tone.link]}
       onPress={() => openMarkdownHref(url, ctx)}
     >
       {label}
@@ -114,12 +132,9 @@ function renderInlineCode(
   const size =
     ctx.textScale !== 1 ? { fontSize: ctx.styles.inlineCode.fontSize * ctx.textScale } : null
   const style = [outer, ctx.styles.inlineCode, size, ctx.tone.inlineCode]
+  // Code that opens something keeps the code face; its underline says it opens, so the fill goes.
   return onPress ? (
-    <MarkdownText
-      key={key}
-      style={[...style, ctx.styles.inlineCodeLink, ctx.tone.link]}
-      onPress={onPress}
-    >
+    <MarkdownText key={key} style={fileLinkStyle(ctx, outer)} onPress={onPress}>
       {code}
     </MarkdownText>
   ) : (

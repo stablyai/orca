@@ -22,6 +22,10 @@ import {
 } from './bot-github-state'
 import type { HttpLinkDestination } from './browser/navigation/http-link-routing'
 import { cancelConnectorConnect, startConnectorConnect } from './connector-connect-state'
+import {
+  GITHUB_INSTALL_STORAGE_KEY as STORAGE_KEY,
+  noteGitHubInstallStarted
+} from './bot-github-install-presence'
 
 export type GitHubInstallRecord = {
   bot: BotRef
@@ -42,7 +46,6 @@ export type GitHubInstallRecord = {
 // Every 3 s for 2 minutes, then every 30 s; at once, then every 1 s for a while, when the owner comes
 // back from GitHub (see followProviderReturn).
 export const GITHUB_INSTALL_FOLLOW: AwaitGitHubOptions = { slowAfterMs: 2 * 60_000 }
-const STORAGE_KEY = 'orca.bots.githubInstall.v1'
 
 let record: GitHubInstallRecord | null = null
 let wait: GitHubWait | null = null
@@ -51,6 +54,9 @@ const listeners = new Set<() => void>()
 
 function save(next: GitHubInstallRecord | null): void {
   record = next
+  if (next) {
+    noteGitHubInstallStarted()
+  }
   try {
     // Only a pending wait is worth bringing back after a restart.
     if (next?.waiting) {

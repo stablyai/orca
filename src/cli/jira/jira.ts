@@ -10,7 +10,7 @@ import type {
   JiraTransition,
   JiraUser
 } from '../../shared/jira/jira-types'
-import { isResolvedJiraIssueMatch, parseJiraIssueUrl } from '../../shared/jira/jira-issue-url'
+import { isResolvedJiraIssueMatch } from '../../shared/jira/jira-issue-url'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalPositiveIntegerFlag,
@@ -76,13 +76,7 @@ export const JIRA_HANDLERS: Record<string, CommandHandler> = {
       strict: true
     })
     const issue = response.result
-    const parsed = parseJiraIssueUrl(issue?.url ?? '')
-    if (
-      !issue ||
-      !parsed ||
-      !isResolvedJiraIssueMatch(parsed, target.site, issue) ||
-      issue.key.toUpperCase() !== target.key
-    ) {
+    if (!issue || !isResolvedJiraIssueMatch(target.site, issue)) {
       throw new RuntimeClientError(
         'jira_issue_unavailable',
         'Jira did not return the requested issue on the selected site.'

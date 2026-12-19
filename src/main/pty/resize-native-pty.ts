@@ -35,15 +35,26 @@ export function resizeNativePty(
   if (cell) {
     rememberPtyCellSize(proc, cell)
   }
-  const measured = measuredCells.get(proc)
+  const pixels = ptyPixelSize(cols, rows, measuredCells.get(proc))
+  if (pixels) {
+    proc.resize(cols, rows, pixels)
+  } else {
+    proc.resize(cols, rows)
+  }
+}
+
+export function ptyPixelSize(
+  cols: number,
+  rows: number,
+  measured?: PtyCellSize
+): [number, number] | undefined {
   if (measured) {
     const width = Math.round(cols * measured.width)
     const height = Math.round(rows * measured.height)
     // Both pixel fields in struct winsize are unsigned shorts.
     if (width > 0 && height > 0 && width <= 65535 && height <= 65535) {
-      proc.resize(cols, rows, [width, height])
-      return
+      return [width, height]
     }
   }
-  proc.resize(cols, rows)
+  return undefined
 }

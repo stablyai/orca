@@ -9,7 +9,9 @@ import {
 
 export function subscribeTurnContextFeeds(
   host: Pick<StructuredAgentSessionHost, 'subscribeTurnCompletions' | 'journalReads'>,
-  turnContext: Pick<StructuredAgentSessionTurnContext, 'turnEnded' | 'turnReplied'> | undefined,
+  turnContext:
+    | Pick<StructuredAgentSessionTurnContext, 'turnEnded' | 'turnReplied' | 'turnRunning'>
+    | undefined,
   writeNote: (
     sessionId: string,
     clientMessageId: string,
@@ -20,11 +22,21 @@ export function subscribeTurnContextFeeds(
   const turnItemsReader = (sessionId: string, turnId: string) => async (since: number | null) =>
     readTurnEndedItems(await host.journalReads(sessionId), turnId, since)
   const turnEnded = turnContext?.turnEnded
-  if (turnEnded) {
+  const turnRunning = turnContext?.turnRunning
+  if (turnEnded || turnRunning) {
     host.subscribeTurnCompletions({
       id: 'host-turn-context',
+      ...(turnRunning
+        ? {
+            onObserved: (sessionId, running) => {
+              if (running) {
+                turnRunning(sessionId)
+              }
+            }
+          }
+        : {}),
       emit: (event) => {
-        if (event.type === 'completion') {
+        if (turnEnded && event.type === 'completion') {
           const { sessionId, turnId, outcome, awaitingUser } = event.completion
           turnEnded(
             sessionId,

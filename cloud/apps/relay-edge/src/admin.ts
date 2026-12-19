@@ -7,6 +7,9 @@
 //   POST /__admin/verify  { relayHostId, kind, tokenHash }  read-only: is this phone credential valid
 //                         here? (devices paired or rotated on the edge are not in Postgres)
 //   POST /__admin/drain   { relayHostId }  sends the host's live control back to the director
+//   POST /__admin/inspect { relayHostId, userId }  read-only: does this object hold the host's
+//                         assignment row (epoch, same user, this cell, frozen)? The census before
+//                         the edge-native director answers /v1/assign (inspect.ts)
 // Erasure index (user-hosts.ts; one object per user, so their jti is enforced by that object):
 //   POST /__admin/list-hosts        { userId }               -> { relayHostIds }
 //   POST /__admin/index-host        { userId, relayHostId }  the backfill: adds one host
@@ -27,7 +30,7 @@ import type { AdminReplayGuard } from './admin-jti'
 
 export const ADMIN_AUDIENCE = 'orca-relay-edge-admin'
 export const ADMIN_PURPOSE = 'edge-admin'
-export type AdminOp = 'assign' | 'export' | 'erase' | 'drain' | 'verify' | UserIndexAdminOp
+export type AdminOp = 'assign' | 'export' | 'erase' | 'drain' | 'verify' | 'inspect' | UserIndexAdminOp
 export type UserIndexAdminOp = 'list-hosts' | 'index-host' | 'erase-user-index'
 export const USER_INDEX_ADMIN_OPS: readonly string[] = ['list-hosts', 'index-host', 'erase-user-index'] satisfies UserIndexAdminOp[]
 // Ops the erasure job's key may sign (besides the director's): erase and reading/erasing the index.
@@ -87,6 +90,15 @@ export type VerifyResult =
   | { outcome: 'verified'; userId: string; relayDeviceId: string; assignmentEpoch: number }
   | { outcome: 'none' }
   | { outcome: 'not_here' }
+
+// The user the caller expects the row to name: the answer says only whether it does.
+export const InspectBodySchema = z
+  .object({ relayHostId: z.string().regex(HOST_ID), userId: z.string().min(1).max(256) })
+  .strict()
+export type InspectBody = z.infer<typeof InspectBodySchema>
+export type InspectResult =
+  | { outcome: 'none' }
+  | { outcome: 'assigned'; sameUser: boolean; onThisCell: boolean; frozen: boolean; assignmentEpoch: number }
 
 export const EraseBodySchema = z.object({ userId: z.string().min(1), relayHostId: z.string().regex(HOST_ID) }).strict()
 export const UserBodySchema = z.object({ userId: z.string().min(1).max(256) }).strict()

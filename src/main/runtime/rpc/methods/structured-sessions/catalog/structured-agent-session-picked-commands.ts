@@ -42,7 +42,12 @@ export async function readPickedAgentCommands(
     accountHome = await runtime.resolveStructuredAgentAccountHome(agent, 'catalog', {
       location,
       launchDirectory,
-      permissionMode: queuedPickPermissionMode(agent, permissionMode, record.permissionMode)
+      permissionMode: queuedPickPermissionMode(
+        agent,
+        permissionMode,
+        record,
+        host.deps.configuredPermissionMode
+      )
     })
   } catch {
     // An account the pick can't use (signed out, removed) won't resolve on a retry either.

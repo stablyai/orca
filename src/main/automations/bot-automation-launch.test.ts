@@ -69,6 +69,7 @@ const db = {
 const runtime = {
   bots: { list: () => [bot] },
   getOrchestrationDb: () => db,
+  getExistingOrchestrationDb: () => db,
   listAutomationRuns: () => [],
   showAutomation: () => {
     throw new Error('gone')

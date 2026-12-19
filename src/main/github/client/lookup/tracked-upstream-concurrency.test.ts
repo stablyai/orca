@@ -442,6 +442,19 @@ describe('tracked upstream snapshot concurrency', () => {
     })
   })
 
+  it('replaces refs when config changes between the raw lookup and review upgrade', async () => {
+    await publishUpstreamOnly()
+    h.signature = 'S1'
+    const review = getReviewBranchSource(REPO, 'feature')
+    await answerRefs('refs/remotes/fork/new')
+    await answerResolver('fork')
+    await expect(review).resolves.toMatchObject({ remoteName: 'fork' })
+    await expect(getTrackedUpstreamBranch(REPO, 'feature')).resolves.toEqual({
+      remoteName: 'fork',
+      branchName: 'new'
+    })
+  })
+
   it('keeps a valid upstream entry when the review-resolver upgrade fails', async () => {
     await publishUpstreamOnly()
     const entry = entryFor()

@@ -16,9 +16,8 @@ import type { FederationEffect } from './federation-effects'
 import { launchFederatedWorkerAgent } from './federated-worker-agent-launch'
 import type { WorkerSetupReceipt } from '../../rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
 import {
+  beginFederatedReadinessStage,
   monitorFederatedSetup,
-  persistFederatedReadinessStage,
-  persistFederatedSetupSpawnFailure,
   persistFederatedSetupWaitOutcome
 } from './federation-setup'
 import { FederationAttachStartParams } from '../../../../shared/rpc-contract/orchestration/orchestration-federation-start-params'
@@ -201,14 +200,14 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           dispatchId: params.dispatchId,
           worktreeId: worktree.id,
           terminalHandle,
+          terminalCreation,
           setup,
           effects
         }
-        if (persistFederatedSetupSpawnFailure(setupStage)) {
+        if (!beginFederatedReadinessStage(runtime, setupStage, !params.terminal)) {
           failedStage = 'setup_start'
           throw new Error('Setup terminal failed to start before the gated agent launch.')
         }
-        persistFederatedReadinessStage(setupStage)
         failedStage = 'agent_readiness'
         const wait = await waitForWorkerAgentReady(runtime, terminalHandle, {
           agent,

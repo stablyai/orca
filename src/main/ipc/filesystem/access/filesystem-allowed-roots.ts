@@ -6,6 +6,13 @@ import {
   getWorktreePathSettings
 } from '../../worktrees/paths/worktree-logic'
 import { wslHomeUnlessStopped } from '../../../wsl/discovery/wsl-home-unless-stopped'
+import { getWslDiscoveryRevision } from '../../../wsl/discovery/wsl-discovery-change'
+import { getCachedWslHome } from '../../../wsl/discovery/wsl-home-cache'
+import {
+  getStoreAllowedRootsCache,
+  readValidCachedAllowedRoots,
+  storeCachedAllowedRoots
+} from './allowed-roots-cache'
 import { getWorktreeMirrorDistroForRuntime } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { resolveLocalProjectRuntimesForRepos } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
@@ -124,11 +131,21 @@ export function resolveUnanchoredWorkspaceRoot(
 const ALLOWED_ROOT_WSL_HOME_DEADLINE_MS = 5_000
 
 /** Async because a root mirrored into WSL needs the distro's home, and a synchronous probe blocks main. */
-export async function getAllowedRoots(store: RuntimeStore): Promise<string[]> {
+export async function getAllowedRoots(store: RuntimeStore): Promise<readonly string[]> {
+  const cache = getStoreAllowedRootsCache(store)
+  const settings = store.getSettings()
+  const platform = process.platform
+  const cwd = process.cwd()
+  const wslRevision = getWslDiscoveryRevision()
+  const cachedRoots = readValidCachedAllowedRoots(cache, settings, platform, cwd, wslRevision)
+  if (cachedRoots) {
+    return cachedRoots
+  }
+  const startRevision = cache?.revision ?? 0
+
   // Rehydrate repos only once per authorization snapshot.
   const repos = store.getRepos()
   const localRepos = filterLocalRepos(repos)
-  const settings = store.getSettings()
   const localRepoIds = new Set(localRepos.map((repo) => repo.id))
   const localProjectMemberRoots = (store.getProjects?.() ?? []).flatMap((project) =>
     (project.members ?? [])
@@ -152,6 +169,9 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<string[]> {
     ...localProjectMemberRoots,
     ...getLocalTaskFolderRoots(store)
   ]
+  let uncachedWslMirror = false
+  let usedDeadlineFallback = false
+  const mirroredWslHomes = new Map<string, string>()
   if (settings.workspaceDir) {
     if (localRepos.length === 0) {
       const unanchoredRoot = resolveUnanchoredWorkspaceRoot(settings.workspaceDir)
@@ -160,6 +180,15 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<string[]> {
       }
     } else {
       const projectRuntimeByRepoId = resolveLocalProjectRuntimesForRepos(store, localRepos)
+      const readWslHome = async (distro: string): Promise<string | null> => {
+        const home = await wslHomeUnlessStopped(distro)
+        if (home && getCachedWslHome(distro) === home) {
+          mirroredWslHomes.set(distro, home)
+        } else {
+          uncachedWslMirror = true
+        }
+        return home
+      }
       const workspaceRoots = await Promise.all(
         localRepos.map((repo) =>
           computeWorkspaceRootWithin(
@@ -172,12 +201,27 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<string[]> {
             ),
             ALLOWED_ROOT_WSL_HOME_DEADLINE_MS,
             // An uncached home is only probed while its distro runs (E9).
-            wslHomeUnlessStopped
+            readWslHome,
+            () => {
+              usedDeadlineFallback = true
+            }
           )
         )
       )
       roots.push(...workspaceRoots.map((root) => resolve(root)))
     }
   }
-  return roots
+  const frozenRoots = Object.freeze(roots)
+  if (!uncachedWslMirror && !usedDeadlineFallback) {
+    storeCachedAllowedRoots(cache, store, {
+      startRevision,
+      settings,
+      platform,
+      cwd,
+      wslRevision,
+      wslHomes: mirroredWslHomes,
+      roots: frozenRoots
+    })
+  }
+  return frozenRoots
 }

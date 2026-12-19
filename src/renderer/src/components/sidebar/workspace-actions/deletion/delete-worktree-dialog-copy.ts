@@ -134,16 +134,31 @@ export function getDeleteWorktreeDialogCopy(
 export function getDeleteWorktreeLineageDialogDescription(
   args: {
     childWorkspaceCount: number
+    keepChildren: boolean
+    isFolderWorkspaceDelete: boolean
     hasTaskFolder?: boolean
     deleteTargetCount: number
     folderWorkspaceDeleteCount: number
   },
   t: Translate = translate
-): string {
+): string | null {
+  const count = args.childWorkspaceCount
+  if (args.keepChildren) {
+    // Folder and task parents keep their own single-delete copy.
+    return args.isFolderWorkspaceDelete || args.hasTaskFolder
+      ? null
+      : t(
+          'auto.components.sidebar.DeleteWorktreeDialog.keepsChildren',
+          'Keeps {{count}} child workspaces.',
+          {
+            count,
+            defaultValue_one: 'Keeps {{count}} child workspace.'
+          }
+        )
+  }
   if (args.hasTaskFolder) {
     return taskDeletionDescription(true, t)
   }
-  const count = args.childWorkspaceCount
   const scope = getDeleteRemovalScope(args.deleteTargetCount, args.folderWorkspaceDeleteCount)
   if (scope === 'folder') {
     return t(
@@ -168,23 +183,17 @@ export function getDeleteWorktreeLineageDialogDescription(
     )
   }
   return t(
-    'auto.components.sidebar.DeleteWorktreeDialog.removeWithChildrenGit',
-    'Deletes this workspace and {{count}} children from disk. Merged branches are deleted too.',
-    {
-      count,
-      defaultValue_one:
-        'Deletes this workspace and {{count}} child from disk. Merged branches are deleted too.'
-    }
+    'auto.components.sidebar.DeleteWorktreeDialog.alsoDeletesChildren',
+    'Also deletes {{count}} child workspaces.',
+    { count, defaultValue_one: 'Also deletes {{count}} child workspace.' }
   )
 }
 
 export function getDeleteWorktreeDialogTitle(
   args: {
     isBatchDelete: boolean
-    deleteAllLineage: boolean
     name: string
     worktreeCount: number
-    childWorkspaceCount: number
   },
   t: Translate = translate
 ): string {

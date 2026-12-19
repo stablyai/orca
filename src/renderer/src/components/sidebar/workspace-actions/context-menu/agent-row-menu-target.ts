@@ -7,7 +7,7 @@ import { getStructuredAgentSessionTabsByPaneKey } from '@/components/native-chat
 import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 
-/** The agent row a workspace card's menu opened on; the row reports it while its contextmenu bubbles. */
+/** The agent row a workspace card's menu opened on. */
 export type AgentRowMenuTarget = {
   event: Event
   element: HTMLElement
@@ -37,7 +37,8 @@ export function useAgentRowMenuTrigger(
         open()
       }
     },
-    onContextMenu: (event) =>
+    // Report in the same capture pass that opens the menu, before Radix focuses its first item.
+    onContextMenuCapture: (event) =>
       report({ event: event.nativeEvent, element: event.currentTarget, agent, open })
   }
 }

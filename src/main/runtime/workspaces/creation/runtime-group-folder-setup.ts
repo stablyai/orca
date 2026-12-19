@@ -23,9 +23,13 @@ import {
 import { resolveManagedWorktreeCreateStartup } from '../startup/managed-worktree-create-startup'
 import { waitForStructuredSetup } from '../../rpc/methods/agent-launch/agent-launch-worktree-creation'
 
-export type RuntimeGroupFolderCreateInput = FolderWorkspaceCreateInput &
+export type RuntimeGroupFolderCreateInput = Omit<
+  FolderWorkspaceCreateInput,
+  'startupSessionOptions'
+> &
   Pick<
     RuntimeManagedWorktreeCreateArgs,
+    | 'startupSessionOptions'
     | 'startupCwd'
     | 'startupPaneKey'
     | 'startupAccountEnv'

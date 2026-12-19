@@ -8,7 +8,8 @@ import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { combinedDiffSectionScrollbarOptions } from '../monaco-view/diff-editor-scrollbar-options'
 import { isCombinedDiffSizeUnknown } from '../../combined-diff/load-sections/combined-diff-on-demand-load'
-import type { DiffSection } from './diff-section-types'
+import { diffSectionHasBom, type DiffSection } from './diff-section-types'
+import { diffModelText, restoreDiffLeadingCharacter } from '../monaco-view/diff-model-file-text'
 import { useTranslate } from '@/i18n/use-translate'
 import { LargeDiffFallback } from '../large-files/LargeDiffFallback'
 import { LargeDiffLoadPrompt } from '../large-files/LargeDiffLoadPrompt'
@@ -112,8 +113,14 @@ export function DiffSectionBody({
     const models = diffEditorRef.current?.getModel()
     applyModelLanguage([models?.original, models?.modified], language, section.path)
   }, [language, section.path])
+  const modified = isEditable
+    ? diffModelText(section.modifiedContent, diffSectionHasBom(section))
+    : section.modifiedContent
   const handleEditorMount: DiffOnMount = (diffEditor, monaco) => {
     diffEditorRef.current = diffEditor
+    if (isEditable) {
+      restoreDiffLeadingCharacter(diffEditor.getModifiedEditor().getModel(), modified)
+    }
     applyModelLanguage(
       [diffEditor.getModel()?.original, diffEditor.getModel()?.modified],
       language,
@@ -257,7 +264,7 @@ export function DiffSectionBody({
           className={wholeFileDiffTintClass(section.originalContent, section.modifiedContent)}
           language={language}
           original={section.originalContent}
-          modified={section.modifiedContent}
+          modified={modified}
           theme={monacoTheme}
           loading={t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
           onMount={handleEditorMount}

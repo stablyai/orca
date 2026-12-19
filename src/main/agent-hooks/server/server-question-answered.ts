@@ -48,7 +48,8 @@ export abstract class AgentHookServerQuestionAnswered extends AgentHookServerRow
       payload.prompt !== request.baselinePrompt ||
       existing.receivedAt !== request.baselineUpdatedAt ||
       existing.stateStartedAt !== request.baselineStateStartedAt ||
-      Date.now() - existing.receivedAt > AGENT_STATUS_STALE_AFTER_MS
+      Date.now() - (existing.evidenceObservedAt ?? existing.receivedAt) >
+        AGENT_STATUS_STALE_AFTER_MS
     ) {
       return false
     }

@@ -36,7 +36,7 @@ import {
 } from './native-chat-launch-draft-source'
 
 import { nativeChatPastedTextToken } from '../paste/native-chat-pasted-text-reference'
-import { isNativeChatPickedSkillDraft } from '../../../../../shared/native-chat/input/commands/native-chat-side-chat-command'
+import { isNativeChatDocumentPickedSkill } from '../composer/editor/native-chat-prompt-skill-offset'
 import {
   sameNativeChatComposerDraftDocument,
   sameNativeChatComposerDraftImages
@@ -149,9 +149,14 @@ export function updateNativeChatComposerDraft(
     : undefined
   const images = change.images ?? current.images
   const unsavedText = change.unsavedText ?? current.unsavedText
-  const candidateOrigin = 'skillOrigin' in change ? change.skillOrigin : current.skillOrigin
+  const candidateOrigin =
+    'skillOrigin' in change
+      ? change.skillOrigin
+      : 'document' in change && change.document === undefined && current.document !== undefined
+        ? undefined
+        : current.skillOrigin
   const skillOrigin =
-    candidateOrigin && isNativeChatPickedSkillDraft(candidateOrigin, text)
+    candidateOrigin && isNativeChatDocumentPickedSkill(candidateOrigin, text, document)
       ? candidateOrigin
       : undefined
   const targetSelection =

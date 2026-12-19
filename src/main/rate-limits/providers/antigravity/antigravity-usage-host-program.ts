@@ -36,6 +36,7 @@ import {
   stderrShowsInteractiveSignIn
 } from './antigravity-usage-error'
 import { parseAntigravityUsageStdout, stdoutShowsModelTurn } from './antigravity-usage-response'
+import { runWindowsAntigravityProbe } from './antigravity-usage-windows'
 
 const MAX_CACHED_HOST_VERSIONS = 16
 // Warm agy /usage reads take ~2.1–2.6s; skip failover spawns that cannot finish before the deadline.
@@ -245,7 +246,8 @@ export async function prepareHostAntigravityRunner(
   if (!program) {
     return null
   }
-  const runCommand = options.runCommand ?? runProcess
+  const runCommand =
+    options.runCommand ?? (platform === 'win32' ? runWindowsAntigravityProbe : runProcess)
   // Keep agy out of Electron's install/working directory on Windows while bounding setup waits (#41089).
   const initialCwd = await waitForPromiseWithSignal(
     resolveHiddenProbeCwdAsync(),

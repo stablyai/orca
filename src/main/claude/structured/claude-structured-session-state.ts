@@ -55,6 +55,7 @@ export type ClaudeStructuredSessionAdapterDeps = {
   namingRecord?: (sessionId: string) => AgentSessionRecord | null | undefined
   atRestCommands?: ClaudeAtRestCommandCatalog
   resolveLaunch: (input: StructuredLaunchRequest) => Promise<ClaudeStructuredLaunch>
+  resolveLaunchEnv?: () => Promise<Record<string, string>> | Record<string, string>
   onEvent?: (event: ClaudeStructuredSessionEvent) => void
   bindAccountRateLimits?: (
     home: string,
@@ -83,6 +84,8 @@ export type ClaudeStructuredSessionAdapterDeps = {
     fence: number
   }) => Promise<void>
   logger?: StructuredAgentSessionLogger
+  /** Host opt-in for Claude native precompute compaction; read at startup and before fresh turns. */
+  backgroundCompaction?: () => boolean
   /** Advance the durable resume point in place at a turn end; bookkeeping, never a turn failure. */
   persistResumePoint?: (input: {
     sessionId: string
@@ -166,6 +169,16 @@ export type ClaudeSession = {
   liveFullAccess?: ClaudeLiveFullAccess
   /** Fast was omitted from launch settings and must be applied before message input. */
   fastModeAtStart: boolean
+  /** Read-only look-around sessions never toggle background compaction. */
+  readOnly?: boolean
+  /** Last `precomputeCompactionEnabled` value applied to this process, when known. */
+  backgroundCompactionApplied?: boolean
+  /** True when user/project/policy Claude settings explicitly disabled precompute compaction. */
+  backgroundCompactionOptedOut?: boolean
+  /** Serializes startup and turn-boundary `applyFlagSettings` writes for background compaction. */
+  backgroundCompactionSync?: Promise<void>
+  /** Value for which `applyFlagSettings` last failed, preventing per-turn retry stalls until toggled. */
+  backgroundCompactionFailedFor?: boolean
   /** Claude is compacting the conversation: set by a root `compacting` status, cleared by the
    *  next root status, a result or idle. */
   compacting?: boolean
@@ -259,10 +272,7 @@ export type ClaudeAcquisitionAttempt = {
 export function createClaudeAcquisitionAttempt(
   prompts: ClaudePromptRegistry
 ): ClaudeAcquisitionAttempt {
-  let finish = (): void => {}
-  const finished = new Promise<void>((resolve) => {
-    finish = resolve
-  })
+  const { promise: finished, resolve } = Promise.withResolvers<void>()
   const attempt: ClaudeAcquisitionAttempt = {
     connection: null,
     prompts,
@@ -271,7 +281,7 @@ export function createClaudeAcquisitionAttempt(
     cancelled: false,
     exitProven: false,
     finished,
-    finish
+    finish: resolve
   }
   return attempt
 }

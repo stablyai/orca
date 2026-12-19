@@ -142,9 +142,13 @@ export function RemoteServerManualUpdateLabel({
           onBlur={hideUnlessFocusStays}
           onOpenAutoFocus={(event) => event.preventDefault()}
           onCloseAutoFocus={(event) => {
+            const shouldFocus = returnFocusOnClose.current
+            returnFocusOnClose.current = false
+            if (event.defaultPrevented) {
+              return
+            }
             event.preventDefault()
-            if (returnFocusOnClose.current) {
-              returnFocusOnClose.current = false
+            if (shouldFocus) {
               suppressFocusOpen.current = true
               triggerRef.current?.focus()
             }

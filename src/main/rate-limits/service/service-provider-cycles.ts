@@ -164,7 +164,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     await this.watchHostCredential(
       'claude',
       claudeTarget.runtime,
-      this.lastClaudeAuthSnapshot?.configDir,
+      this.claudeWatchConfigDir(claudeAuthPreparation),
       claudeSignal
     )
     if (

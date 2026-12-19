@@ -115,6 +115,7 @@ beforeEach(() => {
     platformByRepoId: new Map()
   }))
   vi.spyOn(runtime, 'getOrchestrationDb').mockReturnValue(db)
+  vi.spyOn(runtime, 'getExistingOrchestrationDb').mockReturnValue(db)
   vi.spyOn(runtime.bots, 'list').mockReturnValue([SHARED])
   vi.spyOn(runtime, 'listVisibleRepos').mockReturnValue(fake(store.getRepos()))
   vi.spyOn(runtime, 'listVisibleFolderWorkspaces').mockReturnValue(

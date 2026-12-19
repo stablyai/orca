@@ -17,6 +17,7 @@ import {
   resolveWorktreeCreateDisplayNameMeta,
   resolveWorktreeCreateDisplayNameRequest
 } from '../../ipc/worktrees/creation/worktree-display-name'
+import { pushTargetWithLocalBranch } from '../../git/remotes/worktree-push-target-ownership'
 
 export type ProvisionedRootRequest = Pick<
   CreateWorktreeArgs,
@@ -149,7 +150,9 @@ export function buildProvisionedRootMeta(
     ...(args.compareBaseRef || args.baseBranch
       ? { baseRef: args.compareBaseRef ?? args.baseBranch }
       : {}),
-    ...(args.pushTarget ? { pushTarget: args.pushTarget } : {}),
+    ...(args.pushTarget
+      ? { pushTarget: pushTargetWithLocalBranch(args.pushTarget, branchName) }
+      : {}),
     ...(args.comment ? { comment: args.comment } : {}),
     ...(isTuiAgent(args.createdWithAgent) ? { createdWithAgent: args.createdWithAgent } : {}),
     ...(args.pendingFirstAgentMessageRename === true && isTuiAgent(args.createdWithAgent)

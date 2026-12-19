@@ -199,7 +199,7 @@ export function normalizeMuseEvent(
     lastAssistantMessage: snapshot.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
     interrupted,
-    // Published only while held, so unheld rows keep their existing interrupt handling.
-    ...(heldOpen ? { mainAgent: pane.mainAgent } : {})
+    // Published while held or on StopFailure so unheld Stop rows keep existing interrupt handling.
+    ...(heldOpen || eventName === 'StopFailure' ? { mainAgent: pane.mainAgent } : {})
   })
 }

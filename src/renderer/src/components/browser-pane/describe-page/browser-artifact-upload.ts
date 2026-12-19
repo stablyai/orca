@@ -48,7 +48,8 @@ export async function readBrowserHtmlArtifactRequest(url: string): Promise<Artif
   try {
     const stat = await window.api.fs.stat({
       filePath: file.filePath,
-      access: userNamedFileAccess()
+      access: userNamedFileAccess(),
+      wakeWslDistro: true
     })
     if (stat.isDirectory) {
       throw new ArtifactPublishPreparationError('unsupported')
@@ -58,7 +59,8 @@ export async function readBrowserHtmlArtifactRequest(url: string): Promise<Artif
     }
     const result = await window.api.fs.readFile({
       filePath: file.filePath,
-      access: userNamedFileAccess()
+      access: userNamedFileAccess(),
+      wakeWslDistro: true
     })
     if (result.isBinary) {
       throw new ArtifactPublishPreparationError('binary')
@@ -73,6 +75,6 @@ export async function readBrowserHtmlArtifactRequest(url: string): Promise<Artif
     if (error instanceof ArtifactPublishPreparationError) {
       throw error
     }
-    throw new ArtifactPublishPreparationError('unreadable')
+    throw new ArtifactPublishPreparationError('unreadable', { cause: error })
   }
 }

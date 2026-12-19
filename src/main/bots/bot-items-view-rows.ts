@@ -35,7 +35,8 @@ export function readBotItemViewRows(
   waitingAskOf: (item: BotItemRecord) => number | null,
   withWaitingAsks = false,
   viewer = BOT_ITEM_OWNER_VIEWER,
-  currentSchema = false
+  currentSchema = false,
+  includeLinks = true
 ): BotItemViewRows {
   const columns = itemColumns(currentSchema)
   const ids = JSON.stringify(uids)
@@ -61,28 +62,33 @@ export function readBotItemViewRows(
     }
   }
   const links: Record<string, BotItemLinkRecord[]> = {}
-  for (const row of db
-    .prepare(
-      `SELECT ${columns.link} FROM item_links WHERE item_uid IN (SELECT value FROM json_each(?))
-        ORDER BY added_event, ref`
-    )
-    .all(ids)) {
-    const record = linkRecordOf(row)
-    if (record) {
-      ;(links[record.itemUid] ??= []).push(record)
+  if (includeLinks) {
+    for (const row of db
+      .prepare(
+        `SELECT ${columns.link} FROM item_links WHERE item_uid IN (SELECT value FROM json_each(?))
+          ORDER BY added_event, ref`
+      )
+      .all(ids)) {
+      const record = linkRecordOf(row)
+      if (record) {
+        ;(links[record.itemUid] ??= []).push(record)
+      }
     }
   }
   const questions: Record<string, BotItemEventRecord> = {}
   const waits: Record<string, BotItemEventRecord> = {}
   const questionIds = new Set(items.flatMap((item) => item.questionEvent ?? []))
   const waitIds = items.flatMap((item) => (item.status === 'waiting' ? (item.waitEvent ?? []) : []))
-  for (const row of db
-    .prepare(
-      `SELECT ${columns.event} FROM item_events WHERE id IN (SELECT value FROM json_each(?))`
-    )
-    .all(JSON.stringify([...questionIds, ...waitIds]))) {
-    const event = eventRecordOf(row)
-    ;(questionIds.has(event.id) ? questions : waits)[event.itemUid] = event
+  const eventIds = [...questionIds, ...waitIds]
+  if (eventIds.length > 0) {
+    for (const row of db
+      .prepare(
+        `SELECT ${columns.event} FROM item_events WHERE id IN (SELECT value FROM json_each(?))`
+      )
+      .all(JSON.stringify(eventIds))) {
+      const event = eventRecordOf(row)
+      ;(questionIds.has(event.id) ? questions : waits)[event.itemUid] = event
+    }
   }
   const waitingAsks: Record<string, string> = {}
   for (const item of withWaitingAsks ? items : []) {

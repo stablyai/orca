@@ -28,6 +28,7 @@ import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 import { addOrKeepWslHost } from './wsl-host-registration'
 import { connectWslHostForUser } from './wsl-host-user-connect'
 import { WslHostStatusBoard } from './wsl-host-status-board'
+import { WslHostVisibleWork } from './wsl-host-visible-work'
 import { withWslHostIds } from './wsl-host-records'
 import { wslHolderKeepPolicy } from './wsl-orphan-holder-release'
 import { removeWslHostServer } from './wsl-host-removal'
@@ -37,7 +38,7 @@ export class WslHostService {
   private connector: WslHostConnector | null = null
   private readonly board = new WslHostStatusBoard((status) => this.deps.publish(status))
   private readonly adding = new Map<string, Promise<WslHostAddResult>>()
-  private visible = new Set<string>()
+  private readonly visible = new WslHostVisibleWork(this.board, () => this.connector)
   private readonly parked = new Set<string>()
   private readonly removing = new Set<string>()
   private readonly readyGenerations = new Map<string, number>()
@@ -286,9 +287,7 @@ export class WslHostService {
   }
 
   /** Hosts with open work across windows; this never connects anything by itself. */
-  setVisibleWork(environmentIds: readonly string[]): void {
-    this.visible = new Set(environmentIds.filter((id) => !this.removing.has(id)))
-  }
+  readonly setVisibleWork = (ids: readonly string[]): void => this.visible.set(ids, this.removing)
 
   async hasUserVisibleWork(distro: string): Promise<boolean> {
     const record = await this.recordForDistro(distro)

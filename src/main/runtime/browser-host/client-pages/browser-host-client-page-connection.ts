@@ -21,7 +21,7 @@ export function requireBrowserClientPageConnection(
   dependencies: {
     authorityRuntimeId: string
     authorityEpoch: string
-    leasesByClientId: Map<string, BrowserHostLeaseState>
+    leasesByKey: Map<string, BrowserHostLeaseState>
     pagePlacements: BrowserHostPagePlacementRegistry
   }
 ): RuntimeBrowserClientPlacement {
@@ -43,7 +43,7 @@ export function requireBrowserClientPageConnection(
   }
   const state = requireBrowserHostLeaseState(
     dependencies.authorityEpoch,
-    dependencies.leasesByClientId,
+    dependencies.leasesByKey,
     {
       authorityEpoch: dependencies.authorityEpoch,
       browserHostClientId: input.placement.browserHostClientId,

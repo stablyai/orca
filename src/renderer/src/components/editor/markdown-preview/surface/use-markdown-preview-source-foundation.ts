@@ -200,7 +200,11 @@ export function useMarkdownPreviewSourceFoundation({
   const editorFontSize = computeEditorFontSize(14, editorFontZoomLevel)
   const isDark = useDocumentDarkTheme()
 
-  const renderedContent = usePreserveSectionDuringExternalEdit(content, bodyRef)
+  const { renderedContent, readingPositionRef } = usePreserveSectionDuringExternalEdit(
+    content,
+    bodyRef,
+    rootRef
+  )
 
   useEffect(() => {
     if (!prewarmImages || exceedsMarkdownRichModeSizeLimit(renderedContent)) {
@@ -255,6 +259,7 @@ export function useMarkdownPreviewSourceFoundation({
     editorFontSize,
     isDark,
     renderedContent,
+    readingPositionRef,
     resolvedSourceRuntimeEnvironmentId
   }
 }

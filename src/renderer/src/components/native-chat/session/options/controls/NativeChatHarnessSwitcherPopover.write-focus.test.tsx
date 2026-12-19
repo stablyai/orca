@@ -83,6 +83,9 @@ function LiveWriteHarness({
       await new Promise<void>((resolve) =>
         writes.push(() => {
           settle(id, value)
+          if (id === 'model') {
+            settle('effort', 'medium')
+          }
           resolve()
         })
       )
@@ -197,4 +200,16 @@ it('holds a model pick during an effort write and still writes the next effort s
     ['effort', 'medium'],
     ['effort', 'high']
   ])
+})
+
+it('uses the effort reported after a model switch for the next step in the open picker', async () => {
+  const writes: (() => void)[] = []
+  const onSet = vi.fn()
+  render(<LiveWriteHarness writes={writes} onSet={onSet} />)
+  await act(async () => fireEvent.click(screen.getByRole('option', { name: 'Opus 5.5' })))
+  await act(async () => writes.shift()?.())
+  const slider = screen.getByRole('slider', { name: 'Effort' })
+  expect(slider.getAttribute('aria-valuetext')).toBe('Medium')
+  await act(async () => fireEvent.keyDown(slider, { key: 'ArrowRight' }))
+  expect(onSet).toHaveBeenLastCalledWith('effort', 'high')
 })

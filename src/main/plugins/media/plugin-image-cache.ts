@@ -213,11 +213,20 @@ export class PluginImageCache {
   }
 
   /** The bytes and MIME type for a hash, re-verified on every read. */
-  async get(sha256: string): Promise<{ bytes: Buffer; mimeType: string } | null> {
+  async get(
+    sha256: string,
+    missing?: Set<string>
+  ): Promise<{ bytes: Buffer; mimeType: string } | null> {
     if (!SHA256_HEX_PATTERN.test(sha256)) {
       return null
     }
-    const bytes = await readFile(join(this.directory, sha256)).catch(() => null)
+    const bytes = await readFile(join(this.directory, sha256)).catch((error: unknown) => {
+      // Only remember confirmed misses so a later batch can retry transient read errors.
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+        missing?.add(sha256)
+      }
+      return null
+    })
     if (!bytes || sha256Hex(bytes) !== sha256) {
       return null
     }

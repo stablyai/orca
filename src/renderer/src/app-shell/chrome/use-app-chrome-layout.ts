@@ -180,7 +180,12 @@ export function useAppChromeLayout() {
       // Tab strips start right of the rail, so they only reserve the header's overhang past it.
       collapsedSidebarHeaderWidth: effectiveCollapsedSidebarHeaderWidth,
       creationLayoutActive,
-      hasActiveWorktree,
+      showLanding:
+        activeView === 'terminal' &&
+        !hasActiveWorktree &&
+        !creationLayoutActive &&
+        !workspaceWindowMode &&
+        !botWindowMode,
       isFullScreen,
       leftSidebarStyle,
       leftTitlebarChromeLayout,

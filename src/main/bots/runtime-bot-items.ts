@@ -7,6 +7,7 @@ import type { RuntimeStore } from '../runtime/construction/runtime-store-contrac
 import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { BotItemsHost, type BotItemsHostDeps } from './bot-items-runtime'
+import { installBotItemSlackQuestionCardsReader } from './bot-item-question-origin-card'
 import { BotItemNumbers } from './bot-item-numbers'
 import {
   disposePrRefreshPool,
@@ -32,6 +33,10 @@ export function runtimeBotItems(runtime: {
   numbers: BotItemNumbers
   refreshPrState: (ref: string, signal?: AbortSignal) => Promise<LivePrCheckResult | null>
 } {
+  const readSlackQuestionCards = () =>
+    runtime.store()?.getSettings?.()?.experimentalSlackQuestionCards === true
+  installBotItemSlackQuestionCardsReader(readSlackQuestionCards)
+  runtime.db.setSlackIntentsEnabledReader(readSlackQuestionCards)
   const rootOf = (sessionId: string) => {
     const records = readAgentSessionRecordStore()
     return records && isOrcaSessionId(sessionId)

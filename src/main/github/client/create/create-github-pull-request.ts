@@ -21,8 +21,9 @@ import {
 } from '../../../source-control/hosted-review-git-options'
 import { getOriginGitHubApiRepository } from '../../repositories/github-api-repository-remote-probe'
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
+import { readHostedReviewTemplate } from '../../../source-control/pull-request-template'
 import { classifyCreatePRError, parseCreatePRPayload } from './create-pr-error-classification'
-import { findOpenPRByHeadBase, readPullRequestTemplate } from './pull-request-template'
+import { findOpenPRByHeadBase } from './pull-request-template'
 
 export async function createGitHubPullRequest(
   repoPath: string,
@@ -88,7 +89,7 @@ export async function createGitHubPullRequest(
       try {
         const body =
           input.useTemplate && !input.body?.trim()
-            ? await readPullRequestTemplate(repoPath, connectionId)
+            ? await readHostedReviewTemplate(repoPath, connectionId, 'github')
             : (input.body ?? '')
         const createArgs = [
           'pr',

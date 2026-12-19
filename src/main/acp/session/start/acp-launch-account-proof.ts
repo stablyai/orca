@@ -5,13 +5,17 @@ import type { AcpStructuredConnection } from '../../process/acp-structured-conne
 
 export function acpLaunchAccountProof(
   launch: AcpStructuredLaunch,
-  kept: AcpStructuredConnection['kept']
+  kept: AcpStructuredConnection['kept'],
+  keptAccountKey?: string
 ): AgentSessionLaunchAccountProof {
   const launchHome = launch.spec.account.recordsLaunchHome ? launch.accountHome : undefined
   const movedHome = launch.launchedAccountHome
   const moved = movedHome ? { movedAccountHome: movedHome } : {}
   return kept
-    ? { kind: 'kept' }
+    ? {
+        kind: 'kept',
+        ...(launch.spec.launchAccount && keptAccountKey !== undefined ? { keptAccountKey } : {})
+      }
     : launchHome && !isLegacyAgentSessionAccountHome(launchHome)
       ? {
           kind: 'fresh',

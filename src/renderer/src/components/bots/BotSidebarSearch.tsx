@@ -5,13 +5,12 @@ import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { botRefKey } from '@/lib/bot-hosts'
 import { holdSidebarBotsHeightForSearch } from '@/components/sidebar/SidebarBotsSplit'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { createBotSidebarSearchIndex } from '../../../../shared/bots/bot-sidebar-search'
-import { buildByIdIndex } from '../../../../shared/collections/first-row-by-id-index'
 import { getBotPurpose, useBotPurposeReader } from './bot-purpose-cache'
 import { refreshBotPurposes, useKnownBotPurposes } from './use-bot-purposes'
 import {
@@ -22,7 +21,7 @@ import {
 } from './BotSearchResultRow'
 import { useBotSearchViewport } from './use-bot-search-viewport'
 import { setBotSidebarSearchHasQuery } from './reveal-bot-sidebar-row'
-import { appStoreActions } from '@/store/actions'
+import { BotSidebarFilterHint } from './BotSidebarFilterHint'
 import type { BotSidebarSearchState } from './use-bot-sidebar-search'
 
 // Debounce what a screen reader hears, not the filtering, so typing isn't read out letter by letter.
@@ -42,7 +41,7 @@ export function BotSidebarSearchButton({
   const label = t('bots.search.open', 'Search bots')
   return (
     // No tooltip while open, so it never covers the field.
-    <Tooltip open={open ? false : undefined}>
+    <Tooltip>
       <TooltipTrigger asChild>
         <Button
           ref={buttonRef}
@@ -59,9 +58,11 @@ export function BotSidebarSearchButton({
           <Search className="size-3.5" strokeWidth={2.25} />
         </Button>
       </TooltipTrigger>
-      <TooltipContent side="bottom" sideOffset={6}>
-        {label}
-      </TooltipContent>
+      {!open ? (
+        <TooltipContent side="bottom" sideOffset={6}>
+          {label}
+        </TooltipContent>
+      ) : null}
     </Tooltip>
   )
 }
@@ -90,7 +91,6 @@ export function BotSidebarSearchHost({
 }): React.JSX.Element {
   const { open, showingResults, setHasQuery, regionRef, select, supersede, cancel } = search
   const { menuActions, shareDialog } = useBotSearchMenuActions(panel)
-  const botsById = useMemo(() => buildByIdIndex(panel.bots), [panel.bots])
   // Cmd+K leaves the list alone while it is hidden behind results.
   useEffect(() => {
     setBotSidebarSearchHasQuery(showingResults)
@@ -139,7 +139,7 @@ export function BotSidebarSearchHost({
         <BotSidebarSearchPanel
           entries={panel.entries}
           allEntries={panel.allEntries}
-          botsById={botsById}
+          bots={panel.bots}
           onSelect={select}
           onSupersede={supersede}
           menuActions={menuActions}
@@ -162,13 +162,13 @@ export function BotSidebarSearchHost({
 function BotSidebarSearchPanel({
   entries,
   allEntries,
-  botsById,
+  bots,
   onSelect,
   onSupersede,
   menuActions,
   onHasQueryChange
 }: Pick<SearchPanelProps, 'entries' | 'allEntries'> & {
-  botsById: ReadonlyMap<string, Bot>
+  bots: readonly Bot[]
   onSelect: BotSidebarSearchState['select']
   onSupersede: BotSidebarSearchState['supersede']
   menuActions: BotSearchResultMenuActions
@@ -182,7 +182,14 @@ function BotSidebarSearchPanel({
     'botSidebarView',
     (botSidebarView) => botSidebarView.hidePausedBots
   )
-  const setView = appStoreActions.setBotSidebarView
+  const otherFilters = useAppStoreFields(
+    ['botSidebarView', 'botsVisibleHostIds'],
+    (s) =>
+      s.botsVisibleHostIds !== null ||
+      s.botSidebarView.hideSleepingBots ||
+      s.botSidebarView.hidePoppedOutBots ||
+      s.botSidebarView.hideSharedBots
+  )
   const readRowPurpose = useBotPurposeReader()
   const hasQuery = query.trim() !== ''
   const rosterPurposes = useKnownBotPurposes()
@@ -232,7 +239,7 @@ function BotSidebarSearchPanel({
   const first = result.matches[0]
   // Nothing to list: the no-match line fills the held box under the field, centered in it.
   const empty = hasQuery && result.matches.length === 0
-
+  const paused = result.hiddenPausedMatches > 0
   return (
     <div
       // The split holds the section's height: a field-only panel must not shrink, or the field spills onto the list.
@@ -253,6 +260,7 @@ function BotSidebarSearchPanel({
           aria-label={label}
           placeholder={label}
           density="compact"
+          focusFeedback="border"
           inset="leadingIcon"
           adornment={hasQuery ? 'trailing' : 'none'}
           className="[&::-webkit-search-cancel-button]:hidden"
@@ -310,55 +318,21 @@ function BotSidebarSearchPanel({
               match={match}
               // A name match still shows what the bot is for, as its row does.
               purposeLine={match.purpose ? null : readPurpose(match.entry)}
-              botsById={botsById}
+              bots={bots}
               onSelect={onSelect}
               menuActions={menuActions}
             />
           ))}
-          {/* The message wraps rather than truncates, so a long translation at the narrowest sidebar
-              still says why the list is empty; each "· action" pair wraps as one. */}
-          {result.matches.length === 0 && result.hiddenPausedMatches === 0 ? (
-            <div className="flex flex-wrap items-center gap-x-1 px-3 py-1 text-xs text-muted-foreground">
-              <span className="min-w-0 break-words">
-                {t('bots.search.noMatches', 'No matches')}
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span aria-hidden="true">·</span>
-                <Button type="button" variant="link" size="inlineText" onClick={clear}>
-                  {t('bots.search.clear', 'Clear search')}
-                </Button>
-              </span>
-            </div>
-          ) : null}
-          {result.hiddenPausedMatches > 0 ? (
-            <div className="flex flex-wrap items-center gap-x-1 px-3 py-1 text-xs text-muted-foreground">
-              <span className="min-w-0 break-words">
-                {t('bots.search.pausedMatches', '{{count}} paused matches', {
-                  count: result.hiddenPausedMatches,
-                  defaultValue_one: '{{count}} paused match'
-                })}
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span aria-hidden="true">·</span>
-                <Button
-                  type="button"
-                  variant="link"
-                  size="inlineText"
-                  aria-label={t('bots.search.showPaused', 'Show paused bots')}
-                  onClick={() => setView({ hidePausedBots: false })}
-                >
-                  {t('bots.search.show', 'Show')}
-                </Button>
-              </span>
-              {result.matches.length === 0 ? (
-                <span className="inline-flex items-center gap-1">
-                  <span aria-hidden="true">·</span>
-                  <Button type="button" variant="link" size="inlineText" onClick={clear}>
-                    {t('bots.search.clear', 'Clear search')}
-                  </Button>
-                </span>
-              ) : null}
-            </div>
+          {empty || paused ? (
+            <BotSidebarFilterHint
+              focusRef={inputRef}
+              search={{
+                empty,
+                pausedMatches: result.hiddenPausedMatches,
+                hasOtherFilters: otherFilters && entries.length < allEntries.length,
+                clearSearch: clear
+              }}
+            />
           ) : null}
         </div>
       ) : null}

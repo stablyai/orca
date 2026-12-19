@@ -53,6 +53,7 @@ export async function launchAgentInWebHostTab(args: {
   viewMode?: Tab['viewMode']
   /** False opens the host's tab without selecting it. */
   activate?: boolean
+  autoFocus?: boolean
   onPromptDelivered?: () => void
   selectWorktree?: boolean
   isCancelled?: () => boolean
@@ -117,6 +118,7 @@ export async function launchAgentInWebHostTab(args: {
       ...(args.trustWorktreeId ? { trustWorktreeId: args.trustWorktreeId } : {}),
       targetGroupId: groupId,
       activate: args.activate !== false,
+      autoFocus: args.autoFocus,
       ...(args.activate === false ? { selectWorktree: false } : {}),
       ...(args.selectWorktree !== undefined ? { selectWorktree: args.selectWorktree } : {}),
       ...(cwd?.trim() ? { cwd } : {}),

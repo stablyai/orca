@@ -5,15 +5,24 @@ import {
   startWindowsPluginWorkerParentWatchdog
 } from './child-runtime/plugin-worker-parent-watchdog'
 import { registerPluginWorkerSourceHooks } from './child-runtime/plugin-worker-source-hooks'
-import { pluginWorkerFatal } from '../../../shared/plugins/workers/plugin-host-protocol'
+import {
+  PLUGIN_HOST_STRUCTURED_IPC_ENV,
+  pluginWorkerFatal
+} from '../../../shared/plugins/workers/plugin-host-protocol'
 import { pluginError, type PluginEnvelope } from '../../../shared/plugins/frames/plugin-protocol'
+import {
+  decodeStructuredValue,
+  encodeStructuredValue
+} from '../../../shared/runtime/structured-json-codec'
 
 const PARENT_GONE_ERROR = pluginError('unavailable', 'Orca is no longer running')
+const useStructuredJson = process.env[PLUGIN_HOST_STRUCTURED_IPC_ENV] === '1'
+delete process.env[PLUGIN_HOST_STRUCTURED_IPC_ENV]
 
 function sendToParent(message: PluginEnvelope): void {
   // Why a callback: without one, a send to a dead parent (a closed channel, or EPIPE before IPC
   // reports the disconnect) emits an uncaught 'error' that kills a deactivating worker.
-  process.send?.(message, (error) => {
+  process.send?.(useStructuredJson ? encodeStructuredValue(message) : message, (error) => {
     if (error) {
       // Fail host calls nobody will answer, so cleanup after an awaited `orca` call still runs.
       runtime.failPendingHostCalls(PARENT_GONE_ERROR)
@@ -69,9 +78,17 @@ if (process.platform === 'win32' && process.env[PLUGIN_WORKER_PARENT_WATCHDOG_EN
 }
 
 process.on('message', (raw: unknown) => {
+  let message: unknown = raw
+  if (useStructuredJson) {
+    try {
+      message = decodeStructuredValue(raw)
+    } catch {
+      return
+    }
+  }
   if (parentWatchdogReady) {
-    void parentWatchdogReady.then(() => runtime.handleMessage(raw))
+    void parentWatchdogReady.then(() => runtime.handleMessage(message))
   } else {
-    void runtime.handleMessage(raw)
+    void runtime.handleMessage(message)
   }
 })

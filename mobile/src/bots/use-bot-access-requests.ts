@@ -13,6 +13,7 @@ export type BotAccessRequests = {
   requests: readonly ConnectorAccessRequest[]
   /** How many reads have landed, so a reader can wait for one that started after it asked. */
   reads: number
+  readFailed: boolean
   deciding: boolean
   /** Resolves whether the host took it; a refusal says why in a toast. */
   decide: (request: ConnectorAccessRequest, decision: BotAccessDecision) => Promise<boolean>
@@ -35,6 +36,7 @@ export function useBotAccessRequests({
   const t = useMobileTranslation()
   const [requests, setRequests] = useState<readonly ConnectorAccessRequest[]>(NONE)
   const [deciding, setDeciding] = useState(false)
+  const [readFailed, setReadFailed] = useState(false)
   const [reads, setReads] = useState(0)
   // Answered here: a read that started before the host saved it must not bring it back, as on the desktop.
   const answered = useRef(new Set<string>())
@@ -51,7 +53,11 @@ export function useBotAccessRequests({
     void (async () => {
       const read = await readHostAccessRequests(client)
       // A failed read keeps the last rows.
-      if (current && read) {
+      if (!current) {
+        return
+      }
+      setReadFailed(read === null)
+      if (read) {
         setRequests(
           read.filter(
             (request) => request.botId === botId && !answered.current.has(request.requestId)
@@ -92,5 +98,5 @@ export function useBotAccessRequests({
     [client, showToast, refreshRoute, t]
   )
 
-  return botId ? { requests, reads, deciding, decide } : null
+  return botId ? { requests, reads, readFailed, deciding, decide } : null
 }

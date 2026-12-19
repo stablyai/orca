@@ -17,6 +17,7 @@ export type MarkdownPreviewBlock = {
   anchors: string[]
   sourceLine: number | null
   sourceColumn?: number
+  contentSignature?: string
   sourceEndLine: number | null
 }
 export type MarkdownPreviewDocument = {

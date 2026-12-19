@@ -1,4 +1,4 @@
-import { editorTabRetirement } from '../editor/tabs/editor-tab-retirement'
+import { editorTabRetirement, shouldRememberEditorTab } from '../editor/tabs/editor-tab-retirement'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../types'
 import {
@@ -295,12 +295,10 @@ function reopenChatTab(worktreeId: string, sessionId: string, agent: TuiAgent): 
     )
 }
 
-/** As the window's own reopen list: an unedited untitled placeholder or a rendered preview is not kept. */
 function editorTabReopenRecord(
   state: Pick<AppState, 'openFiles' | 'editorDrafts'>,
   tab: Pick<Tab, 'entityId'>
 ): 'user' | 'cleanup' {
   const file = state.openFiles.find((entry) => entry.id === tab.entityId)
-  const placeholder = file?.isUntitled && !file.isDirty && !state.editorDrafts[file.id]
-  return placeholder || file?.mode === 'markdown-preview' ? 'cleanup' : 'user'
+  return file && !shouldRememberEditorTab(file, state.editorDrafts) ? 'cleanup' : 'user'
 }

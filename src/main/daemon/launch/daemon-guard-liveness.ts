@@ -1,0 +1,149 @@
+import {
+  sameEndpointIdentity,
+  type DaemonPidOwner
+} from '../endpoint/identity/daemon-endpoint-incarnation'
+import * as incarnationEvidence from '../endpoint/identity/daemon-incarnation-evidence'
+import { readProcessCommandLine } from '../endpoint/identity/daemon-process-inspection'
+import * as endpointProbe from '../endpoint/publication/daemon-endpoint-probe'
+import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
+import { assertNoLiveGuardBeforeSpawn } from './daemon-preflight-guard'
+import { isTargetDaemonProcessExited } from './daemon-process-exit-probe'
+import type { OnIncumbentReplacedCallback } from './daemon-spawner-types'
+
+/** `unverifiable` delays a launch; only `live` (this exact incarnation, proven by argv and start time) vetoes it. */
+export type DaemonGuardLiveness = 'exited' | 'live' | 'unverifiable'
+
+// Matches the daemon's own shutdown drain, the only reason a live owner lacks an endpoint.
+export const UNVERIFIABLE_GUARD_GRACE_MS = 5_000
+const GUARD_POLL_MS = 100
+const DAEMON_ARGV_MARKERS = ['daemon-entry', 'daemon-relay-entry', 'orca-terminal-host']
+
+function argvLaunchNonce(commandLine: string): string | null {
+  const args = commandLine.split(commandLine.includes('\0') ? '\0' : /\s+/)
+  const index = args.indexOf('--launch-nonce')
+  return index === -1 ? null : (args[index + 1] ?? null)
+}
+
+/** A signal-live PID proves nothing: the OS hands a dead daemon's PID to unrelated processes. */
+export async function inspectGuardOwnerLiveness(
+  owner: DaemonPidOwner,
+  socketPath: string,
+  tokenPath: string
+): Promise<DaemonGuardLiveness> {
+  if (isTargetDaemonProcessExited(owner.pid, owner)) {
+    return 'exited'
+  }
+  const { pid, startedAtMs, launchNonce } = owner
+  let commandLine: string | undefined
+  const evidence = await incarnationEvidence.probeDaemonProcessIdentity(
+    startedAtMs === null || !launchNonce ? null : { identity: { pid, startedAtMs, launchNonce } },
+    { socketPath, tokenPath },
+    {
+      readCommandLine: async (target, platform) => {
+        commandLine = await readProcessCommandLine(target, platform)
+        return commandLine
+      }
+    }
+  )
+  if (evidence.state !== 'unknown') {
+    return evidence.state === 'present' ? 'live' : 'exited'
+  }
+  if (evidence.reason !== 'command_line_mismatch' || commandLine === undefined) {
+    return 'unverifiable'
+  }
+  // A handed-over daemon keeps its staged paths in argv, so only its nonce ties it to this incarnation.
+  const nonce = argvLaunchNonce(commandLine)
+  if (nonce !== null) {
+    return nonce === launchNonce ? 'live' : 'exited'
+  }
+  const argv = commandLine
+  return DAEMON_ARGV_MARKERS.some((marker) => argv.includes(marker)) ? 'unverifiable' : 'exited'
+}
+
+/** A timed-out exit wait may defer to the identity-based preflight only while nothing can serve the endpoint. */
+export async function deferUnexitedOwnerToPreflight(
+  status: 'replaced' | 'timeout',
+  socketPath: string,
+  replacedMessage: string
+): Promise<{ cleaned: false; killedCount: 0 }> {
+  if (status === 'replaced') {
+    throw new DaemonEndpointOwnershipError(replacedMessage)
+  }
+  if (!endpointProbe.endpointIsProvenDead(await endpointProbe.probeSocketConnect(socketPath))) {
+    throw new DaemonEndpointOwnershipError(
+      'Daemon cleanup aborted: could not verify the terminal daemon endpoint'
+    )
+  }
+  return { cleaned: false, killedCount: 0 }
+}
+
+/**
+ * Resolve every known owner before a cold spawn. An exited or recycled PID releases at once; an
+ * owner that cannot be verified is released once the endpoint has stayed proven dead for the grace.
+ */
+export async function settleLaunchGuardsBeforeSpawn(params: {
+  getKnownOwner: (() => DaemonPidOwner | null) | undefined
+  onIncumbentReplaced?: OnIncumbentReplacedCallback
+  socketPath: string
+  tokenPath: string
+  signal?: AbortSignal
+  graceMs?: number
+}): Promise<DaemonPidOwner[]> {
+  const settled: DaemonPidOwner[] = []
+  const { getKnownOwner, socketPath, tokenPath } = params
+  if (!getKnownOwner) {
+    return settled
+  }
+  const graceDeadlineMs = Date.now() + (params.graceMs ?? UNVERIFIABLE_GUARD_GRACE_MS)
+  for (let i = 0; i < 64; i++) {
+    const guard = getKnownOwner()
+    if (!guard || settled.some((prev) => sameEndpointIdentity(prev, guard))) {
+      break
+    }
+    let liveness = await inspectGuardOwnerLiveness(guard, socketPath, tokenPath)
+    while (liveness !== 'exited') {
+      params.signal?.throwIfAborted()
+      // Time may resolve an unprovable owner only while nothing can be serving on the endpoint.
+      if (!endpointProbe.endpointIsProvenDead(await endpointProbe.probeSocketConnect(socketPath))) {
+        throw new DaemonEndpointOwnershipError(
+          'Daemon replacement aborted: a newer live daemon was observed during startup'
+        )
+      }
+      if (Date.now() >= graceDeadlineMs) {
+        break
+      }
+      await new Promise((resolve) => setTimeout(resolve, GUARD_POLL_MS))
+      liveness = await inspectGuardOwnerLiveness(guard, socketPath, tokenPath)
+    }
+    if (liveness === 'live') {
+      throw new DaemonEndpointOwnershipError(
+        'Daemon replacement aborted: the existing daemon is still running without its endpoint'
+      )
+    }
+    settled.push(guard)
+    params.onIncumbentReplaced?.(guard, { confirmedAbsentOnly: true })
+  }
+  return settled
+}
+
+/** Async settlement for the owners known before a spawn, plus the synchronous last-instant recheck. */
+export function createLaunchGuard(
+  paths: { socketPath: string; tokenPath: string },
+  getKnownOwner: (() => DaemonPidOwner | null) | undefined,
+  onIncumbentReplaced?: OnIncumbentReplacedCallback,
+  signal?: AbortSignal
+) {
+  let settled: DaemonPidOwner[] = []
+  return {
+    settle: async (): Promise<void> => {
+      settled = await settleLaunchGuardsBeforeSpawn({
+        ...paths,
+        getKnownOwner,
+        onIncumbentReplaced,
+        signal
+      })
+    },
+    assertNoLive: (): void =>
+      assertNoLiveGuardBeforeSpawn(getKnownOwner, onIncumbentReplaced, settled)
+  }
+}

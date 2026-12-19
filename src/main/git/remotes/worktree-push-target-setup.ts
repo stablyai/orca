@@ -5,6 +5,7 @@ import {
 } from '../../../shared/git/remotes/git-remote-url-index'
 import { resolveConfiguredRemoteBranchName } from '../refs/snapshot/branch-ref-snapshot-data'
 import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
+import { canonicalHostedReviewBranchIdentity } from '../../../shared/worktree/hosted-review/hosted-review-links'
 import { probeExactRefs, probeExactRefsViaForEachRef } from '../refs/resolution/exact-ref-probe'
 import { sameGitHubRemoteUrl, type GitRemoteExec } from './worktree-push-target-cleanup'
 import { parseGitHubRemoteIdentity } from '../../github/repositories/github-remote-identity-parsing'
@@ -230,7 +231,12 @@ export async function restoreUpstreamAfterMaterialize(
     return target
   }
   const checkedOutBranch = await resolveCheckedOutBranchName(execGit, worktreePath)
-  if (!checkedOutBranch) {
+  if (
+    !checkedOutBranch ||
+    (target.localBranchName &&
+      canonicalHostedReviewBranchIdentity(checkedOutBranch) !==
+        canonicalHostedReviewBranchIdentity(target.localBranchName))
+  ) {
     return target
   }
   return configureCreatedWorktreePushTargetWithExec(execGit, worktreePath, checkedOutBranch, target)

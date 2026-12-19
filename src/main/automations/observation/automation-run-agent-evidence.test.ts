@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import {
+  captureRunAgentTurn,
   judgeHeldRunTurn,
   runAgentTurn,
   type AutomationRunAgentEvidence
@@ -70,8 +71,34 @@ describe('automation run observation for monitoring turns', () => {
       errorCode: 'agentInterrupted'
     })
     expect(runAgentTurn(evidence, run, SENT_AT)).toEqual({
+      doneAt: SENT_AT + 1_000,
       interrupted: true,
       reply: { text: 'partial answer', truncated: false }
     })
   })
+})
+
+it('keeps the newest finished turn when its row clears before an older login failure', () => {
+  const rows = [
+    {
+      agentType: 'claude',
+      state: 'done',
+      stateStartedAt: SENT_AT + 1,
+      mainAgent: {
+        state: 'done',
+        stateStartedAt: SENT_AT + 1,
+        outcome: 'failure',
+        failure: { error: 'authentication_failed', message: 'Not logged in · Please run /login' }
+      }
+    },
+    { state: 'done', stateStartedAt: SENT_AT + 2, lastAssistantMessage: 'Finished' }
+  ] satisfies Parameters<typeof makeEvidence>[0]
+  const watch = captureRunAgentTurn(makeEvidence(rows), makeRun(), SENT_AT)
+  rows.pop()
+  expect(watch.turn()).toEqual({
+    doneAt: SENT_AT + 2,
+    interrupted: false,
+    reply: { text: 'Finished', truncated: true }
+  })
+  watch.stop()
 })

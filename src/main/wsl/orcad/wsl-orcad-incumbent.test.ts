@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { emptyOrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record'
 import { CURRENT_ORCAD_DAEMON_PROTOCOL } from '../../managed-server/activation/orcad-daemon-protocol-crossing'
 import { planOrcadUpdate } from '../../managed-server/activation/orcad-update-plan'
+import { OrcadLaunchBlockedError } from '../../managed-server/activation/orcad-launch-blocked'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { readWslOrcadIncumbent, type WslOrcadIncumbentDependencies } from './wsl-orcad-incumbent'
 
@@ -12,7 +13,10 @@ const record = {
 }
 
 // The wake outcomes that leave the incumbent stopped and uncounted.
-type Wake = { outcome: 'unverifiable' } | { outcome: 'fenced' }
+type Wake =
+  | { outcome: 'unverifiable' }
+  | { outcome: 'fenced' }
+  | { outcome: 'recovery-refused'; reason: string; launchBlocked: OrcadLaunchBlockedError }
 
 async function incumbentAfterWake(wake: Wake) {
   const census = vi.fn<WslOrcadIncumbentDependencies['census']>()
@@ -66,6 +70,13 @@ describe('readWslOrcadIncumbent when the incumbent cannot be woken', () => {
   it('names a held activation lock', async () => {
     const incumbent = await incumbentAfterWake({ outcome: 'fenced' })
     expect(incumbent.census.unansweredBecause).toContain('activation lock')
+  })
+
+  it('carries a recovery the slot guard refused', async () => {
+    const s2 = new OrcadLaunchBlockedError('S2', false, { context: 'recovery' })
+    const wake = { outcome: 'recovery-refused', reason: s2.message, launchBlocked: s2 } as const
+    const incumbent = await incumbentAfterWake(wake)
+    expect(incumbent.launchBlocked).toBe(s2)
   })
 })
 
@@ -141,6 +152,29 @@ describe('readWslOrcadIncumbent when waking the incumbent fails', () => {
     const recounted = await incumbent.recount()
     expect(recounted.incumbentStopped).toBeUndefined()
     expect(plan(recounted, [])).toMatchObject({ action: 'defer' })
+  })
+
+  // #72806 QA: an update deferred over the refused incumbent must keep the refusal's verdict.
+  it('carries a slot guard refusal, worded once, to the deferral', async () => {
+    const s2 = new OrcadLaunchBlockedError('S2', false)
+    const incumbent = await failedWake(async () => true, s2)
+    expect(incumbent.launchBlocked).toBe(s2)
+    expect(incumbent.census.unansweredBecause).toBe(s2.message)
+  })
+
+  it.each([
+    ['cannot be proven stopped', async () => false],
+    [
+      'stop proof fails',
+      async (): Promise<boolean> => {
+        throw new Error('probe UNKNOWN')
+      }
+    ]
+  ] as const)('carries the refusal when the slot %s', async (_case, provenStopped) => {
+    const s2 = new OrcadLaunchBlockedError('S2', false)
+    const incumbent = await failedWake(provenStopped, s2)
+    expect(incumbent.launchBlocked).toBe(s2)
+    expect(incumbent.census.unansweredBecause).toBe(s2.message)
   })
 
   // The launch error carries an orcad.log tail; that must not reach the deferral reason or the UI.

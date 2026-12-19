@@ -47,7 +47,7 @@ export function createReadOwner(
     initialSnapshot
   })
   const { getWorkingSnapshot, trimUnusedHistory } = store
-  const { beginStaging, releaseStaging, apply } = createReadOwnerStaging({
+  const { beginStaging, releaseStaging, apply, waitForStaging } = createReadOwnerStaging({
     sessionId,
     store,
     flushPending: () => transport.flushPending()
@@ -57,18 +57,17 @@ export function createReadOwner(
     () => getWorkingSnapshot().state,
     () => deleteIfUnused()
   )
-  const observePRLinks = target
-    ? createStructuredAgentSessionPRLinkObserver(sessionId, target)
-    : () => {}
-
   const commandCredit = createReadOwnerCommandCredit(store.markStale)
   const transport = createReadOwnerTransport(target, sessionId, {
     getSnapshot: getWorkingSnapshot,
-    getReplyText: () => replyTextInterest.replyText,
+    getReplyTextInterest: () => replyTextInterest,
     apply,
+    waitForStaging,
     setProviderSession: store.setProviderSession,
     commandListeners,
-    observePRLinks,
+    observePRLinks: target
+      ? createStructuredAgentSessionPRLinkObserver(sessionId, target)
+      : () => {},
     commandCredit,
     invalidateOlderPages: store.invalidateOlderPages
   })

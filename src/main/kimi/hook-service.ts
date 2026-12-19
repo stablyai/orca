@@ -40,7 +40,7 @@ import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scrip
 import {
   applyManagedKimiHooks,
   KIMI_HOOK_EVENTS,
-  readManagedKimiHookEvents,
+  inspectManagedKimiHooks,
   removeManagedKimiHooks
 } from './kimi-hook-config-toml'
 
@@ -130,6 +130,29 @@ function readConfigToml(configPath: string): string | null {
   }
 }
 
+// An open value can hide an older block or swallow a new one until the file is repaired.
+function checkedKimiConfig(
+  configPath: string,
+  text: string | null
+): { text: string; events: Set<string> } | AgentHookInstallStatus {
+  const hooks = text === null ? null : inspectManagedKimiHooks(text, isManagedKimiCommand)
+  if (text !== null && hooks?.complete && !hooks.unsafe) {
+    return { text, events: hooks.events }
+  }
+  return {
+    agent: 'kimi',
+    state: 'error',
+    configPath,
+    managedHooksPresent: hooks?.present ?? false,
+    detail:
+      text === null
+        ? 'Could not read Kimi config.toml'
+        : hooks?.unsafe
+          ? 'Could not safely update a hand-edited Orca hook. Check its [[hooks]] table in config.toml.'
+          : 'Could not verify Kimi hooks. Close the unfinished string or array in config.toml and try again.'
+  }
+}
+
 // Atomic replacement protects interrupted writes; a rolling backup permits recovery.
 function writeConfigToml(configPath: string, text: string): void {
   const dir = dirname(configPath)
@@ -194,33 +217,25 @@ export class KimiHookService {
 
   getStatus(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const text = readConfigToml(configPath)
-    if (text === null) {
-      return {
-        agent: 'kimi',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not read Kimi config.toml'
-      }
+    const config = checkedKimiConfig(configPath, readConfigToml(configPath))
+    if (!('text' in config)) {
+      return config
     }
-    return buildStatus(readManagedKimiHookEvents(text, isManagedKimiCommand), configPath)
+    return buildStatus(config.events, configPath)
   }
 
   install(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const text = readConfigToml(configPath)
-    if (text === null) {
-      return {
-        agent: 'kimi',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not read Kimi config.toml'
-      }
+    const config = checkedKimiConfig(configPath, readConfigToml(configPath))
+    if (!('text' in config)) {
+      return config
     }
     const scriptPath = getManagedScriptPath()
-    const next = applyManagedKimiHooks(text, getManagedCommand(scriptPath), isManagedKimiCommand)
+    const next = applyManagedKimiHooks(
+      config.text,
+      getManagedCommand(scriptPath),
+      isManagedKimiCommand
+    )
     if (next?.installed) {
       // Write the script first so config.toml never points at a missing script.
       writeManagedScript(scriptPath, getManagedScript())
@@ -255,9 +270,15 @@ export class KimiHookService {
     )
     try {
       // Kimi creates config lazily; a missing remote file starts empty.
-      const text = (await readTextFileRemote(sftp, remoteConfigPath)) ?? ''
+      const config = checkedKimiConfig(
+        remoteConfigPath,
+        (await readTextFileRemote(sftp, remoteConfigPath)) ?? ''
+      )
+      if (!('text' in config)) {
+        return config
+      }
       const next = applyManagedKimiHooks(
-        text,
+        config.text,
         wrapPosixHookCommand(remoteScriptPath),
         isManagedKimiCommand
       )
@@ -290,17 +311,11 @@ export class KimiHookService {
 
   remove(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const text = readConfigToml(configPath)
-    if (text === null) {
-      return {
-        agent: 'kimi',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not read Kimi config.toml'
-      }
+    const config = checkedKimiConfig(configPath, readConfigToml(configPath))
+    if (!('text' in config)) {
+      return config
     }
-    const { text: nextText, changed } = removeManagedKimiHooks(text, isManagedKimiCommand)
+    const { text: nextText, changed } = removeManagedKimiHooks(config.text, isManagedKimiCommand)
     if (changed) {
       writeConfigToml(configPath, nextText)
     }

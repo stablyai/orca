@@ -36,6 +36,8 @@ export type HomeWorktreeCounts = {
   agents: readonly HomeAgentEntry[]
   /** Unread rows' ids, for the rows Home draws over a hidden home (a group room). */
   unreadWorktreeIds?: readonly string[]
+  /** Bot homes, which Bots lists instead of the workspace list. Never stored. */
+  botHomeWorktreeIds?: readonly string[]
   // The rows this launch read: the next read's delta base, the wide layout's host list seed, and its
   // bots' workers. Never stored.
   catalog?: WorktreeCatalogSnapshot
@@ -70,6 +72,7 @@ export const homeWorktreeCountsQuery = defineHostQuery<
       // A bot's chats stay agents: one waiting on the user reaches Active and the badge.
       agents: homeAgentEntries(unarchived, botByHomeId),
       unreadWorktreeIds: unarchived.flatMap((w) => (w.unread === true ? [w.worktreeId] : [])),
+      botHomeWorktreeIds: [...botByHomeId.keys()],
       catalog,
       ...(folderRecords ? { folderRecords } : {})
     }

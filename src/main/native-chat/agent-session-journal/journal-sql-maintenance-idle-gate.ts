@@ -1,6 +1,8 @@
 import type { JournalSqlOwner } from './journal-sql-owner'
 import type { JournalSqlMaintenance } from './journal-sql-maintenance'
 
+const RECLAIM_STEPS_PER_TICK = 1024
+
 /** Tracks whether periodic background maintenance has real work to do so idle SQL workers can exit. */
 export class JournalMaintenanceIdleGate {
   private compactionCompletedAt: number | null | undefined
@@ -40,6 +42,27 @@ export class JournalMaintenanceIdleGate {
 
   recordSweep(failed: boolean): void {
     this.sweepNeeded = failed
+  }
+
+  async runPeriodicPages(
+    writer: Pick<JournalSqlOwner, 'maintain'>,
+    pages: (
+      operation: Extract<JournalSqlMaintenance, { kind: 'event-tail-prune' | 'page-reclaim' }>,
+      limit?: number,
+      onPage?: (page: { more: unknown }) => void
+    ) => Promise<boolean>,
+    isStopped: () => boolean
+  ): Promise<boolean> {
+    await this.runCompactionIfDue(writer, pages, isStopped)
+    let sweepEmpty = false
+    if (this.needsReclaim) {
+      this.recordReclaim(
+        await pages({ kind: 'page-reclaim' }, RECLAIM_STEPS_PER_TICK, (page) => {
+          sweepEmpty = 'sweepEmpty' in page && page.sweepEmpty === true
+        })
+      )
+    }
+    return sweepEmpty
   }
 
   async runCompactionIfDue(

@@ -16,7 +16,7 @@ export type JournalDomainMaintenance =
 
 export type JournalDomainMaintenanceResult =
   | { kind: 'domain-retired'; deleted: number; more: boolean }
-  | { kind: 'page-reclaim'; more: boolean }
+  | { kind: 'page-reclaim'; more: boolean; sweepEmpty: boolean }
   | { kind: 'compaction-state'; completedAt: number | null }
   | JournalStoredOutputCompaction
   | JournalDerivedJsonCleanup

@@ -40,6 +40,7 @@ export const gitApi = {
     worktreePath: string
     connectionId?: string
     includeIgnored?: boolean
+    includeUpstreamStatus?: boolean
     bypassEffectiveUpstreamNegativeCache?: boolean
     reuseLineStats?: boolean
     branchLineTotalMergeBase?: string

@@ -36,6 +36,7 @@ export function installOwnership(
     provider: handle?.agent ?? 'codex',
     wslDistro: null,
     providerSessionId: PROVIDER_SESSION,
+    leaseNeverAcquired: false,
     ownerObservation: agentSessionConversationView(agentSessionRecordFixture()).ownerObservation,
     ...ownershipOverrides
   }
@@ -68,6 +69,7 @@ export function installOwnership(
   }
   const view = {
     ...agentSessionConversationView(record),
+    leaseNeverAcquired: ownership.leaseNeverAcquired,
     ownerObservation: ownership.ownerObservation
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the ownership read touches only `deps.store.listConversations`, `conversationsKeyedBy`, `getRecord` and `hostId`; the rest of the host is never reached.

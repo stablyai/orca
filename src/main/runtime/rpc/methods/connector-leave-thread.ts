@@ -178,6 +178,7 @@ function leaveFrom(
         throw new Error('thread queue stopped before the save')
       }
       await save.saving
+      void runtime.botItems?.slackDrain?.onUnlinked(key)
     } catch (error) {
       console.warn('[connectors] could not save that a bot left its thread', error)
       if (error instanceof ThreadMuteUnconfirmedError) {

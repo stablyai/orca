@@ -1,3 +1,8 @@
+import {
+  classifyTerminalEscapeIntroducer,
+  findTerminalEscapeSequenceEnd
+} from './terminal-escape-introducer'
+
 const ESC = '\x1b'
 // Longest unfinished escape carried into the next read; anything longer is noise, not a split.
 const MAX_CARRIED_ESCAPE_CHARS = 512
@@ -59,6 +64,17 @@ export function createTerminalEscapeScanner(observer: TerminalEscapeObserver): {
         if (isUnfinishedEscape(rest)) {
           carry = rest
           break
+        }
+        if (classifyTerminalEscapeIntroducer(rest.charCodeAt(1)) === 'intermediate') {
+          const end = findTerminalEscapeSequenceEnd(input, escapeAt, 'intermediate')
+          if (end === -1) {
+            if (rest.length <= MAX_CARRIED_ESCAPE_CHARS) {
+              carry = rest
+            }
+            break
+          }
+          index = end + 1
+          continue
         }
         index = escapeAt + 2
       }

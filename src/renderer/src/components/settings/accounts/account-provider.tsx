@@ -6,6 +6,7 @@ import { Collapsible, CollapsibleTrigger } from '../../ui/collapsible'
 import { SettingsGroup, SETTINGS_GROUP_BLEED_CLASS } from '../section-layout/SettingsGroup'
 import { useSettingsTargetReveal } from '../section-layout/settings-target-highlight'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { AccountSignInTransition } from './sign-in/AccountSignInTransition'
 import { AccountUsageSummary } from './account-card-usage'
 import { ProviderName, useAccountFilter } from './account-filter'
 export { useAccountFilter }
@@ -16,6 +17,8 @@ export const ProviderDirectory = createContext<{
   all: boolean
   searchingSettings: boolean
   controls: (id: string) => ReactNode
+  signIn: (id: string) => ReactNode
+  revealAddition: (id: string) => void
 } | null>(null)
 
 export function AccountProvider({
@@ -32,6 +35,8 @@ export function AccountProvider({
   description,
   action,
   headerAction,
+  signIn,
+  finishingSignIn,
   children
 }: {
   id: string
@@ -47,6 +52,8 @@ export function AccountProvider({
   description?: ReactNode
   action?: ReactNode
   headerAction?: ReactNode
+  signIn?: ReactNode
+  finishingSignIn?: ReactNode
   children: ReactNode
 }): React.JSX.Element {
   const directory = useContext(ProviderDirectory)
@@ -56,6 +63,7 @@ export function AccountProvider({
   if (!directory) {
     return (
       <SettingsGroup id={id} title={title} description={description} action={action}>
+        {signIn}
         {children}
       </SettingsGroup>
     )
@@ -147,13 +155,19 @@ export function AccountProvider({
             </div>
             <Collapse id={panelId} open={open} keepMounted>
               <div className="@min-[440px]/providers:pl-6">
-                {(description || action) && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 text-settings-detail text-muted-foreground">
-                    {description && <div className="min-w-0 flex-1 basis-60">{description}</div>}
-                    {action}
-                  </div>
-                )}
-                <ProviderName value={name}>{children}</ProviderName>
+                <AccountSignInTransition
+                  form={signIn ?? directory.signIn(id)}
+                  open={open && visible}
+                  finishing={finishingSignIn}
+                >
+                  {(description || action) && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-3 text-settings-detail text-muted-foreground">
+                      {description && <div className="min-w-0 flex-1 basis-60">{description}</div>}
+                      {action}
+                    </div>
+                  )}
+                  <ProviderName value={name}>{children}</ProviderName>
+                </AccountSignInTransition>
               </div>
             </Collapse>
           </div>
