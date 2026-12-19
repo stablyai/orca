@@ -1,0 +1,59 @@
+import { EngineError, type Actor, type Id, type Queryable, type Role } from '../contracts'
+
+const WRITERS: readonly Role[] = ['owner', 'admin', 'member']
+
+export function forbid(message: string): never {
+  throw new EngineError('forbidden', message)
+}
+
+export function requireText(value: unknown, field: string): string {
+  if (typeof value !== 'string' || !value.trim()) {
+    throw new EngineError('invalid', `${field} is required`)
+  }
+  return value
+}
+
+/** A cloud runner's tickets are the ones its machine holds a live claim on. */
+async function holdsClaim(db: Queryable, actor: Actor, ticketId: Id, now: Date): Promise<boolean> {
+  const rows = await db.query(
+    'SELECT 1 FROM claims WHERE ticket_id = $1 AND machine_id = $2 AND expires_at > $3',
+    [ticketId, actor.machineId, now]
+  )
+  return rows.length > 0
+}
+
+export async function requireRead(
+  db: Queryable,
+  actor: Actor,
+  ticketId: Id,
+  now: Date
+): Promise<void> {
+  if (actor.role === 'cloud-runner' && !(await holdsClaim(db, actor, ticketId, now))) {
+    forbid('A cloud runner only sees its own tickets')
+  }
+}
+
+export async function requireWrite(
+  db: Queryable,
+  actor: Actor,
+  ticketId: Id,
+  now: Date
+): Promise<void> {
+  if (!WRITERS.includes(actor.role) && actor.role !== 'cloud-runner') {
+    forbid(`A ${actor.role} cannot change tickets`)
+  }
+  await requireRead(db, actor, ticketId, now)
+}
+
+export function requireCreate(actor: Actor): void {
+  if (!WRITERS.includes(actor.role)) {
+    forbid(`A ${actor.role} cannot create tickets`)
+  }
+}
+
+export function requireManager(actor: Actor): void {
+  // An agent inherits a person's role but must not be able to widen it.
+  if (actor.kind === 'agent' || (actor.role !== 'owner' && actor.role !== 'admin')) {
+    forbid('Only an owner or admin can manage members and projects')
+  }
+}

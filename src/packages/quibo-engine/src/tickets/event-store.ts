@@ -1,0 +1,112 @@
+import { randomUUID } from 'node:crypto'
+import type { EngineContext, EventStore, SqlRow, TicketEvent } from '../contracts'
+
+const POLL_MS = 250
+const BATCH = 500
+
+export function toEvent(row: SqlRow): TicketEvent {
+  return {
+    id: row.id as string,
+    sequence: row.sequence as number,
+    ticketId: row.ticket_id as string | null,
+    author: row.author as TicketEvent['author'],
+    type: row.type as string,
+    data: row.data as TicketEvent['data'],
+    createdAt: (row.created_at as Date).toISOString()
+  }
+}
+
+type Feed = { cursor?: number; ready: Promise<void>; timer?: NodeJS.Timeout }
+
+export function createEventStore(context: EngineContext): EventStore {
+  const listeners = new Set<(event: TicketEvent) => void>()
+  let feed: Feed | null = null
+
+  async function read(sequence: number, limit: number): Promise<TicketEvent[]> {
+    const rows = await context.db.query(
+      'SELECT * FROM events WHERE sequence > $1 ORDER BY sequence LIMIT $2',
+      [sequence, limit]
+    )
+    return rows.map(toEvent)
+  }
+
+  async function markStart(target: Feed): Promise<void> {
+    const [row] = await context.db.query('SELECT last_sequence FROM event_counter')
+    target.cursor = row.last_sequence as number
+  }
+
+  // Polling sees only committed events, including ones written by other processes.
+  function schedule(target: Feed, delay: number): void {
+    if (feed !== target) {
+      return
+    }
+    target.timer = setTimeout(async () => {
+      let next = POLL_MS
+      try {
+        if (target.cursor === undefined) {
+          await markStart(target)
+        } else {
+          const events = await read(target.cursor, BATCH)
+          for (const event of events) {
+            if (feed !== target) {
+              return
+            }
+            target.cursor = event.sequence
+            for (const listener of listeners) {
+              try {
+                listener(event)
+              } catch (error) {
+                console.error('Event listener failed', error)
+              }
+            }
+          }
+          next = events.length === BATCH ? 0 : POLL_MS
+        }
+      } catch {
+        // The database may be briefly away; the cursor keeps our place.
+      }
+      schedule(target, next)
+    }, delay)
+    target.timer.unref()
+  }
+
+  return {
+    async append(tx, event) {
+      const [row] = await tx.query(
+        `INSERT INTO events (id, ticket_id, author, type, data, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+        [
+          randomUUID(),
+          event.ticketId,
+          JSON.stringify(event.author),
+          event.type,
+          JSON.stringify(event.data),
+          context.clock.now()
+        ]
+      )
+      return toEvent(row)
+    },
+    async since(sequence, limit = BATCH) {
+      // So "subscribe, then since" leaves no gap between the two.
+      await feed?.ready
+      return read(sequence, limit)
+    },
+    subscribe(listener) {
+      listeners.add(listener)
+      if (!feed) {
+        const started: Feed = { ready: Promise.resolve() }
+        feed = started
+        started.ready = markStart(started)
+          .catch(() => {})
+          .then(() => schedule(started, POLL_MS))
+      }
+      return () => {
+        listeners.delete(listener)
+        if (listeners.size === 0 && feed) {
+          clearTimeout(feed.timer)
+          feed = null
+        }
+      }
+    }
+  }
+}
