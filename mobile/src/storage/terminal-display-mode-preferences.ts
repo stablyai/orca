@@ -1,5 +1,7 @@
+import { useEffect } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { PAGE_STORAGE_MAX_VALUE_CHARS } from '../mobile-web-shell/page-storage/page-storage-keys'
+import { useShellStorage } from '../platform/shell-storage/shell-storage'
 import { persistMirrored, subscribeMirroredKey } from './mirrored-storage-keys'
 
 export const TERMINAL_DISPLAY_MODES_STORAGE_KEY = 'orca:terminalDisplayModes'
@@ -120,6 +122,17 @@ export function adoptShellTerminalDisplayModesSnapshot(shellRaw: string | null):
   }
   adoptStoredKeys(shellRaw, overlay.size > 0 ? overlay : null)
   hydrated = true
+}
+
+/** Subscribes to web-shell storage refreshes so cross-WebView display-mode updates reach already-hydrated pages. */
+export function useSyncShellTerminalDisplayModes(): void {
+  const shellStorage = useShellStorage()
+  const shellRaw = shellStorage?.[TERMINAL_DISPLAY_MODES_STORAGE_KEY] ?? null
+  useEffect(() => {
+    if (shellStorage !== null) {
+      adoptShellTerminalDisplayModesSnapshot(shellRaw)
+    }
+  }, [shellRaw, shellStorage])
 }
 
 /** Lazy-loads persisted per-terminal Desktop width pins once from AsyncStorage. */

@@ -1,9 +1,14 @@
+import { createElement } from 'react'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createInMemoryAsyncStorage } from '../test-support/in-memory-async-storage'
 
 const memory = vi.hoisted(
   (): { current: ReturnType<typeof createInMemoryAsyncStorage> | null } => ({ current: null })
 )
+const shellStorageRef = vi.hoisted((): { current: Readonly<Record<string, string>> | null } => ({
+  current: null
+}))
 
 vi.mock('@react-native-async-storage/async-storage', async () => {
   const { createInMemoryAsyncStorage: create } =
@@ -11,18 +16,23 @@ vi.mock('@react-native-async-storage/async-storage', async () => {
   memory.current = create()
   return { default: memory.current }
 })
+vi.mock('../platform/shell-storage/shell-storage', () => ({
+  useShellStorage: () => shellStorageRef.current
+}))
 
 import {
   TERMINAL_DISPLAY_MODES_STORAGE_KEY,
   clearTerminalDisplayModePreferences,
   ensureTerminalDisplayModesLoaded,
   isTerminalDesktopWidthSaved,
-  saveTerminalDisplayModeChoice
+  saveTerminalDisplayModeChoice,
+  useSyncShellTerminalDisplayModes
 } from './terminal-display-mode-preferences'
 import { restoreSavedTerminalDesktopWidth } from '../terminal/session/streaming/terminal-display-mode-restore'
 
 describe('terminal display mode preferences', () => {
   beforeEach(async () => {
+    shellStorageRef.current = null
     clearTerminalDisplayModePreferences()
     await memory.current!.removeItem(TERMINAL_DISPLAY_MODES_STORAGE_KEY)
   })
@@ -123,5 +133,38 @@ describe('terminal display mode preferences', () => {
       mode: 'desktop',
       client: { id: 'dev-1', type: 'mobile' }
     })
+  })
+
+  it('adopts cross-WebView shell storage refreshes on already-hydrated pages without reverting local toggles', async () => {
+    let tree: ReactTestRenderer | null = null
+    function Harness() {
+      useSyncShellTerminalDisplayModes()
+      return null
+    }
+    const initialSnapshot = JSON.stringify(['h1\0wt1\0tab1'])
+    shellStorageRef.current = { [TERMINAL_DISPLAY_MODES_STORAGE_KEY]: initialSnapshot }
+    act(() => {
+      tree = create(createElement(Harness))
+    })
+    expect(isTerminalDesktopWidthSaved('h1', 'wt1', 'tab1')).toBe(true)
+
+    // Another WebView updates shell storage after this page is already hydrated.
+    const refreshedSnapshot = JSON.stringify(['h1\0wt1\0tab2'])
+    shellStorageRef.current = { [TERMINAL_DISPLAY_MODES_STORAGE_KEY]: refreshedSnapshot }
+    act(() => {
+      tree?.update(createElement(Harness))
+    })
+    expect(isTerminalDesktopWidthSaved('h1', 'wt1', 'tab1')).toBe(false)
+    expect(isTerminalDesktopWidthSaved('h1', 'wt1', 'tab2')).toBe(true)
+
+    // Re-delivering the same shell snapshot after a local toggle must not revert it.
+    await saveTerminalDisplayModeChoice('h1', 'wt1', 'tab2', 'auto')
+    shellStorageRef.current = { [TERMINAL_DISPLAY_MODES_STORAGE_KEY]: refreshedSnapshot }
+    act(() => {
+      tree?.update(createElement(Harness))
+    })
+    expect(isTerminalDesktopWidthSaved('h1', 'wt1', 'tab2')).toBe(false)
+
+    act(() => tree?.unmount())
   })
 })
