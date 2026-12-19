@@ -183,7 +183,6 @@ export function launchTerminalOnHost(
     launchShell: execution.queuedShell,
     viewMode: 'terminal',
     ...(args.activate === false ? { activate: false } : {}),
-    autoFocus: args.autoFocus,
     onPromptDelivered: args.onPromptDelivered,
     onPromptDeliveryUnconfirmed: args.onPromptDeliveryUnconfirmed,
     ...claudeAccount

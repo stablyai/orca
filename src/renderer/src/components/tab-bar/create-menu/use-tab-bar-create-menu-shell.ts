@@ -1,163 +1,111 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { EmptyPanelMenuFocus } from '@/components/floating-terminal/focus/empty-panel-menu-focus'
-import {
-  getOverlayFocusOwners,
-  subscribeOverlayCloses
-} from '@/lib/overlay-interaction/overlay-focus-ownership'
-import {
-  reserveMenuTerminalFocus,
-  type MenuFocusAction,
-  type ReservedMenuFocus
-} from './new-tab-menu-terminal-focus'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { useAppStore } from '../../../store/index'
 import { useTabCreateMenuOpenBodyFlag } from './use-tab-create-menu-body-flag'
 
-export type NewTabMenuFocus = MenuFocusAction | ReservedMenuFocus
-
-type PendingFocus = { focus: MenuFocusAction; synchronous?: true }
+const NEW_TAB_MENU_TERMINAL_FOCUS_RETRY_MS = 50
+const NEW_TAB_MENU_TERMINAL_FOCUS_TIMEOUT_MS = 5000
 
 export type TabBarCreateMenuShell = {
   newTabMenuOpen: boolean
   setNewTabMenuOpen: (open: boolean) => void
-  handleNewTabMenuCloseAutoFocus: (event: Event, dismissedByEscape: boolean) => void
   runPendingNewTabMenuFocusAfterClose: () => void
   clearPendingNewTabMenuFocusOnUnmount: (node: HTMLDivElement | null) => void
   queueNewActiveTerminalFocusAfterNewTabMenuClose: () => void
   queueTerminalTabFocusAfterNewTabMenuClose: (tabId: string) => void
-  queueFocusAfterNewTabMenuClose: (focus: NewTabMenuFocus, synchronous?: true) => void
+  queueFocusAfterNewTabMenuClose: (focus: () => void, synchronous?: true) => void
 }
 
 /** Lightweight open/focus shell owned by TabBar; picker/row hooks mount only while the menu is open. */
-export function useTabBarCreateMenuShell(worktreeId?: string): TabBarCreateMenuShell {
+export function useTabBarCreateMenuShell(): TabBarCreateMenuShell {
   // Why: <webview> clicks are out-of-process, so Radix's document-pointerdown outside-click check misses them; use window blur.
   const [newTabMenuOpen, setNewTabMenuOpen] = useState(false)
   useTabCreateMenuOpenBodyFlag(newTabMenuOpen)
 
-  const transferToPanel = useContext(EmptyPanelMenuFocus)
-  const panelRequest = useRef<AbortController | null>(null)
-  const pendingFocusRef = useRef<PendingFocus | null>(null)
-  const activeRequest = useRef<AbortController | null>(null)
+  const pendingNewTabMenuFocusRef = useRef<{ focus: () => void; synchronous?: true } | null>(null)
+  const pendingNewTabMenuFocusAnimationRef = useRef<number | null>(null)
+  const pendingNewTabMenuFocusRetryRef = useRef<number | null>(null)
 
-  const cancelFocus = useCallback(() => {
-    pendingFocusRef.current = null
-    activeRequest.current?.abort()
-    activeRequest.current = null
+  const clearPendingNewTabMenuFocusAnimation = useCallback((): void => {
+    if (pendingNewTabMenuFocusAnimationRef.current !== null) {
+      cancelAnimationFrame(pendingNewTabMenuFocusAnimationRef.current)
+      pendingNewTabMenuFocusAnimationRef.current = null
+    }
+  }, [])
+
+  const clearPendingNewTabMenuFocusRetry = useCallback((): void => {
+    if (pendingNewTabMenuFocusRetryRef.current !== null) {
+      window.clearTimeout(pendingNewTabMenuFocusRetryRef.current)
+      pendingNewTabMenuFocusRetryRef.current = null
+    }
   }, [])
 
   const queueFocusAfterNewTabMenuClose = useCallback(
-    (focus: NewTabMenuFocus, synchronous?: true): void => {
-      cancelFocus()
-      if (typeof focus === 'function') {
-        activeRequest.current = new AbortController()
-        pendingFocusRef.current = { focus, synchronous }
-      } else {
-        activeRequest.current = focus.request
-        pendingFocusRef.current = { focus: focus.focus, synchronous }
-      }
+    (focus: () => void, synchronous?: true): void => {
+      clearPendingNewTabMenuFocusAnimation()
+      clearPendingNewTabMenuFocusRetry()
+      pendingNewTabMenuFocusRef.current = { focus, synchronous }
     },
-    [cancelFocus]
+    [clearPendingNewTabMenuFocusAnimation, clearPendingNewTabMenuFocusRetry]
   )
 
-  const queueTerminalFocus = useCallback(
-    (tabId?: string): void => {
-      const focus = reserveMenuTerminalFocus(tabId, worktreeId)
-      queueFocusAfterNewTabMenuClose(focus)
-      if (transferToPanel) {
-        transferToPanel(focus.request)
-        panelRequest.current = focus.request
+  const queueNewActiveTerminalFocusAfterNewTabMenuClose = useCallback((): void => {
+    const previousActiveTabId = useAppStore.getState().activeTabId
+    const focusWhenReady = (expiresAt: number, now: number): void => {
+      const state = useAppStore.getState()
+      if (
+        (state.activeTabType === 'terminal' || state.activeTabType === 'simulator') &&
+        state.activeTabId &&
+        state.activeTabId !== previousActiveTabId
+      ) {
+        focusTerminalTabSurface(state.activeTabId)
+        return
       }
-    },
-    [queueFocusAfterNewTabMenuClose, transferToPanel, worktreeId]
-  )
+      if (now >= expiresAt) {
+        return
+      }
+      pendingNewTabMenuFocusRetryRef.current = window.setTimeout(() => {
+        pendingNewTabMenuFocusRetryRef.current = null
+        focusWhenReady(expiresAt, Date.now())
+      }, NEW_TAB_MENU_TERMINAL_FOCUS_RETRY_MS)
+    }
+    queueFocusAfterNewTabMenuClose(() => {
+      // Why: paired web/SSH tab creation is async; await the host snapshot's new terminal instead of the pre-existing active tab.
+      focusWhenReady(Date.now() + NEW_TAB_MENU_TERMINAL_FOCUS_TIMEOUT_MS, Date.now())
+    })
+  }, [queueFocusAfterNewTabMenuClose])
 
-  const handleNewTabMenuCloseAutoFocus = useCallback(
-    (event: Event, dismissedByEscape: boolean): void => {
-      const canceled = event.defaultPrevented
-      // Escape can restore the trigger. Creating a tab hands focus to its new surface.
-      if (!dismissedByEscape) {
-        event.preventDefault()
-      }
-      const pending = pendingFocusRef.current
-      const request = activeRequest.current
-      pendingFocusRef.current = null
-      if (canceled || !pending || !request || request.signal.aborted) {
-        cancelFocus()
-        return
-      }
-      const { signal } = request
-      const shouldFocus = (): boolean => {
-        const active = document.activeElement
-        return (
-          !signal.aborted &&
-          (!active?.isConnected ||
-            active === document.body ||
-            active === document.documentElement) &&
-          getOverlayFocusOwners().length === 0
-        )
-      }
-      if (pending.synchronous) {
-        pending.focus({ request, shouldFocus })
-        return
-      }
-      document.addEventListener('focusin', cancelFocus, { capture: true, signal })
-      const cancelFrame = (): void => cancelAnimationFrame(frame)
-      const frame = requestAnimationFrame(() => {
-        signal.removeEventListener('abort', cancelFrame)
-        if (!signal.aborted) {
-          document.removeEventListener('focusin', cancelFocus, true)
-          pending.focus({ request, shouldFocus })
-        }
-      })
-      signal.addEventListener('abort', cancelFrame, { once: true })
-    },
-    [cancelFocus]
+  const queueTerminalTabFocusAfterNewTabMenuClose = useCallback(
+    (tabId: string): void => queueFocusAfterNewTabMenuClose(() => focusTerminalTabSurface(tabId)),
+    [queueFocusAfterNewTabMenuClose]
   )
 
   const runPendingNewTabMenuFocusAfterClose = useCallback((): void => {
-    const pending = pendingFocusRef.current
-    const request = activeRequest.current
-    pendingFocusRef.current = null
-    if (!pending || !request || request.signal.aborted) {
-      return
-    }
-    const { signal } = request
-    const shouldFocus = (): boolean => !signal.aborted && getOverlayFocusOwners().length === 0
-    // Why: the account dialog restores focus after its exit animation; that focusin would cancel the handoff.
-    let scheduled = false
-    const deliverAfterRestore = (): void => {
-      if (scheduled) {
-        return
-      }
-      scheduled = true
-      stopWatching()
-      window.clearTimeout(fallback)
-      requestAnimationFrame(() => {
-        if (!signal.aborted) {
-          pending.focus({ request, shouldFocus })
-        }
+    const pendingFocus = pendingNewTabMenuFocusRef.current
+    pendingNewTabMenuFocusRef.current = null
+    clearPendingNewTabMenuFocusAnimation()
+    clearPendingNewTabMenuFocusRetry()
+    if (pendingFocus?.synchronous) {
+      pendingFocus.focus()
+    } else if (pendingFocus) {
+      pendingNewTabMenuFocusAnimationRef.current = requestAnimationFrame(() => {
+        pendingNewTabMenuFocusAnimationRef.current = null
+        pendingFocus.focus()
       })
     }
-    const stopWatching = subscribeOverlayCloses(deliverAfterRestore)
-    const fallback = window.setTimeout(deliverAfterRestore, 1000)
-    signal.addEventListener(
-      'abort',
-      () => {
-        stopWatching()
-        window.clearTimeout(fallback)
-      },
-      { once: true }
-    )
-    if (!document.querySelector('[role="dialog"]')) {
-      deliverAfterRestore()
-    }
-  }, [])
+  }, [clearPendingNewTabMenuFocusAnimation, clearPendingNewTabMenuFocusRetry])
 
   const clearPendingNewTabMenuFocusOnUnmount = useCallback(
     (node: HTMLDivElement | null): void => {
-      if (node === null && activeRequest.current !== panelRequest.current) {
-        cancelFocus()
+      if (node !== null) {
+        return
       }
+      // Why: cancel the delayed focus handoff via this root ref cleanup, avoiding an otherwise cleanup-only React Effect.
+      pendingNewTabMenuFocusRef.current = null
+      clearPendingNewTabMenuFocusAnimation()
+      clearPendingNewTabMenuFocusRetry()
     },
-    [cancelFocus]
+    [clearPendingNewTabMenuFocusAnimation, clearPendingNewTabMenuFocusRetry]
   )
 
   useEffect(() => {
@@ -173,19 +121,18 @@ export function useTabBarCreateMenuShell(worktreeId?: string): TabBarCreateMenuS
     () => ({
       newTabMenuOpen,
       setNewTabMenuOpen,
-      handleNewTabMenuCloseAutoFocus,
       runPendingNewTabMenuFocusAfterClose,
       clearPendingNewTabMenuFocusOnUnmount,
-      queueNewActiveTerminalFocusAfterNewTabMenuClose: queueTerminalFocus,
-      queueTerminalTabFocusAfterNewTabMenuClose: queueTerminalFocus,
+      queueNewActiveTerminalFocusAfterNewTabMenuClose,
+      queueTerminalTabFocusAfterNewTabMenuClose,
       queueFocusAfterNewTabMenuClose
     }),
     [
       clearPendingNewTabMenuFocusOnUnmount,
       newTabMenuOpen,
       queueFocusAfterNewTabMenuClose,
-      queueTerminalFocus,
-      handleNewTabMenuCloseAutoFocus,
+      queueNewActiveTerminalFocusAfterNewTabMenuClose,
+      queueTerminalTabFocusAfterNewTabMenuClose,
       runPendingNewTabMenuFocusAfterClose
     ]
   )

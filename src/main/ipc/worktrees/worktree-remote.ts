@@ -96,8 +96,10 @@ import {
 } from '../../workspace-hooks/effective-hook-config'
 import {
   checkCreatedWorktreeSetupTrust,
-  defaultTabsWithoutCommands
+  defaultTabsWithoutCommands,
+  sharedSetupLacksApproval
 } from '../../workspace-hooks/created-worktree-setup-trust'
+import { getCommittedStoreTrustedOrcaHooks } from '../../runtime/client/mutate-trusted-orca-hooks'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
 import { notifyWorktreesChanged } from './worktree-change-notifications'
 import {
@@ -2068,6 +2070,7 @@ async function performLocalWorktreeCreate(
   let setup: CreateWorktreeResult['setup']
   let defaultTabs: CreateWorktreeResult['defaultTabs']
   let setupTrustMismatch: SetupTrustMismatch | undefined
+  let setupApprovalWarning: string | undefined
   await timing.time('prepare_setup', async () => {
     const createdYamlHooks = await loadHooksAsync(worktreePath)
     const createdEffectiveHooks = getEffectiveHooksFromConfig(repo, createdYamlHooks)
@@ -2077,12 +2080,24 @@ async function performLocalWorktreeCreate(
       args.setupDecision,
       args
     )
+    const lacksApproval = sharedSetupLacksApproval(
+      repo,
+      createdYamlHooks,
+      args.setupDecision,
+      args,
+      { trustedOrcaHooks: getCommittedStoreTrustedOrcaHooks(store), repos: store.getRepos() }
+    )
+    if (lacksApproval) {
+      setupApprovalWarning =
+        'orca.yaml setup skipped because it was not approved; approve it in Orca or pass --setup run to run it.'
+    }
     // Only the approved content may run; the client re-prompts with the branch's.
-    const setupDecision = setupTrustMismatch ? 'skip' : args.setupDecision
+    const setupDecision = setupTrustMismatch || lacksApproval ? 'skip' : args.setupDecision
     try {
       const launch = getDefaultTabsLaunch(createdYamlHooks, repo, setupDecision)
       // Approving the branch's commands opens the command tabs later.
-      defaultTabs = setupTrustMismatch ? defaultTabsWithoutCommands(launch) : launch
+      defaultTabs =
+        setupTrustMismatch || lacksApproval ? defaultTabsWithoutCommands(launch) : launch
     } catch (error) {
       // Unapproved target-branch tab commands may create tabs but must not execute.
       console.warn(`[hooks] default tab commands skipped for ${worktreePath}:`, error)
@@ -2092,7 +2107,7 @@ async function performLocalWorktreeCreate(
     }
     const anchorSetupScript = createdEffectiveHooks?.scripts.setup
     const companionSetup =
-      materializedTaskFolder && !setupTrustMismatch
+      materializedTaskFolder && !setupTrustMismatch && !lacksApproval
         ? await resolveTrustedCompanionSetupSteps({
             anchorRepo: repo,
             anchorCheckoutPath: created.path,
@@ -2105,12 +2120,13 @@ async function performLocalWorktreeCreate(
     if (companionSetup.untrustedMismatch && !setupTrustMismatch) {
       setupTrustMismatch = companionSetup.untrustedMismatch
     }
-    const setupScript = setupTrustMismatch
-      ? undefined
-      : buildChainedTaskFolderSetupScript({
-          anchorScript: anchorSetupScript,
-          companionSteps: companionSetup.steps
-        })
+    const setupScript =
+      setupTrustMismatch || lacksApproval
+        ? undefined
+        : buildChainedTaskFolderSetupScript({
+            anchorScript: anchorSetupScript,
+            companionSteps: companionSetup.steps
+          })
     let shouldLaunchSetup = false
     if (setupScript) {
       try {
@@ -2184,6 +2200,7 @@ async function performLocalWorktreeCreate(
     materializedTaskFolder?.staleBaseWarning,
     includeCopyWarning,
     addResult.upstreamWarning,
+    setupApprovalWarning,
     stagedStartup.warning
   ]
     .filter((warning): warning is string => Boolean(warning))

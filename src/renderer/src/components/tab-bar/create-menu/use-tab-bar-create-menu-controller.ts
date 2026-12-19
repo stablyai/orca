@@ -21,6 +21,7 @@ import type {
 import type { TabBarCreateMenuController } from './tab-bar-create-menu-contract'
 import type { TabBarCreateMenuShell } from './use-tab-bar-create-menu-shell'
 import { usePluginNewFileMenuOptions } from './use-plugin-new-file-menu-options'
+import { runAfterDialogFocusRestore } from './run-after-dialog-focus-restore'
 
 export function useTabBarCreateMenuController({
   worktreeId,
@@ -212,7 +213,7 @@ export function useTabBarCreateMenuController({
     onFocusHostTerminal: queueNewActiveTerminalFocusAfterNewTabMenuClose,
     onFocusChat: (tabId) =>
       queueFocusAfterNewTabMenuClose(() => requestNativeChatComposerFocus(tabId), true),
-    afterDeferredLaunch: runPendingNewTabMenuFocusAfterClose
+    afterDeferredLaunch: () => runAfterDialogFocusRestore(runPendingNewTabMenuFocusAfterClose)
   })
   const launchAgentFromNewTabEntry = (option: TabAgentLaunchOption) => {
     if (option.row) {

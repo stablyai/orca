@@ -321,6 +321,16 @@
           "errorUnavailable": "Screenshot markup is not available on this page."
         }
       },
+      "browser": {
+        "pane": {
+          "BrowserToolbarMenu": {
+            "c5f0e4d3b2a1_one": "Imported {{value0}} cookie from {{value1}} ({{value2}}).",
+            "c5f0e4d3b2a1_other": "Imported {{value0}} cookies from {{value1}} ({{value2}}).",
+            "d6a1f5e4c3b2_one": "Imported {{value0}} cookie from {{value1}}.",
+            "d6a1f5e4c3b2_other": "Imported {{value0}} cookies from {{value1}}."
+          }
+        }
+      },
       "dashboard": {
         "DashboardAgentChildDisclosure": {
           "hideChildAgents_one": "Hide {{count}} child agent",
@@ -2206,6 +2216,8 @@
       "cookiesUndecryptable": "{{count}} cookies couldn't be decrypted. Make sure the browser is fully closed.",
       "cookiesUndecryptable_one": "{{count}} cookie couldn't be decrypted. Make sure the browser is fully closed.",
       "cookiesUndecryptable_other": "{{count}} cookies couldn't be decrypted. Make sure the browser is fully closed.",
+      "fileImported_one": "Imported {{count}} cookie from file.",
+      "fileImported_other": "Imported {{count}} cookies from file.",
       "passwordsUndecryptableCsvHint": "{{count}} saved passwords couldn't be decrypted. Export a CSV from {{browser}} to import them.",
       "passwordsUndecryptableCsvHint_one": "{{count}} saved password couldn't be decrypted. Export a CSV from {{browser}} to import it.",
       "passwordsUndecryptableCsvHint_other": "{{count}} saved passwords couldn't be decrypted. Export a CSV from {{browser}} to import them.",

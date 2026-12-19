@@ -22,6 +22,39 @@ describe('terminal file-link line suffix', () => {
   })
 
   it.each([
+    ['C:\\work\\tests\\math.cpp(9)', 4, 'C:\\work\\tests\\math.cpp', 9],
+    ['C:\\my work\\math.cpp(9)', 12, 'C:\\my work\\math.cpp', 9],
+    ['math.cpp(9)', 2, 'math.cpp', 9],
+    [
+      '----\nFactorials\n----\nC:\\work\\tests\\math.cpp(9)\n.......',
+      25,
+      'C:\\work\\tests\\math.cpp',
+      9
+    ]
+  ])(
+    'reads the line Catch2 prints on Windows at the end of %s',
+    (lineText, hoverColumn, pathText, line) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column: null })
+    }
+  )
+
+  it.each([
+    ['   Loc: [../tests/tst_math.cpp(12)]', 12, '../tests/tst_math.cpp', 12],
+    ['   Loc: [/home/u/my app/tst_math.cpp(12)]', 20, '/home/u/my app/tst_math.cpp', 12],
+    ['   Loc: [tst_math.cpp(12)]', 12, 'tst_math.cpp', 12]
+  ])('reads the line Qt Test prints in %s', (lineText, hoverColumn, pathText, line) => {
+    expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column: null })
+  })
+
+  it.each([
+    ['./Photos(3)', 4],
+    ['see src/report.pdf(3) for more', 6],
+    ['see [src/report.pdf(3)] for more', 7]
+  ])('reads no line from a parenthesized number in %s', (lineText, hoverColumn) => {
+    expect(readingsAt(lineText, hoverColumn).map(({ line }) => line)).toEqual([null])
+  })
+
+  it.each([
     ['src/main.f90:4.12:', 5, 'src/main.f90', 4, 13],
     ['/home/u/app/Main.F90:4.12-15:', 12, '/home/u/app/Main.F90', 4, 13],
     ['./src/legacy.f:3.4-9:', 3, './src/legacy.f', 3, 5],

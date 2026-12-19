@@ -607,7 +607,10 @@
       "codexModelRerouted": "Codex がモデルを切り替えました：{{from}} → {{to}}。",
       "verifyGoogleAccount": "Google アカウントを確認",
       "googleVerificationHelp": "Google 確認のヘルプ",
-      "harnessSwitched": "{{from}} から {{to}} に切り替えました"
+      "harnessSwitched": "{{from}} から {{to}} に切り替えました",
+      "changedFromCli": "コマンドラインから変更 · {{when}}",
+      "changedInChat": "このチャットで変更 · {{when}}",
+      "changedAt": "変更 · {{when}}"
     },
     "ciResultLine": {
       "failingLead": "CI 失敗:",
@@ -934,7 +937,19 @@
       "serverBusyRetryingInAttempts": "サーバーが混雑中 · {{duration}}後に再試行 ({{attempt}}/{{maxAttempts}})",
       "serverBusyRetryingIn": "サーバーが混雑中 · {{duration}}後に再試行",
       "serverBusyRetryingAttempts": "サーバーが混雑中 · 再試行中 ({{attempt}}/{{maxAttempts}})",
-      "serverBusyRetrying": "サーバーが混雑中 · 再試行中"
+      "serverBusyRetrying": "サーバーが混雑中 · 再試行中",
+      "connectionProblemRetryingInAttempts": "接続の問題 · {{duration}}後に再試行 ({{attempt}}/{{maxAttempts}})",
+      "connectionProblemRetryingIn": "接続の問題 · {{duration}}後に再試行",
+      "connectionProblemRetryingAttempts": "接続の問題 · 再試行中 ({{attempt}}/{{maxAttempts}})",
+      "connectionProblemRetrying": "接続の問題 · 再試行中",
+      "temporaryErrorRetryingInAttempts": "一時的なエラー · {{duration}}後に再試行 ({{attempt}}/{{maxAttempts}})",
+      "temporaryErrorRetryingIn": "一時的なエラー · {{duration}}後に再試行",
+      "temporaryErrorRetryingAttempts": "一時的なエラー · 再試行中 ({{attempt}}/{{maxAttempts}})",
+      "temporaryErrorRetrying": "一時的なエラー · 再試行中",
+      "temporaryErrorWithHttpStatusRetryingInAttempts": "一時的なエラー · {{duration}}後に再試行 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetryingIn": "一時的なエラー · {{duration}}後に再試行 (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetryingAttempts": "一時的なエラー · 再試行中 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetrying": "一時的なエラー · 再試行中 (HTTP {{httpStatus}})"
     },
     "usageLimit": {
       "reached": "{{agent}} が使用量の上限に達しました。",
@@ -1619,6 +1634,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "次のメッセージから {{agent}} に切り替わります",
+      "viaCli": "CLI 経由",
       "queuedMessageSwitchesTo": "キュー内のメッセージで {{agent}} に切り替わります",
       "currentAgent": "現在",
       "pillLabelWithModel": "次のメッセージで {{agent}} に切り替わります、{{model}}",
@@ -3143,7 +3159,16 @@
     },
     "more": {
       "tasksNeedsComputer": "コンピュータに接続すると、そのタスクを確認できます",
-      "settings": "設定"
+      "settings": "設定",
+      "artifacts": "アーティファクト",
+      "artifactsOn": "アーティファクトを開くホスト",
+      "alwaysFirst": "常に先頭",
+      "artifactsNeedsComputer": "アーティファクトに対応したコンピュータに接続すると表示されます",
+      "hostsChanged": "接続中のコンピュータが変更されました。もう一度お試しください。",
+      "inMore": "「その他」内",
+      "reorderExplainer": "ドラッグして並べ替えます。上位 3 つがタブバーに表示されます。",
+      "saveFailed": "タブの順序を保存できませんでした。以前の順序に戻しました。",
+      "resetOrder": "リセット"
     }
   },
   "hooks": {
@@ -5780,7 +5805,8 @@
       "versusBase": "{{base}} と比較"
     },
     "diff": {
-      "truncatedPreview": "... モバイルプレビュー用に差分を省略 ..."
+      "truncatedPreview": "... モバイルプレビュー用に差分を省略 ...",
+      "noFinalNewline": "ファイル末尾に改行がありません"
     },
     "reviewErrors": {
       "failedToLoadJobLog": "ジョブログの読み込みに失敗しました",
@@ -7205,6 +7231,9 @@
           "antigravityNoQuotaReportedExit": "Antigravity の使用量は利用できません。Antigravity CLI からクォータが報告されませんでした（終了コード {{code}}）。",
           "antigravitySignedOut": "Antigravity の使用量は利用できません。このアカウントのクォータを報告するには `agy` でサインインしてください。",
           "antigravityRefreshCancelled": "Antigravity 使用量の更新がキャンセルされました。",
+          "antigravityCliTooOld": "Antigravity の使用量を取得するには agy {{minVersion}} 以降が必要です（検出: {{detectedVersion}}）。ステータスバーにクォータを表示するには、agy CLI を更新してください。",
+          "antigravityCliVersionUnreadable": "agy CLI のバージョンを読み取れなかったため、Antigravity の使用量を取得できません。agy を {{minVersion}} 以降に更新してください。",
+          "antigravityUnifiedSessionCliTooOld": "アクティブな統合セッションで Antigravity の使用量を取得するには agy {{minVersion}} 以降が必要です（検出: {{detectedVersion}}）。正確なクォータを表示するには `agy update` を実行してください。",
           "zcodeAccountChanged": "更新中に ZCode Coding Plan アカウントが変更されました"
         }
       },
@@ -10182,6 +10211,28 @@
     "commandNotStarted": "コマンドはまだ開始されていません。",
     "piDialogTooLarge": "Pi が大きすぎるダイアログ、または同時に開けるダイアログの上限を超える要求を行ったため、Orca がキャンセルしました。"
   },
+  "workspaceRepos": {
+    "defaults": "プロジェクトのデフォルト",
+    "load": "リポジトリを読み込めませんでした。作成時にはプロジェクトのデフォルトが使用されます。",
+    "retry": "再試行",
+    "title": "リポジトリ",
+    "baseLabel": "ベース",
+    "base": "{{repo}} のベースブランチ",
+    "default": "デフォルトブランチ"
+  },
+  "taskReview": {
+    "repos": "リポジトリ",
+    "conflict": "競合",
+    "new": "未追跡",
+    "both": "一部ステージ済み",
+    "staged": "ステージ済み",
+    "modified": "未ステージ",
+    "noDiff": "テキストプレビューはありません",
+    "retry": "再試行",
+    "summary": "リポジトリ {{repos}} · 変更 {{files}}",
+    "unavailable": "利用できるチェックアウトはありません",
+    "clean": "変更なし"
+  },
   "activity": {
     "access": {
       "title": "{{person}} さんが {{bot}} に質問しようとしています"
@@ -10203,6 +10254,40 @@
     "filter": {
       "unread": "未読"
     }
+  },
+  "artifacts": {
+    "checkFailed": "アーティファクトの共有を確認できませんでした。もう一度試して、このコンピュータを確認してください。",
+    "openError": "リンクを開けませんでした",
+    "back": "アーティファクトに戻る",
+    "phone": "スマートフォン用レイアウトを使用",
+    "desktop": "デスクトップ用レイアウトを使用",
+    "browser": "ブラウザで開く",
+    "previewError": "プレビューを利用できません",
+    "previewHint": "接続を確認するか、ブラウザでリンクを開いてください。",
+    "retry": "再試行",
+    "previewLoading": "アーティファクトを開いています…",
+    "results": "検索結果",
+    "today": "今日",
+    "week": "過去 7 日間",
+    "older": "それ以前",
+    "close": "アーティファクトを閉じる",
+    "refresh": "アーティファクトを更新",
+    "search": "アーティファクトを検索",
+    "loading": "アーティファクトを読み込み中…",
+    "signIn": "コンピュータでサインインしてください",
+    "error": "アーティファクトを読み込めませんでした",
+    "disabled": "このコンピュータではアーティファクトの共有がオフになっています。",
+    "unconfigured": "このコンピュータではアーティファクトが設定されていません。",
+    "signInHint": "{{host}} で Orca にサインインしてから、もう一度お試しください。",
+    "noResults": "読み込み済みのアーティファクトに一致するものはありません",
+    "clear": "検索をクリア",
+    "empty": "アーティファクトはまだありません",
+    "emptyHint": "Orca から公開した HTML ファイルと Markdown ファイルがここに表示されます。",
+    "retryMore": "さらに読み込みを再試行",
+    "more": "アーティファクトをさらに読み込む",
+    "expired": "リンクの有効期限が切れました",
+    "offline": "コンピュータの接続が切れました",
+    "reconnect": "コンピュータに再接続すると、そのアーティファクトを確認できます。"
   },
   "homeSessions": {
     "search": "セッションを検索",
@@ -10227,5 +10312,18 @@
     "clearFilters": "フィルターをクリア",
     "emptyBody": "ワークスペースを作成すると、ここに表示されます。",
     "search": "ワークスペースを検索"
+  },
+  "crashReport": {
+    "sent": "クラッシュレポートが送信されました。",
+    "uiErrorTitle": "Orca で回復可能な UI エラーが発生しました",
+    "closedTitle": "Orca が予期せず終了しました",
+    "uiErrorDescription": "プライバシーに配慮した診断レポートを送信して、失敗した UI の把握にご協力ください。",
+    "closedSummary": "修正に役立つ、プライバシーに配慮したレポートを送信してください。",
+    "uiErrorNotesPlaceholder": "任意: この UI エラーの前に何をしていましたか？",
+    "closedNotesQuestion": "何をしていましたか?（任意）",
+    "notSent": "クラッシュレポートが送信されませんでした。接続を確認して、もう一度お試しください。",
+    "details": "詳細",
+    "sendReport": "レポートを送信",
+    "dontSend": "送信しない"
   }
 }

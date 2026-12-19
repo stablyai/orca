@@ -113,6 +113,7 @@
     "../src/main/persistence/tracking-repos/worktree-identity-session-migration.ts",
     "../src/main/persistence/restoring-sessions/workspace-session-partition-replacement.ts",
     "../src/main/persistence/restoring-sessions/tab-terminal-pane-binding-repair.ts",
+    "../src/main/persistence/window-save-reconnect-facts.ts",
     "../src/main/persistence/window-save-view.ts",
     "../src/main/persistence/window-save-view-cached.ts",
     "../src/main/persistence/window-save-view-cached-normalize.ts",

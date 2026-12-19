@@ -151,8 +151,8 @@ function digestOf(
           ? JSON.stringify(snapshot.credentials.get(server.credential) ?? null)
           : ''
       )
-      // Sharing switched on or off changes where its sessions reach it.
-      .update(sharedProcesses.has(server.name) ? 'shared' : '')
+      // Re-adding the same shared command changes the id in its relay URL.
+      .update(sharedProcesses.get(server.name) ?? '')
       .digest('hex')
   )
 }
