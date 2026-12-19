@@ -294,7 +294,7 @@ async function setupWiredChat() {
     wireFeeds()
   }
 
-  return { sendAndComplete, restartOrca, now: () => now }
+  return { sendAndComplete, restartOrca }
 }
 
 it('does not advance the unanswered-question counter on worker-report turns, and fires on the 5th person turn', async () => {
@@ -319,9 +319,10 @@ it('does not advance the unanswered-question counter on worker-report turns, and
   )
 })
 
-it('persists the idle-item note across a simulated Orca restart without repeating', async () => {
+it('keeps the idle-item note deduplicated across a comment and an Orca restart', async () => {
   const chat = await setupWiredChat()
-  items!.add(
+  const startedAt = Date.now() - 10 * 60_000
+  const { uid } = items!.add(
     {
       ownerBotId: BOT_ID,
       chatId: SESSION,
@@ -331,7 +332,7 @@ it('persists the idle-item note across a simulated Orca restart without repeatin
       links: []
     },
     BOT_ACTOR,
-    chat.now()
+    startedAt
   )
 
   expect(await chat.sendAndComplete(personMsg('Any update?'))).toContain('Item 1 is In progress')
@@ -339,6 +340,7 @@ it('persists the idle-item note across a simulated Orca restart without repeatin
     await chat.sendAndComplete(workerReportMsg('Unrelated report'), { internal: true })
   ).not.toContain('Item 1 is In progress')
 
+  items!.comment(uid, 'Still investigating', BOT_ACTOR, [], startedAt + 60_000)
   await chat.restartOrca()
   expect(
     await chat.sendAndComplete(workerReportMsg('After restart report'), { internal: true })

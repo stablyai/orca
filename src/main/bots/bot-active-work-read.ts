@@ -42,10 +42,15 @@ export type BotActiveWorkReads<R extends Listed = BotItemRecord> = {
     limit: number,
     cursor?: { at: number; number: number },
     options?: BotActiveWorkItemOptions
-  ) => Promise<{ items: R[]; counts: Partial<Record<BotItem['status'], number>> }>
+  ) => Promise<{
+    items: R[]
+    counts: Partial<Record<BotItem['status'], number>>
+    statusEvents?: Record<number, string>
+  }>
   views: (items: readonly R[]) => Promise<Shown[]>
   workers: () => Promise<BotWorkerSummary[]>
   staleDays?: number | null
+  itemRevision?: number
   /** The agent of the turn the section is for, which quotes its titles its own way. */
   agent?: BotAgent
 }
@@ -56,6 +61,7 @@ type Cached = {
   monoAt: number
   section: Promise<BotActiveWorkSection>
   explicitNow: boolean
+  itemRevision?: number
 }
 
 const monotonicNow = (): number =>
@@ -130,7 +136,11 @@ export function createBotActiveWorkReader() {
     if (hit && isFresh(hit, startedAt, monoNow)) {
       cache.delete(key)
       cache.set(key, hit)
-      return hit.section
+      // Keep the cached overview, but don't nudge from a snapshot taken before a write.
+      const previous = await hit.section
+      return previous.idle?.length && hit.itemRevision !== reads.itemRevision
+        ? { ...previous, idle: [] }
+        : previous
     }
     const resumePlannedCursor = plannedCursors.get(key)
     let nextPlannedCursor: PlannedCursor | undefined
@@ -253,6 +263,7 @@ export function createBotActiveWorkReader() {
           Math.max(0, (page.counts.needs_you ?? 0) - needsYou.length),
         unreadPlanned: Math.max(0, plannedTotal - shownStalePlanned.length),
         now: startedAt,
+        statusEvents: working.statusEvents,
         staleDays,
         agent: reads.agent
       })
@@ -272,7 +283,7 @@ export function createBotActiveWorkReader() {
         const wallAt = explicitNow ? startedAt : Date.now()
         const monoAt = monotonicNow()
         cache.delete(key)
-        cache.set(key, { wallAt, monoAt, section, explicitNow })
+        cache.set(key, { wallAt, monoAt, section, explicitNow, itemRevision: reads.itemRevision })
         pruneAndCap(wallAt, monoAt, explicitNow)
         if (!explicitNow && expiryTimer === null) {
           scheduleExpiry()
@@ -309,10 +320,12 @@ export function readBotActiveWork(
   const bot = runtime.bots?.list().find((entry) => entry.id === botId)
   const staleDays = botItemStaleDays(bot?.itemsStale)
   return reader(`${botId}\n${scopeKey(scope)}\n${staleDays ?? 'never'}\n${agent ?? ''}`, {
+    itemRevision: runtime.botItems.itemWrites?.value,
     items: (status, limit, cursor, options) =>
       runtime.botItems.store().list({
         botId,
         statuses: [status],
+        ...(status === 'working' ? { withStatusEvents: true } : {}),
         ...people,
         limit,
         ...(cursor ? { cursor } : {}),
