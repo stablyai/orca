@@ -322,6 +322,7 @@ export function usePanZoomViewport({
     canZoomOut: !!geometry && !!view && view.zoom > getMinPanZoom(geometry.fitScale),
     zoomBy,
     fit,
-    showActualSize
+    showActualSize,
+    cancelGesture: endDrag
   }
 }

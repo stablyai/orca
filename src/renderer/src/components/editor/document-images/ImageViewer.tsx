@@ -6,13 +6,8 @@ import type { EditorTabViewStateOwner } from '../model-lifetime/retention/editor
 import type { ViewerFocusPane } from '../commands/use-viewer-pending-focus'
 import { IMAGE_VIEWER_ZOOM_STEP } from '../viewer-viewport/image-viewer-zoom'
 import type { PanZoomSize } from '../../../../../shared/document-preview/pan-zoom-view'
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuTrigger
-} from '@/components/ui/context-menu'
-import { copyImageAsPng, PanZoomImageDialog } from './PanZoomImageDialog'
+import { ImageContextMenu } from './ImageContextMenu'
+import { PanZoomImageDialog } from './PanZoomImageDialog'
 import { PanZoomImageSurface } from './PanZoomImageSurface'
 import { usePanZoomViewport } from '../viewer-viewport/use-pan-zoom-viewport'
 import { useViewerZoomCommands } from '../viewer-viewport/use-viewer-zoom-commands'
@@ -241,28 +236,19 @@ function FilledImage({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <ContextMenu>
-        <ContextMenuTrigger asChild disabled={!imageSize}>
-          <div className="relative min-h-0 flex-1">
-            <PanZoomImageSurface
-              panZoom={panZoom}
-              src={previewSrc}
-              alt={filename}
-              content={imageSize}
-              className="absolute inset-0 bg-muted/20"
-              onLoad={onLoad}
-              onError={onError}
-            />
-          </div>
-        </ContextMenuTrigger>
-        <ContextMenuContent>
-          <ContextMenuItem
-            onSelect={() => imageSize && void copyImageAsPng(previewSrc, imageSize, undefined)}
-          >
-            {t('auto.components.browser.pane.BrowserPane.copyImage', 'Copy Image')}
-          </ContextMenuItem>
-        </ContextMenuContent>
-      </ContextMenu>
+      <ImageContextMenu src={previewSrc} size={imageSize} panZoom={panZoom}>
+        <div className="relative min-h-0 flex-1">
+          <PanZoomImageSurface
+            panZoom={panZoom}
+            src={previewSrc}
+            alt={filename}
+            content={imageSize}
+            className="absolute inset-0 bg-muted/20"
+            onLoad={onLoad}
+            onError={onError}
+          />
+        </div>
+      </ImageContextMenu>
       <div className="flex items-center gap-4 border-t px-4 py-2 text-xs text-muted-foreground">
         <div className="flex items-center gap-1">
           <button
@@ -333,14 +319,16 @@ function IntrinsicImage({
   const label = t('auto.components.editor.ImageViewer.expand', 'Expand image')
   return (
     <div className="group/image relative flex justify-center bg-muted/20 p-4">
-      <img
-        src={previewSrc}
-        alt={filename}
-        className="block h-auto max-h-none max-w-full object-contain"
-        style={imageSize ? { width: imageSize.width } : undefined}
-        onLoad={onLoad}
-        onError={onError}
-      />
+      <ImageContextMenu src={previewSrc} size={imageSize}>
+        <img
+          src={previewSrc}
+          alt={filename}
+          className="block h-auto max-h-none max-w-full object-contain"
+          style={imageSize ? { width: imageSize.width } : undefined}
+          onLoad={onLoad}
+          onError={onError}
+        />
+      </ImageContextMenu>
       <button
         type="button"
         aria-label={label}
