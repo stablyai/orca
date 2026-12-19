@@ -1,53 +1,6 @@
-const FISH_PREFIXES = new Set(['and', 'or', 'not', 'if', 'else', 'builtin', 'command'])
-const FISH_QUERY_FLAGS = new Set(['--query', '--show', '--names', '--help'])
-
-function hasFishSetWrite(line: string, vars: ReadonlySet<string>): boolean {
-  if (!line.includes('set')) {
-    return false
-  }
-  let state: 'cmd' | 'flags' | 'name' | 'skip' = 'cmd'
-  let quote = ''
-  let token = ''
-  const flush = (): boolean => {
-    const word = token
-    token = ''
-    if (!word || state === 'skip') {
-      return false
-    }
-    if (state === 'cmd') {
-      state = FISH_PREFIXES.has(word) ? 'cmd' : word === 'set' ? 'flags' : 'skip'
-      return false
-    }
-    if (state === 'flags' && word.startsWith('-')) {
-      const readOnly = word.startsWith('--') ? FISH_QUERY_FLAGS.has(word) : /[qSnh]/.test(word)
-      state = word === '--' ? 'name' : readOnly ? 'skip' : 'flags'
-      return false
-    }
-    state = 'skip'
-    return vars.has(word.split('[', 1)[0])
-  }
-  for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i]
-    if (ch === '\\' && quote !== "'" && i + 1 < line.length) {
-      i += 1
-      token += line[i]
-    } else if ((ch === "'" || ch === '"') && (!quote || quote === ch)) {
-      quote = quote ? '' : ch
-    } else if (!quote && (ch === ' ' || ch === '\t')) {
-      if (flush()) {
-        return true
-      }
-    } else if (!quote && (ch === ';' || ch === '&' || ch === '|' || ch === '(')) {
-      if (flush()) {
-        return true
-      }
-      state = 'cmd'
-    } else {
-      token += ch
-    }
-  }
-  return flush()
-}
+const HOME_ASSIGN_RE = /(?<!\$\{?)\bHOME\b["']?[ \t]*(?:\+?=|\[)|\$\{HOME:?=/
+const HOME_DECL_RE = /\b(?:set|export|typeset|declare|local|readonly)\b/
+const HOME_REF_FREE_RE = /(?<!\$\{?)\bHOME\b/
 
 function endsWithUnescapedBackslash(line: string): boolean {
   let count = 0
@@ -57,37 +10,56 @@ function endsWithUnescapedBackslash(line: string): boolean {
   return count % 2 === 1
 }
 
-export function createStartupAssignmentChecker(vars: readonly string[]): (text: string) => boolean {
-  const varSet: ReadonlySet<string> = new Set(vars)
-  const names = vars.join('|')
-  const posixWriteRe = new RegExp(
-    `(?:^|[^A-Za-z0-9_$-=])(?:${names})\\+?=(?!=)|\\$\\{(?:${names}):?=`
-  )
-  const matches = (line: string): boolean =>
-    posixWriteRe.test(line) || hasFishSetWrite(line, varSet)
-  return (text: string): boolean => {
-    let pending = ''
-    for (const rawLine of text.split('\n')) {
-      const raw = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
-      const trimmed = raw.trimStart()
-      if (!pending && (!trimmed || trimmed.startsWith('#'))) {
-        continue
-      }
-      if (trimmed && !trimmed.startsWith('#') && matches(trimmed)) {
-        return true
-      }
-      if (endsWithUnescapedBackslash(raw)) {
-        pending += raw.slice(0, -1)
-        continue
-      }
-      if (pending) {
-        const joined = pending + raw
-        pending = ''
-        if (matches(joined)) {
-          return true
-        }
-      }
+function joinContinuedLines(text: string): string {
+  if (!text.includes('\\')) {
+    return text
+  }
+  const out: string[] = []
+  let pending: string[] = []
+  for (const rawLine of text.split('\n')) {
+    const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
+    if (endsWithUnescapedBackslash(line)) {
+      pending.push(line.slice(0, -1))
+    } else if (pending.length > 0) {
+      pending.push(line)
+      out.push(pending.join(''))
+      pending = []
+    } else {
+      out.push(line)
     }
-    return pending ? matches(pending) : false
+  }
+  if (pending.length > 0) {
+    out.push(pending.join(''))
+  }
+  return out.join('\n')
+}
+
+function hasHomeWrite(joined: string): boolean {
+  if (!joined.includes('HOME')) {
+    return false
+  }
+  if (HOME_ASSIGN_RE.test(joined)) {
+    return true
+  }
+  for (const line of joined.split('\n')) {
+    if (!line.includes('HOME')) {
+      continue
+    }
+    const decl = HOME_DECL_RE.exec(line)
+    if (decl && HOME_REF_FREE_RE.test(line.slice(decl.index + decl[0].length))) {
+      return true
+    }
+  }
+  return false
+}
+
+// Names split by quote concatenation (e.g. "PI_CODING_"AGENT_DIR) are accepted as out of scope.
+export function createStartupAssignmentChecker(vars: readonly string[]): (text: string) => boolean {
+  const otherVars = vars.filter((name) => name !== 'HOME')
+  const otherVarRe = otherVars.length > 0 ? new RegExp(`\\b(?:${otherVars.join('|')})\\b`) : null
+  const watchHome = vars.includes('HOME')
+  return (text: string): boolean => {
+    const joined = joinContinuedLines(text)
+    return Boolean(otherVarRe?.test(joined) || (watchHome && hasHomeWrite(joined)))
   }
 }

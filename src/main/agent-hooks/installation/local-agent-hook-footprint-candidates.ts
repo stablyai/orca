@@ -139,7 +139,7 @@ export function collectFootprintCandidates(
   const reader: PluginHookReaderContext = { platform, invalid: false }
   const readOverride = (raw: string | undefined, markInvalid = true): string | undefined => {
     const valid = usableAgentDir(raw, home, platform)
-    if (!valid && raw?.trim() && markInvalid) {
+    if (!valid && raw && markInvalid) {
       reader.invalid = true
     }
     return valid ?? undefined
@@ -167,7 +167,10 @@ export function collectFootprintCandidates(
     xdgEnvs.map((xdg) => resolveXdgAppConfigDirectory(xdg, home, app))
   const baseDirs = (spec: AgentFootprintSpec): string[] =>
     spec.xdgApp ? xdgDirs(spec.xdgApp) : spec.homeDir ? [join(home, spec.homeDir)] : []
-  const claudeConfigDir = readUserClaudeConfigDirAsSet(env, platform)
+  const rawClaudeConfigDir = getEnv('CLAUDE_CONFIG_DIR')
+  const claudeConfigDir =
+    readUserClaudeConfigDirAsSet(env, platform) ??
+    (rawClaudeConfigDir?.trim() ? undefined : rawClaudeConfigDir)
   const devinDir = join(home, isWindows ? 'AppData/Roaming/devin' : '.config/devin')
   const extraDirs: Partial<Record<AgentHookTarget, string[]>> = {
     claude: resolveDir(claudeConfigDir),
@@ -207,6 +210,10 @@ export function collectFootprintCandidates(
     configPaths.push(join(dir, 'tui.json'), join(dir, 'tui.jsonc'))
   }
 
+  readOverride(getEnv('XDG_DATA_HOME'))
+  if (!isWindows) {
+    readOverride(getEnv('HOME'))
+  }
   const zshDir = !isWindows && readOverride(getEnv('ZDOTDIR'))
   reader.invalid ||= Boolean(zshDir && keyOf(zshDir) !== keyOf(home))
   const fishDirs = isWindows ? [] : dedupe(xdgDirs('fish'))

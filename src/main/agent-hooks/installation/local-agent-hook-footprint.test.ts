@@ -460,12 +460,12 @@ describe('readLocalAgentHookFootprint', () => {
     const read = () => readLocalAgentHookFootprint({ homeDir: home, env })
     if (process.platform !== 'win32') {
       env.XDG_CONFIG_HOME = join(home, 'config')
-      writeFile(join(home, '.zshrc'), '# export XDG_CONFIG_HOME="$HOME/other"\n')
-      expect(await read(), 'commented assignment').toBe('absent')
       for (const line of [
-        'export XDG_CONFIG_HOME="$HOME/config"',
+        '# export XDG_CONFIG_HOME="$HOME/other"',
+        'true;PI_CODING_\\\nAGENT_DIR=/alt',
         'HOME="$HOME/alt"',
-        'export XDG_DATA_HOME="$HOME/.local/share"'
+        'X=1 set -gx HOME /alt',
+        'echo "${HOME:=/alt}"'
       ]) {
         writeFile(join(home, '.zshrc'), `${line}\n`)
         expect(await read(), line).toBe('unknown')
@@ -559,6 +559,7 @@ describe('readLocalAgentHookFootprint', () => {
       ['relative-DSH_HOME', (_h, e) => (e.DSH_HOME = './local-dsh')],
       ['relative-COPILOT_HOME', (_h, e) => (e.COPILOT_HOME = 'local-copilot')],
       ['relative-XDG_CONFIG_HOME', (_h, e) => (e.XDG_CONFIG_HOME = 'local-xdg')],
+      ['relative-XDG_DATA_HOME', (_h, e) => (e.XDG_DATA_HOME = 'relative')],
       ['relative-PI_CODING_AGENT_DIR', (_h, e) => (e.PI_CODING_AGENT_DIR = 'local-pi')],
       ['overlong-pi-home', (h, e) => (e.PI_CODING_AGENT_DIR = join(h, 'p'.repeat(32769)))]
     ]
@@ -567,6 +568,8 @@ describe('readLocalAgentHookFootprint', () => {
       cases.push(
         ['relocated-zsh', put('.zshenv', 'ZDOTDIR="$HOME/.config/zsh"')],
         ['parent-component-ZDOTDIR', (h, e) => (e.ZDOTDIR = `${h}/pivot/..`)],
+        ['leading-space-ZDOTDIR', (h, e) => (e.ZDOTDIR = ` ${h}`)],
+        ['relative-HOME', (_h, e) => (e.HOME = 'relative')],
         ['non-absolute-ZDOTDIR', (_h, e) => (e.ZDOTDIR = '~')],
         [
           'fish-conf.d-unset-agent-home-var',

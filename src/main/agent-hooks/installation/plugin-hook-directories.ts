@@ -39,16 +39,22 @@ export function usableAgentDir(
   home: string,
   platform?: NodeJS.Platform
 ): string | null {
+  if (platform !== undefined) {
+    if (
+      !value ||
+      value !== value.trim() ||
+      value.length > AGENT_DIR_MAX_LENGTH ||
+      value.includes('\0')
+    ) {
+      return null
+    }
+    const win = platform === 'win32'
+    const hasParent = (win ? value.split(/[\\/]/) : value.split('/')).includes('..')
+    return !hasParent && (win ? WINDOWS_ABS_RE.test(value) : value.startsWith('/')) ? value : null
+  }
   const trimmed = value?.trim()
   if (!trimmed || trimmed.length > AGENT_DIR_MAX_LENGTH || trimmed.includes('\0')) {
     return null
-  }
-  if (platform !== undefined) {
-    const win = platform === 'win32'
-    const hasParent = (win ? trimmed.split(/[\\/]/) : trimmed.split('/')).includes('..')
-    return !hasParent && (win ? WINDOWS_ABS_RE.test(trimmed) : trimmed.startsWith('/'))
-      ? trimmed
-      : null
   }
   const expanded = expandLeadingHomePath(trimmed, home)
   return expanded.length <= AGENT_DIR_MAX_LENGTH && isAbsolute(expanded) ? resolve(expanded) : null
@@ -59,18 +65,32 @@ function usableOmpConfigDir(
   home: string,
   platform?: NodeJS.Platform
 ): string | null {
+  if (platform !== undefined) {
+    if (
+      !value ||
+      value !== value.trim() ||
+      value.length > AGENT_DIR_MAX_LENGTH ||
+      value.includes('\0') ||
+      /^[\\/]/.test(value) ||
+      /^[a-z]:/i.test(value) ||
+      value.split(/[\\/]/).includes('..')
+    ) {
+      return null
+    }
+    return join(home, value, 'agent')
+  }
   const trimmed = value?.trim()
   if (
     !trimmed ||
     trimmed.length > AGENT_DIR_MAX_LENGTH ||
     trimmed.includes('\0') ||
-    (platform !== undefined ? /^[\\/]/.test(trimmed) : isAbsolute(trimmed)) ||
+    isAbsolute(trimmed) ||
     /^[a-z]:/i.test(trimmed) ||
     trimmed.split(/[\\/]/).includes('..')
   ) {
     return null
   }
-  return platform !== undefined ? join(home, trimmed, 'agent') : resolve(home, trimmed, 'agent')
+  return resolve(home, trimmed, 'agent')
 }
 
 async function canonicalPathKey(path: string): Promise<string> {
@@ -128,7 +148,7 @@ function collectOpenCodeConfigDirs(
     const xdg = usableAgentDir(value, home, reader?.platform)
     if (xdg) {
       candidates.push(resolveOpenCodeConfigDirectory({ ...env, XDG_CONFIG_HOME: xdg }, home))
-    } else if (reader && value?.trim()) {
+    } else if (reader && value) {
       reader.invalid = true
     }
   }
@@ -165,7 +185,7 @@ function collectPiAgentExtensionDirs(
     const agentDir = validate(value, home, reader?.platform)
     if (agentDir) {
       candidates.push({ agent, dir: join(agentDir, 'extensions') })
-    } else if (reader && value?.trim()) {
+    } else if (reader && value) {
       reader.invalid = true
     }
   }
