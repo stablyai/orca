@@ -1,7 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
-import { build, type BuildOptions } from 'esbuild'
-import { resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { bundleMobilePageFixture } from '../mobile-web/mobile-page-fixture-bundle'
 
 const CHORDS = ['C', 'D', 'Z', 'R', 'A', 'E', 'W', 'U', 'L']
 
@@ -36,37 +34,9 @@ async function readChordTiles(dock: Locator) {
 
 let script: string
 test.beforeAll(async () => {
-  const pageBuild = resolve(
-    __dirname,
-    '../../config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs'
+  script = await bundleMobilePageFixture(
+    'mobile/src/terminal/session/accessory-keys/phone-dock-layout.test-fixture.ts'
   )
-  const { mobileWebAppBuildOptions } = await import(pathToFileURL(pageBuild).href)
-  const base: BuildOptions = mobileWebAppBuildOptions([])
-  const bundle = await build({
-    ...base,
-    entryPoints: [
-      resolve(
-        __dirname,
-        '../../mobile/src/terminal/session/accessory-keys/phone-dock-layout.test-fixture.ts'
-      )
-    ],
-    format: 'iife',
-    splitting: false,
-    write: false,
-    plugins: base.plugins?.filter((plugin) => plugin.name !== 'orca-route-manifest'),
-    loader: {
-      ...base.loader,
-      '.png': 'dataurl',
-      '.jpg': 'dataurl',
-      '.jpeg': 'dataurl',
-      '.gif': 'dataurl',
-      '.webp': 'dataurl',
-      '.svg': 'dataurl',
-      '.woff2': 'dataurl'
-    },
-    logLevel: 'warning'
-  })
-  script = bundle.outputFiles.find((file) => file.path.endsWith('.js'))!.text
 })
 
 async function firstRow(section: Locator) {

@@ -102,6 +102,18 @@ on:
       - 'src/main/runtime/push/notifications/structured-attention-original-delivery.test-fixture.ts'
       # Rerun the only Fastfile-loading checks for release-workflow/Fastfile edits.
       - '.github/workflows/mobile.yml'
+      # The phone live-input check bundles its fixture with the page build's options and their imports.
+      - 'tests/mobile-web/**'
+      - 'config/scripts/build/mobile-web-app/**'
+      - 'config/scripts/mobile-web-app/**'
+      - 'config/dark-build-switches.cjs'
+      - 'config/scripts/tool-invocation/script-entry-detection.mjs'
+      - 'config/scripts/desktop-distribution/runtime-verification/verify-packaged-mobile-web-bundle.cjs'
+      # Its browser install falls back to the repo's bounded apt path.
+      - '.github/scripts/install-ubuntu-apt-packages.sh'
+      - '.github/scripts/prepare-ubuntu-apt.sh'
+      - '.github/scripts/use-ubuntu-apt-mirror.sh'
+      - '.github/scripts/recover-ubuntu-dpkg.sh'
       - 'config/mobile-ci.vitest.config.mjs'
       - 'config/scripts/mobile-web/check-entry/run-mobile-ci-tests.mjs'
       # Mobile typechecks run through the root compiler selection.
@@ -374,6 +386,51 @@ jobs:
             echo 'should_run=true' >> "$GITHUB_OUTPUT"
           fi
 
+      # The phone live-input check types into the page build's real field; jsdom has no layout or IME.
+      - name: Resolve Playwright version
+        id: playwright
+        if: steps.test-scope.outputs.should_run != 'false'
+        working-directory: .
+        run: printf 'version=%s\n' "$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      # The cache warmup saves this on main; pull requests only restore it.
+      - name: Restore headless Chromium
+        if: steps.test-scope.outputs.should_run != 'false'
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-headless-shell-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
+
+      # Call the installed CLI, not pnpm exec, so no dependency refresh races the checks running beside it.
+      - name: Install headless Chromium
+        id: chromium
+        background: true
+        if: steps.test-scope.outputs.should_run != 'false'
+        # Three bounded downloads, then the apt helper's own mirror fallback, all inside this step.
+        timeout-minutes: 25
+        working-directory: .
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            timeout 150 node_modules/.bin/playwright install --only-shell chromium && break
+            if [ "$attempt" = 3 ]; then
+              echo '::error::Headless Chromium download failed three times'
+              exit 1
+            fi
+            echo "::warning::Chromium download attempt $attempt failed"
+            sleep 10
+          done
+          # Apt only when the image lacks a library, through the repo's bounded apt path; the list is Playwright's for Ubuntu 24.04.
+          shell_bin=$(find ~/.cache/ms-playwright -type f \( -name chrome-headless-shell -o -name headless_shell \) | sort -V | tail -n 1)
+          if [ -z "$shell_bin" ]; then
+            echo '::error::Installed headless Chromium binary not found under ~/.cache/ms-playwright'
+            exit 1
+          fi
+          libraries=$(ldd "$shell_bin")
+          if grep 'not found' <<< "$libraries"; then
+            bash .github/scripts/install-ubuntu-apt-packages.sh libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 libcairo2 libcups2t64 libdbus-1-3 libdrm2 libgbm1 libglib2.0-0t64 libnspr4 libnss3 libpango-1.0-0 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2
+          fi
+
       - name: Find installed Bun
         id: installed-bun
         if: steps.test-scope.outputs.should_run != 'false'
@@ -400,6 +457,14 @@ jobs:
         env:
           ORCA_BACKGROUND_LAUNCH: '1'
         run: node ../config/scripts/mobile-web/check-entry/run-mobile-ci-tests.mjs
+
+      - wait: chromium
+
+      - name: Type into the phone terminal in Chromium
+        if: steps.test-scope.outputs.should_run != 'false'
+        timeout-minutes: 5
+        working-directory: .
+        run: node_modules/.bin/playwright test --config tests/mobile-web/playwright.config.ts
 
       # The Ruby checks below read the completed fastlane install.
       - wait: ruby-tools
