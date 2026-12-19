@@ -38,12 +38,12 @@ describe('Windows native hook guard', () => {
   })
 
   it('builds one command string for hosts that ignore args, using cmd for safe paths and PowerShell otherwise', () => {
-    const safe = buildWindowsNativeHookGuardCommand(exeIn('C:\\Users\\dev'), 'claude', ENV)!
+    const safe = buildWindowsNativeHookGuardCommand(exeIn('C:\\Work\\dev'), 'claude', ENV)!
     expect(safe).toBe(
-      'C:\\Windows\\System32\\cmd.exe /d /v:off /c "2>nul C:/Users/dev/.orca/agent-hooks/orca-agent-hook.exe claude || (echo {}& exit 0)"'
+      'C:\\Windows\\System32\\cmd.exe /d /v:off /c "2>nul C:/Work/dev/.orca/agent-hooks/orca-agent-hook.exe claude || (echo {}& exit 0)"'
     )
     expect(parseWindowsNativeHookGuardCommand(safe)).toEqual({
-      exePath: exeIn('C:\\Users\\dev'),
+      exePath: exeIn('C:\\Work\\dev'),
       agent: 'claude'
     })
     for (const home of [
