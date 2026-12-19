@@ -33,6 +33,7 @@ All UI work — layout, color, typography, spacing, component selection, UX beha
 - Rendered UI E2E checks need an explicit, reproducible viewport and state.
 - Screenshot presentational components without Electron: `pnpm fixtures:shot <id>` ([fixtures](docs/agents-md-refs/component-fixtures.md)).
 - Screenshots/GIFs: dev build with seeded data, fixtures or mockups only; never real data.
+- On macOS, fixture Chromium launches require approved escalated execution outside the Codex sandbox, even headless.
 
 # Code Style
 
