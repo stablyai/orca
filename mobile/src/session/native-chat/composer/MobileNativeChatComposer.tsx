@@ -41,6 +41,7 @@ import {
   useMobileNativeChatDictationFailed
 } from './dictation/MobileNativeChatDictationLeading'
 import { useMobileNativeChatComposerCollapse } from './field/use-mobile-native-chat-composer-collapse'
+import { useMobileNativeChatComposerSubmit } from './field/composer-keyboard-submit'
 import { useMobileNativeChatComposerGoalMode } from './commands/use-mobile-native-chat-composer-goal-mode'
 import { useMobileNativeChatOrcaCommands } from './commands/use-mobile-native-chat-orca-commands'
 import type { MobileNativeChatComposerProps } from './mobile-native-chat-composer-props'
@@ -271,6 +272,21 @@ export function MobileNativeChatComposer({
     goal.placeholder ?? placeholder ?? t('chat.composer.askAnything', 'Ask anything')
   const followUp = goal.sendFollowUp(sendFollowUp)
   const headChord = goal.holdsFollowUp ? undefined : steerHead
+  const { steerChord, onKeyboardSubmit } = useMobileNativeChatComposerSubmit({
+    root: groupRef,
+    value,
+    draftScopeKey,
+    attachmentCount,
+    structured,
+    agent,
+    snapshot: sessionOptions?.controller.snapshot,
+    editSession: Boolean(editSession),
+    followUp,
+    headChord,
+    pickerOpen: menu.rows.length > 0,
+    submitMenu: menu.submit,
+    handleSend
+  })
   const composerPromptSuggestion =
     composerIdle && !disabled && !offline && !sendDisabled && !sending && !goal.chip && !stop
       ? promptSuggestion
@@ -311,24 +327,7 @@ export function MobileNativeChatComposer({
                   mentionBots={mentionBots}
                   draftScopeKey={draftScopeKey}
                   onChangeText={menu.onFieldChange}
-                  onKeyboardSubmit={(afterDraftInHold) => {
-                    if (menu.submit()) {
-                      return false
-                    }
-                    if (editSession || value.trim() !== '' || attachmentCount > 0) {
-                      void handleSend(editSession ? undefined : { alternate: true }, true)
-                      return !editSession
-                    }
-                    if (!(
-                      afterDraftInHold &&
-                      followUp?.offersChoice === true &&
-                      followUp.action === 'steer'
-                    )) {
-                      // Nothing of its own to send, so the head card goes; the queue decides whether it may.
-                      headChord?.run(followUp?.offersChoice === true)
-                    }
-                    return false
-                  }}
+                  onKeyboardSubmit={onKeyboardSubmit}
                   {...fieldFocusProps}
                   onWebPaste={onWebPaste}
                   // Controlled only transiently right after an autocomplete insert.

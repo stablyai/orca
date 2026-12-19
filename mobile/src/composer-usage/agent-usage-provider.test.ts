@@ -51,6 +51,21 @@ describe('selectAgentUsage', () => {
     expect(pickComposerUsageWindow(claude, 'weekly')?.window.usedPercent).toBe(55)
     const opencode = selectAgentUsage(snapshot, 'opencode')?.windows ?? []
     expect(pickComposerUsageWindow(opencode, 'session')?.kind).toBe('monthly')
+    const buckets = [
+      {
+        id: 'flash',
+        kind: 'bucket' as const,
+        label: 'Flash',
+        window: { usedPercent: 10, windowMinutes: 1440, resetsAt: null, resetDescription: null }
+      },
+      {
+        id: 'pro',
+        kind: 'bucket' as const,
+        label: 'Pro',
+        window: { usedPercent: 80, windowMinutes: 1440, resetsAt: null, resetDescription: null }
+      }
+    ]
+    expect(pickComposerUsageWindow(buckets, 'session')?.id).toBe('pro')
   })
 
   it('offers the 5-hour toggle only when that provider has a 5-hour window and a weekly window', () => {
