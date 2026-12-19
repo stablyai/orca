@@ -211,6 +211,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       setupStage,
       authority,
       external,
+      claimTerminal: params.ownedTerminal === true && Boolean(params.terminal) && !workerChat,
       sleptProcessIncarnation: sleptIncarnation,
       retained
     })

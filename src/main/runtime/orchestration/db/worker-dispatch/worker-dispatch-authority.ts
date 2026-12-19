@@ -19,7 +19,9 @@ export function prepareStartingWorkerAuthority(
     hostScope?: string | null
     stage?: typeof RETAINED_CHAT_BEFORE_BRIEF_STAGE
     // Created terminals acquire custody; external reuse transfers only an exact owned settled resource.
-    terminalOwnership?: 'created' | 'external'
+    // Claimed is external reuse whose caller created the terminal and hands it to Orca (`worker-start
+    // --owned`): it acquires custody like a created one unless a worker already held that terminal.
+    terminalOwnership?: 'created' | 'external' | 'claimed'
     /** The process Agent Sleep stopped in this same pane before resuming it as this one. */
     sleptProcessIncarnation?: string | null
   }
@@ -167,6 +169,11 @@ export function prepareStartingWorkerAuthority(
             hostScope: params.hostScope ?? null
           })
         } else {
+          // Only a terminal no worker ever held can be claimed: an earlier worker's custody stays its own.
+          const claimed =
+            params.terminalOwnership === 'claimed' &&
+            exact !== null &&
+            !this.getWorkerTerminalResourceByHandle(params.handle)
           this.createWorkerTerminalResourceStatement({
             dispatchId: params.dispatchId,
             worktreeId: params.worktreeId,
@@ -176,7 +183,7 @@ export function prepareStartingWorkerAuthority(
             endpointId,
             endpointIncarnation: params.processIncarnation,
             hostScope: params.hostScope,
-            ownership: 'external'
+            ownership: claimed ? 'owned' : 'external'
           })
         }
       }
