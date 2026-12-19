@@ -1,15 +1,30 @@
 import { spawnProcess } from '@orca/process-host'
-import { buildWindowsHostInteractiveLoginSpawn } from '../../providers/shell-launch/windows/windows-interactive-login-spawn'
+import { buildWindowsCmdShimCommandLine } from '@orca/process-host/windows-command-line'
+import { withCliRuntimeOnPath } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import {
+  buildWindowsHostInteractiveLoginSpawn,
+  type WindowsHostInteractiveLoginSpawn
+} from '../../providers/shell-launch/windows/windows-interactive-login-spawn'
+import {
+  buildWslExecArgs,
+  buildWslLoginShellCommand
+} from '../../../shared/shell/wsl/wsl-login-shell-command'
+import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
 import { resolveClaudeCommand } from '../../codex-cli/command'
 import {
   isSpawnEnoent,
   isWindowsOnlyAgentCommand,
   windowsOnlyCliMessage
 } from '../../codex-cli/windows-only-agent-cli'
+import { resolveWslExecutablePath } from '../../wsl/execution/wsl-executable-path'
 import { terminateClaudeProcess } from './claude-login-process-termination'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import { CLAUDE_CLI_NOT_FOUND_MESSAGE } from '../../../shared/agent-accounts/claude/claude-sign-in-link'
-import { resolveClaudeInvocation } from './claude-command-invocation'
+import {
+  claudeLoginEnv,
+  prepareInheritedClaudeLoginEnv,
+  wslClaudeCommand
+} from './claude-command-env'
 
 const MAX_COMMAND_OUTPUT_CHARS = 4_000
 const CLAUDE_AUTH_DENIED_PATTERN =
@@ -217,4 +232,70 @@ export function runClaudeCommandProcess(
       options?.signal?.addEventListener('abort', onAbort, { once: true })
     }
   })
+}
+
+type ClaudeSpawnConfig = {
+  command: string
+  args: string[]
+  env: NodeJS.ProcessEnv
+  windowsVerbatimArguments: boolean
+}
+
+function resolveClaudeInvocation(
+  args: string[],
+  configDir: ClaudeCommandConfig,
+  interactiveLogin: WindowsHostInteractiveLoginSpawn | null,
+  hostClaudeCommand: () => string,
+  browser: string | undefined,
+  networkProxySettings: NetworkProxySettings | undefined
+): ClaudeSpawnConfig {
+  const effectiveHostConfigDir =
+    configDir.envConfigDir === undefined ? configDir.windowsPath : configDir.envConfigDir
+  const inheritedEnv = prepareInheritedClaudeLoginEnv(effectiveHostConfigDir === null)
+  const loginEnv = (overrides: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
+    overlayEnvironmentVariables(inheritedEnv, overrides, process.platform)
+  const spawnConfig = interactiveLogin
+    ? {
+        command: interactiveLogin.command,
+        args: interactiveLogin.args,
+        env: withCliRuntimeOnPath(
+          hostClaudeCommand(),
+          loginEnv(claudeLoginEnv(effectiveHostConfigDir, browser, networkProxySettings))
+        ),
+        windowsVerbatimArguments: false
+      }
+    : configDir.linuxPath && configDir.wslDistro
+      ? {
+          // The distro's login shell finds Claude installed through nvm or mise.
+          command: resolveWslExecutablePath(),
+          args: buildWslExecArgs(configDir.wslDistro, [
+            '/bin/sh',
+            '-c',
+            buildWslLoginShellCommand(
+              wslClaudeCommand(configDir.linuxPath, args, browser, configDir.envConfigDir)
+            )
+          ]),
+          env: inheritedEnv,
+          windowsVerbatimArguments: false
+        }
+      : process.platform === 'win32'
+        ? {
+            command: process.env.ComSpec ?? 'cmd.exe',
+            args: [buildWindowsCmdShimCommandLine(hostClaudeCommand(), args)],
+            env: withCliRuntimeOnPath(
+              hostClaudeCommand(),
+              loginEnv(claudeLoginEnv(effectiveHostConfigDir, browser, networkProxySettings))
+            ),
+            windowsVerbatimArguments: true
+          }
+        : {
+            command: hostClaudeCommand(),
+            args,
+            env: withCliRuntimeOnPath(
+              hostClaudeCommand(),
+              loginEnv(claudeLoginEnv(effectiveHostConfigDir, browser, networkProxySettings))
+            ),
+            windowsVerbatimArguments: false
+          }
+  return spawnConfig
 }

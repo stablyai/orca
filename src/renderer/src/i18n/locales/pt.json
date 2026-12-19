@@ -28943,7 +28943,8 @@
         "ownerSilent": "O dispositivo que iniciou este login parou de responder.",
         "superseded": "Uma alteração de conta neste host interrompeu o login. Inicie novamente.",
         "noPrompt": "O comando de login do servidor não mostrou um link de login em um minuto. Atualize o Orca no servidor e tente novamente.",
-        "failed": "Falha no login. Tente novamente."
+        "failed": "Falha no login. Tente novamente.",
+        "systemDefaultUnsupported": "Este servidor executa uma versão mais antiga do Orca que não pode entrar na conta padrão do sistema a partir daqui. Atualize o Orca nesse servidor ou execute claude auth login em um terminal lá."
       }
     },
     "remoteCodexAddFailed": "Não foi possível adicionar uma conta do Codex em {{value0}}.",

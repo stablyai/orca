@@ -1,3 +1,4 @@
+import { translate } from '@/i18n/i18n'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
@@ -99,7 +100,10 @@ async function follow(attempt: Attempt): Promise<HostAccountSignInStatus> {
   if (!proof.supported) {
     throw new Error(
       attempt.accountId === null
-        ? 'This server runs an older Orca that cannot sign in to System default from here. Update Orca on that server, or run `claude auth login` in a terminal there.'
+        ? translate(
+            'accounts.hostSignIn.errors.systemDefaultUnsupported',
+            'This server runs an older Orca that cannot sign in to System default from here. Update Orca on that server, or run `claude auth login` in a terminal there.'
+          )
         : attempt.accountId
           ? 'This server runs an older Orca that cannot re-authenticate accounts from here. Update Orca on that server, or remove the account and add it again.'
           : 'This server runs an older Orca that cannot add accounts from here. Update Orca on that server, or run `orca account add` in a terminal there.'

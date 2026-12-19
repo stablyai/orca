@@ -54,7 +54,7 @@ export class ClaudeAccountService {
    *  saved until a later change settles. */
   private selectionRouteUnknown = false
   private cancelPendingClaudeLogin: (() => boolean) | null = null
-  private pendingSignInLink: Promise<string | null> | null = null
+  private pendingSignInLink: { id?: string; promise: Promise<string | null> } | null = null
   private openWslSignInLink: ((signInLink: string) => void) | null = null
   private readonly selection: ClaudeAccountSelection
   private readonly registration: ClaudeAccountRegistration
@@ -129,8 +129,11 @@ export class ClaudeAccountService {
   reauthenticateAccount = (accountId: string, copyLink = false) =>
     this.signInHidden({ accountId }, copyLink)
 
-  signInSystemDefault = (target: ClaudeAccountSelectionTarget = {}, copyLink = false) =>
-    this.signInHidden({ ...target, systemDefault: true }, copyLink)
+  signInSystemDefault = (
+    target: ClaudeAccountSelectionTarget = {},
+    copyLink = false,
+    linkRequestId?: string
+  ) => this.signInHidden({ ...target, systemDefault: true }, copyLink, linkRequestId)
 
   private mutateAccounts(
     operation: () => Promise<ClaudeRateLimitAccountsState>
@@ -153,16 +156,15 @@ export class ClaudeAccountService {
     )
   }
 
-  waitForSignInLink(): Promise<string | null> {
-    return this.pendingSignInLink ?? Promise.resolve(null)
-  }
+  waitForSignInLink = (requestId?: string): Promise<string | null> =>
+    requestId !== undefined && this.pendingSignInLink?.id !== requestId
+      ? Promise.resolve(null)
+      : (this.pendingSignInLink?.promise ?? Promise.resolve(null))
 
-  cancelPendingLogin(): boolean {
-    return this.cancelPendingClaudeLogin?.() ?? false
-  }
+  cancelPendingLogin = (): boolean => this.cancelPendingClaudeLogin?.() ?? false
 
   /** The desktop supplies an opener; orcad leaves this unset. */
-  setWslSignInLinkOpener(opener: ((signInLink: string) => void) | null): void {
+  setWslSignInLinkOpener = (opener: ((signInLink: string) => void) | null): void => {
     this.openWslSignInLink = opener
   }
 
@@ -313,12 +315,13 @@ export class ClaudeAccountService {
 
   private signInHidden(
     request: ClaudeAnySignInRequest,
-    copyLink: boolean
+    copyLink: boolean,
+    linkRequestId?: string
   ): Promise<ClaudeRateLimitAccountsState> {
     this.supersedePendingLogin()
     // Expose the link promise before queueing so the renderer can request it immediately.
     const signInLink = copyLink ? Promise.withResolvers<string | null>() : null
-    this.pendingSignInLink = signInLink?.promise ?? null
+    this.pendingSignInLink = signInLink ? { id: linkRequestId, promise: signInLink.promise } : null
     return this.mutateAccounts(async () => {
       try {
         return await this.registration.signIn(request, (folder) =>
@@ -336,7 +339,7 @@ export class ClaudeAccountService {
         )
       } finally {
         signInLink?.resolve(null)
-        if (signInLink && this.pendingSignInLink === signInLink.promise) {
+        if (signInLink && this.pendingSignInLink?.promise === signInLink.promise) {
           this.pendingSignInLink = null
         }
       }

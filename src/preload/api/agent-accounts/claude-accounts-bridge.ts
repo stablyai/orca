@@ -19,9 +19,10 @@ export const claudeAccountsApi = {
     runtime?: 'host' | 'wsl'
     wslDistro?: string | null
     copyLink?: boolean
+    linkRequestId?: string
   }) => ipcRenderer.invoke('claudeAccounts:signInSystemDefault', args),
-  waitForSignInLink: (): Promise<string | null> =>
-    ipcRenderer.invoke('claudeAccounts:waitForSignInLink'),
+  waitForSignInLink: (requestId?: string): Promise<string | null> =>
+    ipcRenderer.invoke('claudeAccounts:waitForSignInLink', requestId),
   remove: (args: { accountId: string }) => ipcRenderer.invoke('claudeAccounts:remove', args),
   rename: (args: { accountId: string; displayName: string | null }) =>
     ipcRenderer.invoke('claudeAccounts:rename', args),

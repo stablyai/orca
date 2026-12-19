@@ -111,11 +111,16 @@ export class ClaudeRuntimeAuthService {
     }
   }
 
-  async syncForCurrentSelection(target?: ClaudeAccountSelectionTarget): Promise<void> {
+  async syncForCurrentSelection(
+    target?: ClaudeAccountSelectionTarget,
+    options?: { throwOnWslError?: boolean }
+  ): Promise<void> {
     await this.serializeMutation(async () => {
       const wsl = this.wslRouteFor(target)
       if (wsl) {
-        await this.publishWsl(wsl.router, wsl.distro)
+        await (options?.throwOnWslError
+          ? wsl.router.publish(wsl.distro)
+          : this.publishWsl(wsl.router, wsl.distro))
       } else {
         this.router.publish()
       }

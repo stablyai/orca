@@ -72,9 +72,10 @@ export type ClaudeAccountsApi = {
     runtime?: 'host' | 'wsl'
     wslDistro?: string | null
     copyLink?: boolean
+    linkRequestId?: string
   }) => Promise<ClaudeRateLimitAccountsState>
   /** The pending sign-in's link once Claude hands it over; null if it ends without one. */
-  waitForSignInLink: () => Promise<string | null>
+  waitForSignInLink: (requestId?: string) => Promise<string | null>
   remove: (args: { accountId: string }) => Promise<ClaudeRateLimitAccountsState>
   rename: (args: {
     accountId: string

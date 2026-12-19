@@ -108,4 +108,26 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
       }
     }
   })
+
+  it('unsets CLAUDE_CONFIG_DIR inside WSL guest shell for System default and keeps it for managed profiles', async () => {
+    const { wslClaudeCommand } = await import('./claude-command-env')
+    const systemCmd = wslClaudeCommand(
+      '/home/dev/.claude',
+      ['auth', 'login', '--claudeai'],
+      undefined,
+      null
+    )
+    expect(systemCmd).toContain(
+      'unset ORCA_CLAUDE_INJECTED_CONFIG_DIR ORCA_CLAUDE_PROFILE_POINTER ORCA_CLAUDE_USER_CONFIG_DIR CLAUDE_CONFIG_DIR;'
+    )
+    expect(systemCmd).not.toContain("CLAUDE_CONFIG_DIR='/home/dev/.claude'")
+
+    const managedCmd = wslClaudeCommand(
+      '/home/dev/.orca/profile',
+      ['auth', 'login', '--claudeai'],
+      undefined
+    )
+    expect(managedCmd).toContain("CLAUDE_CONFIG_DIR='/home/dev/.orca/profile'")
+    expect(managedCmd).not.toContain(' CLAUDE_CONFIG_DIR;')
+  })
 })

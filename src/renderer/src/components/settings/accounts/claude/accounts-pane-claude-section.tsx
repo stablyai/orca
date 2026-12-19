@@ -32,6 +32,7 @@ import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claud
 import { SavedAccountList } from '../provider-account-list'
 import { orderedAccountList } from '../accounts-pane-order'
 import { getClaudeSystemDefaultAuthWarning } from '../../../../../../shared/agent-accounts/claude/claude-system-default-auth-warning'
+import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 
 export function renderClaudeAccountsSection(
   model: AccountsPaneSectionModel,
@@ -143,8 +144,9 @@ function ClaudeAccounts({
       })
     )
   }
-  const signInSystemDefault = (copyLink: boolean): Promise<void> =>
-    runClaudeAccountAction('reauth:system', () =>
+  const signInSystemDefault = (copyLink: boolean): Promise<void> => {
+    const linkRequestId = copyLink ? createNonSecureContextUuid() : undefined
+    return runClaudeAccountAction('reauth:system', () =>
       accountOwner.kind === 'environment'
         ? signInClaudeAccountOnHost(accountOwner, null)
         : withCopiedClaudeLink(
@@ -152,10 +154,14 @@ function ClaudeAccounts({
             window.api.claudeAccounts.signInSystemDefault({
               runtime: accountRuntime.runtime,
               wslDistro: accountRuntime.wslDistro,
-              copyLink
-            })
+              copyLink,
+              linkRequestId
+            }),
+            undefined,
+            linkRequestId
           )
     )
+  }
   const systemSignInAgainButton = (
     <Button
       type="button"

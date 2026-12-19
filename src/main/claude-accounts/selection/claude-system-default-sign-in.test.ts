@@ -255,6 +255,11 @@ describe('ClaudeAccountService.signInSystemDefault', () => {
       'claude',
       new AgentModelCatalogUnavailableError({ reason: 'notSignedIn', account: 'system' })
     )
+    agentModelCatalogStore.failures.probeFailed(
+      'managed-account-sign-in-test',
+      'claude',
+      new AgentModelCatalogUnavailableError({ reason: 'notSignedIn', account: 'managed' })
+    )
     const before = await service.listAccountsAsync()
     expect(before.systemDefaultNeedsSignIn).toBe('expired')
     expect(before.systemDefaultEmail).toBe('old@example.test')
@@ -267,6 +272,78 @@ describe('ClaudeAccountService.signInSystemDefault', () => {
     expect(
       agentModelCatalogStore.failures.latestNotSignedInAt('claude', 'system', false)
     ).toBeNull()
+    expect(
+      agentModelCatalogStore.failures.latestNotSignedInAt('claude', 'managed', false)
+    ).not.toBeNull()
+    agentModelCatalogStore.clearAgentUnavailable('claude', 'notSignedIn', 'managed')
     expect(refreshForClaudeAccountChange).toHaveBeenCalledTimes(1)
+  })
+
+  it('preserves host notSignedIn state after WSL sign-in and scopes copy-link waits by request ID', async () => {
+    const root = makeConfigDir()
+    const systemHome = join(root, '.claude')
+    mkdirSync(systemHome, { recursive: true })
+    let settings: GlobalSettings = {
+      ...getDefaultSettings('/tmp'),
+      activeClaudeManagedAccountId: null
+    }
+    const router = new ClaudeProfileRouter({
+      getSettings: () => settings,
+      dataRoot: root,
+      userHome: root,
+      env: { CLAUDE_CONFIG_DIR: systemHome }
+    })
+    const syncForCurrentSelection = vi.fn(async () => {})
+    const loginGate = Promise.withResolvers<void>()
+    const service = new ClaudeAccountService(
+      { getSettings: () => settings, updateSettings: (p) => (settings = { ...settings, ...p }) },
+      {
+        evictInactiveClaudeCache: vi.fn(),
+        refreshForClaudeAccountChange: vi.fn(async () => createEmptyRateLimitState())
+      },
+      {
+        router,
+        syncForCurrentSelection,
+        publishAll: vi.fn(async () => {}),
+        prepareAccountFolder: vi.fn(async () => {
+          throw new Error('must not prepare a managed profile folder')
+        }),
+        prepareSystemDefaultSignIn: vi.fn(async () => ({
+          windowsPath: systemHome,
+          linuxPath: '/home/dev/.claude',
+          wslDistro: 'Ubuntu',
+          envConfigDir: null
+        })),
+        removeAccountFolder: vi.fn(async () => {}),
+        getRuntimeConfigDir: () => systemHome
+      },
+      vi.fn(async () => {
+        await loginGate.promise
+        return ''
+      })
+    )
+
+    agentModelCatalogStore.failures.probeFailed(
+      'host-system-preserved-on-wsl-test',
+      'claude',
+      new AgentModelCatalogUnavailableError({ reason: 'notSignedIn', account: 'system' })
+    )
+    const pending = service.signInSystemDefault(
+      { runtime: 'wsl', wslDistro: 'Ubuntu' },
+      true,
+      'req-1'
+    )
+    expect(await service.waitForSignInLink('req-other')).toBeNull()
+    loginGate.resolve()
+    await pending
+
+    expect(syncForCurrentSelection).toHaveBeenCalledWith(
+      { runtime: 'wsl', wslDistro: 'Ubuntu' },
+      { throwOnWslError: true }
+    )
+    expect(
+      agentModelCatalogStore.failures.latestNotSignedInAt('claude', 'system', false)
+    ).not.toBeNull()
+    agentModelCatalogStore.clearAgentUnavailable('claude', 'notSignedIn', 'system')
   })
 })

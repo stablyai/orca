@@ -84,13 +84,13 @@ export async function runClaudeSystemDefaultSignIn(
       deps.runtimeAuth.router.userHome
     )
     invalidateClaudeFolderLoginCache(stateFile)
+    agentModelCatalogStore.clearAgentUnavailable('claude', 'notSignedIn', 'system')
   }
-  agentModelCatalogStore.clearAgentUnavailable('claude', 'notSignedIn')
   const systemUsageId = hostSystemDefaultUsageId('claude', effectiveTarget)
   if (systemUsageId) {
     deps.rateLimits.evictInactiveClaudeCache(systemUsageId)
   }
-  await deps.runtimeAuth.syncForCurrentSelection(effectiveTarget)
+  await deps.runtimeAuth.syncForCurrentSelection(effectiveTarget, { throwOnWslError: true })
   deps.selection.refreshUsage(undefined, effectiveTarget)
   return deps.selection.list()
 }

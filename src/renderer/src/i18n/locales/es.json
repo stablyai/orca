@@ -27757,7 +27757,8 @@
         "ownerSilent": "El dispositivo desde el que se intentó iniciar sesión dejó de responder.",
         "superseded": "Un cambio de cuenta en este host detuvo el inicio de sesión. Vuelve a iniciarlo.",
         "noPrompt": "El comando de inicio de sesión del servidor no mostró un enlace de inicio de sesión en un minuto. Actualiza Orca en el servidor y vuelve a intentarlo.",
-        "failed": "No se pudo iniciar sesión. Vuelve a intentarlo."
+        "failed": "No se pudo iniciar sesión. Vuelve a intentarlo.",
+        "systemDefaultUnsupported": "Este servidor ejecuta una versión anterior de Orca que no puede iniciar sesión en la cuenta predeterminada del sistema desde aquí. Actualiza Orca en ese servidor o ejecuta claude auth login en una terminal allí."
       }
     },
     "remoteCodexAddFailed": "No se pudo añadir una cuenta de Codex en {{value0}}.",

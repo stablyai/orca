@@ -28408,7 +28408,8 @@
         "ownerSilent": "Das Gerät, auf dem diese Anmeldung gestartet wurde, antwortet nicht mehr.",
         "superseded": "Eine Kontoänderung auf diesem Host hat die Anmeldung abgebrochen. Die Anmeldung erneut starten.",
         "noPrompt": "Der Anmeldebefehl auf dem Server hat innerhalb einer Minute keinen Anmeldelink angezeigt. Aktualisiere Orca auf dem Server und versuche es dann erneut.",
-        "failed": "Anmeldung fehlgeschlagen. Erneut versuchen."
+        "failed": "Anmeldung fehlgeschlagen. Erneut versuchen.",
+        "systemDefaultUnsupported": "Auf diesem Server läuft eine ältere Orca-Version, die sich von hier aus nicht beim Systemstandard anmelden kann. Aktualisiere Orca auf diesem Server oder führe dort im Terminal claude auth login aus."
       }
     },
     "remoteCodexAddFailed": "Für {{value0}} konnte kein Codex-Konto hinzugefügt werden.",

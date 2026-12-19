@@ -109,12 +109,18 @@ export class AgentModelCatalogFailures {
     }
   }
 
-  clearAgentUnavailable(agent: string, reason?: AgentSessionUnavailable['reason']): void {
+  clearAgentUnavailable(
+    agent: string,
+    reason?: AgentSessionUnavailable['reason'],
+    account?: AgentSessionAccountKind
+  ): void {
     for (const [fingerprint, failure] of this.failures) {
       if (
         failure.agent === agent &&
         failure.unavailable &&
-        (reason === undefined || failure.unavailable.reason === reason)
+        (reason === undefined || failure.unavailable.reason === reason) &&
+        (account === undefined ||
+          (failure.unavailable.reason === 'notSignedIn' && failure.unavailable.account === account))
       ) {
         this.failures.delete(fingerprint)
         this.consecutiveFailures.delete(fingerprint)
