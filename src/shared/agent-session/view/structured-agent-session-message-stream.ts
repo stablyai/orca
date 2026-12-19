@@ -22,6 +22,7 @@ import {
 } from '../../native-chat/transcript/messages/structured-agent-question-projection'
 import { projectStructuredItemsToNativeChat } from './structured-agent-session-projection'
 import { deliveredAgentMailRow } from './structured-agent-session-echo-rows'
+import { isStructuredAgentSessionStopNote } from './structured-agent-session-stop-note-identity'
 import {
   projectStructuredAgentSessionMessageRows,
   type StructuredAgentSessionItemProjector,
@@ -32,11 +33,16 @@ import {
 // Streamed commits mostly revise or append rows; re-deriving only those keeps a long chat's commit cost off its history.
 
 /** Whether a revision or append of this item can change only its own row. */
-function drawsOnlyItsOwnRow(item: AgentJournalRenderItem): boolean {
+function drawsOnlyItsOwnRow(item: AgentJournalRenderItem, hasUnreadSteers: boolean): boolean {
   return (
     isQuestionNeutralAgentJournalItem(item) &&
     !isAgentSessionContextClear(item.body) &&
-    !(item.body.kind === 'message' && item.body.command)
+    !(item.body.kind === 'message' && item.body.command) &&
+    !(
+      hasUnreadSteers &&
+      item.body.kind === 'status' &&
+      isStructuredAgentSessionStopNote(item.itemId)
+    )
   )
 }
 
@@ -106,8 +112,8 @@ function reuseMessages(
       return null
     }
     if (
-      !drawsOnlyItsOwnRow(before) ||
-      !drawsOnlyItsOwnRow(item) ||
+      !drawsOnlyItsOwnRow(before, previous.hasUnreadSteers) ||
+      !drawsOnlyItsOwnRow(item, previous.hasUnreadSteers) ||
       !sameQuestionTurnBoundary(before, item) ||
       compareAgentJournalItems(before, item) !== 0
     ) {
@@ -150,7 +156,7 @@ function reuseMessages(
   if (
     appended.some(
       (item) =>
-        !drawsOnlyItsOwnRow(item) ||
+        !drawsOnlyItsOwnRow(item, previous.hasUnreadSteers) ||
         previous.submissionIds.has(item.itemId) ||
         previous.optimisticIds.has(item.itemId)
     )
