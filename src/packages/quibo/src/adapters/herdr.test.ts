@@ -1,3 +1,6 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   createHerdrAdapter,
@@ -74,5 +77,24 @@ describe('herdr adapter parsing', () => {
     await expect(host.start({ paneId: 'w1:p1', name: 'Bad Name', args: [] })).rejects.toMatchObject(
       refused
     )
+  })
+
+  it('passes message text to herdr verbatim, never through a shell', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'quibo-argv-'))
+    const record = path.join(dir, 'argv.json').replaceAll('\\', '/')
+    // Node stands in for herdr: the preload records argv and exits.
+    const preload = path.join(dir, 'record.cjs').replaceAll('\\', '/')
+    await writeFile(
+      preload,
+      `require('fs').writeFileSync(${JSON.stringify(record)}, JSON.stringify(process.argv.slice(2)));process.exit(0)`
+    )
+    const env = { ...process.env, NODE_OPTIONS: `--require ${JSON.stringify(preload)}` }
+    const text = `-x "q" 'q'; $(exit 1) \`exit 1\` | & > %PATH% $HOME\nsecond line`
+    try {
+      await createHerdrAdapter({ program: process.execPath, env }).tell('w1:p1', text)
+      expect(JSON.parse(await readFile(record, 'utf8'))).toEqual(['prompt', 'w1:p1', text])
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })
