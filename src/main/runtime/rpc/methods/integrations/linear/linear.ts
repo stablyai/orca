@@ -93,7 +93,7 @@ export const LINEAR_METHODS = [
       runtime.linearCreateIssue(
         params.teamId.trim(),
         params.title.trim(),
-        params.description?.trim() || undefined,
+        params.description === '' ? '' : params.description?.trim() || undefined,
         params.workspaceId,
         params.parentIssueId,
         params.projectId,

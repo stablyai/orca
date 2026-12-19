@@ -19,6 +19,7 @@ export class RuntimeLinearRetryCommands extends RuntimeLinearCommandBase {
       title?: string
       url?: string
       bodyRequired?: boolean
+      bodyEmpty?: boolean
       createFields?: LinearCreateFieldIntent
       templateId?: string
       useDefaultTemplate?: boolean
@@ -34,7 +35,8 @@ export class RuntimeLinearRetryCommands extends RuntimeLinearCommandBase {
             `--workspace=${this.commandToken(workspaceId, 'WORKSPACE_ID')}`,
             `--write-id=${this.commandToken(writeId, 'WRITE_ID')}`,
             '--title TITLE_HERE',
-            ...(extra.bodyRequired ? ['--body-file -'] : []),
+            // `--body=` replays an explicit empty body; blank stdin is refused by the CLI.
+            ...(extra.bodyEmpty ? ['--body='] : extra.bodyRequired ? ['--body-file -'] : []),
             ...(extra.parent
               ? [`--parent=${this.commandToken(extra.parent.issue.identifier, 'PARENT_ISSUE')}`]
               : []),
@@ -57,7 +59,10 @@ export class RuntimeLinearRetryCommands extends RuntimeLinearCommandBase {
               : []),
             ...(verb === 'attach' ? ['--url URL_HERE', '--title TITLE_HERE'] : [])
           ].join(' ')
-    const retryPrefix = extra.bodyRequired || verb === 'comment' ? 'Pipe the same body and r' : 'R'
+    const retryPrefix =
+      (extra.bodyRequired && !extra.bodyEmpty) || verb === 'comment'
+        ? 'Pipe the same body and r'
+        : 'R'
     const payloadNote =
       verb === 'attach'
         ? ' Replace TITLE_HERE/URL_HERE with the exact original payload values before running.'

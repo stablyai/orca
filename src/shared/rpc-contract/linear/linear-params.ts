@@ -1,6 +1,11 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
+import {
+  OptionalFiniteNumber,
+  OptionalPlainString,
+  OptionalString,
+  requiredString
+} from '../rpc-param-primitives'
 
 export const VALID_CUSTOM_VIEW_MODELS = ['issue', 'project'] as const
 
@@ -59,7 +64,8 @@ export const CreateIssue = lazyZodSchema(() =>
     .object({
       teamId: requiredString('Team ID is required'),
       title: requiredString('Title is required'),
-      description: OptionalString,
+      // Plain so an explicit '' overrides the template description; omitted stays omitted.
+      description: OptionalPlainString,
       workspaceId: OptionalString,
       parentIssueId: OptionalString,
       projectId: OptionalLinearProjectId,

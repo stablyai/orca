@@ -228,6 +228,59 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
     )
   })
 
+  it('forwards an explicit empty body to the create mutation', async () => {
+    const commands = createCommands()
+    vi.spyOn(commands, 'resolveLinearCreateTeam').mockResolvedValue({
+      id: 'team-1',
+      key: 'ENG',
+      name: 'Engineering',
+      workspaceId: 'workspace-1'
+    })
+    createIssueForAgentMock.mockResolvedValue(createdIssue([]))
+
+    await commands.linearIssueCreate({ title: 'Title', teamInput: 'ENG', body: '' })
+
+    expect(createIssueForAgentMock).toHaveBeenCalledWith(
+      'team-1',
+      'Title',
+      '',
+      'workspace-1',
+      expect.anything()
+    )
+  })
+
+  it('pins --body= for an explicit empty body and --body-file - for a supplied body on unconfirmed retry', async () => {
+    const commands = createCommands()
+    stubCreateResolution(commands)
+    failUnconfirmedCreate()
+
+    const capture = async (body: string | undefined) => {
+      try {
+        await commands.linearIssueCreate({
+          title: 'Title',
+          teamInput: 'ENG',
+          ...(body !== undefined ? { body } : {}),
+          writeId: WRITE_ID
+        })
+      } catch (caught) {
+        return (caught as { data?: { nextSteps?: string[] } }).data?.nextSteps?.[0] ?? ''
+      }
+      return ''
+    }
+
+    const emptyRetry = await capture('')
+    expect(emptyRetry).toContain('--body=')
+    expect(emptyRetry).not.toContain('--body-file -')
+    expect(emptyRetry).not.toContain('Pipe the same body')
+
+    const bodyRetry = await capture('text')
+    expect(bodyRetry).toContain('--body-file -')
+    expect(bodyRetry).toContain('Pipe the same body')
+
+    const omittedRetry = await capture(undefined)
+    expect(omittedRetry).not.toContain('--body')
+  })
+
   it('leaves clearable fields unset on create so template defaults can apply', async () => {
     const commands = createCommands()
     vi.spyOn(commands, 'resolveLinearCreateTeam').mockResolvedValue({

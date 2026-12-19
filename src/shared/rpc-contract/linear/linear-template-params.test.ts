@@ -29,6 +29,20 @@ describe('Linear create params', () => {
   })
 })
 
+describe('Linear create empty descriptions', () => {
+  it.each([
+    ['CreateIssue', CreateIssue, { teamId: 'team-1', title: 'Title' }, 'description'],
+    ['LinearIssueCreate', LinearIssueCreate, { title: 'Title' }, 'body']
+  ] as const)(
+    '%s keeps explicit empty %s while omitted stays omitted',
+    (_name, schema, base, field) => {
+      expect(schema.parse({ ...base, [field]: '' })[field]).toBe('')
+      expect(schema.parse(base)[field]).toBeUndefined()
+      expect(schema.parse({ ...base, [field]: '  text  ' })[field]).toBe('  text  ')
+    }
+  )
+})
+
 describe('CreateIssue project and assignee IDs', () => {
   const base = { teamId: 'team-1', title: 'Title' }
 

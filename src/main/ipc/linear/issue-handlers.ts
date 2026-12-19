@@ -131,7 +131,11 @@ export function registerLinearIssueHandlers(ipc: IpcHandleRegistrar): void {
       return createIssue(
         args.teamId.trim(),
         args.title.trim(),
-        args.description?.trim() || undefined,
+        typeof args.description === 'string'
+          ? args.description === ''
+            ? ''
+            : args.description.trim() || undefined
+          : undefined,
         normalizeWorkspaceId(args.workspaceId),
         {
           parentId: typeof args.parentIssueId === 'string' ? args.parentIssueId.trim() : undefined,

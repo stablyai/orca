@@ -125,6 +125,7 @@ export class RuntimeLinearCreateCommands extends RuntimeLinearSaveFieldCommands 
                   parent,
                   title: params.title,
                   bodyRequired: params.body !== undefined,
+                  bodyEmpty: params.body === '',
                   createFields,
                   templateId: params.templateId,
                   useDefaultTemplate: params.useDefaultTemplate
@@ -142,6 +143,7 @@ export class RuntimeLinearCreateCommands extends RuntimeLinearSaveFieldCommands 
           parent,
           title: params.title,
           bodyRequired: params.body !== undefined,
+          bodyEmpty: params.body === '',
           createFields,
           templateId: params.templateId,
           useDefaultTemplate: params.useDefaultTemplate,

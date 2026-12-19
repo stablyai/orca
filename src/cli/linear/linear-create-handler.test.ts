@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { parseArgs } from '../arguments/args'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { LINEAR_HANDLERS } from './linear'
 
@@ -15,7 +16,7 @@ const result = {
   meta: { workspaceId: 'workspace-1', writeId: 'write-1', deduplicated: false }
 }
 
-function createHarness(flags: [string, string | boolean][]) {
+function createHarness(flags: [string, string | boolean][] | Map<string, string | boolean>) {
   const call = vi.fn(async (..._args: unknown[]) => ({ id: '1', ok: true as const, result }))
   const handler = LINEAR_HANDLERS['linear create']
   if (!handler) {
@@ -23,7 +24,8 @@ function createHarness(flags: [string, string | boolean][]) {
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only call/isRemote are read by the handler.
   const client = { call, isRemote: false } as unknown as HandlerContext['client']
-  return { call, run: () => handler({ flags: new Map(flags), client, cwd: '/repo', json: true }) }
+  const flagMap = flags instanceof Map ? flags : new Map(flags)
+  return { call, run: () => handler({ flags: flagMap, client, cwd: '/repo', json: true }) }
 }
 
 describe('linear create null clears', () => {
@@ -87,6 +89,21 @@ describe('linear create null clears', () => {
       }),
       expect.anything()
     )
+  })
+
+  it('sends an explicit empty body from --body= and omits an absent body', async () => {
+    const parsed = parseArgs(['linear', 'create', '--title', 'Title', '--body='])
+    const empty = createHarness(parsed.flags)
+
+    await empty.run()
+
+    const emptyRequest = empty.call.mock.calls[0]?.[1] as Record<string, unknown>
+    expect(emptyRequest.body).toBe('')
+
+    const omitted = createHarness([['title', 'Title']])
+    await omitted.run()
+    const omittedRequest = omitted.call.mock.calls[0]?.[1] as Record<string, unknown>
+    expect(omittedRequest).not.toHaveProperty('body')
   })
 
   it('rejects a blank project instead of reading it as omitted or cleared', async () => {

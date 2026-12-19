@@ -1,6 +1,11 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
+import {
+  OptionalFiniteNumber,
+  OptionalPlainString,
+  OptionalString,
+  requiredString
+} from '../rpc-param-primitives'
 import { OptionalLinearTemplateId } from './linear-params'
 
 export const LINEAR_DUE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
@@ -176,7 +181,8 @@ export const LinearIssueCreate = lazyZodSchema(() =>
   z
     .object({
       title: requiredString('Missing issue title'),
-      body: OptionalString,
+      // Plain so an explicit '' overrides the template description; omitted stays omitted.
+      body: OptionalPlainString,
       teamInput: OptionalString,
       teamKey: OptionalString,
       state: OptionalString,
