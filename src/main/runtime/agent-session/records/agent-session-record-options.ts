@@ -12,6 +12,7 @@ import type { AgentSessionModelOption } from '../../../../shared/agent-session/o
 
 export type LaunchOptionsStageTarget = {
   sessionId: string
+  groupSourceOptions?: Record<string, string>
   targetSelection: StructuredAgentSessionTargetSelection | null
 }
 

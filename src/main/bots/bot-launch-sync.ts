@@ -77,10 +77,9 @@ export function syncBotLaunchOptions(
       }
       const settings = runtime.requireStore().getSettings()
       const options = botEffectiveLaunchOptions(settings, committed)
-      const previousOptions =
-        previousSetup?.agent === bot.agent
-          ? botEffectiveLaunchOptions(settings, previousSetup)
-          : undefined
+      const prior = previousSetup && botEffectiveLaunchOptions(settings, previousSetup)
+      const previousOptions = previousSetup?.agent === bot.agent ? prior : undefined
+      const groupBaselines = new Map<string, Record<string, string>>()
       const rootOf = botHomeRootOf(host)
       const homeRoots = new Set(botHomes(bot).map((entry) => rootOf(entry.sessionId)))
       const ownerHomeRoot = bot.chatSessionId ? rootOf(bot.chatSessionId) : null
@@ -107,12 +106,15 @@ export function syncBotLaunchOptions(
             continue
           }
           followIds.add(sessionId)
-          if (
-            record.provider === bot.agent &&
-            previousOptions &&
-            botLaunchOptionsMatch(bot.agent, record.options, previousOptions)
-          ) {
-            candidates.push({ sessionId, root })
+          const baseline =
+            record.provider === previousSetup?.agent
+              ? prior
+              : record.stagedTargetSelection?.groupSourceOptions
+          if (baseline) {
+            groupBaselines.set(sessionId, baseline)
+            if (record.provider === bot.agent) {
+              candidates.push({ sessionId, root })
+            }
           }
           continue
         }
@@ -134,7 +136,13 @@ export function syncBotLaunchOptions(
           return []
         }
         if (rec.provider !== bot.agent) {
-          return [{ sessionId, targetSelection: defaultTarget }]
+          return [
+            {
+              sessionId,
+              targetSelection: defaultTarget,
+              groupSourceOptions: groupBaselines.get(sessionId)
+            }
+          ]
         }
         return isExternalStagedTarget(rec.stagedTargetSelection) ||
           rec.defaultSwitchDismissedAt !== undefined
@@ -151,6 +159,14 @@ export function syncBotLaunchOptions(
       await host.mutations.applyLaunchOptionsBatch(targetIds, {
         provider: bot.agent,
         options,
+        acceptsRecord: (record) => {
+          const baseline = groupBaselines.get(record.sessionId)
+          return (
+            !baseline ||
+            (followsGroupDefault(record) &&
+              botLaunchOptionsMatch(record.provider, record.options, baseline))
+          )
+        },
         ...(previousOptions ? { previousOptions } : {}),
         ...(changedBy ? { changedBy } : {}),
         ...(stageTargets.length > 0 ? { stageTargets } : {})

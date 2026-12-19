@@ -102,15 +102,15 @@ async function existingMember(effort = 'medium') {
       })
     }
   }
-  const switchBack = async () => {
+  const saveClaude = async (model: string, effort: string) => {
     const prior = saved
-    saved = { ...initial, launch: { model: 'claude-sonnet-4-6', options: { effort: 'low' } } }
+    saved = { ...initial, launch: { model, options: { effort } } }
     await syncBotLaunchOptions(groups.runtime, botId, saved, prior, {
       via: 'settings',
       at: HOST_TEST_NOW + 1
     })
   }
-  return { rig, sessionId, post, enqueue, change, switchBack, launches }
+  return { rig, sessionId, post, enqueue, change, saveClaude, launches }
 }
 
 it.each([true, false])(
@@ -149,14 +149,14 @@ it.each([
 ])(
   'returns to the original agent before the next post with room effort %s',
   async (effort, model, expectedEffort) => {
-    const { rig, sessionId, post, change, switchBack, launches } = await existingMember(effort)
+    const { rig, sessionId, post, change, saveClaude, launches } = await existingMember(effort)
     const first = await post('Earlier message')
     await rig.settleAccepted(first, 'first')
     await rig.host.close(sessionId, 'evict')
     await change(true)
     await rig.crashRestartHostFromDisk()
     setStructuredAgentSessionHost(rig.host)
-    await switchBack()
+    await saveClaude('claude-sonnet-4-6', 'low')
     await post('After two edits')
     expect(launches.at(-1)).toMatchObject({
       agent: 'claude',
@@ -165,6 +165,27 @@ it.each([
     expect(rig.store.getRecord(sessionId)?.stagedTargetSelection).toBeUndefined()
   }
 )
+
+it('applies the latest inherited settings when a group member finishes starting', async () => {
+  const { rig, sessionId, enqueue, saveClaude } = await existingMember()
+  await rig.host.close(sessionId, 'evict')
+  const release = rig.holdNextStart()
+  const starts = rig.starts.mock.calls.length
+  try {
+    await enqueue('Start after eviction')
+    await eventually(() => expect(rig.starts.mock.calls.length).toBeGreaterThan(starts))
+    await saveClaude('claude-opus-4-6', 'high')
+    await saveClaude('claude-sonnet-4-6', 'low')
+  } finally {
+    release()
+  }
+  await eventually(() =>
+    expect(rig.store.getRecord(sessionId)?.options).toMatchObject({
+      model: 'claude-sonnet-4-6',
+      effort: 'low'
+    })
+  )
+})
 
 it.each([true, false])(
   'keeps the active turn on its agent (queued before edit: %s)',
@@ -200,25 +221,28 @@ it('keeps an explicit chat agent picked before the room has history', async () =
   expect(launches.at(-1)?.agent).toBe('codex')
 })
 
-it('keeps a dismissed group switch after reopening the saved session', async () => {
-  const { rig, sessionId, post, change } = await existingMember()
-  await change(true)
-  const canceled = await rig.host.mutations.setTargetSelection(QUEUED_RIG_CALLER, {
-    envelope: {
-      ...rig.envelope(
-        { targetSelection: null },
-        'agentSession.setTargetSelection',
-        hostTestOperationId()
-      ),
-      expectedRuntimeFence: rig.store.getConversation(sessionId)!.currentFence
-    },
-    targetSelection: null
-  })
-  expect(canceled.ok).toBe(true)
-  expect(rig.store.getRecord(sessionId)?.defaultSwitchDismissedAt).toBeDefined()
-  await rig.host.close(sessionId, 'evict')
-  await rig.crashRestartHostFromDisk()
-  setStructuredAgentSessionHost(rig.host)
-  await post('After restart')
-  expect(rig.store.getRecord(sessionId)?.provider).toBe('claude')
-})
+it.each([true, false])(
+  'keeps a dismissed group switch after restarting (sync at edit: %s)',
+  async (sync) => {
+    const { rig, sessionId, post, change } = await existingMember()
+    await change(sync)
+    const canceled = await rig.host.mutations.setTargetSelection(QUEUED_RIG_CALLER, {
+      envelope: {
+        ...rig.envelope(
+          { targetSelection: null },
+          'agentSession.setTargetSelection',
+          hostTestOperationId()
+        ),
+        expectedRuntimeFence: rig.store.getConversation(sessionId)!.currentFence
+      },
+      targetSelection: null
+    })
+    expect(canceled.ok).toBe(true)
+    expect(rig.store.getRecord(sessionId)?.defaultSwitchDismissedAt).toBeDefined()
+    await rig.host.close(sessionId, 'evict')
+    await rig.crashRestartHostFromDisk()
+    setStructuredAgentSessionHost(rig.host)
+    await post('After restart')
+    expect(rig.store.getRecord(sessionId)?.provider).toBe('claude')
+  }
+)

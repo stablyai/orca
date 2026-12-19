@@ -1,4 +1,5 @@
 import { LiveBackgroundWorkSignal } from '../../../../shared/agent-status/child-work/agent-background-work'
+import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import {
   deferredStructuredAgentSessionLogger,
@@ -16,9 +17,18 @@ import {
   type StructuredAgentSessionSubagentRowsDeps
 } from './structured-agent-session-subagent-rows'
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
-import type { StructuredAgentSessionConversationNaming } from '../host/structured-agent-session-host-types'
+import type {
+  StructuredAgentSessionConversationNaming,
+  StructuredAgentSessionHostDeps
+} from '../host/structured-agent-session-host-types'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
+
+type DefaultTargetDeps =
+  | { resolveDefaultTargetSelection?: never }
+  | (Pick<StructuredAgentSessionHostDeps, 'resolveDefaultTargetSelection'> & {
+      store: Pick<AgentSessionRecordStore, 'getRecord'>
+    })
 
 /** Resolve deps lazily because field initializers run before host constructor assignments. */
 export function createStructuredAgentSessionHostStatusFeed(args: {
@@ -28,7 +38,7 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
   switchHoldsEnd?: StructuredAgentSessionStatusFeedDeps['switchHoldsEnd']
   now: () => number
   currentWork: StructuredAgentSessionSubagentRowsDeps['currentWork']
-  deps: () => {
+  deps: () => DefaultTargetDeps & {
     store: Pick<
       AgentSessionRecordStore,
       'getConversation' | 'replacedRuntime' | 'listConversations' | 'isSessionTabRetired'
@@ -86,6 +96,14 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
     runningPermissionMode: (sessionId) => args.deps().adapter?.runningPermissionMode?.(sessionId),
     onPublished: args.onPublished,
     getConversation: (sessionId) => args.deps().store.getConversation(sessionId),
+    groupDefaultTarget: (id) => {
+      const deps = args.deps()
+      if (!isBotGroupMemberSession(id) || !deps.resolveDefaultTargetSelection) {
+        return undefined
+      }
+      const record = deps.store.getRecord(id)
+      return record ? deps.resolveDefaultTargetSelection(record) : undefined
+    },
     listConversations: () => args.deps().store.listConversations(),
     replacedRuntime: (sessionId) => args.deps().store.replacedRuntime(sessionId),
     quietTurnEnd: (sessionId, outcome, usageLimited) =>
