@@ -36,6 +36,8 @@ export type MobileTerminalCommandOptions = {
   agentPrompt?: string
   launchConfig?: SleepingAgentLaunchConfig
   launchAgent?: TuiAgent
+  /** A fresh `agent` launch keeping this recorded command, arguments and env instead of today's settings. */
+  recordedLaunch?: SleepingAgentLaunchConfig
 }
 
 /** What a resume reads from a recorded session; a SleepingAgentSessionRecord is one. */
@@ -156,7 +158,14 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
     if (!this.store) {
       throw new Error('runtime_unavailable')
     }
-    const settings = this.store.getSettings()
+    const stored = this.store.getSettings()
+    const recorded = opts.recordedLaunch
+    const settings = recorded?.agentCommand
+      ? {
+          ...stored,
+          agentCmdOverrides: { ...stored.agentCmdOverrides, [opts.agent]: recorded.agentCommand }
+        }
+      : stored
     if (!isTuiAgentEnabled(opts.agent, settings.disabledTuiAgents)) {
       throw new Error('Selected agent is disabled. Choose an enabled agent before creating.')
     }
@@ -170,7 +179,11 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
           platform: launchRuntime.platform,
           shell: agentLaunchQuotingShell(launchRuntime),
           // SSH uses relay-shim orca, never the local Linux orca-ide rename.
-          isRemote: Boolean(workspace.connectionId)
+          isRemote: Boolean(workspace.connectionId),
+          // A recorded command already carries its arguments; pass them through one field only.
+          ...(recorded
+            ? { agentArgs: recorded.agentCommand ? null : recorded.agentArgs || null }
+            : {})
         })
       ),
       prompt: opts.agentPrompt ?? '',
@@ -184,7 +197,10 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
     }
     return {
       command: startupPlan.launchCommand,
-      env: startupPlan.env,
+      env:
+        recorded && Object.keys(recorded.agentEnv).length > 0
+          ? { ...startupPlan.env, ...recorded.agentEnv }
+          : startupPlan.env,
       // Codex real-home resumes need envToDelete to strip inherited CODEX_HOME.
       envToDelete: opts.envToDelete,
       launchConfig: startupPlan.launchConfig,

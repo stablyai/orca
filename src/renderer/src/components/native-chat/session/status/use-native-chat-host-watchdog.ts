@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { paneAgentHostTerminal } from '@/lib/agent-session/resume/pane-agent-restart'
@@ -11,9 +11,12 @@ const READ_WHILE_DOWN_MS = 3_000
 export function useNativeChatHostWatchdog(paneKey: string): ChatAgentWatchdogState | null {
   const [state, setState] = useState<ChatAgentWatchdogState | null>(null)
   const down = state !== null && state.phase !== 'running'
+  // Reads overlap (a slow one, then the next interval): only a newer read than the last applied one lands.
+  const sequence = useRef({ sent: 0, applied: 0 })
   useEffect(() => {
     let disposed = false
     const read = async (): Promise<void> => {
+      const id = ++sequence.current.sent
       const host = paneAgentHostTerminal(paneKey)
       try {
         const next = host
@@ -33,7 +36,8 @@ export function useNativeChatHostWatchdog(paneKey: string): ChatAgentWatchdogSta
                 { timeoutMs: 5_000, background: true }
               )
             ).chatAgent
-        if (!disposed) {
+        if (!disposed && id > sequence.current.applied) {
+          sequence.current.applied = id
           setState(next ?? null)
         }
       } catch {

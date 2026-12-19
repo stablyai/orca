@@ -1,3 +1,5 @@
+import { parseShellArgs } from '../../../shell-args'
+
 export type SleepingAgentLaunchConfig = {
   agentCommand?: string
   agentArgs: string
@@ -30,7 +32,12 @@ export function buildSleepingAgentLaunchConfig(args: {
   }
 }
 
-const MODEL_FLAG = /(?:^|\s)['"]?(?:--model|-m)(?:[='"\s]|$)/
+/** An actual `-m`/`--model` option word; a quoted value that merely contains one (an env override) is not. */
+function namesModel(command: string): boolean {
+  return parseShellArgs(command).some(
+    (word) => word === '-m' || word === '--model' || word.startsWith('--model=')
+  )
+}
 
 /** The recipe a pane's own restart resumes with: the launch's model is put back unless the recorded command
  *  already names one. Plain resumes (sleep, account moves) keep their recipe as recorded. */
@@ -38,7 +45,7 @@ export function withLaunchModelArgs(
   config: SleepingAgentLaunchConfig | undefined
 ): SleepingAgentLaunchConfig | undefined {
   const model = config?.launchModelArgs
-  if (!config || !model || MODEL_FLAG.test(config.agentCommand ?? config.agentArgs)) {
+  if (!config || !model || namesModel(config.agentCommand ?? config.agentArgs)) {
     return config
   }
   return {

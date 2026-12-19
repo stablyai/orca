@@ -95,3 +95,11 @@ export function nextChatAgentRestartDelay(attempts: readonly number[], now: numb
 export function recentChatAgentRestarts(attempts: readonly number[], now: number): number[] {
   return attempts.filter((at) => now - at < CHAT_AGENT_RESTART_WINDOW_MS)
 }
+
+/** The resume a `restarting` notice names: the next one while scheduled, the recorded one while it runs. */
+export function chatAgentRestartAttemptNumber(
+  state: Pick<ChatAgentWatchdogState, 'attempts' | 'nextAttemptAt'>
+): number {
+  const attempt = state.attempts.length + (state.nextAttemptAt === undefined ? 0 : 1)
+  return Math.min(Math.max(attempt, 1), CHAT_AGENT_RESTART_MAX_ATTEMPTS)
+}

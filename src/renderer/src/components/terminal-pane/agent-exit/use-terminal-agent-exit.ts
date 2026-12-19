@@ -1,6 +1,8 @@
 import { useCallback, useState } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
+import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { getLastPaneAgent } from '@/lib/agent-session/resume/pane-agent-restart'
 import { useNativeChatAgentPresence } from '../../native-chat/session/status/use-native-chat-agent-presence'
 import {
@@ -19,9 +21,24 @@ export type TerminalAgentExit = {
 
 /** The agent that left this terminal's shell in the foreground, with the restart that brings it back. */
 export function useTerminalAgentExit(paneKey: string): TerminalAgentExit | null {
-  const { agent, sessionId } = useAppStore(
+  const last = useAppStore(
     useShallow((state) => getLastPaneAgent(state, paneKey) ?? { agent: null, sessionId: null })
   )
+  // A hookless agent has no status row: kept from its process read, so its exit offers a fresh start.
+  const processAgent = useAppStoreEntry('paneForegroundAgentByPaneKey', paneKey, (foreground) =>
+    foreground?.agent &&
+    !foreground.shellForeground &&
+    foreground.agentEvidence === 'process-read' &&
+    isTuiAgent(foreground.agent)
+      ? foreground.agent
+      : null
+  )
+  const [seenProcessAgent, setSeenProcessAgent] = useState<TuiAgent | null>(null)
+  if (processAgent && processAgent !== seenProcessAgent) {
+    setSeenProcessAgent(processAgent)
+  }
+  const agent = last.agent ?? seenProcessAgent
+  const sessionId = last.agent ? last.sessionId : null
   const { presence, dismissRestart } = useNativeChatAgentPresence(paneKey, sessionId, null)
   const exit = presence.exit
   const restart = useNativeChatAgentRestart({

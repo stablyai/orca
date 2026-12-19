@@ -25251,7 +25251,8 @@
           "paneUnavailable": "This terminal is not open in an Orca window, so {{agent}} cannot be restarted in it.",
           "noLaunchCommand": "Orca could not build a command to start {{agent}} here.",
           "didNotStart": "{{agent}} did not start. Check the terminal, then try again.",
-          "suspended": "{{agent}} is suspended in this terminal. Bring it back with fg instead of resuming it again."
+          "suspended": "{{agent}} is suspended in this terminal. Bring it back with fg instead of resuming it again.",
+          "historyUnavailable": "Orca couldn't load this chat's saved history, so no new {{agent}} session was started. Try again, or start fresh without it."
         }
       },
       "googleOffer": {

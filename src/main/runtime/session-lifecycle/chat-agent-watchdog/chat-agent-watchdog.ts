@@ -12,6 +12,7 @@ import type {
   ChatAgentWatchdogRecord
 } from './chat-agent-watchdog-types'
 import { ClosedChatPaneSweep } from './closed-chat-pane-sweep'
+import { chatAgentRunningRecord } from './chat-agent-running-record'
 import { ChatAgentShellFinishes } from './chat-agent-shell-finishes'
 import { ReplacedChatTerminalShells } from './replaced-chat-terminal-shells'
 
@@ -26,6 +27,8 @@ export class ChatAgentWatchdog {
   private readonly restartTimers = new Map<string, () => void>()
   private readonly restartsInFlight = new Set<string>()
   private readonly restartProofDeadline = new Map<string, number>()
+  /** Bumped by each cancel, so an attempt started before it never dispatches or retries after it. */
+  private readonly restartCancels = new Map<string, number>()
   private readonly closedPanes = new ClosedChatPaneSweep()
   private readonly replacedShells = new ReplacedChatTerminalShells()
   /** The shell's last reported exit code per terminal, for an exit a later read confirms. */
@@ -58,6 +61,11 @@ export class ChatAgentWatchdog {
   isAgentGone(paneKey: string): boolean {
     const phase = this.records.get(paneKey)?.state.phase
     return phase !== undefined && phase !== 'running'
+  }
+
+  /** The pane's agent was stopped with Ctrl+Z and not seen running since. */
+  isSuspended(ptyId: string): boolean {
+    return this.finishes.isSuspended(ptyId)
   }
 
   /** A send just found the shell in front: record the exit now rather than at the next tick. */
@@ -115,6 +123,7 @@ export class ChatAgentWatchdog {
   cancelRestart(paneKey: string): void {
     this.restartTimers.get(paneKey)?.()
     this.restartTimers.delete(paneKey)
+    this.restartCancels.set(paneKey, (this.restartCancels.get(paneKey) ?? 0) + 1)
     const record = this.records.get(paneKey)
     if (record?.state.phase === 'restarting' && !this.restartsInFlight.has(paneKey)) {
       this.update(paneKey, { ...record, state: { ...record.state, phase: 'gave-up' } })
@@ -164,28 +173,8 @@ export class ChatAgentWatchdog {
   ): void {
     this.restartProofDeadline.delete(pane.paneKey)
     this.finishes.forget(pane.ptyId)
-    const now = this.deps.now()
-    const next: ChatAgentWatchdogRecord = {
-      seenPtyId: pane.ptyId,
-      launchConfig: pane.launchConfig ?? record?.launchConfig,
-      state: {
-        phase: 'running',
-        agent: pane.agent,
-        sessionId: pane.sessionId ?? record?.state.sessionId ?? null,
-        ...((pane.transcriptPath ?? record?.state.transcriptPath)
-          ? { transcriptPath: pane.transcriptPath ?? record?.state.transcriptPath }
-          : {}),
-        attempts: recentChatAgentRestarts(record?.state.attempts ?? [], now)
-      }
-    }
-    if (
-      record &&
-      record.state.phase === 'running' &&
-      record.seenPtyId === next.seenPtyId &&
-      record.state.sessionId === next.state.sessionId &&
-      record.state.transcriptPath === next.state.transcriptPath &&
-      record.launchConfig === next.launchConfig
-    ) {
+    const next = chatAgentRunningRecord(pane, record, this.deps.now())
+    if (!next) {
       return
     }
     this.cancelTimer(pane.paneKey)
@@ -267,9 +256,20 @@ export class ChatAgentWatchdog {
       this.update(paneKey, { ...record, state: { ...record.state, phase: 'gave-up' } })
       return
     }
+    const cancels = this.restartCancels.get(paneKey) ?? 0
+    const stillWanted = (): boolean =>
+      (this.restartCancels.get(paneKey) ?? 0) === cancels && this.deps.autoRestartEnabled()
     // Someone resumed it by hand meanwhile: never two agents on one session.
-    if ((await this.deps.readForeground(pane.ptyId, pane.agent)) === 'agent') {
+    const foreground = await this.deps.readForeground(pane.ptyId, pane.agent)
+    if (this.records.get(paneKey) !== record || !stillWanted()) {
+      return
+    }
+    if (foreground === 'agent') {
       this.noteRunning(pane, record)
+      return
+    }
+    if (foreground !== 'shell') {
+      // Unproven either way: the next tick inspects again without spending an attempt.
       return
     }
     const now = this.deps.now()
@@ -282,7 +282,7 @@ export class ChatAgentWatchdog {
     this.restartsInFlight.add(paneKey)
     let outcome: ChatAgentRestartOutcome
     try {
-      outcome = await this.deps.restart(pane, started)
+      outcome = await this.deps.restart(pane, started, stillWanted)
     } catch {
       outcome = { ok: false, reason: 'failed' }
     } finally {
@@ -292,17 +292,18 @@ export class ChatAgentWatchdog {
       this.restartProofDeadline.set(paneKey, this.deps.now() + RESTART_PROOF_MS)
       return
     }
-    this.afterFailedRestart(paneKey, outcome.reason)
+    // A cancel that landed while the attempt ran is settled as the user asked: no retry.
+    this.afterFailedRestart(paneKey, outcome.reason, !stillWanted())
   }
 
-  private afterFailedRestart(paneKey: string, reason: string): void {
+  private afterFailedRestart(paneKey: string, reason: string, cancelled = false): void {
     const record = this.records.get(paneKey)
     if (!record) {
       return
     }
     const failed = { ...record, state: { ...record.state, lastFailure: reason } }
     // Without a session to resume, a retry would start a fresh agent: the user decides that.
-    if (reason === 'no_resume' || reason === 'held_elsewhere') {
+    if (cancelled || reason === 'no_resume' || reason === 'held_elsewhere') {
       this.update(paneKey, { ...failed, state: { ...failed.state, phase: 'gave-up' } })
       return
     }
@@ -318,6 +319,7 @@ export class ChatAgentWatchdog {
     for (const paneKey of closed) {
       this.replacedShells.forget(paneKey)
       this.cancelTimer(paneKey)
+      this.restartCancels.delete(paneKey)
       this.records.delete(paneKey)
     }
     if (closed.length > 0) {

@@ -1567,7 +1567,8 @@
         "paneUnavailable": "此终端未在你电脑上的 Orca 窗口中打开，因此无法在其中重启 {{agent}}。",
         "noLaunchCommand": "Orca 无法在此处生成启动 {{agent}} 的命令。",
         "didNotStart": "{{agent}} 未能启动。请检查终端后重试。",
-        "suspended": "{{agent}} 在此终端中已挂起。请用 fg 将其恢复，而不是再次恢复会话。"
+        "suspended": "{{agent}} 在此终端中已挂起。请用 fg 将其恢复，而不是再次恢复会话。",
+        "historyUnavailable": "Orca 无法加载此聊天的已保存历史记录，因此未启动新的 {{agent}} 会话。请重试，或不带历史记录重新开始。"
       },
       "startNewSession": "开始新会话"
     },

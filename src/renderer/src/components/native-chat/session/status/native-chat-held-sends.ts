@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  readNativeChatComposerDraft,
+  subscribeToNativeChatComposerDraft
+} from '../../drafts/native-chat-composer-draft-store'
+import { serializeNativeChatAgentReferences } from '../../composer/pickers/native-chat-agent-reference-send'
+import { nativeChatPastedTextAdmission } from '../../paste/native-chat-composer-pasted-text-references'
 
 const EMPTY: readonly string[] = []
 const heldByPane = new Map<string, readonly string[]>()
@@ -24,6 +30,25 @@ export function holdNativeChatSend(paneKey: string, text: string): void {
   notify()
 }
 
+/** Holds the composer's draft as it would be sent: serialized before the caller clears it, since clearing drops
+ *  the pasted-text files its tokens name. */
+function holdNativeChatComposerDraft(paneKey: string, draft: string): void {
+  const submitted = readNativeChatComposerDraft(paneKey)
+  holdNativeChatSend(
+    paneKey,
+    serializeNativeChatAgentReferences(draft, submitted.document, submitted.pastedTextFiles)
+  )
+}
+
+/** Goes ahead of the messages waiting now: a restart's history prompt, which they build on. */
+export function prependNativeChatHeldSend(paneKey: string, text: string): void {
+  if (text.trim() === '') {
+    return
+  }
+  heldByPane.set(paneKey, [text, ...(heldByPane.get(paneKey) ?? EMPTY)])
+  notify()
+}
+
 export function discardNativeChatHeldSends(paneKey: string): void {
   if (heldByPane.delete(paneKey)) {
     notify()
@@ -44,18 +69,22 @@ export function useNativeChatHeldSends(paneKey: string): readonly string[] {
   return useSyncExternalStore(subscribe, read, read)
 }
 
-/** Sends the held messages, in order, once the agent is back and the composer can write again. */
+/** Sends the held messages, in order, once the agent is back and the composer can write again; returns the hold
+ *  for a draft sent while the agent is gone. */
 export function useDeliverNativeChatHeldSends(
   paneKey: string,
   blocked: boolean,
   send: (retry: { text: string }) => boolean
-): void {
+): (draft: string) => void {
   const held = useNativeChatHeldSends(paneKey)
   // A send the composer refused waits for the next block-and-return, so a refusal cannot spin.
   const stalled = useRef(false)
+  // A paste still saving in the composer refuses every send; its end is a return too.
+  const [waitingOnPaste, setWaitingOnPaste] = useState(false)
   useEffect(() => {
     if (blocked) {
       stalled.current = false
+      setWaitingOnPaste(false)
       return
     }
     if (held.length === 0 || stalled.current) {
@@ -65,8 +94,21 @@ export function useDeliverNativeChatHeldSends(
     const unsent = texts.filter((text) => !send({ text }))
     if (unsent.length > 0) {
       stalled.current = true
+      setWaitingOnPaste(nativeChatPastedTextAdmission(paneKey) === 'saving')
       heldByPane.set(paneKey, unsent)
       notify()
     }
-  }, [blocked, held, paneKey, send])
+  }, [blocked, held, paneKey, send, waitingOnPaste])
+  useEffect(() => {
+    if (!waitingOnPaste) {
+      return undefined
+    }
+    return subscribeToNativeChatComposerDraft(paneKey, () => {
+      if (nativeChatPastedTextAdmission(paneKey) !== 'saving') {
+        stalled.current = false
+        setWaitingOnPaste(false)
+      }
+    })
+  }, [paneKey, waitingOnPaste])
+  return useCallback((draft: string) => holdNativeChatComposerDraft(paneKey, draft), [paneKey])
 }

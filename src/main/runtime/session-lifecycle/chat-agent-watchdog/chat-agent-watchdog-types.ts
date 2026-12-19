@@ -29,7 +29,9 @@ export type ChatAgentWatchdogDeps = {
   readOomKill: (sinceMs: number) => Promise<boolean>
   restart: (
     pane: ChatAgentWatchdogPane,
-    record: ChatAgentWatchdogRecord
+    record: ChatAgentWatchdogRecord,
+    /** False once the user cancelled or switched auto-restart off: checked last before the stop. */
+    stillWanted: () => boolean
   ) => Promise<ChatAgentRestartOutcome>
   autoRestartEnabled: () => boolean
   save: (records: ReadonlyMap<string, ChatAgentWatchdogRecord>) => void

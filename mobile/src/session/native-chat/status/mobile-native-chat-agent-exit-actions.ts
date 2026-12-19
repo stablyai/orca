@@ -53,13 +53,14 @@ export function mobileNativeChatAgentExitActions(args: {
               restart.restart('fresh')
               return
             }
-            // The session file is gone: the new session gets Orca's own saved copy of the chat.
-            void restart.fetchSavedHistory().then((saved) => {
-              if (saved) {
-                holdFirst(chatAgentSavedHistoryRestartPrompt(saved))
-              }
-              restart.restart('fresh')
-            })
+            // The session file is gone: the new session gets Orca's own saved copy of the chat, or none starts.
+            restart.restart('fresh', () =>
+              restart
+                .fetchSavedHistory()
+                .then((saved) =>
+                  saved ? () => holdFirst(chatAgentSavedHistoryRestartPrompt(saved)) : null
+                )
+            )
           },
           disabled: restarting
         }

@@ -1631,7 +1631,8 @@
         "paneUnavailable": "Este terminal não está aberto em uma janela do Orca no seu computador, então {{agent}} não pode ser reiniciado nele.",
         "noLaunchCommand": "O Orca não conseguiu criar um comando para iniciar {{agent}} aqui.",
         "didNotStart": "{{agent}} não iniciou. Verifique o terminal e tente novamente.",
-        "suspended": "{{agent}} está suspenso neste terminal. Traga-o de volta com fg em vez de retomá-lo novamente."
+        "suspended": "{{agent}} está suspenso neste terminal. Traga-o de volta com fg em vez de retomá-lo novamente.",
+        "historyUnavailable": "O Orca não conseguiu carregar o histórico salvo deste chat, então nenhuma nova sessão do {{agent}} foi iniciada. Tente novamente ou comece do zero sem ele."
       },
       "startNewSession": "Iniciar nova sessão"
     },

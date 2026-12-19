@@ -74,7 +74,13 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
                 providerSession,
                 launchConfig: paneRestartLaunchConfig(session, pty.launchConfig)
               })
-            : this.resolveMobileSessionTerminalCommand(workspace, { agent: session.agent })
+            : this.resolveMobileSessionTerminalCommand(workspace, {
+                agent: session.agent,
+                // A chat's own Start new keeps its recorded command, arguments and env, as the window's does.
+                ...(session.keepLaunchModel
+                  ? { recordedLaunch: paneRestartLaunchConfig(session, pty.launchConfig) }
+                  : {})
+              })
         )
         .catch(() => null)
       if (!resume) {

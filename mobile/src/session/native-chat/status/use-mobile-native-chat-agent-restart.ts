@@ -22,6 +22,9 @@ const AGENT_RESTART_SETTLE_MS = 60_000
 // Longer than the host's own waits: 15 s on its window, then its in-place restart.
 const AGENT_RESTART_REQUEST_TIMEOUT_MS = 30_000
 
+/** A restart's refusal, or Restart with history finding no history to carry. */
+export type MobileNativeChatAgentRestartFailure = PaneAgentRestartRefusal | 'history_unavailable'
+
 export type MobileNativeChatAgentRestartPhase =
   | { kind: 'idle' }
   /** `sessionId` is set when a running agent is replaced: done once the chat shows that session. */
@@ -30,7 +33,7 @@ export type MobileNativeChatAgentRestartPhase =
   | {
       kind: 'failed'
       mode: PaneAgentRestartMode
-      reason: PaneAgentRestartRefusal
+      reason: MobileNativeChatAgentRestartFailure
       sessionId?: string
     }
 
@@ -38,7 +41,9 @@ export type MobileNativeChatAgentRestart = {
   phase: MobileNativeChatAgentRestartPhase
   /** The phone knows a session to name; the host can still refuse it. */
   canResume: boolean
-  restart: (mode: PaneAgentRestartMode) => void
+  /** `prepare` runs first, as part of this restart: it answers what to commit if the restart still goes ahead,
+   *  or null to fail it (history unavailable) without starting anything. */
+  restart: (mode: PaneAgentRestartMode, prepare?: () => Promise<(() => void) | null>) => void
   /** Stops the host's automatic resumes of this chat's agent. */
   stopRetrying: () => void
   /** Closes the chat's terminal, and with it the chat. */
@@ -91,7 +96,7 @@ export function useMobileNativeChatAgentRestart(args: {
     }
   }
   const restart = useCallback(
-    (mode: PaneAgentRestartMode) => {
+    (mode: PaneAgentRestartMode, prepare?: () => Promise<(() => void) | null>) => {
       const operation = ++operationRef.current
       const report = (next: MobileNativeChatAgentRestartPhase): void => {
         if (operationRef.current === operation) {
@@ -107,7 +112,9 @@ export function useMobileNativeChatAgentRestart(args: {
       // Why: the exit of the agent a resume replaced can move `sessionId` to that stopped one.
       const retried = phase.kind === 'failed' && mode === 'resume' ? phase.sessionId : undefined
       const target = retried ?? sessionId
-      const failed = (reason: PaneAgentRestartRefusal): MobileNativeChatAgentRestartPhase => ({
+      const failed = (
+        reason: MobileNativeChatAgentRestartFailure
+      ): MobileNativeChatAgentRestartPhase => ({
         kind: 'failed',
         mode,
         reason,
@@ -123,13 +130,27 @@ export function useMobileNativeChatAgentRestart(args: {
           ? { kind: 'restarting', mode, sessionId: target }
           : { kind: 'restarting', mode }
       )
-      void nativeChatTerminalAgentRestart
-        .request(
-          client,
-          { terminal, mode, agent, sessionId: target, transcriptPath: null },
-          { timeoutMs: AGENT_RESTART_REQUEST_TIMEOUT_MS }
-        )
+      // A newer action or another terminal takes over while the history loads; this one then commits nothing.
+      void (prepare ? prepare().catch(() => null) : Promise.resolve(() => {}))
+        .then((commit) => {
+          if (operationRef.current !== operation) {
+            return null
+          }
+          if (!commit) {
+            report(failed('history_unavailable'))
+            return null
+          }
+          commit()
+          return nativeChatTerminalAgentRestart.request(
+            client,
+            { terminal, mode, agent, sessionId: target, transcriptPath: null },
+            { timeoutMs: AGENT_RESTART_REQUEST_TIMEOUT_MS }
+          )
+        })
         .then((response) => {
+          if (response === null) {
+            return
+          }
           const verdict = nativeChatTerminalAgentRestart.interpret(response)
           const result = verdict.accepted
             ? verdict.value

@@ -10,8 +10,10 @@ const HISTORY_MAX_AGE_MS = 30 * 24 * 60 * 60_000
  *  whether a restart can carry it once that file is gone. */
 export class ChatAgentHistoryKeeper {
   private readonly store: ChatAgentHistoryStore
-  /** `${paneKey}\0${sessionId}` already saved in this run. */
+  /** `${paneKey}\0${sessionId}\0${exitAt}` already saved in this run. */
   private readonly saved = new Set<string>()
+  /** Each pane's newest stop whose read is running: an older read finishing later never replaces it. */
+  private readonly reading = new Map<string, string>()
   /** Until the watchdog's records are restored, every chat Orca lost with them would look closed. */
   private recordsRestored = false
 
@@ -27,13 +29,22 @@ export class ChatAgentHistoryKeeper {
     }
     // One save per stop: a resumed session that stops again saves its newer turns.
     const key = `${paneKey}\0${sessionId}\0${state.exit?.at ?? ''}`
-    if (this.saved.has(key)) {
+    if (this.saved.has(key) || this.reading.get(paneKey) === key) {
       return
     }
-    this.saved.add(key)
-    void readChatAgentHistoryExcerpt(agent, sessionId, transcriptPath).then((text) =>
-      text ? this.store.put(paneKey, { sessionId, text, savedAt: Date.now() }) : undefined
-    )
+    this.reading.set(paneKey, key)
+    // Marked saved only once read: a transcript not yet flushed or briefly unreadable is retried on the next verdict.
+    void readChatAgentHistoryExcerpt(agent, sessionId, transcriptPath).then((text) => {
+      if (this.reading.get(paneKey) !== key) {
+        return undefined
+      }
+      this.reading.delete(paneKey)
+      if (!text) {
+        return undefined
+      }
+      this.saved.add(key)
+      return this.store.put(paneKey, { sessionId, text, savedAt: Date.now() })
+    })
   }
 
   /** The verdict a client reads: whether the session file is gone, and whether Orca kept that session's history. */

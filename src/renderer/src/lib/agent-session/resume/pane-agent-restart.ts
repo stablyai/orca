@@ -211,6 +211,13 @@ export async function restartPaneAgent(
   if (!pane || !executor || !tabEntry?.tab) {
     return refuse('pane_unavailable')
   }
+  // Phones see no exit code, so a suspended agent's resume is refused here, where the pane is known.
+  if (
+    request.mode === 'resume' &&
+    state.paneForegroundAgentByPaneKey[request.paneKey]?.suspendedAgent
+  ) {
+    return refuse('suspended')
+  }
   // Why: restarting here would only reattach to the host's live shell, never stopping it.
   const hostTerminal = executor.hostTerminal(pane.leafId)
   if (hostTerminal) {
@@ -229,7 +236,11 @@ export async function restartPaneAgent(
   let startup: PaneAgentRestartStartup | null
   try {
     if (request.mode === 'fresh') {
-      startup = buildPaneAgentFreshStartup(source.agent, target, source.launchConfig)
+      startup = buildPaneAgentFreshStartup(
+        source.agent,
+        target,
+        withLaunchModelArgs(source.launchConfig)
+      )
     } else {
       const { providerSession, agent } = source
       if (!providerSession || !isResumableTuiAgent(agent)) {
@@ -237,10 +248,6 @@ export async function restartPaneAgent(
       }
       if (isSessionHeldByAnotherPane(state, request.paneKey, providerSession.id)) {
         return refuse('held_elsewhere')
-      }
-      // Phones see no exit code, so a suspended agent's resume is refused here, where the pane is known.
-      if (state.paneForegroundAgentByPaneKey[request.paneKey]?.suspendedAgent) {
-        return refuse('suspended')
       }
       // The pane's own Resume relaunches with the model it was started with, not only its session.
       startup = buildPaneAgentResumeStartup(

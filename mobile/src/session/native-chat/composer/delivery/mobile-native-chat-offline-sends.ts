@@ -91,7 +91,8 @@ export function holdMobileNativeChatSendFirst(scope: string, text: string): void
       skills: [],
       skillOrigin: null,
       id: createUuidV4(),
-      seq: Math.min(nextSeq, ...current.map((send) => send.seq)) - 1
+      // Below every finite seq, so saved messages restored later still line up behind it.
+      seq: Number.NEGATIVE_INFINITY
     },
     ...current
   ])

@@ -22,9 +22,9 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
     handler: async (params, { runtime }) => {
       if (params.cancelRestart) {
         if (params.terminal) {
-          runtime.cancelChatAgentAutoRestart(params.terminal)
+          await runtime.cancelChatAgentAutoRestart(params.terminal)
         } else if (params.paneKey) {
-          runtime.cancelChatAgentAutoRestartForPaneKey(params.paneKey)
+          await runtime.cancelChatAgentAutoRestartForPaneKey(params.paneKey)
         }
       }
       const chatAgent = params.terminal
@@ -48,21 +48,22 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
           ? runtime.getTerminalPaneKey(params.terminal)
           : null)
       // The user's own Resume or Start new replaces any automatic resume still waiting to run.
-      runtime.cancelChatAgentAutoRestart(params.terminal)
+      await runtime.cancelChatAgentAutoRestart(params.terminal)
       if (!paneKey) {
         return { restart: { ok: false, reason: 'pane_unavailable' } }
       }
       // After an Orca restart the chat may know no session: the watchdog's saved one and its recipe stand in.
-      const record =
-        params.mode === 'resume' ? runtime.chatAgentResumeRecord(params.terminal) : null
+      const record = await runtime.chatAgentResumeRecord(params.terminal)
       const saved = record?.state.agent === params.agent ? record : null
-      const sessionId = params.sessionId ?? saved?.state.sessionId ?? null
+      const sessionId =
+        params.sessionId ?? (params.mode === 'resume' ? saved?.state.sessionId : null) ?? null
+      // A fresh start keeps the agent's recipe too; a resume only that session's.
       const request = {
         mode: params.mode,
         agent: params.agent,
         sessionId,
         transcriptPath: params.transcriptPath,
-        ...(saved?.launchConfig && saved.state.sessionId === sessionId
+        ...(saved?.launchConfig && (params.mode === 'fresh' || saved.state.sessionId === sessionId)
           ? { launchConfig: saved.launchConfig }
           : {})
       }

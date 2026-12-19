@@ -9,6 +9,9 @@ import type { SleepingAgentLaunchConfig } from '../../../../../../shared/agent-s
 // Why: past this the agent never reported back; the notice keeps its buttons for another try.
 const AGENT_RESTART_SETTLE_MS = 60_000
 
+/** A restart's refusal, or Restart with history finding no history to carry. */
+export type NativeChatAgentRestartFailure = PaneAgentRestartRefusal | 'history_unavailable'
+
 export type NativeChatAgentRestartPhase =
   | { kind: 'idle' }
   /** `sessionId` is set when a running agent is replaced: done once the chat shows that session. */
@@ -17,14 +20,16 @@ export type NativeChatAgentRestartPhase =
   | {
       kind: 'failed'
       mode: PaneAgentRestartMode
-      reason: PaneAgentRestartRefusal
+      reason: NativeChatAgentRestartFailure
       sessionId?: string
     }
 
 export type NativeChatAgentRestart = {
   phase: NativeChatAgentRestartPhase
   canResume: boolean
-  restart: (mode: PaneAgentRestartMode) => void
+  /** `prepare` runs first, as part of this restart: it answers what to commit if the restart still goes ahead,
+   *  or null to fail it (history unavailable) without starting anything. */
+  restart: (mode: PaneAgentRestartMode, prepare?: () => Promise<(() => void) | null>) => void
 }
 
 /** Resume or start the pane's agent again in place; settles when the chat sees it running. */
@@ -79,7 +84,7 @@ export function useNativeChatAgentRestart(args: {
     [paneKey, agent, sessionId, transcriptPath]
   )
   const restart = useCallback(
-    (mode: PaneAgentRestartMode) => {
+    (mode: PaneAgentRestartMode, prepare?: () => Promise<(() => void) | null>) => {
       // Why: the exit of the agent a resume replaced can move `sessionId` to that stopped one.
       const retried = phase.kind === 'failed' && mode === 'resume' ? phase.sessionId : undefined
       const target = retried ?? sessionId
@@ -90,24 +95,38 @@ export function useNativeChatAgentRestart(args: {
           ? { kind: 'restarting', mode, sessionId: target }
           : { kind: 'restarting', mode }
       )
-      void restartPaneAgent({
-        paneKey,
-        mode,
-        agent,
-        sessionId: target,
-        transcriptPath: retried && retried !== sessionId ? null : transcriptPath,
-        ...(launchConfig && target === sessionId ? { launchConfig } : {})
-      }).then((result) => {
-        // Only the newest request may report back.
-        if (!result.ok && operationRef.current === operation) {
-          setPhase({
-            kind: 'failed',
+      // A newer restart (or Start fresh while the history loads) takes over; this one then commits nothing.
+      const current = (): boolean => operationRef.current === operation
+      void (prepare ? prepare().catch(() => null) : Promise.resolve(() => {}))
+        .then((commit) => {
+          if (!current()) {
+            return null
+          }
+          if (!commit) {
+            setPhase({ kind: 'failed', mode, reason: 'history_unavailable' })
+            return null
+          }
+          commit()
+          return restartPaneAgent({
+            paneKey,
             mode,
-            reason: result.reason,
-            ...(retried ? { sessionId: retried } : {})
+            agent,
+            sessionId: target,
+            transcriptPath: retried && retried !== sessionId ? null : transcriptPath,
+            ...(launchConfig && target === sessionId ? { launchConfig } : {})
           })
-        }
-      })
+        })
+        .then((result) => {
+          // Only the newest request may report back.
+          if (result && !result.ok && current()) {
+            setPhase({
+              kind: 'failed',
+              mode,
+              reason: result.reason,
+              ...(mode === 'resume' && target ? { sessionId: target } : {})
+            })
+          }
+        })
     },
     [paneKey, agent, sessionId, transcriptPath, launchConfig, phase]
   )

@@ -30,3 +30,10 @@ describe('a pane restart keeps the launch model', () => {
     expect(withLaunchModelArgs(once)).toBe(once)
   })
 })
+
+describe('a model option is a word, not text', () => {
+  it('adds the model when only an env value mentions --model', () => {
+    const recipe = { ...launchedWithModel(), agentCommand: "MODEL_NOTE=' --model ' codex" }
+    expect(withLaunchModelArgs(recipe)?.agentCommand).toContain("'-m' 'gpt-5.4'")
+  })
+})

@@ -56,3 +56,55 @@ describe('ChatAgentWatchdog after Orca and its terminals restarted', () => {
     expect(restarts).toEqual([{ sessionId: 'session-1', agentArgs: '--model opus' }])
   })
 })
+
+describe('ChatAgentWatchdog when the user stops retrying', () => {
+  it('never dispatches an attempt whose foreground read the cancel landed during', async () => {
+    const timers: (() => void)[] = []
+    let restarts = 0
+    let releaseRead: ((foreground: 'shell') => void) | null = null
+    const pane: ChatAgentWatchdogPane = {
+      paneKey: 'tab-1:leaf-1',
+      ptyId: 'pty-1',
+      agent: 'claude',
+      sessionId: null
+    }
+    const watchdog = new ChatAgentWatchdog({
+      listChatPanes: () => [pane],
+      readForeground: () => new Promise((resolve) => (releaseRead = resolve)),
+      readOomKill: async () => false,
+      restart: async () => {
+        restarts += 1
+        return { ok: true }
+      },
+      autoRestartEnabled: () => true,
+      save: () => {},
+      publish: () => {},
+      now: () => 1_000_000,
+      schedule: (run) => {
+        timers.push(run)
+        return () => {}
+      }
+    })
+    watchdog.restore([
+      [
+        pane.paneKey,
+        {
+          seenPtyId: pane.ptyId,
+          state: { phase: 'restarting', agent: 'claude', sessionId: 'session-1', attempts: [] },
+          launchConfig: undefined
+        }
+      ]
+    ])
+    // The tick finds the pending resume and schedules it; the timer then starts the attempt's read.
+    const tick = watchdog.tick()
+    releaseRead?.('shell')
+    await tick
+    timers.splice(0).forEach((run) => run())
+    watchdog.cancelRestart(pane.paneKey)
+    releaseRead?.('shell')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(restarts).toBe(0)
+    expect(watchdog.recordOf(pane.paneKey)?.state.phase).toBe('gave-up')
+  })
+})

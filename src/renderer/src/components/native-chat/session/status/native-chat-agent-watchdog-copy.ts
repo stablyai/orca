@@ -1,6 +1,7 @@
 import type { Translate } from '@/i18n/use-translate'
 import {
   CHAT_AGENT_RESTART_MAX_ATTEMPTS,
+  chatAgentRestartAttemptNumber,
   CHAT_AGENT_RESTART_WINDOW_MS,
   type ChatAgentWatchdogState
 } from '../../../../../../shared/native-chat/agent-presence/chat-agent-watchdog-policy'
@@ -71,7 +72,7 @@ export function nativeChatAgentWatchdogText(
       '{{cause}} Resuming it in the same session (try {{attempt}} of {{max}})…',
       {
         cause,
-        attempt: Math.min(state.attempts.length + 1, CHAT_AGENT_RESTART_MAX_ATTEMPTS),
+        attempt: chatAgentRestartAttemptNumber(state),
         max: CHAT_AGENT_RESTART_MAX_ATTEMPTS
       }
     )

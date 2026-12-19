@@ -11,6 +11,7 @@ export function getDefaultNativeChatSettings() {
     nativeChatIdleCompaction: true,
     nativeChatBackgroundCompaction: false,
     nativeChatClaudeArtifactTool: false,
+    nativeChatAgentAutoRestart: true,
     nativeChatInlineVisuals: true,
     nativeChatLinkPreviews: true,
     nativeChatOpenedPullRequests: true,

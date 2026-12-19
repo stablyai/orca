@@ -1582,7 +1582,8 @@
         "paneUnavailable": "Bu terminal bilgisayarınızda bir Orca penceresinde açık değil, bu yüzden {{agent}} burada yeniden başlatılamaz.",
         "noLaunchCommand": "Orca, {{agent}} başlatmak için bir komut oluşturamadı.",
         "didNotStart": "{{agent}} başlamadı. Terminali kontrol edip yeniden deneyin.",
-        "suspended": "{{agent}} bu terminalde askıya alındı. Yeniden sürdürmek yerine fg ile geri getirin."
+        "suspended": "{{agent}} bu terminalde askıya alındı. Yeniden sürdürmek yerine fg ile geri getirin.",
+        "historyUnavailable": "Orca bu sohbetin kayıtlı geçmişini yükleyemedi, bu yüzden yeni bir {{agent}} oturumu başlatılmadı. Tekrar deneyin veya geçmiş olmadan sıfırdan başlayın."
       },
       "startNewSession": "Yeni oturum başlat"
     },

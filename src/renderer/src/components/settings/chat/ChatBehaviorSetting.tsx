@@ -124,19 +124,16 @@ export function ChatBehaviorSetting({
         forceVisible={forceVisible}
         className="max-w-none"
       >
-        <SettingsSwitchRow
+        <NativeChatHostSwitchSetting
+          settings={settings}
+          hostScope={hostScope}
+          settingKey="nativeChatAgentAutoRestart"
           label={entries.agentAutoRestart.title}
           description={entries.agentAutoRestart.description}
-          checked={settings.nativeChatAgentAutoRestart !== false}
           ariaLabel={t(
             'components.settings.nativeChat.agentAutoRestartToggle',
             'Toggle automatic restart of chat agents'
           )}
-          onChange={() =>
-            updateSettings({
-              nativeChatAgentAutoRestart: settings.nativeChatAgentAutoRestart === false
-            })
-          }
         />
       </SearchableSetting>
       <SearchableSetting

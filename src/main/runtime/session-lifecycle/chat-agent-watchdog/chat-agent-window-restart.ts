@@ -1,0 +1,35 @@
+import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
+import type {
+  PaneAgentRestartReply,
+  PaneAgentRestartResult
+} from '../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
+import type { ChatAgentWatchdogPane, ChatAgentWatchdogRecord } from './chat-agent-watchdog-types'
+
+const WINDOW_RESTART_TIMEOUT_MS = 15_000
+
+/** The window's own Resume of the pane; null when it does not show the pane or does not answer. */
+export async function requestChatAgentRestartInWindow(
+  windowId: number,
+  pane: ChatAgentWatchdogPane,
+  record: ChatAgentWatchdogRecord
+): Promise<PaneAgentRestartResult | null> {
+  const reply = await getRuntimeDesktopSurface()
+    .requestRenderer<PaneAgentRestartReply>(windowId, {
+      channel: 'terminal:requestPaneAgentRestart',
+      replyChannel: 'terminal:paneAgentRestartReply',
+      payload: {
+        paneKey: pane.paneKey,
+        mode: 'resume',
+        agent: pane.agent,
+        sessionId: record.state.sessionId,
+        transcriptPath: record.state.transcriptPath ?? null,
+        ...(record.launchConfig ? { launchConfig: record.launchConfig } : {})
+      },
+      timeoutMs: WINDOW_RESTART_TIMEOUT_MS,
+      timeoutMessage: 'Agent restart timed out'
+    })
+    .catch(() => null)
+  return reply && (reply.result.ok || reply.result.reason !== 'pane_unavailable')
+    ? reply.result
+    : null
+}

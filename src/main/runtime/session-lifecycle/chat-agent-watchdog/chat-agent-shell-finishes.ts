@@ -6,8 +6,16 @@ const FINISH_MAX_AGE_MS = 30_000
 export class ChatAgentShellFinishes {
   private readonly byPty = new Map<string, { exitCode: number | null; at: number }>()
 
+  /** A suspension outlives later finishes: an unrelated command's code cannot tell the stopped agent ended. Only
+   *  `forget` (the agent seen in front again) clears it. */
   note(ptyId: string, exitCode: number | null, at: number): void {
-    this.byPty.set(ptyId, { exitCode, at })
+    if (!isChatAgentSuspension(this.byPty.get(ptyId)?.exitCode ?? null)) {
+      this.byPty.set(ptyId, { exitCode, at })
+    }
+  }
+
+  isSuspended(ptyId: string): boolean {
+    return isChatAgentSuspension(this.byPty.get(ptyId)?.exitCode ?? null)
   }
 
   forget(ptyId: string): void {

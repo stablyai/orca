@@ -3,7 +3,7 @@ import type { PaneAgentRestartRefusal } from '../../../../../src/shared/native-c
 
 /** Why a Resume or Start new session did not bring the agent back. */
 export function mobileNativeChatAgentRestartFailureText(
-  reason: PaneAgentRestartRefusal,
+  reason: PaneAgentRestartRefusal | 'history_unavailable',
   agent: string,
   t: Translate
 ): string {
@@ -36,6 +36,12 @@ export function mobileNativeChatAgentRestartFailureText(
       return t(
         'chat.agentPresence.failed.noLaunchCommand',
         'Orca could not build a command to start {{agent}} here.',
+        { agent }
+      )
+    case 'history_unavailable':
+      return t(
+        'chat.agentPresence.failed.historyUnavailable',
+        "Orca couldn't load this chat's saved history, so no new {{agent}} session was started. Try again, or start fresh without it.",
         { agent }
       )
     case 'failed':

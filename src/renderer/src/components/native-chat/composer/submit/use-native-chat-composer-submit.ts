@@ -1,7 +1,4 @@
-import {
-  holdNativeChatSend,
-  useDeliverNativeChatHeldSends
-} from '../../session/status/native-chat-held-sends'
+import { useDeliverNativeChatHeldSends } from '../../session/status/native-chat-held-sends'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
@@ -86,7 +83,7 @@ export function useNativeChatComposerSubmit(args: {
   const { setDraft, structuredTransport, submitEmpty, textareaRef } = args
   const held = args.held === true
   // Messages kept while the agent was gone go once it is back.
-  useDeliverNativeChatHeldSends(draftScopeKey, agentGone || disabled, sendPty)
+  const holdDraft = useDeliverNativeChatHeldSends(draftScopeKey, agentGone || disabled, sendPty)
   const reportedMentionHold = useRef(false)
   useEffect(() => {
     if (!held && reportedMentionHold.current) {
@@ -258,7 +255,7 @@ export function useNativeChatComposerSubmit(args: {
           setGoal(intent)
         }
       } else if (!structuredTransport && agentGone) {
-        holdNativeChatSend(draftScopeKey, draft)
+        holdDraft(draft)
         setDraft('')
         setCaret(0)
       } else if (!structuredTransport) {
@@ -276,6 +273,7 @@ export function useNativeChatComposerSubmit(args: {
     [
       active,
       agentGone,
+      holdDraft,
       submitEmpty,
       orcaCommands,
       disabled,

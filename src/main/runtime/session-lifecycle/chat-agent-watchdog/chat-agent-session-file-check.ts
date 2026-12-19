@@ -15,3 +15,19 @@ export async function withSessionFileCheck(
   )
   return present ? state : { ...state, sessionFileMissing: true }
 }
+
+/** Every named history file is there; a resume of a session whose file is gone would fail after the stop. */
+export async function sessionFilesPresent(
+  paths: readonly (string | undefined)[]
+): Promise<boolean> {
+  const named = [...new Set(paths.filter((path): path is string => !!path))]
+  const present = await Promise.all(
+    named.map((path) =>
+      access(path).then(
+        () => true,
+        () => false
+      )
+    )
+  )
+  return present.every(Boolean)
+}
