@@ -6,6 +6,7 @@ import { PgReaderError } from './quibo-core.mjs'
 import { createProjects } from './projects.mjs'
 import { bindProjects, MissingDsnError, openReader } from './reader.mjs'
 import { registerSampleMode, sampleMode } from './sample-mode.mjs'
+import { startHealthStatus } from './health-status.mjs'
 import { createStatusRules, toTicketCard } from './ticket-card.mjs'
 import { registerWorkerHandlers } from './workers.mjs'
 import { watchUnread } from './unread.mjs'
@@ -21,6 +22,7 @@ export default async function activate(orca) {
   registerCompose(orca, projects.session)
   registerDetail(orca)
   registerSampleMode(orca)
+  startHealthStatus(orca, projects.health)
 
   async function readTickets(envFile, sample) {
     // One reader per load: loads are user-driven, and a changed DSN applies at once.

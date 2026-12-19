@@ -24,6 +24,8 @@ export type ActivePluginStatusBarItem = {
   tone: PluginDeclarativeTone
   tooltip: string
   command: ActivePluginCommand | null
+  /** Set when a press opens one of the plugin's panels in a popover. */
+  panelTabKey?: `plugin:${string}`
 }
 
 /** Mirrors main's snapshot of `statusBar.update` changes. */
@@ -60,6 +62,10 @@ export function collectPluginStatusBarItems(
         return []
       }
       const command = plugin.commands.find((candidate) => candidate.id === declared.command)
+      // Why by id: a command-less item named like a panel opens it, with no manifest schema change.
+      const panel = declared.command
+        ? undefined
+        : plugin.panels.find((candidate) => candidate.id === declared.id)
       const pluginNames = (names ??= installedPluginDisplayNames(plugins, t))
       const pluginName = pluginNames.get(plugin.pluginKey) ?? plugin.name
       return [
@@ -71,7 +77,8 @@ export function collectPluginStatusBarItems(
           alignment: declared.alignment ?? 'right',
           tone: item.tone ?? 'neutral',
           tooltip: item.tooltip || pluginName,
-          command: command ? fromPlugin(plugin, command, pluginNames) : null
+          command: command ? fromPlugin(plugin, command, pluginNames) : null,
+          ...(panel ? { panelTabKey: panel.tabKey } : {})
         }
       ]
     })
