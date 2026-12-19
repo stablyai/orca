@@ -103,8 +103,9 @@ export function registerSpeechHandlers(
   })
   ipc.handle(
     'speech:saveOpenAiCompatibleProvider',
-    (_event, input: OpenAiCompatibleSpeechProvider) =>
-      saveVerifiedOpenAiCompatibleSpeechProvider(input)
+    async (_event, input: OpenAiCompatibleSpeechProvider) => {
+      await saveVerifiedOpenAiCompatibleSpeechProvider(input)
+    }
   )
   ipc.handle('speech:clearOpenAiCompatibleProvider', () => clearOpenAiCompatibleSpeechProvider())
 

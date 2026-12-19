@@ -22,6 +22,7 @@ const store = createEncryptedApiKeyFileStore({
 export const hasOpenAiCompatibleSpeechProvider = store.has
 export const clearOpenAiCompatibleSpeechProvider = store.clear
 export const openAiCompatibleSpeechProviderEnvelopeFile = store.envelopeFile
+export const getOpenAiCompatibleSpeechProviderProtection = store.protection
 
 const providerSchema = lazyZodSchema(
   () =>

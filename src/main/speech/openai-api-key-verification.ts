@@ -26,14 +26,16 @@ export async function saveVerifiedOpenAiSpeechApiKey(apiKey: string): Promise<vo
 /** Same check against the provider's own endpoint, which also catches a wrong base URL. */
 export async function saveVerifiedOpenAiCompatibleSpeechProvider(
   input: OpenAiCompatibleSpeechProvider
-): Promise<void> {
+): Promise<{ reachable: boolean }> {
   const provider = await resolveOpenAiCompatibleSpeechProviderInput(input)
   const url = openAiCompatibleTranscriptionUrl(provider.baseUrl)
-  await rejectUnauthorizedKey(url, provider.apiKey, new URL(url).host)
+  const reachable = await rejectUnauthorizedKey(url, provider.apiKey, new URL(url).host)
   await saveOpenAiCompatibleSpeechProvider(provider)
+  return { reachable }
 }
 
-async function rejectUnauthorizedKey(url: string, apiKey: string, label: string): Promise<void> {
+/** Resolves false when the server never answered, which still saves. */
+async function rejectUnauthorizedKey(url: string, apiKey: string, label: string): Promise<boolean> {
   let response: Response
   try {
     // An empty form is refused before any transcription, but only after the server checks the key.
@@ -44,7 +46,7 @@ async function rejectUnauthorizedKey(url: string, apiKey: string, label: string)
       AbortSignal.timeout(KEY_CHECK_TIMEOUT_MS)
     )
   } catch {
-    return
+    return false
   }
   if (response.status === 404 || response.status === 405) {
     void response.body?.cancel().catch(() => undefined)
@@ -52,7 +54,7 @@ async function rejectUnauthorizedKey(url: string, apiKey: string, label: string)
   }
   if (response.status !== 401) {
     void response.body?.cancel().catch(() => undefined)
-    return
+    return true
   }
   const data: OpenAiTranscriptionResponse = await response.json().catch(() => ({}))
   const fallback = apiKey ? `${label} rejected this API key.` : `${label} needs an API key.`

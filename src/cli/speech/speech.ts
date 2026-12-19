@@ -4,6 +4,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { OPENAI_SPEECH_KEY_MAX_LENGTH } from '../../shared/rpc-contract/speech/speech-params'
 import { readApiKeyFromStdin } from '../arguments/stdin-api-key'
+import { SPEECH_DICTATION_SERVER_HANDLERS } from './speech-dictation-server'
 
 type OpenAiSpeechKeyStatus = { configured: boolean; protection: string | null }
 
@@ -50,6 +51,7 @@ export async function callOpenAiKeyMethod(
 }
 
 export const SPEECH_HANDLERS: Record<string, CommandHandler> = {
+  ...SPEECH_DICTATION_SERVER_HANDLERS,
   'speech openai-key status': async ({ client, json }) => {
     const result = await callOpenAiKeyMethod(client, 'speech.openAiKey.status')
     printResult(result, json, formatKeyStatus)
