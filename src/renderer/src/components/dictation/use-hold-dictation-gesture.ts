@@ -179,14 +179,16 @@ export function useHoldDictationGesture({
       return
     }
 
-    // Losing the release (blur, hidden, mode change) ends the press; without a release time, key repeat times it.
+    // Losing the release (blur, hidden, mode change) ends the press; chorded keys use key repeat, while modifier-only holds time elapsed duration directly.
     const endHold = (releasedAt: number | null = null): void => {
       const hold = activeHoldRef.current
       if (!hold) {
         return
       }
       activeHoldRef.current = null
-      const held = (releasedAt ?? hold.lastDownAt) - hold.pressedAt >= AUTO_HOLD_THRESHOLD_MS
+      const effectiveReleasedAt =
+        releasedAt ?? (hold.isModifierOnly ? performance.now() : hold.lastDownAt)
+      const held = effectiveReleasedAt - hold.pressedAt >= AUTO_HOLD_THRESHOLD_MS
       if (mode === 'hold' || (hold.startedDictation && held)) {
         stop()
       }

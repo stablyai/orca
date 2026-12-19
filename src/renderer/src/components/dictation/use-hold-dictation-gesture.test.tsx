@@ -2,12 +2,9 @@
 import { act, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installAppKeyboardRouter } from '@/lib/keyboard/app-keyboard-router'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
-import type {
-  KeybindingOverrides,
-  PhysicalModifierToken
-} from '../../../../shared/keybindings/types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { KeybindingOverrides, PhysicalModifierToken } from '#shared/keybindings/types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { dispatchDictationHoldStart } from './dictation-control-events'
 import { useHoldDictationGesture } from './use-hold-dictation-gesture'
 
@@ -280,6 +277,45 @@ describe('useHoldDictationGesture double-tap hold', () => {
     } finally {
       activeSpy.mockRestore()
     }
+    view.unmount()
+  })
+
+  it('times modifier-only blur by elapsed duration in Auto mode without key repeat', () => {
+    let recording = false
+    const startDictation = vi.fn(() => {
+      recording = true
+    })
+    const stopDictation = vi.fn(() => {
+      recording = false
+    })
+
+    const view = render(
+      <Harness
+        voice={voiceConfig('auto')}
+        keybindings={{ 'voice.dictation': ['Mod+E', 'DoubleTap+Mod'] }}
+        startDictation={startDictation}
+        stopDictation={stopDictation}
+        isUnderway={() => recording}
+      />
+    )
+
+    // Holding >= 300 ms without modifier repeat and blurring (e.g. Cmd+Tab away) stops dictation.
+    act(() => {
+      holdStartListener?.({ modifier: 'Cmd' })
+      vi.advanceTimersByTime(500)
+      window.dispatchEvent(new Event('blur'))
+    })
+    expect(startDictation).toHaveBeenCalledTimes(1)
+    expect(stopDictation).toHaveBeenCalledTimes(1)
+
+    // Blurring within < 300 ms keeps tap-mode dictation running.
+    act(() => {
+      holdStartListener?.({ modifier: 'Cmd' })
+      vi.advanceTimersByTime(100)
+      window.dispatchEvent(new Event('blur'))
+    })
+    expect(startDictation).toHaveBeenCalledTimes(2)
+    expect(stopDictation).toHaveBeenCalledTimes(1)
     view.unmount()
   })
 })

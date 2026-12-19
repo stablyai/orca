@@ -10,7 +10,7 @@ import type {
 import type { BrowserPageZoomCommand } from '../../../shared/browser/site-settings/browser-page-zoom'
 import type { AppMenuSelectionAction } from '../../../shared/ui-chrome/app-menu-selection-action'
 import { browserFindSubscriptions } from '../../renderer/renderer-runtime'
-import type { PhysicalModifierToken } from '../../../shared/keybindings/types'
+import type { PhysicalModifierToken } from '#shared/keybindings/types'
 import type { PreloadApi } from '../../api-types'
 import type { UiActivateWorktreePayload } from './ui-activate-worktree-payload'
 

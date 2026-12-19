@@ -1,4 +1,4 @@
-import type { PhysicalModifierToken } from '../../../../shared/keybindings/types'
+import type { PhysicalModifierToken } from '#shared/keybindings/types'
 
 export const DICTATION_CONTROL_EVENT = 'dictation:control'
 export const DICTATION_HOLD_START_EVENT = 'dictation:hold-start'
