@@ -80,6 +80,9 @@ export const gitCodeForgeProvider = {
   supportsReviewCreation: true,
   resolveRepository: resolveGitCodeRepository,
   async getReviewForBranch(input) {
+    if (!input.linkedReviewUrl && !input.branch.trim()) {
+      return null
+    }
     const { gitCodeBranchReview, gitCodeForkParent, gitCodeReviewByNumber, parseGitCodeReviewUrl } =
       await import('./pull-requests')
     if (input.linkedReviewUrl) {

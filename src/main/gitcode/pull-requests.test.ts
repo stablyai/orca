@@ -260,13 +260,23 @@ it('binds linkedReviewUrl lookups to the workspace repository relationship', asy
       branch: ''
     }
 
+    // Skips remote lookup when detached with no linkedReviewUrl.
+    requestedPaths.length = 0
+    expect(await gitCodeForgeProvider.getReviewForBranch(baseInput)).toBeNull()
+    expect(
+      await gitCodeForgeProvider.getReviewForBranch({ ...baseInput, branch: '   ' })
+    ).toBeNull()
+    expect(requestedPaths).toEqual([])
+
     // Allows origin without querying fork parent.
+    requestedPaths.length = 0
     expect(
       await gitCodeForgeProvider.getReviewForBranch({
         ...baseInput,
         linkedReviewUrl: 'https://gitcode.com/fork-user/scoped-repo/merge_requests/1'
       })
     ).toMatchObject({ url: 'https://gitcode.com/fork-user/scoped-repo/merge_requests/1' })
+    expect(requestedPaths).toEqual(['repos/fork-user/scoped-repo/pulls/1'])
 
     // Allows origin-only fork parent.
     expect(

@@ -50,7 +50,7 @@ export const HostedReviewForBranch = lazyZodSchema(() =>
     })
     .refine(
       (params) =>
-        params.branch.replace(/^refs\/heads\//, '').length > 0 ||
+        params.branch.replace(/^refs\/heads\//, '').trim().length > 0 ||
         Boolean(params.linkedGitCodePRUrl) ||
         params.linkedGitHubPR != null ||
         params.fallbackGitHubPR != null ||

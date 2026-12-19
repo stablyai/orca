@@ -35,6 +35,20 @@ it('permits empty branch lookups only when an exact review reference is provided
   expect(
     HostedReviewForBranch.safeParse({
       repo: 'repo-1',
+      branch: '   '
+    }).success
+  ).toBe(false)
+
+  expect(
+    HostedReviewForBranch.safeParse({
+      repo: 'repo-1',
+      branch: 'refs/heads/   '
+    }).success
+  ).toBe(false)
+
+  expect(
+    HostedReviewForBranch.safeParse({
+      repo: 'repo-1',
       branch: '',
       linkedGitCodePRUrl: 'https://github.com/team/repo/pull/12'
     }).success

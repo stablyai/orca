@@ -73,7 +73,7 @@ export async function readHostedReviewForBranch(
     requireFreshAbsence?: boolean
   } & HostedReviewExecutionOptions
 ): Promise<HostedReviewForBranchOutcome> {
-  const branchName = input.branch.replace(/^refs\/heads\//, '')
+  const branchName = input.branch.replace(/^refs\/heads\//, '').trim()
   // Detached HEAD skips branch lookup but still permits exact provider ids.
   if (
     !branchName &&
@@ -137,6 +137,15 @@ export async function readHostedReviewForBranch(
           })
           return null
         }
+        const link = reviewLinkForProvider(input, provider.id)
+        if (
+          !branchName &&
+          !link.linkedReviewUrl &&
+          link.linkedReviewNumber == null &&
+          link.fallbackReviewNumber == null
+        ) {
+          return null
+        }
         const providerOptions = provider.id === 'github' ? resolvedInput : input
         if (input.userRefresh === true && provider.id === 'gitea') {
           await forgetGiteaPullRequestReads({
@@ -155,7 +164,7 @@ export async function readHostedReviewForBranch(
             : {}),
           currentHeadOid: headOid,
           ...(input.userRefresh === true ? { userRefresh: true } : {}),
-          ...reviewLinkForProvider(input, provider.id)
+          ...link
         })
       }
     )
