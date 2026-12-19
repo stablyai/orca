@@ -96,7 +96,12 @@ export function structuredChatNamingDeps(
       // agy names a chat by sending Orca's prompt on the chat's sign-in, so only once opted in.
       const agyNamingAllowed = (): boolean =>
         getStore().getSettings().antigravityChatNaming === true
-      if (useChatAgent && (record.provider === 'grok' || record.provider === 'antigravity')) {
+      if (
+        useChatAgent &&
+        (record.provider === 'grok' ||
+          record.provider === 'antigravity' ||
+          record.provider === 'zcode')
+      ) {
         const generateText = getStructuredAgentSessionHost()?.deps.adapter.generateText
         try {
           if (!generateText) {
@@ -125,7 +130,13 @@ export function structuredChatNamingDeps(
           throw new Error('The naming agent returned an empty title')
         } catch (error) {
           logger.warn('Native chat naming failed', { ...log, error })
-          return chatNamingFailure(record.provider === 'grok' ? 'grokFailed' : 'antigravityFailed')
+          return chatNamingFailure(
+            record.provider === 'grok'
+              ? 'grokFailed'
+              : record.provider === 'antigravity'
+                ? 'antigravityFailed'
+                : 'agentNotRun'
+          )
         }
       }
       const {

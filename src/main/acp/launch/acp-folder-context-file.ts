@@ -50,23 +50,25 @@ function orcaBlockRange(existing: string): { start: number; end: number } | null
 /** Writes Orca's text into `cwd`'s `path` whole, so the agent never reads a half-written file.
  *  A symlink on the way, or a file that cannot be read as UTF-8, stays untouched. The result is readable
  *  only by this host's user, a file the user wrote included, since it now carries the bot's
- *  instructions. An inheritable ACL the user set on the folder still applies on top of that. */
+ *  instructions. An inheritable ACL the user set on the folder still applies on top of that.
+ *  Returns the published size in bytes; null when a link, unreadable file or concurrent save prevented it. */
 export async function writeFolderContextFile(
   cwd: string,
   path: string,
   agentName: string,
   text: string
-): Promise<void> {
+): Promise<number | null> {
   const realCwd = await realpath(cwd).catch(() => cwd)
   const folders = dirname(path)
     .split(/[\\/]/)
     .filter((segment) => segment && segment !== '.')
   // A linked folder on the way would carry the bot's instructions somewhere else.
   if ((await realFolderUnderRoot(cwd, realCwd, folders)) === 'other') {
-    return
+    return null
   }
   const target = join(realCwd, path)
-  await replaceWhileUnchanged(
+  let written: number | null = null
+  const published = await replaceWhileUnchanged(
     target,
     async () => {
       const info = await lstat(target).catch(() => null)
@@ -77,8 +79,13 @@ export async function writeFolderContextFile(
       // A link may point outside the folder or into a tracked file, so it is left as the user's.
       return info.isSymbolicLink() ? undefined : readUtf8(target).catch(() => undefined)
     },
-    (existing) => withOrcaText(existing, text, agentName)
+    (existing) => {
+      const content = withOrcaText(existing, text, agentName)
+      written = Buffer.byteLength(content)
+      return content
+    }
   )
+  return published ? written : null
 }
 
 /** Takes Orca's text back out of `cwd`'s `path`: deletes a file Orca wrote for `agentName`, or
@@ -132,21 +139,22 @@ async function replaceWhileUnchanged(
   target: string,
   read: () => Promise<string | null | undefined>,
   next: (current: string | null) => string | null | undefined
-): Promise<void> {
+): Promise<boolean> {
   for (let pass = 0; pass < UPDATE_PASSES; pass++) {
     const current = await read()
     if (current === undefined) {
-      return
+      return false
     }
     // Rewritten even when equal, so a file made readable by others again goes back to 0600.
     const content = next(current)
     if (content === undefined) {
-      return
+      return false
     }
     if (await publishIfUnchanged(target, current, content)) {
-      return
+      return true
     }
   }
+  return false
 }
 
 /** False, changing nothing, when `target` no longer holds `expected`. The file never goes missing
