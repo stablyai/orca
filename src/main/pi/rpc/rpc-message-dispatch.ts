@@ -14,7 +14,7 @@ import type {
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import { applyPiRpcSessionOption } from './options/rpc-options'
 import { PiRpcPromptError, preparePiRpcPrompt, type PiRpcPrompt } from './prompts/rpc-prompt'
-import { piReloadPromptUnavailable } from './reload/rpc-reload-session'
+import { isPiReloadPrompt, piReloadPromptUnavailable } from './reload/rpc-reload-session'
 import type { PiRpcSession, PiRpcSessionDeps } from './rpc-session'
 
 type DispatchInput = Parameters<StructuredAgentSessionAdapter['dispatch']>[0]
@@ -57,6 +57,9 @@ export async function dispatchPiRpcMessage(
   input.signal?.throwIfAborted()
   if (!isCurrent() || session.connection.closed) {
     return exited()
+  }
+  if (isPiReloadPrompt(prompt) && session.startup.commands === undefined) {
+    await session.startup.refreshCommands()
   }
   if (piReloadPromptUnavailable(prompt, session.startup.commands)) {
     logger.warn('Pi /reload refused: this chat has no reload command to run it', {

@@ -12,16 +12,18 @@ import {
 
 const PI_RELOAD_PROMPT = /^\/reload(?:\s|$)/
 
+export function isPiReloadPrompt(prompt: Pick<PiRpcPrompt, 'message'>): boolean {
+  return PI_RELOAD_PROMPT.test(prompt.message.trim())
+}
+
 /** /reload reaches the model unless Pi loaded a command of that name, so refuse it otherwise. */
 export function piReloadPromptUnavailable(
-  prompt: Pick<PiRpcPrompt, 'message' | 'images'>,
+  prompt: Pick<PiRpcPrompt, 'message'>,
   commands: readonly AgentSessionSlashCommand[] | undefined
 ): boolean {
   return (
-    commands !== undefined &&
-    prompt.images.length === 0 &&
-    PI_RELOAD_PROMPT.test(prompt.message.trim()) &&
-    !commands.some((command) => command.name === PI_RELOAD_COMMAND_NAME)
+    isPiReloadPrompt(prompt) &&
+    commands?.some((command) => command.name === PI_RELOAD_COMMAND_NAME) !== true
   )
 }
 

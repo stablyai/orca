@@ -295,6 +295,21 @@ describe('PiRpcSession reload lifecycle', () => {
     )
     expect(outcome.state).toBe('rejected')
     expect(outcome.state === 'rejected' && outcome.rejection.kind).toBe('commandUnavailable')
+    // A command list that never reached the chat is not a reason to forward /reload to the model.
+    rig.session.startup.commands = undefined
+    const unknown = await dispatchPiRpcMessage(
+      rig.session,
+      {
+        sessionId: 'pi-reload-session',
+        fence: 1,
+        clientMessageId: 'msg-unknown-reload',
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: '/reload' }] }
+      },
+      recordingStructuredAgentSessionLogger().logger,
+      () => true
+    )
+    expect(unknown.state).toBe('rejected')
+    expect(unknown.state === 'rejected' && unknown.rejection.kind).toBe('commandUnavailable')
   })
 
   it('keeps a pending post-reload refresh until no turn holds dispatch', () => {
